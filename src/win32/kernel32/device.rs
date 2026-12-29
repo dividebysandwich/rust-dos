@@ -255,12 +255,10 @@ fn find_swap_file(cpu: &mut Cpu, regs: &mut [u32; 7]) -> Option<Result<u16, u16>
         return None;
     }
 
-    let pages = cpu
-        .bus
-        .win32
-        .pool
-        .as_ref()
-        .map_or(0, |pool| pool.page_file.size);
+    // The size the file has now, far below what it may grow to
+    // (`Pool::page_file`'s size).
+    let pool = cpu.bus.win32.pool.as_ref();
+    let pages = pool.map_or(0, |pool| pool.page_file_now());
     regs[EBX] = pages & 0xFFFF;
     regs[ECX] = pages >> 16;
     Some(Ok(3))

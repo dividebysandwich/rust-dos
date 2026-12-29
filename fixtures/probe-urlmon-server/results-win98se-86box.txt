@@ -1,0 +1,25 @@
+GetVersion C0000A04 URLMON loaded
+before: PROTOCOLS\Handler\http 0 "http: Asychronous Pluggable Protocol Handler" CLSID "{79eac9e2-baf9-11ce-8c82-00aa004ba90b}"
+before: PROTOCOLS\Handler\file 0 "file:, local: Asychronous Pluggable Protocol Handler" CLSID "{79eac9e7-baf9-11ce-8c82-00aa004ba90b}"
+before: CLSID\{79eac9e0-baf9-11ce-8c82-00aa004ba90b}\InprocServer32 0 "C:\WINDOWS\SYSTEM\urlmon.dll" CLSID ""
+DllCanUnloadNow 00000000 error 4242
+after: PROTOCOLS\Handler\http 0 "http: Asychronous Pluggable Protocol Handler" CLSID "{79eac9e2-baf9-11ce-8c82-00aa004ba90b}"
+after: PROTOCOLS\Handler\file 0 "file:, local: Asychronous Pluggable Protocol Handler" CLSID "{79eac9e7-baf9-11ce-8c82-00aa004ba90b}"
+after: CLSID\{79eac9e0-baf9-11ce-8c82-00aa004ba90b}\InprocServer32 0 "C:\WINDOWS\SYSTEM\urlmon.dll" CLSID ""
+DllRegisterServer 00000000 error 0
+after: PROTOCOLS\Handler\http 0 "http: Asychronous Pluggable Protocol Handler" CLSID "{79eac9e2-baf9-11ce-8c82-00aa004ba90b}"
+after: PROTOCOLS\Handler\file 0 "file:, local: Asychronous Pluggable Protocol Handler" CLSID "{79eac9e7-baf9-11ce-8c82-00aa004ba90b}"
+after: CLSID\{79eac9e0-baf9-11ce-8c82-00aa004ba90b}\InprocServer32 0 "C:\WINDOWS\SYSTEM\urlmon.dll" CLSID ""
+DllCanUnloadNow 00000000 error 4242
+after: PROTOCOLS\Handler\http 0 "http: Asychronous Pluggable Protocol Handler" CLSID "{79eac9e2-baf9-11ce-8c82-00aa004ba90b}"
+after: PROTOCOLS\Handler\file 0 "file:, local: Asychronous Pluggable Protocol Handler" CLSID "{79eac9e7-baf9-11ce-8c82-00aa004ba90b}"
+after: CLSID\{79eac9e0-baf9-11ce-8c82-00aa004ba90b}\InprocServer32 0 "C:\WINDOWS\SYSTEM\urlmon.dll" CLSID ""
+DllUnregisterServer 00000000 error 4242
+after: PROTOCOLS\Handler\http 0 "http: Asychronous Pluggable Protocol Handler" CLSID "{79eac9e2-baf9-11ce-8c82-00aa004ba90b}"
+after: PROTOCOLS\Handler\file 2 "" CLSID ""
+after: CLSID\{79eac9e0-baf9-11ce-8c82-00aa004ba90b}\InprocServer32 2 "" CLSID ""
+DllRegisterServer 00000000 error 4242
+after: PROTOCOLS\Handler\http 0 "http: Asychronous Pluggable Protocol Handler" CLSID "{79eac9e2-baf9-11ce-8c82-00aa004ba90b}"
+after: PROTOCOLS\Handler\file 0 "file:, local: Asychronous Pluggable Protocol Handler" CLSID "{79eac9e7-baf9-11ce-8c82-00aa004ba90b}"
+after: CLSID\{79eac9e0-baf9-11ce-8c82-00aa004ba90b}\InprocServer32 0 "C:\WINDOWS\SYSTEM\urlmon.dll" CLSID ""
+done

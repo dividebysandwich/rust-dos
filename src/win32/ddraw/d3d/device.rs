@@ -132,6 +132,11 @@ impl std::ops::DerefMut for Device {
 /// that its table fog follows (`Drawn::fog_column`).
 pub const PROJECTION_SET_SAVED: u16 = 199;
 
+/// The W32 save-state version from which a device has a fog range of its
+/// light states' own (`LIGHT_FOG`) and knows whether its world or view
+/// matrix was set (`Drawn::view_set`).
+pub const LIGHT_FOG_SAVED: u16 = 227;
+
 /// What a device's draws are made from: its states, textures,
 /// transforms, lights and viewport, and the surfaces it draws into.
 #[derive(Clone, Debug, Default)]
@@ -180,6 +185,10 @@ pub struct Drawn {
     /// (`Drawn::fog_by_w`). MultiplyTransform doesn't change it, and nor
     /// does a matrix that an execute buffer makes the projection.
     pub fog_column: Since<PROJECTION_SET_SAVED, Option<[f32; 4]>>,
+    /// Whether the program has set the world or the view matrix. Before
+    /// Direct3D 7 a device that fogs vertices by z takes 0 for it until
+    /// then (`fixtures/probe-d3d-vertex-fog`).
+    pub view_set: Since<LIGHT_FOG_SAVED, bool>,
     /// The matrix handles execute buffers made the world, view and
     /// projection transform.
     pub bound: [u32; 3],
@@ -196,10 +205,13 @@ pub struct Drawn {
     pub handles: Vec<Handle>,
     /// What OpenGL (`win32::opengl32`) draws with that Direct3D 7
     /// hasn't: the scissor box (left, top, right, bottom on the
-    /// target), the depth bias in steps of the 16-bit depth buffer, and
-    /// whether the color buffer is left as it is (glColorMask), for a
-    /// card that writes all of a color or none of it. A card that masks
-    /// each channel takes OpenGL's mask from RS_COLORWRITEENABLE.
+    /// target), the depth bias in steps of the 16-bit depth buffer for a
+    /// 3dfx card (above 0 away from the eye, where RS_ZBIAS goes towards
+    /// it), and whether the color buffer is left as it is (glColorMask),
+    /// for a card that writes all of a color or none of it. A card that
+    /// masks each channel takes OpenGL's mask from RS_COLORWRITEENABLE, and
+    /// a ToadForce its polygon offset from the numbers of Direct3D 9's
+    /// depth biases.
     pub scissor: Option<[u32; 4]>,
     pub depth_bias: i16,
     pub color_off: bool,
@@ -305,6 +317,7 @@ impl crate::savestate::State for Device {
         d.tnl.save(w);
         d.model.save(w);
         d.fog_column.save(w);
+        d.view_set.save(w);
     }
 
     fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
@@ -350,6 +363,7 @@ impl crate::savestate::State for Device {
         d.tnl.load(r)?;
         d.model.load(r)?;
         d.fog_column.load(r)?;
+        d.view_set.load(r)?;
         // A state from before has no record of SetTransform. Take the
         // column of a projection other than the identity, unless an
         // execute buffer may have set it: IDirect3DDevice has no
@@ -365,6 +379,14 @@ impl crate::savestate::State for Device {
                 .unwrap_or(super::pipeline::IDENTITY);
             if p != super::pipeline::IDENTITY {
                 *d.fog_column = Some([p[3], p[7], p[11], p[15]]);
+            }
+        }
+        // A state from before has the light states' fog range in the
+        // render states, and doesn't say whether a matrix was set.
+        if r.version().is_some_and(|v| v < LIGHT_FOG_SAVED) {
+            *d.view_set = true;
+            for s in LIGHT_FOG {
+                d.light_states[s as usize] = d.render[light_fog_render(s) as usize];
             }
         }
         Ok(())
@@ -457,6 +479,9 @@ pub const RS_CLIPPLANEENABLE: u32 = 152;
 // Direct3D 8's, which a device of version 8 has.
 pub const RS_COLORWRITEENABLE: u32 = 168;
 pub const RS_BLENDOP: u32 = 171;
+// Direct3D 9's.
+pub const RS_SLOPESCALEDEPTHBIAS: u32 = 175;
+pub const RS_DEPTHBIAS: u32 = 195;
 pub const RENDER_STATES: usize = 256;
 
 // Texture stage states.
@@ -496,6 +521,16 @@ pub const TA_TEXTURE: u32 = 2;
 pub const TA_TFACTOR: u32 = 3;
 
 pub const TRANSFORMS: usize = 24;
+
+/// D3DLIGHTSTATE_FOGSTART, FOGEND and FOGDENSITY: vertex fog's range
+/// before Direct3D 7, 0 on a new device. Table fog has the render states of
+/// the same names, which these don't change.
+pub const LIGHT_FOG: std::ops::RangeInclusive<u32> = 5..=7;
+
+/// The render state with the name of the light state `s` of `LIGHT_FOG`.
+fn light_fog_render(s: u32) -> u32 {
+    RS_FOGSTART + s - LIGHT_FOG.start()
+}
 
 impl Device {
     pub fn new(version: u32, ddraw: u32, target: u32, target_iface: u32, tmus: u32) -> Device {
@@ -1042,21 +1077,10 @@ pub fn delete_viewport(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(d) = get(cpu, id) else {
         return Some(DDERR_INVALIDOBJECT);
     };
-    let Some(i) = d.viewports.iter().position(|v| v.0 == vid) else {
+    if !d.viewports.iter().any(|v| v.0 == vid) {
         return Some(DDERR_INVALIDPARAMS);
-    };
-    let (_, held) = d.viewports.remove(i);
-    let current = (d.current.0 == vid).then_some(d.current.1);
-    if current.is_some() {
-        d.current = (0, 0);
     }
-    if let Some(v) = super::object(cpu, vid).and_then(|o| o.viewport.as_mut()) {
-        v.device = 0;
-    }
-    if let Some(c) = current {
-        super::super::release(cpu, c);
-    }
-    super::super::release(cpu, held);
+    super::viewport::take_from_device(cpu, vid, id);
     Some(D3D_OK)
 }
 
@@ -1193,6 +1217,21 @@ pub fn delete_matrix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
+/// What drawing by device `id` comes to while a flip holds its target
+/// (`surface::drawing_held`). S3's drivers wait in EndScene, where Windows
+/// gives them the scene. A scene is drawn call by call here, so it waits
+/// before the first.
+pub fn held(cpu: &mut Cpu, id: u32) -> Option<Option<u32>> {
+    let target = get(cpu, id)?.target;
+    surface::drawing_held(cpu, target, true)
+}
+
+/// `held` for a Clear with `flags`: one of the depth buffer alone waits for
+/// no flip (`fixtures/probe-flip-pending`).
+pub fn clear_held(cpu: &mut Cpu, id: u32, flags: u32) -> Option<Option<u32>> {
+    (flags & CLEAR_TARGET != 0).then(|| held(cpu, id))?
+}
+
 /// BeginScene(this).
 pub fn begin_scene(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (_, id) = hr!(device_of(cpu, args[0]));
@@ -1202,7 +1241,12 @@ pub fn begin_scene(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if d.in_scene {
         return Some(D3DERR_SCENE_IN_SCENE);
     }
-    d.in_scene = true;
+    if let Some(held) = held(cpu, id) {
+        return held;
+    }
+    if let Some(d) = get(cpu, id) {
+        d.in_scene = true;
+    }
     Some(D3D_OK)
 }
 
@@ -1348,6 +1392,9 @@ pub fn clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (_, id) = hr!(device_of(cpu, this));
     if count != 0 && !probe(cpu, rects, count.saturating_mul(16), false) {
         return Some(DDERR_INVALIDPARAMS);
+    }
+    if let Some(held) = clear_held(cpu, id, flags) {
+        return held;
     }
     // The device is lent, not copied: neither `missing_buffer` nor a
     // HAL's clear looks it up by its id.

@@ -7,6 +7,9 @@
 //! using the brush. An etched frame sends it while it erases its
 //! background instead of when it paints. An etched line is its static
 //! edge, with an empty client area, and sends it when it paints.
+//!
+//! Wine's static.c is under the LGPL 2.1 or later: Copyright David W.
+//! Metcalfe, 1993.
 
 use super::button::{
     self, HOW_DC, HOW_PAINT, K_NOTIFY, P_HDC, P_HOW, P_HWND, P_OWN, P_RESULT, P_THEN,

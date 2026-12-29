@@ -1,0 +1,128 @@
+Each step: BM_GETSTATE before, what A and B got, the parent's
+WM_COMMANDs in brackets, BM_GETSTATE after.
+BS_RADIOBUTTON
+ not checked
+  SetFocus: 0 A:set [A code 0, focus A, state 8] -> 8, focus A
+  SetFocus again: 8 -> 8, focus A
+  WM_SETFOCUS sent again: 8 A:set [A code 0, focus A, state 8] -> 8, focus A
+  WM_SETFOCUS sent without the focus: 0 A:set [A code 0, focus other, state 8] -> 8, focus other
+  mouse press: 0 A:set -> 6C, focus A
+  mouse release: 6C [A code 0, focus A, state 8] -> 8, focus A
+  BM_CLICK: 0 A:click A:set [A code 0, focus A, state 8] -> 8, focus A
+  space down: 8 -> 2C, focus A
+  space up: 2C [A code 0, focus A, state 8] -> 8, focus A
+  SetFocus, disabled: 0 -> 0, focus other
+  SetFocus, hidden: 0 A:set [A code 0, focus A, state 8] -> 8, focus A
+ checked
+  SetFocus: 1 A:set -> 9, focus A
+  SetFocus again: 9 -> 9, focus A
+  WM_SETFOCUS sent again: 9 A:set -> 9, focus A
+  WM_SETFOCUS sent without the focus: 1 A:set -> 9, focus other
+  mouse press: 1 A:set -> 6D, focus A
+  mouse release: 6D [A code 0, focus A, state 9] -> 9, focus A
+  BM_CLICK: 1 A:click A:set [A code 0, focus A, state 9] -> 9, focus A
+  space down: 9 -> 2D, focus A
+  space up: 2D [A code 0, focus A, state 9] -> 9, focus A
+  SetFocus, disabled: 1 -> 1, focus other
+  SetFocus, hidden: 1 A:set -> 9, focus A
+BS_AUTORADIOBUTTON
+ not checked
+  SetFocus: 0 A:set [A code 0, focus A, state 8] -> 8, focus A
+  SetFocus again: 8 -> 8, focus A
+  WM_SETFOCUS sent again: 8 A:set [A code 0, focus A, state 8] -> 8, focus A
+  WM_SETFOCUS sent without the focus: 0 A:set [A code 0, focus other, state 8] -> 8, focus other
+  mouse press: 0 A:set -> 6C, focus A
+  mouse release: 6C A:check B:check [A code 0, focus A, state 9] -> 9, focus A
+  BM_CLICK: 0 A:click A:set A:check B:check [A code 0, focus A, state 9] -> 9, focus A
+  space down: 8 -> 2C, focus A
+  space up: 2C A:check B:check [A code 0, focus A, state 9] -> 9, focus A
+  SetFocus, disabled: 0 -> 0, focus other
+  SetFocus, hidden: 0 A:set [A code 0, focus A, state 8] -> 8, focus A
+ checked
+  SetFocus: 1 A:set -> 9, focus A
+  SetFocus again: 9 -> 9, focus A
+  WM_SETFOCUS sent again: 9 A:set -> 9, focus A
+  WM_SETFOCUS sent without the focus: 1 A:set -> 9, focus other
+  mouse press: 1 A:set -> 6D, focus A
+  mouse release: 6D A:check B:check [A code 0, focus A, state 9] -> 9, focus A
+  BM_CLICK: 1 A:click A:set A:check B:check [A code 0, focus A, state 9] -> 9, focus A
+  space down: 9 -> 2D, focus A
+  space up: 2D A:check B:check [A code 0, focus A, state 9] -> 9, focus A
+  SetFocus, disabled: 1 -> 1, focus other
+  SetFocus, hidden: 1 A:set -> 9, focus A
+BS_RADIOBUTTON with BS_NOTIFY
+ not checked
+  SetFocus: 0 A:set [A code 6, focus A, state 8] [A code 0, focus A, state 8] -> 8, focus A
+  SetFocus again: 8 -> 8, focus A
+  WM_SETFOCUS sent again: 8 A:set [A code 6, focus A, state 8] [A code 0, focus A, state 8] -> 8, focus A
+  WM_SETFOCUS sent without the focus: 0 A:set [A code 6, focus other, state 8] [A code 0, focus other, state 8] -> 8, focus other
+  mouse press: 0 A:set [A code 6, focus A, state 8] -> 6C, focus A
+  mouse release: 6C [A code 0, focus A, state 8] -> 8, focus A
+  BM_CLICK: 0 A:click A:set [A code 6, focus A, state 8] [A code 0, focus A, state 8] -> 8, focus A
+  space down: 8 -> 2C, focus A
+  space up: 2C [A code 0, focus A, state 8] -> 8, focus A
+  SetFocus, disabled: 0 -> 0, focus other
+  SetFocus, hidden: 0 A:set [A code 6, focus A, state 8] [A code 0, focus A, state 8] -> 8, focus A
+ checked
+  SetFocus: 1 A:set [A code 6, focus A, state 9] -> 9, focus A
+  SetFocus again: 9 -> 9, focus A
+  WM_SETFOCUS sent again: 9 A:set [A code 6, focus A, state 9] -> 9, focus A
+  WM_SETFOCUS sent without the focus: 1 A:set [A code 6, focus other, state 9] -> 9, focus other
+  mouse press: 1 A:set [A code 6, focus A, state 9] -> 6D, focus A
+  mouse release: 6D [A code 0, focus A, state 9] -> 9, focus A
+  BM_CLICK: 1 A:click A:set [A code 6, focus A, state 9] [A code 0, focus A, state 9] -> 9, focus A
+  space down: 9 -> 2D, focus A
+  space up: 2D [A code 0, focus A, state 9] -> 9, focus A
+  SetFocus, disabled: 1 -> 1, focus other
+  SetFocus, hidden: 1 A:set [A code 6, focus A, state 9] -> 9, focus A
+BS_AUTOCHECKBOX
+ not checked
+  SetFocus: 0 A:set -> 8, focus A
+  SetFocus again: 8 -> 8, focus A
+  WM_SETFOCUS sent again: 8 A:set -> 8, focus A
+  WM_SETFOCUS sent without the focus: 0 A:set -> 8, focus other
+  mouse press: 0 A:set -> 6C, focus A
+  mouse release: 6C A:check [A code 0, focus A, state 9] -> 9, focus A
+  BM_CLICK: 0 A:click A:set A:check [A code 0, focus A, state 9] -> 9, focus A
+  space down: 8 -> 2C, focus A
+  space up: 2C A:check [A code 0, focus A, state 9] -> 9, focus A
+  SetFocus, disabled: 0 -> 0, focus other
+  SetFocus, hidden: 0 A:set -> 8, focus A
+ checked
+  SetFocus: 1 A:set -> 9, focus A
+  SetFocus again: 9 -> 9, focus A
+  WM_SETFOCUS sent again: 9 A:set -> 9, focus A
+  WM_SETFOCUS sent without the focus: 1 A:set -> 9, focus other
+  mouse press: 1 A:set -> 6D, focus A
+  mouse release: 6D A:check [A code 0, focus A, state 8] -> 8, focus A
+  BM_CLICK: 1 A:click A:set A:check [A code 0, focus A, state 8] -> 8, focus A
+  space down: 9 -> 2D, focus A
+  space up: 2D A:check [A code 0, focus A, state 8] -> 8, focus A
+  SetFocus, disabled: 1 -> 1, focus other
+  SetFocus, hidden: 1 A:set -> 9, focus A
+BS_PUSHBUTTON
+ not checked
+  SetFocus: 0 A:set -> 8, focus A
+  SetFocus again: 8 -> 8, focus A
+  WM_SETFOCUS sent again: 8 A:set -> 8, focus A
+  WM_SETFOCUS sent without the focus: 0 A:set -> 8, focus other
+  mouse press: 0 A:set -> 6C, focus A
+  mouse release: 6C [A code 0, focus A, state 8] -> 8, focus A
+  BM_CLICK: 0 A:click A:set [A code 0, focus A, state 8] -> 8, focus A
+  space down: 8 -> 2C, focus A
+  space up: 2C [A code 0, focus A, state 8] -> 8, focus A
+  SetFocus, disabled: 0 -> 0, focus other
+  SetFocus, hidden: 0 A:set -> 8, focus A
+ checked
+  SetFocus: 0 A:set -> 8, focus A
+  SetFocus again: 8 -> 8, focus A
+  WM_SETFOCUS sent again: 8 A:set -> 8, focus A
+  WM_SETFOCUS sent without the focus: 0 A:set -> 8, focus other
+  mouse press: 0 A:set -> 6C, focus A
+  mouse release: 6C [A code 0, focus A, state 8] -> 8, focus A
+  BM_CLICK: 0 A:click A:set [A code 0, focus A, state 8] -> 8, focus A
+  space down: 8 -> 2C, focus A
+  space up: 2C [A code 0, focus A, state 8] -> 8, focus A
+  SetFocus, disabled: 0 -> 0, focus other
+  SetFocus, hidden: 0 A:set -> 8, focus A
+done

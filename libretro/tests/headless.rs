@@ -17,6 +17,8 @@ use rust_dos_libretro::*;
 struct Frontend {
     system: CString,
     save: CString,
+    /// The folder its file browser starts in, if it has one.
+    roms: Option<CString>,
     /// The core options, and a value handed out, kept alive.
     variables: HashMap<String, CString>,
     options_changed: bool,
@@ -31,6 +33,18 @@ struct Frontend {
     width: u32,
     height: u32,
     pixels: Vec<u32>,
+    /// The frames that said the picture is still the last one, and
+    /// whether the frontend throws the pictures away now, as run-ahead
+    /// does.
+    dupes: usize,
+    hidden: bool,
+    /// Whether it lacks the call that says so (GET_AUDIO_VIDEO_ENABLE).
+    never_says_hidden: bool,
+    /// Whether it drops what it gets without a word, as RetroArch's
+    /// threaded video does while it draws, and how often it was asked
+    /// whether it takes `dupes`.
+    busy: bool,
+    dupes_asked: usize,
     audio_frames: usize,
     input: HashMap<(u32, u32, u32, u32), i16>,
     /// The folder `test://` paths are in, for a frontend with a VFS, and
@@ -39,6 +53,16 @@ struct Frontend {
     vfs_calls: usize,
     /// The hardware rendering contexts asked for, none of which it has.
     hw_render_requests: Vec<u32>,
+    /// The core's callback for the sound buffer's level.
+    sound_status: Option<retro_audio_buffer_status_callback_t>,
+    /// What it asks for a state for.
+    state_context: i32,
+    /// How much longer the core works in each frame: it counts the time
+    /// that it asks for the input in.
+    work: std::time::Duration,
+    /// The context of the video driver it has, and whether it can switch to
+    /// another for the core, where it answers GET_PREFERRED_HW_RENDER.
+    preferred_hw_render: Option<(u32, bool)>,
 }
 
 thread_local! {
@@ -52,12 +76,29 @@ fn with<R>(f: impl FnOnce(&mut Frontend) -> R) -> R {
 unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
     unsafe {
         match cmd {
+            RETRO_ENVIRONMENT_GET_CAN_DUPE => {
+                with(|fe| fe.dupes_asked += 1);
+                *(data as *mut bool) = true;
+                true
+            }
+            RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE => {
+                if with(|fe| fe.never_says_hidden) {
+                    return false;
+                }
+                *(data as *mut i32) = if with(|fe| fe.hidden) { 2 } else { 3 };
+                true
+            }
             RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY => {
                 *(data as *mut *const c_char) = with(|fe| fe.system.as_ptr());
                 true
             }
             RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY => {
                 *(data as *mut *const c_char) = with(|fe| fe.save.as_ptr());
+                true
+            }
+            RETRO_ENVIRONMENT_GET_FILE_BROWSER_START_DIRECTORY => {
+                let roms = with(|fe| fe.roms.as_ref().map(|dir| dir.as_ptr()));
+                *(data as *mut *const c_char) = roms.unwrap_or(ptr::null());
                 true
             }
             RETRO_ENVIRONMENT_GET_VARIABLE => {
@@ -127,10 +168,26 @@ unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
                 info.iface = &raw const vfs::INTERFACE as *mut retro_vfs_interface;
                 true
             }
+            RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK => {
+                let status = &*(data as *const retro_audio_buffer_status_callback);
+                with(|fe| fe.sound_status = status.callback);
+                true
+            }
+            RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT => {
+                *(data as *mut i32) = with(|fe| fe.state_context);
+                true
+            }
             RETRO_ENVIRONMENT_SET_HW_RENDER => {
                 let hw = &*(data as *const retro_hw_render_callback);
                 with(|fe| fe.hw_render_requests.push(hw.context_type));
                 false
+            }
+            RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER => {
+                let Some((own, switches)) = with(|fe| fe.preferred_hw_render) else {
+                    return false;
+                };
+                *(data as *mut u32) = own;
+                switches
             }
             RETRO_ENVIRONMENT_GET_LOG_INTERFACE => false,
             _ => true,
@@ -139,6 +196,18 @@ unsafe extern "C" fn environment(cmd: u32, data: *mut c_void) -> bool {
 }
 
 unsafe extern "C" fn video(data: *const c_void, width: u32, height: u32, pitch: usize) {
+    if data.is_null() {
+        with(|fe| {
+            // RetroArch draws the last picture again at the size given here,
+            // for its screenshots.
+            assert_eq!((width, height, pitch), (fe.width, fe.height, fe.width as usize * 4));
+            fe.dupes += 1;
+        });
+        return;
+    }
+    if with(|fe| fe.hidden || fe.busy) {
+        return;
+    }
     assert_eq!(pitch, width as usize * 4);
     let pixels = unsafe { std::slice::from_raw_parts(data as *const u32, (width * height) as usize) };
     with(|fe| {
@@ -155,7 +224,9 @@ unsafe extern "C" fn audio_batch(_data: *const i16, frames: usize) -> usize {
     frames
 }
 
-unsafe extern "C" fn input_poll() {}
+unsafe extern "C" fn input_poll() {
+    std::thread::sleep(with(|fe| fe.work));
+}
 
 unsafe extern "C" fn input_state(port: u32, device: u32, index: u32, id: u32) -> i16 {
     with(|fe| fe.input.get(&(port, device, index, id)).copied().unwrap_or(0))
@@ -346,7 +417,13 @@ fn start(dir: &Path, options: &[(&str, &str)]) {
         fe.save = CString::new(dir.join("saves").to_string_lossy().as_bytes()).unwrap();
         // A fixed speed and the interpreter, for runs that come out the
         // same every time.
-        let fixed = [("rust_dos_cycles", "3000"), ("rust_dos_core", "normal")];
+        // Nothing is looked up in the almanac, or asked about it
+        // (almanac.rs beside this).
+        let fixed = [
+            ("rust_dos_cycles", "3000"),
+            ("rust_dos_core", "normal"),
+            ("rust_dos_almanac_auto_lookup", "off"),
+        ];
         for (key, value) in fixed.iter().chain(options) {
             fe.variables.insert(key.to_string(), CString::new(*value).unwrap());
         }
@@ -381,6 +458,110 @@ fn run(frames: usize) {
 fn stop() {
     retro_unload_game();
     retro_deinit();
+}
+
+/// A program in mode 13h that fills one more of its 200 rows with colour
+/// 15 for each key.
+const ROW_A_KEY: &[u8] = &[
+    0xB8, 0x13, 0x00, 0xCD, 0x10, 0xB8, 0x00, 0xA0, 0x8E, 0xC0, 0x31, 0xFF, // mode, ES:DI
+    0x30, 0xE4, 0xCD, 0x16, 0xB0, 0x0F, 0xB9, 0x40, 0x01, 0xF3, 0xAA, 0xEB, 0xF3,
+];
+
+/// The rows of the frontend's 640x400 picture that are white from side to
+/// side: the first ones.
+fn white_rows() -> usize {
+    with(|fe| {
+        assert_eq!((fe.width, fe.height), (640, 400));
+        let white = |row: &[u32]| row.iter().all(|&p| p & 0xFC_FCFC == 0xFC_FCFC);
+        let rows = fe.pixels.as_chunks::<640>().0.iter().take_while(|row| white(&row[..])).count();
+        let other = fe.pixels.iter().skip(rows * 640).position(|&p| p != 0);
+        assert_eq!(other.map(|at| (at, fe.pixels[rows * 640 + at])), None, "black after {rows} rows");
+        rows
+    })
+}
+
+/// A picture that stands still isn't handed over again but now and then,
+/// and one that changed is, though the frontend threw away the frame that
+/// changed it.
+#[test]
+fn a_still_picture_is_told_as_one_and_a_change_is_never_lost() {
+    let dir = scratch("still");
+    fs::write(dir.join("ROWS.COM"), ROW_A_KEY).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("ROWS.COM"))));
+    // (With the notices over the picture gone.)
+    run(600);
+    assert_eq!(white_rows(), 0);
+    with(|fe| fe.dupes = 0);
+    run(60);
+    let dupes = with(|fe| fe.dupes);
+    assert!((56..60).contains(&dupes), "{dupes} of 60 frames");
+    // A frontend that can't say it hides a frame shows them all.
+    with(|fe| (fe.dupes, fe.never_says_hidden) = (0, true));
+    run(60);
+    let dupes = with(|fe| fe.dupes);
+    assert!((56..60).contains(&dupes), "{dupes} of 60 frames without the call");
+    with(|fe| fe.never_says_hidden = false);
+    type_text("a");
+    assert_eq!(white_rows(), 2);
+    with(|fe| fe.hidden = true);
+    type_text("a");
+    assert_eq!(white_rows(), 2, "the frontend saw none of it");
+    with(|fe| fe.hidden = false);
+    run(1);
+    assert_eq!(white_rows(), 4);
+    assert_eq!(with(|fe| fe.dupes_asked), 1, "RetroArch logs each time it is asked");
+    stop();
+}
+
+/// The frontend isn't left for half a second with the picture from before
+/// one that it dropped.
+#[test]
+fn a_changed_picture_that_the_frontend_dropped_comes_again_soon() {
+    let dir = scratch("dropped");
+    fs::write(dir.join("ROWS.COM"), ROW_A_KEY).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("ROWS.COM"))));
+    run(600);
+    with(|fe| fe.busy = true);
+    type_text("a");
+    assert_eq!(white_rows(), 0, "the frontend dropped it");
+    with(|fe| fe.busy = false);
+    run(12);
+    assert_eq!(white_rows(), 2);
+    stop();
+}
+
+/// A program in mode 13h that shows the mouse driver's pointer and waits
+/// for keys.
+#[rustfmt::skip]
+const SHOW_POINTER: &[u8] = &[
+    0xB8, 0x13, 0x00, 0xCD, 0x10, // mov ax, 13h; int 10h
+    0x31, 0xC0, 0xCD, 0x33,       // xor ax, ax; int 33h
+    0xB8, 0x01, 0x00, 0xCD, 0x33, // mov ax, 1; int 33h
+    0x30, 0xE4, 0xCD, 0x16,       // key: xor ah, ah; int 16h
+    0xEB, 0xFA,                   // jmp key
+];
+
+/// The rows under a cursor are drawn anew every frame, but a cursor that
+/// stands still changes nothing.
+#[test]
+fn a_still_picture_with_a_pointer_on_it_is_told_as_one() {
+    let dir = scratch("still-pointer");
+    fs::write(dir.join("POINTER.COM"), SHOW_POINTER).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("POINTER.COM"))));
+    run(600);
+    assert!(with(|fe| fe.pixels.contains(&0xFF_FFFF)), "the pointer shows");
+    let before = picture_hash();
+    with(|fe| fe.dupes = 0);
+    run(60);
+    let dupes = with(|fe| fe.dupes);
+    assert!((56..60).contains(&dupes), "{dupes} of 60 frames");
+    set_input(0, RETRO_DEVICE_MOUSE, 0, RETRO_DEVICE_ID_MOUSE_X, 9);
+    run(2);
+    assert_ne!(picture_hash(), before, "the pointer moved");
+    stop();
 }
 
 /// Type `text` on the frontend's keyboard, a key a frame.
@@ -483,7 +664,97 @@ fn without_the_frontend_s_opengl_the_3dfx_card_is_drawn_in_software() {
         assert_eq!((fe.width, fe.height), (640, 400));
         assert!(fe.pixels.iter().any(|&p| p != 0), "something on the screen");
     });
+    // The setting asks for OpenGL, so the screen says once why it isn't
+    // drawn with that.
+    assert_eq!(told_of_the_cpu(), 1, "{:?}", with(|fe| fe.messages.clone()));
     stop();
+}
+
+/// RetroArch's setting that lets it switch its video driver is named only
+/// where it is off and would help. Where RetroArch may switch, has an
+/// OpenGL driver that is too old, or doesn't say, the message has no way
+/// out that would do nothing.
+#[test]
+fn a_refused_opengl_names_the_setting_that_kept_it() {
+    let dir = scratch("voodoo_switch");
+    for (preferred, named) in [
+        (Some((RETRO_HW_CONTEXT_VULKAN, false)), true),
+        (Some((RETRO_HW_CONTEXT_NONE, false)), true),
+        (Some((RETRO_HW_CONTEXT_VULKAN, true)), false),
+        (Some((RETRO_HW_CONTEXT_OPENGL, false)), false),
+        (None, false),
+    ] {
+        with(|fe| {
+            fe.messages.clear();
+            fe.preferred_hw_render = preferred;
+        });
+        start(&dir, &[("rust_dos_voodoo", "true"), ("rust_dos_voodoo_renderer", "opengl")]);
+        assert!(load(None));
+        run(2);
+        let messages = with(|fe| fe.messages.clone());
+        assert_eq!(told_of_the_cpu(), 1, "{preferred:?}: {messages:?}");
+        let setting = "RetroArch's Settings > Core > Allow Cores to Switch the Video Driver";
+        let names = |m: &String| m.contains(setting) && m.contains("load the game again");
+        assert_eq!(messages.iter().any(names), named, "{preferred:?}: {messages:?}");
+        // RetroArch cuts off what doesn't fit in two lines.
+        assert!(messages.iter().all(|m| m.len() <= 120), "{messages:?}");
+        stop();
+    }
+}
+
+/// A reset can't ask the frontend for its OpenGL: content loaded with the
+/// software renderer, and reset with the OpenGL one, was refused nothing.
+#[test]
+fn a_reset_with_another_renderer_says_to_load_the_game_again() {
+    for renderer in ["opengl", "auto"] {
+        reset_from_software_to(renderer);
+    }
+}
+
+fn reset_from_software_to(renderer: &str) {
+    let dir = scratch(&format!("voodoo_reset_{renderer}"));
+    with(|fe| fe.messages.clear());
+    start(&dir, &[("rust_dos_voodoo", "true"), ("rust_dos_voodoo_renderer", "software")]);
+    with(|fe| fe.preferred_hw_render = Some((RETRO_HW_CONTEXT_VULKAN, false)));
+    assert!(load(None));
+    run(2);
+    assert_eq!(told_of_the_cpu(), 0, "{:?}", with(|fe| fe.messages.clone()));
+    let renderer = CString::new(renderer).unwrap();
+    with(|fe| fe.variables.insert("rust_dos_voodoo_renderer".into(), renderer));
+    retro_reset();
+    run(2);
+    assert!(with(|fe| fe.hw_render_requests.is_empty()));
+    let messages = with(|fe| fe.messages.clone());
+    assert_eq!(told_of_the_cpu(), 1, "{messages:?}");
+    assert!(messages.iter().any(|m| m.contains("Load the game again")), "{messages:?}");
+    assert!(!messages.iter().any(|m| m.contains("Switch the Video Driver")), "{messages:?}");
+    stop();
+}
+
+/// The note that the player was told is also kept in a save folder that
+/// only the frontend can open, as on Android.
+#[test]
+fn a_refused_opengl_is_noted_in_a_folder_the_frontend_keeps() {
+    let dir = scratch("voodoo_vfs_told");
+    let root = with_vfs(&dir);
+    let note = root.join("saves/rust-dos/opengl-refused");
+    fs::create_dir_all(note.parent().unwrap()).unwrap();
+    for told in [1, 0] {
+        with(|fe| fe.messages.clear());
+        start(&dir, &[("rust_dos_voodoo", "true")]);
+        with(|fe| fe.save = CString::new("test://saves").unwrap());
+        assert!(load(None));
+        run(3);
+        assert_eq!(told_of_the_cpu(), told, "{:?}", with(|fe| fe.messages.clone()));
+        stop();
+        assert!(note.exists());
+    }
+}
+
+/// How many messages say that the CPU draws the 3dfx card.
+fn told_of_the_cpu() -> usize {
+    let told = |m: &&String| m.starts_with("The CPU draws the 3dfx card's 3D");
+    with(|fe| fe.messages.iter().filter(told).count())
 }
 
 #[test]
@@ -494,6 +765,27 @@ fn the_default_3dfx_renderer_asks_for_the_frontend_s_opengl() {
     let asked = [RETRO_HW_CONTEXT_OPENGL_CORE, RETRO_HW_CONTEXT_OPENGL, RETRO_HW_CONTEXT_OPENGLES3];
     assert_eq!(with(|fe| fe.hw_render_requests.clone()), asked);
     stop();
+}
+
+/// The default settles for the CPU where the frontend refuses its OpenGL.
+/// The player is told at the first start and not at the next ones, as long
+/// as the core's note of it is there.
+#[test]
+fn a_refused_opengl_is_told_once_at_the_default() {
+    let dir = scratch("voodoo_auto_told");
+    let note = dir.join("saves/rust-dos/opengl-refused");
+    for (told, name) in [(1, "first start"), (0, "second start"), (1, "without the note")] {
+        with(|fe| fe.messages.clear());
+        start(&dir, &[("rust_dos_voodoo", "true")]);
+        assert!(load(None));
+        run(3);
+        assert_eq!(told_of_the_cpu(), told, "{name}: {:?}", with(|fe| fe.messages.clone()));
+        stop();
+        assert!(note.exists(), "{name}");
+        if name == "second start" {
+            fs::remove_file(&note).unwrap();
+        }
+    }
 }
 
 #[test]
@@ -667,6 +959,40 @@ fn an_archive_is_a_game_made_once_and_launched() {
     assert_eq!(games, ["marker-game.conf"], "its profile, and no folder");
 }
 
+/// Paths can start with the frontend's folders by name: in rust-dos.conf,
+/// and in a game's own configuration, whose profile keeps the names for the
+/// same game on another computer.
+#[test]
+fn a_configuration_names_the_frontend_s_folders() {
+    let dir = scratch("frontend-folders");
+    fs::create_dir_all(dir.join("system/rust-dos")).unwrap();
+    fs::create_dir_all(dir.join("roms/tools")).unwrap();
+    fs::write(dir.join("roms/tools/MARKER.COM"), MARKER).unwrap();
+    let base = dir.join("system/rust-dos/rust-dos.conf");
+    fs::write(&base, "[drives]\nE=${RETROARCH_ROMS}/tools\n").unwrap();
+    let game = "[game]\nmanual=${RETROARCH_ROMS}/Manuals/game.pdf|Rules\n\
+                [sound]\nsoundfont=${RETROARCH_SYSTEM}/General.sf2\n\
+                [autoexec]\nE:\nMARKER\n";
+    let files: [(&str, &[u8]); 2] = [("README.TXT", b"x"), ("rust-dos.conf", game.as_bytes())];
+    fs::write(dir.join("Game.zip"), zip(&files)).unwrap();
+    with(|fe| {
+        let roms = dir.join("roms");
+        fe.roms = Some(CString::new(roms.to_string_lossy().as_bytes()).unwrap());
+    });
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("Game.zip"))));
+    run(180);
+    assert_eq!(map_word(0x320), Some(0xBEEF), "the program in the file browser's folder runs");
+    stop();
+    let profile = fs::read_to_string(dir.join("saves/rust-dos/games/game.conf")).unwrap();
+    for line in [
+        "manual=${RETROARCH_ROMS}/Manuals/game.pdf|Rules",
+        "soundfont=${RETROARCH_SYSTEM}/General.sf2",
+    ] {
+        assert!(profile.lines().any(|l| l == line), "{line}: {profile}");
+    }
+}
+
 /// GAME.conf beside GAME.dosz, which has the archive as C:
 /// before its commands, and moves it to D:.
 #[test]
@@ -703,18 +1029,516 @@ fn set_input(port: u32, device: u32, index: u32, id: u32, value: i16) {
     with(|fe| fe.input.insert((port, device, index, id), value));
 }
 
+/// A program that reads the mouse driver's state (INT 33h AX=0003h) once
+/// a tick of the BIOS's timer, and keeps what it saw with a button down in
+/// the BIOS's area for programs: the buttons at 4F0h, the position at
+/// 4F2h and 4F4h.
+#[rustfmt::skip]
+const MOUSE_READER: &[u8] = &[
+    0x31, 0xC0,             // xor ax, ax
+    0x8E, 0xD8,             // mov ds, ax
+    0xCD, 0x33,             // int 33h
+    0xA0, 0x6C, 0x04,       // tick: mov al, [046Ch]
+    0x3A, 0x06, 0x6C, 0x04, // wait: cmp al, [046Ch]
+    0x74, 0xFA,             // je wait
+    0xB8, 0x03, 0x00,       // mov ax, 3
+    0xCD, 0x33,             // int 33h
+    0x84, 0xDB,             // test bl, bl
+    0x74, 0xEE,             // jz tick
+    0x88, 0x1E, 0xF0, 0x04, // mov [04F0h], bl
+    0x89, 0x0E, 0xF2, 0x04, // mov [04F2h], cx
+    0x89, 0x16, 0xF4, 0x04, // mov [04F4h], dx
+    0xEB, 0xE0,             // jmp tick
+];
+
+/// What `MOUSE_READER` saw last: the buttons and the position.
+fn mouse_seen() -> (u8, i32, i32) {
+    let word = |ram: &[u8], at: usize| u16::from_le_bytes([ram[at], ram[at + 1]]) as i32;
+    with_ram(|ram| (ram[0x4F0], word(ram, 0x4F2), word(ram, 0x4F4)))
+}
+
+/// A program that looks at the buttons 18 times a second missed taps
+/// whose press lasted a frame.
+#[test]
+fn a_program_that_reads_the_mouse_once_a_tick_sees_every_tap() {
+    let dir = scratch("direct-touch");
+    fs::create_dir_all(dir.join("game")).unwrap();
+    fs::write(dir.join("game/MOUSE.COM"), MOUSE_READER).unwrap();
+    start(&dir, &[("rust_dos_direct_touch", "on")]);
+    assert!(load(Some(&dir.join("game/MOUSE.COM"))));
+    run(180);
+    let finger = |index, down| {
+        set_input(0, RETRO_DEVICE_POINTER, index, RETRO_DEVICE_ID_POINTER_PRESSED, down);
+    };
+    // Each tap is somewhere else, and at another point of the tick.
+    for tap in 0..24i32 {
+        let (x, y) = ((-30000 + tap * 2500) as i16, (28000 - tap * 2300) as i16);
+        let button = if tap % 3 == 2 { 2 } else { 1 };
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X, x);
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_Y, y);
+        finger(0, 1);
+        run(1);
+        if button == 2 {
+            finger(1, 1);
+            run(1);
+        }
+        finger(0, 0);
+        finger(1, 0);
+        run(12 + tap as usize % 4);
+        // The text screen is 640x200 to the driver.
+        let on = |v: i16, size: i32| (v as i32 + 32767) * size / 65534;
+        let (buttons, seen_x, seen_y) = mouse_seen();
+        assert_eq!(buttons, button, "tap {tap}");
+        assert!((seen_x - on(x, 640)).abs() <= 8, "tap {tap}: x {seen_x}");
+        assert!((seen_y - on(y, 200)).abs() <= 8, "tap {tap}: y {seen_y}");
+    }
+    stop();
+}
+
+/// A drag, as a selection box needs it: the program sees the button go
+/// down where the finger did, and the pointer where the finger went.
+/// Without it, the pointer stayed where the finger came down.
+#[test]
+fn a_program_sees_a_finger_drag() {
+    let dir = scratch("direct-touch-drag");
+    fs::write(dir.join("MOUSE.COM"), MOUSE_READER).unwrap();
+    start(&dir, &[("rust_dos_direct_touch", "on")]);
+    assert!(load(Some(&dir.join("MOUSE.COM"))));
+    run(180);
+    let finger = |x: i16, down: i16| {
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X, x);
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED, down);
+    };
+    // The places that the program sees with the button down.
+    let mut seen = Vec::new();
+    for x in (-20000..=19000).step_by(1000) {
+        finger(x, 1);
+        run(1);
+        let (buttons, x, _) = mouse_seen();
+        if buttons != 0 && seen.last() != Some(&x) {
+            seen.push(x);
+        }
+    }
+    finger(0, 0);
+    run(15);
+    let on = |v: i32| (v + 32767) * 640 / 65534;
+    assert!((seen[0] - on(-20000)).abs() <= 8, "{seen:?}");
+    assert!(seen.len() > 5 && seen.is_sorted(), "{seen:?}");
+    let (buttons, x, _) = mouse_seen();
+    assert_eq!(buttons, 1);
+    assert!((x - on(19000)).abs() <= 8, "ended at {x}");
+    stop();
+}
+
+/// RetroArch on Android reports no press for a finger on the black border,
+/// but counts it, and gives its place as the picture's edge. The drag ended
+/// where the finger left the picture, short of the edge.
+#[test]
+fn a_drag_off_the_picture_goes_on_at_its_edge() {
+    let dir = scratch("direct-touch-drag-border");
+    fs::write(dir.join("MOUSE.COM"), MOUSE_READER).unwrap();
+    start(&dir, &[("rust_dos_direct_touch", "on")]);
+    assert!(load(Some(&dir.join("MOUSE.COM"))));
+    run(180);
+    let finger = |x: i16, pressed: i16, count: i16| {
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_X, x);
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_PRESSED, pressed);
+        set_input(0, RETRO_DEVICE_POINTER, 0, RETRO_DEVICE_ID_POINTER_COUNT, count);
+    };
+    for x in [0, 20000] {
+        finger(x, 1, 1);
+        run(15);
+    }
+    finger(32767, 0, 1);
+    run(15);
+    let (buttons, x, _) = mouse_seen();
+    assert_eq!(buttons, 1);
+    assert!(x >= 639 - 8, "the pointer is at {x}");
+    // Once it lifts, the next tap is a tap of its own.
+    finger(32767, 0, 0);
+    run(15);
+    finger(-20000, 1, 1);
+    run(2);
+    finger(-20000, 0, 0);
+    run(15);
+    let on = (-20000 + 32767) * 640 / 65534;
+    let (_, x, _) = mouse_seen();
+    assert!((x - on).abs() <= 8, "the tap is at {x}");
+    stop();
+}
+
+/// RetroArch on Android reports a finger that slides in from the black
+/// border as pressed once it is in the picture, and that clicked at the
+/// picture's edge.
+#[test]
+fn a_finger_that_slides_into_the_picture_does_not_click() {
+    let dir = scratch("direct-touch-border");
+    fs::write(dir.join("MOUSE.COM"), MOUSE_READER).unwrap();
+    start(&dir, &[("rust_dos_direct_touch", "on")]);
+    assert!(load(Some(&dir.join("MOUSE.COM"))));
+    run(180);
+    let pointer = |id, value| set_input(0, RETRO_DEVICE_POINTER, 0, id, value);
+    // On the border for a few frames first, then straight down inside.
+    for (border, clicked) in [(5, 0), (0, 1)] {
+        pointer(RETRO_DEVICE_ID_POINTER_COUNT, 1);
+        run(border);
+        pointer(RETRO_DEVICE_ID_POINTER_PRESSED, 1);
+        run(15);
+        pointer(RETRO_DEVICE_ID_POINTER_PRESSED, 0);
+        pointer(RETRO_DEVICE_ID_POINTER_COUNT, 0);
+        run(15);
+        assert_eq!(mouse_seen().0, clicked, "{border} frames on the border");
+    }
+    stop();
+}
+
+/// Direct touch replaces the right stick's mouse on a port played as
+/// keyboard too: R2, that mouse's left button, still clicked there.
+#[test]
+fn direct_touch_replaces_the_right_stick_s_mouse_on_a_port_as_keyboard() {
+    let dir = scratch("direct-touch-stick");
+    fs::write(dir.join("MOUSE.COM"), MOUSE_READER).unwrap();
+    for (direct_touch, clicked) in [("off", 1), ("on", 0)] {
+        let options = [
+            ("rust_dos_direct_touch", direct_touch),
+            ("rust_dos_analog_mouse", "true"),
+        ];
+        start(&dir, &options);
+        assert!(load(Some(&dir.join("MOUSE.COM"))));
+        let keys = retro_device_subclass(RETRO_DEVICE_JOYPAD, 0);
+        retro_set_controller_port_device(0, keys);
+        run(180);
+        set_input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2, 1);
+        run(12);
+        set_input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R2, 0);
+        run(12);
+        assert_eq!(mouse_seen().0, clicked, "direct touch {direct_touch}");
+        stop();
+    }
+}
+
+fn button(id: u32, down: bool) {
+    set_input(0, RETRO_DEVICE_JOYPAD, 0, id, down as i16);
+}
+
+const GAMEPAD_AS_KEYBOARD: u32 = retro_device_subclass(RETRO_DEVICE_JOYPAD, 0);
+const GAME_PORT_JOYSTICK: u32 = retro_device_subclass(RETRO_DEVICE_JOYPAD, 1);
+
+/// Doom's menu couldn't be opened with the gamepad of a port that the
+/// player hadn't set, for which a frontend says `RETRO_DEVICE_JOYPAD`. A
+/// device the player chose wins over the configuration's `pad`.
+#[test]
+fn the_first_port_presses_keys_where_the_game_reads_no_joystick() {
+    let dir = scratch("port-auto-keys");
+    fs::create_dir_all(dir.join("system/rust-dos")).unwrap();
+    fs::write(dir.join("KEYS.COM"), KEY_READER).unwrap();
+    for (pad, device, keys) in [
+        ("auto", RETRO_DEVICE_JOYPAD, true),
+        ("keys", RETRO_DEVICE_JOYPAD, true),
+        ("joystick", RETRO_DEVICE_JOYPAD, false),
+        ("joystick", GAMEPAD_AS_KEYBOARD, true),
+        ("keys", GAME_PORT_JOYSTICK, false),
+    ] {
+        let conf = format!("[joystick]\npad={pad}\n");
+        fs::write(dir.join("system/rust-dos/rust-dos.conf"), conf).unwrap();
+        start(&dir, &[]);
+        assert!(load(Some(&dir.join("KEYS.COM"))));
+        retro_set_controller_port_device(0, device);
+        run(180);
+        for (id, key) in [
+            (RETRO_DEVICE_ID_JOYPAD_SELECT, 0x011B),
+            (RETRO_DEVICE_ID_JOYPAD_START, 0x1C0D),
+            (RETRO_DEVICE_ID_JOYPAD_DOWN, 0x5000),
+        ] {
+            button(id, true);
+            run(10);
+            button(id, false);
+            run(10);
+            let read = map_word(0x320) == Some(key);
+            assert_eq!(read, keys, "pad={pad}, device {device}, button {id}");
+        }
+        stop();
+    }
+}
+
+/// A program that reads joystick A once a tick of the BIOS's timer, as a
+/// game does, with the port's byte once X has dropped at 4F0h and the reads
+/// X took at 4F2h, and keeps the last key pressed at 4F4h. It leaves the
+/// port alone while the byte at 4F6h isn't 0, as a game may in its menu.
+#[rustfmt::skip]
+const JOYSTICK_READER: &[u8] = &[
+    0x31, 0xC0,             // xor ax, ax
+    0x8E, 0xD8,             // mov ds, ax
+    0xB4, 0x01,             // tick: mov ah, 1
+    0xCD, 0x16,             // int 16h
+    0x74, 0x07,             // jz stick
+    0xB4, 0x00,             // mov ah, 0
+    0xCD, 0x16,             // int 16h
+    0xA3, 0xF4, 0x04,       // mov [04F4h], ax
+    0x80, 0x3E, 0xF6, 0x04, 0x00, // stick: cmp byte [04F6h], 0
+    0x75, 0x13,             // jne time
+    0xBA, 0x01, 0x02,       // mov dx, 201h
+    0xEE,                   // out dx, al
+    0x31, 0xC9,             // xor cx, cx
+    0x41,                   // read: inc cx
+    0xEC,                   // in al, dx
+    0xA8, 0x01,             // test al, 1
+    0x75, 0xFA,             // jnz read
+    0x89, 0x0E, 0xF2, 0x04, // mov [04F2h], cx
+    0xA2, 0xF0, 0x04,       // mov [04F0h], al
+    0xA0, 0x6C, 0x04,       // time: mov al, [046Ch]
+    0x3A, 0x06, 0x6C, 0x04, // wait: cmp al, [046Ch]
+    0x74, 0xFA,             // je wait
+    0xEB, 0xCE,             // jmp tick
+];
+
+/// A game that plays with the joystick still has it on a port the player
+/// hadn't set, and the buttons no joystick has press their keys: Esc opens
+/// its menu.
+#[test]
+fn the_first_port_is_the_joystick_of_a_game_that_reads_it() {
+    let dir = scratch("port-auto-joystick");
+    fs::write(dir.join("JOY.COM"), JOYSTICK_READER).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("JOY.COM"))));
+    retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    run(180);
+    let seen = || {
+        with_ram(|ram| {
+            let word = |at: usize| u16::from_le_bytes([ram[at], ram[at + 1]]);
+            (ram[0x4F0] & 0x10 == 0, word(0x4F2), word(0x4F4))
+        })
+    };
+    let (fire, centre, _) = seen();
+    assert!(!fire && centre > 100, "at rest: {centre} reads");
+    button(RETRO_DEVICE_ID_JOYPAD_LEFT, true);
+    button(RETRO_DEVICE_ID_JOYPAD_B, true);
+    run(20);
+    let (fire, left, key) = seen();
+    assert!(fire && left < centre / 4, "pushed left: {left} reads, {centre} at rest");
+    assert_ne!(key, 0x4B00, "the joystick presses no cursor key");
+    assert_eq!(shift_flags() & 0x04, 0, "nor Ctrl");
+    button(RETRO_DEVICE_ID_JOYPAD_LEFT, false);
+    button(RETRO_DEVICE_ID_JOYPAD_B, false);
+    button(RETRO_DEVICE_ID_JOYPAD_SELECT, true);
+    run(20);
+    assert_eq!(seen().2, 0x011B, "Select is Esc");
+    button(RETRO_DEVICE_ID_JOYPAD_SELECT, false);
+    // Port 2 is a joystick too, and each of two has two buttons: X keeps its
+    // key. The first alone has four, X the last.
+    const SHIFT: u8 = 0x02;
+    let top = || {
+        let fourth = with_ram(|ram| ram[0x4F0] & 0x80 == 0);
+        (fourth, shift_flags() & SHIFT)
+    };
+    button(RETRO_DEVICE_ID_JOYPAD_X, true);
+    run(20);
+    assert_eq!(top(), (false, SHIFT), "beside another joystick");
+    retro_set_controller_port_device(1, RETRO_DEVICE_NONE);
+    run(20);
+    assert_eq!(top(), (true, 0), "alone");
+    stop();
+}
+
+/// Whether the game that `JOYSTICK_READER` is leaves the port alone.
+fn leave_the_port(alone: bool) {
+    let ram = retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM) as *mut u8;
+    // SAFETY: the machine's RAM, which nothing else uses between frames.
+    unsafe { *ram.add(0x4F6) = alone as u8 };
+}
+
+/// A button held while the game turns to the joystick or away from it is
+/// let go on the side it leaves, and a state loaded then leaves no key
+/// down.
+#[test]
+fn a_button_held_moves_between_the_keys_and_the_joystick() {
+    let dir = scratch("port-auto-switch");
+    fs::write(dir.join("JOY.COM"), JOYSTICK_READER).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("JOY.COM"))));
+    retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    run(180);
+    const CTRL: u8 = 0x04;
+    let fire = || with_ram(|ram| ram[0x4F0] & 0x10 == 0);
+    button(RETRO_DEVICE_ID_JOYPAD_B, true);
+    run(20);
+    assert_eq!((fire(), shift_flags() & CTRL), (true, 0), "the joystick's button");
+    leave_the_port(true);
+    run(100);
+    assert_eq!(shift_flags() & CTRL, CTRL, "Ctrl in the menu");
+    leave_the_port(false);
+    run(60);
+    assert_eq!((fire(), shift_flags() & CTRL), (true, 0), "the joystick's again");
+    leave_the_port(true);
+    run(100);
+    assert_eq!(shift_flags() & CTRL, CTRL);
+    let size = retro_serialize_size();
+    let mut state = vec![0u8; size];
+    assert!(unsafe { retro_serialize(state.as_mut_ptr() as *mut c_void, size) });
+    button(RETRO_DEVICE_ID_JOYPAD_B, false);
+    run(5);
+    assert_eq!(shift_flags() & CTRL, 0, "let go");
+    assert!(unsafe { retro_unserialize(state.as_ptr() as *const c_void, size) });
+    run(5);
+    assert_eq!(shift_flags() & CTRL, 0, "the state's Ctrl goes up");
+    stop();
+}
+
+/// Many games look for a joystick once, as they start, and play without one
+/// for good if there is none. The pad presses keys then, and still has to be
+/// found: X's reads, kept at 4F2h, are a centred stick's. Then the program
+/// reads keys as `KEY_READER` does.
+#[rustfmt::skip]
+const JOYSTICK_LOOK: &[u8] = &[
+    0xBA, 0x01, 0x02,       // mov dx, 201h
+    0xEE,                   // out dx, al
+    0x31, 0xC9,             // xor cx, cx
+    0x41,                   // read: inc cx
+    0xEC,                   // in al, dx
+    0xA8, 0x01,             // test al, 1
+    0x75, 0xFA,             // jnz read
+    0x1E,                   // push ds
+    0x31, 0xC0,             // xor ax, ax
+    0x8E, 0xD8,             // mov ds, ax
+    0x89, 0x0E, 0xF2, 0x04, // mov [04F2h], cx
+    0x1F,                   // pop ds
+    0xB4, 0x00,             // key: mov ah, 0
+    0xCD, 0x16,             // int 16h
+    0xA3, 0x00, 0x02,       // mov [0200h], ax
+    0xEB, 0xF7,             // jmp key
+];
+
+#[test]
+fn a_game_that_looks_for_a_joystick_once_finds_a_centred_one() {
+    let dir = scratch("port-auto-look");
+    fs::write(dir.join("LOOK.COM"), JOYSTICK_LOOK).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("LOOK.COM"))));
+    retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    run(180);
+    let reads = with_ram(|ram| u16::from_le_bytes([ram[0x4F2], ram[0x4F3]]));
+    // 10 at one end of its travel and 450 at the other (joystick.rs).
+    assert!((150..310).contains(&reads), "{reads} reads");
+    button(RETRO_DEVICE_ID_JOYPAD_DOWN, true);
+    assert!(read_key(0x5000), "one look doesn't make the pad the joystick");
+    stop();
+}
+
+/// A frontend that plays the RetroPad's A with the PC's X, and hands the
+/// core the key as well: typing an x must not hold Alt. (RetroArch hands
+/// over the button alone, or the key alone while Game Focus is on.)
+#[test]
+fn a_key_that_moves_the_first_port_presses_no_other() {
+    let dir = scratch("port-auto-keyboard");
+    fs::write(dir.join("KEYS.COM"), KEY_READER).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("KEYS.COM"))));
+    retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    run(180);
+    let keyboard = with(|fe| fe.keyboard).expect("the core takes the keyboard");
+    const ALT: u8 = 0x08;
+    unsafe { keyboard(true, b'x' as u32, b'x' as u32, 0) };
+    button(RETRO_DEVICE_ID_JOYPAD_A, true);
+    for frame in 0..20 {
+        run(1);
+        assert_eq!(shift_flags() & ALT, 0, "frame {frame}");
+    }
+    assert_eq!(map_word(0x320), Some(0x2D78), "an x is typed");
+    unsafe { keyboard(false, b'x' as u32, 0, 0) };
+    button(RETRO_DEVICE_ID_JOYPAD_A, false);
+    run(5);
+    // A gamepad's A is Alt, also when a key goes down with it later.
+    button(RETRO_DEVICE_ID_JOYPAD_A, true);
+    run(5);
+    assert_eq!(shift_flags() & ALT, ALT);
+    button(RETRO_DEVICE_ID_JOYPAD_A, false);
+    run(5);
+    assert_eq!(shift_flags() & ALT, 0);
+    unsafe { keyboard(true, b'y' as u32, b'y' as u32, 0) };
+    button(RETRO_DEVICE_ID_JOYPAD_A, true);
+    run(5);
+    assert_eq!(shift_flags() & ALT, ALT, "with a y");
+    stop();
+}
+
+/// A key that closes the settings window, from a frontend that hands the
+/// core its button as well: Start was Enter in the game then.
+#[test]
+fn a_key_that_closes_the_settings_window_presses_no_button_s_key() {
+    let dir = scratch("port-auto-window-key");
+    fs::write(dir.join("KEYS.COM"), KEY_READER).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("KEYS.COM"))));
+    retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
+    run(180);
+    let keyboard = with(|fe| fe.keyboard).expect("the core takes the keyboard");
+    for down in [true, false] {
+        button(RETRO_DEVICE_ID_JOYPAD_L3, down);
+        button(RETRO_DEVICE_ID_JOYPAD_R3, down);
+        run(3);
+    }
+    unsafe { keyboard(true, key::ESCAPE, 0, 0) };
+    button(RETRO_DEVICE_ID_JOYPAD_START, true);
+    run(20);
+    assert_ne!(map_word(0x320), Some(0x1C0D), "the key's Start");
+    unsafe { keyboard(false, key::ESCAPE, 0, 0) };
+    button(RETRO_DEVICE_ID_JOYPAD_START, false);
+    run(5);
+    // The window is closed: the gamepad's Start is Enter.
+    button(RETRO_DEVICE_ID_JOYPAD_START, true);
+    assert!(read_key(0x1C0D));
+    stop();
+}
+
+/// B closes the settings window, and was Ctrl, a shot in many games, while
+/// it was still held.
+#[test]
+fn the_button_that_closes_the_settings_window_stays_out_of_the_game() {
+    let dir = scratch("port-auto-window");
+    fs::write(dir.join("KEYS.COM"), KEY_READER).unwrap();
+    const CTRL: u8 = 0x04;
+    for device in [RETRO_DEVICE_JOYPAD, GAMEPAD_AS_KEYBOARD] {
+        start(&dir, &[]);
+        assert!(load(Some(&dir.join("KEYS.COM"))));
+        retro_set_controller_port_device(0, device);
+        run(180);
+        for down in [true, false] {
+            button(RETRO_DEVICE_ID_JOYPAD_L3, down);
+            button(RETRO_DEVICE_ID_JOYPAD_R3, down);
+            run(3);
+        }
+        button(RETRO_DEVICE_ID_JOYPAD_B, true);
+        run(10);
+        assert_eq!(shift_flags() & CTRL, 0, "device {device}: B closes the window");
+        button(RETRO_DEVICE_ID_JOYPAD_B, false);
+        run(3);
+        button(RETRO_DEVICE_ID_JOYPAD_B, true);
+        run(5);
+        assert_eq!(shift_flags() & CTRL, CTRL, "device {device}: B is Ctrl again");
+        button(RETRO_DEVICE_ID_JOYPAD_B, false);
+        run(3);
+        stop();
+    }
+}
+
 /// A .dosz's DOS.YML: keys typed as it starts, and a gamepad mapping with
-/// an action wheel, on the port played as keyboard.
+/// an action wheel, on the first port as the player left it and as
+/// keyboard.
 #[test]
 fn a_package_s_keys_and_gamepad_mapping_play() {
-    let dir = scratch("dos-yml-input");
+    for device in [RETRO_DEVICE_JOYPAD, GAMEPAD_AS_KEYBOARD] {
+        package_with_a_mapping(device);
+    }
+}
+
+fn package_with_a_mapping(device: u32) {
+    let dir = scratch(&format!("dos-yml-input-{device}"));
     let yml = b"run_path: C:\\KEYS.COM\r\nrun_input: (WAIT:100)b\r\ninput_pad_x: space Jump\r\ninput_pad_l: wheel\r\ninput_wheel_1: a Ay\r\ninput_wheel_2: c Cee\r\n";
     fs::write(dir.join("Keys.dosz"), zip(&[("KEYS.COM", KEY_READER), ("DOS.YML", yml)])).unwrap();
     start(&dir, &[]);
     assert!(load(Some(&dir.join("Keys.dosz"))));
     assert!(read_key(0x3062), "the package's b is typed");
-    let keys = retro_device_subclass(RETRO_DEVICE_JOYPAD, 0);
-    retro_set_controller_port_device(0, keys);
+    retro_set_controller_port_device(0, device);
     set_input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X, 1);
     assert!(read_key(0x3920), "X is the space bar");
     set_input(0, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_X, 0);
@@ -763,6 +1587,292 @@ fn the_disks_of_a_playlist_change_through_disk_control() {
     run(2);
     assert!(with(|fe| fe.messages.iter().any(|m| m.contains("disk 2 of 2"))), "{:?}", with(|fe| fe.messages.clone()));
     stop();
+}
+
+/// The frontend's disk control stays with the content's disks when the
+/// player gives their drive another letter. Saved there (F2), they are on
+/// the content's own letter at the next start.
+#[test]
+fn the_disk_control_follows_a_drive_that_moves() {
+    let dir = scratch("disks-move");
+    let preset = rust_dos::makeimg::preset("fd_1440kb");
+    let spec = rust_dos::makeimg::ImageSpec { preset, ..Default::default() };
+    let floppy = rust_dos::makeimg::plan(&spec).unwrap();
+    let [one, two] = ["one.img", "two.img"].map(|name| dir.join(name));
+    for image in [&one, &two] {
+        rust_dos::makeimg::write(image, &floppy, true).unwrap();
+    }
+    fs::write(dir.join("game.m3u"), "one.img\ntwo.img\n").unwrap();
+    let conf = format!("[drives]\nB=\"{}\" \"{}\" floppy\n", one.display(), two.display());
+    fs::create_dir_all(dir.join("system/rust-dos")).unwrap();
+    fs::write(dir.join("system/rust-dos/rust-dos.conf"), conf).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&dir.join("game.m3u"))), "B: has the same disks");
+    run(120);
+    let disks = with(|fe| fe.disks).expect("disk control");
+    unsafe {
+        assert_eq!((disks.get_num_images)(), 2);
+        type_text("REMOUNT A B\r");
+        run(60);
+        assert_eq!((disks.get_num_images)(), 2, "on B: now");
+        assert!((disks.set_eject_state)(true));
+        assert!((disks.set_image_index)(1));
+        assert!((disks.set_eject_state)(false));
+        assert_eq!((disks.get_image_index)(), 1);
+    }
+    stop();
+}
+
+/// The formatted floppies `names` in `dir`, as MAKEIMG makes them.
+fn floppies(dir: &Path, names: &[&str]) {
+    let preset = rust_dos::makeimg::preset("fd_1440kb");
+    let spec = rust_dos::makeimg::ImageSpec { preset, ..Default::default() };
+    let floppy = rust_dos::makeimg::plan(&spec).unwrap();
+    for name in names {
+        rust_dos::makeimg::write(&dir.join(name), &floppy, true).unwrap();
+    }
+}
+
+/// An ISO 9660 disc with nothing in its root directory.
+fn empty_iso() -> Vec<u8> {
+    let both = |n: u32| [n.to_le_bytes(), n.to_be_bytes()].concat();
+    let record = |name: u8| {
+        let mut r = vec![34, 0];
+        r.extend(both(18));
+        r.extend(both(2048));
+        r.extend([99, 1, 1, 0, 0, 0, 0, 2, 0, 0, 1, 0, 0, 1, 1, name]);
+        r
+    };
+    let mut iso = vec![0; 20 * 2048];
+    iso[16 * 2048..][..7].copy_from_slice(b"\x01CD001\x01");
+    iso[16 * 2048 + 80..][..8].copy_from_slice(&both(20));
+    iso[16 * 2048 + 128..][..4].copy_from_slice(&[0, 8, 8, 0]);
+    iso[16 * 2048 + 156..][..34].copy_from_slice(&record(0));
+    iso[17 * 2048..][..7].copy_from_slice(b"\xFFCD001\x01");
+    iso[18 * 2048..][..68].copy_from_slice(&[record(0), record(1)].concat());
+    iso
+}
+
+/// The names of the disk control's images, and which is in.
+fn disk_list() -> (Vec<String>, u32) {
+    let disks = with(|fe| fe.disks).expect("disk control");
+    let label = |i| unsafe {
+        let mut label = [0 as c_char; 64];
+        assert!((disks.get_image_label)(i, label.as_mut_ptr(), label.len()));
+        CStr::from_ptr(label.as_ptr()).to_str().unwrap().to_string()
+    };
+    unsafe { ((0..(disks.get_num_images)()).map(label).collect(), (disks.get_image_index)()) }
+}
+
+/// Open the drive, pick the disk `index` and close it, as a frontend does.
+fn pick_disk(index: u32) -> bool {
+    let disks = with(|fe| fe.disks).expect("disk control");
+    unsafe {
+        (disks.set_eject_state)(true)
+            && (disks.set_image_index)(index)
+            && (disks.set_eject_state)(false)
+    }
+}
+
+/// Add the image `path` and put it in, as RetroArch's *Load New Disc* does.
+fn load_new_disk(path: &Path) -> bool {
+    let disks = with(|fe| fe.disks).expect("disk control");
+    let path = CString::new(path.to_string_lossy().as_bytes()).unwrap();
+    let info = retro_game_info {
+        path: path.as_ptr(),
+        data: ptr::null(),
+        size: 0,
+        meta: ptr::null(),
+    };
+    unsafe {
+        assert!((disks.set_eject_state)(true));
+        assert!((disks.add_image_index)());
+        let index = (disks.get_num_images)() - 1;
+        (disks.replace_image_index)(index, &info)
+            && (disks.set_image_index)(index)
+            && (disks.set_eject_state)(false)
+    }
+}
+
+/// The disk control had no disks but a playlist's: those that a profile
+/// lists in its `[drives]` changed only with Ctrl+F4 (#5604).
+#[test]
+fn the_disks_of_a_profile_change_through_disk_control() {
+    let dir = scratch("disks-profile");
+    floppies(&dir, &["a1.img", "a2.img", "b1.img", "b2.img", "b3.img"]);
+    let file = dir.join("Marker.conf");
+    let drives = "A=\"a1.img\" \"a2.img\" floppy\nB=\"b1.img\" \"b2.img\" floppy\n";
+    fs::write(&file, format!("[drives]\nC=\".\"\n{drives}[autoexec]\nC:\n")).unwrap();
+    // Typed keys have no colon, and DIR isn't counted as using the drive.
+    fs::write(dir.join("USEA.BAT"), "COPY /Y C:\\USEA.BAT A:\\\r\n").unwrap();
+    let list = [dir.join("b3.img"), dir.join("a1.img")].map(|p| p.display().to_string());
+    let mount = format!("MOUNT A \"{}\" \"{}\" -t floppy\r\n", list[0], list[1]);
+    fs::write(dir.join("LIST.BAT"), format!("MOUNT -u A\r\nMOUNT -u B\r\n{mount}")).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&file)));
+    run(120);
+    let names = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    let [a, b] = [["a1.img", "a2.img"], ["b1.img", "b2.img"]].map(|list| names(&list));
+    assert_eq!(disk_list(), (b.clone(), 0), "the drive mounted last");
+    assert!(pick_disk(1));
+    assert_eq!(disk_list(), (b.clone(), 1));
+    // The drive used last is the one, but not while another is open.
+    let disks = with(|fe| fe.disks).unwrap();
+    unsafe { assert!((disks.set_eject_state)(true)) };
+    type_text("usea\r");
+    run(120);
+    assert_eq!(disk_list(), (b.clone(), 1), "open");
+    unsafe {
+        assert!((disks.set_image_index)(0));
+        assert!((disks.set_eject_state)(false));
+    }
+    assert_eq!(disk_list(), (b.clone(), 0), "changed last");
+    type_text("usea\r");
+    run(120);
+    assert_eq!(disk_list(), (a, 0), "used last");
+    // An image is added to that drive's list, or picked in the one that has
+    // it.
+    assert!(load_new_disk(&dir.join("b3.img")));
+    assert_eq!(disk_list(), (names(&["a1.img", "a2.img", "b3.img"]), 2));
+    assert!(load_new_disk(&dir.join("b2.img")));
+    assert_eq!(disk_list(), (b, 1));
+    // A list mounted in play counts as those of the profile.
+    type_text("list\r");
+    run(300);
+    assert_eq!(disk_list(), (names(&["b3.img", "a1.img"]), 0));
+    stop();
+}
+
+/// An image that the frontend loads goes in a drive of its kind, whatever
+/// drive's list it is added to.
+#[test]
+fn a_floppy_loaded_beside_a_list_of_cds_goes_in_its_own_drive() {
+    let dir = scratch("disks-kinds");
+    floppies(&dir, &["a1.img", "a2.img"]);
+    for name in ["d1.iso", "d2.iso"] {
+        fs::write(dir.join(name), empty_iso()).unwrap();
+    }
+    let file = dir.join("Marker.conf");
+    let drives = "[drives]\nC=\".\"\nA=\"a1.img\" floppy\nD=\"d1.iso\" \"d2.iso\"\n";
+    fs::write(&file, format!("{drives}[autoexec]\nC:\n")).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&file)));
+    run(120);
+    let cds = vec!["d1.iso".to_string(), "d2.iso".to_string()];
+    assert_eq!(disk_list(), (cds.clone(), 0));
+    with(|fe| fe.messages.clear());
+    assert!(load_new_disk(&dir.join("a2.img")));
+    run(2);
+    let told = with(|fe| fe.messages.clone());
+    assert!(told.len() == 1 && told[0].starts_with("A:"), "{told:?}");
+    let floppies = vec!["a1.img".to_string(), "a2.img".to_string()];
+    assert_eq!(disk_list(), (floppies.clone(), 1), "changed last");
+    // One that doesn't open leaves the lists as they were.
+    let cue = "FILE \"none.bin\" BINARY\nTRACK 01 MODE1/2352\nINDEX 01 00:00:00\n";
+    fs::write(dir.join("d3.cue"), cue).unwrap();
+    assert!(!load_new_disk(&dir.join("d3.cue")));
+    assert_eq!(disk_list(), (floppies, 1));
+    // Nor does one that is no disk take a place in them.
+    assert!(!load_new_disk(&file));
+    assert!(load_new_disk(&dir.join("d2.iso")));
+    assert_eq!(disk_list(), (cds, 1));
+    stop();
+}
+
+/// Without any disk, one that the frontend loads goes in the drive it
+/// suits, and the next of its kind joins it.
+#[test]
+fn disks_loaded_at_the_prompt_go_in_their_drives() {
+    let dir = scratch("disks-prompt");
+    floppies(&dir, &["a1.img", "a2.img"]);
+    fs::write(dir.join("d1.iso"), empty_iso()).unwrap();
+    start(&dir, &[]);
+    assert!(load(None));
+    run(60);
+    let names = |names: &[&str]| names.iter().map(|n| n.to_string()).collect::<Vec<_>>();
+    assert_eq!(disk_list(), (names(&[]), 0));
+    assert!(load_new_disk(&dir.join("a1.img")));
+    assert_eq!(disk_list(), (names(&["a1.img"]), 0));
+    assert!(load_new_disk(&dir.join("d1.iso")));
+    assert_eq!(disk_list(), (names(&["d1.iso"]), 0));
+    assert!(load_new_disk(&dir.join("a2.img")));
+    assert_eq!(disk_list(), (names(&["a1.img", "a2.img"]), 1));
+    stop();
+}
+
+/// A state from before a reset names the disk that the player loaded. The
+/// machine after it has only the content's, and refused the state.
+#[test]
+fn a_state_with_a_loaded_disk_loads_after_a_reset() {
+    let dir = scratch("disks-state");
+    fs::create_dir_all(dir.join("game")).unwrap();
+    floppies(&dir, &["a1.img", "a2.img"]);
+    let file = dir.join("game/Marker.conf");
+    fs::write(&file, "[drives]\nC=\".\"\nA=\"../a1.img\" floppy\n[autoexec]\nC:\n").unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&file)));
+    run(60);
+    assert!(load_new_disk(&dir.join("a2.img")));
+    run(2);
+    let names = vec!["a1.img".to_string(), "a2.img".to_string()];
+    assert_eq!(disk_list(), (names.clone(), 1));
+    let mut state = vec![0u8; retro_serialize_size()];
+    let size = state.len();
+    assert!(unsafe { retro_serialize(state.as_mut_ptr() as *mut c_void, size) });
+    retro_reset();
+    run(60);
+    assert_eq!(disk_list(), (names[..1].to_vec(), 0));
+    let loaded = unsafe { retro_unserialize(state.as_ptr() as *const c_void, size) };
+    assert!(loaded, "{:?}", with(|fe| fe.messages.clone()));
+    assert_eq!(disk_list(), (names, 1));
+    stop();
+}
+
+/// The list can change while the frontend has the drive open. The disk
+/// picked in it went in by its number, whatever drive had that by then.
+#[test]
+fn a_disk_picked_from_a_drive_that_is_gone_stays_out_of_the_others() {
+    let dir = scratch("disks-gone");
+    floppies(&dir, &["a1.img", "a2.img", "b1.img", "b2.img"]);
+    let file = dir.join("Marker.conf");
+    let drives = "A=\"a1.img\" \"a2.img\" floppy\nB=\"b1.img\" \"b2.img\" floppy\n";
+    fs::write(&file, format!("[drives]\nC=\".\"\n{drives}[autoexec]\nC:\n")).unwrap();
+    start(&dir, &[]);
+    assert!(load(Some(&file)));
+    run(120);
+    let disks = with(|fe| fe.disks).expect("disk control");
+    unsafe {
+        assert!((disks.set_eject_state)(true));
+        assert!((disks.set_image_index)(1), "of B:");
+        type_text("mount -u b\r");
+        run(60);
+        assert!(!(disks.set_eject_state)(false));
+    }
+    assert_eq!(disk_list(), (vec!["a1.img".to_string(), "a2.img".to_string()], 0));
+    stop();
+}
+
+/// The frontend remembers the disk that was in, and says that it can't be
+/// put back where the core doesn't.
+#[test]
+fn a_profile_starts_with_the_disk_that_the_frontend_remembers() {
+    let dir = scratch("disks-remembered");
+    floppies(&dir, &["a1.img", "a2.img", "b1.img", "b2.img"]);
+    let file = dir.join("Marker.conf");
+    let drives = "A=\"a1.img\" \"a2.img\" floppy\nB=\"b1.img\" \"b2.img\" floppy\n";
+    fs::write(&file, format!("[drives]\nC=\".\"\n{drives}[autoexec]\nC:\n")).unwrap();
+    start(&dir, &[]);
+    let disks = with(|fe| fe.disks).expect("disk control");
+    // The disk control's drive would be B:.
+    for (index, name) in [(0, "a1.img"), (1, "a2.img")] {
+        let path = CString::new(dir.join(name).to_string_lossy().as_bytes()).unwrap();
+        assert!(unsafe { (disks.set_initial_image)(index, path.as_ptr()) });
+        assert!(load(Some(&file)));
+        let names = vec!["a1.img".to_string(), "a2.img".to_string()];
+        assert_eq!(disk_list(), (names, index));
+        retro_unload_game();
+    }
+    retro_deinit();
 }
 
 #[test]
@@ -816,6 +1926,98 @@ fn an_option_changed_while_a_game_plays_stays_out_of_its_profile() {
     stop();
     let saved = fs::read_to_string(&file).unwrap();
     assert_eq!(saved, profile.replace("voodoo_renderer", "renderer"));
+}
+
+/// Run `frames`, each with its sound buffer `fill` percent full before it
+/// and `wait` spent in the frontend after it.
+fn run_with_sound(frames: usize, fill: u32, wait: std::time::Duration) {
+    if with(|fe| fe.sound_status).is_none() {
+        run(1);
+    }
+    let status = with(|fe| fe.sound_status).expect("the core asks for the sound buffer's level");
+    for _ in 0..frames {
+        unsafe { status(true, fill, fill < 25) };
+        retro_run();
+        std::thread::sleep(wait);
+    }
+}
+
+/// Run-ahead's second instance of the core asks for the sound buffer's level
+/// too, and RetroArch tells the one that asked last. The one that plays,
+/// whose state the other gets, asks again.
+#[test]
+fn the_sound_buffer_s_level_comes_back_from_run_ahead_s_second_instance() {
+    let dir = scratch("sound-level");
+    let file = dir.join("Marker.conf");
+    let profile = "[game]\nname=Marker\n\n[emulator]\ncycles=auto 2000-8000\n\n\
+                   [drives]\nC=\".\"\n\n[autoexec]\nC:\n";
+    fs::write(&file, profile).unwrap();
+    start(&dir, &[("rust_dos_cycles", "default")]);
+    assert!(load(Some(&file)));
+    let save = || {
+        let mut state = vec![0u8; retro_serialize_size()];
+        assert!(unsafe { retro_serialize(state.as_mut_ptr() as *mut c_void, state.len()) });
+    };
+    with(|fe| fe.state_context = RETRO_SAVESTATE_CONTEXT_RUNAHEAD_SAME_BINARY);
+    run_with_sound(1, 60, std::time::Duration::ZERO);
+    // The frontend has the second instance's from here on.
+    with(|fe| fe.sound_status = None);
+    save();
+    assert!(with(|fe| fe.sound_status).is_none(), "it was told in this frame");
+    run(1);
+    save();
+    assert!(with(|fe| fe.sound_status).is_some());
+    with(|fe| fe.state_context = RETRO_SAVESTATE_CONTEXT_NORMAL);
+    stop();
+}
+
+/// Without a range, nothing goes by the sound buffer's level, and the core
+/// doesn't ask for it: that costs a slow device time in each frame.
+#[test]
+fn plain_auto_does_not_ask_for_the_sound_buffer_s_level() {
+    let dir = scratch("sound-level-auto");
+    start(&dir, &[("rust_dos_cycles", "auto")]);
+    assert!(load(None));
+    run(60);
+    assert!(with(|fe| fe.sound_status).is_none());
+    stop();
+}
+
+/// A profile's speed range counts with the CPU speed option at its
+/// default. The speed held in the game is kept in the save folder, also
+/// when the content starts again, and a frontend that is late lowers it.
+#[test]
+fn a_profile_s_speed_range_holds_what_the_host_does() {
+    let dir = scratch("speed-range");
+    let profile = "[game]\nname=Marker\n\n[emulator]\ncycles=auto 2000-8000\n\n\
+                   [drives]\nC=\".\"\n\n[autoexec]\nC:\n";
+    let file = dir.join("Marker.conf");
+    fs::write(&file, profile).unwrap();
+    start(&dir, &[("rust_dos_cycles", "default")]);
+    let ms = std::time::Duration::from_millis;
+    let held = || {
+        let text = fs::read_to_string(dir.join("saves/rust-dos/held-speeds")).unwrap_or_default();
+        let game = text.lines().find(|line| !line.starts_with('#'))?;
+        let speed = game.split_once('=')?.1.split(' ').next()?;
+        speed.parse::<u32>().ok()
+    };
+    assert!(load(Some(&file)));
+    // Half a minute of play: enough to remember.
+    run_with_sound(2400, 60, ms(0));
+    retro_reset();
+    assert_eq!(held(), Some(8000), "a host that has the time");
+    retro_unload_game();
+    assert_eq!(held(), Some(8000), "a start that was over at once");
+
+    // The frontend's own work leaves the core too little: each takes 10 ms
+    // of a frame, and the speed goes under what was held.
+    assert!(load(Some(&file)));
+    run_with_sound(120, 60, ms(0));
+    with(|fe| fe.work = ms(10));
+    run_with_sound(240, 5, ms(10));
+    let late = speed().expect("a game plays");
+    assert!((2000..8000).contains(&late), "{late}");
+    stop();
 }
 
 #[test]
@@ -921,4 +2123,43 @@ fn an_archive_the_frontend_keeps_is_read_where_it_is() {
     let profile = fs::read_to_string(dir.join("saves/rust-dos/games/marker-game.conf")).unwrap();
     assert!(profile.contains("C=\"test://Marker Game.zip\""), "{}", profile);
     stop();
+}
+
+/// A rust-dos.conf in the content's folder can have come with the game:
+/// its commands mount what is in that folder and nothing else.
+#[test]
+fn a_configuration_beside_the_content_mounts_only_its_own_folder() {
+    let dir = scratch("content-conf");
+    for folder in ["game/cd", "outside"] {
+        fs::create_dir_all(dir.join(folder)).unwrap();
+    }
+    fs::write(dir.join("game/MARKER.COM"), MARKER).unwrap();
+    fs::write(dir.join("game/cd/IN.TXT"), "x").unwrap();
+    fs::write(dir.join("outside/OUT.TXT"), "x").unwrap();
+    let conf = format!(
+        "[autoexec]\nMOUNT D \"{}\"\nMOUNT E \"{}\"\n\
+         IF EXIST D:\\IN.TXT COPY D:\\IN.TXT C:\\D.TXT\n\
+         IF EXIST E:\\OUT.TXT COPY E:\\OUT.TXT C:\\E.TXT\n",
+        dir.join("game/cd").display(),
+        dir.join("outside").display()
+    );
+    fs::write(dir.join("game/rust-dos.conf"), conf).unwrap();
+    start(&dir, &[]);
+    // A frontend set to look for system files beside the content.
+    let system = dir.join("game");
+    with(|fe| fe.system = CString::new(system.to_string_lossy().as_bytes()).unwrap());
+    assert!(load(Some(&dir.join("game/MARKER.COM"))));
+    run(180);
+    assert_eq!(map_word(0x320), Some(0xBEEF), "the game runs");
+    stop();
+    assert!(made(&dir, "D.TXT"), "its own folder is mounted");
+    assert!(!made(&dir, "E.TXT"));
+}
+
+/// Whether a file called `name` is anywhere under `dir`.
+fn made(dir: &Path, name: &str) -> bool {
+    fs::read_dir(dir).unwrap().flatten().any(|entry| match entry.path().is_dir() {
+        true => made(&entry.path(), name),
+        false => entry.file_name() == name,
+    })
 }

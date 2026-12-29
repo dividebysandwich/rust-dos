@@ -1,0 +1,513 @@
+screen=00000000
+device=80004002
+textures v1
+textures v1=00000000 refs=1 root=1
+query 0=80040111 original=0 alias=0 null=0
+query 1=00000000 original=1 alias=1 null=0
+query 2=00000000 original=0 alias=2 null=0
+query 3=00000000 original=0 alias=3 null=0
+query 4=00000000 original=1 alias=1 null=0
+query 5=00000000 original=1 alias=1 null=0
+query 6=00000000 original=0 alias=6 null=0
+query 7=00000000 original=0 alias=7 null=0
+query 8=80040111 original=0 alias=8 null=0
+from 1 match=0fe
+from 2 match=0fe
+from 3 match=0fe
+from 4 match=0fe
+from 5 match=0fe
+from 6 match=0fe
+from 7 match=0fe
+app default=00000000 set=00000000 got=00001234
+class=00000000 8 Texture
+name=00000000 0
+callbacks=00000000 00000000 00000000 delete=00000000 missing=00000000
+null callback=88760316
+image same=1 w=8 buffer=1
+colors=8 shades=16 decal scale=1 transparent=0 color=ff000000
+decal size=00000000 1 1
+origin=00000000 0 0
+colors 8=00000000 8 shades=00000000 8
+colors 256=00000000 256 shades=00000000 256
+colors 0=00000000 0 shades=00000000 0
+colors 300=00000000 300 shades=00000000 300
+transparency=00000000 1 color=00000000 00123456
+changed=00000000 00000000 00000000
+changed bad size=00000000
+changed no buffer=00000000
+destroyed key=3 app=00001234
+destroyed key=1 app=00001234
+release=0
+root=0
+size 8x8=00000000 made=1
+size 6x8=00000000 made=1
+size 8x6=00000000 made=1
+size 16x8=00000000 made=1
+size 1x1=00000000 made=1
+size 256x256=00000000 made=1
+size 0x8=00000000 made=1
+size 512x8=00000000 made=1
+no buffer=88760316 made=0
+no palette=88760316 made=0
+size 0=88760316 made=0
+size 16=00000000 made=1
+aspect 0=00000000 made=1
+depth 4=00000000 made=1
+rgb set=00000000 made=1
+masks 0=00000000 made=1
+masks ff=00000000 made=1
+null image=88760316 null=1 kept=0
+mesh v1=00000000 refs=1 root=2
+query 0=00000000 original=1 alias=0 null=0
+query 1=80040111 original=0 alias=1 null=0
+query 2=80040111 original=0 alias=2 null=0
+query 3=80040111 original=0 alias=3 null=0
+query 4=00000000 original=1 alias=0 null=0
+query 5=00000000 original=1 alias=0 null=0
+query 6=00000000 original=0 alias=6 null=0
+query 7=00000000 original=0 alias=7 null=0
+query 8=80040111 original=0 alias=8 null=0
+from 0 match=0f1
+from 4 match=0f1
+from 5 match=0f1
+from 6 match=0f1
+from 7 match=0f1
+app default=00000000 set=00000000 got=00001234
+class=00000000 5 Mesh
+name=00000000 0
+callbacks=00000000 00000000 00000000 delete=00000000 missing=00000000
+null callback=88760316
+count=0
+box=00000000 00000000 00000000 00000000 to 00000000 00000000 00000000
+attributes 0 color=00000000 mapping=0 quality=0 texture=88760316 null=1 material=88760316 null=1
+add=00000000 id=0
+add mixed=00000000 id=1
+bad index=00000000 id=2
+no vertices=88760316 id=0
+null data=88760316 id=0
+null id=00000000
+count=4
+group 0=00000000 v=4 f=2 per=3 size=6: 0 1 2 0 2 3
+size only=00000000 6
+short=80070057 0 eeeeeeee eeeeeeee eeeeeeee
+group 1=00000000 v=4 f=2 per=0 size=9: 3 0 1 2 4 0 1 2 3
+size only=00000000 9
+short=80070057 0 eeeeeeee eeeeeeee eeeeeeee
+group 100=88760316 v=0 f=0 per=0 size=0:
+size only=88760316 0
+short=88760316 0 eeeeeeee eeeeeeee eeeeeeee
+attributes 0 color=ffffffff mapping=0 quality=89 texture=00000000 null=1 material=00000000 null=1
+attributes 100 color=00000000 mapping=0 quality=0 texture=88760316 null=1 material=88760316 null=1
+box=00000000 00000000 00000000 00000000 to 00000000 00000000 00000000
+fresh vertices=00000000
+fresh 00000000 00000000 00000000 n 00000000 00000000 00000000 t 00000000 00000000 c 00000000
+set=00000000
+past end=88760316
+wrong group=88760316
+get=00000000
+v 00000000 c0000000 40a00000 n 00000000 00000000 c0000000 t 00000000 3f800000 c 10203040
+v 3f800000 bf800000 40800000 n 00000000 00000000 c0000000 t 3e800000 3f400000 c 10203041
+v 40000000 40000000 40400000 n 00000000 00000000 c0000000 t 3f000000 3f000000 c 10203042
+v 40400000 40e00000 40000000 n 00000000 00000000 c0000000 t 3f400000 3e800000 c 10203043
+get part=00000000
+v3 40400000 40e00000 40000000 n 00000000 00000000 c0000000 t 3f400000 3e800000 c 10203043
+get past=88760316
+box=00000000 00000000 c0000000 00000000 to 40400000 40e00000 40a00000
+color=00000000
+attributes 0 color=12345678 mapping=0 quality=89 texture=00000000 null=1 material=00000000 null=1
+rgb=00000000
+attributes 0 color=ffff7f3f mapping=0 quality=89 texture=00000000 null=1 material=00000000 null=1
+mapping=00000000
+attributes 0 color=ffff7f3f mapping=7 quality=89 texture=00000000 null=1 material=00000000 null=1
+mapping high=00000000
+attributes 0 color=ffff7f3f mapping=10 quality=89 texture=00000000 null=1 material=00000000 null=1
+quality=00000000
+attributes 0 color=ffff7f3f mapping=10 quality=88 texture=00000000 null=1 material=00000000 null=1
+quality odd=00000000
+attributes 0 color=ffff7f3f mapping=10 quality=12345 texture=00000000 null=1 material=00000000 null=1
+wrong color=88760316 rgb=88760316 mapping=88760316 quality=88760316
+all colors=00000000
+attributes 0 color=ff00ff00 mapping=10 quality=88 texture=00000000 null=1 material=00000000 null=1
+attributes 1 color=ff00ff00 mapping=0 quality=89 texture=00000000 null=1 material=00000000 null=1
+attributes -1 color=00000000 mapping=0 quality=0 texture=88760316 null=1 material=88760316 null=1
+texture=00000000 refs=1
+set texture=00000000 refs=2
+again=00000000 refs=2
+other group=00000000 refs=3
+get texture=00000000 same=1 refs=4
+clone=00000000 same=0 refs=1 mesh=1 texture=5 app=00000000
+clone count=4
+group 0=00000000 v=4 f=2 per=3 size=6: 0 1 2 0 2 3
+size only=00000000 6
+short=80070057 0 eeeeeeee eeeeeeee eeeeeeee
+attributes 0 color=ff00ff00 mapping=10 quality=88 texture=00000000 null=0 material=00000000 null=1
+change original=00000000
+clone v0 00000000 c0000000 40a00000 n 00000000 00000000 c0000000 t 00000000 3f800000 c 10203040
+change clone=00000000
+original v1 3f800000 bf800000 40800000 n 00000000 00000000 c0000000 t 3e800000 3f400000 c 10203041
+clone v1 42700000 bf800000 40800000 n 00000000 00000000 c0000000 t 3e800000 3f400000 c 10203041
+attributes 0 color=ff00ff00 mapping=10 quality=88 texture=00000000 null=0 material=00000000 null=1
+attributes 0 color=ff112233 mapping=10 quality=88 texture=00000000 null=0 material=00000000 null=1
+clone texture dropped, refs=4
+second clone=00000000
+release clone=0
+box=00000000 00000000 c0000000 00000000 to 42700000 40e00000 40a00000
+scale=00000000
+box=00000000 00000000 c0c00000 00000000 to 42c80000 41a80000 41a00000
+scaled 40000000 c0400000 41800000 n 00000000 00000000 c0000000 t 3e800000 3f400000 c 10203041
+translate=00000000
+box=00000000 3f800000 c0800000 40400000 to 42ca0000 41b80000 41b80000
+moved 40400000 bf800000 41980000 n 00000000 00000000 c0000000 t 3e800000 3f400000 c 10203041
+null texture=00000000 refs=2
+attributes 0 color=ff00ff00 mapping=10 quality=88 texture=00000000 null=1 material=00000000 null=1
+destroyed key=3 app=00001234
+destroyed key=1 app=00001234
+mesh release=0
+texture left=1
+root=1
+frame texture v1=00000000 refs=2
+get=00000000 same=1 refs=3
+again=00000000 refs=2
+background image=00000000 refs=3
+clear=00000000 refs=2
+frame release=0 texture=1
+textures v2
+textures v2=00000000 refs=1 root=1
+query 0=80040111 original=0 alias=0 null=0
+query 1=00000000 original=0 alias=1 null=0
+query 2=00000000 original=1 alias=2 null=0
+query 3=00000000 original=0 alias=3 null=0
+query 4=00000000 original=0 alias=1 null=0
+query 5=00000000 original=0 alias=1 null=0
+query 6=00000000 original=0 alias=6 null=0
+query 7=00000000 original=0 alias=7 null=0
+query 8=80040111 original=0 alias=8 null=0
+from 1 match=0fe
+from 2 match=0fe
+from 3 match=0fe
+from 4 match=0fe
+from 5 match=0fe
+from 6 match=0fe
+from 7 match=0fe
+app default=00000000 set=00000000 got=00001234
+class=00000000 8 Texture
+name=00000000 0
+callbacks=00000000 00000000 00000000 delete=00000000 missing=00000000
+null callback=88760316
+image same=1 w=8 buffer=1
+colors=8 shades=16 decal scale=1 transparent=0 color=ff000000
+decal size=00000000 1 1
+origin=00000000 0 0
+colors 8=00000000 8 shades=00000000 8
+colors 256=00000000 256 shades=00000000 256
+colors 0=00000000 0 shades=00000000 0
+colors 300=00000000 300 shades=00000000 300
+transparency=00000000 1 color=00000000 00123456
+changed=00000000 00000000 00000000
+changed bad size=00000000
+changed no buffer=00000000
+destroyed key=3 app=00001234
+destroyed key=1 app=00001234
+release=0
+root=0
+size 8x8=00000000 made=1
+size 6x8=00000000 made=1
+size 8x6=00000000 made=1
+size 16x8=00000000 made=1
+size 1x1=00000000 made=1
+size 256x256=00000000 made=1
+size 0x8=00000000 made=1
+size 512x8=00000000 made=1
+no buffer=88760316 made=0
+no palette=88760316 made=0
+size 0=88760316 made=0
+size 16=00000000 made=1
+aspect 0=00000000 made=1
+depth 4=00000000 made=1
+rgb set=00000000 made=1
+masks 0=00000000 made=1
+masks ff=00000000 made=1
+null image=88760316 null=1 kept=0
+mesh v2=00000000 refs=1 root=2
+query 0=00000000 original=1 alias=0 null=0
+query 1=80040111 original=0 alias=1 null=0
+query 2=80040111 original=0 alias=2 null=0
+query 3=80040111 original=0 alias=3 null=0
+query 4=00000000 original=1 alias=0 null=0
+query 5=00000000 original=1 alias=0 null=0
+query 6=00000000 original=0 alias=6 null=0
+query 7=00000000 original=0 alias=7 null=0
+query 8=80040111 original=0 alias=8 null=0
+from 0 match=0f1
+from 4 match=0f1
+from 5 match=0f1
+from 6 match=0f1
+from 7 match=0f1
+app default=00000000 set=00000000 got=00001234
+class=00000000 5 Mesh
+name=00000000 0
+callbacks=00000000 00000000 00000000 delete=00000000 missing=00000000
+null callback=88760316
+count=0
+box=00000000 00000000 00000000 00000000 to 00000000 00000000 00000000
+attributes 0 color=00000000 mapping=0 quality=0 texture=88760316 null=1 material=88760316 null=1
+add=00000000 id=0
+add mixed=00000000 id=1
+bad index=00000000 id=2
+no vertices=88760316 id=0
+null data=88760316 id=0
+null id=00000000
+count=4
+group 0=00000000 v=4 f=2 per=3 size=6: 0 1 2 0 2 3
+size only=00000000 6
+short=80070057 0 eeeeeeee eeeeeeee eeeeeeee
+group 1=00000000 v=4 f=2 per=0 size=9: 3 0 1 2 4 0 1 2 3
+size only=00000000 9
+short=80070057 0 eeeeeeee eeeeeeee eeeeeeee
+group 100=88760316 v=0 f=0 per=0 size=0:
+size only=88760316 0
+short=88760316 0 eeeeeeee eeeeeeee eeeeeeee
+attributes 0 color=ffffffff mapping=0 quality=89 texture=00000000 null=1 material=00000000 null=1
+attributes 100 color=00000000 mapping=0 quality=0 texture=88760316 null=1 material=88760316 null=1
+box=00000000 00000000 00000000 00000000 to 00000000 00000000 00000000
+fresh vertices=00000000
+fresh 00000000 00000000 00000000 n 00000000 00000000 00000000 t 00000000 00000000 c 00000000
+set=00000000
+past end=88760316
+wrong group=88760316
+get=00000000
+v 00000000 c0000000 40a00000 n 00000000 00000000 c0000000 t 00000000 3f800000 c 10203040
+v 3f800000 bf800000 40800000 n 00000000 00000000 c0000000 t 3e800000 3f400000 c 10203041
+v 40000000 40000000 40400000 n 00000000 00000000 c0000000 t 3f000000 3f000000 c 10203042
+v 40400000 40e00000 40000000 n 00000000 00000000 c0000000 t 3f400000 3e800000 c 10203043
+get part=00000000
+v3 40400000 40e00000 40000000 n 00000000 00000000 c0000000 t 3f400000 3e800000 c 10203043
+get past=88760316
+box=00000000 00000000 c0000000 00000000 to 40400000 40e00000 40a00000
+color=00000000
+attributes 0 color=12345678 mapping=0 quality=89 texture=00000000 null=1 material=00000000 null=1
+rgb=00000000
+attributes 0 color=ffff7f3f mapping=0 quality=89 texture=00000000 null=1 material=00000000 null=1
+mapping=00000000
+attributes 0 color=ffff7f3f mapping=7 quality=89 texture=00000000 null=1 material=00000000 null=1
+mapping high=00000000
+attributes 0 color=ffff7f3f mapping=10 quality=89 texture=00000000 null=1 material=00000000 null=1
+quality=00000000
+attributes 0 color=ffff7f3f mapping=10 quality=88 texture=00000000 null=1 material=00000000 null=1
+quality odd=00000000
+attributes 0 color=ffff7f3f mapping=10 quality=12345 texture=00000000 null=1 material=00000000 null=1
+wrong color=88760316 rgb=88760316 mapping=88760316 quality=88760316
+all colors=00000000
+attributes 0 color=ff00ff00 mapping=10 quality=88 texture=00000000 null=1 material=00000000 null=1
+attributes 1 color=ff00ff00 mapping=0 quality=89 texture=00000000 null=1 material=00000000 null=1
+attributes -1 color=00000000 mapping=0 quality=0 texture=88760316 null=1 material=88760316 null=1
+texture=00000000 refs=1
+set texture=00000000 refs=2
+again=00000000 refs=2
+other group=00000000 refs=3
+get texture=00000000 same=0 refs=4
+clone=00000000 same=0 refs=1 mesh=1 texture=5 app=00000000
+clone count=4
+group 0=00000000 v=4 f=2 per=3 size=6: 0 1 2 0 2 3
+size only=00000000 6
+short=80070057 0 eeeeeeee eeeeeeee eeeeeeee
+attributes 0 color=ff00ff00 mapping=10 quality=88 texture=00000000 null=0 material=00000000 null=1
+change original=00000000
+clone v0 00000000 c0000000 40a00000 n 00000000 00000000 c0000000 t 00000000 3f800000 c 10203040
+change clone=00000000
+original v1 3f800000 bf800000 40800000 n 00000000 00000000 c0000000 t 3e800000 3f400000 c 10203041
+clone v1 42700000 bf800000 40800000 n 00000000 00000000 c0000000 t 3e800000 3f400000 c 10203041
+attributes 0 color=ff00ff00 mapping=10 quality=88 texture=00000000 null=0 material=00000000 null=1
+attributes 0 color=ff112233 mapping=10 quality=88 texture=00000000 null=0 material=00000000 null=1
+clone texture dropped, refs=4
+second clone=00000000
+release clone=0
+box=00000000 00000000 c0000000 00000000 to 42700000 40e00000 40a00000
+scale=00000000
+box=00000000 00000000 c0c00000 00000000 to 42c80000 41a80000 41a00000
+scaled 40000000 c0400000 41800000 n 00000000 00000000 c0000000 t 3e800000 3f400000 c 10203041
+translate=00000000
+box=00000000 3f800000 c0800000 40400000 to 42ca0000 41b80000 41b80000
+moved 40400000 bf800000 41980000 n 00000000 00000000 c0000000 t 3e800000 3f400000 c 10203041
+null texture=00000000 refs=2
+attributes 0 color=ff00ff00 mapping=10 quality=88 texture=00000000 null=1 material=00000000 null=1
+destroyed key=3 app=00001234
+destroyed key=1 app=00001234
+mesh release=0
+texture left=1
+root=1
+frame texture v2=00000000 refs=2
+get=00000000 same=0 refs=3
+again=00000000 refs=2
+background image=00000000 refs=3
+clear=00000000 refs=2
+frame release=0 texture=1
+textures v3
+textures v3=00000000 refs=1 root=1
+query 0=80040111 original=0 alias=0 null=0
+query 1=00000000 original=0 alias=1 null=0
+query 2=00000000 original=0 alias=2 null=0
+query 3=00000000 original=1 alias=3 null=0
+query 4=00000000 original=0 alias=1 null=0
+query 5=00000000 original=0 alias=1 null=0
+query 6=00000000 original=0 alias=6 null=0
+query 7=00000000 original=0 alias=7 null=0
+query 8=80040111 original=0 alias=8 null=0
+from 1 match=0fe
+from 2 match=0fe
+from 3 match=0fe
+from 4 match=0fe
+from 5 match=0fe
+from 6 match=0fe
+from 7 match=0fe
+app default=00000000 set=00000000 got=00001234
+class=00000000 8 Texture
+name=00000000 0
+callbacks=00000000 00000000 00000000 delete=00000000 missing=00000000
+null callback=88760316
+image same=1 w=8 buffer=1
+colors=8 shades=16 decal scale=1 transparent=0 color=ff000000
+decal size=00000000 1 1
+origin=00000000 0 0
+colors 8=00000000 8 shades=00000000 8
+colors 256=00000000 256 shades=00000000 256
+colors 0=00000000 0 shades=00000000 0
+colors 300=00000000 300 shades=00000000 300
+transparency=00000000 1 color=00000000 00123456
+destroyed key=3 app=00001234
+destroyed key=1 app=00001234
+release=0
+root=0
+size 8x8=00000000 made=1
+size 6x8=00000000 made=1
+size 8x6=00000000 made=1
+size 16x8=00000000 made=1
+size 1x1=00000000 made=1
+size 256x256=00000000 made=1
+size 0x8=00000000 made=1
+size 512x8=00000000 made=1
+no buffer=88760316 made=0
+no palette=88760316 made=0
+size 0=88760316 made=0
+size 16=00000000 made=1
+aspect 0=00000000 made=1
+depth 4=00000000 made=1
+rgb set=00000000 made=1
+masks 0=00000000 made=1
+masks ff=00000000 made=1
+null image=88760316 null=1 kept=0
+mesh v3=00000000 refs=1 root=2
+query 0=00000000 original=1 alias=0 null=0
+query 1=80040111 original=0 alias=1 null=0
+query 2=80040111 original=0 alias=2 null=0
+query 3=80040111 original=0 alias=3 null=0
+query 4=00000000 original=1 alias=0 null=0
+query 5=00000000 original=1 alias=0 null=0
+query 6=00000000 original=0 alias=6 null=0
+query 7=00000000 original=0 alias=7 null=0
+query 8=80040111 original=0 alias=8 null=0
+from 0 match=0f1
+from 4 match=0f1
+from 5 match=0f1
+from 6 match=0f1
+from 7 match=0f1
+app default=00000000 set=00000000 got=00001234
+class=00000000 5 Mesh
+name=00000000 0
+callbacks=00000000 00000000 00000000 delete=00000000 missing=00000000
+null callback=88760316
+count=0
+box=00000000 00000000 00000000 00000000 to 00000000 00000000 00000000
+attributes 0 color=00000000 mapping=0 quality=0 texture=88760316 null=1 material=88760316 null=1
+add=00000000 id=0
+add mixed=00000000 id=1
+bad index=00000000 id=2
+no vertices=88760316 id=0
+null data=88760316 id=0
+null id=00000000
+count=4
+group 0=00000000 v=4 f=2 per=3 size=6: 0 1 2 0 2 3
+size only=00000000 6
+short=80070057 0 eeeeeeee eeeeeeee eeeeeeee
+group 1=00000000 v=4 f=2 per=0 size=9: 3 0 1 2 4 0 1 2 3
+size only=00000000 9
+short=80070057 0 eeeeeeee eeeeeeee eeeeeeee
+group 100=88760316 v=0 f=0 per=0 size=0:
+size only=88760316 0
+short=88760316 0 eeeeeeee eeeeeeee eeeeeeee
+attributes 0 color=ffffffff mapping=0 quality=89 texture=00000000 null=1 material=00000000 null=1
+attributes 100 color=00000000 mapping=0 quality=0 texture=88760316 null=1 material=88760316 null=1
+box=00000000 00000000 00000000 00000000 to 00000000 00000000 00000000
+fresh vertices=00000000
+fresh 00000000 00000000 00000000 n 00000000 00000000 00000000 t 00000000 00000000 c 00000000
+set=00000000
+past end=88760316
+wrong group=88760316
+get=00000000
+v 00000000 c0000000 40a00000 n 00000000 00000000 c0000000 t 00000000 3f800000 c 10203040
+v 3f800000 bf800000 40800000 n 00000000 00000000 c0000000 t 3e800000 3f400000 c 10203041
+v 40000000 40000000 40400000 n 00000000 00000000 c0000000 t 3f000000 3f000000 c 10203042
+v 40400000 40e00000 40000000 n 00000000 00000000 c0000000 t 3f400000 3e800000 c 10203043
+get part=00000000
+v3 40400000 40e00000 40000000 n 00000000 00000000 c0000000 t 3f400000 3e800000 c 10203043
+get past=88760316
+box=00000000 00000000 c0000000 00000000 to 40400000 40e00000 40a00000
+color=00000000
+attributes 0 color=12345678 mapping=0 quality=89 texture=00000000 null=1 material=00000000 null=1
+rgb=00000000
+attributes 0 color=ffff7f3f mapping=0 quality=89 texture=00000000 null=1 material=00000000 null=1
+mapping=00000000
+attributes 0 color=ffff7f3f mapping=7 quality=89 texture=00000000 null=1 material=00000000 null=1
+mapping high=00000000
+attributes 0 color=ffff7f3f mapping=10 quality=89 texture=00000000 null=1 material=00000000 null=1
+quality=00000000
+attributes 0 color=ffff7f3f mapping=10 quality=88 texture=00000000 null=1 material=00000000 null=1
+quality odd=00000000
+attributes 0 color=ffff7f3f mapping=10 quality=12345 texture=00000000 null=1 material=00000000 null=1
+wrong color=88760316 rgb=88760316 mapping=88760316 quality=88760316
+all colors=00000000
+attributes 0 color=ff00ff00 mapping=10 quality=88 texture=00000000 null=1 material=00000000 null=1
+attributes 1 color=ff00ff00 mapping=0 quality=89 texture=00000000 null=1 material=00000000 null=1
+attributes -1 color=00000000 mapping=0 quality=0 texture=88760316 null=1 material=88760316 null=1
+texture=00000000 refs=1
+set texture=00000000 refs=2
+again=00000000 refs=2
+other group=00000000 refs=3
+get texture=00000000 same=0 refs=4
+clone=00000000 same=0 refs=1 mesh=1 texture=5 app=00000000
+clone count=4
+group 0=00000000 v=4 f=2 per=3 size=6: 0 1 2 0 2 3
+size only=00000000 6
+short=80070057 0 eeeeeeee eeeeeeee eeeeeeee
+attributes 0 color=ff00ff00 mapping=10 quality=88 texture=00000000 null=0 material=00000000 null=1
+change original=00000000
+clone v0 00000000 c0000000 40a00000 n 00000000 00000000 c0000000 t 00000000 3f800000 c 10203040
+change clone=00000000
+original v1 3f800000 bf800000 40800000 n 00000000 00000000 c0000000 t 3e800000 3f400000 c 10203041
+clone v1 42700000 bf800000 40800000 n 00000000 00000000 c0000000 t 3e800000 3f400000 c 10203041
+attributes 0 color=ff00ff00 mapping=10 quality=88 texture=00000000 null=0 material=00000000 null=1
+attributes 0 color=ff112233 mapping=10 quality=88 texture=00000000 null=0 material=00000000 null=1
+clone texture dropped, refs=4
+second clone=00000000
+release clone=0
+box=00000000 00000000 c0000000 00000000 to 42700000 40e00000 40a00000
+scale=00000000
+box=00000000 00000000 c0c00000 00000000 to 42c80000 41a80000 41a00000
+scaled 40000000 c0400000 41800000 n 00000000 00000000 c0000000 t 3e800000 3f400000 c 10203041
+translate=00000000
+box=00000000 3f800000 c0800000 40400000 to 42ca0000 41b80000 41b80000
+moved 40400000 bf800000 41980000 n 00000000 00000000 c0000000 t 3e800000 3f400000 c 10203041
+null texture=00000000 refs=2
+attributes 0 color=ff00ff00 mapping=10 quality=88 texture=00000000 null=1 material=00000000 null=1
+destroyed key=3 app=00001234
+destroyed key=1 app=00001234
+mesh release=0
+texture left=1
+root=1
+frame texture v3=00000000 refs=2
+get=00000000 same=0 refs=3
+again=00000000 refs=2
+background image=00000000 refs=3
+clear=00000000 refs=2
+frame release=0 texture=1
+done

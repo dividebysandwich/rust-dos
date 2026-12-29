@@ -118,7 +118,7 @@ impl DebugHub {
                 "until_wait": self.wait_stop.as_ref().map(|s| s.label().to_string()),
             })),
             // What `cycles=auto` goes by, counted since start: emulated
-            // time, the frames the program drew (at most one a retrace),
+            // time, the frames the program drew (`Bus::frames_drawn`),
             // its bursts of writes to video memory the size of a frame,
             // the smaller ones that reach across the screen (copies of
             // what changed) and of those the ones that redraw one window,
@@ -318,7 +318,7 @@ impl DebugHub {
         // (`MouseState::note_steering`), which a click on the window or,
         // with `mouse_autocapture`, the pointer coming over it captures.
         let steering = cpu.bus.mouse.moves_by_motion(cpu.bus.clock.now_ns());
-        status["mouse"] = json!({ "steering": steering });
+        status["mouse"]["steering"] = steering.into();
         // What draws the window on the host (the `[DISPLAY]` line). Set
         // apart from the rest, which is at json!'s recursion limit.
         status["display"] = self.display.clone().into();

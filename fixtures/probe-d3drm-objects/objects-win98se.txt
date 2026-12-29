@@ -1,0 +1,440 @@
+screen=00000000
+devices before one=00000000 null=0 size=0
+device=00000000
+viewport=00000000
+== material
+create=00000000 made=1 refs=1 root=0
+new power=10 specular=00000000 1 1 1 emissive=00000000 0 0 0
+class=00000000 9 Material
+name=00000000 0 
+app=0 set=00000000
+app=4d
+second=00000000 same=0
+ambient=00000000 0 0 0
+set ambient=00000000
+ambient=00000000 0.25 0.5 0.75
+power=88760316
+specular=00000000
+emissive=00000000
+set power=10 specular=00000000 0.1 2 -1 emissive=00000000 0.2 0.3 0.4
+callback=00000000
+none=00000000
+null=1
+use=00000000
+refs=2
+use again=00000000
+refs=2
+get=00000000
+same=1 refs=3
+bad group=00000000
+refs=2
+clone=00000000 refs=3
+get=00000000
+same=1
+clone gone refs=2
+all=00000000
+refs=2
+take=00000000
+refs=1
+release=1 gone=0
+ destroyed arg=5
+mesh gone, gone=1 root=0
+no output=88760316
+no light, no material 0000 0000 0000 0000 0000 0000 0000 0000 0000
+specular state=0
+no light 0000 0000 0000 0000 0000 0000 0000 0000 0000
+specular state=1
+no light, emissive 0410 0410 0410 0410 0410 0410 0410 0000 0000
+light 0, no material 41e0 41e0 41e0 41e0 41e0 41e0 41e0 0000 0000
+specular state=1
+light 0, power 0 41e0 41e0 41e0 41e0 41e0 41e0 41e0 0000 0000
+light 0, power 1 41e0 41e0 41e0 41e0 41e0 41e0 41e0 0000 0000
+light 0, power 5 41e0 41e0 41e0 41e0 41e0 41e0 41e0 0000 0000
+light 0, power 10 41e0 41e0 41e0 41e0 41e0 41e0 41e0 0000 0000
+light 0, power 50 41e0 41e0 41e0 41e0 41e0 41e0 41e0 0000 0000
+specular state=1
+light 0 before, power 0 41e0 41e0 41e0 41e0 41e0 41e0 41e0 0000 0000
+light 0 before, power 1 41e0 41e0 41e0 41e0 41e0 41e0 41e0 0000 0000
+light 0 before, power 10 41e0 41e0 41e0 41e0 41e0 41e0 41e0 0000 0000
+light 0 before and aside 41e0 41e0 41e0 41e0 41e0 41e0 41e0 0000 0000
+light 0 aside 41e0 41e0 41e0 41e0 41e0 41e0 41e0 0000 0000
+light 0 behind 41e0 41e0 41e0 41e0 41e0 41e0 41e0 0000 0000
+light 1, no material 41e0 41e0 41e0 41e0 41e0 41e0 41e0 0000 0000
+specular state=1
+light 1, power 0 41e0 41e0 41e0 41e0 41e0 41e0 41e0 0000 0000
+light 1, power 1 c7ff c7ff c7ff c7ff c7ff c7ff c7ff 0000 0000
+light 1, power 5 c7ff c7ff c7ff c7ff c7ff c7ff c7ff 0000 0000
+light 1, power 10 c7ff c7ff c7ff c7ff c7ff c7ff c7ff 0000 0000
+light 1, power 50 c7ff c7ff c7ff c7ff c7ff c7ff c7ff 0000 0000
+specular state=1
+light 1 before, power 0 41e0 41e0 41e0 41e0 41e0 41e0 41e0 0000 0000
+light 1 before, power 1 c7ff c7ff c7ff c7ff c7ff c7ff c7ff 0000 0000
+light 1 before, power 10 c7ff c7ff c7ff c7ff c7ff c7ff c7ff 0000 0000
+light 1 before and aside 4263 4263 4263 4263 4263 4263 4263 0000 0000
+light 1 aside 4263 4263 4263 4263 4263 4263 4263 0000 0000
+light 1 behind 0000 0000 0000 0000 0000 0000 0000 0000 0000
+light 2, no material 39c0 39c0 39c0 39c0 39c0 39c0 39c0 0000 0000
+specular state=1
+light 2, power 0 39c0 39c0 39c0 39c0 39c0 39c0 39c0 0000 0000
+light 2, power 1 39c0 39c0 39c0 39c0 39c0 39c0 39c0 0000 0000
+light 2, power 5 39c0 39c0 39c0 39c0 39c0 39c0 39c0 0000 0000
+light 2, power 10 39c0 39c0 39c0 39c0 39c0 39c0 39c0 0000 0000
+light 2, power 50 39c0 39c0 39c0 39c0 39c0 39c0 39c0 0000 0000
+specular state=1
+light 2 before, power 0 39e0 39e0 39e0 39e0 39e0 39e0 39e0 0000 0000
+light 2 before, power 1 4262 4262 4262 4262 4262 4262 4262 0000 0000
+light 2 before, power 10 4262 4262 4262 4262 4262 4262 4262 0000 0000
+light 2 before and aside 39c0 39c0 39e0 39c0 39e0 39c0 39c0 0000 0000
+light 2 aside 31a0 31a0 39c0 31a0 39c0 31a0 31a0 0000 0000
+light 2 behind 0000 0000 0000 0000 0000 0000 0000 0000 0000
+light 3, no material 0000 0000 0000 0000 0000 0000 0000 0000 0000
+specular state=1
+light 3, power 0 0000 0000 0000 0000 0000 0000 0000 0000 0000
+light 3, power 1 0000 0000 0000 0000 0000 0000 0000 0000 0000
+light 3, power 5 0000 0000 0000 0000 0000 0000 0000 0000 0000
+light 3, power 10 0000 0000 0000 0000 0000 0000 0000 0000 0000
+light 3, power 50 0000 0000 0000 0000 0000 0000 0000 0000 0000
+specular state=1
+light 3 before, power 0 39e0 39e0 39e0 39e0 39e0 39e0 39e0 0000 0000
+light 3 before, power 1 bfff bfff bfff bfff bfff bfff bfff 0000 0000
+light 3 before, power 10 bfff bfff bfff bfff bfff bfff bfff 0000 0000
+light 3 before and aside 3a22 3a22 3a22 3a22 3a22 3a22 3a22 0000 0000
+light 3 aside 0000 0000 0000 0000 0000 0000 0000 0000 0000
+light 3 behind 0000 0000 0000 0000 0000 0000 0000 0000 0000
+light 4, no material 0000 0000 0000 0000 0000 0000 0000 0000 0000
+specular state=1
+light 4, power 0 0000 0000 0000 0000 0000 0000 0000 0000 0000
+light 4, power 1 0000 0000 0000 0000 0000 0000 0000 0000 0000
+light 4, power 5 0000 0000 0000 0000 0000 0000 0000 0000 0000
+light 4, power 10 0000 0000 0000 0000 0000 0000 0000 0000 0000
+light 4, power 50 0000 0000 0000 0000 0000 0000 0000 0000 0000
+specular state=1
+light 4 before, power 0 39e0 39e0 39e0 39e0 39e0 39e0 39e0 0000 0000
+light 4 before, power 1 4262 4262 4262 4262 4262 4262 4262 0000 0000
+light 4 before, power 10 4262 4262 4262 4262 4262 4262 4262 0000 0000
+light 4 before and aside 39c0 39c0 39e0 39c0 39e0 39c0 39c0 0000 0000
+light 4 aside 31a0 31a0 39c0 31a0 39c0 31a0 31a0 0000 0000
+light 4 behind 0000 0000 0000 0000 0000 0000 0000 0000 0000
+white light ffff ffff ffff ffff ffff ffff ffff 0000 0000
+specular blue 79ff 79ff 79ff 79ff 79ff 79ff 79ff 0000 0000
+specular none 79e0 79e0 79e0 79e0 79e0 79e0 79e0 0000 0000
+emissive 7df0 7df0 7df0 7df0 7df0 7df0 7df0 0000 0000
+both bff8 bff8 bff8 bff8 bff8 bff8 bff8 0000 0000
+leaning normals 69c0 69c0 69c0 69c0 69c0 69c0 69c0 0000 0000
+mesh turned 38e0 38e0 5140 5960 38e0 4100 4920 0000 0000
+camera aside 5140 5140 0000 38e0 0000 6180 4100 0000 0000
+two lights e203 e203 e203 e203 e203 e203 e203 0000 0000
+flat 69c0 69c0 69c0 69c0 69c0 69c0 69c0 0000 0000
+unlit 4e79 4e79 4e79 4e79 4e79 4e79 4e79 0000 0000
+unlit again 4e79 4e79 4e79 4e79 4e79 4e79 4e79 0000 0000
+unlit, emissive 4e79 4e79 4e79 4e79 4e79 4e79 4e79 0000 0000
+unlit, emissive, no specular 4e79 4e79 4e79 4e79 4e79 4e79 4e79 0000 0000
+unlit, no material 4e79 4e79 4e79 4e79 4e79 4e79 4e79 0000 0000
+unlit, material without colors 4e79 4e79 4e79 4e79 4e79 4e79 4e79 0000 0000
+lit again 69c0 69c0 69c0 69c0 69c0 69c0 69c0 0000 0000
+from the frame 0660 0660 0660 0660 0660 0660 0660 0000 0000
+half clear 6800 6800 6800 6800 6800 6800 6800 0000 0000
+textured 7a43 7a43 7a43 7a43 7a43 7a43 7a43 0000 0000
+specular state=1
+textured, no material 6180 6180 6180 6180 6180 6180 6180 0000 0000
+specular state=1
+== lists
+devices=00000000 null=0
+ size=1 refs=1 device=1
+ first=00000000 device=1 pointer=0 refs=2
+ past=88760316 null=1
+ no output=88760316
+ release=0 device=0
+devices of another root=00000000 null=0
+ size=1 refs=1 device=1
+ first=00000000 device=1 pointer=0 refs=2
+ past=88760316 null=1
+ no output=88760316
+ release=0 device=0
+devices, no output=00000000
+viewports=00000000 null=0
+ size=1 refs=1 viewport=1 device=0
+ 0=00000000 null=0 viewport=1 pointer=1 refs=2
+ 1=88760316 null=1 viewport=0 pointer=0 refs=1
+ release=0 viewport=0
+viewports, no output faults
+two viewports=00000000 null=0
+ size=2 refs=1 viewport=1 device=0
+ 0=00000000 null=0 viewport=1 pointer=1 refs=2
+ 1=00000000 null=0 viewport=0 pointer=0 refs=1
+ 2=88760316 null=1 viewport=0 pointer=0 refs=1
+ release=0 viewport=0
+one viewport again=00000000 null=0
+ size=1 refs=1 viewport=1 device=0
+ 0=00000000 null=0 viewport=1 pointer=1 refs=2
+ 1=88760316 null=1 viewport=0 pointer=0 refs=1
+ release=0 viewport=0
+== again
+first buffers=1
+ set 2=00000000 buffers=2
+ set 1=00000000 buffers=1
+ set 0=88760316 buffers=1
+ set 3=00000000 buffers=3
+before fbe7 fbe7 fbe7 fbe7 fbe7 fbe7 fbe7 0000 0000
+refs device=1 viewport=1 camera=3 immediate=3 d3d=6 root=0
+element=3
+release array=0
+release viewport=1
+ destroyed arg=8
+release viewport=0
+camera=2 device=1
+release device=0
+immediate=1 d3d=2 root=0 camera=2
+devices=00000000 size=0
+device=00000000
+size=640 480 quality=88 shades=32 dither=1 texture=0 mode=0 buffers=1
+viewport=00000000
+after fbe7 fbe7 fbe7 fbe7 fbe7 fbe7 fbe7 0000 0000
+viewports after=00000000 null=0
+ size=1 refs=1 viewport=1 device=0
+ 0=00000000 null=0 viewport=1 pointer=1 refs=2
+ 1=88760316 null=1 viewport=0 pointer=0 refs=1
+ release=0 viewport=0
+refs device=1 viewport=1 camera=3 immediate=3 d3d=6 root=0
+element=3
+release array=0
+release viewport=1
+delete callback=00000000
+release viewport=0
+camera=2 device=1
+release device=0
+immediate=1 d3d=2 root=0 camera=2
+devices=00000000 size=0
+device=00000000
+size=640 480 quality=88 shades=32 dither=1 texture=0 mode=0 buffers=1
+viewport=00000000
+after fbe7 fbe7 fbe7 fbe7 fbe7 fbe7 fbe7 0000 0000
+viewports after=00000000 null=0
+ size=1 refs=1 viewport=1 device=0
+ 0=00000000 null=0 viewport=1 pointer=1 refs=2
+ 1=88760316 null=1 viewport=0 pointer=0 refs=1
+ release=0 viewport=0
+== picks
+empty 320 240=00000000 null=0 n=0
+ array=1
+ release=0
+not drawn 320 240=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 320 240 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+to pick 0000 0000 0000 0000 0000 0000 0000 0000 0000
+square 320 240=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 320 240 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+square 300 260=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=1 group=0 300 260 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+square 340 220=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 340 220 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+square 0 0=00000000 null=0 n=0
+ array=1
+ release=0
+square 639 479=00000000 null=0 n=0
+ array=1
+ release=0
+square 640 480=00000000 null=0 n=0
+ array=1
+ release=0
+square -1 240=00000000 null=0 n=0
+ array=1
+ release=0
+square 251 171=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 251 171 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+square 249 169=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 249 169 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+square 390 240=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 390 240 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+moved, not drawn 320 240=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 320 240 0.942749 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+turned 320 240=00000000 null=0 n=0
+ array=1
+ release=0
+turned 280 240=00000000 null=0 n=0
+ array=1
+ release=0
+two groups 310 230=00000000 null=0 n=2
+ 0=00000000 mesh=0 refs=3 face=0 group=1 310 230 0.897858 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ 1=00000000 mesh=0 refs=3 face=0 group=0 310 230 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+a square that faces away 320 240=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 320 240 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+frames below 320 240=00000000 null=0 n=2
+ 0=00000000 mesh=2 refs=3 face=0 group=0 320 240 0.883835 frames=4
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+  2 scene=0 body=0 app=a
+  3 scene=0 body=0 app=b
+ 1=00000000 mesh=0 refs=3 face=0 group=0 320 240 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+before the front 320 240=00000000 null=0 n=2
+ 0=00000000 mesh=2 refs=3 face=0 group=0 320 240 0.883835 frames=4
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+  2 scene=0 body=0 app=a
+  3 scene=0 body=0 app=b
+ 1=00000000 mesh=0 refs=3 face=0 group=0 320 240 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+three deep 320 240=00000000 null=0 n=3
+ 0=00000000 mesh=2 refs=3 face=0 group=0 320 240 0.883835 frames=4
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+  2 scene=0 body=0 app=a
+  3 scene=0 body=0 app=b
+ 1=00000000 mesh=0 refs=3 face=0 group=0 320 240 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ 2=00000000 mesh=4 refs=3 face=0 group=0 320 240 0.976425 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+one mesh twice 320 240=00000000 null=0 n=4
+ 0=00000000 mesh=2 refs=3 face=0 group=0 320 240 0.883835 frames=4
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+  2 scene=0 body=0 app=a
+  3 scene=0 body=0 app=b
+ 1=00000000 mesh=0 refs=3 face=0 group=0 320 240 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ 2=00000000 mesh=4 refs=4 face=0 group=0 320 240 0.976425 frames=3
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+  2 scene=0 body=0 app=a
+ 3=00000000 mesh=4 refs=4 face=0 group=0 320 240 0.976425 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+wireframe 320 240=00000000 null=0 n=4
+ 0=00000000 mesh=2 refs=3 face=0 group=0 320 240 0.883835 frames=4
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+  2 scene=0 body=0 app=a
+  3 scene=0 body=0 app=b
+ 1=00000000 mesh=0 refs=3 face=0 group=0 320 240 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ 2=00000000 mesh=4 refs=4 face=0 group=0 320 240 0.976425 frames=3
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+  2 scene=0 body=0 app=a
+ 3=00000000 mesh=4 refs=4 face=0 group=0 320 240 0.976425 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+clear 320 240=00000000 null=0 n=4
+ 0=00000000 mesh=2 refs=3 face=0 group=0 320 240 0.883835 frames=4
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+  2 scene=0 body=0 app=a
+  3 scene=0 body=0 app=b
+ 1=00000000 mesh=0 refs=3 face=0 group=0 320 240 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ 2=00000000 mesh=4 refs=4 face=0 group=0 320 240 0.976425 frames=3
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+  2 scene=0 body=0 app=a
+ 3=00000000 mesh=4 refs=4 face=0 group=0 320 240 0.976425 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+with a decal 322 242=00000000 null=0 n=4
+ 0=00000000 mesh=0 refs=3 face=0 group=0 322 242 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ 1=00000000 mesh=2 refs=3 face=0 group=0 322 242 0.937943 frames=4
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+  2 scene=0 body=0 app=a
+  3 scene=0 body=0 app=b
+ 2=00000000 mesh=4 refs=4 face=0 group=0 322 242 0.976425 frames=3
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+  2 scene=0 body=0 app=a
+ 3=00000000 mesh=4 refs=4 face=0 group=0 322 242 0.976425 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+part of the target 160 120=00000000 null=0 n=0
+ array=1
+ release=0
+part of the target 260 170=00000000 null=0 n=4
+ 0=00000000 mesh=0 refs=3 face=0 group=0 260 170 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ 1=00000000 mesh=2 refs=3 face=0 group=0 260 170 0.937943 frames=4
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+  2 scene=0 body=0 app=a
+  3 scene=0 body=0 app=b
+ 2=00000000 mesh=4 refs=4 face=0 group=0 260 170 0.976425 frames=3
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+  2 scene=0 body=0 app=a
+ 3=00000000 mesh=4 refs=4 face=0 group=0 260 170 0.976425 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+part of the target 20 20=00000000 null=0 n=0
+ array=1
+ release=0
+no output faults
+no visual=00000000
+no frames=00000000
+no place=00000000
+past=88760316 visual=1 frames=1
+done

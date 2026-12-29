@@ -490,8 +490,33 @@ pub struct Fog {
     pub start: f32,
     pub end: f32,
     pub density: f32,
-    /// The distance from the eye, instead of the depth.
-    pub range: bool,
+    pub by: FogBy,
+}
+
+/// What a vertex's fog goes by (`Fog`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum FogBy {
+    /// The size of its z after the world and view matrices.
+    #[default]
+    Depth,
+    /// That z as it is, below 0 behind the eye.
+    SignedDepth,
+    /// Its distance from the eye.
+    Range,
+    /// The w that the projection matrix gives it.
+    W,
+    /// 0, wherever it is.
+    Zero,
+}
+
+/// The size of the w that `projection` gives a vertex for each unit of
+/// the size of its z in camera space. None where w takes in more than z,
+/// or nothing of it.
+pub fn w_of_depth(projection: &Matrix) -> Option<f32> {
+    let p = projection;
+    let w = p[11].abs();
+    let only_z = [p[3], p[7], p[15]] == [0.0; 3];
+    (only_z && w > 0.0 && w.is_finite()).then_some(w)
 }
 
 /// How much of a color is left after fog of `mode` at `depth`: 1 none
@@ -503,6 +528,20 @@ pub struct Fog {
 /// card or the pipeline fogged the vertex.
 pub fn fog_factor(mode: u32, start: f32, end: f32, density: f32, depth: f32) -> f32 {
     card_geometry::fog_factor(mode, start, end, density, depth)
+}
+
+/// Direct3D 7's D3DFOG_EXP factor of a vertex with a z below 0: above 1,
+/// of which the vertex' color keeps the lowest byte, and 0 of a large one
+/// (`fixtures/probe-d3d-vertex-fog`; the large ones through ProcessVertices
+/// alone).
+fn exp_behind_the_eye(density: f32, depth: f32) -> f32 {
+    // The inverse of the factor as far in front of the eye.
+    let factor = 1.0 / fog_factor(FOG_EXP, 0.0, 0.0, density, -depth);
+    let scaled = (factor * 255.0).round();
+    if scaled >= 2f32.powi(31) {
+        return 0.0;
+    }
+    (scaled as i32 & 0xFF) as f32 / 255.0
 }
 
 /// Geometry blending, Direct3D 8's D3DRS_VERTEXBLEND, which the
@@ -542,6 +581,15 @@ pub const FILL_POINT: u32 = 1;
 pub const FILL_WIREFRAME: u32 = 2;
 pub const SHADE_FLAT: u32 = 1;
 
+/// With texture perspective disabled the Voodoo3 driver clips
+/// before affine interpolation. Already transformed vertices in
+/// vertex and execute buffers keep the guard band instead.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Affine {
+    Viewport,
+    Buffered,
+}
+
 /// What the pipeline does with vertices and primitives: the device's
 /// states as it needs them.
 #[derive(Clone, Debug, PartialEq)]
@@ -572,6 +620,7 @@ pub struct Setup {
     /// other cards limit a depth to their range, so for them the
     /// pipeline cuts.
     pub tl_depth_cut: bool,
+    pub affine: Option<Affine>,
     /// D3DRENDERSTATE_LOCALVIEWER, for the texture coordinates made
     /// of a reflection: the line of sight they throw back is the one
     /// to the vertex with it, and straight ahead without, whether the
@@ -579,6 +628,13 @@ pub struct Setup {
     pub local_viewer: bool,
     pub cull: u32,
     pub fill: u32,
+    /// How far D3DRENDERSTATE_ZBIAS brings a triangle drawn as its edges
+    /// or its corners nearer: a depth, and how many times the triangle's
+    /// slope. The pipeline takes it from those for a ToadForce, which
+    /// draws them as lines and points, and moves neither by the state.
+    /// From a triangle it fills, the card takes the bias itself. 0 and 0
+    /// for the other cards.
+    pub edge_bias: (f32, f32),
     pub shade: u32,
     /// What each of a processed vertex's eight slots of texture
     /// coordinates holds. For a draw, slot n is stage n's coordinates
@@ -606,6 +662,16 @@ pub struct Setup {
     pub wrap: [u8; 8],
 }
 
+impl Setup {
+    /// The measured texture and viewport rules are for solid triangles.
+    /// Keep other batches on their original path.
+    pub(super) fn restrict_affine(&mut self, prims: &[Prim]) {
+        if self.affine.is_some() && !prims.iter().all(|p| matches!(p, Prim::Triangle(..))) {
+            self.affine = None;
+        }
+    }
+}
+
 impl Default for Setup {
     fn default() -> Setup {
         Setup {
@@ -619,9 +685,11 @@ impl Default for Setup {
             clip: true,
             guard_band: super::hal::voodoo::VERTEX_BAND,
             tl_depth_cut: true,
+            affine: None,
             local_viewer: true,
             cull: CULL_CCW,
             fill: 3,
+            edge_bias: (0.0, 0.0),
             shade: 2,
             coords: std::array::from_fn(Coord::set),
             normalize: false,
@@ -726,9 +794,9 @@ impl Coord {
     /// and for those it doesn't have 0, or 1 for the fourth.
     fn keep(&self, layout: &Layout, v: &Vertex) -> [f32; 4] {
         let numbers = self.numbers(layout);
-        let mut c = [0.0, 0.0, 0.0, 1.0];
-        c[..numbers].copy_from_slice(&v.tex[self.set & 7][..numbers]);
-        c
+        let set = &v.tex[self.set & 7];
+        let without = [0.0, 0.0, 0.0, 1.0];
+        std::array::from_fn(|i| if i < numbers { set[i] } else { without[i] })
     }
 
     /// The coordinates `c` of the slot as a card takes a stage's: the
@@ -914,9 +982,9 @@ impl Processed {
         // they are, come from the straight line. Cut straight, the
         // coordinates of a floor whose near corners lie far past the
         // guard band stretch across what is left of it (Omikron, #280).
-        // The HAL draws every texture in perspective, whatever
-        // D3DRENDERSTATE_TEXTUREPERSPECTIVE says; a cut has to follow it
-        // if it ever draws one without (#838).
+        // A Voodoo3 cuts in perspective even with TEXTUREPERSPECTIVE
+        // off. Only interpolation between the cuts is then affine
+        // (fixtures/probe-voodoo3-rhw).
         let rhw = [self.rhw, o.rhw];
         let perspective = self.tl && o.tl && rhw.iter().all(|w| w.is_finite() && *w > 0.0);
         for i in 0..8 {
@@ -1084,8 +1152,19 @@ pub fn process(setup: &Setup, input: &[Vertex], layout: &Layout) -> Vec<Processe
                 }
             }
             if let Some(f) = &setup.fog {
-                let depth = if f.range { length(eye) } else { eye[2].abs() };
-                out.specular[3] = fog_factor(f.mode, f.start, f.end, f.density, depth);
+                let depth = match f.by {
+                    FogBy::Depth => eye[2].abs(),
+                    FogBy::SignedDepth => eye[2],
+                    FogBy::Range => length(eye),
+                    FogBy::W => clip[3],
+                    FogBy::Zero => 0.0,
+                };
+                out.specular[3] = if f.by == FogBy::SignedDepth && f.mode == FOG_EXP && depth < 0.0
+                {
+                    exp_behind_the_eye(f.density, depth)
+                } else {
+                    fog_factor(f.mode, f.start, f.end, f.density, depth)
+                };
             }
             out.code = codes(setup, &out);
             out
@@ -1233,17 +1312,26 @@ pub fn transformed_clip_of(
     if !want_extents {
         return Some((0, 0, None));
     }
-    let mut e: Option<[f32; 4]> = None;
-    for [x, y, z] in std::iter::once(first).chain(positions) {
-        if !(x.is_finite() && y.is_finite() && z.is_finite()) {
-            continue;
+    let positions = std::iter::once(first).chain(positions);
+    Some((0, 0, transformed_extents(positions)))
+}
+
+/// The extents of transformed vertices at `positions`, their x, y and z:
+/// the least and the greatest x, then y. One with a coordinate that isn't
+/// finite is left out.
+pub fn transformed_extents(positions: impl Iterator<Item = [f32; 3]>) -> Option<[f32; 4]> {
+    // The greatest is kept as the least of the negated, so that the four
+    // can be one operation of the processor on four floats.
+    let mut least = [f32::INFINITY; 4];
+    positions.for_each(|[x, y, z]| {
+        if x.is_finite() && y.is_finite() && z.is_finite() {
+            let at = [x, -x, y, -y];
+            least = std::array::from_fn(|i| if least[i] < at[i] { least[i] } else { at[i] });
         }
-        e = Some(match e {
-            None => [x, x, y, y],
-            Some(e) => [e[0].min(x), e[1].max(x), e[2].min(y), e[3].max(y)],
-        });
-    }
-    Some((0, 0, e))
+    });
+    let [left, right, top, bottom] = least;
+    // Still infinite if all were left out.
+    left.is_finite().then_some([left, -right, top, -bottom])
 }
 
 /// The rectangle that takes in both `a` and `b`.
@@ -1546,14 +1634,32 @@ const MAX_PLANES: usize = 12;
 /// The planes a draw clips at (`clip_planes`), kept in place.
 type Planes = FixedVec<Plane, MAX_PLANES>;
 
+fn cuts_viewport(setup: &Setup, tl: bool) -> bool {
+    setup.clip && (setup.affine == Some(Affine::Viewport) || (!tl && setup.affine.is_some()))
+}
+
 /// The planes primitives are clipped at: the near and far planes and
 /// the user's when the setup clips, and the guard band always. A
 /// transformed vertex's near and far planes are z 0 and 1, as Wine's
 /// depth_clamp_test has them on Windows, for a card that limits a
 /// depth to its range (`Setup::tl_depth_cut`).
 fn clip_planes(setup: &Setup, tl: bool) -> Planes {
+    let mut band = setup.guard_band;
+    // With affine sampling the cut itself matters: stretching
+    // from the original off-screen vertex and then scissoring
+    // misses the perspective correction at the viewport edge.
+    if cuts_viewport(setup, tl) {
+        let m = &setup.view_map;
+        band[0] = band[0].max(m.ox + m.bounds[0] * m.sx);
+        band[1] = band[1].max(m.oy - m.bounds[3] * m.sy);
+        band[2] = band[2].min(m.ox + m.bounds[1] * m.sx);
+        band[3] = band[3].min(m.oy - m.bounds[2] * m.sy);
+    }
+    band_planes(setup, tl, band)
+}
+
+fn band_planes(setup: &Setup, tl: bool, band: [f32; 4]) -> Planes {
     let mut planes = Planes::new(Plane::User(0));
-    let band = setup.guard_band;
     if tl {
         if setup.clip && setup.tl_depth_cut {
             planes.push(Plane::Above(2, 0.0));
@@ -2066,13 +2172,24 @@ fn triangle(
         polygon(setup, &corners, raster, drawn);
         return;
     };
-    let planes = &planes[first..];
-    match clip_polygon(&corners, planes, scratch.get_or_insert_with(clip_scratch)) {
-        Some(poly) => polygon(setup, poly, raster, drawn),
-        None => {
-            let spilled = clip_spilled(corners.to_vec(), planes);
-            polygon(setup, &spilled, raster, drawn)
+    let mut clipped = |planes: &[Plane], raster: &mut dyn Rasterizer, drawn: &mut Drawn| {
+        match clip_polygon(&corners, planes, scratch.get_or_insert_with(clip_scratch)) {
+            Some(poly) => polygon(setup, poly, raster, drawn),
+            None => {
+                let spilled = clip_spilled(corners.to_vec(), planes);
+                polygon(setup, &spilled, raster, drawn)
+            }
         }
+    };
+    let before = drawn.triangles;
+    let area = clipped(&planes[first..], raster, drawn);
+    // GetStats counted triangles surviving the guard band. A viewport
+    // cut can hide one or collapse it onto an edge, losing its winding
+    // and defeating the cull test. Recover the old count in either case.
+    if (before == drawn.triangles || area == 0.0) && cuts_viewport(setup, tl) {
+        drawn.triangles = before;
+        let guard = band_planes(setup, tl, setup.guard_band);
+        clipped(&guard, &mut Counter::default(), drawn);
     }
 }
 
@@ -2117,15 +2234,15 @@ pub fn tl_inside(setup: &Setup) -> impl FnMut([f32; 3]) -> bool {
 }
 
 /// Draw the clipped polygon `poly` of a triangle, as the fill mode says,
-/// unless it is culled.
+/// unless it is culled. Return its signed double area.
 fn polygon(
     setup: &Setup,
     poly: &[(Processed, bool)],
     raster: &mut dyn Rasterizer,
     drawn: &mut Drawn,
-) {
+) -> f32 {
     if poly.len() < 3 {
-        return;
+        return 0.0;
     }
     let mut kept = [ScreenVertex::default(); MAX_POLYGON];
     let spilled: Vec<ScreenVertex>;
@@ -2138,23 +2255,60 @@ fn polygon(
         spilled = poly.iter().map(|(v, _)| screen(setup, v)).collect();
         &spilled[..]
     };
-    screened(setup, screens, |i| poly[i].1, raster, drawn);
+    screened(setup, screens, |i| poly[i].1, raster, drawn)
+}
+
+/// The larger change of the polygon's depth from a pixel to the next, across
+/// or down. It is that of its largest triangle; 0 for one with no area.
+fn slope(screens: &[ScreenVertex]) -> f32 {
+    let side = |i: usize| {
+        let (a, b) = (&screens[0], &screens[i]);
+        let across = b.x as f64 - a.x as f64;
+        (across, b.y as f64 - a.y as f64, b.z as f64 - a.z as f64)
+    };
+    let mut largest = (0.0, 0.0);
+    for i in 1..screens.len().saturating_sub(1) {
+        let ((x1, y1, z1), (x2, y2, z2)) = (side(i), side(i + 1));
+        let area = x1 * y2 - x2 * y1;
+        if area.abs() > largest.0 {
+            let (dx, dy) = ((z1 * y2 - z2 * y1) / area, (z2 * x1 - z1 * x2) / area);
+            largest = (area.abs(), dx.abs().max(dy.abs()));
+        }
+    }
+    largest.1 as f32
 }
 
 /// Draw the polygon of a triangle whose corners are `screens`, on the
 /// screen, as the fill mode says, unless it is culled. `edge` tells
 /// whether the edge from a corner to the next is drawn in wireframe.
+/// Return the signed double area used for culling.
 fn screened(
     setup: &Setup,
     screens: &[ScreenVertex],
     edge: impl Fn(usize) -> bool,
     raster: &mut dyn Rasterizer,
     drawn: &mut Drawn,
-) {
+) -> f32 {
     let area = area(screens.len(), |i| (screens[i].x, screens[i].y));
     if culled(setup.cull, area) {
-        return;
+        return area;
     }
+    let nearer: Vec<ScreenVertex>;
+    let screens = match setup.fill {
+        // Every other value fills the triangle, 0 too, and the card takes
+        // the bias from one it fills.
+        FILL_POINT | FILL_WIREFRAME if setup.edge_bias != (0.0, 0.0) => {
+            let (depth, factor) = setup.edge_bias;
+            let by = depth + factor * slope(screens);
+            let moved = |v: &ScreenVertex| ScreenVertex {
+                z: crate::toadforce::raster::nearer(v.z, by),
+                ..*v
+            };
+            nearer = screens.iter().map(moved).collect();
+            &nearer[..]
+        }
+        _ => screens,
+    };
     match setup.fill {
         FILL_POINT => {
             for v in screens {
@@ -2177,6 +2331,7 @@ fn screened(
             drawn.triangles += 1;
         }
     }
+    area
 }
 
 /// The planes all of `verts` are outside of, and those any is: for the
@@ -2230,6 +2385,55 @@ pub fn extents(setup: &Setup, verts: &[Processed]) -> Option<[f32; 4]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A triangle drawn as its edges comes nearer by the bias's depth and
+    /// its share of the slope (`fixtures/probe-d3d7-zbias`), where a line of
+    /// the program's own stays.
+    #[test]
+    fn a_triangles_edges_come_nearer_by_its_slope() {
+        let at = |x: f32, y: f32| Processed {
+            tl: true,
+            clip: [x, y, 0.5 + x / 1024.0 - y / 256.0, 1.0],
+            rhw: 1.0,
+            ..Processed::default()
+        };
+        let verts = [at(0.0, 0.0), at(16.0, 0.0), at(0.0, 16.0)];
+        let setup = Setup {
+            cull: CULL_NONE,
+            fill: FILL_WIREFRAME,
+            edge_bias: (0.125, 4.0),
+            ..Setup::default()
+        };
+        let mut r = Recorder::default();
+        draw(
+            &setup,
+            &verts,
+            &assemble(TRIANGLELIST, &[0, 1, 2]).unwrap(),
+            &mut r,
+        );
+        let nearer = 0.125 + 4.0 / 256.0;
+        let depths: Vec<f32> = r.lines.iter().map(|l| l[0].z).collect();
+        assert_eq!(depths, verts.map(|v| v.clip[2] - nearer));
+        let mut r = Recorder::default();
+        draw(
+            &setup,
+            &verts,
+            &assemble(LINELIST, &[0, 1]).unwrap(),
+            &mut r,
+        );
+        assert_eq!(r.lines[0].map(|v| v.z), [0.5, 0.5 + 16.0 / 1024.0]);
+        // A fill mode that is none of Direct3D's fills the triangle, and
+        // the card takes the bias from it: here it would come off twice.
+        let filled = Setup { fill: 0, ..setup };
+        let mut r = Recorder::default();
+        draw(
+            &filled,
+            &verts,
+            &assemble(TRIANGLELIST, &[0, 1, 2]).unwrap(),
+            &mut r,
+        );
+        assert_eq!(r.triangles[0].map(|v| v.z), verts.map(|v| v.clip[2]));
+    }
 
     #[derive(Default)]
     struct Recorder {
@@ -2658,6 +2862,20 @@ mod tests {
         assert_eq!(fog_factor(FOG_LINEAR, 10.0, 20.0, 0.0, 15.0), 0.5);
         assert_eq!(fog_factor(FOG_LINEAR, 10.0, 20.0, 0.0, 30.0), 0.0);
         assert_eq!(fog_factor(FOG_EXP, 0.0, 0.0, 0.0, 30.0), 1.0);
+        // Windows 98 SE's values for a z of -100 to -300.
+        for (z, byte) in [
+            (-100.0, 0x7C),
+            (-200.0, 0x38),
+            (-230.0, 0x80),
+            (-300.0, 0x4F),
+        ] {
+            let factor = exp_behind_the_eye(0.004, z);
+            assert_eq!((factor * 255.0).round() as u32, byte, "{z}");
+        }
+        assert_eq!(exp_behind_the_eye(0.0, -30.0), 1.0);
+        // Factors past 32 bits, and one that is infinite.
+        assert_eq!(exp_behind_the_eye(1.0 / 15.0, -300.0), 0.0);
+        assert_eq!(exp_behind_the_eye(1.0, -300.0), 0.0);
     }
 
     /// Linear fog asks the start first and the end second, as
@@ -2889,6 +3107,50 @@ mod tests {
                 .count();
             assert_eq!(shared, 2, "{n}");
         }
+    }
+
+    #[test]
+    fn affine_sampling_starts_at_a_perspective_correct_viewport_cut() {
+        let corner = |x: f32, y: f32, z: f32, rhw: f32, u: f32| {
+            let mut p = Processed {
+                clip: [x, y, z, 1.0],
+                rhw,
+                tl: true,
+                ..Processed::default()
+            };
+            p.tex[0] = [u, 1.0 - u, 0.0, 0.0];
+            p
+        };
+        let verts = [
+            corner(0.0, 0.0, 0.25, 1.0, 0.0),
+            corner(32.0, 0.0, 0.75, 4.0, 1.0),
+            corner(0.0, 32.0, 0.25, 1.0, 0.0),
+        ];
+        let setup = Setup {
+            cull: CULL_NONE,
+            view_map: ViewMap::dx7(0, 0, 16, 64, 0.0, 1.0),
+            affine: Some(Affine::Viewport),
+            clip: true,
+            ..Setup::default()
+        };
+        let mut r = Recorder::default();
+        let prims = assemble(TRIANGLELIST, &[0, 1, 2]).unwrap();
+        draw(&setup, &verts, &prims, &mut r);
+        let check = |v: &ScreenVertex| {
+            assert!(near(v.tex[0][0], 0.8), "{v:?}");
+            assert!(near(v.tex[0][1], 0.2), "{v:?}");
+            assert_eq!((v.rhw, v.z), (2.5, 0.5));
+        };
+        let cut = r.triangles.iter().flatten().find(|v| v.x == 16.0 && v.y == 0.0);
+        check(cut.expect("triangle cut on the viewport edge"));
+
+        let setup = Setup {
+            affine: Some(Affine::Buffered),
+            ..setup
+        };
+        let mut r = Recorder::default();
+        draw(&setup, &verts, &prims, &mut r);
+        assert!(r.triangles.iter().flatten().any(|v| v.x == 32.0));
     }
 
     #[test]

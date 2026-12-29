@@ -1,0 +1,64 @@
+version C0000A04
+[386Enh] PagingFile=(not set)
+[386Enh] MinPagingFileSize=(not set)
+[386Enh] MaxPagingFileSize=(not set)
+[386Enh] Paging=(not set)
+start: load 78, phys 4 of 15836 KB, page file 1833464 of 1845024 KB
+  C: 1816364 KB free, WIN386.SWP 28672 KB, Find Swap File 7168 pages
+  GlobalCompact(0) 0, GlobalCompact(-1) 0, LocalCompact(0) 0
+1 MB committed: load 81, phys 0 of 15836 KB, page file 1832376 of 1845024 KB
+  C: 1816360 KB free, WIN386.SWP 28672 KB, Find Swap File 7168 pages
+  GlobalCompact(0) 0, GlobalCompact(-1) 0, LocalCompact(0) 0
+4 MB committed: load 91, phys 0 of 15836 KB, page file 1829304 of 1845024 KB
+  C: 1816360 KB free, WIN386.SWP 28672 KB, Find Swap File 7168 pages
+  GlobalCompact(0) 0, GlobalCompact(-1) 0, LocalCompact(0) 0
+8 MB committed: load 100, phys 0 of 15836 KB, page file 1825208 of 1845024 KB
+  C: 1816360 KB free, WIN386.SWP 28672 KB, Find Swap File 7168 pages
+  GlobalCompact(0) 0, GlobalCompact(-1) 0, LocalCompact(0) 0
+16 MB committed: load 100, phys 0 of 15836 KB, page file 1817016 of 1845024 KB
+  C: 1816360 KB free, WIN386.SWP 28672 KB, Find Swap File 7168 pages
+  GlobalCompact(0) 0, GlobalCompact(-1) 0, LocalCompact(0) 0
+32 MB committed: load 100, phys 0 of 15836 KB, page file 1800496 of 1845024 KB
+  C: 1795880 KB free, WIN386.SWP 49152 KB, Find Swap File 12288 pages
+  GlobalCompact(0) 0, GlobalCompact(-1) 0, LocalCompact(0) 0
+64 MB committed: load 100, phys 0 of 15836 KB, page file 1766924 of 1845024 KB
+  C: 1763112 KB free, WIN386.SWP 81920 KB, Find Swap File 20480 pages
+  GlobalCompact(0) 0, GlobalCompact(-1) 0, LocalCompact(0) 0
+1 MB of them touched: load 100, phys 0 of 15836 KB, page file 1766924 of 1845024 KB
+  C: 1763112 KB free, WIN386.SWP 81920 KB, Find Swap File 20480 pages
+  GlobalCompact(0) 0, GlobalCompact(-1) 0, LocalCompact(0) 0
+4 MB of them touched: load 100, phys 0 of 15836 KB, page file 1765896 of 1845024 KB
+  C: 1763112 KB free, WIN386.SWP 81920 KB, Find Swap File 20480 pages
+  GlobalCompact(0) 0, GlobalCompact(-1) 0, LocalCompact(0) 0
+8 MB of them touched: load 100, phys 0 of 15836 KB, page file 1765896 of 1845024 KB
+  C: 1763112 KB free, WIN386.SWP 81920 KB, Find Swap File 20480 pages
+  GlobalCompact(0) 0, GlobalCompact(-1) 0, LocalCompact(0) 0
+16 MB of them touched: load 100, phys 0 of 15836 KB, page file 1765800 of 1845024 KB
+  C: 1763112 KB free, WIN386.SWP 81920 KB, Find Swap File 20480 pages
+  GlobalCompact(0) 0, GlobalCompact(-1) 0, LocalCompact(0) 0
+32 MB of them touched: load 100, phys 0 of 15836 KB, page file 1765724 of 1845024 KB
+  C: 1763112 KB free, WIN386.SWP 81920 KB, Find Swap File 20480 pages
+  GlobalCompact(0) 0, GlobalCompact(-1) 0, LocalCompact(0) 0
+64 MB of them touched: load 100, phys 0 of 15836 KB, page file 1765640 of 1845024 KB
+  C: 1763112 KB free, WIN386.SWP 81920 KB, Find Swap File 20480 pages
+  GlobalCompact(0) 0, GlobalCompact(-1) 0, LocalCompact(0) 0
+released: load 80, phys 9564 of 15836 KB, page file 1831244 of 1845024 KB
+  C: 1763112 KB free, WIN386.SWP 81920 KB, Find Swap File 20480 pages
+  GlobalCompact(0) 0, GlobalCompact(-1) 0, LocalCompact(0) 0
+256 MB committed: load 100, phys 8320 of 15836 KB, page file 1568856 of 1845024 KB
+  C: 1566504 KB free, WIN386.SWP 278528 KB, Find Swap File 69632 pages
+  GlobalCompact(0) 0, GlobalCompact(-1) 0, LocalCompact(0) 0
+512 MB committed: load 100, phys 6724 of 15836 KB, page file 1305968 of 1845024 KB
+  C: 1304360 KB free, WIN386.SWP 540672 KB, Find Swap File 135168 pages
+  GlobalCompact(0) 0, GlobalCompact(-1) 0, LocalCompact(0) 0
+1024 MB committed: load 100, phys 2592 of 15836 KB, page file 780344 of 1844992 KB
+  C: 780060 KB free, WIN386.SWP 1064960 KB, Find Swap File 266240 pages
+  GlobalCompact(0) 0, GlobalCompact(-1) 0, LocalCompact(0) 0
+committed 1780 MB, then error 8
+all committed: load 100, phys 0 of 15836 KB, page file 812 of 1844704 KB
+  C: 376 KB free, WIN386.SWP 1844224 KB, Find Swap File 461056 pages
+  GlobalCompact(0) 0, GlobalCompact(-1) 0, LocalCompact(0) 0
+all released: load 100, phys 1312 of 15836 KB, page file 1828488 of 1844448 KB
+  C: 232 KB free, WIN386.SWP 1844224 KB, Find Swap File 461056 pages
+  GlobalCompact(0) 0, GlobalCompact(-1) 0, LocalCompact(0) 0
+done

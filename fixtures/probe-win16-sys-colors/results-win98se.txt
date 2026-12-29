@@ -1,0 +1,20 @@
+Windows 3.95
+before: c0c0c0 808000 800000 808080 c0c0c0 ffffff 0 0 0 ffffff c0c0c0 c0c0c0 808080 800000 ffffff c0c0c0 808080 808080 0 c0c0c0 ffffff 0 c0c0c0 0 e1ffff c0c0c0 ff0000 808000 c0c0c0
+== face 128,0,0 and window 0,128,0: AX 0001, 1 WM_SYSCOLORCHANGE at once, 1 in all, 1 painted
+after: c0c0c0 808000 800000 808080 c0c0c0 8000 0 0 0 ffffff c0c0c0 c0c0c0 808080 800000 ffffff 80 808080 808080 0 c0c0c0 ffffff 0 c0c0c0 0 e1ffff c0c0c0 ff0000 808000 c0c0c0
+the window's middle: 8000
+== the same again: AX 0001, 1 WM_SYSCOLORCHANGE at once, 1 in all, 1 painted
+== 60, -1 and face 9,9,9: AX 0001, 1 WM_SYSCOLORCHANGE at once, 1 in all, 1 painted
+after: c0c0c0 808000 800000 808080 c0c0c0 8000 0 0 0 ffffff c0c0c0 c0c0c0 808080 800000 ffffff 90909 808080 808080 0 c0c0c0 ffffff 0 c0c0c0 0 e1ffff c0c0c0 ff0000 808000 c0c0c0
+== face PALETTEINDEX(3), text PALETTERGB(1,2,3): AX 0001, 1 WM_SYSCOLORCHANGE at once, 1 in all, 1 painted
+after: c0c0c0 808000 800000 808080 c0c0c0 8000 0 0 0 ffffff c0c0c0 c0c0c0 808080 800000 ffffff 8080 808080 808080 0 c0c0c0 ffffff 0 c0c0c0 0 e1ffff c0c0c0 ff0000 808000 c0c0c0
+== none: AX 0001, 1 WM_SYSCOLORCHANGE at once, 1 in all, 1 painted
+== all 70,80,90: AX 0001, 1 WM_SYSCOLORCHANGE at once, 1 in all, 1 painted
+after: 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046
+== all 10,250,120: AX 0001, 1 WM_SYSCOLORCHANGE at once, 1 in all, 1 painted
+after: 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a 78fa0a
+== all PALETTERGB(70,80,90): AX 0001, 1 WM_SYSCOLORCHANGE at once, 1 in all, 1 painted
+after: 5a5046 25a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 25a5046 25a5046 25a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 5a5046 25a5046 5a5046 5a5046 5a5046 5a5046
+== the first ones: AX 0001, 1 WM_SYSCOLORCHANGE at once, 1 in all, 1 painted
+after: c0c0c0 808000 800000 808080 c0c0c0 ffffff 0 0 0 ffffff c0c0c0 c0c0c0 808080 800000 ffffff c0c0c0 808080 808080 0 c0c0c0 ffffff 0 c0c0c0 0 e1ffff c0c0c0 ff0000 808000 c0c0c0
+done

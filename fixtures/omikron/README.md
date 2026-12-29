@@ -16,8 +16,8 @@ depends on are in `files.json`.
 
 ## alley: from power-on to Kay'l's dialogue and the first alley
 
-`alley.plan.json` with `voodoo3.conf` (Voodoo3, drawn in software in
-the deterministic run, Pentium II, 256 MB, the built-in Windows 98 SE),
+`alley.plan.json` with `voodoo3.conf` (Voodoo3, drawn in software,
+Pentium II, 256 MB, the built-in Windows 98 SE),
 150000 cycles. The autoexec starts `RUNTIME.EXE`.
 
     python fixtures/run.py fixtures/omikron/alley.plan.json --setup voodoo3

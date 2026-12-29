@@ -15,6 +15,10 @@
 //!
 //! C:\WINDOWS\WINHELP.EXE and WINHLP32.EXE open a help file in the same
 //! viewer, for a command line or a shortcut that names one (`program`).
+//!
+//! Wine's winhelp.c is under the LGPL 2.1 or later: Copyright 1996 Ulrich
+//! Schmid, 2002 Sylvain Petreolle, 2002, 2008 Eric Pouech, 2004 Ken
+//! Belleau, 2008 Kirill K. Smirnov.
 
 pub mod hlpfile;
 pub mod layout;
@@ -115,6 +119,18 @@ pub const POPUP_CLASS: &str = "MS_WINPOPUP";
 /// so `input::app_of` tells them apart by this. No thread has this id.
 pub const APP: u32 = 0xFFFF_4850;
 
+/// Whether `hwnd` is the viewer's frame or its popup.
+///
+/// Only the system's classes are the viewer's. A copy of the real
+/// WINHLP32.EXE registers MS_WINHELP itself, and is a program like any
+/// other, whose accelerators work.
+pub fn is_viewer_frame(state: &super::State, hwnd: u32) -> bool {
+    state
+        .window(hwnd)
+        .and_then(|w| state.classes.get(w.class as usize)?.as_ref())
+        .is_some_and(|c| c.system && (c.name == FRAME_CLASS || c.name == POPUP_CLASS))
+}
+
 /// Whether `hwnd` is a top-level window of the viewer: its frame, a
 /// popup, or a window that one of them owns, such as the message box of
 /// Version Information, which is WINHLP32's on Windows too.
@@ -125,8 +141,7 @@ pub fn is_viewer_window(state: &super::State, hwnd: u32) -> bool {
         let Some(w) = state.window(h) else {
             return false;
         };
-        let class = state.classes.get(w.class as usize).and_then(|c| c.as_ref());
-        if class.is_some_and(|c| c.name == FRAME_CLASS || c.name == POPUP_CLASS) {
+        if is_viewer_frame(state, h) {
             return true;
         }
         h = w.owner;
@@ -194,14 +209,36 @@ const K_REVEAL: u32 = 11;
 /// the caller's even when the caller raises and activates its own after
 /// the call. Interstate '76's setup does that once it is back from its
 /// Help button's handler, after one more pass of its message loop. A
-/// timer's message comes only when the queue has no other, and not
-/// before REVEAL_DELAY. The delay is a guess at how long WINHLP32 takes
-/// to start, not a measurement. A window another thread made is shown
-/// inside WinHelpA (`show_step`). The ids fit in 16 bits, since a Win16
-/// caller's message loop keeps only those of a WM_TIMER's wParam.
+/// timer's message comes only when the queue has no other but the
+/// caller's WM_PAINT (`is_in_viewer`), and not before REVEAL_DELAY. The
+/// delay is a guess at how long WINHLP32 takes to start, not a
+/// measurement. A window another thread made is shown inside WinHelpA
+/// (`show_step`). The ids fit in 16 bits, since a Win16 caller's message
+/// loop keeps only those of a WM_TIMER's wParam.
 const REVEAL_TIMER: u32 = 0x5200;
 const REVEAL_DELAY: u32 = 100;
 const WM_TIMER: u32 = 0x0113;
+
+/// Whether the window `hwnd` is in the viewer: its frame, its popup, a
+/// window that one of them owns or a child of one. On Windows the viewer
+/// is a program of its own, whose windows show in front of a caller that
+/// always paints too (fixtures/probe-winhelp-busy-caller). Here the caller's
+/// message queue gives these windows' WM_PAINTs and timers before the
+/// caller's own WM_PAINTs (`message::take_message`). The viewer is told by
+/// its class: a loaded state has its windows and their timers, but no
+/// `Viewer`.
+pub(super) fn is_in_viewer(state: &super::State, hwnd: u32) -> bool {
+    is_viewer_window(state, state.top_level(hwnd))
+}
+
+/// The first window in the viewer that the thread `tid` has to paint.
+pub(super) fn window_to_paint(state: &super::State, tid: u32) -> Option<u32> {
+    let mut viewers = state
+        .top_levels()
+        .into_iter()
+        .filter(|&h| is_viewer_window(state, h));
+    viewers.find_map(|h| super::message::paint_window(state, tid, h))
+}
 
 /// The scratch space of the task: strings, a PAINTSTRUCT, a SCROLLINFO.
 const SCRATCH: u32 = 256;
@@ -419,6 +456,18 @@ fn free(cpu: &mut Cpu, v: Viewer) {
     }
 }
 
+/// lfHeight of a font of `half_points`, at 96 pixels an inch and rounded:
+/// Windows 98 SE's WinHelp draws text of 14 points 19 pixels to the em. A
+/// font without a size, as the links in the help of Activision's Atari
+/// 2600 Action Pack have, gets lfHeight 0, GDI's default height, as wide
+/// as Windows draws them (#5254, fixtures/probe-winhelp-font-size).
+fn font_height(half_points: u8) -> i32 {
+    match half_points {
+        0 => 0,
+        n => -((n as i32 * 2 + 1) / 3),
+    }
+}
+
 /// The font of the file's font `n`, made if it isn't yet.
 fn font(cpu: &mut Cpu, n: u16) -> u32 {
     let Some(v) = viewer(cpu) else {
@@ -449,7 +498,7 @@ fn font(cpu: &mut Cpu, n: u16) -> u32 {
         5 => 0x50,
         _ => 0,
     };
-    let height = -layout::pixels(f.half_points as i32).max(1);
+    let height = font_height(f.half_points);
     let weight = if f.bold { 700 } else { 400 };
     let mut log = gdi32::font::logfont(height, 0, weight, 0, family, face);
     log[20] = f.italic as u8;
@@ -687,13 +736,14 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         },
         K_VERSION => match t.step {
             0 => {
-                // Windows 98 SE's Version Information box: its WinHelp's
-                // version and copyright, then the file's title.
+                // The Version Information box, laid out as Windows 98
+                // SE's, with the version its WinHelp gives, a line of our
+                // own in place of the copyright, and the file's title.
                 let (text, caption) = (t.scratch + S_TEXT, t.scratch);
                 write_str(cpu, caption, "Version Information", 32);
                 let about = format!(
-                    "Microsoft Windows Help\n4.10.1998\n\
-                     Copyright \u{A9} 1990-1995 Microsoft Corp.\n\n{}",
+                    "Windows Help\n4.10.1998\n\
+                     Part of rust-dos, free software under the GNU GPL\n\n{}",
                     title(cpu)
                 );
                 write_str(cpu, text, &about, (SCRATCH - S_TEXT) as usize);
@@ -1317,6 +1367,28 @@ mod tests {
     use super::*;
     use crate::win32::user32::menu::{self, MF_BYCOMMAND, MF_CHECKED, MF_GRAYED};
 
+    /// A font of the file without a size is as high as GDI's default, not
+    /// one pixel: the links in the Atari 2600 Action Pack's help are 15
+    /// pixels high on Windows 98 SE (fixtures/probe-winhelp-font-size).
+    #[test]
+    fn a_font_without_a_size_has_gdis_default_height() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        crate::win32::user32::init(&mut cpu);
+        let hdc = gdi32::dc::create_compatible_dc(&mut cpu, &[0]).unwrap();
+        let mut height = |half_points: u8| {
+            let log = gdi32::font::logfont(font_height(half_points), 0, 400, 0, 0x20, "Arial");
+            let font = gdi32::Font { log };
+            let font = gdi32::add(&mut cpu, gdi32::Kind::Font { font });
+            gdi32::dc::select_object(&mut cpu, &[hdc, font]);
+            let mut r = Rect::default();
+            let flags = text::DT_SINGLELINE | text::DT_CALCRECT;
+            text::draw_text_bytes(&mut cpu, hdc, b"Keys", &mut r, flags)
+        };
+        assert!(height(0) >= 15 && height(0) < 20, "{}", height(0));
+        // 14 points: 18.7 pixels.
+        assert_eq!(font_height(28), -19);
+    }
+
     /// Windows 98 SE's WinHelp shows File, Edit, Bookmark, Options and
     /// Help over a Windows 3.1 help file's buttons, with these items,
     /// Keep Help on Top and Font submenus of Options. The commands the
@@ -1359,5 +1431,38 @@ mod tests {
         for id in grayed {
             assert_eq!(state(&mut cpu, id), Some(MF_GRAYED), "{id} is grayed");
         }
+    }
+
+    /// A program with a class of its own called MS_WINHELP, as the real
+    /// WINHLP32.EXE has, isn't the built-in viewer: taken for it, none of
+    /// its accelerators would work.
+    #[test]
+    fn a_programs_own_ms_winhelp_class_isnt_the_viewers() {
+        use crate::win32::user32::class::{self, Class};
+        use crate::win32::user32::window::Window;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        crate::win32::user32::init(&mut cpu);
+        let state = user(&mut cpu);
+        let system = class::find_system(state, FRAME_CLASS).unwrap();
+        state.classes.push(Some(Class {
+            name: FRAME_CLASS.to_string(),
+            pid: 1,
+            ..Class::default()
+        }));
+        let own = state.classes.len() as u32 - 1;
+        let mut open = |class: u32, owner: u32| {
+            let window = Window {
+                class,
+                owner,
+                ..Window::default()
+            };
+            state.new_window(window).unwrap()
+        };
+        let (viewer, program) = (open(system, 0), open(own, 0));
+        // A window of the program's that has the viewer for its owner.
+        let owned = open(own, viewer);
+        assert!(is_viewer_window(state, viewer) && is_viewer_frame(state, viewer));
+        assert!(!is_viewer_window(state, program) && !is_viewer_frame(state, program));
+        assert!(is_viewer_window(state, owned) && !is_viewer_frame(state, owned));
     }
 }

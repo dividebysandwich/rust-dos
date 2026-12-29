@@ -74,10 +74,8 @@ own fg=own active=own focus=own
 after fg=main active=none focus=none
 other program in front
 before fg=child active=none focus=none
-box shown fg=child active=box focus=other
-child took enter
-no enter fg=child active=box focus=other
-result=cancel
-after fg=child active=none focus=none
+box shown fg=box active=box focus=other
+result=ok
+after fg=main active=none focus=none
 child closed fg=main active=none focus=none
 done

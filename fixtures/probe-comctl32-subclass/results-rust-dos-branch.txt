@@ -1,0 +1,342 @@
+one tooltip
+  no tool: procedure W, message to W, current tool 0 -1
+  a tool: procedure COMCTL32's, message to W, current tool 1 -1
+  a second tool: procedure COMCTL32's, message to W, current tool 1 -1
+  the first tool again: procedure COMCTL32's, message to W, current tool 1 -1
+  the first tool deleted: procedure COMCTL32's, message to W, current tool 1 -1
+  the second tool deleted: procedure COMCTL32's, message to W, current tool 1 -1
+  the first tool deleted again: procedure W, message to W, current tool 0 -1
+the program's procedure over it
+  a tool, then A: procedure A, message to AW, current tool 1 -1
+  a second tool: procedure A, message to AW, current tool 1 -1
+  the first tool deleted: procedure A, message to AW, current tool 1 -1
+  the second tool deleted: procedure A, message to AW, current tool 0 -1
+  a third tool: procedure A, message to AW, current tool 1 -1
+  the tooltip destroyed: procedure A, message to AW, current tool -1 -1
+A taken away before the tools
+  A taken away: procedure COMCTL32's, message to W, current tool 1 -1
+  the tooltip destroyed: procedure W, message to W, current tool -1 -1
+the tooltip destroyed under A
+  the tooltip destroyed: procedure A, message to AW, current tool -1 -1
+  a new tooltip's tool: procedure A, message to AW, current tool 1 -1
+  A taken away: procedure COMCTL32's, message to W, current tool 1 -1
+two tooltips
+  a tool of each: procedure COMCTL32's, message to W, current tool 1 1
+  the first destroyed: procedure COMCTL32's, message to W, current tool -1 1
+  the second destroyed: procedure W, message to W, current tool -1 -1
+two tooltips, A between them
+  a tool of each: procedure A, message to AW, current tool 1 1
+  the second destroyed: procedure A, message to AW, current tool 1 -1
+  the first destroyed: procedure A, message to AW, current tool -1 -1
+an up-down control's buddy
+  the buddy: procedure COMCTL32's, message to W, positions 1 -1
+  the buddy again: procedure COMCTL32's, message to W, positions 2 -1
+  no buddy: procedure W, message to Wk, positions 2 -1
+the program's procedure over the buddy
+  the buddy, then A: procedure A, message to AW, positions 1 -1
+  the buddy again: procedure A, message to AW, positions 2 -1
+  no buddy: procedure A, message to AWk, positions 2 -1
+  the buddy again: procedure A, message to AW, positions 3 -1
+  the control destroyed: procedure A, message to AW, positions -1 -1
+  A taken away: procedure COMCTL32's, message to W, positions -1 -1
+a buddy of two controls
+  the buddy of each: procedure COMCTL32's, message to W, positions 0 1
+  the second destroyed: procedure COMCTL32's, message to W, positions 0 -1
+  the first destroyed: procedure COMCTL32's, message to W, positions -1 -1
+the edit control of a label
+  a list view's, Esc: A gets DN, the control is gone, its procedure was COMCTL32's or USER32's
+  a list view's, Enter: A gets DN, the control is gone, its procedure was COMCTL32's or USER32's
+  a tree view's, Esc: A gets DN, the control is gone, its procedure was COMCTL32's or USER32's
+  a tree view's, Enter: A gets DN, the control is gone, its procedure was COMCTL32's or USER32's
+new information without TTF_SUBCLASS
+  a tool: procedure COMCTL32's, message to W, current tool 1 -1
+    TTM_GETTOOLINFO gives 1, flags 210
+  changed: procedure COMCTL32's, message to W, current tool 1 -1
+    TTM_GETTOOLINFO gives 1, flags 200
+  deleted: procedure COMCTL32's, message to W, current tool 0 -1
+new information with TTF_SUBCLASS
+  a tool: procedure W, message to W, current tool 0 -1
+    TTM_GETTOOLINFO gives 1, flags 200
+  changed: procedure W, message to W, current tool 0 -1
+    TTM_GETTOOLINFO gives 1, flags 210
+  deleted: procedure W, message to W, current tool 0 -1
+new information without TTF_IDISHWND
+  a tool: procedure COMCTL32's, message to W, current tool 1 -1
+    TTM_GETTOOLINFO gives 1, flags 211
+  changed: procedure COMCTL32's, message to W, current tool 0 -1
+    TTM_GETTOOLINFO gives 1, flags 210
+  deleted: procedure COMCTL32's, message to W, current tool 0 -1
+W put back past A and a tooltip
+  A, then a tool: procedure COMCTL32's, message to AW, current tool 1 -1
+  W put back: procedure W, message to W, current tool 1 -1
+  a second tool: procedure W, message to W, current tool 1 -1
+  the tooltip destroyed: procedure W, message to W, current tool -1 -1
+  a new tooltip's tool: procedure W, message to W, current tool 0 -1
+W put back past A and an up-down control
+  A, then the buddy: procedure COMCTL32's, message to AW, positions 1 -1
+  W put back: procedure W, message to Wk, positions 1 -1
+  the buddy again: procedure W, message to Wk, positions 1 -1
+  a new control's buddy: procedure W, message to Wk, positions 0 -1
+a tool's text
+  a string: TTM_ADDTOOL gives 1
+    TTM_GETTOOLINFO gives 1, flags 210
+    TTM_ENUMTOOLS gives 1, flags 210
+    TTM_HITTEST gives 1, flags 210
+    the mouse on it: TTM_GETCURRENTTOOL gives 1, id 1, flags 210, 1 without a place
+a tool's text
+  no text: TTM_ADDTOOL gives 1
+    TTM_GETTOOLINFO gives 1, flags 10
+    TTM_ENUMTOOLS gives 1, flags 10
+    TTM_HITTEST gives 1, flags 10
+    the mouse on it: TTM_GETCURRENTTOOL gives 1, id 1, flags 10, 1 without a place
+a tool's text
+  a resource's id: TTM_ADDTOOL gives 1
+    TTM_GETTOOLINFO gives 1, flags 10
+    TTM_ENUMTOOLS gives 1, flags 10
+    TTM_HITTEST gives 0, flags 0
+    the mouse on it: TTM_GETCURRENTTOOL gives 1, id 1, flags 10, 1 without a place
+a tool's text
+  a callback: TTM_ADDTOOL gives 1
+    TTM_GETTOOLINFO gives 1, flags 10
+    TTM_ENUMTOOLS gives 1, flags 10
+    TTM_HITTEST gives 0, flags 0
+    the mouse on it: TTM_GETCURRENTTOOL gives 1, id 1, flags 10, 1 without a place
+a tool's text
+  an empty string: TTM_ADDTOOL gives 1
+    TTM_GETTOOLINFO gives 1, flags 210
+    TTM_ENUMTOOLS gives 1, flags 210
+    TTM_HITTEST gives 1, flags 210
+    the mouse on it: TTM_GETCURRENTTOOL gives 1, id 1, flags 210, 1 without a place
+a size over 44
+  TTM_GETTOOLINFO gives 0, flags 210
+two tools in one place
+  two rectangles: TTM_HITTEST gives 1, the second rectangle
+    the mouse on it: TTM_GETCURRENTTOOL gives 1, id 2, flags 210, 1 without a place
+two tools in one place
+  a rectangle, then the window: TTM_HITTEST gives 1, the window
+    the mouse on it: TTM_GETCURRENTTOOL gives 1, id 1268, flags 211, 1 without a place
+two tools in one place
+  the window, then a rectangle: TTM_HITTEST gives 1, the first rectangle
+    the mouse on it: TTM_GETCURRENTTOOL gives 1, id 1, flags 210, 1 without a place
+a place for the text
+  a string: TTM_HITTESTA gives 1, flags 210
+    TTM_GETTOOLINFOA of 48 bytes gives 0, flags 210, right 100
+  a string: TTM_HITTESTW gives 1, flags 210
+    TTM_GETTOOLINFOW of 48 bytes gives 0, flags 0, right 0
+a place for the text
+  a resource's id: TTM_HITTESTA gives 0, flags 0
+    TTM_GETTOOLINFOA of 48 bytes gives 0, flags 10, right 100
+  a resource's id: TTM_HITTESTW gives 0, flags 0
+    TTM_GETTOOLINFOW of 48 bytes gives 0, flags 0, right 0
+a place for the text
+  a callback: TTM_HITTESTA gives 0, flags 0
+    TTM_GETTOOLINFOA of 48 bytes gives 0, flags 10, right 100
+  a callback: TTM_HITTESTW gives 0, flags 0
+    TTM_GETTOOLINFOW of 48 bytes gives 0, flags 0, right 0
+a shown tip goes
+  the mouse on it: the tip shows, TTN_SHOW 1, TTN_POP 0, the top window's procedure W
+  TTM_POP: the tip is hidden, TTN_SHOW 1, TTN_POP 1, the top window's procedure W
+  then: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+  a second later: the tip shows, TTN_SHOW 2, TTN_POP 1, the top window's procedure W
+  then: TTM_GETCURRENTTOOL gives 1, id 7, flags 210, 1 without a place
+a shown tip goes
+  the mouse on it: the tip shows, TTN_SHOW 1, TTN_POP 0, the top window's procedure W
+  a button: the tip is hidden, TTN_SHOW 1, TTN_POP 1, the top window's procedure W
+  then: TTM_GETCURRENTTOOL gives 1, id 7, flags 210, 1 without a place
+  a second later: the tip is hidden, TTN_SHOW 1, TTN_POP 1, the top window's procedure W
+  then: TTM_GETCURRENTTOOL gives 1, id 7, flags 210, 1 without a place
+a shown tip goes
+  the mouse on it: the tip shows, TTN_SHOW 1, TTN_POP 0, the top window's procedure W
+  its time: the tip is hidden, TTN_SHOW 1, TTN_POP 1, the top window's procedure W
+  then: TTM_GETCURRENTTOOL gives 1, id 7, flags 210, 1 without a place
+  a second later: the tip is hidden, TTN_SHOW 1, TTN_POP 1, the top window's procedure W
+  then: TTM_GETCURRENTTOOL gives 1, id 7, flags 210, 1 without a place
+a shown tip goes
+  the mouse on it: the tip shows, TTN_SHOW 1, TTN_POP 0, the top window's procedure W
+  TTM_ACTIVATE FALSE: the tip is hidden, TTN_SHOW 1, TTN_POP 1, the top window's procedure W
+  then: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+  a second later: the tip is hidden, TTN_SHOW 1, TTN_POP 1, the top window's procedure W
+  then: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+  TTM_ACTIVATE TRUE: the tip is hidden, TTN_SHOW 1, TTN_POP 1, the top window's procedure W
+  then: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+  the mouse moved on it: TTM_GETCURRENTTOOL gives 1, id 7, flags 210, 1 without a place
+  the mouse moved off it: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+the last tool deleted below A
+  deleted: procedure A, message to AW, current tool 0 -1
+  A taken away: procedure COMCTL32's, message to W, current tool 0 -1
+    and then procedure W
+  again: procedure W, message to W, current tool 0 -1
+the buddy leaves below A
+  no buddy: procedure A, message to AWk, positions 0 -1
+  A taken away: procedure COMCTL32's, message to Wk, positions 0 -1
+    and then procedure W
+  again: procedure W, message to Wk, positions 0 -1
+the current tool
+  before the mouse: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+  the mouse on it: TTM_GETCURRENTTOOL gives 1, id 7, flags 210, 1 without a place
+  TTM_POP: TTM_GETCURRENTTOOL gives 1, id 7, flags 210, 1 without a place
+  a button down: TTM_GETCURRENTTOOL gives 1, id 7, flags 210, 1 without a place
+  the button up: TTM_GETCURRENTTOOL gives 1, id 7, flags 210, 1 without a place
+  the mouse on it again: TTM_GETCURRENTTOOL gives 1, id 7, flags 210, 1 without a place
+  TTM_ACTIVATE FALSE: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+  the mouse on it again: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+  TTM_ACTIVATE TRUE: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+  the mouse off it: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+a shown tip
+  the mouse on it: the tip shows, TTN_SHOW 1, TTN_POP 0, the top window's procedure W
+  the mouse on it: TTM_GETCURRENTTOOL gives 1, id 7, flags 210, 1 without a place
+  after its time: the tip is hidden, TTN_SHOW 1, TTN_POP 1, the top window's procedure W
+  after its time: TTM_GETCURRENTTOOL gives 1, id 7, flags 210, 1 without a place
+a shown tip, and its tool moved to the top window
+  the mouse on it: the tip shows, TTN_SHOW 1, TTN_POP 0, the top window's procedure W
+  the mouse on it: TTM_GETCURRENTTOOL gives 1, id 1128, flags 211, 1 without a place
+  changed: the tip shows, TTN_SHOW 2, TTN_POP 0, the top window's procedure W
+  changed: TTM_GETCURRENTTOOL gives 1, id 1128, flags 210, 1 without a place
+  a little later: the tip shows, TTN_SHOW 2, TTN_POP 0, the top window's procedure W
+  half a second later: the tip is hidden, TTN_SHOW 2, TTN_POP 1, the top window's procedure W
+  half a second later: TTM_GETCURRENTTOOL gives 0, id 0, flags 0, 0 without a place
+two tools, the first loses TTF_SUBCLASS and goes first
+  changed: procedure COMCTL32's, message to W, current tool 1 -1
+  one deleted: procedure COMCTL32's, message to W, current tool 1 -1
+  both deleted: procedure COMCTL32's, message to W, current tool 0 -1
+  a tool without TTF_SUBCLASS: procedure COMCTL32's, message to W, current tool 1 -1
+two tools, the first loses TTF_SUBCLASS and goes last
+  changed: procedure COMCTL32's, message to W, current tool 1 -1
+  one deleted: procedure COMCTL32's, message to W, current tool 1 -1
+  both deleted: procedure COMCTL32's, message to W, current tool 0 -1
+  a tool without TTF_SUBCLASS: procedure COMCTL32's, message to W, current tool 1 -1
+two tools, the first gets TTF_SUBCLASS and goes first
+  changed: procedure COMCTL32's, message to W, current tool 1 -1
+  one deleted: procedure W, message to W, current tool 1 -1
+  both deleted: procedure W, message to W, current tool 0 -1
+  a tool without TTF_SUBCLASS: procedure W, message to W, current tool 0 -1
+two tools, the first gets TTF_SUBCLASS and goes last
+  changed: procedure COMCTL32's, message to W, current tool 1 -1
+  one deleted: procedure W, message to W, current tool 0 -1
+  both deleted: procedure W, message to W, current tool 0 -1
+  a tool without TTF_SUBCLASS: procedure W, message to W, current tool 0 -1
+a tool that lost TTF_SUBCLASS, the tooltip destroyed
+  the tooltip destroyed: procedure COMCTL32's, message to W, current tool -1 -1
+a tool that got TTF_SUBCLASS, the tooltip destroyed
+  the tooltip destroyed: procedure W, message to W, current tool -1 -1
+a tool, A, then the buddy
+  one: procedure COMCTL32's, message to Wk, positions 0 -1
+  both: procedure A, message to AW, positions 1 -1
+  both: procedure A, message to AW, current tool 1 -1
+  one gone: procedure A, message to AW, positions 2 -1
+  one gone: procedure A, message to AW, current tool -1 -1
+  both gone: procedure A, message to AW, positions -1 -1
+the buddy, A, then a tool
+  one: procedure COMCTL32's, message to W, positions 1 -1
+  both: procedure A, message to AW, positions 2 -1
+  both: procedure A, message to AW, current tool 1 -1
+  one gone: procedure A, message to AW, positions 3 -1
+  one gone: procedure A, message to AW, current tool -1 -1
+  both gone: procedure A, message to AW, positions -1 -1
+a tool and the buddy, the tool goes first
+  both: procedure COMCTL32's, message to W, positions 1 -1
+  both: procedure COMCTL32's, message to W, current tool 1 -1
+  one gone: procedure COMCTL32's, message to W, positions 2 -1
+  one gone: procedure COMCTL32's, message to W, current tool -1 -1
+  both gone: procedure COMCTL32's, message to W, positions -1 -1
+a tool and the buddy, the buddy goes first
+  both: procedure COMCTL32's, message to W, positions 1 -1
+  both: procedure COMCTL32's, message to W, current tool 1 -1
+  one gone: procedure COMCTL32's, message to W, positions -1 -1
+  one gone: procedure COMCTL32's, message to W, current tool 1 -1
+  both gone: procedure COMCTL32's, message to W, positions -1 -1
+the buddy and a tool, the tool goes first
+  both: procedure COMCTL32's, message to W, positions 1 -1
+  both: procedure COMCTL32's, message to W, current tool 1 -1
+  one gone: procedure COMCTL32's, message to W, positions 2 -1
+  one gone: procedure COMCTL32's, message to W, current tool -1 -1
+  both gone: procedure COMCTL32's, message to W, positions -1 -1
+the buddy and a tool, the buddy goes first
+  both: procedure COMCTL32's, message to W, positions 1 -1
+  both: procedure COMCTL32's, message to W, current tool 1 -1
+  one gone: procedure COMCTL32's, message to W, positions -1 -1
+  one gone: procedure COMCTL32's, message to W, current tool 1 -1
+  both gone: procedure COMCTL32's, message to W, positions -1 -1
+two controls, the first goes first
+  the buddy of the first: procedure COMCTL32's, message to W, positions 1 0
+  the buddy of each: procedure COMCTL32's, message to W, positions 1 1
+  one destroyed: procedure COMCTL32's, message to W, positions -1 2
+  both destroyed: procedure COMCTL32's, message to W, positions -1 -1
+two controls, the first asks again
+  the buddy of the first: procedure COMCTL32's, message to W, positions 1 0
+  the buddy of each: procedure COMCTL32's, message to W, positions 1 1
+  the first asks again: procedure COMCTL32's, message to W, positions 2 1
+  one destroyed: procedure COMCTL32's, message to W, positions -1 1
+  both destroyed: procedure COMCTL32's, message to W, positions -1 -1
+two controls, A between them
+  the buddy of the first: procedure COMCTL32's, message to W, positions 1 0
+  the buddy of each: procedure A, message to AW, positions 1 1
+  one destroyed: procedure A, message to AW, positions 1 -1
+  both destroyed: procedure A, message to AW, positions -1 -1
+two controls, only the first takes keys, and it goes
+  the buddy of the first: procedure COMCTL32's, message to W, positions 1 0
+  the buddy of each: procedure COMCTL32's, message to W, positions 2 0
+  one destroyed: procedure COMCTL32's, message to W, positions -1 0
+  both destroyed: procedure COMCTL32's, message to W, positions -1 -1
+two controls, only the second takes keys, and it goes
+  the buddy of the first: procedure W, message to Wk, positions 0 0
+  the buddy of each: procedure COMCTL32's, message to W, positions 0 1
+  one destroyed: procedure COMCTL32's, message to W, positions 0 -1
+  both destroyed: procedure COMCTL32's, message to W, positions -1 -1
+two controls, the second leaves for another buddy
+  the buddy of the first: procedure COMCTL32's, message to W, positions 1 0
+  the buddy of each: procedure COMCTL32's, message to W, positions 1 1
+  one left: procedure W, message to Wk, positions 1 1
+  the second destroyed: procedure W, message to Wk, positions 1 -1
+two controls, the first leaves for another buddy
+  the buddy of the first: procedure COMCTL32's, message to W, positions 1 0
+  the buddy of each: procedure COMCTL32's, message to W, positions 1 1
+  one left: procedure W, message to Wk, positions 1 1
+  the second destroyed: procedure W, message to Wk, positions 1 -1
+two controls, only the first takes keys, and the second leaves
+  the buddy of the first: procedure COMCTL32's, message to W, positions 1 0
+  the buddy of each: procedure COMCTL32's, message to W, positions 2 0
+  one left: procedure W, message to Wk, positions 2 0
+  the second destroyed: procedure W, message to Wk, positions 2 -1
+a tool's window goes
+  W's WM_DESTROY, called: procedure COMCTL32's
+  W's WM_NCDESTROY, called: procedure COMCTL32's
+a tool's window goes, with A
+  A's WM_DESTROY, before the next: procedure A
+  W's WM_DESTROY, called: procedure A
+  A's WM_DESTROY, after the next: procedure A
+  A's WM_NCDESTROY, before the next: procedure A
+  W's WM_NCDESTROY, called: procedure A
+  A's WM_NCDESTROY, after the next: procedure A
+a buddy goes
+  W's WM_DESTROY, called: procedure COMCTL32's
+  W's WM_NCDESTROY, called: procedure COMCTL32's
+a buddy goes, with A
+  A's WM_DESTROY, before the next: procedure A
+  W's WM_DESTROY, called: procedure A
+  A's WM_DESTROY, after the next: procedure A
+  A's WM_NCDESTROY, before the next: procedure A
+  W's WM_NCDESTROY, called: procedure A
+  A's WM_NCDESTROY, after the next: procedure A
+the edit control of a label, other ends
+  a list view's, refused with A over it: A gets DN, the control wasn't given
+  a tree view's, refused with A over it: A gets DN, the control wasn't given
+  a list view's, the view destroyed: A gets DN, the control was given
+  a tree view's, the view destroyed: A gets DN, the control was given
+a tooltip's procedure put back
+  put back: procedure COMCTL32's, message to , current tool 0 -1
+    and then procedure DefWindowProc
+  a tool: procedure COMCTL32's, message to , current tool 1 -1
+  the tool deleted: procedure DefWindowProc, message to , current tool 0 -1
+  the process goes on to its end
+  WM_SETTEXT gives 1, then WM_GETTEXTLENGTH 4
+  the procedure is another
+an up-down control's procedure put back
+  put back: procedure COMCTL32's, message to , positions 0 -1
+    and then procedure DefWindowProc
+  the buddy: procedure COMCTL32's, message to , positions 1 -1
+  no buddy: procedure DefWindowProc, message to , positions 1 -1
+  the process goes on to its end
+  WM_SETTEXT gives 1, then WM_GETTEXTLENGTH 4
+  the procedure is another
+done

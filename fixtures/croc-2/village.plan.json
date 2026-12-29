@@ -1,0 +1,146 @@
+{
+ "cycles": 200000,
+ "start_time": "1999-08-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "click_settle_ms": 50,
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "icount",
+     "video.voodoo.triangles"
+    ]
+   }
+  },
+  "toadforce": {
+   "window": "hidden",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "icount",
+     "video.toadforce.commands"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 130000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 135000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 140000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 145000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 150000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 155000,
+   "input": [
+    {
+     "type": "key",
+     "key": "right",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 157000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 162000,
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 150
+    }
+   ]
+  },
+  {
+   "ms": 200000,
+   "shot": "croc-close"
+  },
+  {
+   "ms": 230000,
+   "shot": "croc-seesaw"
+  },
+  {
+   "ms": 280000,
+   "shot": "village"
+  }
+ ]
+}

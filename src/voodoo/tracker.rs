@@ -26,7 +26,8 @@
 //! has. The 3D buffers are apart from that copy, and a Voodoo Graphics'
 //! or Voodoo2's renderer keeps no copy, so its pages stay dirty.
 //!
-//! Memory read back for the program is hot for a while (`cool`): the
+//! Memory read back for the program is hot for a while (`cool`), but for
+//! a few rows of a 3D buffer it reads once a frame (`gpu_wait`): the
 //! program reads or writes it, and a 2D operation there is cheaper on the
 //! CPU than drawn on the GPU and read back again. It stays hot while the
 //! program goes on reading it (`touch`), and cools once a period goes by
@@ -92,6 +93,12 @@ impl Ranges {
         start < end && self.0.get(i).is_some_and(|r| r.0 < end)
     }
 
+    /// Whether all of bytes `start..end` are in the set.
+    fn holds(&self, start: u32, end: u32) -> bool {
+        let i = self.0.partition_point(|r| r.1 <= start);
+        start < end && self.0.get(i).is_some_and(|r| r.0 <= start && end <= r.1)
+    }
+
     /// Take bytes `start..end` out of the set: the parts of the ranges
     /// within them, first to last.
     pub fn take(&mut self, start: u32, end: u32) -> Vec<(u32, u32)> {
@@ -125,9 +132,9 @@ pub struct Tracker {
     gpu: Ranges,
     /// Bytes newer in the renderer's 3D buffers.
     buffers: Ranges,
-    /// Bytes of the 3D buffers that changed in the card's memory since a
-    /// Banshee's texture units last looked (`take_changed`): read back
-    /// from the renderer, or drawn into in software.
+    /// Bytes that changed in the card's memory since a Banshee's texture
+    /// units last looked (`take_changed`): read back from the renderer,
+    /// or drawn into in software in a 3D buffer.
     changed: Ranges,
     /// Bytes read back for the program since the last `cool`, and those
     /// hot before it that the program read again in the period before.
@@ -306,8 +313,9 @@ impl Tracker {
         }
         let (start, end) = self.pages(start, end);
         let runs = self.gpu.take(start, end);
-        if hot {
-            for &(a, b) in &runs {
+        for &(a, b) in &runs {
+            self.changed.add(a, b);
+            if hot {
                 self.hot.add(a, b);
                 self.revoke(a, b);
             }
@@ -319,7 +327,18 @@ impl Tracker {
     /// which the card's memory doesn't have until they are read back by
     /// rows of the buffer.
     pub fn drawn_in_buffer(&mut self, start: u32, end: u32) {
-        self.buffers.add(start, end.min(self.size));
+        let last = end.min(self.size);
+        if self.buffers.holds(start, last) {
+            // Rows drawn over again, as most of a frame's triangles do.
+            // Their pages lost what `direct` let them do with the first
+            // drawing, and `grant` gives them nothing while they are here.
+            debug_assert!(
+                self.span(start, last)
+                    .all(|p| self.direct[p] & (DIRECT_READ | DIRECT_WRITE) == 0)
+            );
+            return;
+        }
+        self.buffers.add(start, last);
         self.revoke(start, end);
     }
 
@@ -357,11 +376,16 @@ impl Tracker {
         self.changed.add(start, end.min(self.size));
     }
 
-    /// Whether any of bytes `start..end` of the 3D buffers changed in the
-    /// card's memory (`changed`) since the last call for them: the
-    /// textures decoded from there are out of date.
+    /// Whether any of bytes `start..end` changed in the card's memory
+    /// (`changed`) since the last call for them: the textures decoded
+    /// from there are out of date.
     pub fn take_changed(&mut self, start: u32, end: u32) -> bool {
         !self.changed.is_empty() && !self.changed.take(start, end).is_empty()
+    }
+
+    /// `take_changed`, leaving the bytes for the next call.
+    pub fn changed_in(&self, start: u32, end: u32) -> bool {
+        self.changed.any_in(start, end)
     }
 
     /// The bytes newer in the renderer's 3D buffers are lost, or can't be
@@ -374,6 +398,13 @@ impl Tracker {
     /// `cool`.
     pub fn hot_in(&self, start: u32, end: u32) -> bool {
         self.hot.any_in(start, end)
+    }
+
+    /// Whether rows of the auxiliary buffer of `key` are hot.
+    pub fn aux_hot(&self, key: &super::mirror::LayoutKey) -> bool {
+        let (start, end) = key.aux.span(key.height);
+        let to = |at: u64| at.min(u32::MAX as u64) as u32;
+        key.aux.is_some() && self.hot_in(to(start), to(end))
     }
 
     /// Whether anything was read back since the last `cool`.
@@ -406,6 +437,18 @@ impl Tracker {
             self.revoke(a, b);
         }
         self.hot = std::mem::take(&mut self.read);
+    }
+
+    /// Bytes `start..end` cool, though the program read them in the period
+    /// that ended (`cool`).
+    pub fn cool_in(&mut self, start: u32, end: u32) {
+        self.hot.take(start, end);
+    }
+
+    /// Bytes `start..end` turn hot.
+    pub fn heat(&mut self, start: u32, end: u32) {
+        self.hot.add(start, end);
+        self.revoke(start, end);
     }
 
     /// What a program's own reads and writes of the page with byte `at`
@@ -494,6 +537,15 @@ impl Tracker {
         self.generation += lost as u64;
     }
 
+    /// Whether the program may have written any page of bytes `start..end`
+    /// without the texture units hearing of it (`take_unstamped`).
+    pub fn unstamped_in(&self, start: u32, end: u32) -> bool {
+        let pages = self.span(start, end);
+        self.unstamped
+            .iter()
+            .any(|&p| pages.contains(&(p as usize)))
+    }
+
     /// The pages given `DIRECT_WRITE` since the last call, as byte ranges
     /// of whole pages, first to last: the program may have written them
     /// without the texture units hearing of it, which the caller tells
@@ -519,8 +571,8 @@ impl Tracker {
         runs
     }
 
-    /// Two periods without reads went by: nothing is hot.
-    #[cfg(test)]
+    /// Two periods without reads went by, or a state was loaded: nothing
+    /// is hot.
     pub fn cool_all(&mut self) {
         self.cool();
         self.cool();
@@ -716,6 +768,27 @@ mod tests {
         p.drawn_in_buffer(0, row);
         p.mark_all();
         assert!(!p.any_in_buffers() && !p.any_gpu());
+    }
+
+    #[test]
+    fn bytes_drawn_over_again_are_behind_until_they_are_read_back() {
+        let mut t = Tracker::new(4 * PAGE as usize);
+        t.take_dirty(0, 4 * PAGE);
+        t.drawn_in_buffer(0x100, 0x1800);
+        let generation = t.direct_generation();
+        t.drawn_in_buffer(0x100, 0x1800);
+        t.drawn_in_buffer(0x200, 0x300);
+        assert_eq!(t.take_buffers(0, 4 * PAGE, false), [(0x100, 0x1800)]);
+        // Read back, the page may be read directly, until the same bytes
+        // are drawn again.
+        t.grant(0, false);
+        assert_eq!(t.direct_at(0), DIRECT_READ);
+        assert_eq!(t.direct_generation(), generation);
+        t.drawn_in_buffer(0x200, 0x300);
+        assert_eq!(t.direct_at(0), 0);
+        // Partly drawn before: the rest is added.
+        t.drawn_in_buffer(0x280, 0x400);
+        assert_eq!(t.take_buffers(0, 4 * PAGE, false), [(0x200, 0x400)]);
     }
 
     #[test]

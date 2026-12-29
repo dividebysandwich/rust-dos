@@ -1,0 +1,196 @@
+screen=00000000
+camera made under a moved frame=00000000 3840 1120 9.09091 10
+again=00000000 3840 1120 9.09091 10
+after its place was read=00000000 10240 5920 29.2929 30
+parent moved before the viewport=00000000 3840 1120 9.09091 10
+parent moved after the viewport=00000000 3840 1120 9.09091 10
+nothing moved=00000000 3840 1120 9.09091 10
+then the parent=00000000 3840 1120 9.09091 10
+then again=00000000 10240 5920 29.2929 30
+under another=00000000 13440 8320 39.3939 40
+before=00000000 5120 2080 13.1313 14
+moved=00000000 5120 2080 13.1313 14
+nothing=00000000 5120 2080 13.1313 14
+before=00000000 5120 2080 13.1313 14
+moved=00000000 5120 2080 13.1313 14
+child AddTransform=00000000 6400 3040 17.1717 18
+before=00000000 5120 2080 13.1313 14
+moved=00000000 5120 2080 13.1313 14
+child Transform=00000000 6400 3040 17.1717 18
+before=00000000 5120 2080 13.1313 14
+moved=00000000 5120 2080 13.1313 14
+child InverseTransform=00000000 6400 3040 17.1717 18
+before=00000000 5120 2080 13.1313 14
+moved=00000000 5120 2080 13.1313 14
+child gets a child=00000000 6400 3040 17.1717 18
+before=00000000 5120 2080 13.1313 14
+moved=00000000 5120 2080 13.1313 14
+camera gets a child=00000000 6400 3040 17.1717 18
+before=00000000 5120 2080 13.1313 14
+moved=00000000 5120 2080 13.1313 14
+camera gets a new child=00000000 5120 2080 13.1313 14
+before=00000000 5120 2080 13.1313 14
+moved=00000000 5120 2080 13.1313 14
+camera loses its child=00000000 6400 3040 17.1717 18
+before=00000000 5120 2080 13.1313 14
+moved=00000000 5120 2080 13.1313 14
+camera gets a visual=00000000 5120 2080 13.1313 14
+before=00000000 5120 2080 13.1313 14
+moved=00000000 5120 2080 13.1313 14
+camera gets a light=00000000 5120 2080 13.1313 14
+before=00000000 5120 2080 13.1313 14
+moved=00000000 5120 2080 13.1313 14
+parent AddTransform=00000000 5120 2080 13.1313 14
+before=00000000 5120 2080 13.1313 14
+moved=00000000 5120 2080 13.1313 14
+parent's place read=00000000 5120 2080 13.1313 14
+before=00000000 5120 2080 13.1313 14
+moved=00000000 5120 2080 13.1313 14
+parent gets a child=00000000 5120 2080 13.1313 14
+before=00000000 5120 2080 13.1313 14
+moved=00000000 5120 2080 13.1313 14
+parent loses the camera=00000000 6400 3040 17.1717 18
+before=00000000 5120 2080 13.1313 14
+moved=00000000 5120 2080 13.1313 14
+sibling's place read=00000000 5120 2080 13.1313 14
+before=00000000 5120 2080 13.1313 14
+moved=00000000 5120 2080 13.1313 14
+child GetScene=00000000 5120 2080 13.1313 14
+before=00000000 5120 2080 13.1313 14
+moved=00000000 5120 2080 13.1313 14
+camera GetPosition=00000000 6400 3040 17.1717 18
+before=00000000 5120 2080 13.1313 14
+moved=00000000 5120 2080 13.1313 14
+parent released=00000000 6400 3040 17.1717 18
+turned 0 to -2957.33 2949.08 14.0954 14.9545 from 3.06699 -0.625 -7.88397
+turned 1 to -2243.08 1789.08 14.6005 15.4545 from 96.166 -38.3438 52.6807
+turned 2 to -4757.13 286.307 5.5821 6.52628 from 3.17893 -0.553571 -7.56882
+turned, scaled 0 to 5699.48 6538.15 29.201 29.909 from 2.38397 -0.625 -8.06699
+turned, scaled 1 to 6296.61 5498.15 30.2111 30.909 from 114.332 -38.3438 -15.5425
+turned, scaled 2 to 754.05 1852.61 12.1743 13.0526 from 2.36118 -0.553571 -7.86394
+not uniform, projection 0 0 to 6080 4560 18.1818 19 from -0.5 0.5 -8
+not uniform, projection 0 1 to 6720 3600 18.1818 19 from 49.8438 -49.7917 91.0001
+not uniform, projection 0 2 to 1600 2160 10.101 11 from -0.560631 0.595238 -7.6711
+not uniform, projection 1 0 to 320 240 0.181818 1 from -0.5 0.5 -8
+not uniform, projection 1 1 to 960 -720 0.181818 1 from 0.498438 -0.497917 91
+not uniform, projection 1 2 to -1600 -240 0.10101 1 from -0.421875 0.447917 16.75
+not uniform, projection 2 0 to 6080 4560 18.1818 19 from 0.5 0.5 -8
+not uniform, projection 2 1 to 5440 3600 18.1818 19 from -49.8438 -49.7917 91.0001
+not uniform, projection 2 2 to 5440 2160 10.101 11 from 0.560631 0.595238 -7.6711
+not uniform, projection 3 0 to 320 240 0.181818 1 from 0.5 0.5 -8
+not uniform, projection 3 1 to -320 -720 0.181818 1 from -0.498438 -0.497917 91
+not uniform, projection 3 2 to 2240 -240 0.10101 1 from 0.421875 0.447917 16.75
+root 1 frame=19 child=19
+ child of Frame=19 same=1
+ child of Frame3=19 same=1
+ visual of Frame=19 same=1
+ visual of Frame3=20 same=0 n=1
+ light of Frame=50
+ parent=19 same=1
+root 2 frame=2 child=2
+ child of Frame=19 same=0
+ child of Frame3=19 same=0
+ visual of Frame=19 same=0
+ visual of Frame3=20 same=0 n=1
+ light of Frame=50
+ parent=19 same=0
+root 3 frame=4 child=4
+ child of Frame=19 same=0
+ child of Frame3=19 same=0
+ visual of Frame=19 same=0
+ visual of Frame3=20 same=0 n=1
+ light of Frame=50
+ parent=4 same=1
+add=00000000 00000000 00000000
+b d b: children visuals 1 2 1 Frame3 1 2 1 array refs=1 refs 1 3 2
+parent=00000000
+null=1
+delete=00000000
+less b: children visuals 2 1 Frame3 2 1 array refs=1 refs 1 2 2
+delete=00000000
+less b: children visuals 2 Frame3 2 array refs=1 refs 1 1 2
+delete=88760311
+child too=00000000
+d both: children 2 visuals 2 Frame3 2 array refs=1 refs 1 1 3
+delete child=00000000
+d visual: children visuals 2 Frame3 2 array refs=1 refs 1 1 2
+move light=00000000
+light 0 first=1 second=0 refs=4
+light 1 first=0 second=1 refs=4
+part of the target ffff 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+part of the target again ffff 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+part, not uniform ffff 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+all of it ffff f81f f81f f81f f81f ffff ffff f81f f81f f81f
+camera turned a little f81f f81f f81f f81f f81f ffff f81f f81f f81f f81f
+camera nearer ffff ffff ffff ffff ffff ffff ffff ffff f81f f81f
+camera under a moved frame ffff ffff ffff ffff ffff ffff ffff ffff f81f f81f
+frame as a visual f81f f81f ffff f81f f81f f81f f81f f81f f81f f81f
+render of the body f81f f81f f81f f81f f81f ffff f81f ffff f81f f81f
+render of the scene f81f f81f f81f f81f f81f ffff f81f ffff f81f f81f
+transparent from the start ffff f81f 07e0 001f ffff f81f ffff 07e0 f81f f81f
+transparent color=00000000
+green transparent ffff f800 f81f 001f ffff f800 ffff f81f f81f f81f
+8x8, 16 bits ffff f800 07e0 001f ffff f800 ffff 07e0 f81f f81f
+8x8, 32 bits ffff f800 07e0 001f ffff f800 ffff 07e0 f81f f81f
+8x8, 24 bits ffff f800 07e0 001f ffff f800 ffff 07e0 f81f f81f
+16x8, 8 bits ffff f800 07e0 001f ffff f800 ffff 07e0 f81f f81f
+6x6, 8 bits ffff f800 07e0 001f ffff f800 ffff 07e0 f81f f81f
+512x4, 8 bits ffff f800 07e0 001f ffff f800 ffff 07e0 f81f f81f
+twice over, mapping 0 f800 ffff 001f 07e0 f800 ffff f800 001f f81f f81f
+twice over, mapping 1 07e0 001f ffff f800 07e0 001f 07e0 ffff f81f f81f
+twice over, mapping 2 001f 07e0 f800 ffff 001f 07e0 001f f800 f81f f81f
+twice over, mapping 3 ffff f800 07e0 001f ffff f800 ffff 07e0 f81f f81f
+texture taken off ffff ffff ffff ffff ffff ffff ffff ffff f81f f81f
+smaller ffff f81f f81f f81f f81f ffff ffff f81f f81f f81f
+background image ffff f800 07e0 001f ffff f800 ffff 07e0 f800 ffff
+background image again ffff f800 07e0 001f ffff f800 ffff 07e0 f800 ffff
+background image gone f81f f81f f81f f81f f81f f81f f81f f81f f81f f81f
+background image gone again f81f f81f f81f f81f f81f f81f f81f f81f f81f f81f
+two ambient c618 c618 c618 c618 c618 c618 c618 c618 f81f f81f
+color=00000000
+ambient changed c408 c408 c408 c408 c408 c408 c408 c408 f81f f81f
+tilted normals ffff ffff ffff ffff ffff ffff ffff ffff f81f f81f
+spot 0000 0000 0000 0000 0000 0000 0000 0000 f81f f81f
+umbra=00000000 penumbra=00000000
+narrow spot 0000 0000 0000 0000 0000 0000 0000 0000 f81f f81f
+parallel point 0000 0000 0000 0000 0000 0000 0000 0000 f81f f81f
+red f800 f800 f800 f800 f800 f800 f800 f800 f81f f81f
+create material=00000000
+material=00000000
+red with a material ffff ffff ffff ffff ffff ffff ffff ffff f81f f81f
+no material=00000000
+mode=00000000
+half alpha, render mode 0 f800 f800 f800 f800 f800 f800 f800 f800 f81f f81f
+mode=00000000
+half alpha, render mode 1 f80f f80f f80f f80f f80f f80f f80f f80f f81f f81f
+mode=00000000
+half alpha, render mode 2 f80f f80f f80f f80f f80f f80f f80f f80f f81f f81f
+mode=00000000
+half alpha, render mode 3 f80f f80f f80f f80f f80f f80f f80f f80f f81f f81f
+fog=00000000 00000000
+fog=00000000
+fog=00000000
+fog 7be0 7be0 7be0 7be0 7be0 7be0 7be0 7be0 f81f f81f
+fog off f800 f800 f800 f800 f800 f800 f800 f800 f81f f81f
+callback=00000000
+callback n=1 0 0 640 480
+update=00000000
+callback n=4 0 0 64 32
+force=00000000 update=00000000
+with the callback f800 f800 f800 f800 f800 f800 f800 f800 f81f f81f
+callback n=4 0 0 64 32
+update=00000000
+updates=3
+camera=00000000
+camera is=19
+delete light, a frame=8876030e
+delete visual, a light=8876030e
+frame under a light=8876030e
+light as camera=8876030e
+camera to null=88760316
+device to null=88760316
+lights to null faults
+visuals to null faults
+null visual=8876030d
+null visual of Frame3 faults
+done

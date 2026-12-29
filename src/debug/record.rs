@@ -297,6 +297,11 @@ impl DebugHub {
         self.recorder = Some(Recorder::new(path));
     }
 
+    /// Whether the window's input is being recorded.
+    pub fn records_input(&self) -> bool {
+        self.recorder.is_some()
+    }
+
     /// Write the recorded input, if any is being recorded: at the end of
     /// the run.
     pub fn finish_recording(&mut self, cpu: &mut Cpu) {

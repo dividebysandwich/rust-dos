@@ -106,10 +106,30 @@ impl ConfigUi {
         }
     }
 
+    /// Start the game `id`: after the choice of how, or the question about
+    /// the program running, where there is one.
+    pub(super) fn launch_selected(&mut self, id: &str, host: &mut dyn Host) {
+        if self.show_launch(id, host) {
+            return;
+        }
+        if host.program_running() {
+            self.status = None;
+            return self.confirm_game_launch(id);
+        }
+        match host.launch_game(id) {
+            Ok(message) => {
+                self.close();
+                self.notice = Some(message);
+            }
+            Err(e) => self.error(e),
+        }
+    }
+
     pub(super) fn refresh_games(&mut self, host: &dyn Host) {
         self.games = host.games();
         self.active_game = host.active_game();
         self.config_sources = host.config_sources();
+        self.disc_games = self.frontend.host_files && host.makes_disc_games();
         let layer = host.profile_layer();
         // What R did and F2 didn't save went with the run it was done in.
         let run = |l: &Option<crate::games::ProfileLayer>| l.as_ref().map(|l| l.run.clone());
@@ -171,9 +191,18 @@ impl ConfigUi {
             return;
         }
         let selected = self.games.get(self.row).cloned();
-        // The row after "+ New game": importing one set up for DOSBox.
+        // The rows after "+ New game": importing one set up for DOSBox,
+        // and making one from its disc images.
         if key == UiKey::Enter && self.row == self.games.len() + 1 {
             self.open_browser(super::Pick::ImportGame);
+            return;
+        }
+        if key == UiKey::Enter && self.disc_games && self.row == self.games.len() + 2 {
+            self.open_browser(super::Pick::DiscFolder);
+            return;
+        }
+        if key == UiKey::Enter && self.disc_games && self.row == self.games.len() + 3 {
+            self.open_browser(super::Pick::InstallerFile);
             return;
         }
         match (key, selected) {
@@ -181,18 +210,13 @@ impl ConfigUi {
                 self.status = None;
                 self.game_dialog = Some(GameDialog::new(&host.current_directory()));
             }
-            (UiKey::Enter, Some(game)) if self.show_launch(&game.id, host) => {}
-            (UiKey::Enter, Some(game)) if host.program_running() => {
-                self.status = None;
-                self.confirm_game_launch(&game.id);
-            }
-            (UiKey::Enter, Some(game)) => match host.launch_game(&game.id) {
-                Ok(message) => {
-                    self.close();
-                    self.notice = Some(message);
+            (UiKey::Enter, Some(game)) => {
+                if !self.asks_for_needed_drive(&game.id, host)
+                    && !self.show_unfinished(&game.id, host)
+                {
+                    self.launch_selected(&game.id, host);
                 }
-                Err(e) => self.error(e),
-            },
+            }
             (UiKey::Delete, Some(game)) => {
                 self.confirm_delete = Some(self.row);
                 self.confirm_reset = false;
@@ -324,7 +348,12 @@ impl ConfigUi {
                 continue;
             }
             let Some(game) = self.games.get(i) else {
-                let text = if i == self.games.len() { "+ New game from the current settings..." } else { "+ Import a game's package, a GOG game or DOSBox .conf..." };
+                let text = match i - self.games.len() {
+                    0 => "+ New game from the current settings...",
+                    1 => "+ Import a game's package, a GOG game or DOSBox .conf...",
+                    2 => "+ Install a game from its CD images, with the almanac's settings...",
+                    _ => "+ Install a game from an installer file, such as SETUP.EXE...",
+                };
                 g.text(2, row, text, draw::KEY);
                 continue;
             };

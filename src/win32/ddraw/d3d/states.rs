@@ -11,14 +11,13 @@
 
 use super::super::{DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS, V_TEXTURE2};
 use super::device::{
-    self, Change, Device, LightSlot, RENDER_STATES, RS_AMBIENT, RS_COLORVERTEX, RS_FOGDENSITY,
-    RS_FOGEND, RS_FOGSTART, RS_FOGVERTEXMODE, RS_TEXTUREADDRESS, RS_TEXTUREADDRESSU,
-    RS_TEXTUREADDRESSV, RS_TEXTUREHANDLE, RS_TEXTUREMAG, RS_TEXTUREMAPBLEND, RS_TEXTUREMIN, STAGES,
-    TA_DIFFUSE, TA_TEXTURE, TOP_ADD, TOP_BLENDTEXTUREALPHA, TOP_MODULATE, TOP_SELECTARG1,
-    TOP_SELECTARG2, TSS_ADDRESS, TSS_ADDRESSU, TSS_ADDRESSV, TSS_ALPHAARG1, TSS_ALPHAARG2,
-    TSS_ALPHAOP, TSS_BORDERCOLOR, TSS_COLORARG1, TSS_COLORARG2, TSS_COLOROP, TSS_LAST,
-    TSS_MAGFILTER, TSS_MAXANISOTROPY, TSS_MINFILTER, TSS_MIPFILTER, TSS_MIPMAPLODBIAS,
-    TSS_TEXCOORDINDEX, Viewport7, device_of, get, version,
+    self, Change, Device, LightSlot, RENDER_STATES, RS_AMBIENT, RS_COLORVERTEX, RS_FOGVERTEXMODE,
+    RS_TEXTUREADDRESS, RS_TEXTUREADDRESSU, RS_TEXTUREADDRESSV, RS_TEXTUREHANDLE, RS_TEXTUREMAG,
+    RS_TEXTUREMAPBLEND, RS_TEXTUREMIN, STAGES, TA_DIFFUSE, TA_TEXTURE, TOP_ADD,
+    TOP_BLENDTEXTUREALPHA, TOP_MODULATE, TOP_SELECTARG1, TOP_SELECTARG2, TSS_ADDRESS, TSS_ADDRESSU,
+    TSS_ADDRESSV, TSS_ALPHAARG1, TSS_ALPHAARG2, TSS_ALPHAOP, TSS_BORDERCOLOR, TSS_COLORARG1,
+    TSS_COLORARG2, TSS_COLOROP, TSS_LAST, TSS_MAGFILTER, TSS_MAXANISOTROPY, TSS_MINFILTER,
+    TSS_MIPFILTER, TSS_MIPMAPLODBIAS, TSS_TEXCOORDINDEX, Viewport7, device_of, get, version,
 };
 use super::pipeline::multiply;
 use super::{
@@ -41,6 +40,16 @@ pub const CHANGE_PLANE: u32 = 9;
 
 fn change(kind: u32, a: u32, b: u32, data: Vec<u32>) -> Change {
     Change { kind, a, b, data }
+}
+
+/// The change that sets a render state.
+pub fn render_change(state: u32, value: u32) -> Change {
+    change(CHANGE_RENDER, state, 0, vec![value])
+}
+
+/// The change that sets a texture stage's state.
+pub fn stage_change(stage: u32, state: u32, value: u32) -> Change {
+    change(CHANGE_STAGE, stage, state, vec![value])
 }
 
 /// Make the change, or record it if a state block is being recorded.
@@ -82,6 +91,9 @@ fn apply(cpu: &mut Cpu, id: u32, c: &Change) {
                 let column = [m[3], m[7], m[11], m[15]].map(f32::from_bits);
                 if at == 3 && c.b == 0 && *d.fog_column != Some(column) {
                     *d.fog_column = Some(column);
+                }
+                if matches!(at, 1 | 2) && !*d.view_set {
+                    *d.view_set = true;
                 }
                 if d.transforms
                     .get(at)
@@ -349,14 +361,12 @@ pub fn set_render_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
-/// The render state a light state is from Direct3D 6 on, if it is one.
+/// The render state that keeps a light state, if one does. Vertex fog's
+/// range has places of its own (`device::LIGHT_FOG`).
 fn light_state_render(s: u32) -> Option<u32> {
     match s {
         2 => Some(RS_AMBIENT),
         4 => Some(RS_FOGVERTEXMODE),
-        5 => Some(RS_FOGSTART),
-        6 => Some(RS_FOGEND),
-        7 => Some(RS_FOGDENSITY),
         8 => Some(RS_COLORVERTEX),
         _ => None,
     }

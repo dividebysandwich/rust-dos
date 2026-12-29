@@ -126,6 +126,11 @@ const ACCESS_MS: [(u32, f64); 11] = [
     (72, 100.0),
 ];
 
+/// How long, in ms, a read from the disc takes with `cd_speed=max`: the
+/// least that a program timing it with a clock of 1 ms sees. Several
+/// divide by the time they measured (#1389). It stands for no drive.
+pub const MAX_READ_MS: f64 = 1.0;
+
 /// The fastest speed `cd_speed` takes, as 86Box's drives have it.
 pub const MAX_RATED: u32 = 72;
 
@@ -406,6 +411,30 @@ impl Head {
         seconds * 1000.0 * (1.0 + JITTER * jitter(lba, now))
     }
 
+    /// `read` with `cd_speed=max`: `MAX_READ_MS` for a read that needs
+    /// sectors from the disc, however many, and nothing for one of
+    /// sectors the drive has, which are those it last read (`Kept` holds
+    /// those read before). A read that
+    /// carries on from there takes that time too, and with it the drive
+    /// reads `READ_AHEAD` sectors on, which then take nothing. So a
+    /// program that reads a file's header and then times its next read of
+    /// the disc sees some time pass, and one that reads a whole file in
+    /// small pieces waits once every `READ_AHEAD` sectors, not once a
+    /// piece.
+    pub fn read_at_max(&mut self, now: f64, lba: i64, count: u32) -> f64 {
+        let end = lba + count as i64;
+        if lba >= self.start && end <= self.next {
+            return 0.0;
+        }
+        let goes_on = (self.start..=self.next).contains(&lba);
+        *self = Self {
+            start: lba.max(end - READ_AHEAD),
+            next: if goes_on { end + READ_AHEAD } else { end },
+            since: now + MAX_READ_MS / 1000.0,
+        };
+        MAX_READ_MS
+    }
+
     /// The drive's work ended by `now` (seconds of emulated time) at the
     /// latest: a host that finished a command in no emulated time leaves
     /// the drive reading on from where it is at `now`. Otherwise a run of
@@ -416,9 +445,99 @@ impl Head {
     }
 }
 
+/// How many sectors `Kept` holds: 1.25 MB, so that a file's start is
+/// still there after 1 MB of another file, as on Windows 98 SE
+/// (`fixtures/probe-cd-read-time`). Windows reads most of
+/// 1 MB read in a row again; keeping all of it is the emulator's choice.
+const KEPT: i64 = 640;
+
+/// The sectors of files that the built-in Windows read last from a disc
+/// with `cd_speed=max`, which take no time to read again: Windows' CD
+/// file system keeps what single reads gave in memory. DOS without a
+/// disk cache reads it again.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Kept {
+    /// Runs of sectors, from the first up to the second, oldest first.
+    runs: Vec<(i64, i64)>,
+}
+
+crate::state_fields!(Kept { runs });
+
+impl Kept {
+    pub fn is_empty(&self) -> bool {
+        self.runs.is_empty()
+    }
+
+    /// Whether all of the `count` sectors from `lba` are kept.
+    pub fn has(&self, lba: i64, count: u32) -> bool {
+        let end = lba + count as i64;
+        let mut at = lba;
+        while at < end {
+            let run = self.runs.iter().rev().find(|run| (run.0..run.1).contains(&at));
+            let Some(run) = run else {
+                return false;
+            };
+            at = run.1;
+        }
+        true
+    }
+
+    /// Keep the `count` sectors from `lba`, and let go of the oldest ones
+    /// over `KEPT`.
+    pub fn add(&mut self, lba: i64, count: u32) {
+        let end = lba + count as i64;
+        match self.runs.last_mut() {
+            Some(last) if last.1 == lba => last.1 = end,
+            _ => self.runs.push((lba, end)),
+        }
+        let mut over = self.runs.iter().map(|run| run.1 - run.0).sum::<i64>() - KEPT;
+        while over > 0 {
+            let first = &mut self.runs[0];
+            let gone = over.min(first.1 - first.0);
+            first.0 += gone;
+            over -= gone;
+            if first.0 == first.1 {
+                self.runs.remove(0);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_sectors_read_last_are_kept() {
+        let mut kept = Kept::default();
+        kept.add(100, 2);
+        kept.add(102, 2);
+        kept.add(9000, 5);
+        assert!(kept.has(101, 3) && kept.has(9000, 5));
+        assert!(!kept.has(99, 2) && !kept.has(103, 2));
+        // 640 sectors in all: the oldest go first.
+        kept.add(20_000, 633);
+        assert!(!kept.has(100, 2) && kept.has(102, 2) && kept.has(9000, 5));
+        kept.add(50_000, 10_000);
+        assert!(!kept.has(9000, 1) && !kept.has(50_000, 1) && kept.has(59_360, 640));
+    }
+
+    #[test]
+    fn small_reads_at_max_wait_once_for_what_the_drive_reads_ahead() {
+        let mut head = Head::default();
+        let mut read = |lba, count| head.read_at_max(0.0, lba, count);
+        // 651 sectors in a row, one at a time: the first, the second and
+        // one in each 65 after it wait for the disc, not every one.
+        let total: f64 = (0..651).map(|i| read(1000 + i, 1)).sum();
+        assert_eq!(total, 11.0 * MAX_READ_MS);
+        // The last sector again is in the drive, and one elsewhere isn't.
+        assert_eq!(read(1650, 1), 0.0);
+        assert_eq!(read(100_000, 1), MAX_READ_MS);
+        // A long read takes no more, and pushes its start out of the
+        // drive.
+        assert_eq!(read(5000, 10_000), MAX_READ_MS);
+        assert_eq!(read(5000, 1), MAX_READ_MS);
+    }
 
     #[test]
     fn the_spiral_holds_9_to_22_sectors_a_turn() {

@@ -1,0 +1,105 @@
+Critical sections: runs of entries, and the next owner
+time stamp counter: 349 per microsecond
+next owner: leaver of priority 0, woken by an event, stops, waiter of priority 0, the main thread spins at 0: in after 17 us at the least, 17, 17, 145, 20063 at the most
+next owner: leaver of priority 0, woken by an event, stops, waiter of priority 0, the main thread spins at -1: in after 17 us at the least, 17, 17, 17, 17 at the most
+next owner: leaver of priority 1, woken by an event, stops, waiter of priority 1, the main thread spins at 0: in after 17 us at the least, 17, 17, 17, 17 at the most
+next owner: leaver of priority 2, woken by an event, stops, waiter of priority 1, the main thread spins at 0: in after 17 us at the least, 17, 17, 17, 17 at the most
+next owner: leaver of priority 15, woken by an event, stops, waiter of priority 2, the main thread spins at 0: in after 17 us at the least, 17, 17, 17, 17 at the most
+next owner: leaver of priority 15, woken by an event, stops, waiter of priority 1, the main thread spins at -1: in after 17 us at the least, 17, 17, 17, 17 at the most
+next owner: leaver of priority 15, woken by an event, stops, waiter of priority 0, the main thread spins at 0: in after 17 us at the least, 17, 17, 17, 17 at the most
+next owner: leaver of priority 0, woken by its Sleep, stops, waiter of priority 0, the main thread spins at 0: in after 17 us at the least, 17, 17, 17, 17 at the most
+next owner: leaver of priority 0, woken by its Sleep, stops, waiter of priority 0, the main thread spins at -1: in after 17 us at the least, 17, 17, 17, 17 at the most
+next owner: leaver of priority 1, woken by its Sleep, stops, waiter of priority 1, the main thread spins at 0: in after 17 us at the least, 17, 17, 17, 17 at the most
+next owner: leaver of priority 2, woken by its Sleep, stops, waiter of priority 1, the main thread spins at 0: in after 17 us at the least, 17, 17, 17, 17 at the most
+next owner: leaver of priority 15, woken by its Sleep, stops, waiter of priority 2, the main thread spins at 0: in after 17 us at the least, 17, 17, 17, 17 at the most
+next owner: leaver of priority 15, woken by its Sleep, stops, waiter of priority 1, the main thread spins at -1: in after 17 us at the least, 17, 17, 17, 17 at the most
+next owner: leaver of priority 15, woken by its Sleep, stops, waiter of priority 0, the main thread spins at 0: in after 17 us at the least, 17, 17, 5007, 10042 at the most
+again: leaver of priority -1, slept for 10 ms, waiter of priority 0: the waiter was in first 20 of 20 times
+again: leaver of priority -1, slept for 50 ms, waiter of priority 0: the waiter was in first 20 of 20 times
+again: leaver of priority -1, ran for 10 ms, waiter of priority 0: the waiter was in first 20 of 20 times
+again: leaver of priority -1, ran for 50 ms, waiter of priority 0: the waiter was in first 20 of 20 times
+again: leaver of priority 0, slept for 10 ms, waiter of priority 0: the waiter was in first 20 of 20 times
+again: leaver of priority 0, slept for 50 ms, waiter of priority 0: the waiter was in first 20 of 20 times
+again: leaver of priority 0, ran for 10 ms, waiter of priority 0: the waiter was in first 19 of 20 times
+again: leaver of priority 0, ran for 50 ms, waiter of priority 0: the waiter was in first 20 of 20 times
+again: leaver of priority 1, slept for 10 ms, waiter of priority 0: the waiter was in first 0 of 20 times
+again: leaver of priority 1, slept for 50 ms, waiter of priority 0: the waiter was in first 0 of 20 times
+again: leaver of priority 1, ran for 10 ms, waiter of priority 0: the waiter was in first 0 of 20 times
+again: leaver of priority 1, ran for 50 ms, waiter of priority 0: the waiter was in first 19 of 20 times
+again: leaver of priority 2, slept for 10 ms, waiter of priority 0: the waiter was in first 0 of 20 times
+again: leaver of priority 2, slept for 50 ms, waiter of priority 0: the waiter was in first 0 of 20 times
+again: leaver of priority 2, ran for 10 ms, waiter of priority 0: the waiter was in first 0 of 20 times
+again: leaver of priority 2, ran for 50 ms, waiter of priority 0: the waiter was in first 0 of 20 times
+loop: 2 threads, priorities 0 0 0, others sleep 0 ms, the main thread sleeps
+  entries 3078524 2773886 0, longest wait 40171 40161 0 us
+  runs 84, of one entry 0, lasting under 0.1 ms 0, 1 ms 0, 5 ms 0, 15 ms 3, 25 ms 61, longer 19
+  thread:entries/us 0:59710/20068 1:14835/5052 0:3383/19994 1:104504/35129 0:59612/20014 1:119383/40135 0:59652/20067 1:59626/20040 0:59612/20028 1:119453/40158 0:59543/20030 1:59624/20027
+loop: 2 threads, priorities 0 0 0, others sleep 1 ms, the main thread sleeps
+  entries 5962519 144 0, longest wait 68 38 0 us
+  runs 289, of one entry 144, lasting under 0.1 ms 144, 1 ms 0, 5 ms 12, 15 ms 45, 25 ms 87, longer 0
+  thread:entries/us 0:44604/14990 1:1/15 0:14866/4999 1:1/15 0:44697/15063 1:1/15 0:59575/20025 1:1/15 0:29636/10044 1:1/19 0:29614/9947 1:1/15
+loop: 2 threads, priorities 0 0 0, others sleep 0 ms, the main thread spins at 0
+  entries 2147381 2088154 0, longest wait 80256 80256 0 us
+  runs 60, of one entry 0, lasting under 0.1 ms 0, 1 ms 0, 5 ms 0, 15 ms 0, 25 ms 35, longer 24
+  thread:entries/us 0:59540/40050 1:89517/50135 0:119433/60162 1:119440/60175 0:59634/20040 1:59688/40135 0:59610/20053 1:59623/20054 0:59634/20067 1:59608/40082 0:59646/20067 1:59662/20068
+loop: 2 threads, priorities 0 0 0, others sleep 1 ms, the main thread spins at 0
+  entries 4703794 145 0, longest wait 20099 20128 0 us
+  runs 204, of one entry 78, lasting under 0.1 ms 78, 1 ms 0, 5 ms 6, 15 ms 18, 25 ms 99, longer 2
+  thread:entries/us 0:44702/15009 1:3/20083 0:14827/5019 1:1/19 0:44633/15026 1:1/15 0:59561/20024 1:1/15 0:59558/20038 1:1/15 0:59570/20038 1:1/15
+loop: 2 threads, priorities 0 0 0, others sleep 0 ms, the main thread spins at -1
+  entries 2569483 2772980 0, longest wait 60232 60202 0 us
+  runs 83, of one entry 1, lasting under 0.1 ms 1, 1 ms 0, 5 ms 0, 15 ms 2, 25 ms 59, longer 20
+  thread:entries/us 0:119400/40108 1:59696/40135 0:59666/20027 1:119375/40135 0:59617/20066 1:59570/20041 0:59667/20054 1:59608/20054 0:59590/20054 1:59655/20028 0:59687/60187 1:59626/20061
+loop: 2 threads, priorities 0 0 0, others sleep 1 ms, the main thread spins at -1
+  entries 5602736 153 0, longest wait 10053 10054 0 us
+  runs 257, of one entry 103, lasting under 0.1 ms 103, 1 ms 0, 5 ms 13, 15 ms 50, 25 ms 88, longer 2
+  thread:entries/us 0:14697/4984 1:1/15 0:44312/15023 1:2/5030 0:14737/5031 1:1/19 0:44255/14986 1:2/5030 0:14737/5040 1:1/19 0:44197/15018 1:1/15
+loop: 3 threads, priorities 0 0 0, others sleep 0 ms, the main thread sleeps
+  entries 861299 1603017 981007, longest wait 40176 100310 85269 us
+  runs 96, of one entry 1, lasting under 0.1 ms 1, 1 ms 0, 5 ms 0, 15 ms 4, 25 ms 79, longer 11
+  thread:entries/us 1:3403/20040 2:3359/20055 0:3386/20056 1:3405/20067 2:3358/20018 1:3391/20038 0:119388/40149 2:3387/20020 0:3395/20047 1:119403/40156 2:3359/20042 0:3385/20023
+loop: 3 threads, priorities 0 0 0, others sleep 1 ms, the main thread sleeps
+  entries 1815534 100 93, longest wait 93 20115 20096 us
+  runs 340, of one entry 193, lasting under 0.1 ms 193, 1 ms 0, 5 ms 19, 15 ms 40, 25 ms 87, longer 0
+  thread:entries/us 0:14815/5024 2:1/20 0:2534/15033 1:1/21 0:3353/19975 2:1/16 1:1/16 0:14817/5031 1:1/20 0:1668/9985 2:1/16 1:1/15
+loop: 3 threads, priorities 0 0 0, others sleep 0 ms, the main thread spins at 0
+  entries 1291526 938024 953468, longest wait 120338 120340 160482 us
+  runs 79, of one entry 0, lasting under 0.1 ms 0, 1 ms 0, 5 ms 0, 15 ms 3, 25 ms 56, longer 19
+  thread:entries/us 0:3388/20072 1:3402/20003 0:3411/20078 2:29729/10013 0:59663/60202 1:3402/20003 0:3410/20064 2:7039/50148 1:59626/20042 2:119416/60149 0:59725/20092 2:3390/20019
+loop: 3 threads, priorities 0 0 0, others sleep 1 ms, the main thread spins at 0
+  entries 1290448 98 131, longest wait 20103 40096 20082 us
+  runs 295, of one entry 163, lasting under 0.1 ms 163, 1 ms 0, 5 ms 12, 15 ms 31, 25 ms 87, longer 1
+  thread:entries/us 1:1/16 2:1/15 0:14818/5025 2:1/20 0:2509/15011 1:1/21 0:3386/20033 2:1/21 0:3355/19997 1:1/16 2:2/20038 1:1/16
+loop: 3 threads, priorities 0 0 0, others sleep 0 ms, the main thread spins at -1
+  entries 1507617 1268217 1106125, longest wait 140407 80286 195541 us
+  runs 89, of one entry 0, lasting under 0.1 ms 0, 1 ms 0, 5 ms 0, 15 ms 2, 25 ms 67, longer 19
+  thread:entries/us 0:59732/50199 1:3354/19991 0:3410/20053 2:59597/20125 1:3384/20018 0:3405/20020 1:3360/20052 2:119478/60188 0:59666/20027 2:119262/40135 1:59592/20027 2:119412/40147
+loop: 3 threads, priorities 0 0 0, others sleep 1 ms, the main thread spins at -1
+  entries 1707193 129 118, longest wait 5079 35080 35081 us
+  runs 363, of one entry 188, lasting under 0.1 ms 188, 1 ms 0, 5 ms 22, 15 ms 64, 25 ms 87, longer 1
+  thread:entries/us 0:14812/5009 1:1/15 0:44661/15050 2:1/21 0:3383/19983 1:1/19 2:1/19 0:14781/5024 2:1/19 0:2534/14993 1:1/16 2:2/4988
+loop: 2 threads, priorities 1 1 0, others sleep 0 ms, the main thread spins at 0
+  entries 2579966 2870332 0, longest wait 60215 60202 0 us
+  runs 79, of one entry 0, lasting under 0.1 ms 0, 1 ms 0, 5 ms 0, 15 ms 0, 25 ms 56, longer 22
+  thread:entries/us 0:59581/20030 1:59656/20054 0:59565/20054 1:59662/20053 0:59667/20028 1:59615/60203 0:59585/20040 1:59667/20054 0:59574/20040 1:59696/20120 0:59493/19974 1:119423/60189
+loop: 3 threads, priorities 1 1 1, others sleep 1 ms, the main thread spins at 0
+  entries 2096915 131 131, longest wait 5079 20101 20113 us
+  runs 377, of one entry 197, lasting under 0.1 ms 196, 1 ms 0, 5 ms 25, 15 ms 71, 25 ms 84, longer 0
+  thread:entries/us 1:1/19 0:59398/19985 1:1/21 0:3399/20046 2:1/21 0:3382/20017 1:1/21 0:3400/19997 2:1/19 1:2/5017 2:1/19 0:14782/5014
+loop: 3 threads, priorities 0 2 15, others sleep 1 ms, the main thread spins at 0
+  entries 4151085 422 422, longest wait 95328 0 43 us
+  runs 1126, of one entry 843, lasting under 0.1 ms 705, 1 ms 0, 5 ms 306, 15 ms 114, 25 ms 0, longer 0
+  thread:entries/us 0:14688/4956 2:1/15 1:1/15 0:14766/5018 2:1/15 1:1/15 0:14658/5008 2:1/15 1:1/15 0:14580/4940 2:1/15 1:1/15
+loop: 2 threads, priorities 1 0 0, others sleep 0 ms, the main thread sleeps
+  entries 5078686 895476 0, longest wait 20111 100326 0 us
+  runs 74, of one entry 21, lasting under 0.1 ms 21, 1 ms 0, 5 ms 0, 15 ms 0, 25 ms 16, longer 36
+  thread:entries/us 0:119340/40125 1:1/14 0:119176/40078 1:1/14 0:119246/40094 1:1/14 0:119368/40083 1:59650/20035 0:298578/100313 1:1/14 0:119323/40104 1:1/14
+loop: 2 threads, priorities 2 0 0, others sleep 0 ms, the main thread sleeps
+  entries 5442883 537121 0, longest wait 20107 195571 0 us
+  runs 39, of one entry 10, lasting under 0.1 ms 10, 1 ms 0, 5 ms 0, 15 ms 0, 25 ms 9, longer 19
+  thread:entries/us 0:743251/249791 1:59576/20023 0:417895/140382 1:1/14 0:119306/40064 1:59669/20094 0:417863/140369 1:1/14 0:119269/40094 1:1/14 0:119291/40083 1:59693/20036
+loop: 2 threads, priorities 2 0 0, others sleep 1 ms, the main thread sleeps
+  entries 5973269 40 0, longest wait 60 30 0 us
+  runs 81, of one entry 40, lasting under 0.1 ms 40, 1 ms 0, 5 ms 0, 15 ms 0, 25 ms 14, longer 26
+  thread:entries/us 0:59660/20038 1:1/15 0:59635/20038 1:1/15 0:59643/20068 1:1/14 0:178941/60153 1:1/14 0:178933/60143 1:1/14 0:178942/60149 1:1/14
+done

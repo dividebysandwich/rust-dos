@@ -12,6 +12,8 @@
 //! got back, or of the box's text: S for C:\SUB, O for C:\OTHER, in the
 //! case it has; ! if GetSaveFileName gave 0. A 16-bit program gets the
 //! path in upper case on both Windows.
+//!
+//! COMMDLG's Font dialog is here too (`font_program`).
 
 use crate::win16;
 use rust_dos::disk::MountOptions;
@@ -364,4 +366,102 @@ fn a_pattern_is_lower_case_and_loses_its_path() {
     // A pattern alone, too: its fourth letter is c.
     let (letter, log) = run_t("file_dialog_bare_pattern", b"*.VC\0", Pick::Name, false);
     assert_eq!(letter, b'c', "{}\n{log}", letter as char);
+}
+
+const CHOOSE_FONT: u16 = 15;
+
+/// A program that calls ChooseFont for Times New Roman, 19 pixels high,
+/// and presses OK. It ends with the sum of iPointSize, lfOutPrecision and
+/// lfHeight, a byte each, or with ! if ChooseFont gave 0. A timer presses
+/// OK, or with `hooked` the program's hook as it gets WM_INITDIALOG.
+fn font_program(hooked: bool) -> Code {
+    // A CHOOSEFONT of Windows 3.1 (46 bytes) and its LOGFONT (50).
+    let mut image = [0u8; 96];
+    image[0] = 46;
+    // CF_SCREENFONTS, CF_INITTOLOGFONTSTRUCT and CF_ENABLEHOOK.
+    image[14] = if hooked { 0x49 } else { 0x41 };
+    image[46..48].copy_from_slice(&(-19i16).to_le_bytes());
+    image[54..56].copy_from_slice(&400u16.to_le_bytes());
+    image[64..79].copy_from_slice(b"Times New Roman");
+    let mut code = Code::new();
+    // Both to BP on the stack, from this segment.
+    code.emit(&[0x81, 0xEC, 0x00, 0x01]) // sub sp,100h
+        .emit(&[0x89, 0xE5]) // mov bp,sp
+        .emit(&[0x16, 0x07]) // push ss; pop es
+        .emit(&[0x89, 0xEF]) // mov di,bp
+        .emit(&[0x1E, 0x0E, 0x1F]); // push ds; push cs; pop ds
+    let image_at = code.here() + 1;
+    code.emit(&[0xBE, 0, 0]) // mov si,image
+        .emit(&[0xB9, image.len() as u8, 0x00]) // mov cx,len
+        .emit(&[0xFC, 0xF3, 0xA4, 0x1F]) // cld; rep movsb; pop ds
+        .emit(&[0x8D, 0x46, 46]) // lea ax,[bp+46]
+        .emit(&[0x89, 0x46, 0x08]) // lpLogFont
+        .emit(&[0x8C, 0x56, 0x0A]);
+    let callback_at = if hooked {
+        // mov word [bp+26],callback; mov [bp+28],cs: lpfnHook
+        code.emit(&[0xC7, 0x46, 26, 0, 0, 0x8C, 0x4E, 28]);
+        code.here() - 5
+    } else {
+        code.push(0).push(0).push(100);
+        let at = code.here() + 2;
+        code.push_far(0).call("USER", SET_TIMER);
+        at
+    };
+    code.emit(&[0x16, 0x55]) // push ss; push bp
+        .call("COMMDLG", CHOOSE_FONT)
+        .emit(&[0x85, 0xC0, 0x75, 0x04]) // test ax,ax; jnz to the sum
+        .emit(&[0xB0, b'!', 0xEB, 0x09]) // mov al,'!'; jmp to the end
+        .emit(&[0x8A, 0x46, 12]) // mov al,[bp+12]: iPointSize
+        .emit(&[0x02, 0x46, 60]) // add al,[bp+60]: lfOutPrecision
+        .emit(&[0x02, 0x46, 46]) // add al,[bp+46]: lfHeight
+        .exit_al();
+    // The callback: KillTimer(NULL, id), then OK to the dialog. The hook
+    // skips that for another message than WM_INITDIALOG, and returns 0.
+    let callback = code.here();
+    code.emit(&[0x55, 0x89, 0xE5]); // push bp; mov bp,sp
+    if hooked {
+        // cmp word [bp+12],110h; je over the next; xor ax,ax; pop bp;
+        // retf 10; push word [bp+14]: hwnd
+        code.emit(&[0x81, 0x7E, 12, 0x10, 0x01, 0x74, 0x06])
+            .emit(&[0x31, 0xC0, 0x5D, 0xCA, 0x0A, 0x00])
+            .emit(&[0xFF, 0x76, 14]);
+    } else {
+        code.push(0)
+            .emit(&[0xFF, 0x76, 0x0A]) // push word [bp+10]: id
+            .call("USER", KILL_TIMER)
+            .call("USER", GET_ACTIVE_WINDOW)
+            .emit(&[0x50]); // push ax
+    }
+    code.push(WM_COMMAND)
+        .push(IDOK)
+        .push(0)
+        .push(0)
+        .call("USER", POST_MESSAGE)
+        // xor ax,ax; pop bp; retf 10
+        .emit(&[0x31, 0xC0, 0x5D, 0xCA, 0x0A, 0x00]);
+    let image_here = code.here();
+    code.emit(&image);
+    code.patch(image_at, image_here);
+    code.patch(callback_at, callback);
+    code
+}
+
+/// COMMDLG's ChooseFont shows the Font dialog and gives its choice back
+/// in the 16-bit structures: 14 points, OUT_STROKE_PRECIS and -19 pixels
+/// (Deja Vu's and Mordor's font settings, #5048).
+#[test]
+fn a_win16_program_chooses_a_font() {
+    let code = font_program(false);
+    let (sum, log) = run_with("choose_font", program(&code, CODE), |_, _| {});
+    assert_eq!(sum, 140u8.wrapping_add(3).wrapping_sub(19), "{log}");
+}
+
+/// A 16-bit program's hook gets the Font dialog's messages, WM_INITDIALOG
+/// among them ("hook" in fixtures/probe-font-dialog). Only the hook closes
+/// the dialog here.
+#[test]
+fn a_win16_programs_hook_gets_the_font_dialogs_messages() {
+    let code = font_program(true);
+    let (sum, log) = run_with("choose_font_hook", program(&code, CODE), |_, _| {});
+    assert_eq!(sum, 140u8.wrapping_add(3).wrapping_sub(19), "{log}");
 }

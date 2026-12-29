@@ -61,13 +61,14 @@ programs, the prompt has these commands:
 | `REMOUNT from to` | move a mounted drive to another letter |
 | `SUBST drive: path` | make a folder a drive of its own (`/D` removes it) |
 | `MAKEIMG` | make a new floppy or hard disk image, as in DOSBox Staging; see [New disk images](CONFIGURATION.md#new-disk-images) |
+| `PATCHONCE game [patch [arguments]]` | run a patch of a game the first time only, as the `patch` lines of `[launch]` do; see [Patches](CONFIGURATION.md#patches) |
 | `BOOT [image ...] [-l drive]` | start a system from a disk image; see [Booting a disk image](CONFIGURATION.md#booting-a-disk-image) |
 | `MIXER` | see [`[mixer]`](CONFIGURATION.md#mixer) |
 | `LAN [HOST\|JOIN\|LIST\|LEAVE\|DISBAND\|STOP]` | join rust-dos instances into a LAN; see [Playing over a LAN](CONFIGURATION.md#playing-over-a-lan) |
 | `LOADHIGH` (`LH`) | load a program into upper memory |
 | `MEM [/C\|/D\|/F\|/M name]` | the memory used and free, as in MS-DOS 6.22; `/C` lists the programs in memory, `/F` the free blocks, `/M` one program's blocks and `/D` all of them |
 | `DOSCONFIG` | open the settings window |
-| `WIN [program]`, `PROGMAN` | open the settings window's list of what Windows setups installed (*Installed in Windows* on the Games page), or run the program; at the prompt with the built-in Windows on; a real `WIN.COM` or `PROGMAN.EXE` in the current directory or on the `PATH` runs instead; see [A setup typed at the prompt](CONFIGURATION.md#a-setup-typed-at-the-prompt) |
+| `WIN [program]`, `PROGMAN` | open the settings window's list of what Windows setups installed (*Installed in Windows* on the Games page), or run the program, in a batch file too; with the built-in Windows on; a real `WIN.COM` or `PROGMAN.EXE` in the current directory or on the `PATH` runs instead; see [A setup typed at the prompt](CONFIGURATION.md#a-setup-typed-at-the-prompt) |
 | `EXIT` | quit Rust-DOS, or go back from `COMMAND` |
 | `COMMAND [/C command \| /K command]` | a second prompt, until `EXIT`; `/C` runs the command and goes back, `/K` runs it and stays |
 
@@ -75,9 +76,13 @@ programs, the prompt has these commands:
 `|` pipes one command's output into the next (`TYPE README.TXT | MORE`,
 `DIR | SORT | FIND "EXE"`), as DOS does, through `PIPEn.$$$` files in `TEMP`
 or the current drive's root, deleted once the line has run. `MORE`, `FIND`
-and `SORT` read a pipe, `<file` or the file they are given; `PAUSE`,
-`CHOICE`, `DATE` and `TIME` take their keys or lines from a pipe too
-(`ECHO Y | CHOICE`). `PROMPT` takes DOS's `$` codes (`$P$G` is the
+and `SORT` read a pipe, `<file` or the file they are given. `IF` looks at
+its condition before the file after `>` is made, so `IF NOT EXIST X.CFG
+ECHO text >X.CFG` writes the text; Windows 98 makes the file first, and the
+line writes nothing there.
+
+`PAUSE`, `CHOICE`, `DATE` and `TIME` take their keys or lines from a pipe
+too (`ECHO Y | CHOICE`). `PROMPT` takes DOS's `$` codes (`$P$G` is the
 default), and ANSI colors after `$E` (`$E[1;33m`). DOS's output, `ECHO`'s
 and programs', takes ANSI.SYS's escape sequences as DOSBox's does:
 colors (`ESC[1;33m`), moving the cursor (`ESC[r;cH`, `ESC[nA` to
@@ -142,7 +147,7 @@ running in the machine.
 | Ctrl+Shift+F3 | Pick the previous slot |
 | Ctrl+F9 | Open the settings window on the save states |
 | Ctrl+Shift+M | Show the running game's [manuals and extras](CONFIGURATION.md#manuals-and-extras) over the picture, and hide them |
-| Ctrl+F4 | Put the next disk in the drives mounted from lists of images |
+| Ctrl+F4 | Put the next disc or floppy in, or pick one ([more](CONFIGURATION.md#changing-discs)) |
 | Alt+Pause | Pause the machine, and resume it |
 | Alt+F12 (held) | Fast forward: the machine runs up to eight times as fast, without sound |
 | Alt+F11 (held) | Rewind: go back in time, from the game's speed up to ten times it while held, then pause until the next key, click or button (with `rewind=true`). In the pause, Alt+F11 or Left (arrow key, d-pad, left stick) steps back a state and Right steps forward one, up to where rewinding started |
@@ -284,15 +289,16 @@ shows over it until it is done, and then the result.
   files gives the game the changed files. A file the game had open is
   opened again at the place it had got to: one changed since reads as it
   is now, and one deleted since stays closed.
-* A system [booted from a disk
-  image](CONFIGURATION.md#booting-a-disk-image) is the exception: its
-  disks go back with its state. A hard disk image's changes are kept
-  beside the slot (`slot1.C.rdelta`), a few MB to a few hundred, and
-  load only over the same image: after a `COMMIT`, or after the image
-  is replaced, the slots of the system from before no longer load. A
-  floppy, or a disk mounted with `-inplace`, is copied whole
-  (`slot1.A.img`, `slot1.C.img`). Copy or delete a slot's `.rdelta` and
-  `.img` files along with its `.state`.
+* A system [booted from a disk image](CONFIGURATION.md#booting-a-disk-image)
+  is the exception: its disks go back with its state. A hard disk image's
+  changes are kept beside the slot (`slot1.C.rdelta`), a few MB to a few
+  hundred, and load only over the same image: after a `COMMIT`, or after the
+  image is replaced, the slots of the system from before no longer load. A
+  floppy, or a disk mounted with `-inplace`, is copied whole (`slot1.A.img`,
+  `slot1.C.img`). They go back only into the file that the system wrote to:
+  with another game's changes or another floppy in the drive, the load is
+  refused. Copy or delete a slot's `.rdelta` and `.img` files along with its
+  `.state`.
 * The FM chip and MIDI synthesizers are told their registers and
   instruments again, so notes that were playing start again.
 
@@ -321,9 +327,16 @@ server hands it games, and its size limits.
   There are no host directories to mount.
 * Save states, screenshots (*Screenshot*) and video recordings (*Record*,
   WebM or MP4) work as in the program; rewind doesn't.
-* Gamepads work as joysticks once a button is pressed on them. On phones
-  and tablets, *Touch* shows a D-pad and buttons, a finger moves the mouse
-  like a trackpad, and *Keyboard* shows a PC keyboard.
+* Gamepads work as joysticks once a button is pressed on them. Press one
+  before you start a Windows game, since many look for a joystick only
+  when they start. On phones and tablets, *Touch* shows a D-pad and
+  buttons, a finger moves the mouse like a trackpad, and *Keyboard* shows
+  a PC keyboard.
+* Clicking the page's name, *Rust-DOS* in the bar, opens *Theme*: the
+  default look, or Turbo Vision, the look of DOS programs in text mode,
+  for everything around the DOS screen. The browser remembers it.
+  `?theme=tv` picks it from the page address (see
+  [web/README.md](web/README.md#themes)).
 * Clicking the screen while a program uses the mouse captures it; Ctrl+F10
   or Esc releases it. Sound starts with the first key press or click.
 
@@ -347,12 +360,19 @@ the CRT shaders). `?section.key=value` sets any
 as they are, and a game profile's own settings still win over them
 (`[autoexec]` and `[drives]` can't be set this way).
 
+A game that another site's address names gets a C: apart from yours, and
+starts once you click *Start*. A link found on another site shows the
+commands it runs first (`?run=`, `?conf=`). See
+[web/README.md](web/README.md#games-from-other-sites), also for a site
+whose games are on another server.
+
 For a site that shows the page in an iframe, `?embed=1` shows the screen
 alone, without the bar and the status line, `?parent=ORIGIN` (repeatable,
 an origin such as `https://games.example`, never `*`) lets the page at
-that origin drive it with `postMessage` messages, and `?autostart=0`
-waits for that page's `start` message, or a click on *Start*, before DOS
-starts. [web/README.md](web/README.md#embedding) lists the messages.
+that origin drive it with `postMessage` messages, if it is the page's
+own origin or its `index.html` lists it, and `?autostart=0` waits for
+that page's `start` message, or a click on *Start*, before DOS starts.
+[web/README.md](web/README.md#embedding) lists the messages.
 
 An archive can carry its own settings: a `rust-dos.conf` at the
 archive's root, or in the one directory that holds all its files,
@@ -363,11 +383,13 @@ before. Each file's `[autoexec]` commands run after the saved ones and
 before `C:\AUTOEXEC.BAT`, an archive's starting in its directory on C:,
 so a `keen.zip` with `keen1` in its `[autoexec]` starts the game with
 `?zip=games/keen.zip` alone. An archive's `[drives]` puts the disk and
-CD images in the archive in drives, which aren't copied to C:
-(`D=CD/POOL.CUE`, paths from the archive's top); folders and paths
-outside the archive are left out, and so is a `?conf=` file's
-`[drives]`. An archive with no `[drives]` gets its one disk or CD image
-put in a drive, as `D=game.zip` picks it in the program. See
+CD images and the folders in the archive in drives, which aren't copied
+to C: (`D=CD/POOL.CUE`, `E=DATA`, paths from the archive's top), and
+the browser keeps what programs write on a folder's drive with C:. A
+disk image mounted with `-boot` boots at the start. Paths outside the
+archive are left out, and so is a `?conf=` file's `[drives]`. An archive
+with no `[drives]` gets its one disk or CD image put in a drive, as
+`D=game.zip` picks it in the program. See
 [web/README.md](web/README.md#settings-for-a-game).
 
 ## As a libretro core
@@ -396,7 +418,9 @@ the core.
 
 `--debug-server` starts a local HTTP/WebSocket interface on
 `127.0.0.1:8086` (or `--debug-server ADDR`) for scripted and LLM-driven
-debugging. It has no authentication, so keep it on localhost. With port 0
+debugging. It has no authentication, so keep it on localhost. Other web
+pages can't use it, and it takes an IP address or `localhost` in its
+address, no other name ([details](docs/llm-debugging.md)). With port 0
 (`--debug-server 127.0.0.1:0`) the system picks a free port, and the
 `Debug server listening on` line on stdout gives the address.
 

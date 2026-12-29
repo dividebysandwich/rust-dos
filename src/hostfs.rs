@@ -13,10 +13,10 @@
 //! to it whatever backend the thread has.
 
 use std::cell::RefCell;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::SystemTime;
 
@@ -63,6 +63,8 @@ pub struct DirEntry {
     /// Whether it is a folder; a link to one isn't (`metadata` follows
     /// links).
     pub is_dir: bool,
+    /// Whether it is a link, a junction among them.
+    pub is_link: bool,
     /// Its size, where it is a file (not a link) and the listing gave the
     /// size without another call: on Windows, which lists names with
     /// their sizes, and in an archive, whose entries have them, under an
@@ -131,7 +133,15 @@ pub trait Backend {
     fn folder_time(&self, _path: &Path) -> Option<SystemTime> {
         None
     }
+    /// `replace`; None, with nothing done, where the backend can't, as
+    /// the default says.
+    fn replace(&self, _path: &Path, _write: &mut Fill) -> Option<io::Result<()>> {
+        None
+    }
 }
+
+/// Puts a new file's contents and dates into it (`replace`).
+pub type Fill<'a> = dyn FnMut(&File) -> io::Result<()> + 'a;
 
 thread_local! {
     static BACKEND: RefCell<Option<Arc<dyn Backend>>> = const { RefCell::new(None) };
@@ -176,11 +186,28 @@ pub fn add_layer(backend: Arc<dyn Backend>) -> Layer {
 }
 
 /// The path under a layer's root, `/`-separated, without the root: ""
-/// for the root itself.
+/// for the root itself. One that isn't of names alone, below the root, is
+/// a name that no file has.
 pub fn layer_path(path: &Path) -> String {
     let s = path.to_string_lossy();
     let rest = s.split_once(':').map_or(&*s, |(_, rest)| rest);
-    rest.split(['/', '\\']).filter(|c| !c.is_empty() && *c != ".").collect::<Vec<_>>().join("/")
+    let parts = rest.split(['/', '\\']).filter(|c| !c.is_empty() && *c != ".");
+    let parts: Vec<&str> = parts.collect();
+    match parts.iter().all(|part| is_plain_name(part)) {
+        true => parts.join("/"),
+        false => NO_NAME.to_string(),
+    }
+}
+
+/// A name that no host gives a file.
+pub(crate) const NO_NAME: &str = "\0";
+
+/// Whether `name` is that of a file in a folder: no way out of there, nor
+/// another drive's or a stream's.
+pub(crate) fn is_plain_name(name: &str) -> bool {
+    let mut parts = Path::new(name).components();
+    let one = matches!(parts.next(), Some(std::path::Component::Normal(_)));
+    one && parts.next().is_none() && !(cfg!(windows) && name.contains(':'))
 }
 
 /// Install the backend for paths with a scheme on this thread, or (None)
@@ -220,9 +247,119 @@ pub fn backend_path(path: &Path) -> String {
     }
 }
 
+/// Whether `path` is on a share of another computer (`\\server\share`, also
+/// as `//server/share`, `\\?\UNC\server\share` or WebDAV's
+/// `\\server@SSL\share`), or names a device (`\\.\`), which can lead there.
+pub fn is_share(path: &Path) -> bool {
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return false;
+    };
+    match prefix.kind() {
+        Prefix::Disk(_) | Prefix::VerbatimDisk(_) => false,
+        // A disk of this computer without a letter, as one that is mounted
+        // in a folder can be.
+        Prefix::Verbatim(name) => !name.to_string_lossy().starts_with("Volume{"),
+        _ => true,
+    }
+}
+
+/// The computer and the share that `path` is on.
+pub fn share_of(path: &Path) -> Option<(String, String)> {
+    let Some(Component::Prefix(prefix)) = path.components().next() else {
+        return None;
+    };
+    let (Prefix::UNC(server, share) | Prefix::VerbatimUNC(server, share)) = prefix.kind() else {
+        return None;
+    };
+    let lower = |name: &std::ffi::OsStr| name.to_string_lossy().to_lowercase();
+    Some((lower(server), lower(share)))
+}
+
+/// Whether `path` leads to a share of another computer that `from` isn't
+/// on. A device's path can lead to any.
+pub fn is_other_share(path: &Path, from: &Path) -> bool {
+    is_share(path) && share_of(path).is_none_or(|share| share_of(from) != Some(share))
+}
+
+thread_local! {
+    /// The shares that paths may lead to, while `keep_off_shares` holds.
+    static SHARES: RefCell<Option<Vec<(String, String)>>> = const { RefCell::new(None) };
+    /// The calls for a path on a share.
+    #[cfg(test)]
+    pub(crate) static SHARE_CALLS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// While it lives, nothing on another computer is there for this thread,
+/// but for the shares given: only looking for a file on a share signs in
+/// to that computer. For reading what came with a game.
+pub struct OffShares(Option<Vec<(String, String)>>);
+
+/// Stay off shares other than those that `but` and the user's own systems
+/// (os_images.rs) are on (`OffShares`).
+pub fn keep_off_shares(but: &[&Path]) -> OffShares {
+    let own = crate::os_images::dirs();
+    let own = own.iter().filter_map(|dir| share_of(dir));
+    // A drive letter can be a share's, and the host names a file by that.
+    let real = |path: &Path| crate::config::resolved(path).and_then(|real| share_of(&real));
+    let shares = but
+        .iter()
+        .filter_map(|path| share_of(path).or_else(|| real(path)))
+        .chain(own)
+        .collect();
+    OffShares(SHARES.replace(Some(shares)))
+}
+
+impl Drop for OffShares {
+    fn drop(&mut self) {
+        let before = self.0.take();
+        let _ = SHARES.try_with(|shares| *shares.borrow_mut() = before);
+    }
+}
+
+/// The shares that nothing is on (`keep_off_shares`).
+struct NoShare;
+
+fn no_share<T>() -> io::Result<T> {
+    Err(io::Error::new(io::ErrorKind::NotFound, "a path on another computer isn't used"))
+}
+
+impl Backend for NoShare {
+    fn open(&self, _path: &Path, _mode: Mode) -> io::Result<Box<dyn Handle>> {
+        no_share()
+    }
+    fn metadata(&self, _path: &Path) -> io::Result<Meta> {
+        no_share()
+    }
+    fn read_dir(&self, _path: &Path) -> io::Result<Vec<Listed>> {
+        no_share()
+    }
+    fn create_dir(&self, _path: &Path) -> io::Result<()> {
+        no_share()
+    }
+    fn remove_file(&self, _path: &Path) -> io::Result<()> {
+        no_share()
+    }
+    fn remove_dir(&self, _path: &Path) -> io::Result<()> {
+        no_share()
+    }
+    fn rename(&self, _from: &Path, _to: &Path) -> io::Result<()> {
+        no_share()
+    }
+}
+
 /// The backend `path` goes to, if it isn't `std::fs`'s.
 fn backend(path: &Path) -> Option<Arc<dyn Backend>> {
     if !has_scheme(path) {
+        // Paths have a prefix on Windows only.
+        if !cfg!(windows) || !is_share(path) {
+            return None;
+        }
+        let off = |shares: &Vec<_>| !share_of(path).is_some_and(|share| shares.contains(&share));
+        if SHARES.with(|shares| shares.borrow().as_ref().is_some_and(off)) {
+            return Some(Arc::new(NoShare));
+        }
+        #[cfg(test)]
+        SHARE_CALLS.set(SHARE_CALLS.get() + 1);
         return None;
     }
     let s = path.as_os_str().as_encoded_bytes();
@@ -576,6 +713,7 @@ pub fn read_dir(path: impl AsRef<Path>) -> io::Result<Vec<DirEntry>> {
                 path: path.join(&listed.name),
                 name: listed.name,
                 is_dir: listed.is_dir,
+                is_link: false,
                 len: listed.len.filter(|_| !listed.is_dir),
             })
             .collect()),
@@ -597,6 +735,7 @@ pub fn read_dir(path: impl AsRef<Path>) -> io::Result<Vec<DirEntry>> {
                         name: e.file_name(),
                         path: e.path(),
                         is_dir,
+                        is_link: kind.is_some_and(|t| t.is_symlink()),
                         len,
                     }
                 })
@@ -639,6 +778,117 @@ pub fn write(path: impl AsRef<Path>, data: impl AsRef<[u8]>) -> io::Result<()> {
     let mut file = File::create(path)?;
     file.write_all(data.as_ref())?;
     file.flush()
+}
+
+/// How the name of a file on its way to its own ends (`partial`): as that
+/// of a file copied back from a shared disk, which programs never see
+/// (`disk::host_private`).
+pub const PARTIAL: &str = crate::shared_disk::PARTIAL;
+
+/// Where in `folder` the new contents of the file `path` are put together
+/// (`replace_by`): `.NAME.rust-dos-partial`. Each file has its own, as two
+/// rust-dos on one folder, for a LAN game, could give a file the contents
+/// of another by a name they share. One that a kill left there is written
+/// over when the same file is next written.
+pub fn partial(folder: &Path, path: &Path) -> PathBuf {
+    let mut name = OsString::from(".");
+    name.push(path.file_name().unwrap_or_default());
+    name.push(PARTIAL);
+    folder.join(name)
+}
+
+/// Whether `name` is one that `partial` gives.
+pub fn is_partial(name: &OsStr) -> bool {
+    let name = name.to_string_lossy();
+    name.starts_with('.') && name.ends_with(PARTIAL)
+}
+
+/// Make the file `path`, or replace it, in one step: `write` fills a file
+/// beside it, which then gets its name. A kill or a full disk in between
+/// leaves what was there. None, with nothing done, where that can't be
+/// (`replace_by`): the caller writes the file as it is.
+pub fn replace(path: &Path, write: &mut Fill) -> Option<io::Result<()>> {
+    match backend(path) {
+        Some(backend) => backend.replace(path, write),
+        None => replace_by(path, &partial(path.parent()?, path), write),
+    }
+}
+
+/// `replace` for the host's own file `path`, by way of `partial`. None for
+/// a frontend's files, which can't always be renamed; for a link, which
+/// would go, and a file with a second name (a hard link), which would keep
+/// the old contents; for a hidden or system file on Windows, which the new
+/// one wouldn't be; where the new one can't have the old one's owner and
+/// permissions (`keep_rights`); and where no file can be made or renamed
+/// there.
+pub fn replace_by(path: &Path, partial: &Path, write: &mut Fill) -> Option<io::Result<()>> {
+    if is_foreign(path) || is_foreign(partial) || is_link(path) {
+        return None;
+    }
+    let old = fs::metadata(path).ok();
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const HIDDEN_OR_SYSTEM: u32 = 0x06;
+        if old.as_ref().is_some_and(|m| m.file_attributes() & HIDDEN_OR_SYSTEM != 0) {
+            return None;
+        }
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if old.as_ref().is_some_and(|m| m.nlink() > 1) {
+            return None;
+        }
+    }
+    // The rename gives the file the name in `path`. A drive passes letters
+    // beyond ASCII on as a program spelled them, so on a host that folds
+    // their case that can be the file's own name in another case.
+    let folds = cfg!(any(windows, target_vendor = "apple"));
+    let own = old.as_ref().filter(|_| folds).and_then(|_| {
+        let own = fs::canonicalize(path).ok()?;
+        Some(path.with_file_name(own.file_name()?))
+    });
+    let path = own.as_deref().unwrap_or(path);
+    clear(partial).ok()?;
+    let file = OpenOptions::new().write(true).create(true).truncate(true).open(partial).ok()?;
+    // Before it has anything that the old one keeps from other users.
+    if old.is_some_and(|m| keep_rights(partial, &m).is_err()) {
+        drop(file);
+        let _ = fs::remove_file(partial);
+        return None;
+    }
+    let filled = write(&file);
+    drop(file);
+    if let Err(e) = filled {
+        let _ = fs::remove_file(partial);
+        return Some(Err(e));
+    }
+    if fs::rename(partial, path).is_err() {
+        let _ = fs::remove_file(partial);
+        return None;
+    }
+    Some(Ok(()))
+}
+
+/// Give the file `new` the owner and the permissions of the one it is to
+/// replace, `old`. An error where the host refuses, as for the file of
+/// another user, which rust-dos may have no right to write: the folder
+/// alone would let it be replaced.
+fn keep_rights(new: &Path, old: &fs::Metadata) -> io::Result<()> {
+    let made = fs::metadata(new)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, chown};
+        if (made.uid(), made.gid()) != (old.uid(), old.gid()) {
+            chown(new, Some(old.uid()), Some(old.gid()))?;
+        }
+    }
+    // Asked for only where they differ: some file systems refuse any.
+    if made.permissions() != old.permissions() {
+        fs::set_permissions(new, old.permissions())?;
+    }
+    Ok(())
 }
 
 pub fn create_dir(path: impl AsRef<Path>) -> io::Result<()> {
@@ -733,6 +983,20 @@ fn rename_through(from: &Path, aside: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Whether `path` itself is a link.
+pub fn is_link(path: &Path) -> bool {
+    backend(path).is_none() && fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink())
+}
+
+/// Take away what is at `path`, a link itself, for a file of rust-dos's
+/// own to be made there.
+pub fn clear(path: &Path) -> io::Result<()> {
+    match remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 /// Copy a file, returning the bytes copied.
 pub fn copy(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<u64> {
     let (from, to) = (from.as_ref(), to.as_ref());
@@ -819,6 +1083,56 @@ pub fn remove_dir_all(path: impl AsRef<Path>) -> io::Result<()> {
 pub mod tests {
     use super::*;
 
+    /// Make `name` a link to the folder `to`. False where the host won't.
+    pub(crate) fn link_folder(to: &Path, name: &Path) -> bool {
+        #[cfg(unix)]
+        let made = std::os::unix::fs::symlink(to, name).is_ok();
+        // A junction needs no rights. After a `/` mklink reads an option.
+        #[cfg(windows)]
+        let made = std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .args([name, to].map(|path| path.display().to_string().replace('/', "\\")))
+            .output()
+            .is_ok_and(|done| done.status.success());
+        made || no_link(name)
+    }
+
+    /// Make the link `name` to the file `to`, there or not, and whether it
+    /// could be: Windows needs a right for it.
+    pub(crate) fn link_file(to: &Path, name: &Path) -> bool {
+        #[cfg(unix)]
+        let made = std::os::unix::fs::symlink(to, name).is_ok();
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_file(to, name).is_ok();
+        made || no_link(name)
+    }
+
+    /// Say in the output, which the test harness would keep from a macro,
+    /// that a test goes no further.
+    fn no_link(name: &Path) -> bool {
+        let test = std::thread::current().name().unwrap_or("a test").to_string();
+        let _ = writeln!(io::stderr(), "SKIPPED {test}: no link {} here", name.display());
+        false
+    }
+
+    /// A disk that Windows mounts in a folder is this computer's.
+    #[cfg(windows)]
+    #[test]
+    fn a_volume_is_no_share() {
+        let volume = r"\\?\Volume{0f8a1c2e-0000-0000-0000-100000000000}\GAMES";
+        for (path, share) in [
+            (volume, false),
+            (r"C:\GAMES", false),
+            (r"\\?\C:\GAMES", false),
+            (r"\\server\share\a", true),
+            (r"\\?\UNC\server\share\a", true),
+            (r"\\?\GLOBALROOT\Device\Mup\server\share", true),
+            (r"\\.\C:\", true),
+        ] {
+            assert_eq!(is_share(Path::new(path)), share, "{path}");
+        }
+    }
+
     /// A backend over a folder: `mem://a/b` is `<root>/a/b`. It can't
     /// rename, as SAF can't, and has no dates.
     pub struct Mapped(pub PathBuf);
@@ -900,6 +1214,65 @@ pub mod tests {
         fs::create_dir_all(&dir).unwrap();
         set_backend(Some(Arc::new(Mapped(dir.clone()))));
         dir
+    }
+
+    /// A new, empty folder of the host's own.
+    fn plain(name: &str) -> PathBuf {
+        let dir = crate::test_dir::path("hostfs").join(name);
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// Two rust-dos on one folder can each replace a file of it at the same
+    /// time. By a name that both used, `A.INI` got what was meant for
+    /// `B.INI`, or its new contents were gone.
+    #[test]
+    fn two_files_replaced_at_once_keep_their_own_contents() {
+        let dir = plain("replace-two");
+        let (a, b) = (dir.join("A.INI"), dir.join("B.INI"));
+        fs::write(&a, b"old").unwrap();
+        let done = replace(&a, &mut |mut out| {
+            out.write_all(b"a")?;
+            let other = replace(&b, &mut |mut out| out.write_all(b"b"));
+            assert!(matches!(other, Some(Ok(()))));
+            assert_eq!(fs::read(&a)?, b"old");
+            out.write_all(b"a")
+        });
+        assert!(matches!(done, Some(Ok(()))));
+        assert_eq!(fs::read_to_string(&a).unwrap(), "aa");
+        assert_eq!(fs::read_to_string(&b).unwrap(), "b");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
+    }
+
+    /// A rename gives a file the name it is asked for: a path that spells
+    /// the file's name in another case must not change it.
+    #[cfg(windows)]
+    #[test]
+    fn a_replaced_file_keeps_the_case_of_its_name() {
+        let dir = plain("replace-case");
+        fs::write(dir.join("Mixed.ini"), b"old").unwrap();
+        let done = replace(&dir.join("MIXED.INI"), &mut |mut out| out.write_all(b"new"));
+        assert!(matches!(done, Some(Ok(()))));
+        let names: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, ["Mixed.ini"]);
+        assert_eq!(fs::read_to_string(dir.join("Mixed.ini")).unwrap(), "new");
+    }
+
+    /// A file with two names on the host isn't replaced by one of them: the
+    /// other would keep the old contents.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_with_a_second_name_isnt_replaced() {
+        let dir = plain("replace-hard-link");
+        fs::write(dir.join("A.INI"), b"old").unwrap();
+        fs::hard_link(dir.join("A.INI"), dir.join("B.INI")).unwrap();
+        assert!(replace(&dir.join("A.INI"), &mut |mut out| out.write_all(b"new")).is_none());
+        assert_eq!(fs::read_to_string(dir.join("B.INI")).unwrap(), "old");
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 2);
     }
 
     #[test]

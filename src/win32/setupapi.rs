@@ -76,7 +76,7 @@ pub(super) static DLL: Dll = Dll {
     init: None,
     term: None,
     vtables: &[],
-    resources: None,
+    resources: Some(crate::win32::shell32::clips::setupapi),
 };
 
 const fn stdcall(

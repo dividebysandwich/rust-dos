@@ -258,6 +258,23 @@ impl LayoutKey {
         })
     }
 
+    /// `locate`, and how many words from `at` on are the buffer's next
+    /// pixels in that row: to its end, or to the end of the tile's part of
+    /// it. Only the auxiliary buffer can share memory with the others
+    /// (`aux_overlaps`), which come first there, word by word.
+    pub fn locate_run(&self, at: u32) -> Option<(Option<u32>, u32, u32, u32)> {
+        let (dest, x, y) = self.locate(at)?;
+        let buffer = self.buffer(dest)?;
+        let run = if dest.is_none() && self.aux_overlaps() {
+            1
+        } else if buffer.stride.tiled {
+            (64 - x % 64).min(buffer.width - x)
+        } else {
+            buffer.width - x
+        };
+        Some((dest, x, y, run))
+    }
+
     /// Whether bytes `start..end` of the frame buffer hold any of the
     /// buffers' memory.
     pub fn overlaps(&self, start: u32, end: u32) -> bool {
@@ -268,6 +285,25 @@ impl LayoutKey {
     pub fn spans(&self) -> impl Iterator<Item = (u64, u64)> + '_ {
         let aux = Some(&self.aux).filter(|b| b.is_some());
         self.colors().chain(aux).map(|b| b.span(self.height))
+    }
+
+    /// The bytes of `buffer`'s rows.
+    pub fn bytes(&self, buffer: &BufferKey) -> (u32, u32) {
+        row_bytes(buffer.at / 2, buffer.stride, (0, self.height))
+    }
+
+    /// Whether the auxiliary buffer shares bytes with a colour buffer.
+    /// The rows are as many as the desktop has, so those of a window's
+    /// smaller buffer can reach into the auxiliary buffer after it, and
+    /// the program may have left that at an old address, within a buffer
+    /// it draws into. What such bytes hold can't be told.
+    pub fn aux_overlaps(&self) -> bool {
+        let (first, last) = self.aux.span(self.height);
+        self.aux.is_some()
+            && self
+                .colors()
+                .map(|b| b.span(self.height))
+                .any(|(start, end)| start < last && first < end)
     }
 
     /// The buffers' rows that bytes `start..end` of the frame buffer may
@@ -673,6 +709,19 @@ struct LastTexture {
     frame: u64,
 }
 
+/// What the state of the last `Draw` recorded was made from: a triangle
+/// with the same goes into that `Draw`, if nothing was recorded after it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct DrawnFrom {
+    /// The raster state, by the number the card gives each it makes
+    /// (`Voodoo::raster_states`).
+    made: u64,
+    stipple: u32,
+    /// Each unit's write count (`Tmu::writes`), 0 for a unit there isn't:
+    /// the textures' texels.
+    writes: [u32; 2],
+}
+
 /// Where the OpenGL renderer keeps the alpha planes, which the card keeps
 /// in its one auxiliary buffer (`Row::finish`): in the alpha of the
 /// colour buffer drawn into, so of one colour buffer at a time. The
@@ -750,6 +799,16 @@ fn alpha_read(fbz: u32, am: u32, aux: bool) -> AlphaRead {
     }
 }
 
+/// Words of the frame buffer that are pixels beside each other in one
+/// row of a buffer (`LayoutKey::locate_run`); none by default.
+#[derive(Default)]
+struct Row {
+    words: std::ops::Range<u32>,
+    dest: Option<u32>,
+    x: u32,
+    y: u32,
+}
+
 /// The recording.
 pub struct Mirror {
     /// Commands were dropped since the card last asked (`take_dropped`),
@@ -761,12 +820,16 @@ pub struct Mirror {
     frame: u64,
     /// The layout of the last snapshot; None to take one.
     layout: Option<LayoutKey>,
+    /// The part of a row that `row_at` found last, in that layout.
+    row: Row,
     /// The row of pixels each buffer's frame buffer writes go on adding
     /// to, one a buffer, and the one written last: commands once the
     /// writes go elsewhere or something draws.
     open: Vec<Pixels>,
     last_open: usize,
     last_texture: [Option<LastTexture>; 2],
+    /// What the last triangle was recorded with.
+    last_draw: Option<DrawnFrom>,
     /// Each unit's look-up table as hashed last: its change count
     /// (`Tmu::lookup_key`) and the hash of its colours.
     lookups: [(u64, u64); 2],
@@ -776,6 +839,9 @@ pub struct Mirror {
     /// A triangle recorded read alpha planes the renderer didn't have
     /// (`alpha_lost`).
     alpha_lost: bool,
+    /// How often pixels came into the buffers other than from a triangle
+    /// or a fastfill (`others`).
+    others: u64,
 }
 
 impl Default for Mirror {
@@ -793,12 +859,15 @@ impl Mirror {
             next_id: 1,
             frame: 0,
             layout: None,
+            row: Row::default(),
             open: Vec::new(),
             last_open: 0,
             last_texture: [None; 2],
+            last_draw: None,
             lookups: [(0, 0); 2],
             alpha: AlphaPlanes::default(),
             alpha_lost: false,
+            others: 0,
         }
     }
 
@@ -809,6 +878,14 @@ impl Mirror {
     /// renderer drew it with other values than the card.
     pub(crate) fn alpha_lost(&self) -> bool {
         self.alpha_lost
+    }
+
+    /// A count that goes up whenever pixels come into the buffers other
+    /// than from a triangle or a fastfill: frame buffer writes, the
+    /// blitter's and the 2D engine's fills, copies, loads and the buffers'
+    /// pixels taken anew.
+    pub(crate) fn others(&self) -> u64 {
+        self.others
     }
 
     /// Start `alpha_lost` over: the card was reset.
@@ -827,6 +904,19 @@ impl Mirror {
         self.layout.as_ref()
     }
 
+    /// `LayoutKey::locate_run` in the recording's layout. Programs write
+    /// pictures a word or two at a time, so the row found last answers for
+    /// the words after it.
+    pub(crate) fn row_at(&mut self, at: u32) -> Option<(Option<u32>, u32, u32, u32)> {
+        if !self.row.words.contains(&at) {
+            let (dest, x, y, run) = self.layout.as_ref()?.locate_run(at)?;
+            let words = at..at + run;
+            self.row = Row { words, dest, x, y };
+        }
+        let Row { words, dest, x, y } = &self.row;
+        Some((*dest, x + (at - words.start), *y, words.end - at))
+    }
+
     pub(crate) fn resync(&mut self, snapshot: Snapshot, key: LayoutKey) {
         // What was recorded before is drawn over, but for what isn't in
         // the buffers.
@@ -835,6 +925,8 @@ impl Mirror {
         });
         self.open.clear();
         self.layout = Some(key);
+        self.others += 1;
+        self.row = Row::default();
         let command = Command::Resync(Box::new(snapshot));
         self.alpha.command(&command);
         self.commands.push(command);
@@ -844,11 +936,13 @@ impl Mirror {
     /// the recording (a state loaded).
     pub(crate) fn invalidate(&mut self) {
         self.layout = None;
+        self.row = Row::default();
     }
 
     /// Forget the decoded textures: the TMUs start over.
     pub(crate) fn forget_textures(&mut self) {
         self.last_texture = [None; 2];
+        self.last_draw = None;
         self.lookups = [(0, 0); 2];
         for (_, cached) in self.textures.drain() {
             self.commands.push(Command::FreeTexture(cached.id));
@@ -878,6 +972,7 @@ impl Mirror {
             self.open.clear();
             self.forget_textures();
             self.layout = None;
+            self.row = Row::default();
             self.dropped = true;
         }
         self.alpha_lost |= self.alpha.command(&command);
@@ -905,11 +1000,13 @@ impl Mirror {
 
     /// A copy between colour buffers for the renderer to do.
     pub(crate) fn copy(&mut self, copy: BufferCopy) {
+        self.others += 1;
         self.push(Command::Copy(copy));
     }
 
     /// A load of a colour buffer from a surface for the renderer to do.
     pub(crate) fn load(&mut self, load: BufferLoad) {
+        self.others += 1;
         self.push(Command::Load(load));
     }
 
@@ -927,10 +1024,12 @@ impl Mirror {
     }
 
     /// A triangle the software rasterizer draws with `st` and `p`, from
-    /// `verts` (in pixels), with `texcount` texture units.
+    /// `verts` (in pixels), with `texcount` texture units. `made` is
+    /// another number for every other `st` (`Voodoo::raster_states`).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn triangle(
         &mut self,
+        made: u64,
         st: &RasterState,
         p: &TriParams,
         verts: [(f32, f32); 3],
@@ -938,22 +1037,13 @@ impl Mirror {
         tmus: &[Tmu],
         stipple: u32,
     ) {
-        let mut tmu = [None, None];
-        for (unit, slot) in tmu.iter_mut().enumerate().take(texcount) {
-            if let Some(t) = &st.tmu[unit]
-                && t.lodmin < 8 << 8
-            {
-                *slot = Some(self.texture(unit, t, &tmus[unit]));
-            }
-        }
-        let state = draw_state(st, stipple, tmu);
         let flip = st.fbz_mode & (1 << 17) != 0;
         let (ax, ay) = ((p.ax >> 4) as f64, (p.ay >> 4) as f64);
         let number = |d: i64| (d as f64 / 4_294_967_296.0) as f32;
         let grad = p.tmu.map(|q| {
             [[q.dsdx, q.dtdx, q.dwdx], [q.dsdy, q.dtdy, q.dwdy]].map(|d| d.map(number))
         });
-        let vertices = verts.map(|(x, y)| {
+        let vertex = |(x, y): (f32, f32)| {
             // The card iterates from vertex A's pixel, sampling each pixel
             // at its top left corner; here the values are at the vertex.
             let (dx, dy) = (x as f64 - 0.5 - ax, y as f64 - 0.5 - ay);
@@ -978,17 +1068,49 @@ impl Mirror {
                 lod: p.tmu.map(|q| q.lodbase as f32),
                 grad,
             }
-        });
+        };
+        let add = |vertices: &mut Vec<Vertex>| {
+            vertices.reserve(3);
+            for v in verts {
+                vertices.push(vertex(v));
+            }
+        };
+        // Most triangles go on with the draw of the one before, whose
+        // state is then known to be the same without making it.
+        let from = DrawnFrom {
+            made,
+            stipple,
+            writes: std::array::from_fn(|unit| tmus.get(unit).map_or(0, |t| t.writes)),
+        };
+        if self.open.is_empty()
+            && self.last_draw == Some(from)
+            && let Some(Command::Draw(draw)) = self.commands.last_mut()
+        {
+            add(&mut draw.vertices);
+            return;
+        }
+        let mut tmu = [None, None];
+        for (unit, slot) in tmu.iter_mut().enumerate().take(texcount) {
+            if let Some(t) = &st.tmu[unit]
+                && t.lodmin < 8 << 8
+            {
+                *slot = Some(self.texture(unit, t, &tmus[unit]));
+            }
+        }
+        let state = draw_state(st, stipple, tmu);
         // LFB writes between identical draws must stay between them,
         // not be replayed after a merged draw.
         self.close_rows();
         if let Some(Command::Draw(draw)) = self.commands.last_mut()
             && draw.state == state
         {
-            draw.vertices.extend(vertices);
-            return;
+            add(&mut draw.vertices);
+        } else {
+            let mut vertices = Vec::new();
+            add(&mut vertices);
+            self.push(Command::Draw(Box::new(Draw { state, vertices })));
         }
-        self.push(Command::Draw(Box::new(Draw { state, vertices: vertices.to_vec() })));
+        self.last_draw = Some(from);
     }
 
     /// A fastfill of rows `y0..y1` (as triangles count them), columns
@@ -1033,6 +1155,7 @@ impl Mirror {
     /// A rectangle of a buffer filled with one value, as a Voodoo2's
     /// blitter fills whole pages.
     pub(crate) fn fill(&mut self, fill: Fill) {
+        self.others += 1;
         self.push(Command::Fill(fill));
     }
 
@@ -1040,6 +1163,7 @@ impl Mirror {
     /// in colour buffer `dest`, or with None in the auxiliary buffer, of
     /// `width` pixels.
     pub(crate) fn pixel(&mut self, dest: Option<u32>, x: u32, y: u32, value: u16, width: u32) {
+        self.others += 1;
         let goes_on = |p: &Pixels| p.dest == dest && p.y == y && p.x + p.values.len() as u32 == x;
         if let Some(p) = self.open.get_mut(self.last_open)
             && goes_on(p)
@@ -1075,9 +1199,24 @@ impl Mirror {
     /// `values` from pixel `(x, y)` of `dest` to the right, as `pixel`
     /// gives them one at a time.
     pub(crate) fn pixels(&mut self, dest: Option<u32>, x: u32, y: u32, values: &[u16], width: u32) {
-        let Some((&first, rest)) = values.split_first() else { return };
+        self.pixel_run(dest, (x, y), values.iter().copied(), width);
+    }
+
+    /// `pixels`, of values that aren't in a slice.
+    pub(crate) fn pixel_run(
+        &mut self,
+        dest: Option<u32>,
+        (x, y): (u32, u32),
+        mut values: impl Iterator<Item = u16>,
+        width: u32,
+    ) {
+        let Some(first) = values.next() else { return };
         self.pixel(dest, x, y, first, width);
-        self.open[self.last_open].values.extend_from_slice(rest);
+        // None after too many commands (`push_command`), which the next
+        // snapshot makes up for.
+        if let Some(row) = self.open.get_mut(self.last_open) {
+            row.values.extend(values);
+        }
     }
 
     /// The texture unit `unit` draws with, decoded if it isn't yet or its
@@ -1336,6 +1475,106 @@ mod tests {
         let at = base + 2 * 2048 + 2048 + 64 + 1;
         assert_eq!(tiled.locate(at), Some((Some(base), 65, 33)));
         assert_eq!(tiled.locate(base - 1), None);
+    }
+
+    #[test]
+    fn runs_are_the_words_located_one_by_one() {
+        // Two colour buffers beside each other and an auxiliary buffer on
+        // its own, over the end of the second one, or from the middle of
+        // the first one's rows on.
+        for tiled in [false, true] {
+            let two = key(tiled);
+            let second = BufferKey {
+                at: two.color[0].span(40).1 as u32,
+                ..two.color[0]
+            };
+            for aux in [two.aux.at, second.at + 6 * 1024, two.color[0].at + 2 * 90] {
+                let mut color = two.color;
+                color[1] = second;
+                let key = LayoutKey::new(40, color, BufferKey { at: aux, ..two.aux });
+                let end = key.spans().map(|(_, last)| last as u32 / 2).max().unwrap() + 9;
+                for from in [0, 1, 63] {
+                    let mut at = key.color[0].at / 2 - 9 + from;
+                    while at < end {
+                        let run = key.locate_run(at);
+                        assert_eq!(run.map(|(dest, x, y, _)| (dest, x, y)), key.locate(at));
+                        let Some((dest, x, y, words)) = run else {
+                            at += 1;
+                            continue;
+                        };
+                        assert!(words > 0);
+                        for i in 0..words {
+                            assert_eq!(key.locate(at + i), Some((dest, x + i, y)), "{at} + {i}");
+                        }
+                        at += words;
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn runs_go_to_the_end_of_the_row_or_tile() {
+        let run = |tiled, x| {
+            let key = key(tiled);
+            key.locate_run(key.color[0].at / 2 + x).map(|(_, _, _, words)| words)
+        };
+        // The buffer is 96 pixels wide.
+        assert_eq!([run(false, 0), run(false, 7)], [Some(96), Some(89)]);
+        assert_eq!([run(true, 5), run(true, 63)], [Some(59), Some(1)]);
+    }
+
+    #[test]
+    fn the_row_found_last_goes_with_its_layout() {
+        let mut mirror = Mirror::new();
+        // The same words are other pixels in the second layout.
+        for tiled in [false, true] {
+            let key = key(tiled);
+            let snapshot = Snapshot {
+                layout: key.layout(),
+                color: Vec::new(),
+                aux: None,
+            };
+            mirror.resync(snapshot, key);
+            let first = key.color[0].at / 2;
+            // The row is kept from the first word to its end.
+            mirror.row_at(first);
+            assert_eq!(mirror.row.words, first..first + if tiled { 64 } else { 96 });
+            for at in (first - 3..first + 220).chain((first - 3..first + 220).rev()) {
+                assert_eq!(mirror.row_at(at), key.locate_run(at), "{tiled} {at}");
+            }
+        }
+        let first = key(true).color[0].at / 2;
+        mirror.row_at(first);
+        // Too many commands drop the layout, and the row with it.
+        mirror.commands = (0..MAX_COMMANDS)
+            .map(|id| Command::FreeTexture(id as u32))
+            .collect();
+        mirror.push(Command::FreeTexture(0));
+        assert_eq!(mirror.row_at(first), None);
+        let snapshot = Snapshot {
+            layout: key(true).layout(),
+            color: Vec::new(),
+            aux: None,
+        };
+        mirror.resync(snapshot, key(true));
+        assert!(mirror.row_at(first).is_some());
+        mirror.invalidate();
+        assert_eq!(mirror.row_at(first), None);
+    }
+
+    #[test]
+    fn a_run_at_the_limit_of_commands_is_dropped() {
+        let mut mirror = Mirror::new();
+        mirror.pixels(None, 0, 0, &[1, 2], 4);
+        mirror.commands = (0..MAX_COMMANDS)
+            .map(|id| Command::FreeTexture(id as u32))
+            .collect();
+        // The row that was open goes to the commands, which are full.
+        mirror.pixels(None, 0, 1, &[3, 4], 4);
+        assert!(mirror.dropped);
+        mirror.pixels(None, 0, 2, &[5, 6], 4);
+        assert_eq!(mirror.open[mirror.last_open].values, [5, 6]);
     }
 
     #[test]

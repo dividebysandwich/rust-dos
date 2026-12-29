@@ -17,6 +17,11 @@ needs Python 3.11 and the xxhash package:
 
     python -m pip install xxhash
 
+At the end it says "played, nothing checked" of a plan without a
+wait_frame or wait_text, since such a run also ends as "complete" where the
+program showed nothing: look at its pictures or compare them.
+result.json's "screens_checked" is how many of those waits were met.
+
 It only does deterministic runs. It doesn't do live runs (OpenGL's timing,
 cycles=max or auto) yet.
 
@@ -43,14 +48,20 @@ NAME.conf. It has:
                 the discs in order, the first in from power-on.
                 A "swap" event in a stop's input puts the next one in
                 (see the input below).
-  "setups"      {NAME: {"window": "hidden" or "none", "toadforce_gl":
-                true or false, "renderer": [PATH, VALUE], "answers":
-                {REQUEST: [PATH, ...]}}}. "hidden" has
-                OpenGL without showing its window, and "none" takes SDL's
-                dummy video driver. "toadforce_gl" draws the ToadForce
-                with OpenGL in a deterministic run. The value at PATH in
-                /api/status ("video.toadforce.renderer") has to be VALUE
-                at every stop. "answers" are GET requests such as
+  "setups"      {NAME: {"window": "hidden" or "none", "renderer":
+                [PATH, VALUE], "answers": {REQUEST: [PATH, ...]}}}.
+                "hidden" has OpenGL without showing its window, and
+                "none" takes SDL's dummy video driver. With "hidden",
+                the configuration of a machine with a 3dfx card or a
+                ToadForce has to say what draws it: renderer=software
+                where hashes of its pictures are waited for or written
+                down, as they are the same on every host, and
+                renderer=opengl where the scene is about OpenGL, whose
+                pictures are the host GPU's (its README says that their
+                hashes hold on one host only). Older plans have a
+                "toadforce_gl", which does nothing. The value at PATH
+                in /api/status ("video.toadforce.renderer") has to be
+                VALUE at every stop. "answers" are GET requests such as
                 "/api/status", made at every stop, in lower case:
                 "/api/memory?addr=lin:006e80f0&len=12&format=json" reads
                 a program's own counters. All of each answer is saved,
@@ -181,8 +192,9 @@ no host path and no drives. It sets keyboard_layout (not auto), and its
 settings added before [autoexec]: save_history=false, capture_dir,
 mt32roms, sc55roms and awe32rom. The runner doesn't see whether CLS ran,
 so look at each scene's first picture. A value with a slash or a
-backslash counts as a path outside [autoexec], and MOUNT and IMGMOUNT are
-refused there. The runner doesn't find other host paths.
+backslash counts as a path outside [autoexec] and [launch], and MOUNT and
+IMGMOUNT are refused in [autoexec]. The runner doesn't find other host
+paths.
 
 A timed stop, or one after a wait, can be late: one instruction or one
 call of the emulator's own code can take more emulated time than is left.
@@ -253,7 +265,7 @@ run: the emulator, the runner, the plan, the configuration, files.json,
 the hashes and listing of the --args, the disc images' and the ROMs' paths
 (the cache's no-roms for a ROM no --arg gives), the run's command and
 environment (but for its folders, log and port), the stop's number, and
-the SDL libraries that the emulator loaded and, with toadforce_gl,
+the SDL libraries that the emulator loaded and, where OpenGL draws,
 /api/status's "display" (the GPU and its driver). A state that fits is
 loaded at the startup pause, with strict_match and check_files: the
 overlay's copy goes in a new folder, DIR/run/state-overlay-X, and the
@@ -501,12 +513,11 @@ def check_plan(plan, setup):
     need(isinstance(plan["setups"], dict) and setup in plan["setups"], f"no setup {setup!r}")
     for name, value in plan["setups"].items():
         need(is_text(name, NAME), f"setup {name!r} isn't a name")
-        required = ("window", "toadforce_gl", "renderer", "answers")
-        fields(value, required, ("audio_peak",), f"setup {name}")
+        required = ("window", "renderer", "answers")
+        fields(value, required, ("audio_peak", "toadforce_gl"), f"setup {name}")
         peak = value.get("audio_peak", False)
         need(type(peak) is bool, f"setup {name}'s audio_peak isn't a bool")
         need(value["window"] in ("hidden", "none"), f"setup {name}'s window isn't hidden or none")
-        need(type(value["toadforce_gl"]) is bool, f"setup {name}'s toadforce_gl isn't a bool")
         renderer = value["renderer"]
         need(
             isinstance(renderer, list) and len(renderer) == 2 and isinstance(renderer[0], str),
@@ -586,10 +597,11 @@ def section_name(line):
     return line[1:-1].strip().lower() if line[:1] == "[" and line[-1:] == "]" else None
 
 
-def check_config(text):
-    """Refuse a configuration that isn't as the docstring has it."""
+def check_config(text, window):
+    """Refuse a configuration that isn't as the docstring has it, for a
+    setup with this window."""
     need(not text.startswith(chr(0xFEFF)), "the configuration has a byte order mark")
-    section, layout, first = "", None, None
+    section, layout, first, card, renderer = "", None, None, False, None
     for raw in text.splitlines():
         line = raw.strip()
         if not line or line[0] in "#;":
@@ -603,6 +615,9 @@ def check_config(text):
             first = first or line.lstrip("@").strip().upper()
             need(command not in ("MOUNT", "IMGMOUNT"), f"[autoexec] has {command}")
             continue
+        if section == "launch":
+            # Its paths are the emulated machine's.
+            continue
         key, _, value = (part.strip() for part in line.partition("="))
         key = key.lower()
         need(
@@ -611,8 +626,19 @@ def check_config(text):
         need(not re.search(r"[\\/~]", value), f"{key} looks like a host path")
         if section == "emulator" and key == "keyboard_layout":
             layout = value.lower()
+        elif section == "emulator" and key == "renderer":
+            renderer = value.lower()
+        elif key == "machine":
+            card = card or re.search("voodoo|banshee|toadforce", value.lower()) is not None
+        elif key == "voodoo":
+            card = card or value.lower() not in ("false", "off", "no", "0")
     need(layout and layout != "auto", "keyboard_layout isn't set, or is auto")
     need(first == "CLS", "[autoexec] doesn't start with CLS")
+    need(
+        window != "hidden" or not card or renderer in ("software", "opengl"),
+        "a hidden window has OpenGL, and the configuration doesn't say whether it draws the"
+        " 3D card: set renderer=software or renderer=opengl",
+    )
 
 
 def in_any_case(folder, name, where):
@@ -1436,7 +1462,7 @@ class StateCache:
             self.why = "the SDL libraries the emulator loaded can't be listed here"
             return None
         host = {"sdl": {os.path.basename(p): hash_file(p) for p in sdl}}
-        if self.plan["setups"][self.setup]["toadforce_gl"]:
+        if draws_with_opengl(self.plan["setups"][self.setup]):
             display = status.get("display")
             if not isinstance(display, str) or not display:
                 self.why = "OpenGL draws, and the status doesn't name the GPU and its driver"
@@ -1828,7 +1854,8 @@ def environment(setup, workers):
     added = {"RUST_DOS_VOODOO_THREADS": None if workers == "default" else "0"}
     if setup["window"] == "none":
         added["SDL_VIDEO_DRIVER"] = "dummy"
-    if setup["toadforce_gl"]:
+    elif setup["renderer"] == ["video.toadforce.renderer", "OpenGL"]:
+        # Builds before #4948 need it for a ToadForce on OpenGL.
         added["RUST_DOS_TOADFORCE_GL_DETERMINISTIC"] = "1"
     return {**env, **{key: value for key, value in added.items() if value is not None}}, added
 
@@ -1857,6 +1884,15 @@ def rename(run, target):
             if attempt == 19:
                 raise Incomplete(f"{run} can't be renamed to {target}: {error}") from None
             time.sleep(0.5)
+
+
+def draws_with_opengl(setup):
+    """Whether the host's GPU draws the setup's 3D card, by the renderer
+    that every stop checks. Its pixels are in the states then."""
+    path, value = setup["renderer"]
+    if path.endswith(".opengl"):
+        return value is True
+    return str(value).lower() == "opengl"
 
 
 def scene_files(plan_path):
@@ -1904,7 +1940,7 @@ def run_plan(options):
         text = conf_path.read_text(encoding="utf-8")
     except ValueError as error:
         raise Refused(f"{conf_path}: {error}") from None
-    check_config(text)
+    check_config(text, plan["setups"][options.setup]["window"])
     files = read_json(files_path)
     tools = {"exe": exe, "runner": pathlib.Path(__file__).resolve(), "plan": plan_path}
     tools |= {"config": conf_path, "files": files_path}
@@ -1933,7 +1969,9 @@ def run_plan(options):
             run_.cache.discard()
     if run_.cache is not None:
         result["cache"] = run_.cache.summary()
-    return finish(run_, result)
+    checks = ("wait_frame", "wait_text")
+    result["screens_checked"] = sum(w["event"] in checks for w in result["waits"])
+    return finish(run_, result), result["screens_checked"]
 
 
 def state_cache(run_, work):
@@ -2232,7 +2270,10 @@ def main(argv=None):
     options = parser.parse_args(argv)
     options.started = False
     try:
-        print(f"complete: {run_plan(options)}")
+        target, checked = run_plan(options)
+        # A black screen ends such a plan as well as a right one.
+        note = "" if checked else " (played, nothing checked: no wait of the plan checks the screen)"
+        print(f"complete: {target}{note}")
         return 0
     except Refused as error:
         print(f"refused: {error}", file=sys.stderr)

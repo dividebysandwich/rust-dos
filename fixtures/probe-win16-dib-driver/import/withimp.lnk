@@ -1,0 +1,7 @@
+option quiet
+system windows dll
+name DIB.DRV
+file withimp.obj
+import imported BAD.1
+export BitBlt.1=unused,Disable.4=disable,Enable.5=enable,Pixel.9=unused
+export WEP.17=wep

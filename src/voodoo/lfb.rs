@@ -2,6 +2,10 @@
 //! depth) straight into the frame buffer in the formats lfbMode selects,
 //! with or without the pixel pipeline, and reading them back. From
 //! DOSBox-X's `lfb_w` and `lfb_r` (voodoo_emu.cpp).
+//!
+//! The code this comes from is MAME's 3dfx Voodoo emulation: Copyright
+//! Aaron Giles, under the BSD 3-clause licence, whose text is in
+//! voodoo/mod.rs.
 
 use super::raster;
 use super::regs::*;
@@ -261,7 +265,7 @@ impl Voodoo {
             // Right of the row or below the buffer, in other rows' memory,
             // which other workers draw: after them.
             if (x + 2 > self.fbi.rowpixels as i32 || scry >= self.fbi.height as i32) && self.writes_queue() {
-                self.flush();
+                self.flush_drawn_here();
             }
             let queue = self.writes_queue();
             let mut words = [Word { row: scry as u16, at: 0, value: 0 }; 4];
@@ -342,7 +346,7 @@ impl Voodoo {
                 None => {
                     let st = self.raster_state(dest, 0);
                     if raster::lfb_reads_buffers(&st) {
-                        self.flush();
+                        self.flush_drawn_here();
                     }
                     pipeline.insert(st)
                 }
@@ -405,7 +409,7 @@ impl Voodoo {
         if (x + 2 > self.fbi.rowpixels as i32 || scry >= self.fbi.height as i32)
             && self.writes_queue()
         {
-            self.flush();
+            self.flush_drawn_here();
         }
         let queue = self.writes_queue();
         let len = self.fbi.ram.len();
@@ -492,9 +496,11 @@ impl Voodoo {
         // for the whole buffer, and one that reads all of it reads it in
         // a few bands, the GPU idle after the first. A row below the
         // buffer is in another buffer's memory, or none: all of it.
+        let row = offs as usize / 2 + stride.row(scry as usize);
+        let at = (row + stride.col(x)) as u32 * 2;
         if scry as u32 >= self.fbi.height {
             self.catch_up();
-        } else {
+        } else if !self.replay_dword(at) {
             let (top, bottom) = lfb_band(scry as u32, self.fbi.height);
             let (top, bottom) = (
                 super::mirror::span(stride, top) as u32 * 2,
@@ -505,7 +511,6 @@ impl Voodoo {
                 offs.saturating_add(bottom),
             )));
         }
-        let row = offs as usize / 2 + stride.row(scry as usize);
         let ram = &self.fbi.ram;
         let word = |x: usize| {
             let at = row + stride.col(x);

@@ -4,13 +4,15 @@
 //! doesn't ask for the Explorer style, and always to a Windows 3.1
 //! program, through COMMDLG (filedlg.rs, explorer.rs, old.rs).
 //! PrintDlgA shows the Print and Print Setup dialogs of the built-in
-//! printer (printdlg.rs). ChooseColorA, ChooseFontA and PageSetupDlgA
-//! are cancelled, as when the user closes them, with no extended error;
-//! FindTextA and ReplaceTextA make no dialog. The Unicode functions fail
-//! with ERROR_CALL_NOT_IMPLEMENTED, as Windows 98's stubs do.
+//! printer (printdlg.rs), and ChooseFontA the Font dialog (fontdlg.rs).
+//! ChooseColorA and PageSetupDlgA are cancelled, as when the user closes
+//! them, with no extended error; FindTextA and ReplaceTextA make no
+//! dialog. The Unicode functions fail with ERROR_CALL_NOT_IMPLEMENTED, as
+//! Windows 98's stubs do.
 
 mod browser;
 mod explorer;
+mod fontdlg;
 pub mod filedlg;
 mod old;
 mod printdlg;
@@ -51,7 +53,7 @@ const fn stdcall(
 /// (ordinal 0) aren't exported. Append only (see `stubs`).
 static APIS: &[Api] = &[
     stdcall("ChooseColorA", 101, 1, cancelled),
-    stdcall("ChooseFontA", 103, 1, cancelled),
+    stdcall("ChooseFontA", 103, 1, fontdlg::choose_font),
     stdcall("GetOpenFileNameA", 110, 1, filedlg::get_open_file_name),
     stdcall("GetSaveFileNameA", 112, 1, filedlg::get_save_file_name),
     stdcall("PrintDlgA", 117, 1, printdlg::print_dlg),
@@ -114,6 +116,8 @@ static APIS: &[Api] = &[
     stdcall("GetSaveFileName16", 0, 1, filedlg::get_save_file_name16),
     stdcall("PrintDlgProc", 0, 4, printdlg::proc_),
     stdcall("PrintDlg16", 0, 1, printdlg::print_dlg16),
+    stdcall("FontDlgProc", 0, 4, fontdlg::proc_),
+    stdcall("ChooseFont16", 0, 1, fontdlg::choose_font16),
 ];
 
 /// The tables of methods of the file dialog's shell objects: the
@@ -219,7 +223,7 @@ fn comm_dlg_extended_error(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(state(cpu).error)
 }
 
-/// ChooseColorA, ChooseFontA, PageSetupDlgA(info): the dialog
+/// ChooseColorA, PageSetupDlgA(info): the dialog
 /// cancelled, FALSE with no extended error; without its structure,
 /// CDERR_INITIALIZATION.
 fn cancelled(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

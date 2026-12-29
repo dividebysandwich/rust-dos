@@ -17,6 +17,10 @@
 //! part to test. `DYNDIFF_EMS=1` gives the machines expanded memory and
 //! upper memory blocks, as the front ends have them by default: DOS
 //! extenders then switch modes through VCPI, with paging on.
+//! `DYNDIFF_DPMI=0` takes the built-in DPMI host away, so that a program
+//! starts the one it brings (CWSDPMI, DOS/4GW). The output says how many
+//! batches ended with translations in the TLB: with none, the program ran
+//! without paging, and comparing the TLBs said nothing.
 
 use crate::dyndiff;
 use crate::pmrig;
@@ -101,6 +105,111 @@ fn a_protected_mode_program_with_timer_interrupts_runs_in_lockstep() {
     report(&b.cpu);
 }
 
+/// With paging on, a loop reads two pages 4 MB apart, which share a slot of
+/// the TLB, so each read evicts the other's translation. After each read of
+/// the first page the loop maps it to the other of two pages of RAM, without
+/// a flush: only an evicted translation lets the next read see that.
+#[test]
+fn pages_that_evict_each_other_from_the_tlb_run_in_lockstep() {
+    fix_time();
+    let mut a = Rig::new();
+    let mut b = Rig::new();
+    b.cpu.core = second_core();
+    let (dir, low, high) = (0x80000u32, 0x81000u32, 0x82000u32);
+    let page = 0x55u32;
+    for rig in [&mut a, &mut b] {
+        rig.write32(dir, low | 3);
+        rig.write32(dir + 4, high | 3);
+        for i in 0..1024u32 {
+            rig.write32(low + 4 * i, (i << 12) | 3);
+            rig.write32(high + 4 * i, (i << 12) | 3);
+        }
+        rig.write32(low + 4 * page, 0x60003);
+        rig.write32(0x60010, 1);
+        rig.write32(0x61010, 0x100);
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                a.mov(eax, dir)?;
+                a.mov(cr3, eax)?;
+                a.mov(eax, cr0)?;
+                a.or(eax, 0x8000_0000u32)?;
+                a.mov(cr0, eax)?;
+                a.jmp(CODE as u64 + 0x100)
+            }),
+        );
+        rig.load(
+            CODE + 0x100,
+            &asm32(CODE + 0x100, |a| {
+                a.xor(edx, edx)?;
+                a.mov(ecx, 1000u32)?;
+                a.mov(ebx, page << 12)?;
+                let mut top = a.create_label();
+                a.set_label(&mut top)?;
+                a.add(edx, dword_ptr(ebx + 0x10))?;
+                a.xor(dword_ptr(low + 4 * page), 0x1000)?;
+                a.add(esi, dword_ptr(ebx + 0x40_0010))?;
+                a.dec(ecx)?;
+                a.jnz(top)?;
+                a.hlt()
+            }),
+        );
+        rig.enter_pm();
+    }
+    let run = dyndiff::lockstep_with(&mut a.cpu, &mut b.cpu, 100, 997, true, |_, _| {}).unwrap();
+    assert!(run.paged > 0, "the TLB held translations");
+    assert_eq!(a.cpu.ecx(), 0, "the loop ran to the end");
+    assert_eq!(
+        a.cpu.edx(),
+        500 * 0x101,
+        "every other read came from the other page"
+    );
+    report(&b.cpu);
+}
+
+/// Lockstep stops at a translation that only one of the machines has: one
+/// it has before the run, and one it gets during it.
+#[test]
+fn lockstep_reports_a_translation_only_one_machine_has() {
+    fix_time();
+    let machine = |read: bool| {
+        let mut rig = Rig::new();
+        rig.load(CODE, &[0xEB, 0xFE]);
+        rig.enter_pm();
+        // (Accessed already, so that a read changes only the TLB.)
+        let (dir, table) = (0x80000u32, 0x81000u32);
+        rig.write32(dir, table | 0x23);
+        rig.write32(table, 0x23);
+        rig.write32(table + 4 * (CODE >> 12), CODE | 0x23);
+        rig.cpu.cr3 = dir;
+        rig.cpu.cr0 |= 0x8000_0000;
+        if read {
+            rig.cpu.lin_to_phys(0, false, false).unwrap();
+        }
+        rig
+    };
+    let (mut a, mut b) = (machine(false), machine(true));
+    assert_eq!(dyndiff::memory_difference(&a.cpu, &b.cpu), None);
+    let Err(found) = lockstep(&mut a.cpu, &mut b.cpu, 1, 100, |_, _| {}) else {
+        panic!("lockstep started");
+    };
+    assert!(found.contains("before they start") && found.contains("TLB slot 0 "), "{found}");
+
+    let (mut a, mut b) = (machine(true), machine(true));
+    let mut seen = 0;
+    let forget = |_: usize, cpu: &mut Cpu| {
+        // (It is called for one machine and then for the other.)
+        seen += 1;
+        if seen == 2 {
+            cpu.tlb.flush_page(0);
+        }
+    };
+    let Err(found) = lockstep(&mut a.cpu, &mut b.cpu, 1, 100, forget) else {
+        panic!("lockstep went on");
+    };
+    assert!(found.contains("diverged in batch 0") && found.contains("TLB slot 0 "), "{found}");
+}
+
 /// Check that the second machine ran translated code when it should have,
 /// and show the recompiler's counts.
 fn report(cpu: &Cpu) {
@@ -150,6 +259,9 @@ fn program_machine(dir: &str, machine: &str, command: &str, core: CoreMode) -> B
     let mut cpu = Cpu::new(program_copy(dir, machine));
     if std::env::var("DYNDIFF_EMS").is_ok_and(|v| v == "1") {
         cpu.set_upper_memory(true, true).unwrap();
+    }
+    if std::env::var("DYNDIFF_DPMI").is_ok_and(|v| v == "0") {
+        cpu.bus.dpmi.enabled = false;
     }
     cpu.core = core;
     cpu.load_shell();
@@ -203,10 +315,11 @@ fn local_programs_in_lockstep() {
         b.bus.observe.enabled = std::env::var("DYNDIFF_IDLE").map_or(true, |v| v != "0");
         match lockstep(&mut a, &mut b, batches, len, |n, cpu| press_keys(&keys, n, cpu)) {
             Ok(run) => println!(
-                "{}: {} batches, {} instructions, equal (mode switches {}, exceptions {})\n  \
+                "{}: {} batches ({} paged), {} instructions, equal (mode switches {}, exceptions {})\n  \
                  normal {:.2}s ({:.0} MIPS), {} {:.2}s ({:.0} MIPS)\n  {:?}\n  idle skip: {:?}",
                 entry,
                 run.batches,
+                run.paged,
                 a.executed,
                 a.mode_switches,
                 a.exceptions,

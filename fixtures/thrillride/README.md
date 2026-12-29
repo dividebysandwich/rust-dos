@@ -35,8 +35,8 @@ of the .iso. `toadforce.conf` starts the game by its 8.3 folder name.
   00000266, 000000A0, 00000018, 00000000)`), the display change back to
   640x480, and the restore through WM_SYSCOMMAND SC_RESTORE (#3248).
 - **Setup:** `toadforce.conf`: the built-in Windows 98 SE, a ToadForce,
-  `pentium_ii`, 64 MB. The `toadforce` setup draws in software, as a
-  deterministic run needs, and checks that at every stop. 60000 cycles,
+  `pentium_ii`, 64 MB. The `toadforce` setup draws in software, the
+  same on every host, and checks that at every stop. 60000 cycles,
   from 2001-03-01 10:00:00.
 - **Limits:** the game's own drawing isn't checked beyond the shots,
   and no table is played.

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
 
-import { archiveKind, kindNotice } from '../www/zip.js';
+import { archiveKind, kindNotice, zipNames } from '../www/zip.js';
 
 const bytes = (...values) => new Uint8Array(values);
 const padded = (head, length) => {
@@ -48,6 +48,7 @@ function archiveFilesWith(globals) {
   return vm.runInNewContext(`${source.slice(start, end)}\narchiveFiles`, {
     archiveKind,
     kindNotice,
+    zipNames,
     console: { info() {} },
     performance,
     setTimeout,
@@ -80,6 +81,17 @@ test('what neither reader takes is not a zip or 7z archive', async () => {
   await assert.rejects(archiveFiles('game.zip', padded([0x4d, 0x5a], 64)), /not a zip or 7z archive/);
 });
 
+test('why a zip with other bytes in front is refused is told', async () => {
+  const archiveFiles = archiveFilesWith({
+    zipNames: () => ['BIG.DAT'],
+    unzip: async () => {
+      throw new Error('its files take too much');
+    },
+    toast: () => {},
+  });
+  await assert.rejects(archiveFiles('game.exe', padded([0x4d, 0x5a], 64)), /its files take too much/);
+});
+
 test('a 7z is unpacked even in a tab that draws no frames', { timeout: 2000 }, async () => {
   const notices = [];
   const archiveFiles = archiveFilesWith({
@@ -93,10 +105,13 @@ test('a 7z is unpacked even in a tab that draws no frames', { timeout: 2000 }, a
       modified: () => NaN,
       take: () => new Uint8Array([7]),
       crc: () => -1,
+      folders: () => ['GAME/', 'GAME/SAVES/'],
       free() {},
     }),
   });
-  const files = await archiveFiles('game.zip', padded([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c], 32));
+  const folders = [];
+  const files = await archiveFiles('game.zip', padded([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c], 32), folders);
+  assert.deepEqual(folders, ['GAME/', 'GAME/SAVES/']);
   // The page's objects come from another realm: compare their fields.
   assert.equal(files.length, 1);
   const [{ path, data, time, date, crc }] = files;

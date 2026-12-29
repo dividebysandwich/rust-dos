@@ -139,12 +139,6 @@ The logs differ in these places:
 - The built-in COMCTL32 reports version 4.70, as it did before this
   change (#4110).
 - The clocks differ, and so do the times the pickers start with.
-- A click posted to the calendar takes the focus from the picker on
-  rust-dos (NM_KILLFOCUS, then NM_SETFOCUS when the probe gives it back,
-  in rounds 2, 4 and 5), where Windows 98 SE leaves it there. The
-  built-in USER32 activates a window for a posted button message as it
-  does for the mouse's (#4130). The dates and the other notifications
-  are the same.
 - In round 6 Windows 98 SE's F4 never returns once the program has
   destroyed the calendar. The built-in picker ends the drop-down with
   DTN_CLOSEUP, since a program that does this hangs on Windows.

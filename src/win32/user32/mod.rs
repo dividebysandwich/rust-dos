@@ -20,6 +20,7 @@ pub mod dispdib;
 pub mod dlgdir;
 pub(crate) mod group;
 pub mod hook;
+pub mod ime;
 pub mod input;
 mod marshal;
 pub mod menu;
@@ -189,6 +190,8 @@ pub struct State {
     /// played, 0 for none: the hook is asked for the next one once that
     /// thread took it (`message::journal_due`).
     pub journal_to: crate::savestate::Since<{ message::JOURNAL_SAVED }, u32>,
+    /// The threads that turned the input method off (ime.rs).
+    pub ime_disabled: crate::savestate::Since<{ ime::IME_SAVED }, Vec<u32>>,
 }
 
 impl State {
@@ -591,6 +594,104 @@ pub fn destroy_thread_windows(cpu: &mut Cpu, tid: u32) {
     redraw_after(cpu, &shown);
 }
 
+/// The windows there are.
+pub(crate) fn all_windows(cpu: &Cpu) -> Vec<u32> {
+    let windows = &cpu.bus.win32.user.windows;
+    (1..windows.len())
+        .filter(|&i| windows[i].is_some())
+        .map(handle)
+        .collect()
+}
+
+/// Whether the class at `class` is one the process `pid` registered with
+/// one of the instances `instances`.
+fn class_of(state: &State, class: u32, pid: u32, instances: &[u32]) -> bool {
+    state
+        .classes
+        .get(class as usize)
+        .and_then(|c| c.as_ref())
+        .is_some_and(|c| !c.system && c.pid == pid && instances.contains(&c.instance))
+}
+
+/// The windows of the classes the process `pid` registered with one of
+/// the instances `instances`: those of the class registered last first,
+/// and of one class the topmost first. That's the order in which Windows 98
+/// SE destroys them (fixtures/probe-win16-freed-library, cases 45, 57 and
+/// 58). Here the order is that of the classes' places in the table, and a
+/// new class takes the place of an unregistered one (#5522).
+pub(crate) fn class_windows(cpu: &Cpu, pid: u32, instances: &[u32]) -> Vec<u32> {
+    let state = &cpu.bus.win32.user;
+    let mut windows = all_windows(cpu);
+    windows.retain(|&hwnd| {
+        state
+            .window(hwnd)
+            .is_some_and(|w| class_of(state, w.class, pid, instances))
+    });
+    let tops = window::pre_order(state, DESKTOP);
+    let place = |hwnd: u32| tops.iter().position(|&h| h == hwnd);
+    windows.sort_by_key(|&hwnd| {
+        let class = state.window(hwnd).map_or(0, |w| w.class);
+        (std::cmp::Reverse(class), place(hwnd))
+    });
+    windows
+}
+
+/// Those windows go with their children, and get no messages. Their
+/// threads go on, so what is queued for the windows and what the windows
+/// have goes too, as when DestroyWindow frees one (`window::free_window`):
+/// a later window can get the same handle.
+pub(crate) fn destroy_class_windows(cpu: &mut Cpu, pid: u32, instances: &[u32]) {
+    let windows = class_windows(cpu, pid, instances);
+    if windows.is_empty() {
+        return;
+    }
+    let state = user(cpu);
+    let going: Vec<u32> = windows
+        .iter()
+        .flat_map(|&hwnd| window::pre_order(state, hwnd))
+        .collect();
+    for &hwnd in &going {
+        message::kill_window_timers(cpu, hwnd);
+        track::window_destroyed(user(cpu), hwnd);
+        crate::win32::opengl32::wgl::window_destroyed(cpu, hwnd);
+    }
+    let state = user(cpu);
+    // Their own menus and DCs go once the windows have left the screen.
+    let had: Vec<(u32, u32, u32)> = going
+        .iter()
+        .filter_map(|&hwnd| state.window(hwnd))
+        .map(|w| {
+            let menu = if window::is_child_style(w.style) {
+                0
+            } else {
+                w.id
+            };
+            (menu, w.sysmenu, w.dc)
+        })
+        .collect();
+    let classes: Vec<u32> = (0..state.classes.len() as u32)
+        .filter(|&class| class_of(state, class, pid, instances))
+        .collect();
+    let shown = forget_windows(cpu, |w| classes.contains(&w.class), &[]);
+    // A window that stays has none of them as its owner any more.
+    for w in user(cpu).windows.iter_mut().flatten() {
+        if going.contains(&w.owner) {
+            w.owner = 0;
+        }
+    }
+    for (menu, sysmenu, dc) in had {
+        for menu in [menu, sysmenu] {
+            if menu != 0 {
+                menu::destroy(cpu, menu);
+            }
+        }
+        if dc != 0 {
+            crate::win32::gdi32::dc::free_window_dc(cpu, dc);
+        }
+    }
+    redraw_after(cpu, &shown);
+}
+
 /// Drop the windows `gone` says and their children, without the messages
 /// DestroyWindow sends, and the timers and queues of the threads `tids`.
 /// The senders that wait for those threads get their replies. The
@@ -621,11 +722,15 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
     // One with the VGA gives the screen back first.
     dispdib::windows_going(cpu, &gone);
     let shown = paint::windows_gone(cpu, &gone);
-    // The cache DCs they had lose them, as in DestroyWindow.
+    // The cache DCs they had lose them, and COMCTL32 what it kept of
+    // them, as in DestroyWindow.
     for &hwnd in &gone {
         crate::win32::gdi32::dc::window_gone(cpu, hwnd);
+        crate::win32::comctl32::window_gone(cpu, hwnd);
     }
     let state = user(cpu);
+    input::part_window(state, &gone);
+    state.forget_fronts(|h| gone.contains(&h));
     for &hwnd in &gone {
         window::unlink(state, hwnd);
     }
@@ -649,9 +754,9 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
         }
     }
     state.saved_bits.retain(|s| !gone.contains(&s.hwnd));
-    state
-        .timers
-        .retain(|t| !tids.contains(&t.tid) && !gone.contains(&t.hwnd));
+    message::free_timers(&mut state.timers, |t| {
+        tids.contains(&t.tid) || gone.contains(&t.hwnd)
+    });
     // These threads' queues go, and the senders that wait for them get
     // their replies. The thread of a Win16 task that ends by itself ends
     // after this, unless it is the last task. The other threads, and the
@@ -674,6 +779,7 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
         }
     }
     input.queues.retain(|a| !tids.contains(&a.queue));
+    input.closed_front.retain(|q| !tids.contains(q));
     if tids.contains(&input.foreground) {
         input.foreground = 0;
     }
@@ -681,7 +787,7 @@ fn forget_windows(cpu: &mut Cpu, gone: impl Fn(&Window) -> bool, tids: &[u32]) -
         input.capture = 0;
     }
     if !alive(state.caret.hwnd) {
-        state.caret = input::Caret::default();
+        state.caret.go();
     }
     if state.clipboard.owner != 0 && !alive(state.clipboard.owner) {
         state.clipboard.owner = 0;
@@ -818,7 +924,7 @@ static APIS: &[Api] = &[
     stdcall("ArrangeIconicWindows", 9, 1, nothing),
     stdcall("GetWindowContextHelpId", 331, 1, nothing),
     stdcall("SetWindowContextHelpId", 564, 2, succeed),
-    stdcall("ShowWindowAsync", 583, 2, window::show_window),
+    stdcall("ShowWindowAsync", 583, 2, message::show_window_async),
     stdcall("FlashWindow", 215, 2, nothing),
     stdcall("GetAncestor", 221, 2, window::get_ancestor),
     stdcall(
@@ -851,7 +957,7 @@ static APIS: &[Api] = &[
     stdcall("GetPropW", 308, 2, not_implemented),
     stdcall("SetPropW", 548, 3, not_implemented),
     stdcall("RemovePropW", 491, 2, not_implemented),
-    stdcall("InternalGetWindowText", 368, 3, window::get_window_text),
+    stdcall("InternalGetWindowText", 368, 3, not_implemented),
     // Messages.
     stdcall("SendMessageA", 503, 4, message::send_message),
     stdcall("PostMessageA", 463, 4, message::post_message),
@@ -866,7 +972,7 @@ static APIS: &[Api] = &[
     stdcall("GetInputState", 263, 0, message::get_input_state),
     stdcall("GetMessagePos", 293, 0, message::get_message_pos),
     stdcall("GetMessageTime", 294, 0, message::get_message_time),
-    stdcall("GetMessageExtraInfo", 292, 0, nothing),
+    stdcall("GetMessageExtraInfo", 292, 0, message::get_message_extra_info),
     stdcall("SetMessageExtraInfo", 542, 1, nothing),
     stdcall("InSendMessage", 359, 0, message::in_send_message),
     stdcall("ReplyMessage", 492, 1, message::reply_message),
@@ -974,7 +1080,7 @@ static APIS: &[Api] = &[
     stdcall("SetCaretPos", 514, 2, input::set_caret_pos),
     stdcall("GetCaretPos", 225, 1, input::get_caret_pos),
     stdcall("GetCaretBlinkTime", 224, 0, input::get_caret_blink_time),
-    stdcall("SetCaretBlinkTime", 513, 1, succeed),
+    stdcall("SetCaretBlinkTime", 513, 1, input::set_caret_blink_time),
     stdcall("EnableMenuItem", 179, 3, menu::enable_menu_item),
     stdcall("ActivateKeyboardLayout", 1, 2, input::get_keyboard_layout),
     stdcall("LoadKeyboardLayoutA", 409, 2, input::get_keyboard_layout),
@@ -1444,7 +1550,7 @@ static APIS: &[Api] = &[
     stdcall("CallMsgFilter", 19, 2, hook::call_msg_filter),
     stdcall("CallHooks", 0, 4, hook::call_hooks),
     stdcall("DefSysCommand", 0, 3, defwnd::def_sys_command),
-    stdcall("ActivateOtherWindow", 0, 1, input::activate_other_window),
+    stdcall("ActivateOtherWindow", 0, 2, input::activate_other_window),
     stdcall("IsHungAppWindow", 653, 1, nothing),
     stdcall("GetAltTabInfo", 220, 5, not_implemented),
     stdcall("GetComboBoxInfo", 243, 2, not_implemented),
@@ -1566,6 +1672,10 @@ static APIS: &[Api] = &[
     stdcall("AttachThreadInput", 10, 3, input::attach_thread_input),
     // Dialogs: a message box's DWL_DLGPROC procedure (dialog.rs).
     stdcall("MessageBoxDlgProc", 0, 4, dialog::message_box_proc),
+    // The input method of East Asian Windows (ime.rs).
+    stdcall("WINNLSEnableIME", 630, 2, ime::enable_ime),
+    stdcall("WINNLSGetEnableStatus", 631, 1, ime::get_enable_status),
+    stdcall("WINNLSGetIMEHotkey", 632, 1, ime::get_ime_hotkey),
 ];
 
 crate::state_fields!(State {
@@ -1595,7 +1705,8 @@ crate::state_fields!(State {
     cascade,
     hook_modules,
     journal_wait,
-    journal_to
+    journal_to,
+    ime_disabled
 } skip {
     help,
     palette_exit,
@@ -1658,5 +1769,66 @@ mod desktop_exit_tests {
         assert_eq!(cpu.bus.video_mode, VideoMode::Text80x25Color);
         assert!(cpu.bus.win32.user.is_window(system));
         assert!(cpu.bus.win32.user.is_window(message));
+    }
+}
+
+#[cfg(test)]
+mod freed_class_tests {
+    use super::{DESKTOP, Window, class, destroy_class_windows, message, user};
+    use crate::cpu::Cpu;
+
+    /// A freed library's window goes while its thread goes on. A message
+    /// posted to it and the owner of a popup it owned named its handle
+    /// still, which a later window of the thread's can get: that one got
+    /// the message, and took the popup with it as it was destroyed.
+    #[test]
+    fn a_freed_librarys_window_leaves_its_handle_nowhere() {
+        const LIBRARY: u32 = 0x17;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let state = user(&mut cpu);
+        assert_eq!(state.new_window(Window::default()), Some(DESKTOP));
+        // The first class is the other windows', the second the library's.
+        state.classes = [0, LIBRARY]
+            .map(|instance| {
+                Some(class::Class {
+                    instance,
+                    pid: 1,
+                    windows: 1,
+                    ..class::Class::default()
+                })
+            })
+            .into();
+        let gone = state
+            .new_window(Window {
+                class: 1,
+                parent: DESKTOP,
+                pid: 1,
+                tid: 10,
+                ..Window::default()
+            })
+            .expect("the library's window");
+        let popup = state
+            .new_window(Window {
+                parent: DESKTOP,
+                owner: gone,
+                pid: 1,
+                tid: 10,
+                ..Window::default()
+            })
+            .expect("the program's popup");
+        state.window_mut(DESKTOP).unwrap().children = vec![popup, gone];
+        for hwnd in [gone, popup] {
+            state.queue_mut(10).posted.push_back(message::Msg {
+                hwnd,
+                ..message::Msg::default()
+            });
+        }
+
+        destroy_class_windows(&mut cpu, 1, &[LIBRARY]);
+        let state = user(&mut cpu);
+        assert!(!state.is_window(gone));
+        assert_eq!(state.window(popup).expect("the popup stays").owner, 0);
+        let posted: Vec<u32> = state.queue_mut(10).posted.iter().map(|m| m.hwnd).collect();
+        assert_eq!(posted, [popup]);
     }
 }

@@ -4,8 +4,10 @@ import test from 'node:test';
 import {
   FORMAT,
   MANIFEST,
+  addedPrograms,
   crc32,
   dirKey,
+  dirPrograms,
   dirTargets,
   dosUpper,
   exportEntries,
@@ -18,6 +20,7 @@ import {
   planRestore,
   readExport,
   replacedBy,
+  runsInDos,
   stateNames,
   writeZip,
 } from '../www/saves.js';
@@ -53,6 +56,39 @@ test("an export holds every file but those as a ?zip= copy left them", () => {
   assert.equal(planExport(cFiles, {}).length, 5, 'with no record, every file');
 });
 
+test('names that DOS runs, as DOS cuts them', () => {
+  for (const name of ['PLAY.EXE', 'a/b.com', 'A.COMPLETE', 'B.BAT. ', 'play.e xe', 'config.system', 'X\\S.SCR', 'S.PIF', 'a.b.exe']) {
+    assert.ok(runsInDos(name), name);
+  }
+  for (const name of ['SAVE.DAT', 'CONFIG.CK4', 'NOTES.BATS/X.TXT', 'EXE', 'SETUP.INI', 'CONFIGS.SYS']) {
+    assert.ok(!runsInDos(name), name);
+  }
+});
+
+test('an import names the programs that C: does not have as they are', () => {
+  const file = (path, text = 'new', long = path.replaceAll('\\', '/')) => ({ path, long, data: bytes(text), time: 1, date: 2 });
+  const files = [
+    file('KEEN\\SAVEGAM0.CK4'),
+    file('KEEN\\PLAY.EXE'),
+    file('KEEN\\SAME.EXE', 'old'),
+    file('KEEN\\PADDED.EXE'),
+    file('KEEN\\SAVE.DAT', 'new', 'KEEN/Setup.exe'),
+    file('AUTOEXECUTE.BAT'),
+  ];
+  const onC = (path) => ['KEEN\\SAME.EXE', 'KEEN\\PADDED.EXE'].includes(path);
+  const stampOf = (path) => (onC(path) ? [3, 1, 2] : undefined);
+  const dataOf = () => bytes('old');
+  assert.deepEqual(addedPrograms(files, stampOf, dataOf), ['AUTOEXEC.BAT', 'KEEN\\PLAY.EXE', 'KEEN\\PADDED.EXE', 'KEEN\\SAVE.DAT (KEEN/Setup.exe)']);
+  assert.deepEqual(replacedBy(files, stampOf, dataOf), ['KEEN\\PADDED.EXE'], 'the same size and date, other contents');
+});
+
+test("an import names the programs it adds to a directory's changes or changes there", () => {
+  const entry = (name, data = bytes('x')) => ({ name, data });
+  const imported = [entry('KEEN.EXE'), entry('sub/Setup.exe'), entry('SAVE.DAT'), entry('TOOLS.COM', null)];
+  assert.deepEqual(dirPrograms([entry('SUB/SETUP.EXE')], imported), ['KEEN.EXE']);
+  assert.deepEqual(dirPrograms([entry('SUB/SETUP.EXE', bytes('y'))], imported), ['KEEN.EXE', 'sub/Setup.exe']);
+});
+
 test('CRC-32 is the one zip archives use', () => {
   assert.equal(crc32(bytes('123456789')), 0xcbf43926);
   assert.equal(crc32(new Uint8Array()), 0);
@@ -78,6 +114,17 @@ test('a written zip reads back, stored and deflated, with its dates', async () =
   assert.deepEqual(files[0].data, long);
   assert.equal(textOf(files[1].data), 'ab');
   assert.equal(files[2].data.length, 0);
+});
+
+test("a zip's folders come apart from its files", async () => {
+  const zip = await writeZip([
+    { name: 'KEEN/SAVES/', data: new Uint8Array(), time: 1, date: 0x21 },
+    { name: 'KEEN/KEEN4E.EXE', data: bytes('x'), time: 1, date: 0x21 },
+  ]);
+  const folders = [];
+  const files = await unzip(zip, folders);
+  assert.deepEqual(files.map((file) => file.path), ['KEEN/KEEN4E.EXE']);
+  assert.deepEqual(folders, ['KEEN/SAVES/']);
 });
 
 /// An export of `files` and `states` made as the page makes one, read
@@ -238,7 +285,7 @@ test('an import names the files on C: it replaces with other contents', () => {
     { path: 'KEEN\\NEW.SAV', data: bytes('x'), time: 0, date: 0 },
   ];
   assert.deepEqual(
-    replacedBy(files, (path) => onC[path]),
+    replacedBy(files, (path) => onC[path], () => bytes('level 3')),
     ['KEEN\\CONFIG.CK4'],
   );
 });

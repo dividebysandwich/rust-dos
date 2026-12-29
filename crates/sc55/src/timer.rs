@@ -1,5 +1,8 @@
 //! The H8/532's timers: three 16-bit free-running timers and an 8-bit
 //! one. A port of Nuked-SC55's `mcu_timer.cpp`.
+//!
+//! Nuked-SC55 is under the GPL 2.0 or later: Copyright (C) 2021, 2024
+//! nukeykt.
 
 use super::machine::{
     DEV_TMR_TCNT, DEV_TMR_TCORA, DEV_TMR_TCORB, DEV_TMR_TCR, DEV_TMR_TCSR, INT_FRT0_FOVI, INT_FRT0_OCIA,

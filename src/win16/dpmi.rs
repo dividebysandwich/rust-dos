@@ -22,11 +22,9 @@ const CF: u32 = 0x0001;
 /// DPMI's errors.
 const UNSUPPORTED: u16 = 0x8001;
 const NO_DESCRIPTORS: u16 = 0x8011;
-const NO_MEMORY: u16 = 0x8013;
 const NO_CALLBACKS: u16 = 0x8015;
 const BAD_SELECTOR: u16 = 0x8022;
 const BAD_VALUE: u16 = 0x8021;
-const BAD_HANDLE: u16 = 0x8023;
 const BAD_CALLBACK: u16 = 0x8024;
 /// DOS's errors, which the DOS memory functions give: not enough memory,
 /// a block that isn't one.
@@ -70,25 +68,86 @@ fn with_desc(cpu: &mut Cpu, sel: u16, change: impl FnOnce(u64) -> u64) -> bool {
     true
 }
 
-/// AllocSelector's and function 0000h's selectors: `count` of them, data
-/// segments of 0 bytes at 0 (or, with `copy`, as that one is).
-pub fn alloc_selectors(cpu: &mut Cpu, count: u16, copy: u16) -> u16 {
+/// AllocSelectorArray's and function 0000h's selectors: `count` of them,
+/// data segments of 0 bytes at 0.
+pub fn alloc_selectors(cpu: &mut Cpu, count: u16) -> u16 {
     let Some(first) = cpu.bus.win32.win16.ldt.alloc(count) else {
         return 0;
     };
     let system = system(cpu);
-    let template = if copy != 0 {
-        ldt::read(cpu, system, copy)
-    } else {
-        ldt::segment(0, 0, ldt::ACCESS_DATA)
-    };
+    let empty = ldt::segment(0, 0, ldt::ACCESS_DATA);
     for i in 0..count.max(1) {
-        ldt::write(cpu, system, first + 8 * i, template);
+        ldt::write(cpu, system, first + 8 * i, empty);
     }
     first
 }
 
-/// FreeSelector and function 0001h.
+/// AllocSelector: a run of selectors like `copy`, one for each 64 KB of its
+/// segment, with bases that rise and limits that fall by 64 KB. Of 0 it is
+/// one whose descriptor is empty. (fixtures/probe-win16-allocselector.)
+pub fn alloc_run(cpu: &mut Cpu, copy: u16) -> u16 {
+    let system = system(cpu);
+    let template = match copy {
+        0 => 0,
+        _ => ldt::read(cpu, system, copy),
+    };
+    let base = ldt::base_of(template);
+    // As GetSelectorLimit gives it: 0 for AllocSelector(0)'s.
+    let limit = limit(cpu, copy);
+    // At most 10000h, which is more than the table holds.
+    let Ok(count) = u16::try_from((limit >> 16) + 1) else {
+        return 0;
+    };
+    let first = alloc_selectors(cpu, count);
+    if first == 0 {
+        return 0;
+    }
+    ldt::write(cpu, system, first, template);
+    let access = (template >> 40) as u8;
+    let flags = ((template >> 52) & 0xF) as u8;
+    for i in 1..count {
+        let along = u32::from(i) << 16;
+        let desc =
+            crate::dpmi::descriptor(base.wrapping_add(along), limit - along, access, flags & 0x4);
+        ldt::write(cpu, system, first + 8 * i, desc);
+    }
+    first
+}
+
+/// FreeSelector: `sel` and the ones after it, one for each 64 KB of its
+/// segment as its limit says now (fixtures/probe-win16-allocselector).
+/// The limit is the one GetSelectorLimit gives, so AllocSelector(0)'s goes
+/// alone. Two things are rust-dos's own choice. The selectors of real-mode
+/// segments stay: the system made them, and `dos::segment_selector` gives
+/// them out again. And one marked as not present goes with its run, where
+/// the probe's program didn't come back from the call on Windows 98 SE.
+pub fn free_run(cpu: &mut Cpu, sel: u16) -> bool {
+    let count = (limit(cpu, sel) >> 16) + 1;
+    if !free_selector(cpu, sel) {
+        return false;
+    }
+    // AllocSelector gives no run that passes the table's end, so this is
+    // one selector whose limit the program raised, to 4 GB for a flat
+    // segment. It goes alone: on Windows 98 SE a program didn't come back
+    // from freeing one like it (the probe's README).
+    if u32::from(ldt::index(sel)) + count > crate::win32::system::LDT_ENTRIES {
+        return true;
+    }
+    for i in 1..count as u16 {
+        free_unless_real(cpu, sel + 8 * i);
+    }
+    true
+}
+
+/// `free_selector`, but for the system's selectors of real-mode segments.
+pub fn free_unless_real(cpu: &mut Cpu, sel: u16) {
+    let real = &cpu.bus.win32.win16.real_selectors;
+    if !real.iter().any(|&(_, s)| s | 3 == sel | 3) {
+        free_selector(cpu, sel);
+    }
+}
+
+/// Function 0001h.
 pub fn free_selector(cpu: &mut Cpu, sel: u16) -> bool {
     if !owned(cpu, sel) {
         return false;
@@ -106,7 +165,15 @@ pub fn base(cpu: &Cpu, sel: u16) -> u32 {
     if let Some(base) = super::flat::set_base_of(cpu, sel) {
         return base;
     }
-    super::selector_base(cpu, sel).map_or(0, |(b, _, _)| b)
+    if let Some((base, _, _)) = super::selector_base(cpu, sel) {
+        return base;
+    }
+    // AllocSelector(0)'s descriptor isn't there for LAR, but has the base
+    // that SetSelectorBase gave it (fixtures/probe-win16-allocselector).
+    match super::win16_ref(cpu) {
+        Some(p) if owned(cpu, sel) => ldt::base_of(ldt::read(cpu, p.system, sel)),
+        _ => 0,
+    }
 }
 
 /// Set the base of `sel` to `base`, or to the window of a Win32
@@ -136,7 +203,21 @@ pub fn limit(cpu: &Cpu, sel: u16) -> u32 {
     if let Some(desc) = crate::win32::system::gdt_segment(cpu, system, sel) {
         return desc.limit();
     }
-    super::selector_base(cpu, sel).map_or(0, |(_, l, _)| l)
+    if let Some((_, limit, _)) = super::selector_base(cpu, sel) {
+        return limit;
+    }
+    // LSL gives a code or data segment's of level 3 whether it is present
+    // or not ("the first with limit 1FFFF and not present" in
+    // fixtures/probe-win16-allocselector).
+    const SEGMENT_OF_LEVEL_3: u64 = 0x70 << 40;
+    match super::win16_ref(cpu) {
+        Some(p) if sel & 4 != 0 => {
+            let desc = ldt::read(cpu, p.system, sel);
+            let there = desc & SEGMENT_OF_LEVEL_3 == SEGMENT_OF_LEVEL_3;
+            if there { ldt::limit_of(desc) } else { 0 }
+        }
+        _ => 0,
+    }
 }
 
 /// Set the limit of `sel`. A selector based at a Win32 process's memory
@@ -237,7 +318,7 @@ fn function(cpu: &mut Cpu, ctx: &mut Context) -> Result<(), u16> {
     let bx = w(ctx, EBX);
     match ax {
         0x0000 => {
-            let sel = alloc_selectors(cpu, w(ctx, ECX).max(1), 0);
+            let sel = alloc_selectors(cpu, w(ctx, ECX).max(1));
             if sel == 0 {
                 return Err(NO_DESCRIPTORS);
             }
@@ -261,7 +342,9 @@ fn function(cpu: &mut Cpu, ctx: &mut Context) -> Result<(), u16> {
         }
         0x0003 => set_w(ctx, EAX, ldt::AHINCR),
         0x0006 => {
-            if super::selector_base(cpu, bx).is_none() {
+            // One given out has a base even while it isn't present, as
+            // AllocSelector(0)'s once SetSelectorBase set it.
+            if super::selector_base(cpu, bx).is_none() && !owned(cpu, bx) {
                 return Err(BAD_SELECTOR);
             }
             let b = base(cpu, bx);
@@ -397,9 +480,10 @@ fn function(cpu: &mut Cpu, ctx: &mut Context) -> Result<(), u16> {
             set_w(ctx, EDX, 0x0870);
         }
         0x0500 => {
-            // MemManInfo's nine fields, the rest -1, as Windows 98 SE
+            // MemManInfo's nine fields, the last of them with all the
+            // swap file may grow to, and the rest -1, as Windows 98 SE
             // gives them (fixtures/probe-win16-memmaninfo).
-            let fields = super::kernel::memory_info(cpu).fields();
+            let fields = super::kernel::memory_info(cpu).dpmi_fields();
             let at = super::lin(cpu, ctx.seg[Seg::ES as usize], w(ctx, EDI));
             let mut info = [0xFFu8; 0x30];
             for (i, v) in fields.into_iter().enumerate() {
@@ -408,21 +492,12 @@ fn function(cpu: &mut Cpu, ctx: &mut Context) -> Result<(), u16> {
             super::poke(cpu, at, &info);
         }
         // Memory blocks: of the global heap's memory, handle their base.
-        // Linear memory: whole pages, as Windows' host gives them.
+        // Linear memory: whole pages, as Windows' host gives them. A
+        // call on a block that fails leaves AX as it was on Windows 98
+        // SE, whose host is of DPMI 0.9, without error codes
+        // (fixtures/probe-dpmi-resize).
         0x0501 => {
-            let size = pair(ctx, EBX, ECX).max(1);
-            let pages = size.checked_next_multiple_of(PAGE).ok_or(NO_MEMORY)?;
-            let pid = cpu.bus.win32.win16.pid;
-            let base = super::with_win16(cpu, pid, |p, bus| {
-                let base = p.memory.reserve(None, pages, PRIVATE, SHARED)?;
-                if p.memory.commit(bus, base, pages, USER | WRITABLE).is_none() {
-                    p.memory.release_region(bus, base);
-                    return None;
-                }
-                Some(base)
-            })
-            .flatten()
-            .ok_or(NO_MEMORY)?;
+            let base = alloc_block(cpu, pair(ctx, EBX, ECX)).ok_or(ax)?;
             cpu.bus.win32.win16.dpmi_blocks.push(base);
             set_pair(ctx, EBX, ECX, base);
             set_pair(ctx, ESI, EDI, base);
@@ -430,14 +505,16 @@ fn function(cpu: &mut Cpu, ctx: &mut Context) -> Result<(), u16> {
         0x0502 => {
             let handle = pair(ctx, ESI, EDI);
             let blocks = &mut cpu.bus.win32.win16.dpmi_blocks;
-            let Some(i) = blocks.iter().position(|&b| b == handle) else {
-                return Err(BAD_HANDLE);
-            };
+            let i = blocks.iter().position(|&b| b == handle).ok_or(ax)?;
             blocks.remove(i);
-            let pid = cpu.bus.win32.win16.pid;
-            super::with_win16(cpu, pid, |p, bus| p.memory.release_region(bus, handle));
+            release_block(cpu, handle);
         }
-        0x0503 => return Err(NO_MEMORY),
+        0x0503 => {
+            let (size, handle) = (pair(ctx, EBX, ECX), pair(ctx, ESI, EDI));
+            let base = resize_block(cpu, handle, size).ok_or(ax)?;
+            set_pair(ctx, EBX, ECX, base);
+            set_pair(ctx, ESI, EDI, base);
+        }
         0x0600..=0x0603 | 0x0702 | 0x0703 => {}
         0x0604 => set_pair(ctx, EBX, ECX, 0x1000),
         // Physical addresses: those of the first megabyte are where they
@@ -465,6 +542,89 @@ fn function(cpu: &mut Cpu, ctx: &mut Context) -> Result<(), u16> {
         }
     }
     Ok(())
+}
+
+/// Linear memory of `size` bytes, rounded up to whole pages: its address.
+/// None for no bytes at all, or when there isn't enough.
+fn alloc_block(cpu: &mut Cpu, size: u32) -> Option<u32> {
+    if size == 0 {
+        return None;
+    }
+    let len = size.checked_next_multiple_of(PAGE)?;
+    let pid = cpu.bus.win32.win16.pid;
+    super::with_win16(cpu, pid, |p, bus| {
+        let base = p.memory.reserve(None, len, PRIVATE, SHARED)?;
+        if p.memory.commit(bus, base, len, USER | WRITABLE).is_none() {
+            p.memory.release_region(bus, base);
+            return None;
+        }
+        Some(base)
+    })
+    .flatten()
+}
+
+/// Give the memory of the block at `base` back. The processor forgets where
+/// its pages were: the next block can be at the same address, in others.
+fn release_block(cpu: &mut Cpu, base: u32) {
+    let pid = cpu.bus.win32.win16.pid;
+    super::with_win16(cpu, pid, |p, bus| p.memory.release_region(bus, base));
+    cpu.tlb.flush();
+}
+
+/// Function 0503h: the memory block `handle` gets room for `size` bytes.
+/// As on Windows 98 SE (fixtures/probe-dpmi-resize), a block stays where it
+/// is while its pages are enough, and one made smaller keeps them all. One
+/// that needs more moves: its address and handle change. Its pages move
+/// with it, so only the ones it gets more take memory. None, with the block
+/// as it was, for no bytes, no such block or not enough memory. The heap of
+/// Chessmaster 4000 Turbo's 32-bit engine, a WATCOM Win386 program, grows
+/// with it.
+fn resize_block(cpu: &mut Cpu, handle: u32, size: u32) -> Option<u32> {
+    let blocks = &cpu.bus.win32.win16.dpmi_blocks;
+    let i = blocks.iter().position(|&b| b == handle)?;
+    let pid = cpu.bus.win32.win16.pid;
+    let held = super::with_win16(cpu, pid, |p, bus| {
+        let len = p.memory.region(handle)?.len;
+        let pages = (handle..handle + len).step_by(PAGE as usize);
+        let held = pages.take_while(|&at| p.memory.translate(bus, at).is_some());
+        Some(held.count() as u32 * PAGE)
+    })
+    .flatten()?;
+    if size == 0 {
+        return None;
+    }
+    if size <= held {
+        return Some(handle);
+    }
+    let len = size.checked_next_multiple_of(PAGE)?;
+    let base = super::with_win16(cpu, pid, |p, bus| {
+        let m = &mut p.memory;
+        let base = m.reserve(None, len, PRIVATE, SHARED)?;
+        if m.commit(bus, base + held, len - held, USER | WRITABLE).is_none() {
+            m.release_region(bus, base);
+            return None;
+        }
+        for at in (0..held).step_by(PAGE as usize) {
+            // A page table may need a page too. The old block has its
+            // entries still, so without one the new ones only go.
+            let entry = m.entry(bus, handle + at).unwrap_or(0);
+            if m.set_entry(bus, base + at, entry).is_none() {
+                for done in (0..at).step_by(PAGE as usize) {
+                    m.take_entry(bus, base + done);
+                }
+                m.release_region(bus, base);
+                return None;
+            }
+        }
+        for at in (0..held).step_by(PAGE as usize) {
+            m.take_entry(bus, handle + at);
+        }
+        Some(base)
+    })
+    .flatten()?;
+    release_block(cpu, handle);
+    cpu.bus.win32.win16.dpmi_blocks[i] = base;
+    Some(base)
 }
 
 /// A block of `bytes` of conventional memory, and its selector.

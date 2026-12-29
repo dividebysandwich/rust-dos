@@ -1,24 +1,30 @@
 //! What the window draws over a 3D card's picture: the settings window,
 //! messages, a cursor. The display hands a card the screen as the
 //! window shows it and the card's own picture under it (`base`); the
-//! card draws the pixels where the two differ over the picture it
-//! composes, on the GPU. This finds the band of rows where they differ
-//! and makes those rows' pixels, so that a card uploads that band and
-//! no more.
+//! card draws the pixels where the two differ, and those that Windows'
+//! cursor set (`Frame::cursor_pixels`), over the picture it composes, on
+//! the GPU. This finds the band of rows that have such pixels and makes
+//! those rows' pixels, so that a card uploads that band and no more.
+//!
+//! While only the GPU has a 3dfx card's picture, `base` keeps whatever it
+//! had before, black after a change of mode, so a pixel of the cursor may
+//! have `base`'s colour. For a ToadForce the front ends fill `base` with
+//! a colour that no cursor is expected to have.
 
 use crate::video::Frame;
 use std::ops::Range;
 
 /// The rows of `screen` where a pixel's colour differs from `base`'s,
-/// both of `size`, as a band from the first such row to the last: in
-/// `pixels`, row after row, each pixel `screen`'s colour, opaque where
-/// its colour differs from `base`'s and clear (alpha 0) where it
-/// doesn't. A row whose pixels differ in alpha alone would draw nothing
-/// and doesn't count. Only the rows in `candidates` are compared: the
-/// caller passes those where something may be drawn over the picture,
-/// and every other row of `screen` must be `base`'s. The band's first
-/// row and its number of rows, or None where the frames aren't of
-/// `size` or no colour differs, `pixels` then left as it was.
+/// both of `size`, or Windows' cursor set a pixel, as a band from the
+/// first such row to the last: in `pixels`, row after row, each pixel
+/// `screen`'s colour, opaque where its colour differs from `base`'s or
+/// the cursor set it, and clear (alpha 0) elsewhere. A row whose pixels
+/// differ in alpha alone would draw nothing and doesn't count. Only the
+/// rows in `candidates` are compared: the caller passes those where
+/// something may be drawn over the picture, and every other row of
+/// `screen` must be `base`'s. The band's first row and its number of
+/// rows, or None where the frames aren't of `size` or there is no such
+/// pixel, `pixels` then left as it was.
 pub fn band(
     screen: &Frame,
     base: &Frame,
@@ -36,8 +42,17 @@ pub fn band(
         colours_differ(&screen.rgba[at.clone()], &base.rgba[at])
     };
     let rows = candidates.start.min(size.1 as usize)..candidates.end.min(size.1 as usize);
-    let first = rows.clone().find(differs)?;
-    let last = rows.rev().find(differs)?;
+    let width = size.0 as usize;
+    let set = screen.cursor_pixels.iter().map(|&at| at as usize);
+    let set = set.filter(|at| rows.contains(&(at / width)));
+    // The cursor's pixels are in the order of its rows.
+    let mut set_rows = set.clone().map(|at| at / width);
+    let top = set_rows.next();
+    let bottom = set_rows.next_back().or(top);
+    let differing = rows.clone().find(differs);
+    let first = differing.into_iter().chain(top).min()?;
+    let differing = rows.clone().rev().find(differs);
+    let last = differing.into_iter().chain(bottom).max()?;
     let bytes = first * row..(last + 1) * row;
     pixels.clear();
     pixels.extend_from_slice(&screen.rgba[bytes.clone()]);
@@ -47,6 +62,9 @@ pub fn band(
         let (ours, theirs) = (u32::from_le_bytes(*pixel), u32::from_le_bytes(*under));
         let alpha = if (ours ^ theirs) & COLOUR == 0 { 0 } else { 0xFF00_0000 };
         *pixel = ((ours & COLOUR) | alpha).to_le_bytes();
+    }
+    for at in set {
+        pixels[(at - first * width) * 4 + 3] = 0xFF;
     }
     Some((first as u32, (last + 1 - first) as u32))
 }
@@ -127,6 +145,29 @@ mod tests {
         assert_eq!(band(&base.clone(), &base, (2, 2), 0..2, &mut pixels), None);
         assert_eq!(band(&frame(2, 3, 0), &base, (2, 2), 0..2, &mut pixels), None);
         assert_eq!(pixels, [1, 2, 3]);
+    }
+
+    #[test]
+    fn a_cursors_pixels_are_drawn_where_they_have_the_bases_colour() {
+        // A black cursor over a frame that is black, as `base` is while
+        // only the GPU has the card's picture.
+        let base = frame(3, 6, 0);
+        let mut screen = base.clone();
+        screen.cursor_pixels = vec![3 + 1, 3 * 3 + 2];
+        let mut pixels = Vec::new();
+        let opaque = |pixels: &[u8]| -> Vec<usize> {
+            let alpha = pixels.as_chunks::<4>().0.iter().map(|p| p[3]);
+            alpha.enumerate().filter(|a| a.1 == 0xFF).map(|a| a.0).collect()
+        };
+        assert_eq!(band(&screen, &base, (3, 6), 0..6, &mut pixels), Some((1, 3)));
+        assert_eq!(opaque(&pixels), [1, 2 * 3 + 2]);
+        assert_eq!(band(&screen, &base, (3, 6), 2..6, &mut pixels), Some((3, 1)));
+        assert_eq!(opaque(&pixels), [2]);
+        assert_eq!(band(&screen, &base, (3, 6), 4..6, &mut pixels), None);
+        // A message in the last row widens the band past the cursor.
+        screen.rgba[5 * 3 * 4] = 9;
+        assert_eq!(band(&screen, &base, (3, 6), 0..6, &mut pixels), Some((1, 5)));
+        assert_eq!(opaque(&pixels), [1, 2 * 3 + 2, 4 * 3]);
     }
 
     #[test]

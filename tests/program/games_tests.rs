@@ -63,6 +63,7 @@ fn a_game_runs_its_commands_and_ends_at_the_prompt() {
     assert_eq!(prepared.settings.cycles, CpuSpeed::Fixed(3000));
     cpu.queue_batch_lines(&prepared.autoexec);
     let game = ActiveGame {
+        to_name: Vec::new(),
         id: "the-game".into(),
         name: prepared.name,
         base,
@@ -73,6 +74,7 @@ fn a_game_runs_its_commands_and_ends_at_the_prompt() {
         input: None,
         pad: None,
         choose_after: false,
+        installs: false,
         saves_lock: None,
         lan: None,
     };
@@ -119,6 +121,7 @@ fn an_imported_dosbox_game_runs_and_its_drives_come_back() {
     }
     cpu.queue_batch_lines(&prepared.autoexec);
     let game = ActiveGame {
+        to_name: Vec::new(),
         id,
         name,
         base,
@@ -129,6 +132,7 @@ fn an_imported_dosbox_game_runs_and_its_drives_come_back() {
         input: None,
         pad: None,
         choose_after: false,
+        installs: false,
         saves_lock: None,
         lan: None,
     };

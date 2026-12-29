@@ -370,26 +370,20 @@ same at each depth but where it says:
   them, so on the ViRGE its results depart from Windows' there (#4610).
   SetDIBits of 5:5:5 bits into the Trio64's bitmap, then BitBlt from it,
   gave 1150 of 4096 pixels other than SetDIBits straight into the section.
-  rust-dos widens 5:5:5 green into such a bitmap as the conversions
-  between other formats do, its top bit repeated as the sixth, and gives
-  1119 and misses x=95's 003363 of the 48 listed. A 0 as green's sixth bit
-  would give 1150 and the 48 under rust-dos's own rule from 5:6:5 into 1
-  bit, but the stored values point the other way. In the timings
+  rust-dos gives the same 1150 and the 48 listed: green's sixth bit is 0
+  in such a bitmap, as `probe-dib-to-16bit` read from its pixels. The
+  timings' 008400 for GetPixel after 5:5:5 0x0200
   (`pii350-trio64-w32-16bpp.txt`, `486-trio64-w32-16bpp.txt`,
-  `x-486-trio64-16.txt`) the Trio64's GetPixel at 16 bits shifts each
-  channel and leaves its low bits 0 (00985468, 00a86458, 00e82818), so
-  its 008400 after 5:5:5 0x0200 is a stored green of 33: the top bit
-  repeated, as rust-dos widens. That reading assumes GetPixel converts
-  every stored value the same way. So the 1150 more likely comes from the
-  Trio64's rule from 5:6:5 into 1 bit, which no probe has isolated
-  (#4643). CreateDIBitmap's CBM_INIT goes the same way.
+  `x-486-trio64-16.txt`) is the same green of 32, since GetPixel gives a
+  channel's step after the pixel's own. CreateDIBitmap's CBM_INIT goes
+  the same way.
   At 24 bits the ViRGE's bitmap of 5:6:5 bits set by SetDIBits went into
   1 bit otherwise than rust-dos's for 3 of the 127 values listed, in
   every line. No widening of 5:6:5 to 8 bits a channel that was tried
-  (repeating the top bits, as rust-dos does, zeros, rounding, half a
-  step and ones, with green of 6 bits or 5, also by the pixel's column)
-  fits them all with a limit on R+2G+B, nor with one on any sum of
-  weights from 1 to 8 (#4610).
+  (repeating the top bits, zeros, rounding, half a step and ones, with
+  green of 6 bits or 5, also by the pixel's column) fits them all with a
+  limit on R+2G+B, nor with one on any sum of weights from 1 to 8
+  (#4610).
 - Colors of 16, 24 and 32 bits go into a color table through an
   inverse table: only a color's 5-bit cell counts, and the cell takes
   the entry nearest its middle, 8 c + 4 a channel, the first of those

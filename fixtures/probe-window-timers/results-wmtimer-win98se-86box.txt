@@ -1,0 +1,87 @@
+wait period 0: 53 messages, first after 46.8, mean 57.14, least 32.3, most 110.6, empty looks none
+    46.8 103.7 158.7 268.7 323.7 378.3 488.9 543.6 598.6 649.9 708.6 784.6
+wait period 1: 55 messages, first after 54.8, mean 54.99, least 55.0, most 55.0, empty looks none
+    54.8 109.8 164.8 219.8 274.8 329.8 384.8 439.8 494.7 549.7 604.7 659.7
+wait period 10: 55 messages, first after 54.8, mean 54.99, least 54.9, most 55.0, empty looks none
+    54.8 109.8 164.8 219.8 274.8 329.8 384.8 439.8 494.8 549.8 604.8 659.8
+wait period 20: 55 messages, first after 54.8, mean 54.99, least 55.0, most 55.0, empty looks none
+    54.8 109.8 164.8 219.8 274.8 329.8 384.8 439.8 494.8 549.8 604.8 659.8
+wait period 27: 55 messages, first after 54.9, mean 54.99, least 55.0, most 55.0, empty looks none
+    54.9 109.8 164.8 219.8 274.8 329.8 384.8 439.8 494.8 549.8 604.8 659.8
+wait period 28: 55 messages, first after 54.9, mean 54.99, least 55.0, most 55.0, empty looks none
+    54.9 109.9 164.8 219.8 274.8 329.8 384.8 439.8 494.8 549.8 604.8 659.8
+wait period 40: 55 messages, first after 54.9, mean 54.99, least 54.7, most 55.2, empty looks none
+    54.9 109.8 164.8 219.8 274.8 329.8 384.9 439.8 494.8 549.8 604.8 659.8
+wait period 50: 55 messages, first after 54.9, mean 54.99, least 55.0, most 55.0, empty looks none
+    54.9 109.8 164.9 219.8 274.8 329.8 384.8 439.8 494.8 549.8 604.8 659.8
+wait period 54: 55 messages, first after 54.9, mean 54.99, least 55.0, most 55.0, empty looks none
+    54.9 109.8 164.8 219.8 274.8 329.8 384.8 439.8 494.8 549.8 604.8 659.8
+wait period 55: 55 messages, first after 54.8, mean 54.99, least 55.0, most 55.0, empty looks none
+    54.8 109.8 164.8 219.8 274.8 329.8 384.8 439.8 494.8 549.8 604.8 659.8
+wait period 56: 28 messages, first after 109.8, mean 109.98, least 109.9, most 110.0, empty looks none
+    109.8 219.8 329.8 439.8 549.8 659.8 769.8 879.7 989.8 1099.7 1209.7 1319.7
+wait period 60: 28 messages, first after 109.8, mean 109.98, least 110.0, most 110.0, empty looks none
+    109.8 219.8 329.8 439.8 549.8 659.8 769.7 879.7 989.7 1099.7 1209.7 1319.7
+wait period 82: 28 messages, first after 109.8, mean 109.98, least 110.0, most 110.0, empty looks none
+    109.8 219.8 329.8 439.8 549.8 659.8 769.7 879.7 989.7 1099.7 1209.7 1319.7
+wait period 83: 28 messages, first after 109.8, mean 109.98, least 109.9, most 110.1, empty looks none
+    109.8 219.8 329.8 439.8 549.8 659.8 769.7 879.7 989.7 1099.7 1209.7 1319.7
+wait period 100: 28 messages, first after 109.8, mean 109.98, least 110.0, most 110.0, empty looks none
+    109.8 219.8 329.8 439.8 549.8 659.8 769.7 879.7 989.7 1099.7 1209.7 1319.7
+wait period 109: 28 messages, first after 109.9, mean 109.98, least 110.0, most 110.0, empty looks none
+    109.9 219.8 329.8 439.8 549.8 659.8 769.7 879.7 989.7 1099.7 1209.7 1319.7
+wait period 110: 28 messages, first after 109.8, mean 109.98, least 110.0, most 110.0, empty looks none
+    109.8 219.8 329.8 439.8 549.8 659.7 769.7 879.7 989.7 1099.7 1209.7 1319.6
+wait period 111: 19 messages, first after 164.8, mean 164.97, least 165.0, most 165.0, empty looks none
+    164.8 329.8 494.8 659.8 824.7 989.7 1154.7 1319.7 1484.6 1649.6 1814.6 1979.6
+wait period 150: 19 messages, first after 164.8, mean 164.98, least 165.0, most 165.0, empty looks none
+    164.8 329.8 494.8 659.8 824.7 989.7 1154.7 1319.7 1484.6 1649.6 1814.6 1979.6
+wait period 165: 19 messages, first after 164.8, mean 164.97, least 165.0, most 165.0, empty looks none
+    164.8 329.8 494.8 659.8 824.7 989.7 1154.7 1319.7 1484.6 1649.6 1814.6 1979.6
+wait period 200: 28 messages, first after 219.8, mean 219.97, least 219.9, most 220.0, empty looks none
+    219.8 439.8 659.8 879.7 1099.7 1319.7 1539.6 1759.6 1979.6 2199.5 2419.5 2639.5
+wait period 250: 22 messages, first after 274.8, mean 274.96, least 274.9, most 275.0, empty looks none
+    274.8 549.8 824.8 1099.7 1374.7 1649.6 1924.6 2199.5 2474.5 2749.4 3024.4 3299.4
+wait period 500: 11 messages, first after 549.8, mean 549.92, least 549.9, most 549.9, empty looks none
+    549.8 1099.7 1649.6 2199.5 2749.4 3299.4 3849.3 4399.2 4949.1 5499.0 6049.0
+wait period 1000: 6 messages, first after 1044.7, mean 1044.84, least 1044.8, most 1044.9, empty looks none
+    1044.7 2089.5 3134.3 4179.2 5224.0 6268.9
+peek period 10: 54 messages, first after 54.9, mean 54.99, least 55.0, most 55.0, empty looks yes
+    54.9 109.9 164.9 219.8 274.8 329.8 384.8 439.8 494.8 549.8 604.8 659.8
+peek period 40: 54 messages, first after 79.3, mean 54.99, least 54.9, most 55.0, empty looks yes
+    79.3 134.3 189.3 244.2 299.2 354.2 409.2 464.2 519.2 574.2 629.2 684.2
+peek period 56: 27 messages, first after 103.7, mean 109.98, least 109.9, most 110.0, empty looks yes
+    103.7 213.6 323.6 433.6 543.6 653.6 763.6 873.5 983.5 1093.5 1203.5 1313.5
+peek period 100: 27 messages, first after 128.0, mean 109.98, least 109.9, most 110.1, empty looks yes
+    128.0 238.0 348.0 458.0 568.0 677.9 788.0 897.9 1007.9 1117.9 1227.9 1337.8
+wait, timeBeginPeriod(1) period 10: 54 messages, first after 85.6, mean 54.99, least 55.0, most 55.0, empty looks none
+    85.6 140.5 195.5 250.5 305.5 360.5 415.5 470.5 525.5 580.5 635.5 690.5
+wait, timeBeginPeriod(1) period 40: 55 messages, first after 54.8, mean 54.99, least 55.0, most 55.0, empty looks none
+    54.8 109.8 164.8 219.8 274.8 329.8 384.8 439.8 494.8 549.8 604.8 659.8
+wait, timeBeginPeriod(1) period 100: 28 messages, first after 109.8, mean 109.98, least 110.0, most 110.0, empty looks none
+    109.8 219.8 329.8 439.8 549.8 659.8 769.7 879.7 989.7 1099.7 1209.7 1319.7
+peek, handler 5 ms, period 40: 54 messages, first after 55.8, mean 54.99, least 55.0, most 55.0, empty looks yes
+    55.8 110.8 165.8 220.8 275.8 330.8 385.8 440.7 495.8 550.7 605.7 660.7
+peek, handler 5 ms, period 100: 27 messages, first after 135.2, mean 109.98, least 109.9, most 110.0, empty looks yes
+    135.2 245.2 355.2 465.1 575.1 685.1 795.1 905.1 1015.1 1125.0 1235.0 1345.0
+peek, handler 30 ms, period 40: 54 messages, first after 49.6, mean 54.99, least 54.9, most 55.0, empty looks yes
+    49.6 104.6 159.6 214.6 269.6 324.6 379.6 434.5 489.5 544.5 599.5 654.5
+peek, handler 30 ms, period 100: 27 messages, first after 129.0, mean 109.98, least 109.9, most 110.0, empty looks yes
+    129.0 239.0 348.9 458.9 568.9 678.9 788.9 898.9 1008.8 1118.8 1228.8 1338.8
+peek, handler 45 ms, period 40: 54 messages, first after 79.8, mean 54.99, least 54.9, most 55.0, empty looks yes
+    79.8 134.8 189.8 244.8 299.8 354.8 409.8 464.8 519.7 574.7 629.7 684.7
+peek, handler 45 ms, period 100: 27 messages, first after 119.8, mean 109.98, least 110.0, most 110.0, empty looks yes
+    119.8 229.8 339.8 449.8 559.8 669.8 779.8 889.7 999.7 1109.7 1219.7 1329.7
+peek, handler 52 ms, period 40: 54 messages, first after 64.8, mean 54.99, least 55.0, most 55.0, empty looks yes
+    64.8 119.8 174.8 229.8 284.8 339.8 394.8 449.7 504.7 559.8 614.7 669.7
+peek, handler 52 ms, period 100: 27 messages, first after 112.8, mean 109.98, least 109.9, most 110.0, empty looks yes
+    112.8 222.8 332.8 442.8 552.8 662.7 772.7 882.7 992.7 1102.7 1212.7 1322.6
+peek, handler 60 ms, period 40: 50 messages, first after 57.9, mean 60.02, least 60.0, most 60.0, empty looks yes
+    57.9 117.9 177.9 237.9 298.0 358.0 418.0 478.0 538.1 598.1 658.1 718.1
+peek, handler 60 ms, period 100: 27 messages, first after 133.2, mean 109.98, least 109.9, most 110.0, empty looks yes
+    133.2 243.2 353.2 463.2 573.1 683.2 793.1 903.1 1013.1 1123.1 1233.1 1343.0
+peek, handler 100 ms, period 40: 30 messages, first after 49.8, mean 100.02, least 100.0, most 100.0, empty looks yes
+    49.8 149.9 249.9 349.9 449.9 549.9 650.0 750.0 850.0 950.0 1050.1 1150.1
+peek, handler 100 ms, period 100: 27 messages, first after 133.7, mean 109.98, least 110.0, most 110.0, empty looks yes
+    133.7 243.7 353.6 463.6 573.6 683.6 793.6 903.6 1013.5 1123.5 1233.5 1343.5
+done

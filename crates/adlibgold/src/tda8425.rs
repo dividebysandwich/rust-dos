@@ -23,6 +23,9 @@
 //! at 400 Hz on the left channel, and spatial stereo as 52% of each
 //! channel's difference from the other added to it (the antiphase
 //! crosstalk the datasheet gives).
+//!
+//! DOSBox Staging's adlib_gold.cpp is under the GPL 2.0 or later: Copyright
+//! (C) 2022-2026 The DOSBox Staging Team.
 
 use rust_dos_audio_core::dsp::Biquad;
 

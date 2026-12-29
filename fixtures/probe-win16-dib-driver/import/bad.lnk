@@ -1,0 +1,5 @@
+option quiet
+system windows dll
+name BAD.DLL
+file bad.obj
+export Entry.1=unused,WEP.17=wep

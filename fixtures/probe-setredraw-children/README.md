@@ -50,7 +50,9 @@ Below, "main" is the first and "the branch" the second.
 
 ## Results
 
-- **A child window shown is erased at once.** CreateWindow of a
+- **A child window shown is erased at once** in a parent with
+  WS_CLIPCHILDREN, as all the parents here have (a parent without it is
+  in `fixtures/probe-shown-child-erase`). CreateWindow of a
   visible child (every case, as the windows are made), ShowWindow of a
   hidden child (C, D) and WM_MDIRESTORE of a hidden MDI child (E) send
   the child WM_NCPAINT and WM_ERASEBKGND before they return, before
@@ -67,17 +69,14 @@ Below, "main" is the first and "the branch" the second.
   Windows 98 SE too they are left with what was on the screen under
   them, apart from the frames WM_NCPAINT draws.
 
-The branch still differs from Windows in three ways. #3905 follows the
-first two, #3914 the third:
+The parent's WM_ERASEBKGND before the child's in C, and none in E, is
+explained in `fixtures/probe-shown-child-erase`: an MDI child has
+WS_CLIPSIBLINGS, and the other children here haven't. rust-dos does the
+same. It still differs from Windows in two ways. #3905 follows the first,
+#3914 the second:
 
-- On Windows, a child shown (C) or made visible gets its parent's
-  WM_ERASEBKGND first, but not an MDI child shown with WM_MDIRESTORE
-  (E). rust-dos sends the parent one first only when it has an erase
-  pending, which would otherwise paint over the child later if the
-  parent has no WS_CLIPCHILDREN.
-- On Windows, a child with no border made visible gets WM_NCPAINT, and
-  its parent's frame window gets WM_ERASEBKGND as it is made. rust-dos
-  sends neither.
+- On Windows, a child with no border made visible gets WM_NCPAINT.
+  rust-dos doesn't send it.
 - In E, the MDI child's child made visible gets rcPaint 0,0-50,58 in
   its first WM_PAINT on Windows, and its whole client area,
   0,0-118,58, in rust-dos.

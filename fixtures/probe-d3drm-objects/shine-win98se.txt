@@ -1,0 +1,64 @@
+screen=00000000
+device=00000000
+viewport=00000000
+directional light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffff 0000 0000 0000 0000 0000 0000 0000 0000
+one point light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 1082 0000 0000 0000 0000 0000 0000 0000 0000
+five points light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 52aa 0000 0000 0000 0000 0000 0000 0000 0000
+points light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+points light 0 5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+points light 0 0 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+points light 0 -1 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: e73c 0000 0000 0000 0000 0000 0000 0000 0000
+points light 0 -2.5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ce59 0000 0000 0000 0000 0000 0000 0000 0000
+points light 0 -10 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 7bef 0000 0000 0000 0000 0000 0000 0000 0000
+points light 0 -20 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 52aa 0000 0000 0000 0000 0000 0000 0000 0000
+points light 0 -40 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 3186 0000 0000 0000 0000 0000 0000 0000 0000
+points light 1 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 8c51 0000 0000 0000 0000 0000 0000 0000 0000
+points light 2.5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 31a6 0000 0000 0000 0000 0000 0000 0000 0000
+points light 5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 0020 0000 0000 0000 0000 0000 0000 0000 0000
+points light 10 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+points light 5 -5 body 0 mesh 10 camera 0 scale 1 power 1 lean 0: 738e 0000 0000 0000 0000 0000 0000 0000 0000
+points light 5 -5 body 0 mesh 10 camera 0 scale 1 power 3 lean 0: 39c7 0000 0000 0000 0000 0000 0000 0000 0000
+points light 0 -5 body 5 mesh 5 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+points light 0 -5 body 10 mesh 0 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+points light 0 -5 body -2.5 mesh 12.5 camera 0 scale 1 power 10 lean 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+points light 0 -5 body 0 mesh 5 camera 0 scale 1 power 10 lean 0: ffff ffff ffff ffff ffff ffff ffff 0000 0000
+points light 0 -5 body 0 mesh 20 camera 0 scale 1 power 10 lean 0: 632c 0000 0000 0000 0000 0000 0000 0000 0000
+points light 0 -5 body 0 mesh 10 camera -10 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+points light 0 -5 body 0 mesh 10 camera 5 scale 1 power 10 lean 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+points light 0 -5 body 0 mesh 5 camera 0 scale 2 power 10 lean 0: ffff ffff ffff ffff ffff ffff ffff 0000 0000
+points light 0 -5 body 0 mesh 20 camera 0 scale 0.5 power 10 lean 0: 52aa 0000 0000 0000 0000 0000 0000 0000 0000
+points light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0.6: 1082 0000 0000 0000 0000 0000 0000 0000 0000
+points light 0 -5 body 0 mesh 10 camera 0 scale 1 power 1 lean 0.6: 8430 0000 0000 0000 0000 0000 0000 0000 0000
+points light 5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0.6: 9492 0000 0000 0000 0000 0000 0000 0000 0000
+diffuse alone light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ffdf 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 0 5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 0 0 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 0 -1 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: e73c 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 0 -2.5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: ce59 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 0 -10 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 7bef 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 0 -20 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 52aa 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 0 -40 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 3186 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 1 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 8c51 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 2.5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 31a6 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 0020 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 10 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 5 -5 body 0 mesh 10 camera 0 scale 1 power 1 lean 0: 738e 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 5 -5 body 0 mesh 10 camera 0 scale 1 power 3 lean 0: 39c7 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 0 -5 body 5 mesh 5 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 0 -5 body 10 mesh 0 camera 0 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 0 -5 body -2.5 mesh 12.5 camera 0 scale 1 power 10 lean 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 0 -5 body 0 mesh 5 camera 0 scale 1 power 10 lean 0: ffff ffff ffff ffff ffff ffff ffff 0000 0000
+spots light 0 -5 body 0 mesh 20 camera 0 scale 1 power 10 lean 0: 632c 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 0 -5 body 0 mesh 10 camera -10 scale 1 power 10 lean 0: ad55 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 0 -5 body 0 mesh 10 camera 5 scale 1 power 10 lean 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 0 -5 body 0 mesh 5 camera 0 scale 2 power 10 lean 0: ffff ffff ffff ffff ffff ffff ffff 0000 0000
+spots light 0 -5 body 0 mesh 20 camera 0 scale 0.5 power 10 lean 0: 52aa 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0.6: 1082 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 0 -5 body 0 mesh 10 camera 0 scale 1 power 1 lean 0.6: 8430 0000 0000 0000 0000 0000 0000 0000 0000
+spots light 5 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0.6: 9492 0000 0000 0000 0000 0000 0000 0000 0000
+constant 2 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 52aa 0000 0000 0000 0000 0000 0000 0000 0000
+linear 0.1 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 4228 0000 0000 0000 0000 0000 0000 0000 0000
+quadratic 0.01 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 31a6 0000 0000 0000 0000 0000 0000 0000 0000
+diffuse, quadratic 0.01 light 0 -5 body 0 mesh 10 camera 0 scale 1 power 10 lean 0: 4a69 0000 0000 0000 0000 0000 0000 0000 0000
+done

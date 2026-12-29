@@ -86,7 +86,7 @@ Every field has to be there. The comments here aren't part of the file.
  "save_ms": 250000,                     where the plan stops and the state is saved
  "limit_s": 900,                        the most host time of one run: prepare's whole plan,
                                         or a timed run
- "status": {"video.voodoo.opengl": false},
+ "status": {"video.voodoo.opengl": true},
                                         /api/status paths and their exact values, chosen
                                         to show the renderer
  "work": {"icount": 1, "video.voodoo.triangles": null},

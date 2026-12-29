@@ -19,8 +19,7 @@ overlay, and the disc as D:. 150000 cycles, from 1998-12-01 12:00:00.
 - `toadforce` (`toadforce.conf`): a ToadForce drawn in software.
 - `toadforce-gl` (`toadforce-gl.conf`): a ToadForce drawn with OpenGL.
 
-The renderer is checked at every stop. Deterministic runs always draw
-the Voodoo3 in software, so its OpenGL drawing needs a live run.
+The renderer is checked at every stop.
 
 ## Scene: training
 

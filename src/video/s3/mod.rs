@@ -7,6 +7,9 @@
 //! Windows 95's S3 driver was installed against: chip ID E1h and device
 //! 8811h, 4 MB of video memory. The chip's 4 MB are `Vbe::vram`; the
 //! standard VGA modes keep the VGA's own planes, as on the plain SVGA.
+//!
+//! DOSBox-X's vga_s3.cpp is under the GPL 2.0 or later: Copyright (C)
+//! 2002-2021 The DOSBox Team.
 
 pub mod engine;
 pub mod s3d;

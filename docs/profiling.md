@@ -11,6 +11,41 @@ to memory-mapped devices, and the recompiler's translations.
 A profile runs only when asked for. Without one the emulator runs the same
 machine code as a build without the profiler (see [Cost](#cost)).
 
+## OpenGL first
+
+Profile, optimize and time a program that uses a 3dfx card or the
+ToadForce with the OpenGL renderer on the host's GPU, unless the change
+is about the software renderer or the user asks for it. OpenGL is what
+`renderer=auto` picks wherever the window has it, so it is what players
+run. The software renderer's profile says nothing about the cost of
+OpenGL's drawing. The other cards, such as the S3 ViRGE, are always
+drawn on the CPU.
+
+- Pass `--hidden --mute` and leave `SDL_VIDEO_DRIVER` unset, or open a
+  window. SDL's dummy video driver has no OpenGL. Set `renderer=opengl`
+  in a copy of the scene's configuration: many of those in `fixtures/`
+  have `renderer=software`, for hashes that every host repeats.
+- Pass `--deterministic` with a fixed `--cycles`, so that main and a
+  branch replay the same scene, a fight included, with the same
+  instructions and triangles ("OpenGL in a deterministic run" in
+  [comparing-builds.md](comparing-builds.md)). "Comparing builds", below,
+  says how to profile such a run.
+- Before you read a profile, check that OpenGL draws: `renderer` under
+  `video.voodoo` in `/api/status` is `opengl`, or under
+  `video.toadforce` it is `OpenGL`. The log's `[DISPLAY]` line names the
+  GPU. If it names a software OpenGL, the profile doesn't count.
+- The profile samples the emulation thread, so the time the GPU and the
+  driver's own threads take shows only as waiting. Look at the
+  renderer's counts too. For a 3dfx card they are in `video.voodoo`,
+  such as `triangles` and `gpu_read_backs`. For the ToadForce they are
+  in `video.toadforce.host`, such as `read_backs`, `declined_draws` and
+  `counts`.
+- Leave out of the profiled window what asks for a picture, such as a
+  screenshot: with OpenGL it is read back from the GPU.
+- Profile the scenes that are heavy in play, such as a fight with
+  enemies around, and use a quiet scene of the same program as the
+  control.
+
 ## Starting a profile
 
 From the debug server (`--debug-server`, see
@@ -138,7 +173,7 @@ The JSON's sections:
 | `mem` | `mem.video`, `mem.upper`, `mem.device` |
 | `sb`, `gus`, `voodoo`, `powervr` | `sb.dma` (the Sound Blaster's DMA), `gus.advance` (the Ultrasound), `voodoo` and `voodoo.frame` (the 3dfx card's work on the emulation thread, and its frame), `voodoo.wait` (waiting for the worker threads to draw what was queued, as something reads the card's memory), `voodoo.readback` (reading the 3D buffers or the 2D engine's pages back from the OpenGL renderer, waiting for the GPU), `powervr` |
 | `toadforce` | `toadforce` (the ToadForce's commands on the emulation thread: decoding, transform, lighting and clipping, and the software renderer), `toadforce.host` (the OpenGL renderer's draws, clears and copies, as far as the driver takes them without waiting), `toadforce.readback` (a surface copied from the GPU to card memory, waiting for the GPU) |
-| `hle` | `hle.int08` ... `hle.int67`, `hle.other`, `hle.inline`, `hle.far`, `hle.dpmi`, `hle.win32` (the built-in Windows), and inside it for a Direct3D draw `hle.d3d.setup` (the device's state gathered), `hle.d3d.vertices` (vertices the layer transforms itself), `hle.d3d.bind` (the card's state brought up to the device's, with `hle.d3d.bind.target`, `hle.d3d.bind.textures` and `hle.d3d.bind.states` for its parts), `hle.d3d.draw` (the vertices handed to the card) and `hle.opengl` (the OpenGL front end's primitives built and joined to those that wait, with `hle.opengl.call` for its functions' handlers, `hle.opengl.vertex` for a vertex taken, `hle.opengl.end` for glEnd, `hle.opengl.apply` for the state put on the Direct3D device and `hle.opengl.texels` for a texture image's texels read, converted and written into its surface); around each call of a built-in function, `hle.win32.args` (its arguments read from the stack) and `hle.win32.after` (what follows the handler) |
+| `hle` | `hle.int08` ... `hle.int67`, `hle.other`, `hle.inline`, `hle.far`, `hle.dpmi`, `hle.win32` (the built-in Windows), and inside it for a Direct3D draw `hle.d3d.setup` (the device's state gathered), `hle.d3d.vertices` (vertices the layer transforms itself), `hle.d3d.bind` (the card's state brought up to the device's, with `hle.d3d.bind.target`, `hle.d3d.bind.textures` and `hle.d3d.bind.states` for its parts), `hle.d3d.draw` (the vertices handed to the card) and `hle.opengl` (the OpenGL front end's primitives built and joined to those that wait, with `hle.opengl.call` for its functions' handlers, `hle.opengl.vertex` for a vertex taken, both without the calls translated code does directly (`opengl32::direct`), which count in `cpu.jit`, `hle.opengl.end` for glEnd, `hle.opengl.apply` for the state put on the Direct3D device and `hle.opengl.texels` for a texture image's texels read, converted and written into its surface); around each call of a built-in function, `hle.win32.args` (its arguments read from the stack) and `hle.win32.after` (what follows the handler) |
 | `io` | One zone per device: `io.vga`, `io.pic`, `io.pit`, `io.sb`, `io.opl`, `io.ide`, `io.s3`, ... and `io.unhandled` |
 
 A zone inside another counts only its own time: a port write from
@@ -182,6 +217,12 @@ Feed it to [inferno](https://github.com/jonhoo/inferno)
 The counts are exact, but the input's timing depends on the host, so
 compare shares and rates rather than single samples. A difference of a
 few tenths of a percent in a zone with few samples is noise.
+
+A `--deterministic` run takes input only while the machine is paused, and
+`duration_ms` counts the host's time. So pause at a fixed emulated time,
+start the profile without `duration_ms`, send the input and resume with
+`until_ms`. At that stop, end the profile with `{"enabled":false}`. Both
+builds then profile the same emulated time.
 
 ## Profiling Windows games
 

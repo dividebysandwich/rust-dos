@@ -236,6 +236,7 @@ Each tutorial links to the settings it uses in
 | A DOS game with a 3dfx version | [With a 3dfx card](#a-dos-game-with-a-3dfx-card) | Nothing, or 3dfx's `GLIDE2X.OVL`, which the settings window downloads |
 | A Windows 95 or 98 game on CD | [Installed from a CD image](#a-windows-95-or-98-game-installed-from-its-cd-image) | An image of the CD |
 | A Windows game on CD that the almanac has | [With the almanac's settings](#a-windows-game-from-its-cd-image-with-the-almanacs-settings) | An image of the CD |
+| A DOS or Windows game whose installer is a file you downloaded, with no CD | [Its installer is a file](#a-game-whose-installer-is-a-file) | Nothing |
 | A Windows game already installed on your PC, from GOG or anywhere else | [Installed on your PC](#a-windows-game-installed-on-your-pc) | Its registry keys, for some games |
 | A Windows 3D game that wants a GeForce-class card, or that a Voodoo3 doesn't run | [On the ToadForce](#a-demanding-windows-3d-game-toadforce) | Nothing |
 | A Windows game that needs a real Windows driver, or a part of Windows the built-in one doesn't have | [On a Windows 98 image](#a-windows-game-on-a-windows-98-image-with-its-cd-image) | A Windows 98 SE CD, and an image with Windows installed on it |
@@ -556,6 +557,25 @@ midisynth=sc55
 midisynth=mt32
 ```
 
+The MT-32's ROMs don't come with Rust-DOS: a control ROM (64 or 128 KB)
+and a PCM ROM (512 KB, or 1 MB for the CM-32L) of the same model. Unpack
+them into one of these folders, which you may have to make. The files'
+names don't matter, but zip archives and subfolders aren't searched:
+
+- Windows: `%APPDATA%\rust-dos\mt32-roms`
+- Linux: `~/.config/rust-dos/mt32-roms`
+- Linux, the Flatpak: `mt32-roms` in
+  `~/.var/app/io.github.dividebysandwich.rust-dos/config/rust-dos`
+- macOS: `~/Library/Application Support/rust-dos/mt32-roms`
+- in [portable mode](CONFIGURATION.md#portable-mode): `mt32-roms` in the
+  portable data folder
+- with a `rust-dos.conf` beside the Rust-DOS program: `mt32-roms` beside
+  it too
+
+Or pick any folder at *MT-32 ROMs* on the settings window's Sound page.
+With the MT-32 chosen, that row shows `(MT-32)` or `(CM-32L)` once the
+ROMs are found, and `(none found)` until then.
+
 The MT-32 needs munt's library: it comes with the Windows download and
 the Flatpak, and is `munt` on Arch (from the AUR) and `brew install
 mt32emu` on macOS. Debian and Ubuntu have no package of it: build it from
@@ -691,8 +711,9 @@ When [almanac.rust-dos.com](https://almanac.rust-dos.com) has the game,
 `rust-dos make-config` writes its profile from the CD image: the drives,
 the setup, and the settings other players found best for it. The
 almanac holds the machine's settings only, so the drives and the
-commands come from `make-config`. The settings window can't make a
-profile from a CD image yet, so this tutorial runs on the command line.
+commands come from `make-config`. The steps below run it on the command
+line, and the settings window does the same ([in the settings
+window](#in-the-settings-window), after them).
 
 1. Put the CD image in a folder named after the game and its year, such
    as `~/game-files/Enemy Infestation (1998)/disc.iso`. `make-config`
@@ -714,17 +735,16 @@ profile from a CD image yet, so this tutorial runs on the command line.
    games have the name, it lists them: give the one you mean with
    `--slug`, the last part of its page's address. A game the almanac
    doesn't have gets those defaults alone, and a line says so.
-3. Check the setup it picked, in the profile's last lines. It takes the
-   program the disc's `AUTORUN.INF` opens, else `SETUP.EXE` or
-   `INSTALL.EXE`. On many discs the autorun program is a menu (Enemy
-   Infestation's is `AUTO.EXE`): add `--installer 'D:\SETUP.EXE'` to the
-   command to run the setup itself.
-4. If you know where the setup puts the game's program, add it too, as
-   the emulated machine sees it:
-   `--game-program 'C:\Program Files\Enemy Infestation\EI.EXE'`. The
-   almanac's game page shows a version's program and setup when someone
-   has entered them. Rust-DOS doesn't fetch them yet, so copy them from
-   there. With both, the profile is complete: skip step 7.
+3. Check the setup it picked in the profile's last lines. Rust-DOS
+   uses the almanac's installer when available. Otherwise it takes the
+   program the disc's `AUTORUN.INF` opens, then looks for `SETUP.EXE`
+   or `INSTALL.EXE`. On Enemy Infestation's disc, `AUTO.EXE` opens a
+   menu. Add `--installer 'D:\SETUP.EXE'` to run the setup directly.
+4. Check whether the almanac supplied the game's program in the
+   `[launch]` section. To supply it yourself, add the path the emulated
+   machine sees, such as
+   `--game-program 'C:\Program Files\Enemy Infestation\EI.EXE'`.
+   With both the installer and the game's program, skip step 7.
 5. Write the profile, with the same options and without `--dry-run`. It
    is `games/enemy-infestation.conf` in the configuration folder, and
    `make-config` makes the empty `installed` folder beside the image,
@@ -735,7 +755,9 @@ profile from a CD image yet, so this tutorial runs on the command line.
    installs goes to `saves/enemy-infestation/C` in the configuration
    folder, and `installed` stays empty. **R** on the Games page deletes
    the install, and the next start runs the setup again.
-7. Find the game's program under `saves/enemy-infestation/C`
+7. When the setup has ended, Rust-DOS lists the programs it installed:
+   pick the one that starts the game. To do it on the command line
+   instead, find the game's program under `saves/enemy-infestation/C`
    (`Program Files/Enemy Infestation/EI.EXE` here), and run
    `make-config` again with it and `--force`:
 
@@ -748,10 +770,40 @@ profile from a CD image yet, so this tutorial runs on the command line.
    It replaces the profile with one whose
    [`[launch]`](CONFIGURATION.md#launch) section runs the setup only
    while the program isn't on C:. The settings in the profile, those you
-   changed included, stay. Give `--installer` again if you gave it
-   before.
+   changed included, stay. An installer-only profile keeps its setup
+   unless the almanac gives another. Use `--installer` to override it.
 
 From then on, `rust-dos --game enemy-infestation` starts the game.
+
+### In the settings window
+
+The settings window makes the same profile without the command line:
+
+1. Put the CD image in a folder named after the game and its year, as in
+   step 1.
+2. Start Rust-DOS, press **Ctrl+F12**, and on the Games page choose
+   *+ Install a game from its CD images, with the almanac's settings*. Pick
+   the folder, with *Use this directory*, or the image in it.
+3. The window asks the almanac and shows what the profile will have:
+   the game, its discs, the setup, the almanac's page its settings come
+   from, and where the profile goes. When the almanac has several games
+   of the name, it lists them: pick yours, or *None of these* for
+   Rust-DOS's own settings. If the lookup fails, choose *Use local
+   settings* to continue without the almanac.
+4. On *Installer*, **Left** and **Right** pick another program on the
+   disc, as `--installer` does in step 3. For Enemy Infestation, pick
+   `D:\SETUP.EXE`.
+5. **Create** writes the profile and makes the empty `installed`
+   folder, and the Games page lists it. **Enter** starts it, and the
+   setup runs as in step 6. If the folder already has a profile, the
+   Games page selects it. Press **Enter** to start it and **F2** while
+   playing to save changes to that profile.
+
+When the almanac supplies the game's program, the profile starts it
+after installation. Otherwise the window lists the installed programs
+once the setup has ended: pick the one that starts the game, and press
+**Enter**. The profile starts it from then on, so you can skip step 7.
+If you closed the list, press **Enter** on the game to see it again.
 
 The almanac's settings came from the game's name, so they are those for
 the game as a whole. To use those reported for your version, press
@@ -766,6 +818,102 @@ played, for the next player.
 See: [making a game's configuration](CONFIGURATION.md#making-a-games-configuration),
 [the almanac](docs/compatibility.md#the-almanac-first),
 [running the setup on first start](CONFIGURATION.md#running-the-setup-on-first-start).
+
+## A game whose installer is a file
+
+Some games come as an installer in a file or a folder, with no CD: a
+download such as `dxball19.exe`, or an unpacked zip with an
+`INSTALL.BAT` in it. The settings window installs them and makes the
+game's profile, for DOS and Windows games alike. The example is DX-Ball,
+a Windows game whose installer is the one file `dxball19.exe`.
+
+1. **Put the installer in a folder of its own**, such as
+   `D:\Games\DX-Ball\installer`. If it came in a zip, unpack all of it
+   there. The game keeps this folder as its drive D:, so don't install
+   from your downloads folder: the game could read everything in it.
+
+2. **Pick the installer.** Start Rust-DOS and press **Ctrl+F12**. On
+   **Games**, choose **+ Install a game from an installer file** and go
+   to `dxball19.exe`.
+
+3. **Name the game and choose its folder.** Delete what is in **Game's
+   name**, type `DX-Ball` and press **Enter**. **Install into** is where
+   the game goes: keep the folder it offers, `D:\Games\DX-Ball\DX-Ball`,
+   or delete it and type the path of another empty or new one. Press
+   **Enter**, and then choose **Install**.
+
+4. **Go through the installer.** Keep the folder it offers. If it asks
+   for a drive, choose **C**: that is the folder from step 3. If the
+   installer starts the game at its end, quit the game.
+
+5. **Pick the program that starts the game.** When the installer has
+   ended, Rust-DOS lists what it installed. For DX-Ball, select `DXBall`
+   and press **Enter**. If you closed the list, press **Enter** on the
+   game on **Games** to see it again. **I** in the list runs the
+   installer once more.
+
+6. **Play.** Select the game on **Games** and press **Enter**, this time
+   and every time after.
+
+A DOS game takes the same steps. The shareware version of Quake, for
+example, has an `INSTALL.BAT`, and the program to pick is `QUAKE.EXE`.
+
+The game and what it saves are in the folder you installed into. Keep
+the installer's folder where it is too: the profile has it as drive D:,
+and Rust-DOS doesn't start a game when the folder of one of its drives is
+missing. To delete it, open the game's file in the `games` folder. Its
+`C=` line is the folder the game is in: if you chose one inside the
+installer's folder, keep that folder. Otherwise remove the lines `D=` and
+`installer=`, and then delete the installer's folder.
+
+If a Windows installer doesn't run, [getting the game
+installed](CONFIGURATION.md#getting-the-game-installed) has other ways.
+
+### With a profile file instead
+
+If you prefer to write the profile yourself, one file can both install
+the game and start it. `C=` is the folder to install into, and `D=` the
+folder that holds the installer:
+
+```ini
+# games/dxball.conf
+[game]
+name=DX-Ball
+windows=builtin
+
+[emulator]
+machine=svga_voodoo3
+cpu=pentium_ii
+windows_version=98se
+
+[drives]
+C=D:\Games\DX-Ball\installed
+D=D:\Games\DX-Ball\installer -ro
+
+[launch]
+game=C:\Program Files\DX-Ball\DXBall.exe
+installer=D:\dxball19.exe
+```
+
+```sh
+rust-dos --game dxball
+```
+
+The first start runs the installer, as `game=` isn't there yet, and then
+the game. Later starts run the game directly. Both paths under `[launch]`
+are paths inside the emulator, so `D:\dxball19.exe` is the file in your
+`installer` folder. `-ro` makes that drive read-only, so the installer
+can't change your download. Without `overlay=true`, the game's saves stay
+in `installed` too.
+
+A DOS game takes the same lines without `windows=` and `[emulator]`. For
+Quake, `[launch]` has `game=C:\QUAKE_SW\QUAKE.EXE` and
+`installer=D:\INSTALL.BAT`. Before you delete the installer, remove the
+`D=` and `installer=` lines.
+
+See: [`[drives]`](CONFIGURATION.md#drives),
+[`[launch]`](CONFIGURATION.md#launch),
+[a setup typed at the prompt](CONFIGURATION.md#a-setup-typed-at-the-prompt).
 
 ## A Windows game installed on your PC
 
@@ -897,10 +1045,10 @@ the folder. This makes a `windows=builtin` profile that runs the
 program GOG's launcher starts, with the game's folder as C: and the
 Windows settings of step 3 above, plus `memsize=128` and `cycles=auto`.
 Edit the profile (in the `games` folder) when a game wants another
-card, such as `machine=svga_toadforce` on desktop OpenGL 3.2. If the
-game loads a GOG wrapper in place of a built-in component, move the
-wrapper files out of the game's folder. For example, the GOG release of
-Allods needs its DirectDraw wrapper files (`ddraw.dll` and
+card, such as `machine=svga_toadforce` on desktop OpenGL 3.2 or OpenGL
+ES 3.0. If the game loads a GOG wrapper in place of a built-in component,
+move the wrapper files out of the game's folder. For example, the GOG
+release of Allods needs its DirectDraw wrapper files (`ddraw.dll` and
 `aqrit.cfg`) moved out. See [compatibility.md](docs/compatibility.md)
 for what particular GOG games need.
 

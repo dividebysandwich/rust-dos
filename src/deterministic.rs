@@ -17,8 +17,16 @@
 //!   display's retrace latch at every millisecond, and mixing the sound and
 //!   delivering input every `TICK_MS` milliseconds (`Boundary::tick`).
 //!
+//! Unless `renderer=software`, the host's GPU draws the 3D cards here as in
+//! any other run. The program sees nothing of that but what it reads back from
+//! the card: pixels, which can differ between two GPUs or drivers, and a
+//! 3dfx card's pixel counters, which leave out what the GPU drew. Only a
+//! program that acts on those can run differently there.
+//!
 //! The front end still decides how many milliseconds a host frame runs
-//! (`frame_end`), which only changes how fast the run goes.
+//! (`frame_end`), which only changes how fast the run goes. While OpenGL
+//! draws a 3D card the frames matter to the card, so there they end at
+//! fixed emulated times (`next_frame`).
 
 use crate::cpu::Cpu;
 use crate::exec::{self, ExecHook, StopReason};
@@ -37,6 +45,20 @@ pub const DEFAULT_CYCLES: u32 = crate::timer::AUTO_REAL_MODE_CYCLES;
 
 /// Half the period of the text cursor's and blinking characters' blink.
 const BLINK_NS: u64 = 500 * MS;
+
+/// Frames a second of emulated time while OpenGL draws a 3D card
+/// (`next_frame`): as many as a host that keeps up shows a player.
+const FRAMES_PER_S: u64 = 60;
+
+/// Where the frame that `now_ns` is in ends, in emulated nanoseconds:
+/// 60 frames a second, each ending at the last tick before its time (at
+/// 10, 30, 50, 60 ms and so on).
+fn next_frame(now_ns: u64) -> u64 {
+    let ticks_per_s = 1000 / TICK_MS;
+    let next_tick = now_ns / (TICK_MS * MS) + 1;
+    let frame = (next_tick * FRAMES_PER_S).div_ceil(ticks_per_s);
+    frame * ticks_per_s / FRAMES_PER_S * TICK_MS * MS
+}
 
 /// The date and time the clock starts at unless another is given, as in
 /// the game suite.
@@ -122,11 +144,32 @@ impl Deterministic {
     /// The end of a host frame's batch: `target`, the instruction count
     /// the pacer would run to, moved back to the last tick before it, so
     /// that frames end where a tick's work was done. Never before now.
+    ///
+    /// While OpenGL draws a 3D card, a frame that runs at all runs to the
+    /// end `next_frame` gives, on every host. Each frame hands a 3dfx
+    /// card's recording to the renderer and composes its picture, which
+    /// the card goes by: rows the picture reads from the memory can turn
+    /// hot (`Voodoo::banshee_scanout`), which chooses whether the GPU or the
+    /// rasterizer draws the pixels a program reads next, a picture held
+    /// for a swap is the one composed last (`Scanout::held`), and the
+    /// levels of the textures follow what the last frame showed
+    /// (`VoodooGl::level_scale`). A ToadForce's picture that the window
+    /// can't show from the host's copy (a small mode, one with a palette)
+    /// is read back at each frame, after which a write of the processor
+    /// makes the copy again from card memory, with its 5-6-5 pixels in
+    /// place of the 8 bits a channel that some hosts blend a 16-bit
+    /// target in (`toadforce::gl`). A host that can't show 60 frames a
+    /// second runs such a machine slower instead of skipping some.
     pub fn frame_end(&self, cpu: &Cpu, target: u64) -> u64 {
         let clock = &cpu.bus.clock;
         let tick_ns = TICK_MS * MS;
         let ns = clock.ns_at(target) / tick_ns * tick_ns;
-        clock.icount_at_ns(ns).max(clock.icount)
+        let end = clock.icount_at_ns(ns).max(clock.icount);
+        let recorded = cpu.bus.voodoo.as_ref().is_some_and(|card| card.mirror_attached());
+        if (recorded || cpu.bus.toadforce_hosted()) && end > clock.icount {
+            return clock.icount_at_ns(next_frame(clock.now_ns()));
+        }
+        end
     }
 
     /// Run to the next whole emulated millisecond, or to `end` if that
@@ -148,13 +191,19 @@ impl Deterministic {
             return (reason, None);
         }
         let ms = now / MS;
-        cpu.bus.sync_display();
+        // The latch alone: nothing draws the screen here, and reading a
+        // ToadForce's picture back would cost every frame the game shows
+        // a read-back that play doesn't make.
+        cpu.bus.latch_display();
         // A tick crossed, also by an instruction that took more than a
         // millisecond (a long I/O stall).
         let tick = ms / TICK_MS != self.last_tick;
         if tick {
             self.last_tick = ms / TICK_MS;
             cpu.bus.audio_catch_up();
+            if let Some(card) = &mut cpu.bus.voodoo {
+                card.gpu_tick(ms);
+            }
         }
         self.set_clock(ms);
         (reason, Some(Boundary { ms, tick }))
@@ -180,6 +229,37 @@ impl Deterministic {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_recorded_cards_frames_end_at_the_same_times_wherever_they_start() {
+        let end = |ms: u64| next_frame(ms * MS) / MS;
+        let ends: Vec<u64> =
+            std::iter::successors(Some(end(0)), |&at| Some(end(at))).take(60).collect();
+        assert_eq!(ends[..6], [10, 30, 50, 60, 80, 100]);
+        assert_eq!(ends[59], 1000, "60 frames a second");
+        // After a pause between two of them.
+        assert_eq!((end(11), end(35), end(49)), (30, 50, 50));
+    }
+
+    #[test]
+    fn the_hosts_frames_dont_reach_a_card_that_opengl_draws() {
+        // How far the pacer would run a frame follows the host's clock. A
+        // frame the length of that would hand the card's recording over
+        // at other emulated times in each run.
+        use crate::voodoo::{Board, Voodoo};
+        let mode = Deterministic::new(default_start());
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let end = |cpu: &Cpu, ms: u64| {
+            let clock = &cpu.bus.clock;
+            clock.ns_at(mode.frame_end(cpu, clock.icount_at_ns(clock.now_ns() + ms * MS))) / MS
+        };
+        cpu.bus.voodoo = Some(Voodoo::with_workers(Board::Voodoo2, 0));
+        assert_eq!([10, 16, 41].map(|ms| end(&cpu, ms)), [10, 10, 40], "in software");
+        cpu.bus.voodoo.as_mut().unwrap().set_mirror(true);
+        assert_eq!([10, 16, 41].map(|ms| end(&cpu, ms)), [10, 10, 10]);
+        // The wall clock isn't at a tick yet, or the machine waits.
+        assert_eq!([0, 9].map(|ms| end(&cpu, ms)), [0, 0]);
+    }
 
     #[test]
     fn start_times_parse_with_or_without_seconds() {

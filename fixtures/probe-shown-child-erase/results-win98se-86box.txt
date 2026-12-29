@@ -1,0 +1,551 @@
+== the top window without WS_CLIPCHILDREN
+page shown before the top's first WM_PAINT
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+  ShowWindow(page)
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    after it:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top WM_PAINT
+    before BeginPaint:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top BeginPaint: erase 0, 0 0 300 200
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other WM_NCPAINT 1
+    other WM_ERASEBKGND, clip 2 0 0 60 20
+    other BeginPaint: erase 0, 0 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control control's erase, page page's erase
+the same, then a part of the top beside the page is invalidated
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+  ShowWindow(page)
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    after InvalidateRect:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top WM_PAINT
+    before BeginPaint:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    top BeginPaint: erase 0, 0 0 300 200
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other WM_NCPAINT 1
+    other WM_ERASEBKGND, clip 2 0 0 60 20
+    other BeginPaint: erase 0, 0 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control control's erase, page page's erase
+the same without an erase
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+  ShowWindow(page)
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    after InvalidateRect:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top WM_PAINT
+    before BeginPaint:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top BeginPaint: erase 0, 0 0 300 200
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other WM_NCPAINT 1
+    other WM_ERASEBKGND, clip 2 0 0 60 20
+    other BeginPaint: erase 0, 0 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control control's erase, page page's erase
+the top painted, then the page shown
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+  ShowWindow(page)
+    top WM_ERASEBKGND, clip 2 80 40 280 180
+    after it:  top simple 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    top WM_PAINT
+    before BeginPaint:  top simple 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    top BeginPaint: erase 0, 80 40 280 180
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control control's erase, page page's erase
+the top painted, invalidated whole without an erase, then the page shown
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+  ShowWindow(page)
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    after it:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top WM_PAINT
+    before BeginPaint:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top BeginPaint: erase 0, 0 0 300 200
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other WM_NCPAINT 1
+    other WM_ERASEBKGND, clip 2 0 0 60 20
+    other BeginPaint: erase 0, 0 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control control's erase, page page's erase
+the top painted, invalidated whole with an erase, then the page shown
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+  ShowWindow(page)
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    after it:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top WM_PAINT
+    before BeginPaint:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top BeginPaint: erase 0, 0 0 300 200
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other WM_NCPAINT 1
+    other WM_ERASEBKGND, clip 2 0 0 60 20
+    other BeginPaint: erase 0, 0 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control control's erase, page page's erase
+all painted, then a part under the page invalidated with an erase
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    after InvalidateRect:  top simple 90 50 130 90  page simple 10 10 50 50  control simple 0 0 20 20  other none
+    top WM_PAINT
+    before BeginPaint:  top simple 90 50 130 90  page simple 10 10 50 50  control simple 0 0 20 20  other none
+    top WM_ERASEBKGND, clip 2 90 50 130 90
+    top BeginPaint: erase 0, 90 50 130 90
+    after BeginPaint:  top none  page simple 10 10 50 50  control simple 0 0 20 20  other none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 10 10 50 50  control simple 0 0 20 20  other none
+    page WM_NCPAINT region
+    page WM_ERASEBKGND, clip 2 10 10 50 50
+    page BeginPaint: erase 0, 10 10 50 50
+    after BeginPaint:  top none  page none  control simple 0 0 20 20  other none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 20 20  other none
+    control WM_NCPAINT region
+    control WM_ERASEBKGND, clip 2 0 0 20 20
+    control BeginPaint: erase 0, 0 0 20 20
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control control's erase, page page's erase
+all painted, then the same without an erase
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    after InvalidateRect:  top simple 90 50 130 90  page simple 10 10 50 50  control simple 0 0 20 20  other none
+    top WM_PAINT
+    before BeginPaint:  top simple 90 50 130 90  page simple 10 10 50 50  control simple 0 0 20 20  other none
+    top BeginPaint: erase 0, 90 50 130 90
+    after BeginPaint:  top none  page simple 10 10 50 50  control simple 0 0 20 20  other none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 10 10 50 50  control simple 0 0 20 20  other none
+    page WM_NCPAINT region
+    page WM_ERASEBKGND, clip 2 10 10 50 50
+    page BeginPaint: erase 0, 10 10 50 50
+    after BeginPaint:  top none  page none  control simple 0 0 20 20  other none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 20 20  other none
+    control WM_NCPAINT region
+    control WM_ERASEBKGND, clip 2 0 0 20 20
+    control BeginPaint: erase 0, 0 0 20 20
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control control's erase, page page's erase
+all painted, then the top alone invalidated (RDW_NOCHILDREN)
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    after RedrawWindow:  top simple 90 50 130 90  page none  control none  other none
+    top WM_PAINT
+    before BeginPaint:  top simple 90 50 130 90  page none  control none  other none
+    top WM_ERASEBKGND, clip 2 90 50 130 90
+    top BeginPaint: erase 0, 90 50 130 90
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control top's paint, page page's erase
+page with WS_CLIPCHILDREN shown before the top's first WM_PAINT
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+  ShowWindow(page)
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    after it:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top WM_PAINT
+    before BeginPaint:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top BeginPaint: erase 0, 0 0 300 200
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other WM_NCPAINT 1
+    other WM_ERASEBKGND, clip 2 0 0 60 20
+    other BeginPaint: erase 0, 0 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 3 0 0 200 140
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control control's erase, page page's erase
+page shown, hidden and shown before the top's first WM_PAINT
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+  ShowWindow(page)
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+  shown again
+    top WM_ERASEBKGND, clip 2 0 0 300 200
+    after it:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top WM_PAINT
+    before BeginPaint:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top BeginPaint: erase 0, 0 0 300 200
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other WM_NCPAINT 1
+    other WM_ERASEBKGND, clip 2 0 0 60 20
+    other BeginPaint: erase 0, 0 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control control's erase, page page's erase
+== the top window with WS_CLIPCHILDREN
+page shown before the top's first WM_PAINT
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    other WM_NCPAINT 1
+    other WM_ERASEBKGND, clip 2 0 0 60 20
+  ShowWindow(page)
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    after it:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top WM_PAINT
+    before BeginPaint:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top BeginPaint: erase 0, 0 0 300 200
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other BeginPaint: erase 0, 0 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control control's erase, page page's erase
+the same, then a part of the top beside the page is invalidated
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    other WM_NCPAINT 1
+    other WM_ERASEBKGND, clip 2 0 0 60 20
+  ShowWindow(page)
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    after InvalidateRect:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top WM_PAINT
+    before BeginPaint:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    top BeginPaint: erase 0, 0 0 300 200
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other BeginPaint: erase 0, 0 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control control's erase, page page's erase
+the same without an erase
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    other WM_NCPAINT 1
+    other WM_ERASEBKGND, clip 2 0 0 60 20
+  ShowWindow(page)
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    after InvalidateRect:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top WM_PAINT
+    before BeginPaint:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top BeginPaint: erase 0, 0 0 300 200
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other BeginPaint: erase 0, 0 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control control's erase, page page's erase
+the top painted, then the page shown
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    other WM_NCPAINT 1
+    other WM_ERASEBKGND, clip 2 0 0 60 20
+  ShowWindow(page)
+    top WM_ERASEBKGND, clip 1 0 0 0 0
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    after it:  top simple 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    top WM_PAINT
+    before BeginPaint:  top simple 80 40 280 180  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    top BeginPaint: erase 0, 0 0 0 0
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control control's erase, page page's erase
+the top painted, invalidated whole without an erase, then the page shown
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    other WM_NCPAINT 1
+    other WM_ERASEBKGND, clip 2 0 0 60 20
+  ShowWindow(page)
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    after it:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    top WM_PAINT
+    before BeginPaint:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    top BeginPaint: erase 0, 0 0 300 200
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control control's erase, page page's erase
+the top painted, invalidated whole with an erase, then the page shown
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    other WM_NCPAINT 1
+    other WM_ERASEBKGND, clip 2 0 0 60 20
+  ShowWindow(page)
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    after it:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    top WM_PAINT
+    before BeginPaint:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    top BeginPaint: erase 0, 0 0 300 200
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control control's erase, page page's erase
+all painted, then a part under the page invalidated with an erase
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    other WM_NCPAINT 1
+    other WM_ERASEBKGND, clip 2 0 0 60 20
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    after InvalidateRect:  top simple 90 50 130 90  page none  control none  other none
+    top WM_PAINT
+    before BeginPaint:  top simple 90 50 130 90  page none  control none  other none
+    top BeginPaint: erase 0, 0 0 0 0
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control control's erase, page page's erase
+all painted, then the same without an erase
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    other WM_NCPAINT 1
+    other WM_ERASEBKGND, clip 2 0 0 60 20
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    after InvalidateRect:  top simple 90 50 130 90  page none  control none  other none
+    top WM_PAINT
+    before BeginPaint:  top simple 90 50 130 90  page none  control none  other none
+    top BeginPaint: erase 0, 0 0 0 0
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control control's erase, page page's erase
+all painted, then the top alone invalidated (RDW_NOCHILDREN)
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    other WM_NCPAINT 1
+    other WM_ERASEBKGND, clip 2 0 0 60 20
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    after RedrawWindow:  top simple 90 50 130 90  page none  control none  other none
+    top WM_PAINT
+    before BeginPaint:  top simple 90 50 130 90  page none  control none  other none
+    top BeginPaint: erase 0, 0 0 0 0
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control control's erase, page page's erase
+page with WS_CLIPCHILDREN shown before the top's first WM_PAINT
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    other WM_NCPAINT 1
+    other WM_ERASEBKGND, clip 2 0 0 60 20
+  ShowWindow(page)
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 3 0 0 200 140
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    after it:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top WM_PAINT
+    before BeginPaint:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top BeginPaint: erase 0, 0 0 300 200
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other BeginPaint: erase 0, 0 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control control's erase, page page's erase
+page shown, hidden and shown before the top's first WM_PAINT
+    top WM_NCPAINT 1
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    other WM_NCPAINT 1
+    other WM_ERASEBKGND, clip 2 0 0 60 20
+  ShowWindow(page)
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+  shown again
+    top WM_ERASEBKGND, clip 3 0 0 300 200
+    page WM_NCPAINT 1
+    page WM_ERASEBKGND, clip 2 0 0 200 140
+    after it:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top WM_PAINT
+    before BeginPaint:  top simple 0 0 300 200  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    top BeginPaint: erase 0, 0 0 300 200
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other simple 0 0 60 20
+    other BeginPaint: erase 0, 0 0 60 20
+    after BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page WM_PAINT
+    before BeginPaint:  top none  page simple 0 0 200 140  control simple 0 0 60 40  other none
+    page BeginPaint: erase 0, 0 0 200 140
+    after BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_PAINT
+    before BeginPaint:  top none  page none  control simple 0 0 60 40  other none
+    control WM_NCPAINT 1
+    control WM_ERASEBKGND, clip 2 0 0 60 40
+    control BeginPaint: erase 0, 0 0 60 40
+    after BeginPaint:  top none  page none  control none  other none
+  drawn: control control's erase, page page's erase
+done

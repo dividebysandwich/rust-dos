@@ -3,6 +3,10 @@
 //! its scan conversion into scanlines), and the fastfill that clears a
 //! rectangle. From DOSBox-X's `triangle`, `triangle_create_work_item`,
 //! `poly_render_triangle` and `fastfill` (voodoo_emu.cpp).
+//!
+//! The code this comes from is MAME's 3dfx Voodoo emulation: Copyright
+//! Aaron Giles, under the BSD 3-clause licence, whose text is in
+//! voodoo/mod.rs.
 
 use super::raster::{RasterState, TmuParams, TmuRaster, TriParams};
 use super::backlog;
@@ -113,18 +117,21 @@ impl Voodoo {
 
     /// What a triangle draws with changes: a register it is made from was
     /// written, the memory or a setting it takes changed. The next one
-    /// makes it anew (`kept_raster`), and the handles it held on the
+    /// makes it anew (`take_kept_raster`), and the handles it held on the
     /// memory and the tables go, which lets those change in place.
     #[inline]
     pub(crate) fn raster_changed(&mut self) {
         self.kept_raster = None;
+        self.raster_changes = self.raster_changes.wrapping_add(1);
     }
 
     /// What a triangle into colour buffer `dest` with `texcount` units
     /// draws with: the state kept from the triangle before, or made anew.
-    fn kept_raster(&mut self, dest: usize, texcount: usize) -> &KeptRaster {
+    /// It is the caller's, who puts it back for the next one if nothing
+    /// changed meanwhile (`raster_changes`).
+    fn take_kept_raster(&mut self, dest: usize, texcount: usize) -> KeptRaster {
         let kept = self.kept_raster.take().filter(|k| k.dest == dest && k.texcount == texcount);
-        let kept = match kept {
+        match kept {
             Some(kept) => kept,
             None => {
                 self.raster_states += 1;
@@ -145,8 +152,7 @@ impl Voodoo {
                 };
                 KeptRaster { dest, texcount, full, units, drawn }
             }
-        };
-        self.kept_raster.insert(kept)
+        }
     }
 
     /// triangleCMD: draw the triangle the registers describe.
@@ -224,38 +230,42 @@ impl Voodoo {
             };
         }
         let recording = self.recording();
-        let kept = self.kept_raster(dest, texcount);
-        let (st, units) = (kept.drawn.clone(), kept.units);
-        let full = recording.then(|| kept.full.clone());
-        if let Some(full) = full {
+        let kept = self.take_kept_raster(dest, texcount);
+        let changes = self.raster_changes;
+        let KeptRaster { full, units, drawn: st, .. } = &kept;
+        if recording {
             self.mirror_sync();
             if self.banshee.is_some() && texcount > 0 {
                 // What the program wrote into the memory by itself, which
                 // the texels may be.
                 self.banshee_stamp_direct_writes();
-                self.gpu_texels(&full, texcount);
+                self.gpu_texels(full, texcount);
             }
             if let Some(mirror) = self.mirror.get_mut() {
-                mirror.triangle(&full, &p, verts, texcount, &self.tmu, self.reg[STIPPLE]);
+                let made = self.raster_states;
+                mirror.triangle(made, full, &p, verts, texcount, &self.tmu, self.reg[STIPPLE]);
             }
         }
-        let texcount = units;
+        let texcount = *units;
         #[cfg(all(test, feature = "sdl"))]
-        super::raster::scene_profile::record(&st, texcount, verts);
+        super::raster::scene_profile::record(st, texcount, verts);
         // Where the backlog would hold it, which tells whether it is pinned:
         // all the renderer asks before it takes the triangle. The tiles it
         // touches and the textures it reads are counted only for one the
         // renderer leaves (`backlog::triangle_access`).
-        let spot = self.access(|layout| backlog::triangle_spot(layout, &st, &verts));
+        let spot = self.access(|layout| backlog::triangle_spot(layout, st, &verts));
         let rotate = self.reg[FBZ_MODE] & (1 << 2 | 1 << 12) == 1 << 2;
-        let spills = backlog::spills(&st, &verts, self.fbi.height);
-        let job = Job::Triangle { st, p, verts, texcount };
+        let spills = backlog::spills(st, &verts, self.fbi.height);
+        // Only a triangle drawn here or by the workers needs a job.
+        let job = |p| Job::Triangle { st: st.clone(), p, verts, texcount };
         if rotate || spills {
             // Stippling in rotate mode goes on from pixel to pixel across
             // the triangle, and pixels right of the rows land in the next
             // row, which another worker draws: drawn here, whole.
-            self.flush();
+            let job = job(p);
+            self.flush_drawn_here();
             self.gpu_draws_here(&job);
+            self.gpu_drawn_too(false, false);
             let mut stipple = self.reg[STIPPLE];
             let mut stats = self.stats;
             job.run_all(&mut stipple, &mut stats);
@@ -264,18 +274,16 @@ impl Voodoo {
                 self.raster_changed();
             }
             self.stats = stats;
-        } else if let Some(bytes) =
-            spot.and_then(|s| self.gpu_takes_held(&job, s.pinned(), false))
-        {
-            self.gpu_left(&job, bytes);
+        } else if !spot.is_some_and(|s| !s.pinned() && self.gpu_takes_triangle(st, &verts)) {
+            let access = spot.map(|spot| {
+                backlog::triangle_access(&self.backlog.borrow().layout, st, spot)
+            });
+            self.submit_drawn(job(p), access);
         } else {
-            let access = match (&job, spot) {
-                (Job::Triangle { st, .. }, Some(spot)) => {
-                    Some(backlog::triangle_access(&self.backlog.borrow().layout, st, spot))
-                }
-                _ => None,
-            };
-            self.submit_drawn(job, access);
+            self.replay_keep(false, || job(p));
+        }
+        if self.raster_changes == changes {
+            self.kept_raster = Some(kept);
         }
         self.reg[FBI_TRIANGLES_OUT] = self.reg[FBI_TRIANGLES_OUT].wrapping_add(1);
         self.mark_drawn(dest);
@@ -363,8 +371,9 @@ impl Voodoo {
         let job = Job::Fastfill { st, dither, x0: sx, x1: ex, y0: sy, y1: ey };
         if spills {
             // Into the next rows' memory, which other workers draw.
-            self.flush();
+            self.flush_drawn_here();
             self.gpu_draws_here(&job);
+            self.gpu_drawn_too(false, false);
             let mut stats = self.stats;
             job.run_all(&mut 0, &mut stats);
             self.stats = stats;

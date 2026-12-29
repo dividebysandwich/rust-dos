@@ -214,6 +214,8 @@ impl TestHost {
 }
 
 impl Host for TestHost {
+    fn screen(&mut self, _size: Option<(u32, u32)>) {}
+
     fn name(&self) -> &str {
         "test"
     }
@@ -540,7 +542,7 @@ impl Host for TestHost {
         true
     }
 
-    fn shows(&mut self, surface: &Surface, pages: &Pages) -> bool {
+    fn shows(&mut self, surface: &Surface, _memory: &[u8], pages: &Pages) -> bool {
         let found = self
             .copies
             .iter_mut()
@@ -721,7 +723,15 @@ fn the_host_transforms_only_what_its_vertex_shader_does_as_the_card() {
             true,
         ),
         coords("texture matrix", &[(TSS_TEXTURETRANSFORMFLAGS, 2)], true),
-        draw("flat", &[(RS_SHADEMODE, 1)], 4, XYZ, &[], false),
+        draw("lit flat", &[(RS_SHADEMODE, 1)], 4, XYZ, &[], false),
+        draw(
+            "flat of one colour",
+            &[(RS_LIGHTING, 0), (RS_SHADEMODE, 1)],
+            4,
+            XYZ,
+            &[],
+            true,
+        ),
         draw("wireframe", &[(RS_FILLMODE, 2)], 4, XYZ, &[], false),
         draw("corners", &[(RS_FILLMODE, 1)], 4, XYZ, &[], false),
         draw("lines", unlit, 2, XYZ, &[], false),
@@ -755,6 +765,66 @@ fn the_host_transforms_only_what_its_vertex_shader_does_as_the_card() {
         let host = rig.card.describe(Rig::live());
         assert_eq!(host["host"]["declined_draws"], 0, "{}", d.name);
         assert_eq!(log.batches, 1, "{}", d.name);
+    }
+}
+
+/// The host transforms a flat draw whose triangles each have one
+/// colour, and only that: it would shade the others smoothly.
+#[test]
+fn the_host_transforms_flat_triangles_of_one_colour() {
+    const FVF: u32 = 0x002 | 0x040 | 0x080;
+    let [red, blue] = [0xFFFF_0000u32, 0xFF00_00FF];
+    // The primitive, each vertex's two colours, and whether the host
+    // transforms it.
+    type Case = (&'static str, u32, Vec<[u32; 2]>, bool);
+    let cases: [Case; 6] = [
+        ("one colour", 4, vec![[red, 0]; 6], true),
+        (
+            "a colour for each triangle",
+            4,
+            [[[red, 0]; 3], [[blue, 9]; 3]].concat(),
+            true,
+        ),
+        (
+            "a corner of another colour",
+            4,
+            vec![[red, 0], [red, 0], [red, 0], [red, 0], [red, 0], [blue, 0]],
+            false,
+        ),
+        (
+            "a corner of another specular colour",
+            4,
+            vec![[red, 0], [red, 7], [red, 0]],
+            false,
+        ),
+        // The specular colour's alpha is the fog.
+        (
+            "a corner with more fog",
+            4,
+            vec![[red, 0], [red, 0x8000_0000], [red, 0]],
+            true,
+        ),
+        (
+            "a strip whose end is of another colour",
+            5,
+            vec![[red, 0], [red, 0], [red, 0], [blue, 0]],
+            false,
+        ),
+    ];
+    let corners = [[-1.0f32, 1.0, 0.5], [1.0, 1.0, 0.5], [-1.0, -1.0, 0.5]];
+    for (name, primitive, colours, host) in cases {
+        let (mut rig, log) = transforming();
+        rig.states(&[(RS_LIGHTING, 0), (RS_SHADEMODE, 1)]);
+        let count = colours.len() as u32;
+        let vertices: Vec<u32> = colours
+            .iter()
+            .enumerate()
+            .flat_map(|(i, &c)| corners[i % 3].map(f32::to_bits).into_iter().chain(c))
+            .collect();
+        let error = rig.run(|w| encode::draw(w, primitive, FVF, count, &vertices));
+        assert_eq!(error, 0, "{name}");
+        rig.card.settle(&mut rig.memory, None);
+        assert_eq!(log.borrow().transformed_runs > 0, host, "{name}");
     }
 }
 
@@ -1218,6 +1288,76 @@ fn a_surface_written_in_parts_of_pixels_is_read_back_around_them() {
     assert_eq!(rig.memory[at..at + 3], [0, 0xAB, 0xCD]);
     assert_eq!(rig.px(41, 41), 0x00_00FF);
     assert_eq!(rig.px(5, 34), 0xFF_0000);
+}
+
+#[test]
+fn a_surface_read_and_written_in_parts_of_pixels_isnt_read_back_again() {
+    let (mut rig, log) = hosted(takes_all);
+    triangles(&mut rig);
+    let colour = rig.colour();
+    // The program reads a pixel and writes two of its bytes, and one of
+    // a pixel a row and some columns on: the host's pixels fetched
+    // for the read fill the rest of the rectangle between them.
+    let (at, next) = (colour.at(4, 34), colour.at(9, 35));
+    let (red, other) = (peek(&rig, at), peek(&rig, next));
+    assert_eq!(log.borrow().read_backs, 1);
+    poke(&mut rig, at + 1, &[0xAB, 0xCD]);
+    poke(&mut rig, next, &[0x77]);
+    let uploads = log.borrow().uploads;
+    assert_eq!(rig.draw(4, &corner(40.0, 40.0, 8.0, 0.0, 0xFF00_00FF)), 0);
+    assert_eq!((log.borrow().writes, log.borrow().read_backs), (1, 1));
+    assert_eq!(log.borrow().uploads, uploads);
+    let host = rig.card.describe(Rig::live());
+    assert_eq!(host["host"]["read_backs_for"]["program"], 0);
+    // The draw changed the host's copy, so the next write with parts of
+    // pixels and no read before it has the surface read back.
+    poke(&mut rig, at, &[0x55]);
+    assert_eq!(rig.draw(4, &corner(40.0, 40.0, 4.0, 0.0, 0xFF00_FF00)), 0);
+    assert_eq!((log.borrow().writes, log.borrow().read_backs), (1, 2));
+    rig.card.settle(&mut rig.memory, None);
+    let pixel = |at: usize| u32::from_le_bytes(rig.memory[at..at + 4].try_into().unwrap());
+    assert_eq!(pixel(at), red & 0xFF00_0000 | 0x00CD_AB55);
+    assert_eq!(pixel(next), other & 0xFFFF_FF00 | 0x77);
+    assert_eq!(rig.px(41, 41), 0x00_FF00);
+    // Between the two, and beside them, the pixels are the first draws'.
+    assert_eq!((rig.px(6, 34), rig.px(5, 35)), (0xFF_0000, 0xFF_0000));
+}
+
+#[test]
+fn fetched_pixels_stay_until_the_host_draws_there() {
+    let (mut rig, log) = hosted(takes_all);
+    triangles(&mut rig);
+    let colour = rig.colour();
+    let (at, next) = (colour.at(4, 34), colour.at(9, 35));
+    let second = peek(&rig, next);
+    assert_eq!(log.borrow().read_backs, 1);
+    // A frame shown sends what was written to the host, whole pixels or
+    // parts of them, and a program that goes on with the frame reads
+    // both what it wrote and the rest without another fetch.
+    for (byte, len) in [(0x11, 4), (0x22, 1)] {
+        poke(&mut rig, at, &[byte; 4][..len]);
+        rig.card.host_shows(&colour, &mut rig.memory);
+        assert_eq!(peek(&rig, next), second);
+        let now = if len == 4 { 0x1111_1111 } else { 0x1111_1122 };
+        assert_eq!(peek(&rig, at), now);
+    }
+    assert_eq!((log.borrow().writes, log.borrow().read_backs), (2, 1));
+    // A copy of it elsewhere leaves them, as does the read-back of
+    // another surface.
+    poke(&mut rig, at, &[0x33]);
+    let (to, all) = (texture_surface(), rect(0, 0, 32, 32));
+    let copied = rig.run(|w| command::encode::blt(w, &to, &all, &colour, &all, None));
+    assert_eq!(copied, 0);
+    assert_eq!((log.borrow().writes, log.borrow().read_backs), (3, 1));
+    let settled = Some(crate::toadforce::gpu::range(&to));
+    rig.card.settle(&mut rig.memory, settled);
+    assert_eq!(log.borrow().read_backs, 2);
+    assert_eq!((peek(&rig, at), peek(&rig, next)), (0x1111_1133, second));
+    assert_eq!(log.borrow().read_backs, 2);
+    // After a draw they are fetched again.
+    assert_eq!(rig.draw(4, &corner(40.0, 40.0, 8.0, 0.0, 0xFF00_00FF)), 0);
+    peek(&rig, next);
+    assert_eq!(log.borrow().read_backs, 3);
 }
 
 /// The bytes of rows `first` to before `end` of the rig's target, the

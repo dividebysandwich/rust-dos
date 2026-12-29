@@ -1,0 +1,1648 @@
+C:\MFC42.DLL
+CWnd slot 5 is 4424=1
+CWnd slot 12 is 3402=1
+CWnd slot 22 is 5277=1
+CWnd slot 23 is 2124=1
+CWnd slot 24 is 2446=1
+CWnd slot 25 is 5261=1
+CWnd slot 26 is 1727=1
+CWnd slot 27 is 5065=1
+CWnd slot 28 is 3749=1
+CWnd slot 30 is 2055=1
+CWnd slot 31 is 2648=1
+CWnd slot 32 is 4441=1
+CWnd slot 33 is 4837=1
+CWnd slot 34 is 3798=1
+CWnd slot 38 is 5290=1
+CWnd slot 40 is 6374=1
+CWnd slot 41 is 5163=1
+CWnd slot 42 is 2385=1
+CWnd slot 43 is 5241=1
+CWnd slot 44 is 4407=1
+CWnd slot 45 is 1776=1
+CWnd slot 46 is 4078=1
+CDialog slot 5 is 4424=0
+CDialog slot 12 is 3402=0
+CDialog slot 22 is 5277=1
+CDialog slot 23 is 2124=1
+CDialog slot 24 is 2446=1
+CDialog slot 25 is 5261=1
+CDialog slot 26 is 1727=1
+CDialog slot 27 is 5065=1
+CDialog slot 28 is 3749=1
+CDialog slot 30 is 2055=1
+CDialog slot 31 is 2648=1
+CDialog slot 32 is 4441=1
+CDialog slot 33 is 4837=1
+CDialog slot 34 is 3798=1
+CDialog slot 38 is 5290=0
+CDialog slot 40 is 6374=1
+CDialog slot 41 is 5163=1
+CDialog slot 42 is 2385=1
+CDialog slot 43 is 5241=1
+CDialog slot 44 is 4407=1
+CDialog slot 45 is 1776=0
+CDialog slot 46 is 4078=1
+CDialog slot 5 is 4425=1
+CDialog slot 12 is 3361=1
+CDialog slot 38 is 5280=1
+CDialog slot 45 is 1775=1
+CDialog slot 48 is 2514=1
+CDialog slot 49 is 4710=1
+CDialog slot 50 is 4998=1
+CDialog slot 51 is 4853=1
+CDialog slot 52 is 4376=1
+CDialog slot 53 is 5265=1
+== subclass
+super before=0
+  window PreSubclassWindow hwnd=1
+subclass=1
+super after=1
+  child PreSubclassWindow hwnd=1
+subclass=1
+== direct
+IsFrameWnd=0 last=4242
+ScrollBar=0 last=4242
+CWnd CheckAutoCenter=1 last=4242
+ContinueModal=0 last=4242
+client edge, kind 0: size 106 125
+CalcWindowRect=0 last=4242
+  kind 0 as AdjustWindowRectEx=1 size 106 125
+client edge, kind 1: size 110 129
+CalcWindowRect=0 last=4242
+  kind 1 as AdjustWindowRectEx=1 size 106 125
+PreCreateWindow=1 last=0
+  class null=0 style=40000000 ex=0
+  class [AfxWnd42] found=1
+PreCreateWindow=1 last=4242
+  class null=0 style=40000000 ex=0
+PreCreateWindow=1 last=4242
+  class null=0 style=80000000 ex=0
+PreCreateWindow=1 last=0
+  class null=0 style=80000000 ex=0
+  class [AfxWnd42] found=1
+PreCreateWindow=1 last=4242
+  class null=0 style=40800000 ex=0
+EndModalLoop=0 last=4242
+  field 12: 0 -> 5
+EndModalLoop=0 last=4242
+  field 12: 5 -> 0
+EndModalLoop=0 last=4242
+  field 12: 0 -> ffffffff
+Default length=3 last=4242
+detached Default=0 last=4242
+OnWndMsg=1 last=4242
+  405 res=76
+OnWndMsg=0 last=4242
+  406 res=83
+OnWndMsg=0 last=4242
+  e res=83
+OnWndMsg=0 last=4242
+  0 res=83
+== tool hit test
+hit=507 last=4242
+  hwnd=0 id=0 idIsHwnd=0 flags=0 text=0 rect=0 0 0 0
+hit=508 last=4242
+  hwnd=0 id=0 idIsHwnd=0 flags=0 text=0 rect=0 0 0 0
+hit=-1 last=4242
+  hwnd=0 id=0 idIsHwnd=0 flags=0 text=0 rect=0 0 0 0
+hit=-1 last=4242
+  hwnd=0 id=0 idIsHwnd=0 flags=0 text=0 rect=0 0 0 0
+hit kind 0=520 flags=100 hwnd=0
+  size 4: 520 flags=0
+hit kind 1=-1 flags=100 hwnd=0
+  size 4: -1 flags=0
+hit kind 2=522 flags=100 hwnd=0
+  size 4: 522 flags=0
+hit kind 3=-1 flags=100 hwnd=0
+  size 4: -1 flags=0
+== notifications
+notify child id=507 code=11
+  child OnChildNotify 4e res=1 stock=0
+  window OnCmdMsg id=507 code=4e000b extra=1
+    result=1 header=1
+  window ON_NOTIFY code=11 res=0
+  window OnNotify id=507 code=11 stock=1 res=71
+  window OnWndMsg 4e 1fb=1 res=47
+result=71 last=0
+notify child id=507 code=12
+  child OnChildNotify 4e res=1 stock=0
+  window OnCmdMsg id=507 code=4e000c extra=1
+    result=1 header=1
+  window ON_NOTIFY_EX id=507 code=12
+  window OnNotify id=507 code=12 stock=0 res=72
+  window OnWndMsg 4e 1fb=0 res=0
+  window DefWindowProc 4e
+result=0 last=0
+notify child id=507 code=13
+  child OnChildNotify 4e res=1 stock=0
+  window OnCmdMsg id=507 code=4e000d extra=1
+    result=1 header=1
+  window ON_NOTIFY_RANGE id=507 code=13
+  window OnNotify id=507 code=13 stock=1 res=73
+  window OnWndMsg 4e 1fb=1 res=49
+result=73 last=0
+notify child id=507 code=14
+  child REFLECT code=14
+  child OnChildNotify 4e res=1 stock=1
+  window OnNotify id=507 code=14 stock=1 res=75
+  window OnWndMsg 4e 1fb=1 res=4b
+result=75 last=0
+notify child id=507 code=15
+  child REFLECT_EX code=15
+  child OnChildNotify 4e res=1 stock=1
+  window OnNotify id=507 code=15 stock=1 res=74
+  window OnWndMsg 4e 1fb=1 res=4a
+result=74 last=0
+notify child id=507 code=16
+  child REFLECT_EX code=16
+  child OnChildNotify 4e res=1 stock=0
+  window OnCmdMsg id=507 code=4e0010 extra=1
+    result=1 header=1
+  window OnNotify id=507 code=16 stock=0 res=74
+  window OnWndMsg 4e 1fb=0 res=0
+  window DefWindowProc 4e
+result=0 last=0
+notify child id=507 code=17
+  child OnChildNotify 4e res=1 stock=0
+  window OnCmdMsg id=507 code=4e0011 extra=1
+    result=1 header=1
+  window OnNotify id=507 code=17 stock=0 res=0
+  window OnWndMsg 4e 1fb=0 res=0
+  window DefWindowProc 4e
+result=0 last=0
+notify other id=508 code=11
+  window OnCmdMsg id=508 code=4e000b extra=1
+    result=1 header=1
+  window OnNotify id=508 code=11 stock=0 res=0
+  window OnWndMsg 4e 1fc=0 res=0
+  window DefWindowProc 4e
+result=0 last=0
+notify other id=508 code=12
+  window OnCmdMsg id=508 code=4e000c extra=1
+    result=1 header=1
+  window ON_NOTIFY_EX id=508 code=12
+  window OnNotify id=508 code=12 stock=1 res=72
+  window OnWndMsg 4e 1fc=1 res=48
+result=72 last=0
+notify other id=508 code=13
+  window OnCmdMsg id=508 code=4e000d extra=1
+    result=1 header=1
+  window ON_NOTIFY_RANGE id=508 code=13
+  window OnNotify id=508 code=13 stock=1 res=73
+  window OnWndMsg 4e 1fc=1 res=49
+result=73 last=0
+notify other id=508 code=14
+  window OnCmdMsg id=508 code=4e000e extra=1
+    result=1 header=1
+  window OnNotify id=508 code=14 stock=0 res=0
+  window OnWndMsg 4e 1fc=0 res=0
+  window DefWindowProc 4e
+result=0 last=0
+notify child id=507 code=-2
+  child OnChildNotify 4e res=1 stock=0
+  window OnCmdMsg id=507 code=4efffe extra=1
+    result=1 header=1
+  window ON_NOTIFY code=-2 res=0
+  window OnNotify id=507 code=-2 stock=1 res=71
+  window OnWndMsg 4e 1fb=1 res=47
+result=71 last=0
+notify mismatch id=508 code=12
+  child OnChildNotify 4e res=1 stock=0
+  window OnCmdMsg id=507 code=4e000c extra=1
+    result=1 header=1
+  window ON_NOTIFY_EX id=507 code=12
+  window OnNotify id=508 code=12 stock=1 res=72
+  window OnWndMsg 4e 1fc=1 res=48
+result=72 last=0
+notify null id=507 code=11
+  window OnWndMsg 4e 1fb=0 res=0
+  window DefWindowProc 4e
+result=0 last=0
+== parent notify
+  child OnChildNotify 210 res=0 stock=0
+  child OnChildNotify 0 res=0 stock=0
+OnParentNotify=0 last=4242
+== exchange
+  window DoDataExchange save=0 self=1 last=0
+notify during id=507 code=11
+  window OnNotify id=507 code=11 stock=1 res=0
+  window OnWndMsg 4e 1fb=1 res=0
+result=0 last=0
+UpdateData=1 last=0
+  window DoDataExchange save=1 self=1 last=0
+notify during id=507 code=11
+  window OnNotify id=507 code=11 stock=1 res=0
+  window OnWndMsg 4e 1fb=1 res=0
+result=0 last=0
+UpdateData=1 last=0
+== dialog keys
+message 100
+IsDialogMessage=1 last=0
+dialog PreTranslate=1 last=0
+message 100
+IsDialogMessage=1 last=0
+dialog PreTranslate=1 last=0
+message 102
+IsDialogMessage=1 last=0
+dialog PreTranslate=1 last=0
+message 200
+IsDialogMessage=1 last=0
+dialog PreTranslate=1 last=0
+message 407
+  child OnWndMsg f7 0=0 res=0
+  child DefWindowProc f7
+IsDialogMessage=1 last=0
+dialog PreTranslate=0 last=0
+message a0
+IsDialogMessage=1 last=0
+dialog PreTranslate=0 last=0
+message f
+IsDialogMessage=1 last=0
+dialog PreTranslate=0 last=0
+message 20a
+IsDialogMessage=1 last=0
+dialog PreTranslate=0 last=0
+message 104
+IsDialogMessage=1 last=0
+dialog PreTranslate=1 last=0
+message 107
+IsDialogMessage=1 last=0
+dialog PreTranslate=1 last=0
+message 108
+IsDialogMessage=1 last=0
+dialog PreTranslate=1 last=0
+message 109
+IsDialogMessage=1 last=0
+dialog PreTranslate=0 last=0
+message 1ff
+IsDialogMessage=1 last=0
+dialog PreTranslate=0 last=0
+message 209
+IsDialogMessage=1 last=0
+dialog PreTranslate=1 last=0
+message 210
+IsDialogMessage=1 last=0
+dialog PreTranslate=0 last=0
+== create
+  made PreCreateWindow class=AfxWnd42=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made -> 81 hwnd=1
+  made OnWndMsg 81 0=0 res=0
+  made DefWindowProc 81
+  made -> 83 hwnd=1
+  made OnWndMsg 83 0=0 res=0
+  made DefWindowProc 83
+  made -> 1 hwnd=1
+  made OnWndMsg 1 0=0 res=0
+  made DefWindowProc 1
+  made OnChildNotify 210 res=0 stock=0
+create 0=1
+  made OnChildNotify 210 res=0 stock=0
+  made -> 2 hwnd=1
+  made DefWindowProc 2
+  made OnWndMsg 2 0=1 res=0
+  made -> 82 hwnd=1
+  made DefWindowProc 82
+  made PostNcDestroy hwnd=0
+  made OnWndMsg 82 0=1 res=0
+destroy=1
+hwnd=0
+  made PreCreateWindow class=STATIC=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made -> 81 hwnd=1
+  made OnWndMsg 81 0=0 res=0
+  made DefWindowProc 81
+  made -> 83 hwnd=1
+  made OnWndMsg 83 0=0 res=0
+  made DefWindowProc 83
+  made -> 1 hwnd=1
+  made OnWndMsg 1 0=0 res=0
+  made DefWindowProc 1
+  made OnChildNotify 210 res=0 stock=0
+create 1=1
+  made OnChildNotify 210 res=0 stock=0
+  made -> 2 hwnd=1
+  made DefWindowProc 2
+  made OnWndMsg 2 0=1 res=0
+  made -> 82 hwnd=1
+  made DefWindowProc 82
+  made PostNcDestroy hwnd=0
+  made OnWndMsg 82 0=1 res=0
+destroy=1
+hwnd=0
+  made PreCreateWindow class=STATIC=1 style=80000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made -> 81 hwnd=1
+  made OnWndMsg 81 0=0 res=0
+  made DefWindowProc 81
+  made -> 83 hwnd=1
+  made OnWndMsg 83 0=0 res=0
+  made DefWindowProc 83
+  made -> 1 hwnd=1
+  made OnWndMsg 1 0=0 res=0
+  made DefWindowProc 1
+create 2=1
+  made -> 2 hwnd=1
+  made DefWindowProc 2
+  made OnWndMsg 2 0=1 res=0
+  made -> 82 hwnd=1
+  made DefWindowProc 82
+  made PostNcDestroy hwnd=0
+  made OnWndMsg 82 0=1 res=0
+destroy=1
+hwnd=0
+  made PreCreateWindow class=NoSuchClass=1 style=40000000 hwnd=0
+  made PostNcDestroy hwnd=0
+refused 0: create=0 hwnd=0
+  made PreCreateWindow class=NoSuchClass=1 style=40000000 hwnd=0
+  made PostNcDestroy hwnd=0
+refused 1: create=0 hwnd=0
+== centering
+template 101: 1
+template 102: 0
+template 103: 0
+template 104: 0
+template 105: 1
+template 106: 0
+== modeless
+  dialog PreSubclassWindow hwnd=1
+  dialog -> 81 hwnd=1
+  dialog OnWndMsg 81 0=0 res=0
+  dialog DefWindowProc 81
+  dialog -> 83 hwnd=1
+  dialog OnWndMsg 83 0=0 res=0
+  dialog DefWindowProc 83
+  dialog -> 1 hwnd=1
+  dialog OnWndMsg 1 0=0 res=0
+  dialog DefWindowProc 1
+  dialog -> 30 hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog DefWindowProc 30
+  dialog OnWndMsg 30 1=1 res=0
+  dialog -> 110 hwnd=1
+  dialog PreInitDialog hwnd=1
+  dialog DefWindowProc 110
+  at origin=0 visible=0 owner=1 minimized=0 hidden=1
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 110 1=1 res=1
+  dialog -> 400 hwnd=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+create=1 last=0
+hwnd=1 flags=10
+  at origin=0 visible=0 owner=1 minimized=0 hidden=1
+  dialog -> 2 hwnd=1
+  dialog DefWindowProc 2
+  dialog OnWndMsg 2 0=1 res=0
+  dialog -> 82 hwnd=1
+  dialog DefWindowProc 82
+  dialog PostNcDestroy hwnd=0
+  dialog OnWndMsg 82 0=1 res=0
+hwnd=0
+a control without a class
+  dialog PreSubclassWindow hwnd=1
+  dialog -> 81 hwnd=1
+  dialog OnWndMsg 81 0=0 res=0
+  dialog DefWindowProc 81
+  dialog -> 83 hwnd=1
+  dialog OnWndMsg 83 0=0 res=0
+  dialog DefWindowProc 83
+  dialog -> 1 hwnd=1
+  dialog OnWndMsg 1 0=0 res=0
+  dialog DefWindowProc 1
+  dialog -> 30 hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog DefWindowProc 30
+  dialog OnWndMsg 30 1=1 res=0
+  dialog -> 2 hwnd=1
+  dialog DefWindowProc 2
+  dialog OnWndMsg 2 0=1 res=0
+  dialog -> 82 hwnd=1
+  dialog DefWindowProc 82
+  dialog PostNcDestroy hwnd=0
+  dialog OnWndMsg 82 0=1 res=0
+create=0 last=0
+hwnd=0 flags=10
+== modal
+  dialog PreSubclassWindow hwnd=1
+  dialog -> 81 hwnd=1
+  dialog OnWndMsg 81 0=0 res=0
+  dialog DefWindowProc 81
+  dialog -> 83 hwnd=1
+  dialog OnWndMsg 83 0=0 res=0
+  dialog DefWindowProc 83
+  dialog -> 1 hwnd=1
+  dialog OnWndMsg 1 0=0 res=0
+  dialog DefWindowProc 1
+  dialog -> 30 hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog DefWindowProc 30
+  dialog OnWndMsg 30 1=1 res=0
+  dialog -> 110 hwnd=1
+  dialog PreInitDialog hwnd=1
+  dialog DefWindowProc 110
+  at origin=1 visible=0 owner=0 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 110 1=1 res=1
+  dialog CheckAutoCenter=1
+  dialog -> 400 hwnd=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog -> 111 hwnd=1
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog ContinueModal=0
+  dialog -> 2 hwnd=1
+  dialog DefWindowProc 2
+  dialog OnWndMsg 2 0=1 res=0
+  dialog -> 82 hwnd=1
+  dialog DefWindowProc 82
+  dialog PostNcDestroy hwnd=0
+  dialog OnWndMsg 82 0=1 res=0
+DoModal=2 last=0
+flags=0
+a control without a class
+  dialog PreSubclassWindow hwnd=1
+  dialog -> 81 hwnd=1
+  dialog OnWndMsg 81 0=0 res=0
+  dialog DefWindowProc 81
+  dialog -> 83 hwnd=1
+  dialog OnWndMsg 83 0=0 res=0
+  dialog DefWindowProc 83
+  dialog -> 1 hwnd=1
+  dialog OnWndMsg 1 0=0 res=0
+  dialog DefWindowProc 1
+  dialog -> 30 hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog DefWindowProc 30
+  dialog OnWndMsg 30 1=1 res=0
+  dialog -> 2 hwnd=1
+  dialog DefWindowProc 2
+  dialog OnWndMsg 2 0=1 res=0
+  dialog -> 82 hwnd=1
+  dialog DefWindowProc 82
+  dialog PostNcDestroy hwnd=0
+  dialog OnWndMsg 82 0=1 res=0
+DoModal=-1 last=0
+hwnd=0 flags=10
+== one object, several classes
+  made PreCreateWindow class=STATIC=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made OnChildNotify 210 res=0 stock=0
+create=1
+  former procedure is STATIC's=1
+  made OnChildNotify 210 res=0 stock=0
+  made PostNcDestroy hwnd=0
+  made PreCreateWindow class=EDIT=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made OnChildNotify 111 res=0 stock=0
+  window OnWndMsg 111 4000000=0 res=0
+  window DefWindowProc 111
+  made OnChildNotify 111 res=0 stock=0
+  window OnWndMsg 111 3000000=0 res=0
+  window DefWindowProc 111
+  made OnChildNotify 210 res=0 stock=0
+create=1
+  former procedure is EDIT's=1
+  made OnChildNotify 210 res=0 stock=0
+  made PostNcDestroy hwnd=0
+  made PreCreateWindow class=BUTTON=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made OnChildNotify 210 res=0 stock=0
+create=1
+  former procedure is BUTTON's=1
+  made OnChildNotify 210 res=0 stock=0
+  made PostNcDestroy hwnd=0
+  made PreSubclassWindow hwnd=1
+subclass=1
+  former procedure is BUTTON's=1
+  former procedure is EDIT's=0
+  made OnChildNotify 210 res=0 stock=0
+  made PostNcDestroy hwnd=0
+== a window made in PreSubclassWindow
+  made PreCreateWindow class=STATIC=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  inner PreSubclassWindow hwnd=1
+  inner create=1 hwnd=1
+  made OnChildNotify 210 res=0 stock=0
+create=1 hwnd=1
+  former procedure is STATIC's=1
+  former procedure is BUTTON's=1
+  made OnChildNotify 210 res=0 stock=0
+  made PostNcDestroy hwnd=0
+== a handler for WM_NCDESTROY
+DLL flag=1
+main window 0
+  made PreCreateWindow class=STATIC=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made -> 81 hwnd=1
+  made OnWndMsg 81 0=0 res=0
+  made DefWindowProc 81
+  made -> 83 hwnd=1
+  made OnWndMsg 83 0=0 res=0
+  made DefWindowProc 83
+  made -> 1 hwnd=1
+  made OnWndMsg 1 0=0 res=0
+  made DefWindowProc 1
+  made OnChildNotify 210 res=0 stock=0
+  made OnChildNotify 210 res=0 stock=0
+  made -> 2 hwnd=1
+  made DefWindowProc 2
+  made OnWndMsg 2 0=1 res=0
+  made -> 82 hwnd=1
+  made handler hwnd=1
+  made DefWindowProc 82
+  made PostNcDestroy hwnd=0
+  made handler ends hwnd=0
+  made OnWndMsg 82 0=1 res=0
+quit=0 main=0 active=0
+main window 1
+  made PreCreateWindow class=STATIC=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made OnChildNotify 210 res=0 stock=0
+  made OnChildNotify 210 res=0 stock=0
+  made handler hwnd=1
+  made PostNcDestroy hwnd=0
+  made handler ends hwnd=0
+quit=0 main=0 active=0
+main window 2
+  made PreCreateWindow class=STATIC=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made OnChildNotify 210 res=0 stock=0
+  made OnChildNotify 210 res=0 stock=0
+  made handler hwnd=1
+  made PostNcDestroy hwnd=0
+  made handler ends hwnd=0
+quit=0 main=0 active=0
+main window 3
+  made PreCreateWindow class=STATIC=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made OnChildNotify 210 res=0 stock=0
+  made OnChildNotify 210 res=0 stock=0
+  made PostNcDestroy hwnd=0
+quit=0 main=0 active=0
+main window 4
+  made PreCreateWindow class=STATIC=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made OnChildNotify 210 res=0 stock=0
+  made OnChildNotify 210 res=0 stock=0
+  made handler hwnd=1
+  made PostNcDestroy hwnd=0
+  made handler ends hwnd=0
+quit=1 main=0 active=0
+main window 5
+  made PreCreateWindow class=STATIC=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made OnChildNotify 210 res=0 stock=0
+  made OnChildNotify 210 res=0 stock=0
+  made PostNcDestroy hwnd=0
+quit=1 main=0 active=0
+  made PreCreateWindow class=STATIC=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made OnChildNotify 210 res=0 stock=0
+  made PostNcDestroy hwnd=0
+OnNcDestroy alone=0 last=4242
+hwnd=0 window=1 quit=0
+procedure given back=1
+== dialogs that don't come
+a dialog class that isn't there
+  dialog PostNcDestroy hwnd=0
+create=0 last=4242
+hwnd=0 flags=10
+  dialog PostNcDestroy hwnd=0
+DoModal=-1 last=0
+hwnd=0 flags=10
+refused by a hook
+  dialog PostNcDestroy hwnd=0
+create=0 last=4242
+hwnd=0 flags=10
+  dialog PostNcDestroy hwnd=0
+DoModal=-1 last=0
+hwnd=0 flags=10
+and then not refused
+  dialog PreSubclassWindow hwnd=1
+  dialog -> 81 hwnd=1
+  dialog OnWndMsg 81 0=0 res=0
+  dialog DefWindowProc 81
+  dialog -> 83 hwnd=1
+  dialog OnWndMsg 83 0=0 res=0
+  dialog DefWindowProc 83
+  dialog -> 1 hwnd=1
+  dialog OnWndMsg 1 0=0 res=0
+  dialog DefWindowProc 1
+  dialog -> 30 hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog DefWindowProc 30
+  dialog OnWndMsg 30 1=1 res=0
+  dialog -> 110 hwnd=1
+  dialog PreInitDialog hwnd=1
+  dialog DefWindowProc 110
+  at origin=1 visible=0 owner=0 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 110 1=1 res=1
+  dialog CheckAutoCenter=1
+  dialog -> 400 hwnd=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+create=1 last=0
+hwnd=1 flags=10
+  at origin=0 visible=0 owner=0 minimized=0 hidden=0
+  dialog -> 2 hwnd=1
+  dialog DefWindowProc 2
+  dialog OnWndMsg 2 0=1 res=0
+  dialog -> 82 hwnd=1
+  dialog DefWindowProc 82
+  dialog PostNcDestroy hwnd=0
+  dialog OnWndMsg 82 0=1 res=0
+== EndModalLoop alone
+  dialog PreSubclassWindow hwnd=1
+  dialog -> 81 hwnd=1
+  dialog OnWndMsg 81 0=0 res=0
+  dialog DefWindowProc 81
+  dialog -> 83 hwnd=1
+  dialog OnWndMsg 83 0=0 res=0
+  dialog DefWindowProc 83
+  dialog -> 1 hwnd=1
+  dialog OnWndMsg 1 0=0 res=0
+  dialog DefWindowProc 1
+  dialog -> 30 hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog DefWindowProc 30
+  dialog OnWndMsg 30 1=1 res=0
+  dialog -> 110 hwnd=1
+  dialog PreInitDialog hwnd=1
+  dialog DefWindowProc 110
+  at origin=1 visible=0 owner=0 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 110 1=1 res=1
+  dialog CheckAutoCenter=1
+  dialog -> 400 hwnd=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog -> 409 hwnd=1
+  before: visible=0 owner enabled=0
+  after: visible=0 owner enabled=0 flags=8
+  dialog OnWndMsg 409 2=1 res=0
+  dialog ContinueModal=0
+  dialog -> 2 hwnd=1
+  dialog DefWindowProc 2
+  dialog OnWndMsg 2 0=1 res=0
+  dialog -> 82 hwnd=1
+  dialog DefWindowProc 82
+  dialog PostNcDestroy hwnd=0
+  dialog OnWndMsg 82 0=1 res=0
+DoModal=6 last=0
+PreTranslateMessage asked=1
+hwnd=0 flags=0
+== places
+owner at 0, visible 0, template 101, move 0
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=1 visible=0 owner=2 minimized=0 hidden=1
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at origin=1 at 30=0
+  dialog PostNcDestroy hwnd=0
+owner at 0, visible 0, template 101, move 1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=1 visible=0 owner=2 minimized=0 hidden=1
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at origin=0 at 30=1
+  dialog PostNcDestroy hwnd=0
+owner at 0, visible 0, template 101, move 2
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=1 visible=0 owner=2 minimized=0 hidden=1
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at origin=1 at 30=0
+  dialog PostNcDestroy hwnd=0
+owner at 0, visible 1, template 101, move 0
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=1 visible=0 owner=2 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at origin=1 at 30=0
+  dialog PostNcDestroy hwnd=0
+owner at 0, visible 1, template 101, move 1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=1 visible=0 owner=2 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at origin=0 at 30=1
+  dialog PostNcDestroy hwnd=0
+owner at 0, visible 1, template 101, move 2
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=1 visible=0 owner=2 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at origin=1 at 30=0
+  dialog PostNcDestroy hwnd=0
+owner at 50, visible 0, template 101, move 0
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=2 minimized=0 hidden=1
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at origin=0 at 30=0
+  dialog PostNcDestroy hwnd=0
+owner at 50, visible 0, template 101, move 1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=2 minimized=0 hidden=1
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at origin=0 at 30=1
+  dialog PostNcDestroy hwnd=0
+owner at 50, visible 0, template 101, move 2
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=2 minimized=0 hidden=1
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at origin=1 at 30=0
+  dialog PostNcDestroy hwnd=0
+owner at 50, visible 1, template 101, move 0
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=2 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at origin=0 at 30=0
+  dialog PostNcDestroy hwnd=0
+owner at 50, visible 1, template 101, move 1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=2 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at origin=0 at 30=1
+  dialog PostNcDestroy hwnd=0
+owner at 50, visible 1, template 101, move 2
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=2 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at origin=1 at 30=0
+  dialog PostNcDestroy hwnd=0
+owner at 0, visible 0, template 102, move 0
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=2 minimized=0 hidden=1
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  ends at origin=0 at 30=0
+  dialog PostNcDestroy hwnd=0
+owner at 0, visible 0, template 102, move 1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=2 minimized=0 hidden=1
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  ends at origin=0 at 30=1
+  dialog PostNcDestroy hwnd=0
+owner at 0, visible 0, template 102, move 2
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=2 minimized=0 hidden=1
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  ends at origin=1 at 30=0
+  dialog PostNcDestroy hwnd=0
+owner at -1, visible 0, template 102, move 0
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=0 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog CheckAutoCenter=0
+  ends at origin=0 at 30=0
+  dialog PostNcDestroy hwnd=0
+owner at -1, visible 0, template 102, move 1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=0 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  ends at origin=0 at 30=1
+  dialog PostNcDestroy hwnd=0
+owner at -1, visible 0, template 102, move 2
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=0 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  ends at origin=1 at 30=0
+  dialog PostNcDestroy hwnd=0
+owner at -1, visible 0, template 101, move 0
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=1 visible=0 owner=0 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at origin=0 at 30=0
+  dialog PostNcDestroy hwnd=0
+owner at -1, visible 0, template 101, move 1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=1 visible=0 owner=0 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at origin=0 at 30=1
+  dialog PostNcDestroy hwnd=0
+owner at -1, visible 0, template 101, move 2
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=1 visible=0 owner=0 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at origin=0 at 30=0
+  dialog PostNcDestroy hwnd=0
+owner at -1, visible 0, template 103, move 0
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=0 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog CheckAutoCenter=0
+  ends at origin=0 at 30=0
+  dialog PostNcDestroy hwnd=0
+owner at -1, visible 0, template 103, move 1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=0 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  ends at origin=0 at 30=1
+  dialog PostNcDestroy hwnd=0
+owner at -1, visible 0, template 103, move 2
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=0 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  ends at origin=1 at 30=0
+  dialog PostNcDestroy hwnd=0
+owner at 0, disabled before 0, after 0
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=1 visible=0 owner=2 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at 0, 0
+  dialog PostNcDestroy hwnd=0
+owner at 0, disabled before 1, after 0
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=1 visible=0 owner=2 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at 0, 0
+  dialog PostNcDestroy hwnd=0
+owner at 0, disabled before 0, after 1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=1 visible=0 owner=2 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at 87, 55
+  dialog PostNcDestroy hwnd=0
+owner at 0, disabled before 1, after 1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=1 visible=0 owner=2 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at 87, 55
+  dialog PostNcDestroy hwnd=0
+owner at 50, disabled before 0, after 0
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=2 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at 50, 0
+  dialog PostNcDestroy hwnd=0
+owner at 50, disabled before 1, after 0
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=2 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at 50, 0
+  dialog PostNcDestroy hwnd=0
+owner at 50, disabled before 0, after 1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=2 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at 137, 55
+  dialog PostNcDestroy hwnd=0
+owner at 50, disabled before 1, after 1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=2 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  ends at 137, 55
+  dialog PostNcDestroy hwnd=0
+owner hidden 0, minimized 0, right 0
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=2 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  0: 137, 55
+  1: 137, 55
+  2: 137, 55
+  3: 137, 55
+  dialog PostNcDestroy hwnd=0
+owner hidden 1, minimized 0, right 0
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=2 minimized=0 hidden=1
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  0: 257, 181
+  1: 257, 181
+  2: 257, 181
+  3: 257, 181
+  dialog PostNcDestroy hwnd=0
+owner hidden 0, minimized 1, right 0
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=2 minimized=1 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  0: 257, 181
+  1: 257, 181
+  2: 257, 181
+  3: 257, 181
+  dialog PostNcDestroy hwnd=0
+owner hidden 0, minimized 0, right 1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=2 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  0: 514, 55
+  1: 514, 55
+  2: 514, 55
+  3: 514, 55
+  dialog PostNcDestroy hwnd=0
+modal, owner at 0, template 101
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=1 visible=0 owner=2 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+modal, owner at 50, template 101
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=2 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+modal, owner at 0, template 102
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=2 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog CheckAutoCenter=0
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+modal, owner at 50, template 102
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=0 visible=0 owner=2 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog CheckAutoCenter=0
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+template 109: 0
+template 110: 0
+template 111: 0
+== PreCreateWindow's changes
+  made PreCreateWindow class=STATIC=1 style=40000000 hwnd=0
+  made PreSubclassWindow hwnd=1
+  made OnChildNotify 210 res=0 stock=0
+create=1 class=Button width=44 id=77
+  made OnChildNotify 210 res=0 stock=0
+  made PostNcDestroy hwnd=0
+== a control and a notification in a dialog
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=1 visible=0 owner=0 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  other PreSubclassWindow hwnd=1
+  DDX_Control hwnd=1 last=1
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+notify dialog id=507 code=11
+  dialog OnCmdMsg id=507 code=4e000b extra=1
+    result=1 header=1
+  dialog ON_NOTIFY code=11 res=0
+  dialog OnNotify id=507 code=11 stock=1 res=71
+  dialog OnWndMsg 4e 1fb=1 res=47
+result=71 last=0
+notify dialog id=507 code=12
+  dialog OnCmdMsg id=507 code=4e000c extra=1
+    result=1 header=1
+  dialog ON_NOTIFY_EX id=507 code=12
+  dialog OnNotify id=507 code=12 stock=0 res=72
+  dialog OnWndMsg 4e 1fb=0 res=0
+  dialog DefWindowProc 4e
+result=0 last=0
+notify dialog id=507 code=13
+  dialog OnCmdMsg id=507 code=4e000d extra=1
+    result=1 header=1
+  dialog ON_NOTIFY_RANGE id=507 code=13
+  dialog OnNotify id=507 code=13 stock=1 res=73
+  dialog OnWndMsg 4e 1fb=1 res=49
+result=73 last=0
+notify dialog id=507 code=14
+  dialog OnCmdMsg id=507 code=4e000e extra=1
+    result=1 header=1
+  dialog OnNotify id=507 code=14 stock=0 res=0
+  dialog OnWndMsg 4e 1fb=0 res=0
+  dialog DefWindowProc 4e
+result=0 last=0
+EndDialog of a modeless dialog
+  dialog EndModalLoop 5
+hwnd=1 flags=0
+  dialog PostNcDestroy hwnd=0
+== a dialog as the main window
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=1 visible=0 owner=0 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+main=0 quit=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=1 visible=0 owner=0 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+main=0 quit=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=1 visible=0 owner=0 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  at origin=1 visible=0 owner=0 minimized=0 hidden=0
+  dialog OnInitDialog flags=10
+  stock ContinueModal=10
+  dialog DoDataExchange save=0 self=1 last=0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+quit=1
+== owners
+no main window
+active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the active one, enabled 0 1 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+enabled 1 1 1 active=0
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the active one, enabled 1 1 1 0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+Create=1 last=0
+  dialog PostNcDestroy hwnd=0
+a main window
+active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 0 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+enabled 1 1 1 active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 1 1 0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+Create=1 last=0
+  dialog PostNcDestroy hwnd=0
+a child as main window
+active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 0 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+enabled 1 1 1 active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 1 1 0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+Create=1 last=0
+  dialog PostNcDestroy hwnd=0
+the child as parent
+active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 0 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+enabled 1 1 1 active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 1 1 0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+Create=1 last=0
+  dialog PostNcDestroy hwnd=0
+a popup of the main window was active
+active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one's popup, enabled 1 0 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+enabled 1 1 1 active=2
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 1 1 1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+Create=1 last=0
+  dialog PostNcDestroy hwnd=0
+the main window active, none set
+active=0
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 0 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+enabled 1 1 1 active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 1 1 0
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+Create=1 last=0
+  dialog PostNcDestroy hwnd=0
+a popup, and the main window as parent
+active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 0 1 1
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog OnCmdMsg id=2 code=ffffffff extra=1
+  dialog OnCmdMsg id=2 code=0 extra=0
+  dialog EndModalLoop 2
+  dialog OnWndMsg 111 2=1 res=1
+  dialog PostNcDestroy hwnd=0
+DoModal=2 last=0
+enabled 1 1 1 active=1
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 1 1 1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+Create=1 last=0
+  dialog PostNcDestroy hwnd=0
+== EndModalLoop with an owner
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 0 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  before: visible=0 owner enabled=0
+  after: visible=0 owner enabled=0 flags=8
+  dialog OnWndMsg 409 2=1 res=0
+  dialog PostNcDestroy hwnd=0
+DoModal=6 last=0
+EndModalLoop in OnInitDialog
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 0 1 0
+  owner is the main one, enabled 1 0 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog PostNcDestroy hwnd=0
+DoModal=6 last=0
+enabled=1 active=1
+== a modal dialog ended twice
+EndDialog twice
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  flags=10
+  dialog EndModalLoop 7
+  after 2645(7): flags=0 result=7
+  after 2645(9): flags=0 result=7
+  dialog PostNcDestroy hwnd=0
+DoModal=7 last=0
+result=7 enabled=1
+EndModalLoop, EndDialog
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  flags=10
+  after 2648(7): flags=0 result=7
+  after 2645(9): flags=0 result=7
+  dialog PostNcDestroy hwnd=0
+DoModal=7 last=0
+result=7 enabled=1
+EndDialog, EndModalLoop
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  flags=10
+  dialog EndModalLoop 7
+  after 2645(7): flags=0 result=7
+  after 2648(9): flags=0 result=9
+  dialog PostNcDestroy hwnd=0
+DoModal=9 last=0
+result=9 enabled=1
+EndDialog(-1), EndDialog
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  flags=10
+  dialog EndModalLoop -1
+  after 2645(-1): flags=0 result=-1
+  after 2645(9): flags=0 result=-1
+  dialog PostNcDestroy hwnd=0
+DoModal=-1 last=0
+result=-1 enabled=1
+EndDialog twice in the loop
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  flags=18
+  dialog EndModalLoop 7
+  after 2645(7): flags=8 result=7
+  dialog EndModalLoop 9
+  after 2645(9): flags=8 result=9
+  dialog OnWndMsg 40b 0=0 res=0
+  dialog DefWindowProc 40b
+  dialog PostNcDestroy hwnd=0
+DoModal=9 last=0
+result=9 enabled=1
+== WM_QUIT and a modal dialog
+DoModal, WM_QUIT never
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 0 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  still there after a second
+  dialog PostNcDestroy hwnd=0
+DoModal=9 last=0
+quit=0 code=0 enabled=1 active=1
+DoModal, WM_QUIT before
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 0 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  dialog PostNcDestroy hwnd=0
+DoModal=-1 last=0
+quit=1 code=0 enabled=1 active=1
+DoModal, WM_QUIT during
+  dialog PreSubclassWindow hwnd=1
+  dialog OnSetFont font=1 hwnd=1
+  dialog PreInitDialog hwnd=1
+  owner is the main one, enabled 1 0 1 0
+  dialog CheckAutoCenter=1
+  dialog OnWndMsg 400 0=0 res=0
+  dialog DefWindowProc 400
+  quit
+  dialog PostNcDestroy hwnd=0
+DoModal=-1 last=0
+quit=1 code=0 enabled=1 active=1
+DialogBox, WM_QUIT never
+  still there after a second
+DialogBox=9 last=0
+quit=0 code=0 enabled=1 active=1
+DialogBox, WM_QUIT before
+DialogBox=1 last=0
+quit=1 code=3 enabled=0 active=0
+DialogBox, WM_QUIT during
+  quit
+DialogBox=1 last=0
+quit=1 code=4 enabled=0 active=0
+MessageBox, WM_QUIT never
+  still there after a second
+MessageBox=6 last=0
+quit=0 code=0 enabled=1 active=1
+MessageBox, WM_QUIT before
+MessageBox=7 last=0
+quit=1 code=3 enabled=0 active=0
+MessageBox, WM_QUIT during
+  quit
+MessageBox=7 last=0
+quit=1 code=4 enabled=0 active=0
+done

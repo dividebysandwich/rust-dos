@@ -105,6 +105,7 @@ locations!(Triangle {
     u_fbzcp: i32,
     u_fbz: i32,
     u_alpha: i32,
+    u_alpha_ref: i32,
     u_fog: i32,
     u_color0: i32,
     u_color1: i32,
@@ -145,6 +146,11 @@ locations!(CopyQuad {
     u_rect: [f32; 4],
     u_size: [f32; 2],
     u_offset: [i32; 2]
+});
+locations!(Reads {
+    u_rect: [f32; 4],
+    u_size: [f32; 2],
+    u_from: [i32; 2]
 });
 locations!(LoadQuad {
     u_rect: [f32; 4],

@@ -63,7 +63,10 @@ pub struct Invalid;
 
 /// Whether `d` has a start code at `i`.
 fn code_at(d: &[u8], i: usize) -> Option<u8> {
-    (d.get(i..i + 3)? == [0, 0, 1]).then(|| d[i + 3])
+    match *d.get(i..i + 4)? {
+        [0, 0, 1, code] => Some(code),
+        _ => None,
+    }
 }
 
 /// The next start code from `i`, and where it is.
@@ -150,15 +153,15 @@ const RATES: [(u32, u32); 8] = [
 fn sequence(region: &[u8]) -> Option<(Mpeg1PictureParams, u8)> {
     let h = Mpeg2SequenceHeader::parse(region).ok()?;
     let raster = |zz: [u8; 64]| QuantiserMatrixPayload { bytes: zz }.to_matrix();
-    let params = Mpeg1PictureParams {
-        width: h.width as usize,
-        height: h.height as usize,
-        intra_quant: h
-            .intra_quant
-            .map(raster)
-            .unwrap_or(oxideav_mpeg12video::dequantize::DEFAULT_INTRA_QUANT),
-        non_intra_quant: h.non_intra_quant.map(raster).unwrap_or([[16; 8]; 8]),
-    };
+    let intra = h
+        .intra_quant
+        .map(raster)
+        .unwrap_or(oxideav_mpeg12video::dequantize::DEFAULT_INTRA_QUANT);
+    let params = Mpeg1PictureParams::default()
+        .with_width(h.width as usize)
+        .with_height(h.height as usize)
+        .with_intra_quant(intra)
+        .with_non_intra_quant(h.non_intra_quant.map(raster).unwrap_or([[16; 8]; 8]));
     Some((params, h.frame_rate_code))
 }
 
@@ -478,16 +481,17 @@ fn next_boundary(v: &[u8], i: usize) -> Option<usize> {
     None
 }
 
-/// A frame as rows of 24-bit pixels from the top, `stride` bytes each,
-/// in a DIB's order: blue, green, red.
-pub fn bgr_rows(frame: &FrameBuffer, stride: usize) -> Vec<u8> {
-    let (w, h) = (frame.width, frame.height);
+/// A frame as the `h` rows of `w` 24-bit pixels of its film from the top,
+/// `stride` bytes each, in a DIB's order: blue, green, red. A later
+/// sequence header can give a picture another size than the film's, which
+/// the first one gave: it is cut off, or has black beside it.
+pub fn bgr_rows(frame: &FrameBuffer, (w, h): (usize, usize), stride: usize) -> Vec<u8> {
     let (yw, cw) = (frame.y.width(), frame.cb.width());
     let (y, cb, cr) = (frame.y.samples(), frame.cb.samples(), frame.cr.samples());
     let mut out = vec![0; stride * h];
-    for row in 0..h {
+    for row in 0..h.min(frame.height) {
         let line = &mut out[row * stride..];
-        for col in 0..w {
+        for col in 0..w.min(frame.width) {
             let c = (row / 2) * cw + col / 2;
             let px = crate::win32::vfw::codec::bgr(y[row * yw + col], cb[c], cr[c]);
             line[col * 3..col * 3 + 3].copy_from_slice(&px);
@@ -523,15 +527,18 @@ pub(super) mod tests {
     /// 12 frames of 32 by 32 at 25 a second, 6 red and 6 blue, in two
     /// groups of I, P and B pictures.
     fn video() -> Vec<u8> {
+        video_of(32, 32)
+    }
+
+    /// `video` in another size.
+    fn video_of(w: usize, h: usize) -> Vec<u8> {
         let frames: Vec<FrameBuffer> = (0..12)
-            .map(|n| flat(32, 32, if n < 6 { RED } else { BLUE }))
+            .map(|n| flat(w, h, if n < 6 { RED } else { BLUE }))
             .collect();
-        let seq = Mpeg1SequenceParams {
-            horizontal_size: 32,
-            vertical_size: 32,
-            picture_rate_code: 3,
-            ..Default::default()
-        };
+        let seq = Mpeg1SequenceParams::default()
+            .with_horizontal_size(w as _)
+            .with_vertical_size(h as _)
+            .with_picture_rate_code(3);
         encode_mpeg1_display_order_sequence(&frames, 2, 2, &seq, 4, 1, 1).unwrap()
     }
 
@@ -629,6 +636,54 @@ pub(super) mod tests {
         assert!((6000..10000).contains(&loud), "{loud}");
     }
 
+    /// A damaged or cut-off stream gives the pictures it can, or none, and
+    /// the decoder neither panics nor goes on for ever.
+    #[test]
+    fn a_damaged_stream_doesnt_stop_the_program() {
+        let whole = video();
+        let play = |d: &[u8]| {
+            let Ok(m) = parse(d) else { return };
+            if let Kind::Mpeg(v) = &m.video {
+                let mut p = Pictures::default();
+                for n in 0..m.frames + 1 {
+                    p.frame(v, n);
+                }
+            }
+        };
+        for cut in 0..whole.len() {
+            play(&whole[..cut]);
+        }
+        let mut seed = 0x1234_5678u32;
+        for _ in 0..3000 {
+            let mut d = whole.clone();
+            for _ in 0..1 + seed % 4 {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                // Past the sequence header, whose sizes are checked.
+                let at = 12 + (seed >> 8) as usize % (d.len() - 12);
+                d[at] = seed as u8;
+            }
+            play(&d);
+        }
+    }
+
+    /// A film whose later pictures have another size gives rows of its
+    /// first size: what is past them is cut off, and what they lack black.
+    #[test]
+    fn a_film_that_changes_its_size_keeps_its_first() {
+        for (w, h) in [(64, 48), (64, 16), (16, 48), (16, 16)] {
+            let m = parse(&[video(), video_of(w, h)].concat()).unwrap();
+            assert_eq!((m.width, m.height, m.frames), (32, 32, 24));
+            let mut p = super::super::media::Pictures::default();
+            for n in 0..24 {
+                let rows = p.rows(&m, n, 32 * 3).unwrap();
+                assert_eq!(rows.len(), 32 * 3 * 32, "{w} by {h}, frame {n}");
+                let at = |x: usize, y: usize| rows[(y * 32 + x) * 3..][..3].iter().any(|&b| b != 0);
+                assert!(at(8, 8), "{w} by {h}, frame {n}");
+                assert!(n < 12 || at(24, 8) == (w > 24) && at(8, 24) == (h > 24));
+            }
+        }
+    }
+
     #[test]
     fn frames_decode_in_order_and_after_a_seek_back() {
         let m = parse(&video()).unwrap();
@@ -639,6 +694,59 @@ pub(super) mod tests {
             let got = colour(p.frame(stream(&m), n).unwrap());
             assert!(near(got, want), "frame {n}: {got:?}");
         }
+    }
+
+    /// A motion vector whose step is 16 times the picture's scale, which
+    /// ISO/IEC 11172-2 2.4.4.2 tells encoders not to write and the
+    /// encoder of adidas Power Soccer 98's films does. It wraps as any
+    /// other does. The decoder used to refuse the whole picture, and the
+    /// pictures predicted from it fell apart.
+    #[test]
+    fn a_vector_step_of_16_wraps() {
+        // A key picture with a red left and a blue right macroblock.
+        let mut f = flat(32, 16, RED);
+        for row in 0..16 {
+            for col in 16..32 {
+                f.y.put_sample(col, row, BLUE.0);
+            }
+        }
+        let seq = Mpeg1SequenceParams::default()
+            .with_horizontal_size(32)
+            .with_vertical_size(16)
+            .with_picture_rate_code(3);
+        let mut v = encode_mpeg1_display_order_sequence(&[f], 2, 2, &seq, 4, 1, 1).unwrap();
+        // A P picture of the scale 1: the left macroblock stays, and the
+        // right one's vector is code +16 across, and 0 down. 0 + 16 is
+        // past the range's 15, so it is -16: 8 pixels to the left.
+        let bits = concat!(
+            "00000000000000000000000100000000", // picture_start_code
+            "0000000001",                       // temporal_reference 1
+            "010",                              // a P picture
+            "1111111111111111",                 // vbv_delay
+            "0001",                             // half pixels, f_code 1
+            "0000000",                          // no extra, stuffing
+            "00000000000000000000000100000001", // the first slice
+            "000010",                           // quantizer_scale 1
+            "1001",                             // a vector and no blocks
+            "11",                               // 0 across, 0 down
+            "1001",                             // the next, the same
+            "000000110001",                     // +16 across, 0 down
+            "0000",                             // stuffing
+        );
+        let end = v.windows(4).rposition(|w| w == [0, 0, 1, SEQUENCE_END]);
+        let end = end.unwrap_or(v.len());
+        let picture = bits.as_bytes().chunks(8);
+        let picture = picture.map(|b| b.iter().fold(0, |n, d| n << 1 | (d - b'0')));
+        v.splice(end..end, picture.collect::<Vec<u8>>());
+        let m = parse(&v).unwrap();
+        assert_eq!(m.frames, 2);
+        let mut p = Pictures::default();
+        let f = p.frame(stream(&m), 1).unwrap();
+        let row = [4, 20, 28].map(|x| f.y.get(x, 8).unwrap());
+        for (got, want) in row.into_iter().zip([RED.0, RED.0, BLUE.0]) {
+            assert!(got.abs_diff(want) <= 3, "{row:?}");
+        }
+        assert_eq!(p.shown.map(|s| s.0), Some(1));
     }
 
     #[test]

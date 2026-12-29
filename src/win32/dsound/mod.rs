@@ -929,9 +929,13 @@ pub fn tick(cpu: &mut Cpu) {
     }
     state(cpu).ticking = true;
     device::catch_up(cpu);
-    let ids: Vec<u32> = state(cpu).buffers.iter().map(|b| b.id).collect();
-    for id in ids {
-        buffer::settle(cpu, id);
+    // By index: a program can have thousands of buffers (MageSlayer has
+    // 2681), too many to search for each one again. Setting events runs
+    // no program code, so no buffer comes or goes meanwhile.
+    for i in 0..state(cpu).buffers.len() {
+        if state(cpu).buffers[i].playing {
+            buffer::settle_at(cpu, i);
+        }
     }
     reschedule(cpu);
     state(cpu).ticking = false;
@@ -1026,3 +1030,93 @@ crate::state_fields!(State {
     ticking,
     mixed
 });
+
+#[cfg(test)]
+mod tests {
+    use super::super::object::{self, Kind};
+    use super::*;
+
+    /// A tick settles each buffer that plays, whatever stands before it in
+    /// the list: a notification passed sets its own event, one not reached
+    /// yet and a stopped buffer's don't, and a buffer that ends stops with
+    /// its stop event.
+    #[test]
+    fn a_tick_settles_every_buffer_that_plays() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let format = Format {
+            tag: device::WAVE_FORMAT_PCM,
+            channels: 1,
+            rate: 22050,
+            bits: 8,
+        };
+        let now = cpu.bus.clock.now_ticks();
+        // 1000 frames each: whether it plays, loops, and the frame it is
+        // at now, with notifications at frame 100, 600 and its stop.
+        let buffers = [
+            (false, true, 700),
+            (true, true, 700),
+            (true, false, 1200),
+            (false, false, 0),
+            (true, false, 300),
+        ];
+        let mut events = Vec::new();
+        for (k, (playing, looping, frame)) in (0u32..).zip(buffers) {
+            let offsets = [100, 600, buffer::DSBPN_OFFSETSTOP];
+            let notes = offsets.map(|offset| {
+                let kind = Kind::Event {
+                    manual: true,
+                    signaled: false,
+                };
+                (offset, object::objects(&mut cpu).add(kind, None))
+            });
+            events.push(notes.map(|(_, event)| event));
+            state(&mut cpu).buffers.push(Buffer {
+                // (Ids aren't places in the list.)
+                id: 90 - k,
+                format,
+                size: 1000,
+                frequency: 22050,
+                playing,
+                looping,
+                tick: now,
+                pos: frame << 32,
+                notes: notes.to_vec(),
+                ..Default::default()
+            });
+        }
+        tick(&mut cpu);
+        let set: Vec<[bool; 3]> = events
+            .iter()
+            .map(|notes| {
+                notes.map(|id| {
+                    let kind = object::objects(&mut cpu).get_mut(id).map(|o| &o.kind);
+                    matches!(kind, Some(Kind::Event { signaled: true, .. }))
+                })
+            })
+            .collect();
+        let none = [false; 3];
+        assert_eq!(
+            set,
+            [
+                none,
+                [true, true, false],
+                [true; 3],
+                none,
+                [true, false, false]
+            ]
+        );
+        let left: Vec<_> = state(&mut cpu)
+            .buffers
+            .iter()
+            .map(|b| (b.playing, b.pos >> 32, b.seen >> 32))
+            .collect();
+        let expected = [
+            (false, 700, 0),
+            (true, 700, 700),
+            (false, 0, 0),
+            (false, 0, 0),
+            (true, 300, 300),
+        ];
+        assert_eq!(left, expected);
+    }
+}

@@ -10,8 +10,7 @@
     "toadforce": {
       "answers": {"/api/status": ["video.toadforce.commands.draws"]},
       "renderer": ["video.toadforce.renderer", "OpenGL"],
-      "window": "hidden",
-      "toadforce_gl": true
+      "window": "hidden"
     }
   },
   "stops": [

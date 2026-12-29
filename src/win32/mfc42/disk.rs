@@ -2,9 +2,10 @@
 //! fixtures/probe-mfc42-disk for the Windows 98 SE observations.
 
 use super::super::{fatal, kernel32, seh};
-use super::{Cpu, address, assign, empty, get, index, msvcrt, put, release, stubs};
+use super::exceptions::{self, Kind};
+use super::{Cpu, address, assign, empty, get, index, msvcrt, process, put, release, stubs};
 
-fn kernel(cpu: &mut Cpu, name: &str, args: &[u32]) -> Option<u32> {
+pub(super) fn kernel(cpu: &mut Cpu, name: &str, args: &[u32]) -> Option<u32> {
     let api = kernel32::DLL.apis.iter().find(|a| a.name == name)?;
     (api.handler)(cpu, args).filter(|_| !cpu.bus.guest_faulted())
 }
@@ -13,20 +14,40 @@ fn table() -> u32 {
     stubs::var_address(index(), 26)
 }
 
+/// CFile's virtual table.
+fn file_table() -> u32 {
+    stubs::var_address(index(), 37)
+}
+
+/// CFile's virtual methods by slot, of those that are built in: the
+/// others are GetPosition, GetFileName and more (see
+/// fixtures/probe-mfc42-file-table).
+const METHODS: [(u32, &str); 6] = [
+    (0, "FileClass"),
+    (1, "DeleteCFile"),
+    (10, "CFile_Open"),
+    (14, "CFile_GetLength"),
+    (16, "CFile_Write"),
+    (21, "CFile_Close"),
+];
+
 pub(super) fn is_disk(cpu: &mut Cpu, file: u32) -> bool {
-    file != 0 && get(cpu, file) == table()
+    // A file of an older saved machine has its table before the throw
+    // record.
+    file != 0 && [file_table(), table()].contains(&get(cpu, file))
 }
 
 // MFC throws a pointer. The catch owns the exception object, while
 // the pointer itself lives below the stub's return address. Use the
 // existing MSVCRT C++ unwinder for pointer matching and cleanups.
-fn raise_exception(cpu: &mut Cpu, filename: Option<u32>) -> Option<u32> {
+// A file's exception comes with its CString and the Windows error.
+fn raise_exception(cpu: &mut Cpu, file: Option<(u32, u32)>) -> Option<u32> {
     // Separate type records survive nested throws of the other class.
-    let (info, vtable, class, size) = if filename.is_some() {
-        (table() + 32, table() + 16, ".PAVCFileException@@", 20)
+    let (info, kind, class, size) = if file.is_some() {
+        (table() + 32, Kind::File, ".PAVCFileException@@", 20)
     } else {
         let archive = stubs::var_address(index(), 27);
-        (archive, table() + 24, ".PAVCArchiveException@@", 16)
+        (archive, Kind::Archive, ".PAVCArchiveException@@", 16)
     };
     let list = info + 16;
     put(cpu, info + 12, list);
@@ -44,19 +65,18 @@ fn raise_exception(cpu: &mut Cpu, filename: Option<u32>) -> Option<u32> {
         cpu.bus.guest_write_bytes(ty + 36, name.as_bytes());
     }
     let Some(obj) = msvcrt::heap_alloc(cpu, size) else {
-        if let Some(name) = filename {
+        if let Some((name, _)) = file {
             release(cpu, name);
         }
         return None;
     };
-    let delete = address(cpu, "DeleteFileException");
-    put(cpu, vtable + 4, delete);
+    let vtable = exceptions::table(cpu, kind);
     put(cpu, obj, vtable);
     put(cpu, obj + 4, 1);
     let nil = empty(cpu);
-    if let Some(name) = filename {
-        put(cpu, obj + 8, 2);
-        put(cpu, obj + 12, 2);
+    if let Some((name, error)) = file {
+        put(cpu, obj + 8, exceptions::cause(error));
+        put(cpu, obj + 12, error);
         // Transfer the staged CString to the exception.
         let path = get(cpu, name);
         put(cpu, obj + 16, path);
@@ -77,73 +97,138 @@ fn raise_exception(cpu: &mut Cpu, filename: Option<u32>) -> Option<u32> {
 
 pub(super) fn delete_exception(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
-    let path = if get(cpu, obj) == table() + 24 { 12 } else { 16 };
-    release(cpu, obj + path);
+    // Exceptions of older saved machines have the tables after CFile's.
+    let old_archive = get(cpu, obj) == table() + 24;
+    match exceptions::kind(cpu, obj) {
+        Some(Kind::Base) => {}
+        Some(Kind::Archive) => release(cpu, obj + 12),
+        None if old_archive => release(cpu, obj + 12),
+        Some(Kind::File) | None => release(cpu, obj + 16),
+    }
     if args[0] & 1 != 0 {
         msvcrt::heap_free(cpu, obj);
     }
     Some(obj)
 }
 
-pub(super) fn open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let file = cpu.ecx();
-    let (access, creation) = match args[1] {
-        0 => (0x80000000, 3),
-        0x1001 => (0x40000000, 2),
-        _ => {
-            fatal(cpu, "MFC42 unsupported CFile open mode", None);
-            return None;
-        }
+// The access, sharing and creation that CFile's mode asks for. The
+// Windows 98 SE runtime takes an access of 3 and opens the file for
+// neither reading nor writing; 4.21 refuses it. See
+// fixtures/probe-mfc42-exceptions.
+fn open_mode(mode: u32) -> (u32, u32, u32) {
+    let access = match mode & 3 {
+        0 => 0x8000_0000,
+        1 => 0x4000_0000,
+        2 => 0xC000_0000,
+        _ => 0,
     };
+    let share = match mode & 0x70 {
+        0x20 => 1,
+        0x30 => 2,
+        0x40 => 3,
+        _ => 0,
+    };
+    // OPEN_EXISTING, CREATE_ALWAYS, or OPEN_ALWAYS to keep the bytes.
+    let creation = match mode & 0x3000 {
+        0x1000 => 2,
+        0x3000 => 4,
+        _ => 3,
+    };
+    (access, share, creation)
+}
+
+// CFile(): no handle, and an empty name.
+pub(super) fn construct(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let file = cpu.ecx();
+    for (slot, name) in METHODS {
+        let method = address(cpu, name);
+        put(cpu, file_table() + slot * 4, method);
+    }
+    put(cpu, file, file_table());
+    put(cpu, file + 4, u32::MAX);
+    put(cpu, file + 8, 0);
+    let nil = empty(cpu);
+    put(cpu, file + 12, nil);
+    Some(file)
+}
+
+// Opens the constructed `file`, and leaves its full path in it even
+// when Windows refuses. The error that refused it.
+fn open_file(cpu: &mut Cpu, file: u32, passed: u32, mode: u32) -> Option<Result<(), u32>> {
+    let name = file + 12;
+    put(cpu, file + 4, u32::MAX);
+    put(cpu, file + 8, 0);
     let scratch = msvcrt::heap_alloc(cpu, 260)?;
-    let path = kernel(cpu, "GetFullPathNameA", &[args[0], 260, scratch, 0]).and_then(|n| {
+    let path = kernel(cpu, "GetFullPathNameA", &[passed, 260, scratch, 0]).and_then(|n| {
         if n == 0 || n >= 260 {
-            fatal(cpu, "MFC42 CFile path resolution", None);
-            return None;
+            let mut path = msvcrt::cstr(cpu, passed)?;
+            path.truncate(259);
+            Some(path)
+        } else {
+            msvcrt::bytes(cpu, scratch, n)
         }
-        msvcrt::bytes(cpu, scratch, n)
     });
     msvcrt::heap_free(cpu, scratch);
     let path = path?;
-    // Resolve and allocate the filename before CREATE_ALWAYS can
-    // truncate an existing save. The missing-file exception takes
-    // ownership of the same string.
-    let name = file + 12;
+    release(cpu, name);
     let nil = empty(cpu);
     put(cpu, name, nil);
+    // Resolve and allocate the filename before CREATE_ALWAYS can
+    // truncate an existing save.
     assign(cpu, name, &path)?;
     if cpu.bus.guest_faulted() {
-        release(cpu, name);
         return None;
     }
-    let handle = kernel(
-        cpu,
-        "CreateFileA",
-        &[args[0], access, 0, 0, creation, 0x80, 0],
-    );
-    let Some(h) = handle else {
-        release(cpu, name);
-        return None;
-    };
-    if h == u32::MAX {
-        if kernel(cpu, "GetLastError", &[]) == Some(2) {
-            return raise_exception(cpu, Some(name));
-        }
-        release(cpu, name);
-        fatal(cpu, "MFC42 CFile open error", None);
-        return None;
+    let (access, share, creation) = open_mode(mode);
+    let args = [passed, access, share, 0, creation, 0x80, 0];
+    let handle = kernel(cpu, "CreateFileA", &args)?;
+    if handle == u32::MAX {
+        return Some(Err(kernel(cpu, "GetLastError", &[])?));
     }
-    let class = address(cpu, "FileClass");
-    put(cpu, table(), class);
-    put(cpu, file, table());
-    put(cpu, file + 4, h);
+    // modeNoInherit: a child process doesn't get the handle
+    // (fixtures/probe-mfc42-file-table).
+    if mode & 0x80 != 0 {
+        process(cpu).handles.exclude_from_inheritance(handle);
+    }
+    put(cpu, file + 4, handle);
     put(cpu, file + 8, 1);
     if cpu.bus.guest_faulted() {
-        kernel(cpu, "CloseHandle", &[h]);
-        release(cpu, name);
+        kernel(cpu, "CloseHandle", &[handle]);
         return None;
     }
-    Some(file)
+    Some(Ok(()))
+}
+
+// CFile(name, mode): a file that can't be opened throws.
+pub(super) fn open(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let file = construct(cpu, &[])?;
+    let Some(opened) = open_file(cpu, file, args[0], args[1]) else {
+        release(cpu, file + 12);
+        return None;
+    };
+    let Err(error) = opened else {
+        return Some(file);
+    };
+    // The exception holds the name as it was passed.
+    let passed = msvcrt::cstr(cpu, args[0])?;
+    assign(cpu, file + 12, &passed)?;
+    raise_exception(cpu, Some((file + 12, error)))
+}
+
+// Open(name, mode, exception): FALSE when the file can't be opened, with
+// the error and the passed name in the exception, if there is one.
+pub(super) fn open_method(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Err(error) = open_file(cpu, cpu.ecx(), args[0], args[1])? else {
+        return Some(1);
+    };
+    let exception = args[2];
+    if exception != 0 {
+        put(cpu, exception + 8, exceptions::cause(error));
+        put(cpu, exception + 12, error);
+        let passed = msvcrt::cstr(cpu, args[0])?;
+        assign(cpu, exception + 16, &passed)?;
+    }
+    Some(0)
 }
 
 pub(super) fn length(cpu: &mut Cpu, file: u32) -> Option<u32> {
@@ -169,6 +254,17 @@ pub(super) fn close(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         return None;
     }
     Some(0)
+}
+
+// The destructor a program calls through the table, with 1 to free the
+// object too.
+pub(super) fn delete(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let file = cpu.ecx();
+    close(cpu, &[])?;
+    if args[0] & 1 != 0 {
+        msvcrt::heap_free(cpu, file);
+    }
+    Some(file)
 }
 
 fn transfer(cpu: &mut Cpu, f: u32, op: &str, data: u32, n: u32) -> Option<u32> {

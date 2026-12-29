@@ -52,6 +52,39 @@ fn fixture_with_locations(
     compression: u8,
     row_locations: &[usize],
 ) -> Vec<u8> {
+    fixture_with_chunk(version, files, compression, row_locations, None)
+}
+
+/// With `lzma2`, each file's data is stored as those bytes, an LZMA2
+/// chunk that decompresses to it.
+fn fixture_with_chunk(
+    version: Version,
+    files: &[FixtureFile],
+    compression: u8,
+    row_locations: &[usize],
+    lzma2: Option<&[u8]>,
+) -> Vec<u8> {
+    fixture_with_layout(version, files, compression, row_locations, lzma2, None).0
+}
+
+/// The data chunks' place: in the setup program, or in slices beside it.
+#[derive(Clone, Copy)]
+struct Sliced {
+    /// Chunk bytes each slice holds after its 12-byte header.
+    room: usize,
+    slices_per_disk: u32,
+}
+
+/// The setup program, and with `sliced` the slices that hold its data,
+/// the first one to go in `NAME-1.bin`.
+fn fixture_with_layout(
+    version: Version,
+    files: &[FixtureFile],
+    compression: u8,
+    row_locations: &[usize],
+    lzma2: Option<&[u8]>,
+    sliced: Option<Sliced>,
+) -> (Vec<u8>, Vec<Vec<u8>>) {
     assert_eq!(row_locations.len(), files.len());
     let mut main = Vec::new();
     let strings = match version {
@@ -77,6 +110,10 @@ fn fixture_with_locations(
     };
     main.resize(options_start + 93 + colour_and_alpha - 9, 0);
     main[options_start + 20 + colour_and_alpha + 20 + 8 + 8 + 4 + 5] = compression;
+    if let Some(layout) = sliced {
+        let at = options_start + 20 + colour_and_alpha + 20 + 8 + 8;
+        main[at..at + 4].copy_from_slice(&layout.slices_per_disk.to_le_bytes());
+    }
     for (index, member) in files.iter().enumerate() {
         for field in 0..10 {
             string(
@@ -96,21 +133,50 @@ fn fixture_with_locations(
     let mut data = Vec::new();
     let mut payload = Vec::new();
     for member in files {
-        let offset = payload.len() as u32;
+        let start = payload.len();
         payload.extend_from_slice(BLOCK_MAGIC);
-        payload.extend_from_slice(&member.data);
-        data.extend_from_slice(&[0; 8]);
-        data.extend_from_slice(&offset.to_le_bytes());
+        let stored = lzma2.unwrap_or(&member.data);
+        payload.extend_from_slice(stored);
+        // In slices, a chunk's offset counts from the start of its first
+        // slice, header included.
+        let (first, last, offset) = match sliced {
+            Some(layout) => (
+                start / layout.room,
+                (payload.len() - 1) / layout.room,
+                SLICE_HEADER as usize + start % layout.room,
+            ),
+            None => (0, 0, start),
+        };
+        data.extend_from_slice(&(first as u32).to_le_bytes());
+        data.extend_from_slice(&(last as u32).to_le_bytes());
+        data.extend_from_slice(&(offset as u32).to_le_bytes());
         data.extend_from_slice(&[0; 8]);
         data.extend_from_slice(&(member.data.len() as u64).to_le_bytes());
-        data.extend_from_slice(&(member.data.len() as u64).to_le_bytes());
+        data.extend_from_slice(&(stored.len() as u64).to_le_bytes());
         use sha1::Digest as _;
         data.extend_from_slice(&Sha1::digest(&member.data));
-        data.extend_from_slice(&[0; 8 + 4 + 4 + 2]);
+        data.extend_from_slice(&[0; 8 + 4 + 4]);
+        let flags: u16 = if lzma2.is_some() { 0x80 } else { 0 };
+        data.extend_from_slice(&flags.to_le_bytes());
     }
     let mut installer = vec![0; 100_000];
-    let data_offset = 128usize;
-    installer[data_offset..data_offset + payload.len()].copy_from_slice(&payload);
+    let mut slices = Vec::new();
+    let data_offset = match sliced {
+        Some(layout) => {
+            for content in payload.chunks(layout.room) {
+                let mut slice = SLICE_MAGIC.to_vec();
+                let size = SLICE_HEADER as u32 + content.len() as u32;
+                slice.extend_from_slice(&size.to_le_bytes());
+                slice.extend_from_slice(content);
+                slices.push(slice);
+            }
+            0
+        }
+        None => {
+            installer[128..128 + payload.len()].copy_from_slice(&payload);
+            128usize
+        }
+    };
     let header_offset = 512usize;
     let version_name = version.profile().as_bytes();
     installer[header_offset..header_offset + version_name.len()].copy_from_slice(version_name);
@@ -137,7 +203,28 @@ fn fixture_with_locations(
     let checksum = crc32(&loader);
     loader.extend_from_slice(&checksum.to_le_bytes());
     installer[..loader.len()].copy_from_slice(&loader);
-    installer
+    (installer, slices)
+}
+
+/// Write the setup program and its slices under one fresh name.
+fn on_disk_with_slices(installer: &[u8], slices: &[Vec<u8>]) -> PathBuf {
+    let path = on_disk(installer);
+    for (index, slice) in slices.iter().enumerate() {
+        fs::write(slice_path(&path, index + 1), slice).unwrap();
+    }
+    path
+}
+
+fn slice_path(installer: &Path, number: usize) -> PathBuf {
+    let stem = installer.file_stem().unwrap().to_string_lossy();
+    installer.with_file_name(format!("{stem}-{number}.bin"))
+}
+
+fn remove_with_slices(installer: &Path, count: usize) {
+    fs::remove_file(installer).unwrap();
+    for number in 1..=count {
+        let _ = fs::remove_file(slice_path(installer, number));
+    }
 }
 
 fn on_disk(bytes: &[u8]) -> PathBuf {
@@ -193,6 +280,50 @@ fn lists_and_reads_selected_5_5_and_5_6_unicode_layouts() {
         assert_eq!(output, b"hello from a fixture");
         fs::remove_file(path).unwrap();
     }
+}
+
+// `LZMA_TEXT` 20 times, compressed by liblzma (Python's lzma module), so
+// that the decoder isn't checked against an encoder of its own crate: as
+// LZMA1 with an end marker behind the properties and dictionary size, as
+// the header blocks have it, and as LZMA2 behind its dictionary property,
+// as the data chunks do.
+const LZMA_TEXT: &[u8] = b"An installer's text, ";
+const LZMA1: [u8; 41] = [
+    0x5D, 0x00, 0x00, 0x01, 0x00, 0x00, 0x20, 0x9B, 0x80, 0x06, 0x93, 0xAE, 0xAB, 0xF1, 0x92, 0xC0,
+    0x82, 0x53, 0xE4, 0x1F, 0x02, 0xF8, 0xC5, 0xF1, 0xCD, 0x0F, 0x2C, 0x0D, 0xB9, 0x3B, 0x31, 0x2A,
+    0xE0, 0x09, 0x6C, 0xFF, 0xFF, 0xFE, 0x29, 0x30, 0x00,
+];
+const LZMA2: [u8; 39] = [
+    0x08, 0xE0, 0x01, 0xA3, 0x00, 0x1E, 0x5D, 0x00, 0x20, 0x9B, 0x80, 0x06, 0x93, 0xAE, 0xAB, 0xF1,
+    0x92, 0xC0, 0x82, 0x53, 0xE4, 0x1F, 0x02, 0xF8, 0xC5, 0xF1, 0xCD, 0x0F, 0x2C, 0x0D, 0xB9, 0x3B,
+    0x31, 0x2A, 0xDC, 0x20, 0x00, 0x00, 0x00,
+];
+
+#[test]
+fn decompresses_an_lzma1_header_block() {
+    assert_eq!(lzma1(&LZMA1).unwrap(), LZMA_TEXT.repeat(20));
+    // What follows the end marker is an error, as is a block cut short.
+    let longer: Vec<u8> = LZMA1.iter().copied().chain([0]).collect();
+    assert!(lzma1(&longer).is_err());
+    assert!(lzma1(&LZMA1[..LZMA1.len() - 6]).is_err());
+}
+
+#[test]
+fn reads_a_file_from_an_lzma2_chunk() {
+    let text = LZMA_TEXT.repeat(20);
+    let file = FixtureFile {
+        destination: "{app}\\GAME\\README.TXT".into(),
+        before: String::new(),
+        after: String::new(),
+        data: text.clone(),
+    };
+    let bytes = fixture_with_chunk(Version::V562, &[file], 4, &[0], Some(&LZMA2));
+    let path = on_disk(&bytes);
+    let installer = Installer::open_path(&path).unwrap();
+    let mut output = Vec::new();
+    installer.copy_entry(0, &mut output).unwrap();
+    assert_eq!(output, text);
+    fs::remove_file(path).unwrap();
 }
 
 #[test]
@@ -595,6 +726,8 @@ fn accepts_streamed_chunks_but_refuses_oversized_files_and_path_collisions() {
     ));
 
     let location = Location {
+        first_slice: 0,
+        last_slice: 0,
         offset: 0,
         size: 1,
         chunk_size: 1,
@@ -633,6 +766,8 @@ fn accepts_streamed_chunks_but_refuses_oversized_files_and_path_collisions() {
 #[test]
 fn deduplicates_exact_rows_and_tracks_matching_alternate_locations() {
     let location = Location {
+        first_slice: 0,
+        last_slice: 0,
         offset: 0,
         size: 355,
         chunk_size: 200,
@@ -894,9 +1029,15 @@ fn auxiliary_file_row_does_not_need_a_data_location() {
         main.extend_from_slice(&[0; 4 + 8 + 2 + 4]);
         main.push(kind);
     }
-    let (data_count, mut files) = primary(&main, Version::V562, 6).unwrap();
+    let Primary {
+        data_count,
+        mut files,
+        ..
+    } = primary(&main, Version::V562, 6).unwrap();
     assert_eq!(data_count, 1);
     let location = Location {
+        first_slice: 0,
+        last_slice: 0,
         offset: 0,
         size: 1,
         chunk_size: 1,
@@ -972,6 +1113,8 @@ fn decodes_both_inno_compression_layers_and_refuses_trailing_bytes() {
         },
         version: Version::V562,
         locations: vec![Location {
+            first_slice: 0,
+            last_slice: 0,
             offset: 0,
             size: original.len() as u64,
             chunk_size: chunk.len() as u64,
@@ -990,9 +1133,148 @@ fn decodes_both_inno_compression_layers_and_refuses_trailing_bytes() {
             }],
             equivalent_locations: Vec::new(),
         }],
+        slices: Vec::new(),
     };
     let mut out = Vec::new();
     assert_eq!(installer.copy_entry(0, &mut out).unwrap(), original.len() as u64);
     assert_eq!(out, original);
     fs::remove_file(path).unwrap();
+}
+
+fn sliced_files() -> Vec<FixtureFile> {
+    ["first file, longer than one slice", "second"]
+        .iter()
+        .enumerate()
+        .map(|(index, text)| FixtureFile {
+            destination: format!("{{app}}\\FILE{index}.TXT"),
+            before: String::new(),
+            after: String::new(),
+            data: text.as_bytes().to_vec(),
+        })
+        .collect()
+}
+
+const ONE_PER_DISK: Sliced = Sliced {
+    room: 16,
+    slices_per_disk: 1,
+};
+
+#[test]
+fn reads_chunks_from_external_slices() {
+    let files = sliced_files();
+    let (installer, slices) =
+        fixture_with_layout(Version::V562, &files, 4, &[0, 1], None, Some(ONE_PER_DISK));
+    // The first chunk starts in slice 0 and ends in slice 2, across two
+    // slice headers. The second starts in slice 2 after it.
+    assert_eq!(slices.len(), 3);
+    let path = on_disk_with_slices(&installer, &slices);
+    let opened = Installer::open_path(&path).unwrap();
+    for (index, file) in files.iter().enumerate() {
+        let mut output = Vec::new();
+        opened.copy_entry(index, &mut output).unwrap();
+        assert_eq!(output, file.data);
+    }
+    remove_with_slices(&path, slices.len());
+
+    // An LZMA2 chunk decodes across slices too.
+    let text = LZMA_TEXT.repeat(20);
+    let file = FixtureFile {
+        destination: "{app}\\README.TXT".into(),
+        before: String::new(),
+        after: String::new(),
+        data: text.clone(),
+    };
+    let layout = Sliced {
+        room: 10,
+        slices_per_disk: 1,
+    };
+    let (installer, slices) =
+        fixture_with_layout(Version::V562, &[file], 4, &[0], Some(&LZMA2), Some(layout));
+    assert!(slices.len() > 2);
+    let path = on_disk_with_slices(&installer, &slices);
+    let mut output = Vec::new();
+    Installer::open_path(&path)
+        .unwrap()
+        .copy_entry(0, &mut output)
+        .unwrap();
+    assert_eq!(output, text);
+    remove_with_slices(&path, slices.len());
+}
+
+fn open_error(path: &Path) -> String {
+    match Installer::open_path(path) {
+        Ok(_) => panic!("{} opened", path.display()),
+        Err(error) => error.to_string(),
+    }
+}
+
+#[test]
+fn refuses_missing_damaged_or_changed_slices() {
+    let files = sliced_files();
+    let (installer, slices) =
+        fixture_with_layout(Version::V562, &files, 4, &[0, 1], None, Some(ONE_PER_DISK));
+
+    let path = on_disk_with_slices(&installer, &slices[..2]);
+    assert!(open_error(&path).contains("missing installer slice"));
+    remove_with_slices(&path, slices.len());
+
+    let mut damaged = slices.clone();
+    damaged[1][0] ^= 1;
+    let path = on_disk_with_slices(&installer, &damaged);
+    assert!(open_error(&path).contains("invalid installer slice signature"));
+    remove_with_slices(&path, slices.len());
+
+    let mut short = slices.clone();
+    short[2].pop();
+    let path = on_disk_with_slices(&installer, &short);
+    assert!(open_error(&path).contains("length mismatch"));
+    remove_with_slices(&path, slices.len());
+
+    // A slice that changes after the installer is opened isn't read.
+    let path = on_disk_with_slices(&installer, &slices);
+    let opened = Installer::open_path(&path).unwrap();
+    let mut longer = slices[0].clone();
+    longer.push(0);
+    fs::write(slice_path(&path, 1), longer).unwrap();
+    let error = opened.copy_entry(0, &mut Vec::new()).err().unwrap();
+    assert!(error.to_string().contains("installer size changed"));
+    remove_with_slices(&path, slices.len());
+
+    let layout = Sliced {
+        room: 16,
+        slices_per_disk: 2,
+    };
+    let (installer, slices) =
+        fixture_with_layout(Version::V562, &files, 4, &[0, 1], None, Some(layout));
+    let path = on_disk_with_slices(&installer, &slices);
+    assert!(open_error(&path).contains("slices per disk"));
+    remove_with_slices(&path, slices.len());
+}
+
+#[test]
+fn refuses_slice_rows_in_an_embedded_payload() {
+    let (mut installer, slices) = fixture_with_layout(
+        Version::V562,
+        &sliced_files(),
+        4,
+        &[0, 1],
+        None,
+        Some(ONE_PER_DISK),
+    );
+    // Give the loader table a data offset: the payload is then said to be
+    // in the setup program, where no row may name a later slice.
+    installer[36..40].copy_from_slice(&128u32.to_le_bytes());
+    let checksum = crc32(&installer[..40]);
+    installer[40..44].copy_from_slice(&checksum.to_le_bytes());
+    let path = on_disk_with_slices(&installer, &slices);
+    assert!(open_error(&path).contains("embedded Inno payload names a slice"));
+    remove_with_slices(&path, slices.len());
+
+    let mut table = vec![0u8; 74];
+    table[0..4].copy_from_slice(&2u32.to_le_bytes());
+    table[4..8].copy_from_slice(&1u32.to_le_bytes());
+    assert!(data_table(&table, 1).is_err());
+    table[0..8].copy_from_slice(&[0; 8]);
+    table[4..8].copy_from_slice(&(MAX_SLICES as u32).to_le_bytes());
+    assert!(data_table(&table, 1).is_err());
 }

@@ -1,0 +1,112 @@
+version 6.0.8447.0
+ CWinApp's fields: 1 0 0 0 1 0 state
+GetRuntimeClass
+ 3571 [CBitmap] is 1792=1 size=8 schema=ffff factory=0 linked=0 bases CGdiObject CObject
+ 3573 [CBrush] is 1794=1 size=8 schema=ffff factory=0 linked=0 bases CGdiObject CObject
+ 3574 [CButton] is 1795=1 size=64 schema=ffff factory=0 linked=0 bases CWnd CCmdTarget CObject
+ 3577 [CCheckListBox] is 1797=1 size=72 schema=ffff factory=0 linked=0 bases CListBox CWnd CCmdTarget CObject
+ 3582 [CComboBox] is 1802=1 size=64 schema=ffff factory=0 linked=0 bases CWnd CCmdTarget CObject
+ 3597 [CDialog] is 1816=1 size=96 schema=ffff factory=0 linked=0 bases CWnd CCmdTarget CObject
+ 3610 [CEdit] is 1829=1 size=64 schema=ffff factory=0 linked=0 bases CWnd CCmdTarget CObject
+ 3616 [CFileException] is 1835=1 size=20 schema=ffff factory=0 linked=0 bases CException CObject
+ 3619 [CFont] is 1838=1 size=8 schema=ffff factory=0 linked=0 bases CGdiObject CObject
+ 3626 [CGdiObject] is 1843=1 size=8 schema=ffff factory=1 linked=0 bases CObject
+ 3639 [CListBox] is 1847=1 size=64 schema=ffff factory=0 linked=0 bases CWnd CCmdTarget CObject
+ 3640 [CListCtrl] is 1848=1 size=64 schema=ffff factory=0 linked=0 bases CWnd CCmdTarget CObject
+ 3663 [CObject] is 1871=1 size=4 schema=ffff factory=0 linked=0 bases
+ 3692 [CPalette] is 1900=1 size=8 schema=ffff factory=0 linked=0 bases CGdiObject CObject
+ 3708 [CRichEditCtrl] is 1916=1 size=64 schema=ffff factory=0 linked=0 bases CWnd CCmdTarget CObject
+ 3711 [CScrollBar] is 1919=1 size=64 schema=ffff factory=0 linked=0 bases CWnd CCmdTarget CObject
+ 3719 [CSpinButtonCtrl] is 1927=1 size=64 schema=ffff factory=0 linked=0 bases CWnd CCmdTarget CObject
+ 3721 [CStatic] is 1929=1 size=64 schema=ffff factory=0 linked=0 bases CWnd CCmdTarget CObject
+ 3738 [CWinApp] is 1946=1 size=196 schema=ffff factory=0 linked=0 bases CWinThread CCmdTarget CObject
+ 3742 [CWnd] is 1949=1 size=64 schema=ffff factory=1 linked=0 bases CCmdTarget CObject
+factories
+ CGdiObject: made=1 of its class=1
+CCmdTarget's methods
+ CCmdTarget: 2976@13 2982@8 2982@19 2982@20 2982@21 2985@15 3079@8 3079@19 3079@20 3079@21 3081@14 3136@17 3147@8 3147@19 3147@20 3147@21 3259@8 3259@19 3259@20 3259@21 3262@16 3825@9 3825@10 3830@11 3831@9 3831@10 4080@7 4465@18 4622@6 6055@8 6055@19 6055@20 6055@21
+maps: the base, the entries and the rest; then the first entries
+ command: map=1 again the same=1
+  map ptr ptr
+  entries 0 0 0 0 ptr 84 65535 0
+ dispatch: map=1 again the same=1
+  map ptr ptr ptr ptr
+  at it -1
+  at it -1
+  entries 0 -1 0 0 0 0 -1 0
+ connection: map=1 again the same=1
+  map ptr ptr
+  entries 0 -1 ptr ptr 0 0 0 0
+ interface: map=1 again the same=1
+  map ptr ptr
+  entries ptr 16 0 -1 0 0 ptr ptr
+  interface 20400-0-c0-46000000 at 10
+ event sink: map=1 again the same=1
+  map ptr ptr ptr
+  at it -1
+  entries 0 -1 0 0 0 0 -1 0 -1 -1
+ CCmdTarget's fields: 1 0 0 0 1 0 state
+ IsInvokeAllowed(1)=1 (0)=1 (-4)=1
+ GetDispatchIID=0 id=11111111
+ GetTypeInfoCount=0
+ GetTypeLibCache=0
+ GetTypeLib=80029c4a library=11111111
+ OnCreateAggregates=1
+ GetInterfaceHook=0
+ GetExtraConnectionPoints=0
+ GetConnectionHook=0
+ OnFinalRelease
+  destructor called, flags=1
+CWnd's methods
+ CWnd's fields: 1 0 0 0 1 0 state
+ CWnd: 2976@13 2982@8 2982@19 2982@20 2982@21 2982@28 2982@47 2985@15 3079@8 3079@19 3079@20 3079@21 3079@28 3079@47 3081@14 3136@17 3147@8 3147@19 3147@20 3147@21 3147@28 3147@47 3259@8 3259@19 3259@20 3259@21 3259@28 3259@47 3262@16 3825@9 3825@10 3825@46 3830@11 3831@9 3831@10 3831@46 4080@7 4353@39 4465@18 4465@45 4627@6 6055@8 6055@19 6055@20 6055@21 6055@28 6055@47
+ OnAmbientProperty(-701) reads ffffffff
+ OnAmbientProperty(-702) reads ffffffff
+ OnAmbientProperty(-703) reads ffffffff
+ OnAmbientProperty(-704) reads ffffffff
+ OnAmbientProperty(-705) reads ffffffff
+ OnAmbientProperty(-706) reads ffffffff
+ OnAmbientProperty(-707) reads ffffffff
+ OnAmbientProperty(-708) reads ffffffff
+ OnAmbientProperty(-709) reads ffffffff
+ OnAmbientProperty(-710) reads ffffffff
+ OnAmbientProperty(-711) reads ffffffff
+ OnAmbientProperty(-712) reads ffffffff
+ OnAmbientProperty(-713) reads ffffffff
+ OnAmbientProperty(-714) reads ffffffff
+ OnAmbientProperty(-715) reads ffffffff
+ OnAmbientProperty(-716) reads ffffffff
+ OnAmbientProperty(0) reads ffffffff
+ OnAmbientProperty(1) reads ffffffff
+ OnAmbientProperty(0) with zeros reads ffffffff
+ OnAmbientProperty(1) with zeros reads ffffffff
+ SetOccDialogInfo=0
+ PostNcDestroy at 22
+ DestroyWindow at 24
+ PostNcDestroy at 43
+ OnFinalRelease without a window
+  PostNcDestroy called
+ OnFinalRelease with a window
+  DestroyWindow called
+CDialog's methods
+ CDialog's fields: 1 0 0 0 1 0 state
+ CDialog: 2976@13 2982@8 2982@19 2982@20 2982@21 2982@28 2985@15 3079@8 3079@19 3079@20 3079@21 3079@28 3081@14 3136@17 3147@8 3147@19 3147@20 3147@21 3147@28 3259@8 3259@19 3259@20 3259@21 3259@28 3262@16 3825@9 3825@10 3825@46 3830@11 3831@9 3831@10 3831@46 4080@7 4353@39 4465@18 4627@6 6052@47 6055@8 6055@19 6055@20 6055@21 6055@28
+ DestroyWindow at 24
+  fields from 64 101 101 0 0 0 0 0 0
+ SetOccDialogInfo=1
+ kept at 92
+ CWinApp: 2976@13 2982@8 2982@19 2982@20 2982@21 2985@15 3079@8 3079@19 3079@20 3079@21 3081@14 3136@17 3147@8 3147@19 3147@20 3147@21 3259@8 3259@19 3259@20 3259@21 3262@16 3825@9 3825@10 3830@11 3831@9 3831@10 4080@7 4465@18 4622@6 6055@8 6055@19 6055@20 6055@21
+ CWnd::FromHandle's fields: 1 0 0 0 1 0 state
+ 6377's fields: 1 0 0 0 1 0 ptr
+ 6378's fields: 1 0 0 0 1 0 ptr
+ 6379's fields: 1 0 0 0 1 0 ptr
+ 6380's fields: 1 0 0 0 1 0 ptr
+ AfxBeginThread's fields: 1 0 0 0 1 0 state
+CException::ReportError
+  GetErrorMessage sees last error 4242
+  box, empty text=0
+  GetErrorMessage sees last error 4242
+  box, empty text=1
+  GetErrorMessage sees last error 4242
+  box, empty text=0
+done

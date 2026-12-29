@@ -102,11 +102,12 @@ export class DiskStore {
     if (!meta || meta.chunk !== chunkSize) {
       return false;
     }
-    machine.begin_image(meta.size);
     // Numbers sort before strings, so this is every piece and not the
     // meta record.
+    const pieces = IDBKeyRange.upperBound(Number.MAX_SAFE_INTEGER);
+    machine.begin_image(meta.size, (await done(store.count(pieces))) * chunkSize);
     await new Promise((resolve, reject) => {
-      const cursor = store.openCursor(IDBKeyRange.upperBound(Number.MAX_SAFE_INTEGER));
+      const cursor = store.openCursor(pieces);
       cursor.onsuccess = () => {
         const at = cursor.result;
         if (!at) {

@@ -1,6 +1,6 @@
 //! The text of an RTF document, as Rich Edit 1.0 takes it in through
-//! EM_STREAMIN with SF_RTF: what it would show, and the colour most of it
-//! is written in. The rest of the formatting is dropped. Paragraphs and
+//! EM_STREAMIN with SF_RTF: what it would show and the character formats
+//! of its parts. The formats of paragraphs are dropped. Paragraphs and
 //! line breaks end with CR LF, as the lines of a multi-line edit control
 //! do.
 //!
@@ -11,11 +11,13 @@
 //! their groups: the font, colour and style tables, the document's
 //! information, pictures, objects, headers and footers, a field's
 //! instructions, and every group that starts with `\*`. The colour
-//! table's entries are read as it is skipped, for `\cf`.
-
-use std::collections::HashMap;
+//! table's entries are read as it is skipped, for `\cf`, and the font
+//! table's for `\f`.
 
 use crate::win32::nls::CodePage;
+use crate::win32::user32::controls::edit::rich::{
+    CFE_BOLD, CFE_ITALIC, CFE_STRIKEOUT, CFE_UNDERLINE,
+};
 
 /// The destinations whose groups hold no text to show.
 const SKIPPED: &[&str] = &[
@@ -49,15 +51,68 @@ const SKIPPED: &[&str] = &[
 ];
 
 /// A group's state: whether its text is skipped, how many characters
-/// stand in for each `\u` character (`\uc`), the colour table's entry
-/// its characters are written in (`\cf`, 0 for the automatic colour),
-/// and whether it is the colour table.
+/// stand in for each `\u` character (`\uc`), the format of its
+/// characters, and whether it is the colour table or in the font table.
 #[derive(Clone, Copy)]
 struct Group {
     skip: bool,
     uc: usize,
-    cf: usize,
+    chars: Chars,
     colors: bool,
+    fonts: bool,
+}
+
+/// The font of a document's characters.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Face {
+    /// No control word has chosen one yet.
+    Unset,
+    /// The document's default font (`\plain`).
+    Default,
+    /// A number of the font table (`\f`).
+    Number(i64),
+}
+
+/// A character format as the control words set it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Chars {
+    pub face: Face,
+    /// `\fs`, the size in half points: 24 at first and after `\plain`.
+    pub size: i32,
+    /// Whether `\fs` and `\cf` gave the size and the colour.
+    pub sized: bool,
+    pub colored: bool,
+    /// `\b`, `\i`, `\ul` and `\strike`, as CHARFORMAT's effects.
+    pub effects: u32,
+    /// The effects that a control word turned off, as `\b0` does.
+    pub cleared: u32,
+    /// The colour table's entry (`\cf`), 0 for the automatic colour.
+    pub cf: usize,
+    /// `\up`, or `\dn` below 0, in half points.
+    pub offset: i32,
+}
+
+/// `\plain`'s.
+pub const PLAIN: Chars = Chars {
+    face: Face::Default,
+    size: 24,
+    sized: false,
+    colored: false,
+    effects: 0,
+    cleared: 0,
+    cf: 0,
+    offset: 0,
+};
+
+/// An entry of the font table.
+#[derive(Clone, Debug, Default)]
+pub struct Font {
+    pub number: i64,
+    pub name: Vec<u8>,
+    /// `\fcharset`, or 1 (DEFAULT_CHARSET) without it.
+    pub charset: u32,
+    /// LOGFONT's pitch and family, from `\fprq` and the family's word.
+    pub pitch: u32,
 }
 
 /// What an RTF document shows.
@@ -65,10 +120,30 @@ pub struct Document {
     /// Each character's byte, with CR LF for each paragraph and line
     /// break.
     pub text: Vec<u8>,
-    /// The colour (a COLORREF) that most of the characters other than
-    /// line ends are written in, or None for the automatic colour, the
-    /// window text's.
-    pub color: Option<u32>,
+    /// How many bytes of the text have which format, in order.
+    pub parts: Vec<(usize, Chars)>,
+    pub fonts: Vec<Font>,
+    /// The default font's number (`\deff`).
+    pub default_font: i64,
+    /// The colour table: None for an entry with no colour.
+    pub colors: Vec<Option<u32>>,
+}
+
+impl Document {
+    /// The font table's entry for `face`, the default font's where the
+    /// table hasn't its number.
+    pub fn font(&self, face: Face) -> Option<&Font> {
+        let numbered = |n: i64| self.fonts.iter().find(|f| f.number == n);
+        match face {
+            Face::Number(n) => numbered(n).or_else(|| numbered(self.default_font)),
+            _ => numbered(self.default_font),
+        }
+    }
+
+    /// The colour of the table's entry `cf`.
+    pub fn color_of(&self, cf: usize) -> Option<u32> {
+        self.colors.get(cf).copied().flatten()
+    }
 }
 
 /// The text of `rtf`, in the ANSI code page `page`, as `read` gives it.
@@ -88,14 +163,22 @@ pub fn read(rtf: &[u8], page: CodePage) -> Document {
     // automatic colour), and the entry being read.
     let mut table: Vec<Option<u32>> = Vec::new();
     let mut rgb: Option<[u8; 3]> = None;
-    // How many characters each entry of the table colours.
-    let mut counts: HashMap<usize, usize> = HashMap::new();
+    let mut parts: Vec<(usize, Chars)> = Vec::new();
+    // The font table's entries, the one being read, and the default's
+    // number.
+    let mut fonts: Vec<Font> = Vec::new();
+    let mut entry = Font::default();
+    let mut default_font = 0;
     let mut stack: Vec<Group> = Vec::new();
     let mut group = Group {
         skip: false,
         uc: 1,
-        cf: 0,
+        chars: Chars {
+            face: Face::Unset,
+            ..PLAIN
+        },
         colors: false,
+        fonts: false,
     };
     // Characters still to skip after a `\u` character.
     let mut pending = 0usize;
@@ -108,8 +191,9 @@ pub fn read(rtf: &[u8], page: CodePage) -> Document {
             *pending -= 1;
         } else if !group.skip {
             out.push(byte);
-            if !matches!(byte, b'\r' | b'\n') {
-                *counts.entry(group.cf).or_default() += 1;
+            match parts.last_mut() {
+                Some((n, chars)) if *chars == group.chars => *n += 1,
+                _ => parts.push((1, group.chars)),
             }
         }
     };
@@ -158,7 +242,37 @@ pub fn read(rtf: &[u8], page: CodePage) -> Document {
                     if first && SKIPPED.contains(&word) {
                         group.skip = true;
                         group.colors = word == "colortbl";
+                        group.fonts = word == "fonttbl";
                     }
+                    if group.fonts {
+                        let n = number.unwrap_or(0);
+                        match word {
+                            "f" => {
+                                entry = Font {
+                                    number: n,
+                                    charset: 1,
+                                    ..Font::default()
+                                }
+                            }
+                            "froman" => entry.pitch |= 0x10,
+                            "fswiss" => entry.pitch |= 0x20,
+                            "fmodern" => entry.pitch |= 0x30,
+                            "fscript" => entry.pitch |= 0x40,
+                            "fdecor" => entry.pitch |= 0x50,
+                            "fprq" => entry.pitch |= n as u32 & 3,
+                            "fcharset" => entry.charset = n as u8 as u32,
+                            _ => {}
+                        }
+                    }
+                    let on = |effect: u32, chars: &mut Chars| {
+                        if number == Some(0) {
+                            chars.effects &= !effect;
+                            chars.cleared |= effect;
+                        } else {
+                            chars.effects |= effect;
+                        }
+                    };
+                    let chars = &mut group.chars;
                     // A colour table's component, 0 to 255.
                     let part = number.unwrap_or(0).clamp(0, 255) as u8;
                     match word {
@@ -170,8 +284,27 @@ pub fn read(rtf: &[u8], page: CodePage) -> Document {
                             };
                             rgb.get_or_insert([0; 3])[at] = part;
                         }
-                        "cf" => group.cf = number.unwrap_or(0).max(0) as usize,
-                        "plain" => group.cf = 0,
+                        "cf" => {
+                            chars.cf = number.unwrap_or(0).max(0) as usize;
+                            chars.colored = true;
+                        }
+                        "plain" => *chars = PLAIN,
+                        "deff" => default_font = number.unwrap_or(0),
+                        "f" => chars.face = Face::Number(number.unwrap_or(0)),
+                        "fs" => {
+                            chars.size = number.unwrap_or(24).clamp(1, 3276) as i32;
+                            chars.sized = true;
+                        }
+                        "b" => on(CFE_BOLD, chars),
+                        "i" => on(CFE_ITALIC, chars),
+                        "ul" | "uld" | "uldb" | "ulw" => on(CFE_UNDERLINE, chars),
+                        "ulnone" => {
+                            chars.effects &= !CFE_UNDERLINE;
+                            chars.cleared |= CFE_UNDERLINE;
+                        }
+                        "strike" => on(CFE_STRIKEOUT, chars),
+                        "up" => chars.offset = number.unwrap_or(6).clamp(0, 3276) as i32,
+                        "dn" => chars.offset = -(number.unwrap_or(6).clamp(0, 3276) as i32),
                         "par" | "line" | "sect" | "page" => {
                             put(&mut out, &group, &mut pending, b'\r');
                             put(&mut out, &group, &mut pending, b'\n');
@@ -212,13 +345,18 @@ pub fn read(rtf: &[u8], page: CodePage) -> Document {
                         b'*' => {
                             if first {
                                 group.skip = true;
+                                group.fonts = false;
                             }
                         }
                         b'\'' => {
                             let hex = rtf.get(i..i + 2).and_then(|h| std::str::from_utf8(h).ok());
                             if let Some(byte) = hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
                                 i += 2;
-                                put(&mut out, &group, &mut pending, byte);
+                                if group.fonts {
+                                    entry.name.push(byte);
+                                } else {
+                                    put(&mut out, &group, &mut pending, byte);
+                                }
                             }
                         }
                         b'~' => put(&mut out, &group, &mut pending, ansi(0xA0, b' ')),
@@ -240,18 +378,21 @@ pub fn read(rtf: &[u8], page: CodePage) -> Document {
                 let entry = rgb.take().map(|[r, g, b]| u32::from_le_bytes([r, g, b, 0]));
                 table.push(entry);
             }
+            b';' if group.fonts => {
+                fonts.push(std::mem::take(&mut entry));
+            }
+            byte if group.fonts => entry.name.push(byte),
             byte => put(&mut out, &group, &mut pending, byte),
         }
         first = false;
     }
-    // The entry that colours the most characters, the lowest of those
-    // that tie.
-    let most = counts
-        .into_iter()
-        .max_by_key(|&(cf, n)| (n, std::cmp::Reverse(cf)))
-        .map(|(cf, _)| cf);
-    let color = most.and_then(|cf| table.get(cf).copied().flatten());
-    Document { text: out, color }
+    Document {
+        text: out,
+        parts,
+        fonts,
+        default_font,
+        colors: table,
+    }
 }
 
 #[cfg(test)]
@@ -313,13 +454,14 @@ mod tests {
         );
     }
 
-    /// The colour of `rtf`'s text in code page 1252.
+    /// The colour of the first of `rtf`'s characters.
     fn color(rtf: &str) -> Option<u32> {
-        super::read(rtf.as_bytes(), CodePage::WESTERN).color
+        let doc = super::read(rtf.as_bytes(), CodePage::WESTERN);
+        doc.color_of(doc.parts[0].1.cf)
     }
 
     #[test]
-    fn the_text_takes_the_colour_most_of_it_is_written_in() {
+    fn the_text_has_the_colour_of_its_table_entry() {
         // Outpost 2's mission objectives: green, table entry 4, on the
         // black background the game gives the control.
         let table = r"{\colortbl;\red0\green0\blue0;\red0\green0\blue255;
@@ -333,10 +475,6 @@ mod tests {
             shown(&rtf),
             "Evacuate a Basic Lab kit.\r\nEvacuate the Earthworker.\r\n"
         );
-        // Most of it in blue, a word in red.
-        let table = r"{\colortbl;\red255\green0\blue0;\red0\green0\blue255;}";
-        let rtf = format!(r"{{\rtf1{table}\cf2 mostly blue {{\cf1 red}} text}}");
-        assert_eq!(color(&rtf), Some(0x00FF_0000));
     }
 
     #[test]
@@ -353,6 +491,54 @@ mod tests {
             color(&format!(r"{{\rtf1{table}{{\cf1 red}}}}")),
             Some(0x0000_00FF)
         );
+    }
+
+    /// The parts, fonts and colours as Rich Edit 1.0 takes them
+    /// (fixtures/probe-rich-edit): Dark Side of the Moon's dialogue has a
+    /// group of its own for each line, and one for each break between
+    /// them, which no control word formats.
+    #[test]
+    fn the_parts_have_their_formats() {
+        let rtf = r"{\rtf1\ansi\deff0{\fonttbl{\f0\fnil Zurich;}
+{\f1\fmodern\fcharset2\fprq1{\*\panose 02}Other One;}}
+{\colortbl;\red0\green128\blue0;}
+{\plain\adjustright\f1\fs36 \cf1 First}{\par}{\b\i0\ul a\b0\dn4 b}\f7 c}";
+        let doc = super::read(rtf.as_bytes(), CodePage::WESTERN);
+        assert_eq!(doc.text, b"First\r\nabc");
+        let unset = super::Chars {
+            face: super::Face::Unset,
+            ..super::PLAIN
+        };
+        let first = super::Chars {
+            face: super::Face::Number(1),
+            size: 36,
+            sized: true,
+            cf: 1,
+            colored: true,
+            ..super::PLAIN
+        };
+        let a = super::Chars {
+            effects: super::CFE_BOLD | super::CFE_UNDERLINE,
+            cleared: super::CFE_ITALIC,
+            ..unset
+        };
+        let b = super::Chars {
+            effects: super::CFE_UNDERLINE,
+            cleared: super::CFE_ITALIC | super::CFE_BOLD,
+            offset: -4,
+            ..unset
+        };
+        let c = super::Chars {
+            face: super::Face::Number(7),
+            ..unset
+        };
+        assert_eq!(doc.parts, [(5, first), (2, unset), (1, a), (1, b), (1, c)]);
+        assert_eq!(doc.color_of(1), Some(0x0000_8000));
+        let font = doc.font(first.face).unwrap();
+        assert_eq!(font.name, b"Other One");
+        assert_eq!((font.charset, font.pitch), (2, 0x31));
+        let name = &doc.font(c.face).unwrap().name;
+        assert_eq!(name, b"Zurich", "the default font's");
     }
 
     #[test]

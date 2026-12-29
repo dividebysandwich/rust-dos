@@ -61,7 +61,8 @@ use crate::cpu::Cpu;
 const EOF: u32 = u32::MAX;
 
 /// The first ordinal of these functions: after Windows' last and the
-/// built-in MSVCRT's other functions that Windows doesn't have.
+/// built-in MSVCRT's other functions that Windows doesn't have, but for
+/// CRTDLL.DLL's own, which come after these (`is_crtdlls`).
 #[cfg(test)]
 const FIRST_ORDINAL: u16 = 770;
 
@@ -1745,7 +1746,7 @@ mod tests {
         assert!(!is_iostream("??0exception@@QAE@XZ"));
         assert!(!is_iostream("malloc"));
         for api in super::super::apis::APIS.iter().filter(|a| a.ordinal != 0) {
-            let ours = api.ordinal >= FIRST_ORDINAL;
+            let ours = api.ordinal >= FIRST_ORDINAL && !super::super::is_crtdlls(api.name);
             assert_eq!(is_iostream(api.name), ours, "{}", api.name);
         }
     }

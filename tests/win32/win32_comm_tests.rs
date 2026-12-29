@@ -244,6 +244,7 @@ fn run_in(base: PathBuf) -> (Box<Cpu>, u8, String) {
     text.extend(&console.stderr);
     let text = String::from_utf8_lossy(&text).into_owned();
     assert!(ended, "the program didn't end: {text:?}");
+    crate::assert_ended_by_itself(&cpu);
     let code = cpu.errorlevel;
     (cpu, code, text)
 }

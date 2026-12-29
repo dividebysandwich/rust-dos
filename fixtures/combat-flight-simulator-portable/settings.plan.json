@@ -1,0 +1,131 @@
+{
+  "cycles": 30000,
+  "start_time": "1999-06-01 12:00:00",
+  "drives": {
+    "C": {
+      "arg": "installed",
+      "how": "overlay"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "voodoo3": {
+      "window": "none",
+      "toadforce_gl": false,
+      "renderer": [
+        "video.voodoo.opengl",
+        false
+      ],
+      "answers": {
+        "/api/win32": [
+          "active"
+        ],
+        "/api/status": [
+          "program",
+          "process_depth",
+          "video.voodoo.gpu_2d.direct_grants"
+        ]
+      }
+    }
+  },
+  "stops": [
+    {
+      "ms": 2700,
+      "input": [
+        {
+          "type": "key",
+          "key": "esc",
+          "hold_ms": 150
+        }
+      ]
+    },
+    {
+      "ms": 7000,
+      "shot": "menu",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 415,
+          "y": 440
+        }
+      ]
+    },
+    {
+      "ms": 12000,
+      "shot": "settings",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 210,
+          "y": 187
+        }
+      ]
+    },
+    {
+      "ms": 13000,
+      "shot": "complexity",
+      "input": [
+        {
+          "type": "key",
+          "key": "esc",
+          "hold_ms": 150
+        }
+      ]
+    },
+    {
+      "ms": 14000,
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 530,
+          "y": 149
+        }
+      ]
+    },
+    {
+      "ms": 17000,
+      "shot": "realism",
+      "input": [
+        {
+          "type": "key",
+          "key": "esc",
+          "hold_ms": 150
+        }
+      ]
+    },
+    {
+      "ms": 19000,
+      "input": [
+        {
+          "type": "key",
+          "key": "esc",
+          "hold_ms": 150
+        }
+      ]
+    },
+    {
+      "ms": 21000,
+      "shot": "back",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 555,
+          "y": 223
+        }
+      ]
+    },
+    {
+      "ms": 27000,
+      "shot": "quick-combat"
+    }
+  ],
+  "click_settle_ms": 50
+}

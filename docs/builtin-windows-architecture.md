@@ -157,25 +157,28 @@ that know the trap kinds each know this one: `is_service_trap`,
 service checks, the profiler's `Win32` zone and the debugger's trap
 names.
 
-A trap leaves translated code for the interpreter on every call. A
-function that programs call many times a frame and that Windows has as
-a few instructions can instead be that x86 code (`Conv::Code`): it goes
-in the code section after the stubs and vtables, its export points at
-it, and its stub jumps to it, so the recompiler translates it with the
-program's code. MSVCRT's `_ftol` is Windows 98 SE's: it sets the
-control word to chop, stores the integer with `FISTP` and puts the
-control word back. Its Rust function stays for states saved when it was
-a trap, whose memory still has that stub. `_EH_prolog`, which Visual
-C++ 6 code calls at the start of a function to make its C++ exception
-frame, is code too: Wine's nine instructions, which push the frame on
-the caller's stack and return with ESP and EBP moved, leaving the
-registers and stack as Windows' ten do. It has been code since the DLL
-had it, so no state holds a trap for it, and its Rust function is
-`stubs::never_a_trap`, which ends the program as a call of an unknown
-function does. `_chkesp`, which code built with `/GZ` calls with the
-flags of a check of ESP, is code for the same reason as `_ftol`, and
-because it raises its breakpoint in the program's own context, with
-the frame Windows 98 SE's builds.
+The recompiler has a 32-bit program's trap in its blocks, and goes on
+after it where the function changed nothing that the code depends on
+("What a block holds" in [dynrec.md](dynrec.md)). Each call still runs
+Rust code that reads the arguments and checks what changed. A function
+that programs call many times a frame and that Windows has as a few
+instructions can instead be that x86 code (`Conv::Code`): it goes in the
+code section after the stubs and vtables, its export points at it, and
+its stub jumps to it, so the recompiler translates it with the program's
+code. MSVCRT's `_ftol` is Windows 98 SE's: it sets the control word to
+chop, stores the integer with `FISTP` and puts the control word back.
+Its Rust function stays for states saved when it was a trap, whose
+memory still has that stub. `_EH_prolog`, which Visual C++ 6 code calls
+at the start of a function to make its C++ exception frame, is code too:
+Wine's nine instructions, which push the frame on the caller's stack and
+return with ESP and EBP moved, leaving the registers and stack as
+Windows' ten do. It has been code since the DLL had it, so no state
+holds a trap for it, and its Rust function is `stubs::never_a_trap`,
+which ends the program as a call of an unknown function does.
+`_chkesp`, which code built with `/GZ` calls with the flags of a check
+of ESP, is code for the same reason as `_ftol`, and because it raises
+its breakpoint in the program's own context, with the frame Windows 98
+SE's builds.
 
 Code that needs the DLL's variables is `Conv::CodeVars`: its `Fixup`s
 name the places in the code that hold a variable's address, which the
@@ -211,6 +214,29 @@ each child. When the parent dies, a surviving child becomes the scene
 root for its descendants. GetScene walks the parent links. See
 `fixtures/probe-d3drm-frames`.
 
+What a frame holds beyond its links and its matrix (colors, material
+mode, visuals, the place in the scene that Windows worked out last) and
+a viewport's projection are in the process's host state,
+`d3drm/scene.rs`, by the object's address. A viewport looks from the
+last place worked out for its camera, which a later change of the
+matrix doesn't move by itself. See `fixtures/probe-d3drm-scene`.
+
+A Render of a scene with the program's own visuals is a task
+(`d3drm/render.rs`), since it calls the program between the meshes. The
+frames' places, the lights and what the device had before are kept
+beside the task, so that a function can change the scene or Render
+itself. See `fixtures/probe-d3drm-user`.
+
+The frame views share a local transform. Frame3 can read the world
+transform or specify a reference frame. A child that outlives its
+parent keeps its world transform. Like Windows, the built-in works out
+the child's local matrix again from that and the parent's last world
+transform, so a parent with a collapsed axis flattens the child too.
+Before changing a frame, reserve guest heap storage for it and its
+descendants, starting at the leaves. New children of a frame with
+storage also get their blocks before attachment. Release can then
+detach even a deep hierarchy without allocating guest memory.
+
 CreateLight and CreateLightRGB return a light with one count shared by
 all its interfaces. A frame retains each light once. Adding it to a
 different frame transfers that reference. The list links live in the
@@ -221,15 +247,48 @@ CreateDeviceFromD3D wraps an immediate-mode device. Each viewport
 keeps a camera and a weak link to the device wrapper. The DLL's
 viewport list lets the last device release clear just that wrapper's
 links. The viewport interfaces share one reference count and one
-application value. Drawing still reports missing calls. See
-`fixtures/probe-d3drm-device` and `fixtures/probe-d3drm-viewport`.
+application value. See `fixtures/probe-d3drm-device` and
+`fixtures/probe-d3drm-viewport`.
+
+A mesh, a texture or a material is a block of interfaces in guest
+memory. Its reference count, groups, vertices and callbacks are host state
+(`d3drm/visual.rs`). When its last reference goes, a task runs the
+program's destroy callbacks before the block is freed. A viewport's
+Render (`d3drm/render.rs`) lights the vertices itself and draws the
+groups through the program's immediate-mode device, whose transforms,
+viewport and texture it puts back, which is rust-dos's choice. The render
+states stay as the probe's log has them. A texture's pixels go into a
+DirectDraw surface when it is first drawn, after Changed, and when the
+texture quality starts or stops to want mipmaps. They come from the
+program's image, or from the surface that the texture was made from and
+holds references of. A material's highlight goes into the vertices'
+specular color (`d3drm/material.rs` has the object). Pick
+(`d3drm/pick.rs`) looks for the point in the scene itself and draws
+nothing. Update callbacks still report missing calls. See
+`fixtures/probe-d3drm-meshes`, `fixtures/probe-d3drm-render`,
+`fixtures/probe-d3drm-surfaces` and `fixtures/probe-d3drm-objects`.
+
+`d3drm/frame/place.rs` sets a frame's place, turn and motion in another
+frame's space. The scene's fog is worked out for each vertex by its
+distance along the camera's axis, and goes to the device in the alpha of
+the specular color, so a table that the program chose isn't read. See
+`fixtures/probe-d3drm-places`.
+
+A mesh builder (`d3drm/builder.rs`) keeps points, normals and faces apart,
+and CreateMesh makes groups of them, one for each look that faces have.
+Load reads the first mesh of an X file (`d3dxof/mesh.rs`) by the ids of
+the file's templates. The program's function for textures runs as a task.
+A builder among a frame's visuals is drawn from groups of its own, which
+are made again after it changes. See `fixtures/probe-d3drm-builder`.
 
 The viewport and light methods and tables occupy a second read/execute
 section after the data and exports. On restore the loader backs the
 extra page inside the DLL's existing image reservation. When the page
 already holds viewport methods, the loader fills missing light entries
-in its unused tail. Earlier code, tables and variables keep their guest
-addresses.
+in its unused tail. The mesh builder's methods and tables, for which that
+page had no room, start a third section on the page behind it, which the
+loader adds in the same way. Earlier code, tables and variables keep
+their guest addresses.
 
 Functions are declared in Rust tables, one entry each: name, ordinal,
 argument count, calling convention, handler. The ordinal is the one the
@@ -283,6 +342,13 @@ It writes new lines only after checking that no entry has moved:
 ```sh
 RUST_DOS_BLESS_STUB_TABLES=1 cargo test --lib stub_tables
 ```
+
+A DLL's COM vtables follow its stubs, so a function added to a DLL that
+has some moves them, while the objects of older saved states point at
+the old place. The table test doesn't see that. Such a change also adds
+the counts of functions and vtables before it to `stubs::legacy_layouts`,
+which puts the new stub after the vtables, and the DLL to the list in
+`stub_tables::mend_process` that gives older images the stub.
 
 CI runs these tests in the Linux AArch64 job's early **Check the built-in
 function tables** step. Let that step check routine changes. It names
@@ -483,6 +549,10 @@ against that DLL's results in `undname_vc6.txt`).
   `SHFOLDER.DLL`, `MSXML.DLL`, `SHDOCVW.DLL`, `SETUPAPI.DLL` and
   `WINTRUST.DLL` from Windows 98 on (`loader::from_windows_98`), and a DLL
   that `windows_replaced_dlls` replaces with one of the folder's not at all.
+  `URLMON.DLL`, also from Windows 98 on, has no file: the built-in one lacks
+  most functions, and a setup has to see that it should copy its own, which
+  the loader takes first (`loader::supplied_wins`), as it does an
+  `IPHLPAPI.DLL`. `CTL3D32.DLL` is the same.
   The MFC42 fallback (`mfc42.rs`) implements a subset of the ANSI runtime
   for modal dialogs and applications with a main window. Its methods take
   the object in ECX and use the stdcall return sequence for explicit
@@ -514,25 +584,53 @@ against that DLL's results in `undname_vc6.txt`).
   (no arguments). The stock entries call virtual OnOK or OnCancel.
   Ordinal 4234 exports the same map that a stock CDialog returns
   from GetMessageMap. DefDlgProc posts Cancel for WM_CLOSE.
+
+  CreateEx and both kinds of dialog attach the object in a CBT hook,
+  before the window's first message (`mfc42/windows.rs`). From then on the
+  object's WindowProc gives each message to virtual OnWndMsg, and what
+  that doesn't handle to virtual DefWindowProc, which calls the window's
+  former procedure. The modal loop is still USER32's, so ContinueModal
+  isn't asked. WM_NOTIFY goes to virtual OnNotify, which offers it to the
+  control and then calls OnCmdMsg. WM_COMMAND goes to virtual OnCommand.
+  It offers the notification to the control's OnChildNotify, then calls
+  virtual OnCmdMsg with the command. CDialog::OnCmdMsg passes a command
+  with an ID from 8000h to EFFFh that its own maps lack to the parent or
+  owner, then to the application, whose stock map has ID_APP_EXIT, or on a
+  worker thread to the object that AfxBeginThread returned. The control's
+  notifications are dropped while UpdateData runs, and a menu command that
+  its update handler disables doesn't run. Colors, scrolling, and the
+  messages of owner-drawn items also go to the control first
+  (`mfc42/messages.rs`). PostNcDestroy is called last, once the object no
+  longer holds a window. See `fixtures/probe-mfc42-routing`,
+  `fixtures/probe-mfc42-commands` and `fixtures/probe-mfc42-window-slots`.
+
   SetWindowPos accepts the four z-order objects exported by ordinal,
   including the one LEGO Island uses to size its configuration dialog.
 
   The modal loop handles posted OK and Cancel commands and the selector's
   clicks. DDX_Control subclasses the dialog's control until it goes away.
-  A direct call to CDataExchange::Fail from DoDataExchange without a
-  prepared control rejects the edit without closing the dialog. The
-  application destroys its CDialog only after DoModal returns. Destroying
-  a still-attached dialog, restoring focus to a prepared edit, validation
-  across guest exception handlers, allocation failure through
-  CMemoryException and extension DLL resource chains are unsupported.
+  A value that DDX_Text or a DDV check refuses shows a box, gives its
+  control the focus and leaves DoDataExchange, as CDataExchange::Fail
+  does without the box. UpdateData then returns FALSE, and a dialog whose
+  first exchange fails closes with -1, or Create returns FALSE
+  (`mfc42/exchange.rs`). The application destroys its CDialog only after
+  DoModal returns. Destroying a still-attached dialog, validation across
+  guest exception handlers and allocation failure through
+  CMemoryException are unsupported. Dialog templates and strings that the
+  application lacks come from the registered extension libraries.
+
+  CImageList and CListCtrl use COMCTL32's image lists and list view
+  (`mfc42/lists.rs`). At WM_NCDESTROY, CListCtrl takes away the image
+  lists that CImageList objects have, before the control destroys its own.
 
   When InitInstance succeeds, Run invokes the application's idle and
   message handlers until PumpMessage sees WM_QUIT. The application and
   its windows can inspect messages before USER32 dispatches them. A
   creation hook attaches a CWnd before WM_NCCREATE. Its WindowProc
-  looks up handlers in the derived class's message map. The supported
-  signatures are the ones in `fixtures/probe-mfc42-pump`. Base map
-  chains, accelerator tables and tooltips are outside this subset.
+  looks up handlers in the derived class's message map, then in its base
+  classes' maps. `mapped_message` has every signature, as
+  `fixtures/probe-mfc42-signatures` measured them. Accelerator tables and
+  tooltips are outside this subset.
 
   Nested window creation shares the thread's creation hook. Child
   centering uses parent client coordinates. The drawing wrappers expose
@@ -549,13 +647,15 @@ against that DLL's results in `undname_vc6.txt`).
   4.21 runtime uses exact capacities and copies some whole strings.
 
   `CRTDLL.DLL`, `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another
-  kind (`forwarders.rs`): no stubs, only an export directory whose
-  every entry forwards to `MSVCRT.DLL`'s function of the same name, but
-  for the few whose arguments the older runtime lays out otherwise.
-  `MSVCRT20.DLL` also forwards Visual C++ 2's iostream classes, which
-  the built-in `MSVCRT.DLL` has for it alone (`msvcrt/iostream.rs`).
-  The loader loads them as DLL files and follows the forwarders, so
-  they are modules of their own names.
+  kind (`forwarders.rs`): no stubs, only an export directory whose every
+  entry forwards to `MSVCRT.DLL`'s function of the same name.
+  `CRTDLL.DLL` also has its own names (`__GetMainArgs`, `_environ_dll`
+  and the other `_dll` variables) and its own `_stat` and `_fstat`,
+  which the built-in `MSVCRT.DLL` has for it alone. `MSVCRT20.DLL` also
+  forwards Visual C++ 2's iostream classes, which the built-in
+  `MSVCRT.DLL` has for it alone (`msvcrt/iostream.rs`). The loader loads
+  them as DLL files and follows the forwarders, so they are modules of
+  their own names.
 
   The files are writable, as Windows' own are, and show as
   FILE_ATTRIBUTE_ARCHIVE. A file of the same name on C: wins: a game
@@ -630,19 +730,30 @@ All output goes through the emulated video hardware (`screen.rs`):
   one-pixel strokes (`gdi32/sans8.rs`): the printable ASCII characters, code
   page 1252's other letters and its Spanish and French punctuation, the
   Central European and Baltic letters with a stroke, and the Latin letters
-  with accents built from them. A letter that code page 1252 lacks is as
-  wide as its glyph there. The System font's 16-pixel size, VGASYS.FON's, is
-  drawn with the glyphs of Wine's System font (`gdi32/system16.rs`, from
-  `tools/gen_system_glyphs.py`), which has VGASYS.FON's widths. The
-  characters code page 437 lacks (Central European, Cyrillic, Greek, Turkish
-  and Baltic letters) are drawn from FreeDOS's CPIDOS fonts in the same
-  three sizes, which `tools/gen_cpi_glyphs.py` extracts into
-  `video/assets/CPIDOS_glyphs.bin`. A font's bytes are those of its
-  character set's code page; the raster faces have the system locale's
-  character set, Arial, Times New Roman and Courier New the six of WGL4, and
-  the font mapper weighs the character set over the face as Windows does.
-  Arial, Times New Roman and Courier New move on by Windows 98's widths
-  (`gdi32/truetype.bin`) and are drawn from the outlines of Windows' own
+  with accents built from them. Greek and Cyrillic letters there take the
+  glyph of the Latin letter they look like, five have one of their own, and
+  the others are drawn from outlines as in the larger sizes. The raster
+  fonts of code pages 1250, 1251, 1253, 1254 and 1257 have the sizes,
+  metrics and widths of Windows 98 SE's own (`gdi32/raster_charsets.rs`,
+  `fixtures/probe-raster-charsets`). MS Sans Serif's sizes over 8 points are
+  drawn from the outlines of the bundled Liberation Sans, one bit a pixel,
+  with columns beside the stems dropped or doubled where Windows' width
+  differs (`gdi32/sans.rs`), and MS Serif's in the same way from Liberation
+  Serif. MS Serif's sizes up to 8 points and Small Fonts at 5 to 7 have
+  glyphs drawn for them (`gdi32/small.rs`); which size a height gets and the
+  widths are Windows' (`fixtures/probe-raster-widths`). The System font's
+  16-pixel size, VGASYS.FON's, is drawn with the glyphs of Wine's System
+  font (`gdi32/system16.rs`, from `tools/gen_system_glyphs.py`), which has
+  VGASYS.FON's widths. The characters code page 437 lacks (Central European,
+  Cyrillic, Greek, Turkish and Baltic letters) are drawn from FreeDOS's
+  CPIDOS fonts in the same three sizes, which `tools/gen_cpi_glyphs.py`
+  extracts into `video/assets/CPIDOS_glyphs.bin`. A font's bytes are those
+  of its character set's code page; the raster faces have the system
+  locale's character set, Arial, Times New Roman and Courier New the six of
+  WGL4, and the font mapper weighs the character set over the face as
+  Windows does. Arial, Times New Roman and Courier New move on by Windows
+  98's widths (`gdi32/truetype.bin`, which `tools/truetype_metrics.py` makes
+  from `gdi32/truetype.txt`) and are drawn from the outlines of Windows' own
   font files where the machine has them (the `windows_fonts` setting,
   `gdi32/outlines.rs`), else of the Liberation fonts, which have the same
   advances (`gdi32/liberation/`). `AddFontResourceA` reads the FNT resources
@@ -762,22 +873,43 @@ what `ddraw/dxt_blt.rs` and `video/dxt.rs` do:
 
 ## Movies
 
-AVIFIL32.DLL reads AVI files, and MSVFW32.DLL's DrawDib functions
-decompress and draw their frames (`vfw/`). AVIStreamGetFrame decompresses
-a video stream's frames to a DIB of the program's choice, 24 bits a pixel
-by default, from the last key frame on. The codecs are four of those
-Windows 98 installs: Indeo Video 3 and 5, decoded by the `oxideav-indeo`
-crate, Indeo Video Interactive 4, and Cinepak. Indeo 5 key frames match
-FFmpeg's, but for frames that both decoders refuse as damaged, where the
-picture before stays. Indeo 5's frames that depend on earlier ones have
-not been compared with a reference. Cinepak's pictures match FFmpeg's
-exactly, every tenth frame of Wages of War's two Cinepak movies.
-ICInfo lists the four as installed `vidc` codecs, under the drivers
-Windows 98 SE's SYSTEM.INI names, so a program that asks whether Indeo
-4 is there before it plays a movie, as Age of Empires does, finds it.
-ICOpen opens them to decompress, and ICClose closes the handle; a mode
-that compresses or draws finds no codec. Rent-A-Hero opens Indeo 5
-before it starts, to see that it is there.
+AVIFIL32.DLL reads AVI files, and MSVFW32.DLL's DrawDib functions decompress
+and draw their frames (`vfw/`). AVIStreamGetFrame decompresses a video
+stream's frames to a DIB of the program's choice, 24 bits a pixel by
+default, from the last key frame on. The codecs are Indeo Video 3 and 5,
+decoded by the `oxideav-indeo` crate, Indeo Video Interactive 4, Cinepak and
+Video 1. Indeo 3's pictures match FFmpeg's, but in one of A Fork in the
+Tale's films, which restarts its frame numbers: FFmpeg's go wrong there from
+the fifth frame on. Indeo 5's match in films with one luma band and no
+transparency, key frames and the frames that depend on them, but for one
+frame of Call to Power's `GW00A.avi`. A frame that both decoders refuse as
+damaged leaves the picture before. In films with four luma bands or with
+transparency, such as most of Rent-A-Hero's, the pictures differ from
+FFmpeg's. For Rent-A-Hero's, the crate's README says that its planes are
+IR50_32.DLL's, but for a few pixels that the driver doesn't set. A
+transparent pixel takes the stream's transparency colour, or black without
+one, as the driver writes it, in 8 bits the nearest index, and keeps the
+picture's own values in the YUV formats of DirectShow
+(`fixtures/probe-indeo5-transparent`): Rent-A-Hero keys that colour out.
+Cinepak's pictures match FFmpeg's exactly, every tenth frame of Wages of
+War's two Cinepak movies. ICInfo lists them as installed `vidc` codecs,
+under the drivers that Windows 98 SE's SYSTEM.INI names. It lists Indeo 4
+too, which 98 SE's doesn't: a program that asks whether it is there before
+it plays a movie, as Age of Empires does, finds it. The registry has the
+same keys for them as 98 SE (`MediaResources\icm`), and none for Indeo 4.
+ICOpen opens them to decompress, and ICClose closes the handle; a mode that
+compresses or draws finds no codec. Rent-A-Hero opens Indeo 5 before it
+starts, to see that it is there.
+
+A codec that a program's own setup installs, a DLL that SYSTEM.INI's
+`[drivers32]` names as `VIDC.<FourCC>`, opens with ICOpen and ICLocate
+too (`vfw/driver.rs`), after the built-in ones. It runs as the program's
+code: its DriverProc gets the messages that Windows 98 SE's MSVFW32 sends
+(`fixtures/probe-vfw-installed-codec`). Mayday: Conflict Earth starts its
+campaign only with the one it installs. MCI's AVIVideo device plays films
+with such a codec as well (`winmm/mci/film.rs`): the process's multimedia
+thread calls it for each frame. AVIStreamGetFrame, DrawDib and the
+ICSeqCompress functions use the built-in codecs only.
 
 ## Sound and input
 
@@ -932,7 +1064,11 @@ checked with a probe program there:
   plays enhanced metafiles too (`gdi32/emf.rs`: GetEnhMetaFileA,
   SetEnhMetaFileBits, PlayEnhMetaFile), as Windows 98 SE does
   (`fixtures/probe-enh-metafile`): Skipper & Skito: 1,2,3 prints its
-  worksheets from them. It doesn't record them yet (#4197).
+  worksheets from them. It doesn't record those yet (#4197). It does
+  record metafiles (`gdi32/record.rs`: a CreateMetaFile DC, whose drawing
+  calls each add their record) and makes an enhanced metafile of one
+  (`gdi32/convert.rs`: SetWinMetaFileBits), as Windows 98 SE does
+  (`fixtures/probe-metafile-record`).
 
 What an install by these setups differs in from one on Windows 98 is in
 [builtin-windows.md](builtin-windows.md#how-an-install-differs).
@@ -1401,7 +1537,9 @@ Wine's.
 
 ## Licensing
 
-rust-dos is GPL-2.0-or-later.
+rust-dos's own code is GPL-2.0-or-later. The programs built from it
+include crates under the Apache License 2.0 alone, so as a whole they
+are distributed under GPL-3.0-or-later (THIRD-PARTY-NOTICES).
 
 - Wine's code (LGPL-2.1+) is ported, with its copyright notices kept in
   the files it went into (Direct3D, D3D8, COMCTL32, COMDLG32 and
@@ -1409,16 +1547,16 @@ rust-dos is GPL-2.0-or-later.
   conformance tests are kept under the LGPL with their notices.
 - The refurbished-dinosaurs toolkit's format readers (MIT) and Unshield
   (MIT) are ported into `crates/installshield`. Code from idecomp or
-  pwexplode (GPL-3.0) would make the whole program GPL-3.0, which isn't
-  ours to decide, so their code is not used. The readers implement the
-  same formats from descriptions of them (the toolkit's decision
-  records, blast's format description), and the two tools are run as
-  programs outside the repository: for research into what an archive
-  holds, and to check what the readers extract.
-- retrowin32 (Apache-2.0) is incompatible with GPL-2.0, and Boxedwine
-  (GPL-2.0-only) would make the whole program GPL-2.0-only: neither's
-  code is used. HX DOS Extender has no license file, so it serves as a
-  reference and a test, not a source.
+  pwexplode (GPL-3.0) could not be GPL-2.0-or-later as rust-dos's own
+  code is, so their code is not used. The readers implement the same
+  formats from descriptions of them (the toolkit's decision records,
+  blast's format description), and the two tools are run as programs
+  outside the repository: for research into what an archive holds, and
+  to check what the readers extract.
+- retrowin32's code (Apache-2.0) could not be GPL-2.0-or-later either,
+  and Boxedwine's (GPL-2.0-only) can't be combined with the Apache-2.0
+  crates in the programs: neither's code is used. HX DOS Extender has no
+  license file, so it serves as a reference and a test, not a source.
 - Nothing from Microsoft is used or shipped: no DLLs, fonts or headers
   beyond what Wine's and MinGW's public headers document.
 

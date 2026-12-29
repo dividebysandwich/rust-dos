@@ -411,17 +411,15 @@ pub fn seq_end(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// ICCompressorFree(pc): a COMPVARS of the right size has its codec
-/// closed and its output format and buffers freed, and its flags
-/// cleared. Windows 98 SE leaves lpbiIn as it was.
+/// closed, whether built in or installed (`driver::ic_close`), its
+/// output format and buffers freed, and its flags cleared. Windows 98 SE
+/// leaves lpbiIn as it was.
 pub fn compressor_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let pc = args[0];
     if !compvars(cpu, pc) || cpu.bus.guest_read_32(pc) != COMPVARS {
         return Some(0);
     }
     let hic = cpu.bus.guest_read_32(pc + CV_HIC);
-    if hic != 0 {
-        super::msvfw32::ic_close_handle(cpu, hic);
-    }
     for field in [CV_HIC, CV_OUT, CV_BITS_OUT, CV_BITS_PREV, CV_FLAGS] {
         let at = cpu.bus.guest_read_32(pc + field);
         if matches!(field, CV_OUT | CV_BITS_OUT | CV_BITS_PREV) {
@@ -429,7 +427,11 @@ pub fn compressor_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         cpu.bus.guest_write_32(pc + field, 0);
     }
-    Some(0)
+    if hic == 0 {
+        return Some(0);
+    }
+    // Last, since an installed codec's DriverProc runs after this.
+    super::driver::ic_close(cpu, &[hic]).map(|_| 0)
 }
 
 #[cfg(test)]

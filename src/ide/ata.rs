@@ -13,6 +13,9 @@
 //! the power management commands and READ NATIVE MAX ADDRESS, the ID not
 //! found error for a sector that isn't there, and reads and writes that
 //! take as long as `hard_disk_speed` says.
+//!
+//! DOSBox-X's ide.cpp is under the GPL 2.0 or later: Copyright (C)
+//! 2012-2022 Jonathan Campbell.
 
 use super::{BSY, DRDY, DRQ, DSC, ERR, Env, ticks};
 use crate::diskimage::{Chs, DiskImage, SECTOR_SIZE};

@@ -311,12 +311,16 @@ pub fn release_from(bus: &mut Bus, seg: u16) -> Option<u16> {
 /// block over all of it. Conventional memory's chain is left to reach the
 /// cover MCB (see `release_from`).
 pub fn build_upper(bus: &mut Bus) {
-    let Some(umb) = bus.umb else { return };
+    let Some(umb) = bus.umb else {
+        crate::dos_data::memory_changed(bus);
+        return;
+    };
     let cover = umb_cover_seg(bus);
     write_mcb(bus, cover, &Mcb { signature: MCB_M, owner: DOS_OWNER, size: UMB_START - cover - 1 });
     bus.guest_write_bytes(header_addr(cover) + 8, b"SC");
     write_mcb(bus, UMB_START, &Mcb { signature: MCB_Z, owner: FREE_OWNER, size: umb.size - 1 });
     bus.umb = Some(Umb { linked: false, ..umb });
+    crate::dos_data::memory_changed(bus);
 }
 
 /// Link upper memory to conventional memory's chain, or unlink it

@@ -3,6 +3,9 @@
 //! archives as they are usually passed around), and loading them. The
 //! table is the one in Nuked-SC55's `standard_romsets.cpp`, without the
 //! JV-880, which is not a GS module.
+//!
+//! Nuked-SC55's standard_romsets.cpp is under the GPL 2.0 or later:
+//! Copyright (C) 2024-2026 J.C. Moyer.
 
 use std::collections::HashMap;
 use std::io::Cursor;
@@ -337,12 +340,7 @@ pub fn download_dir() -> Option<PathBuf> {
 
 /// Where DOSBox Staging keeps its Sound Canvas ROMs.
 fn dosbox_staging_dir() -> Option<PathBuf> {
-    #[cfg(windows)]
-    return std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("DOSBox").join("soundcanvas-roms"));
-    #[cfg(target_os = "macos")]
-    return dirs::home_dir().map(|h| h.join("Library/Preferences/DOSBox/soundcanvas-roms"));
-    #[cfg(not(any(windows, target_os = "macos")))]
-    return rust_dos_hostdirs::config_dir().map(|d| d.join("dosbox").join("soundcanvas-roms"));
+    rust_dos_hostdirs::dosbox_staging_dir().map(|dir| dir.join("soundcanvas-roms"))
 }
 
 /// Where the ROMs are looked for without an `sc55roms` setting: the

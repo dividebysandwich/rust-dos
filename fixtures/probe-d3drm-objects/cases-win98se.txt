@@ -1,0 +1,273 @@
+screen=00000000
+device=00000000
+viewport=00000000
+unlit 80 before a material, specular state 1: 001f 001f 001f 001f 001f 001f 001f 0000 0000
+unlit 81 before a material, specular state 0: 001f 001f 001f 001f 001f 001f 001f 0000 0000
+type 0, 1 quarters, group white: 4208 4208 4208 4208 4208 4208 4208 0000 0000
+type 0, 1 quarters, group half: 2104 2104 2104 2104 2104 2104 2104 0000 0000
+type 0, 2 quarters, group white: 8410 8410 8410 8410 8410 8410 8410 0000 0000
+type 0, 2 quarters, group half: 4208 4208 4208 4208 4208 4208 4208 0000 0000
+type 0, 3 quarters, group white: c618 c618 c618 c618 c618 c618 c618 0000 0000
+type 0, 3 quarters, group half: 630c 630c 630c 630c 630c 630c 630c 0000 0000
+type 0, 4 quarters, group white: ffff ffff ffff ffff ffff ffff ffff 0000 0000
+type 0, 4 quarters, group half: 7bef 7bef 7bef 7bef 7bef 7bef 7bef 0000 0000
+type 3, 1 quarters, group white: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 3, 1 quarters, group half: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 3, 2 quarters, group white: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 3, 2 quarters, group half: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 3, 3 quarters, group white: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 3, 3 quarters, group half: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 3, 4 quarters, group white: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 3, 4 quarters, group half: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 1, 1 quarters, group white: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 1, 1 quarters, group half: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 1, 2 quarters, group white: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 1, 2 quarters, group half: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 1, 3 quarters, group white: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 1, 3 quarters, group half: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 1, 4 quarters, group white: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 1, 4 quarters, group half: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 4, 1 quarters, group white: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 4, 1 quarters, group half: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 4, 2 quarters, group white: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 4, 2 quarters, group half: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 4, 3 quarters, group white: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 4, 3 quarters, group half: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 4, 4 quarters, group white: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 4, 4 quarters, group half: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 2, 1 quarters, group white: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 2, 1 quarters, group half: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 2, 2 quarters, group white: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 2, 2 quarters, group half: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 2, 3 quarters, group white: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 2, 3 quarters, group half: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 2, 4 quarters, group white: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 2, 4 quarters, group half: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+a material: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+unlit 80 with a material, specular state 1: 001f 001f 001f 001f 001f 001f 001f 0000 0000
+unlit 81 with a material, specular state 1: 001f 001f 001f 001f 001f 001f 001f 0000 0000
+unlit 80 with an emissive one, specular state 1: 001f 001f 001f 001f 001f 001f 001f 0000 0000
+unlit 81 with an emissive one, specular state 1: 001f 001f 001f 001f 001f 001f 001f 0000 0000
+type 3, behind the square: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 3, level with the square: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 3, before the square: ce59 0000 0000 0000 0000 0000 0000 0000 0000
+type 1, behind the square: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 1, level with the square: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 1, before the square: 8c71 0000 0000 0000 0000 0000 0000 0000 0000
+type 4, behind the square: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 4, level with the square: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+type 4, before the square: ce59 0000 0000 0000 0000 0000 0000 0000 0000
+ambient color black: 2104 2104 2104 2104 2104 2104 2104 0000 0000
+ambient color red: 8000 8000 8000 8000 8000 8000 8000 0000 0000
+texel 128 64 100: 820c 820c 820c 820c 820c 820c 820c 0000 0000
+texel 100 100 100: 632c 632c 632c 632c 632c 632c 632c 0000 0000
+texel 132 65 99: 820c 820c 820c 820c 820c 820c 820c 0000 0000
+texel 4 2 4: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+texel 252 254 250: ffff ffff ffff ffff ffff ffff ffff 0000 0000
+third root=00000000
+its material=00000000
+second interface=1
+power -1=88760316 made=0
+a mesh as material=8876030e
+material, no output=88760316
+camera at 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+drawn transform 3200 2400 9.09091 10
+camera at 5 320 240=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 320 240 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=0
+ array=1
+ release=0
+camera at 5 160 240=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 160 240 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=0
+ array=1
+ release=0
+camera at 5 transform 0 2400 9.09091 10
+camera up 5 transform 0 2400 9.09091 10
+camera up 5 320 240=00000000 null=0 n=0
+ array=1
+ release=0
+camera up 5 320 400=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 320 400 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=0
+ array=1
+ release=0
+camera up 5, picked transform 3200 5600 9.09091 10
+camera back: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+camera back transform 3200 2400 9.09091 10
+body at 20 320 240=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 320 240 0.976425 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=0
+ array=1
+ release=0
+past the back 320 240=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 320 240 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+quality 80 320 240=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 320 240 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+quality 88 320 240=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 320 240 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+quality 9 320 240=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 320 240 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+clear, blended 320 240=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 320 240 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+small viewport 320 240=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 320 240 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+small viewport, outside 195 240=00000000 null=0 n=0
+ array=1
+ release=0
+small viewport, edge 200 240=00000000 null=0 n=0
+ array=1
+ release=0
+small viewport, far edge 440 240=00000000 null=0 n=0
+ array=1
+ release=0
+tilted 320 240=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 320 240 0.909058 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+tilted 340 250=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 340 250 0.906693 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+orthographic 320 240=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 320 240 0.0908966 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+orthographic 400 300=00000000 null=0 n=1
+ 0=00000000 mesh=0 refs=3 face=0 group=0 400 300 0.0908966 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+three meshes at one depth 320 230=00000000 null=0 n=3
+ 0=00000000 mesh=2 refs=3 face=0 group=0 320 230 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ 1=00000000 mesh=3 refs=3 face=0 group=0 320 230 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ 2=00000000 mesh=0 refs=3 face=0 group=0 320 230 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+two faces of a group 325 235=00000000 null=0 n=3
+ 0=00000000 mesh=0 refs=3 face=1 group=1 325 235 0.883835 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ 1=00000000 mesh=0 refs=3 face=0 group=1 325 235 0.897858 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ 2=00000000 mesh=0 refs=3 face=0 group=0 325 235 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+two equal groups 325 235=00000000 null=0 n=5
+ 0=00000000 mesh=0 refs=3 face=1 group=1 325 235 0.883835 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ 1=00000000 mesh=0 refs=3 face=1 group=2 325 235 0.883835 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ 2=00000000 mesh=0 refs=3 face=0 group=2 325 235 0.897858 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ 3=00000000 mesh=0 refs=3 face=0 group=1 325 235 0.897858 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ 4=00000000 mesh=0 refs=3 face=0 group=0 325 235 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+a frame among the visuals 325 235=00000000 null=0 n=6
+ 0=00000000 mesh=4 refs=3 face=0 group=0 325 235 0.841736 frames=3
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+  2 scene=0 body=0 app=c
+ 1=00000000 mesh=0 refs=3 face=1 group=1 325 235 0.883835 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ 2=00000000 mesh=0 refs=3 face=1 group=2 325 235 0.883835 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ 3=00000000 mesh=0 refs=3 face=0 group=2 325 235 0.897858 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ 4=00000000 mesh=0 refs=3 face=0 group=1 325 235 0.897858 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ 5=00000000 mesh=0 refs=3 face=0 group=0 325 235 0.909088 frames=2
+  0 scene=1 body=0 app=0
+  1 scene=0 body=1 app=1234
+ array=1
+ release=0
+first viewport left=1
+second viewport left=1
+ destroyed arg=1
+ destroyed arg=2
+list left=0
+viewports left=00000000 null=0
+ size=1 refs=1 viewport=1 device=0
+ 0=00000000 null=0 viewport=1 pointer=1 refs=2
+ 1=88760316 null=1 viewport=0 pointer=0 refs=1
+ release=0 viewport=0
+second device=00000000
+ 0 first=1 second=0
+ 1 first=0 second=1
+second device left=1
+list left=0
+devices left=00000000 null=0
+ size=1 refs=1 device=1
+ first=00000000 device=1 pointer=0 refs=2
+ past=88760316 null=1
+ no output=88760316
+ release=0 device=0
+buffers 4=00000000
+buffers=4
+buffers 100=00000000
+buffers=100
+no material left: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+specular state=0
+program's state 0: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+specular state=0
+released, specular state=0
+again, buffers=1 specular state=0
+again: 0000 0000 0000 0000 0000 0000 0000 0000 0000
+specular state=0
+done

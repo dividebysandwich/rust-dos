@@ -7,6 +7,9 @@
 //! run as a list of operations in a task: an operation is a call, or a
 //! step of the MDI code here, which looks at the state as it is when it
 //! runs and puts the operations it calls for in front of the rest.
+//!
+//! Wine's mdi.c is under the LGPL 2.1 or later: Copyright 1994, Bob
+//! Amstadt, 1995, 1996 Alex Korobka.
 
 use super::button::parent_of;
 use super::scrollbar::{SB_BOTH, SB_HORZ, SB_VERT};
@@ -804,7 +807,7 @@ fn icon_of(cpu: &mut Cpu, hwnd: u32) -> u32 {
     resource::load_shared(cpu, 0, IDI_WINLOGO, true).unwrap_or(0)
 }
 
-/// The child's icon on the menu's color, in a small bitmap.
+/// The child's icon on the menu's color, in a bitmap for its item.
 fn icon_bitmap(cpu: &mut Cpu, child: u32) -> u32 {
     let icon = icon_of(cpu, child);
     if icon == 0 {
@@ -821,12 +824,15 @@ fn icon_bitmap(cpu: &mut Cpu, child: u32) -> u32 {
     // keeping the display's format on such a DC; USER's MDI icon wasn't
     // probed, and is made as LoadBitmap's are, as on main.
     let depth = gdi32::dc::device_depth(cpu) as u16;
-    let bitmap = gdi32::bitmap::new_ddb(cpu, cx, cy, depth);
+    // Its item is 20 pixels wide on Windows 98 SE, a pixel more than a
+    // bitmap (fixtures/probe-menu-bar-rows).
+    let width = cx + 3;
+    let bitmap = gdi32::bitmap::new_ddb(cpu, width, cy, depth);
     let mem = gdi32::dc::create_compatible_dc(cpu, &[screen]).unwrap_or(0);
     if bitmap != 0 && mem != 0 {
         let old = gdi32::dc::select_object(cpu, &[mem, bitmap]).unwrap_or(0);
-        paint::fill_color(cpu, mem, Rect::new(0, 0, cx, cy), COLOR_MENU);
-        paint::draw_icon_at(cpu, mem, (0, 0), icon, (cx, cy), DI_NORMAL);
+        paint::fill_color(cpu, mem, Rect::new(0, 0, width, cy), COLOR_MENU);
+        paint::draw_icon_at(cpu, mem, (1, 0), icon, (cx, cy), DI_NORMAL);
         if old != 0 {
             gdi32::dc::select_object(cpu, &[mem, old]);
         }
@@ -850,18 +856,15 @@ fn augment(cpu: &mut Cpu, frame: u32, child: u32, menu: u32, sys: u32, close: u3
     } else {
         HBMMENU_MBAR_CLOSE_D
     };
-    let flags = MF_HELP | MF_BITMAP;
-    ops.call(cpu, "AppendMenuA", &[menu, flags, SC_CLOSE, close]);
-    ops.call(
-        cpu,
-        "AppendMenuA",
-        &[menu, flags, SC_RESTORE, HBMMENU_MBAR_RESTORE],
-    );
-    ops.call(
-        cpu,
-        "AppendMenuA",
-        &[menu, flags, SC_MINIMIZE, HBMMENU_MBAR_MINIMIZE],
-    );
+    // The first one's MF_HELP takes all three to the right end (Windows 98
+    // SE, fixtures/probe-menu-bar-rows).
+    for (flags, id, bitmap) in [
+        (MF_HELP | MF_BITMAP, SC_MINIMIZE, HBMMENU_MBAR_MINIMIZE),
+        (MF_BITMAP, SC_RESTORE, HBMMENU_MBAR_RESTORE),
+        (MF_BITMAP, SC_CLOSE, close),
+    ] {
+        ops.call(cpu, "AppendMenuA", &[menu, flags, id, bitmap]);
+    }
     let bitmap = icon_bitmap(cpu, child);
     let flags = MF_BYPOSITION | MF_BITMAP | MF_POPUP;
     ops.call(cpu, "InsertMenuA", &[menu, 0, flags, sys, bitmap]);

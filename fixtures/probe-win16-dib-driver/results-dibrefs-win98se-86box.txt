@@ -1,0 +1,13 @@
+two DCs result=1 loaded=1 refs=1 wep=0 arg=0
+observe result=1 loaded=1 refs=1 wep=0 arg=0
+late load result=0 loaded=1 refs=2 wep=0 arg=0
+delete first result=1 loaded=1 refs=2 wep=0 arg=0
+delete object result=1 loaded=1 refs=1 wep=0 arg=0
+after free result=1 loaded=0 refs=0 wep=1 arg=0
+DC and IC result=1 loaded=1 refs=1 wep=0 arg=0
+observe result=1 loaded=1 refs=1 wep=0 arg=0
+late load result=0 loaded=1 refs=2 wep=0 arg=0
+delete first result=1 loaded=1 refs=2 wep=0 arg=0
+delete object result=1 loaded=1 refs=1 wep=0 arg=0
+after free result=1 loaded=0 refs=0 wep=1 arg=0
+done

@@ -1032,13 +1032,10 @@ fn close_ops(cpu: &mut Cpu, c: &Ctx, cal: u32) -> Vec<Op> {
 }
 
 /// Close the drop-down calendar `cal`, taking the date `picked` if there
-/// is one. On Windows 98 SE a mouse click on a day takes the focus to
-/// the calendar first, so the picker tells its parent NM_KILLFOCUS, and
-/// then DTN_DATETIMECHANGE twice; a key gives one
-/// (`fixtures/probe-datetime-picker`). A click posted with PostMessage
-/// gives the two without the focus change there, but the built-in USER32
-/// doesn't tell a posted click from the mouse's, so it moves the focus
-/// for both.
+/// is one. On Windows 98 SE a click on a day gives DTN_DATETIMECHANGE
+/// twice and a key gives one (`fixtures/probe-datetime-picker`). The
+/// mouse's click has activated the calendar before that, so the picker
+/// has lost the focus; a click posted with PostMessage leaves it there.
 pub fn close_up(
     cpu: &mut Cpu,
     hwnd: u32,
@@ -1054,9 +1051,6 @@ pub fn close_up(
     }
     let mut s = Script::new(hwnd);
     let parent = super::parent(cpu, hwnd);
-    if clicked {
-        s.user(cpu, "SetFocus", &[cal]);
-    }
     if let Some(p) = picked {
         let mut t = d.time;
         t[YEAR] = p[YEAR];

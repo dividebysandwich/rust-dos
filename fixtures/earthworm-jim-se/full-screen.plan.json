@@ -1,0 +1,320 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "empty",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "98se": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga_toadforce"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "video.name",
+     "video.width",
+     "video.height",
+     "program"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 10000,
+   "shot": "notice",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "ms": 18000,
+   "shot": "fast-before",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 157,
+     "y": 143
+    }
+   ]
+  },
+  {
+   "ms": 19000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 190,
+     "y": 180
+    }
+   ]
+  },
+  {
+   "ms": 21000,
+   "shot": "fast-sheet",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 353,
+     "y": 316
+    }
+   ]
+  },
+  {
+   "ms": 22000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 255,
+     "y": 373
+    }
+   ]
+  },
+  {
+   "ms": 23000,
+   "shot": "fast-chosen",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 447,
+     "y": 450
+    }
+   ]
+  },
+  {
+   "ms": 23500,
+   "shot": "fast-half-second"
+  },
+  {
+   "ms": 26000,
+   "shot": "fast-full-screen"
+  },
+  {
+   "ms": 31000,
+   "shot": "fast-later",
+   "input": [
+    {
+     "type": "key",
+     "key": "f5"
+    }
+   ]
+  },
+  {
+   "ms": 35000,
+   "shot": "smooth-before",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 157,
+     "y": 143
+    }
+   ]
+  },
+  {
+   "ms": 36000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 190,
+     "y": 180
+    }
+   ]
+  },
+  {
+   "ms": 38000,
+   "shot": "smooth-sheet",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 353,
+     "y": 316
+    }
+   ]
+  },
+  {
+   "ms": 39000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 255,
+     "y": 386
+    }
+   ]
+  },
+  {
+   "ms": 40000,
+   "shot": "smooth-chosen",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 447,
+     "y": 450
+    }
+   ]
+  },
+  {
+   "ms": 40500,
+   "shot": "smooth-half-second"
+  },
+  {
+   "ms": 43000,
+   "shot": "smooth-full-screen"
+  },
+  {
+   "ms": 48000,
+   "shot": "smooth-later",
+   "input": [
+    {
+     "type": "key",
+     "key": "f5"
+    }
+   ]
+  },
+  {
+   "ms": 52000,
+   "shot": "sync-before",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 157,
+     "y": 143
+    }
+   ]
+  },
+  {
+   "ms": 53000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 190,
+     "y": 180
+    }
+   ]
+  },
+  {
+   "ms": 55000,
+   "shot": "sync-sheet",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 353,
+     "y": 316
+    }
+   ]
+  },
+  {
+   "ms": 56000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 255,
+     "y": 373
+    }
+   ]
+  },
+  {
+   "ms": 57000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 205,
+     "y": 359
+    }
+   ]
+  },
+  {
+   "ms": 58000,
+   "shot": "sync-chosen",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 447,
+     "y": 450
+    }
+   ]
+  },
+  {
+   "ms": 58500,
+   "shot": "sync-half-second"
+  },
+  {
+   "ms": 61000,
+   "shot": "sync-full-screen"
+  },
+  {
+   "ms": 66000,
+   "shot": "sync-later",
+   "input": [
+    {
+     "type": "key",
+     "key": "f5"
+    }
+   ]
+  },
+  {
+   "ms": 70000,
+   "shot": "window",
+   "input": [
+    {
+     "type": "key",
+     "key": "f7"
+    }
+   ]
+  },
+  {
+   "ms": 73000,
+   "shot": "f7",
+   "input": [
+    {
+     "type": "key",
+     "key": "f8"
+    }
+   ]
+  },
+  {
+   "ms": 76000,
+   "shot": "f8",
+   "input": [
+    {
+     "type": "key",
+     "key": "f5"
+    }
+   ]
+  },
+  {
+   "ms": 79000,
+   "shot": "end"
+  }
+ ]
+}

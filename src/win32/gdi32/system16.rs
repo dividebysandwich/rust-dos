@@ -1466,3 +1466,18 @@ pub fn glyph(c: u16, width: i32) -> Option<[u64; HEIGHT]> {
     }
     Some(out)
 }
+
+/// The glyph of the character `c` moved into a cell `width` columns wide
+/// that isn't its own, if its lit columns fit there.
+pub fn placed(c: u16, width: i32) -> Option<[u64; HEIGHT]> {
+    let own = advance(c)?;
+    let rows = glyph(c, own)?;
+    let all = rows.iter().fold(0, |a, r| a | r);
+    let left = (all | 1 << 63).trailing_zeros() as i32;
+    let lit = 64 - (all >> left).leading_zeros() as i32;
+    if lit > width {
+        return None;
+    }
+    let at = (left + (width - own) / 2).clamp(0, width - lit);
+    Some(rows.map(|r| (r >> left) << at))
+}

@@ -1,0 +1,263 @@
+outlived v1
+delete=00000000
+deleted hr=00000000 00000000 local diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000 world diag 40000000 40000000 40000000 pos 41400000 41c00000 42100000
+mode 3=00000000
+mode 3 hr=00000000 00000000 local diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+added hr=00000000 00000000 local diag 3f000000 3f000000 3f000000 pos c0900000 c1100000 c1580000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+parent gone hr=00000000 00000000 local diag 3f000000 3f000000 3f000000 pos c0900000 c1100000 c1580000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+under another hr=00000000 00000000 local diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+deleted again hr=00000000 00000000 local diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+outlived v2
+delete=00000000
+deleted hr=00000000 00000000 local diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000 world diag 40000000 40000000 40000000 pos 41400000 41c00000 42100000
+mode 3=00000000
+mode 3 hr=00000000 00000000 local diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+added hr=00000000 00000000 local diag 3f000000 3f000000 3f000000 pos c0900000 c1100000 c1580000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+parent gone hr=00000000 00000000 local diag 3f000000 3f000000 3f000000 pos c0900000 c1100000 c1580000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+under another hr=00000000 00000000 local diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+deleted again hr=00000000 00000000 local diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+outlived v3
+delete=00000000
+deleted hr=00000000 00000000 local diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000 world diag 40000000 40000000 40000000 pos 41400000 41c00000 42100000
+mode 3=00000000
+mode 3 hr=00000000 00000000 local diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+added hr=00000000 00000000 local diag 3f000000 3f000000 3f000000 pos c0900000 c1100000 c1580000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+parent gone hr=00000000 00000000 local diag 3f000000 3f000000 3f000000 pos c0900000 c1100000 c1580000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+under another hr=00000000 00000000 local diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+deleted again hr=00000000 00000000 local diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000 world diag 3f800000 3f800000 3f800000 pos 3f800000 40000000 40400000
+screen=00000000
+strangers v1
+try child light
+child light=8876030e
+try child mesh
+child mesh=8876030e
+try delete child light
+delete child light=8876030e
+try light frame
+light frame=8876030e
+try visual light
+visual light=8876030e
+light refs=1 mesh=1 frame=2
+try reference light
+reference light=8876030e
+try reference mesh
+reference mesh=8876030e
+try reference root
+reference root faults
+try bad matrix
+bad matrix=88760316
+after bad matrix hr=00000000 00000000 local diag 3f800000 3f800000 3f800000 pos 00000000 00000000 00000000 world diag 3f800000 3f800000 3f800000 pos 00000000 00000000 00000000
+try bad output
+bad output faults
+try bad source
+bad source faults
+try bad destination
+bad destination faults
+try bad inverse source
+bad inverse source faults
+try bad children
+bad children faults
+try bad parent
+bad parent faults
+try bad element
+bad element faults
+try null element
+null element=88760316
+list release=0
+after f=2 g=3 l=1 k=1
+strangers v2
+try child light
+child light=8876030e
+try child mesh
+child mesh=8876030e
+try delete child light
+delete child light=8876030e
+try light frame
+light frame=8876030e
+try visual light
+visual light=8876030e
+light refs=1 mesh=1 frame=2
+try reference light
+reference light=8876030e
+try reference mesh
+reference mesh=8876030e
+try reference root
+reference root faults
+try bad matrix
+bad matrix=88760316
+after bad matrix hr=00000000 00000000 local diag 3f800000 3f800000 3f800000 pos 00000000 00000000 00000000 world diag 3f800000 3f800000 3f800000 pos 00000000 00000000 00000000
+try bad output
+bad output faults
+try bad source
+bad source faults
+try bad destination
+bad destination faults
+try bad inverse source
+bad inverse source faults
+try bad children
+bad children faults
+try bad parent
+bad parent faults
+try bad element
+bad element faults
+try null element
+null element=88760316
+list release=0
+after f=2 g=3 l=1 k=1
+strangers v3
+try child light
+child light=8876030e
+try child mesh
+child mesh=8876030e
+try delete child light
+delete child light=8876030e
+try light frame
+light frame=8876030e
+try visual light
+visual light=8876030d
+light refs=1 mesh=1 frame=2
+try reference light
+reference light=8876030e
+try reference mesh
+reference mesh=8876030e
+try reference root
+reference root faults
+try bad matrix
+bad matrix=88760316
+after bad matrix hr=00000000 00000000 local diag 3f800000 3f800000 3f800000 pos 00000000 00000000 00000000 world diag 3f800000 3f800000 3f800000 pos 00000000 00000000 00000000
+try bad output
+bad output faults
+try bad source
+bad source faults
+try bad destination
+bad destination faults
+try bad inverse source
+bad inverse source faults
+try bad children
+bad children faults
+try bad parent
+bad parent faults
+try bad visuals count
+bad visuals count faults
+try bad visuals
+bad visuals faults
+try bad element
+bad element faults
+try null element
+null element=88760316
+list release=0
+after f=2 g=4 l=1 k=1
+views v2 device=00000000
+try camera light
+camera light=8876030e
+light refs=1 camera=2
+try negative x
+negative x=88760316
+try bad source
+bad source faults
+try bad destination
+bad destination faults
+try bad inverse source
+bad inverse source faults
+try bad inverse destination
+bad inverse destination faults
+try bad camera output
+bad camera output faults
+try w of 0
+w of 0=00000000
+point ffc00000 ffc00000 ffc00000
+device release=0
+try configure alone
+configure alone=88760316
+views v3 device=00000000
+try camera light
+camera light=8876030e
+light refs=1 camera=2
+try negative x
+negative x=88760316
+try bad source
+bad source faults
+try bad destination
+bad destination faults
+try bad inverse source
+bad inverse source faults
+try bad inverse destination
+bad inverse destination faults
+try bad camera output
+bad camera output faults
+try w of 0
+w of 0=00000000
+point ffc00000 ffc00000 ffc00000
+device release=0
+try configure alone
+configure alone=88760316
+nulls v1
+try null output, null reference
+null output, null reference=80070057
+try null output, child
+null output, child=80070057
+try null output, itself
+null output, itself=80070057
+try null output, parent
+null output, parent=80070057
+try null source
+null source faults
+try null inverse source
+null inverse source faults
+try null children
+null children faults
+try null parent
+null parent=88760316
+try null scene
+null scene=88760316
+try null texture
+null texture=88760316
+try null destination
+null destination faults
+nulls v2
+try null output, null reference
+null output, null reference=80070057
+try null output, child
+null output, child=80070057
+try null output, itself
+null output, itself=80070057
+try null output, parent
+null output, parent=80070057
+try null source
+null source faults
+try null inverse source
+null inverse source faults
+try null children
+null children faults
+try null parent
+null parent=88760316
+try null scene
+null scene=88760316
+try null texture
+null texture=88760316
+try null destination
+null destination faults
+nulls v3
+try null output, null reference
+null output, null reference=80070057
+try null output, child
+null output, child=80070057
+try null output, itself
+null output, itself=80070057
+try null output, parent
+null output, parent=80070057
+try null source
+null source faults
+try null inverse source
+null inverse source faults
+try null children
+null children=80070057
+try null parent
+null parent=88760316
+try null scene
+null scene=88760316
+try null texture
+null texture=88760316
+try null destination
+null destination faults
+done

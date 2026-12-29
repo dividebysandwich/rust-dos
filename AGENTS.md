@@ -187,8 +187,9 @@ when work ends or it won't build for an hour.
   can't be traced to its worktree isn't evidence, whatever its exit
   code, hashes or built-in commit say.
 
-**Sharing the processors and memory.** Don't hold back a build the work
-needs while the run lock, the processors and the memory have room.
+**Sharing the processors and memory.** Build and push only for a
+decision ("Fewer builds" in `docs/cargo-targets.md`). Don't hold back a
+needed build while the run lock, processors and memory have room.
 
 - A build takes no `-j` only when no other agent works on the machine.
   Otherwise it takes about the processors divided by the number of
@@ -365,8 +366,8 @@ the skills in use ask for are done, stop. Workers, reviewers and
 coordinators add another only for a specific doubt that these leave
 open, such as a difference between two runs, and say what the doubt is.
 
-`docs/comparing-builds.md` has these rules in full. Read "What each kind
-of change shows" there before you plan a change's checks, "Timing runs"
+`docs/comparing-builds.md` has the full rules. Read "What each kind of
+change shows" there before you plan a change's checks, "Timing runs"
 before you take or review any timing, one pair included, and
 "Regression check" before you choose or review a tier or a program.
 
@@ -383,7 +384,7 @@ itself, or from a plan that replays from power-on.
   no quiet machine. A gain that they put over the noise is then timed
   with `tools/timing.py`, alone on a quiet machine: first the program
   the change is for, and the programs in its "Regression check" only
-  after a clear win there. It stays a draft until it is timed.
+  after a clear win there.
 - **A change not made for speed**, such as a fix, needs the evidence in
   step 4 of the lifecycle. It is timed too if it changes
   performance-sensitive code: code that runs for each instruction,
@@ -397,6 +398,9 @@ itself, or from a plan that replays from power-on.
   shows others' emulators running for long), take no timings, and go on
   with the deterministic evidence. A change that needs timings stays a
   draft until they are taken.
+
+Profile and time 3D games with OpenGL on the host's GPU unless asked
+otherwise (`docs/profiling.md`).
 
 When the change is in a path that other programs share with the one the
 work is for, its tier says how many others to run. The tier depends on
@@ -436,16 +440,15 @@ reach each scene at different emulated moments.
   at a fixed emulated time, and compare the frames of equal times.
   Where the change should draw the same, explain every pixel that
   differs before calling it exact.
-- Check that the changed code runs before trusting identical pictures:
-  with `--deterministic`, the Voodoo cards draw in software, and so
-  does the ToadForce unless `RUST_DOS_TOADFORCE_GL_DETERMINISTIC=1` is
-  set.
+- Check that the changed code runs before trusting identical pictures.
+  With `--hidden` or a window, the GPU draws 3D cards, as in play:
+  compare such pictures only on one GPU and driver, and set
+  `renderer=software` for pictures or hashes that other hosts repeat.
 
-Only timing measurements, and code that deterministic mode never runs
-(the Voodoo cards' OpenGL drawing, for example), can't be deterministic.
-Such a comparison keeps a fixed `--cycles`, sends input at the same
-points of the program, matches each of many close shots with the other
-run's closest one, and says that the runs weren't in step.
+Only timing measurements, and code that deterministic mode never runs, can't
+be deterministic. Such a comparison keeps a fixed `--cycles`, sends input at
+the same points of the program, matches each of many close shots with the
+other run's closest one, and says that the runs weren't in step.
 
 ## Behaviour: closer to the real machine beats unchanged results
 
@@ -511,9 +514,8 @@ the suite before you push. Run it locally only when you can't use CI.
 "Where the tests run" in `docs/writing-tests.md` says which jobs run
 which tests.
 
-- Always run `cargo clippy` on what you change, before you push: CI
-  runs it only in `libretro/`, and it is a check build, cheaper than a
-  test build.
+- Always run `cargo clippy` on what you change, before you push, and
+  fix its warnings for your code: CI runs it only in `libretro/`.
 - CI runs `stub_tables` for built-in DLLs and 16-bit modules. Append
   new entries and update `src/win32/stub_tables.txt`. Use a local run
   to bless or debug when needed. Fix failures reported after merge
@@ -556,9 +558,6 @@ style is rustfmt's default (edition 2024, 100 columns).
   at most 100 columns wide, and leave the lines around it as they are.
 - Don't run `cargo fmt` over the crate or `rustfmt` over a file you
   only touched, and don't add a rustfmt configuration.
-
-Run `cargo clippy` on what you change and fix the warnings it gives for
-your code.
 
 ## Prose: hard-wrapped at about 76 columns
 

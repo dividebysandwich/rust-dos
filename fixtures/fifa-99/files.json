@@ -1,0 +1,13 @@
+{
+ "args": {
+  "installed": {
+   "Program Files/EA SPORTS/FIFA 99/fifa99.exe": "d4dda62340e55956183fbd61547af865",
+   "Program Files/EA SPORTS/FIFA 99/eacsnd.dll": "2ffb256e92c4bc2cead0c57dfd42d3f2",
+   "Program Files/EA SPORTS/FIFA 99/thrash/VOODOO2A.DLL": "6f1f465c5e577d6a0df00fdac93bd4e1"
+  },
+  "disc": {
+   ".": "34da84cffbd0a88427d83f5004f5b4e6",
+   "FIFA 99 (USA) (En,Fr,De,Es,Nl,Pt,Sv) (Rev 1).bin": "e44510eac46b617ce71a1f32df934b24"
+  }
+ }
+}

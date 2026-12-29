@@ -119,7 +119,8 @@ function isBytesText(text) {
 }
 
 /// The page's synchronous download (see the top of this file): {status,
-/// statusText, text, range}, `range` the Content-Range header. `range`
+/// statusText, text, range, url}, `range` the Content-Range header and
+/// `url` where the file came from in the end. `range`
 /// asks for part of the file ("bytes=1-").
 function requestNow(url, range) {
   const request = new XMLHttpRequest();
@@ -130,7 +131,19 @@ function requestNow(url, range) {
   }
   request.send();
   const { status, statusText, responseText: text } = request;
-  return { status, statusText, text, range: request.getResponseHeader('Content-Range') };
+  return { status, statusText, text, range: request.getResponseHeader('Content-Range'), url: request.responseURL };
+}
+
+/// `request` (requestNow), which throws for a file that the server sent on
+/// to an address that `allowed` refuses.
+export function requestAllowed(allowed, request = requestNow) {
+  return (url, range) => {
+    const answer = request(url, range);
+    if (answer.url && !allowed(answer.url)) {
+      throw new Error(`the server sends it on to ${new URL(answer.url).origin}`);
+    }
+    return answer;
+  };
 }
 
 /// How many bytes in front of the file a download repairs one byte at a
@@ -234,6 +247,38 @@ export function serverStamps(files) {
       }
     }
   }
+  return stamps;
+}
+
+/// What the browser keeps the changes to the folder `folder` (from the
+/// archive's top, "" for the top) of the archive at `url` by, when
+/// [drives] makes it a drive: as a ?dir= directory's are kept by its
+/// address, with a slash at the end as that has. In lower case, since
+/// [drives] names a folder in any case: a later version of the archive
+/// that spells it another way has the same saves.
+export function archiveFolderScope(url, folder) {
+  const path = folder.toLowerCase();
+  return `${url}#${path}${path ? '/' : ''}`;
+}
+
+/// The archive's size and date of each file in the folder `folder` (as
+/// archiveFolderScope takes it), as serverStamps gives a server
+/// directory's: "size date.time" by its key in the folder. `files` are
+/// the archive's ({data, time, date}) and `paths` their paths from its
+/// top.
+export function folderStamps(files, paths, folder) {
+  const prefix = folder ? `${folder.toLowerCase()}/` : '';
+  const stamps = new Map();
+  paths.forEach((path, i) => {
+    const lower = path.toLowerCase();
+    if (lower.startsWith(prefix)) {
+      const key = indexKey(path.slice(prefix.length));
+      const file = files[i];
+      if (key && !stamps.has(key)) {
+        stamps.set(key, `${file.data.length} ${file.date ?? 0}.${file.time ?? 0}`);
+      }
+    }
+  });
   return stamps;
 }
 

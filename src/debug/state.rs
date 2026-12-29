@@ -73,9 +73,7 @@ impl DebugHub {
                     fields["overlays"] = overlays.clone();
                 }
                 self.record(cpu, Kind::StateLoaded, fields);
-                // The overrides waiting and the calls back made belong to
-                // the machine before.
-                self.overrides.forget_frames();
+                self.forget_frames();
                 // The loaded machine's processes, before a stop lists
                 // what is kept.
                 self.drop_ended_spots(cpu);
@@ -114,6 +112,15 @@ impl DebugHub {
     /// runs, and the settings window doesn't hold it.
     pub(super) fn deterministic_refuses(&self) -> bool {
         self.deterministic.is_some() && !self.paused && !self.divert
+    }
+
+    /// Forget what belongs to the machine before a load: the overrides
+    /// waiting, the calls back made, and where it resumed. Its stack and
+    /// time can come again in the loaded machine, which didn't stop there.
+    pub(super) fn forget_frames(&mut self) {
+        self.overrides.forget_frames();
+        self.resumed.clear();
+        self.went_on = None;
     }
 
     /// Forget what the debugger was told before a save state was loaded,
@@ -175,7 +182,8 @@ impl DebugHub {
         self.break_program_exit = false;
         self.start_once = false;
         self.start_breakpoint = None;
-        self.skip_bp_once = false;
+        self.resumed.clear();
+        self.went_on = None;
         self.pause_hit = None;
         self.pause_by = None;
         self.breakpoint_hit = None;

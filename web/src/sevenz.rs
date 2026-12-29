@@ -18,14 +18,22 @@ struct File {
     data: Vec<u8>,
 }
 
-/// The files of a 7z archive, folders left out, in the archive's order.
+/// The files of a 7z archive, in the archive's order, and the folders it
+/// lists.
 #[wasm_bindgen]
 pub struct SevenZFiles {
     files: Vec<File>,
+    folders: Vec<String>,
 }
 
 #[wasm_bindgen]
 impl SevenZFiles {
+    /// The paths of the folders the archive lists, each with a `/` at the
+    /// end, as a zip lists them.
+    pub fn folders(&self) -> Vec<String> {
+        self.folders.clone()
+    }
+
     pub fn count(&self) -> u32 {
         self.files.len() as u32
     }
@@ -94,6 +102,11 @@ fn read_within(bytes: &[u8], limit: u64) -> Result<SevenZFiles, String> {
             data[i] = Some(contents);
         }
     }
+    let folders = entries
+        .iter()
+        .filter(|entry| entry.is_dir)
+        .map(|entry| format!("{}/", entry.name.trim_end_matches('/')))
+        .collect();
     let files = entries
         .into_iter()
         .zip(data)
@@ -112,7 +125,7 @@ fn read_within(bytes: &[u8], limit: u64) -> Result<SevenZFiles, String> {
             }
         })
         .collect();
-    Ok(SevenZFiles { files })
+    Ok(SevenZFiles { files, folders })
 }
 
 #[cfg(test)]
@@ -149,6 +162,7 @@ mod tests {
         let mut files = read(&bytes).unwrap();
         let listed: Vec<String> = (0..files.count()).map(|i| files.path(i)).collect();
         assert_eq!(listed, ["GAME/GAME.CUE", "GAME/GAME.BIN", "GAME/EMPTY.TXT"]);
+        assert_eq!(files.folders(), ["GAME/"]);
         assert_eq!(files.crc(0), crc32fast::hash(cue));
         assert_eq!(files.take(1), vec![7; 5000]);
         assert!(

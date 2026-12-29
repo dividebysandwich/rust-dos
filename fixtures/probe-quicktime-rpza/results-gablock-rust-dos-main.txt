@@ -1,0 +1,34 @@
+version C0000A04 heap 00630000
+fresh flags 0042 size 001000: p 00630008 off 0008 base 00630000 alloc 00630000 region 002000 size 001000
+fresh flags 0042 size 008000: p 00631010 off 1010 base 00631000 alloc 00630000 region 009000 size 008000
+fresh flags 0042 size 00FFF0: p 00639018 off 9018 base 00639000 alloc 00630000 region 011000 size 00FFF0
+fresh flags 0042 size 010000: p 00649010 off 9010 base 00649000 alloc 00630000 region 011000 size 010000
+fresh flags 0042 size 020000: p 00659018 off 9018 base 00659000 alloc 00630000 region 021000 size 020000
+fresh flags 0042 size 026408: p 00679020 off 9020 base 00679000 alloc 00630000 region 027000 size 026408
+fresh flags 0042 size 026408: p 0069F430 off F430 base 0069F000 alloc 00630000 region 027000 size 026408
+fresh flags 0042 size 040000: p 006C5840 off 5840 base 006C5000 alloc 00630000 region 041000 size 040000
+fresh flags 0042 size 100000: p 00705848 off 5848 base 00705000 alloc 00630000 region 101000 size 100000
+fresh flags 0042 size 200000: p 00805850 off 5850 base 00805000 alloc 00630000 region 201000 size 200000
+fixed flags 0040 size 001000: p 00A05850 off 5850 base 00A05000 alloc 00630000 region 002000 size 001000
+fixed flags 0040 size 008000: p 00A06850 off 6850 base 00A06000 alloc 00630000 region 009000 size 008000
+fixed flags 0040 size 00FFF0: p 00A0E850 off E850 base 00A0E000 alloc 00630000 region 011000 size 00FFF0
+fixed flags 0040 size 010000: p 00A1E840 off E840 base 00A1E000 alloc 00630000 region 011000 size 010000
+fixed flags 0040 size 020000: p 00A2E840 off E840 base 00A2E000 alloc 00630000 region 021000 size 020000
+fixed flags 0040 size 026408: p 00A4E840 off E840 base 00A4E000 alloc 00630000 region 027000 size 026408
+fixed flags 0040 size 026408: p 00A74C48 off 4C48 base 00A74000 alloc 00630000 region 028000 size 026408
+fixed flags 0040 size 040000: p 00A9B050 off B050 base 00A9B000 alloc 00630000 region 041000 size 040000
+fixed flags 0040 size 100000: p 00ADB050 off B050 base 00ADB000 alloc 00630000 region 101000 size 100000
+fixed flags 0040 size 200000: p 00BDB050 off B050 base 00BDB000 alloc 00630000 region 201000 size 200000
+mixed flags 0042 size 026408: p 00DDB188 off B188 base 00DDB000 alloc 00630000 region 027000 size 026408
+mixed flags 0042 size 026408: p 00E02468 off 2468 base 00E02000 alloc 00630000 region 027000 size 026408
+mixed flags 0042 size 026408: p 00E2AE48 off AE48 base 00E2A000 alloc 00630000 region 028000 size 026408
+mixed flags 0042 size 026408: p 00E55888 off 5888 base 00E55000 alloc 00630000 region 027000 size 026408
+mixed flags 0042 size 026408: p 00E82C90 off 2C90 base 00E82000 alloc 00630000 region 028000 size 026408
+mixed flags 0042 size 026408: p 00EB33C0 off 33C0 base 00EB3000 alloc 00630000 region 027000 size 026408
+mixed flags 0042 size 026408: p 00EE7778 off 7778 base 00EE7000 alloc 00630000 region 027000 size 026408
+mixed flags 0042 size 026408: p 00F20118 off 0118 base 00F20000 alloc 00630000 region 027000 size 026408
+mixed flags 0042 size 026408: p 00F5DA00 off DA00 base 00F5D000 alloc 00630000 region 027000 size 026408
+mixed flags 0042 size 026408: p 00FA0B90 off 0B90 base 00FA0000 alloc 00630000 region 027000 size 026408
+mixed flags 0042 size 026408: p 00FE9F28 off 9F28 base 00FE9000 alloc 00630000 region 028000 size 026408
+mixed flags 0042 size 026408: p 01039E28 off 9E28 base 01039000 alloc 00630000 region 028000 size 026408
+done

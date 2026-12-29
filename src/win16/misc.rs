@@ -7,14 +7,15 @@
 
 use super::builtin::{Def, register, rust, win32};
 use super::global::{HeapItem, HeapPlace};
+use super::ldt;
 use super::lz;
 use super::mcidrv;
 use super::notify;
 use super::thunk;
-use super::user::{P_MISC, P_WORDS};
+use super::user::P_MISC;
 use crate::cpu::Cpu;
 use crate::dpmi::Context;
-use crate::win32::winmm::{midi as wmidi, wave as wwave};
+use crate::win32::winmm::{joy, midi as wmidi, wave as wwave};
 
 const U: &str = "USER32.DLL";
 const K: &str = "KERNEL32.DLL";
@@ -86,8 +87,8 @@ pub static SYSTEM: Def = Def {
 };
 
 /// WIN87EM: the coprocessor emulator's interface. The processor has a
-/// coprocessor, so there is nothing to emulate: __fpMath's functions
-/// (BX) all succeed.
+/// coprocessor, so there is no instruction to emulate; `fp_math` has
+/// __fpMath's functions.
 pub static WIN87EM: Def = Def {
     name: "WIN87EM",
     file: "WIN87EM.DLL",
@@ -172,7 +173,7 @@ pub static COMMDLG: Def = Def {
         rust("ChooseColor", 5, "p", choose_color),
         rust("FindText", 11, "p", no_dialog),
         rust("ReplaceText", 12, "p", no_dialog),
-        rust("ChooseFont", 15, "p", no_dialog),
+        win32("ChooseFont", 15, "l", CD, "ChooseFont16", b'b'),
         win32("PrintDlg", 20, "p", CD, "PrintDlg16", b'b'),
         win32(
             "CommDlgExtendedError",
@@ -195,12 +196,12 @@ pub static MMSYSTEM: Def = Def {
         rust("PlaySound", 3, "pwl", play_sound),
         rust("mmsystemGetVersion", 5, "", mmsystem_version),
         win32("joyGetNumDevs", 101, "", MM, "joyGetNumDevs", b'w'),
-        rust("joyGetDevCaps", 102, "wpw", joy_unplugged),
+        rust("joyGetDevCaps", 102, "wpw", joy_get_dev_caps),
         rust("joyGetPos", 103, "wp", joy_get_pos),
-        rust("joyGetThreshold", 104, "wp", joy_unplugged),
-        rust("joyReleaseCapture", 105, "w", joy_unplugged),
-        rust("joySetCapture", 106, "wwww", joy_unplugged),
-        rust("joySetThreshold", 107, "ww", joy_unplugged),
+        rust("joyGetThreshold", 104, "wp", joy_get_threshold),
+        win32("joyReleaseCapture", 105, "w", MM, "joyReleaseCapture", b'w'),
+        win32("joySetCapture", 106, "wwww", MM, "joySetCapture", b'w'),
+        win32("joySetThreshold", 107, "ww", MM, "joySetThreshold", b'w'),
         rust("joySetCalibration", 109, "w", joy_unplugged),
         win32("midiOutGetNumDevs", 201, "", MM, "midiOutGetNumDevs", b'w'),
         rust("midiOutGetDevCaps", 202, "wpw", midi_out_get_dev_caps),
@@ -233,8 +234,8 @@ pub static MMSYSTEM: Def = Def {
         win32("waveOutRestart", 410, "w", MM, "waveOutRestart", b'w'),
         rust("waveOutReset", 411, "w", wave_out_reset),
         rust("waveOutGetPosition", 412, "wpw", wave_out_get_position),
-        win32("waveOutGetVolume", 415, "wp", MM, "waveOutGetVolume", b'w'),
-        win32("waveOutSetVolume", 416, "wl", MM, "waveOutSetVolume", b'w'),
+        rust("waveOutGetVolume", 415, "wp", wave_out_get_volume),
+        rust("waveOutSetVolume", 416, "wl", wave_out_set_volume),
         win32("waveOutBreakLoop", 419, "w", MM, "waveOutBreakLoop", b'w'),
         rust("timeGetSystemTime", 601, "pw", time_get_system_time),
         rust("timeSetEvent", 602, "wwSlw", time_set_event),
@@ -318,7 +319,7 @@ pub static MMSYSTEM: Def = Def {
         ),
         // waveIn: there is no input device, as WINMM has it.
         win32("waveInGetNumDevs", 501, "", MM, "waveInGetNumDevs", b'w'),
-        rust("waveInGetDevCaps", 502, "wpw", wwave::wave_in_bad_device),
+        rust("waveInGetDevCaps", 502, "wpw", wave_in_get_dev_caps),
         win32(
             "waveInGetErrorText",
             503,
@@ -404,6 +405,23 @@ pub static MMSYSTEM: Def = Def {
         rust("mciDriverYield", 710, "w", mcidrv::mci_driver_yield),
         rust("mciDriverNotify", 711, "www", mcidrv::mci_driver_notify),
         rust("DrvDefDriverProc", 1104, "lwwll", def_driver_proc),
+        // Visual Basic programs declare it: Dare to Dream plays its music
+        // with it.
+        win32("mciExecute", 712, "p", MM, "mciExecute", b'w'),
+        // For QuickTime for Windows' MCI driver, MCIQTW.DRV: Critical Path.
+        rust("DriverCallback", 31, "lwwwlll", driver_callback),
+        rust(
+            "mciLoadCommandResource",
+            705,
+            "wrw",
+            mci_load_command_resource,
+        ),
+        rust(
+            "mciFreeCommandResource",
+            713,
+            "w",
+            mci_free_command_resource,
+        ),
     ],
     library: true,
 };
@@ -592,6 +610,9 @@ const P_MIDI_OPEN: u32 = P_MISC + 14;
 const P_MIDI_CAPS: u32 = P_MISC + 15;
 const P_HEADER: u32 = P_MISC + 16;
 const P_HEADER_CALLS: u32 = P_MISC + 17;
+const P_DEVICE: u32 = P_MISC + 18;
+const P_JOY_CAPS: u32 = P_MISC + 19;
+const P_JOY_INFO: u32 = P_MISC + 20;
 
 /// The size of Windows 3.1's MMTIME: wType and a union of 6 bytes, its
 /// SMPTE time being hour, minute, second, frame, fps and a pad byte
@@ -603,6 +624,18 @@ const TIME_SMPTE: u32 = 8;
 /// timeGetDevCaps.
 const MMSYSERR_INVALPARAM: u32 = 11;
 const TIMERR_NOCANDO: u32 = 97;
+
+/// What a caps or volume function gives a 16-bit program for WINMM's
+/// `value`: a number that names no device is a bad id, a closed handle too,
+/// where WINMM calls that a bad handle ("closed wave=2" in
+/// fixtures/probe-winmm-device-id/results16-win98se-86box.txt).
+fn device_result(value: u32) -> u32 {
+    if value == MMSYSERR_INVALHANDLE {
+        MMSYSERR_BADDEVICEID
+    } else {
+        value
+    }
+}
 
 /// A 32-bit function returned `value`: what 16-bit code gets, None
 /// when 16-bit code is called before the function returns (`ctx`).
@@ -636,7 +669,7 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
             if value == 0 {
                 wave_caps16(cpu, d(1), d(2), d(3));
             }
-            Some(value)
+            Some(device_result(value))
         }
         P_WAVE_OPEN | P_MIDI_OPEN => {
             if value == 0 && d(2) != 0 {
@@ -668,19 +701,37 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
                 let v = r32(cpu, d(1));
                 super::write_32(cpu, d(2), v);
             }
+            Some(device_result(value))
+        }
+        P_DEVICE => Some(device_result(value)),
+        P_JOY_CAPS => {
+            if value == 0 {
+                joy_caps16(cpu, d(1), d(2), d(3));
+            }
+            Some(value)
+        }
+        P_JOY_INFO => {
+            // JOYINFO's three axes and buttons as 16-bit UINTs; nothing
+            // when it failed.
+            if value == 0 {
+                for i in 0..4 {
+                    let v = r32(cpu, d(1) + 4 * i);
+                    super::write_16(cpu, d(2) + 2 * i, v as u16);
+                }
+            }
             Some(value)
         }
         P_AUX_CAPS => {
             if value == 0 {
                 aux_caps16(cpu, d(1), d(2), d(3));
             }
-            Some(value)
+            Some(device_result(value))
         }
         P_MIDI_CAPS => {
             if value == 0 {
                 midi_caps16(cpu, d(1), d(2), d(3));
             }
-            Some(value)
+            Some(device_result(value))
         }
         P_UNPREPARE => {
             if value == 0 || d(2) != 0 {
@@ -706,7 +757,7 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
             }
             Some(value)
         }
-        P_WING_BITMAP => Some(wing_bitmap_made(cpu, value, d(1), d(2), d(3))),
+        P_WING_BITMAP => Some(wing_bitmap_made(cpu, value, d(1))),
         P_MCI => {
             if value == 0 {
                 mci_returned(cpu, d(1), d(2), d(3));
@@ -761,11 +812,131 @@ fn fpu_save_size(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(94)
 }
 
-fn fp_math(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(0)
+/// The control word __fpMath's start and reset give a program.
+const EM_CONTROL: u16 = 0x1332;
+/// The control word's bits that WIN87EM clears before it loads one: invalid
+/// operations and denormal operands stay unmasked, whatever the program
+/// asks for, and so do two reserved bits. Function 5 still answers what the
+/// program set.
+const EM_KEPT: u16 = 0x00C3;
+/// The control word's bits the coprocessor keeps, and the one that reads
+/// as 1 whatever was loaded.
+const CONTROL_BITS: u16 = 0x1F3F;
+const CONTROL_ONE: u16 = 0x0040;
+/// The control word's rounding control.
+const ROUNDING: u16 = 0x0C00;
+
+/// The W32 version whose saves have the control word given to WIN87EM
+/// (`State::em_control`).
+pub const EM_CONTROL_SAVED: u16 = 220;
+
+/// Give the coprocessor `control` as WIN87EM does: what it loaded.
+fn em_control(cpu: &mut Cpu, control: u16) -> u16 {
+    let loaded = control & !EM_KEPT;
+    cpu.fpu_control = loaded & CONTROL_BITS | CONTROL_ONE;
+    *cpu.bus.win32.win16.em_control = Some(control);
+    loaded
 }
 
-fn global_handle_to_sel(_: &mut Cpu, args: &[u32]) -> Option<u32> {
+/// FRNDINT under the control word `control`, with a stack fault for an
+/// empty register.
+fn round_top(cpu: &mut Cpu, control: u16) {
+    use crate::cpu::{FPU_TAG_VALID, FpuFlags};
+    let empty = cpu.fpu_is_empty(0);
+    let before = std::mem::replace(&mut cpu.fpu_control, control);
+    crate::instructions::fpu::arithmetic::frndint(cpu);
+    cpu.fpu_control = before;
+    if empty {
+        cpu.fpu_tags[cpu.fpu_top] = FPU_TAG_VALID;
+        cpu.set_fpu_flag(FpuFlags::IE | FpuFlags::SF, true);
+    }
+}
+
+/// __fpMath: the function in BX, as Windows 98 SE's WIN87EM does it with
+/// a coprocessor (fixtures/probe-win16-win87em). BX comes back changed, CF
+/// is set by the reset and the end alone, and the registers that nothing is
+/// said of are the caller's. (Windows leaves other values in CX after most,
+/// and in DX after the start.) Visual Basic's `Int` is function
+/// 6 with AX=0400h.
+///
+/// Function 3 sets the program's handler of floating-point errors, which
+/// isn't called: the x87 raises no unmasked exceptions (#914).
+fn fp_math(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    use crate::cpu::{CpuFlags, FpuFlags};
+    use crate::instructions::fpu::control::fninit;
+    let function = cpu.bx();
+    let argument = cpu.ax();
+    let nearest = cpu.fpu_control & !ROUNDING;
+    let rounding = nearest | (argument & ROUNDING);
+    cpu.set_cpu_flag(CpuFlags::CF, matches!(function, 1 | 2));
+    match function {
+        // Start, reset and end: an empty stack and the default control
+        // word.
+        0..=2 => {
+            fninit(cpu);
+            em_control(cpu, EM_CONTROL);
+            cpu.set_ax(0);
+        }
+        // Set the error handler DX:AX. DX comes back with the AX given.
+        // (Windows leaves something else in AX, which isn't known.)
+        3 => cpu.set_dx(argument),
+        // Set the control word: AX comes back without the bits kept.
+        4 => {
+            let loaded = em_control(cpu, argument);
+            cpu.set_ax(loaded);
+        }
+        // The control word that a program set last, whichever task it was.
+        5 => {
+            let set = *cpu.bus.win32.win16.em_control;
+            cpu.set_ax(set.unwrap_or(EM_CONTROL));
+        }
+        // Round the top of the stack to an integer, by AX's rounding
+        // control.
+        6 => {
+            round_top(cpu, rounding);
+            cpu.set_ax(rounding);
+            cpu.set_cx(nearest);
+        }
+        // Pop the top of the stack to a long in DX:AX, rounded in the
+        // same way. 80000000h, with IE and no PE, is what a long doesn't
+        // hold where the control word masks invalid operations. Where it
+        // doesn't, as after the start, it isn't measured (#914).
+        7 => {
+            let before = cpu.get_fpu_flags();
+            round_top(cpu, rounding);
+            let n = cpu.fpu_get_f64(0);
+            let long = if n >= i32::MIN as f64 && n <= i32::MAX as f64 {
+                n as i32
+            } else {
+                let fault = cpu.get_fpu_flags() & FpuFlags::SF;
+                cpu.set_fpu_flags(before | fault | FpuFlags::IE);
+                cpu.set_fpu_flag(FpuFlags::C1, false);
+                i32::MIN
+            };
+            cpu.fpu_drop();
+            cpu.set_ax(long as u16);
+            cpu.set_dx((long >> 16) as u16);
+            cpu.set_cx(nearest);
+        }
+        // How many values the coprocessor's stack holds.
+        10 => {
+            let values = (0..8).filter(|&i| !cpu.fpu_is_empty(i)).count() as u16;
+            cpu.set_ax(values);
+            cpu.set_cx(0);
+            cpu.set_dx(values);
+        }
+        // Whether there is a coprocessor.
+        11 => cpu.set_ax(1),
+        // 8, 9 and what is past 11, which the probe doesn't call.
+        _ => return Some(0),
+    }
+    // What the dispatch leaves in BX.
+    cpu.set_bx(if function == 10 { 12 } else { 2 * function });
+    None
+}
+
+fn global_handle_to_sel(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    crate::win32::shims::win31::gdi_heap::reached(cpu, args[0] as u16);
     Some(super::global::handle_to_sel(args[0] as u16) as u32)
 }
 
@@ -934,12 +1105,14 @@ fn global_entry_module(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 fn system_heap_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // SYSHEAPINFO: dwSize, wUserFreePercent, wGDIFreePercent,
-    // hUserSegment, hGDISegment. GDI's segment is there only for a
-    // program with Windows 3.1's GDI heap (`Shim::Win31GdiHeap`, which
-    // shims/win31/gdi_heap.rs keeps).
+    // hUserSegment, hGDISegment: the libraries' data segments. GDI's has
+    // the bitmaps (shims/win31/gdi_heap.rs), USER's nothing.
     let at = args[0];
     let gdi = crate::win32::shims::win31::gdi_heap::system_heap_info(cpu);
-    for (i, v) in [80u16, 80, 0, gdi].into_iter().enumerate() {
+    let mut modules = cpu.bus.win32.win16.modules.iter();
+    let user = modules.find(|m| m.builtin.is_some() && m.name == "USER");
+    let user = user.map_or(0, |m| m.dgroup);
+    for (i, v) in [80u16, 80, user, gdi].into_iter().enumerate() {
         super::write_16(cpu, at + 4 + 2 * i as u32, v);
     }
     Some(1)
@@ -1287,8 +1460,8 @@ fn drive_type(_: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(if args[0] < 2 { 2 } else { 3 })
 }
 
-// COMMDLG: the 16-bit structures as the 32-bit ones; hooks and templates
-// of 16-bit code are left out.
+// COMMDLG: the 16-bit structures as the 32-bit ones; templates of 16-bit
+// code are left out, and so are hooks but for ChooseFont's.
 
 /// OFN_ENABLEHOOK, OFN_ENABLETEMPLATE and OFN_ENABLETEMPLATEHANDLE.
 const HOOK_FLAGS: u32 = 0xE0;
@@ -1393,15 +1566,76 @@ fn joy_unplugged(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(167)
 }
 
+/// Whether there is no joystick and `id` is past the ones that Windows
+/// takes, which gives MMSYSERR_NODRIVER on Windows 98 SE
+/// (fixtures/probe-joystick-none, JOYN16.EXE).
+fn past_joystick_ids(cpu: &Cpu, id: u32) -> bool {
+    joy::none(cpu) && id >= joy::IDS
+}
+
+/// MMSYSERR_NODRIVER.
+const NO_DRIVER: u32 = 6;
+
+/// The bytes of JOYCAPSA that Windows 3.1's structure has too.
+const JOYCAPS31_SIZE: u32 = 72;
+
+/// JOYCAPSA at `caps` as Windows 3.1's JOYCAPS at `caps16`, `size` bytes
+/// of it at most: wMid, wPid, the 32 bytes of szPname, and then 16-bit
+/// UINTs (the least and most of X, Y and Z, the buttons, and the least and
+/// most period). Windows 98 SE writes the same 54 bytes
+/// (fixtures/probe-joystick-none, JOYN16.EXE's id 65535).
+fn joy_caps16(cpu: &mut Cpu, caps: u32, caps16: u32, size: u32) {
+    let mut b = super::peek(cpu, caps, 36).unwrap_or(vec![0; 36]);
+    for at in (36..JOYCAPS31_SIZE).step_by(4) {
+        b.extend_from_slice(&(r32(cpu, caps + at) as u16).to_le_bytes());
+    }
+    b.truncate(size as usize);
+    super::poke(cpu, caps16, &b);
+}
+
+/// joyGetDevCaps(id, caps, size).
+fn joy_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let caps = thunk::scratch32(cpu, JOYCAPS31_SIZE);
+    let out = if args[1] == 0 { 0 } else { caps };
+    // Without room for any of it the call can succeed.
+    let size = if args[2] == 0 { 0 } else { JOYCAPS31_SIZE };
+    go_at(
+        cpu,
+        caps,
+        MM,
+        "joyGetDevCapsA",
+        &[device32(args[0]), out, size],
+        vec![P_JOY_CAPS, caps, args[1], args[2]],
+    )
+}
+
 fn joy_get_pos(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] != 0 && past_joystick_ids(cpu, args[0]) {
+        return Some(NO_DRIVER);
+    }
     let info = thunk::scratch32(cpu, 16);
+    let out = if args[1] == 0 { 0 } else { info };
     go_at(
         cpu,
         info,
         MM,
         "joyGetPos",
-        &[args[0], info],
-        vec![P_WORDS, info, args[1], 4],
+        &[args[0], out],
+        vec![P_JOY_INFO, info, args[1]],
+    )
+}
+
+/// joyGetThreshold(id, threshold): WINMM's answer, as a 16-bit UINT.
+fn joy_get_threshold(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let threshold = thunk::scratch32(cpu, 4);
+    let out = if args[1] == 0 { 0 } else { threshold };
+    go_at(
+        cpu,
+        threshold,
+        MM,
+        "joyGetThreshold",
+        &[args[0], out],
+        vec![P_UINT, threshold, args[1]],
     )
 }
 
@@ -1421,8 +1655,8 @@ fn wave_out_get_id(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     )
 }
 
-/// The 32-bit device id of a 16-bit one: WAVE_MAPPER, MIDI_MAPPER and
-/// AUX_MAPPER, FFFFh, are -1 in Win32. WINMM has no aux mapper, and
+/// The 32-bit device id of a 16-bit one: WAVE_MAPPER, MIDI_MAPPER,
+/// AUX_MAPPER and the joystick driver's, FFFFh, are -1 in Win32. WINMM has no aux mapper, and
 /// answers -1 as a bad id. A device's handle stays as it is: WINMM's
 /// handles are below FFFFh, so that 16-bit programs can hold them.
 fn device32(id: u32) -> u32 {
@@ -1453,27 +1687,31 @@ fn aux_caps16(cpu: &mut Cpu, caps: u32, caps16: u32, size: u32) {
 }
 
 fn aux_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
     let caps = thunk::scratch32(cpu, 48);
-    let out = if args[1] == 0 { 0 } else { caps };
     go_at(
         cpu,
         caps,
         MM,
         "auxGetDevCapsA",
-        &[device32(args[0]), out, 48],
+        &[device32(args[0]), caps, 48],
         vec![P_AUX_CAPS, caps, args[1], args[2]],
     )
 }
 
 fn aux_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
     let volume = thunk::scratch32(cpu, 4);
-    let out = if args[1] == 0 { 0 } else { volume };
     go_at(
         cpu,
         volume,
         MM,
         "auxGetVolume",
-        &[device32(args[0]), out],
+        &[device32(args[0]), volume],
         vec![P_DWORD, volume, args[1]],
     )
 }
@@ -1484,7 +1722,7 @@ fn aux_set_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         MM,
         "auxSetVolume",
         &[device32(args[0]), args[1]],
-        Vec::new(),
+        vec![P_DEVICE],
     )
 }
 
@@ -1499,18 +1737,57 @@ fn wave_caps16(cpu: &mut Cpu, caps: u32, caps16: u32, size: u32) {
     super::poke(cpu, caps16, &b);
 }
 
-/// waveOutGetDevCaps(device, caps, size): a null `caps` goes to WINMM as
-/// null, which refuses it once it has checked the device.
+/// waveOutGetDevCaps(device, caps, size). This and the functions below that
+/// give a device's caps or volume refuse a null pointer before they look at
+/// the device, as on Windows 98 SE ("no place for the answer" in
+/// fixtures/probe-winmm-device-id/results16-win98se-86box.txt).
 fn wave_out_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
     let caps = thunk::scratch32(cpu, 52);
-    let out = if args[1] == 0 { 0 } else { caps };
     go_at(
         cpu,
         caps,
         MM,
         "waveOutGetDevCapsA",
-        &[device32(args[0]), out, 52],
+        &[device32(args[0]), caps, 52],
         vec![P_WAVE_CAPS, caps, args[1], args[2]],
+    )
+}
+
+/// waveInGetDevCaps(device, caps, size): there is no input device.
+fn wave_in_get_dev_caps(_: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(if args[1] == 0 {
+        MMSYSERR_INVALPARAM
+    } else {
+        MMSYSERR_BADDEVICEID
+    })
+}
+
+/// waveOutGetVolume(device or handle, volume): the DWORD WINMM gives.
+fn wave_out_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
+    let volume = thunk::scratch32(cpu, 4);
+    go_at(
+        cpu,
+        volume,
+        MM,
+        "waveOutGetVolume",
+        &[device32(args[0]), volume],
+        vec![P_DWORD, volume, args[1]],
+    )
+}
+
+fn wave_out_set_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    go(
+        cpu,
+        MM,
+        "waveOutSetVolume",
+        &[device32(args[0]), args[1]],
+        vec![P_DEVICE],
     )
 }
 
@@ -1573,17 +1850,18 @@ fn midi_caps16(cpu: &mut Cpu, caps: u32, caps16: u32, size: u32) {
 }
 
 /// midiOutGetDevCaps(device, caps, size): WINMM's synthesizer or its
-/// MIDI mapper (FFFFh). A null `caps` goes to WINMM as null, which
-/// refuses it once it has checked the device.
+/// MIDI mapper (FFFFh).
 fn midi_out_get_dev_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
     let caps = thunk::scratch32(cpu, 52);
-    let out = if args[1] == 0 { 0 } else { caps };
     go_at(
         cpu,
         caps,
         MM,
         "midiOutGetDevCapsA",
-        &[device32(args[0]), out, 52],
+        &[device32(args[0]), caps, 52],
         vec![P_MIDI_CAPS, caps, args[1], args[2]],
     )
 }
@@ -1663,14 +1941,16 @@ fn midi_out_long_msg(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// midiOutGetVolume(device or handle, volume): the DWORD WINMM gives.
 fn midi_out_get_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[1] == 0 {
+        return Some(MMSYSERR_INVALPARAM);
+    }
     let volume = thunk::scratch32(cpu, 4);
-    let out = if args[1] == 0 { 0 } else { volume };
     go_at(
         cpu,
         volume,
         MM,
         "midiOutGetVolume",
-        &[device32(args[0]), out],
+        &[device32(args[0]), volume],
         vec![P_DWORD, volume, args[1]],
     )
 }
@@ -1681,7 +1961,7 @@ fn midi_out_set_volume(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         MM,
         "midiOutSetVolume",
         &[device32(args[0]), args[1]],
-        Vec::new(),
+        vec![P_DEVICE],
     )
 }
 
@@ -1822,7 +2102,7 @@ pub(super) fn then_calls16(cpu: &mut Cpu, _: u32, _: &[u32], ctx: &mut Context) 
 /// left it. Windows runs it on the locked stack its DPMI host gives
 /// protected-mode interrupt handlers, which is why the function has to
 /// be in a DLL, whose code doesn't take SS for DS (issue #3434).
-/// Windows' virtual interrupt flag isn't kept (`task::interrupt_flag`),
+/// Windows' virtual interrupt flag isn't kept (`task::passes_over`),
 /// so a task's CLI doesn't hold the calls back (issue #3435). True when
 /// a call is made.
 pub fn interrupt_calls16(cpu: &mut Cpu) -> bool {
@@ -1888,8 +2168,17 @@ const CALL_FRAME: usize = 10;
 
 /// The running task, as it asks for a message, makes the calls queued
 /// for it (`queue_call16`), and asks again when they are made. False
-/// when there are none.
+/// when there are none, or when the running thread isn't a task's.
+///
+/// USER's GetMessage and PeekMessage start with this, and so do
+/// USER32's: a wait in GetMessageA starts over there as it ends, and
+/// USER32's own loops, which track a menu or a scroll bar or run a
+/// message box, ask there. None of the task's 16-bit code may run in
+/// those loops, so nothing else would make the calls.
 pub fn call_queued16(cpu: &mut Cpu) -> bool {
+    if next_call16(cpu).is_none() {
+        return false;
+    }
     let mut resume = Context::of(cpu);
     resume.eip = resume.eip.wrapping_sub(crate::win32::TRAP_LEN);
     make_call16(cpu, resume)
@@ -1914,8 +2203,110 @@ fn return_after_calls(cpu: &mut Cpu, value: u32, ctx: &Context) -> Option<u32> {
     }
 }
 
-/// A task ended: its multimedia timers and the calls queued for it go.
+/// DriverCallback(callback, flags, device, message, user, p1, p2): a
+/// driver's call to the program that uses it. A function is called before
+/// this returns; a window or a task is posted the message, with the device
+/// in wParam and `p1` in lParam. AX and DX stay the caller's whatever
+/// became of it, as on Windows 98 SE (fixtures/probe-win16-mcitable).
+fn driver_callback(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    const DCB_WINDOW: u32 = 1;
+    const DCB_TASK: u32 = 2;
+    const DCB_FUNCTION: u32 = 3;
+    /// The kind of callback; DCB_NOSWITCH (8), which keeps the stack the
+    /// driver is on, is no part of it.
+    const DCB_TYPEMASK: u32 = 7;
+
+    let &[callback, flags, device, msg, user, p1, p2] = args else {
+        unreachable!()
+    };
+    let kept = (cpu.dx() as u32) << 16 | cpu.ax() as u32;
+    match flags & DCB_TYPEMASK {
+        DCB_WINDOW if callback & 0xFFFF != 0 => {
+            let hwnd = callback & 0xFFFF;
+            let ((msg, wp, lp), _) = super::message::posted32(cpu, &[hwnd, msg, device, p1]);
+            crate::win32::user32::message::post_message(cpu, &[hwnd, msg, wp, lp]);
+        }
+        DCB_TASK => {
+            // Without a task the message goes to the running one.
+            let win16 = &cpu.bus.win32.win16;
+            let task = match callback as u16 {
+                0 => super::current_task(cpu),
+                task => super::live_task(win16, task),
+            };
+            if let Some(tid) = task.map(|t| win16.tasks[t].tid) {
+                let ((msg, wp, lp), _) = super::message::posted32(cpu, &[0, msg, device, p1]);
+                crate::win32::user32::message::post_thread_message(cpu, &[tid, msg, wp, lp]);
+            }
+        }
+        DCB_FUNCTION if callback != 0 => {
+            let resume = Context::of(cpu);
+            let long = |v: u32| [(v >> 16) as u16, v as u16];
+            let mut words = vec![device as u16, msg as u16];
+            for v in [user, p1, p2] {
+                words.extend(long(v));
+            }
+            thunk::call16(
+                cpu,
+                callback,
+                &words,
+                0,
+                resume,
+                thunk::THEN_KEEP,
+                Vec::new(),
+            );
+            return None;
+        }
+        _ => {}
+    }
+    Some(kept)
+}
+
+/// mciLoadCommandResource(instance, name, type): the number of a driver's
+/// table of commands, the lowest from 1 that is free, or -1 without the
+/// resource (fixtures/probe-win16-mcitable).
+///
+/// rust-dos's mciSendString doesn't look in the tables, so a driver's own
+/// words are unknown there. The probe doesn't ask what Windows' does.
+fn mci_load_command_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    const NONE: u32 = 0xFFFF;
+    const RT_RCDATA: u16 = 10;
+
+    let name = super::resource::res_id(cpu, args[1]);
+    let kind = rust_dos_ne::ResId::Int(RT_RCDATA);
+    if super::resource::find(cpu, args[0] as u16, &name, &kind) == 0 {
+        cpu.bus.log_string(&format!(
+            "[W16] mciLoadCommandResource: no table {name:?} in {:04X}",
+            args[0]
+        ));
+        return Some(NONE);
+    }
+    let tables = &mut *cpu.bus.win32.win16.mci_tables;
+    let free = tables.iter().position(|used| !used);
+    let at = free.unwrap_or_else(|| {
+        tables.push(false);
+        tables.len() - 1
+    });
+    tables[at] = true;
+    Some(at as u32 + 1)
+}
+
+/// mciFreeCommandResource(table): TRUE for a number that was given out,
+/// free or not (fixtures/probe-win16-mcitable).
+fn mci_free_command_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let tables = &mut *cpu.bus.win32.win16.mci_tables;
+    let table = (args[0] as usize)
+        .checked_sub(1)
+        .and_then(|at| tables.get_mut(at));
+    Some(table.map_or(0, |used| {
+        *used = false;
+        1
+    }))
+}
+
+/// A task ended: its multimedia timers, its captures of a joystick and the
+/// calls queued for it go.
 pub fn task_ended(cpu: &mut Cpu, tid: u32) {
+    joy::task_ended16(cpu, tid);
     crate::win32::winmm::timer::task_ended16(cpu, tid);
     cpu.bus.win32.win16.mmsystem.calls.retain(|c| c[0] != tid);
 }
@@ -1946,6 +2337,10 @@ pub struct Mmsystem {
 /// forgotten on loading: WINMM then tells the program about them by
 /// their linear addresses.
 const MMSYSTEM_SAVED: u16 = 74;
+
+/// The W32 version whose saves have the numbers of the MCI drivers'
+/// command tables (`State::mci_tables`).
+pub const MCI_TABLES_SAVED: u16 = 246;
 
 impl crate::savestate::State for Mmsystem {
     fn save(&self, w: &mut crate::savestate::Writer) {
@@ -2154,6 +2549,7 @@ const MMIO_DEFAULTBUFFER: u32 = 8192;
 const MMIOERR_CANNOTOPEN: u32 = 259;
 const MMIOERR_OUTOFMEMORY: u32 = 258;
 const MMSYSERR_INVALHANDLE: u32 = 5;
+const MMSYSERR_BADDEVICEID: u32 = 2;
 
 /// A block of the global heap of `size` bytes for a file's buffer: its
 /// 16:16 and flat addresses and its handle.
@@ -2691,11 +3087,6 @@ fn wing_recommend_dib_format(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 fn wing_create_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hdc, bmi, bits16) = (args[0], args[1], args[2]);
-    let width = r32(cpu, bmi + 4) as i32;
-    let height = r32(cpu, bmi + 8) as i32;
-    let bpp = r16(cpu, bmi + 14);
-    let stride = (width.unsigned_abs() * bpp).div_ceil(32) * 4;
-    let size = stride * height.unsigned_abs();
     let out = thunk::scratch32(cpu, 4);
     w32(cpu, out, 0);
     go_at(
@@ -2704,45 +3095,105 @@ fn wing_create_bitmap(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         G,
         "CreateDIBSection",
         &[hdc, bmi, 0, out, 0, 0],
-        vec![P_WING_BITMAP, out, size, bits16],
+        vec![P_WING_BITMAP, bits16],
     )
 }
 
-/// CreateDIBSection made the bitmap `bitmap`, its bits' address at `out`
-/// and `size` bytes long: selectors for them, written at `bits16` as a
-/// 16:16 pointer when that isn't null. The bitmap's handle.
-fn wing_bitmap_made(cpu: &mut Cpu, bitmap: u32, out: u32, size: u32, bits16: u32) -> u32 {
+/// CreateDIBSection made the bitmap `bitmap`: the 16:16 pointer to its
+/// bits goes to `bits16` when that isn't null. The bitmap's handle.
+fn wing_bitmap_made(cpu: &mut Cpu, bitmap: u32, bits16: u32) -> u32 {
     if bitmap == 0 {
         return 0;
     }
-    let bits = r32(cpu, out);
-    let owner = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].psp);
-    let segptr = super::global::create_block(cpu, 0, bits, size, owner, false, true)
-        .map_or(0, |h| (super::global::handle_to_sel(h) as u32) << 16);
-    cpu.bus.win32.win16.wing_bitmaps.push((bitmap, segptr));
+    let segptr = wing_bits(cpu, bitmap);
     if bits16 != 0 {
         super::write_32(cpu, bits16, segptr);
     }
     bitmap
 }
 
+/// WinGGetDIBPointer(bitmap, info): `wing_bits`, with the bitmap's header
+/// at `info` when that isn't null. The colours after it are left alone,
+/// where WING32's writes one (fixtures/probe-win16-wing-palette).
 fn wing_get_dib_pointer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let bitmap = args[0];
-    Some(
-        cpu.bus
-            .win32
-            .win16
-            .wing_bitmaps
-            .iter()
-            .rev()
-            .find(|b| b.0 & 0xFFFF == bitmap & 0xFFFF)
-            .map_or(0, |b| b.1),
-    )
+    let (bitmap, info) = (args[0], args[1]);
+    if info != 0 {
+        let header = crate::win32::wing_info_header(cpu, bitmap);
+        super::poke(cpu, info, &header);
+    }
+    Some(wing_bits(cpu, bitmap))
+}
+
+/// The 16:16 pointer to the bits of the DIB section `bitmap`, or 0 for a
+/// bitmap that isn't one. The first call makes the selectors, for one
+/// that WinG didn't make too: a bitmap compatible with WinG's DC has a
+/// pointer on Windows 98 SE (fixtures/probe-win16-wing-palette). For a
+/// deleted bitmap, a null handle or a palette Windows gives the pointer of
+/// an earlier call; here it is 0, a choice made so that no program gets
+/// the address of memory that is gone.
+pub(super) fn wing_bits(cpu: &mut Cpu, bitmap: u32) -> u32 {
+    let Some((bits, size)) = crate::win32::dib_section_bits(cpu, bitmap) else {
+        return 0;
+    };
+    // The same one each time, also when the program freed the selector with
+    // FreeSelector: GetObject still gives it on Windows 98 SE
+    // (fixtures/probe-win16-task-psp).
+    let made = &cpu.bus.win32.win16.wing_bitmaps;
+    if let Some(b) = made.iter().find(|b| b.0 & 0xFFFF == bitmap & 0xFFFF) {
+        return b.1;
+    }
+    // The selectors aren't a block of the global heap: GlobalSize and
+    // TOOLHELP don't find them on Windows 98 SE, and neither the end of
+    // the task nor WING.DLL's unloading frees them
+    // (fixtures/probe-win16-task-psp).
+    let Some(sel) = cpu.bus.win32.win16.ldt.alloc(ldt::tiles(size)) else {
+        return 0;
+    };
+    // A block whose selector the program freed with FreeSelector is still
+    // in the arena, and its end would free the selector again.
+    for index in ldt::index(sel)..ldt::index(sel) + ldt::tiles(size) {
+        if cpu.bus.win32.win16.arena.remove(&index).is_some() {
+            super::thhook::note(cpu, index);
+        }
+    }
+    let system = super::win16(cpu).system;
+    ldt::set_block(cpu, system, sel, bits, size, ldt::ACCESS_DATA, false);
+    let segptr = u32::from(sel) << 16;
+    cpu.bus.win32.win16.wing_bitmaps.push((bitmap, segptr));
+    segptr
+}
+
+/// GDI freed the bitmap `handle`, of `size` bytes: the selectors of its
+/// bits, if it had any, go with it, so that a later bitmap with that
+/// handle doesn't get them (#5263). On Windows 98 SE one that the program
+/// freed with FreeSelector, and got again from AllocSelector, went too
+/// (fixtures/probe-win16-task-psp). The size says how many they are, as a
+/// program can change their limits. The system's own of real-mode segments
+/// stay, rust-dos's choice. At the end of the Win16 process GDI frees what
+/// is left after the process and its global heap are gone.
+pub(crate) fn bitmap_freed(cpu: &mut Cpu, handle: u32, size: u32) {
+    let made = &mut cpu.bus.win32.win16.wing_bitmaps;
+    let Some(i) = made.iter().position(|b| b.0 & 0xFFFF == handle & 0xFFFF) else {
+        return;
+    };
+    let (_, bits) = made.remove(i);
+    if super::win16_ref(cpu).is_some() {
+        let sel = (bits >> 16) as u16;
+        // After FreeSelector a block can have the selectors. One that starts
+        // at the first goes as a whole. One that has another of them loses
+        // it, which no probe has tried (#5419).
+        super::global::free(cpu, sel);
+        for i in 0..ldt::tiles(size) {
+            super::dpmi::free_unless_real(cpu, sel + i * ldt::AHINCR);
+        }
+        // It is still in the table in a state saved while the selectors
+        // were a block of the heap (`global::mend_wing_blocks`).
+        super::thhook::note(cpu, ldt::index(sel));
+    }
 }
 
 fn wing_halftone_palette(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    // DEFAULT_PALETTE.
-    go(cpu, G, "GetStockObject", &[15], Vec::new())
+    Some(crate::win32::wing_create_halftone_palette(cpu))
 }
 
 fn wing_halftone_brush(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -2919,4 +3370,137 @@ pub(super) fn then_io_proc(
         super::flat::unmap_ls(cpu, alias);
     }
     Some(value)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cpu::CpuFlags;
+    use crate::f80::F80;
+    use crate::instructions::fpu::control::{fninit, set_status_word, status_word, tag_word};
+    use crate::win32::user32::message::tests::win16_process;
+
+    /// DeleteObject frees every selector of a WinG bitmap of more than 64
+    /// KB, whatever limit the program set, and no other one. A block that
+    /// got the selector after FreeSelector goes whole.
+    #[test]
+    fn a_deleted_wing_bitmaps_selectors_go_by_its_size() {
+        const SIZE: u32 = 640 * 480;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        win16_process(&mut cpu, &[1]);
+        let cpu = &mut cpu;
+        for limit in [0, SIZE - 1, 0xF_FFFF] {
+            let sel = super::super::dpmi::alloc_selectors(cpu, 5);
+            let next = super::super::dpmi::alloc_selectors(cpu, 1);
+            assert!(super::super::dpmi::set_limit(cpu, sel, limit));
+            cpu.bus.win32.win16.wing_bitmaps = vec![(0x40, u32::from(sel) << 16)];
+            bitmap_freed(cpu, 0x40, SIZE);
+            let left = |i: u16| cpu.bus.win32.win16.ldt.is_allocated(sel + 8 * i);
+            assert_eq!([0, 1, 2, 3, 4].map(left), [false; 5]);
+            assert!(cpu.bus.win32.win16.ldt.is_allocated(next));
+            super::super::dpmi::free_selector(cpu, next);
+        }
+
+        let block = super::super::global::create_block(cpu, 0, 0x2_0000, 64, 0, false, true);
+        let sel = super::super::global::handle_to_sel(block.unwrap());
+        cpu.bus.win32.win16.wing_bitmaps = vec![(0x40, u32::from(sel) << 16)];
+        bitmap_freed(cpu, 0x40, 64);
+        assert!(super::super::global::get(cpu, sel).is_none());
+        assert!(!cpu.bus.win32.win16.ldt.is_allocated(sel));
+
+        // The system's selector of a real-mode segment stays.
+        let real = super::super::dpmi::alloc_selectors(cpu, 1);
+        cpu.bus.win32.win16.real_selectors.push((0x1234, real));
+        cpu.bus.win32.win16.wing_bitmaps = vec![(0x40, u32::from(real) << 16)];
+        bitmap_freed(cpu, 0x40, 64);
+        assert!(cpu.bus.win32.win16.ldt.is_allocated(real));
+    }
+
+    /// What Windows 98 SE's WIN87EM did (fixtures/probe-win16-win87em).
+    const WINDOWS_98: &str =
+        include_str!("../../fixtures/probe-win16-win87em/results-win98se.txt");
+
+    /// The word after ` name=` in a part of a line of the log.
+    fn word(part: &str, name: &str) -> u16 {
+        let at = part.find(&format!(" {name}=")).expect(name) + name.len() + 2;
+        let text = part[at..].split_whitespace().next().unwrap();
+        u16::from_str_radix(text, 16).unwrap()
+    }
+
+    /// The values on the coprocessor's stack in a part of a line, from
+    /// the top: None for an empty register.
+    fn stack(part: &str) -> Vec<Option<u128>> {
+        let at = part.find(" st=").unwrap() + 4;
+        let text = part[at..].split(' ').next().unwrap();
+        let values = text.split(',').filter(|v| !v.is_empty());
+        values.map(|v| u128::from_str_radix(v, 16).ok()).collect()
+    }
+
+    /// __fpMath's functions give what Windows 98 SE's do for each call of
+    /// the probe, from the coprocessor's state that the log has before
+    /// it. Visual Basic 3's `Int` (6, AX=0400h) once left 15.78 as it
+    /// was, and Space Empires II stopped at the colour 16.
+    #[test]
+    fn fp_math_does_what_windows_98_s_win87em_does() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        crate::win32::user32::message::tests::win16_process(&mut cpu, &[1]);
+        let mut calls = 0;
+        for line in WINDOWS_98.lines().filter(|l| l.starts_with("call ")) {
+            let (before, after) = line.split_once(" -> ").unwrap();
+            let after = &format!(" {after}");
+            let function: u16 = before.split(' ').nth(1).unwrap().parse().unwrap();
+            fninit(&mut cpu);
+            cpu.fpu_control = word(before, "cw");
+            set_status_word(&mut cpu, word(before, "sw"));
+            for (i, value) in stack(before).into_iter().enumerate() {
+                if let Some(value) = value {
+                    let at = (cpu.fpu_top + i) & 7;
+                    let mut loaded = F80::new();
+                    loaded.st = value;
+                    cpu.fpu_set_reg(at, loaded);
+                    cpu.fpu_tags[at] = crate::cpu::FPU_TAG_VALID;
+                }
+            }
+            cpu.set_ax(word(before, "ax"));
+            cpu.set_bx(function);
+            cpu.set_cx(0xCCCC);
+            cpu.set_dx(word(before, "dx"));
+            if let Some(answer) = fp_math(&mut cpu, &[]) {
+                cpu.set_ax(answer as u16);
+                cpu.set_dx((answer >> 16) as u16);
+            }
+            let mut ours = vec![
+                ("cf", cpu.get_cpu_flag(CpuFlags::CF) as u16),
+                ("cw", cpu.fpu_control),
+                ("sw", status_word(&cpu)),
+                ("tw", tag_word(&cpu)),
+            ];
+            // Function 0's DX, function 3's AX and CX after most hold
+            // values that the probe doesn't identify.
+            // Function 0's BX is 4 the first time.
+            if function != 3 {
+                ours.push(("ax", cpu.ax()));
+            }
+            if function != 0 {
+                ours.push(("dx", cpu.dx()));
+                ours.push(("bx", cpu.bx()));
+            }
+            if matches!(function, 6 | 7 | 10) {
+                ours.push(("cx", cpu.cx()));
+            }
+            for (name, ours) in ours {
+                let theirs = word(after, name);
+                assert_eq!(theirs, ours, "{name} ({ours:X} here) of {line}");
+            }
+            for (i, theirs) in stack(after).into_iter().enumerate() {
+                let at = (cpu.fpu_top + i) & 7;
+                if let Some(theirs) = theirs {
+                    let here = cpu.fpu_reg(at).st;
+                    assert_eq!(theirs, here, "ST({i}) ({here:020X} here) of {line}");
+                }
+            }
+            calls += 1;
+        }
+        assert_eq!(calls, 298);
+    }
 }

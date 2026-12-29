@@ -188,16 +188,16 @@ impl HostFrames {
         }
     }
 
-    /// The time since the last lap went to `phase`.
+    /// The time since the last lap went to `phase`. Returns it.
     #[inline]
-    pub fn lap(&mut self, phase: Phase) {
-        self.lap_at(phase, Instant::now());
+    pub fn lap(&mut self, phase: Phase) -> Duration {
+        self.lap_at(phase, Instant::now())
     }
 
-    fn lap_at(&mut self, phase: Phase, now: Instant) {
+    fn lap_at(&mut self, phase: Phase, now: Instant) -> Duration {
         self.start.get_or_insert(now);
         let Some(last) = self.last.replace(now) else {
-            return;
+            return Duration::ZERO;
         };
         let part = match phase {
             Phase::Cpu => &mut self.split.cpu,
@@ -207,6 +207,7 @@ impl HostFrames {
             Phase::Other => &mut self.split.other,
         };
         *part += now - last;
+        now - last
     }
 
     /// The speeds to put in the next underrun's record: emulated seconds a

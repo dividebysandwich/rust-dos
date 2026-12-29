@@ -97,8 +97,10 @@ impl crate::savestate::State for OwnSize {
 pub const OWN_DEPTH_SAVED: u16 = 149;
 
 /// A W32 section of `version` was loaded: one older than
-/// `OWN_DEPTH_SAVED` has no own depth, which is the depth it has.
+/// `OWN_DEPTH_SAVED` has no own depth, which is the depth it has. What
+/// programs wrote to DR0 to DR3 is in no state, and is 0 after each load.
 pub fn loaded(win32: &mut super::Win32, version: u16) {
+    win32.written_dr = Default::default();
     if version < OWN_DEPTH_SAVED {
         *win32.own_depth = win32.desktop_depth;
     }
@@ -309,7 +311,7 @@ pub fn registry_values(version: WindowsVersion) -> String {
 /// The functions of the built-in DLLs that Windows 98 has and Windows
 /// 95 doesn't, by DLL. Microsoft's documentation of each names Windows
 /// 98 as the first of the 9x line to have it, or Windows 95 OSR2.5's
-/// KERNEL32 doesn't export it and Windows 98 SE's does
+/// KERNEL32 or ADVAPI32 doesn't export it and Windows 98 SE's does
 /// (IsProcessorFeaturePresent, SetThreadExecutionState).
 pub static ONLY_98: &[(&str, &[&str])] = &[
     (
@@ -381,6 +383,78 @@ pub static ONLY_98: &[(&str, &[&str])] = &[
             "VirtualAllocEx",
             "VirtualFreeEx",
             "WriteFileGather",
+        ],
+    ),
+    (
+        "ADVAPI32.DLL",
+        // Shared stubs too, which Windows 95 OSR2.5's ADVAPI32 doesn't
+        // export (fixtures/probe-advapi32-stubs).
+        &[
+            "BuildExplicitAccessWithNameA",
+            "BuildExplicitAccessWithNameW",
+            "BuildImpersonateExplicitAccessWithNameA",
+            "BuildImpersonateExplicitAccessWithNameW",
+            "BuildImpersonateTrusteeA",
+            "BuildImpersonateTrusteeW",
+            "BuildSecurityDescriptorA",
+            "BuildSecurityDescriptorW",
+            "BuildTrusteeWithNameA",
+            "BuildTrusteeWithNameW",
+            "BuildTrusteeWithSidA",
+            "BuildTrusteeWithSidW",
+            "CancelOverlappedAccess",
+            "ConvertAccessToSecurityDescriptorA",
+            "ConvertAccessToSecurityDescriptorW",
+            "ConvertSecurityDescriptorToAccessA",
+            "ConvertSecurityDescriptorToAccessNamedA",
+            "ConvertSecurityDescriptorToAccessNamedW",
+            "ConvertSecurityDescriptorToAccessW",
+            "DuplicateTokenEx",
+            "GetAccessPermissionsForObjectA",
+            "GetAccessPermissionsForObjectW",
+            "GetAuditedPermissionsFromAclA",
+            "GetAuditedPermissionsFromAclW",
+            "GetCurrentHwProfileA",
+            "GetCurrentHwProfileW",
+            "GetEffectiveRightsFromAclA",
+            "GetEffectiveRightsFromAclW",
+            "GetExplicitEntriesFromAclA",
+            "GetExplicitEntriesFromAclW",
+            "GetMultipleTrusteeA",
+            "GetMultipleTrusteeOperationA",
+            "GetMultipleTrusteeOperationW",
+            "GetMultipleTrusteeW",
+            "GetNamedSecurityInfoA",
+            "GetNamedSecurityInfoExA",
+            "GetNamedSecurityInfoExW",
+            "GetNamedSecurityInfoW",
+            "GetOverlappedAccessResults",
+            "GetSecurityInfo",
+            "GetSecurityInfoExA",
+            "GetSecurityInfoExW",
+            "GetTrusteeNameA",
+            "GetTrusteeNameW",
+            "GetTrusteeTypeA",
+            "GetTrusteeTypeW",
+            "LookupSecurityDescriptorPartsA",
+            "LookupSecurityDescriptorPartsW",
+            "ObjectDeleteAuditAlarmA",
+            "ObjectDeleteAuditAlarmW",
+            "SetEntriesInAccessListA",
+            "SetEntriesInAccessListW",
+            "SetEntriesInAclA",
+            "SetEntriesInAclW",
+            "SetEntriesInAuditListA",
+            "SetEntriesInAuditListW",
+            "SetNamedSecurityInfoA",
+            "SetNamedSecurityInfoExA",
+            "SetNamedSecurityInfoExW",
+            "SetNamedSecurityInfoW",
+            "SetSecurityInfo",
+            "SetSecurityInfoExA",
+            "SetSecurityInfoExW",
+            "TrusteeAccessToObjectA",
+            "TrusteeAccessToObjectW",
         ],
     ),
 ];
@@ -465,10 +539,12 @@ mod tests {
         use crate::config::DesktopDepth;
         let mut win32 = super::super::Win32 {
             desktop_depth: DesktopDepth::HighColor,
+            written_dr: [1; 4],
             ..Default::default()
         };
         loaded(&mut win32, OWN_DEPTH_SAVED - 1);
         assert_eq!(*win32.own_depth, DesktopDepth::HighColor);
+        assert_eq!(win32.written_dr, [0; 4]);
         win32.desktop_depth = DesktopDepth::Palette;
         loaded(&mut win32, OWN_DEPTH_SAVED);
         assert_eq!(*win32.own_depth, DesktopDepth::HighColor);

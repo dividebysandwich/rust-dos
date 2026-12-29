@@ -425,7 +425,8 @@ fn standard_mode(mode: u8) -> Option<(VideoMode, &'static str)> {
 /// `first` to `last` a program asks for (AH=01h): unless the BIOS data
 /// area's video control byte (0487h) turns it off, a CGA's shape (in 8
 /// lines) as the same one in the font's lines (0485h). DOSBox-X's
-/// `INT10_SetCursorShape`, after IBM's VGA BIOS.
+/// `INT10_SetCursorShape`, after IBM's VGA BIOS (int10_char.cpp, under the
+/// GPL 2.0 or later: Copyright (C) 2002-2021 The DOSBox Team).
 fn emulated_cursor(cpu: &mut Cpu, mut first: u8, mut last: u8) -> (u8, u8) {
     let control = cpu.bus.guest_read_8(0x0487);
     if control & 0x08 != 0 {

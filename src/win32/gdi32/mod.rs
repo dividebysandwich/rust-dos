@@ -13,6 +13,9 @@
 
 pub mod bitmap;
 mod cjk;
+mod convert;
+#[cfg(test)]
+mod convert_tests;
 pub mod dc;
 pub mod dither;
 pub mod draw;
@@ -24,6 +27,8 @@ mod emf_tests;
 #[cfg(test)]
 mod get_bits_tests;
 #[cfg(test)]
+mod high_color_tests;
+#[cfg(test)]
 mod print_tests;
 #[cfg(test)]
 mod set_bits_tests;
@@ -31,13 +36,20 @@ pub mod fnt;
 pub mod font;
 mod fot;
 mod gamma;
+mod japanese;
 pub mod metafile;
 pub mod outlines;
 pub mod palette;
 pub mod print;
+mod raster_charsets;
+pub mod record;
+#[cfg(test)]
+mod record_tests;
 pub mod region;
 pub mod rgn;
+mod sans;
 mod sans8;
+mod small;
 mod system16;
 mod truetype;
 mod ttf;
@@ -191,7 +203,8 @@ impl Pen {
 }
 
 /// A brush's pattern: its pixels as colors, or for a monochrome one as
-/// 0 and 1, which the DC's text and background colors draw.
+/// 0 and 1, which the DC's text and background colors draw. The colors
+/// are `Surface::marked_color`'s.
 #[derive(Clone, Debug, Default)]
 pub struct Pattern {
     pub width: i32,
@@ -239,6 +252,13 @@ pub struct Dib {
     pub offset: u32,
 }
 
+impl Bitmap {
+    /// The bytes of all its rows.
+    pub fn row_bytes(&self) -> u32 {
+        self.stride * self.height as u32
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Bitmap {
     pub width: i32,
@@ -281,7 +301,8 @@ pub struct Palette {
     /// The entries: red, green, blue and flags.
     pub entries: Vec<[u8; 4]>,
     /// On a desktop of 256 colours, the system palette's index of each
-    /// entry, from when it was last realized; empty before.
+    /// entry once the palette is in the foreground, which bitmaps drawn
+    /// through it hold; empty before it was first realized.
     pub mapping: Vec<u8>,
     /// Which entries had no entry of the system palette left when the
     /// palette was mapped, and share the entry of their nearest color
@@ -290,6 +311,18 @@ pub struct Palette {
     /// with `mapping`, and in a state saved before W32 105, where the
     /// first of the entries sharing one gives it its color.
     pub nearest: crate::savestate::Since<{ palette::NEAREST_SAVED }, Vec<bool>>,
+    /// The system palette's index each entry got on the screen when the
+    /// palette was last realized: `mapping`'s in the foreground, others in
+    /// the background (`palette::show_behind`). It stays when the mapping
+    /// goes, as RealizePalette counts from it (`last_screen_entry`). Empty
+    /// before the first realization, and in a state saved before W32 254.
+    pub screen: crate::savestate::Since<{ palette::SCREEN_SAVED }, Vec<u8>>,
+    /// Whether `screen` still holds: no realization in the foreground
+    /// changed anything or came after the last realized palette was lost
+    /// (`palette::LAST_LOST`), and no other palette became the primary one,
+    /// since the palette was realized. Realizing it in the background then
+    /// does nothing.
+    pub placed: crate::savestate::Since<{ palette::SCREEN_SAVED }, bool>,
 }
 
 impl Palette {
@@ -298,6 +331,24 @@ impl Palette {
     pub fn clear_mapping(&mut self) {
         self.mapping.clear();
         self.nearest.clear();
+        self.placed.0 = false;
+    }
+
+    /// The system palette's index that the entry `k` has on the screen;
+    /// none while the palette has no mapping.
+    pub fn screen_entry(&self, k: usize) -> Option<usize> {
+        self.mapping.get(k)?;
+        self.last_screen_entry(k)
+    }
+
+    /// The index the entry `k` got on the screen at the last realization,
+    /// also once UnrealizeObject or new colors took the mapping. A state
+    /// saved before W32 254 has only the mapping, by which palettes in the
+    /// background showed their colors too then.
+    pub fn last_screen_entry(&self, k: usize) -> Option<usize> {
+        let known = !self.screen.is_empty();
+        let table = if known { &self.screen.0 } else { &self.mapping };
+        table.get(k).map(|&i| i as usize)
     }
 }
 
@@ -318,6 +369,8 @@ pub enum Kind {
     /// An enhanced metafile's records, header first, and the full path of
     /// the file it was opened from, if it was (emf.rs).
     EnhMetaFile { data: Vec<u8>, file: String },
+    /// A metafile DC: the metafile being recorded (record.rs).
+    MetaDc { meta: record::MetaDc },
 }
 
 impl Default for Kind {
@@ -354,6 +407,7 @@ impl Object {
             Kind::Dc { .. } => OBJ_DC,
             Kind::ColorSpace { .. } => OBJ_COLORSPACE,
             Kind::MetaFile { .. } => OBJ_METAFILE,
+            Kind::MetaDc { .. } => OBJ_METADC,
             Kind::EnhMetaFile { .. } => OBJ_ENHMETAFILE,
         }
     }
@@ -382,8 +436,10 @@ pub struct State {
     /// SetSystemPaletteUse's setting: SYSPAL_STATIC or SYSPAL_NOSTATIC.
     pub static_use: u32,
     /// The palette realized in the foreground (USER's primary palette),
-    /// and the one realized last.
+    /// and the one realized last. The first keeps the handle of a palette
+    /// that was deleted (`palette::palette_deleted`).
     pub primary_palette: u32,
+    /// `palette::LAST_LOST` once that one was deleted or got new colors.
     pub last_realized: u32,
     /// The handles of the memory DCs DeleteDC deleted, until their place
     /// holds an object again: a blit from one fails and counts as its
@@ -398,6 +454,9 @@ pub struct State {
     /// palette device (`draw::Translate::kept`). Not saved: a blit
     /// uses it only when it is of the same colors through the same map.
     pub kept_table: Option<Box<draw::KeptTable>>,
+    /// The metafile DCs there may be, None until they are looked for: not
+    /// saved, as the objects have them (`State::metafile_dcs`).
+    pub metafile_dcs: Option<Vec<u32>>,
     /// The color table of the last DIB SetDIBits or CreateDIBitmap
     /// converted (`upload::new_table`). Saved, as it decides the time of
     /// the next upload: a load, as libretro's run-ahead makes each frame,
@@ -439,9 +498,12 @@ impl State {
     /// A new object's handle, or None when there are too many.
     pub fn add(&mut self, object: Object) -> Option<u32> {
         let len = self.objects.len();
+        // The place of a deleted primary palette is the next palette's
+        // (`palette::add_palette`), unless there is no other.
+        let kept = slot(self.primary_palette).filter(|&i| i < len && self.objects[i].is_none());
         let free = (0..len)
             .map(|i| (self.next + i) % len.max(1))
-            .find(|&i| i >= STOCK_COUNT && self.objects[i].is_none());
+            .find(|&i| i >= STOCK_COUNT && self.objects[i].is_none() && Some(i) != kept);
         let i = match free {
             Some(i) if len >= 256 => i,
             _ if len < MAX_OBJECTS => {
@@ -449,7 +511,7 @@ impl State {
                 len
             }
             Some(i) => i,
-            None => return None,
+            None => kept?,
         };
         self.next = i + 1;
         self.objects[i] = Some(object);
@@ -463,6 +525,29 @@ impl State {
             .iter()
             .enumerate()
             .filter_map(|(i, o)| Some((handle(i), o.as_ref()?)))
+    }
+
+    /// The handles of the metafile DCs that are recording.
+    pub fn metafile_dcs(&mut self) -> Vec<u32> {
+        let known = match self.metafile_dcs.take() {
+            Some(known) => known,
+            None => self.handles().map(|(h, _)| h).collect(),
+        };
+        let open: Vec<u32> = known
+            .into_iter()
+            .filter(|&h| matches!(self.get(h).map(|o| &o.kind), Some(Kind::MetaDc { .. })))
+            .collect();
+        self.metafile_dcs = Some(open.clone());
+        open
+    }
+
+    /// Note that `handle` is a new metafile DC.
+    pub fn metafile_dc_made(&mut self, handle: u32) {
+        let mut open = self.metafile_dcs();
+        if !open.contains(&handle) {
+            open.push(handle);
+        }
+        self.metafile_dcs = Some(open);
     }
 
     pub fn stock(&self, index: u32) -> u32 {
@@ -639,6 +724,24 @@ pub fn init(cpu: &mut Cpu) {
     // The stock fonts are in the system locale's character set, Terminal
     // in its OEM one.
     let sys = crate::win32::nls::current(cpu).charset;
+    // The Japanese Windows' Courier and MS Sans Serif are in ANSI_CHARSET,
+    // its DEFAULT_GUI_FONT is MS UI Gothic, and its DEVICE_DEFAULT_FONT has
+    // a fixed pitch (fixtures/probe-japanese-faces).
+    let japanese = sys == crate::win32::nls::SHIFTJIS_CHARSET;
+    let raster = match japanese {
+        true => crate::win32::nls::ANSI_CHARSET,
+        false => sys,
+    };
+    // Courier is Western in the Baltic Windows as well
+    // (fixtures/probe-raster-charsets).
+    let courier = match sys {
+        crate::win32::nls::BALTIC_CHARSET => crate::win32::nls::ANSI_CHARSET,
+        _ => raster,
+    };
+    let gui = match japanese {
+        true => (-12, "MS UI Gothic"),
+        false => (-11, "MS Sans Serif"),
+    };
     let state = gdi(cpu);
     if !state.objects.is_empty() {
         return;
@@ -691,13 +794,18 @@ pub fn init(cpu: &mut Cpu) {
         }),
         None,
         Some(font(12, 8, 400, 255, 0x31, "Terminal")),
-        Some(font(12, 9, 400, sys, 0x31, "Courier")),
-        Some(font(12, 9, 400, sys, 0x22, "MS Sans Serif")),
+        Some(font(12, 9, 400, courier, 0x31, "Courier")),
+        Some(font(12, 9, 400, raster, 0x22, "MS Sans Serif")),
         Some(font(16, 7, 700, sys, 0x22, "System")),
-        Some(font(16, 0, 400, sys, 0x00, "")),
+        // DEVICE_DEFAULT_FONT (fixtures/probe-japanese-faces).
+        Some(if japanese {
+            font(16, 0, 400, sys, 1, "")
+        } else {
+            font(0, 0, 0, sys, 1, "Courier New")
+        }),
         None,
         Some(font(16, 8, 400, sys, 0x31, "Fixedsys")),
-        Some(font(-11, 0, 400, sys, 0x00, "MS Sans Serif")),
+        Some(font(gui.0, 0, 400, sys, 0x00, gui.1)),
         None,
         None,
         Some(Kind::Bitmap {
@@ -760,6 +868,19 @@ pub fn static_colors() -> &'static [u32; 20] {
     &STATIC_COLORS
 }
 
+/// The color that `color` stands for in the default palette, as Windows 98
+/// SE keeps a system color: PALETTEINDEX's entry (the first for an index
+/// past its end) and PALETTERGB's nearest one
+/// (fixtures/probe-win16-sys-colors).
+pub fn in_default_palette(color: u32) -> u32 {
+    let colors = static_colors();
+    match color >> 24 {
+        1 => *colors.get(color as u16 as usize).unwrap_or(&colors[0]),
+        2 => colors[surface::nearest(colors, color & 0xFF_FFFF) as usize],
+        _ => color & 0xFF_FFFF,
+    }
+}
+
 /// A small TrueType font file of the family `family`, for the tests of
 /// the functions that take one (`ttf::sample` says what it has).
 #[doc(hidden)]
@@ -798,8 +919,11 @@ pub fn delete_object_now(cpu: &mut Cpu, handle: u32) {
     if let Some(i) = slot(handle)
         && let Some(o) = gdi(cpu).objects.get_mut(i)
         && o.as_ref().is_some_and(|o| !o.stock)
+        && let Some(object) = o.take()
+        && let Kind::Bitmap { bitmap } = &object.kind
     {
-        *o = None;
+        crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, handle);
+        crate::win16::bitmap_freed(cpu, handle, bitmap.row_bytes());
     }
 }
 
@@ -833,7 +957,9 @@ pub fn get_object_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// DeleteObject(handle): an object selected into a DC goes when it is
-/// deselected; stock objects stay. A DC goes as DeleteDC deletes it, its
+/// deselected; stock objects stay. A program's DeleteObject of a palette
+/// that a DC has does nothing (`record.rs`), this one of the system's own
+/// lets it go like the others. A DC goes as DeleteDC deletes it, its
 /// bitmap free to be selected into another, and a window DC stays, as
 /// it does for DeleteDC. Both return TRUE. Windows 98 SE does so for a
 /// memory DC, a window's GetDC DC and the screen's (#2161), and Beetle
@@ -878,8 +1004,9 @@ pub fn free(cpu: &mut Cpu, handle: u32) {
     let Some(Some(object)) = gdi(cpu).objects.get_mut(i).map(|o| o.take()) else {
         return;
     };
-    if let Kind::Bitmap { .. } = object.kind {
+    if let Kind::Bitmap { bitmap } = &object.kind {
         crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, handle);
+        crate::win16::bitmap_freed(cpu, handle, bitmap.row_bytes());
     }
     if let Kind::Palette { .. } = object.kind {
         palette::palette_deleted(cpu, handle);
@@ -934,14 +1061,37 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
     for hdc in printing {
         print::abort_doc(cpu, hdc);
     }
-    for o in gdi(cpu).objects.iter_mut() {
+    let mut bitmaps = Vec::new();
+    let mut palettes = Vec::new();
+    for (i, o) in gdi(cpu).objects.iter_mut().enumerate() {
         let goes = o.as_ref().is_some_and(|o| {
             let cache = matches!(&o.kind, Kind::Dc { dc } if dc::is_cache_dc(dc));
             o.pid == pid && !o.stock && !cache
         });
         if goes {
+            if let Some(Object {
+                kind: Kind::Bitmap { bitmap },
+                ..
+            }) = o
+            {
+                bitmaps.push((handle(i), bitmap.row_bytes()));
+            }
+            if let Some(Object {
+                kind: Kind::Palette { .. },
+                ..
+            }) = o
+            {
+                palettes.push(handle(i));
+            }
             *o = None;
         }
+    }
+    for palette in palettes {
+        palette::palette_deleted(cpu, palette);
+    }
+    for (bitmap, size) in bitmaps {
+        crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, bitmap);
+        crate::win16::bitmap_freed(cpu, bitmap, size);
     }
 }
 
@@ -1033,7 +1183,10 @@ fn get_object_as(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
         }
         Kind::Palette { palette } => (palette.entries.len() as u16).to_le_bytes().to_vec(),
         Kind::ColorSpace { data } => data.clone(),
-        Kind::Region { .. } | Kind::Dc { .. } | Kind::MetaFile { .. } => {
+        Kind::Region { .. }
+        | Kind::Dc { .. }
+        | Kind::MetaFile { .. }
+        | Kind::MetaDc { .. } => {
             set_error(cpu, ERROR_INVALID_HANDLE);
             return Some(0);
         }
@@ -1545,8 +1698,8 @@ fn batch_limit(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 static APIS: &[Api] = &[
     // Objects.
     stdcall("GetStockObject", 297, 1, get_stock_object),
-    stdcall("SelectObject", 371, 2, dc::select_object),
-    stdcall("DeleteObject", 176, 1, delete_object),
+    stdcall("SelectObject", 371, 2, record::select_object),
+    stdcall("DeleteObject", 176, 1, record::delete),
     stdcall("GetObjectA", 282, 3, get_object),
     stdcall("GetObjectW", 284, 3, get_object_w),
     stdcall("GetObjectType", 283, 1, get_object_type),
@@ -1574,39 +1727,39 @@ static APIS: &[Api] = &[
     stdcall("CreateICA", 155, 4, dc::create_ic),
     stdcall("CreateCompatibleDC", 137, 1, dc::create_compatible_dc),
     stdcall("DeleteDC", 173, 1, dc::delete_dc),
-    stdcall("SaveDC", 366, 1, dc::save_dc),
-    stdcall("RestoreDC", 364, 2, dc::restore_dc),
-    stdcall("GetDeviceCaps", 250, 2, dc::get_device_caps),
+    stdcall("SaveDC", 366, 1, record::save_dc),
+    stdcall("RestoreDC", 364, 2, record::restore_dc),
+    stdcall("GetDeviceCaps", 250, 2, record::get_device_caps),
     stdcall("ResetDCA", 361, 2, dc::reset_dc),
     stdcall("GetDCOrgEx", 247, 2, dc::get_dc_org_ex),
-    stdcall("SetBkColor", 377, 2, dc::set_bk_color),
+    stdcall("SetBkColor", 377, 2, record::set_bk_color),
     stdcall("GetBkColor", 225, 1, dc::get_bk_color),
-    stdcall("SetBkMode", 378, 2, dc::set_bk_mode),
+    stdcall("SetBkMode", 378, 2, record::set_bk_mode),
     stdcall("GetBkMode", 226, 1, dc::get_bk_mode),
-    stdcall("SetTextColor", 412, 2, dc::set_text_color),
+    stdcall("SetTextColor", 412, 2, record::set_text_color),
     stdcall("GetTextColor", 305, 1, dc::get_text_color),
-    stdcall("SetROP2", 406, 2, dc::set_rop2),
+    stdcall("SetROP2", 406, 2, record::set_rop2),
     stdcall("GetROP2", 292, 1, dc::get_rop2),
-    stdcall("SetPolyFillMode", 405, 2, dc::set_poly_fill_mode),
+    stdcall("SetPolyFillMode", 405, 2, record::set_poly_fill_mode),
     stdcall("GetPolyFillMode", 291, 1, dc::get_poly_fill_mode),
-    stdcall("SetStretchBltMode", 408, 2, dc::set_stretch_blt_mode),
+    stdcall("SetStretchBltMode", 408, 2, record::set_stretch_blt_mode),
     stdcall("GetStretchBltMode", 298, 1, dc::get_stretch_blt_mode),
-    stdcall("SetTextAlign", 410, 2, dc::set_text_align),
+    stdcall("SetTextAlign", 410, 2, record::set_text_align),
     stdcall("GetTextAlign", 301, 1, dc::get_text_align),
-    stdcall("SetMapMode", 395, 2, dc::set_map_mode),
+    stdcall("SetMapMode", 395, 2, record::set_map_mode),
     stdcall("GetMapMode", 274, 1, dc::get_map_mode),
-    stdcall("SetWindowOrgEx", 418, 4, dc::set_window_org_16),
+    stdcall("SetWindowOrgEx", 418, 4, record::set_window_org),
     stdcall("GetWindowOrgEx", 320, 2, dc::get_window_org_ex),
-    stdcall("SetWindowExtEx", 417, 4, dc::set_window_ext_16),
+    stdcall("SetWindowExtEx", 417, 4, record::set_window_ext),
     stdcall("GetWindowExtEx", 319, 2, dc::get_window_ext_ex),
-    stdcall("SetViewportOrgEx", 415, 4, dc::set_viewport_org_16),
+    stdcall("SetViewportOrgEx", 415, 4, record::set_viewport_org),
     stdcall("GetViewportOrgEx", 317, 2, dc::get_viewport_org_ex),
-    stdcall("SetViewportExtEx", 414, 4, dc::set_viewport_ext_16),
+    stdcall("SetViewportExtEx", 414, 4, record::set_viewport_ext),
     stdcall("GetViewportExtEx", 316, 2, dc::get_viewport_ext_ex),
-    stdcall("OffsetWindowOrgEx", 333, 4, dc::offset_window_org_16),
-    stdcall("OffsetViewportOrgEx", 332, 4, dc::offset_viewport_org_16),
-    stdcall("ScaleWindowExtEx", 368, 6, dc::scale_window_ext_16),
-    stdcall("ScaleViewportExtEx", 367, 6, dc::scale_viewport_ext_16),
+    stdcall("OffsetWindowOrgEx", 333, 4, record::offset_window_org),
+    stdcall("OffsetViewportOrgEx", 332, 4, record::offset_viewport_org),
+    stdcall("ScaleWindowExtEx", 368, 6, record::scale_window_ext),
+    stdcall("ScaleViewportExtEx", 367, 6, record::scale_viewport_ext),
     stdcall("LPtoDP", 324, 3, dc::lp_to_dp),
     stdcall("DPtoLP", 171, 3, dc::dp_to_lp),
     stdcall("SetGraphicsMode", 389, 2, dc::set_graphics_mode),
@@ -1619,14 +1772,14 @@ static APIS: &[Api] = &[
     stdcall("GetBoundsRect", 227, 3, dc::get_bounds_rect),
     stdcall("SetArcDirection", 374, 2, dc::set_arc_direction),
     stdcall("GetArcDirection", 221, 1, dc::get_arc_direction),
-    stdcall("SetMapperFlags", 396, 2, dc::set_mapper_flags),
+    stdcall("SetMapperFlags", 396, 2, record::set_mapper_flags),
     stdcall("GetNearestColor", 280, 2, dc::get_nearest_color),
     // Clipping.
-    stdcall("SelectClipRgn", 370, 2, dc::select_clip_rgn),
+    stdcall("SelectClipRgn", 370, 2, record::select_clip_rgn),
     stdcall("ExtSelectClipRgn", 205, 3, dc::ext_select_clip_rgn),
-    stdcall("IntersectClipRect", 322, 5, dc::intersect_clip_rect),
-    stdcall("ExcludeClipRect", 200, 5, dc::exclude_clip_rect),
-    stdcall("OffsetClipRgn", 330, 3, dc::offset_clip_rgn),
+    stdcall("IntersectClipRect", 322, 5, record::intersect_clip_rect),
+    stdcall("ExcludeClipRect", 200, 5, record::exclude_clip_rect),
+    stdcall("OffsetClipRgn", 330, 3, record::offset_clip_rgn),
     stdcall("GetClipBox", 241, 2, dc::get_clip_box),
     stdcall("GetClipRgn", 242, 2, dc::get_clip_rgn),
     stdcall("GetRandomRgn", 293, 3, dc::get_random_rgn),
@@ -1662,34 +1815,34 @@ static APIS: &[Api] = &[
     stdcall("PtInRegion", 353, 3, rgn::pt_in_region),
     stdcall("RectInRegion", 356, 2, rgn::rect_in_region),
     stdcall("SetRectRgn", 407, 5, rgn::set_rect_rgn),
-    stdcall("FillRgn", 209, 3, draw::fill_rgn),
+    stdcall("FillRgn", 209, 3, record::fill_rgn),
     stdcall("FrameRgn", 213, 5, draw::frame_rgn),
-    stdcall("InvertRgn", 323, 2, draw::invert_rgn),
-    stdcall("PaintRgn", 334, 2, draw::paint_rgn),
+    stdcall("InvertRgn", 323, 2, record::invert_rgn),
+    stdcall("PaintRgn", 334, 2, record::paint_rgn),
     // Drawing.
-    stdcall("MoveToEx", 329, 4, draw::move_to_ex),
-    stdcall("LineTo", 326, 3, draw::line_to),
-    stdcall("Polyline", 351, 3, draw::polyline),
+    stdcall("MoveToEx", 329, 4, record::move_to),
+    stdcall("LineTo", 326, 3, record::line_to),
+    stdcall("Polyline", 351, 3, record::polyline),
     stdcall("PolylineTo", 352, 3, draw::polyline_to),
-    stdcall("Polygon", 350, 3, draw::polygon),
-    stdcall("PolyPolygon", 346, 4, draw::poly_polygon),
+    stdcall("Polygon", 350, 3, record::polygon),
+    stdcall("PolyPolygon", 346, 4, record::poly_polygon),
     stdcall("PolyPolyline", 347, 4, draw::poly_polyline),
-    stdcall("Rectangle", 358, 5, draw::rectangle),
-    stdcall("RoundRect", 365, 7, draw::round_rect),
-    stdcall("Ellipse", 182, 5, draw::ellipse),
-    stdcall("Arc", 111, 9, draw::arc),
-    stdcall("Pie", 337, 9, draw::pie),
-    stdcall("Chord", 119, 9, draw::chord),
-    stdcall("PatBlt", 335, 6, draw::pat_blt_api),
-    stdcall("BitBlt", 114, 9, draw::bit_blt_api),
-    stdcall("StretchBlt", 423, 11, draw::stretch_blt_api),
+    stdcall("Rectangle", 358, 5, record::rectangle),
+    stdcall("RoundRect", 365, 7, record::round_rect),
+    stdcall("Ellipse", 182, 5, record::ellipse),
+    stdcall("Arc", 111, 9, record::arc),
+    stdcall("Pie", 337, 9, record::pie),
+    stdcall("Chord", 119, 9, record::chord),
+    stdcall("PatBlt", 335, 6, record::pat_blt),
+    stdcall("BitBlt", 114, 9, record::bit_blt),
+    stdcall("StretchBlt", 423, 11, record::stretch_blt),
     stdcall("MaskBlt", 327, 12, not_implemented),
     stdcall("PlgBlt", 342, 10, not_implemented),
-    stdcall("SetPixel", 402, 4, draw::set_pixel),
-    stdcall("SetPixelV", 404, 4, draw::set_pixel_v),
+    stdcall("SetPixel", 402, 4, record::set_pixel),
+    stdcall("SetPixelV", 404, 4, record::set_pixel_v),
     stdcall("GetPixel", 289, 3, draw::get_pixel),
-    stdcall("FloodFill", 212, 4, draw::flood_fill),
-    stdcall("ExtFloodFill", 204, 5, draw::ext_flood_fill),
+    stdcall("FloodFill", 212, 4, record::flood_fill),
+    stdcall("ExtFloodFill", 204, 5, record::ext_flood_fill),
     stdcall("LineDDA", 325, 6, line_dda),
     stdcall("PolyBezier", 343, 3, draw::poly_bezier),
     stdcall("PolyBezierTo", 344, 3, draw::poly_bezier_to),
@@ -1722,8 +1875,8 @@ static APIS: &[Api] = &[
     stdcall("SetBitmapBits", 375, 3, bitmap::set_bitmap_bits),
     stdcall("GetDIBits", 249, 7, bitmap::get_di_bits),
     stdcall("SetDIBits", 384, 7, bitmap::set_di_bits),
-    stdcall("SetDIBitsToDevice", 385, 12, bitmap::set_di_bits_to_device),
-    stdcall("StretchDIBits", 424, 13, bitmap::stretch_di_bits),
+    stdcall("SetDIBitsToDevice", 385, 12, record::set_di_bits_to_device),
+    stdcall("StretchDIBits", 424, 13, record::stretch_di_bits),
     stdcall("GetDIBColorTable", 248, 4, bitmap::get_dib_color_table),
     stdcall("SetDIBColorTable", 383, 4, bitmap::set_dib_color_table),
     stdcall(
@@ -1755,8 +1908,8 @@ static APIS: &[Api] = &[
         7,
         font::get_text_extent_ex_point,
     ),
-    stdcall("TextOutA", 428, 5, font::text_out),
-    stdcall("ExtTextOutA", 206, 8, font::ext_text_out),
+    stdcall("TextOutA", 428, 5, record::text_out),
+    stdcall("ExtTextOutA", 206, 8, record::ext_text_out),
     stdcall("GetCharWidthA", 235, 4, font::get_char_width),
     stdcall("GetCharWidth32A", 233, 4, font::get_char_width),
     stdcall("GetCharABCWidthsA", 229, 4, font::get_char_abc_widths),
@@ -1768,7 +1921,7 @@ static APIS: &[Api] = &[
         "SetTextCharacterExtra",
         411,
         2,
-        dc::set_text_character_extra,
+        record::set_text_character_extra,
     ),
     stdcall(
         "GetTextCharacterExtra",
@@ -1776,7 +1929,7 @@ static APIS: &[Api] = &[
         1,
         dc::get_text_character_extra,
     ),
-    stdcall("SetTextJustification", 413, 3, dc::set_text_justification),
+    stdcall("SetTextJustification", 413, 3, record::set_text_justification),
     stdcall("GetTextCharset", 303, 1, font::get_text_charset),
     stdcall("GetTextCharsetInfo", 304, 3, font::get_text_charset_info),
     stdcall("AddFontResourceA", 107, 1, font::add_font_resource),
@@ -1798,8 +1951,8 @@ static APIS: &[Api] = &[
         6,
         font::get_character_placement,
     ),
-    stdcall("TextOutW", 429, 5, font::text_out_w),
-    stdcall("ExtTextOutW", 207, 8, font::ext_text_out_w),
+    stdcall("TextOutW", 429, 5, record::text_out_w),
+    stdcall("ExtTextOutW", 207, 8, record::ext_text_out_w),
     stdcall(
         "GetTextExtentPoint32W",
         309,
@@ -1833,8 +1986,8 @@ static APIS: &[Api] = &[
     stdcall("SetPaletteEntries", 401, 4, palette::set_palette_entries),
     stdcall("ResizePalette", 363, 2, palette::resize_palette),
     stdcall("AnimatePalette", 110, 4, palette::animate_palette),
-    stdcall("SelectPalette", 372, 3, palette::select_palette),
-    stdcall("RealizePalette", 355, 1, palette::realize_palette),
+    stdcall("SelectPalette", 372, 3, record::select_palette),
+    stdcall("RealizePalette", 355, 1, record::realize_palette),
     stdcall(
         "GetSystemPaletteEntries",
         299,
@@ -1875,7 +2028,7 @@ static APIS: &[Api] = &[
     stdcall("EndPage", 185, 1, print::end_page_api),
     stdcall("AbortDoc", 105, 1, print::abort_doc_api),
     stdcall("SetAbortProc", 373, 2, print::set_abort_proc_api),
-    stdcall("Escape", 199, 5, print::escape_api),
+    stdcall("Escape", 199, 5, record::escape_api),
     stdcall("ExtEscape", 203, 6, nothing),
     stdcall("ChoosePixelFormat", 118, 2, choose_pixel_format),
     stdcall("SetPixelFormat", 403, 3, set_pixel_format),
@@ -1899,7 +2052,7 @@ static APIS: &[Api] = &[
     stdcall("SetMetaFileBitsEx", 397, 2, metafile::set_meta_file_bits_ex),
     stdcall("GetMetaFileBitsEx", 276, 3, metafile::get_meta_file_bits_ex),
     stdcall("DeleteMetaFile", 175, 1, metafile::delete_meta_file),
-    stdcall("PlayMetaFile", 340, 2, metafile::play_meta_file),
+    stdcall("PlayMetaFile", 340, 2, record::play_meta_file),
     stdcall("GetAspectRatioFilterEx", 222, 2, dc::get_aspect_ratio_filter_ex),
     stdcall("GetFontLanguageInfo", 260, 1, font::get_font_language_info),
     // Stubs on Windows 98 SE, which fail with ERROR_CALL_NOT_IMPLEMENTED
@@ -1918,6 +2071,17 @@ static APIS: &[Api] = &[
     stdcall("GetEnhMetaFileHeader", 256, 3, emf::get_enh_meta_file_header),
     stdcall("PlayEnhMetaFile", 338, 3, emf::play_enh_meta_file),
     stdcall("DeleteEnhMetaFile", 174, 1, emf::delete_enh_meta_file),
+    stdcall("CreateMetaFileA", 157, 1, record::create_meta_file),
+    stdcall("CloseMetaFile", 122, 1, record::close_meta_file),
+    stdcall("CopyMetaFileA", 129, 2, record::copy_meta_file),
+    stdcall("CloseEnhMetaFile", 120, 1, record::close_enh_meta_file),
+    stdcall(
+        "GetEnhMetaFilePaletteEntries",
+        257,
+        3,
+        record::get_enh_meta_file_palette_entries,
+    ),
+    stdcall("SetWinMetaFileBits", 416, 4, convert::set_win_meta_file_bits),
 ];
 
 crate::state_fields!(Pen {
@@ -1971,7 +2135,9 @@ crate::state_fields!(Bitmap {
 crate::state_fields!(Palette {
     entries,
     mapping,
-    nearest
+    nearest,
+    screen,
+    placed
 });
 crate::state_fields!(Object {
     kind,
@@ -1992,7 +2158,8 @@ crate::state_fields!(State {
     upload_colors,
     deleted_dcs
 } skip {
-    kept_table
+    kept_table,
+    metafile_dcs
 });
 super::state_variants!(Kind {
     Pen { pen },
@@ -2005,6 +2172,7 @@ super::state_variants!(Kind {
     ColorSpace { data },
     MetaFile { data },
     EnhMetaFile { data, file },
+    MetaDc { meta },
 });
 
 #[cfg(test)]

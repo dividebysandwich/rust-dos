@@ -1,0 +1,109 @@
+== owned by the other thread's window
+- quick
+CreateWindowEx, visible: dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) dlg:SETFOCUS(0) own:NCACTIVATE(0) own:ACTIVATE(0) own:ACTIVATEAPP(0) own:KILLFOCUS(0) |create dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) dlg:SETFOCUS(0) |made
+SetActiveWindow of the other: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) own:ACTIVATEAPP(1)sent own:NCACTIVATE(1)sent own:ACTIVATE(1)sent dlg:KILLFOCUS(292)sent own:SETFOCUS(312)sent |ret1
+SetActiveWindow of its own: |call own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) own:KILLFOCUS(312)sent dlg:SETFOCUS(292) |ret1 dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0)
+EnableWindow: |call own:ENABLE(0)sent |disabled own:ENABLE(1)sent |enabled
+SetForegroundWindow of the other: |call own:ACTIVATEAPP(1)sent own:NCACTIVATE(1)sent own:ACTIVATE(1)sent own:SETFOCUS(0)sent |ret
+SetForegroundWindow of its own: |call own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) own:KILLFOCUS(312)sent dlg:SETFOCUS(292) |ret
+DestroyWindow: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) |ret own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(0)
+CreateWindowEx: own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) own:KILLFOCUS(392)sent dlg:SETFOCUS(292)
+DestroyWindow and CreateWindowEx: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) |gone own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(0) own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) own:KILLFOCUS(396)sent dlg:SETFOCUS(292) |made
+DestroyWindow: dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(0)
+- slow
+CreateWindowEx, visible: |create own:NCACTIVATE(0)sent/end own:ACTIVATE(0)sent/end own:ACTIVATEAPP(0)sent/end dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) own:KILLFOCUS(400)sent/end dlg:SETFOCUS(292) |made
+SetActiveWindow of the other: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) own:ACTIVATEAPP(1)sent/end own:NCACTIVATE(1)sent/end own:ACTIVATE(1)sent/end dlg:KILLFOCUS(292)sent own:SETFOCUS(400)sent/end |ret1
+SetActiveWindow of its own: |call own:NCACTIVATE(0)sent/end own:ACTIVATE(0)sent/end own:ACTIVATEAPP(0)sent/end dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) own:KILLFOCUS(400)sent/end dlg:SETFOCUS(292) |ret1
+EnableWindow: |call own:ENABLE(0)sent/end |disabled own:ENABLE(1)sent/end |enabled
+SetForegroundWindow of the other: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) own:ACTIVATEAPP(1)sent/end own:NCACTIVATE(1)sent/end own:ACTIVATE(1)sent/end dlg:KILLFOCUS(292)sent own:SETFOCUS(400)sent/end |ret
+SetForegroundWindow of its own: |call own:NCACTIVATE(0)sent/end own:ACTIVATE(0)sent/end own:ACTIVATEAPP(0)sent/end dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) own:KILLFOCUS(400)sent/end dlg:SETFOCUS(292) |ret
+DestroyWindow: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) |ret own:ACTIVATEAPP(1)/end own:NCACTIVATE(1)/end own:ACTIVATE(1)/end own:SETFOCUS(0)/end
+CreateWindowEx: own:NCACTIVATE(0)sent/end own:ACTIVATE(0)sent/end own:ACTIVATEAPP(0)sent/end dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) own:KILLFOCUS(404)sent/end dlg:SETFOCUS(292)
+DestroyWindow and CreateWindowEx: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) |gone own:ACTIVATEAPP(1)/end own:NCACTIVATE(1)/end own:ACTIVATE(1)/end own:SETFOCUS(0)/end own:NCACTIVATE(0)sent/end own:ACTIVATE(0)sent/end own:ACTIVATEAPP(0)sent/end dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) own:KILLFOCUS(408)sent/end dlg:SETFOCUS(292) |made
+DestroyWindow: dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) own:ACTIVATEAPP(1)/end own:NCACTIVATE(1)/end own:ACTIVATE(1)/end own:SETFOCUS(0)/end
+- takes the front
+CreateWindowEx, visible: |create own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) own:KILLFOCUS(412)sent dlg:SETFOCUS(292) |made
+SetActiveWindow of the other: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) own:ACTIVATEAPP(1)sent own:NCACTIVATE(1)sent own:ACTIVATE(1)sent front0 dlg:KILLFOCUS(292)sent own:SETFOCUS(412)sent |ret1
+SetActiveWindow of its own: |call own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) own:KILLFOCUS(412)sent dlg:SETFOCUS(292) |ret1
+EnableWindow: |call own:ENABLE(0)sent |disabled own:ENABLE(1)sent |enabled
+SetForegroundWindow of the other: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) own:ACTIVATEAPP(1)sent own:NCACTIVATE(1)sent own:ACTIVATE(1)sent front0 dlg:KILLFOCUS(292)sent own:SETFOCUS(412)sent |ret
+SetForegroundWindow of its own: |call own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) own:KILLFOCUS(412)sent dlg:SETFOCUS(292) |ret
+DestroyWindow: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) |ret own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) front0 own:SETFOCUS(0)
+CreateWindowEx: own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) own:KILLFOCUS(416)sent dlg:SETFOCUS(292)
+DestroyWindow and CreateWindowEx: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) |gone own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) front0 own:SETFOCUS(0) own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) own:KILLFOCUS(420)sent dlg:SETFOCUS(292) |made
+DestroyWindow: dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) front0 own:SETFOCUS(0)
+CreateWindowEx: own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) own:KILLFOCUS(424)sent dlg:SETFOCUS(292)
+DestroyWindow, the other thread sleeps: own:sleeps |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) |ret own:awake own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(0)
+== no owner
+- quick
+CreateWindowEx, visible: |create dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) dlg:SETFOCUS(0) own:NCACTIVATE(0) own:ACTIVATE(0) own:ACTIVATEAPP(0) own:KILLFOCUS(0) |made
+SetActiveWindow of the other: |call |ret0
+SetActiveWindow of its own: |call |ret0
+EnableWindow: |call own:ENABLE(0)sent |disabled own:ENABLE(1)sent |enabled
+SetForegroundWindow of the other: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) |ret own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(0)
+SetForegroundWindow of its own: |call dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) dlg:SETFOCUS(0) |ret own:NCACTIVATE(0) own:ACTIVATE(0) own:ACTIVATEAPP(0) own:KILLFOCUS(0)
+DestroyWindow: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) |ret own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(0)
+CreateWindowEx: dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) dlg:SETFOCUS(0) own:NCACTIVATE(0) own:ACTIVATE(0) own:ACTIVATEAPP(0) own:KILLFOCUS(0)
+DestroyWindow and CreateWindowEx: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) |gone own:ACTIVATEAPP(0) dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) dlg:SETFOCUS(0) |made
+DestroyWindow: dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(0)
+- slow
+CreateWindowEx, visible: |create dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) dlg:SETFOCUS(0) own:NCACTIVATE(0) |made/end own:ACTIVATE(0)/end own:ACTIVATEAPP(0)/end own:KILLFOCUS(0)/end
+SetActiveWindow of the other: |call |ret0
+SetActiveWindow of its own: |call |ret0
+EnableWindow: |call own:ENABLE(0)sent/end |disabled own:ENABLE(1)sent/end |enabled
+SetForegroundWindow of the other: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) |ret own:ACTIVATEAPP(1)/end own:NCACTIVATE(1)/end own:ACTIVATE(1)/end own:SETFOCUS(0)/end
+SetForegroundWindow of its own: |call dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) dlg:SETFOCUS(0) |ret own:NCACTIVATE(0)/end own:ACTIVATE(0)/end own:ACTIVATEAPP(0)/end own:KILLFOCUS(0)/end
+DestroyWindow: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) |ret own:ACTIVATEAPP(1)/end own:NCACTIVATE(1)/end own:ACTIVATE(1)/end own:SETFOCUS(0)/end
+CreateWindowEx: dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) dlg:SETFOCUS(0) own:NCACTIVATE(0)/end own:ACTIVATE(0)/end own:ACTIVATEAPP(0)/end own:KILLFOCUS(0)/end
+DestroyWindow and CreateWindowEx: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) |gone own:ACTIVATEAPP(0) dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) dlg:SETFOCUS(0) |made/end
+DestroyWindow: dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) own:ACTIVATEAPP(1)/end own:NCACTIVATE(1)/end own:ACTIVATE(1)/end own:SETFOCUS(0)/end
+- takes the front
+CreateWindowEx, visible: |create dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) dlg:SETFOCUS(0) own:NCACTIVATE(0) own:ACTIVATE(0) own:ACTIVATEAPP(0) own:KILLFOCUS(0) |made
+SetActiveWindow of the other: |call |ret0
+SetActiveWindow of its own: |call |ret0
+EnableWindow: |call own:ENABLE(0)sent |disabled own:ENABLE(1)sent |enabled
+SetForegroundWindow of the other: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) |ret own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) front0 own:SETFOCUS(0)
+SetForegroundWindow of its own: |call dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) dlg:SETFOCUS(0) |ret own:NCACTIVATE(0) own:ACTIVATE(0) own:ACTIVATEAPP(0) own:KILLFOCUS(0)
+DestroyWindow: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) |ret own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) front0 own:SETFOCUS(0)
+CreateWindowEx: dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) dlg:SETFOCUS(0) own:NCACTIVATE(0) own:ACTIVATE(0) own:ACTIVATEAPP(0) own:KILLFOCUS(0)
+DestroyWindow and CreateWindowEx: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) |gone own:ACTIVATEAPP(0) dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) dlg:SETFOCUS(0) |made
+DestroyWindow: dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) front0 own:SETFOCUS(0)
+CreateWindowEx: dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) dlg:SETFOCUS(0) own:NCACTIVATE(0) own:ACTIVATE(0) own:ACTIVATEAPP(0) own:KILLFOCUS(0)
+DestroyWindow, the other thread sleeps: own:sleeps |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) |ret own:awake own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(0)
+== a child of the other thread's window
+SetForegroundWindow of the other:
+CreateWindowEx: |create |made, focus is the other's: 1
+SetFocus of the child: |call own:KILLFOCUS(468)sent/end dlg:SETFOCUS(292) |ret1
+SetFocus of the other: |call dlg:KILLFOCUS(292) own:SETFOCUS(468)sent/end |ret1
+SetFocus of the child: own:KILLFOCUS(468)sent/end dlg:SETFOCUS(292)
+DestroyWindow: |call dlg:KILLFOCUS(292) own:SETFOCUS(468)sent/end |ret, focus is the other's: 0
+== moved into the other thread's window with SetParent
+SetForegroundWindow of the other:
+CreateWindowEx: |create dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) dlg:SETFOCUS(0) own:NCACTIVATE(0) |made, focus is the other's: 0/end own:ACTIVATE(0)/end own:ACTIVATEAPP(0)/end own:KILLFOCUS(0)/end
+SetParent: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) dlg:SETFOCUS(0) |ret, focus is the other's: 0 own:ACTIVATEAPP(0)/end
+SetFocus of the child: |call |ret0
+SetFocus of the other: |call |ret0
+SetFocus of the child:
+DestroyWindow: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:KILLFOCUS(0) |ret, focus is the other's: 0 own:ACTIVATEAPP(1)/end own:NCACTIVATE(1)/end own:ACTIVATE(1)/end own:SETFOCUS(0)/end
+== the other thread sleeps: owned
+CreateWindowEx: own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) own:KILLFOCUS(476)sent dlg:SETFOCUS(292)
+SetForegroundWindow of the other: own:sleeps |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) own:awake dlg:ACTIVATEAPP(0) own:ACTIVATEAPP(1)sent own:NCACTIVATE(1)sent own:ACTIVATE(1)sent dlg:KILLFOCUS(292)sent own:SETFOCUS(476)sent |ret late
+SetForegroundWindow of its own: own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) own:KILLFOCUS(476)sent dlg:SETFOCUS(292)
+SetFocus of the other: own:sleeps |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) own:awake dlg:ACTIVATEAPP(0) own:ACTIVATEAPP(1)sent own:NCACTIVATE(1)sent own:ACTIVATE(1)sent dlg:KILLFOCUS(292)sent own:SETFOCUS(476)sent own:KILLFOCUS(292)sent own:SETFOCUS(292)sent |ret late
+DestroyWindow:
+== the other thread sleeps: AttachThreadInput
+CreateWindowEx: dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(0) dlg:ACTIVATE(1) dlg:SETFOCUS(0)
+AttachThreadInput: |attach1 own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent own:KILLFOCUS(0)sent
+SetActiveWindow of the other: |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) own:ACTIVATEAPP(1)sent own:NCACTIVATE(1)sent own:ACTIVATE(1)sent dlg:KILLFOCUS(292)sent own:SETFOCUS(480)sent |ret
+SetActiveWindow of its own: |call own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) own:KILLFOCUS(480)sent dlg:SETFOCUS(292) |ret
+SetForegroundWindow of the other: own:sleeps |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) own:awake dlg:ACTIVATEAPP(0) own:ACTIVATEAPP(1)sent own:NCACTIVATE(1)sent own:ACTIVATE(1)sent dlg:KILLFOCUS(292)sent own:SETFOCUS(480)sent |ret late
+SetForegroundWindow of its own: own:NCACTIVATE(0)sent own:ACTIVATE(0)sent own:ACTIVATEAPP(0)sent dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(1) dlg:ACTIVATE(1) own:KILLFOCUS(480)sent dlg:SETFOCUS(292)
+SetFocus of the other: own:sleeps |call dlg:NCACTIVATE(0) dlg:ACTIVATE(0) own:awake dlg:ACTIVATEAPP(0) own:ACTIVATEAPP(1)sent own:NCACTIVATE(1)sent own:ACTIVATE(1)sent dlg:KILLFOCUS(292)sent own:SETFOCUS(480)sent own:KILLFOCUS(292)sent own:SETFOCUS(292)sent |ret late
+DestroyWindow:
+== the other thread sleeps: neither
+CreateWindowEx: dlg:ACTIVATEAPP(1) dlg:NCACTIVATE(0) dlg:ACTIVATE(1) dlg:SETFOCUS(0)
+SetForegroundWindow of the other: own:sleeps |call |ret at once own:awake
+SetForegroundWindow of its own: dlg:NCACTIVATE(1) own:NCACTIVATE(0) own:ACTIVATE(0) own:ACTIVATEAPP(0) own:KILLFOCUS(0)
+SetFocus of the other: own:sleeps |call |ret at once own:awake
+DestroyWindow: dlg:NCACTIVATE(0) dlg:ACTIVATE(0) dlg:ACTIVATEAPP(0) dlg:KILLFOCUS(0) own:ACTIVATEAPP(1) own:NCACTIVATE(1) own:ACTIVATE(1) own:SETFOCUS(0)
+done

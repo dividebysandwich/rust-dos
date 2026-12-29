@@ -15,6 +15,9 @@
 //! * Windows for Workgroups' WDCTRL reads the task file back after an
 //!   INT 13h read to check the BIOS left it pointing at the sector, and
 //!   the disk reset after AH=00h: otherwise the service sets them at once.
+//!
+//! DOSBox-X's ide.cpp is under the GPL 2.0 or later: Copyright (C)
+//! 2012-2022 Jonathan Campbell.
 
 use crate::bios::PortAccess;
 use crate::cpu::Cpu;

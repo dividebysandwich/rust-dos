@@ -234,6 +234,31 @@ fn cli_and_sti_go_on_in_a_task() {
     assert_eq!(exit, 7, "{log}");
 }
 
+/// A task goes on after the instructions only the system may run that
+/// Windows 98 passes over (fixtures/probe-ring3-privileged), and reads
+/// none of the system's registers: AL stays 7, which it also gets back
+/// from DR1.
+#[test]
+fn a_task_goes_on_after_the_instructions_windows_98_passes_over() {
+    let mut code = Code::new();
+    code.emit(&[
+        0xB0, 0x07, // mov al,7
+        0x0F, 0x20, 0xE0, // mov eax,cr4
+        0x0F, 0x20, 0xC0, // mov eax,cr0
+        0x0F, 0x22, 0xC0, // mov cr0,eax
+        0x0F, 0x06, // clts
+        0x0F, 0x08, // invd
+        0xF4, // hlt
+        0x0F, 0x21, 0xF8, // mov eax,dr7
+        0x0F, 0x23, 0xC8, // mov dr1,eax
+        0xB0, 0x00, // mov al,0
+        0x0F, 0x21, 0xC8, // mov eax,dr1
+    ])
+    .exit_al();
+    let (exit, log) = run("passed_over", program(&code, CODE));
+    assert_eq!(exit, 7, "{log}");
+}
+
 #[test]
 fn cli_at_offset_28h_goes_on_in_a_task() {
     // The #GP of a task's CLI at offset 28h pushes an error code and an
@@ -610,6 +635,138 @@ fn dpmi_0300h_runs_a_handler_a_task_put_in_the_vector_table() {
     assert_eq!(exit, 0x42, "{log}");
 }
 
+/// The block at BX:CX and SI:DI, whose first byte is to be 5Ah, through the
+/// selector at `RM_SEG`.
+fn block_holds(a: &mut CodeAssembler, bad: CodeLabel) -> Result<(), IcedError> {
+    a.cmp(bx, si)?;
+    a.jne(bad)?;
+    a.cmp(cx, di)?;
+    a.jne(bad)?;
+    a.mov(dx, cx)?;
+    a.mov(cx, bx)?;
+    a.mov(bx, word_ptr(RM_SEG))?;
+    a.mov(ax, 0x0007)?; // the selector's base
+    a.int(0x31)?;
+    a.mov(es, bx)?;
+    a.cmp(byte_ptr(0).es(), 0x5A)?;
+    a.jne(bad)
+}
+
+/// DPMI 0503h, as Windows 98 SE has it (fixtures/probe-dpmi-resize): a
+/// block that needs more pages moves with what it holds, and one that
+/// doesn't stays. A resize to nothing, and one of the handle from before
+/// the move, fail with AX as it was. The 32-bit engine of Chessmaster 4000
+/// Turbo ran out of memory at once, as every resize failed. The block is
+/// where one was freed before it, whose pages the processor mustn't find
+/// there any more: what is written then goes to the block's own.
+#[test]
+fn dpmi_0503h_resizes_a_block() {
+    const OLD: u32 = 0x20;
+    let main = asm16(|a| {
+        let mut bad = a.create_label();
+        a.xor(ax, ax)?;
+        a.mov(cx, 1)?;
+        a.int(0x31)?;
+        a.mov(word_ptr(RM_SEG), ax)?;
+        a.mov(bx, ax)?;
+        a.mov(ax, 0x0008)?; // its limit
+        a.xor(cx, cx)?;
+        a.mov(dx, 0xFFFF)?;
+        a.int(0x31)?;
+        a.jc(bad)?;
+        a.mov(ax, 0x0501)?;
+        a.xor(bx, bx)?;
+        a.mov(cx, 0x2000)?;
+        a.int(0x31)?;
+        a.jc(bad)?;
+        a.mov(dx, cx)?;
+        a.mov(cx, bx)?;
+        a.mov(bx, word_ptr(RM_SEG))?;
+        a.mov(ax, 0x0007)?;
+        a.int(0x31)?;
+        a.mov(es, bx)?;
+        a.mov(byte_ptr(0).es(), 1)?;
+        a.mov(byte_ptr(0x1000).es(), 2)?;
+        a.mov(ax, 0x0502)?;
+        a.int(0x31)?;
+        a.jc(bad)?;
+        a.mov(ax, 0x0501)?;
+        a.xor(bx, bx)?;
+        a.mov(cx, 0x2000)?;
+        a.int(0x31)?;
+        a.jc(bad)?;
+        a.mov(word_ptr(OLD), si)?;
+        a.mov(word_ptr(OLD + 2), di)?;
+        a.mov(dx, cx)?;
+        a.mov(cx, bx)?;
+        a.mov(bx, word_ptr(RM_SEG))?;
+        a.mov(ax, 0x0007)?;
+        a.int(0x31)?;
+        a.mov(es, bx)?;
+        a.mov(byte_ptr(0).es(), 0x5A)?;
+        // To 3 pages: elsewhere.
+        a.mov(ax, 0x0503)?;
+        a.xor(bx, bx)?;
+        a.mov(cx, 0x2001)?;
+        a.int(0x31)?;
+        a.jc(bad)?;
+        a.mov(ax, si)?;
+        a.xor(ax, word_ptr(OLD))?;
+        a.mov(dx, di)?;
+        a.xor(dx, word_ptr(OLD + 2))?;
+        a.or(ax, dx)?;
+        a.jz(bad)?;
+        block_holds(a, bad)?;
+        // To fewer bytes and to its 3 pages again: where it is.
+        for size in [100, 0x3000] {
+            a.push(si)?;
+            a.push(di)?;
+            a.mov(ax, 0x0503)?;
+            a.xor(bx, bx)?;
+            a.mov(cx, size)?;
+            a.int(0x31)?;
+            a.pop(dx)?;
+            a.pop(ax)?;
+            a.jc(bad)?;
+            a.cmp(ax, si)?;
+            a.jne(bad)?;
+            a.cmp(dx, di)?;
+            a.jne(bad)?;
+            block_holds(a, bad)?;
+        }
+        // To nothing, and by the old handle.
+        a.mov(ax, 0x0503)?;
+        a.xor(bx, bx)?;
+        a.xor(cx, cx)?;
+        a.int(0x31)?;
+        a.jnc(bad)?;
+        a.cmp(ax, 0x0503)?;
+        a.jne(bad)?;
+        a.push(si)?;
+        a.push(di)?;
+        a.mov(si, word_ptr(OLD))?;
+        a.mov(di, word_ptr(OLD + 2))?;
+        a.mov(cx, 0x1000)?;
+        a.int(0x31)?;
+        a.pop(di)?;
+        a.pop(si)?;
+        a.jnc(bad)?;
+        // The block is there still, and goes by its new handle.
+        a.mov(ax, 0x0502)?;
+        a.int(0x31)?;
+        a.jc(bad)?;
+        a.mov(ax, 0x4C01)?;
+        a.int(0x21)?;
+        a.set_label(&mut bad)?;
+        a.mov(ax, 0x4C02)?;
+        a.int(0x21)
+    });
+    let mut code = Code::new();
+    code.emit(&main);
+    let (exit, log) = run("dpmi_0503h", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
 #[test]
 fn dpmi_0300h_runs_the_bios_for_a_vector_it_has() {
     // INT 12h through the vector table's own handler, the BIOS's: the
@@ -828,9 +985,23 @@ fn dpmi_real_mode_code_calls_back_into_a_task_that_calls_real_mode_again() {
 /// segment 2. Segment 2 has VALUE, which returns 42. With `dgroup`,
 /// segment 2 is instead the library's automatic data segment.
 fn self_loading_dll(dgroup: bool) -> Vec<u8> {
+    self_loading_dll_that_loads(dgroup, None)
+}
+
+/// `self_loading_dll`, whose BootApp gives `value` and does nothing else.
+fn failing_self_loading_dll(value: u8) -> Vec<u8> {
+    let mut dll = self_loading_dll(false);
+    let boot = [0x55, 0x8B, 0xEC, 0x1E, 0x56, 0x8E, 0x5E, 0x08]; // BootApp's start
+    let at = dll.windows(8).position(|w| w == boot).unwrap();
+    dll[at..at + 6].copy_from_slice(&[0xB8, value, 0x00, 0xCA, 0x04, 0x00]); // mov ax, value; retf 4
+    dll
+}
+
+/// `self_loading_dll`, whose BootApp first loads the library `loads`.
+fn self_loading_dll_that_loads(dgroup: bool, loads: Option<&[u8]>) -> Vec<u8> {
     let mut b = ne::Builder::new("SELF", ne::LIBMODULE | ne::SELFLOAD | ne::PROTMODE);
     let kernel = b.import_module("KERNEL");
-    b.segment(loader_segment(kernel, 1));
+    b.segment(loader_segment(kernel, 1, loads));
     b.segment(ne::SegmentSpec {
         // VALUE: mov ax, 42; retf.
         data: vec![0xB8, 0x2A, 0x00, 0xCB],
@@ -863,8 +1034,9 @@ fn self_loading_dll(dgroup: bool) -> Vec<u8> {
 /// allocates the `segments` segments after it with the MyAlloc KERNEL
 /// put in the table, each as big as its minimum allocation, and writes
 /// their handles into the module database; LoadAppSeg reads a segment
-/// from the file into its block through a data alias.
-fn loader_segment(kernel: u16, segments: u8) -> ne::SegmentSpec {
+/// from the file into its block through a data alias. BootApp first
+/// calls LoadLibrary for `loads`, if it is given.
+fn loader_segment(kernel: u16, segments: u8, loads: Option<&[u8]>) -> ne::SegmentSpec {
     let mut relocations = Vec::new();
     let mut code = vec![0u8; 0x28];
     code[..2].copy_from_slice(b"A0");
@@ -880,6 +1052,8 @@ fn loader_segment(kernel: u16, segments: u8) -> ne::SegmentSpec {
         });
         code.extend_from_slice(&[0x9A, 0xFF, 0xFF, 0x00, 0x00]);
     };
+    let name = code.len() as u16;
+    code.extend_from_slice(loads.unwrap_or_default());
     // BootApp(module, file).
     let boot = code.len() as u16;
     code.extend_from_slice(&[
@@ -888,6 +1062,10 @@ fn loader_segment(kernel: u16, segments: u8) -> ne::SegmentSpec {
         0x8E, 0x5E, 0x08, // mov ds, [bp+8] (the module database)
         0x8B, 0x36, 0x22, 0x00, // mov si, [22h] (the segment table)
     ]);
+    if loads.is_some() {
+        code.extend_from_slice(&[0x0E, 0x68, name as u8, (name >> 8) as u8]); // push cs; push name
+        call(&mut code, 95); // LoadLibrary
+    }
     for _ in 0..segments {
         code.extend_from_slice(&[
             0x83, 0xC6, 0x0A, // add si, 10 (the next segment's entry)
@@ -1038,11 +1216,14 @@ fn load_library_gives_the_data_segment_a_self_loading_dlls_loader_made() {
 /// automatic data segment, which has its stack at its end and 42 in its
 /// first byte. The code checks that DS and SS are that segment, as
 /// Windows starts a program, and ends with the byte as its exit code; 1
-/// if DS isn't SS.
-fn self_loading_program() -> Vec<u8> {
+/// if DS isn't SS. It refers to the modules `imports` after KERNEL.
+fn self_loading_program(imports: &[&str]) -> Vec<u8> {
     let mut b = ne::Builder::new("SELFPROG", ne::SELFLOAD | ne::PROTMODE | ne::MULTIPLEDATA);
     let kernel = b.import_module("KERNEL");
-    b.segment(loader_segment(kernel, 2));
+    for module in imports {
+        b.import_module(module);
+    }
+    b.segment(loader_segment(kernel, 2, None));
     let code = b.segment(ne::SegmentSpec {
         data: vec![
             0x8C, 0xD8, // mov ax, ds
@@ -1075,12 +1256,236 @@ fn a_self_loading_program_starts_with_the_segments_its_loader_loaded() {
     // The program's loader loads its code and its automatic data
     // segment, and the program starts at its entry point with DS and SS
     // that segment: its first byte, 42, is the exit code.
-    let (exit, log) = win16::run_with("self_loading_program", self_loading_program(), |_, _| {});
+    let (exit, log) = win16::run_with("self_loading_program", self_loading_program(&[]), |_, _| {});
     assert_eq!(exit, 42, "{log}");
     assert!(
         log.contains("The loader of SELFPROG loaded its segments"),
         "{log}"
     );
+}
+
+#[test]
+fn a_self_loading_librarys_loader_runs_before_that_of_the_program_that_imports_it() {
+    // A program's loader relocates its imports, so the library's
+    // functions need addresses by then: Windows 98's GetProcAddress gives
+    // BootApp one (fixtures/probe-win16-self-loading). The setup of
+    // Monty Python's Complete Waste of Time is such a program.
+    let exe = self_loading_program(&["SELF"]);
+    let (exit, log) = win16::run_with("self_loading_import", exe, |_, dir| {
+        std::fs::write(dir.join("SELF.DLL"), self_loading_dll(false)).unwrap();
+    });
+    assert_eq!(exit, 42, "{log}");
+    let library = log.find("The loader of SELF loaded its segments");
+    let program = log.find("Calling the loader of SELFPROG");
+    assert!(library.is_some() && library < program, "{log}");
+}
+
+#[test]
+fn a_programs_import_from_a_self_loading_library_has_its_address() {
+    // An ordinary program that calls SELF.DLL's VALUE, by ordinal, whose
+    // 42 is the exit code: the library's loader allocates the segment
+    // the import refers to after the program is loaded.
+    let mut code = Code::new();
+    code.call("SELF", 1).exit_al();
+    let (exit, log) = win16::run_with("import_self_loading", program(&code, CODE), |_, dir| {
+        std::fs::write(dir.join("SELF.DLL"), self_loading_dll(false)).unwrap();
+    });
+    assert_eq!(exit, 42, "{log}");
+}
+
+/// M.DLL, an ordinary library whose CALL calls SELF.DLL's VALUE.
+fn library_that_calls_self() -> Vec<u8> {
+    let mut b = ne::Builder::new("M", ne::LIBMODULE | ne::PROTMODE);
+    let library = b.import_module("SELF");
+    b.segment(ne::SegmentSpec {
+        // CALL: call far VALUE; retf.
+        data: vec![0x9A, 0xFF, 0xFF, 0x00, 0x00, 0xCB],
+        flags: CODE,
+        alloc: 0,
+        relocations: vec![ne::Relocation {
+            source: ne::ADDR_FARPTR,
+            additive: false,
+            offset: 1,
+            target: ne::Target::Ordinal {
+                module: library,
+                ordinal: 1,
+            },
+        }],
+    });
+    b.entry(
+        1,
+        ne::Entry::Code {
+            segment: 1,
+            offset: 0,
+            flags: ne::ENTRY_EXPORTED,
+            moveable: true,
+        },
+    );
+    b.export("CALL", 1, true);
+    b.build()
+}
+
+#[test]
+fn an_import_from_a_library_whose_loader_runs_is_relocated_once() {
+    // SELF.DLL's loader loads M.DLL, whose CALL calls SELF's VALUE. The
+    // import has no address until the loader has ended. The program loads
+    // both and calls CALL: VALUE's 42 is the exit code.
+    let importer = library_that_calls_self();
+
+    let mut code = Code::new();
+    let self_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", 95); // LoadLibrary
+    let m_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", 95);
+    code.emit(&[0x50]); // push ax
+    let call_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", 50); // GetProcAddress
+    code.emit(&[0x52, 0x50, 0x8B, 0xEC, 0xFF, 0x5E, 0x00]); // push dx; push ax; call far [bp]
+    code.exit_al();
+    for (at, text) in [
+        (self_at, &b"SELF.DLL\0"[..]),
+        (m_at, b"M.DLL\0"),
+        (call_at, b"CALL\0"),
+    ] {
+        let here = code.here();
+        code.emit(text);
+        code.patch(at, here);
+    }
+    let (exit, log) = win16::run_with("self_loading_loads", program(&code, CODE), |_, dir| {
+        let library = self_loading_dll_that_loads(false, Some(b"M.DLL\0"));
+        std::fs::write(dir.join("SELF.DLL"), library).unwrap();
+        std::fs::write(dir.join("M.DLL"), importer).unwrap();
+    });
+    assert_eq!(exit, 42, "{log}");
+    let loaded = log.find("Loaded M (");
+    let ended = log.find("The loader of SELF loaded its segments");
+    assert!(loaded.is_some() && loaded < ended, "{log}");
+}
+
+#[test]
+fn a_library_whose_boot_app_gives_0_fails_load_library_and_its_importers_start() {
+    // As on Windows 98 (fixtures/probe-win16-self-loading): LoadLibrary
+    // gives 0, and WinExec of a program that imports from the library
+    // (SELFOE.EXE there) gives 8. The exit code is the sum of both.
+    let mut code = Code::new();
+    let dll_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", 95); // LoadLibrary
+    code.emit(&[0x8B, 0xF0]); // mov si, ax
+    let child_at = code.here() + 2;
+    code.push_far(0).push(1).call("KERNEL", 166); // WinExec
+    code.emit(&[0x03, 0xC6]).exit_al(); // add ax, si
+    for (at, text) in [(dll_at, &b"SELF.DLL\0"[..]), (child_at, b"C:\\CHILD.EXE\0")] {
+        let here = code.here();
+        code.emit(text);
+        code.patch(at, here);
+    }
+    let mut child = Code::new();
+    child.call("SELF", 1).exit_al();
+    let child = win16::program_named("CHILD", &child, CODE);
+    let (exit, log) = win16::run_with("self_loading_boot_0", program(&code, CODE), |_, dir| {
+        std::fs::write(dir.join("SELF.DLL"), failing_self_loading_dll(0)).unwrap();
+        std::fs::write(dir.join("CHILD.EXE"), child).unwrap();
+    });
+    assert_eq!(exit, 8, "{log}");
+    assert!(!log.contains(" of CHILD starts at "), "{log}");
+}
+
+#[test]
+fn load_library_gives_1_when_the_librarys_boot_app_does() {
+    // As on Windows 98 (fixtures/probe-win16-self-loading): WinExec of a
+    // program that imports from the library gives 1 and the library
+    // stays, and LoadLibrary of it gives 1 where it isn't loaded yet.
+    let mut code = Code::new();
+    let dll_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", 95).exit_al(); // LoadLibrary
+    let here = code.here();
+    code.emit(b"SELF.DLL\0");
+    code.patch(dll_at, here);
+    let (exit, log) = win16::run_with("self_loading_boot_1", program(&code, CODE), |_, dir| {
+        std::fs::write(dir.join("SELF.DLL"), failing_self_loading_dll(1)).unwrap();
+    });
+    assert_eq!(exit, 1, "{log}");
+
+    let mut code = Code::new();
+    let child_at = code.here() + 2;
+    code.push_far(0).push(1).call("KERNEL", 166); // WinExec
+    code.emit(&[0x8B, 0xF0]); // mov si, ax
+    let name_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", 47); // GetModuleHandle
+    code.emit(&[
+        0xF7, 0xD8, // neg ax
+        0x1B, 0xC0, // sbb ax, ax
+        0x24, 0x20, // and al, 20h
+        0x03, 0xC6, // add ax, si
+    ])
+    .exit_al();
+    for (at, text) in [(child_at, &b"C:\\CHILD.EXE\0"[..]), (name_at, b"SELF\0")] {
+        let here = code.here();
+        code.emit(text);
+        code.patch(at, here);
+    }
+    let mut child = Code::new();
+    child.call("SELF", 1).exit_al();
+    let child = win16::program_named("CHILD", &child, CODE);
+    let (exit, log) = win16::run_with("self_loading_exec_1", program(&code, CODE), |_, dir| {
+        std::fs::write(dir.join("SELF.DLL"), failing_self_loading_dll(1)).unwrap();
+        std::fs::write(dir.join("CHILD.EXE"), child).unwrap();
+    });
+    assert_eq!(exit, 0x21, "{log}");
+    assert!(!log.contains(" of CHILD starts at "), "{log}");
+}
+
+#[test]
+fn load_library_fails_when_the_library_it_imports_from_does() {
+    // As on Windows 98 (fixtures/probe-win16-self-loading, SELFDE.DLL).
+    let mut code = Code::new();
+    let dll_at = code.here() + 2;
+    code.push_far(0).call("KERNEL", 95).exit_al(); // LoadLibrary
+    let here = code.here();
+    code.emit(b"M.DLL\0");
+    code.patch(dll_at, here);
+    let importer = library_that_calls_self();
+    let (exit, log) = win16::run_with("self_loading_dll_0", program(&code, CODE), |_, dir| {
+        std::fs::write(dir.join("SELF.DLL"), failing_self_loading_dll(0)).unwrap();
+        std::fs::write(dir.join("M.DLL"), importer).unwrap();
+    });
+    assert_eq!(exit, 0, "{log}");
+    assert!(log.contains("BootApp returned 0000"), "{log}");
+}
+
+#[test]
+fn a_self_loading_librarys_segments_outlive_the_task_that_started_its_importer() {
+    // The program starts CHILD.EXE, which imports SELF.DLL's VALUE, and
+    // ends. The library's loader ran in the program's task, but Windows
+    // 98 gives the blocks it allocated to the new task, as it gives it a
+    // self-loading program's (fixtures/probe-win16-self-loading). The
+    // child yields until the program has ended, then calls VALUE.
+    let mut code = Code::new();
+    let path_at = code.here() + 2;
+    code.push_far(0)
+        .push(1) // SW_SHOWNORMAL
+        .call("KERNEL", 166) // WinExec
+        .emit(&[0xB0, 0x10]) // mov al,10h
+        .exit_al();
+    let path = code.here();
+    code.emit(b"C:\\CHILD.EXE\0");
+    code.patch(path_at, path);
+
+    let mut child = Code::new();
+    for _ in 0..8 {
+        child.call("KERNEL", 29); // Yield
+    }
+    child.call("SELF", 1).exit_al();
+    let child = win16::program_named("CHILD", &child, CODE);
+    let (exit, log) = win16::run_with("self_loading_owner", program(&code, CODE), |_, dir| {
+        std::fs::write(dir.join("SELF.DLL"), self_loading_dll(false)).unwrap();
+        std::fs::write(dir.join("CHILD.EXE"), child).unwrap();
+    });
+    // The child ends last, with VALUE's 42.
+    assert_eq!(exit, 42, "{log}");
+    let started = log.find(" ended with exit code 10");
+    let called = log.find(" ended with exit code 2A");
+    assert!(started.is_some() && started < called, "{log}");
 }
 
 #[test]
@@ -1106,7 +1511,7 @@ fn win_exec_runs_a_self_loading_programs_loader_before_it_returns_the_instance()
     code.emit(b"C:\\SELFPROG.EXE\0");
     code.patch(path_at, path);
     let (exit, log) = win16::run_with("self_loading_exec", program(&code, CODE), |_, base| {
-        std::fs::write(base.join("SELFPROG.EXE"), self_loading_program()).unwrap();
+        std::fs::write(base.join("SELFPROG.EXE"), self_loading_program(&[])).unwrap();
     });
     assert_eq!(exit, 0x10, "{log}");
     let booted = log.find("The loader of SELFPROG loaded its segments");
@@ -1143,6 +1548,247 @@ fn entry_addr_proc_gives_a_stub_for_a_system_function_the_built_in_module_lacks(
         log.contains("An import of USER.#275 the module doesn't have"),
         "{log}"
     );
+}
+
+/// EntryAddrProc leaves AX OR DX in CX, as on Windows 98 SE
+/// (fixtures/probe-win16-loader-registers): the loader of a program that
+/// Blinker compressed takes 0 there for a missing function, whatever AX
+/// and DX are. ZF is set only without an address. The exit code has bit 0
+/// for a wrong CX or ZF with an address, and bit 1 for a clear ZF or
+/// anything but 0 in AX, DX and CX without one.
+#[test]
+fn entry_addr_proc_tells_in_cx_whether_it_has_an_address() {
+    let mut code = Code::new();
+    let user = code.here() + 2;
+    code.push_far(0);
+    code.call("KERNEL", 47); // GetModuleHandle
+    code.emit(&[0x8B, 0xF0, 0x56]).push(1); // mov si, ax; push si; push 1
+    code.emit(&[0xB9, 0x00, 0x00]); // mov cx, 0
+    code.call("KERNEL", 667); // EntryAddrProc(USER, 1)
+    code.emit(&[
+        0x75, 0x02, // jnz +2
+        0x33, 0xC9, // xor cx, cx
+        0x0B, 0xC2, // or ax, dx
+        0x33, 0xC1, // xor ax, cx
+        0xE3, 0x02, // jcxz +2
+        0xEB, 0x03, // jmp +3
+        0xB8, 0x01, 0x00, // mov ax, 1: no address
+        0xF7, 0xD8, // neg ax: CF for a CX other than AX OR DX
+        0x1B, 0xC0, // sbb ax, ax
+        0x25, 0x01, 0x00, // and ax, 1
+        0x50, // push ax
+        0x56, // push si
+    ]);
+    code.push(0).emit(&[0xB9, 0x34, 0x12]); // push 0; mov cx, 1234h
+    code.call("KERNEL", 667); // EntryAddrProc(USER, 0)
+    code.emit(&[
+        0x74, 0x02, // jz +2
+        0xB1, 0x01, // mov cl, 1
+        0x0B, 0xC2, // or ax, dx
+        0x0B, 0xC1, // or ax, cx
+        0xF7, 0xD8, // neg ax: CF for anything but 0
+        0x1B, 0xC0, // sbb ax, ax
+        0x25, 0x02, 0x00, // and ax, 2
+        0x59, // pop cx
+        0x0B, 0xC1, // or ax, cx
+    ]);
+    code.exit_al();
+    let at = code.here();
+    code.patch(user, at);
+    code.emit(b"USER\0");
+    let (exit, log) = win16::run("entry_addr_proc_cx", program(&code, CODE));
+    assert_eq!(exit, 0, "{log}");
+}
+
+/// A program whose data, stack and heap don't fit into a segment, the
+/// stack being at least 5 KB: WinExec gives 8, out of memory, as on
+/// Windows 98 SE (fixtures/probe-win16-self-loading, SELFN3 to SELFND),
+/// though the header's stack would fit. A minimum allocation of 0 starts.
+#[test]
+fn a_program_without_room_for_5_kb_of_stack_does_not_start() {
+    for (alloc, heap, starts) in [
+        (0xEF10u32, 0x400, false),
+        (0xE000, 0x1000, false),
+        (0xE800, 0x400, false),
+        (0xEC00, 0, false),
+        (0xE7FE, 0x400, false),
+        (0xE7F0, 0x400, true),
+        (0x1_0000, 0, true), // 0 in the header
+    ] {
+        let mut b = ne::Builder::new("BIG", ne::PROTMODE | ne::MULTIPLEDATA);
+        let code = b.segment(ne::SegmentSpec {
+            data: vec![0xB8, 0x00, 0x4C, 0xCD, 0x21], // mov ax, 4C00h; int 21h
+            flags: CODE,
+            alloc: 0,
+            relocations: Vec::new(),
+        });
+        let data = b.segment(ne::SegmentSpec {
+            data: vec![0],
+            flags: ne::SEG_DATA,
+            alloc,
+            relocations: Vec::new(),
+        });
+        b.auto_data(data, heap, 0x800);
+        b.entry_point(code, 0);
+        b.initial_stack(data, 0);
+        let big = b.build();
+
+        let mut code = Code::new();
+        let name = code.here() + 2;
+        code.push_far(0).push(1);
+        code.call("KERNEL", 166); // WinExec
+        code.emit(&[
+            0x3D, 0x20, 0x00, // cmp ax, 32
+            0x72, 0x02, // jb +2
+            0xB0, 0x20, // mov al, 32
+        ]);
+        code.exit_al();
+        let at = code.here();
+        code.patch(name, at);
+        code.emit(b"BIG.EXE\0");
+        let (exit, log) = win16::run_with("no_room_for_stack", program(&code, CODE), |_, dir| {
+            std::fs::write(dir.join("BIG.EXE"), &big).unwrap();
+        });
+        assert_eq!(exit, if starts { 32 } else { 8 }, "{alloc:04X} {heap:04X}\n{log}");
+    }
+}
+
+/// call far [es:24h] with ES from SI: FarSetOwner from a loader's table.
+const CALL_SET_OWNER: &[u8] = &[0x8E, 0xC6, 0x26, 0xFF, 0x1E, 0x24, 0x00];
+
+/// Load SELF.DLL and put the selector of its loader's segment into SI,
+/// where KERNEL has written the functions for loaders. Gives what writes
+/// the names it uses, for after the code.
+fn loader_table_in_si(code: &mut Code) -> impl FnOnce(&mut Code) + use<> {
+    let file = code.here() + 2;
+    code.push_far(0);
+    code.call("KERNEL", 95); // LoadLibrary
+    let module = code.here() + 2;
+    code.push_far(0);
+    code.call("KERNEL", 47); // GetModuleHandle
+    code.emit(&[
+        0x8E, 0xC0, // mov es, ax
+        0x26, 0x8B, 0x1E, 0x22, 0x00, // mov bx, es:[22h]: the segment table
+        0x26, 0x8B, 0x77, 0x08, // mov si, es:[bx+8]: segment 1's handle
+        0x83, 0xCE, 0x01, // or si, 1
+    ]);
+    move |code| {
+        for (at, name) in [(file, "SELF.DLL\0"), (module, "SELF\0")] {
+            let here = code.here();
+            code.patch(at, here);
+            code.emit(name.as_bytes());
+        }
+    }
+}
+
+/// Run `code` with SELF.DLL beside it.
+fn run_with_self_dll(name: &str, code: &Code) -> (u8, String) {
+    win16::run_with(name, program(code, CODE), |_, dir| {
+        std::fs::write(dir.join("SELF.DLL"), self_loading_dll(false)).unwrap();
+    })
+}
+
+/// MyAlloc gives a moveable block's selector in AX and its handle in DX
+/// and CX, and FarSetOwner the handle in AX and the selector in DX, as on
+/// Windows 98 SE (fixtures/probe-win16-loader-registers). The exit code
+/// has bit 0 for wrong registers after MyAlloc and bit 1 after
+/// FarSetOwner.
+#[test]
+fn my_alloc_and_far_set_owner_give_the_selector_and_the_handle() {
+    let mut code = Code::new();
+    let names = loader_table_in_si(&mut code);
+    code.push(0x1D50).push(0x120).push(0);
+    code.emit(&[0xB9, 0x00, 0x00]); // mov cx, 0
+    code.call("KERNEL", 668); // MyAlloc
+    code.emit(&[
+        0x8B, 0xFA, // mov di, dx
+        0x8B, 0xDA, // mov bx, dx
+        0x83, 0xCB, 0x01, // or bx, 1
+        0x33, 0xC3, // xor ax, bx: 0 for the selector
+        0x33, 0xCA, // xor cx, dx: 0 for the handle
+        0x0B, 0xC1, // or ax, cx
+        0xF7, 0xD8, // neg ax: CF for a wrong register
+        0x1B, 0xC0, // sbb ax, ax
+        0x25, 0x01, 0x00, // and ax, 1
+        0x50, // push ax
+        0x57, 0x57, // push di; push di
+    ]);
+    code.emit(CALL_SET_OWNER); // FarSetOwner(the block, its handle)
+    code.emit(&[
+        0x33, 0xC7, // xor ax, di: 0 for the handle
+        0x83, 0xCF, 0x01, // or di, 1
+        0x33, 0xD7, // xor dx, di: 0 for the selector
+        0x0B, 0xC2, // or ax, dx
+        0xF7, 0xD8, // neg ax: CF for a wrong register
+        0x1B, 0xC0, // sbb ax, ax
+        0x25, 0x02, 0x00, // and ax, 2
+        0x59, // pop cx
+        0x0B, 0xC1, // or ax, cx
+    ]);
+    code.exit_al();
+    names(&mut code);
+    let (exit, log) = run_with_self_dll("my_alloc_registers", &code);
+    assert_eq!(exit, 0, "{log}");
+}
+
+/// MyAlloc and FarSetOwner for the blocks whose handle and selector don't
+/// differ in bit 0, as on Windows 98 SE
+/// (fixtures/probe-win16-loader-registers): a fixed block, an empty fixed
+/// one, one there is no memory for, and an empty moveable one, whose
+/// flags CX has. The exit code is the number of the first check that
+/// fails.
+#[test]
+fn my_alloc_and_far_set_owner_of_fixed_and_empty_blocks() {
+    const JE: u8 = 0x74;
+    const JNE: u8 = 0x75;
+    // Over "mov al, n; mov ah, 4Ch; int 21h" when the jump is taken.
+    fn check(code: &mut Code, jump: u8, n: u8) {
+        code.emit(&[jump, 0x06, 0xB0, n, 0xB4, 0x4C, 0xCD, 0x21]);
+    }
+    fn my_alloc(code: &mut Code, flags: u16, size: u16, shift: u16) {
+        code.push(flags).push(size).push(shift);
+        code.emit(&[0xB9, 0x34, 0x12]); // mov cx, 1234h
+        code.call("KERNEL", 668);
+    }
+    let mut code = Code::new();
+    let names = loader_table_in_si(&mut code);
+    my_alloc(&mut code, 0x0C40, 0x120, 0);
+    code.emit(&[0x3B, 0xC2]); // cmp ax, dx
+    check(&mut code, JE, 1);
+    code.emit(&[0x3B, 0xC1]); // cmp ax, cx
+    check(&mut code, JE, 2);
+    code.emit(&[0x0B, 0xC0]); // or ax, ax
+    check(&mut code, JNE, 3);
+    for (n, flags, size, shift) in [(4, 0x0C40, 0, 0), (5, 0x0D50, 0xFFFF, 15)] {
+        my_alloc(&mut code, flags, size, shift);
+        code.emit(&[0x0B, 0xC2, 0x0B, 0xC1]); // or ax, dx; or ax, cx
+        check(&mut code, JE, n);
+    }
+    my_alloc(&mut code, 0x1D50, 0, 0);
+    code.emit(&[0x0B, 0xC0]); // or ax, ax
+    check(&mut code, JE, 6);
+    code.emit(&[0x0B, 0xD2]); // or dx, dx
+    check(&mut code, JNE, 7);
+    code.emit(&[0x83, 0xF9, 0x49]); // cmp cx, 49h
+    check(&mut code, JE, 10);
+    code.emit(&[0x8B, 0xFA, 0x57, 0x57]); // mov di, dx; push di; push di
+    code.emit(CALL_SET_OWNER); // FarSetOwner(the block, its handle)
+    code.emit(&[0x3B, 0xC7]); // cmp ax, di
+    check(&mut code, JE, 8);
+    code.emit(&[0x0B, 0xD2]); // or dx, dx
+    check(&mut code, JE, 9);
+    // KERNEL's own FarSetOwner leaves the registers.
+    code.emit(&[0x57, 0x57]); // push di; push di
+    code.emit(&[0xB8, 0x78, 0x56, 0xBA, 0x78, 0x56]); // mov ax, 5678h; mov dx, 5678h
+    code.call("KERNEL", 403);
+    code.emit(&[0x3D, 0x78, 0x56]); // cmp ax, 5678h
+    check(&mut code, JE, 11);
+    code.emit(&[0x3B, 0xC2]); // cmp ax, dx
+    check(&mut code, JE, 12);
+    code.emit(&[0xB0, 0x00]).exit_al(); // mov al, 0
+    names(&mut code);
+    let (exit, log) = run_with_self_dll("my_alloc_fixed_and_empty", &code);
+    assert_eq!(exit, 0, "{log}");
 }
 
 /// The handle of module T the loader logged, and how many selectors the

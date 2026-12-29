@@ -153,7 +153,7 @@ pub fn start(cpu: &mut Cpu) {
     // Quoted, so a path with spaces stays one program name.
     let line = format!("\"{}\" /s", path);
     let startup = crate::win32::kernel32::startup_showing(SW_SHOWNORMAL);
-    match crate::win32::kernel32::spawn(cpu, Some(&path), Some(&line), None, false, 0, startup) {
+    match crate::win32::kernel32::spawn(cpu, None, Some(&line), None, false, 0, startup) {
         Ok([process, thread, _, _]) => {
             crate::win32::object::close(cpu, process);
             crate::win32::object::close(cpu, thread);

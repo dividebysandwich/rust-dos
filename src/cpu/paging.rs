@@ -26,22 +26,24 @@ const TLB_ENTRIES: usize = 1024;
 /// written, or whose dirty bit isn't set yet, has a write tag of 0, so
 /// writes to it walk the page tables. `repr(C)`, and 32 bytes: the dynamic
 /// recompiler's code looks translations up itself (see `layout`), at the
-/// linear address shifted right by 7 and masked.
+/// linear address shifted right by 7 and masked. ARM64's loads a tag and
+/// what goes with it as a pair, so the physical address is between its two
+/// tags, and the difference between the recompiler's.
 #[derive(Clone, Copy)]
 #[repr(C, align(32))]
 pub(crate) struct TlbEntry {
     read_tag: u32,
-    write_tag: u32,
     /// Physical address of the page.
     phys: u32,
-    /// For the x86-64 recompiler's code, where the page is plain RAM (see
+    write_tag: u32,
+    /// For the recompiler's code, where the page is plain RAM (see
     /// `Bus::is_plain_ram`): the linear address of the page, for reads and
     /// for writes as the tags allow them, and what to add to a linear
     /// address in it for the physical one. Elsewhere the tags are 1, which
     /// no page's address is, so the code takes its slow path.
     jit_read: u32,
-    jit_write: u32,
     jit_delta: u32,
+    jit_write: u32,
 }
 
 const EMPTY: TlbEntry = TlbEntry { read_tag: 0, write_tag: 0, phys: 0, jit_read: 1, jit_write: 1, jit_delta: 0 };
@@ -166,6 +168,31 @@ impl Tlb {
     pub(crate) fn lookup(&self, page: u32, user: bool) -> Option<u32> {
         let e = self.entries[Self::slot(page, user)];
         (e.read_tag == page + 1).then_some(e.phys)
+    }
+
+    /// What slot `slot` holds, supervisor's then user's (None past the
+    /// last): the tags for reads and writes, the physical page, and the
+    /// recompiler's two tags and delta. For the lockstep tests, which
+    /// compare it between the interpreter and the recompiler.
+    #[doc(hidden)]
+    pub fn slot_contents(&self, slot: usize) -> Option<[u32; 6]> {
+        self.entries.get(slot).map(|e| {
+            [
+                e.read_tag,
+                e.write_tag,
+                e.phys,
+                e.jit_read,
+                e.jit_write,
+                e.jit_delta,
+            ]
+        })
+    }
+
+    /// Whether a 4 MB page was looked up since the last flush, which
+    /// decides what INVLPG drops. For the lockstep tests too.
+    #[doc(hidden)]
+    pub fn holds_large(&self) -> bool {
+        self.large
     }
 
     /// The entries, supervisor then user, `TLB_ENTRIES` each, for the
@@ -296,6 +323,37 @@ impl Cpu {
         let page = lin >> 12;
         let e = self.tlb.entries[Tlb::slot(page, user)];
         (e.read_tag == page + 1).then(|| self.translate(e.phys | (lin & 0xFFF)))
+    }
+
+    /// The `len` bytes a program at privilege level 3 has at the linear
+    /// address `lin`, where they are in one page that it has read already
+    /// (the TLB has it) and in plain RAM: the bytes the bus's guest reads
+    /// (`Bus::guest_read_bytes`) give, without a walk of the page tables.
+    /// None where those have to look. Only as a trap begins, while the TLB
+    /// is as the program left it: see `program_bytes`.
+    #[inline(always)]
+    pub(crate) fn program_slice(&self, lin: u32, len: usize) -> Option<&[u8]> {
+        if (lin & 0xFFF) as usize + len > 0x1000 {
+            return None;
+        }
+        let at = self.translated(lin, true)? as usize;
+        if !self.bus.is_plain_ram(at, len) {
+            return None;
+        }
+        self.bus.ram().get(at..at + len)
+    }
+
+    /// `program_slice` for the reads of a built-in function, one after
+    /// another. None too once the function took pages away
+    /// (`Win32::tlb_stale`), as a read of one in the page file does when it
+    /// sends another out to make room: the TLB has that one until the
+    /// function returns.
+    #[inline(always)]
+    pub(crate) fn program_bytes<const N: usize>(&self, lin: u32) -> Option<&[u8; N]> {
+        if self.bus.win32.tlb_stale {
+            return None;
+        }
+        self.program_slice(lin, N)?.first_chunk()
     }
 
     /// As `translated`, for a read or a write (`write`), whose TLB tags
@@ -446,5 +504,42 @@ mod tests {
                 .iter()
                 .all(|e| e.read_tag == 0 && e.jit_read == 1)
         );
+    }
+
+    #[test]
+    fn a_programs_bytes_are_those_the_page_tables_lead_to() {
+        const DIRECTORY: usize = 0x20_0000;
+        const TABLE: usize = 0x20_1000;
+        const LIN: u32 = 0x40_0000;
+        // User pages that can be written, and accessed bits set by reads.
+        // Their addresses have bit 20 clear, which A20 masks at power-on.
+        const USER: u32 = 7;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let ram = cpu.bus.ram_mut();
+        ram[DIRECTORY + 4..][..4].copy_from_slice(&(TABLE as u32 | USER).to_le_bytes());
+        for (page, phys) in [0x20_2000u32, 0xA_0000, 0x20_3000].iter().enumerate() {
+            ram[TABLE + 4 * page..][..4].copy_from_slice(&(phys | USER).to_le_bytes());
+        }
+        ram[0x20_2010..0x20_2014].copy_from_slice(&[1, 2, 3, 4]);
+        cpu.cr3 = DIRECTORY as u32;
+        cpu.cr0 |= CR0_PG;
+        // A page that the program hasn't read has its accessed bit clear,
+        // which only a walk sets.
+        assert_eq!(cpu.program_bytes::<4>(LIN + 0x10), None);
+        for page in 0..3 {
+            cpu.lin_to_phys(LIN + (page << 12), false, true).unwrap();
+        }
+        assert_eq!(cpu.program_bytes(LIN + 0x10), Some(&[1, 2, 3, 4]));
+        cpu.bus.guest_paging = Some(cpu.guest_paging(true));
+        assert_eq!(cpu.bus.guest_read_32(LIN + 0x10), 0x0403_0201);
+        // Video memory, and bytes that go on in the next page.
+        assert_eq!(cpu.program_bytes::<4>(LIN + 0x1000), None);
+        assert_eq!(cpu.program_bytes::<4>(LIN + 0x2FFE), None);
+        // After the function took a page away, which the TLB still has.
+        cpu.bus.win32.tlb_stale = true;
+        assert_eq!(cpu.program_bytes::<4>(LIN + 0x10), None);
+        cpu.bus.win32.tlb_stale = false;
+        cpu.tlb.flush();
+        assert_eq!(cpu.program_bytes::<4>(LIN + 0x10), None);
     }
 }

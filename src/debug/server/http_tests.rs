@@ -327,7 +327,7 @@ fn http(addr: SocketAddr, method: &str, path: &str, headers: &[(&str, &str)], bo
     let mut stream = TcpStream::connect(addr).unwrap();
     stream.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
     let body = body.map(Value::to_string).unwrap_or_default();
-    let mut request = format!("{method} {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: {}\r\n", body.len());
+    let mut request = format!("{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Length: {}\r\n", body.len());
     if !body.is_empty() {
         request.push_str("Content-Type: application/json\r\n");
     }
@@ -1154,6 +1154,118 @@ fn raw_status(addr: SocketAddr, request: &[u8]) -> u16 {
     raw.split(' ').nth(1).and_then(|s| s.parse().ok()).unwrap_or(0)
 }
 
+/// A request with the headers that a browser or a script sends, and the
+/// status it gets.
+fn with_headers(rig: &Rig, line: &str, headers: &str) -> u16 {
+    let headers: String = headers.lines().map(|h| format!("{}\r\n", h.trim())).collect();
+    let end = "Connection: close\r\nContent-Length: 2\r\n\r\n{}";
+    raw_status(rig.addr, format!("{line} HTTP/1.1\r\n{headers}{end}").as_bytes())
+}
+
+/// A web page of another origin can't use the server: the browser says
+/// where a request comes from, and the server reads that.
+#[test]
+fn requests_of_other_web_pages_are_refused_and_change_nothing() {
+    let rig = Rig::new("other-pages");
+    let own = format!("Host: {}", rig.addr);
+    let before = rig.last();
+    for headers in [
+        "Origin: https://example.org\nSec-Fetch-Site: cross-site",
+        "Origin: https://example.org",
+        // Another port of this computer, a sandboxed page, and two at once.
+        "Origin: http://127.0.0.1:1",
+        "Origin: http://localhost:1\nSec-Fetch-Site: same-site",
+        "Origin: null",
+        "Origin: ",
+        "Origin: https://127.0.0.1",
+        "Sec-Fetch-Site: cross-site",
+        "Sec-Fetch-Site: same-site",
+        "Sec-Fetch-Site: same-origin\nSec-Fetch-Site: cross-site",
+    ] {
+        let headers = format!("{own}\n{headers}");
+        for line in ["POST /api/control/pause", "PUT /api/registers", "GET /api/screenshot"] {
+            assert_eq!(with_headers(&rig, line, &headers), 403, "{line}: {headers}");
+        }
+        let two = format!("{headers}\nOrigin: http://{}", rig.addr);
+        assert_eq!(with_headers(&rig, "POST /api/control/pause", &two), 403, "{two}");
+    }
+    // A name can lead here from any web site.
+    for host in ["example.org", "example.org:8086", "localhost.example.org", "127.0.0.1.example.org", "a@127.0.0.1", "", "[::1", "::1", "0.0.0.0:8086", "[::]:8086", "[::ffff:127.0.0.1]:8086"] {
+        let headers = format!("Host: {host}\nOrigin: http://{host}\nSec-Fetch-Site: same-origin");
+        assert_eq!(with_headers(&rig, "POST /api/control/pause", &headers), 403, "{host}");
+        assert_eq!(with_headers(&rig, "GET /api/status", &format!("Host: {host}")), 403, "{host}");
+    }
+    // The server takes the first of two.
+    let two = format!("Host: example.org\n{own}");
+    assert_eq!(with_headers(&rig, "GET /api/status", &two), 403, "two hosts");
+    assert_eq!(raw_status(rig.addr, b"GET /api/status HTTP/1.0\r\n\r\n"), 403, "no Host");
+    let status = rig.get("/api/status").json();
+    assert_eq!(status["paused"], false, "{status}");
+    assert_eq!(rig.last(), before, "nothing was carried out");
+    // Paths and methods that the server doesn't have.
+    let foreign = format!("{own}\nOrigin: null");
+    assert_eq!(with_headers(&rig, "GET /nothing", &foreign), 403);
+    assert_eq!(with_headers(&rig, "DELETE /api/status", &foreign), 403);
+    // The answer says why.
+    let r = http(rig.addr, "GET", "/api/status", &[("Origin", "null")], None);
+    assert!(r.json()["error"].as_str().unwrap().contains("Origin"), "{}", r.body);
+    assert!(r.json()["req"].is_u64(), "{}", r.body);
+}
+
+/// At an address of the network, a browser doesn't say that a frame or a
+/// picture is for another page, so the answers tell it.
+#[test]
+fn no_answer_can_be_framed_or_shown_in_another_page() {
+    let rig = Rig::new("no-frames");
+    for path in ["/ui", "/api/status", "/api/screenshot", "/nothing"] {
+        for headers in [&[][..], &[("Origin", "null")]] {
+            let r = http(rig.addr, "GET", path, headers, None);
+            for (name, value) in [
+                ("X-Frame-Options", "DENY"),
+                ("Content-Security-Policy", "frame-ancestors 'none'"),
+                ("Cross-Origin-Resource-Policy", "same-origin"),
+                ("X-Content-Type-Options", "nosniff"),
+            ] {
+                assert_eq!(r.header(name), Some(value), "{path} {name}");
+            }
+        }
+    }
+}
+
+#[test]
+fn another_page_opens_no_socket_and_the_debugger_page_does() {
+    let rig = Rig::new("other-sockets");
+    let upgrade = "Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
+    for path in ["/ws/events", "/ws/trace", "/ws/screen", "/ws/heat", "/ws/audio", "/ws/input"] {
+        for (origin, status) in [
+            ("Origin: https://example.org\r\n".to_string(), 403),
+            ("Origin: null\r\n".to_string(), 403),
+            (format!("Origin: http://{}\r\n", rig.addr), 101),
+            (String::new(), 101),
+        ] {
+            let request = format!("GET {path} HTTP/1.1\r\nHost: {}\r\n{origin}{upgrade}", rig.addr);
+            assert_eq!(raw_status(rig.addr, request.as_bytes()), status, "{path} {origin}");
+        }
+    }
+}
+
+#[test]
+fn the_debugger_page_and_scripts_use_the_server_by_address() {
+    let rig = Rig::new("own-pages");
+    for host in ["127.0.0.1:8086", "localhost:8086", "LocalHost", "[::1]:8086", "[::1]", "192.168.1.20:8086"] {
+        // A script, an address typed into the browser, and the page's own.
+        for headers in [
+            format!("Host: {host}"),
+            format!("Host: {host}\nSec-Fetch-Site: none"),
+            format!("Host: {host}\nOrigin: http://{host}\nSec-Fetch-Site: same-origin"),
+        ] {
+            for line in ["GET /ui", "GET /api/status", "POST /api/control/pause"] {
+                assert_eq!(with_headers(&rig, line, &headers), 200, "{line}: {headers}");
+            }
+        }
+    }
+}
+
 #[test]
 fn malformed_requests_get_a_clear_error_and_change_nothing() {
     let rig = Rig::new("malformed");
@@ -1164,14 +1276,14 @@ fn malformed_requests_get_a_clear_error_and_change_nothing() {
     assert_eq!(status("/api/status", &[("X-Request-Id", "")]), 400);
     assert_eq!(status("/api/status", &[("X-Request-Id", &"y".repeat(129))]), 400);
     assert_eq!(status("/api/status", &[("X-Request-Id", &"y".repeat(128))]), 200);
-    assert_eq!(raw_status(rig.addr, b"GET /api/status HTTP/1.1\r\nHost: x\r\nConnection: close\r\nX-Request-Id: caf\xc3\xa9\r\n\r\n"), 400);
+    assert_eq!(raw_status(rig.addr, b"GET /api/status HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nX-Request-Id: caf\xc3\xa9\r\n\r\n"), 400);
     // If-State-Seq values, and the header twice.
     for bad in ["abc", "-1", "1.5", "99999999999999999999", "0x10"] {
         assert_eq!(status("/api/registers", &[("If-State-Seq", bad)]), 400, "{}", bad);
     }
-    let twice = b"GET /api/registers HTTP/1.1\r\nHost: x\r\nConnection: close\r\nIf-State-Seq: 1\r\nIf-State-Seq: 2\r\n\r\n";
+    let twice = b"GET /api/registers HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nIf-State-Seq: 1\r\nIf-State-Seq: 2\r\n\r\n";
     assert_eq!(raw_status(rig.addr, twice), 400, "two preconditions");
-    let twice = b"GET /api/status HTTP/1.1\r\nHost: x\r\nConnection: close\r\nX-Request-Id: a\r\nX-Request-Id: b\r\n\r\n";
+    let twice = b"GET /api/status HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nX-Request-Id: a\r\nX-Request-Id: b\r\n\r\n";
     assert_eq!(raw_status(rig.addr, twice), 400, "two request IDs");
     // If-State-Seq where the server answers itself.
     let seq = before.to_string();
@@ -1179,7 +1291,7 @@ fn malformed_requests_get_a_clear_error_and_change_nothing() {
         assert_eq!(status(path, &[("If-State-Seq", &seq)]), 400, "{}", path);
     }
     let upgrade = format!(
-        "GET /ws/events HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nIf-State-Seq: {}\r\n\r\n",
+        "GET /ws/events HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nIf-State-Seq: {}\r\n\r\n",
         seq
     );
     assert_eq!(raw_status(rig.addr, upgrade.as_bytes()), 400, "on a stream");
@@ -1204,7 +1316,7 @@ fn malformed_requests_get_a_clear_error_and_change_nothing() {
     }
     // Bodies: not JSON, the wrong shape, too large.
     let put = |body: &str| {
-        let request = format!("PUT /api/memory HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}", body.len(), body);
+        let request = format!("PUT /api/memory HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}", body.len(), body);
         raw_status(rig.addr, request.as_bytes())
     };
     assert_eq!(put("{not json"), 400);
@@ -1215,7 +1327,7 @@ fn malformed_requests_get_a_clear_error_and_change_nothing() {
     stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     let mut writer = stream.try_clone().unwrap();
     let sender = std::thread::spawn(move || {
-        let head = "PUT /api/memory HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 4194304\r\n\r\n";
+        let head = "PUT /api/memory HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: 4194304\r\n\r\n";
         let _ = writer.write_all(head.as_bytes());
         let chunk = vec![b' '; 64 << 10];
         for _ in 0..64 {
@@ -1679,7 +1791,7 @@ fn clients_that_go_away_mid_wait_leave_nothing_behind() {
     for _ in 0..20 {
         for path in &waits {
             let mut stream = TcpStream::connect(rig.addr).unwrap();
-            stream.write_all(format!("GET {} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n", path).as_bytes()).unwrap();
+            stream.write_all(format!("GET {} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n", path).as_bytes()).unwrap();
             sockets.push(stream);
         }
     }
@@ -1687,7 +1799,7 @@ fn clients_that_go_away_mid_wait_leave_nothing_behind() {
     for _ in 0..10 {
         let mut stream = TcpStream::connect(rig.addr).unwrap();
         let body = json!({"count": 1u64 << 40, "timeout_ms": 60000}).to_string();
-        let request = format!("POST /api/control/step HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}", body.len(), body);
+        let request = format!("POST /api/control/step HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}", body.len(), body);
         stream.write_all(request.as_bytes()).unwrap();
         sockets.push(stream);
     }
@@ -2165,7 +2277,7 @@ fn if_state_seq_guards_every_request_the_emulator_carries_out() {
     }
     for path in ["/ws/events", "/ws/trace", "/ws/screen", "/ws/audio", "/ws/input"] {
         let upgrade = format!(
-            "GET {} HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nIf-State-Seq: {}\r\n\r\n",
+            "GET {} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nIf-State-Seq: {}\r\n\r\n",
             path, state
         );
         assert_eq!(raw_status(rig.addr, upgrade.as_bytes()), 400, "{}", path);

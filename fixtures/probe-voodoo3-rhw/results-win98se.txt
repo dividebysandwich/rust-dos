@@ -1,0 +1,228 @@
+GetVersion c0000a04
+DirectDrawCreate 00000000
+GetDeviceIdentifier 00000000 driver "3dfx32v3.dll" "3dfx Voodoo3"
+device "RGB Emulation" hel texcaps 000000df texblend 000000cf alphacmp 000000ff
+device "Direct3D HAL" hal texcaps 0000008f texblend 000000ff alphacmp 000000ff
+SetCooperativeLevel 00000000
+SetDisplayMode 00000000
+== HAL
+target CreateSurface 00000000
+Z16 00000000
+CreateDevice 00000000
+texture 00000000
+SetTexture 00000000
+linear=0 persp=0 00000000
+  low 00000000 b01f d01f b01f d01f
+  high 00000000 b01f d01f b01f d01f
+  varying 00000000 b01f d01f b01f d01f
+  cut 00000000 a01f e01f a01f e01f
+  depth 00000000 b01f d01f b01f d01f
+  left64 00000000 d91f f31f d91f f31f
+  left8 00000000 801f d53f 801f d53f
+  right128 00000000 331f 991f 331f 991f
+  right4096 00000000 201f 601f 201f 601f
+  rhw128 00000000 b01f d01f b01f d01f
+  rhw512 00000000 b01f d01f b01f d01f
+  rhw1024 00000000 b01f d01f b01f d01f
+  rhw1800 00000000 b01f d01f b01f d01f
+  rhw2048 00000000 b01f d01f b01f d01f
+  rhw2432 00000000 b01f d01f b01f d01f
+  rhw3072 00000000 b01f d01f b01f d01f
+  rhw4096 00000000 b01f d01f b01f d01f
+  rhw8192 00000000 b01f d01f b01f d01f
+  rhw512to2048 00000000 b01f d01f b01f d01f
+  rhw2048to512 00000000 b01f d01f b01f d01f
+  projected 00000000 b01f d01f b01f d01f
+  projected128 00000000 331f 991f 331f 991f
+  flat153 00000000 991f 991f 991f 991f
+  flat217 00000000 d91f d91f d91f d91f
+  fog 00000000 801f 301f 801f 301f
+  fogFlat 00000000 801f 301f 801f 301f
+  execute 00000000 b01f d01f b01f d01f
+  execute128 00000000 201f 601f 201f 601f
+  diffuseBound 00000000 3186 9cd3 3186 9cd3
+  diffuseUnbound 00000000 3186 9cd3 3186 9cd3
+linear=0 persp=1 00000000
+  low 00000000 b01f d01f b01f d01f
+  high 00000000 af3f cf3f af3f cf3f
+  varying 00000000 c43f db1f c43f db1f
+  cut 00000000 921f cd3f 921f cd3f
+  depth 00000000 c43f db1f c43f db1f
+  left64 00000000 de3f f73f de3f f73f
+  left8 00000000 aa1f ee3f aa1f ee3f
+  right128 00000000 5d3f b43f 5d3f b43f
+  right4096 00000000 331f 6e3f 331f 6e3f
+  rhw128 00000000 b01f d01f b01f d01f
+  rhw512 00000000 b01f d01f b01f d01f
+  rhw1024 00000000 b01f d01f b01f d01f
+  rhw1800 00000000 ae3f cd3f ae3f cd3f
+  rhw2048 00000000 b01f d01f b01f d01f
+  rhw2432 00000000 a91f c81f a91f c81f
+  rhw3072 00000000 ad3f cc3f ad3f cc3f
+  rhw4096 00000000 b01f d01f b01f d01f
+  rhw8192 00000000 b01f d01f b01f d01f
+  rhw512to2048 00000000 c43f d81f c43f d81f
+  rhw2048to512 00000000 a31f bb1f a31f bb1f
+  projected 00000000 c43f db1f c43f db1f
+  projected128 00000000 5d3f b43f 5d3f b43f
+  flat153 00000000 991f 991f 991f 991f
+  flat217 00000000 d91f d91f d91f d91f
+  fog 00000000 931f 30df 931f 30df
+  fogFlat 00000000 801f 301f 801f 301f
+  execute 00000000 c43f db1f c43f db1f
+  execute128 00000000 5d3f b43f 5d3f b43f
+linear=1 persp=0 00000000
+  low 00000000 b39f d39f b39f d39f
+  high 00000000 b39f d39f b39f d39f
+  varying 00000000 b39f d39f b39f d39f
+  cut 00000000 a39f e39f a39f e39f
+  depth 00000000 b39f d39f b39f d39f
+  left64 00000000 d91f f2df d91f f2df
+  left8 00000000 7b9f d4ff 7b9f d4ff
+  right128 00000000 32df 991f 32df 991f
+  right4096 00000000 19df 605f 19df 605f
+  rhw128 00000000 b39f d39f b39f d39f
+  rhw512 00000000 b39f d39f b39f d39f
+  rhw1024 00000000 b39f d39f b39f d39f
+  rhw1800 00000000 b39f d39f b39f d39f
+  rhw2048 00000000 b39f d39f b39f d39f
+  rhw2432 00000000 b39f d39f b39f d39f
+  rhw3072 00000000 b39f d39f b39f d39f
+  rhw4096 00000000 b39f d39f b39f d39f
+  rhw8192 00000000 b39f d39f b39f d39f
+  rhw512to2048 00000000 b39f d39f b39f d39f
+  rhw2048to512 00000000 b39f d39f b39f d39f
+  projected 00000000 b39f d39f b39f d39f
+  projected128 00000000 32df 991f 32df 991f
+  flat153 00000000 991f 991f 991f 991f
+  flat217 00000000 d91f d91f d91f d91f
+  fog 00000000 82bf 30ff 82bf 30ff
+  fogFlat 00000000 82bf 30ff 82bf 30ff
+  execute 00000000 b39f d39f b39f d39f
+  execute128 00000000 1b9f 5b9f 1b9f 5b9f
+linear=1 persp=1 00000000
+  low 00000000 b39f d39f b39f d39f
+  high 00000000 addf cddf addf cddf
+  varying 00000000 c43f dabf c43f dabf
+  cut 00000000 921f ccff 921f ccff
+  depth 00000000 c43f dabf c43f dabf
+  left64 00000000 de5f f6df de5f f6df
+  left8 00000000 aa3f ee9f aa3f ee9f
+  right128 00000000 5cbf b45f 5cbf b45f
+  right4096 00000000 32ff 6e1f 32ff 6e1f
+  rhw128 00000000 b39f d39f b39f d39f
+  rhw512 00000000 b39f d39f b39f d39f
+  rhw1024 00000000 b39f d39f b39f d39f
+  rhw1800 00000000 adbf cd5f adbf cd5f
+  rhw2048 00000000 b39f d39f b39f d39f
+  rhw2432 00000000 a95f c83f a95f c83f
+  rhw3072 00000000 acff cc7f acff cc7f
+  rhw4096 00000000 b39f d39f b39f d39f
+  rhw8192 00000000 b39f d39f b39f d39f
+  rhw512to2048 00000000 c3df d87f c3df d87f
+  rhw2048to512 00000000 a2ff babf a2ff babf
+  projected 00000000 c43f dabf c43f dabf
+  projected128 00000000 5cbf b45f 5cbf b45f
+  flat153 00000000 991f 991f 991f 991f
+  flat217 00000000 d91f d91f d91f d91f
+  fog 00000000 933f 30bf 933f 30bf
+  fogFlat 00000000 82bf 30ff 82bf 30ff
+  execute 00000000 c43f dabf c43f dabf
+  execute128 00000000 5cbf b45f 5cbf b45f
+linear=0 persp=0 00000000
+  depthW 00000000 401f d01f 401f d01f
+  tableFog 00000000 001f c81f 001f c81f
+  wideDecIndexedVB 00000000 201f 601f 201f 601f
+  wideDecLitVB 00000000 331f 991f 331f 991f
+  wideDecProcessedVB 00000000 331f 991f 331f 991f
+  wideDecTransformLight 00000000 331f 991f 331f 991f
+  wideDecDraw 00000000 331f 991f 331f 991f
+  wideDecExec 00000000 201f 601f 201f 601f
+  wideDecIndexed 00000000 331f 991f 331f 991f
+  wideDecNoClip 00000000 201f 601f 201f 601f
+  wideDecVB 00000000 201f 601f 201f 601f
+  wideDecTransform 00000000 331f 991f 331f 991f
+  wideModDraw 00000000 331f 991f 331f 991f
+  wideModExec 00000000 201f 601f 201f 601f
+  wideModIndexed 00000000 331f 991f 331f 991f
+  wideModNoClip 00000000 201f 601f 201f 601f
+  wideModVB 00000000 201f 601f 201f 601f
+  wideModTransform 00000000 331f 991f 331f 991f
+linear=0 persp=1 00000000
+  depthW 00000000 401f db1f 401f db1f
+  tableFog 00000000 001f d2ff 001f d2ff
+  wideDecIndexedVB 00000000 5d3f b43f 5d3f b43f
+  wideDecLitVB 00000000 5d3f b43f 5d3f b43f
+  wideDecProcessedVB 00000000 5d3f b43f 5d3f b43f
+  wideDecTransformLight 00000000 5d3f b43f 5d3f b43f
+  wideDecDraw 00000000 5d3f b43f 5d3f b43f
+  wideDecExec 00000000 5d3f b43f 5d3f b43f
+  wideDecIndexed 00000000 5d3f b43f 5d3f b43f
+  wideDecNoClip 00000000 5d3f b43f 5d3f b43f
+  wideDecVB 00000000 5d3f b43f 5d3f b43f
+  wideDecTransform 00000000 5d3f b43f 5d3f b43f
+  wideModDraw 00000000 5d3f b43f 5d3f b43f
+  wideModExec 00000000 5d3f b43f 5d3f b43f
+  wideModIndexed 00000000 5d3f b43f 5d3f b43f
+  wideModNoClip 00000000 5d3f b43f 5d3f b43f
+  wideModVB 00000000 5d3f b43f 5d3f b43f
+  wideModTransform 00000000 5d3f b43f 5d3f b43f
+linear=0 persp=0 00000000
+  insetXDecDraw 00000000 763f dd3f 763f dd3f
+  insetXDecExec 00000000 401f c01f 401f c01f
+  insetXDecIndexed 00000000 763f dd3f 763f dd3f
+  insetXDecNoClip 00000000 401f c01f 401f c01f
+  insetXDecVB 00000000 401f c01f 401f c01f
+  insetYDecDraw 00000000 763f 763f dd3f dd3f
+  insetYDecExec 00000000 401f 401f c01f c01f
+  insetYDecIndexed 00000000 763f 763f dd3f dd3f
+  insetYDecNoClip 00000000 401f 401f c01f c01f
+  insetYDecVB 00000000 401f 401f c01f c01f
+  insetXModDraw 00000000 763f dd3f 763f dd3f
+  insetXModExec 00000000 401f c01f 401f c01f
+  insetXModIndexed 00000000 763f dd3f 763f dd3f
+  insetXModNoClip 00000000 401f c01f 401f c01f
+  insetXModVB 00000000 401f c01f 401f c01f
+  insetYModDraw 00000000 763f 763f dd3f dd3f
+  insetYModExec 00000000 401f 401f c01f c01f
+  insetYModIndexed 00000000 763f 763f dd3f dd3f
+  insetYModNoClip 00000000 401f 401f c01f c01f
+  insetYModVB 00000000 401f 401f c01f c01f
+linear=0 persp=1 00000000
+  insetXDecDraw 00000000 921f ec3f 921f ec3f
+  insetXDecExec 00000000 921f ec3f 921f ec3f
+  insetXDecIndexed 00000000 921f ec3f 921f ec3f
+  insetXDecNoClip 00000000 921f ec3f 921f ec3f
+  insetXDecVB 00000000 921f ec3f 921f ec3f
+  insetYDecDraw 00000000 921f 921f ec3f ec3f
+  insetYDecExec 00000000 921f 921f ec3f ec3f
+  insetYDecIndexed 00000000 921f 921f ec3f ec3f
+  insetYDecNoClip 00000000 921f 921f ec3f ec3f
+  insetYDecVB 00000000 921f 921f ec3f ec3f
+  insetXModDraw 00000000 921f ec3f 921f ec3f
+  insetXModExec 00000000 921f ec3f 921f ec3f
+  insetXModIndexed 00000000 921f ec3f 921f ec3f
+  insetXModNoClip 00000000 921f ec3f 921f ec3f
+  insetXModVB 00000000 921f ec3f 921f ec3f
+  insetYModDraw 00000000 921f 921f ec3f ec3f
+  insetYModExec 00000000 921f 921f ec3f ec3f
+  insetYModIndexed 00000000 921f 921f ec3f ec3f
+  insetYModNoClip 00000000 921f 921f ec3f ec3f
+  insetYModVB 00000000 921f 921f ec3f ec3f
+linear=0 persp=0 00000000
+  insetV 00000000 bb1f bb1f ee3f ee3f
+stats 80004001 80004001 triangles 0 0 vertices 0 0
+  outsideV 00000000 8410 8410 8410 8410
+outside stats 80004001 triangles 0 vertices 0
+  insetVExec 00000000 a01f a01f e01f e01f
+  insetVDepth 00000000 a01f a01f ee3f ee3f
+  insetVFog 00000000 001f 001f e5df e5df
+linear=0 persp=1 00000000
+  insetV 00000000 c91f c91f f63f f63f
+stats 80004001 80004001 triangles 0 0 vertices 0 0
+  outsideV 00000000 8410 8410 8410 8410
+outside stats 80004001 triangles 0 vertices 0
+  insetVExec 00000000 c91f c91f f63f f63f
+  insetVDepth 00000000 a01f a01f f63f f63f
+  insetVFog 00000000 001f 001f eddf eddf
+done

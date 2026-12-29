@@ -108,9 +108,9 @@ same results, with the runner at 51554a18, which sets
   incomplete: look at the pictures. The menu animates, so its wait is on its
   size. The fight goes on at `briefing` + 44 and 54 s, and its outcome isn't
   checked. The run writes the mission's map, about 30 MB, into its overlay.
-  A deterministic run draws the Voodoo3 in software, so the scene doesn't
-  reach the OpenGL renderer's handling of stores into a locked surface,
-  which #1329 is about.
+  The setup's `renderer=software` draws the Voodoo3 in software, so the
+  scene doesn't reach the OpenGL renderer's handling of stores into a
+  locked surface, which #1329 is about.
 
 ### Results
 

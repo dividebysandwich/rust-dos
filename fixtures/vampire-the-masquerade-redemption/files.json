@@ -1,0 +1,19 @@
+{
+ "args": {
+  "installed": {
+   "Program Files/Vampire The Masquerade - Redemption/Vampire.exe": "05f8400ff5370971be23d6a9d1a053d1",
+   "Program Files/Vampire The Masquerade - Redemption/WONDLL.dll": "07f21cb37fa69040785475f2e3f71d63",
+   "Program Files/Vampire The Masquerade - Redemption/binkw32.dll": "7b620b9a0319c03fba8ffb05bedeecf2",
+   "Program Files/Vampire The Masquerade - Redemption/mss32.dll": "a2ca4a4738a8e291284f2140238f8558",
+   "Program Files/Vampire The Masquerade - Redemption/rlDirect.dll": "c4499522c3852ab446c9fa6743c90683",
+   "Program Files/Vampire The Masquerade - Redemption/Resource.nob": "1ef6d5f0c078fcc9ddc9f60703279d5b",
+   "Program Files/Vampire The Masquerade - Redemption/Local_Eng.nob": "4f3cbe051d4948fbea40f8d65db19e77",
+   "Program Files/Vampire The Masquerade - Redemption/masquerade.ini": null,
+   "REGISTRY.REG": "b9ec4e1c89a6e7154cae023fc71480c4"
+  },
+  "disc": {
+   ".": "5d5adbc6c6cd9af7533e66e46087c844",
+   "Vampire - The Masquerade Redemption (Activison)(2000)(Disc 2).BIN": "e549e149f6114c1784057612caff2330"
+  }
+ }
+}

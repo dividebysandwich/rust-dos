@@ -1,0 +1,7 @@
+STRINGTABLE
+BEGIN
+    101 "alpha"
+    110 "%d and %s|%c%%"
+    111 ""
+    112 "%s"
+END
