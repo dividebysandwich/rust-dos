@@ -134,6 +134,11 @@ pub fn draw(frame: &mut Frame, bus: &Bus) {
     let Some(shown) = bus.reelmagic.as_ref().and_then(|card| card.shown.as_ref()) else {
         return;
     };
+    // An add-on 3dfx card's picture is there in place of the VGA's.
+    let card = bus.voodoo.as_ref().filter(|_| bus.banshee().is_none());
+    if card.is_some_and(|card| card.output()) {
+        return;
+    }
     let (_, _, w, h) = shown.source;
     let (w, h) = (w as usize, h as usize);
     let ((mode_w, mode_h), (area_w, area_h)) = mode_size(frame, bus);

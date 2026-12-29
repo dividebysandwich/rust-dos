@@ -5,6 +5,7 @@ use crate::film::Film;
 use crate::sample::{self, FPS, LEAD, PACK_BYTES};
 use crate::{TICKS, fcode};
 use rust_dos_mpeg1::system::HZ;
+use rust_dos_mpeg1::{PACK, sound};
 use rust_dos_savestate::{Reader, State, Writer};
 
 /// The machine's ticks after `seconds`.
@@ -52,6 +53,62 @@ fn pictures_show_when_their_time_stamps_say() {
         (video - 100..video + at(0.06)).contains(&end),
         "{end} for {video}"
     );
+}
+
+/// A picture that takes up many packs is whole only some packs after the
+/// one with its time stamp, and still shows when that says.
+#[test]
+fn a_time_stamp_waits_for_the_end_of_its_picture() {
+    let mut noise = 1u32;
+    let frames: Vec<_> = (0..6)
+        .map(|_| {
+            let mut f = sample::flat(160, 112, 0);
+            for row in 0..112 {
+                for col in 0..160 {
+                    noise = noise.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                    f.y.put_sample(col, row, 40 + (noise >> 16) as u8 % 160);
+                }
+            }
+            f
+        })
+        .collect();
+    let video = sample::coded(&frames, 1);
+    assert!(video.len() > 12 * PACK_BYTES, "{}", video.len());
+    let mut film = whole(&sample::system(&video, &[], 0.2));
+    assert!(film.look());
+    film.run(0, true);
+    let lead = LEAD as f64 / HZ as f64;
+    for (seconds, shows) in [(lead - 0.02, false), (lead + 0.02, true)] {
+        film.advance(at(seconds));
+        film.sync(at(seconds));
+        assert_eq!(film.picture().is_some(), shows, "after {seconds} s");
+    }
+}
+
+/// Video that has no picture in it isn't kept.
+#[test]
+fn bytes_without_a_picture_take_no_memory() {
+    let mut film = whole(&sample::system(&vec![0x55u8; 1 << 20], &[], 1.0));
+    assert!(film.look());
+    film.run(0, true);
+    film.advance(at(2.0));
+    let mut w = Writer::new();
+    film.save(&mut w);
+    assert!(w.buf.len() < 4096, "{} bytes", w.buf.len());
+}
+
+/// A film whose packs are all due at once isn't read to its end at once.
+#[test]
+fn packs_due_at_once_come_a_part_at_a_time() {
+    let mut p = Program::new(sample::system(&vec![0x55u8; 1 << 20], &[], 0.0));
+    let h = p.call(1, 0, 1, 0) as u8;
+    p.call(3, h, 1, 0);
+    let reads = p.machine.reads;
+    assert!(reads <= 16, "{reads} reads of 32 KB");
+    assert_eq!(p.get(h, 0x204), PLAYING);
+    p.wait(0.5);
+    assert_eq!(p.get(h, 0x204), PAUSED);
+    assert!(p.machine.reads > 32);
 }
 
 /// However often it is looked after, and whether anyone sees or hears it,
@@ -132,6 +189,41 @@ fn an_altered_film_needs_its_key() {
         };
         assert!(shown(&altered, other) != right, "key {key:X} isn't needed");
     }
+}
+
+/// After a jump the first sound can come without a time stamp. The first
+/// one that comes sets it right.
+#[test]
+fn a_later_time_stamp_sets_the_sound_right() {
+    let tone = sample::tone(1.0);
+    let (mut starts, mut i) = (Vec::new(), 0);
+    while let Some(h) = sound::header(&tone[i..]) {
+        starts.push(i);
+        i += h.len;
+    }
+    let length = |frames: usize| frames as i64 * 1152 * HZ / 44100;
+    let mut bytes = Vec::new();
+    for (n, data) in tone.chunks(700).enumerate() {
+        // For the first frame that starts in the packet.
+        let frame = starts.iter().position(|&at| at >= n * 700);
+        let head = match frame {
+            Some(frame) if n > 0 => sample::stamp(0x20, HZ + LEAD + length(frame)).to_vec(),
+            _ => vec![0x0F],
+        };
+        bytes.extend([0, 0, 1, PACK]);
+        bytes.extend(sample::stamp(0x20, HZ + length(n)));
+        bytes.extend([0x80, 0x18, 0x01]);
+        bytes.extend([0, 0, 1, 0xC0]);
+        bytes.extend(((head.len() + data.len()) as u16).to_be_bytes());
+        bytes.extend(head);
+        bytes.extend(data);
+    }
+    let mut film = whole(&bytes);
+    film.run(0, true);
+    film.advance(at(5.0));
+    let got = film.ends_at().unwrap();
+    let end = at((LEAD + length(starts.len())) as f64 / HZ as f64);
+    assert!(got.abs_diff(end) < at(0.001), "{got} for {end}");
 }
 
 #[test]
@@ -254,7 +346,7 @@ impl Program {
     /// Let time go on as the machine does, in the driver's turns.
     fn wait(&mut self, seconds: f64) {
         let end = self.now + at(seconds);
-        while let Some(turn) = self.driver.next_turn(self.now).filter(|&t| t <= end) {
+        while let Some(turn) = self.driver.next_turn().filter(|&t| t <= end) {
             self.now = turn;
             self.driver.advance(self.now, &mut self.machine);
             if self.driver.has_events() {
@@ -277,7 +369,7 @@ impl Program {
     }
 
     fn shown(&mut self) -> Option<i32> {
-        let view = self.driver.view(self.now)?;
+        let view = self.driver.view()?;
         Some((view.picture.rgb[0][0] as i32 * 219 + 127) / 255 + 16)
     }
 }
@@ -448,6 +540,95 @@ fn a_second_film_takes_the_screen() {
     assert!(p.shown().is_some(), "closing the first leaves the second");
 }
 
+/// A film that another one took the screen from has it again once it is
+/// stepped on.
+#[test]
+fn a_step_takes_the_screen_back() {
+    let mut p = Program::new(sample::film(50));
+    let (a, b) = (p.call(1, 0, 1, 0) as u8, p.call(1, 0, 1, 0) as u8);
+    p.call(3, a, 1, 0);
+    p.wait(0.5);
+    p.call(3, b, 1, 0);
+    p.call(5, b, 0, 0);
+    assert!(p.shown().is_none());
+    p.call(7, a, 0, 1);
+    assert!(p.shown().is_some());
+}
+
+/// Where the last play was to stop is no bound for a film that then goes
+/// to a place past it and is stepped on there.
+#[test]
+fn a_seek_leaves_the_end_of_the_last_play_behind() {
+    let mut p = Program::new(sample::film(100));
+    let h = p.call(1, 0, 1, 0) as u8;
+    let packs = p.machine.film.len() / PACK_BYTES;
+    let (first, second) = (packs / 4 * PACK_BYTES, packs / 2 * PACK_BYTES);
+    p.call(3, h, 0x201, first as u32);
+    p.wait(3.0);
+    assert_eq!(p.get(h, 0x204), PAUSED);
+    p.call(6, h, 0x201, second as u32);
+    p.call(7, h, 0, 1);
+    assert!(p.get(h, 0x206) > second as u32);
+}
+
+/// Play called again on a film that plays: at its end it goes back to the
+/// state from before the first call, and the routine is told once.
+#[test]
+fn a_film_played_twice_ends_once() {
+    let mut p = Program::new(sample::film(10));
+    p.call(0x0B, 0, 0x2000, 0x1000_0000);
+    let h = p.call(1, 0, 1, 0) as u8;
+    p.call(3, h, 2, 0);
+    p.wait(0.2);
+    p.call(3, h, 2, 0);
+    p.wait(1.5);
+    assert_eq!(p.get(h, 0x204), STOPPED);
+    assert_eq!(p.told(), [(event::STOPPED, PLAYING)]);
+}
+
+/// A program takes its routine out while events wait for it, and brings
+/// another one later.
+#[test]
+fn events_go_with_the_routine() {
+    let mut p = Program::new(sample::film(50));
+    p.call(0x0B, 0, 0x2000, 0x1000_0000);
+    let h = p.call(1, 0, 2, 77) as u8;
+    p.call(3, h, 1, 0);
+    while !p.driver.has_events() {
+        p.now += at(0.01);
+        p.driver.advance(p.now, &mut p.machine);
+    }
+    p.events.clear();
+    p.call(0x0B, 0, 0, 0);
+    assert!(p.events.is_empty(), "{:?}", p.events);
+    assert!(!p.driver.busy() && !p.driver.has_events());
+    p.call(0x0B, 0, 0x2000, 0x2000_0000);
+    p.call(6, h, 0x201, 0);
+    let asked = |e: &Event| e.code == event::DATA;
+    assert!(p.events.iter().any(asked), "{:?}", p.events);
+}
+
+/// Whoever draws the films tells a picture from the one before by its
+/// serial: also from the one of a film that had the same handle, and from
+/// itself in another place.
+#[test]
+fn another_view_has_another_serial() {
+    let mut p = Program::new(sample::film(5));
+    let mut seen = Vec::new();
+    for _ in 0..2 {
+        let h = p.call(1, 0, 1, 0) as u8;
+        p.call(7, h, 0, 1);
+        seen.push(p.driver.view().unwrap().serial);
+        assert_eq!(p.driver.view().unwrap().serial, seen[seen.len() - 1]);
+        p.call(9, h, 0x408, 10 | 20 << 16);
+        seen.push(p.driver.view().unwrap().serial);
+        p.call(2, h, 0, 0);
+    }
+    for (i, serial) in seen.iter().enumerate() {
+        assert!(!seen[..i].contains(serial), "{seen:?}");
+    }
+}
+
 #[test]
 fn items_answer_as_the_driver_does() {
     let mut p = Program::new(sample::film(5));
@@ -486,7 +667,6 @@ fn a_saved_film_goes_on() {
     p.call(3, h, 1, 0);
     p.wait(0.9);
     let now = p.now;
-    p.driver.view(now);
     p.driver.sound(now, &mut [(0.0, 0.0); 441]);
     let mut w = Writer::new();
     p.driver.save(&mut w);

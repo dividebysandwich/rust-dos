@@ -56,8 +56,8 @@ impl ReelMagic {
         self.driver.sound(now, out);
     }
 
-    pub fn next_event(&self, now: u64) -> Option<u64> {
-        self.driver.next_turn(now)
+    pub fn next_event(&self) -> Option<u64> {
+        self.driver.next_turn()
     }
 }
 
@@ -109,7 +109,11 @@ impl Host for Machine<'_> {
         let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
         let name = crate::dosstr::from_bytes(&bytes[..end]);
         // The program may change its folder while the film plays.
-        self.bus.disk.qualify_path(&name).unwrap_or(name)
+        let name = self.bus.disk.qualify_path(&name).unwrap_or(name);
+        // Another disc may be in the drive since a film of this name was
+        // open, or the file written again.
+        self.files.remove(&name);
+        name
     }
 
     fn exists(&mut self, name: &str) -> bool {
@@ -155,11 +159,13 @@ impl Bus {
     }
 
     /// `act` with the card's driver and the machine it needs, at the
-    /// present. None without the card.
+    /// present. None without the card. A film that stops, ends or moves
+    /// to another place in it has been heard up to here.
     fn with_reelmagic<T>(
         &mut self,
         act: impl FnOnce(&mut Driver, u64, &mut Machine) -> T,
     ) -> Option<T> {
+        self.audio_catch_up();
         let mut card = self.reelmagic.take()?;
         let now = self.clock.now_ticks();
         let mut machine = Machine {
@@ -178,11 +184,11 @@ impl Bus {
         self.with_reelmagic(|driver, now, machine| driver.advance(now, machine));
     }
 
-    /// Bring the film's picture up to the present, for `video::film` to
-    /// draw. Returns whether there is one, and what tells it from others.
+    /// Take the film's picture over, for `video::film` to draw. Returns
+    /// whether there is one, and what tells it from others.
     pub fn sync_film(&mut self) -> Option<(u8, u64)> {
         let card = self.reelmagic.as_mut()?;
-        let view = card.driver.view(self.clock.now_ticks());
+        let view = card.driver.view();
         let serial = view.as_ref().map(|v| v.serial);
         crate::video::film::update(&mut card.shown, view);
         serial
@@ -190,7 +196,11 @@ impl Bus {
 
     /// The program `psp` has ended: its films close.
     pub(crate) fn reelmagic_program_ended(&mut self, psp: u16) {
-        if let Some(card) = self.reelmagic.as_mut().filter(|c| c.owner == psp) {
+        if self.reelmagic.as_ref().is_none_or(|c| c.owner != psp) {
+            return;
+        }
+        self.audio_catch_up();
+        if let Some(card) = &mut self.reelmagic {
             card.driver.program_ended();
             card.files.clear();
             card.owner = 0;
@@ -485,6 +495,22 @@ mod tests {
         cpu.bus.write_8(flag, 0);
         assert!(deliver(&mut cpu));
         assert_eq!((cpu.cs(), cpu.ip()), (0x1000, driver::offset("events")));
+    }
+
+    /// A program may take its routine out while events wait: there is
+    /// nothing to call then, and the call returns.
+    #[test]
+    fn a_routine_taken_out_gets_no_more_events() {
+        let mut cpu = machine();
+        cpu.set_bx(0x0B00);
+        cpu.set_cx(0);
+        cpu.set_dx(0);
+        cpu.set_ax(0);
+        cpu.set_cpu_flag(CpuFlags::CF, true);
+        service(&mut cpu, crate::bios::SERVICE_REELMAGIC_CALL);
+        assert!(!cpu.get_cpu_flag(CpuFlags::CF), "no routine to call");
+        let card = cpu.bus.reelmagic.as_ref().unwrap();
+        assert!(!card.wants_program() && !card.driver.busy());
     }
 
     #[test]

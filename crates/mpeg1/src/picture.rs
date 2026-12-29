@@ -117,7 +117,7 @@ impl<T> Decoder<T> {
         at: T,
         f_code: impl Fn(u16, u8) -> u8,
     ) -> Option<(T, FrameBuffer)> {
-        let params = self.sequence?.params;
+        let params = self.sequence.filter(|s| s.size().is_some())?.params;
         let header = Mpeg2PictureHeader::parse(region).ok()?;
         let f_code = |f: Option<u8>| f.map_or(1, |f| f_code(header.temporal_reference, f));
         let inter = Mpeg1InterParams {

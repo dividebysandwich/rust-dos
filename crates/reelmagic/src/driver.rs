@@ -76,6 +76,11 @@ const TURN: u64 = TICKS / 120;
 /// How much of a file is read at a time.
 const PIECE: usize = 32 << 10;
 
+/// How many of those a playing film gets in one turn, far more than one
+/// needs. A damaged film, whose packs are all due at once, would be read
+/// and decoded to its end at the first turn.
+const MOST_PIECES: usize = 8;
+
 /// A program that brings the bytes itself is asked for more while fewer
 /// than this wait: what a film takes in some 50 ms.
 const LOW: usize = 8 << 10;
@@ -226,6 +231,11 @@ pub struct Driver {
     results: Vec<(u32, u16)>,
     /// The film the outermost call opens.
     opening: Option<u8>,
+    /// When the films are looked after next.
+    turn: Option<u64>,
+    /// How many films were opened, which tells the pictures of one from
+    /// those of the next with its handle.
+    opened: u64,
 }
 state_fields!(Driver {
     handles,
@@ -235,7 +245,9 @@ state_fields!(Driver {
     events,
     current,
     results,
-    opening
+    opening,
+    turn,
+    opened
 });
 
 /// How often an opening film's program is asked for more bytes until its
@@ -260,22 +272,22 @@ impl Driver {
 
     /// The program that used it has ended.
     pub fn program_ended(&mut self) {
-        *self = Driver::default();
+        *self = Driver {
+            opened: self.opened,
+            ..Driver::default()
+        };
     }
 
     /// When the films want to be looked after next (`advance`).
-    pub fn next_turn(&self, now: u64) -> Option<u64> {
-        let busy = |h: &Handle| h.state == PLAYING || h.steps > 0;
-        self.handles
-            .values()
-            .any(busy)
-            .then_some((now / TURN + 1) * TURN)
+    pub fn next_turn(&self) -> Option<u64> {
+        self.turn
     }
 
     /// Carry out a call, up to the first event it sends.
     pub fn call(&mut self, now: u64, call: Call, host: &mut dyn Host) -> Next {
         self.advance(now, host);
         let result = self.carry_out(now, call, host);
+        self.plan(now);
         self.results.push(result);
         self.go_on()
     }
@@ -315,6 +327,16 @@ impl Driver {
                 handle,
                 value,
             });
+        }
+    }
+
+    /// There is no routine any more: the events that wait go, and no film
+    /// waits for an answer to one.
+    fn forget_events(&mut self) {
+        self.events.clear();
+        self.handles.retain(|_, h| !h.closing);
+        for h in self.handles.values_mut() {
+            h.asked = false;
         }
     }
 
@@ -385,7 +407,7 @@ impl Driver {
             if h.closing || (h.state != PLAYING && h.steps == 0) {
                 continue;
             }
-            let mut low = false;
+            let (mut low, mut pieces) = (false, 0);
             loop {
                 let hungry = if h.steps > 0 {
                     let waits = !h.film.step(now);
@@ -407,6 +429,12 @@ impl Driver {
                     low = true;
                     break;
                 };
+                if h.steps == 0 {
+                    if pieces == MOST_PIECES {
+                        break;
+                    }
+                    pieces += 1;
+                }
                 let bytes = host.read(file, h.film.wants(), PIECE);
                 h.film.feed(&bytes);
             }
@@ -419,6 +447,14 @@ impl Driver {
                 self.ended(now, id);
             }
         }
+        self.plan(now);
+    }
+
+    /// Set the next turn, if a film goes on.
+    fn plan(&mut self, now: u64) {
+        let busy = |h: &Handle| h.state == PLAYING || h.steps > 0;
+        let turn = (now / TURN + 1) * TURN;
+        self.turn = self.handles.values().any(busy).then_some(turn);
     }
 
     fn ended(&mut self, now: u64, id: u8) {
@@ -515,6 +551,9 @@ impl Driver {
                     address: value,
                     form: function,
                 });
+                if self.routine.is_none() {
+                    self.forget_events();
+                }
                 return (0, 0);
             }
             0x0D | 0x0E => {
@@ -522,6 +561,7 @@ impl Driver {
                 let results = std::mem::take(&mut self.results);
                 *self = Driver {
                     results,
+                    opened: self.opened,
                     ..Driver::default()
                 };
                 return (0, 0);
@@ -543,7 +583,10 @@ impl Driver {
             0x02 => self.close(now, id),
             0x03 => {
                 h.end = function as u8;
-                h.before = state;
+                // Play called again changes nothing of what came before.
+                if state != PLAYING {
+                    h.before = state;
+                }
                 h.film.stop_at(place.map(|at| at as u64));
                 h.state = PLAYING;
                 h.steps = 0;
@@ -566,6 +609,8 @@ impl Driver {
             0x06 => {
                 if state != PLAYING {
                     h.state = PAUSED;
+                    // Where the last play was to stop is no bound here.
+                    h.film.stop_at(None);
                     self.take_channel(now, id);
                 }
                 self.jump(now, id, place.unwrap_or(0));
@@ -580,6 +625,7 @@ impl Driver {
             }
             0x07 => {
                 self.rest(now, id, PAUSED);
+                self.take_channel(now, id);
                 self.step(now, id, value, host);
             }
             _ => {}
@@ -618,6 +664,8 @@ impl Driver {
             ..Handle::default()
         };
         h.film = Film::new(h.item(item::KEY));
+        self.opened += 1;
+        h.film.serial = self.opened << 32;
         if let Some(file) = &h.file {
             while !h.film.look() {
                 let bytes = host.read(file, h.film.wants(), PIECE);
@@ -678,6 +726,10 @@ impl Driver {
             if item == item::KEY {
                 h.film.key = value;
             }
+            // Whoever draws the film draws it again.
+            if (item::SOURCE_AT..=item::ORDER).contains(&item) {
+                h.film.serial += 1;
+            }
         };
         if id != 0 {
             self.handles.get_mut(&id).into_iter().for_each(set);
@@ -690,11 +742,11 @@ impl Driver {
         old
     }
 
-    /// The film as it shows at `now`, over the VGA's picture.
-    pub fn view(&mut self, now: u64) -> Option<View<'_>> {
+    /// The film as it shows over the VGA's picture since the last call or
+    /// turn. Looking changes nothing.
+    pub fn view(&self) -> Option<View<'_>> {
         let id = self.channel?;
-        let h = self.handles.get_mut(&id)?;
-        h.film.sync(now);
+        let h = self.handles.get(&id)?;
         let pair = |v: u32| (v & 0xFFFF, v >> 16);
         let item = |i| h.item(i);
         let size = pair(item(item::PLACE_SIZE));

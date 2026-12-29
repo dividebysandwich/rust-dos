@@ -1649,6 +1649,7 @@ const STILL: &[(&str, &str)] = &[
     ("ANSI", "the console's ANSI.SYS state: the run's program writes no escape sequences"),
     ("KEYQ", "queued keys INT 09h hasn't taken yet, none left at the stops"),
     ("GFIX", "the game fixes that applied: no fix is for the run's program"),
+    ("RMGC", "the ReelMagic card's films: the run's program plays none"),
 ];
 
 /// The `Bus` fields saved as a section of their own (or in one with the

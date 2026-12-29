@@ -7,6 +7,9 @@ const KBPS: [u32; 16] = [
 ];
 const RATES: [u32; 4] = [44100, 48000, 32000, 0];
 
+/// The samples of each channel in a Layer II frame (ISO/IEC 11172-3).
+pub const SAMPLES: u64 = 1152;
+
 /// A frame's header, as far as it is played: MPEG-1, Layer II.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Header {

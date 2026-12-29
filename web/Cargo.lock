@@ -1204,7 +1204,7 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-mpeg1"
-version = "1.11.1"
+version = "1.11.0"
 dependencies = [
  "oxideav-core",
  "oxideav-mp2",
@@ -1257,7 +1257,7 @@ dependencies = [
 
 [[package]]
 name = "rust-dos-reelmagic"
-version = "1.11.1"
+version = "1.11.0"
 dependencies = [
  "rust-dos-mpeg1",
  "rust-dos-savestate",

@@ -2058,9 +2058,7 @@ impl Bus {
             sb,
             gus,
             self.adlib_gold_next_event(),
-            self.reelmagic
-                .as_ref()
-                .and_then(|card| card.next_event(self.clock.now_ticks())),
+            self.reelmagic.as_ref().and_then(|card| card.next_event()),
             self.voodoo_next_event(),
             self.banshee_next_event(),
             self.powervr_next_event(),
@@ -2106,7 +2104,8 @@ impl Bus {
             // checked at every service.
             self.adlib_gold_advance();
         }
-        if self.reelmagic.is_some() {
+        let film = self.reelmagic.as_ref().and_then(|card| card.next_event());
+        if film.is_some_and(|t| t <= now) {
             self.reelmagic_service();
         }
         if self.voodoo_next_event().is_some_and(|t| t <= now) {

@@ -103,7 +103,8 @@ pub fn tone(seconds: f64) -> Vec<u8> {
         .collect()
 }
 
-fn stamp(mark: u8, t: i64) -> [u8; 5] {
+/// The five bytes of the time stamp `t`, with `mark` in the first one.
+pub(crate) fn stamp(mark: u8, t: i64) -> [u8; 5] {
     [
         mark | (t >> 29) as u8 & 0x0E | 1,
         (t >> 22) as u8,

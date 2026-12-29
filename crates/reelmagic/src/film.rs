@@ -5,7 +5,9 @@
 //! follows the machine's. Everything a program can see (how far the film
 //! is, whether it has ended) is worked out from that clock and the bytes
 //! alone, for the moment asked about, however often and whenever anyone
-//! asks. The pictures are decoded only when the screen wants one (`sync`).
+//! asks. The pictures are decoded as they come due on that clock too
+//! (`advance`), whether or not the host draws them, so a saved state is
+//! the same however often it does.
 
 use crate::{RATE, TICKS, fcode};
 use rust_dos_mpeg1::picture::{self, Decoder, Sequence};
@@ -31,9 +33,14 @@ const PATIENCE: i64 = HZ / 10;
 /// film was joined on, and no gap.
 const CUT: i64 = HZ;
 
-/// The pictures kept undecoded while nobody looks. Older ones are decoded
-/// then, so that the ones after them can be.
+/// The most pictures that wait for their time. Where the time stamps are
+/// far ahead of the packs, the oldest ones are decoded early.
 const MOST_WAITING: usize = 60;
+
+/// The most bytes of video kept for one picture. The decoder's buffer has
+/// 40 KB for a stream with constrained parameters (ISO/IEC 11172-2,
+/// vbv_buffer_size), so a picture longer than this is damaged.
+const MOST_CODED: usize = 1 << 20;
 
 /// How far into a film both its streams have come up.
 const LOOK: usize = 64 << 10;
@@ -118,6 +125,9 @@ pub struct Film {
     /// the time stamps in it: where, and when.
     coded: Vec<u8>,
     stamps: VecDeque<(usize, i64)>,
+    /// How far into `coded` the end of its first picture was looked for.
+    /// A loaded state looks again from the start.
+    searched: usize,
     /// When the first picture shows, and whether the film has started or
     /// been stepped to it.
     first: Option<i64>,
@@ -133,13 +143,15 @@ pub struct Film {
     waiting: VecDeque<Coded>,
 
     /// The sound not decoded yet and the frame decoded last, and the
-    /// decoded sound: when its first sample is heard, how many samples
-    /// came and how many are gone since, and the part of a sample.
+    /// decoded sound: when its first sample is heard, whether that is a
+    /// guess until a time stamp comes, how many samples came and how many
+    /// are gone since, and the part of a sample.
     audio: Vec<u8>,
     frame: Vec<u8>,
     samples: VecDeque<(i16, i16)>,
     rate: u32,
     heard_from: Option<i64>,
+    guessed: bool,
     decoded: u64,
     heard: u64,
     phase: u32,
@@ -346,8 +358,9 @@ impl Film {
         self.decoder.held = self.decoder.held.map(|t| t + by);
     }
 
-    /// Take in all that is due by `now`. True if more bytes are needed for
-    /// that than have come (`feed`).
+    /// Take in all that is due by `now`, and decode the pictures that show
+    /// by then. True if more bytes are needed for that than have come
+    /// (`feed`).
     pub fn advance(&mut self, now: u64) -> bool {
         if self.system.is_none() && !self.look() {
             return !self.fed();
@@ -364,6 +377,7 @@ impl Film {
                 false
             }
         };
+        self.sync(now);
         while self.waiting.len() > MOST_WAITING {
             self.decode_next();
         }
@@ -504,12 +518,16 @@ impl Film {
     /// one too, which no start code ends.
     fn cut_pictures(&mut self, all: bool) {
         let mut done = 0;
+        // Whether a picture waits for its end.
+        let mut waits = false;
         while let Some(start) = next_boundary(&self.coded, done) {
-            let end = match next_boundary(&self.coded, start + 4) {
+            let from = self.searched.max(start + 4);
+            let end = match next_boundary(&self.coded, from) {
                 Some(end) => end,
                 None if all => self.coded.len(),
                 None => {
                     done = start;
+                    waits = self.coded.len() - start <= MOST_CODED;
                     break;
                 }
             };
@@ -531,11 +549,24 @@ impl Film {
                 _ => {}
             }
         }
+        // Bytes that no picture starts in are of no use. The last three may
+        // be the start of a start code.
+        let searched = self.coded.len().saturating_sub(3);
+        if !waits {
+            done = done.max(searched);
+        }
         if done > 0 {
             self.coded.drain(..done);
-            self.stamps.retain(|s| s.0 >= done);
-            self.stamps.iter_mut().for_each(|s| s.0 -= done);
+            // A stamp from before is for the first picture that is left:
+            // the last one, if there are more.
+            for stamp in &mut self.stamps {
+                stamp.0 = stamp.0.saturating_sub(done);
+            }
+            while self.stamps.get(1).is_some_and(|s| s.0 == 0) {
+                self.stamps.pop_front();
+            }
         }
+        self.searched = searched.saturating_sub(done);
     }
 
     fn cut_picture(&mut self, start: usize, end: usize) {
@@ -641,7 +672,17 @@ impl Film {
 
     fn hear(&mut self, stamp: Option<i64>, data: &[u8]) {
         if self.heard_from.is_none() {
+            // After a jump the first bytes may have no time stamp: they
+            // are heard when their pack is due, until one says better.
             self.heard_from = stamp.or(self.due);
+            self.guessed = stamp.is_none();
+        } else if let (true, Some(at)) = (self.guessed, stamp) {
+            // It is for the first frame that starts in these bytes, after
+            // the one whose end they bring.
+            let begun = self.rate > 0 && !self.audio.is_empty();
+            let before = self.decoded + if begun { sound::SAMPLES } else { 0 };
+            self.heard_from = Some(at - before as i64 * HZ / self.rate.max(1) as i64);
+            self.guessed = false;
         }
         self.audio.extend_from_slice(data);
         let mut i = 0;
@@ -819,6 +860,7 @@ impl State for Film {
         self.samples.save(w);
         self.rate.save(w);
         self.heard_from.save(w);
+        self.guessed.save(w);
         self.decoded.save(w);
         self.heard.save(w);
         self.phase.save(w);
@@ -866,6 +908,7 @@ impl State for Film {
         self.samples.load(r)?;
         self.rate.load(r)?;
         self.heard_from.load(r)?;
+        self.guessed.load(r)?;
         self.decoded.load(r)?;
         self.heard.load(r)?;
         self.phase.load(r)?;
