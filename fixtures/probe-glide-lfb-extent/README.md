@@ -30,10 +30,10 @@ on Windows 98, where a program may read the card's I/O ports.
   double-buffered displays that is the other colour buffer for the lower
   one, and the auxiliary buffer's place for the upper one.
 - **The buffers' places** go down from the memory's end: the auxiliary
-  buffer on an odd page, then each colour buffer on an even one. All
-  140 displays that opened follow this, with both drivers. Glide 2 keeps the
+  buffer on an odd page, then each colour buffer on an even one. All 140
+  displays that opened follow this, with both drivers. Glide 2 keeps the
   auxiliary buffer's place free in a display of two colour buffers without
-  one. Glide 3 doesn't, and neither does with three colour buffers.
+  one, but not in one of three. Glide 3 doesn't.
 - **Textures** start at address 0. Each unit has half of the memory in
   front of the buffers, less FF000h that the driver keeps, and
   grTexMaxAddress is 16 less than that. At 1600x1200 with three buffers it
