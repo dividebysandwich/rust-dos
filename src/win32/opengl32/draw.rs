@@ -1777,6 +1777,8 @@ fn join(st: &mut State, index: usize) -> Option<usize> {
     {
         return None;
     }
+    // The primitives built and joined count as `draw_in`'s do.
+    let _profile = crate::profile::zone(crate::profile::Zone::OpenGl);
     let before = w.prims.len();
     add_primitives(kind, st.scratch.order(w.count(), raw.len()), &mut w.prims);
     let added = w.prims.len() - before;
@@ -1803,11 +1805,17 @@ pub(super) fn end_joining(cpu: &mut Cpu, index: usize) -> bool {
     fn context(cpu: &mut Cpu, index: usize) -> Option<&mut Context> {
         state(cpu).contexts.get_mut(index)?.as_mut()
     }
-    let Some(c) = context(cpu, index) else {
-        return false;
+    // Only draws that wait for the card can take this one the short way.
+    // Where the processor transforms them, as it does every draw on a 3dfx
+    // card, the card is asked for once, by `draw_in`.
+    let st = state(cpu);
+    let for_card = st.waiting.as_ref().is_some_and(|w| w.card.is_some());
+    let dd = match st.contexts.get(index) {
+        Some(Some(c)) if for_card => Some(c.dd),
+        _ => None,
     };
-    let dd = c.dd;
-    if hal::transforms_gl(cpu, dd).is_ok()
+    if let Some(dd) = dd
+        && hal::transforms_gl(cpu, dd).is_ok()
         && let Some(vertices) = join(state(cpu), index)
     {
         if vertices != 0 {
@@ -2998,6 +3006,145 @@ mod tests {
             let mut loaded = Vec::new();
             pack(&mut loaded, &again, saved.color, &[None; UNITS], lit);
             assert_eq!(loaded, packed, "lit {lit}");
+        }
+    }
+
+    /// Whether the first context and the draws that wait are the same in
+    /// `a` and `b` after a glEnd.
+    fn same_after_end(a: &State, b: &State) -> bool {
+        let left = |s: &State| {
+            let c = s.contexts[0].as_ref().expect("a context");
+            (c.begin, c.vertices.clone(), c.drawn, c.error)
+        };
+        let waiting = match (&a.waiting, &b.waiting) {
+            (Some(a), Some(b)) => same_waiting(a, b),
+            (a, b) => a.is_none() && b.is_none(),
+        };
+        waiting && left(a) == left(b)
+    }
+
+    /// A glEnd that goes the short way (`end_joining`) leaves the draws
+    /// that wait, the context and the counts as `end` does. Each kind of
+    /// primitive comes after each other one, whole, with too few vertices
+    /// or none, and with some lit before the draw by a glMaterial, in
+    /// contexts whose draws the card takes, takes in part or draws none of.
+    #[test]
+    fn a_glend_that_joins_leaves_what_end_does() {
+        use crate::video::adapter::{Adapter, VideoSetup};
+        fn light(c: &mut Context) {
+            c.caps |= CAP_LIGHTING;
+            c.lighting.enabled = 1;
+        }
+        fn counts(cpu: &Cpu) -> [u64; tnl::COUNTS] {
+            cpu.bus.win32.ddraw.hal_toadforce.gl_draws
+        }
+        // What the context has set, and whether every draw joins the one
+        // before it, as the card takes them all.
+        let settings: [(&str, fn(&mut Context), bool); 9] = [
+            ("nothing", |_| {}, true),
+            (
+                "a texture matrix",
+                |c| c.texture_matrix[1][0][12] = 0.5,
+                true,
+            ),
+            ("GL_TEXTURE_GEN_S", |c| c.texgen[0].enabled = 1, true),
+            ("GL_LIGHTING", light, true),
+            (
+                "two sides",
+                |c| {
+                    light(c);
+                    c.lighting.two_side = true;
+                },
+                false,
+            ),
+            ("GL_FLAT", |c| c.shade_model = GL_FLAT, false),
+            ("GL_LINE", |c| c.polygon_mode = GL_LINE, false),
+            (
+                "a polygon offset",
+                |c| {
+                    c.caps |= CAP_POLYGON_OFFSET_FILL;
+                    c.offset = [0.0, 2.0];
+                },
+                false,
+            ),
+            (
+                "no faces",
+                |c| {
+                    c.caps |= CAP_CULL_FACE;
+                    c.cull_face = GL_FRONT_AND_BACK;
+                },
+                false,
+            ),
+        ];
+        let raw = |n: u32, early: bool| -> Vec<ImmVertex> {
+            (0..n)
+                .map(|i| ImmVertex {
+                    position: [i as f32 / 8.0, (i % 2) as f32, 0.5, 1.0],
+                    normal: [0.0, 0.6, 0.8],
+                    color: [i as f32 / 8.0, 0.5, 0.25, 1.0],
+                    lit: (early && i < 2).then_some([0xFF10_2030, 0xFF40_5060]),
+                    tex: [[i as f32, 0.5, 0.0, 1.0], [0.25, i as f32, 0.0, 2.0]],
+                })
+                .collect()
+        };
+        let gather = |cpu: &mut Cpu, kind: u32, vertices: Vec<ImmVertex>| {
+            let c = ctx(cpu).expect("a context");
+            start(c, kind);
+            c.vertices = vertices;
+            c.drawn = false;
+        };
+        // A glEnd after the draws of `before`, the short way if it can with
+        // `short`: what it leaves, what it counts and whether it joined.
+        let glend = |cpu: &mut Cpu, before: &State, kind, vertices, short: bool| {
+            *state(cpu) = before.clone();
+            gather(cpu, kind, vertices);
+            let old = counts(cpu);
+            let joined = short && end_may_join(cpu, 0) && end_joining(cpu, 0);
+            if !joined {
+                end(cpu, &[]);
+            }
+            let new = counts(cpu);
+            let added: [u64; tnl::COUNTS] = std::array::from_fn(|i| new[i] - old[i]);
+            (state(cpu).clone(), added, joined)
+        };
+        let mut cpu = Cpu::new(".".into());
+        let setup = VideoSetup {
+            adapter: Adapter::ToadForce,
+            ..Default::default()
+        };
+        crate::video::bios::install(&mut cpu.bus, setup);
+        let tid = super::super::super::user32::current_tid(&cpu);
+        for (name, set, joins) in settings {
+            // A context with buffers and without a Direct3D device: its
+            // draws wait, and those that are flushed are gone.
+            let mut c = super::super::new_context(0, 0, 1);
+            c.target = 1;
+            c.width = 64;
+            c.height = 64;
+            c.viewport = [0, 0, 64, 64];
+            set(&mut c);
+            let mut fresh = State::default();
+            fresh.contexts.push(Some(c));
+            fresh.current.push((tid, super::super::hglrc(0), 0));
+            for first in GL_POINTS..=GL_POLYGON {
+                *state(&mut cpu) = fresh.clone();
+                gather(&mut cpu, first, raw(7, false));
+                end(&mut cpu, &[]);
+                let before = state(&mut cpu).clone();
+                for kind in GL_POINTS..=GL_POLYGON {
+                    for (n, early) in [(7, false), (7, true), (2, false), (0, false)] {
+                        let vertices = raw(n, early);
+                        let (usual, counted, _) =
+                            glend(&mut cpu, &before, kind, vertices.clone(), false);
+                        let (short, short_counted, joined) =
+                            glend(&mut cpu, &before, kind, vertices, true);
+                        let case = format!("{name}: {kind} of {n} after {first}, early {early}");
+                        assert!(same_after_end(&usual, &short), "{case}");
+                        assert_eq!(counted, short_counted, "{case}");
+                        assert!(joined || early || !joins, "{case}: it didn't join");
+                    }
+                }
+            }
         }
     }
 
