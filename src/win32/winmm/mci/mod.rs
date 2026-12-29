@@ -479,7 +479,7 @@ pub fn type_of_name(name: &str) -> Option<u32> {
         .map(|(t, _)| t)
 }
 
-fn type_of_file(element: &str) -> Option<u32> {
+pub fn type_of_file(element: &str) -> Option<u32> {
     let ext = element.rsplit_once('.')?.1.to_ascii_lowercase();
     match ext.as_str() {
         "mid" | "rmi" => Some(MCI_DEVTYPE_SEQUENCER),
@@ -694,7 +694,7 @@ pub fn open_by_name(name: &str, flags: u32, p: &mut Parms) -> Result<u32, u32> {
             return Ok(flags | MCI_OPEN_TYPE);
         }
         if let Some((device, file)) = device_and_file(name) {
-            if file.is_empty() {
+            if file.is_empty() || type_of_name(device).is_none() {
                 return Err(MCIERR_INVALID_DEVICE_NAME);
             }
             p.open_type = device.to_string();
@@ -708,11 +708,11 @@ pub fn open_by_name(name: &str, flags: u32, p: &mut Parms) -> Result<u32, u32> {
     Ok(flags | MCI_OPEN_ELEMENT)
 }
 
-/// The two parts of "device!file". A "!" after anything else is the file
-/// name's own.
-fn device_and_file(name: &str) -> Option<(&str, &str)> {
+/// The two parts of "device!file", whether MCI has that device or not. A
+/// "!" after a part of a path is the file name's own.
+pub fn device_and_file(name: &str) -> Option<(&str, &str)> {
     name.split_once('!')
-        .filter(|(device, _)| type_of_name(device).is_some())
+        .filter(|(device, _)| !device.contains([':', '\\', '/']))
 }
 
 /// MCI_OPEN: open a device of the running process. `auto` for one a
@@ -780,7 +780,8 @@ fn open_kind(
     }
     let name = if flags & MCI_OPEN_ALIAS != 0 {
         p.alias.clone()
-    } else if !element.is_empty() {
+    } else if flags & MCI_OPEN_ELEMENT != 0 {
+        // "" too, which names no device to a later command.
         element.clone()
     } else {
         type_name(kind).to_string()

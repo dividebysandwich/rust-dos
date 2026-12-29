@@ -1,76 +1,90 @@
-# MCI_OPEN with an empty file name on Windows 98 SE
+# MCI_OPEN with empty names and device names on Windows 98 SE
 
-This probe is for #5680. JumpStart Typing opens MCI's sequencer with the
-element "" on a screen that has no music, plays it with MCI_NOTIFY, and
-plays it again at each MM_MCINOTIFY. rust-dos opened the device and
+These probes are for #5680. JumpStart Typing opens MCI's sequencer with
+the element "" on a screen that has no music, plays it with MCI_NOTIFY,
+and plays it again at each MM_MCINOTIFY. rust-dos opened the device and
 answered each play at once, so the game did nothing else.
 
-`mciempty.c` opens sequencer, waveaudio, avivideo, mpegvideo and cdaudio
-(in a machine without a CD drive) with mciSendCommand and the element "" (with MCI_WAIT as the game does,
-without it, and with MCI_NOTIFY), and with a space, a missing file, a
-folder, an empty file and no element. It logs each return code and
-wDeviceID afterwards (0x7777, 30583, before the call), and what each
-device that opens answers to MCI_STATUS, MCI_PLAY, MCI_SEEK, MCI_PAUSE,
-MCI_RESUME and MCI_STOP, with the MM_MCINOTIFY messages that come. Then
-it opens "", device names and files without a type, and sends `open ""`,
-`open new` and `open` with each type, and `open device!file`, through
-mciSendString. The log is
-`C:\MCIEMPTY\MCIEMPTY.TXT`. `build.sh` builds `MCIEMPTY.EXE` with Open
-Watcom (`WATCOM` set to its folder).
+- `mciempty.c` opens sequencer, waveaudio, avivideo, mpegvideo and
+  cdaudio with mciSendCommand and the element "" (with MCI_WAIT as the
+  game does, without it, and with MCI_NOTIFY), and with a space, a
+  missing file, a folder, an empty file and no element. It logs each
+  return code and wDeviceID afterwards (0x7777, 30583, before the call),
+  and what each device that opens answers to MCI_STATUS, MCI_PLAY,
+  MCI_SEEK, MCI_PAUSE, MCI_RESUME and MCI_STOP, with the MM_MCINOTIFY
+  messages that come. Then it opens "", device names and files without a
+  type, and sends opens through mciSendString.
+- `mcinames.c` opens "device!file" and files with a "!" in their own
+  name through both functions, types by number, and "" while another
+  device is open or has the name. It also gives such names to
+  MCIWNDM_OPENA, and "" to IGraphBuilder::RenderFile.
+- `mciname6.c` is a 16-bit program that makes the main ones of these
+  calls through MMSYSTEM.
+
+`build.sh` builds them with Open Watcom (`WATCOM` set to its folder).
 
 ## The runs
 
-`tools/guest_probe.py` ran it on Windows 98 SE (GetVersion C0000A04) in
-86Box, and on the built-in Windows 98 SE of rust-dos:
+`tools/guest_probe.py` ran each on Windows 98 SE (GetVersion C0000A04)
+in 86Box, and on the built-in Windows 98 SE of rust-dos. For the first:
 
     python tools/guest_probe.py --kind windows --image W98SE.IMG \
-        --put fixtures/probe-mci-empty-element/MCIEMPTY.EXE='C:\MCIEMPTY\MCIEMPTY.EXE' \
+        --put MCIEMPTY.EXE='C:\MCIEMPTY\MCIEMPTY.EXE' \
         --run 'C:\MCIEMPTY\MCIEMPTY.EXE' --log 'C:\MCIEMPTY\MCIEMPTY.TXT' \
-        --done done --timeout 900 --work WORK \
-        --out fixtures/probe-mci-empty-element/results-win98se-86box.txt \
-        --rust-dos RUST-DOS \
-        --rust-dos-out fixtures/probe-mci-empty-element/results-rust-dos-main.txt
+        --done done --timeout 900 --work WORK --out empty-win98se-86box.txt \
+        --rust-dos RUST-DOS --rust-dos-out empty-rust-dos-main.txt
 
-`results-win98se-86box.txt` is Windows 98 SE's log and
-`results-rust-dos-main.txt` rust-dos's on main 81bf65ae3.
+`MCINAMES.EXE` and `MCINAME6.EXE` run from `C:\MCINAMES` and log to
+`MCINAMES.TXT` and `MCINAME6.TXT` there. The 16-bit one needs the files
+`TONE.WAV`, `TO!NE.WAV` and `TONE.XYZ` that the other writes: 400 samples
+of silence, 8 bits, mono, 11025 Hz.
+
+The `empty`, `names` and `name6` logs are theirs: `-win98se-86box.txt` is
+Windows', `-rust-dos-main.txt` rust-dos's on main 81bf65ae3, and
+`-rust-dos-branch.txt` rust-dos's with the fix.
 
 ## Results
 
 The element "" with a type, the same with MCI_WAIT, with MCI_NOTIFY and
-with neither:
+with neither, and from a 16-bit program:
 
 | Type | mciSendCommand and `open new` | wDeviceID | On main |
 | --- | --- | --- | --- |
-| sequencer | 304, MCIERR_FILENAME_REQUIRED | 1 | opens |
-| avivideo | 274, MCIERR_UNSUPPORTED_FUNCTION | 1 | opens |
-| mpegvideo | 277, MCIERR_INTERNAL | 1 | opens |
-| waveaudio | opens, with a length of 0 | 1 | opens |
-| cdaudio | 266, MCIERR_CANNOT_LOAD_DRIVER | not written | 266 |
+| sequencer | 304, MCIERR_FILENAME_REQUIRED | the next free ID | opens |
+| avivideo | 274, MCIERR_UNSUPPORTED_FUNCTION | the next free ID | opens |
+| mpegvideo | 277, MCIERR_INTERNAL | the next free ID | opens |
+| waveaudio | opens, with a length of 0 | the next free ID | opens |
+| cdaudio without a drive | 266, MCIERR_CANNOT_LOAD_DRIVER | not written | 266 |
 
-- **An open that fails posts no MM_MCINOTIFY.** It leaves the ID that
-  the device would have had in wDeviceID when the device refuses its
-  element, a missing or unreadable file included. It leaves wDeviceID
-  alone when the driver doesn't load, as cdaudio's without a drive, and
-  when MCI finds no device. Main never wrote it.
-- **mciSendCommand without a type** finds the device by the file's
-  extension only. "", a device's name, "device!", "device!file" and an
-  extension that has no device give 281 (MCIERR_EXTENSION_NOT_FOUND).
-  Main opened the ones that name a device.
-- **mciSendString takes a device's name and "device!file"**, and gives
-  263 (MCIERR_INVALID_DEVICE_NAME) for "sequencer!" and "waveaudio!",
-  which main opened. A "!" in a file's own name (`TO!NE.WAV`) is part of
-  it in both functions. Main gave 263.
-- **`open ""` with a type through mciSendString** gives 292
-  (MCIERR_MISSING_DEVICE_NAME) for each type. Main opened it.
+- **An open that fails posts no MM_MCINOTIFY.** When the device refuses
+  its element, a missing or unreadable file included, wDeviceID gets the
+  ID that the device would have had: 1, or 2 while another is open. It
+  stays as it was when the driver doesn't load, when MCI finds no device
+  and when the name is taken. Main never wrote it.
+- **A "!" separates a device from a file** when no path comes before it.
+  mciSendString takes "waveaudio!TONE.WAV", and gives 263
+  (MCIERR_INVALID_DEVICE_NAME) for "TO!NE.WAV" and "nodevice!TONE.WAV",
+  whose device it doesn't know, and for "sequencer!", which has no file.
+  "C:\MCINAMES\TO!NE.WAV" is a file for it and for mciSendCommand.
+- **mciSendCommand without a type** takes only a file whose extension has
+  a device. "", a device's name and every "device!file" give 281
+  (MCIERR_EXTENSION_NOT_FOUND). Main opened those of a known device.
+- **An empty name in a command string** gives 292
+  (MCIERR_MISSING_DEVICE_NAME), for an `open` with and without a type
+  and for `status`.
+- **A device opened with "" and no alias has no name:** `close waveaudio`
+  gives 263, a second waveaudio with "" 265 (MCIERR_DEVICE_OPEN), and a
+  sequencer with "" its own 304 while another sequencer is open.
 - **Without an element**, each type but cdaudio opens. That was so on
   main.
+- **MCIWNDM_OPENA** gives 292 for "", and 275 (MCIERR_FILE_NOT_FOUND) for
+  "sequencer!" and "nodevice". It opens "sequencer", "waveaudio!TONE.WAV"
+  and "TO!NE.WAV".
+- **RenderFile with ""** gives 800700A1h.
 
 MCI_PLAY of the empty waveaudio device gives 320
 (MCIERR_WAVE_OUTPUTSINUSE), and so does the play of `TONE.WAV`, a good
 file: the wave device of this Windows installation doesn't play. So the
 log doesn't show what a play of the empty device gives.
 
-The logs differ in more that this probe wasn't made for, which #5682
-has: the commands to a device opened without an element, the errors for
-files that can't be read, and the pause and the time format of a song
-without notes.
+The logs differ in more that the fix leaves alone, which #5682 has.

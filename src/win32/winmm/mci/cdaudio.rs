@@ -57,6 +57,9 @@ fn image(cpu: &Cpu, i: usize) -> Option<Rc<CdImage>> {
 pub fn open(cpu: &mut Cpu, i: usize) -> u32 {
     let element = device(cpu, i).element.clone();
     let drives = cpu.bus.disk.drives_of_kind(DriveKind::CdRom);
+    let Some(&first) = drives.first() else {
+        return MCIERR_CANNOT_LOAD_DRIVER;
+    };
     let drive = match element.as_bytes() {
         [letter, b':', ..] => {
             let d = letter.to_ascii_uppercase().wrapping_sub(b'A');
@@ -65,10 +68,7 @@ pub fn open(cpu: &mut Cpu, i: usize) -> u32 {
             }
             d
         }
-        _ => match drives.first() {
-            Some(&d) => d,
-            None => return MCIERR_CANNOT_LOAD_DRIVER,
-        },
+        _ => first,
     };
     cd(cpu, i).drive = drive;
     let start = image(cpu, i).and_then(|img| img.windows_toc().0.first().map(|t| t.start));

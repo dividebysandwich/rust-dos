@@ -770,7 +770,7 @@ fn parse_device_open(name: &str, rest: &[String], p: &mut Parms) -> Result<u32, 
     }
     let kind = match after("type") {
         Some(given) => type_of_name(given),
-        None => match name.split_once('!') {
+        None => match device_and_file(name) {
             Some((given, _)) => type_of_name(given),
             None => type_of_name(name).or_else(|| type_of_file(name)),
         },
@@ -885,7 +885,7 @@ fn send_string(
     let Some(&(_, msg, table)) = VERBS.iter().find(|(v, _, _)| v.eq_ignore_ascii_case(verb)) else {
         return Some(MCIERR_UNRECOGNIZED_COMMAND);
     };
-    let Some(name) = words.get(1) else {
+    let Some(name) = words.get(1).filter(|name| !name.is_empty()) else {
         return Some(MCIERR_MISSING_DEVICE_NAME);
     };
     let mut p = Parms {
@@ -941,8 +941,6 @@ fn send_string(
                 // The device gets an empty name, as from
                 // mciSendCommand (fixtures/probe-mci-empty-element).
                 flags |= MCI_OPEN_ELEMENT;
-            } else if name.is_empty() {
-                return Some(MCIERR_MISSING_DEVICE_NAME);
             } else {
                 flags = match open_by_name(name, flags, &mut p) {
                     Ok(flags) => flags,
