@@ -776,7 +776,7 @@ impl Bus {
             return;
         };
         if card.set_screen_gamma(gamma) && card.display.direct_colour() {
-            self.vga.mark_dirty_full();
+            self.vga.request_repaint();
         }
     }
 

@@ -79,7 +79,7 @@ static APIS: &[Api16] = &[
     win32("IsWindow", 47, "w", U, "IsWindow", b'b'),
     win32("IsChild", 48, "ww", U, "IsChild", b'b'),
     win32("IsWindowVisible", 49, "w", U, "IsWindowVisible", b'b'),
-    win32("FindWindow", 50, "rp", U, "FindWindowA", b'w'),
+    win32("FindWindow", 50, "rp", U, "FindWindow16", b'w'),
     win32("AnyPopup", 52, "", U, "AnyPopup", b'b'),
     win32("DestroyWindow", 53, "w", U, "DestroyWindow", b'b'),
     rust("EnumWindows", 54, "Sl", enum_windows),
@@ -509,6 +509,12 @@ static APIS: &[Api16] = &[
     rust("DlgDirSelectComboBoxEx", 423, "wpww", dlg_dir_select_combo_box_ex),
     register("keybd_event", 289, keybd_event),
     register("mouse_event", 299, mouse_event),
+    rust(
+        "ActiveObjectWindow",
+        0,
+        "wwwl",
+        super::ole2::active::proxy::window_proc,
+    ),
 ];
 
 /// CopyIcon(instance, icon) and CopyCursor: USER32's takes no instance.
@@ -906,6 +912,8 @@ const P_MODULE: u32 = 13;
 const P_CLASS_MENU: u32 = 15;
 const P_EX_STYLE: u32 = 16;
 const P_WAIT_MESSAGE: u32 = 17;
+const P_REGISTER_CLASS: u32 = 18;
+const P_CLASSINFO16: u32 = 19;
 
 /// The extended style USER32 gives captioned windows. GetWindowLong never
 /// shows it to a 16-bit program here, where Windows 98 SE shows it for some
@@ -983,6 +991,15 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
                 class16(cpu, d(1), d(2), d(3), d(4));
             }
         }
+        P_CLASSINFO16 => {
+            if value != 0 {
+                let menu = r32(cpu, d(1) + 32);
+                class16(cpu, d(1), d(2), menu, d(3));
+            }
+        }
+        P_REGISTER_CLASS => {
+            return Some(if d(1) != 0 { u32::from(value != 0) } else { value });
+        }
         P_EX_STYLE => return Some(value & !WS_EX_WINDOWEDGE),
         // The sent messages were handled: WaitMessage waits on.
         P_WAIT_MESSAGE => {
@@ -1000,12 +1017,9 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
                     menus.push((key, d(2)));
                 }
             }
-            // RegisterClass's atom, or UnregisterClass's BOOL.
-            return Some(if d(3) == 0 {
-                value
-            } else {
-                (value != 0) as u32
-            });
+            // Return from a class call in a state saved before USER
+            // passed its Win16 menu name through the 32-bit thunk.
+            return Some(if d(3) == 0 { value } else { u32::from(value != 0) });
         }
         // A class's module: its instance's, USER's for the system's own.
         P_MODULE => {
@@ -1131,11 +1145,15 @@ fn class16(cpu: &mut Cpu, wc: u32, wc16: u32, menu: u32, class: u32) {
 
 // Classes and windows.
 
-/// RegisterClass(WNDCLASS16): USER32's RegisterClassA with the window
-/// procedure's slot, the handles and the names widened.
+/// RegisterClass(WNDCLASS16): widen the window procedure, handles and
+/// names. Windows 3.0 class modules get a BOOL, later modules an atom.
 fn register_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let wc16 = args[0];
     let instance = r16(cpu, wc16 + 10) as u16;
+    let Some(owner) = super::module_index(cpu, instance) else {
+        return Some(0);
+    };
+    let expects_win30 = cpu.bus.win32.win16.modules[owner].expected_version < 0x030A;
     let proc = r32(cpu, wc16 + 2);
     let proc = proc32_of(cpu, proc, KIND_WNDPROC, instance);
     let menu = r32(cpu, wc16 + 18);
@@ -1170,9 +1188,9 @@ fn register_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     go_at(
         cpu,
         wc,
-        "RegisterClassA",
-        &[wc],
-        vec![P_CLASS_MENU, class, menu],
+        "RegisterClass16",
+        &[wc, menu],
+        vec![P_REGISTER_CLASS, u32::from(expects_win30)],
     )
 }
 
@@ -1184,12 +1202,7 @@ fn unregister_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         super::linear(cpu, args[0])
     };
     let instance = instance32(cpu, args[1] as u16);
-    go_post(
-        cpu,
-        "UnregisterClassA",
-        &[name, instance],
-        vec![P_CLASS_MENU, args[0], 0, 1],
-    )
+    go(cpu, "UnregisterClass16", &[name, instance])
 }
 
 /// A class's name (a 16:16 pointer, or an atom) as `class_menus` has it.
@@ -1208,22 +1221,13 @@ fn get_class_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         super::linear(cpu, args[1])
     };
-    let key = class_key(cpu, args[1]);
-    let menu = cpu
-        .bus
-        .win32
-        .win16
-        .class_menus
-        .iter()
-        .find(|(k, _)| *k == key)
-        .map_or(0, |&(_, m)| m);
     let wc = thunk::scratch32(cpu, 40);
     go_at(
         cpu,
         wc,
-        "GetClassInfoA",
+        "GetClassInfo16",
         &[instance, name32, wc],
-        vec![P_CLASSINFO, wc, args[2], menu, args[1]],
+        vec![P_CLASSINFO16, wc, args[2], args[1]],
     )
 }
 
@@ -1298,7 +1302,7 @@ fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     go_at(
         cpu,
         top,
-        "CreateWindowExA",
+        "CreateWindowEx16",
         &[
             args[0],
             args[1],
@@ -2200,50 +2204,75 @@ fn def_frame_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     None
 }
 
-/// CallWindowProc(proc, hwnd, msg, wParam, lParam): a 32-bit procedure
-/// (a slot standing for one) gets the message translated; a 16-bit one
-/// is called as it is, by jumping to it with the caller's frame in place
-/// of this call's and AX the data segment of the window's instance.
+/// CallWindowProc translates a message for a 32-bit procedure. A 16-bit
+/// procedure sees the original message and the window instance's data
+/// selector in AX, DS and ES. Preserve the caller's DS on return.
 fn call_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let proc = args[0];
+    let &[proc, hwnd, msg, wp, lp] = args else { unreachable!() };
     if let Some(t) = thunk::thunk16_of(cpu, proc) {
-        message::send32(cpu, t.target, args[1], args[2], args[3], args[4]);
+        message::send32(cpu, t.target, hwnd, msg, wp, lp);
         return None;
     }
-    // The stack: the return address, lParam, wParam, msg, hwnd, proc.
-    // The return address moves up over the procedure's place, and the
-    // procedure returns to the caller, taking its 10 bytes off.
-    let mut ctx = Context::of(cpu);
-    let base = cpu.seg_cache(Seg::SS).base;
+
+    let mut resume = Context::of(cpu);
+    let mut regs = resume;
     let sp = cpu.sp();
-    let at = |off: u16| base.wrapping_add(sp.wrapping_add(off) as u32);
-    let ret = super::read_32(cpu, at(0));
-    let frame: Vec<u8> = super::peek(cpu, at(4), 10).unwrap_or_default();
-    super::write_32(cpu, at(4), ret);
-    super::poke(cpu, at(8), &frame);
-    thunk::set_sp(&mut ctx, sp.wrapping_add(4));
-    ctx.eip = proc & 0xFFFF;
-    ctx.seg[Seg::CS as usize] = (proc >> 16) as u16;
-    // AX the data segment of the window's instance, as Windows'
-    // CallWindowProc loads it and as USER calls a procedure for a
-    // message (`message::call_wndproc16`). A program's exported
-    // procedure, whose prologue the loader made "nop; nop", sets DS from
-    // AX, so when a DLL's subclass procedure passes a message on to it,
-    // it runs on the window's instance's data. The caller's DS for a
-    // window without an instance.
-    let instance = cpu
-        .bus
-        .win32
-        .user
-        .window(args[1])
-        .map_or(0, |w| instance16(cpu, w.instance));
-    let ds = match message::instance_ds(cpu, instance) {
-        0 => ctx.seg[Seg::DS as usize],
-        ds => ds,
+    let ret = super::read_32(cpu, cpu.seg_cache(Seg::SS).base.wrapping_add(sp as u32));
+    let sp = sp.wrapping_add(18); // Return address and the five arguments.
+    resume.eip = ret & 0xFFFF;
+    resume.seg[Seg::CS as usize] = (ret >> 16) as u16;
+    thunk::set_sp(&mut resume, sp);
+
+    let (ax, ds) = if hwnd == DESKTOP {
+        // The desktop belongs to USER. Its callback runs on the task's
+        // data segment, even when the procedure belongs to a DLL.
+        let user = message::instance_ds(cpu, user_instance(cpu));
+        let task = message::instance_ds(cpu, window_instance(cpu, hwnd));
+        (user, task)
+    } else {
+        let instance = cpu
+            .bus
+            .win32
+            .user
+            .window(hwnd)
+            .map_or(0, |w| instance16(cpu, w.instance));
+        let ds = message::instance_ds(cpu, instance);
+        (ds, ds)
     };
-    thunk::set_ax(&mut ctx, ds);
-    crate::win32::system::load_context(cpu, &ctx);
+    thunk::set_ax(&mut regs, ax);
+    regs.seg[Seg::DS as usize] = ds;
+    regs.seg[Seg::ES as usize] = ds;
+    thunk::call16_exact(
+        cpu,
+        proc,
+        &[hwnd as u16, msg as u16, wp as u16, (lp >> 16) as u16, lp as u16],
+        regs,
+        resume,
+        thunk::THEN_CALL_WINDOW_PROC,
+        Vec::new(),
+        sp,
+    );
     None
+}
+
+/// USER restores the caller's DS and leaves ES as the procedure left it.
+/// CX is scratch and keeps the value left by the procedure, as it did
+/// when this call jumped directly to the procedure.
+pub(super) fn then_call_window_proc(
+    cpu: &mut Cpu,
+    _: u32,
+    _: &[u32],
+    ctx: &mut Context,
+) -> Option<u32> {
+    let returned = Context::of(cpu);
+    let caller_sp = ctx.gpr[thunk::ESP];
+    ctx.gpr = returned.gpr;
+    ctx.gpr[thunk::ESP] = caller_sp;
+    ctx.eflags = returned.eflags;
+    for segment in [Seg::ES, Seg::FS, Seg::GS] {
+        ctx.seg[segment as usize] = returned.seg[segment as usize];
+    }
+    Some(ctx.gpr[thunk::EAX])
 }
 
 fn post_app_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

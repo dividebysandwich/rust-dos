@@ -34,6 +34,44 @@ pub enum StopReason {
     Exit,
 }
 
+/// A set of offsets in a page, one bit each. Paging and the A20 gate leave
+/// an address's low 12 bits alone, so an instruction has the same one in
+/// linear and in physical memory, and wherever its page is mapped.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct PageOffsets([u64; 64]);
+
+impl PageOffsets {
+    pub const NONE: PageOffsets = PageOffsets([0; 64]);
+
+    /// Add the offset of address `at`.
+    pub fn insert(&mut self, at: usize) {
+        let at = at & 0xFFF;
+        self.0[at / 64] |= 1 << (at % 64);
+    }
+
+    /// Whether it has the offset of address `at`.
+    #[inline(always)]
+    pub fn has(&self, at: usize) -> bool {
+        let at = at & 0xFFF;
+        self.0[at / 64] & (1 << (at % 64)) != 0
+    }
+
+    pub fn is_empty(&self) -> bool {
+        *self == PageOffsets::NONE
+    }
+
+    /// Those of its offsets that `other` doesn't have.
+    pub fn without(&self, other: &PageOffsets) -> PageOffsets {
+        PageOffsets(std::array::from_fn(|i| self.0[i] & !other.0[i]))
+    }
+}
+
+impl Default for PageOffsets {
+    fn default() -> PageOffsets {
+        PageOffsets::NONE
+    }
+}
+
 /// Observer of the execution loop, such as the debugger.
 pub trait ExecHook {
     /// Called before each instruction while `run_batch`'s `hot` is set,
@@ -47,6 +85,20 @@ pub trait ExecHook {
     /// and the instructions the interpreter runs, which include every HLT.
     fn per_instruction(&self) -> bool {
         true
+    }
+
+    /// Called while `run_batch`'s `hot` is set and the processor is halted,
+    /// before an interrupt can wake it. Returns true to stop: a HLT may
+    /// wait forever, and no instruction follows it until then.
+    fn while_halted(&mut self, _cpu: &Cpu) -> bool {
+        false
+    }
+
+    /// Where in a page an instruction can be that `before_exec` has to see
+    /// although `per_instruction` is false: no block holds one there. It
+    /// is asked as `run_batch` starts, and holds for the batch.
+    fn stop_offsets(&self) -> PageOffsets {
+        PageOffsets::NONE
     }
 
     /// Called while `run_batch`'s `hot` is set, before the shell runs its
@@ -203,6 +255,13 @@ pub fn run_batch(cpu: &mut Cpu, hook: &mut dyn ExecHook, hot: bool) -> StopReaso
     // interpreted instruction (`profile::WORD`); the others have no trace
     // of the profiler.
     let dynamic = cpu.dynamic_active() && !(hot && hook.per_instruction());
+    if dynamic {
+        fetch.dynrec.stop_at(if hot {
+            hook.stop_offsets()
+        } else {
+            PageOffsets::NONE
+        });
+    }
     let reason = match (hot, dynamic, cpu.bus.profile.is_some()) {
         (false, false, false) => run::<false, false, false>(cpu, &mut fetch, hook),
         (false, true, false) => run::<false, true, false>(cpu, &mut fetch, hook),
@@ -249,6 +308,10 @@ fn run<const HOT: bool, const DYN: bool, const PROF: bool>(cpu: &mut Cpu, fetch:
         if cpu.bus.audio_feed.looks.wanted() {
             crate::soundwatch::look(cpu);
             continue;
+        }
+
+        if HOT && cpu.state == CpuState::Halted && hook.while_halted(cpu) {
+            return StopReason::Paused;
         }
 
         if deliver_interrupts(cpu) {
@@ -1232,10 +1295,16 @@ fn instruction<const HOT: bool, const CHAIN: bool, const PROF: bool>(
     fetch: &mut Fetch,
     hook: &mut dyn ExecHook,
 ) -> Option<StopReason> {
-    // This instruction ends the interrupt shadow of the previous one.
-    cpu.irq_shadow = false;
+    // This instruction ends the interrupt shadow of the previous one,
+    // unless the hook stops the machine before it runs.
+    let shadow = std::mem::take(&mut cpu.irq_shadow);
     let at = fetch_location(cpu, fetch)?;
-    execute_at::<HOT, CHAIN, PROF>(cpu, fetch, hook, at)
+    let before = cpu.executed;
+    let stop = execute_at::<HOT, CHAIN, PROF>(cpu, fetch, hook, at);
+    if HOT && shadow && stop == Some(StopReason::Paused) && cpu.executed == before {
+        cpu.irq_shadow = true;
+    }
+    stop
 }
 
 /// Run translated code from CS:EIP, or the instruction there through the
@@ -1277,10 +1346,11 @@ fn dynamic<const HOT: bool, const PROF: bool>(
     match run {
         // No block runs here (or none fits before the timer event, which
         // the interpreter then runs up to): the interpreter goes on through
-        // the simple instructions after this one, as on its own.
-        // (On the way to a loop's head the loop looks before each
+        // the simple instructions after this one, as on its own, unless
+        // a hook has to see one of them, or the HLT that ends them. (On
+        // the way to a loop's head the loop looks before each
         // instruction.)
-        Run::Interpret if !single && ahead.is_none() => {
+        Run::Interpret if !single && !HOT && ahead.is_none() => {
             execute_at::<false, true, PROF>(cpu, fetch, hook, at)
         }
         Run::Interpret => execute_at::<false, false, PROF>(cpu, fetch, hook, at),

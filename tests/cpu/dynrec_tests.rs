@@ -8,12 +8,13 @@ use crate::dyndiff;
 use crate::pmrig;
 
 use chrono::NaiveDate;
-use dyndiff::lockstep_with;
+use dyndiff::{State, lockstep_with};
 use iced_x86::code_asm::*;
 use iced_x86::{Decoder, Instruction, Mnemonic, OpKind};
 use pmrig::*;
 use rust_dos::cpu::{CoreMode, Cpu};
 use rust_dos::dynrec::{AVAILABLE, DynStats, TAIL_STARTS};
+use rust_dos::exec::{ExecHook, PageOffsets, StopReason, run_batch};
 
 const GP: u8 = 13;
 const PF: u8 = 14;
@@ -7348,6 +7349,131 @@ fn fpu_square_roots_of_80_bit_values_run_as_their_handlers() {
 }
 
 #[test]
+fn fpu_signs_of_80_bit_values_change_as_in_their_handlers() {
+    // FCHS and FABS of registers that hold 80 bits, of doubles and singles,
+    // with C1 set before them and the stack top known and not (FLDENV
+    // makes the block forget it), and their results used again.
+    let (input, output) = (DATA, DATA + 0x8000);
+    let n = EXTENDED.len() as u32;
+    let (mut a, mut b) = twins(|rig| {
+        for (k, (se, man)) in EXTENDED.iter().enumerate() {
+            let at = input + 16 * k as u32;
+            rig.write32(at, *man as u32);
+            rig.write32(at + 4, (man >> 32) as u32);
+            rig.write32(at + 8, *se as u32);
+        }
+        rig.load(CODE, &asm32(CODE, |a| {
+            let mut round = a.create_label();
+            let mut again = a.create_label();
+            a.fninit()?;
+            a.mov(edx, 40)?;
+            a.set_label(&mut round)?;
+            a.mov(esi, input)?;
+            a.mov(edi, output)?;
+            a.mov(ecx, n)?;
+            a.set_label(&mut again)?;
+            a.fld(tword_ptr(esi))?;
+            a.fchs()?;
+            a.fst(qword_ptr(edi + 40))?;
+            a.fstp(tword_ptr(edi))?;
+            a.fld(tword_ptr(esi))?;
+            a.fabs()?;
+            a.fld(st0)?;
+            a.fchs()?;
+            a.fstp(tword_ptr(edi + 10))?;
+            a.fstp(tword_ptr(edi + 20))?;
+            a.fld(qword_ptr(esi))?;
+            a.fchs()?;
+            a.fabs()?;
+            a.fchs()?;
+            a.fstp(qword_ptr(edi + 48))?;
+            a.fld(dword_ptr(esi + 4))?;
+            a.fchs()?;
+            a.fst(dword_ptr(edi + 56))?;
+            a.fmul_2(st0, st0)?;
+            a.fnstsw(ax)?;
+            a.mov(dword_ptr(edi + 60), eax)?;
+            a.fnstenv(ptr(output + 0x4000))?;
+            a.or(dword_ptr(output + 0x4004), 0x200)?;
+            a.fldenv(ptr(output + 0x4000))?;
+            a.fchs()?;
+            a.fnstsw(ax)?;
+            a.mov(dword_ptr(edi + 64), eax)?;
+            a.fstp(tword_ptr(edi + 30))?;
+            a.add(esi, 16)?;
+            a.add(edi, 80)?;
+            a.dec(ecx)?;
+            a.jnz(again)?;
+            a.dec(edx)?;
+            a.jnz(round)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+}
+
+#[test]
+fn fpu_signs_of_empty_registers_change_as_in_their_handlers() {
+    // The masked stack fault gives the indefinite, not what the register
+    // last held.
+    let (mut a, mut b) = twins(|rig| {
+        rig.load(CODE, &asm32(CODE, |a| {
+            let mut again = a.create_label();
+            a.mov(ecx, 40)?;
+            a.set_label(&mut again)?;
+            a.fninit()?;
+            a.fchs()?;
+            a.fstp(tword_ptr(DATA))?;
+            a.fninit()?;
+            a.fld1()?;
+            a.ffree(st0)?;
+            a.fchs()?;
+            a.fstp(tword_ptr(DATA + 16))?;
+            a.fld1()?;
+            a.ffree(st0)?;
+            a.fabs()?;
+            a.fstp(tword_ptr(DATA + 32))?;
+            a.dec(ecx)?;
+            a.jnz(again)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    let sign = |at| b.read32(at + 8) & 0xFFFF;
+    assert_eq!([DATA, DATA + 16, DATA + 32].map(sign), [0x7FFF; 3]);
+}
+
+#[test]
+fn fpu_sign_changes_call_no_handler_on_arm64() {
+    const ROUNDS: u32 = 1000;
+    let (mut a, mut b) = twins(|rig| {
+        rig.write32(DATA, 1.5f32.to_bits());
+        rig.load(CODE, &asm32(CODE, |a| {
+            let mut again = a.create_label();
+            a.fninit()?;
+            a.mov(ecx, ROUNDS)?;
+            a.set_label(&mut again)?;
+            a.fld(dword_ptr(DATA))?;
+            a.fchs()?;
+            a.fstp(dword_ptr(DATA))?;
+            a.fld(dword_ptr(DATA))?;
+            a.fabs()?;
+            a.fchs()?;
+            a.fstp(dword_ptr(DATA + 4))?;
+            a.dec(ecx)?;
+            a.jnz(again)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    assert_eq!([DATA, DATA + 4].map(|at| b.read32(at)), [1.5, -1.5].map(f32::to_bits));
+    if AVAILABLE && cfg!(target_arch = "aarch64") {
+        let calls = b.cpu.dynrec.calls().map_or(0, |c| c.fpu);
+        assert!(calls < ROUNDS as u64 / 10, "{calls} calls in {ROUNDS} rounds");
+    }
+}
+
+#[test]
 fn fpu_sums_of_80_bit_values_run_as_their_handlers() {
     // Also where the block's code has sums inline (translated to nearest
     // at 53 and 24 bits): registers that hold more than their doubles
@@ -12652,4 +12778,188 @@ fn upper_memory_between_the_roms_is_ram_to_translated_code() {
         let calls = b.cpu.dynrec.calls().map_or(0, |c| c.dev);
         assert!(calls <= 1100, "{calls} calls");
     }
+}
+
+/// Notes the machine at each instruction at one of `offsets` in its page,
+/// and stops before a HLT. `every` has it see every instruction.
+struct Visits {
+    offsets: PageOffsets,
+    every: bool,
+    seen: Vec<(u64, usize, [u32; 8], u32)>,
+}
+
+impl Visits {
+    fn new(offsets: impl IntoIterator<Item = usize>, every: bool) -> Visits {
+        let mut set = PageOffsets::NONE;
+        offsets.into_iter().for_each(|at| set.insert(at));
+        Visits {
+            offsets: set,
+            every,
+            seen: Vec::new(),
+        }
+    }
+
+    /// Run until the HLT, in batches of `len`.
+    fn run(&mut self, cpu: &mut Cpu, len: u64) {
+        for _ in 0..100_000 {
+            let end = cpu.bus.clock.icount + len;
+            cpu.bus.start_batch(end);
+            if run_batch(cpu, self, true) == StopReason::Paused {
+                return;
+            }
+        }
+        panic!("no HLT");
+    }
+}
+
+impl ExecHook for Visits {
+    fn before_exec(&mut self, cpu: &Cpu, phys_ip: usize, ram: &[u8]) -> bool {
+        if self.offsets.has(phys_ip) {
+            let regs = [
+                cpu.eax(),
+                cpu.ecx(),
+                cpu.edx(),
+                cpu.ebx(),
+                cpu.esp(),
+                cpu.ebp(),
+                cpu.esi(),
+                cpu.edi(),
+            ];
+            let flags = cpu.get_cpu_flags().bits();
+            self.seen.push((cpu.bus.clock.icount, phys_ip, regs, flags));
+        }
+        ram.get(phys_ip) == Some(&0xF4)
+    }
+
+    fn per_instruction(&self) -> bool {
+        self.every
+    }
+
+    fn stop_offsets(&self) -> PageOffsets {
+        self.offsets
+    }
+}
+
+/// A loop with IRQ 0 firing often, a jump forward within its block, a
+/// jump out of it, a call and a shadow: stops at any instruction of it cut
+/// its blocks at another place.
+fn busy_code(rig: &mut Rig) {
+    with_timer(rig, |a| {
+        let (mut within, mut odd) = (a.create_label(), a.create_label());
+        a.add(eax, ecx)?;
+        a.test(eax, 1)?;
+        a.jz(within)?;
+        a.inc(ebx)?;
+        a.xor(edx, eax)?;
+        a.set_label(&mut within)?;
+        a.adc(edx, 3)?;
+        a.push(edx)?;
+        a.call(CODE as u64 + 0x1200)?;
+        a.pop(edx)?;
+        a.test(ecx, 0x40)?;
+        a.jnz(odd)?;
+        a.cli()?;
+        a.inc(esi)?;
+        a.sti()?;
+        a.inc(esi)?;
+        a.set_label(&mut odd)?;
+        a.rol(ebx, 1)
+    });
+    let sub = asm32(CODE + 0x1200, |a| {
+        a.inc(ebp)?;
+        a.xor(ebp, eax)?;
+        a.ret()
+    });
+    rig.load(CODE + 0x1200, &sub);
+}
+
+#[test]
+fn a_hook_sees_every_instruction_at_its_offsets_between_the_blocks() {
+    // Every place an instruction of the program is at.
+    let (mut a, _) = twins(busy_code);
+    let mut all = Visits::new(0..0x1000, true);
+    all.run(&mut a.cpu, 997);
+    assert!(a.cpu.edi() > 10, "IRQ 0 came {} times", a.cpu.edi());
+    let mut places: Vec<usize> = all.seen.iter().map(|v| v.1).collect();
+    places.sort();
+    places.dedup();
+    assert!(places.len() > 35, "{} instructions", places.len());
+    let end = State::of(&a.cpu);
+
+    // A stop at each of them alone, and at every third.
+    let mut sets: Vec<Vec<usize>> = places.iter().map(|&at| vec![at]).collect();
+    sets.push(places.iter().copied().step_by(3).collect());
+    for set in sets {
+        let wanted = Visits::new(set.iter().copied(), true).offsets;
+        let seen: Vec<_> = all
+            .seen
+            .iter()
+            .filter(|v| wanted.has(v.1))
+            .copied()
+            .collect();
+        for warm in [false, true] {
+            let (_, mut b) = twins(busy_code);
+            let mut hook = Visits::new(set.iter().copied(), false);
+            let mut before = 0;
+            if warm {
+                // Set once the loop's blocks are translated and linked.
+                let mut none = Visits::new([], false);
+                for _ in 0..20 {
+                    let end = b.cpu.bus.clock.icount + 997;
+                    b.cpu.bus.start_batch(end);
+                    assert_eq!(run_batch(&mut b.cpu, &mut none, true), StopReason::BatchEnd);
+                }
+                before = b.cpu.bus.clock.icount;
+            }
+            hook.run(&mut b.cpu, 997);
+            let seen: Vec<_> = seen.iter().filter(|v| v.0 >= before).copied().collect();
+            assert!(
+                hook.seen == seen,
+                "at {:X?}, warm {}: {} of {}",
+                set,
+                warm,
+                hook.seen.len(),
+                seen.len()
+            );
+            assert_eq!(State::of(&b.cpu), end, "at {:X?}, warm {}", set, warm);
+            if AVAILABLE && set.len() == 1 {
+                let translated = b.cpu.dynrec.counts().executed;
+                assert!(
+                    translated * 2 > b.cpu.executed,
+                    "{} of {}",
+                    translated,
+                    b.cpu.executed
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_stop_that_goes_leaves_its_instruction_to_the_blocks_again() {
+    let (_, mut b) = twins(busy_code);
+    let batches = |b: &mut Rig, hook: &mut Visits, n: usize| {
+        let before = (b.cpu.dynrec.counts().executed, b.cpu.executed);
+        for _ in 0..n {
+            let end = b.cpu.bus.clock.icount + 997;
+            b.cpu.bus.start_batch(end);
+            assert_eq!(run_batch(&mut b.cpu, hook, true), StopReason::BatchEnd);
+        }
+        (
+            b.cpu.dynrec.counts().executed - before.0,
+            b.cpu.executed - before.1,
+        )
+    };
+    // Every offset: the interpreter runs everything.
+    let mut everywhere = Visits::new(0..0x1000, false);
+    let (translated, executed) = batches(&mut b, &mut everywhere, 10);
+    assert_eq!((translated, everywhere.seen.len() as u64), (0, executed));
+    let mut none = Visits::new([], false);
+    let (translated, executed) = batches(&mut b, &mut none, 10);
+    assert!(
+        !AVAILABLE || translated * 2 > executed,
+        "{} of {}",
+        translated,
+        executed
+    );
 }

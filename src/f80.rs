@@ -787,9 +787,14 @@ impl FpuRegs {
     pub const F64_OFFSET: usize = std::mem::offset_of!(FpuRegs, f64s);
     pub const STALE_OFFSET: usize = std::mem::offset_of!(FpuRegs, stale);
 
-    /// The registers' bits, as stored (for comparing states).
+    /// The registers' bits, for comparing states: 0 for the 80 bits of a
+    /// stale register, which nothing reads and `neg` changes.
     pub fn bits(&self) -> FpuBits {
-        FpuBits { x80: self.x80.map(|f| f.st), f64s: self.f64s.map(f64::to_bits), stale: self.stale }
+        FpuBits {
+            x80: std::array::from_fn(|i| if self.stale[i] != 0 { 0 } else { self.x80[i].st }),
+            f64s: self.f64s.map(f64::to_bits),
+            stale: self.stale,
+        }
     }
 
     /// Register `i`'s 80 bits.
@@ -865,6 +870,23 @@ impl FpuRegs {
     pub fn set_f64(&mut self, i: usize, value: f64) {
         self.f64s[i] = canon_f64(value);
         self.stale[i] = 1;
+    }
+
+    /// Change register `i`'s sign: what `set` of its 80 bits with the
+    /// other sign leaves, but that a stale register stays stale. The
+    /// double's sign is the 80 bits' for every one (`F80::get_f64`), and
+    /// the one rounds as the other. (ARM64's `Uop::FChs` does the same.)
+    #[inline]
+    pub fn neg(&mut self, i: usize) {
+        self.x80[i].neg();
+        self.f64s[i] = -self.f64s[i];
+    }
+
+    /// Make register `i` positive, as `neg` changes its sign.
+    #[inline]
+    pub fn abs(&mut self, i: usize) {
+        self.x80[i].set_sign(false);
+        self.f64s[i] = self.f64s[i].abs();
     }
 }
 
@@ -1025,6 +1047,65 @@ mod tests {
             assert_eq!(f.st, g.st, "{:016X}", v.to_bits());
             assert_eq!(canon_f64(canon_f64(v)).to_bits(), canon_f64(v).to_bits());
         }
+    }
+
+    /// A register whose sign FCHS or FABS changed is what it would be set
+    /// to its 80 bits with that sign, whether it held them or a double: for
+    /// every exponent, the formats a 387 doesn't take included.
+    #[test]
+    fn a_sign_changes_in_a_register_as_in_its_80_bits() {
+        let mut x = 0x9E37_79B9_7F4A_7C15u64;
+        let mut values = Vec::new();
+        for exponent in 0..=0xFFFFu128 {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            let mantissas = [0, 1 << 63, 1 << 62, u64::MAX, x, x | 1 << 63];
+            let mantissa = mantissas[exponent as usize % mantissas.len()];
+            values.push(exponent << 64 | mantissa as u128);
+        }
+        let mut regs = [FpuRegs::default(), FpuRegs::default()];
+        let mut check = |give: &dyn Fn(&mut FpuRegs)| {
+            for change in [true, false] {
+                let [r, want] = &mut regs;
+                give(r);
+                let mut value = r.get(3);
+                let stale = r.stale[3];
+                if change {
+                    r.neg(3);
+                    value.neg();
+                } else {
+                    r.abs(3);
+                    value.set_sign(false);
+                }
+                want.set(3, value);
+                let bits = |r: &FpuRegs| (r.get(3).st, r.get_f64(3).to_bits());
+                assert_eq!(bits(r), bits(want), "{:020X}", value.st);
+                assert_eq!(r.stale[3], stale);
+            }
+        };
+        for st in values {
+            let mut value = F80::new();
+            value.st = st;
+            check(&|r| r.set(3, value));
+        }
+        for v in samples() {
+            check(&|r| r.set_f64(3, v));
+        }
+    }
+
+    /// A loop that loads a double and changes its sign leaves the machine
+    /// as it was, whatever that does to the 80 bits nothing reads: else
+    /// `idle_skip` wouldn't know its passes for the same.
+    #[test]
+    fn a_stale_registers_80_bits_dont_count_as_a_difference() {
+        let mut regs = FpuRegs::default();
+        let mut pass = || {
+            regs.set_f64(2, 1.5);
+            regs.neg(2);
+            regs.bits()
+        };
+        assert!(pass() == pass());
     }
 
     #[test]

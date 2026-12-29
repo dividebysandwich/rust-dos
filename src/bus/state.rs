@@ -16,6 +16,7 @@ const CORE_VERSION: u16 = 11;
 const CORE_LOADS: [u16; 3] = [9, 10, CORE_VERSION];
 const VIDEO_VERSION: u16 = 2;
 const PANNING_VERSION: u16 = 1;
+const MODE_SWITCH_VERSION: u16 = 1;
 const SOUND_VERSION: u16 = 5;
 /// The SOUN versions this rust-dos loads: its own, and 4, which has no
 /// right OPL2 of a dual OPL2 (`Opl::save_right`): on a machine with one,
@@ -39,7 +40,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 258;
+const WIN32_VERSION: u16 = 261;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -202,14 +203,14 @@ const WIN32_VERSION: u16 = 258;
 /// 255 (`winmm::mci::video::GIVEN_SAVED`).
 /// Decoder progress for a truncated SZDD stream is missing through 256
 /// (`win32::kernel32::lz::TRUNCATED_SAVED`).
-/// The cursors of Direct3D 8's and 9's devices are missing through 257
+/// The cursors of Direct3D 8's and 9's devices are missing through 260
 /// (`d3d8::cursor::CURSORS_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 117] = [
+const WIN32_LOADS: [u16; 119] = [
     136,
     137,
     138,
@@ -326,6 +327,8 @@ const WIN32_LOADS: [u16; 117] = [
     255,
     256,
     257,
+    259,
+    260,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -636,6 +639,11 @@ impl Bus {
         // The panning the display latched, in a section of its own so
         // states saved before it load.
         w.section(b"PANL", PANNING_VERSION, |w| vga.save_panning(w));
+        // A mode change through the registers is pending until the
+        // next retrace. Leave settled states in their original layout.
+        if vga.mode_switched {
+            w.section(b"VMSW", MODE_SWITCH_VERSION, |_| {});
+        }
         // That plane 2 holds the text modes' font, in a section only when
         // it does, so states saved before it load with the ROM's fonts.
         if vga.font_loaded {
@@ -1169,6 +1177,12 @@ impl Bus {
         } else {
             vga.panning_from_register();
         }
+        // Older saves have no pending switch. In particular, a switch
+        // queued on the machine being replaced must not survive a load.
+        vga.mode_switched = r.next_is(b"VMSW");
+        if vga.mode_switched && !r.section(b"VMSW", MODE_SWITCH_VERSION)?.is_empty() {
+            return Err(StateError::Invalid("extra VGA mode switch data".into()));
+        }
         vga.font_loaded = r.next_is(b"FONT");
         if vga.font_loaded {
             r.section(b"FONT", FONT_VERSION)?;
@@ -1548,6 +1562,9 @@ impl Bus {
         self.sb_irq = self.sb_irq_now();
         self.refresh_irq();
         self.vga.after_load();
+        // Whether the program has drawn is the state's, whatever the cards
+        // below work out again.
+        let drawn = self.vga.drawn;
         // A Banshee's video timing, which its swaps wait on, isn't in the
         // state: it comes from its VGA core's registers.
         if self.banshee().is_some() {
@@ -1558,6 +1575,7 @@ impl Bus {
             awe.after_load();
         }
         self.verite_after_load();
+        self.vga.drawn = drawn;
         // The mouse's mickeys count for the state's picture and range.
         crate::mouse::update_mickey_scale(self);
         // The built-in DLLs' files are of the version of Windows the
@@ -1836,7 +1854,9 @@ mod tests {
         (255, 0xE165_632E_E88D_9CD4), // the module an added font file holds, a bar's height
         (256, 0x2952_B8A8_079E_0E51), // the palette that waits for an AVI device's next play
         (257, 0x975C_2A7D_0904_4DC9), // truncated LZRead output windows
-        (258, 0xA382_B584_8837_A929), // the cursors of Direct3D 8's and 9's devices
+        (259, 0x8877_89E0_FC72_F7DE), // Win16 COM initialization history
+        (260, 0xFA62_3BC6_66DD_B9DA), // Win16 active-object registrations
+        (261, 0x43F7_DD1C_77F6_2FE4), // the cursors of Direct3D 8's and 9's devices
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

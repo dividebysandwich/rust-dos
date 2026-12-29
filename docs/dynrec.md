@@ -24,10 +24,16 @@ settings window's Emulator page) picks what runs the instructions:
 | `normal` | The interpreter. |
 
 `Cpu::dynamic_active()` says which applies. `run_batch` picks its loop by
-it at the start of a batch. The debugger's per-instruction hooks
-(breakpoints, stepping, tracing) run on the interpreter; a hook whose
-`ExecHook::per_instruction` is false (the tests' `StopAtHlt`) sees the
-instructions the execution loop dispatches, which include every HLT.
+it at the start of a batch. The debugger's hooks that need every
+instruction (stepping, tracing, watchpoints) run on the interpreter. A
+hook whose `ExecHook::per_instruction` is false sees the instructions the
+execution loop dispatches, which include every HLT and those at the page
+offsets it names (`ExecHook::stop_offsets`): no block holds an instruction
+at one (`DynState::stop_at`). The debugger does that while only
+breakpoints, a run-to target or overrides are set. An address's low 12
+bits are the same in linear and physical memory, so the offset of a stop
+finds its instruction wherever its page is mapped, and the hook then looks
+at the whole address.
 
 `RUST_DOS_CORE=dynamic|normal|auto` in the environment sets the core
 `Cpu::new` starts with. That is how the whole test suite runs on the
@@ -134,13 +140,16 @@ runs isn't asked: all of a thread's state is in the `Cpu`, where the code
 after the trap reads it.
 
 OpenGL's immediate-mode calls (glBegin, glVertex, glColor, glNormal,
-glTexCoord and glMultiTexCoordARB) don't go through `exec::win32_trap`
-where nothing has to look at them: `opengl32::direct::call` reads their
-arguments and the values they point at, changes the context and goes on
-in the block. It leaves a call to `win32_trap`, with nothing changed,
-where a display list is being compiled, the 3D trace is on, a proof
-watches the run, the call is an error, the memory it reads isn't in the
-TLB and in plain RAM, or the call log has more to do than to count it.
+glTexCoord, glMultiTexCoordARB and glEnd) don't go through
+`exec::win32_trap` where nothing has to look at them:
+`opengl32::direct::call` reads their arguments and the values they point
+at, changes the context and goes on in the block. It leaves a call to
+`win32_trap`, with nothing changed, where a display list is being
+compiled, the 3D trace is on, a proof watches the run, the call is an
+error, the memory it reads isn't in the TLB and in plain RAM, or the call
+log has more to do than to count it. A glEnd is done this way only where
+its draw joins those that wait for the card (`draw::Waiting`), and not
+with `cycles=max`, which charges a draw the time it took the host.
 A stub's trap for one of these functions calls `helpers::jit_direct`
 in place of `jit_fallback`. What a call has to ask that the calls done
 this way can't change (the running process's stub pages, the thread's
@@ -426,9 +435,9 @@ compute what the handlers' own doubles do there), as their handlers do:
 - FCHS, FABS, FSQRT, FRNDINT, FSIN, FCOS, FPTAN, FSINCOS, FYL2X, F2XM1,
   FSCALE, FPATAN, FLDPI, FLDL2E, FLDL2T, FLDLG2 and FLDLN2, which call their
   handlers' code through `helpers::jit_fpu_reg_op` and stay in the block.
-  The root of a double above 0 is taken inline, and on x86-64 so is
-  FRNDINT's rounding to nearest of a register that holds only a double below
-  2^52.
+  The root of a double above 0 is taken inline, on ARM64 so are FCHS and
+  FABS, and on x86-64 FRNDINT's rounding to nearest of a register that holds
+  only a double below 2^52.
 
 Each starts with an `FpuGuard` operation, which runs the instruction
 through its handler instead where CR0 has EM or TS set (#NM), or a
@@ -452,9 +461,9 @@ written (`values::live_after`), and only those are kept.
   After an instruction that ran through its handler on a slow path, they are
   loaded from the `Cpu` again, on x86-64 also after any other call on a slow
   path (an operand that isn't plain RAM, a store beside code). After a
-  handler's call in the block's own path they are forgotten. FCHS, FABS and
-  FRNDINT change ST(0) alone, and only that is forgotten on ARM64. On
-  x86-64 that holds for FRNDINT, and FCHS and FABS forget them all.
+  handler's call in the block's own path they are forgotten. FRNDINT changes
+  ST(0) alone, and only that is forgotten. x86-64's FCHS and FABS, which
+  call their handlers, forget them all.
 - They are also forgotten where a jump of the block comes in, and by
   whatever changes the registers without an operation of its own: FNINIT,
   FRSTOR, FFREE and FINCSTP, which run in handlers.
@@ -847,8 +856,9 @@ every call, of Rust or of one of the trampoline's routines, the registers
 are 0 as well, since it may have changed the TLB or what a page is. (The
 routine that checks an access of such a run leaves them where the TLB has
 the access in RAM, as nothing changed then.) So an operation whose code
-always calls one, such as FCHS, ends the runs, and the accesses after it
-are checked anew. A store still looks up whether its 64 bytes have code.
+always calls one, such as FRNDINT, ends the runs, and the accesses after
+it are checked anew. A store still looks up whether its 64 bytes have
+code.
 
 A link to another page checks the TLB's translation of its target, but not
 the A20 gate and paging, which are as when the link was made.
@@ -913,9 +923,12 @@ takes more care:
     the execution loop.
     On ARM64 the table comes first, through a routine the blocks share
     (`a64::return_routine`): the check of four links in each block that
-    returns took 440 bytes. The block's own links, for places that take
-    each other's entry in the table, are looked at in Rust (`jit_return`),
-    which gives the place it finds there its entry back.
+    returns took 440 bytes. A near call has the host fetch the table's entry
+    for its return address, which the return might wait for otherwise: the
+    table's 512 KB compete with the program for a small host's caches. The
+    block's own links, for places that take each other's entry in the table,
+    are looked at in Rust (`jit_return`), which gives the place it finds
+    there its entry back.
   - A return after a segment load in its block may have links to blocks of
     more than one mode at the same EIP, as the load leaves the segments
     flat or not: it takes only the one made in the mode it is in

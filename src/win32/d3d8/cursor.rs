@@ -41,7 +41,7 @@ use crate::win32::user32::cursor::{self, CursorImage, PIXEL_KEEP, PIXEL_SET};
 use crate::win32::user32::{input, resource as shapes};
 
 /// The W32 version whose states have the devices' cursors.
-pub const CURSORS_SAVED: u16 = 258;
+pub const CURSORS_SAVED: u16 = 261;
 
 /// D3DCURSOR_IMMEDIATE_UPDATE.
 const IMMEDIATE_UPDATE: u32 = 1;

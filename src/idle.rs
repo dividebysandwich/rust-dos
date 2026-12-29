@@ -360,9 +360,9 @@ pub struct Observe {
     /// Set by the BIOS keyboard's status call finding no key, and by a
     /// Sleep(0) of the built-in Windows that found no other thread to run.
     pub polled: bool,
-    /// Set by a PeekMessage of the built-in Windows that found nothing,
-    /// and by a GetExitCodeThread or GetExitCodeProcess that found the
-    /// thread or process running.
+    /// Set by a PeekMessage of the built-in Windows that found nothing, by
+    /// a GetExitCodeThread or GetExitCodeProcess that found the thread or
+    /// process running, and by Glide's grSstVRetraceOn.
     pub peeked: bool,
     /// Set by a Sleep(0) of the built-in Windows that gave the processor
     /// to another thread of its process (`thread_switched`).
@@ -1916,7 +1916,8 @@ pub fn yield_polled(cpu: &mut Cpu, cs: u16, eip: u32) {
 /// up to the thread's next timer (`pure_call`). As for the clock, peeks
 /// further apart than a head stays armed are no such loop: a game that
 /// peeks once a frame and draws between arms nothing. The same goes for a
-/// GetExitCodeThread or GetExitCodeProcess that found STILL_ACTIVE.
+/// GetExitCodeThread or GetExitCodeProcess that found STILL_ACTIVE, and
+/// for Glide's grSstVRetraceOn.
 pub fn message_peeked(cpu: &mut Cpu, cs: u16, eip: u32) {
     let head = Head { cs, eip, pe: cpu.pe() };
     poll_at(cpu, head, true);

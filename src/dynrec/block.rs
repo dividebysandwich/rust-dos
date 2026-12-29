@@ -23,7 +23,7 @@ use iced_x86::{
 };
 
 use crate::bus::GEN_SHIFT;
-use crate::exec::At;
+use crate::exec::{At, PageOffsets};
 use crate::instructions::{Handler, handler};
 
 /// Bytes of a page from the last place an instruction may start in the
@@ -92,21 +92,50 @@ pub const RETURN_BITS: u32 = 14;
 /// lead elsewhere (a function called from many places in turn) goes there
 /// without the execution loop where its guard holds as a link's would,
 /// in the same mode (`Key::mode`, which no block has where `mode` is
-/// `u32::MAX`). The ARM64 code looks here before its own links.
-#[repr(C)]
+/// `u32::MAX`). The ARM64 code looks here before its own links, and a call
+/// has the host fetch the entry its return will look at
+/// (`a64::Gen::return_ahead`).
+///
+/// A place is on one of the host's cache lines. The table takes 512 KB,
+/// which compete with the program for a small host's second-level cache,
+/// so a look may wait for memory. It has what a link's guard has but for
+/// the A20 gate and paging, which the mode covers.
+#[repr(C, align(32))]
 #[derive(Clone, Copy, Debug)]
 pub struct Return {
-    pub guard: Guard,
+    pub eip: u32,
+    pub cs_base: u32,
+    pub page: u32,
+    pub phys: u32,
     pub mode: u32,
     pub code: usize,
 }
 
+const _: () = assert!(std::mem::size_of::<Return>() == 32);
+
 impl Return {
     pub const NONE: Return = Return {
-        guard: Guard { eip: 0, cs_base: 0, a20: 0, paging: 0, page: 0, phys: 0, mode: u32::MAX },
+        eip: 0,
+        cs_base: 0,
+        page: 0,
+        phys: 0,
         mode: u32::MAX,
         code: 0,
     };
+
+    /// The place in the table for a return to `eip`, as the translated
+    /// code's own look works it out.
+    #[inline(always)]
+    pub const fn index(eip: u32) -> usize {
+        eip as usize & ((1 << RETURN_BITS) - 1)
+    }
+
+    /// The place `guard` is for, in mode `mode`, whose block has its code
+    /// at `code`.
+    pub fn new(guard: &Guard, mode: u32, code: usize) -> Return {
+        let Guard { eip, cs_base, page, phys, .. } = *guard;
+        Return { eip, cs_base, page, phys, mode, code }
+    }
 }
 
 /// How often the instructions that have the sum in a block's code are
@@ -214,6 +243,8 @@ impl BlockData {
     /// up to `SIDE_EXITS` of them that leave it, and stops before the
     /// instruction at the physical address `stop`, where another block
     /// starts, unless it is a loop that goes back to its first instruction.
+    /// It always stops before an instruction at one of the page's offsets
+    /// `never`, which its first isn't at.
     /// None if no block can start there: the interpreter runs that
     /// instruction itself. With `traps`, a block may hold the built-in
     /// Windows's traps (`win32_trap`). `decoded` counts the instructions
@@ -229,6 +260,7 @@ impl BlockData {
         next: Option<u32>,
         stop: Option<u32>,
         traps: bool,
+        never: &PageOffsets,
         side: impl Fn(&Instruction) -> bool,
         decoded: &mut u64,
     ) -> Option<BlockData> {
@@ -258,6 +290,9 @@ impl BlockData {
             {
                 n = code.within(at_stop);
             }
+        }
+        if let Some(at_stop) = (1..n).find(|&ix| never.has(code.offs[ix] as usize)) {
+            n = code.within(at_stop);
         }
         Some(code.block(at, ram, page_gen, next, watch, n))
     }

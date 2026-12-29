@@ -24,7 +24,7 @@ use dynasmrt::aarch64::Aarch64Relocation;
 use dynasmrt::{DynamicLabel, DynasmApi, DynasmLabelApi, VecAssembler, dynasm};
 use iced_x86::ConditionCode;
 
-use super::block::{BlockData, LINKS, RETURN_BITS, SIDE_LINK};
+use super::block::{BlockData, LINKS, RETURN_BITS, Return, SIDE_LINK};
 use super::helpers::*;
 use super::ranges::Operand;
 use super::uop::*;
@@ -342,6 +342,13 @@ fn operand_routine(ops: &mut Asm) {
     dynasm!(ops ; .arch aarch64 ; ret);
 }
 
+/// PRFM PLDL1KEEP, [Xn, offset]: the host is asked for that address in its
+/// first-level cache. `offset` is a multiple of 8 up to 32760. (dynasm has
+/// no form of it with an immediate offset.)
+const fn prfm(n: u32, offset: u32) -> u32 {
+    0xF980_0000 | (offset / 8) << 10 | n << 5
+}
+
 /// `Thunk::Return` and on: X16 = the code of the block at EIP W0 from the
 /// engine's table of places returns went to (`Return`), where its entry
 /// holds: made in the mode the context has, under this CS base and, with
@@ -349,15 +356,13 @@ fn operand_routine(ops: &mut Asm) {
 /// level), for the physical page the TLB has now. (The mode has the A20
 /// gate, paging and CPL.) Else it returns past the caller's jump to X16.
 fn return_routine(ops: &mut Asm, set: Option<u32>) {
-    let g = RETURN_GUARD;
-    const _: () = assert!(GUARD_EIP + 4 == GUARD_CS_BASE && GUARD_PAGE + 4 == GUARD_PHYS);
+    const _: () = assert!(RETURN_EIP + 4 == RETURN_CS_BASE && RETURN_PAGE + 4 == RETURN_PHYS);
     dynasm!(ops
         ; .arch aarch64
-        ; and w2, w0, (1 << RETURN_BITS) - 1
         ; ldr x3, [x20, CTX_RETURNS as u32]
-        ; add w2, w2, w2, lsl 2
-        ; add x2, x3, x2, lsl 3
-        ; ldp w4, w5, [x2, g + GUARD_EIP]
+        ; and w2, w0, (1 << RETURN_BITS) - 1
+        ; add x2, x3, x2, lsl RETURN_SHIFT as u32
+        ; ldp w4, w5, [x2, RETURN_EIP]
         ; ldr w7, [x2, RETURN_MODE as u32]
         ; ldr w8, [x20, CTX_MODE as u32]
     );
@@ -372,7 +377,7 @@ fn return_routine(ops: &mut Asm, set: Option<u32>) {
     if let Some(set) = set {
         dynasm!(ops
             ; .arch aarch64
-            ; ldp w4, w5, [x2, g + GUARD_PAGE]
+            ; ldp w4, w5, [x2, RETURN_PAGE]
             ; ldr x6, [x20, set]
             ; and w3, w4, (layout::TLB_SET - 1) as u32
             ; add w4, w4, 1
@@ -1682,7 +1687,6 @@ fn runs(data: &BlockData, items: &[Option<Vec<Uop>>], env: &super::Env) -> super
     // that `Gen::fpu_sum` has no inline code for, such as one for 64 bits.
     let sums = !has_inline_sums((env.fpu_control >> 8) as u8);
     let calls = |uop: &Uop| match uop {
-        Uop::FChs | Uop::FAbs => true,
         Uop::FAddSt { .. } | Uop::FAddValue { .. } => sums,
         _ => false,
     };
@@ -2531,6 +2535,56 @@ impl Gen<'_> {
             ; blr x16
         );
         self.called();
+    }
+
+    /// FCHS (`flip`) or FABS: ST(0)'s sign changed or cleared, in its double
+    /// and, unless they are known to be stale, in its 80 bits, as
+    /// `FpuRegs::neg` and `abs` do it. C1 is cleared. A single stays one.
+    /// X1, X2 and W4 are changed.
+    fn fpu_sign(&mut self, flip: bool) {
+        // The byte of the 80 bits that has the sign.
+        const SIGN: usize = layout::fpu::X80 + 9;
+        const C1: u32 = 0x200;
+        let from = self.value(0);
+        let single = self.values.st_single(0);
+        let host = self.values.free();
+        self.values.set_st(0, host, single);
+        if flip {
+            dynasm!(self.ops ; .arch aarch64 ; fneg D(host), D(from));
+        } else {
+            dynasm!(self.ops ; .arch aarch64 ; fabs D(host), D(from));
+        }
+        let top = self.fpu_reg(0);
+        if let Some(p) = top {
+            self.fpu_str(host, p);
+        } else {
+            self.fpu_phys(1, 0);
+            self.cpu_addr(2, layout::fpu::F64);
+            dynasm!(self.ops ; .arch aarch64 ; str D(host), [x2, x1, lsl 3]);
+        }
+        if self.fpu_doubles & 1 == 0 {
+            if let Some(p) = top {
+                self.cpu_addr(2, SIGN + 16 * p);
+            } else {
+                self.cpu_addr(2, SIGN);
+                dynasm!(self.ops ; .arch aarch64 ; add x2, x2, x1, lsl 4);
+            }
+            dynasm!(self.ops ; .arch aarch64 ; ldrb w4, [x2]);
+            if flip {
+                dynasm!(self.ops ; .arch aarch64 ; eor w4, w4, 0x80);
+            } else {
+                dynasm!(self.ops ; .arch aarch64 ; and w4, w4, 0x7F);
+            }
+            dynasm!(self.ops ; .arch aarch64 ; strb w4, [x2]);
+        }
+        self.cpu_addr(2, layout::fpu::FLAGS);
+        dynasm!(self.ops
+            ; .arch aarch64
+            ; ldrh w4, [x2]
+            ; movz w1, C1
+            ; bic w4, w4, w1
+            ; strh w4, [x2]
+        );
     }
 
     /// Call `jit_fpu_reg_op` with `desc` and the handle in `arg`.
@@ -3915,8 +3969,12 @@ impl Gen<'_> {
                 self.field(Access::Ldr32, 1, seg_field(Seg::CS, layout::SEG_LIMIT));
                 dynasm!(self.ops ; .arch aarch64 ; cmp w0, w1 ; b.hi =>gp);
             }
-            Uop::Exit { eip: Src::Imm(target) } => self.leave(Some(target), 0, true),
+            Uop::Exit { eip: Src::Imm(target) } => {
+                self.return_ahead();
+                self.leave(Some(target), 0, true);
+            }
             Uop::Exit { eip: Src::T(t) } => {
+                self.return_ahead();
                 self.flags_back();
                 if self.link {
                     // A return or indirect call.
@@ -4504,18 +4562,12 @@ impl Gen<'_> {
                 dynasm!(self.ops ; .arch aarch64 ; fdiv_done:);
             }
             Uop::FAddSt { dst, a, b, sub } => self.fpu_sum([a, b, dst], sub, None),
-            // These three change ST(0) alone.
-            Uop::FChs => {
-                self.values.set_st(0, 0, false);
-                self.fpu_op(1 << 13, None);
-            }
+            Uop::FChs => self.fpu_sign(true),
+            Uop::FAbs => self.fpu_sign(false),
+            // This changes ST(0) alone.
             Uop::FRndint => {
                 self.values.set_st(0, 0, false);
                 self.fpu_op(6 << 13, None);
-            }
-            Uop::FAbs => {
-                self.values.set_st(0, 0, false);
-                self.fpu_op(7 << 13, None);
             }
             Uop::FTrig { op } => {
                 self.values.forget();
@@ -6063,6 +6115,27 @@ impl Gen<'_> {
         self.returned(T0);
     }
 
+    /// Before the block leaves with a near CALL: have the host fetch the
+    /// table's entry for its return address (`Return`). The return may wait
+    /// for it otherwise: a game returns to thousands of places, and the
+    /// table and the rest of its data don't all fit the caches near the
+    /// processor. This only asks for the entry, so it is right whatever the
+    /// entry holds when the return comes, or if that goes elsewhere. X16 is
+    /// changed.
+    fn return_ahead(&mut self) {
+        let instr = &self.data.instrs[self.ix];
+        if !self.link || !(instr.is_call_near() || instr.is_call_near_indirect()) {
+            return;
+        }
+        let at = (Return::index(instr.next_ip32()) << RETURN_SHIFT) as u32;
+        dynasm!(self.ops
+            ; .arch aarch64
+            ; ldr x16, [x20, CTX_RETURNS as u32]
+            ; add x16, x16, at >> 12, lsl 12
+            ; .u32 prfm(16, at & 0xFFF)
+        );
+    }
+
     /// Leave for EIP `t`, where a return, an indirect call or a far transfer
     /// goes: to the block the engine's table of such places has for it, else
     /// the way `jit_return` finds (`return_routine`). Its mode is the
@@ -6218,6 +6291,14 @@ impl Gen<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The words an assembler gives.
+    #[test]
+    fn a_prefetch_asks_for_its_register_and_offset() {
+        assert_eq!(prfm(16, 0), 0xF980_0200); // prfm pldl1keep, [x16]
+        assert_eq!(prfm(16, 32), 0xF980_1200); // prfm pldl1keep, [x16, #32]
+        assert_eq!(prfm(16, 4064), 0xF987_F200); // prfm pldl1keep, [x16, #4064]
+    }
 
     #[test]
     fn placing_the_cold_code_moves_what_goes_between_the_parts_and_not_the_literal() {
