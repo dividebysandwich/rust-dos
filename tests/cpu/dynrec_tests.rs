@@ -7444,7 +7444,7 @@ fn fpu_signs_of_empty_registers_change_as_in_their_handlers() {
 }
 
 #[test]
-fn fpu_sign_changes_call_no_handler_on_arm64() {
+fn fpu_sign_changes_call_no_handler() {
     const ROUNDS: u32 = 1000;
     let (mut a, mut b) = twins(|rig| {
         rig.write32(DATA, 1.5f32.to_bits());
@@ -7467,7 +7467,7 @@ fn fpu_sign_changes_call_no_handler_on_arm64() {
     });
     run_both(&mut a, &mut b);
     assert_eq!([DATA, DATA + 4].map(|at| b.read32(at)), [1.5, -1.5].map(f32::to_bits));
-    if AVAILABLE && cfg!(target_arch = "aarch64") {
+    if AVAILABLE {
         let calls = b.cpu.dynrec.calls().map_or(0, |c| c.fpu);
         assert!(calls < ROUNDS as u64 / 10, "{calls} calls in {ROUNDS} rounds");
     }

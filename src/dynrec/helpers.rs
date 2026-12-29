@@ -1759,11 +1759,10 @@ fn fpu_helper<R: Default>(cpu: *mut Cpu, ctx: *mut JitCtx, f: impl FnOnce(&mut C
 
 jit_fn! {
     /// The register operations `desc >> 13` says: `Uop::FAddSt` (0, `desc`
-    /// is dst, a << 4, b << 8 and sub << 12), `Uop::FChs` (1),
-    /// `Uop::FLoad80` (2, from RAM at `arg`), `Uop::FToX80` (3, `desc`'s
-    /// low bits the part, which it returns), `Uop::FSqrt` (4),
-    /// `Uop::FToSingle` (5, which returns the single), `Uop::FRndint` (6),
-    /// `Uop::FAbs` (7), `Uop::FTrig` (8 to 11, `FTrigOp::reg_op`),
+    /// is dst, a << 4, b << 8 and sub << 12), `Uop::FLoad80` (2, from RAM
+    /// at `arg`), `Uop::FToX80` (3, `desc`'s low bits the part, which it
+    /// returns), `Uop::FSqrt` (4), `Uop::FToSingle` (5, which returns the
+    /// single), `Uop::FRndint` (6), `Uop::FTrig` (8 to 11, `FTrigOp::reg_op`),
     /// `Uop::FYl2x` (12, `FYL2X_REG_OP`), `Uop::FLoadConst` (13 to 17,
     /// `FConst::reg_op`) and `Uop::FHandler` (18 to 20,
     /// `FHandlerOp::reg_op`).
@@ -1773,10 +1772,6 @@ jit_fn! {
         fpu_helper(cpu, ctx, |cpu| match desc >> 13 {
             0 => {
                 arithmetic::addsub_st(cpu, dst, a, b, desc >> 12 & 1 != 0);
-                0
-            }
-            1 => {
-                arithmetic::fchs(cpu);
                 0
             }
             2 => {
@@ -1794,10 +1789,6 @@ jit_fn! {
             5 => crate::instructions::fpu::data::st0_single_bits(cpu),
             6 => {
                 arithmetic::frndint(cpu);
-                0
-            }
-            7 => {
-                arithmetic::fabs(cpu);
                 0
             }
             8..=11 => {

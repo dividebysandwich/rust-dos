@@ -3864,7 +3864,7 @@ impl Gen<'_> {
                 dynasm!(self.ops ; .arch x64 ; fdiv_done:);
             }
             Uop::FAddSt { dst, a, b, sub } => self.fpu_sum([a, b, dst], sub, None),
-            Uop::FChs => self.fpu_op(1 << 13, None),
+            Uop::FChs => self.fpu_sign(true),
             Uop::FRndint => {
                 const C1: i16 = 0x200;
                 const C1_C2: i16 = 0x600;
@@ -3920,7 +3920,7 @@ impl Gen<'_> {
                 self.load_values(values);
                 dynasm!(self.ops ; .arch x64 ; frndint_done:);
             }
-            Uop::FAbs => self.fpu_op(7 << 13, None),
+            Uop::FAbs => self.fpu_sign(false),
             Uop::FTrig { op } => {
                 self.fpu_op((op.reg_op() << 13) as i32, None);
                 if op.pushes() {
@@ -5239,6 +5239,54 @@ impl Gen<'_> {
             dynasm!(self.ops ; .arch x64 ; or r10d, 0x100);
         }
         dynasm!(self.ops ; .arch x64 ; call QWORD [r12 + CTX_FPU + 32]);
+    }
+
+    /// FCHS (`flip`) or FABS: ST(0)'s sign changed or cleared, in its double
+    /// and, unless they are known to be stale, in its 80 bits, as
+    /// `FpuRegs::neg` and `abs` do it. C1 is cleared. A single stays one.
+    /// RAX, XMM2 and the host's flags are changed.
+    fn fpu_sign(&mut self, flip: bool) {
+        // The byte of the 80 bits that has the sign.
+        const SIGN: i32 = FPU_X80 + 9;
+        const C1: i16 = 0x200;
+        let from = self.value(0);
+        let single = self.values.st_single(0);
+        let host = self.values.free();
+        self.values.set_st(0, host, single);
+        if host != from {
+            dynasm!(self.ops ; .arch x64 ; movapd Rx(host), Rx(from));
+        }
+        dynasm!(self.ops ; .arch x64 ; pcmpeqd xmm2, xmm2);
+        if flip {
+            dynasm!(self.ops ; .arch x64 ; psllq xmm2, 63 ; xorpd Rx(host), xmm2);
+        } else {
+            dynasm!(self.ops ; .arch x64 ; psrlq xmm2, 1 ; andpd Rx(host), xmm2);
+        }
+        let bits = self.fpu_doubles & 1 == 0;
+        if let Some(p) = self.fpu_reg(0) {
+            dynasm!(self.ops ; .arch x64 ; movsd QWORD [rbx + FPU_F64 + p * 8], Rx(host));
+            match (bits, flip) {
+                (false, _) => {}
+                (true, true) => {
+                    dynasm!(self.ops ; .arch x64 ; xor BYTE [rbx + SIGN + p * 16], 0x80u8 as i8);
+                }
+                (true, false) => {
+                    dynasm!(self.ops ; .arch x64 ; and BYTE [rbx + SIGN + p * 16], 0x7F);
+                }
+            }
+        } else {
+            self.fpu_phys(RAX, 0);
+            dynasm!(self.ops ; .arch x64 ; movsd QWORD [rbx + rax * 8 + FPU_F64], Rx(host));
+            if bits {
+                dynasm!(self.ops ; .arch x64 ; shl eax, 4);
+                if flip {
+                    dynasm!(self.ops ; .arch x64 ; xor BYTE [rbx + rax + SIGN], 0x80u8 as i8);
+                } else {
+                    dynasm!(self.ops ; .arch x64 ; and BYTE [rbx + rax + SIGN], 0x7F);
+                }
+            }
+        }
+        dynasm!(self.ops ; .arch x64 ; and WORD [rbx + FPU_FLAGS], !C1);
     }
 
     /// Call `jit_fpu_reg_op` with `desc` and the handle in `arg`.
