@@ -2096,8 +2096,8 @@ each BILINEAR setting filters.
 
 `reelmagic=true` in `[emulator]` puts Sigma Designs' ReelMagic in the
 machine, the MPEG-1 card of 1993. It plays films with their sound over the
-VGA's picture, and the DOS games that came in a ReelMagic version show
-their films with it: Return to Zork, The Horde, Lord of the Rings, Dragon's
+VGA's picture. DOS games that came in a ReelMagic version show their films
+with it, such as Return to Zork, The Horde, Lord of the Rings, Dragon's
 Lair, Crime Patrol, Drug Wars, Flash Traffic and Entity.
 
 ```ini
