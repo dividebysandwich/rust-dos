@@ -786,11 +786,14 @@ fn call_break_handler(cpu: &mut Cpu) {
     cpu.push(handler as u16);
 }
 
-/// Whether MS-DOS turns interrupts on before it runs function `ah`: all but
-/// these five, and those it doesn't have (fixtures/probe-dos-int21-interrupts,
-/// on MS-DOS 6.22 and Windows 98 SE's DOS, whose last function is 73h).
-pub fn runs_with_interrupts_on(ah: u8) -> bool {
-    !matches!(ah, 0x33 | 0x50 | 0x51 | 0x62 | 0x64 | 0x74..)
+/// Whether MS-DOS turns interrupts on before it runs function `ah`. It
+/// doesn't for five of those that fixtures/probe-dos-int21-interrupts
+/// tried, nor for functions it doesn't have: the last is 6Ch on MS-DOS
+/// 6.22 and 73h on Windows 98 SE's DOS. The functions that the probe
+/// didn't try are taken to be like the most of them.
+pub fn runs_with_interrupts_on(ah: u8, version: crate::config::DosVersion) -> bool {
+    let last = if version.at_least(7, 0) { 0x73 } else { 0x6C };
+    ah <= last && !matches!(ah, 0x33 | 0x50 | 0x51 | 0x62 | 0x64)
 }
 
 /// DOS back from the Ctrl+C handler `call_break_handler` called. With an

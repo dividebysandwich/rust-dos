@@ -13,14 +13,15 @@ counted, the handler ran after the call.
 
 "sweep" is a map of the functions, 16 to a line from 00h on, called with
 arguments that do no harm, most of them wrong: "1" let the tick in, "."
-didn't, and a blank wasn't tried.
+didn't, and a blank wasn't tried. It doesn't tell InDOS or the flag after
+the call, which only the functions with a line of their own have.
 
 ## Results
 
 MS-DOS 6.22 and Windows 98 SE in its DOS mode agree on INT 21h:
 
 - The timer's interrupt is taken inside the call, for each function tried
-  but 33h, 50h, 51h, 62h, 64h and those DOS doesn't have: 6Eh and up on
+  but 33h, 50h, 51h, 62h, 64h and those DOS doesn't have: 6Dh and up on
   MS-DOS 6.22, 74h and up on Windows 98 SE. (On Windows 98 SE the count of
   ticks moves by 0 or -1 over 2Ch and 2Ah, though the handler ran in them.)
 - A call that fails at once does so too: 3Dh with a file that isn't there,
@@ -32,13 +33,16 @@ MS-DOS 6.22 and Windows 98 SE in its DOS mode agree on INT 21h:
   and to the program's when that puts the old one back ("25 undo", where N
   marks the program's new handler).
 - The handler finds InDOS at 1, and runs on another stack than the
-  program's. InDOS is 1 at the ticks during a long read too (the ticks, and
-  the least and the most that InDOS was).
+  program's. InDOS is 1 too at the ticks over 40 long reads ("long read":
+  the ticks, and the least and the most that InDOS was), though these may
+  have come at a call's start.
 - It makes no difference that the caller has interrupts on, with the STI
   right before the INT 21h, so that the tick still waits ("sti").
 - The call returns with the caller's flag: interrupts are off again, and
-  InDOS is 0. It is 0 too in a child program and after it has ended, by
-  AH=4Ch (C), AH=31h (K) or INT 20h (T), each with a tick that waits.
+  InDOS is 0.
+  The lines "child" (InDOS in a child program, by its exit code, and after
+  it) say no more than that it isn't left at 1: they don't show whether
+  the child ran.
 - A call made with interrupts off inside an interrupt's handler lets the
   next one through in the same way ("in handler": two ticks, and the
   second one's handler finds InDOS at 1; on rust-dos before, it came after
@@ -57,12 +61,15 @@ mouse driver does nothing.
   its DOS prompt with `BootGUI=0` in MSDOS.SYS. Both had HIMEM.SYS,
   EMM386.EXE NOEMS and DOS=HIGH,UMB in CONFIG.SYS.
 - `results-rust-dos-main.txt`: rust-dos before INT 21h did this.
-- `results-rust-dos.txt`: rust-dos now. INT 21h's map is Windows 98
-  SE's. The handler runs on the program's stack there, and the BIOS's calls
+- `results-rust-dos.txt`: rust-dos now. INT 21h's map is MS-DOS
+  6.22's, as rust-dos gives itself out as DOS 5.0 there. With
+  `dos_version=7.1` the last function is 73h, as on Windows 98 SE. The handler runs on the program's stack there, and the BIOS's calls
   still let nothing through (#5650). There is no long read, as its C: has no
   COMMAND.COM.
 
-Not tried, and unchanged in rust-dos: INT 20h, 25h, 26h and 27h, the calls
+Not tried: the functions that are blank in the map, of which most wait for
+a key or need a buffer. rust-dos lets interrupts in for them as for the
+others. Also not tried, and unchanged in rust-dos: INT 20h, 25h, 26h and 27h, the calls
 of a DPMI program that reach DOS through its host, and those of a program
 in Windows' DOS box.
 

@@ -131,16 +131,18 @@ pub fn return_from_hle(cpu: &mut Cpu, vector: u8) {
 /// handler from before, and none comes to the new one from this call while
 /// the program, with interrupts off, may still be setting it up.
 ///
-/// The mouse's events wait for the handler of an interrupt that outranks
-/// the mouse's IRQ 12 to end, as the PICs would hold that IRQ back: a
-/// timer's handler that calls DOS isn't interrupted by them.
+/// The mouse's events wait until the handler of an interrupt that outranks
+/// the mouse's IRQ 12 has acknowledged it, as a PIC holds back all
+/// requests of the same or a lower priority than one in service (Intel's
+/// 8259A data sheet, "Fully Nested Mode"): a timer's handler that calls
+/// DOS before that isn't interrupted by them.
 pub fn let_interrupts_in(cpu: &mut Cpu) -> bool {
     let bus = &cpu.bus;
     if !bus.interrupt_requested()
         || (bus.pic.pending().is_none() && !bus.pic.outranks_service(12))
         || !cpu.dos_mode()
         || (cpu.cs(), cpu.ip()) == (0xF000, crate::bios::DOS_ENTRY_TRAP)
-        || !int21::runs_with_interrupts_on(cpu.get_ah())
+        || !int21::runs_with_interrupts_on(cpu.get_ah(), cpu.bus.dos_version)
     {
         return false;
     }

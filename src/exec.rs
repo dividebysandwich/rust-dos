@@ -583,8 +583,12 @@ fn deliver_pending(cpu: &mut Cpu) -> bool {
     // mode (reflected there for a DPMI client in protected mode). The
     // built-in driver calls it in place of the handler of the IRQ a real
     // driver unmasks for the mouse, so a call ends a HLT, whatever the
-    // PICs' masks (#4025).
-    let called = crate::mouse::deliver_callback(cpu);
+    // PICs' masks (#4025). It isn't called where INT 21h let another
+    // interrupt in, with one in service that outranks the mouse's
+    // (`interrupts::let_interrupts_in`).
+    let held = (cpu.cs(), cpu.ip()) == (0xF000, crate::bios::DOS_ENTRY)
+        && !cpu.bus.pic.outranks_service(12);
+    let called = !held && crate::mouse::deliver_callback(cpu);
     if called {
         cpu.interrupts_taken += 1;
         if cpu.state == CpuState::Halted {

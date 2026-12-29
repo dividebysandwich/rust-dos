@@ -201,7 +201,8 @@ fn a_call_that_dos_answers_with_interrupts_off_lets_none_through() {
 
 /// A timer's handler that calls DOS before it acknowledges its interrupt
 /// isn't interrupted by the mouse's event handler: the PICs hold IRQ 12
-/// back until then.
+/// back until then. Nor is a keyboard's, where the timer's interrupt comes
+/// through.
 #[test]
 fn a_mouse_event_waits_for_the_timers_handler() {
     let base = PathBuf::from("target/test_int21_interrupts/mouse");
@@ -220,4 +221,21 @@ fn a_mouse_event_waits_for_the_timers_handler() {
     assert!(!lets_in(1 << 0), "in the timer's handler");
     assert!(lets_in(1 << 7), "in a handler that IRQ 12 outranks");
     assert!(lets_in(0));
+
+    // The event's handler, which would run from the stub.
+    cpu.bus.mouse.callback_cs = cpu.current_psp;
+    cpu.bus.mouse.callback_ip = 0x100;
+    cpu.bus.mouse.pending_callback_events = 1;
+    cpu.bus.pic.master.isr = 1 << 1;
+    cpu.bus.pic.raise(0);
+    cpu.set_reg8(iced_x86::Register::AH, 0x0B);
+    cpu.set_cs(0xF000);
+    cpu.set_ip(rust_dos::bios::hle_trap(0x21));
+    assert!(rust_dos::interrupts::let_interrupts_in(&mut cpu));
+    cpu.bus.refresh_irq();
+    cpu.bus.pic_drop(0);
+    let batch = cpu.bus.clock.icount + 1;
+    cpu.bus.start_batch(batch);
+    exec::run_batch(&mut cpu, &mut NoHook, false);
+    assert_eq!(cpu.bus.mouse.pending_callback_events, 1, "it still waits");
 }
