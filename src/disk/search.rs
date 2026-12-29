@@ -259,6 +259,15 @@ impl DiskController {
     // Returns: Attribute Byte (0x20 = Archive, 0x10 = Subdir, etc.)
     #[allow(dead_code)]
     pub fn get_file_attribute(&self, filename: &str) -> Result<u16, u8> {
+        // In a folder of shown system files, whether the drive has the file
+        // is asked before what it is.
+        self.start_look();
+        let found = self.file_attribute(filename);
+        self.end_look();
+        found
+    }
+
+    fn file_attribute(&self, filename: &str) -> Result<u16, u8> {
         if let Some(attr) = self.system_attribute(filename) {
             return Ok(attr);
         }
@@ -281,12 +290,12 @@ impl DiskController {
         // A name its folder's entries lack is no file (`locate_found`), as
         // to `is_file` and opens.
         let (drive, path, missing) = self.locate_found(filename).ok_or(0x03)?;
-        if missing || !hostfs::exists(&path) {
+        let Some(meta) = (!missing).then(|| self.look_at(&path)).flatten() else {
             return Err(self.missing_error(filename));
-        }
+        };
 
         let mut attr: u16 = 0;
-        if hostfs::is_dir(&path) {
+        if meta.is_dir {
             attr |= 0x10; // Directory
         } else {
             attr |= 0x20; // Archive (standard file)
@@ -294,8 +303,7 @@ impl DiskController {
         // Reflect host read-only state into DOS R/O bit. On Unix, read-only means
         // no user-write permission. On Windows, the readonly flag. Everything
         // on read-only media is R/O too.
-        let host_ro = hostfs::metadata(&path).is_ok_and(|m| m.readonly);
-        if host_ro || !self.is_writable(drive) {
+        if meta.readonly || !self.is_writable(drive) {
             attr |= 0x01;
         }
         Ok(attr)
