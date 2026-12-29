@@ -347,7 +347,11 @@ fn colors7(
     if shining.is_none() && setup.fog.is_none() && !copy {
         return (diffuse, None);
     }
-    let made = pipeline::color(p.specular);
+    // Without a highlight only the fog's factor, its alpha, counts.
+    let made = match shining {
+        Some(_) => pipeline::color(p.specular),
+        None => pipeline::alpha(p.specular[3]),
+    };
     let own = v.specular.unwrap_or(0);
     let (rgb, alpha) = match shining {
         Some(l) => (made, specular_source(l, v)),
@@ -384,7 +388,11 @@ fn colors6(
 ) -> (Option<u32>, Option<u32>) {
     const NO_SPECULAR: u32 = 0x0001_0101;
     let black = |l: &pipeline::Lighting| specular_source(l, v) & 0x00FF_FFFF == 0;
-    let made = pipeline::color(p.specular);
+    // Without a highlight only the fog's factor, its alpha, counts.
+    let made = match setup.lighting {
+        Some(_) if shines => pipeline::color(p.specular),
+        _ => pipeline::alpha(p.specular[3]),
+    };
     let (diffuse, specular) = match &setup.lighting {
         Some(l) if shines && (made & 0x00FF_FFFF != 0 || black(l)) => {
             (pipeline::color(p.diffuse), made & 0x00FF_FFFF)
