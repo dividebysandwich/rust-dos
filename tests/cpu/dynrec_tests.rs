@@ -3914,9 +3914,11 @@ fn flags_into(setup: impl Fn(&mut Rig), before: Code, body: Code) -> (Rig, DynSt
 }
 
 /// AL = the opcode byte of MOV EBX, EAX or MOV EAX, EBX (89 C3 or 8B C3),
-/// in turn from pass to pass.
+/// each for four passes in turn: long enough for the blocks around it to be
+/// linked again.
 fn changing_mov(a: &mut CodeAssembler) -> Result<(), IcedError> {
     a.mov(eax, ecx)?;
+    a.shr(eax, 2)?;
     a.and(eax, 1)?;
     a.lea(eax, ptr(eax * 2 + 0x89))
 }
@@ -3997,7 +3999,8 @@ fn flags_of_the_block_before_survive_a_store_into_the_rest_of_the_block() {
 
 #[test]
 fn flags_of_the_block_before_survive_a_block_that_is_translated_again() {
-    // The block before rewrites the body, whose code finds it as it starts.
+    // The block before rewrites the body, which it is linked to, and whose
+    // code finds that as it starts.
     let (_, stats) = flags_into(
         |_| {},
         &|a| {
@@ -4046,7 +4049,7 @@ fn flags_of_the_block_before_reach_an_interrupt_that_the_block_lets_through() {
 fn flags_of_the_block_before_reach_the_interpreters_handlers() {
     // SMSW and DAA run through their handlers: SMSW leaves the flags as
     // they are, and DAA reads CF and AF. A REP STOSB too long for the
-    // translated loop, and an FADD of empty registers, are translated, but
+    // translated loop, and an FCOM of empty registers, are translated, but
     // run through theirs after all.
     let (b, _) = flags_into(|_| {}, &|_| Ok(()), &|a| {
         a.smsw(bx)?;
@@ -4069,11 +4072,11 @@ fn flags_of_the_block_before_reach_the_interpreters_handlers() {
         assert!(handled(&b, Mnemonic::Stosb) > 1000);
     }
     let (b, _) = flags_into(|_| {}, &|_| Ok(()), &|a| {
-        a.fadd_2(st0, st1)?;
+        a.fcom_2(st0, st1)?;
         a.mov(ebx, ecx)
     });
     if AVAILABLE {
-        assert!(handled(&b, Mnemonic::Fadd) > 1000);
+        assert!(handled(&b, Mnemonic::Fcom) > 1000);
     }
 }
 
@@ -4220,7 +4223,7 @@ fn flags_a_handler_leaves_reach_the_next_block_whichever_way_the_block_ends() {
 fn flags_a_function_leaves_reach_each_place_it_returns_to() {
     // A function returns to twelve places in turn, more than its return
     // has links for, with other flags each time. The instruction at the
-    // sixth is rewritten on every pass, so the block there goes and the
+    // sixth changes every four passes, so the block there goes and the
     // return's link to it ends.
     let f = CODE + 0x1000;
     let (mut a, mut b) = twins(|rig| {
