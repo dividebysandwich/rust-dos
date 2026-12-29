@@ -606,7 +606,7 @@ fn each_film_has_its_routine() {
     };
     assert_eq!(stopped(a), [0x1000_0000]);
     assert_eq!(stopped(b), [0x2000_0000]);
-    assert_eq!(stopped(c), []);
+    assert!(stopped(c).is_empty());
     p.call(0x0B, a, 0, 0x3000_0000);
     p.call(3, a, 0, 0);
     p.call(4, a, 0, 0);
