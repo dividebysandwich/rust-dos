@@ -345,7 +345,8 @@ pub(super) struct Es {
     /// The depth buffer that `colours` still has as it is, for the next
     /// read. Whatever uses the context ends it (`ToadForceGl::enter`),
     /// and so does a texture that goes: only reads of rows with nothing
-    /// between them find it (`ToadForceGl::read_rows`).
+    /// but reads of colours between them find it
+    /// (`ToadForceGl::read_rows`).
     pub(super) kept: Cell<Option<Kept>>,
     /// The depth buffers of `stand_in`, the last used last.
     depths: Vec<(DepthKey, glow::Texture)>,
@@ -868,7 +869,7 @@ impl ToadForceGl {
     /// # Safety
     ///
     /// The context is current, in the state `enter` leaves, and with
-    /// `kept` nothing used it since the read that gave it.
+    /// `kept` only reads of colours used it since the read that gave it.
     pub(super) unsafe fn read_kept(
         &mut self,
         texture: glow::Texture,

@@ -2298,7 +2298,7 @@ fn rows_of_the_depth_read_in_series_are_the_whole_read_backs() {
 
 /// How often OpenGL ES draws a depth buffer to read it: once for each
 /// series of reads after the first, and never the whole of it where a
-/// picture has one read.
+/// picture has one read. Reads of the colours between them change nothing.
 #[test]
 #[ignore = "requires a desktop OpenGL context"]
 fn a_series_of_depth_reads_draws_the_buffer_once() {
@@ -2307,7 +2307,9 @@ fn a_series_of_depth_reads_draws_the_buffer_once() {
         // Desktop OpenGL reads a depth buffer as it is.
         return;
     }
-    for (rows, whole, drawn) in [(1, 0, 5), (2, 4, 6), (4, 4, 8)] {
+    let cases = [(1, 0, 5), (2, 4, 6), (4, 4, 8)];
+    let cases = cases.iter().flat_map(|&c| [(c, false), (c, true)]);
+    for ((rows, whole, drawn), colours) in cases {
         let mut rig = Rig::new(Format::X8R8G8B8, Some(Format::D16));
         rig.card.set_host(Some(bench.host()), &mut rig.memory);
         rig.states(&[(RS_ZENABLE, 1)]);
@@ -2315,8 +2317,13 @@ fn a_series_of_depth_reads_draws_the_buffer_once() {
             rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0xFF20_2020, 1.0, 0, &[]);
             rig.draw(&quad_z(2.0 + picture as f32, 2.0, 40.0, 0xFFFF_0000, 0.5));
             for i in 0..rows {
-                let bytes = band(&depth_of_16(DEPTH), 7 * i + picture, 7 * i + picture + 1);
+                let row = 7 * i + picture;
+                let bytes = band(&depth_of_16(DEPTH), row, row + 1);
                 rig.card.settle_rows(&mut rig.memory, bytes, Cause::Driver);
+                if colours {
+                    let bytes = band(&rig.target(COLOUR).colour, row, row + 1);
+                    rig.card.settle_rows(&mut rig.memory, bytes, Cause::Driver);
+                }
             }
         }
         let status = rig.card.describe(Rig::live());
@@ -2324,7 +2331,7 @@ fn a_series_of_depth_reads_draws_the_buffer_once() {
         let counts = ["depth_reads", "whole_depth_reads", "kept_depth_reads"];
         let counts = counts.map(|c| gles[c].as_u64().unwrap());
         let want = [drawn, whole, u64::from(5 * rows) - drawn];
-        assert_eq!(counts, want, "{rows} rows");
+        assert_eq!(counts, want, "{rows} rows, colours too: {colours}");
     }
 }
 

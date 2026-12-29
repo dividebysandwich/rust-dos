@@ -1258,10 +1258,11 @@ impl ToadForceGl {
             false => (format, kind),
         };
         self.reads += 1;
-        // Taken before `enter` ends it: this read changes nothing, so
-        // what it finds holds after it too.
+        // Taken before `enter` ends it: this read changes no surface.
+        // One of colours leaves `Es::colours` alone too, so what was kept
+        // holds after it. One of depths may draw there.
         let before = self.es.kept.take();
-        let mut kept = None;
+        let mut kept = before.filter(|_| !depth_format);
         let mut pixels = std::mem::take(&mut self.read_bytes);
         pixels.resize((surface.width * (rows.1 - rows.0) * bytes) as usize, 0);
         // SAFETY: the context is current (see the module comment), and
