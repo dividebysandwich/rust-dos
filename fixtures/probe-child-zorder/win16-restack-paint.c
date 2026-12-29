@@ -6,6 +6,8 @@ static HFILE output;
 static HWND root, other, raised, pane, canvas;
 static unsigned phase;
 
+enum operation { RAISE, LOWER, DEFER_LOWER };
+
 static void put(LPCSTR text)
 {
     _lwrite(output, text, lstrlen(text));
@@ -69,15 +71,16 @@ static HWND child(HINSTANCE instance, HWND parent, DWORD extra, int x, int y,
                         width, height, parent, 0, instance, 0);
 }
 
-static void measure(HINSTANCE instance, DWORD clipping, BOOL raise)
+static void measure(HINSTANCE instance, DWORD document_clip,
+                    DWORD pane_clip, enum operation operation)
 {
     RECT rect;
     BOOL pending;
     root = CreateWindow("ZPaint", "Restack probe",
                         WS_OVERLAPPEDWINDOW | WS_VISIBLE | WS_CLIPCHILDREN,
                         40, 40, 440, 340, 0, 0, instance, 0);
-    raised = child(instance, root, WS_CLIPSIBLINGS | clipping, 10, 10, 360, 250);
-    pane = child(instance, raised, clipping, 0, 0, 350, 240);
+    raised = child(instance, root, WS_CLIPSIBLINGS | document_clip, 10, 10, 360, 250);
+    pane = child(instance, raised, pane_clip, 0, 0, 350, 240);
     canvas = child(instance, pane, WS_BORDER, 60, 60, 100, 80);
     other = child(instance, root, WS_CLIPSIBLINGS | WS_BORDER, 40, 40, 210, 170);
     if (!root || !raised || !pane || !canvas || !other) {
@@ -92,12 +95,20 @@ static void measure(HINSTANCE instance, DWORD clipping, BOOL raise)
     ValidateRect(raised, 0);
     ValidateRect(pane, 0);
     ValidateRect(canvas, 0);
-    put(clipping ? "clip descendants " : "unclipped descendants ");
-    put(raise ? "raise\r\n" : "lower sibling\r\n");
+    put(document_clip ? "document clips, " : "document open, ");
+    put(pane_clip ? "pane clips, " : "pane open, ");
+    put(operation == RAISE ? "raise\r\n" : operation == LOWER
+        ? "lower sibling\r\n" : "defer lowering sibling\r\n");
     phase = 1;
-    if (raise)
+    if (operation == RAISE) {
         BringWindowToTop(raised);
-    else
+    } else if (operation == DEFER_LOWER) {
+        HDWP defer = BeginDeferWindowPos(1);
+        defer = DeferWindowPos(defer, other, HWND_BOTTOM, 0, 0, 0, 0,
+                               SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        if (defer)
+            EndDeferWindowPos(defer);
+    } else
         SetWindowPos(other, HWND_BOTTOM, 0, 0, 0, 0,
                      SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     phase = 2;
@@ -126,10 +137,18 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
     wc.hbrBackground = (HBRUSH)(COLOR_WINDOW + 1);
     if (!RegisterClass(&wc))
         return 2;
-    measure(instance, 0, TRUE);
-    measure(instance, 0, FALSE);
-    measure(instance, WS_CLIPCHILDREN, TRUE);
-    measure(instance, WS_CLIPCHILDREN, FALSE);
+    measure(instance, 0, 0, RAISE);
+    measure(instance, 0, 0, LOWER);
+    measure(instance, 0, 0, DEFER_LOWER);
+    measure(instance, WS_CLIPCHILDREN, 0, RAISE);
+    measure(instance, WS_CLIPCHILDREN, 0, LOWER);
+    measure(instance, WS_CLIPCHILDREN, 0, DEFER_LOWER);
+    measure(instance, 0, WS_CLIPCHILDREN, RAISE);
+    measure(instance, 0, WS_CLIPCHILDREN, LOWER);
+    measure(instance, 0, WS_CLIPCHILDREN, DEFER_LOWER);
+    measure(instance, WS_CLIPCHILDREN, WS_CLIPCHILDREN, RAISE);
+    measure(instance, WS_CLIPCHILDREN, WS_CLIPCHILDREN, LOWER);
+    measure(instance, WS_CLIPCHILDREN, WS_CLIPCHILDREN, DEFER_LOWER);
     put("done\r\n");
     _lclose(output);
     return 0;

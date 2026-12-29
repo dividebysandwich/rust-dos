@@ -75,7 +75,15 @@
     },
     {
       "ms": 12500,
-      "shot": "after-open"
+      "shot": "after-open",
+      "input": [
+        {
+          "type": "wait_frame",
+          "hash": "ae854e6acbb919510ea6f9e5",
+          "label": "biplane-first-paint",
+          "timeout_ms": 850
+        }
+      ]
     },
     {
       "ms": 27000,

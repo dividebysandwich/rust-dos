@@ -152,11 +152,11 @@ WS_CLIPCHILDREN. A synchronous canvas erase would clear its update
 region before the program can draw the model in WM_PAINT.
 
 `win16-restack-paint.c` raises a child with BringWindowToTop and lowers
-its sibling with SetWindowPos. It repeats both operations with and
-without WS_CLIPCHILDREN on the document and pane. In the native result,
-the unclipped canvas still needs paint after the call and paints when
-queued messages are dispatched. The clipped case receives its erase
-inside the call and has no pending canvas paint after validation.
+its sibling with SetWindowPos or a one-item DeferWindowPos batch. It
+varies WS_CLIPCHILDREN independently on the document and pane. The
+first parent in the chain without the style leaves its descendants
+to the queued paint. When both parents clip children, the canvas
+erases inside the restack and has no pending paint after validation.
 
 Build the probe with Open Watcom:
 
