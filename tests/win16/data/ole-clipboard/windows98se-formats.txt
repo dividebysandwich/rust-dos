@@ -11,6 +11,13 @@ initialize 00000000
 initialized empty 80000008
 GetClipboard initialized empty 00000000
   output (0 unchanged, 1 null, 2 object) 00000002
+GetData empty text 80040064
+  GetData output type 00000000
+  GetData leaves handle marker 00000000
+  GetData leaves release marker 00000000
+  failure medium 12: 00000000 00000000 00000000
+  GetDataHere 8004006A
+  GetDataHere same handle 00000001
 initialized CF_TEXT 80000008
 GetClipboard initialized CF_TEXT 00000000
   output (0 unchanged, 1 null, 2 object) 00000002

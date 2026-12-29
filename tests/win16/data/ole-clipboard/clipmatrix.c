@@ -282,6 +282,21 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
     report(log, "initialize", initialize(0));
     report(log, "initialized empty", flush());
     report_get(log, "GetClipboard initialized empty", get);
+    {
+        DataObject value = 0;
+        FORMATETC fmt;
+        memset(&fmt, 0, sizeof(fmt));
+        fmt.cfFormat = CF_TEXT;
+        fmt.dwAspect = DVASPECT_CONTENT;
+        fmt.lindex = -1;
+        fmt.tymed = TYMED_HGLOBAL;
+        if (get(&value) == 0 && value) {
+            LPDATAOBJECT object = (LPDATAOBJECT)value;
+            io_case(log, object, "GetData empty text", &fmt, TYMED_HGLOBAL,
+                    0, GMEM_MOVEABLE, FALSE);
+            object->lpVtbl->Release(object);
+        }
+    }
     if (!OpenClipboard(owner))
         return 7;
     text = GlobalAlloc(GMEM_MOVEABLE, sizeof(marker));
