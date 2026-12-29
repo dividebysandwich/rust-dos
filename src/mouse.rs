@@ -286,6 +286,28 @@ impl MouseState {
     /// `moves_by_motion` hold for a second after.
     pub fn note_steering(&mut self, now_ns: u64) {
         self.last_relative_ns = Some(now_ns);
+        let at = self.stick_position(now_ns);
+        self.steered = Some((at, now_ns));
+    }
+
+    /// Where the mouse is as a joystick (`joysticktype=mouse`): the
+    /// cursor's place. While a program steers with the motion
+    /// (`note_steering`), it is where the motion alone has taken the
+    /// mouse since that began: Jane's F-15 puts the cursor back in the
+    /// middle for every picture, which would centre the stick.
+    pub fn stick_position(&self, now_ns: u64) -> (i32, i32) {
+        match self.steered {
+            Some((at, since)) if recent(Some(since), now_ns, 1_000_000_000) => at,
+            _ => (self.x, self.y),
+        }
+    }
+
+    /// Move the joystick of `stick_position` by the mouse's own motion.
+    fn steer(&mut self, dx: i32, dy: i32) {
+        if let Some(((x, y), _)) = &mut self.steered {
+            *x = x.saturating_add(dx).clamp(self.min_x, self.max_x);
+            *y = y.saturating_add(dy).clamp(self.min_y, self.max_y);
+        }
     }
 
     /// Whether the program reads the mouse's motion (AX=000Bh), as games
@@ -421,6 +443,7 @@ impl MouseState {
             self.serial_dy += y - last_y;
             self.motion.0 = self.motion.0.wrapping_add(x - last_x);
             self.motion.1 = self.motion.1.wrapping_add(y - last_y);
+            self.steer(x - last_x, y - last_y);
         }
         let new_x = x.clamp(self.min_x, self.max_x);
         let new_y = y.clamp(self.min_y, self.max_y);
@@ -522,6 +545,7 @@ impl MouseState {
         self.serial_dy += dy;
         self.motion.0 = self.motion.0.wrapping_add(dx);
         self.motion.1 = self.motion.1.wrapping_add(dy);
+        self.steer(dx, dy);
         self.add_mickeys(dx, dy);
         self.pending_callback_events |= 0x01; // motion
         self.x = (self.x + dx).clamp(self.min_x, self.max_x);
@@ -1094,7 +1118,7 @@ crate::state_fields!(MouseState {
     callback_mask, callback_cs, callback_ip, pending_callback_events,
     unused, rest_x, rest_y, ps2, range_set,
 } skip {
-    serial_dx, serial_dy, motion, last_call_ns, last_relative_ns, mickey_scale, graphics_cursor,
+    serial_dx, serial_dy, motion, last_call_ns, last_relative_ns, steered, mickey_scale, graphics_cursor,
     text_cursor,
 });
 

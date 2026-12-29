@@ -120,7 +120,7 @@ fn position(cpu: &mut Cpu, id: u32) -> Result<Position, u32> {
     let (counts, buttons) = cpu
         .bus
         .joystick
-        .joystick(&cpu.bus.mouse, id as usize)
+        .joystick(&cpu.bus.mouse_stick(), id as usize)
         .ok_or(JOYERR_UNPLUGGED)?;
     // An axis the joystick doesn't have reads 0.
     let mut axes = [0; 4];

@@ -3669,7 +3669,10 @@ impl Bus {
             }
 
             // The game port: the joysticks' axes and buttons.
-            0x0201 => self.joystick.read(&self.mouse, now_ns),
+            0x0201 => {
+                let mouse = self.mouse_stick();
+                self.joystick.read(&mouse, now_ns)
+            }
 
             // The printer on the parallel port.
             p if self.printer_claims(p) => self.printer_read(p),
