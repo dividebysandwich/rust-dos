@@ -12,7 +12,7 @@ drive runs with an overlay and the CD is read-only.
 The scene runs from power-on in built-in Windows 98 SE at 30,000 cycles.
 It starts `BRICKS.EXE` at the DOS prompt and captures the display at
 6.5 seconds of emulated time. Before #5667, Bricks reached missing
-Win16 `OLE2.OleFlushClipboard` and exits to DOS.
+Win16 `OLE2.OleFlushClipboard` and exited to DOS.
 
 Run `editor.plan.json` with the same arguments to select the red brick
 tool, place two bricks and check the resulting picture. The scene

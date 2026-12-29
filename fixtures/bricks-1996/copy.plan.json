@@ -259,6 +259,10 @@
           "timeout_ms": 850
         }
       ]
+    },
+    {
+      "ms": 22050,
+      "shot": "after-dos-return"
     }
   ],
   "click_settle_ms": 150
