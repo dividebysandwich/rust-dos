@@ -722,6 +722,16 @@ fn pixel_counter(cpu: &mut Cpu, reg: usize) -> u32 {
     hw::read(cpu, reg) & 0xFF_FFFF
 }
 
+/// The highest address a texture may start at: 0 on a Banshee without a
+/// display, as with 3dfx's Glide 3 on a Voodoo3
+/// (`fixtures/probe-glide-lfb-extent`).
+fn gr_tex_max_address(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
+    if hw::banshee(cpu) && !state(cpu).screen.open {
+        return Some(0);
+    }
+    x::gr_tex_max_address(cpu, a)
+}
+
 /// The answer to grGet's question `what`, as 32-bit words, or None for
 /// a question this library doesn't answer. `asked` is the first word
 /// the program passed, which GR_VERTEX_PARAMETER reads.
@@ -747,14 +757,14 @@ fn get(cpu: &mut Cpu, what: u32, asked: u32) -> Option<Vec<u32>> {
         LFB_PIXEL_PIPE => vec![TRUE],
         MAX_TEXTURE_SIZE => vec![256],
         MAX_TEXTURE_ASPECT_RATIO => vec![3],
-        MEMORY_FB => vec![board.fb_bytes],
-        MEMORY_TMU => vec![hw::texture_memory(cpu, 0).1],
-        // A Banshee's textures are in its frame buffer.
-        MEMORY_UMA => vec![if banshee {
-            hw::texture_memory(cpu, 0).1
+        MEMORY_FB => vec![if banshee {
+            hw::buffer_memory(cpu)
         } else {
-            0
+            board.fb_bytes
         }],
+        MEMORY_TMU => vec![hw::texture_memory(cpu, 0).1],
+        // A Banshee's one memory, for its buffers and its textures.
+        MEMORY_UMA => vec![if banshee { board.fb_bytes } else { 0 }],
         NON_POWER_OF_TWO_TEXTURES => vec![FALSE],
         // The frame buffer chips (Pixelfx), two only for a pair of
         // Voodoo2s in SLI, which the emulator doesn't have; not the
@@ -1341,7 +1351,7 @@ pub static APIS: &[Api] = &[
     ),
     stdcall("_grTexFilterMode@12", 79, 3, x::gr_tex_filter_mode),
     stdcall("_grTexLodBiasValue@8", 80, 2, x::gr_tex_lod_bias_value),
-    stdcall("_grTexMaxAddress@4", 81, 1, x::gr_tex_max_address),
+    stdcall("_grTexMaxAddress@4", 81, 1, gr_tex_max_address),
     stdcall("_grTexMinAddress@4", 82, 1, x::gr_tex_min_address),
     stdcall("_grTexMipMapMode@12", 83, 3, x::gr_tex_mip_map_mode),
     stdcall("_grTexMultibase@8", 84, 2, x::gr_tex_multibase),

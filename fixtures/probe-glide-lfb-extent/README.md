@@ -105,7 +105,5 @@ don't change the desktop's picture, and read as all ones, where the driver
 gives 000000FFh. Pixels right of the picture in the last row of tiles still
 come out at the memory's start here.
 
-These answers aren't the driver's here: grGet(GR_MEMORY_FB) and
-GR_MEMORY_UMA, and grTexMaxAddress without a display. The Banshee has the
-same places here as the Voodoo 3, and one unit with all of the texture
-memory. The probe hasn't run on one.
+The Banshee has the same places here as the Voodoo 3, and one unit with all
+of the texture memory. The probe hasn't run on one.

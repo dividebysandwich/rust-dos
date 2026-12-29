@@ -1742,6 +1742,7 @@ const GLIDE3: &[&str] = &[
 // Glide 3's values the program uses.
 const GR_NUM_TMU: u32 = 0x13;
 const GR_MEMORY_FB: u32 = 0x0C;
+const GR_MEMORY_UMA: u32 = 0x0E;
 const GR_HARDWARE: u32 = 0xA1;
 const GR_VERSION: u32 = 0xA4;
 const GR_QUERY_ANY: u32 = u32::MAX;
@@ -2070,10 +2071,13 @@ fn glide3_program() -> (Vec<u8>, u32) {
         for (slot, p) in points.into_iter().enumerate() {
             c.pixel(a, l, GR_BUFFER_BACKBUFFER, p, slot as u32)?;
         }
+        get(&mut c, a, GR_MEMORY_UMA, 2)?;
         let context = 2;
         a.mov(eax, dword_ptr(l.at(RESULTS + 4 * context)))?;
         a.push(eax)?;
         a.call(dword_ptr(l.iat[l.import("_grSstWinClose@4")] as u64))?;
+        c.call(a, l, "_grTexMaxAddress@4", &[Arg::I(0)])?;
+        a.mov(dword_ptr(l.at(ANSWERS + 12)), eax)?;
         c.call(a, l, "_grGlideShutdown@0", &[])?;
         finish(a, l)
     })
@@ -2101,7 +2105,14 @@ fn glide3_draws(test: &str, board: Board, hardware: &str, tmus: u32) {
     assert_ne!(result(&cpu, data, 2), 0, "grSstWinOpen's context");
     assert_eq!(result(&cpu, data, 3), 4, "grGet's bytes");
     assert_eq!(peek(&cpu, data + ANSWERS), tmus, "GR_NUM_TMU");
-    assert!(peek(&cpu, data + ANSWERS + 4) >= 4 << 20, "GR_MEMORY_FB");
+    // GR_MEMORY_FB, GR_MEMORY_UMA and grTexMaxAddress without a display:
+    // the driver's on a Voodoo3 (`fixtures/probe-glide-lfb-extent`).
+    let memory = [1, 2, 3].map(|i| peek(&cpu, data + ANSWERS + 4 * i));
+    if matches!(board, Board::Voodoo3 | Board::Banshee) {
+        assert_eq!(memory, [0x1C_4000, 16 << 20, 0], "the card's memory");
+    } else {
+        assert_eq!(memory[..2], [4 << 20, 0], "the card's memory");
+    }
     assert_eq!(peek_string(&cpu, result(&cpu, data, 5)), hardware);
     assert!(peek_string(&cpu, result(&cpu, data, 6)).starts_with("3."));
     let resolutions = result(&cpu, data, 7);
