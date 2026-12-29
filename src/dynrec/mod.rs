@@ -1139,8 +1139,8 @@ mod engine {
                 // `retire` clears only the entry under the block's own EIP.
                 debug_assert_eq!(target.key.eip, at.eip);
                 target.returned_to = true;
-                let i = at.eip as usize & ((1 << RETURN_BITS) - 1);
-                self.returns[i] = Return { guard, mode: p.mode, code: target.code as usize };
+                let i = Return::index(at.eip);
+                self.returns[i] = Return::new(&guard, p.mode, target.code as usize);
             }
         }
 
@@ -1219,7 +1219,7 @@ mod engine {
                 // The table keeps a place under its EIP's low bits, and
                 // the block for it starts there: only that entry can lead
                 // here.
-                let i = block.key.eip as usize & ((1 << RETURN_BITS) - 1);
+                let i = Return::index(block.key.eip);
                 if self.returns[i].code == block.code as usize {
                     self.returns[i] = Return::NONE;
                 }
