@@ -26,3 +26,10 @@ board, the red brick placed in the destination and the return to DOS.
 The saved scene first names the source model, so Copy also serializes
 its file link. On main ec0d03e74, Copy exits to DOS at the missing
 Win16 CreateILockBytesOnHGlobal export in both scenes.
+
+Run `open-sample.plan.json` to open `SAMPLES\BIPLANE.BRK` from the File
+menu and check its first paint in the new, restored-size document.
+On code commit f8649e3c4 the first sampled frame at 12.5 seconds has
+a visible Biplane model (`ae854e6acbb919510ea6f9e5`). On main
+21db5a663 the canvas stays white and the frame check times out.
+Windows 98 SE in 86Box draws the model in the restored-size document.
