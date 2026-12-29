@@ -24,6 +24,7 @@ use super::stream::{IID_ISEQUENTIALSTREAM, IID_ISTREAM, STATSTG_SIZE, STGTY_STRE
 use super::{dll_index, vtable};
 use crate::cpu::Cpu;
 use crate::savestate::Since;
+use crate::win16::lock_bytes;
 use crate::win32::com::{self, E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, Guid, S_OK};
 use crate::win32::kernel32::files;
 use crate::win32::task::{Next, Task};
@@ -67,6 +68,7 @@ const STATFLAG_NONAME: u32 = 1;
 /// The W32 section's version that added what a stream's file, cut
 /// short, lacks (`Element::missing` and `Element::unreadable`).
 pub const CUT_SAVED: u16 = 167;
+pub const WIN16_BACKING_SAVED: u16 = 264;
 
 /// The longest name an element has, in UTF-16 units, without its zero.
 const MAX_NAME: usize = 31;
@@ -140,6 +142,8 @@ pub struct Doc {
     closed: bool,
     /// The objects of it the program holds.
     objects: u32,
+    /// The Win16 ILockBytes we hold for a memory-backed docfile.
+    win16_backing: Since<WIN16_BACKING_SAVED, u32>,
 }
 
 /// What an object of a docfile is.
@@ -414,13 +418,18 @@ fn decode_whole(data: &[u8]) -> Option<Vec<Element>> {
 /// Write the docfile `id` to its file.
 fn save(cpu: &mut Cpu, id: u32) -> Result<(), u32> {
     let d = doc(cpu, id);
-    if d.path.is_empty() {
+    let backing = *d.win16_backing;
+    if d.path.is_empty() && backing == 0 {
         d.dirty = false;
         return Ok(());
     }
     let path = d.path.clone();
     let bytes = encode(&d.elements).map_err(|_| STG_E_WRITEFAULT)?;
-    files::write_whole(cpu, &path, &bytes).map_err(|_| STG_E_WRITEFAULT)?;
+    if backing != 0 {
+        lock_bytes::replace(cpu, backing, &bytes)?;
+    } else {
+        files::write_whole(cpu, &path, &bytes).map_err(|_| STG_E_WRITEFAULT)?;
+    }
     doc(cpu, id).dirty = false;
     Ok(())
 }
@@ -436,6 +445,7 @@ fn new_doc(cpu: &mut Cpu, path: String, mode: u32, elements: Vec<Element>) -> u3
         dirty: false,
         closed: false,
         objects: 0,
+        win16_backing: Since(0),
     };
     let docs = &mut storages(cpu).docs;
     match docs.iter().position(Option::is_none) {
@@ -722,14 +732,7 @@ pub fn stg_create_docfile(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(STG_E_FILEALREADYEXISTS);
         }
     }
-    let now = crate::win32::kernel32::time::file_time_now(cpu);
-    let root = Element {
-        storage: true,
-        clsid: vec![0; 16],
-        created: now,
-        modified: now,
-        ..Element::default()
-    };
+    let root = empty_root(cpu);
     let deleted = name == 0 || mode & STGM_DELETEONRELEASE != 0;
     let doc_id = new_doc(cpu, path, mode, vec![root]);
     if !deleted && let Err(e) = save(cpu, doc_id) {
@@ -749,6 +752,65 @@ pub fn stg_create_docfile(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             Some(E_OUTOFMEMORY)
         }
     }
+}
+
+fn empty_root(cpu: &mut Cpu) -> Element {
+    let now = crate::win32::kernel32::time::file_time_now(cpu);
+    Element {
+        storage: true,
+        clsid: vec![0; 16],
+        created: now,
+        modified: now,
+        ..Element::default()
+    }
+}
+
+/// A compound file whose bytes live in the Win16 OLE2 global block.
+pub(crate) fn open_win16_memory(
+    cpu: &mut Cpu,
+    backing: u32,
+    mode: u32,
+    create: bool,
+) -> Result<u32, u32> {
+    if mode & STGM_ACCESS == 3 || (create && !writable(mode)) {
+        return Err(STG_E_INVALIDFLAG);
+    }
+    let data = lock_bytes::contents(cpu, backing).ok_or(STG_E_INVALIDFUNCTION)?;
+    let elements = if create {
+        if !data.is_empty() && mode & STGM_CREATE == 0 {
+            return Err(STG_E_FILEALREADYEXISTS);
+        }
+        vec![empty_root(cpu)]
+    } else {
+        decode(&data)?
+    };
+    if !lock_bytes::retain(cpu, backing) {
+        return Err(STG_E_INVALIDFUNCTION);
+    }
+    let id = new_doc(cpu, String::new(), mode, elements);
+    doc(cpu, id).win16_backing = Since(backing);
+    let Some(root) = new_object(cpu, STORAGE, id, 0, mode) else {
+        storages(cpu).docs[id as usize] = None;
+        lock_bytes::release(cpu, &[backing]);
+        return Err(E_OUTOFMEMORY);
+    };
+    if create && let Err(error) = save(cpu, id) {
+        release(cpu, &[root], STORAGE);
+        return Err(error);
+    }
+    Ok(root)
+}
+
+pub(crate) fn is_win16_memory_storage(cpu: &mut Cpu, backing: u32) -> u32 {
+    match lock_bytes::contents(cpu, backing) {
+        Some(data) if is_compound_file(&data) => S_OK,
+        Some(_) => S_FALSE,
+        None => STG_E_INVALIDFUNCTION,
+    }
+}
+
+fn is_compound_file(data: &[u8]) -> bool {
+    data.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])
 }
 
 /// Whether the docfile `path` is open in the running process in a way
@@ -846,9 +908,7 @@ pub fn stg_is_storage_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Err(e) => return Some(e),
     };
     match files::read_whole(cpu, &path) {
-        Ok(data) if data.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) => {
-            Some(S_OK)
-        }
+        Ok(data) if is_compound_file(&data) => Some(S_OK),
         Ok(_) => Some(S_FALSE),
         Err(_) => Some(STG_E_FILENOTFOUND),
     }
@@ -918,6 +978,10 @@ fn release(cpu: &mut Cpu, args: &[u32], kind: u32) -> Option<u32> {
         d.closed = true;
         if write {
             let _ = save(cpu, o.doc);
+        }
+        let backing = std::mem::take(&mut *doc(cpu, o.doc).win16_backing);
+        if backing != 0 {
+            lock_bytes::release(cpu, &[backing]);
         }
     }
     let d = doc(cpu, o.doc);
@@ -1251,14 +1315,17 @@ pub fn revert(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let (doc_id, index) = (obj(cpu, id).doc, obj(cpu, id).element);
     let d = doc(cpu, doc_id);
-    if index != 0 || d.mode & STGM_TRANSACTED == 0 || d.path.is_empty() {
+    let backing = *d.win16_backing;
+    if index != 0 || d.mode & STGM_TRANSACTED == 0 || (d.path.is_empty() && backing == 0) {
         return Some(S_OK);
     }
     let path = d.path.clone();
-    if let Some(mut read) = files::read_whole(cpu, &path)
-        .ok()
-        .and_then(|data| decode(&data).ok())
-    {
+    let data = if backing != 0 {
+        lock_bytes::contents(cpu, backing)
+    } else {
+        files::read_whole(cpu, &path).ok()
+    };
+    if let Some(mut read) = data.and_then(|data| decode(&data).ok()) {
         let d = doc(cpu, doc_id);
         for e in d.elements.iter_mut().skip(1) {
             e.gone = true;
@@ -1892,7 +1959,8 @@ crate::state_fields!(Doc {
     mode,
     dirty,
     closed,
-    objects
+    objects,
+    win16_backing
 });
 crate::state_fields!(Object {
     pid,

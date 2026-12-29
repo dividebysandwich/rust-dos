@@ -45,6 +45,7 @@ use crate::win32::com::{
 
 pub(super) mod active;
 pub(super) mod clipboard;
+pub(crate) mod lock_bytes;
 mod medium;
 pub(super) mod moniker;
 mod object;
@@ -445,8 +446,8 @@ pub static OLE2: Def = Def {
         missing("OleDuplicateData", 51),
         missing("OleGetIconOfFile", 52),
         missing("OleGetIconOfClass", 53),
-        missing("CreateILockBytesOnHGlobal", 54),
-        missing("GetHGlobalFromILockBytes", 55),
+        rust("CreateILockBytesOnHGlobal", 54, "wwl", lock_bytes::create),
+        rust("GetHGlobalFromILockBytes", 55, "ll", lock_bytes::get_global),
         missing("OleMetafilePictFromIconAndLabel", 56),
         missing("GetClassFile", 57),
         missing("OleDraw", 58),
@@ -585,17 +586,6 @@ fn s_ok(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// A function the built-in Windows doesn't do that has a way to fail:
 /// E_NOTIMPL, said in the log.
 pub(super) fn not_implemented(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    log_not_implemented(cpu);
-    Some(E_NOTIMPL)
-}
-
-/// A compound file's functions, whose last argument is where the
-/// IStorage goes: NULL there, and E_NOTIMPL.
-pub(super) fn no_storage(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let out = *args.last().expect("an IStorage's place");
-    if out != 0 {
-        super::write_32(cpu, out, 0);
-    }
     log_not_implemented(cpu);
     Some(E_NOTIMPL)
 }

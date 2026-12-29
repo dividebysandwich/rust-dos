@@ -8077,6 +8077,15 @@ RunningObjectsRegister
 RunningObjectsRevoke
 RunningObjectsIsRunning
 RunningObjectsGetObject
+LockBytesQueryInterface
+LockBytesRelease
+LockBytesReadAt
+LockBytesWriteAt
+LockBytesFlush
+LockBytesSetSize
+LockBytesLockRegion
+LockBytesUnlockRegion
+LockBytesStat
 
 MODULE USER
 MessageBox

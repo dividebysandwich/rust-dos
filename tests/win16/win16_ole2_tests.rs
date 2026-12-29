@@ -658,6 +658,81 @@ fn win16_running_table_registers_and_revokes_equivalent_files() {
     assert_eq!(exit, 0, "check {exit} failed\n{log}");
 }
 
+/// A Win16 compound file writes its bytes into the global block owned
+/// by ILockBytes, and its root keeps those bytes alive.
+#[test]
+fn a_win16_compound_file_writes_to_lock_bytes() {
+    const BYTES: u16 = 0x70;
+    const DOC: u16 = 0x74;
+    const GLOBAL: u16 = 0x78;
+    const COUNT: u16 = 0x7C;
+    const HEADER: u16 = 0x80;
+    const CREATE_LOCK_BYTES: u16 = 54;
+    const GLOBAL_FROM_LOCK_BYTES: u16 = 55;
+    const CREATE_ON_LOCK_BYTES: u16 = 2;
+    const IS_STORAGE_LOCK_BYTES: u16 = 6;
+    const CREATE_READWRITE_EXCLUSIVE: u16 = 0x1012;
+
+    let mut code = Code::new();
+    code.push(0).push(0).call("OLE2", OLE_INITIALIZE);
+    expect_dx_ax(&mut code, 0, 1);
+    code.push(0).push(1);
+    push_ds(&mut code, BYTES);
+    code.call("OLE2", CREATE_LOCK_BYTES);
+    expect_dx_ax(&mut code, 0, 2);
+
+    let push_pointer = |code: &mut Code, at| {
+        push_word(code, at + 2);
+        push_word(code, at);
+    };
+    push_pointer(&mut code, BYTES);
+    push_ds(&mut code, GLOBAL);
+    code.call("OLE2", GLOBAL_FROM_LOCK_BYTES);
+    expect_dx_ax(&mut code, 0, 3);
+    push_pointer(&mut code, BYTES);
+    code.call("STORAGE", IS_STORAGE_LOCK_BYTES);
+    expect_dx_ax(&mut code, 1, 4);
+
+    push_pointer(&mut code, BYTES);
+    code.push(0).push(CREATE_READWRITE_EXCLUSIVE);
+    code.push(0).push(0);
+    push_ds(&mut code, DOC);
+    code.call("STORAGE", CREATE_ON_LOCK_BYTES);
+    expect_dx_ax(&mut code, 0, 5);
+    push_pointer(&mut code, BYTES);
+    code.call("STORAGE", IS_STORAGE_LOCK_BYTES);
+    expect_dx_ax(&mut code, 0, 6);
+    call_object(
+        &mut code,
+        BYTES,
+        3,
+        |code| {
+            push_ds(code, COUNT);
+            code.push(0).push(8);
+            push_ds(code, HEADER);
+            code.push(0).push(0).push(0).push(0);
+        },
+        10,
+    );
+    expect_dx_ax(&mut code, 0, 7);
+    expect(&mut code, COUNT, 8, 8);
+    expect(&mut code, HEADER, 0xCFD0, 9);
+    expect(&mut code, HEADER + 2, 0xE011, 10);
+
+    call_object(&mut code, BYTES, 2, |_| {}, 0);
+    expect_dx_ax(&mut code, 1, 11);
+    call_object(&mut code, DOC, 2, |_| {}, 0);
+    expect_dx_ax(&mut code, 0, 12);
+    push_word(&mut code, GLOBAL);
+    code.call("KERNEL", 20); // GlobalSize
+    expect_dx_ax(&mut code, 0, 13);
+    code.call("OLE2", OLE_UNINITIALIZE);
+    code.emit(&[0xB0, 0]).exit_al();
+
+    let (exit, log) = run("ole2_compound_lock_bytes", program(&code, CODE));
+    assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}
+
 /// A Visual Basic 4 program's first calls: OleInitialize, the task
 /// allocator from CoGetMalloc and a block from it, BSTRs, a VARIANT
 /// changed to text, numbers from and to text, an interface's GUID

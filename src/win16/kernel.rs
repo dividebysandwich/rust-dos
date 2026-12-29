@@ -3,7 +3,7 @@
 //! string functions, which go on to KERNEL32's.
 
 use super::builtin::{Api16, Def, cdecl, register, rust, value, variable, win32};
-use super::ole2::{clipboard, moniker, rot};
+use super::ole2::{clipboard, lock_bytes, moniker, rot};
 use super::thunk::{self, EBP, EDI, ESI, ESP};
 use super::{
     Frame, MSDOS_MODULE_SENTINEL, dos, dpmi, global, ldt, local, module, resource, shapes, task,
@@ -370,6 +370,15 @@ static APIS: &[Api16] = &[
     cdecl("RunningObjectsRevoke", 0, "ll", rot::revoke),
     cdecl("RunningObjectsIsRunning", 0, "ll", rot::is_running),
     cdecl("RunningObjectsGetObject", 0, "lll", rot::get_object),
+    cdecl("LockBytesQueryInterface", 0, "lll", lock_bytes::query_interface),
+    cdecl("LockBytesRelease", 0, "l", lock_bytes::release),
+    cdecl("LockBytesReadAt", 0, "llllll", lock_bytes::read_at),
+    cdecl("LockBytesWriteAt", 0, "llllll", lock_bytes::write_at),
+    cdecl("LockBytesFlush", 0, "l", lock_bytes::no_action),
+    cdecl("LockBytesSetSize", 0, "lll", lock_bytes::set_size),
+    cdecl("LockBytesLockRegion", 0, "llllll", lock_bytes::no_action),
+    cdecl("LockBytesUnlockRegion", 0, "llllll", lock_bytes::no_action),
+    cdecl("LockBytesStat", 0, "lll", lock_bytes::stat),
 ];
 
 /// GetWinFlags': protected mode, 386 enhanced mode, a 486 with a
