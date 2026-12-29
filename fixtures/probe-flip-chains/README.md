@@ -133,8 +133,9 @@ these differences. The frames with two back buffers take, in refreshes
 | 2.9 | 2.91 | 3.00 | 2.89 |
 
 The Banshee does as the Voodoo3, which is a judgement. The ToadForce does the
-same for every chain, since no GeForce was probed: it refuses no flip, and
-holds the front buffer alone (`fixtures/probe-flip-pending`).
+same for every chain, a choice too, since no GeForce was probed: it refuses
+no flip, and holds the front buffer alone (`fixtures/probe-flip-pending`).
+After a flip that copies it holds nothing, as the cards above.
 
 ## Running
 

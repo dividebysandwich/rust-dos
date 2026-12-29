@@ -246,9 +246,9 @@ Voodoo3 (`svga_voodoo3`) and the ToadForce (`svga_toadforce`) refuse no flip
 there. No GeForce was probed: on the ToadForce a flip waits for the last one
 as on the Voodoo3, but `Lock` and `GetDC` only wait for the front buffer. The
 buffer that the flip takes off the screen goes through at once, as the
-ToadForce's display no longer reads it. The files for the ToadForce are from
-before that: there it is held too. What the built-in Windows still does
-otherwise:
+ToadForce's display no longer reads it. That is a choice, and departs from
+all three cards probed here. The files for the ToadForce are from before
+that: there it is held too. What the built-in Windows still does otherwise:
 
 - On the Voodoo3 the second flip already waits for the first, and `Lock`
   for one flip at most: it shows a flip's picture at once, and would never

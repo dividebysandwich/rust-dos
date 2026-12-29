@@ -1480,38 +1480,46 @@ fn a_flip_still_to_show_holds_the_surfaces_each_card_does() {
 /// The ToadForce holds the front buffer of a chain, and not every primary
 /// surface: with a flip still to show, Lock with a flag of 0 takes the one
 /// that a second DirectDraw object has without back buffers, and is refused
-/// for the chain's front buffer.
+/// for the chain's front buffer. That is the emulator's choice: no probe has
+/// two such objects. After a flip that copied, the front buffer is free too,
+/// as on the ViRGE and the Voodoo3 (`fixtures/probe-flip-chains`).
 #[test]
 fn a_flip_on_the_toadforce_leaves_another_objects_primary_surface_free() {
     const OTHER_DD: u32 = SOURCE;
     const OTHER_PRIMARY: u32 = OFFSCREEN;
-    let mut d = chain_data(Chain::Plain8);
-    put32(&mut d, LOCKED, 108);
-    let caps = DDSCAPS_PRIMARYSURFACE;
-    desc(&mut d, DESCS[0], DDSD_CAPS, caps, 0, 0, 0);
-    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
-        let mut c = Calls { next: 0 };
-        start_flip_chain(a, l, &mut c)?;
-        let other = [Arg::I(0), Arg::At(OTHER_DD), Arg::I(0)];
-        c.api(a, l, DIRECT_DRAW_CREATE, &other)?;
-        let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
-        c.com(a, l, OTHER_DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
-        let create = [Arg::At(DESCS[0]), Arg::At(OTHER_PRIMARY), Arg::I(0)];
-        c.com(a, l, OTHER_DD, DD_CREATE_SURFACE, &create)?;
-        let frame = [Arg::I(DDWAITVB_BLOCKEND), Arg::I(0)];
-        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
-        c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
-        for slot in [OTHER_PRIMARY, FRONT] {
-            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(0), Arg::I(0)];
-            c.com(a, l, slot, S_LOCK, &lock)?;
-        }
-        finish(a, l)
-    });
-    let mut cpu = machine_with_card("two_primaries", program, FlipCard::ToadForce);
-    run_until_done(&mut cpu, data);
-    let got = results(&mut cpu, data, 12);
-    assert_eq!(got[5..10], [0; 5], "the second object and the flip");
-    assert_eq!(got[10..], [0, DDERR_WASSTILLDRAWING]);
+    let chains = [
+        (Chain::Plain8, DDERR_WASSTILLDRAWING),
+        (Chain::Copied, 0),
+    ];
+    for (chain, front) in chains {
+        let mut d = chain_data(chain);
+        put32(&mut d, LOCKED, 108);
+        let caps = DDSCAPS_PRIMARYSURFACE;
+        desc(&mut d, DESCS[0], DDSD_CAPS, caps, 0, 0, 0);
+        let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+            let mut c = Calls { next: 0 };
+            start_flip_chain(a, l, &mut c)?;
+            let other = [Arg::I(0), Arg::At(OTHER_DD), Arg::I(0)];
+            c.api(a, l, DIRECT_DRAW_CREATE, &other)?;
+            let level = [Arg::Val(HWND), Arg::I(DDSCL_NORMAL)];
+            c.com(a, l, OTHER_DD, DD_SET_COOPERATIVE_LEVEL, &level)?;
+            let create = [Arg::At(DESCS[0]), Arg::At(OTHER_PRIMARY), Arg::I(0)];
+            c.com(a, l, OTHER_DD, DD_CREATE_SURFACE, &create)?;
+            let frame = [Arg::I(DDWAITVB_BLOCKEND), Arg::I(0)];
+            c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &frame)?;
+            c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
+            for slot in [OTHER_PRIMARY, FRONT] {
+                let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(0), Arg::I(0)];
+                c.com(a, l, slot, S_LOCK, &lock)?;
+            }
+            finish(a, l)
+        });
+        let mut cpu = machine_with_card("two_primaries", program, FlipCard::ToadForce);
+        run_until_done(&mut cpu, data);
+        let got = results(&mut cpu, data, 12);
+        assert_eq!(got[5..10], [0; 5], "{chain:?}: the objects");
+        assert_eq!(got[10..], [0, front], "{chain:?}");
+    }
 }
 
 /// The texture's description in the programs that make no other surface

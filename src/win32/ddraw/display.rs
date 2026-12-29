@@ -218,12 +218,12 @@ pub fn picture_pending(cpu: &mut Cpu) -> Option<u64> {
 /// a game a frame. It holds the front buffer until then, and the one taken
 /// off the screen not at all (`surface::held_by_flip`). On an S3 it is a
 /// frame at most (`flip_awaited`). A flip that `copies` a buffer in system
-/// memory to the screen is done when it returns, there and on the Voodoo3
-/// (`fixtures/probe-flip-chains`).
+/// memory to the screen is done when it returns, on the ViRGE and the
+/// Voodoo3 (`fixtures/probe-flip-chains`), and so on every card here.
 pub fn flipped(cpu: &mut Cpu, offset: u32, copies: bool) {
     let (timing, now) = timing(cpu);
     let at = timing.next_display(now);
-    let until = if copies && (flips_as_s3(cpu) || screen::is_card(cpu)) {
+    let until = if copies {
         0
     } else if flips_as_s3(cpu) {
         now + timing.frame_ns()

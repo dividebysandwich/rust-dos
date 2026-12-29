@@ -2262,15 +2262,16 @@ pub fn waits(vtable: usize, flags: u32, wait: u32, dont: u32) -> bool {
 /// program's own. S3's drivers hold the buffer that is still on the screen,
 /// from blits to it and 3D drawing too (`drawing_held`).
 ///
-/// The ToadForce, whose card wasn't probed, holds the front buffer alone.
-/// Its display goes over to that at the flip and no longer reads the buffer
-/// that it took off the screen, so nothing drawn there can show. A wait for
-/// that buffer would cost a game that asks for it early in each picture
-/// (Jane's F/A-18, a GetDC) the rest of the display's frame each time. The
-/// next flip still waits for this one. A primary surface without back
-/// buffers, which another DirectDraw object can have beside the chain that
-/// flips, isn't held. The other cards, which weren't probed either, hold
-/// none.
+/// The ToadForce holds the front buffer alone, which is a choice and no
+/// card's behaviour: no GeForce was probed, and each driver that was holds
+/// the buffer still on the screen, S3's that one alone. Here the display
+/// goes over to the front buffer at the flip and no longer reads the other,
+/// so nothing drawn there can show. A wait for it would cost a game that
+/// asks for it early in each picture (Jane's F/A-18, a GetDC) the rest of
+/// the display's frame each time. The next flip still waits for this one.
+/// A primary surface without back buffers, which another DirectDraw object
+/// can have beside the chain that flips, isn't held: no probe has that
+/// case. The other cards, which weren't probed either, hold none.
 fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
     let s = state(cpu).surface(id)?;
     let (memory, bits, caps) = (s.memory, s.bits, s.caps[0]);
