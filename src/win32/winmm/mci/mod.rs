@@ -184,6 +184,7 @@ pub const MCIERR_INVALID_FILE: u32 = 296;
 pub const MCIERR_NULL_PARAMETER_BLOCK: u32 = 297;
 pub const MCIERR_NEW_REQUIRES_ALIAS: u32 = 299;
 pub const MCIERR_NOTIFY_ON_AUTO_OPEN: u32 = 300;
+pub const MCIERR_FILENAME_REQUIRED: u32 = 304;
 pub const MCIERR_EXTRA_CHARACTERS: u32 = 305;
 pub const MCIERR_NO_IDENTITY: u32 = 350;
 
@@ -711,6 +712,7 @@ pub fn open(cpu: &mut Cpu, flags: u32, p: &mut Parms, auto: bool) -> u32 {
         }
     } else if let Some(t) = type_name_given {
         match type_of_name(&t) {
+            Some(_) if element.is_empty() => return MCIERR_EXTENSION_NOT_FOUND,
             Some(t) => t,
             None => return MCIERR_INVALID_DEVICE_NAME,
         }
@@ -720,6 +722,8 @@ pub fn open(cpu: &mut Cpu, flags: u32, p: &mut Parms, auto: bool) -> u32 {
         match type_of_name(&element).or_else(|| type_of_file(&element)) {
             Some(t) => {
                 if type_of_name(&element).is_some() {
+                    // The name is the device's: it has no element.
+                    let flags = flags & !MCI_OPEN_ELEMENT;
                     return open_kind(cpu, flags, p, t, String::new(), auto);
                 }
                 t
@@ -727,10 +731,26 @@ pub fn open(cpu: &mut Cpu, flags: u32, p: &mut Parms, auto: bool) -> u32 {
             None if element.contains('.') => return MCIERR_EXTENSION_NOT_FOUND,
             None => return MCIERR_INVALID_DEVICE_NAME,
         }
+    } else if flags & MCI_OPEN_ELEMENT != 0 {
+        return MCIERR_EXTENSION_NOT_FOUND;
     } else {
         return MCIERR_MISSING_PARAMETER;
     };
     open_kind(cpu, flags, p, kind, element, auto)
+}
+
+/// What Windows 98 SE's device of `kind` answers to an MCI_OPEN whose
+/// element is "" (fixtures/probe-mci-empty-element). waveaudio opens a
+/// new, empty file, and a CD drive takes no file. JumpStart Typing opens
+/// the sequencer like that where a screen has no music, and plays it
+/// again at each MM_MCINOTIFY if it opens.
+fn empty_element_error(kind: u32) -> u32 {
+    match kind {
+        MCI_DEVTYPE_SEQUENCER => MCIERR_FILENAME_REQUIRED,
+        video::AVI_VIDEO => MCIERR_UNSUPPORTED_FUNCTION,
+        video::MCI_DEVTYPE_DIGITAL_VIDEO => MCIERR_INTERNAL,
+        _ => 0,
+    }
 }
 
 fn open_kind(
@@ -758,6 +778,16 @@ fn open_kind(
             MCIERR_DEVICE_OPEN
         };
     }
+    // A device that refuses its element leaves its ID in the program's
+    // wDeviceID (fixtures/probe-mci-empty-element).
+    let id = free_id(cpu);
+    p.ret = id;
+    if flags & MCI_OPEN_ELEMENT != 0 && element.is_empty() {
+        let error = empty_element_error(kind);
+        if error != 0 {
+            return error;
+        }
+    }
     // MCIWAVE, MCISEQ and MCIAVI open their element with mmioOpen, so a
     // procedure of the program's reads it. MPEGVideo is ActiveMovie's
     // MCIQTZ, which renders the file with DirectShow, and DirectShow's
@@ -772,7 +802,6 @@ fn open_kind(
         },
     };
     let pid = crate::win32::user32::current_pid(cpu);
-    let id = free_id(cpu);
     let time_format = match kind {
         MCI_DEVTYPE_CD_AUDIO => MCI_FORMAT_MSF,
         video::AVI_VIDEO => video::MCI_FORMAT_FRAMES,
@@ -809,7 +838,6 @@ fn open_kind(
         mci(cpu).devices.remove(i);
         return MCIERR_OUT_OF_MEMORY;
     }
-    p.ret = id;
     p.ret_kind = Ret::Int;
     if flags & MCI_NOTIFY != 0 {
         post(cpu, p.callback, MCI_NOTIFY_SUCCESSFUL, id);
@@ -1044,7 +1072,7 @@ fn send_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 p.parent = r(cpu, 24);
             }
             let error = open(cpu, flags, &mut p, false);
-            if error == 0 {
+            if p.ret != 0 && error != video::NEEDS_CALL {
                 cpu.bus.guest_write_32(at + 4, p.ret);
             }
             return Some(error);

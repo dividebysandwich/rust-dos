@@ -938,6 +938,11 @@ fn send_string(
                 if flags & MCI_OPEN_TYPE == 0 {
                     return Some(MCIERR_DEVICE_TYPE_REQUIRED);
                 }
+                // The device gets an empty name, as from
+                // mciSendCommand (fixtures/probe-mci-empty-element).
+                flags |= MCI_OPEN_ELEMENT;
+            } else if name.is_empty() {
+                return Some(MCIERR_MISSING_DEVICE_NAME);
             } else if flags & MCI_OPEN_TYPE == 0 && type_of_name(name).is_some() {
                 flags |= MCI_OPEN_TYPE;
                 p.open_type = name.clone();
