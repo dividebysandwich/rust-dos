@@ -1,0 +1,28 @@
+{
+  "cycles": 45000,
+  "start_time": "1998-06-25 12:00:00",
+  "drives": {
+    "C": {"arg": "installed", "how": "overlay"},
+    "D": {"arg": "disc", "how": "read-only", "options": "cdrom"}
+  },
+  "setups": {
+    "afl": {
+      "window": "none",
+      "renderer": ["video.adapter", "svga_s3"],
+      "answers": {"/api/status": ["program", "shell_idle", "process_depth"]}
+    }
+  },
+  "click_settle_ms": 100,
+  "stops": [
+    {"ms": 750, "shot": "dos", "input": [
+      {"type": "type", "text": "D:\nAFL.EXE\n"}
+    ]},
+    {"ms": 15500, "shot": "setup", "input": [
+      {"type": "mouse", "action": "click", "x": 563, "y": 452}
+    ]},
+    {"ms": 16700, "shot": "menu", "input": [
+      {"type": "mouse", "action": "click", "x": 142, "y": 452}
+    ]},
+    {"ms": 19500, "shot": "teams"}
+  ]
+}
