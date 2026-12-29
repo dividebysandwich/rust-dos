@@ -48,6 +48,10 @@ const NAME: u32 = 4;
 /// pointer or a class that isn't registered.
 fn class_key(cpu: &mut Cpu, clsid: u32) -> Result<String, u32> {
     let clsid = Guid::read(cpu, clsid).ok_or(E_INVALIDARG)?;
+    registered_class_key(cpu, clsid)
+}
+
+fn registered_class_key(cpu: &mut Cpu, clsid: Guid) -> Result<String, u32> {
     let class = format!("CLSID\\{clsid}");
     if registry::key_exists(cpu, HKEY_CLASSES_ROOT, &class) {
         Ok(class)
@@ -92,10 +96,25 @@ pub fn ole_reg_get_user_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !com::write_out(cpu, out, 0) {
         return Some(E_INVALIDARG);
     }
-    let class = match class_key(cpu, clsid) {
-        Ok(class) => class,
+    let Some(clsid) = Guid::read(cpu, clsid) else {
+        return Some(E_INVALIDARG);
+    };
+    let name = match user_type_name(cpu, clsid, form) {
+        Ok(name) => name,
         Err(hr) => return Some(hr),
     };
+    let units = wide(cpu, &name);
+    let at = wide_block(cpu, &units);
+    if at == 0 {
+        return Some(E_OUTOFMEMORY);
+    }
+    com::write_out(cpu, out, at);
+    Some(S_OK)
+}
+
+/// The registered class name, before encoding it for the caller.
+pub(crate) fn user_type_name(cpu: &mut Cpu, clsid: Guid, form: u32) -> Result<String, u32> {
+    let class = registered_class_key(cpu, clsid)?;
     let own = if matches!(form, SHORT | APPNAME) {
         let key = format!("{class}\\AuxUserType\\{form}");
         registry::string_value(cpu, HKEY_CLASSES_ROOT, &key, "").filter(|n| !n.is_empty())
@@ -108,16 +127,10 @@ pub fn ole_reg_get_user_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if name.is_empty() {
         let aux = format!("{class}\\AuxUserType");
         if form == FULL || !registry::key_exists(cpu, HKEY_CLASSES_ROOT, &aux) {
-            return Some(REGDB_E_INVALIDVALUE);
+            return Err(REGDB_E_INVALIDVALUE);
         }
     }
-    let units = wide(cpu, &name);
-    let at = wide_block(cpu, &units);
-    if at == 0 {
-        return Some(E_OUTOFMEMORY);
-    }
-    com::write_out(cpu, out, at);
-    Some(S_OK)
+    Ok(name)
 }
 
 /// A verb's registry value, "name,menu flags,attributes": the numbers

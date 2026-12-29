@@ -1,0 +1,19 @@
+Set before OLE init 800401F0
+OleInitialize 00000000
+Set provider 00000000
+refs after Set 00000001
+enums after Set 00000001
+render requests after Set 00000000
+IsCurrent with provider 00000000
+Get same task 00000000
+Get returns provider 00000001
+provider refs with result live 00000001
+QueryGetData 00000000
+GetData contains text 00000001
+Flush 00000000
+refs after Flush 00000000
+requests after Flush 00000002
+IsCurrent after Flush 00000001
+Set NULL 00000000
+refs after Set NULL 00000000
+done 00000000

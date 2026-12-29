@@ -145,6 +145,8 @@ pub use heap::{ChurnBench as HeapChurnBench, churn_bench as heap_churn_bench};
 #[doc(hidden)]
 pub use heap::churn_bench_run as heap_churn_bench_run;
 #[doc(hidden)]
+pub use d3d8::draw::{DeclVerticesBench, decl_vertices_bench, decl_vertices_bench_run};
+#[doc(hidden)]
 pub use gdi32::draw::{FilmBlitBench, film_blit_bench, film_blit_bench_run};
 #[doc(hidden)]
 pub use gdi32::draw::{SpriteBlitBench, sprite_blit_bench, sprite_blit_bench_run};
@@ -2955,14 +2957,15 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     dinput::process_ended(cpu, process.id, &tids);
     winmm::process_ended(cpu, process.id, &tids);
     // A built-in DLL's image stays reserved after its last FreeLibrary
-    // (`loader::unmap`): this finds GLIDE3X.DLL in a process that freed
-    // it too, which `modules` no longer lists.
-    let glide3 = glide::DLL3.base;
-    let had_glide3 = process
-        .memory
-        .region(glide3)
-        .is_some_and(|r| r.start == glide3 && r.kind == memory::MEM_IMAGE);
-    glide::process_ended(cpu, process.id, had_glide3);
+    // (`loader::unmap`): this finds Glide's in a process that freed them
+    // too, which `modules` no longer lists.
+    let had = |base: u32| {
+        let region = process.memory.region(base);
+        region.is_some_and(|r| r.start == base && r.kind == memory::MEM_IMAGE)
+    };
+    let had_glide3 = had(glide::DLL3.base);
+    let had_glide = had_glide3 || had(glide::DLL.base);
+    glide::process_ended(cpu, process.id, had_glide, had_glide3);
     opengl32::process_ended(cpu, process.id);
     dmusic::process_ended(cpu, process.id);
     dshow::process_ended(cpu, process.id);

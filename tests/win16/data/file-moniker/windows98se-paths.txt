@@ -1,0 +1,174 @@
+CreateFileMoniker before OLE init 800401F0
+OleInitialize 00000000
+CreateBindCtx 00000000
+CoGetMalloc 00000000
+relative 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <BLOCKS.BRK>
+  GetDisplayName with no bind context 80000003
+  IsDirty 00000001
+  Hash 00000000
+  hash value 000F21FF
+  GetSizeMax 00000000
+  maximum low word 00000060
+dotted alternate 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <Blocks.Brk>
+  GetDisplayName with no bind context 80000003
+  IsDirty 00000001
+  Hash 00000000
+  hash value 000F21FF
+  GetSizeMax 00000000
+  maximum low word 00000060
+relative equals dotted alternate 00000000
+absolute 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <C:\BRICKS\BLOCKS.BRK>
+  GetDisplayName with no bind context 80000003
+  IsDirty 00000001
+  Hash 00000000
+  hash value ED5D7976
+  GetSizeMax 00000000
+  maximum low word 00000088
+missing drive 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <Z:\BRICKS\MISSING.BRK>
+  GetDisplayName with no bind context 80000003
+  IsDirty 00000001
+  Hash 00000000
+  hash value 604A598F
+  GetSizeMax 00000000
+  maximum low word 0000008C
+empty 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <>
+  GetDisplayName with no bind context 80000003
+  IsDirty 00000001
+  Hash 00000000
+  hash value 00000000
+  GetSizeMax 00000000
+  maximum low word 00000038
+dotted twice 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <BLOCKS.BRK>
+  GetDisplayName with no bind context 80000003
+  IsDirty 00000001
+  Hash 00000000
+  hash value 000F21FF
+  GetSizeMax 00000000
+  maximum low word 00000060
+parent directory 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <C:\BRICKS\BLOCKS.BRK>
+  GetDisplayName with no bind context 80000003
+  IsDirty 00000001
+  Hash 00000000
+  hash value ED5D7976
+  GetSizeMax 00000000
+  maximum low word 00000088
+forward slashes 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <C:\BRICKS\BLOCKS.BRK>
+  GetDisplayName with no bind context 80000003
+  IsDirty 00000001
+  Hash 00000000
+  hash value ED5D7976
+  GetSizeMax 00000000
+  maximum low word 00000088
+duplicate slash 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <C:\BRICKS\\BLOCKS.BRK>
+  GetDisplayName with no bind context 80000003
+  IsDirty 00000001
+  Hash 00000000
+  hash value C8147708
+  GetSizeMax 00000000
+  maximum low word 0000008C
+trailing slash 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <C:\BRICKS\>
+  GetDisplayName with no bind context 80000003
+  IsDirty 00000001
+  Hash 00000000
+  hash value 00161DBD
+  GetSizeMax 00000000
+  maximum low word 00000060
+relative to a drive 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <C:\BLOCKS.BRK>
+  GetDisplayName with no bind context 80000003
+  IsDirty 00000001
+  Hash 00000000
+  hash value 02536BEE
+  GetSizeMax 00000000
+  maximum low word 0000006C
+relative parent 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <..\models\BLOCKS.BRK>
+  GetDisplayName with no bind context 80000003
+  IsDirty 00000001
+  Hash 00000000
+  hash value 8211E1A2
+  GetSizeMax 00000000
+  maximum low word 0000007C
+done

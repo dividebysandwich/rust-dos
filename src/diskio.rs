@@ -307,14 +307,30 @@ impl DiskIo {
     }
 }
 
+/// With the vector in a wait's frame: a DOS call that InDOS counts until
+/// the wait is over. A state of an older build has waits without it.
+const IN_DOS: u16 = 0x0100;
+
 /// Instead of returning from the HLE service `vector`, wait `ns` of emulated
 /// time first with interrupts on, in the ROM's wait loop (`wait`). The
 /// service's return frame stays on the stack under the deadline and the
 /// vector, so a disk service that an interrupt handler calls meanwhile
-/// waits on its own.
+/// waits on its own. While an INT 21h call waits, the handler finds DOS
+/// busy (InDOS 1), as on MS-DOS (fixtures/probe-dos-int21-interrupts).
 pub fn begin_wait(cpu: &mut Cpu, vector: u8, ns: u64) {
+    let mut service = vector as u16;
+    if vector == 0x21 && cpu.dos_mode() {
+        crate::dos_data::count_in_dos(&mut cpu.bus, 1);
+        service |= IN_DOS;
+    }
+    enter_wait(cpu, service, ns);
+}
+
+/// Enter the wait loop for `ns` of emulated time, with `service`, the
+/// vector to return from and `IN_DOS`, under the deadline on the stack.
+fn enter_wait(cpu: &mut Cpu, service: u16, ns: u64) {
     let until = cpu.bus.clock.now_ticks() + ns * PIT_HZ / 1_000_000_000;
-    cpu.push(vector as u16);
+    cpu.push(service);
     for shift in [48, 32, 16, 0] {
         cpu.push((until >> shift) as u16);
     }
@@ -330,7 +346,7 @@ pub fn wait_before(cpu: &mut Cpu, ns: u64) {
     cpu.push(flags);
     cpu.push(cpu.cs());
     cpu.push(cpu.ip());
-    begin_wait(cpu, 0x21, ns);
+    enter_wait(cpu, 0x21, ns);
 }
 
 /// The ROM wait loop (`FE 39 SERVICE_IO_WAIT`), entered with IP past it:
@@ -351,8 +367,11 @@ pub fn wait(cpu: &mut Cpu) {
         clock.due_by(clock.icount_at(until));
         clock.disk_wait += clock.skip_to_deadline();
     } else {
-        let vector = cpu.pop() as u8;
-        crate::interrupts::return_from_hle(cpu, vector);
+        let service = cpu.pop();
+        if service & IN_DOS != 0 {
+            crate::dos_data::count_in_dos(&mut cpu.bus, -1);
+        }
+        crate::interrupts::return_from_hle(cpu, service as u8);
     }
 }
 

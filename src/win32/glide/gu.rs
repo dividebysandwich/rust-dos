@@ -4,7 +4,7 @@
 //! memory and keeps what each texture is (`GrMipMapId_t`).
 
 use super::api::{self, TexInfo, Vertex};
-use super::state;
+use super::{hw, state};
 use crate::cpu::Cpu;
 
 /// A texture the memory manager has given memory to.
@@ -422,10 +422,10 @@ pub fn tex_allocate(cpu: &mut Cpu, m: MipMap) -> u32 {
     if size == 0 {
         return NULL_MIPMAP;
     }
-    let max = api::tex_max_address(cpu, m.tmu) + 8;
+    let (_, max) = hw::texture_memory(cpu, m.tmu);
     let start = gu(cpu).free[tmu];
     // A texture doesn't cross a 2 MB boundary of a Voodoo's memory.
-    let start = if !super::hw::banshee(cpu) && start / 0x20_0000 != (start + size - 1) / 0x20_0000 {
+    let start = if !hw::banshee(cpu) && start / 0x20_0000 != (start + size - 1) / 0x20_0000 {
         (start + size - 1) & !0x1F_FFFF
     } else {
         start
@@ -508,7 +508,7 @@ pub fn tex_current(cpu: &mut Cpu, tmu: u32) -> u32 {
 
 /// The texture memory still free (guTexMemQueryAvail).
 pub fn tex_mem_query_avail(cpu: &mut Cpu, tmu: u32) -> u32 {
-    let max = api::tex_max_address(cpu, tmu) + 8;
+    let (_, max) = hw::texture_memory(cpu, tmu);
     max.saturating_sub(gu(cpu).free[tmu.min(1) as usize])
 }
 
@@ -518,4 +518,41 @@ pub fn tex_mem_reset(cpu: &mut Cpu) {
         current: [NULL_MIPMAP; 2],
         ..Gu::default()
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::voodoo::{Board, Voodoo};
+
+    /// Textures fill a unit's memory to its last byte. With an end taken
+    /// from grTexMaxAddress, which is 16 bytes before it on a Voodoo3 and 8
+    /// on a Voodoo2, the last one can be refused.
+    #[test]
+    fn textures_fill_a_units_memory() {
+        for board in [Board::Voodoo2, Board::Voodoo3] {
+            let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+            cpu.bus.voodoo = Some(Voodoo::with_workers(board, 0));
+            // 128 KB each.
+            let texture = MipMap {
+                even_odd: api::MIPMAPLEVELMASK_BOTH,
+                info: TexInfo {
+                    small_lod: api::LOD_256,
+                    large_lod: api::LOD_256,
+                    aspect: api::ASPECT_1X1,
+                    format: api::TEXFMT_RGB_565,
+                },
+                ..MipMap::default()
+            };
+            let (_, bytes) = hw::texture_memory(&mut cpu, 0);
+            assert_eq!(tex_mem_query_avail(&mut cpu, 0), bytes, "{board:?}");
+            for at in (0..bytes).step_by(0x2_0000) {
+                let id = tex_allocate(&mut cpu, texture);
+                let start = mipmap(&mut cpu, id).map(|m| m.start);
+                assert_eq!(start, Some(at), "{board:?}");
+            }
+            assert_eq!(tex_mem_query_avail(&mut cpu, 0), 0, "{board:?}");
+            assert_eq!(tex_allocate(&mut cpu, texture), NULL_MIPMAP, "{board:?}");
+        }
+    }
 }

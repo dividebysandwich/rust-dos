@@ -40,7 +40,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 261;
+const WIN32_VERSION: u16 = 264;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -210,7 +210,7 @@ const WIN32_VERSION: u16 = 261;
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 119] = [
+const WIN32_LOADS: [u16; 122] = [
     136,
     137,
     138,
@@ -329,6 +329,9 @@ const WIN32_LOADS: [u16; 119] = [
     257,
     259,
     260,
+    261,
+    262,
+    263,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1523,9 +1526,8 @@ impl Bus {
         self.sda_written = None;
         // The shell's code, which older builds cleared as an .EXE started.
         crate::shell::repair_code(self);
-        // DOS's Ctrl+C code in the ROM, which a state of an older build
-        // lacks.
-        crate::bios::write_break_code(self);
+        // DOS's code in the ROM, which a state of an older build lacks.
+        crate::bios::write_dos_code(self);
         // The DPMI host's entry points there, of which it may lack some.
         crate::dpmi::install_rom(self);
     }
@@ -1857,6 +1859,9 @@ mod tests {
         (259, 0x8877_89E0_FC72_F7DE), // Win16 COM initialization history
         (260, 0xFA62_3BC6_66DD_B9DA), // Win16 active-object registrations
         (261, 0x43F7_DD1C_77F6_2FE4), // the cursors of Direct3D 8's and 9's devices
+        (262, 0xCC09_C8AE_2867_5745), // clipboard text and converted handles
+        (263, 0x8C93_72CE_A2CE_E576), // Win16 running file objects
+        (264, 0x1851_C4F4_1D9C_F5B6), // Win16 memory storage and OLE clipboard
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

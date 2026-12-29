@@ -14,7 +14,7 @@ use crate::cpu::Cpu;
 
 /// What a function sets.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
+pub(super) enum Kind {
     Vertex,
     Color,
     TexCoord,
@@ -27,7 +27,7 @@ enum Kind {
 /// The types of the values: signed and unsigned bytes, shorts and
 /// ints, floats and doubles.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Type {
+pub(super) enum Type {
     B,
     UB,
     S,
@@ -40,7 +40,7 @@ enum Type {
 
 impl Type {
     /// The bytes of a value in memory.
-    fn size(self) -> u32 {
+    const fn size(self) -> u32 {
         match self {
             Type::B | Type::UB => 1,
             Type::S | Type::US => 2,
@@ -232,7 +232,7 @@ fn unit(kind: Kind, args: &[u32]) -> Option<usize> {
 
 /// One of the functions here: what it sets, from how many values of
 /// which type, and whether it takes them in an array.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Spec {
     kind: Kind,
     n: usize,
@@ -241,22 +241,26 @@ pub struct Spec {
 }
 
 impl Spec {
+    pub(super) const fn new(kind: Kind, n: usize, t: Type, array: bool) -> Self {
+        Spec { kind, n, t, array }
+    }
+
     /// The place of the argument that points at the values, for a
     /// function that takes an array.
-    #[inline]
+    #[inline(always)]
     pub fn pointer(&self) -> Option<usize> {
         self.array
             .then_some((self.kind == Kind::MultiTexCoord) as usize)
     }
 
     /// The bytes its values take in memory.
-    #[inline]
+    #[inline(always)]
     pub fn bytes(&self) -> usize {
         self.n * self.t.size() as usize
     }
 
     /// How many argument words the function has.
-    #[inline]
+    #[inline(always)]
     pub fn words(&self) -> usize {
         let values = match (self.array, self.t) {
             (true, _) => 1,
@@ -341,7 +345,9 @@ fn floats<T>(v: &mut [f32; 4], n: usize, from: &[T], value: impl Fn(&T) -> f32) 
 /// What the call of `spec`'s function with the arguments `args` gives,
 /// `array` being the bytes its pointer points at. None when there are
 /// too few of them, and for a texture unit there isn't.
-#[inline]
+///
+/// Inlined, as `direct::attribute` is compiled for some specs alone.
+#[inline(always)]
 pub fn given(spec: &Spec, args: &[u32], array: Option<&[u8]>) -> Option<Given> {
     let Spec { kind, n, t, .. } = *spec;
     if spec.array != array.is_some() {

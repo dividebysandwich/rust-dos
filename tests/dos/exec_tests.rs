@@ -841,12 +841,14 @@ fn exec_gives_an_exe_file_no_more_than_its_maxalloc_paragraphs() {
     let child_psp = cpu.current_psp;
     assert_ne!(child_psp, psp, "the child ran to its HLT");
     assert!(!cpu.get_cpu_flag(CpuFlags::CF), "the child's allocation failed, AX={:04X}", cpu.ax());
-    // Its PSP, its one paragraph of code, and MAXALLOC's one.
+    // Its PSP, the file's one page less the header (1Eh paragraphs, though
+    // the header counts only a few bytes of the page: SMALL.EXE's block in
+    // fixtures/probe-dos-resident-child), and MAXALLOC's one.
     let block = rust_dos::mcb::read_mcb(&mut cpu.bus, child_psp - 1);
-    assert_eq!(block.size, 0x12);
+    assert_eq!(block.size, 0x2F);
     // Its PSP's top of memory is the end of that block.
     let top = cpu.bus.read_16(child_psp as usize * 16 + 2);
-    assert_eq!(top, child_psp + 0x12);
+    assert_eq!(top, child_psp + 0x2F);
 }
 
 #[test]
