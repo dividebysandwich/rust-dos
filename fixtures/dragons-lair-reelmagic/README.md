@@ -3,10 +3,9 @@
 ## Release and setup
 
 The 1994 release for the ReelMagic card, on one disc. `files.json` has the
-disc's hash and what the folder holds.
+disc's hash.
 
-- `--arg folder=DIR` is a folder with
-  `DRAGON.EXE` from the disc, which is C: and has an overlay.
+- `--arg folder=DIR` is an empty folder, which is C: and has an overlay.
 - `--arg disc=IMAGE` is the disc's image, which is D:, a CD-ROM drive.
 - `s3.conf` has the card (`reelmagic=true`), and starts rust-dos's own
   `FMPDRV` before the game, as the disc's batch file starts the card's.
