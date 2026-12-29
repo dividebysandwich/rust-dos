@@ -26,42 +26,41 @@ What they show, in all three unless said otherwise:
 - 00110000 to 0011FFFF: the same memory as the high memory area. With
   `DOS=LOW` it isn't what 00100000 shows.
 - 00120000 to 00124FFF, and 001A0000 to 001BFFFF: a program reads and
-  writes these too, and most of the pages hold something. A changed byte
-  stays, and a second process finds it and can change it for the first. It
-  doesn't show in another of these pages, nor in the video memory.
+  writes these too, and most of the pages hold something. On the pages
+  tried, a changed byte stays, and doesn't show in another of them or in
+  the video memory. At 00124FE0 and 001A0FE0, a second process finds what
+  the first wrote and can change it for the first.
   `win98-first-megabyte.txt`, from another machine, has 001C0000 as well.
 - The rest up to 00400000 faults.
 - A dword or word read across 000FFFFF gives the bytes on both sides, and
   a dword can be written there.
 - The pages below 0000A000 (00010000 with `DOS=LOW`, 00008000 with
-  `EMM386.EXE`) fault on a program's first read. The second map, made
-  after the probe read every byte below 00110000 that it could, shows
-  that nearly all of them can be read then, and a write faults still.
-  When exactly that changes, the probe doesn't show. rust-dos has them
-  fault on every read.
+  `EMM386.EXE`) fault on a program's first read. The second map shows that
+  nearly all of them can be read later, and a write faults still. When
+  that changes, the probe doesn't show. rust-dos has them fault on every
+  read.
 - VirtualQuery calls free all that isn't allocated, whether it can be read
   or not. For free memory it gives type MEM_PRIVATE and leaves the
-  Protect field as it was. The AllocationBase is where the free block
-  begins, which is the end of the block before it, and 0 below 00400000.
-  From C0000000 on it returns 0 and writes nothing.
-  IsBadReadPtr and IsBadWritePtr go by whether the page is there. (Below
-  0000A000, `win98-first-megabyte.txt` has them call 00001000 good.)
-- VirtualAlloc fails with error 8, ERROR_NOT_ENOUGH_MEMORY, for an
-  address below 00400000, for one in a block, an image or a view, for a
-  range that runs out of its block or its arena, and for MEM_COMMIT where
-  nothing is reserved. From C0000000 on it fails with error 487,
-  ERROR_INVALID_ADDRESS. It gives a program memory it asks for by address
-  between 80000000 and BFFFFFFF, where that is free.
+  Protect field as it was. The AllocationBase is the end of the block
+  before the free memory; below 00400000, where the probe's image is, it
+  is 0. From C0000000 on it returns 0 and writes nothing.
+- IsBadReadPtr and IsBadWritePtr go by whether the page is there, from
+  0000A000 on. (`win98-first-megabyte.txt` has them call 00001000 good
+  and 00000000 bad.)
+- VirtualAlloc of one page fails with error 8, ERROR_NOT_ENOUGH_MEMORY, at
+  the addresses tried below 00400000, in a block, the image or a view, and
+  for MEM_COMMIT where nothing is reserved. So does a range that runs out
+  of a private block, or across 00400000 or 80000000. At C0000000,
+  D0000000 and FFFF0000 a page fails with error 487,
+  ERROR_INVALID_ADDRESS. At 9F000000 and BE000000 the program gets it.
+- A block of one page takes 64 KB: the pages after it are reserved too.
 
 rust-dos has the high memory area in both places. It has one page of zeros
 for all the pages from 00120000 and 001A0000 on, one for each process, so
-that a write to one of them shows in the others and in no other process.
-`results-rust-dos.txt` is the probe's log there. It still differs from
-Windows in these answers (#4504): it refuses addresses from 80000000 to
-BFFFFFFF, with error 8, it commits pages of an image and of a view again,
-where Windows fails with error 8, and a block that a program reserves ends
-at its last page, where Windows gives it all of its last 64 KB.
-IsBadReadPtr and IsBadWritePtr call C0000000 good there.
+that a write to one of them shows in the others and in no other process
+(#5668).
+Its VirtualQuery and VirtualAlloc answer some of these calls otherwise
+(#4504).
 
 ## Building
 

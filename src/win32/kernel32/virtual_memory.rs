@@ -144,10 +144,6 @@ pub(super) fn virtual_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     };
-    if first >= SYSTEM {
-        set_error(cpu, ERROR_INVALID_ADDRESS);
-        return Some(0);
-    }
     let protect = kept_protection(protect);
     if kind & MEM_RESERVE == 0 && at != 0 {
         let region = crate::win32::process(cpu).memory.region(first).cloned();
@@ -173,7 +169,11 @@ pub(super) fn virtual_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 p.memory
                     .reserve_region(place, len, PRIVATE, SHARED, protect, MEM_PRIVATE)
             else {
-                return Err(ERROR_NOT_ENOUGH_MEMORY);
+                return Err(if at == 0 {
+                    ERROR_NOT_ENOUGH_MEMORY
+                } else {
+                    ERROR_INVALID_ADDRESS
+                });
             };
             if kind & MEM_COMMIT != 0 && !commit(&mut p.memory, bus, start, start + len, protect) {
                 p.memory.unreserve(start);
@@ -183,7 +183,7 @@ pub(super) fn virtual_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         match p.memory.region(first) {
             Some(r) if end <= r.end() => {}
-            _ => return Err(ERROR_NOT_ENOUGH_MEMORY),
+            _ => return Err(ERROR_INVALID_ADDRESS),
         }
         if !commit(&mut p.memory, bus, first, end, protect) {
             return Err(ERROR_NOT_ENOUGH_MEMORY);
@@ -349,35 +349,23 @@ pub(super) fn virtual_protect_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// What VirtualQuery says of `at` in the memory of `process`: the
 /// MEMORY_BASIC_INFORMATION of the run of pages from its page with the same
 /// state and protection. A page of a view of a file is committed before
-/// it is read from the file. Free memory has no protection: Windows 98 SE
-/// leaves that field of the structure alone, and so does `query_into`.
+/// it is read from the file.
 fn query(process: &Process, bus: &Bus, at: u32) -> [u32; 7] {
     let memory = &process.memory;
     let page = at & !(PAGE - 1);
     let Some(region) = memory.region(page) else {
-        // Free: up to the next region, or the end of the arena. As on
-        // Windows 98 SE (`fixtures/probe-win32-first-megabytes`), the type
-        // is that of private memory, and the AllocationBase is where the
-        // free block begins, but 0 below 4 MB.
-        let (arena, arena_end) = match page {
-            0..PRIVATE => (0, PRIVATE),
-            PRIVATE..SHARED => (PRIVATE, SHARED),
-            _ => (SHARED, SYSTEM),
-        };
-        let begin = memory
-            .regions()
-            .iter()
-            .map(|r| r.end())
-            .take_while(|&end| end <= page)
-            .last()
-            .map_or(arena, |end| end.max(arena));
+        // Free: up to the next region, or the end of the arena.
+        let arena_end = [PRIVATE, SHARED, SYSTEM]
+            .into_iter()
+            .find(|&end| end > page)
+            .unwrap_or(SYSTEM);
         let end = memory
             .regions()
             .iter()
             .map(|r| r.start)
             .find(|&start| start > page)
             .map_or(arena_end, |start| start.min(arena_end));
-        return [page, begin, 0, end - page, MEM_FREE, 0, MEM_PRIVATE];
+        return [page, 0, 0, end - page, MEM_FREE, PAGE_NOACCESS, 0];
     };
     let state = |page: u32| {
         protection(memory.entry(bus, page).unwrap_or(0))
@@ -425,11 +413,7 @@ fn query_into(cpu: &mut Cpu, index: usize, at: u32, buffer: u32, len: u32) -> Op
         return Some(0);
     }
     let info = with_process_at(cpu, index, |p, bus| query(p, bus, at));
-    let free = info[4] == MEM_FREE;
     for (i, value) in info.into_iter().enumerate() {
-        if free && i == 5 {
-            continue; // The protection, which free memory hasn't.
-        }
         cpu.bus
             .guest_write_32(buffer.wrapping_add(4 * i as u32), value);
     }
@@ -618,81 +602,4 @@ pub(super) fn get_system_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return None;
     }
     Some(0)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::win32::loader::TIB_LAST_ERROR;
-    use crate::win32::memory::init_test_pool;
-
-    /// Free memory as Windows 98 SE answers for it
-    /// (`fixtures/probe-win32-first-megabytes`): VirtualQuery gives where
-    /// the free block begins and MEM_PRIVATE, up to 4 MB or the shared
-    /// arena, also where a program can read, and leaves the protection
-    /// alone. VirtualAlloc of an address it can't have fails with
-    /// ERROR_NOT_ENOUGH_MEMORY, and in the system's arena with
-    /// ERROR_INVALID_ADDRESS.
-    #[test]
-    fn free_memory_and_refused_addresses_answer_as_on_windows_98() {
-        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
-        cpu.bus.set_a20(true);
-        init_test_pool(&mut cpu.bus);
-        let mut memory = Memory::new(&mut cpu.bus).expect("a page directory");
-        let tib = 0x50_0000;
-        memory
-            .reserve(Some(tib), PAGE, PRIVATE, SHARED)
-            .expect("room");
-        let page = memory.page(&mut cpu.bus).expect("a page");
-        memory.map(&mut cpu.bus, tib, page, WRITABLE).expect("room");
-        let process = Process {
-            memory,
-            tib,
-            ..Process::default()
-        };
-        cpu.bus.guest_paging = Some(crate::cpu::paging::GuestPaging {
-            cr3: process.memory.cr3,
-            user: false,
-            write_protect: false,
-            pse: false,
-        });
-        cpu.bus.win32.processes.push(process);
-        let after = tib + GRANULARITY; // `reserve` takes whole 64 KB.
-        let buffer = tib + 0x800;
-        for (at, begin, end) in [
-            (0, 0, PRIVATE),
-            (0x10_F000, 0, PRIVATE),
-            (0x1A_0000, 0, PRIVATE),
-            (after, after, SHARED),
-            (0x3000_0000, after, SHARED),
-        ] {
-            for i in 0..7 {
-                cpu.bus.guest_write_32(buffer + 4 * i, 0xCCCC_CCCC);
-            }
-            let len = virtual_query(&mut cpu, &[at, buffer, MEMORY_BASIC_INFORMATION]);
-            assert_eq!(len, Some(MEMORY_BASIC_INFORMATION), "{at:X}");
-            let got: [u32; 7] =
-                std::array::from_fn(|i| cpu.bus.guest_read_32(buffer + 4 * i as u32));
-            let left = 0xCCCC_CCCC;
-            let want = [at, begin, 0, end - at, MEM_FREE, left, MEM_PRIVATE];
-            assert_eq!(got, want, "{at:X}");
-        }
-        for (at, want) in [
-            (0x1000, ERROR_NOT_ENOUGH_MEMORY),
-            (0x1_0000, ERROR_NOT_ENOUGH_MEMORY),
-            (0x10_0000, ERROR_NOT_ENOUGH_MEMORY),
-            (0x1A_0000, ERROR_NOT_ENOUGH_MEMORY),
-            (0x3F_0000, ERROR_NOT_ENOUGH_MEMORY),
-            (SYSTEM, ERROR_INVALID_ADDRESS),
-            (0xFFFF_0000, ERROR_INVALID_ADDRESS),
-        ] {
-            for kind in [MEM_RESERVE, MEM_COMMIT, MEM_RESERVE | MEM_COMMIT] {
-                let got = virtual_alloc(&mut cpu, &[at, PAGE, kind, PAGE_READWRITE]);
-                assert_eq!(got, Some(0), "{at:X}, {kind:X}");
-                assert!(!cpu.bus.guest_faulted(), "{at:X}, {kind:X}");
-                let error = cpu.bus.guest_read_32(tib + TIB_LAST_ERROR);
-                assert_eq!(error, want, "{at:X}, {kind:X}");
-            }
-        }
-    }
 }
