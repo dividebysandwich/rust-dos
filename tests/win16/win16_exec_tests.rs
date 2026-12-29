@@ -2536,6 +2536,15 @@ fn the_last_free_library_calls_the_librarys_wep() {
 /// instance isn't its module's handle.
 #[test]
 fn a_wep_that_frees_its_library_and_faults_ends_alone() {
+    check_wep_fault("freed_wep_faults", false);
+}
+
+#[test]
+fn a_wep_whose_window_callback_faults_ends_alone() {
+    check_wep_fault("freed_wep_callback_faults", true);
+}
+
+fn check_wep_fault(name: &str, through_callback: bool) {
     let [a, b] = HWND.to_le_bytes();
     let [low, high] = LIB.to_le_bytes();
     let mut lib = Code::new();
@@ -2544,8 +2553,20 @@ fn a_wep_that_frees_its_library_and_faults_ends_alone() {
     lib.emit(&[0x36, 0xFF, 0x06, a, b]); // inc word ss:[HWND]
     lib.emit(&[0x36, 0xFF, 0x36, low, high]); // push word ss:[LIB]
     lib.call("KERNEL", FREE_LIBRARY);
+    if through_callback {
+        lib.emit(&[0x0E]); // push cs
+        let address = lib.here() + 1;
+        lib.push(0).push(0).push(0).push(0).push(0).push(0);
+        lib.call("USER", 122); // CallWindowProc
+        lib.emit(&[0x36, 0x83, 0x06, a, b, 32]); // add word ss:[HWND],32
+        lib.emit(&[0xCA, 0x02, 0x00]); // retf 2
+        let procedure = lib.here();
+        lib.patch(address, procedure);
+        lib.emit(&[0x36, 0x83, 0x06, a, b, 4]); // add word ss:[HWND],4
+    }
     lib.emit(&[0xB8, 0xF8, 0xFF, 0x8E, 0xC0]); // mov ax,FFF8h; mov es,ax
-    lib.emit(&[0xCA, 0x02, 0x00]); // retf 2
+    let argument_bytes = if through_callback { 10 } else { 2 };
+    lib.emit(&[0xCA, argument_bytes, 0x00]); // retf, if reached
 
     let mut code = Code::new();
     code.emit(&[0xC7, 0x06, a, b, 0, 0]); // mov word [HWND],0
@@ -2563,10 +2584,12 @@ fn a_wep_that_frees_its_library_and_faults_ends_alone() {
     for at in paths {
         code.patch(at, path);
     }
-    let (exit, log) = run_with("freed_wep_faults", program(&code, CODE), |_, base| {
+    let (exit, log) = run_with(name, program(&code, CODE), |_, base| {
         fs::write(base.join("LIB.DLL"), win16::library("LIB", &lib, &[("WEP", wep)])).unwrap();
     });
-    assert_eq!(exit, 2, "{log}");
+    // Each callback contributes four before its fault. A normal return
+    // to the WEP would contribute another 32.
+    assert_eq!(exit, if through_callback { 10 } else { 2 }, "{log}");
 }
 
 /// LIB.DLL, whose WEP ends the program with its argument and the word at
@@ -2641,7 +2664,11 @@ const GET_WINDOW_LONG: u16 = 135;
 /// answers with the DS its prologue set up. CHILD ends with 5 if that
 /// was its own data segment (its SS), 6 if not, 7 if CreateWindow
 /// failed. T ends with 1, or 3 if RegisterClass failed.
-fn window_procedure_data_segment(test: &str, call_window_proc: bool) -> (u8, String) {
+fn window_procedure_data_segment(
+    test: &str,
+    call_window_proc: bool,
+    exported: bool,
+) -> (u8, String) {
     let mut code = Code::new();
     let mut probe = Probe::default();
     let mut paths_at = Vec::new();
@@ -2666,9 +2693,9 @@ fn window_procedure_data_segment(test: &str, call_window_proc: bool) -> (u8, Str
         0x1E, // push ds
         0x8E, 0xD8, // mov ds,ax
         0x81, 0x7E, 0x0C, 0x00, 0x04, // cmp word [bp+0Ch],400h: WM_USER
-        0x75, 0x05, // jne to DefWindowProc
+        0x75, 0x06, // jne to DefWindowProc
         0x8C, 0xD8, // mov ax,ds: the data segment it got
-        0x99, // cwd
+        0x8C, 0xC2, // mov dx,es: the other data selector
         0xEB, 0x14, // jmp to the epilogue
         0xFF, 0x76, 0x0E, // push word [bp+0Eh]: hwnd
         0xFF, 0x76, 0x0C, // push word [bp+0Ch]: msg
@@ -2684,7 +2711,9 @@ fn window_procedure_data_segment(test: &str, call_window_proc: bool) -> (u8, Str
         0xCA, 0x0A, 0x00, // retf 10
     ]);
     finish_probe(&mut code, probe);
-    let program = win16::module(&code, CODE, ne::SINGLEDATA, &[], &[proc]);
+    let entries = [proc];
+    let exports = if exported { &entries[..] } else { &[] };
+    let program = win16::module(&code, CODE, ne::SINGLEDATA, &[], exports);
 
     let mut child = Code::new();
     let mut probe = Probe::default();
@@ -2700,8 +2729,22 @@ fn window_procedure_data_segment(test: &str, call_window_proc: bool) -> (u8, Str
             .push(0)
             .push(0)
             .push(0)
-            .emit(&[0x31, 0xC0, 0x8E, 0xD8]) // xor ax,ax; mov ds,ax
-            .call("USER", CALL_WINDOW_PROC);
+            .emit(&[0x31, 0xC0, 0x8E, 0xD8, 0x8E, 0xC0]) // null DS and ES
+            .call("USER", CALL_WINDOW_PROC)
+            .emit(&[
+                0x8C, 0xDB, // mov bx,ds
+                0x09, 0xDB, // or bx,bx
+                0x74, 0x06, // jz over the exit: the caller's DS is restored
+                0xB0, 0x08, 0xB4, 0x4C, 0xCD, 0x21, // exit 8
+                0x8C, 0xC3, // mov bx,es: ES the callback left behind
+                0x3B, 0xDA, // cmp bx,dx
+                0x74, 0x06, // je over the exit
+                0xB0, 0x09, 0xB4, 0x4C, 0xCD, 0x21, // exit 9
+                0x8C, 0xD3, // mov bx,ss: the expected callback ES
+                0x3B, 0xDA, // cmp bx,dx
+                0x74, 0x06, // je over the exit
+                0xB0, 0x0A, 0xB4, 0x4C, 0xCD, 0x21, // exit 10
+            ]);
     } else {
         child
             .emit(&[0x50]) // push ax: the window
@@ -2729,7 +2772,7 @@ fn window_procedure_data_segment(test: &str, call_window_proc: bool) -> (u8, Str
 
 #[test]
 fn a_singledata_programs_window_procedure_runs_on_the_windows_instance() {
-    let (exit, log) = window_procedure_data_segment("singledata_window_proc", false);
+    let (exit, log) = window_procedure_data_segment("singledata_window_proc", false, true);
     assert_eq!(exit, 1, "{log}");
     assert!(ended_with(&log, 5), "{log}");
 }
@@ -2739,7 +2782,142 @@ fn a_singledata_programs_window_procedure_runs_on_the_windows_instance() {
 /// procedure, say) has.
 #[test]
 fn call_window_proc_gives_a_programs_procedure_the_windows_instance() {
-    let (exit, log) = window_procedure_data_segment("call_window_proc_ds", true);
+    let (exit, log) = window_procedure_data_segment("call_window_proc_ds", true, true);
     assert_eq!(exit, 1, "{log}");
     assert!(ended_with(&log, 5), "{log}");
+}
+
+/// A private callback may load AX from DS in its unpatched prologue,
+/// as Beat the House does when CTL3D forwards a dialog message.
+#[test]
+fn call_window_proc_sets_ds_for_an_unexported_procedure() {
+    let (exit, log) = window_procedure_data_segment("call_private_window_proc_ds", true, false);
+    assert_eq!(exit, 1, "{log}");
+    assert!(ended_with(&log, 5), "{log}");
+}
+
+#[test]
+fn call_window_proc_without_a_window_uses_null_data_selectors() {
+    let mut code = Code::new();
+    code.emit(&[0x16, 0x1F, 0x16, 0x07]); // push ss; pop ds; push ss; pop es
+    let proc = code.here() + 2;
+    code.push_far(0).push(0).push(0x0400).push(0).push(0).push(0)
+        .call("USER", CALL_WINDOW_PROC)
+        .emit(&[
+            0x09, 0xD0, // or ax,dx: both callback selectors must be null
+            0x75, 0x0C, // jnz failure
+            0x8C, 0xDB, // mov bx,ds
+            0x8C, 0xD1, // mov cx,ss
+            0x3B, 0xD9, // cmp bx,cx: the caller's DS is restored
+            0x75, 0x04, // jne failure
+            0x8C, 0xC0, // mov ax,es: the callback's ES remains
+            0x09, 0xC0, // or ax,ax
+            0xB0, 0x01, // failure: mov al,1
+        ]);
+    // On success ZF is set by the final test and survives MOV.
+    code.emit(&[0x75, 0x02, 0x30, 0xC0]).exit_al();
+    code.patch(proc, code.here());
+    code.emit(&[
+        0x8C, 0xD8, // mov ax,ds
+        0x8C, 0xC2, // mov dx,es
+        0xCA, 0x0A, 0x00, // retf 10
+    ]);
+    let (exit, log) = run("call_null_window_proc", program(&code, CODE));
+    assert_eq!(exit, 0, "{log}");
+}
+
+/// As on Windows 98 SE, the desktop supplies USER's instance in AX
+/// and the current task's instance in DS and ES.
+#[test]
+fn desktop_call_window_proc_uses_the_user_and_task_instances() {
+    const GET_DESKTOP_WINDOW: u16 = 286;
+    let mut code = Code::new();
+    code.call("USER", GET_DESKTOP_WINDOW)
+        .emit(&[0x8B, 0xF0, 0x50]) // mov si,ax; push ax
+        .push(0xFFFA) // GWL_HINSTANCE
+        .call("USER", GET_WINDOW_WORD)
+        .emit(&[0x0C, 0x01, 0x8B, 0xF8]); // or al,1; mov di,ax: USER's selector
+    let proc = code.here() + 2;
+    code.push_far(0)
+        .emit(&[0x56]) // push si: desktop window
+        .push(0x0400).push(0).push(0).push(0)
+        .emit(&[0x31, 0xC0, 0x8E, 0xD8, 0x8E, 0xC0]) // null DS and ES
+        .call("USER", CALL_WINDOW_PROC)
+        .emit(&[
+            0x3B, 0xC7, // cmp ax,di: AX received USER's selector
+            0x74, 0x06, // je over the exit
+            0xB0, 0x01, 0xB4, 0x4C, 0xCD, 0x21, // exit 1
+            0x8C, 0xD1, // mov cx,ss: the task's data selector
+            0x3B, 0xD1, // cmp dx,cx: the callback's DS
+            0x74, 0x06, // je over the exit
+            0xB0, 0x02, 0xB4, 0x4C, 0xCD, 0x21, // exit 2
+            0x8C, 0xC0, // mov ax,es: the callback's ES
+            0x3B, 0xC1, // cmp ax,cx
+            0x74, 0x06, // je over the exit
+            0xB0, 0x03, 0xB4, 0x4C, 0xCD, 0x21, // exit 3
+            0x8C, 0xD8, // mov ax,ds: the caller's DS is restored
+            0x09, 0xC0, // or ax,ax
+            0xB0, 0x00, 0x74, 0x02, // mov al,0; jz over the failure
+            0xB0, 0x04, // mov al,4
+        ])
+        .exit_al();
+    code.patch(proc, code.here());
+    code.emit(&[
+        0x8C, 0xDA, // mov dx,ds
+        0xCA, 0x0A, 0x00, // retf 10
+    ]);
+    let (exit, log) = run("call_desktop_window_proc", program(&code, CODE));
+    assert_eq!(exit, 0, "{log}");
+}
+
+/// Throw abandons the inner CallWindowProc. The enclosing SendMessage
+/// callback must still return to its own sender.
+#[test]
+fn throw_unwinds_call_window_proc_to_an_equal_catch_stack_pointer() {
+    const CATCH: u16 = 55;
+    const THROW: u16 = 56;
+    const BUFFER: u16 = 0x40;
+    let mut code = Code::new();
+    let mut probe = Probe::default();
+
+    code.emit(&[0x8B, 0xC7]); // mov ax,di: the instance
+    register_probe(&mut code, &mut probe, false);
+    let outer_at = probe.proc_at.take().unwrap();
+    exit_if_zero(&mut code, 1);
+    create_probe(&mut code, &mut probe);
+    exit_if_zero(&mut code, 2);
+    code.emit(&[0x50]) // push ax: the window
+        .push(0x0400).push(0).push(0).push(0)
+        .call("USER", SEND_MESSAGE)
+        .emit(&[
+            0x83, 0xF8, 0x29, // cmp ax,29h
+            0xB0, 0x05, // mov al,5
+            0x74, 0x02, // je over the failure code
+            0xB0, 0x06, // mov al,6
+        ]).exit_al();
+
+    code.patch(outer_at, code.here());
+    code.emit(&[0x55, 0x8B, 0xEC, 0x16]) // push bp; mov bp,sp; push ss
+        .push(BUFFER).call("KERNEL", CATCH)
+        .emit(&[0x09, 0xC0]); // or ax,ax
+    let jnz = code.here() + 2;
+    code.emit(&[0x0F, 0x85, 0, 0]); // jnz caught
+    let inner_at = code.here() + 2;
+    code.push_far(0)
+        .emit(&[0xFF, 0x76, 0x0E]) // push word [bp+0Eh]: hwnd
+        .push(0x0401).push(0).push(0).push(0)
+        .call("USER", CALL_WINDOW_PROC)
+        .emit(&[0xB8, 0x07, 0x00, 0xEB, 0x03]); // mov ax,7; jmp epilogue
+    code.patch(jnz, code.here().wrapping_sub(jnz + 2));
+    code.emit(&[
+        0xB8, 0x29, 0x00, // caught: mov ax,29h
+        0x5D, 0xCA, 0x0A, 0x00, // epilogue: pop bp; retf 10
+    ]);
+
+    code.patch(inner_at, code.here());
+    code.emit(&[0x16]).push(BUFFER).push(1).call("KERNEL", THROW);
+    code.emit(&[0xB0, 0x09]).exit_al();
+    finish_probe(&mut code, probe);
+    let (exit, log) = run("call_window_proc_throw", program(&code, CODE));
+    assert_eq!(exit, 5, "{log}");
 }

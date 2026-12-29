@@ -1395,10 +1395,14 @@ fn throw(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         let inner = frames.iter().position(|f| match f {
             Frame::To32 { ctx, .. } => (ctx.gpr[ESP] as u16) < target,
             // A call of 16-bit code for 16-bit code, as a WEP's.
-            Frame::To16 { ctx, .. } => {
+            Frame::To16 { ctx, then, .. } => {
+                let resume_sp = ctx.gpr[ESP] as u16;
+                // CallWindowProc saves the caller's post-call SP. A
+                // Catch immediately before its arguments has that SP.
                 ctx.seg[Seg::CS as usize] != crate::win32::system::CODE3
                     && ctx.seg[Seg::SS as usize] == words[8]
-                    && (ctx.gpr[ESP] as u16) < target
+                    && (resume_sp < target
+                        || (*then == thunk::THEN_CALL_WINDOW_PROC && resume_sp == target))
             }
         });
         if let Some(i) = inner {
