@@ -1028,7 +1028,7 @@ impl Core {
         let (width, height) = video::frame_size(bus);
         let resized = self.picture.resize(width, height);
         if resized {
-            bus.vga.mark_dirty_full();
+            bus.vga.request_repaint();
         }
         let height = height as usize;
         let changed = if toadforce.is_some() {
@@ -1045,7 +1045,7 @@ impl Core {
             }
         } else {
             if std::mem::take(&mut self.toadforce_blank) {
-                bus.vga.mark_dirty_full();
+                bus.vga.request_repaint();
             }
             if bus.vga.dirty {
                 let rows = video::render_screen_rows(&mut self.picture, bus);
@@ -1221,7 +1221,7 @@ impl Core {
         self.tick_rem = 0;
         self.jumped = true;
         self.m.pacer.rebase(&mut self.m.cpu.bus, Instant::now());
-        self.m.cpu.bus.vga.mark_dirty_full();
+        self.m.cpu.bus.vga.request_repaint();
         self.memmap.forget();
         self.match_held_keys();
     }

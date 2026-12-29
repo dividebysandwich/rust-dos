@@ -929,12 +929,14 @@ pub struct DebugHub {
     /// looks for none of them otherwise. Only requests, which come between
     /// batches, set them.
     stops_armed: bool,
+    /// Whether the hook has to see every instruction of the batch, not
+    /// only those the stops can be at, as `begin_batch` found it.
+    every_instruction: bool,
     /// Where in a page the breakpoints, the run-to target and the
-    /// overrides are, as `begin_batch` found them, while `stops_armed`.
-    /// (A call back's return is looked for by itself, before this.) A stop
-    /// that goes during a batch leaves its bit set, which only costs a
-    /// look.
-    stop_offsets: run::StopOffsets,
+    /// overrides are, as `begin_batch` found them. (A call back's return
+    /// is looked for by itself, before this.) A stop that goes during a
+    /// batch leaves its bit set, which only costs a look.
+    stop_offsets: crate::exec::PageOffsets,
     pause_hit: Option<PauseReason>,
     /// The pause request that stopped the machine (reason `request`).
     pause_by: Option<u64>,
@@ -1137,7 +1139,8 @@ impl DebugHub {
             resumed: Vec::new(),
             went_on: None,
             stops_armed: false,
-            stop_offsets: run::StopOffsets::of(std::iter::empty()),
+            every_instruction: false,
+            stop_offsets: crate::exec::PageOffsets::NONE,
             pause_hit: None,
             pause_by: None,
             breakpoint_hit: None,
