@@ -2291,8 +2291,10 @@ impl Gen<'_> {
     /// for the value. The common case of `x64::Gen::fpu_sum` inline, under
     /// the same control words: both operands registers that aren't empty
     /// and whose doubles are their values, or the value, and a sum that is
-    /// 0 or a normal double. The routine (`fpu_sum_call`, after the block's
-    /// code) does the rest, before anything has changed.
+    /// 0 or a normal double (to 24 bits to nearest, a double from 2^-126 to
+    /// below 2^127, which rounds as to a single). The routine
+    /// (`fpu_sum_call`, after the block's code) does the rest, before
+    /// anything has changed in the CPU.
     fn fpu_sum(&mut self, regs: [u8; 3], sub: bool, value: Option<(u8, u32)>) {
         // Precision 24 (0) or 53 (2) bits, rounding to nearest (0) or
         // toward zero (0xC).
