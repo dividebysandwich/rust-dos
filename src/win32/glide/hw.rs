@@ -318,14 +318,19 @@ pub fn texture_memory(cpu: &mut Cpu, tmu: u32) -> (u32, u32) {
 
 /// Glide's buffers on a Banshee: the colour buffers and auxiliary
 /// buffer's addresses, tiles a row, bytes each, where they start (the
-/// textures' end).
+/// textures' end), and the bytes 3dfx's driver has for textures.
 struct BansheeLayout {
     color: [u32; 3],
     aux: u32,
     tiles: u32,
     bytes: u32,
     start: u32,
+    textures: u32,
 }
+
+/// What 3dfx's driver keeps for itself between the textures, which start
+/// at the memory's first byte there, and the buffers.
+const DRIVERS_OWN: u32 = 0xF_F000;
 
 /// Glide's buffers on a Banshee, for textures above `floor`: None if they
 /// don't fit. They start where 3dfx's driver has its first
@@ -334,6 +339,10 @@ struct BansheeLayout {
 /// even page and the auxiliary one on an odd page. With `spare`, a display
 /// of two colour buffers and no auxiliary buffer has the room of one behind
 /// them, as in Glide 2: rows written past the last buffer's end go there.
+///
+/// Above a floor that takes more than DRIVERS_OWN, less would be left for
+/// textures than with the driver. There the buffers are packed at the
+/// memory's end, without spare room.
 fn banshee_layout(
     width: u32,
     height: u32,
@@ -348,7 +357,8 @@ fn banshee_layout(
     }
     let tiles = (width * 2).div_ceil(128);
     let bytes = tiles * 4096 * height.div_ceil(32);
-    let mut start = b::MEMORY as u32;
+    let end = b::MEMORY as u32;
+    let mut start = end;
     if auxes > 0 || (spare && colors == 2) {
         start = start.checked_sub(bytes)?;
         if start & 0x1000 == 0 {
@@ -357,6 +367,10 @@ fn banshee_layout(
     }
     for _ in 0..colors {
         start = start.checked_sub(bytes)? & !0x1FFF;
+    }
+    let textures = start.saturating_sub(DRIVERS_OWN);
+    if floor > DRIVERS_OWN {
+        start = end - bytes * (colors + auxes);
     }
     // At least 1 MB for textures above `floor`.
     if start < floor + (1 << 20) || tiles > 0x7F {
@@ -372,6 +386,7 @@ fn banshee_layout(
         tiles,
         bytes,
         start,
+        textures,
     })
 }
 
@@ -821,13 +836,10 @@ fn open_banshee(
     write(cpu, ALL, render3d::AUX_BUFFER_ADDR, layout.aux);
     write(cpu, ALL, render3d::COL_BUFFER_ADDR, layout.color[1]);
 
-    // The textures from the floor, as many bytes as with 3dfx's driver,
-    // which keeps FF000h in front of the buffers for itself. Its textures
-    // start at the memory's first byte, so there is less room here for a
-    // large display or over a large desktop. The two units share it, a
-    // half each.
-    let room = (layout.start - floor).min(layout.start - 0xF_F000);
+    // The textures from the floor, as many bytes as with 3dfx's driver if
+    // they fit: half of them for each of two units, and 2 MB at least.
     let tmus = board(cpu).map_or(1, |b| b.tmus);
+    let room = (layout.start - floor).min(layout.textures.max(tmus << 21));
     let s = &mut state(cpu).screen;
     if tmus > 1 {
         let half = (room / 2) & !0xF;
@@ -1165,5 +1177,16 @@ mod tests {
                 assert_eq!(pages(false), start, "{what}, Glide 3");
             }
         }
+    }
+
+    /// Above a picture larger than what the driver keeps for itself, there
+    /// is no spare room, and the driver's texture memory fits.
+    #[test]
+    fn a_large_picture_takes_the_spare_room() {
+        let floor = 1024 * 768 * 2;
+        let layout = banshee_layout(1024, 768, 2, 0, true, floor).unwrap();
+        assert_eq!(layout.start >> 12, 0xD00);
+        assert_eq!(layout.textures / 2 - 16, 0x53_F7F0);
+        assert!(layout.start - floor >= layout.textures);
     }
 }

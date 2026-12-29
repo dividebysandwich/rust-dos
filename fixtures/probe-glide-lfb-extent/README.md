@@ -50,9 +50,17 @@ the texture memory are the same.
 
 ## rust-dos
 
-The buffers start where the driver's do, and the textures get the same
-size, but they start behind the desktop's picture, which is at the
-memory's start here. For a display or a desktop larger than 800x600 less
-fits than with the driver. Rows behind the memory's end go nowhere, so
-they don't change the desktop's picture. The Banshee has the same places
-and texture memory as the Voodoo 3 here. The probe hasn't run on one.
+The buffers start where the driver's do, and grTexMaxAddress is the same,
+for displays and desktops up to 800x600 in 16 bits. The textures start
+behind the desktop's picture, which is at the memory's start here. A larger
+display or desktop, or one of 32 bits, takes more than the driver's FF000h,
+so there
+
+- two colour buffers with Glide 2 have no free room behind them, and the
+  texture memory is still the driver's;
+- a display of three buffers has less for textures than with the driver:
+  at 1024x768, 4FFFF0h instead of 53F7F0h for each unit.
+
+Rows behind the memory's end go nowhere, so they don't change the
+desktop's picture. The Banshee has the same places here as the Voodoo 3,
+and one unit with all of the texture memory. The probe hasn't run on one.
