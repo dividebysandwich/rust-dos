@@ -1315,7 +1315,8 @@ pub(crate) fn date_from_text(
                         .iter()
                         .zip(info.abbrev_months)
                         .position(|(full, short)| {
-                            full.to_lowercase() == name || short.to_lowercase() == name
+                            full.to_lowercase() == name
+                                || short.trim_end_matches('.').to_lowercase() == name
                         })
                         .map(|index| index as u16 + 1)
                 })?;

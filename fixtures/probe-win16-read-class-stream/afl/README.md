@@ -38,7 +38,8 @@ uses built-in Windows 98 SE in 256 colors, and drives the original
 installer through the default `C:\AFL` destination. It uses the
 same untouched disc image and its subchannel data.
 
-The baseline must report that the first Files entry is invalid.
-The candidate must report successful completion. The replay saves
-the last dialog and records what each build reached. Discs, the
-resulting drives and captures are local artifacts.
+The baseline must reach the first file rejection. The candidate must
+reach the bundled Adobe Reader installer after the AFL file copies.
+The replay checks the hashes of the installed launcher, main game and
+first DLL. It saves the last frame and records the waits each build
+met. Discs, resulting drives and captures are local artifacts.

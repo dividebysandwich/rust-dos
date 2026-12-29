@@ -1,6 +1,7 @@
 """Compare the original AFL disc with its subchannel data intact."""
 
 import argparse
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -29,7 +30,8 @@ output_dir, installed, disc = (
 output_dir.mkdir(parents=True, exist_ok=True)
 builds = [exe.resolve() for exe in args.builds]
 subchannel = disc.with_suffix(".sub")
-files = json.loads((scene / "files.json").read_text())
+files_name = "installer.files.json" if args.install else "files.json"
+files = json.loads((scene / files_name).read_text())
 if args.install:
     if not installed.is_dir() or any(path.is_file() for path in installed.rglob("*")):
         raise RuntimeError("The installer needs a blank drive containing only directories")
@@ -92,6 +94,9 @@ for number, exe in enumerate(builds):
                 raise RuntimeError("The emulator did not open its debug port")
             server = Server(child, address.group().decode(), deadline)
             stops = plan.get("baseline_stops", plan["stops"]) if number == 0 else plan["stops"]
+            if args.install and number == 0:
+                stops = deepcopy(stops)
+                stops[-2]["input"][-1]["hash"] = plan["baseline_result_hash"]
             playback = {**plan, "stops": stops}
             evidence = {
                 "same": {},
@@ -106,14 +111,16 @@ for number, exe in enumerate(builds):
                 run.write_json(result / "evidence.json", evidence)
             print(exe.parent.name, [wait["label"] for wait in evidence["waits"]], flush=True)
             if args.install:
-                expected = (
-                    "Invalid line in setup information file! Section: Files"
-                    if number == 0 else "AFL Finals Fever Setup was completed successfully."
-                )
-                log = (result / "game.log").read_text(encoding="utf-8", errors="replace")
-                if expected not in log:
-                    raise RuntimeError(f"Missing installer result: {expected}")
-                print(expected, flush=True)
+                created = plan["installed_files"]
+                if number == 0:
+                    if (result / "overlay" / "AFL/FOOTY.EXE").exists():
+                        raise RuntimeError("The baseline unexpectedly installed the game")
+                else:
+                    for name, expected in created.items():
+                        path = result / "overlay" / name
+                        if not path.is_file() or run.hash_file(path) != expected:
+                            raise RuntimeError(f"Missing or different installed file: {name}")
+                    run.write_json(result / "installed-files.json", created)
         finally:
             if child.poll() is None:
                 child.terminate()

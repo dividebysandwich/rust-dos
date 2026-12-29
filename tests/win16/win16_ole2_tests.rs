@@ -1856,13 +1856,14 @@ fn release_stg_medium_clears_the_type_but_leaves_the_win16_global_handle() {
 {log}");
 }
 
-/// The two Win16 entry points agree with the date probe on real
-/// Windows, including locale order, time flags and failed writes.
+/// The three Win16 entry points agree with the date probe on real
+/// Windows, including locale order, flags and failed writes.
 #[test]
 fn automation_date_strings_match_windows_98_se() {
     const DATE_OUT: u16 = 0x60;
     const VAR_DATE_FROM_STR: u16 = 80;
     const VARIANT_CHANGE_TYPE_EX: u16 = 108;
+    const VARIANT_NOUSEROVERRIDE: u16 = 0x0004;
     let rows: Vec<_> = include_str!("data/ole-date/windows98se-86box.txt")
         .lines()
         .take_while(|line| *line != "done")
@@ -1892,7 +1893,11 @@ fn automation_date_strings_match_windows_98_se() {
             code.call("OLE2DISP", VAR_DATE_FROM_STR);
             (DATE_OUT, hex(fields.next().unwrap()), hex(fields.next().unwrap()))
         } else {
-            assert_eq!(kind, "var");
+            let flags = match kind {
+                "var" | "default" => 0,
+                "noovr" => VARIANT_NOUSEROVERRIDE,
+                _ => panic!("unexpected native date row {row}"),
+            };
             let vt = hex(fields.next().unwrap()) as u16;
             push_ds(&mut code, TEXT);
             code.push(text.len() as u16).call("OLE2DISP", SYS_ALLOC_STRING_LEN);
@@ -1903,11 +1908,15 @@ fn automation_date_strings_match_windows_98_se() {
             }
             push_ds(&mut code, DEST);
             push_ds(&mut code, SOURCE);
-            code.push((lcid >> 16) as u16)
-                .push(lcid as u16)
-                .push(0)
-                .push(7)
-                .call("OLE2DISP", VARIANT_CHANGE_TYPE_EX);
+            if kind == "default" {
+                code.push(flags).push(7).call("OLE2DISP", VARIANT_CHANGE_TYPE);
+            } else {
+                code.push((lcid >> 16) as u16)
+                    .push(lcid as u16)
+                    .push(flags)
+                    .push(7)
+                    .call("OLE2DISP", VARIANT_CHANGE_TYPE_EX);
+            }
             expect(&mut code, DEST, vt, check);
             (DEST + 8, hex(fields.next().unwrap()), hex(fields.next().unwrap()))
         };
@@ -1915,7 +1924,7 @@ fn automation_date_strings_match_windows_98_se() {
         for word in 0..4 {
             expect(&mut code, at + 2 * word, (bits >> (16 * word)) as u16, check);
         }
-        if kind == "var" {
+        if kind != "date" {
             push_word(&mut code, SOURCE + 10);
             push_word(&mut code, SOURCE + 8);
             code.call("OLE2DISP", 6); // SysFreeString

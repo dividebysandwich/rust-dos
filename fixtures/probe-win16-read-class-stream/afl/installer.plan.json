@@ -3,32 +3,170 @@
   "start_time": "1998-06-25 12:00:00",
   "setups": {
     "afl": {
-      "renderer": ["video.adapter", "svga_s3"],
-      "answers": {"/api/status": ["program", "shell_idle"]}
+      "renderer": [
+        "video.adapter",
+        "svga_s3"
+      ],
+      "answers": {
+        "/api/status": [
+          "program",
+          "shell_idle"
+        ],
+        "/api/frame/hash": [
+          "hash"
+        ]
+      }
     }
   },
   "click_settle_ms": 50,
   "stops": [
-    {"ms": 750, "shot": "dos", "input": [
-      {"type": "type", "text": "D:\\SETUP.EXE\n"}
-    ]},
-    {"ms": 6500, "shot": "launcher", "input": [
-      {"type": "mouse", "action": "click", "x": 143, "y": 324}
-    ]},
-    {"ms": 9500, "shot": "close-applications", "input": [
-      {"type": "mouse", "action": "click", "x": 323, "y": 269}
-    ]},
-    {"ms": 12500, "shot": "license", "input": [
-      {"type": "type", "text": "Local Test"},
-      {"type": "wait", "ms": 600},
-      {"type": "mouse", "action": "click", "x": 438, "y": 395}
-    ]},
-    {"ms": 15500, "shot": "welcome", "input": [
-      {"type": "mouse", "action": "click", "x": 248, "y": 294}
-    ]},
-    {"ms": 18000, "shot": "destination", "input": [
-      {"type": "mouse", "action": "click", "x": 127, "y": 164}
-    ]},
-    {"ms": 29000, "shot": "install-result"}
-  ]
+    {
+      "ms": 750,
+      "shot": "dos",
+      "input": [
+        {
+          "type": "type",
+          "text": "D:\\SETUP.EXE\n"
+        },
+        {
+          "type": "wait_frame",
+          "label": "launcher",
+          "hash": "98e306e52aeee007421e64d4",
+          "timeout_ms": 12000
+        }
+      ]
+    },
+    {
+      "shot": "launcher",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 143,
+          "y": 324
+        },
+        {
+          "type": "wait_frame",
+          "label": "close-applications",
+          "hash": "bfbcc4147d8181adecc6297c",
+          "timeout_ms": 12000
+        }
+      ],
+      "after": {
+        "wait": "launcher",
+        "ms": 0,
+        "limit_ms": 110000
+      }
+    },
+    {
+      "shot": "close-applications",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 323,
+          "y": 269
+        },
+        {
+          "type": "wait_frame",
+          "label": "license",
+          "hash": "8ee2970a1b87eaa56679a49a",
+          "timeout_ms": 12000
+        }
+      ],
+      "after": {
+        "wait": "close-applications",
+        "ms": 0,
+        "limit_ms": 110000
+      }
+    },
+    {
+      "shot": "license",
+      "input": [
+        {
+          "type": "type",
+          "text": "Local Test"
+        },
+        {
+          "type": "wait",
+          "ms": 600
+        },
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 438,
+          "y": 395
+        },
+        {
+          "type": "wait_frame",
+          "label": "welcome",
+          "hash": "0f6958bff50f6dc8638fe676",
+          "timeout_ms": 12000
+        }
+      ],
+      "after": {
+        "wait": "license",
+        "ms": 0,
+        "limit_ms": 110000
+      }
+    },
+    {
+      "shot": "welcome",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 248,
+          "y": 294
+        },
+        {
+          "type": "wait_frame",
+          "label": "destination",
+          "hash": "6c140566c717d5d3d3455ff1",
+          "timeout_ms": 12000
+        }
+      ],
+      "after": {
+        "wait": "welcome",
+        "ms": 0,
+        "limit_ms": 110000
+      }
+    },
+    {
+      "shot": "destination",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 127,
+          "y": 164
+        },
+        {
+          "type": "wait_frame",
+          "label": "install-result",
+          "hash": "3666b0bc8065497cbe406ee3",
+          "timeout_ms": 30000
+        }
+      ],
+      "after": {
+        "wait": "destination",
+        "ms": 0,
+        "limit_ms": 110000
+      }
+    },
+    {
+      "shot": "install-result",
+      "after": {
+        "wait": "install-result",
+        "ms": 0,
+        "limit_ms": 110000
+      }
+    }
+  ],
+  "baseline_result_hash": "72096f6249df1fcd08f0dfb6",
+  "installed_files": {
+    "AFL/FOOTY.EXE": "7b0cf5cf04755041baf2c53836d08b75",
+    "AFL/AFL.BAT": "7a35e56d25a0709281e9ca36a21b9ead",
+    "WINDOWS/SYSTEM/MKWIPE16.DLL": "8910be9bb68b7b9e7601444254f28584"
+  }
 }

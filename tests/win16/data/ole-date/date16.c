@@ -9,6 +9,7 @@
 #define TIME_ONLY 1UL
 #define DATE_ONLY 2UL
 #define NO_OVERRIDE 0x80000000UL
+#define VARIANT_NO_OVERRIDE 0x0004
 #define VT_BSTR 8
 #define VT_DATE 7
 
@@ -26,7 +27,9 @@ typedef struct Variant16 {
 
 typedef long (FAR PASCAL *ParseDate)(LPCSTR, DWORD, DWORD, DateBits FAR *);
 typedef long (FAR PASCAL *ChangeType)(Variant16 FAR *, Variant16 FAR *,
-                                    DWORD, WORD, WORD);
+                                    WORD, WORD);
+typedef long (FAR PASCAL *ChangeTypeEx)(Variant16 FAR *, Variant16 FAR *,
+                                      DWORD, WORD, WORD);
 typedef LPSTR (FAR PASCAL *AllocString)(LPCSTR);
 typedef void (FAR PASCAL *FreeString)(LPSTR);
 
@@ -56,13 +59,30 @@ static const struct DateCase tests[] = {
     {"12:00 AM", EN_US, 0}, {"12:00 PM", EN_US, 0},
     {"35074", EN_US, 0}, {"0", EN_US, 0}, {"", EN_US, 0},
     {"garbage", EN_US, 0}, {"1/10/1996garbage", EN_US, 0},
+    {"1/10/1996", EN_GB, NO_OVERRIDE},
+    {"1/10/1996", EN_AU, NO_OVERRIDE},
+    {"1/10/1996", 0x0400, NO_OVERRIDE},
+    {"1/10/1996", 0x1234, NO_OVERRIDE},
+    {"10 janv. 1996", 0x040C, 0}, {"10 janvier 1996", 0x040C, 0},
 };
+
+static void log_variant(HFILE log, LPCSTR kind, WORD index, DWORD status,
+                        const Variant16 *variant)
+{
+    char line[80];
+    int chars = wsprintf(line, "%s %02u %04X %08lX %08lX%08lX\r\n", kind,
+                        index, variant->type, status,
+                        variant->value.date.words[1],
+                        variant->value.date.words[0]);
+    _lwrite(log, line, chars);
+}
 
 int PASCAL WinMain(HINSTANCE current, HINSTANCE previous, LPSTR cmd, int show)
 {
     HINSTANCE library = LoadLibrary("OLE2DISP.DLL");
     ParseDate parse;
     ChangeType change;
+    ChangeTypeEx change_ex;
     AllocString allocate;
     FreeString release;
     HFILE log;
@@ -75,10 +95,12 @@ int PASCAL WinMain(HINSTANCE current, HINSTANCE previous, LPSTR cmd, int show)
     if (library < 32)
         return 2;
     parse = (ParseDate)GetProcAddress(library, MAKEINTRESOURCE(80));
-    change = (ChangeType)GetProcAddress(library, MAKEINTRESOURCE(108));
+    change = (ChangeType)GetProcAddress(library, MAKEINTRESOURCE(12));
+    change_ex = (ChangeTypeEx)GetProcAddress(library, MAKEINTRESOURCE(108));
     allocate = (AllocString)GetProcAddress(library, MAKEINTRESOURCE(2));
     release = (FreeString)GetProcAddress(library, MAKEINTRESOURCE(6));
-    if (!parse || !change || !allocate || !release || sizeof(Variant16) != 16)
+    if (!parse || !change || !change_ex || !allocate || !release
+            || sizeof(Variant16) != 16)
         return 3;
     log = _lcreat("C:\\AFLLDATE.TXT", 0);
     if (log == HFILE_ERROR)
@@ -95,17 +117,21 @@ int PASCAL WinMain(HINSTANCE current, HINSTANCE previous, LPSTR cmd, int show)
                         i, test->locale, test->flags, status, value.words[1],
                         value.words[0], test->input);
         _lwrite(log, line, chars);
-        if (test->flags == 0) {
+        if (test->flags == 0 || test->flags == NO_OVERRIDE) {
             Variant16 source, destination;
+            WORD flags = test->flags == NO_OVERRIDE ? VARIANT_NO_OVERRIDE : 0;
             _fmemset(&source, 0, sizeof(source));
             _fmemset(&destination, 0, sizeof(destination));
             source.type = VT_BSTR;
             source.value.string = allocate(test->input);
-            status = change(&destination, &source, test->locale, 0, VT_DATE);
-            value = destination.value.date;
-            chars = wsprintf(line, "var  %02u %04X %08lX %08lX%08lX\r\n",
-                            i, destination.type, status, value.words[1], value.words[0]);
-            _lwrite(log, line, chars);
+            status = change_ex(&destination, &source, test->locale, flags,
+                               VT_DATE);
+            log_variant(log, flags ? "noovr" : "var", i, status, &destination);
+            if (test->locale == EN_US && test->flags == 0) {
+                _fmemset(&destination, 0, sizeof(destination));
+                status = change(&destination, &source, 0, VT_DATE);
+                log_variant(log, "default", i, status, &destination);
+            }
             release(source.value.string);
         }
     }
