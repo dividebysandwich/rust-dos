@@ -28,7 +28,9 @@ on Windows 98, where a program may read the card's I/O ports.
   window's 32 MB.
 - **Rows behind a buffer** are the next buffer's in memory. In
   double-buffered displays that is the other colour buffer for the lower
-  one, and the auxiliary buffer's place for the upper one.
+  one, and the auxiliary buffer's place for the upper one. With Glide 3
+  and no auxiliary buffer the upper one ends at the memory's end or a page
+  before it.
 - **The buffers' places** go down from the memory's end: the auxiliary
   buffer on an odd page, then each colour buffer on an even one. All 140
   displays that opened follow this, with both drivers. Glide 2 keeps the
@@ -39,13 +41,18 @@ on Windows 98, where a program may read the card's I/O ports.
   grTexMaxAddress is 16 less than that. At 1600x1200 with three buffers it
   says 2 MB for each unit, which is more than half of what is left. The
   desktop's size changes nothing.
-- **Behind the memory's 16 MB** a mark came out at the memory's start,
-  where the driver has textures. That is how 86Box's card decodes the
-  address. This probe can't tell whether a real card does the same.
+- **Behind the memory's 16 MB** it depends on the way there. Through the
+  tiled window (Glide 3, two colour buffers, no auxiliary one) the marks
+  came out nowhere, and the rows read back 000000FFh. Through the 3D
+  engine's own frame buffer, which a write lock of the auxiliary buffer
+  gives, they came out at the memory's start, where the driver has
+  textures. That is how 86Box's card decodes the addresses. This probe
+  can't tell whether a real card does the same.
 
-The driver 666 has another tile width in the window (lfbMemoryConfig's
-stride field) and swaps which buffer comes first. The places' start and
-the texture memory are the same.
+The driver 666 has rows of 8192 bytes in the window, where 1151 has 4096
+(lfbMemoryConfig's stride field). In Glide 3's displays with an auxiliary
+buffer it has the front buffer below the back one, where 1151 has it
+above. The places' start and the texture memory are the same.
 
 ## rust-dos
 
@@ -55,11 +62,21 @@ behind the desktop's picture, which is at the memory's start here. A larger
 display or desktop, or one of 32 bits, takes more than the driver's FF000h,
 so there
 
-- two colour buffers with Glide 2 have no free room behind them, and the
-  texture memory is still the driver's;
-- a display of three buffers has less for textures than with the driver:
-  at 1024x768, 4FFFF0h instead of 53F7F0h for each unit.
+- two colour buffers with Glide 2 have no free room behind them. The
+  texture memory is still the driver's where the desktop's picture fits in
+  FF000h and that room: for a display of 640x480, on a desktop of 1024x768
+  in 16 bits, but not in 32, where each unit has 5E9FF0h instead of
+  69E7F0h;
+- any other display has less for textures than with the driver: one of
+  three buffers at 1024x768 has 4FFFF0h instead of 53F7F0h for each unit.
 
-Rows behind the memory's end go nowhere, so they don't change the
-desktop's picture. The Banshee has the same places here as the Voodoo 3,
-and one unit with all of the texture memory. The probe hasn't run on one.
+Rows behind the memory's end go nowhere here through either way, so they
+don't change the desktop's picture, and read as all ones. The Banshee has
+the same places here as the Voodoo 3, and one unit with all of the texture
+memory. The probe hasn't run on one.
+
+In a display of two colour buffers the front one is below the back one here
+at first. The driver has them the other way round, except with Glide 3
+where there is no auxiliary buffer, and with 666 in all of Glide 3's. So at
+first a row behind the back buffer is the front buffer's with the driver,
+and the free room's here. Each swap exchanges the two.

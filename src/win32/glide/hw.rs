@@ -1035,7 +1035,8 @@ const NOTHING: u32 = 0x80_0000;
 
 /// Map `len` bytes of the card's window into the running process, each
 /// page, by its offset, at the physical address `phys` gives: where, or
-/// None if its address space has no room.
+/// None, with nothing mapped, if its address space has no room or the
+/// machine no memory for the page tables.
 fn map_view(cpu: &mut Cpu, len: u32, phys: impl Fn(u32) -> u32) -> Option<View> {
     let len = len.next_multiple_of(PAGE);
     let at = crate::win32::with_process(cpu, |p, bus| {
@@ -1044,8 +1045,13 @@ fn map_view(cpu: &mut Cpu, len: u32, phys: impl Fn(u32) -> u32) -> Option<View> 
             .reserve_region(None, len, SHARED, SYSTEM, PAGE_READWRITE, MEM_MAPPED)?;
         for page in 0..len / PAGE {
             let offset = page * PAGE;
-            p.memory
-                .map(bus, at + offset, phys(offset), WRITABLE | USER)?;
+            let mapped = p
+                .memory
+                .map(bus, at + offset, phys(offset), WRITABLE | USER);
+            if mapped.is_none() {
+                p.memory.release_region(bus, at);
+                return None;
+            }
         }
         Some(at)
     })?;
@@ -1099,10 +1105,10 @@ pub fn view(cpu: &mut Cpu) -> Option<u32> {
         let (start, tile_row) = (s.color[0], s.tiles * 4096);
         let pci = &cpu.bus.banshee()?.pci;
         let (bar0, bar1) = (pci.bar0, pci.bar1);
-        // A page is a row of the aperture. The card takes the rows past
-        // its memory's end from address 0 on, where the driver has
-        // textures and we have the desktop's picture. They go to a page
-        // of the registers' window that has nothing instead.
+        // A page is a row of the aperture. A write to a row past the
+        // memory's end does nothing on 86Box's card, but our card takes
+        // it from address 0 on, where the desktop's picture is. So these
+        // rows are a page of the registers' window that has nothing.
         map_view(cpu, b::BAR_SIZE - start, |offset| {
             let end = start + (offset / 4096 / 32 + 1) * tile_row;
             if end <= b::MEMORY as u32 {
@@ -1130,7 +1136,9 @@ pub fn aperture_offset(cpu: &mut Cpu, addr: u32) -> u32 {
 
 /// A Banshee's 3D linear frame buffer in the process, mapped if it
 /// isn't yet: rows of 2048 pixels, all 16 MB of it, as the driver maps
-/// it. The card drops writes past its memory's end there.
+/// it. Our card drops writes past its memory's end there, where 86Box's
+/// takes them from address 0 on, the driver's textures
+/// (`fixtures/probe-glide-lfb-extent`).
 pub fn pipe_view(cpu: &mut Cpu) -> Option<u32> {
     let view = state(cpu).screen.pipe_view;
     if view.at != 0 {

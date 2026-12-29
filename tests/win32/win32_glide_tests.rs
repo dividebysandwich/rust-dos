@@ -1277,8 +1277,10 @@ fn mode_then_control_program(codes: &'static [u32]) -> (Vec<u8>, u32) {
 
 /// The rows of a 640x480 buffer that `overflow_program` writes past its
 /// end: the first, the last that Myth: The Fallen Lords clears, one past
-/// the memory's end and the aperture's last.
-const OVERFLOW: [u32; 4] = [480, 599, 1000, 4000];
+/// the memory's end for the back buffer, and the aperture's last for Glide
+/// 3's back buffer (4396 rows from the first buffer's start to the
+/// aperture's end, 480 of them in front of the back buffer).
+const OVERFLOW: [u32; 4] = [480, 599, 1000, 3915];
 /// The pixel the program writes `OVERFLOW[i]` of the front buffer with,
 /// and 16 more for the back buffer.
 const OVERFLOW_PIXEL: u32 = 0x5A01;
@@ -1337,10 +1339,11 @@ fn overflow_program(dll: &str, names: &'static [&'static str]) -> (Vec<u8>, u32)
 }
 
 /// Rows written past a buffer's end through a lock, as Myth: The Fallen
-/// Lords writes them, don't fault and go where they do with 3dfx's driver
-/// on a Voodoo3 (`fixtures/probe-glide-lfb-extent`): the next buffer's, and
-/// behind the last buffer the free room of an auxiliary one with Glide 2.
-/// Nothing of the desktop's picture, at the memory's start, changes.
+/// Lords writes them, don't fault and are the rows of what is next in the
+/// memory, as with 3dfx's driver on a Voodoo3
+/// (`fixtures/probe-glide-lfb-extent`): the next buffer, and behind the last
+/// one the free room of an auxiliary buffer with Glide 2. Nothing of the
+/// desktop's picture, at the memory's start, changes.
 #[test]
 fn rows_past_a_locked_buffers_end_are_the_next_buffers() {
     // The driver's lfbMemoryConfig and grTexMaxAddress, and where the back
