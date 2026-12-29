@@ -19,7 +19,7 @@ answered each play at once, so the game did nothing else.
   is open or has the name, and "" in other command strings. It also
   gives such names to MCIWNDM_OPENA, and "" to IGraphBuilder::RenderFile.
   It ran with an audio CD's image in the drive (`--cd`), the other two
-  without a CD drive.
+  without a CD drive and then with it.
 - `mciname6.c` is a 16-bit program that makes the main ones of these
   calls through MMSYSTEM.
 
@@ -43,7 +43,8 @@ of silence, 8 bits, mono, 11025 Hz.
 
 The `empty`, `names` and `name6` logs are theirs: `-win98se-86box.txt` is
 Windows', `-rust-dos-main.txt` rust-dos's on main 81bf65ae3, and
-`-rust-dos-branch.txt` rust-dos's with the fix.
+`-rust-dos-branch.txt` rust-dos's with the fix. `empty-cd` and `name6-cd`
+are the runs with a CD in the drive.
 
 ## Results
 
@@ -76,12 +77,13 @@ with neither, and from a 16-bit program:
 - **An empty name in a command string** gives 292
   (MCIERR_MISSING_DEVICE_NAME), for an `open` with and without a type
   and for `status`, `close`, `play`, `sysinfo` and `capability`.
-  `sound ""` works.
+  `sound ""` works. The fix gives 292 for the verbs that didn't run too.
 - **A device opened with "" and no alias has the name "":** `close
   waveaudio` gives 263, mciGetDeviceID finds it by "", and while it is
-  open each other type with "" gives 265 (MCIERR_DEVICE_OPEN) and writes
-  no ID. A sequencer with "" gives its own 304 while another sequencer is
-  open.
+  open sequencer, avivideo and cdaudio with "" give 265
+  (MCIERR_DEVICE_OPEN) and write no ID. The fix gives it for mpegvideo
+  too, which didn't run. A sequencer with "" gives its own 304 while
+  another sequencer is open.
 - **Without an element**, each type but cdaudio opens. That was so on
   main.
 - **MCIWNDM_OPENA** gives 292 for "", and 275 (MCIERR_FILE_NOT_FOUND) for
@@ -93,5 +95,14 @@ MCI_PLAY of the empty waveaudio device gives 320
 (MCIERR_WAVE_OUTPUTSINUSE), and so does the play of `TONE.WAV`, a good
 file: the wave device of this Windows installation doesn't play. So the
 log doesn't show what a play of the empty device gives.
+
+A drive had an audio CD in it, so the logs don't show what cdaudio
+answers to "" with an empty drive or a data disc. The fix gives 296
+there too. Nor did an installable 16-bit driver get a file with a path
+before the "!": the fix reads such a name as the built-in types do.
+
+`open sequencer!TONE.WAV`, a WAV file, gave 296 in one run of
+`mcinames.c` on Windows, without a CD drive, and 275 in the run whose log
+is here. Why isn't known. rust-dos gives 296, with the fix as before.
 
 The logs differ in more that the fix leaves alone, which #5682 has.

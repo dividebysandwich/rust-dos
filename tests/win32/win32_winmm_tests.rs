@@ -2855,7 +2855,7 @@ fn mci_open_answers_an_empty_element_as_windows_98s() {
         ("waveaudio", "", 0, 1),
     ];
     const STRINGS: [(&str, i32); 18] = [
-        // It has no name.
+        // Its name is "", so its type doesn't name it.
         ("close waveaudio", 263),
         ("status \"\" ready", 292),
         ("sound \"\"", 0),
