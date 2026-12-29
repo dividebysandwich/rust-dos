@@ -103,6 +103,18 @@ impl Bus {
         }
     }
 
+    /// `guest_physical` for a look ahead of a service's reads: None where
+    /// a page isn't there now. It gets no page and keeps no fault, as the
+    /// reads that follow may leave that page out. A page that is there is
+    /// marked as accessed.
+    pub(super) fn guest_mapped(&mut self, lin: u32) -> Option<usize> {
+        let Some(paging) = self.guest_paging else {
+            return Some((lin & self.a20_mask) as usize);
+        };
+        let walked = walk_tables(self, paging, lin, false).ok()?;
+        Some(((walked.page | (lin & 0xFFF)) & self.a20_mask) as usize)
+    }
+
     /// Whether a service's access found a page that the program can't
     /// reach, rather than one the system's handler puts there: once it has
     /// made room in the pool, or by growing the thread's stack. If so, the

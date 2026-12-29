@@ -806,7 +806,7 @@ fn bitmap_surface(cpu: &mut Cpu, handle: u32) -> Option<Surface> {
 /// The rows `top` to before `end` of the bitmap `handle` (cut to it),
 /// for a function that only reads them.
 fn bitmap_rows(cpu: &mut Cpu, handle: u32, top: i32, end: i32) -> Option<Surface> {
-    let rows = Rect::new(0, top, i32::MAX, end);
+    let rows = super::Rect::new(0, top, i32::MAX, end);
     Surface::area_to_read(cpu, Target::Bitmap(handle), rows)
 }
 

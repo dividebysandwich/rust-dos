@@ -393,14 +393,16 @@ impl Bus {
     /// ToadForce reads back the rows these bytes are in and no more.
     /// Without the call the first of the reads fetches the whole surface
     /// (`toadforce_reads`), as it can't know what follows. Memory that
-    /// isn't the card's, or isn't there, is left to the reads.
+    /// isn't the card's, or isn't there, is left to the reads: they may
+    /// leave out bytes between the first and the last, such as those
+    /// beside a rectangle, and only what they read may fault.
     pub fn toadforce_will_read(&mut self, lin: u32, len: usize) {
         if !self.toadforce_ahead() {
             return;
         }
         let mut runs: Vec<(usize, usize)> = Vec::new();
         for (at, run) in Self::page_runs(lin, len) {
-            let addr = self.guest_physical(lin.wrapping_add(at as u32), false);
+            let addr = self.guest_mapped(lin.wrapping_add(at as u32));
             let Some(offset) = addr.and_then(|addr| self.vbe.lfb_offset(addr, run)) else {
                 return;
             };
@@ -1207,6 +1209,51 @@ pub(crate) mod tests {
         // Other memory asks for nothing.
         bus.toadforce_will_read(0x1_0000, 0x4000);
         assert_eq!((whole.get(), rows.borrow().len()), (1, 1));
+    }
+
+    /// A page that isn't there may be one the reads leave out, beside
+    /// the rectangle: looking ahead over it is no fault, and the reads
+    /// go on as without the look.
+    #[test]
+    fn looking_ahead_over_a_missing_page_is_no_fault() {
+        let mut cpu = machine();
+        let bus = &mut cpu.bus;
+        let colour = Surface {
+            offset: BACK,
+            pitch: 640 * 4,
+            width: 640,
+            height: 480,
+            format: Format::X8R8G8B8,
+        };
+        let (whole, rows, pixel) = host_ahead(bus, colour);
+        let (directory, table, lin) = (0x2_0000u32, 0x2_1000u32, 0x40_0000u32);
+        bus.write_32(directory as usize + 4, table | 7);
+        for page in 0..32u32 {
+            let present = if page == 3 { 0 } else { 7 };
+            let to = (LFB_BASE + BACK as usize) as u32 + page * 0x1000;
+            bus.write_32((table + page * 4) as usize, to | present);
+        }
+        bus.guest_paging = Some(crate::cpu::paging::GuestPaging {
+            cr3: directory,
+            user: true,
+            write_protect: true,
+            pse: false,
+        });
+        bus.toadforce_will_read(lin, 0x8000);
+        assert!(!bus.guest_faulted());
+        assert_eq!((whole.get(), rows.borrow().len()), (0, 0));
+        let mut bytes = [0; 4];
+        bus.guest_read_bytes(lin + 2560 * 2, &mut bytes);
+        assert_eq!(u32::from_le_bytes(bytes), pixel(0, 2));
+        assert!(!bus.guest_faulted());
+        // With all its pages there, the rows are read back alone.
+        bus.write_32(
+            (table + 12) as usize,
+            (LFB_BASE + BACK as usize) as u32 + 0x3000 | 7,
+        );
+        let (whole, rows, _) = host_ahead(bus, colour);
+        bus.toadforce_will_read(lin, 0x8000);
+        assert_eq!((whole.get(), rows.borrow().clone()), (0, vec![(0, 13)]));
     }
 
     impl Host for ClearsOnly {
