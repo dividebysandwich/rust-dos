@@ -80,6 +80,8 @@ impl Call {
 #[derive(Clone, Copy, Debug)]
 struct Site {
     call: Call,
+    /// `call`'s key.
+    key: u64,
     /// When its window started, and when it was last called.
     start: u64,
     last: u64,
@@ -96,6 +98,7 @@ impl Site {
     fn new(call: Call, now: u64, lines: u32) -> Self {
         Site {
             call,
+            key: call.key(),
             start: now,
             last: now,
             written: 1,
@@ -259,7 +262,7 @@ impl Trace {
         }
         let place = *self.recent.get(recent_slot(key))? as usize;
         let site = self.sites.get(place)?;
-        let counts = site.call.key() == key && !site.ended(now) && site.written >= site.lines;
+        let counts = site.key == key && !site.ended(now) && site.written >= site.lines;
         counts.then_some(place)
     }
 
