@@ -127,7 +127,10 @@ pub(crate) fn open_file(
     share: u32,
     disposition: u32,
 ) -> Result<(u16, bool), u32> {
+    // The checks before the open and the open itself look the name up once.
+    cpu.bus.disk.start_look();
     let opened = open_through_dos(cpu, name, access, share, disposition);
+    cpu.bus.disk.end_look();
     if let Err(code) = opened {
         let asked = match disposition {
             CREATE_NEW | CREATE_ALWAYS | OPEN_ALWAYS => Asked::Create,

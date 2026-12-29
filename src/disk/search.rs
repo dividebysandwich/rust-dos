@@ -281,12 +281,12 @@ impl DiskController {
         // A name its folder's entries lack is no file (`locate_found`), as
         // to `is_file` and opens.
         let (drive, path, missing) = self.locate_found(filename).ok_or(0x03)?;
-        if missing || !hostfs::exists(&path) {
+        let Some(meta) = (!missing).then(|| self.look_at(&path)).flatten() else {
             return Err(self.missing_error(filename));
-        }
+        };
 
         let mut attr: u16 = 0;
-        if hostfs::is_dir(&path) {
+        if meta.is_dir {
             attr |= 0x10; // Directory
         } else {
             attr |= 0x20; // Archive (standard file)
@@ -294,8 +294,7 @@ impl DiskController {
         // Reflect host read-only state into DOS R/O bit. On Unix, read-only means
         // no user-write permission. On Windows, the readonly flag. Everything
         // on read-only media is R/O too.
-        let host_ro = hostfs::metadata(&path).is_ok_and(|m| m.readonly);
-        if host_ro || !self.is_writable(drive) {
+        if meta.readonly || !self.is_writable(drive) {
             attr |= 0x01;
         }
         Ok(attr)

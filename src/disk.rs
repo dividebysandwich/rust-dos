@@ -23,6 +23,7 @@ mod host_dir;
 mod identity;
 mod layout;
 mod locks;
+mod look;
 mod mount;
 mod paths;
 mod search;
