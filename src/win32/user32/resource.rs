@@ -507,6 +507,27 @@ fn system_image(cpu: &mut Cpu, id: u32, cursor: bool) -> u32 {
     system_image_said(cpu, id, cursor).0
 }
 
+/// A cursor of 32x32 made of `pixel`'s colors, as COLORREFs (None where
+/// the screen shows), with its hot spot, for the running process: its
+/// handle.
+pub(crate) fn cursor_of(
+    cpu: &mut Cpu,
+    hotspot: (i32, i32),
+    pixel: &dyn Fn(i32, i32) -> Option<u32>,
+) -> u32 {
+    let ic = icon_of(cpu, 32, 32, false, pixel);
+    let pid = current_pid(cpu);
+    add_icon(
+        cpu,
+        Icon {
+            cursor: true,
+            hotspot,
+            pid,
+            ..ic
+        },
+    )
+}
+
 /// `system_image`, and whether it was made before.
 fn system_image_said(cpu: &mut Cpu, id: u32, cursor: bool) -> (u32, bool) {
     if let Some(handle) = made_system_image(user(cpu), id, cursor) {
