@@ -108,3 +108,21 @@ wait at the same emulated time and walked the same way.
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
 | main-menu | wait_frame | 95000000003 | 10221298162 | 14869 |
+
+## Scene: unlisted-card
+
+    python fixtures/run.py \
+        fixtures/mechcommander-2/unlisted-card.plan.json \
+        --setup toadforce --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg disc=FILE
+
+- **What it runs:** the way of the scene above on the ToadForce, at fixed
+  times: past the films, Load Game, the Carver V campaign, the first
+  mission, and the order to walk. The install is that of `files.json`.
+- **Setup:** `toadforce.conf`, as `voodoo3.conf` with `svga_toadforce`
+  drawing in software.
+- **What it shows:** the game fix `mechcommander-2-unlisted-card`. The
+  card isn't in the game's VIDCARD.CSV. Without the fix the game draws
+  everything itself: no `[game fix]` line in the log, few of the card's
+  commands (`video.toadforce.commands`), terrain in blocks and no panels.
+- **Limits:** as the scene above.

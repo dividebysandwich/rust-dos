@@ -1,0 +1,129 @@
+{
+ "cycles": 150000,
+ "start_time": "2001-07-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "none",
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "video.toadforce.commands",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 70000,
+   "shot": "intro",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape",
+     "hold_ms": 100
+    }
+   ]
+  },
+  {
+   "ms": 80000,
+   "shot": "fasa-logo",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape",
+     "hold_ms": 100
+    }
+   ]
+  },
+  {
+   "shot": "main-menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 137,
+     "button": "left"
+    }
+   ],
+   "ms": 96000
+  },
+  {
+   "shot": "campaigns",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 553,
+     "y": 436,
+     "button": "left"
+    }
+   ],
+   "ms": 100000
+  },
+  {
+   "shot": "news",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape",
+     "hold_ms": 100
+    }
+   ],
+   "ms": 110000
+  },
+  {
+   "shot": "loading",
+   "ms": 120000
+  },
+  {
+   "shot": "loading-2",
+   "ms": 140000
+  },
+  {
+   "shot": "loading-3",
+   "ms": 150000
+  },
+  {
+   "shot": "loading-4",
+   "ms": 160000
+  },
+  {
+   "shot": "mission",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 500,
+     "y": 150,
+     "button": "left"
+    }
+   ],
+   "ms": 170000
+  },
+  {
+   "shot": "walk",
+   "ms": 185000
+  }
+ ]
+}
