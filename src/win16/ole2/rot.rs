@@ -1,6 +1,6 @@
 //! File-moniker registrations in the Win16 Running Object Table.
 
-use super::moniker::comparison_key;
+use super::moniker::{comparison_key, read_name, return_file};
 use super::object::{
     E_INVALIDARG, E_NOINTERFACE, add_ref, make_object, output_address, release, storage,
     write_output,
@@ -14,6 +14,7 @@ use crate::win32::com::{S_FALSE, S_OK};
 pub(super) const SAVED: u16 = 263;
 
 const IID_RUNNING_OBJECT_TABLE: u32 = 0x10;
+const MK_E_UNAVAILABLE: u32 = 0x8004_01E3;
 const MK_S_MONIKERALREADYREGISTERED: u32 = 0x0004_01E7;
 const UNSUPPORTED: &str = "FileMonikerUnsupported";
 
@@ -24,7 +25,7 @@ const METHODS: &[&str] = &[
     "RunningObjectsRegister",
     "RunningObjectsRevoke",
     "RunningObjectsIsRunning",
-    UNSUPPORTED, // GetObject
+    "RunningObjectsGetObject",
     UNSUPPORTED, // NoteChangeTime
     UNSUPPORTED, // GetTimeOfLastChange
     UNSUPPORTED, // EnumRunning
@@ -41,10 +42,18 @@ struct Entry {
     task: u16,
     cookie: u32,
     key: Vec<u16>,
+    object: u32,
+    file_name: Option<Vec<u8>>,
 }
 
 crate::state_fields!(Table { object, entries });
-crate::state_fields!(Entry { task, cookie, key });
+crate::state_fields!(Entry {
+    task,
+    cookie,
+    key,
+    object,
+    file_name
+});
 
 pub(super) fn remove_task(cpu: &mut Cpu, task: u16) {
     ole(cpu).rot.entries.retain(|entry| entry.task != task);
@@ -114,6 +123,7 @@ pub(in crate::win16) fn register(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_INVALIDARG);
     };
     let task = current(cpu);
+    let file_name = read_name(cpu, object);
     let state = ole(cpu);
     let already = state.rot.entries.iter().any(|entry| entry.key == key);
     state.next_cookie = state.next_cookie.wrapping_add(1).max(1);
@@ -121,7 +131,13 @@ pub(in crate::win16) fn register(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !write_output(cpu, out, &cookie.to_le_bytes()) {
         return Some(E_INVALIDARG);
     }
-    ole(cpu).rot.entries.push(Entry { task, cookie, key });
+    ole(cpu).rot.entries.push(Entry {
+        task,
+        cookie,
+        key,
+        object,
+        file_name,
+    });
     Some(if already {
         MK_S_MONIKERALREADYREGISTERED
     } else {
@@ -153,4 +169,36 @@ pub(in crate::win16) fn is_running(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let present = ole(cpu).rot.entries.iter().any(|entry| entry.key == key);
     Some(if present { S_OK } else { S_FALSE })
+}
+
+pub(in crate::win16) fn get_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[this, moniker, out] = args else {
+        unreachable!()
+    };
+    if !write_output(cpu, out, &[0; 4]) || storage(cpu, this, METHODS[0]).is_none() {
+        return Some(E_INVALIDARG);
+    }
+    let Some(key) = comparison_key(cpu, moniker) else {
+        return Some(E_INVALIDARG);
+    };
+    let Some(entry) = ole(cpu).rot.entries.iter().find(|entry| entry.key == key) else {
+        return Some(MK_E_UNAVAILABLE);
+    };
+    let (task, object, name) = (entry.task, entry.object, entry.file_name.clone());
+
+    // Windows returns a new Win16 wrapper for a system file moniker.
+    // The lookup remains valid after the original wrapper is released.
+    if let Some(name) = name {
+        return Some(return_file(cpu, out, &name));
+    }
+    // A lookup in the registering Win16 task returns its own interface
+    // without calling AddRef. Other tasks need a marshalled interface.
+    if task != current(cpu) || method_address(cpu, object, 0) == 0 {
+        return Some(MK_E_UNAVAILABLE);
+    }
+    Some(if write_output(cpu, out, &object.to_le_bytes()) {
+        S_OK
+    } else {
+        E_INVALIDARG
+    })
 }

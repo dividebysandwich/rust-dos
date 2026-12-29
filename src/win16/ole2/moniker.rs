@@ -108,17 +108,20 @@ pub(in crate::win16) fn create_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
     let ansi = nls::ansi(cpu);
     let name = normalize(cpu, &String::from_utf16_lossy(&ansi.decode(&path)));
     let units: Vec<_> = name.encode_utf16().collect();
-    let name = ansi.encode(&units);
+    Some(return_file(cpu, out, &ansi.encode(&units)))
+}
+
+pub(super) fn return_file(cpu: &mut Cpu, out: u32, name: &[u8]) -> u32 {
     let mut state = vec![name.len() as u32];
     for chunk in name.chunks(4) {
         let mut bytes = [0; 4];
         bytes[..chunk.len()].copy_from_slice(chunk);
         state.push(u32::from_le_bytes(bytes));
     }
-    Some(return_object(cpu, out, METHODS, &state))
+    return_object(cpu, out, METHODS, &state)
 }
 
-fn read_name(cpu: &mut Cpu, object: u32) -> Option<Vec<u8>> {
+pub(super) fn read_name(cpu: &mut Cpu, object: u32) -> Option<Vec<u8>> {
     let (at, size) = super::object::storage(cpu, object, METHODS[0])?;
     let len = read_32(cpu, at + NAME_LENGTH);
     (len <= size.checked_sub(NAME)?)

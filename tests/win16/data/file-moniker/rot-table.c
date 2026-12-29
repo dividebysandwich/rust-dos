@@ -87,6 +87,124 @@ static void ownership(HFILE log, LPRUNNINGOBJECTTABLE table, LPMONIKER key,
     report(log, "key references after Revoke", reference_count(key));
 }
 
+static void lookup_details(HFILE log, LPRUNNINGOBJECTTABLE table,
+                           MakeMoniker make, LPMONIKER key, DWORD flags)
+{
+    static char name[] = "PROXY.BRK";
+    static IID unknown = {0, 0, 0, {0xc0, 0, 0, 0, 0, 0, 0, 0x46}};
+    static IID moniker = {0x0f, 0, 0, {0xc0, 0, 0, 0, 0, 0, 0, 0x46}};
+    LPMONIKER source = 0;
+    LPUNKNOWN hit = 0, again = 0, queried = 0;
+    DWORD cookie = 0;
+    report(log, "lookup details flags", flags);
+    report(log, "create lookup source", make(name, &source));
+    if (!source)
+        return;
+
+    report(log, "register lookup source",
+           (DWORD)table->lpVtbl->Register(table, flags, (LPUNKNOWN)source, key, &cookie));
+    if (!cookie) {
+        source->lpVtbl->Release(source);
+        return;
+    }
+    report(log, "first lookup", (DWORD)table->lpVtbl->GetObject(table, key, &hit));
+    report(log, "second lookup", (DWORD)table->lpVtbl->GetObject(table, key, &again));
+    report(log, "lookups share identity", hit && hit == again);
+    report(log, "source references with proxy live", reference_count(source));
+    if (again)
+        again->lpVtbl->Release(again);
+    if (hit) {
+        report(log, "lookup QI IUnknown",
+               (DWORD)hit->lpVtbl->QueryInterface(hit, &unknown, (void FAR * FAR *)&queried));
+        report(log, "IUnknown equals lookup", hit == queried);
+        if (queried)
+            queried->lpVtbl->Release(queried);
+        queried = 0;
+        report(log, "lookup QI IMoniker",
+               (DWORD)hit->lpVtbl->QueryInterface(hit, &moniker, (void FAR * FAR *)&queried));
+        if (queried)
+            queried->lpVtbl->Release(queried);
+        hit->lpVtbl->Release(hit);
+    }
+    report(log, "last caller release", source->lpVtbl->Release(source));
+    report(log, "IsRunning after caller release", (DWORD)table->lpVtbl->IsRunning(table, key));
+    hit = (LPUNKNOWN)0x11112222UL;
+    report(log, "lookup after caller release", (DWORD)table->lpVtbl->GetObject(table, key, &hit));
+    report(log, "lookup result kind (0 unchanged, 1 null, 2 object)",
+           hit == (LPUNKNOWN)0x11112222UL ? 0 : (hit ? 2 : 1));
+    if (hit && hit != (LPUNKNOWN)0x11112222UL)
+        hit->lpVtbl->Release(hit);
+    report(log, "revoke after caller release", (DWORD)table->lpVtbl->Revoke(table, cookie));
+    hit = (LPUNKNOWN)0x11112222UL;
+    report(log, "lookup without registration", (DWORD)table->lpVtbl->GetObject(table, key, &hit));
+    report(log, "missing lookup output kind (0 unchanged, 1 null, 2 object)",
+           hit == (LPUNKNOWN)0x11112222UL ? 0 : (hit ? 2 : 1));
+}
+static DWORD custom_refs;
+static DWORD custom_queries;
+static IID unknown_iid = {0, 0, 0, {0xc0, 0, 0, 0, 0, 0, 0, 0x46}};
+
+static STDMETHODIMP custom_query(LPUNKNOWN self, REFIID iid, void FAR * FAR *out)
+{
+    ++custom_queries;
+    *out = 0;
+    if (_fmemcmp(iid, &unknown_iid, sizeof(unknown_iid)) != 0)
+        return (HRESULT)0x80000004UL;
+    *out = self;
+    ++custom_refs;
+    return 0;
+}
+
+static STDMETHODIMP_(ULONG) custom_add(LPUNKNOWN self)
+{
+    (void)self;
+    return ++custom_refs;
+}
+
+static STDMETHODIMP_(ULONG) custom_release(LPUNKNOWN self)
+{
+    (void)self;
+    if (custom_refs)
+        --custom_refs;
+    return custom_refs;
+}
+
+static IUnknownVtbl custom_vtable = {custom_query, custom_add, custom_release};
+static IUnknown custom = {&custom_vtable};
+
+static void guest_object(HFILE log, LPRUNNINGOBJECTTABLE table,
+                         LPMONIKER key, DWORD flags)
+{
+    LPUNKNOWN hit = 0, queried = 0, again = 0;
+    DWORD cookie = 0;
+    custom_refs = 1;
+    custom_queries = 0;
+    report(log, "custom flags", flags);
+    report(log, "custom Register",
+           (DWORD)table->lpVtbl->Register(table, flags, &custom, key, &cookie));
+    report(log, "custom cookie nonzero", cookie != 0);
+    report(log, "custom references after Register", custom_refs);
+    report(log, "custom queries after Register", custom_queries);
+    if (!cookie)
+        return;
+    report(log, "custom GetObject", (DWORD)table->lpVtbl->GetObject(table, key, &hit));
+    report(log, "custom second GetObject", (DWORD)table->lpVtbl->GetObject(table, key, &again));
+    report(log, "custom equals original", hit == &custom);
+    report(log, "custom lookups share identity", hit && hit == again);
+    report(log, "custom references with lookups alive", custom_refs);
+    if (again)
+        again->lpVtbl->Release(again);
+    if (hit) {
+        report(log, "custom lookup QI IUnknown",
+               (DWORD)hit->lpVtbl->QueryInterface(hit, &unknown_iid, (void FAR * FAR *)&queried));
+        if (queried)
+            queried->lpVtbl->Release(queried);
+        hit->lpVtbl->Release(hit);
+    }
+    report(log, "custom references before Revoke", custom_refs);
+    report(log, "custom Revoke", (DWORD)table->lpVtbl->Revoke(table, cookie));
+    report(log, "custom references after Revoke", custom_refs);
+}
 int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
 {
     HINSTANCE ole = LoadLibrary("OLE2.DLL"), com = LoadLibrary("COMPOBJ.DLL");
@@ -182,6 +300,12 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
             ownership(log, rot, one, separate, 1);
             ownership(log, rot, one, separate, 2);
             ownership(log, rot, one, separate, 4);
+        lookup_details(log, rot, make, one, 0);
+        lookup_details(log, rot, make, one, 1);
+        lookup_details(log, rot, make, one, 2);
+        guest_object(log, rot, one, 0);
+        guest_object(log, rot, one, 1);
+        guest_object(log, rot, one, 2);
             separate->lpVtbl->Release(separate);
         }
         report(log, "release initial table pointer", rot->lpVtbl->Release(rot));

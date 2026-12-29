@@ -369,6 +369,7 @@ static APIS: &[Api16] = &[
     cdecl("RunningObjectsRegister", 0, "lllll", rot::register),
     cdecl("RunningObjectsRevoke", 0, "ll", rot::revoke),
     cdecl("RunningObjectsIsRunning", 0, "ll", rot::is_running),
+    cdecl("RunningObjectsGetObject", 0, "lll", rot::get_object),
 ];
 
 /// GetWinFlags': protected mode, 386 enhanced mode, a 486 with a

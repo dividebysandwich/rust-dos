@@ -86,6 +86,99 @@ separate object references after Register 00000001
 key references after Register 00000001
 separate object references after Revoke 00000001
 key references after Revoke 00000001
+lookup details flags 00000000
+create lookup source 00000000
+register lookup source 00000000
+first lookup 00000000
+second lookup 00000000
+lookups share identity 00000000
+source references with proxy live 00000001
+lookup QI IUnknown 00000000
+IUnknown equals lookup 00000001
+lookup QI IMoniker 00000000
+last caller release 00000000
+IsRunning after caller release 00000000
+lookup after caller release 00000000
+lookup result kind (0 unchanged, 1 null, 2 object) 00000002
+revoke after caller release 00000000
+lookup without registration 800401E3
+missing lookup output kind (0 unchanged, 1 null, 2 object) 00000001
+lookup details flags 00000001
+create lookup source 00000000
+register lookup source 00000000
+first lookup 00000000
+second lookup 00000000
+lookups share identity 00000000
+source references with proxy live 00000001
+lookup QI IUnknown 00000000
+IUnknown equals lookup 00000001
+lookup QI IMoniker 00000000
+last caller release 00000000
+IsRunning after caller release 00000000
+lookup after caller release 00000000
+lookup result kind (0 unchanged, 1 null, 2 object) 00000002
+revoke after caller release 00000000
+lookup without registration 800401E3
+missing lookup output kind (0 unchanged, 1 null, 2 object) 00000001
+lookup details flags 00000002
+create lookup source 00000000
+register lookup source 00000000
+first lookup 00000000
+second lookup 00000000
+lookups share identity 00000000
+source references with proxy live 00000001
+lookup QI IUnknown 00000000
+IUnknown equals lookup 00000001
+lookup QI IMoniker 00000000
+last caller release 00000000
+IsRunning after caller release 00000000
+lookup after caller release 00000000
+lookup result kind (0 unchanged, 1 null, 2 object) 00000002
+revoke after caller release 00000000
+lookup without registration 800401E3
+missing lookup output kind (0 unchanged, 1 null, 2 object) 00000001
+custom flags 00000000
+custom Register 00000000
+custom cookie nonzero 00000001
+custom references after Register 00000001
+custom queries after Register 00000000
+custom GetObject 00000000
+custom second GetObject 00000000
+custom equals original 00000001
+custom lookups share identity 00000001
+custom references with lookups alive 00000001
+custom lookup QI IUnknown 00000000
+custom references before Revoke 00000000
+custom Revoke 00000000
+custom references after Revoke 00000000
+custom flags 00000001
+custom Register 00000000
+custom cookie nonzero 00000001
+custom references after Register 00000001
+custom queries after Register 00000000
+custom GetObject 00000000
+custom second GetObject 00000000
+custom equals original 00000001
+custom lookups share identity 00000001
+custom references with lookups alive 00000001
+custom lookup QI IUnknown 00000000
+custom references before Revoke 00000000
+custom Revoke 00000000
+custom references after Revoke 00000000
+custom flags 00000002
+custom Register 00000000
+custom cookie nonzero 00000001
+custom references after Register 00000001
+custom queries after Register 00000000
+custom GetObject 00000000
+custom second GetObject 00000000
+custom equals original 00000001
+custom lookups share identity 00000001
+custom references with lookups alive 00000001
+custom lookup QI IUnknown 00000000
+custom references before Revoke 00000000
+custom Revoke 00000000
+custom references after Revoke 00000000
 release initial table pointer 00000000
 absolute 00000000
   output kind (0 unchanged, 1 null, 2 object) 00000002

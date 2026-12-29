@@ -1860,7 +1860,7 @@ mod tests {
         (260, 0xFA62_3BC6_66DD_B9DA), // Win16 active-object registrations
         (261, 0x43F7_DD1C_77F6_2FE4), // the cursors of Direct3D 8's and 9's devices
         (262, 0xCC09_C8AE_2867_5745), // clipboard text and converted handles
-        (263, 0xD5D4_26EA_3C0F_74F7), // Win16 running file objects
+        (263, 0x8C93_72CE_A2CE_E576), // Win16 running file objects
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

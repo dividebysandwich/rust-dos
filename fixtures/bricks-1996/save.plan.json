@@ -141,7 +141,31 @@
     },
     {
       "ms": 15000,
-      "shot": "after-save"
+      "shot": "after-save",
+      "input": [
+        {
+          "type": "wait_frame",
+          "hash": "ad1b374fdf65b9f3b35cc6bf",
+          "label": "saved-model",
+          "timeout_ms": 4000
+        }
+      ]
+    },
+    {
+      "ms": 16500,
+      "input": [
+        {
+          "type": "key",
+          "key": "f4",
+          "mods": [
+            "alt"
+          ]
+        }
+      ]
+    },
+    {
+      "ms": 19500,
+      "shot": "after-quit"
     }
   ],
   "click_settle_ms": 150

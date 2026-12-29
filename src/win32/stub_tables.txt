@@ -8076,6 +8076,7 @@ RunningObjectsQueryInterface
 RunningObjectsRegister
 RunningObjectsRevoke
 RunningObjectsIsRunning
+RunningObjectsGetObject
 
 MODULE USER
 MessageBox
