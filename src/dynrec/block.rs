@@ -227,8 +227,7 @@ pub struct BlockData {
     /// translates it for every stack top.
     pub fpu_top: Option<u8>,
     /// With `fpu_top`, the upper byte of the FPU's control word it was
-    /// translated for, which it checks too (ARM64: x86-64's sums compare
-    /// the control word themselves).
+    /// translated for, which it checks too.
     pub fpu_rounding: Option<u8>,
 }
 
