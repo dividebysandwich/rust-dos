@@ -40,7 +40,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 257;
+const WIN32_VERSION: u16 = 259;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -208,7 +208,7 @@ const WIN32_VERSION: u16 = 257;
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 116] = [
+const WIN32_LOADS: [u16; 117] = [
     136,
     137,
     138,
@@ -324,6 +324,7 @@ const WIN32_LOADS: [u16; 116] = [
     254,
     255,
     256,
+    257,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1849,6 +1850,7 @@ mod tests {
         (255, 0xE165_632E_E88D_9CD4), // the module an added font file holds, a bar's height
         (256, 0x2952_B8A8_079E_0E51), // the palette that waits for an AVI device's next play
         (257, 0x975C_2A7D_0904_4DC9), // truncated LZRead output windows
+        (259, 0x8877_89E0_FC72_F7DE), // Win16 COM initialization history
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

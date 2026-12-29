@@ -306,8 +306,25 @@ pub(super) fn gr_sst_status(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(api::sst_status(cpu))
 }
 
+/// grSstVRetraceOn: a program calls it in a loop to wait for the retrace,
+/// or for its end. It changes nothing, and its answer stays the same up to
+/// the retrace's next edge, so such a loop's passes are skipped up to there
+/// (`idle::pure_call`), as DirectDraw's GetVerticalBlankStatus has them.
+/// Unlike there, the calls arm the loop themselves
+/// (`idle::message_peeked`): one retrace is all many a program waits for.
+/// Finding that edge goes over up to a frame's lines, so a call does it
+/// only while a proof runs, which alone uses it.
 pub(super) fn gr_sst_v_retrace_on(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(api::sst_vretrace_on(cpu) as u32)
+    let on = api::sst_vretrace_on(cpu);
+    if let Some(card) = &cpu.bus.voodoo {
+        if *cpu.bus.observe.on {
+            let until = card.next_vretrace_change(cpu.bus.voodoo_now());
+            let until = cpu.bus.clock.icount_at_ns(until);
+            crate::idle::pure_call(cpu, Some(until));
+        }
+        cpu.bus.observe.peeked = true;
+    }
+    Some(on as u32)
 }
 
 pub(super) fn gr_sst_video_line(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
