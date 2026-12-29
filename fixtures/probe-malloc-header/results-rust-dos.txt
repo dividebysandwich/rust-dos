@@ -1,0 +1,43 @@
+Windows 4.10.2222  A 
+C:\WINDOWS\SYSTEM\MSVCRT.DLL
+table  size 19BC: before 00000000, flag 0800 clear
+closed size 19BC: before 00000000, flag 0800 clear
+table  size 19E0: before 00000000, flag 0800 clear
+closed size 19E0: before 00000000, flag 0800 clear
+table  size 1A04: before 00000000, flag 0800 clear
+closed size 1A04: before 00000000, flag 0800 clear
+table  size 1A28: before 00000000, flag 0800 clear
+closed size 1A28: before 00000000, flag 0800 clear
+table  size 1A4C: before 00000000, flag 0800 clear
+closed size 1A4C: before 00000000, flag 0800 clear
+table  size 1A04: before 00000000, flag 0800 clear
+closed size 1A04: before 00000000, flag 0800 clear
+table  size 1A04: before 00000000, flag 0800 clear
+closed size 1A04: before 00000000, flag 0800 clear
+table  size 1A04: before 00000000, flag 0800 clear
+closed size 1A04: before 00000000, flag 0800 clear
+malloc size 0010: before 00000000, flag 0800 clear
+malloc size 03F8: before 00000000, flag 0800 clear
+malloc size 03F9: before 00000000, flag 0800 clear
+malloc size 0400: before 00000000, flag 0800 clear
+malloc size 07F0: before 00000000, flag 0800 clear
+malloc size 0800: before 00000000, flag 0800 clear
+malloc size 1000: before 00000000, flag 0800 clear
+malloc size 1800: before 00000000, flag 0800 clear
+malloc size 1A04: before 00000000, flag 0800 clear
+malloc size 1A10: before 00000000, flag 0800 clear
+malloc size 2000: before 00000000, flag 0800 clear
+malloc size 4000: before 00000000, flag 0800 clear
+heap   size 0010: before 00000000, flag 0800 clear
+heap   size 03F8: before 00000000, flag 0800 clear
+heap   size 03F9: before 00000000, flag 0800 clear
+heap   size 0400: before 00000000, flag 0800 clear
+heap   size 07F0: before 00000000, flag 0800 clear
+heap   size 0800: before 00000000, flag 0800 clear
+heap   size 1000: before 00000000, flag 0800 clear
+heap   size 1800: before 00000000, flag 0800 clear
+heap   size 1A04: before 00000000, flag 0800 clear
+heap   size 1A10: before 00000000, flag 0800 clear
+heap   size 2000: before 00000000, flag 0800 clear
+heap   size 4000: before 00000000, flag 0800 clear
+done

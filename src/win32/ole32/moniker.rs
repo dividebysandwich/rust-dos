@@ -143,17 +143,6 @@ pub(super) fn units_at(cpu: &mut Cpu, at: u32) -> Option<Vec<u16>> {
     }
 }
 
-/// The capital of the UTF-16 unit `c`, where it has one of one unit.
-fn upper(c: u16) -> u16 {
-    let Some(ch) = char::from_u32(c as u32) else {
-        return c;
-    };
-    let mut up = ch.to_uppercase();
-    match (up.next(), up.next()) {
-        (Some(u), None) if (u as u32) < 0x1_0000 => u as u16,
-        _ => c,
-    }
-}
 
 /// A new moniker of `class` named `name`, `delimiter` units of which
 /// are an item moniker's delimiter: its interface, with one reference.
@@ -187,7 +176,7 @@ fn moniker(cpu: &mut Cpu, this: u32) -> Option<(u32, Vec<u16>)> {
 /// display name in capitals.
 fn key(cpu: &mut Cpu, this: u32) -> Option<(u32, String)> {
     let (class, name) = moniker(cpu, this)?;
-    let upper: Vec<u16> = name.into_iter().map(upper).collect();
+    let upper: Vec<u16> = name.into_iter().map(crate::win32::nls::uppercase_unit).collect();
     Some((class, String::from_utf16_lossy(&upper)))
 }
 
@@ -381,7 +370,7 @@ pub fn moniker_hash(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if out == 0 {
         return Some(E_POINTER);
     }
-    let units: Vec<u32> = name.into_iter().map(|c| upper(c) as u32).collect();
+    let units: Vec<u32> = name.into_iter().map(|c| crate::win32::nls::uppercase_unit(c) as u32).collect();
     let hash = if class == ITEM {
         let delimiter = cpu.bus.guest_read_32(this + DELIMITER) as usize;
         units[delimiter.min(units.len())..]

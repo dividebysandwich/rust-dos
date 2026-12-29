@@ -41,9 +41,10 @@ enum Placement {
     Shell,
     /// Started by EXEC, into the block allocated for it at this PSP segment.
     Child(u16),
-    /// Started from the shell with LOADHIGH, into the upper memory block
-    /// allocated for it at this PSP segment.
-    High(u16),
+    /// Started from the shell, into the block allocated for it at this PSP
+    /// segment: in upper memory with LOADHIGH, or below a resident program
+    /// (`load_low`).
+    Block(u16),
 }
 
 /// Where an MZ file's load module ends in the file (`bytes`, with at
@@ -68,17 +69,31 @@ pub(crate) fn mz_module_end(bytes: &[u8]) -> usize {
     end.clamp(header.min(bytes.len()), bytes.len())
 }
 
+/// The paragraphs DOS counts for an MZ file's load module: the header's
+/// whole pages less the header, also where the file ends inside the last
+/// page. MS-DOS 6.22 and Windows 98 SE give SMALL.EXE of
+/// fixtures/probe-dos-resident-child AEh paragraphs so. A file that ends
+/// before its last page counts up to the end of its own.
+fn mz_module_paras(bytes: &[u8]) -> usize {
+    let word = |at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]) as usize;
+    let (pages, header) = (word(4), word(8) * 16);
+    let end = match pages {
+        0 => bytes.len(),
+        p => (p * 512).min(bytes.len().next_multiple_of(512)),
+    };
+    end.saturating_sub(header).div_ceil(16)
+}
+
 /// The paragraphs a program needs to start: its PSP, its code, and for a
-/// COM file a stack, for an EXE file the memory its header asks for. An
-/// EXE file's image is cut at the end of the file, as `load_exe` cuts it.
+/// COM file 256 bytes of stack (fixtures/probe-dos-resident-child, `pl3s43`
+/// and `pl3s44`: 208 to 256 bytes), for an EXE file the memory its header
+/// asks for.
 pub(crate) fn program_paras(bytes: &[u8]) -> u16 {
     if bytes.len() >= 0x20 && &bytes[0..2] == b"MZ" {
         let word = |at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]) as usize;
-        let (header, min_alloc) = (word(8), word(10));
-        let module = mz_module_end(bytes);
-        (0x10 + module.saturating_sub(header * 16).div_ceil(16) + min_alloc).min(0xFFFF) as u16
+        (0x10 + mz_module_paras(bytes) + word(10)).min(0xFFFF) as u16
     } else {
-        (0x10 + bytes.len().div_ceil(16) + 0x20).min(0x1000) as u16
+        (0x10 + bytes.len().div_ceil(16) + 0x10).min(0x1000) as u16
     }
 }
 
@@ -193,15 +208,16 @@ impl CpuModel {
 
     /// The most `cycles=auto` gives a real-mode program for its frames, in
     /// instructions per ms: what the model ran. `autospeed`'s least speed
-    /// for protected mode, 20,000, is a 486 at 25 MHz, 800 instructions
-    /// per ms for each MHz. At that rate the 486DX2-66, the 486 most PCs
-    /// of 1993 and 1994 had, runs 52,800. The 386 does about half the
-    /// 486's work a clock, so a 386DX-40 runs 16,000. The Pentium does
-    /// about twice the 486's, 320,000 at its 200 MHz (`tsc_hz`), more
-    /// than hosts run the emulator at, and the later models more still:
-    /// they have none. A real-mode game paces its main loop by the timer
-    /// ticks a pass takes, and at a speed past its CPU's a pass can end
-    /// inside one tick: Ultimate Domain divides by the count (#1813).
+    /// for protected mode, 20,000, is a 486 at 25 MHz, 800 instructions per
+    /// ms for each MHz. At that rate the 486DX2-66, the 486 most PCs of
+    /// 1993 and 1994 had, runs 52,800. The 386 does about half the 486's
+    /// work a clock, so a 386DX-40 runs 16,000. The Pentium does about
+    /// twice the 486's, 320,000 at its 200 MHz (`tsc_hz`), and the later
+    /// models more still: they have none here, and an old program stays
+    /// within what the recompiler gives it (`autospeed::REAL_HOST_MOST`). A
+    /// real-mode game paces its main loop by the timer ticks a pass takes,
+    /// and at a speed past its CPU's a pass can end inside one tick:
+    /// Ultimate Domain divides by the count (#1813).
     pub fn auto_real_most(self) -> Option<u32> {
         match self {
             CpuModel::I386 => Some(16_000),
@@ -303,9 +319,8 @@ impl CpuModel {
 /// Which core runs the instructions (the `core` setting).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CoreMode {
-    /// The interpreter until a program switches to protected mode, then
-    /// the dynamic recompiler until that program ends, as DOSBox's
-    /// `core=auto` does.
+    /// The dynamic recompiler where translated code can run on this host
+    /// (`dynrec::usable`), else the interpreter.
     #[default]
     Auto,
     /// The dynamic recompiler throughout.
@@ -583,6 +598,10 @@ pub struct Cpu {
     pub edit_clipboard: Vec<u8>,
     /// RC while a command line it left to run runs, to come back after.
     pub rc_resume: Option<crate::rc_command::RcWait>,
+    /// The PSP of the program the shell started last, 0 at the prompt: what
+    /// a stopped program had, `load_shell` frees, also where it is in the
+    /// free memory below a TSR.
+    pub shell_program: u16,
     /// The prompt's side of asking the almanac for a program's settings.
     pub almanac: crate::almanac::Shell,
     /// How the session started, for a reboot to start it again.
@@ -630,7 +649,9 @@ pub struct Cpu {
     /// begins; the first MCB when there are none. Programs started from
     /// the shell load right above it.
     pub resident_end: u16,
-    /// The PSPs of the TSRs kept resident in upper memory (LOADHIGH).
+    /// The PSPs of the TSRs kept resident with a block in upper memory:
+    /// those loaded there (LOADHIGH), and those in conventional memory that
+    /// allocated one.
     pub resident_upper: Vec<u16>,
     /// Exit code (AL) and termination type (AH) of the most recently terminated
     /// child process. Read-and-clear by INT 21h AH=4Dh. Termination type:
@@ -701,9 +722,8 @@ pub struct Cpu {
     pub hle_retry: bool,
     /// The core that runs instructions, see `dynamic_active`.
     pub core: CoreMode,
-    /// A program switched to protected mode since it started: `core=auto`
-    /// runs it on the dynamic recompiler and `cycles=auto` at max speed
-    /// until it ends.
+    /// A program switched to protected mode since it started: `cycles=auto`
+    /// runs it at max speed until it ends.
     pub pm_latched: bool,
     /// How many instructions of 16-bit code with an operand-size or
     /// address-size prefix (66h, 67h) the running program has run since
@@ -919,6 +939,7 @@ impl Cpu {
             shell_prompt_at: None,
             edit_clipboard: Vec::new(),
             rc_resume: None,
+            shell_program: 0,
             almanac: Default::default(),
             startup: crate::boot::Startup::default(),
             reboot: false,
@@ -985,36 +1006,35 @@ impl Cpu {
         })
     }
 
-    /// Whether the dynamic recompiler runs the instructions now: always
-    /// with `core=dynamic`, and with `core=auto` once the running program
-    /// has switched to protected mode or while the CPU is in big real mode
-    /// (`big_real`). Never on a host it has no code generator for.
-    #[inline(always)]
+    /// Whether the dynamic recompiler runs the instructions: never on a
+    /// host it has no code generator for, and with `core=auto` only where
+    /// the host also lets translated code run. The core changes between
+    /// batches only (`exec::run_batch`).
     pub fn dynamic_active(&self) -> bool {
-        crate::dynrec::AVAILABLE
-            && match self.core {
-                CoreMode::Dynamic => true,
-                CoreMode::Auto => self.pm_latched || self.big_real(),
-                CoreMode::Normal => false,
-            }
+        match self.core {
+            CoreMode::Auto => crate::dynrec::usable(),
+            CoreMode::Dynamic => crate::dynrec::AVAILABLE,
+            CoreMode::Normal => false,
+        }
     }
 
-    /// Real mode with a data segment whose limit is above 64 KB ("big
-    /// real mode"). Only code that switched to protected mode sets such a
-    /// limit, and a load in real mode keeps it, so the program running now
-    /// may not have switched itself: Ultima VII's U7.EXE runs in the 4 GB
-    /// limits MAINMENU.EXE set before it ended, as on a real machine. Such
-    /// a program was written for a 386, as a protected-mode one was, and
-    /// `core=auto` runs it on the recompiler too. The limits stay until
-    /// something switches to protected mode again and sets others, so the
-    /// programs after it do as well, as they all do after the first
-    /// switch under DOSBox's `core=auto`.
-    #[inline(always)]
-    pub fn big_real(&self) -> bool {
-        !self.pe()
-            && [Seg::ES, Seg::DS, Seg::FS, Seg::GS]
+    /// Whether the running program is an old one, written for the speeds
+    /// of its day (`autospeed::REAL_HOST_MOST`): a real-mode one, except in
+    /// big real mode.
+    ///
+    /// That is real mode with a data segment whose limit is above 64 KB.
+    /// Only code that switched to protected mode sets such a limit, and a
+    /// load in real mode keeps it: Ultima VII's U7.EXE runs in the 4 GB
+    /// limits MAINMENU.EXE set before it ended, as on a real machine. A
+    /// program that uses them runs 386 code (`code386`). One that doesn't
+    /// was only started after one that did.
+    pub fn old_program(&self) -> bool {
+        let big = || {
+            [Seg::ES, Seg::DS, Seg::FS, Seg::GS]
                 .iter()
                 .any(|&s| self.seg[s as usize].limit > 0xFFFF)
+        };
+        !self.pm_latched && (self.code386 < crate::autospeed::CODE386 || !big())
     }
 
     /// Switch the FPU between exact and fast arithmetic (`fpu_fast`). The
@@ -1104,11 +1124,13 @@ impl Cpu {
     /// block to `paras` and keep it, plus any other block it owns, resident
     /// under the programs started afterwards.
     pub fn keep_resident(&mut self, psp: u16, paras: u16) {
+        self.shell_program = 0;
         self.shrink_resident(psp, paras);
         // Loaded high: it stays in its upper memory block.
         let cover = crate::mcb::umb_cover_seg(&self.bus);
         if psp > cover {
             self.resident_upper.push(psp);
+            self.keep_resident_children();
             self.bus.xms.keep_resident();
             self.ended_itself = true;
             self.bus.log_string(&format!("[DOS] TSR: resident in upper memory at {:04X}", psp));
@@ -1131,6 +1153,7 @@ impl Cpu {
             return;
         }
         self.resident_end = end;
+        self.keep_resident_children();
         self.ended_itself = true;
         self.bus.xms.keep_resident();
         self.bus.log_string(&format!(
@@ -1212,6 +1235,7 @@ impl Cpu {
     pub fn terminate(&mut self, code: u8) -> bool {
         self.last_child_exit = code as u16;
         self.note_exit(code, false);
+        crate::dos_data::clear_in_dos(&mut self.bus);
         let psp = self.current_psp;
         // Its DPMI clients end with it, its Win32 program, and its IPX
         // sockets.
@@ -1219,6 +1243,7 @@ impl Cpu {
         crate::win32::process_ended(self, psp);
         crate::voodoo::overlay::program_ended(&mut self.bus, psp, code);
         crate::ultrasnd::program_ended(&mut self.bus, psp);
+        self.bus.reelmagic_program_ended(psp);
         crate::file_trouble::ended(self, crate::file_trouble::Program::Dos(psp));
         if let Some(ipx) = &mut self.bus.net.ipx {
             ipx.program_ended(psp);
@@ -1233,10 +1258,86 @@ impl Cpu {
         if self.return_to_parent() {
             return true;
         }
+        // What a DOS program left resident under the built-in Windows went
+        // with the DOS machine it ran in (win32/dosvm.rs).
+        if self.bus.win32.psp != psp {
+            self.keep_resident_children();
+        }
         self.errorlevel = code;
         self.ended_itself = true;
         self.state = CpuState::RebootShell;
         false
+    }
+
+    /// The program the shell started has ended by itself. The programs it
+    /// started that stay resident (AH=31h, INT 27h) keep every block they
+    /// own, in conventional and upper memory, and the next program loads
+    /// above them (fixtures/probe-dos-resident-child): the loader
+    /// FMPLOAD.COM starts a driver that stays, and ends. One with a block
+    /// up to the end of conventional memory goes whole, as in
+    /// `keep_resident`: the next program's memory reaches that end, and
+    /// the driver would go on using it. A program that ended as a PSP it
+    /// made (AH=26h, AH=50h) keeps its memory too, as on DOS.
+    fn keep_resident_children(&mut self) {
+        let cover = crate::mcb::umb_cover_seg(&self.bus);
+        let low_end = crate::mcb::low_end(&self.bus);
+        let chain = crate::mcb::walk_all(&mut self.bus);
+        let before = self.resident_end;
+        // One that waits for a program it started isn't resident. It is
+        // still there where the program ended as a PSP it made, at the
+        // shell.
+        let waiting: Vec<u16> = self.process_stack.iter().flat_map(|c| [c.psp, c.child]).collect();
+        let mut found = false;
+        for &(first, m) in &chain {
+            // A program's own block, with its PSP.
+            let psp = first + 1;
+            if m.owner != psp
+                || waiting.contains(&psp)
+                || self.bus.guest_read_16(psp as u32 * 16) != 0x20CD
+            {
+                continue;
+            }
+            let blocks = chain.iter().filter(|(_, block)| block.owner == psp);
+            let (low, high): (Vec<_>, Vec<_>) = blocks.partition(|(seg, _)| *seg < cover);
+            let end = low
+                .iter()
+                .map(|(seg, block)| seg.saturating_add(1).saturating_add(block.size))
+                .max()
+                .unwrap_or(0);
+            let high_known = self.resident_upper.contains(&psp);
+            // Whether it wasn't resident before. The ended program's child
+            // can be in free memory below those that were.
+            let new = !high_known
+                && (psp > before
+                    || self.bus.guest_read_16(psp as u32 * 16 + 0x16) == self.current_psp);
+            if end >= low_end {
+                // One that was resident before keeps what it had then.
+                if new {
+                    crate::mcb::free_owned_by(&mut self.bus, psp);
+                    self.bus.log_string(&format!(
+                        "[DOS] TSR: no memory left above {:04X}'s, not keeping it resident",
+                        psp
+                    ));
+                }
+                continue;
+            }
+            found |= new;
+            if end > self.resident_end {
+                self.resident_end = end;
+                found = true;
+            }
+            if !high.is_empty() && !high_known {
+                self.resident_upper.push(psp);
+                found = true;
+            }
+        }
+        if found {
+            self.bus.xms.keep_resident();
+            self.bus.log_string(&format!(
+                "[DOS] A program it started stays resident; programs now load at {:04X}",
+                self.transient_segment()
+            ));
+        }
     }
 
     /// Count the running program as ended with exit code `code`, staying
@@ -1453,8 +1554,7 @@ impl Cpu {
 
     /// Back to the parent's context `context`, taken off `process_stack`.
     fn restore_context(&mut self, context: ProcessContext) {
-        // The program ended: `core=auto` goes back to the interpreter and
-        // `cycles=auto` to the real-mode speed.
+        // The program ended: `cycles=auto` goes back to the real-mode speed.
         self.pm_latched = false;
         self.code386 = context.code386;
         self.os_idles = false;
@@ -1551,7 +1651,9 @@ impl Cpu {
     pub fn set_tsc_speed(&mut self, speed: crate::timer::CpuSpeed) {
         let hz = match speed {
             crate::timer::CpuSpeed::Fixed(_) => None,
-            crate::timer::CpuSpeed::Max | crate::timer::CpuSpeed::Auto(_) => self.model.tsc_hz(),
+            crate::timer::CpuSpeed::Max
+            | crate::timer::CpuSpeed::Auto(_)
+            | crate::timer::CpuSpeed::Range(_) => self.model.tsc_hz(),
         };
         self.bus.clock.set_tsc_hz(hz);
     }
@@ -1730,6 +1832,23 @@ impl Cpu {
         self.fpu_stack.set_f64(actual_idx, val);
     }
 
+    /// Change ST(0)'s sign (FCHS). An empty register becomes the indefinite
+    /// `fpu_get` reads, with its sign changed.
+    pub fn fpu_neg(&mut self) {
+        if self.fpu_is_empty(0) {
+            self.fpu_set(0, self.fpu_get(0));
+        }
+        self.fpu_stack.neg(self.fpu_top & 7);
+    }
+
+    /// Clear ST(0)'s sign (FABS), an empty register's as `fpu_neg`.
+    pub fn fpu_abs(&mut self) {
+        if self.fpu_is_empty(0) {
+            self.fpu_set(0, self.fpu_get(0));
+        }
+        self.fpu_stack.abs(self.fpu_top & 7);
+    }
+
     /// Physical register `i`'s 80 bits, whatever its tag, and setting them.
     pub fn fpu_reg(&self, i: usize) -> F80 {
         self.fpu_stack.get(i)
@@ -1795,15 +1914,24 @@ impl Cpu {
         f
     }
 
-    /// The memory of the resident TSRs, in conventional and upper memory.
-    #[allow(clippy::single_range_in_vec_init)]
+    /// The memory of the resident TSRs, with no program running: every
+    /// block in use in conventional memory up to `resident_end`, and in
+    /// upper memory (`load_shell` has freed the others). The free memory
+    /// between them, which the program that started a TSR had, isn't
+    /// theirs, nor is the block LOADHIGH is about to load a program into
+    /// (its owner still 0xFFFF).
     fn resident_memory(&mut self) -> Vec<std::ops::Range<usize>> {
-        let mut resident = vec![(crate::mcb::first_mcb(&self.bus) as usize + 1) * 16..self.resident_end as usize * 16];
-        for &psp in &self.resident_upper {
-            let block = crate::mcb::read_mcb(&mut self.bus, psp - 1);
-            resident.push(psp as usize * 16..(psp as usize + block.size as usize) * 16);
-        }
-        resident
+        let mut chain = crate::mcb::walk(&mut self.bus);
+        chain.retain(|&(seg, _)| seg < self.resident_end);
+        chain.extend(crate::mcb::walk_upper(&mut self.bus));
+        chain
+            .iter()
+            .filter(|(_, block)| !block.is_free() && block.owner != 0xFFFF)
+            .map(|&(seg, block)| {
+                let start = seg as usize + 1;
+                start * 16..(start + block.size as usize) * 16
+            })
+            .collect()
     }
 
     /// Put the BIOS's interrupt vectors back, except those hooked by a
@@ -1909,7 +2037,7 @@ impl Cpu {
         // A shell reload always starts outside any DOS process. Normally
         // termination restored this to the shell's PSP; frontends that
         // explicitly close a running process have no parent context to do so.
-        self.current_psp = 0;
+        let last_psp = std::mem::take(&mut self.current_psp);
         // DOS keeps the verify and Ctrl+Break flags as the last program or
         // command set them (AH=2Eh, AX=3301h), also where its data is
         // written afresh below, unless a system booted from a disk had the
@@ -1942,8 +2070,8 @@ impl Cpu {
             self.resident_upper.clear();
             self.bus.log_string("[BOOT] The booted system is off; DOS starts again");
         }
-        // No program runs: `core=auto` is back on the interpreter, and the
-        // dynamic recompiler's code for the last program goes.
+        // No program runs: the dynamic recompiler's code for the last one
+        // goes.
         self.pm_latched = false;
         self.code386 = 0;
         self.os_idles = false;
@@ -1974,6 +2102,29 @@ impl Cpu {
         // available for allocation, and upper memory but for the TSRs loaded
         // high, unlinked again.
         let _ = crate::mcb::link_upper(&mut self.bus, false);
+        // A program that was stopped freed nothing, and neither did those
+        // that wait for it. What they allocated can be in the free memory
+        // below a TSR, where the loader that started the TSR was. A TSR
+        // that ran for one of them, or started it, stays.
+        let shell_program = std::mem::take(&mut self.shell_program);
+        let mut stopped: Vec<u16> = self.process_stack.iter().map(|c| c.child).collect();
+        let waits = !stopped.is_empty();
+        if waits || aborted || !ended_itself {
+            stopped.push(shell_program);
+        }
+        if aborted || !ended_itself {
+            // A PSP that a program made, unless it is a TSR's.
+            let resident = self.resident_upper.contains(&last_psp)
+                || last_psp < self.resident_end
+                    && crate::mcb::read_mcb(&mut self.bus, last_psp.wrapping_sub(1)).owner
+                        == last_psp;
+            if !resident {
+                stopped.push(last_psp);
+            }
+        }
+        for psp in stopped {
+            crate::mcb::free_owned_by(&mut self.bus, psp);
+        }
         match crate::mcb::release_from(&mut self.bus, self.resident_end) {
             Some(end) => self.resident_end = end,
             None => {
@@ -1982,6 +2133,7 @@ impl Cpu {
                 afresh = true; // What they hooked in DOS's data goes too.
                 crate::mcb::init_empty(&mut self.bus);
                 self.resident_end = crate::mcb::first_free(&self.bus);
+                self.resident_upper.retain(|&psp| psp > crate::mcb::UMB_START);
             }
         }
         // Upper memory blocks stay with the programs loaded high, and with
@@ -2001,6 +2153,10 @@ impl Cpu {
             afresh = true;
             self.resident_upper.clear();
         }
+        // One that unloaded itself, or was dropped, has none there now.
+        let upper = crate::mcb::walk_upper(&mut self.bus);
+        self.resident_upper
+            .retain(|psp| upper.iter().any(|(_, m)| m.owner == *psp));
 
         // A DPMI client closed while it ran never ended through DOS: the
         // vectors the host's stubs took over get back what they held
@@ -2143,6 +2299,9 @@ impl Cpu {
             self.bus.write_8(verify_flag, verify);
             self.bus.write_8(break_flag, ctrl_break);
         }
+        // DOS has left every call, also one whose interrupt's handler
+        // ended the program with a divide overflow (INT 00h).
+        crate::dos_data::clear_in_dos(&mut self.bus);
         // Until the next DOS call writes the SDA, nothing in it counts as a
         // program's.
         self.bus.sda_written = None;
@@ -2190,6 +2349,8 @@ impl Cpu {
     /// be passed over after a look at its headers: its caller charges
     /// what it read (`charge_program_read`).
     pub(crate) fn peek_program_file(&mut self, filename: &str) -> Option<crate::memfs::Bytes> {
+        let ours = crate::reelmagic::program_to_load(&self.bus, filename);
+        let filename = ours.as_deref().unwrap_or(filename);
         self.bus.disk.program_data(filename)?.read().ok()
     }
 
@@ -2285,17 +2446,19 @@ impl Cpu {
         true
     }
 
-    /// Load a program: from the shell (`segment` None), above the resident
-    /// programs with all of memory, or for EXEC, into the block allocated
-    /// for it at PSP segment `segment`.
+    /// Load a program: from the shell (`segment` None), into the largest
+    /// free block of conventional memory (`load_low`), or for EXEC, into
+    /// the block allocated for it at PSP segment `segment`.
     pub fn load_executable(&mut self, filename: &str, segment: Option<u16>) -> bool {
         // From the shell or the host: the file may be new (`look_again`).
         self.bus.disk.look_again();
         let Some(bytes) = self.read_program_file(filename) else {
             return false;
         };
-        let placement = segment.map_or(Placement::Shell, Placement::Child);
-        self.load_program_bytes(filename, &bytes, placement)
+        match segment {
+            Some(segment) => self.load_program_bytes(filename, &bytes, Placement::Child(segment)),
+            None => self.load_low(filename, &bytes),
+        }
     }
 
     /// EXEC: load a program already read from `filename` (with
@@ -2306,26 +2469,72 @@ impl Cpu {
 
     /// LOADHIGH: load a program from the shell into the largest free upper
     /// memory block, if it fits there, else as `load_executable` does.
+    /// Upper memory is linked while it runs, and what it allocates and the
+    /// programs it starts go there first, as COMMAND.COM has it for
+    /// LOADHIGH (fixtures/probe-dos-resident-child). `load_shell` puts both
+    /// back.
     pub fn load_executable_high(&mut self, filename: &str) -> bool {
+        if !self.load_high(filename) {
+            return false;
+        }
+        if crate::mcb::link_upper(&mut self.bus, true) {
+            self.alloc_strategy = 0x80;
+        }
+        true
+    }
+
+    fn load_high(&mut self, filename: &str) -> bool {
         self.bus.disk.look_again();
         let Some(bytes) = self.read_program_file(filename) else {
             return false;
         };
-        let block = crate::mcb::largest_free_upper(&mut self.bus).filter(|&(_, size)| size >= program_paras(&bytes));
-        let Some((mcb_seg, size)) = block else {
+        let chain = crate::mcb::walk_upper(&mut self.bus);
+        let free: Vec<_> = chain.into_iter().filter(|(_, block)| block.is_free()).collect();
+        let largest = free.iter().map(|(_, block)| block.size).max().unwrap_or(0);
+        let paras = exec_block_paras(&bytes).map_or(largest, |wanted| wanted.min(largest));
+        let block = free.into_iter().find(|(_, block)| block.size >= paras);
+        let Some((mcb_seg, _)) = block.filter(|_| largest >= program_paras(&bytes)) else {
             self.bus.log_string(&format!("[DOS] LOADHIGH: {} doesn't fit in upper memory, loading it low", filename));
-            return self.load_program_bytes(filename, &bytes, Placement::Shell);
+            return self.load_low(filename, &bytes);
         };
-        // The whole block, as EXEC gives a child all of one; the program
-        // gives back what it doesn't need.
-        let block = crate::mcb::read_mcb(&mut self.bus, mcb_seg);
-        crate::mcb::write_mcb(&mut self.bus, mcb_seg, &crate::mcb::Mcb { owner: 0xFFFF, ..block });
+        self.load_into_block(filename, &bytes, mcb_seg)
+    }
+
+    /// Load a program from the shell into conventional memory: above the
+    /// resident programs, or into a free block below them, which the
+    /// program that started one of them has left. DOS gives a program the
+    /// largest free block, and an EXE file whose header asks for less the
+    /// first that has it (fixtures/probe-dos-resident-child).
+    fn load_low(&mut self, filename: &str, bytes: &[u8]) -> bool {
+        let above = crate::mcb::low_end(&self.bus).saturating_sub(self.transient_segment());
+        let end = self.resident_end;
+        let chain = crate::mcb::walk(&mut self.bus);
+        let below: Vec<_> =
+            chain.into_iter().filter(|(seg, block)| *seg < end && block.is_free()).collect();
+        let largest = below.iter().map(|(_, block)| block.size).fold(above, u16::max);
+        let paras = exec_block_paras(bytes).map_or(largest, |wanted| wanted.min(largest));
+        match below.into_iter().find(|(_, block)| block.size >= paras) {
+            Some((mcb_seg, _)) => self.load_into_block(filename, bytes, mcb_seg),
+            None => self.load_program_bytes(filename, bytes, Placement::Shell),
+        }
+    }
+
+    /// Load a program from the shell into the free block at `mcb_seg`: all
+    /// of it, or what an EXE file's header asks for at most, as EXEC does.
+    fn load_into_block(&mut self, filename: &str, bytes: &[u8], mcb_seg: u16) -> bool {
         let psp = mcb_seg + 1;
-        if !self.load_program_bytes(filename, &bytes, Placement::High(psp)) {
-            crate::mcb::write_mcb(&mut self.bus, mcb_seg, &block);
+        let block = crate::mcb::read_mcb(&mut self.bus, mcb_seg);
+        let mcb = crate::mcb::Mcb { owner: 0xFFFF, ..block };
+        crate::mcb::write_mcb(&mut self.bus, mcb_seg, &mcb);
+        if let Some(paras) = exec_block_paras(bytes).filter(|&paras| paras < block.size) {
+            let _ = crate::mcb::resize(&mut self.bus, psp, paras);
+        }
+        if !self.load_program_bytes(filename, bytes, Placement::Block(psp)) {
+            let _ = crate::mcb::free(&mut self.bus, psp);
             return false;
         }
-        crate::mcb::write_mcb(&mut self.bus, mcb_seg, &crate::mcb::Mcb { owner: psp, size, ..block });
+        let mcb = crate::mcb::read_mcb(&mut self.bus, mcb_seg);
+        crate::mcb::write_mcb(&mut self.bus, mcb_seg, &crate::mcb::Mcb { owner: psp, ..mcb });
         crate::mcb::name_program(&mut self.bus, psp, filename);
         true
     }
@@ -2422,6 +2631,9 @@ impl Cpu {
                 };
                 crate::mcb::write_mcb(&mut self.bus, layout.environment + size, &rest);
             }
+        }
+        if loaded && !matches!(placement, Placement::Child(_)) {
+            self.shell_program = self.current_psp;
         }
         if loaded && placement == Placement::Shell {
             crate::mcb::name_program(&mut self.bus, self.current_psp, filename);
@@ -2658,7 +2870,7 @@ impl Cpu {
     /// EXEC sizes to an EXE file's MAXALLOC.
     fn memory_top(&mut self, placement: Placement, load_segment: u16) -> u16 {
         match placement {
-            Placement::High(psp) | Placement::Child(psp) => {
+            Placement::Block(psp) | Placement::Child(psp) => {
                 psp.saturating_add(crate::mcb::read_mcb(&mut self.bus, psp - 1).size)
             }
             Placement::Shell => crate::mcb::low_end(&self.bus),
@@ -2671,7 +2883,7 @@ impl Cpu {
         let is_nested = matches!(placement, Placement::Child(_));
         let load_segment = match placement {
             Placement::Shell => self.transient_segment(),
-            Placement::Child(segment) | Placement::High(segment) => segment,
+            Placement::Child(segment) | Placement::Block(segment) => segment,
         };
         let start_offset = 0x100; // COM files always start at 100h
         // The program's segment is its block, up to 64 KB: EXEC may have
@@ -2808,7 +3020,7 @@ impl Cpu {
 
         let load_segment: u16 = match placement {
             Placement::Shell => self.transient_segment(),
-            Placement::Child(segment) | Placement::High(segment) => segment,
+            Placement::Child(segment) | Placement::Block(segment) => segment,
         };
 
         // Load Binary
@@ -2839,7 +3051,7 @@ impl Cpu {
         // the bottom as always, and its image at the top (KRNL386.EXE, which
         // builds Windows' first heap in the memory between the two).
         let load_high = min_alloc == 0 && max_alloc == 0;
-        let image_paras = image_data.len().div_ceil(16) as u16;
+        let image_paras = mz_module_paras(bytes) as u16;
         let min_program_paras = 0x10 + image_paras + min_alloc;
 
         let program_paras = if placement == Placement::Shell {
@@ -3001,7 +3213,9 @@ mod tests {
         // Stunt Island's shape (#2858): the file goes on past the count of
         // the last page's bytes and ends inside that page.
         assert_eq!(mz_module_end(&mz(590, 2, 2)), 590);
-        assert_eq!(program_paras(&mz(590, 2, 2)), 0x10 + 35);
+        // DOS makes room for the whole page all the same.
+        assert_eq!(program_paras(&mz(590, 2, 2)), 0x10 + 62);
+        assert_eq!(program_paras(&mz(590, 4, 2)), 0x10 + 62);
         // Data after the last page, a bound extender's, stays out.
         assert_eq!(mz_module_end(&mz(800, 1, 2)), 512);
         // No pages: the whole file.

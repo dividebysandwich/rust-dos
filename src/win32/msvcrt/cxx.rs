@@ -226,7 +226,7 @@ impl Rtti {
 }
 
 /// The address of the stub of the function `name` of MSVCRT.
-fn api_address(name: &str) -> u32 {
+pub(super) fn api_address(name: &str) -> u32 {
     let index = super::apis::APIS
         .iter()
         .position(|api| api.name == name)

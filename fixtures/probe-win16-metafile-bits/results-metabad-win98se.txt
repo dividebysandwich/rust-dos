@@ -1,0 +1,3 @@
+existing nonempty file with a seven-word header ready
+nonempty malformed file play=1 pixel=0000FF
+done

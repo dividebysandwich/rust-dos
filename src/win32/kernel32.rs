@@ -1695,6 +1695,22 @@ pub fn global_bytes(cpu: &mut Cpu, handle: u32) -> Option<Vec<u8>> {
     global::block_bytes(cpu, handle)
 }
 
+/// Give a clipboard-created moveable copy back to its process's heap.
+pub(crate) fn free_clipboard_copy(cpu: &mut Cpu, pid: u32, handle: u32) {
+    let Some(index) = cpu.bus.win32.processes.iter().position(|process| process.id == pid) else {
+        return;
+    };
+    let mut process = std::mem::take(&mut cpu.bus.win32.processes[index]);
+    if let Some(i) = process.moveables.iter().position(|entry| entry.handle == handle) {
+        let entry = process.moveables.remove(i);
+        if entry.block != 0 {
+            process.heap.free(&process.memory, &mut cpu.bus, entry.block);
+        }
+        process.heap.free(&process.memory, &mut cpu.bus, handle - 4);
+    }
+    cpu.bus.win32.processes[index] = process;
+}
+
 /// A moveable block with `bytes` for the running process, made without a
 /// page fault and with the last error left alone: its handle, or None.
 pub fn global_moveable_of(cpu: &mut Cpu, bytes: &[u8]) -> Option<u32> {
@@ -2145,6 +2161,44 @@ mod tests {
         assert_eq!(write_file(&mut cpu, handle, &data), Ok(data.len() as u32));
         crate::win32::object::close(&mut cpu, handle);
         assert_eq!(std::fs::read(root.join("WIDE.DAT")).unwrap(), data);
+    }
+
+    /// On a drive mounted read-only every file counts as read-only, but an
+    /// open to read and write opens to read alone. So while another handle
+    /// is in its way it fails with a sharing violation, which a program
+    /// can wait out (`write_refused`).
+    #[test]
+    fn an_open_file_on_a_read_only_drive_is_a_sharing_violation() {
+        let dir = crate::test_dir::path("kernel32-read-only-drive");
+        let data = dir.join("data");
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(data.join("A.DAT"), b"data").unwrap();
+        let mut cpu = Cpu::new(dir);
+        cpu.bus.win32.processes.push(Default::default());
+        let options = crate::disk::MountOptions {
+            read_only: true,
+            ..Default::default()
+        };
+        let disk = &mut cpu.bus.disk;
+        disk.mount(crate::disk::DRIVE_D, &data, options, false)
+            .unwrap();
+        let open = |cpu: &mut Cpu, access: u32, share: u32| {
+            open_handle(cpu, "D:\\A.DAT", access, share, file::OPEN_EXISTING)
+        };
+        let both = file::GENERIC_READ | file::GENERIC_WRITE;
+        let held = open(&mut cpu, file::GENERIC_READ, file::FILE_SHARE_READ).unwrap();
+        assert_eq!(open(&mut cpu, both, 3), Err(file::ERROR_SHARING_VIOLATION));
+        // To write alone it is refused with or without the other handle.
+        assert_eq!(
+            open(&mut cpu, file::GENERIC_WRITE, 3),
+            Err(ERROR_ACCESS_DENIED)
+        );
+        crate::win32::object::close(&mut cpu, held);
+        assert_eq!(
+            open(&mut cpu, file::GENERIC_WRITE, 3),
+            Err(ERROR_ACCESS_DENIED)
+        );
+        assert!(open(&mut cpu, both, 3).is_ok());
     }
 
     /// On a disk image, DOS's 8.3 calls don't find a long name, and a

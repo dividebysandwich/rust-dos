@@ -261,6 +261,7 @@ fn with_machine(base: &Settings, from: &Settings) -> Settings {
         machine: from.machine,
         voodoo: crate::voodoo::VoodooSettings { enabled: from.voodoo.enabled, board: from.voodoo.board, ..base.voodoo },
         powervr: from.powervr,
+        reelmagic: from.reelmagic,
         monochrome: from.monochrome,
         // What the built-in Windows reported to the state's program, which
         // the bus doesn't save (`Bus::toadforce_identity`).
@@ -450,12 +451,16 @@ mod tests {
         let mut settings = Settings { machine: Adapter::Cga, cpu: Some(CpuModel::I386), memsize: Some(8), ems: false, ..Default::default() };
         settings.sound.gus.enabled = false;
         settings.scale = 3;
+        settings.reelmagic = true;
         let text = machine_text(&settings);
         let current = Settings { scale: 2, ..Default::default() };
         let loaded = machine_settings(&text, &current);
         assert_eq!((loaded.machine, loaded.cpu, loaded.memsize, loaded.ems), (Adapter::Cga, Some(CpuModel::I386), Some(8), false));
         assert_eq!(loaded.sound, settings.sound);
         assert_eq!(loaded.scale, 2, "the display's settings stay");
+        // The ReelMagic card comes and goes with the state.
+        assert!(loaded.reelmagic);
+        assert!(!machine_settings(&machine_text(&current), &settings).reelmagic);
         // A ToadForce's identity is always written and comes back, and a
         // header from before the setting is of a card that reported its
         // own.

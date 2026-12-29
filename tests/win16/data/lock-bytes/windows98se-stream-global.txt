@@ -1,0 +1,24 @@
+OleInitialize 00000000
+create stream 00000000
+stream initial global 00000000
+stream initial global size 00000000
+write stream 00000000
+write count 00000010
+stat 00000000
+stat type 00000000
+stat length 00000010
+clone 00000000
+clone position 00000000
+clone initial offset 00000010
+seek clone to start 00000000
+read clone with larger buffer 00000000
+read clone count 00000010
+clone full text 00000001
+clone read leaves tail unchanged 00000001
+get stream global 00000000
+duplicate copies into distinct global 00000001
+duplicate preserves full text 00000001
+duplicate null input 00000000
+last stream Release 00000000
+stream global size after Release 00000000
+done 00000000

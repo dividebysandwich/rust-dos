@@ -185,6 +185,12 @@ as C:, so the commands written for it find their folders.
 
 ### The package's `rust-dos.conf`
 
+To sell or give away a game with Rust-DOS itself, put `version_check=never`
+and `almanac_auto_lookup=never` in the configuration that Rust-DOS starts
+with, so that your players see no question from Rust-DOS and nothing is
+sent. See [Shipping Rust-DOS with a
+game](CONFIGURATION.md#shipping-rust-dos-with-a-game).
+
 `rust-dos.conf` at the package's root is an ordinary [game
 profile](CONFIGURATION.md#game-profiles). All its sections are optional,
 and every relative path in it is relative to the package's root:

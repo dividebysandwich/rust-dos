@@ -1,7 +1,7 @@
 //! What the screen shows on top of the video card's picture: the blinking
 //! text cursor and the mouse pointer (the mouse driver's, or the cursor
-//! of the built-in Windows), which the front ends draw over each frame
-//! (see `render_screen`).
+//! of the built-in Windows and of a Direct3D 8 or 9 device), which the
+//! front ends draw over each frame (see `render_screen`).
 
 use super::Frame;
 use crate::bus::Bus;
@@ -10,12 +10,29 @@ use crate::win32::user32::cursor::{self, CursorImage, PIXEL_KEEP, PIXEL_SET, PIX
 
 /// Draw the text mode cursor, if `cursor_visible` (the blink phase), the
 /// mouse pointer while the driver shows it and the built-in Windows'
-/// cursor while Windows shows it over `frame`, which is the picture of
-/// `bus`'s current video mode.
+/// cursors while they show (`shown_windows_cursors`) over `frame`, which
+/// is the picture of `bus`'s current video mode.
 pub fn draw_cursors(frame: &mut Frame, bus: &Bus, cursor_visible: bool) {
+    draw_cursors_with_pointer(frame, bus, cursor_visible, true);
+}
+
+/// A touchscreen can omit the pointer without hiding the blinking
+/// text caret or changing what the guest sees.
+pub fn draw_cursors_with_pointer(
+    frame: &mut Frame,
+    bus: &Bus,
+    cursor_visible: bool,
+    show_pointer: bool,
+) {
     frame.cursor_pixels.clear();
-    if let Some((image, rect)) = windows_cursor(frame, bus) {
-        draw_windows_cursor(frame, image, rect);
+    if show_pointer {
+        for (image, rect) in windows_cursors(frame, bus) {
+            draw_windows_cursor(frame, image, rect);
+        }
+        // Each cursor notes its pixels in rising order; two of them mix.
+        if !frame.cursor_pixels.is_sorted() {
+            frame.cursor_pixels.sort_unstable();
+        }
     }
     // The 3dfx card's picture has neither of the others.
     if bus.voodoo_output() {
@@ -24,9 +41,10 @@ pub fn draw_cursors(frame: &mut Frame, bus: &Bus, cursor_visible: bool) {
     let width = frame.width as usize;
     // The mouse's software cursor changes the cell in text memory, which
     // the CRTC's cursor still shows over, so it goes first. Its hardware
-    // cursor is the CRTC's, which then isn't the BIOS's.
+    // cursor is the CRTC's, which then isn't the BIOS's, even where the
+    // pointer is left out.
     let mouse_text = mouse_text_cell(bus);
-    if let Some((cell, shape)) = mouse_text {
+    if show_pointer && let Some((cell, shape)) = mouse_text {
         draw_text_mouse_cursor(frame, bus, cell, shape, cursor_visible);
     }
     let crtc_taken = matches!(mouse_text, Some((_, TextCursor::Hardware { .. })));
@@ -40,7 +58,8 @@ pub fn draw_cursors(frame: &mut Frame, bus: &Bus, cursor_visible: bool) {
             }
         }
     }
-    if mouse_text.is_none()
+    if show_pointer
+        && mouse_text.is_none()
         && let Some(mouse) = mouse_cursor(frame, bus)
     {
         match mouse.shape {
@@ -54,9 +73,10 @@ pub fn draw_cursors(frame: &mut Frame, bus: &Bus, cursor_visible: bool) {
 /// as drawing, so their old rows can be restored after a move or a blink.
 pub fn cursor_rows(frame: &Frame, bus: &Bus, cursor_visible: bool) -> std::ops::Range<usize> {
     let mut rows = 0..0;
-    if let Some((_, r)) = windows_cursor(frame, bus) {
+    for (_, r) in windows_cursors(frame, bus) {
         let h = frame.height as i32;
-        rows = r.y.clamp(0, h) as usize..(r.y + r.h).clamp(0, h) as usize;
+        let own = r.y.clamp(0, h) as usize..(r.y + r.h).clamp(0, h) as usize;
+        rows = super::compose::union(rows, own);
     }
     if bus.voodoo_output() {
         return rows;
@@ -92,40 +112,55 @@ struct CursorRect {
     scale: (i32, i32),
 }
 
-/// The cursor of the built-in Windows, if the screen shows one: its
-/// picture (an animated cursor's step at the emulated time) and where
-/// its hot spot is, in the screen's pixels. Windows draws it on the
-/// desktop and over DirectDraw's modes, which a Voodoo3 or Banshee shows
-/// in its extended modes; Glide's picture on a 3dfx card has none, and
-/// neither has DISPDIB's VGA mode, as the display driver that draws the
-/// cursor is off while DISPDIB has the VGA.
-fn shown_windows_cursor(bus: &Bus) -> Option<(&CursorImage, (i32, i32))> {
+/// The cursors of the built-in Windows that the screen shows, in the
+/// order they are drawn: a full-screen Direct3D 8 or 9 device's own
+/// (`d3d8::cursor`), which Direct3D draws into the picture, and Windows'
+/// over it. Each is its picture (an animated cursor's step at the
+/// emulated time) and where its hot spot is, in the screen's pixels.
+/// Windows draws its cursor on the desktop and over DirectDraw's modes,
+/// which a Voodoo3 or Banshee shows in its extended modes; Glide's
+/// picture on a 3dfx card has none, and neither has DISPDIB's VGA mode,
+/// as the display driver that draws the cursor is off while DISPDIB has
+/// the VGA.
+fn shown_windows_cursors(bus: &Bus) -> impl Iterator<Item = (&CursorImage, (i32, i32))> {
     let glide = bus.banshee().is_none() || bus.win32.glide_open();
-    if (bus.voodoo_output() && glide) || bus.win32.raw_vga_shown() {
-        return None;
-    }
-    cursor::shown(&bus.win32, bus.clock.now_micros())
+    let none = (bus.voodoo_output() && glide) || bus.win32.raw_vga_shown();
+    let device = (!none).then(|| cursor::device_shown(&bus.win32));
+    let windows = (!none).then(|| cursor::shown(&bus.win32, bus.clock.now_micros()));
+    device.flatten().into_iter().chain(windows.flatten())
 }
 
-/// The cursor of the built-in Windows, if it shows one, and where it
-/// goes on `frame`. Its place and its pixels are in the pixels of
+/// The cursors of the built-in Windows that show, and where they go on
+/// `frame`.
+fn windows_cursors<'a>(
+    frame: &Frame,
+    bus: &'a Bus,
+) -> impl Iterator<Item = (&'a CursorImage, CursorRect)> + use<'a> {
+    let size = (frame.width as i32, frame.height as i32);
+    shown_windows_cursors(bus).map(move |(image, at)| (image, cursor_rect(size, bus, image, at)))
+}
+
+/// Where the cursor `image`, with its hot spot at `at`, goes on a frame
+/// of `frame_w` x `frame_h`. Its place and its pixels are in the pixels of
 /// Windows' screen (the desktop's or DirectDraw's mode), which the frame
 /// may show larger: a 320x200 mode twice as high, or twice as wide too.
-fn windows_cursor<'a>(frame: &Frame, bus: &'a Bus) -> Option<(&'a CursorImage, CursorRect)> {
-    let (image, (x, y)) = shown_windows_cursor(bus)?;
+fn cursor_rect(
+    (frame_w, frame_h): (i32, i32),
+    bus: &Bus,
+    image: &CursorImage,
+    (x, y): (i32, i32),
+) -> CursorRect {
     let (screen_w, screen_h) = cursor::screen_size(&bus.win32);
     let (screen_w, screen_h) = (screen_w.max(1), screen_h.max(1));
-    let (frame_w, frame_h) = (frame.width as i32, frame.height as i32);
     let scale = ((frame_w / screen_w).max(1), (frame_h / screen_h).max(1));
     let x = (x as i64 * frame_w as i64 / screen_w as i64) as i32;
     let y = (y as i64 * frame_h as i64 / screen_h as i64) as i32;
-    let rect = CursorRect {
+    CursorRect {
         x: x - image.hotspot.0 * scale.0,
         y: y - image.hotspot.1 * scale.1,
         h: image.height * scale.1,
         scale,
-    };
-    Some((image, rect))
+    }
 }
 
 /// Draw the built-in Windows' cursor `image` at `rect`: a pixel of it
@@ -340,10 +375,10 @@ pub fn draws_cursors(bus: &Bus) -> bool {
     (!bus.voodoo_output() && dos) || draws_windows_cursor(bus)
 }
 
-/// Whether `draw_cursors` draws the built-in Windows' cursor, which then
-/// stands for the host's pointer over the picture.
+/// Whether `draw_cursors` draws a cursor of the built-in Windows, which
+/// then stands for the host's pointer over the picture.
 pub fn draws_windows_cursor(bus: &Bus) -> bool {
-    shown_windows_cursor(bus).is_some()
+    shown_windows_cursors(bus).next().is_some()
 }
 
 /// Whether the host's pointer is to be hidden over the picture: where
@@ -379,7 +414,7 @@ pub fn cursors_key(bus: &Bus, cursor_visible: bool) -> u64 {
             bus.adapter_display_size().hash(&mut h);
         }
     }
-    if let Some((image, at)) = shown_windows_cursor(bus) {
+    for (image, at) in shown_windows_cursors(bus) {
         (cursor::screen_size(&bus.win32), at, image).hash(&mut h);
     }
     h.finish()
@@ -422,15 +457,22 @@ pub fn frame_to_mouse(bus: &Bus, frame: &Frame, (x, y): (i32, i32)) -> (i32, i32
 }
 
 /// Convert a position in screenshot pixels (`frame_size`, as
-/// `/api/input/mouse` takes it) into the driver's virtual coordinates.
-/// A range of 2048 and up, which `virtual_screen` leaves out for programs
-/// that steer by motion, is spanned to its last pixel: a position has to
-/// reach the whole range, such as Allegro's eight virtual pixels to a
-/// screen pixel. The rows of the driver's whole-mode range that the CRTC
-/// doesn't show are left out, as `frame_to_mouse` leaves them
+/// `/api/input/mouse` takes it) into the driver's virtual coordinates
+/// (see `position_to_mouse`).
+pub fn screen_to_mouse(bus: &Bus, at: (i32, i32)) -> (i32, i32) {
+    position_to_mouse(bus, super::frame_size(bus), at)
+}
+
+/// Convert a position on a picture of `w` x `h` pixels into the driver's
+/// virtual coordinates, for input that names the place the pointer goes
+/// to: `/api/input/mouse`'s, or a finger on a touchscreen. A range of
+/// 2048 and up, which `virtual_screen` leaves out for programs that steer
+/// by motion, is spanned to its last pixel: a position has to reach the
+/// whole range, such as Allegro's eight virtual pixels to a screen pixel.
+/// The rows of the driver's whole-mode range that the CRTC doesn't show
+/// are left out, as `frame_to_mouse` leaves them
 /// (`MouseState::leaves_out_rows`).
-pub fn screen_to_mouse(bus: &Bus, (x, y): (i32, i32)) -> (i32, i32) {
-    let (w, h) = super::frame_size(bus);
+pub fn position_to_mouse(bus: &Bus, (w, h): (u32, u32), (x, y): (i32, i32)) -> (i32, i32) {
     let (w, h) = (w as i32, h as i32);
     let px = x.clamp(0, w - 1);
     let py = y.clamp(0, h - 1);

@@ -3,6 +3,7 @@
 //! byte by byte (tests/common/win16).
 
 use crate::win16;
+use rust_dos::win32::shims::{Shim, Shims};
 use rust_dos_ne as ne;
 
 use win16::{CODE, Code, program, run, run_with};
@@ -1526,6 +1527,95 @@ fn a_timers_function_is_called_by_its_task() {
     assert_eq!(exit, 1, "{log}");
 }
 
+/// A multimedia timer's call that comes due with a window timer runs
+/// first, and the message it posts is taken while the WM_TIMER waits, as
+/// on Windows for Workgroups 3.11 (fixtures/probe-timer-phase), whose
+/// ticks the program gets. Bad Mojo's films never ended without that. A
+/// call each millisecond posts 401h, and a timer of 10 ms comes at every
+/// tick, 54.925 ms apart. The exit code is how often a WM_TIMER waited as
+/// the program had taken 401h, by the tenth.
+#[test]
+fn a_multimedia_timers_message_comes_before_a_wm_timer_due_with_it() {
+    const MESSAGE: u16 = MSG + 2;
+    let mut code = Code::new();
+    set(&mut code, SECOND, 0);
+    code.call("KERNEL", 36) // GetCurrentTask
+        .emit(&[0xA3, lo(FIRST), hi(FIRST)]); // mov [FIRST],ax
+    // SetTimer(NULL, 0, 10, NULL)
+    code.push(0).push(0).push(10).push(0).push(0).call("USER", 10);
+    let callback_at = set_timer(&mut code, 1, 1, 99); // TIME_PERIODIC
+    code.emit(&[0xBE, 10, 0]); // mov si,10
+    let next = code.here();
+    // GetMessage(&msg, NULL, 0, 0)
+    code.emit(&[0x1E]).push(MSG).push(0).push(0).push(0).call("USER", 108);
+    code.emit(&[0x81, 0x3E, lo(MESSAGE), hi(MESSAGE), 0x13, 0x01]) // cmp [MESSAGE],113h
+        .emit(&[0x75, 0x0D]) // jne to the check for 401h
+        .emit(&[0x4E]) // dec si
+        .emit(&[0x75, 0x07]) // jnz over the exit
+        .emit(&[0xA0, lo(SECOND), hi(SECOND)]) // mov al,[SECOND]
+        .exit_al();
+    let again = code.here();
+    let back = next.wrapping_sub(again + 3);
+    code.emit(&[0xE9, lo(back), hi(back)]); // jmp next
+    let to_again = |code: &Code| (again as i32 - (code.here() as i32 + 2)) as i8 as u8;
+    code.emit(&[0x81, 0x3E, lo(MESSAGE), hi(MESSAGE), 0x01, 0x04]); // cmp [MESSAGE],401h
+    let jump = to_again(&code);
+    code.emit(&[0x75, jump]); // jne again
+    // PeekMessage(&msg, NULL, WM_TIMER, WM_TIMER, PM_NOREMOVE)
+    code.emit(&[0x1E]).push(MSG).push(0).push(0x113).push(0x113).push(0);
+    code.call("USER", PEEK_MESSAGE).emit(&[0x85, 0xC0]); // test ax,ax
+    let jump = to_again(&code);
+    code.emit(&[0x74, jump]) // jz again
+        .emit(&[0xFF, 0x06, lo(SECOND), hi(SECOND)]); // inc word [SECOND]
+    let jump = to_again(&code);
+    code.emit(&[0xEB, jump]); // jmp again
+    // The timer's function: PostAppMessage(task, 401h, 0, 0).
+    let callback = code.here();
+    code.emit(&[0x36, 0xFF, 0x36, lo(FIRST), hi(FIRST)]); // push word ss:[FIRST]
+    code.push(0x401).push(0).push(0).push(0).call("USER", 116);
+    code.emit(&[0xCA, 0x10, 0x00]); // retf 10h
+    code.patch(callback_at, callback);
+    let (exit, log) = run_with("time_set_event_first", program(&code, CODE), |cpu, _| {
+        cpu.bus.win32.shims = Shims::of(&[Shim::Win31Ticks]);
+    });
+    assert!((9..=10).contains(&exit), "{exit}\n{log}");
+}
+
+/// A multimedia timer's function runs while a message box waits, though
+/// the box's loop is USER32's own and, without an owner to send
+/// WM_ENTERIDLE to, runs none of the task's 16-bit code. The function
+/// posts WM_QUIT, which ends the box with its default button, IDOK (1). A
+/// call left in the queue would leave the box open, or its loop asking
+/// for ever: the harness's "didn't end".
+#[test]
+fn a_multimedia_timers_function_runs_while_a_message_box_waits() {
+    const WM_QUIT: u16 = 0x12;
+    let mut code = Code::new();
+    code.call("KERNEL", GET_CURRENT_TASK)
+        .emit(&[0xA3, lo(FIRST), hi(FIRST)]); // mov [FIRST],ax
+    let callback_at = set_timer(&mut code, 100, 0, 99); // once
+    code.push(0); // no owner
+    let text_at = code.here() + 2;
+    code.push_far(0);
+    let caption_at = code.here() + 2;
+    code.push_far(0)
+        .push(0) // MB_OK
+        .call("USER", MESSAGE_BOX)
+        .exit_al();
+    // The timer's function: PostAppMessage(task, WM_QUIT, 0, 0).
+    let callback = code.here();
+    code.emit(&[0x36, 0xFF, 0x36, lo(FIRST), hi(FIRST)]); // push word ss:[FIRST]
+    code.push(WM_QUIT).push(0).push(0).push(0).call("USER", 116);
+    code.emit(&[0xCA, 0x10, 0x00]); // retf 10h
+    let text = code.here();
+    code.emit(b"Waiting\0");
+    code.patch(callback_at, callback);
+    code.patch(text_at, text);
+    code.patch(caption_at, text);
+    let (exit, log) = run("time_set_event_box", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
 const MCI_SEND_COMMAND: u16 = 701;
 
 /// The commands and flags the MCI tests send, and what they get.
@@ -2183,7 +2273,7 @@ fn an_element_opens_through_the_installable_driver_its_extension_names() {
 /// "type!element" opens the type's driver for an element whose
 /// extension has none, the device is named by the element alone, and
 /// the driver gets the element alone (it refuses one that doesn't start
-/// with 'C'), as WINMM does for its own types (`mci::open`).
+/// with 'C'), as a command string does for WINMM's own types.
 #[test]
 fn a_type_before_the_element_opens_its_installable_driver() {
     let (exit, log) = open_through_driver("mci_driver16_bang", b"TestAnim!CLIP.XYZ");
@@ -2298,15 +2388,15 @@ const COMMAND: u16 = 0xC0;
 
 #[test]
 fn mci_setvideo_gives_an_avi_device_the_programs_palette() {
-    // The Magic School Bus Explores the Solar System draws its scenes
-    // and its movies through one identity palette: it sends
-    // `setvideo <alias> palette handle to <hpal> wait`, made with
-    // wsprintf, and `setaudio <alias> off wait`. MCIAVI then draws with
-    // that palette, so `status palette handle` gives it, and closing the
-    // device leaves it to the program. The built-in Windows didn't know
-    // the commands (MCIERR_UNRECOGNIZED_COMMAND) and realized a palette
-    // of its own in the program's window, which sent the program's to
-    // the background. Exit code 1, or the check that failed.
+    // The Magic School Bus Explores the Solar System draws its scenes and
+    // its movies through one identity palette: it sends `setvideo <alias>
+    // palette handle to <hpal> wait`, made with wsprintf, and `setaudio
+    // <alias> off wait`. MCIAVI draws the next play with that palette
+    // (fixtures/probe-mciwnd-palette), so `status palette handle` gives it
+    // then, and closing the device leaves it to the program. The built-in
+    // Windows didn't know the commands (MCIERR_UNRECOGNIZED_COMMAND) and
+    // realized a palette of its own in the program's window, which sent the
+    // program's to the background. Exit code 1, or the check that failed.
     let mut code = Code::new();
     let open = mci_string(&mut code, 2);
     code.emit(&[0x0E]); // push cs
@@ -2335,11 +2425,18 @@ fn mci_setvideo_gives_an_avi_device_the_programs_palette() {
     code.emit(&[0x1E]).push(BUFFER).push(32).push(0); // push ds
     code.call("MMSYSTEM", MCI_SEND_STRING);
     expect_ax(&mut code, 0, 5);
-    // MCI_STATUS of MCI_DGV_STATUS_HPAL gives the program's palette.
+    // MCI_STATUS of MCI_DGV_STATUS_HPAL gives the device's own palette
+    // until the play, and then the program's.
     set(&mut code, STATUS, 0);
     set(&mut code, STATUS + 2, 0);
     set(&mut code, STATUS + 8, MCI_DGV_STATUS_HPAL);
     set(&mut code, STATUS + 10, 0);
+    mci(&mut code, MCI_STATUS, MCI_STATUS_ITEM, STATUS, 0, 6);
+    code.emit(&[0xA1, lo(HPAL), hi(HPAL)]);
+    code.emit(&[0x3B, 0x06, lo(STATUS + 4), hi(STATUS + 4)]);
+    code.emit(&[0x75, 0x06]) // jne over the next
+        .emit(&[0xB0, 20, 0xB4, 0x4C, 0xCD, 0x21]);
+    mci(&mut code, MCI_PLAY, 0, 0, 0, 5);
     mci(&mut code, MCI_STATUS, MCI_STATUS_ITEM, STATUS, 0, 6);
     // mov ax,[HPAL]; cmp ax,[STATUS+4]
     code.emit(&[0xA1, lo(HPAL), hi(HPAL)]);
@@ -2361,6 +2458,7 @@ fn mci_setvideo_gives_an_avi_device_the_programs_palette() {
         }
         let flags = MCI_DGV_SETVIDEO_ITEM | MCI_DGV_SETVIDEO_VALUE;
         mci(&mut code, MCI_SETVIDEO, flags, SETVIDEO, 0, fail);
+        mci(&mut code, MCI_PLAY, 0, 0, 0, fail);
         mci(&mut code, MCI_STATUS, MCI_STATUS_ITEM, STATUS, 0, fail + 1);
         // mov ax,[HPAL]; cmp ax,[STATUS+4]
         code.emit(&[0xA1, lo(HPAL), hi(HPAL)]);

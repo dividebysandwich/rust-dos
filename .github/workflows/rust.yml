@@ -381,10 +381,13 @@ jobs:
       # on both code generators, at opt-level 1. The macOS and Windows
       # jobs, at opt-level 0, run its default of 131,072. Not on the
       # dynamic step below: the test sets both cores itself.
+      # FPU_SEQUENCES: its random sequences of FPU instructions, 150 by
+      # default.
       - name: Run tests
         if: matrix.full
         env:
           FPU_SUM_ROUNDS: "32"
+          FPU_SEQUENCES: "250"
         run: cargo nextest run --workspace --locked --profile ci
 
       # nextest doesn't run documentation tests.
@@ -1259,6 +1262,11 @@ jobs:
           # Built against glibc 2.35, as the -compat builds of the program.
           - label: linux-x86_64-compat
             os: ubuntu-latest
+            container: ubuntu:22.04
+            lib: librust_dos_libretro.so
+            core: rust_dos_libretro.so
+          - label: linux-aarch64-compat
+            os: ubuntu-24.04-arm
             container: ubuntu:22.04
             lib: librust_dos_libretro.so
             core: rust_dos_libretro.so

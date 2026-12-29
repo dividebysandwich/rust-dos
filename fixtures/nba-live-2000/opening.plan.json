@@ -33,7 +33,7 @@
     {"after": {"wait": "title", "ms": 21440, "limit_ms": 708000},
      "shot": "starting-lineup", "input": [
       {"type": "mouse", "action": "click", "x": 611, "y": 468, "hold_ms": 180},
-      {"type": "wait_frame", "hash": "d06d66cfb7362a7e9fd8a97c",
+      {"type": "wait_frame", "hash": "5ad15a567cd12bfde8185769",
        "timeout_ms": 300000, "label": "arena"}
     ]},
     {"after": {"wait": "arena", "ms": 20840, "limit_ms": 1100000},

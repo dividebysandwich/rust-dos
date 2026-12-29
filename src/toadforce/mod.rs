@@ -45,10 +45,11 @@ pub mod regs;
 pub const SETUP_MARK: &str = "toadforce-opengl-setup";
 
 /// Why OpenGL doesn't draw the ToadForce after the last run on this
-/// graphics driver crashed while it set the renderer up.
+/// graphics driver crashed while it set the renderer up. The screen shows it
+/// up to the bracket (`render::host::draws_in_software`).
 pub const SETUP_CRASHED: &str = "rust-dos ended while it set up the OpenGL renderer on this \
-    graphics driver last time, so the software renderer draws. A new graphics driver or a \
-    new rust-dos tries OpenGL again, as does a start with renderer=opengl";
+    graphics driver last time. A start with renderer=opengl tries it again (as does a new \
+    graphics driver or a new rust-dos)";
 
 use command::Command;
 pub use display::{Change, Live};
@@ -940,12 +941,19 @@ impl ToadForce {
                 // what the host drew in them is read back: the depth
                 // buffer is read where a part of its bits is written.
                 let (rects, buffers) = self.level1.clear(flags, colour, z, stencil, rects)?;
+                let target = self.level1.target;
                 for (surface, value, mask) in buffers {
+                    let other = target.map(|t| (t.colour, t.depth_surface()));
+                    let beside = other.and_then(|(colour, depth)| match depth {
+                        Some(depth) if depth == surface => Some(colour),
+                        depth => depth,
+                    });
                     let clear = gpu::Clear {
                         surface,
                         rects: &rects,
                         value,
                         mask,
+                        beside,
                     };
                     let spans = rects.iter().map(|rect| surface.span(rect));
                     if !self.gpu.clear(&clear, memory) {

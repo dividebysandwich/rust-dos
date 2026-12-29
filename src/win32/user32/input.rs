@@ -364,6 +364,20 @@ pub struct Clipboard {
     pub owner: u32,
     /// The formats and their data's handles, in the order they came.
     pub formats: Vec<(u32, u32)>,
+    text: crate::savestate::Since<CLIPBOARD_TEXT_SAVED, Vec<ClipboardText>>,
+    text_copies: crate::savestate::Since<CLIPBOARD_TEXT_SAVED, Vec<(u32, u32)>>,
+}
+
+/// The W32 version that keeps text and its clipboard-owned handles.
+const CLIPBOARD_TEXT_SAVED: u16 = 262;
+
+#[derive(Clone, Debug, Default)]
+struct ClipboardText {
+    format: u32,
+    bytes: Vec<u8>,
+    convert_win32: bool,
+    win16: u16,
+    derived_from_text: bool,
 }
 
 /// The desktop came on the screen: the cursor is where the mouse is now.
@@ -1447,10 +1461,10 @@ pub fn hit_test(state: &State, hwnd: u32, x: i32, y: i32) -> u32 {
         r.top += height;
     }
     if super::menu::has_bar(state, hwnd) {
-        if y < r.top + m(15) {
+        r.top += super::menu::bar_height(state, hwnd);
+        if y < r.top {
             return HTMENU;
         }
-        r.top += m(15);
     }
     if ex & WS_EX_CLIENTEDGE != 0 {
         r = r.inflate(-m(45), -m(46));
@@ -5099,9 +5113,11 @@ pub fn close_clipboard(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_CLIPBOARD_NOT_OPEN);
         return Some(FALSE);
     }
+    finish_clipboard_text(cpu);
     let clip = &mut user(cpu).clipboard;
     clip.open_tid = 0;
     clip.open_hwnd = 0;
+    drop_clipboard_text_copies(cpu);
     Some(TRUE)
 }
 
@@ -5112,18 +5128,24 @@ pub fn empty_clipboard(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         return Some(FALSE);
     }
     let clip = &mut user(cpu).clipboard;
-    let mut gone: Vec<u32> = clip
-        .formats
-        .drain(..)
+    let formats = std::mem::take(&mut clip.formats);
+    let text = std::mem::take(&mut *clip.text);
+    clip.owner = clip.open_hwnd;
+    for entry in text {
+        crate::win16::clipboard::free_owned_text(cpu, entry.win16);
+    }
+    drop_clipboard_text_copies(cpu);
+    let mut gone: Vec<u32> = formats
+        .iter()
         .filter(|f| ENH_META_FILES.contains(&f.0))
         .map(|f| f.1)
         .collect();
     // Both formats may hold the same metafile.
     gone.dedup();
-    clip.owner = clip.open_hwnd;
     for h in gone {
         free_enh_meta_file(cpu, h);
     }
+    crate::win16::ole_clipboard_replaced(cpu);
     Some(TRUE)
 }
 
@@ -5140,6 +5162,104 @@ fn free_enh_meta_file(cpu: &mut Cpu, handle: u32) {
     }
 }
 
+const CF_TEXT: u32 = crate::win16::clipboard::CF_TEXT;
+const CF_OEMTEXT: u32 = 7;
+const CF_LOCALE: u32 = 16;
+
+fn clipboard_text_format(format: u32) -> bool {
+    matches!(format, CF_TEXT | CF_OEMTEXT | CF_LOCALE)
+}
+
+/// Windows 98 SE makes the keyboard-layout handle and OEM text
+/// available when the clipboard is closed after publishing ANSI text.
+fn finish_clipboard_text(cpu: &mut Cpu) {
+    let Some(i) = clipboard_text_index(cpu, CF_TEXT) else {
+        return;
+    };
+    if is_clipboard_format_available(cpu, &[CF_LOCALE]) == Some(FALSE) {
+        let handle = get_keyboard_layout(cpu, &[]).unwrap_or(0);
+        add_derived_text(cpu, CF_LOCALE, handle.to_le_bytes().to_vec());
+    }
+    if is_clipboard_format_available(cpu, &[CF_OEMTEXT]) == Some(FALSE) {
+        let bytes = &user(cpu).clipboard.text[i].bytes;
+        let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
+        let ansi = bytes[..end].to_vec();
+        let units = crate::win32::nls::ansi(cpu).decode(&ansi);
+        let mut oem = crate::win32::nls::oem(cpu).encode(&units);
+        oem.push(0);
+        add_derived_text(cpu, CF_OEMTEXT, oem);
+    }
+}
+
+fn add_derived_text(cpu: &mut Cpu, format: u32, bytes: Vec<u8>) {
+    let text = ClipboardText {
+        format,
+        bytes,
+        convert_win32: true,
+        win16: 0,
+        derived_from_text: true,
+    };
+    publish_clipboard_data(cpu, format, 0, Some(text));
+}
+
+fn drop_clipboard_text_copies(cpu: &mut Cpu) {
+    for (pid, handle) in std::mem::take(&mut *user(cpu).clipboard.text_copies) {
+        crate::win32::kernel32::free_clipboard_copy(cpu, pid, handle);
+    }
+}
+
+pub(crate) fn forget_clipboard_text_copy(cpu: &mut Cpu, handle: u32) {
+    let pid = super::current_pid(cpu);
+    user(cpu).clipboard.text_copies.retain(|copy| *copy != (pid, handle));
+}
+
+fn publish_clipboard_data(
+    cpu: &mut Cpu,
+    format: u32,
+    data: u32,
+    text: Option<ClipboardText>,
+) -> u32 {
+    if format == CF_TEXT {
+        for derived in [CF_LOCALE, CF_OEMTEXT] {
+            let clip = &mut user(cpu).clipboard;
+            if let Some(i) = clip.text.iter().position(|entry| {
+                entry.format == derived && entry.derived_from_text
+            }) {
+                let previous = clip.text.remove(i);
+                clip.formats.retain(|entry| entry.0 != derived);
+                crate::win16::clipboard::free_owned_text(cpu, previous.win16);
+            }
+        }
+    }
+    let clip = &mut user(cpu).clipboard;
+    let old_data = match clip.formats.iter_mut().find(|f| f.0 == format) {
+        Some(f) => std::mem::replace(&mut f.1, data),
+        None => {
+            clip.formats.push((format, data));
+            0
+        }
+    };
+    let old_text = clip.text.iter().position(|entry| entry.format == format)
+        .map(|index| clip.text.remove(index));
+    let keep_win16 = text.as_ref().map_or(0, |entry| entry.win16);
+    if let Some(old_text) = old_text
+        && old_text.win16 != keep_win16
+    {
+        crate::win16::clipboard::free_owned_text(cpu, old_text.win16);
+    }
+    if let Some(text) = text {
+        user(cpu).clipboard.text.push(text);
+    }
+    if ENH_META_FILES.contains(&format) && old_data != data {
+        crate::win32::gdi32::emf::give_to_system(cpu, data);
+        // The old one goes even where the other format holds it too, as
+        // on Windows 98 SE (fixtures/probe-enh-metafile, "one in both",
+        // "the first replaced").
+        free_enh_meta_file(cpu, old_data);
+    }
+    if data == 0 { format } else { data }
+}
+
 /// SetClipboardData(format, data).
 pub fn set_clipboard_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (format, data) = (args[0], args[1]);
@@ -5147,37 +5267,105 @@ pub fn set_clipboard_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_CLIPBOARD_NOT_OPEN);
         return Some(0);
     }
-    let clip = &mut user(cpu).clipboard;
-    let old = match clip.formats.iter_mut().find(|f| f.0 == format) {
-        Some(f) => std::mem::replace(&mut f.1, data),
-        None => {
-            clip.formats.push((format, data));
-            0
-        }
+    let text = if clipboard_text_format(format) && data != 0 {
+        forget_clipboard_text_copy(cpu, data);
+        crate::win32::kernel32::global_bytes(cpu, data).map(|bytes| ClipboardText {
+            format,
+            bytes,
+            convert_win32: false,
+            win16: 0,
+            derived_from_text: false,
+        })
+    } else {
+        None
     };
-    if ENH_META_FILES.contains(&format) && old != data {
-        crate::win32::gdi32::emf::give_to_system(cpu, data);
-        // The old one goes even where the other format holds it too, as
-        // on Windows 98 SE (fixtures/probe-enh-metafile, "one in both
-        // formats, the first replaced").
-        free_enh_meta_file(cpu, old);
-    }
-    Some(if data == 0 { format } else { data })
+    Some(publish_clipboard_data(cpu, format, data, text))
 }
 
-/// GetClipboardData(format).
-pub fn get_clipboard_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(crate) fn set_win16_clipboard_text(cpu: &mut Cpu, handle: u16, bytes: Vec<u8>) -> u32 {
+    set_win16_clipboard_block(cpu, CF_TEXT, handle, bytes)
+}
+
+pub(crate) fn set_win16_clipboard_block(
+    cpu: &mut Cpu,
+    format: u32,
+    handle: u16,
+    bytes: Vec<u8>,
+) -> u32 {
     if !open_by_me(cpu) {
         set_error(cpu, ERROR_CLIPBOARD_NOT_OPEN);
-        return Some(0);
+        return 0;
     }
-    let clip = &user(cpu).clipboard;
-    Some(
-        clip.formats
-            .iter()
-            .find(|f| f.0 == args[0])
-            .map_or(0, |f| f.1),
-    )
+    let text = ClipboardText {
+        format,
+        bytes,
+        convert_win32: true,
+        win16: handle,
+        derived_from_text: false,
+    };
+    publish_clipboard_data(cpu, format, u32::from(handle), Some(text))
+}
+
+/// The native handle in the system clipboard, when this task opened it.
+fn clipboard_handle(cpu: &mut Cpu, format: u32) -> Option<u32> {
+    if !open_by_me(cpu) {
+        set_error(cpu, ERROR_CLIPBOARD_NOT_OPEN);
+        return None;
+    }
+    user(cpu).clipboard.formats.iter().find(|f| f.0 == format).map(|f| f.1)
+}
+
+// Older saves contain untyped handles. Only new publications can be
+// copied between tasks because they record the data and its source.
+fn clipboard_text_index(cpu: &mut Cpu, format: u32) -> Option<usize> {
+    user(cpu).clipboard.text.iter().position(|entry| entry.format == format)
+}
+
+/// GetClipboardData(format). Copies of Win16 text in a Win32 heap
+/// remain live while the clipboard is open.
+pub fn get_clipboard_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(handle) = clipboard_handle(cpu, args[0]) else {
+        return Some(0);
+    };
+    let Some(i) = clipboard_text_index(cpu, args[0]) else {
+        return Some(handle);
+    };
+    let pid = super::current_pid(cpu);
+    let entry = &user(cpu).clipboard.text[i];
+    if !entry.convert_win32 {
+        return Some(handle);
+    }
+    let bytes = entry.bytes.clone();
+    let Some(copy) = crate::win32::kernel32::global_moveable_of(cpu, &bytes) else {
+        return Some(0);
+    };
+    user(cpu).clipboard.text_copies.push((pid, copy));
+    Some(copy)
+}
+
+/// The Win16 caller's clipboard handle, making a single system-owned
+/// Win16 block on the first read of text supplied by a Win32 program.
+pub(crate) fn get_win16_clipboard_text(cpu: &mut Cpu, format: u32) -> Option<u16> {
+    clipboard_handle(cpu, format)?;
+    let i = clipboard_text_index(cpu, format)?;
+    let entry = &user(cpu).clipboard.text[i];
+    if entry.win16 != 0 {
+        return Some(entry.win16);
+    }
+    let bytes = entry.bytes.clone();
+    let handle = crate::win16::clipboard::copy_owned_text(cpu, &bytes)?;
+    user(cpu).clipboard.text[i].win16 = handle;
+    Some(handle)
+}
+
+pub(crate) fn clipboard_has_global_data(cpu: &mut Cpu, format: u32) -> bool {
+    clipboard_text_index(cpu, format).is_some()
+}
+
+/// Clipboard-owned text used by the Win16 OLE data object.
+pub(crate) fn clipboard_bytes(cpu: &mut Cpu, format: u32) -> Option<Vec<u8>> {
+    let i = clipboard_text_index(cpu, format)?;
+    Some(user(cpu).clipboard.text[i].bytes.clone())
 }
 
 /// IsClipboardFormatAvailable(format).
@@ -5323,8 +5511,11 @@ crate::state_fields!(Clipboard {
     open_tid,
     open_hwnd,
     owner,
-    formats
+    formats,
+    text,
+    text_copies
 });
+crate::state_fields!(ClipboardText { format, bytes, convert_win32, win16, derived_from_text });
 
 #[cfg(test)]
 mod tests {
@@ -6529,6 +6720,30 @@ mod tests {
         assert_eq!(priority_clipboard_format(&mut cpu, &wanted), 1);
         assert_eq!(priority_clipboard_format(&mut cpu, &[CF_BITMAP]), -1);
         assert_eq!(priority_clipboard_format(&mut cpu, &[]), -1);
+    }
+
+    #[test]
+    fn clipboard_text_survives_the_publisher_and_is_retired_on_replacement() {
+        const CF_TEXT: u32 = crate::win16::clipboard::CF_TEXT;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let handle = 0x1234;
+        let text = ClipboardText {
+            format: CF_TEXT,
+            bytes: b"Clipboard check\0".to_vec(),
+            convert_win32: false,
+            win16: 0,
+            derived_from_text: false,
+        };
+
+        // This publisher has exited. Its window and heap are gone.
+        publish_clipboard_data(&mut cpu, CF_TEXT, handle, Some(text));
+        assert_eq!(
+            clipboard_bytes(&mut cpu, CF_TEXT).as_deref(),
+            Some(b"Clipboard check\0".as_slice())
+        );
+        // A delayed-rendering replacement must not expose the old bytes.
+        publish_clipboard_data(&mut cpu, CF_TEXT, 0, None);
+        assert!(clipboard_bytes(&mut cpu, CF_TEXT).is_none());
     }
 
     /// A held at a read, then let go, pressed and let go again before the

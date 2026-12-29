@@ -1,0 +1,115 @@
+{
+  "cycles": 30000,
+  "start_time": "1998-06-25 12:00:00",
+  "drives": {
+    "C": {
+      "arg": "game",
+      "how": "overlay"
+    }
+  },
+  "setups": {
+    "s3": {
+      "window": "none",
+      "renderer": [
+        "video.adapter",
+        "svga_s3"
+      ],
+      "answers": {
+        "/api/status": [
+          "program",
+          "shell_idle"
+        ],
+        "/api/frame/hash": [
+          "hash"
+        ]
+      }
+    }
+  },
+  "stops": [
+    {
+      "ms": 750,
+      "shot": "dos",
+      "input": [
+        {
+          "type": "type",
+          "text": "NOTEPAD.EXE\n"
+        }
+      ]
+    },
+    {
+      "ms": 5000,
+      "shot": "notepad",
+      "input": [
+        {
+          "type": "type",
+          "text": "Clipboard check"
+        }
+      ]
+    },
+    {
+      "ms": 7000,
+      "input": [
+        {
+          "type": "key",
+          "key": "home"
+        },
+        {
+          "type": "key",
+          "key": "end",
+          "mods": [
+            "shift"
+          ]
+        }
+      ]
+    },
+    {
+      "ms": 7500,
+      "shot": "selected",
+      "input": [
+        {
+          "type": "key",
+          "key": "e",
+          "mods": [
+            "alt"
+          ]
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "c"
+        }
+      ]
+    },
+    {
+      "ms": 8000,
+      "input": [
+        {
+          "type": "key",
+          "key": "end"
+        },
+        {
+          "type": "key",
+          "key": "e",
+          "mods": [
+            "alt"
+          ]
+        },
+        {
+          "type": "wait",
+          "ms": 150
+        },
+        {
+          "type": "key",
+          "key": "p"
+        }
+      ]
+    },
+    {
+      "ms": 9000,
+      "shot": "pasted"
+    }
+  ]
+}

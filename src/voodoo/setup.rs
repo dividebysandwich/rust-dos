@@ -265,6 +265,7 @@ impl Voodoo {
             let job = job(p);
             self.flush_drawn_here();
             self.gpu_draws_here(&job);
+            self.gpu_drawn_too(false, false);
             let mut stipple = self.reg[STIPPLE];
             let mut stats = self.stats;
             job.run_all(&mut stipple, &mut stats);
@@ -278,6 +279,8 @@ impl Voodoo {
                 backlog::triangle_access(&self.backlog.borrow().layout, st, spot)
             });
             self.submit_drawn(job(p), access);
+        } else {
+            self.replay_keep(false, || job(p));
         }
         if self.raster_changes == changes {
             self.kept_raster = Some(kept);
@@ -370,6 +373,7 @@ impl Voodoo {
             // Into the next rows' memory, which other workers draw.
             self.flush_drawn_here();
             self.gpu_draws_here(&job);
+            self.gpu_drawn_too(false, false);
             let mut stats = self.stats;
             job.run_all(&mut 0, &mut stats);
             self.stats = stats;

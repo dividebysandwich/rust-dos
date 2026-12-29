@@ -1365,25 +1365,39 @@ pub fn send_notify_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if tid == current_tid(cpu) || hwnd == DESKTOP || tid == 0 {
         return send(cpu, hwnd, msg, wp, lp, None).map(|_| TRUE);
     }
+    queue_notify(
+        cpu,
+        tid,
+        Msg {
+            hwnd,
+            message: msg,
+            wparam: wp,
+            lparam: lp,
+            ..Msg::default()
+        },
+    );
+    Some(TRUE)
+}
+
+/// Queue an asynchronous sent message. It is handled before a window
+/// or message-range filter is applied to the posted-message queue.
+pub(crate) fn queue_notify(cpu: &mut Cpu, tid: u32, msg: Msg) {
+    let from = current_tid(cpu);
     let state = user(cpu);
     state.last_sent += 1;
     let id = state.last_sent;
-    let from = current_tid(cpu);
-    let state = user(cpu);
     state.queue_mut(tid).sent.push_back(Sent {
         id,
         from,
-        hwnd,
-        message: msg,
-        wparam: wp,
-        lparam: lp,
+        hwnd: msg.hwnd,
+        message: msg.message,
+        wparam: msg.wparam,
+        lparam: msg.lparam,
         kind: 1,
-        callback: (0, 0),
         ..Sent::default()
     });
     state.queue_mut(tid).changed |= QS_SENDMESSAGE;
     thread::wake(cpu);
-    Some(TRUE)
 }
 
 /// SendMessageCallbackA(hwnd, message, wParam, lParam, callback, data):
@@ -1622,7 +1636,16 @@ const GET_ORIGINAL: usize = GET_ASKED + 1 + ASKED_MAX as usize * 7;
 const WAITS: u32 = 0x8000_0000;
 
 /// GetMessageA(msg, hwnd, min, max).
+///
+/// A Win16 task first makes the calls queued for it, as Windows makes them
+/// at interrupt time, and then the function runs again from its start. So
+/// a multimedia timer's call that came due with a window timer, which
+/// ended the task's wait here, runs before the WM_TIMER is taken, and what
+/// it posts comes first (fixtures/probe-timer-phase).
 pub fn get_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if crate::win16::call_queued16(cpu) {
+        return None;
+    }
     let &[msg, hwnd, min, max] = args else {
         unreachable!()
     };
@@ -1638,8 +1661,12 @@ pub fn get_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     )
 }
 
-/// PeekMessageA(msg, hwnd, min, max, flags).
+/// PeekMessageA(msg, hwnd, min, max, flags). A Win16 task makes its
+/// queued calls first, as in `get_message`.
 pub fn peek_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if crate::win16::call_queued16(cpu) {
+        return None;
+    }
     let &[msg, hwnd, min, max, flags] = args else {
         unreachable!()
     };

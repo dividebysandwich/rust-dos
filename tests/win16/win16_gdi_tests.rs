@@ -7,7 +7,7 @@ use crate::win16;
 use rust_dos::config::DesktopDepth;
 use rust_dos::cpu::CpuModel;
 use rust_dos::win32::shims::{Shim, Shims};
-use win16::{CODE, Code, program, run, run_with};
+use win16::{CODE, Code, program, run, run_command, run_with};
 
 /// USER's ordinals.
 const CREATE_WINDOW: u16 = 41;
@@ -16,7 +16,14 @@ const DESTROY_WINDOW: u16 = 53;
 const GET_DC: u16 = 66;
 const SELECT_PALETTE: u16 = 282;
 
+/// KERNEL's ordinals.
+const GET_MODULE_USAGE: u16 = 48;
+const LOAD_LIBRARY: u16 = 95;
+const FREE_LIBRARY: u16 = 96;
+
 /// GDI's ordinals.
+const ADD_FONT_RESOURCE: u16 = 119;
+const REMOVE_FONT_RESOURCE: u16 = 136;
 const CREATE_COMPATIBLE_DC: u16 = 52;
 const CREATE_FONT: u16 = 56;
 const GET_CHAR_ABC_WIDTHS: u16 = 307;
@@ -229,6 +236,74 @@ fn palette_gone_program(palette: bool, gone: Gone) -> Vec<u8> {
         push_memory_dc(code);
         expect_current_at(code, 4, palette as u16, 4);
     })
+}
+
+/// The program of the Hell Cab tests: a window with palette A in the
+/// background, and a second window, active, with palette B realized in
+/// front. The second one is destroyed, so the first, which has a palette,
+/// is active. Exit code 1 when DEFAULT_PALETTE is the foreground palette
+/// then, 4 when B still is.
+fn window_with_a_palette_next_program() -> Vec<u8> {
+    palette_program(|code| {
+        select(code, 2, 1);
+        code.emit(&[0x57]).call("USER", REALIZE_PALETTE); // push di
+        // The second window's class and title, jumped over.
+        code.emit(&[0xEB, 0x08]); // jmp over
+        let class = code.here();
+        code.emit(b"BUTTON\0\0")
+            .push_far(class)
+            .push_far(class + 7)
+            .push((POPUP >> 16) as u16)
+            .push(POPUP as u16);
+        for v in [100, 100, 8, 8, 0, 0, 0, 0, 0] {
+            code.push(v);
+        }
+        code.call("USER", CREATE_WINDOW)
+            .emit(&[0x8B, 0xF0, 0x50]) // mov si,ax; push ax
+            .call("USER", GET_DC)
+            .emit(&[0x8B, 0xF8]); // mov di,ax
+        select(code, 0, 0);
+        code.emit(&[0x57]).call("USER", REALIZE_PALETTE); // push di
+        // A memory DC at [BP-2] holding B.
+        push_memory_dc(code);
+        code.emit(&[0xFF, 0x76, 0xFE, 0xFF, 0x76, 0x00]) // push word [bp-2], [bp]
+            .push(1)
+            .call("GDI", GDI_SELECT_PALETTE);
+        expect_current_at(code, 2, 1, 3);
+        code.emit(&[0x56]).call("USER", DESTROY_WINDOW); // push si
+        expect_current_at(code, 2, 0, 4);
+    })
+}
+
+/// Windows 98 SE leaves the palette of a destroyed window in front when
+/// the next window has a palette too; Windows for Workgroups 3.11 doesn't
+/// (fixtures/probe-close-palette). Hell Cab, made for Windows 3.1, is black
+/// and white after its intro with Windows 98's: its game fix gives its task
+/// the shim, and no other program gets it.
+#[test]
+fn hell_cab_gets_windows_3_1_s_palette_once_a_window_is_destroyed() {
+    let mut game = window_with_a_palette_next_program();
+    game.resize(375_246, 0);
+    let mut other = game.clone();
+    other.push(0);
+    for (test, file, fixes, win31, want) in [
+        ("palette_hell_cab", &game, true, false, 1),
+        ("palette_hell_cab_off", &game, false, false, 4),
+        ("palette_hell_cab_size", &other, true, false, 4),
+        ("palette_hell_cab_win31", &other, true, true, 1),
+    ] {
+        let (exit, log) = run_command(test, file.clone(), "HELLCAB.EXE", "", |cpu, base| {
+            cpu.bus.win32.depth = DesktopDepth::Palette;
+            cpu.bus.game_fixes = fixes;
+            if win31 {
+                cpu.bus.win32.shims = Shims::of(&[Shim::Win31PaletteAtDestroy]);
+            }
+            std::fs::write(base.join("HELLCAB.EXE"), file).unwrap();
+        });
+        assert_eq!(exit, want, "{test}\n{log}");
+        let fixed = log.contains("[game fix] hell-cab-win31-palette");
+        assert_eq!(fixed, test == "palette_hell_cab", "{test}\n{log}");
+    }
 }
 
 /// Run the program of `palette_gone_program` on a desktop of 256 colours
@@ -917,34 +992,24 @@ fn print_dlg_tells_a_win16_program_there_is_no_printer() {
     assert_eq!(exit, 1, "{}", log);
 }
 
-/// A packed DIB lies on the stack, two RGBQUADs and 32 bottom-up rows
-/// of 32 bytes. DIRDIB's DC writes palette index 1 into the last row
-/// for red at (0,0), and leaves that memory with the caller on DeleteDC.
-/// See fixtures/probe-win16-dib-driver.
 #[test]
 fn dirdib_draws_in_the_callers_packed_dib_only_with_the_driver_present() {
-    let mut code = Code::new();
-    code.emit(&[
-        0x81, 0xEC, 0x30, 0x04, // sub sp,1072
-        0x8B, 0xF4, // mov si,sp
-        0x16, 0x07, // push ss; pop es
-        0x8B, 0xFE, // mov di,si
-        0x33, 0xC0, // xor ax,ax
-        0xB9, 0x18, 0x02, // mov cx,536
-        0xFC, 0xF3, 0xAB, // cld; rep stosw
-    ]);
-    for (offset, value) in [(0, 40), (4, 32), (8, 32), (12, 1), (14, 8), (32, 2), (46, 255)] {
-        code.emit(&[0xC7, 0x44, offset, value, 0]); // mov word [si+offset],value
-    }
-    let at = code.here() + 2;
-    code.push_far(0)
-        .push(0)
-        .push(0)
-        .push(0)
-        .push(0)
-        .emit(&[0x16, 0x56]) // push ss; push si
-        .call("GDI", CREATE_DC)
-        .emit(&[0x8B, 0xF8]); // mov di,ax
+    check_packed_dib_driver("DIRDIB", "DIB");
+}
+
+#[test]
+fn dib_draws_in_the_callers_packed_dib_only_with_the_driver_present() {
+    check_packed_dib_driver("DIB", "DIRDIB");
+}
+
+/// A packed DIB on the stack holds two RGBQUADs and 32 bottom-up
+/// rows of 32 bytes. Drawing red at (0,0) writes index 1 in the last
+/// row, and DeleteDC leaves that memory with the caller.
+/// See fixtures/probe-win16-dib-driver.
+fn check_packed_dib_driver(driver_name: &str, other_driver: &str) {
+    let mut code = packed_dib_buffer();
+    let at = push_packed_dib_driver(&mut code);
+    code.emit(&[0x8B, 0xF8]); // mov di,ax
     expect_positive(&mut code, 2);
     let during = code.here() + 2;
     code.push_far(0).call("KERNEL", 47); // GetModuleHandle
@@ -983,26 +1048,311 @@ fn dirdib_draws_in_the_callers_packed_dib_only_with_the_driver_present() {
     expect_ax(&mut code, 1, 9);
     code.emit(&[0xB0, 1]).exit_al();
     code.patch(at, code.here());
-    code.emit(b"DIRDIB\0");
+    code.emit(driver_name.as_bytes()).emit(&[0]);
     code.patch(during, code.here());
     code.patch(after, code.here());
     code.emit(b"DIB\0");
     let exe = program(&code, CODE);
-    let (exit, log) = run("dirdib_missing", exe.clone());
+    let test = driver_name.to_ascii_lowercase();
+    let file = format!("{driver_name}.DRV");
+    let (exit, log) = run(&format!("{test}_missing"), exe.clone());
     assert_eq!(exit, 2, "{log}");
     let mut driver = Code::new();
     driver.emit(&[0xB8, 1, 0, 0xCB]); // LibMain returns TRUE
-    let (exit, log) = run_with("dirdib_empty", exe.clone(), |_, base| {
+    let (exit, log) = run_with(&format!("{test}_empty"), exe.clone(), |_, base| {
         let image = win16::library("DIB", &driver, &[]);
-        std::fs::write(base.join("DIRDIB.DRV"), image).unwrap();
+        std::fs::write(base.join(&file), image).unwrap();
     });
     assert_eq!(exit, 2, "{log}");
-    let (exit, log) = run_with("dirdib_present", exe, |_, base| {
-        let exports = [("ENABLE", 0), ("DISABLE", 0), ("BITBLT", 0), ("PIXEL", 0)];
-        let image = win16::library("DIB", &driver, &exports);
-        std::fs::write(base.join("DIRDIB.DRV"), image).unwrap();
+    let exports = [("ENABLE", 0), ("DISABLE", 0), ("BITBLT", 0), ("PIXEL", 0)];
+    let image = win16::library("DIB", &driver, &exports);
+    let (exit, log) = run_with(&format!("{test}_other"), exe.clone(), |_, base| {
+        std::fs::write(base.join(format!("{other_driver}.DRV")), &image).unwrap();
+    });
+    assert_eq!(exit, 2, "{log}");
+    let (exit, log) = run_with(&format!("{test}_present"), exe, |_, base| {
+        std::fs::write(base.join(&file), &image).unwrap();
     });
     assert_eq!(exit, 1, "{log}");
+}
+
+fn packed_dib_buffer() -> Code {
+    let mut code = Code::new();
+    code.emit(&[
+        0x81, 0xEC, 0x30, 0x04, // sub sp,1072
+        0x8B, 0xF4, // mov si,sp
+        0x16, 0x07, // push ss; pop es
+        0x8B, 0xFE, // mov di,si
+        0x33, 0xC0, // xor ax,ax
+        0xB9, 0x18, 0x02, // mov cx,536
+        0xFC, 0xF3, 0xAB, // cld; rep stosw
+    ]);
+    for (offset, value) in [(0, 40), (4, 32), (8, 32), (12, 1), (14, 8), (32, 2), (46, 255)] {
+        code.emit(&[0xC7, 0x44, offset, value, 0]); // mov word [si+offset],value
+    }
+    code
+}
+
+fn push_packed_dib_driver(code: &mut Code) -> u16 {
+    push_packed_context(code, CREATE_DC)
+}
+
+fn push_packed_context(code: &mut Code, ordinal: u16) -> u16 {
+    let patch = code.here() + 2;
+    code.push_far(0)
+        .push(0)
+        .push(0)
+        .push(0)
+        .push(0)
+        .emit(&[0x16, 0x56]) // push ss; push si
+        .call("GDI", ordinal);
+    patch
+}
+
+#[test]
+fn a_live_dirdib_context_can_supply_dib_by_its_resident_name() {
+    check_live_packed_driver("DIRDIB", "DIB", false, 1);
+    check_live_packed_driver("DIB", "DIRDIB", false, 0);
+    check_live_packed_driver("DIRDIB", "DIB", true, 1);
+    check_live_packed_driver("DIB", "DIRDIB", true, 2);
+}
+
+fn check_live_packed_driver(
+    first: &str,
+    second: &str,
+    both_files: bool,
+    loaded_for_second: usize,
+) {
+    let mut code = packed_dib_buffer();
+    let first_name = push_packed_dib_driver(&mut code);
+    expect_positive(&mut code, 2);
+    code.emit(&[0x50]); // Save the first HDC across the second CreateDC.
+    let second_name = push_packed_dib_driver(&mut code);
+    if loaded_for_second != 0 {
+        expect_positive(&mut code, 3);
+        code.emit(&[0x50]).call("GDI", 68); // Delete the second context.
+        expect_ax(&mut code, 1, 4);
+    } else {
+        expect_ax(&mut code, 0, 3);
+    }
+    code.call("GDI", 69); // DeleteObject also accepts a packed context.
+    expect_ax(&mut code, 1, 5);
+    code.emit(&[0xB0, 1]).exit_al();
+    code.patch(first_name, code.here());
+    code.emit(first.as_bytes()).emit(&[0]);
+    code.patch(second_name, code.here());
+    code.emit(second.as_bytes()).emit(&[0]);
+
+    let file = format!("{first}.DRV");
+    let name = format!("packed_live_{}_{both_files}", first.to_ascii_lowercase());
+    let (exit, log) = run_with(&name, program(&code, CODE), |_, base| {
+        let mut driver = Code::new();
+        driver.emit(&[0xB8, 1, 0, 0xCB]); // LibMain returns TRUE
+        let wep = driver.here();
+        driver.emit(&[0xB8, 1, 0, 0xCA, 2, 0]); // WEP returns TRUE and pops its argument
+        let exports = [
+            ("ENABLE", 0),
+            ("DISABLE", 0),
+            ("BITBLT", 0),
+            ("PIXEL", 0),
+            ("WEP", wep),
+        ];
+        let image = win16::library("DIB", &driver, &exports);
+        std::fs::write(base.join(&file), &image).unwrap();
+        if both_files {
+            std::fs::write(base.join(format!("{second}.DRV")), &image).unwrap();
+        }
+    });
+    assert_eq!(exit, 1, "{log}");
+    let modules = loaded_for_second.max(1);
+    assert_eq!(
+        log.matches("Calling DIB's entry point").count(),
+        modules,
+        "{log}"
+    );
+    assert_eq!(log.matches("Calling a WEP").count(), modules, "{log}");
+}
+
+#[test]
+fn same_name_packed_contexts_share_a_driver_reference() {
+    check_shared_packed_driver(CREATE_DC);
+    check_shared_packed_driver(153); // CreateIC
+}
+
+fn check_shared_packed_driver(second_ordinal: u16) {
+    let mut code = packed_dib_buffer();
+    let first = push_packed_dib_driver(&mut code);
+    expect_positive(&mut code, 2);
+    code.emit(&[0x50]);
+    let second = push_packed_context(&mut code, second_ordinal);
+    expect_positive(&mut code, 3);
+    code.emit(&[0x50]);
+    let mut file_pointers = Vec::new();
+    for (count, failure, delete) in [(1, 4, 69), (1, 6, 68), (0, 8, 0)] {
+        file_pointers.push(code.here() + 2);
+        code.push_far(0).call("KERNEL", 47); // GetModuleHandle
+        code.emit(&[0x50]).call("KERNEL", 48); // GetModuleUsage
+        expect_ax(&mut code, count, failure);
+        if delete != 0 {
+            code.call("GDI", delete);
+            expect_ax(&mut code, 1, failure + 1);
+        }
+    }
+    code.emit(&[0xB0, 1]).exit_al();
+    code.patch(first, code.here());
+    code.patch(second, code.here());
+    code.emit(b"DIB\0");
+    for patch in file_pointers {
+        code.patch(patch, code.here());
+    }
+    code.emit(b"DIB.DRV\0");
+
+    let name = format!("packed_shared_{second_ordinal}");
+    let (exit, log) = run_with(&name, program(&code, CODE), |_, base| {
+        let mut driver = Code::new();
+        driver.emit(&[0xB8, 1, 0, 0xCB]); // LibMain returns TRUE
+        let wep = driver.here();
+        driver.emit(&[0xB8, 1, 0, 0xCA, 2, 0]); // WEP returns TRUE and pops its argument
+        let exports = [
+            ("ENABLE", 0),
+            ("DISABLE", 0),
+            ("BITBLT", 0),
+            ("PIXEL", 0),
+            ("WEP", wep),
+        ];
+        let image = win16::library("DIB", &driver, &exports);
+        std::fs::write(base.join("DIB.DRV"), image).unwrap();
+    });
+    assert_eq!(exit, 1, "{log}");
+    assert_eq!(log.matches("Calling a WEP").count(), 1, "{log}");
+}
+
+#[test]
+fn dib_does_not_create_a_context_when_the_driver_rejects_initialization() {
+    check_rejected_packed_driver(false);
+}
+
+#[test]
+fn a_rejected_dib_import_leaves_no_driver_context_or_wep() {
+    check_rejected_packed_driver(true);
+}
+
+fn check_rejected_packed_driver(reject_import: bool) {
+    let mut code = packed_dib_buffer();
+    let driver_name = push_packed_dib_driver(&mut code);
+    expect_ax(&mut code, 0, 2);
+    let module_name = code.here() + 2;
+    code.push_far(0).call("KERNEL", 47); // GetModuleHandle
+    expect_ax(&mut code, 0, 3);
+    let import_name = code.here() + 2;
+    code.push_far(0).call("KERNEL", 47);
+    expect_ax(&mut code, 0, 4);
+    code.emit(&[0xB0, 1]).exit_al();
+    code.patch(driver_name, code.here());
+    code.emit(b"DIB\0");
+    code.patch(module_name, code.here());
+    code.emit(b"DIB.DRV\0");
+    code.patch(import_name, code.here());
+    code.emit(b"BAD.DLL\0");
+
+    let name = format!("packed_rejected_driver_{reject_import}");
+    let (exit, log) = run_with(&name, program(&code, CODE), |_, base| {
+        let mut driver = Code::new();
+        if reject_import {
+            driver.call("BAD", 1).emit(&[0xB8, 1, 0, 0xCB]);
+            let mut import = Code::new();
+            import.emit(&[0x33, 0xC0, 0xCB]); // LibMain returns FALSE
+            let wep = import.here();
+            import.emit(&[0xB8, 1, 0, 0xCA, 2, 0]);
+            let image = win16::library("BAD", &import, &[("ENTRY", 0), ("WEP", wep)]);
+            std::fs::write(base.join("BAD.DLL"), image).unwrap();
+        } else {
+            driver.emit(&[0x33, 0xC0, 0xCB]); // LibMain returns FALSE
+        }
+        let wep = driver.here();
+        driver.emit(&[0xB8, 1, 0, 0xCA, 2, 0]); // WEP returns TRUE and pops its argument
+        let exports = [
+            ("ENABLE", 0),
+            ("DISABLE", 0),
+            ("BITBLT", 0),
+            ("PIXEL", 0),
+            ("WEP", wep),
+        ];
+        let image = win16::library("DIB", &driver, &exports);
+        std::fs::write(base.join("DIB.DRV"), image).unwrap();
+    });
+    assert_eq!(exit, 1, "{log}");
+    assert_eq!(
+        log.contains("Calling DIB's entry point"),
+        !reject_import,
+        "{log}"
+    );
+    assert_eq!(
+        log.contains("Calling BAD's entry point"),
+        reject_import,
+        "{log}"
+    );
+    assert_eq!(
+        log.matches("Calling a WEP").count(),
+        usize::from(!reject_import),
+        "{log}"
+    );
+}
+
+#[test]
+fn dib_leaves_no_context_or_wep_when_enable_rejects_the_query() {
+    check_rejected_packed_query(CREATE_DC, 1);
+    check_rejected_packed_query(153, 0x8001); // CreateIC
+}
+
+fn check_rejected_packed_query(ordinal: u16, style: u16) {
+    let mut code = packed_dib_buffer();
+    let driver_name = push_packed_context(&mut code, ordinal);
+    expect_ax(&mut code, 0, 2);
+    let module_name = code.here() + 2;
+    code.push_far(0).call("KERNEL", 47);
+    expect_ax(&mut code, 0, 3);
+    code.emit(&[0x8B, 0x44, 46]); // mov ax,[si+46]
+    expect_ax(&mut code, 0x5AFF, 4); // Enable wrote the high byte.
+    code.emit(&[0xB0, 1]).exit_al();
+    code.patch(driver_name, code.here());
+    code.emit(b"DIB\0");
+    code.patch(module_name, code.here());
+    code.emit(b"DIB.DRV\0");
+
+    let name = format!("packed_rejected_query_{ordinal}");
+    let (exit, log) = run_with(&name, program(&code, CODE), |_, base| {
+        let mut driver = Code::new();
+        driver.emit(&[0xB8, 1, 0, 0xCB]); // LibMain returns TRUE
+        let enable = driver.here();
+        let [lo, hi] = style.to_le_bytes();
+        driver.emit(&[
+            0x55, 0x8B, 0xEC, // push bp; mov bp,sp
+            0xB8, 1, 0, // mov ax,1
+            0x81, 0x7E, 0x12, lo, hi, // cmp word [bp+18],style
+            0x75, 18, // jne done
+            0xC4, 0x7E, 20, // les di,[bp+20] (GDIINFO)
+            0x26, 0xC7, 0x05, 0, 0, // mov word es:[di],0
+            0xC4, 0x7E, 6, // les di,[bp+6] (the caller's DIB)
+            0x26, 0xC6, 0x45, 47, 0x5A, // mov byte es:[di+47],5Ah
+            0x33, 0xC0, // xor ax,ax
+            0x5D, 0xCA, 18, 0, // pop bp; retf 18
+        ]);
+        let wep = driver.here();
+        driver.emit(&[0xB8, 1, 0, 0xCA, 2, 0]);
+        let exports = [
+            ("ENABLE", enable),
+            ("DISABLE", 0),
+            ("BITBLT", 0),
+            ("PIXEL", 0),
+            ("WEP", wep),
+        ];
+        let image = win16::library("DIB", &driver, &exports);
+        std::fs::write(base.join("DIB.DRV"), image).unwrap();
+    });
+    assert_eq!(exit, 1, "{log}");
+    assert!(log.contains("Calling DIB's entry point"), "{log}");
+    assert!(!log.contains("Calling a WEP"), "{log}");
 }
 
 /// USER's GetTickCount and RealizePalette; GDI's CreateCompatibleBitmap,
@@ -1362,4 +1712,201 @@ fn windows_3_1_s_set_dibits_into_a_monochrome_bitmap() {
     );
     let ms = dib_cost_ms("dib_98_mono", call, false, 50, Shims::NONE);
     assert!(ms <= 18, "{ms} ms for fifty SetDIBits without the shim");
+}
+
+/// A font of version 2.0 without glyphs worth drawing: one character, 20h,
+/// `height` pixels high, of the face "Zourier".
+fn small_font(height: u8) -> Vec<u8> {
+    let mut d = vec![0u8; 0x7E];
+    d[0..2].copy_from_slice(&0x200u16.to_le_bytes());
+    d[0x44] = 10; // dfPoints
+    d[0x4A] = height - 2; // dfAscent
+    d[0x53..0x55].copy_from_slice(&400u16.to_le_bytes());
+    d[0x56] = 8; // dfPixWidth
+    d[0x58] = height;
+    d[0x5B] = 8; // dfAvgWidth
+    d[0x5D] = 8; // dfMaxWidth
+    d[0x5F] = 0x20; // dfFirstChar and dfLastChar
+    d[0x60] = 0x20;
+    d[0x63] = 2; // dfWidthBytes
+    let bits = d.len() as u16;
+    for at in [0x76, 0x7A] {
+        d[at] = 8; // the widths of 20h and of the end, then their bits
+        d[at + 2..at + 4].copy_from_slice(&bits.to_le_bytes());
+    }
+    d.extend(vec![0x80; 2 * height as usize]);
+    let face = d.len() as u32;
+    d[0x69..0x6D].copy_from_slice(&face.to_le_bytes());
+    d[0x71..0x75].copy_from_slice(&u32::from(bits).to_le_bytes());
+    d.extend(b"Zourier\0");
+    let size = d.len() as u32;
+    d[2..6].copy_from_slice(&size.to_le_bytes());
+    d
+}
+
+/// Chessmaster 4000 Turbo loads its .FON files with LoadLibrary and gives
+/// AddFontResource their handles in the low word of the name. As on Windows
+/// 98 SE (fixtures/probe-font-module), that adds the file's fonts, 1 for the
+/// file added again, and GDI holds the module once for each time. Exit code
+/// 1 when all is as there.
+#[test]
+fn a_font_file_is_added_by_its_modules_handle() {
+    let mut code = Code::new();
+    // DI is the module, whose usage must be `value`.
+    let usage = |code: &mut Code, value: u16, fail: u8| {
+        code.emit(&[0x57]).call("KERNEL", GET_MODULE_USAGE);
+        expect_ax(code, value, fail);
+    };
+    let by_module = |code: &mut Code, ordinal: u16, value: u16, fail: u8| {
+        code.push(0).emit(&[0x57]).call("GDI", ordinal);
+        expect_ax(code, value, fail);
+    };
+    let mut names = vec![code.here() + 2];
+    code.push_far(0)
+        .call("KERNEL", LOAD_LIBRARY)
+        .emit(&[0x8B, 0xF8]); // mov di,ax
+    by_module(&mut code, ADD_FONT_RESOURCE, 2, 2);
+    usage(&mut code, 2, 3);
+    by_module(&mut code, ADD_FONT_RESOURCE, 1, 4);
+    usage(&mut code, 3, 5);
+    by_module(&mut code, REMOVE_FONT_RESOURCE, 1, 6);
+    // The file's name takes away what its module's handle added.
+    names.push(code.here() + 2);
+    code.push_far(0).call("GDI", REMOVE_FONT_RESOURCE);
+    expect_ax(&mut code, 1, 7);
+    by_module(&mut code, REMOVE_FONT_RESOURCE, 0, 8);
+    usage(&mut code, 1, 9);
+    // GDI's hold outlasts the program's.
+    by_module(&mut code, ADD_FONT_RESOURCE, 2, 10);
+    code.emit(&[0x57]).call("KERNEL", FREE_LIBRARY);
+    usage(&mut code, 1, 11);
+    by_module(&mut code, REMOVE_FONT_RESOURCE, 1, 12);
+    usage(&mut code, 0, 13);
+    // No module at all.
+    code.push(0).push(0).call("GDI", ADD_FONT_RESOURCE);
+    expect_ax(&mut code, 0, 14);
+    code.emit(&[0xB0, 0x01]).exit_al(); // mov al,1
+    let name = code.here();
+    code.emit(b"C:\\Z.FON\0");
+    for at in names {
+        code.patch(at, name);
+    }
+    let mut fon = rust_dos_ne::Builder::new("Z", rust_dos_ne::LIBMODULE);
+    for (id, height) in [(1, 13), (2, 16)] {
+        let id = rust_dos_ne::ResId::Int(id);
+        fon.resource(rust_dos_ne::ResId::Int(8), id, 0, &small_font(height));
+    }
+    let (exit, log) = run_with("font_module", program(&code, CODE), |_, base| {
+        std::fs::write(base.join("Z.FON"), fon.build()).unwrap();
+    });
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// The module of one of Windows' own font files gives 1, and GDI holds it
+/// once for each time, as on Windows 98 SE (fixtures/probe-font-module).
+/// Taken away as often as it was added, it gives 0: a program that calls
+/// RemoveFontResource until it fails never ended here. Windows 98 SE gives
+/// 1 once more and loses the font. Exit code 1 when all is as described.
+#[test]
+fn a_font_file_of_windows_is_counted_by_its_modules_handle() {
+    let mut code = Code::new();
+    let at = code.here() + 2;
+    code.push_far(0)
+        .call("KERNEL", LOAD_LIBRARY)
+        .emit(&[0x8B, 0xF8]); // mov di,ax
+    // The module's usage after each call, counted from the one before.
+    code.emit(&[0x57]).call("KERNEL", GET_MODULE_USAGE);
+    code.emit(&[0x8B, 0xF0]); // mov si,ax
+    let steps = [
+        (ADD_FONT_RESOURCE, 1, 1),
+        (ADD_FONT_RESOURCE, 1, 2),
+        (REMOVE_FONT_RESOURCE, 1, 1),
+        (REMOVE_FONT_RESOURCE, 1, 0),
+        (REMOVE_FONT_RESOURCE, 0, 0),
+    ];
+    for (i, (ordinal, value, usage)) in steps.into_iter().enumerate() {
+        let fail = 2 + 2 * i as u8;
+        code.push(0).emit(&[0x57]).call("GDI", ordinal);
+        expect_ax(&mut code, value, fail);
+        code.emit(&[0x57])
+            .call("KERNEL", GET_MODULE_USAGE)
+            .emit(&[0x2B, 0xC6]); // sub ax,si
+        expect_ax(&mut code, usage, fail + 1);
+    }
+    code.emit(&[0xB0, 0x01]).exit_al(); // mov al,1
+    let name = code.here();
+    code.emit(b"C:\\WINDOWS\\FONTS\\COURE.FON\0");
+    code.patch(at, name);
+    let (exit, log) = run_with("own_font_module", program(&code, CODE), |_, _| {});
+    assert_eq!(exit, 1, "{log}");
+}
+
+/// Both Win16 setters reject invalid data without taking its block.
+/// A valid block is both the metafile and its bits, plays a record,
+/// and is freed by DeleteMetaFile. See probe-win16-metafile-bits.
+#[test]
+fn win16_metafile_bits_keep_the_global_handle() {
+    const GLOBAL_ALLOC: u16 = 15;
+    const GLOBAL_UNLOCK: u16 = 19;
+    const GLOBAL_SIZE: u16 = 20;
+    const GET_PIXEL: u16 = 83;
+    const PLAY_META_FILE: u16 = 123;
+    const DELETE_META_FILE: u16 = 127;
+    const GET_META_FILE_BITS: u16 = 159;
+    const PICTURE: [u16; 19] = [
+        1, 9, 0x300, 15, 0, 0, 7, 0, 0, // mtSize ends inside the pixel record
+        7, 0, 0x041f, 0xff, 0, 4, 3, // SetPixel(3, 4, red)
+        3, 0, 0, // EOF
+    ];
+
+    for (name, setter) in [("metafile_bits", 160), ("metafile_bits_better", 196)] {
+        let mut code = Code::new();
+        code.push(0x42) // GMEM_MOVEABLE | GMEM_ZEROINIT
+            .push(0)
+            .push((PICTURE.len() * 2) as u16)
+            .call("KERNEL", GLOBAL_ALLOC);
+        expect_nonzero(&mut code, 2);
+        code.emit(&[0x50, 0x8B, 0xEC]); // push ax; mov bp,sp
+        code.emit(&[0xFF, 0x76, 0x00]).call("GDI", setter); // push [bp]
+        expect_ax(&mut code, 0, 3);
+        code.emit(&[0xFF, 0x76, 0x00]).call("KERNEL", GLOBAL_LOCK);
+        // Copy the known WMF from CS into the locked block at DX:AX.
+        code.emit(&[0x8E, 0xC2, 0x8B, 0xF8, 0xBE]); // mov es,dx; mov di,ax; mov si,imm
+        let image_at = code.here();
+        code.emit(&[0, 0, 0xB9, PICTURE.len() as u8, 0]); // offset; mov cx,19
+        code.emit(&[0xFC, 0x2E, 0xF3, 0xA5]); // cld; rep movsw from CS
+        code.emit(&[0xFF, 0x76, 0x00]).call("KERNEL", GLOBAL_UNLOCK);
+        for (ordinal, fail) in [(setter, 4), (GET_META_FILE_BITS, 5)] {
+            code.emit(&[0xFF, 0x76, 0x00]).call("GDI", ordinal);
+            code.emit(&[0x3B, 0x46, 0x00, 0x74, 0x06, 0xB0, fail]) // cmp ax,[bp]; je
+                .exit_al();
+        }
+        // The global heap also recognizes other low bits of the same handle.
+        code.emit(&[0x8B, 0x46, 0x00, 0x24, 0xF8, 0x0C, 0x04, 0x50]);
+        // mov ax,[bp]; and al,0xf8; or al,4; push ax
+        code.push(0).emit(&[0xFF, 0x76, 0xFE]).call("GDI", PLAY_META_FILE);
+        expect_ax(&mut code, 0, 11);
+        code.emit(&[0xFF, 0x76, 0xFE]).call("GDI", setter);
+        code.emit(&[0x3B, 0x46, 0xFE, 0x74, 0x06, 0xB0, 12]) // cmp ax,[bp-2]; je
+            .exit_al();
+        code.push(0).call("USER", GET_DC);
+        expect_nonzero(&mut code, 6);
+        code.emit(&[0x8B, 0xF8, 0x57, 0xFF, 0x76, 0xFE]) // mov di,ax; push di; push [bp-2]
+            .call("GDI", PLAY_META_FILE);
+        expect_ax(&mut code, 1, 7);
+        code.emit(&[0x57]).push(3).push(4).call("GDI", GET_PIXEL);
+        expect_ax(&mut code, 0xff, 8);
+        code.emit(&[0xFF, 0x76, 0xFE]).call("GDI", DELETE_META_FILE);
+        expect_ax(&mut code, 1, 9);
+        code.emit(&[0xFF, 0x76, 0x00]).call("KERNEL", GLOBAL_SIZE);
+        expect_ax(&mut code, 0, 10);
+        code.emit(&[0xB0, 1]).exit_al();
+        let image = code.here();
+        for word in PICTURE {
+            code.emit(&word.to_le_bytes());
+        }
+        code.patch(image_at, image);
+        let (exit, log) = run(name, program(&code, CODE));
+        assert_eq!(exit, 1, "{name}: {log}");
+    }
 }

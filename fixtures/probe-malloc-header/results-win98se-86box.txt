@@ -1,0 +1,43 @@
+Windows 4.10.2222  A 
+C:\WINDOWS\SYSTEM\MSVCRT.DLL
+table  size 19BC: before A00019C4, flag 0800 set
+closed size 19BC: before A00019C6, flag 0800 set
+table  size 19E0: before A00019E4, flag 0800 set
+closed size 19E0: before A00019E6, flag 0800 set
+table  size 1A04: before A0001A14, flag 0800 set
+closed size 1A04: before A0001A16, flag 0800 set
+table  size 1A28: before A0001A34, flag 0800 set
+closed size 1A28: before A0001A36, flag 0800 set
+table  size 1A4C: before A0001A54, flag 0800 set
+closed size 1A4C: before A0001A56, flag 0800 set
+table  size 1A04: before A0001A14, flag 0800 set
+closed size 1A04: before A0001A16, flag 0800 set
+table  size 1A04: before A0001A14, flag 0800 set
+closed size 1A04: before A0001A16, flag 0800 set
+table  size 1A04: before A0001A14, flag 0800 set
+closed size 1A04: before A0001A16, flag 0800 set
+malloc size 0010: before 00000000, flag 0800 clear
+malloc size 03F8: before A0000404, flag 0800 clear
+malloc size 03F9: before A0000404, flag 0800 clear
+malloc size 0400: before A0000404, flag 0800 clear
+malloc size 07F0: before A00007F4, flag 0800 clear
+malloc size 0800: before A0000804, flag 0800 set
+malloc size 1000: before A0001004, flag 0800 clear
+malloc size 1800: before A0001804, flag 0800 set
+malloc size 1A04: before A0001A14, flag 0800 set
+malloc size 1A10: before A0001A14, flag 0800 set
+malloc size 2000: before A0002004, flag 0800 clear
+malloc size 4000: before A0004004, flag 0800 clear
+heap   size 0010: before A0000014, flag 0800 clear
+heap   size 03F8: before A00003FC, flag 0800 clear
+heap   size 03F9: before A0000400, flag 0800 clear
+heap   size 0400: before A0000404, flag 0800 clear
+heap   size 07F0: before A00007F4, flag 0800 clear
+heap   size 0800: before A0000804, flag 0800 set
+heap   size 1000: before A0001004, flag 0800 clear
+heap   size 1800: before A0001804, flag 0800 set
+heap   size 1A04: before A0001A08, flag 0800 set
+heap   size 1A10: before A0001A14, flag 0800 set
+heap   size 2000: before A0002004, flag 0800 clear
+heap   size 4000: before A0004004, flag 0800 clear
+done

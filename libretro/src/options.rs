@@ -3,14 +3,16 @@
 //! setting to rust-dos.conf (and its default), and the others go over it
 //! as lines of configuration text. The rest are the core's own.
 
-use std::cell::OnceCell;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ffi::{CString, c_char, c_void};
 use std::ptr;
+use std::rc::Rc;
 
 use crate::ffi::*;
 use rust_dos::config::Win32Locale;
 use rust_dos::keylayout::LAYOUTS;
+use rust_dos::touch::Touch;
 use rust_dos::win32::identity::ToadForceIdentity;
 
 /// Where an option's value goes.
@@ -48,17 +50,19 @@ const CATEGORIES: [(&str, &str, &str); 5] = [
 /// The prefix of the options' keys, as the frontend keeps them.
 const PREFIX: &str = "rust_dos_";
 
-/// The keys the built-in Windows' options had before 1.11.0, and the keys
-/// that took their place, as the settings did (`config::OLD_NAMES`). A
+/// The keys the built-in Windows' options had before 1.11.0, and the one
+/// the almanac's had in development builds of 1.11.1, with the keys that
+/// took their place, as the settings did (`config::OLD_NAMES`). A
 /// frontend keeps an option's value under its key, so the core declares
 /// the old keys too, hidden from the menu, and moves a value the player
 /// chose under one to the new key (`read`).
-const OLD_KEYS: [(&str, &str); 5] = [
+const OLD_KEYS: [(&str, &str); 6] = [
     ("win32", "builtin_windows"),
     ("win32_version", "windows_version"),
     ("win32_locale", "windows_locale"),
     ("win32_desktop", "windows_resolution"),
     ("win32_depth", "windows_color_depth"),
+    ("almanac", "almanac_auto_lookup"),
 ];
 
 fn values(list: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -255,9 +259,22 @@ fn definitions() -> Vec<Definition> {
             values: toadforce_identities,
         },
         Definition {
+            key: "almanac_auto_lookup",
+            desc: "Automatic almanac lookup",
+            info: "Whether starting a game sends its program's name, size and checksums to almanac.rust-dos.com, to find settings, a gamepad mapping and touch settings that players reported. Rust-DOS asks before it uses them. Left to rust-dos.conf, and with nothing there, the first game asks you.",
+            category: "system",
+            target: config("emulator", "almanac_auto_lookup"),
+            values: configured(&[("ask", "On, asks before it changes settings"), ("off", "Off")]),
+        },
+        Definition {
             key: "cycles",
             desc: "CPU speed",
-            info: "Instructions a millisecond. Max runs as fast as the host goes; auto gives a game as much as makes its frames come faster, up to the display's refresh rate.",
+            info: "Instructions a millisecond. Max runs as fast as the host goes; auto gives a \
+                   game as much as makes its frames come faster, up to the display's refresh rate. \
+                   A speed or a range (such as auto 10000-60000) in a game's profile goes before \
+                   this: type it in the settings window (Ctrl+F12 or L3+R3) while the game plays, \
+                   and save it with F2. For content without a profile, such as a program or a \
+                   disk image, it counts only with this option at its default.",
             category: "system",
             target: config("emulator", "cycles"),
             values: cycles,
@@ -282,7 +299,7 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "core",
             desc: "CPU core",
-            info: "Auto runs protected-mode programs on the dynamic recompiler and the rest on the interpreter.",
+            info: "Auto is the dynamic recompiler, or the slower interpreter where the device can't run it.",
             category: "system",
             target: config("emulator", "core"),
             values: configured(&[
@@ -535,9 +552,9 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "midisynth",
             desc: "MIDI synthesizer",
-            info: "What plays the music sent to the MPU-401. A SoundFont and MT-32 ROMs are set in rust-dos.conf, \
-                   in the rust-dos folder of the frontend's system directory. The Sound Canvas's ROMs go in a \
-                   sc55-roms folder there.",
+            info: "What plays the music sent to the MPU-401. A SoundFont is set in rust-dos.conf, \
+                   in the rust-dos folder of the frontend's system directory. The MT-32's ROMs go in a \
+                   mt32-roms folder there, the Sound Canvas's in a sc55-roms folder.",
             category: "audio",
             target: config("sound", "midisynth"),
             values: configured(&[
@@ -584,6 +601,40 @@ fn definitions() -> Vec<Definition> {
                 ("0.25", "0.25x"),
                 ("0.5", "0.5x"),
                 ("0.75", "0.75x"),
+            ]),
+        },
+        Definition {
+            key: "direct_touch",
+            desc: "Direct touch",
+            info: "For a touchscreen: the pointer goes where you tap. Good for adventures, \
+                   strategy and management games. Tap to left-click, move the finger to drag, tap \
+                   with two fingers to right-click. Leave it off for games that steer by the \
+                   mouse's motion, such as shooters, and for a booted Windows. Replaces relative \
+                   mouse input. Automatic does what the game's profile says or what you took from \
+                   the almanac, and is off otherwise.",
+            category: "input",
+            target: Target::Core,
+            values: values(&[
+                ("auto", "Automatic"),
+                ("off", "Off"),
+                ("on", "On"),
+                ("hidden", "On, hide pointer"),
+            ]),
+        },
+        Definition {
+            key: "touch_hold",
+            desc: "Direct touch: long press",
+            info: "What a finger that stays in its place does with Direct touch on. Right click \
+                   presses the right button after half a second, for games that give orders with \
+                   it. The left button then goes down only when the finger moves or lifts. \
+                   Automatic does what the game's profile or the almanac says, and holds the left \
+                   button otherwise.",
+            category: "input",
+            target: Target::Core,
+            values: values(&[
+                ("auto", "Automatic"),
+                ("left", "Hold the left button"),
+                ("right", "Right click"),
             ]),
         },
         Definition {
@@ -674,6 +725,16 @@ impl Values {
         self.get("analog_mouse") == Some("true")
     }
 
+    /// What the player chose for a touchscreen. An option on *Automatic*
+    /// leaves its setting open.
+    pub fn touch(&self) -> Touch {
+        let mut touch = Touch::default();
+        for key in ["direct_touch", "touch_hold"] {
+            let _ = touch.set(key, self.get(key).unwrap_or_default());
+        }
+        touch
+    }
+
     /// The OS image to start games in.
     pub fn boot_os(&self) -> Option<&str> {
         self.get("boot_os").filter(|v| !v.is_empty() && *v != "none")
@@ -694,7 +755,23 @@ struct Declared {
 }
 
 thread_local! {
-    static DECLARED: OnceCell<Declared> = const { OnceCell::new() };
+    /// The options as they were handed over, by the OS images in them. The
+    /// core can stay in memory from one content to the next (almanac.rs),
+    /// and a frontend may still look at those it got before.
+    static DECLARED: RefCell<Vec<(Vec<String>, Rc<Declared>)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The options with the OS images that there are now.
+fn declared_now() -> Rc<Declared> {
+    let images = OS_IMAGES.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    DECLARED.with_borrow_mut(|all| {
+        if let Some((_, before)) = all.iter().find(|(with, _)| *with == images) {
+            return Rc::clone(before);
+        }
+        let new = Rc::new(declared());
+        all.push((images, Rc::clone(&new)));
+        new
+    })
 }
 
 fn declared() -> Declared {
@@ -782,32 +859,31 @@ pub fn declare(env: retro_environment_t) {
         }
         *OS_IMAGES.lock().unwrap_or_else(|e| e.into_inner()) = names;
     }
-    DECLARED.with(|cell| {
-        let declared = cell.get_or_init(declared);
-        let mut version = 0u32;
-        // SAFETY: the calls' data is what libretro.h says they take, and
-        // lives in `DECLARED` for as long as the thread does.
-        unsafe {
-            if !env(RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION, &mut version as *mut u32 as *mut c_void) {
-                version = 0;
-            }
-            if version >= 2 {
-                let options = retro_core_options_v2 {
-                    categories: declared.categories.as_ptr(),
-                    definitions: declared.definitions.as_ptr(),
-                };
-                // A frontend of version 2 takes the options whatever the
-                // call returns, which only says whether it shows the
-                // categories (libretro.h). The plain variables after them
-                // would replace them, and with them the old keys.
-                env(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &options as *const _ as *mut c_void);
-                hide_old_keys(env);
-                declare_display(env);
-                return;
-            }
-            env(RETRO_ENVIRONMENT_SET_VARIABLES, declared.variables.as_ptr() as *mut c_void);
+    let declared = declared_now();
+    let mut version = 0u32;
+    let asked = &mut version as *mut u32 as *mut c_void;
+    // SAFETY: the calls' data is what libretro.h says they take, and lives
+    // in `DECLARED` for as long as the thread does.
+    unsafe {
+        if !env(RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION, asked) {
+            version = 0;
         }
-    });
+        if version >= 2 {
+            let options = retro_core_options_v2 {
+                categories: declared.categories.as_ptr(),
+                definitions: declared.definitions.as_ptr(),
+            };
+            // A frontend of version 2 takes the options whatever the call
+            // returns, which only says whether it shows the categories
+            // (libretro.h). The plain variables after them would replace
+            // them, and with them the old keys.
+            env(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2, &options as *const _ as *mut c_void);
+            hide_old_keys(env);
+            declare_display(env);
+            return;
+        }
+        env(RETRO_ENVIRONMENT_SET_VARIABLES, declared.variables.as_ptr() as *mut c_void);
+    }
 }
 
 thread_local! {
@@ -1037,7 +1113,7 @@ fn get(env: retro_environment_t, key: &str) -> Option<String> {
 
 /// Set the option `key` (without the prefix) to `value` in the frontend,
 /// which saves it. False if the frontend can't (SET_VARIABLE).
-fn set(env: retro_environment_t, key: &str, value: &str) -> bool {
+pub fn set(env: retro_environment_t, key: &str, value: &str) -> bool {
     let key = CString::new(format!("{}{}", PREFIX, key)).unwrap();
     let value = CString::new(value).unwrap();
     let var = retro_variable { key: key.as_ptr(), value: value.as_ptr() };
@@ -1347,10 +1423,11 @@ mod tests {
         (FRONTEND.with(|f| std::mem::take(&mut *f.borrow_mut())), first, again)
     }
 
-    /// The options file of a player who chose the built-in Windows'
-    /// options under their old keys: the frontend has them under the new
-    /// keys once the core has read them, and the old keys back at their
-    /// defaults, hidden. A choice under a new key stays over an old one.
+    /// The options file of a player who chose the built-in Windows' and
+    /// the almanac's options under their old keys: the frontend has them
+    /// under the new keys once the core has read them, and the old keys
+    /// back at their defaults, hidden. A choice under a new key stays over
+    /// an old one.
     #[test]
     fn values_under_the_old_keys_move_to_the_new_ones() {
         let file = [
@@ -1358,6 +1435,7 @@ mod tests {
             ("win32_version", "95"),
             ("win32_depth", "8"),
             ("win32_desktop", "1024x768"),
+            ("almanac", "off"),
             ("win32_locale", "ru-RU"),
             ("windows_locale", "ja-JP"),
         ];
@@ -1367,6 +1445,7 @@ mod tests {
             ("windows_version", "95"),
             ("windows_color_depth", "8"),
             ("windows_resolution", "1024x768"),
+            ("almanac_auto_lookup", "off"),
             ("windows_locale", "ja-JP"),
         ] {
             assert_eq!(first.get(key), Some(value), "{key}");
@@ -1418,6 +1497,23 @@ mod tests {
         assert_eq!(frontend.values["rust_dos_windows_version"], "95");
         assert_eq!(frontend.values["rust_dos_win32_version"], "default");
         assert!(frontend.hidden.contains(&"rust_dos_win32_version".to_string()));
+    }
+
+    /// The core can stay in memory from one content to the next: Boot OS
+    /// has the images that are there as each is loaded.
+    #[test]
+    fn a_new_os_image_is_among_the_options_declared_next() {
+        let boot_os = |images: &[&str]| {
+            *OS_IMAGES.lock().unwrap() = images.iter().map(|i| i.to_string()).collect();
+            let declared = declared_now();
+            let text = |p| unsafe { std::ffi::CStr::from_ptr(p) }.to_string_lossy();
+            let mut options = declared.variables.iter().filter(|v| !v.key.is_null());
+            let option = options.find(|v| text(v.key) == "rust_dos_boot_os").unwrap();
+            text(option.value).into_owned()
+        };
+        assert!(!boot_os(&[]).contains("win98"));
+        assert!(boot_os(&["win98"]).ends_with("none|win98"));
+        assert!(!boot_os(&[]).contains("win98"));
     }
 
     #[test]

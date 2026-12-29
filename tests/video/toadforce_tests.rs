@@ -1398,3 +1398,24 @@ fn the_windows_that_decode_follow_the_bars_the_command_register_and_a_loaded_sta
     rust_dos::savestate::machine::load(&mut cpu, &off).unwrap();
     assert!(gone(&cpu, registers, ring));
 }
+
+#[test]
+fn the_screens_gamma_repaints_without_counting_a_frame() {
+    let mut cpu = machine();
+    show(&mut cpu, 640, 480, Format::X8R8G8B8, 60);
+    let frame = cpu.bus.vga.timing().frame_ns();
+    for _ in 0..2 {
+        pass(&mut cpu, frame);
+        cpu.bus.sync_display();
+    }
+    cpu.bus.vga.clear_dirty();
+    let before = cpu.bus.frames_drawn;
+    // The user's setting changes the picture; the program drew nothing.
+    cpu.bus.set_toadforce_gamma(Some(2.0));
+    assert!(cpu.bus.vga.dirty);
+    for _ in 0..2 {
+        pass(&mut cpu, frame);
+        cpu.bus.sync_display();
+    }
+    assert_eq!(cpu.bus.frames_drawn, before);
+}

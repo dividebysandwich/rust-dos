@@ -79,6 +79,7 @@
 
 mod attrib;
 mod clip;
+pub(crate) mod direct;
 mod draw;
 mod exports;
 mod imm;
@@ -397,6 +398,10 @@ pub struct State {
     /// The same for GLU32.DLL (glu32/), which works on OPENGL32's
     /// contexts.
     pub glu_logged: Vec<u16>,
+    /// Memory each draw works in (`draw::draw`).
+    pub(super) scratch: draw::Scratch,
+    /// Memory for the draws that wait (`draw::Waiting`).
+    pub(super) spare: draw::Spare,
 }
 
 pub fn state(cpu: &mut Cpu) -> &mut State {
@@ -752,7 +757,7 @@ crate::state_fields!(State {
     formats,
     waiting,
     lists
-} skip { logged, glu_logged });
+} skip { logged, glu_logged, scratch, spare });
 
 /// Whether the draws that wait (`draw::Waiting`) may go on waiting
 /// through a call of the built-in function `id`: the function reads

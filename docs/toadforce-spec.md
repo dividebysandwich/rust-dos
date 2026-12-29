@@ -92,8 +92,8 @@ ones that differ from what Direct3D was measured or documented to do:
   Direct3D lets the factor pass 1 and keeps its lowest byte, which no
   program can want.
 - A lit vertex's specular alpha is 255 with either value of
-  `SPECULARENABLE`. Direct3D 7's `ProcessVertices` writes 0 with the state
-  off.
+  `SPECULARENABLE`. Direct3D 7's `ProcessVertices` writes the source's with
+  the state off, 0 where it has none.
 - A world-view matrix with no inverse gives every normal as zeros. Direct3D
   goes on with the inverse of the last matrix it could invert, which makes a
   draw depend on the draws before it.
@@ -117,8 +117,11 @@ ones that differ from what Direct3D was measured or documented to do:
   rasterisers were measured on triangles only.
 - `COLORKEYENABLE` under a linear filter drops by the nearest texel.
   Direct3D has no one rule there ("Render states").
-- `ZBIAS` is in steps of the depth buffer. Direct3D gives the state no scale
-  ("Render states").
+- `ZBIAS` is a step of the depth buffer for each step of the state, and for
+  a draw of marks on a surface a quarter of the triangle's slope too.
+  Direct3D 7 leaves the scale to the driver, and the one that was measured
+  takes the slope for every triangle, and drops a pixel that the bias takes
+  past the near end ("Render states").
 - Depth is rounded to the nearest step. Direct3D 7's software rasteriser
   cuts the fraction off.
 
@@ -1278,11 +1281,12 @@ factor that is none.
 Without vertex fog the specular alpha is the vertex's own, and 255 for a lit
 vertex and for one whose layout has no specular colour, so a draw with
 `FOGENABLE` 1 and neither fog mode is fogged by what the program put there.
-(Direct3D 7's `ProcessVertices` writes a lit vertex's specular colour as 0,
-alpha included, with `SPECULARENABLE` 0. The card's lit vertices have 255
-with either value of that state, as Direct3D 8's have with it on.) With
-`FOGTABLEMODE` not 0 the vertex's factor isn't used, so the card doesn't
-work it out, where Direct3D writes it into the vertex all the same.
+(With `SPECULARENABLE` 0, Direct3D 7's `ProcessVertices` writes a lit
+vertex's specular colour as the source's, alpha included, or as 0 where the
+source has none. The card's lit vertices have 255 with either value of that
+state, as Direct3D 8's have with it on.) With `FOGTABLEMODE` not 0 the
+vertex's factor isn't used, so the card doesn't work it out, where Direct3D
+writes it into the vertex all the same.
 
 **Texture coordinates.** The upper half of a stage's `TEXCOORDINDEX` says
 what its coordinates are: 0 the vertex's set, 1 the normal in camera space,
@@ -1572,20 +1576,21 @@ Direct3D 9's reference rasteriser).
 
 **Depth and stencil.** Depth is kept as 16 bits in a `D16` buffer and 24
 bits in the others, where it is in bits 8 to 31 of a pixel and the stencil
-value in bits 0 to 7. A fragment's depth is z times the largest value,
-rounded to nearest, less `ZBIAS`, and not below 0. (Direct3D 7's software
-rasteriser cuts the fraction off, which puts a z of 0.5 one step nearer than
-half the range; the nearest value is within half a step of z everywhere.)
-The depth test compares it with the pixel's by `ZFUNC` and passes always
-with `ZENABLE` 0 or no depth buffer; with the test on, a fragment whose z is
-outside 0 to 1 is dropped before both tests ("Values at a pixel"). The
-stencil test, with `STENCILENABLE` and a `D24S8` buffer, compares
-`STENCILREF` with the pixel's stencil value by `STENCILFUNC`, both under
-`STENCILMASK`. The stencil value then changes by `STENCILFAIL` when the
-stencil test fails, `STENCILZFAIL` when it passes and the depth test fails,
-and `STENCILPASS` when both pass, in the bits `STENCILWRITEMASK` names. A
-fragment that passes both is drawn, and writes its depth with
-`ZWRITEENABLE`.
+value in bits 0 to 7. A fragment's depth is z times the largest value, less
+what `ZBIAS`, `SLOPESCALEDEPTHBIAS` and `DEPTHBIAS` take off a triangle's
+("Render states"), kept to the buffer's range and rounded to nearest.
+(Direct3D 7's software rasteriser cuts the fraction off, which puts a z of
+0.5 one step nearer than half the range; the nearest value is within half a
+step of z everywhere.) The depth test compares it with the pixel's by
+`ZFUNC` and passes always with `ZENABLE` 0 or no depth buffer; with the test
+on, a fragment whose z is outside 0 to 1 is dropped before both tests
+("Values at a pixel"). The stencil test, with `STENCILENABLE` and a `D24S8`
+buffer, compares `STENCILREF` with the pixel's stencil value by
+`STENCILFUNC`, both under `STENCILMASK`. The stencil value then changes by
+`STENCILFAIL` when the stencil test fails, `STENCILZFAIL` when it passes and
+the depth test fails, and `STENCILPASS` when both pass, in the bits
+`STENCILWRITEMASK` names. A fragment that passes both is drawn, and writes
+its depth with `ZWRITEENABLE`.
 
 **Textures.** A coordinate of 0 is a texture's left or top edge and 1 its
 right or bottom edge, so a texel's centre is half a texel in. A stage's
@@ -1784,6 +1789,8 @@ has the state. 256 to 261 are the card's own.
 | 166 | `POINTSIZE_MAX` | a number | 64.0 |
 | 168 | `COLORWRITEENABLE` | bits of Fh | 15 |
 | 171 | `BLENDOP` | 1 to 5 | 1 |
+| 175 | `SLOPESCALEDEPTHBIAS` | a number | 0.0 |
+| 195 | `DEPTHBIAS` | a number | 0.0 |
 | 256 | `PIXEL_CENTRE` | 0 or 1 | 0 |
 | 257 | `FLAT_VERTEX` | 0 or 1 | 0 |
 | 258 | `TWO_SIDED_LIGHTING` | 0 to 2 | 0 |
@@ -1812,12 +1819,48 @@ has the state. 256 to 261 are the card's own.
   the three puts it, and it needs no dither and no alpha test.
 - `SRCBLEND` and `DESTBLEND` take Direct3D's factors 1 to 13, and
   "Blending" says what each is.
-- `ZBIAS` is in steps of the depth buffer: a fragment with a bias of n is n
-  steps nearer. Direct3D gives the state no scale. Its software rasteriser
-  ignores the state (measured, with 16 and with 24 bits of depth), and a GPU
-  measured through its driver moved a fragment about one step of a 16-bit
-  buffer for each step of the state from 2 up; what the cards of the time
-  did isn't known here.
+- `ZBIAS` brings triangles nearer, and leaves lines and points where they
+  are. With a bias of n, a triangle's fragments are nearer by n steps of the
+  depth buffer and, for a draw of marks, by n / 4 of the triangle's slope,
+  both taken off before the depth is rounded to a step. A draw is one of
+  marks if it writes no depth (`ZENABLE` or `ZWRITEENABLE` is 0) and its
+  `ZFUNC` isn't `EQUAL`. The slope is the larger of `abs(dz/dx)` and
+  `abs(dz/dy)`, the changes of its depth from a pixel to the next across and
+  down. That of a triangle the planes cut is the largest piece's, and one
+  with no area has none. A triangle drawn as its edges or its corners
+  (`FILLMODE`) gives them its bias. The fog goes by the depth without the
+  bias. Direct3D 7 leaves the scale to the driver. The card's is the one an
+  NVIDIA GPU of today has through its driver (`fixtures/probe-d3d7-zbias`),
+  with a slope in it like the states that replaced this one in Direct3D 9,
+  because it makes marks on the ground whole. That GPU takes the slope for
+  every triangle measured, with depth writes and without, and at `EQUAL`.
+  Leaving it out for draws that aren't marks is the card's own choice. A
+  draw that writes depth is a surface and not a mark: Project IGI draws its
+  buildings with a bias, and the slope brought side walls seen nearly
+  edge-on through the walls in front of them, as rows of pixels. A draw at
+  `EQUAL` is a second pass over such a surface and has to have its depths.
+  It is its own choice too that a depth the bias takes past the near end
+  stays there: that GPU drops the pixel. The state ends at 16 here. The
+  emulator's Direct3D hands more to the card as the two states below, and
+  takes a number with the top bit set as below 0, again by its own choice:
+  on that GPU 17 and 32 count on, and FFFFFFFFh hides every triangle.
+  Drivers differ: 3dfx's for the Voodoo3 writes 2 steps of 16 bits for each
+  step of the state to rust-dos's emulated card, whatever the slope
+  (`fixtures/probe-voodoo3-zbias`). Direct3D 7's software rasteriser was
+  seen to ignore the state, with 16 and with 24 bits of depth, in a test
+  that wasn't kept.
+- `SLOPESCALEDEPTHBIAS` and `DEPTHBIAS`, which have the names and the
+  numbers of Direct3D 9's, take a triangle farther from the eye, by a count
+  of its slopes and by a part of the buffer's range: `slope *
+  SLOPESCALEDEPTHBIAS + DEPTHBIAS`. Either can be below 0, which brings it
+  nearer. They move what `ZBIAS` moves, in the same place, and add up with
+  it. The result is kept to the buffer's range. A pixel is dropped for a
+  depth outside 0 to 1 by the depth it has without them. OpenGL's polygon
+  offset is the factor as the first, and its units, each a step of the
+  buffer, as the second. The OpenGL renderer has a depth within a few steps
+  of 24 bits, so a single unit can be lost there, which is less than the
+  OpenGL 1.3 specification asks for (section 3.5.5: polygons a unit apart
+  have different depths).
 - `WRAP0` to `WRAP7` have bit 0 for a set's first coordinate to bit 3
   for its fourth ("Wrapping").
 - `PIXEL_CENTRE`: 0 puts pixel centres at whole coordinates (Direct3D

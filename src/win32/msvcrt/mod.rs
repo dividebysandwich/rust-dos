@@ -135,6 +135,16 @@ const V_CLOG: usize = 62;
 const V_ISTREAM_WITHASSIGN_VTABLE: usize = 63;
 const V_OSTREAM_WITHASSIGN_VTABLE: usize = 64;
 const V_STANDARD_FILEBUFS: usize = 65;
+const V_FILEINFO: usize = 66;
+const V_AEXIT_RTN: usize = 67;
+const V_BASEMAJOR: usize = 68;
+const V_BASEMINOR: usize = 69;
+const V_BASEVERSION: usize = 70;
+const V_CPUMODE: usize = 71;
+const V_OSMAJOR: usize = 72;
+const V_OSMINOR: usize = 73;
+const V_OSMODE: usize = 74;
+const V_OSVERSION: usize = 75;
 
 const fn var(name: &'static str, ordinal: u16, size: u32) -> Var {
     Var {
@@ -238,7 +248,25 @@ static VARS: &[Var] = &[
     var("??_7ostream_withassign@@6B@", 823, 4),
     // The standard streams' four filebufs.
     var("standard_filebufs", 0, 4 * 0x58),
+    var("_fileinfo", 220, 4),
+    var("_aexit_rtn", 159, 4),
+    // The variables of CRTDLL.DLL's that MSVCRT doesn't have, for its
+    // forwarders alone (forwarders.rs).
+    var("_basemajor_dll", 827, 4),
+    var("_baseminor_dll", 828, 4),
+    var("_baseversion_dll", 829, 4),
+    var("_cpumode_dll", 830, 4),
+    var("_osmajor_dll", 831, 4),
+    var("_osminor_dll", 832, 4),
+    var("_osmode_dll", 833, 4),
+    var("_osversion_dll", 834, 4),
 ];
+
+/// Whether the export `name` is there for CRTDLL.DLL's forwarders alone:
+/// Windows' MSVCRT.DLL doesn't have it.
+pub fn is_crtdlls(name: &str) -> bool {
+    name.ends_with("_dll") || name.ends_with("_crtdll") || name == "__GetMainArgs"
+}
 
 /// The places in the `state` variable: the application type, the
 /// `atexit` table (its address, count and room), `_set_new_mode`'s mode,
@@ -721,8 +749,7 @@ pub fn returned(cpu: &mut Cpu, value: u32, mut call: Call) {
     }
 }
 
-/// The classes of the characters 0 to 255 in the "C" locale, as `_ctype`
-/// has them after its entry for EOF.
+/// The classes of a character, as in the entries of `_ctype`.
 const UPPER: u16 = 0x01;
 const LOWER: u16 = 0x02;
 const DIGIT: u16 = 0x04;
@@ -766,6 +793,16 @@ fn update_ctype_for_locale(cpu: &mut Cpu, page: Option<super::nls::CodePage>) ->
     Some(())
 }
 
+/// What `_pctype` and `_pwctype` hold in the "C" locale, on Windows 98 SE
+/// (fixtures/probe-crtdll-startup): letters have no `ALPHA` there, and a
+/// tab no `BLANK`.
+fn c_ctype_of(c: u8) -> u16 {
+    match c {
+        b'\t' => SPACE | CONTROL,
+        _ => ctype_of(c) & !ALPHA,
+    }
+}
+
 fn ctype_of(c: u8) -> u16 {
     match c {
         b'\t' => SPACE | CONTROL | BLANK,
@@ -782,8 +819,8 @@ fn ctype_of(c: u8) -> u16 {
     }
 }
 
-/// The classes of the wide characters 0 to 255: the "C" locale's below
-/// 128, Latin-1's above, as `_pwctype` has them.
+/// The classes of the wide characters 0 to 255 that the `isw` functions
+/// test: `ctype_of`'s below 128, Latin-1's above.
 fn wctype_of(c: u16) -> u16 {
     match c {
         0..=0x7F => ctype_of(c as u8),
@@ -949,13 +986,13 @@ fn init(bus: &mut Bus, process: &mut super::Process) -> Option<()> {
 
     // The character classes, and the case map of the multibyte code page.
     let ctype: Vec<u8> = std::iter::once(0)
-        .chain((0..=255u8).map(ctype_of))
+        .chain((0..=255u8).map(c_ctype_of))
         .flat_map(u16::to_le_bytes)
         .collect();
     w.bytes(var_at(V_CTYPE), &ctype)?;
     w.u32(var_at(V_PCTYPE), var_at(V_CTYPE) + 2)?;
-    let wctype: Vec<u8> = (0..=255u16)
-        .map(wctype_of)
+    let wctype: Vec<u8> = (0..=255u8)
+        .map(c_ctype_of)
         .flat_map(u16::to_le_bytes)
         .collect();
     w.bytes(var_at(V_WCTYPE), &wctype)?;
@@ -979,6 +1016,21 @@ fn init(bus: &mut Bus, process: &mut super::Process) -> Option<()> {
     w.u32(var_at(V_WINVER), v.major << 8 | v.minor)?;
     w.u32(var_at(V_WINMAJOR), v.major)?;
     w.u32(var_at(V_WINMINOR), v.minor)?;
+    w.u32(var_at(V_FILEINFO), u32::MAX)?;
+
+    // CRTDLL's: the same two halves of GetVersion's value under other
+    // names, the modes, and what _amsg_exit ends the program with. The
+    // values are Windows 98 SE's (fixtures/probe-crtdll-startup).
+    let [major, minor, base_minor, base_major] = v.get_version.to_le_bytes().map(u32::from);
+    w.u32(var_at(V_OSMAJOR), major)?;
+    w.u32(var_at(V_OSMINOR), minor)?;
+    w.u32(var_at(V_OSVERSION), v.get_version & 0xFFFF)?;
+    w.u32(var_at(V_BASEMAJOR), base_major)?;
+    w.u32(var_at(V_BASEMINOR), base_minor)?;
+    w.u32(var_at(V_BASEVERSION), v.get_version >> 16)?;
+    w.u32(var_at(V_CPUMODE), 2)?;
+    w.u32(var_at(V_OSMODE), 2)?;
+    w.u32(var_at(V_AEXIT_RTN), cxx::api_address("_exit"))?;
 
     // The error messages, and the time zone's names: there are no time
     // zones, local time is UTC (kernel32's time.rs).

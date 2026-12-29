@@ -401,10 +401,16 @@ pub fn rdtsc(cpu: &mut Cpu) -> CpuResult {
     if cpu.cr4 & CR4_TSD != 0 {
         require_cpl0(cpu)?;
     }
-    let tsc = cpu.tsc();
+    let tsc = read_tsc(cpu);
     cpu.set_eax(tsc as u32);
     cpu.set_edx((tsc >> 32) as u32);
     Ok(())
+}
+
+/// The time stamp counter for an RDTSC that may read it.
+pub(crate) fn read_tsc(cpu: &Cpu) -> u64 {
+    cpu.bus.observe.time_read();
+    cpu.tsc()
 }
 
 /// A hinting NOP (P6): 0F 19 to 0F 1E with a ModRM byte, and 0F 18 (the

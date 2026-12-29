@@ -140,3 +140,28 @@ Windows of main (`c054321da`) ran the same program; its log is
   lowered under an unclipped opaque sibling in `C5b` (#4308).
 - `DispatchMessageA(WM_PAINT)` sending `WM_ERASEBKGND` after `ValidateRect`
   without `BeginPaint` in `C8b` (#4309).
+
+## Win16 document descendants
+
+Gryphon Bricks opens an MDI document above an existing one. The new
+document contains a pane and a separate canvas window. Its erase
+handler validates the canvas clip box. Windows 98 SE sends the
+document its background erase during the restack and leaves the pane
+and canvas to their own BeginPaint if their parents lack
+WS_CLIPCHILDREN. A synchronous canvas erase would clear its update
+region before the program can draw the model in WM_PAINT.
+
+`win16-restack-paint.c` raises a child with BringWindowToTop and lowers
+its sibling with SetWindowPos or a one-item DeferWindowPos batch. It
+varies WS_CLIPCHILDREN independently on the document and pane. The
+first parent in the chain without the style leaves its descendants
+to the queued paint. When both parents clip children, the canvas
+erases inside the restack and has no pending paint after validation.
+
+Build the probe with Open Watcom:
+
+    wcl -q -bt=windows -l=windows -ml -fe=ZPAINT.EXE win16-restack-paint.c
+
+`results-win16-restack-paint-win98se-86box.txt` is `C:\ZPAINT.TXT` from
+Windows 98 SE in 86Box. Phase 1 is inside the restack call. Phase 2
+checks the pending update rectangle and then dispatches messages.

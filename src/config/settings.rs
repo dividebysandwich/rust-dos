@@ -55,6 +55,8 @@ pub struct Settings {
     pub voodoo: crate::voodoo::VoodooSettings,
     /// The PowerVR card, if there is one, and how it filters textures.
     pub powervr: Option<crate::powervr::Chip>,
+    /// The ReelMagic MPEG-1 card (`reelmagic`).
+    pub reelmagic: bool,
     pub powervr_filter: crate::powervr::tsp::Filter,
     /// The Rendition Vérité's RISC, its speed, board ROM and interrupt.
     pub verite: crate::verite::VeriteSettings,
@@ -168,6 +170,9 @@ pub struct Settings {
     /// every page, on all but the Mixer and Stats pages, or on none;
     /// never while in a LAN room.
     pub pause_in_settings: crate::config::PauseInSettings,
+    /// When the emulator runs above normal priority on Windows
+    /// (`priority`).
+    pub priority: crate::priority::Priority,
     /// Whether the settings window opens at the programs a setup typed at
     /// the prompt installed in the built-in Windows.
     pub win32_setup_list: bool,
@@ -245,6 +250,7 @@ impl Default for Settings {
             renderer: Default::default(),
             voodoo: Default::default(),
             powervr: None,
+            reelmagic: false,
             powervr_filter: Default::default(),
             verite: Default::default(),
             toadforce_memory: crate::toadforce::regs::DEFAULT_MEMORY >> 20,
@@ -291,6 +297,7 @@ impl Default for Settings {
             pad_menu_hold: true,
             pad_keyboard_hold: true,
             pause_in_settings: crate::config::PauseInSettings::All,
+            priority: crate::priority::Priority::Auto,
             win32_setup_list: true,
             // A Linux distribution brings its users the new versions.
             version_check: if cfg!(feature = "distro") {
@@ -426,6 +433,7 @@ impl Settings {
                 glide_file: config.voodoo_glide_file.unwrap_or(default.voodoo.glide_file),
             },
             powervr: config.powervr.unwrap_or(default.powervr),
+            reelmagic: config.reelmagic.unwrap_or(default.reelmagic),
             powervr_filter: config.powervr_filter.unwrap_or(default.powervr_filter),
             verite: crate::verite::VeriteSettings {
                 risc: config.verite_risc.unwrap_or(default.verite.risc),
@@ -482,6 +490,7 @@ impl Settings {
             pad_menu_hold: config.pad_menu_hold.unwrap_or(default.pad_menu_hold),
             pad_keyboard_hold: config.pad_keyboard_hold.unwrap_or(default.pad_keyboard_hold),
             pause_in_settings: config.pause_in_settings.unwrap_or(default.pause_in_settings),
+            priority: config.priority.unwrap_or(default.priority),
             win32_setup_list: config.win32_setup_list.unwrap_or(default.win32_setup_list),
             version_check: config.version_check.unwrap_or(default.version_check),
             almanac: config
@@ -704,6 +713,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
             n => n.to_string(),
         })),
         (Emulator, "voodoo_gamma", Some(settings.voodoo.gamma.map_or("off".to_string(), |g| g.to_string()))),
+        (Emulator, "reelmagic", yes_no(settings.reelmagic)),
         (Emulator, "powervr", Some(settings.powervr.map_or("off", |chip| chip.name()).to_string())),
         (Emulator, "powervr_filter", Some(settings.powervr_filter.name().to_string())),
         (Emulator, "verite_risc", Some(settings.verite.risc.name().to_string())),
@@ -798,8 +808,9 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "pad_menu_hold", yes_no(settings.pad_menu_hold)),
         (Emulator, "pad_keyboard_hold", yes_no(settings.pad_keyboard_hold)),
         (Emulator, "pause_in_settings", Some(settings.pause_in_settings.name().to_string())),
+        (Emulator, "priority", Some(settings.priority.name().to_string())),
         (Emulator, "version_check", Some(settings.version_check.name().to_string())),
-        (Emulator, "almanac", Some(settings.almanac.name().to_string())),
+        (Emulator, "almanac_auto_lookup", Some(settings.almanac.name().to_string())),
         (Emulator, "rewind", yes_no(settings.rewind)),
         (Emulator, "rewind_memory", Some(settings.rewind_memory.to_string())),
         (Emulator, "rewind_interval", Some((f64::from(settings.rewind_interval_ms) / 1000.0).to_string())),

@@ -1,0 +1,49 @@
+{
+  "cycles": 30000,
+  "start_time": "1998-06-25 12:00:00",
+  "drives": {
+    "C": {
+      "arg": "installed",
+      "how": "overlay"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "win98": {
+      "window": "none",
+      "renderer": [
+        "video.adapter",
+        "svga_s3"
+      ],
+      "answers": {
+        "/api/status": [
+          "program",
+          "shell_idle"
+        ],
+        "/api/frame/hash": [
+          "hash"
+        ]
+      }
+    }
+  },
+  "stops": [
+    {
+      "ms": 750,
+      "shot": "dos",
+      "input": [
+        {
+          "type": "type",
+          "text": "cd \\BRICKS\nBRICKS.EXE\n"
+        }
+      ]
+    },
+    {
+      "ms": 6500,
+      "shot": "after-launch"
+    }
+  ]
+}

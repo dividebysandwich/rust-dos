@@ -1425,6 +1425,314 @@ fn janes_fa18_s_hat_works_as_it_shipped_with_a_joystick() {
     }
 }
 
+/// What the campaign map's call 8 of MechWarrior 4: Vengeance (00578568)
+/// leaves, in a program made of the `mechwarrior-4-mechlab-after-load`
+/// fix's pieces at their RVAs in a file of the size the fix wants, with
+/// the MechLab's view open or not: bit 0 says the view is closed (83CCE8
+/// is 0), bit 1 that the menus' function draws again (792614), bit 2 that
+/// the call's own work got the object it needs in ECX, and bit 3 that the
+/// view was destroyed. The functions that the pieces call are stand-ins.
+fn mw4_after_campaign_map(fixes: bool, open: bool, shipped: bool) -> u8 {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32ProgramAfterDecrypt {
+        program,
+        size,
+        code,
+    } = by_name("mechwarrior-4-mechlab-after-load").unwrap().kind
+    else {
+        panic!("the fix patches decrypted code");
+    };
+    const TEXT: u32 = 0x1000;
+    const DESTROY: u32 = 0x64_D0A0;
+    const OBJECT: u32 = 0x1234_5678;
+    // Zeroed memory for the game's table of objects.
+    const TABLE: u32 = 0x83_0000;
+    let text_len = DESTROY + 0x20 - BASE - TEXT;
+    let imports: &[(&str, &[Imp])] = &[("KERNEL32.dll", &[Imp::Name("GetVersion")])];
+    let sections = |text: &[u8]| {
+        let mut b = Builder::exe(BASE);
+        b.subsystem(pe::SUBSYSTEM_CONSOLE);
+        let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE;
+        assert_eq!(b.section(".text", text, flags), TEXT);
+        let iat = b.imports(imports)[0][0];
+        // The game's variables, to past 83CCE8h.
+        let rva = b.next_rva();
+        b.section_sized(
+            ".bss",
+            &[],
+            0x44_0000 - rva,
+            pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+        );
+        (b, iat)
+    };
+    let (_, slot) = sections(&vec![0; text_len as usize]);
+
+    let var = |va: u32| dword_ptr(u64::from(va));
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.call(var(slot)).unwrap();
+    a.mov(var(0x81_A328), OBJECT).unwrap();
+    a.mov(var(0x79_2614), 0x65_0140).unwrap();
+    a.mov(var(0x83_CCE8), if open { TABLE + 0x100 } else { 0 })
+        .unwrap();
+    // The table of objects, whose pointers the game keeps XORed: no
+    // network game at +14h, and an object of zeros at +0Ch.
+    a.mov(var(0x81_7C0C), TABLE).unwrap();
+    a.mov(var(TABLE), TABLE + 0x20).unwrap();
+    a.mov(var(TABLE + 0x34), 0x8573_9531u32).unwrap();
+    a.mov(var(TABLE + 0x2C), (TABLE + 0x80) ^ 0x8573_9531)
+        .unwrap();
+    // The scripts' three arguments, which the call takes off the stack.
+    for _ in 0..3 {
+        a.push(0).unwrap();
+    }
+    a.call(u64::from(0x57_8568u32)).unwrap();
+    a.xor(ebx, ebx).unwrap();
+    a.cmp(eax, OBJECT).unwrap();
+    a.sete(bl).unwrap();
+    a.shl(ebx, 2).unwrap();
+    a.xor(eax, eax).unwrap();
+    a.cmp(var(0x83_CCE8), 0).unwrap();
+    a.sete(al).unwrap();
+    a.or(ebx, eax).unwrap();
+    a.xor(eax, eax).unwrap();
+    a.cmp(var(0x79_2614), 0x59_4E10).unwrap();
+    a.sete(al).unwrap();
+    a.lea(eax, dword_ptr(ebx + eax * 2)).unwrap();
+    a.or(eax, var(TABLE + 0x200)).unwrap();
+    a.ret().unwrap();
+    let main = a.assemble(u64::from(BASE + TEXT)).unwrap();
+
+    let mut text = vec![0u8; text_len as usize];
+    let at = |va: u32| (va - BASE - TEXT) as usize;
+    text[..main.len()].copy_from_slice(&main);
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for b in pieces {
+        text[b.at - TEXT as usize..][..b.bytes.len()].copy_from_slice(b.bytes);
+    }
+    // What call 8's function calls first, and the freeing of a block: ret.
+    text[at(0x57_DEA0)] = 0xC3;
+    text[at(0x46_D280)] = 0xC3;
+    // The rest of call 8's function: mov eax,esi / pop esi / ret.
+    text[at(0x57_9A78)..][..4].copy_from_slice(&[0x8B, 0xC6, 0x5E, 0xC3]);
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.mov(var(TABLE + 0x200), 8).unwrap();
+    a.ret().unwrap();
+    let destroy = a.assemble(u64::from(DESTROY)).unwrap();
+    text[at(DESTROY)..][..destroy.len()].copy_from_slice(&destroy);
+    if !shipped {
+        // The first of the bytes the program has as padding.
+        text[at(0x57_9D35)] = 0xCC;
+    }
+
+    let (mut b, iat) = sections(&text);
+    assert_eq!(iat, slot);
+    b.entry(TEXT);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("mw4_campaign_map_{fixes}_{open}_{shipped}");
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    cpu.errorlevel
+}
+
+#[test]
+fn mechwarrior_4_s_campaign_map_closes_the_mechlab_view_load_left_open() {
+    // As it shipped, the view stays open and the MechLab's function draws.
+    assert_eq!(mw4_after_campaign_map(false, true, true), 0b0100);
+    assert_eq!(mw4_after_campaign_map(true, true, true), 0b1111);
+    // Without an open view the call does what it did.
+    assert_eq!(mw4_after_campaign_map(false, false, true), 0b0101);
+    assert_eq!(mw4_after_campaign_map(true, false, true), 0b0101);
+    // Code that differs from the game's isn't patched.
+    assert_eq!(mw4_after_campaign_map(true, true, false), 0b0100);
+}
+
+/// What `mc2_card_flags` reads of the game.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Mc2Reads {
+    /// This byte of the flags kept for the full-screen mode (761828), from
+    /// 0 for the lowest.
+    Flags(u32),
+    /// What gos_GetMachineInformation says of RenderEqualZ: 2 with it, 1
+    /// without.
+    EqualZ,
+}
+
+/// What MechCommander 2 makes of the card at `place` in its list (-1 for
+/// one that isn't there), in a program made of the
+/// `mechcommander-2-unlisted-card` fix's pieces at their RVAs in a file of
+/// the size the fix wants. Its code is there from the start, as SafeDisc
+/// leaves it decrypted before the game's first call. Main calls
+/// GetVersion, which lets the fix check and patch the code, writes a list
+/// of three cards with `before` in the four bytes in front of it, and goes
+/// to the code that takes the card's flags or to the end of
+/// gos_GetMachineInformation. The code after the flags is replaced by a
+/// return.
+fn mc2_card_flags(fixes: bool, place: i32, before: u32, reads: Mc2Reads) -> u8 {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32ProgramAfterDecrypt {
+        program,
+        size,
+        code,
+    } = by_name("mechcommander-2-unlisted-card").unwrap().kind
+    else {
+        panic!("the fix patches decrypted code");
+    };
+    const TEXT: u32 = 0x1000;
+    /// Where the full-screen mode's flags are read, and what follows.
+    const TAKE_FLAGS: u32 = 0x59_9AA4;
+    const TAKEN: u32 = 0x59_9AF0;
+    /// The last case of gos_GetMachineInformation.
+    const EQUAL_Z: u32 = 0x59_56DB;
+    /// What the game knows of the card, with its place at +BCCh.
+    const CARD: u32 = 0x75_B948;
+    const LIST: u32 = 0x76_0000;
+    let text_len = 0x5B_4990 - BASE - TEXT;
+    let imports: &[(&str, &[Imp])] = &[("KERNEL32.dll", &[Imp::Name("GetVersion")])];
+    let sections = |text: &[u8]| {
+        let mut b = Builder::exe(BASE);
+        b.subsystem(pe::SUBSYSTEM_CONSOLE);
+        let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE;
+        assert_eq!(b.section(".text", text, flags), TEXT);
+        let iat = b.imports(imports)[0][0];
+        // The .bss, to past 775664h, which the code reads.
+        let rva = b.next_rva();
+        b.section_sized(
+            ".bss",
+            &[],
+            0x37_6000 - rva,
+            pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+        );
+        (b, iat)
+    };
+    let (_, slot) = sections(&vec![0; text_len as usize]);
+
+    let mut a = CodeAssembler::new(32).unwrap();
+    let mut equal_z = a.create_label();
+    a.call(dword_ptr(u64::from(slot))).unwrap();
+    a.mov(dword_ptr(0x76_191Cu64), LIST).unwrap();
+    a.mov(dword_ptr(u64::from(CARD + 0xBCC)), place as u32)
+        .unwrap();
+    a.mov(dword_ptr(u64::from(LIST - 4)), before).unwrap();
+    // The ATI card is the one that loses TextureOffset (40h) on Windows
+    // NT, which 775664 is set for.
+    a.mov(byte_ptr(0x77_5664u64), 1).unwrap();
+    for (i, [vendor, device, flags]) in [
+        [0x121A, 0x0005, 0x0808_0200],
+        [0x10DE, 0x0110, 0x100],
+        [0x1002, 0x4742, 0xC0],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let entry = LIST + i as u32 * 0x24;
+        for (at, value) in [(0, vendor), (4, device), (0x20, flags)] {
+            a.mov(dword_ptr(u64::from(entry + at)), value).unwrap();
+        }
+    }
+    a.xor(ebx, ebx).unwrap();
+    match reads {
+        Mc2Reads::Flags(byte) => {
+            a.mov(ecx, CARD).unwrap();
+            a.call(u64::from(TAKE_FLAGS)).unwrap();
+            a.shr(eax, byte * 8).unwrap();
+        }
+        Mc2Reads::EqualZ => {
+            for _ in 0..5 {
+                a.push(0).unwrap();
+            }
+            a.call(equal_z).unwrap();
+        }
+    }
+    a.ret().unwrap();
+    // The function's frame, as its end takes it down, with the card's
+    // offset among the game's cards in EDX.
+    a.set_label(&mut equal_z).unwrap();
+    a.push(ebp).unwrap();
+    a.mov(ebp, esp).unwrap();
+    a.push(ebx).unwrap();
+    a.push(esi).unwrap();
+    a.push(edi).unwrap();
+    a.xor(edx, edx).unwrap();
+    a.jmp(u64::from(EQUAL_Z)).unwrap();
+    let main = a.assemble(u64::from(BASE + TEXT)).unwrap();
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.mov(eax, dword_ptr(0x76_1828u64)).unwrap();
+    a.ret().unwrap();
+    let taken = a.assemble(u64::from(TAKEN)).unwrap();
+
+    let mut text = vec![0u8; text_len as usize];
+    text[..main.len()].copy_from_slice(&main);
+    text[(TAKEN - BASE - TEXT) as usize..][..taken.len()].copy_from_slice(&taken);
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for b in pieces {
+        text[b.at - TEXT as usize..][..b.bytes.len()].copy_from_slice(b.bytes);
+    }
+
+    let (mut b, iat) = sections(&text);
+    assert_eq!(iat, slot);
+    b.entry(TEXT);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("mc2_{fixes}_{place}_{before:X}_{reads:?}").replace(['(', ')'], "_");
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    cpu.errorlevel
+}
+
+#[test]
+fn mechcommander_2_s_unlisted_card_has_no_flags() {
+    use Mc2Reads::{EqualZ, Flags};
+    // The heap's header that Windows 98 SE has in front of the list, and a
+    // word with RenderEqualZ in it. As it shipped, the game takes either
+    // for the card's flags, and 800h is LowEndCard.
+    for (before, flags, equal_z) in [(0xA000_1A14, 0x1A, 1), (0x0000_0900, 0x09, 2)] {
+        assert_eq!(mc2_card_flags(false, -1, before, Flags(1)), flags);
+        assert_eq!(mc2_card_flags(false, -1, before, EqualZ), equal_z);
+        for byte in 0..4 {
+            assert_eq!(mc2_card_flags(true, -1, before, Flags(byte)), 0);
+        }
+        assert_eq!(mc2_card_flags(true, -1, before, EqualZ), 1);
+    }
+}
+
+#[test]
+fn mechcommander_2_s_listed_cards_keep_their_flags() {
+    use Mc2Reads::{EqualZ, Flags};
+    for fixes in [true, false] {
+        let reads = |place, reads| mc2_card_flags(fixes, place, 0xA000_1A14, reads);
+        // The Voodoo3's NoParallelism (200h), AllowLowMemoryCard and
+        // Disable32BitRender.
+        assert_eq!([0, 1, 2, 3].map(|b| reads(0, Flags(b))), [0, 2, 8, 8]);
+        assert_eq!(reads(0, EqualZ), 1);
+        // The GeForce2 MX's RenderEqualZ.
+        assert_eq!(reads(1, Flags(1)), 1);
+        assert_eq!(reads(1, EqualZ), 2);
+        // The Rage Pro's BrokenAlphaTest, without its TextureOffset.
+        assert_eq!(reads(2, Flags(0)), 0x80);
+    }
+}
+
 /// One frame of Stratosphere's main loop, for `stratosphere_presses`.
 #[derive(Clone, Copy)]
 struct StratFrame {
@@ -1895,6 +2203,271 @@ fn cyberswine_s_player_takes_the_first_of_a_free_and_a_lost_descriptor() {
     assert_eq!(cyberswine_texture_search(false, &[Free, Lost]), Some(0x11));
     assert_eq!(cyberswine_texture_search(true, &[Lost, Free]), Some(0x11));
     assert_eq!(cyberswine_texture_search(false, &[Lost, Free]), Some(0x22));
+}
+
+/// What a run of the pieces of the `myth-tfl-15-3dfx` fix does.
+#[derive(Clone, Copy, Debug)]
+enum MythPiece {
+    /// Cut a panel whose rows have 1280 bytes into tiles.
+    Tiles,
+    /// Push the records of the shadow map (as the mode is set up), of the
+    /// light map (four times), of the shadow map again (twice) and of the
+    /// slots that a new picture frees.
+    Records,
+    /// Draw a picture, with or without the panel.
+    Scene { panel: bool },
+    /// Take the largest size, 800x600, for a mode of this renderer.
+    Size { renderer: u16 },
+}
+
+/// Run one of Myth: The Fallen Lords 1.5's four pieces of code that the
+/// `myth-tfl-15-3dfx` fix changes, in a program made of the fix's bytes at
+/// their RVAs in a file of the size it wants, with `game_fixes` at `fixes`.
+/// The exit code is 1 for what 1.3 does and 2 for what 1.5 does as shipped,
+/// 0 for anything else. For the scene it is the order of what was drawn, in
+/// hexadecimal digits: 1 the scene's start, 2 the panel, 3 its end.
+fn myth_15_3dfx(fixes: bool, piece: MythPiece) -> u8 {
+    myth_3dfx_in_a_file_of(None, fixes, piece)
+}
+
+/// `myth_15_3dfx` in a file of `bytes`, or of the size the fix wants.
+fn myth_3dfx_in_a_file_of(bytes: Option<usize>, fixes: bool, piece: MythPiece) -> u8 {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32ProgramAtLoad {
+        program,
+        size,
+        code,
+    } = by_name("myth-tfl-15-3dfx").unwrap().kind
+    else {
+        panic!("myth-tfl-15-3dfx patches a Win32 program");
+    };
+    const TEXT: u32 = 0x1000;
+    const END: u32 = 0xB1000;
+    // Our code's end of the program, and its data: the entry's stack
+    // pointer, the order, and whether there is a panel.
+    const FINISH: u32 = 0x1100;
+    const SAVED: u32 = 0x1200;
+    const ORDER: u32 = 0x1204;
+    const PANEL: u32 = 0x1208;
+    // The request for a mode, with its renderer at +20h.
+    const REQUEST: u32 = 0x1210;
+    let va = |rva: u32| u64::from(BASE + rva);
+
+    let mut text = vec![0u8; (END - TEXT) as usize];
+    let mut put = |rva: u32, bytes: &[u8]| {
+        text[(rva - TEXT) as usize..][..bytes.len()].copy_from_slice(bytes);
+    };
+    type Emit<'a> = &'a dyn Fn(&mut CodeAssembler) -> Result<(), iced_x86::IcedError>;
+    let assemble = |rva: u32, emit: Emit| {
+        let mut a = CodeAssembler::new(32).unwrap();
+        emit(&mut a).unwrap();
+        a.assemble(va(rva)).unwrap()
+    };
+    let mut ours = |rva: u32, emit: Emit| put(rva, &assemble(rva, emit));
+    let log = |a: &mut CodeAssembler, digit: i32| {
+        a.shl(dword_ptr(va(ORDER)), 4)?;
+        a.or(dword_ptr(va(ORDER)), digit)
+    };
+
+    ours(TEXT, &|a| {
+        a.mov(dword_ptr(va(SAVED)), esp)?;
+        a.sub(esp, 0x40)?;
+        match piece {
+            MythPiece::Tiles => {
+                a.mov(eax, 1280)?;
+                a.jmp(va(0x178F3))
+            }
+            MythPiece::Records => a.jmp(va(0x6EEAC)),
+            MythPiece::Scene { panel } => {
+                a.mov(dword_ptr(va(PANEL)), i32::from(panel))?;
+                a.push(0x22)?;
+                a.push(0x11)?;
+                a.jmp(va(0x17D1D))
+            }
+            MythPiece::Size { renderer } => {
+                a.mov(ebp, va(REQUEST) as u32)?;
+                a.mov(word_ptr(ebp + 0x20), i32::from(renderer))?;
+                a.mov(dword_ptr(esp + 0x14), 600)?;
+                a.mov(dword_ptr(esp + 0x18), 800)?;
+                a.jmp(va(0x7AB4E))
+            }
+        }
+    });
+    ours(FINISH, &|a| {
+        a.mov(esp, dword_ptr(va(SAVED)))?;
+        a.ret()
+    });
+    // The program ends with 1 if each of `values` is its first number, with
+    // 2 if each is its second.
+    let either = |a: &mut CodeAssembler, values: &[(AsmRegister32, i32, i32)]| {
+        let mut other = a.create_label();
+        let mut done = a.create_label();
+        let mut neither = a.create_label();
+        for &(r, fixed, _) in values {
+            a.cmp(r, fixed)?;
+            a.jne(other)?;
+        }
+        a.mov(eax, 1)?;
+        a.jmp(done)?;
+        a.set_label(&mut other)?;
+        for &(r, _, shipped) in values {
+            a.cmp(r, shipped)?;
+            a.jne(neither)?;
+        }
+        a.mov(eax, 2)?;
+        a.jmp(done)?;
+        a.set_label(&mut neither)?;
+        a.xor(eax, eax)?;
+        a.set_label(&mut done)?;
+        a.jmp(va(FINISH))
+    };
+    // The tiles: how many, from `mov dword [esp+1Ch],count`, and the bytes
+    // of a tile's row.
+    ours(0x17901, &|a| {
+        a.jmp(va(0x1300))?;
+        a.nop()
+    });
+    ours(0x1300, &|a| {
+        a.mov(ecx, dword_ptr(va(0x17907)))?;
+        either(a, &[(ecx, 10, 32), (edi, 128, 40)])
+    });
+    // The records: each push goes on to the next one.
+    let pushes = [
+        0x6EEAC, 0x6F270, 0x6F27F, 0x6F29F, 0x6F2AA, 0x703EA, 0x703F6, 0x704F8,
+    ];
+    for next in pushes.windows(2) {
+        ours(next[0] + 2, &|a| a.jmp(va(next[1])));
+    }
+    ours(0x704FA, &|a| a.jmp(va(0x1400)));
+    ours(0x1400, &|a| {
+        // The freed one, the shadow's two, the light's four and the
+        // shadow's from the set-up.
+        a.xor(edx, edx)?;
+        for _ in pushes {
+            a.pop(ecx)?;
+            a.shl(edx, 4)?;
+            a.or(edx, ecx)?;
+        }
+        either(a, &[(edx, 0x2332_2223, 0x3223_3332)])
+    });
+    // The scene, which starts with the panel in 1.5, the panel and the
+    // question whether there is one.
+    ours(0x704A0, &|a| a.jmp(va(0x1500)));
+    ours(0x1500, &|a| {
+        let mut wrong = a.create_label();
+        a.cmp(dword_ptr(esp + 4), 0x11)?;
+        a.jne(wrong)?;
+        a.cmp(dword_ptr(esp + 8), 0x22)?;
+        a.jne(wrong)?;
+        log(a, 1)?;
+        a.set_label(&mut wrong)?;
+        a.jmp(va(0x70502))
+    });
+    ours(0x70507, &|a| {
+        log(a, 3)?;
+        a.ret()
+    });
+    ours(0x6EF20, &|a| {
+        log(a, 2)?;
+        a.ret()
+    });
+    ours(0x871C0, &|a| {
+        a.mov(eax, dword_ptr(va(PANEL)))?;
+        a.ret()
+    });
+    // The exit code has room for two digits, so of three the first is left
+    // out if it is the scene's start. Any other order gives FFh.
+    ours(0x17D22, &|a| a.jmp(va(0x1600)));
+    ours(0x1600, &|a| {
+        let mut done = a.create_label();
+        a.mov(eax, dword_ptr(va(ORDER)))?;
+        a.cmp(eax, 0x13)?;
+        a.je(done)?;
+        a.sub(eax, 0x100)?;
+        a.cmp(eax, 0x100)?;
+        a.jb(done)?;
+        a.mov(eax, 0xFF)?;
+        a.set_label(&mut done)?;
+        a.jmp(va(FINISH))
+    });
+    // The size: the height in EDX and the width in EAX.
+    ours(0x7AB56, &|a| a.jmp(va(0x1700)));
+    ours(0x1700, &|a| either(a, &[(edx, 480, 600), (eax, 640, 800)]));
+
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for b in pieces {
+        put(b.at as u32, b.bytes);
+    }
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section(
+        ".text",
+        &text,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    assert_eq!(code_rva, TEXT);
+    b.entry(code_rva);
+    let mut file = b.build();
+    let size = bytes.unwrap_or(size);
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let mut cpu = Cpu::new(scratch(
+        &format!("myth_15_3dfx_{size}_{fixes}_{piece:?}").replace([' ', '{', '}', ':'], ""),
+        &[(program, file)],
+    ));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 100), "{piece:?} doesn't end");
+    cpu.errorlevel
+}
+
+#[test]
+fn myth_15_s_3dfx_mode_uses_the_textures_that_1_3_does() {
+    for piece in [MythPiece::Tiles, MythPiece::Records] {
+        assert_eq!(myth_15_3dfx(true, piece), 1, "{piece:?}");
+        assert_eq!(myth_15_3dfx(false, piece), 2, "{piece:?} as shipped");
+    }
+}
+
+#[test]
+fn myth_15_s_3dfx_mode_draws_the_panel_over_the_scene() {
+    let scene = |panel| MythPiece::Scene { panel };
+    assert_eq!(myth_15_3dfx(true, scene(true)), 0x32);
+    assert_eq!(myth_15_3dfx(true, scene(false)), 0x13);
+    // As shipped, the scene hides the panel.
+    assert_eq!(myth_15_3dfx(false, scene(true)), 0x23);
+}
+
+/// Bungie's 1.3 has the same file name and 729088 bytes, and none of the
+/// four faults.
+#[test]
+fn myth_1_3_s_program_is_left_alone() {
+    for piece in [
+        MythPiece::Tiles,
+        MythPiece::Records,
+        MythPiece::Size { renderer: 1 },
+    ] {
+        let code = myth_3dfx_in_a_file_of(Some(729_088), true, piece);
+        assert_eq!(code, 2, "{piece:?} was patched");
+    }
+}
+
+#[test]
+fn myth_15_s_3dfx_mode_is_laid_out_for_640x480() {
+    let size = |renderer| MythPiece::Size { renderer };
+    assert_eq!(myth_15_3dfx(true, size(1)), 1);
+    assert_eq!(myth_15_3dfx(false, size(1)), 2);
+    // Software and OpenGL keep the desktop's size.
+    assert_eq!(myth_15_3dfx(true, size(0)), 2);
+    assert_eq!(myth_15_3dfx(true, size(3)), 2);
 }
 
 /// Run Fur Fighters' pool reset (53EF49) once, in a program made of the
@@ -7810,6 +8383,158 @@ fn a_loop_that_polls_an_event_with_no_time_to_wait_is_skipped() {
     assert!(stats.skipped > 100_000, "{stats:?}");
 }
 
+/// How what `exit_code_poll`'s loop waits for ends.
+#[derive(Clone, Copy, PartialEq)]
+enum PollEnd {
+    /// The thread sleeps 30 ms and returns.
+    Returns,
+    /// The thread computes in turns with the loop, and returns.
+    Computes,
+    /// The thread sleeps for good, and another one ends it after 30 ms.
+    Terminated,
+    /// The loop polls its own process, which the thread ends after 30 ms.
+    ProcessEnds,
+}
+
+/// The main thread waits for a thread's end, or its own process's, in a
+/// loop of GetExitCodeThread (GetExitCodeProcess), with `peeks` beside a
+/// PeekMessageA that finds nothing, as Magic: The Gathering waits for the
+/// player's move, and with `works` counting its passes in memory. Skipped
+/// or run, the loop sees the end at the same instruction (`idle_lockstep`),
+/// and the program ends with the code 2Ah of what it waited for.
+fn exit_code_poll(test: &str, end: PollEnd, peeks: bool, works: bool) -> rust_dos::idle::IdleStats {
+    let names: &[&str] = &[
+        "CreateThread",
+        "GetExitCodeThread",
+        "GetExitCodeProcess",
+        "GetCurrentProcess",
+        "ExitProcess",
+        "TerminateThread",
+        "Sleep",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names), ("USER32.DLL", &["PeekMessageA"])];
+    // The code at 0, the count at 4, the message at 8.
+    let image = program(BASE, false, imports, &[0; 0x28], |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        let mut over = a.create_label();
+        let mut spin = a.create_label();
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(over)?;
+        // The thread, which ends with 2Ah.
+        if end == PollEnd::Computes {
+            let mut count = a.create_label();
+            a.mov(ecx, 300_000)?;
+            a.set_label(&mut count)?;
+            a.add(edx, ecx)?;
+            a.dec(ecx)?;
+            a.jnz(count)?;
+        } else {
+            let ms = if end == PollEnd::Terminated { -1 } else { 30 };
+            a.push(ms)?;
+            a.call(f("Sleep"))?;
+        }
+        if end == PollEnd::ProcessEnds {
+            a.push(0x2A)?;
+            a.call(f("ExitProcess"))?;
+        }
+        a.mov(eax, 0x2A)?;
+        a.ret_1(4)?;
+        a.set_label(&mut over)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(f("CreateThread"))?;
+        a.mov(esi, eax)?;
+        if end == PollEnd::Terminated {
+            // Another thread, which gets the first one's handle.
+            let mut made = a.create_label();
+            a.push(0)?;
+            a.push(0)?;
+            a.push(esi)?;
+            a.call(made)?;
+            a.push(30)?;
+            a.call(f("Sleep"))?;
+            a.push(0x2A)?;
+            a.push(dword_ptr(esp + 8))?;
+            a.call(f("TerminateThread"))?;
+            a.ret_1(4)?;
+            a.set_label(&mut made)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.call(f("CreateThread"))?;
+        }
+        let poll = if end == PollEnd::ProcessEnds {
+            a.call(f("GetCurrentProcess"))?;
+            a.mov(esi, eax)?;
+            f("GetExitCodeProcess")
+        } else {
+            f("GetExitCodeThread")
+        };
+        a.set_label(&mut spin)?;
+        if peeks {
+            a.push(1)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(l.at(8) as i32)?;
+            a.call(l.import(names.len()))?;
+        }
+        a.push(l.data)?;
+        a.push(esi)?;
+        a.call(poll)?;
+        if works {
+            a.add(dword_ptr(l.at(4)), 1)?;
+        }
+        a.cmp(dword_ptr(l.data), 0x103)?; // STILL_ACTIVE
+        a.je(spin)?;
+        a.mov(eax, dword_ptr(l.data))?;
+        a.ret()
+    });
+    idle_lockstep(test, image)
+}
+
+#[test]
+fn a_loop_that_polls_a_threads_exit_code_is_skipped() {
+    let stats = exit_code_poll("poll_exit_code", PollEnd::Returns, true, false);
+    assert!(stats.proofs > 0, "{stats:?}");
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
+/// The exit code's own polls arm the loop: no PeekMessageA does.
+#[test]
+fn a_loop_of_get_exit_code_thread_alone_is_skipped() {
+    let stats = exit_code_poll("poll_exit_code_bare", PollEnd::Returns, false, false);
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
+#[test]
+fn a_loop_that_works_and_polls_an_exit_code_sees_the_end_on_time() {
+    let stats = exit_code_poll("poll_exit_code_count", PollEnd::Returns, true, true);
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
+/// The thread runs in turns with the loop, so the loop's passes are
+/// skipped only up to the end of its own turn each time.
+#[test]
+fn a_loop_that_polls_a_computing_threads_exit_code_sees_its_end_on_time() {
+    let stats = exit_code_poll("poll_exit_code_turns", PollEnd::Computes, false, false);
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
+#[test]
+fn a_loop_that_polls_a_thread_another_one_terminates_sees_its_end_on_time() {
+    let stats = exit_code_poll("poll_exit_code_killed", PollEnd::Terminated, false, false);
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
+/// GetExitCodeProcess, of the loop's own process, which ends in the wait.
+#[test]
+fn a_loop_that_polls_its_processs_exit_code_runs_until_the_process_ends() {
+    let stats = exit_code_poll("poll_exit_code_process", PollEnd::ProcessEnds, false, false);
+    assert!(stats.skipped > 100_000, "{stats:?}");
+}
+
 /// A thread that polls a mutex with WaitForMultipleObjects and no time to
 /// wait while the main thread holds it and sleeps, counting its passes in
 /// memory, with the handles in an array on its stack or elsewhere: the
@@ -9306,6 +10031,66 @@ fn a_dos_program_on_a_slow_cd_starts_after_its_caller_goes_on() {
     assert!(run_to_exit(&mut cpu, 3000), "{}", printed(&cpu));
     assert_eq!(cpu.errorlevel, 0x53);
     assert_eq!(fs::read(base.join("MARK.TXT")).unwrap(), b" X");
+    // The only thread was held while the drive read: at least the
+    // sector's 6 ms at 2x, which `cycles=auto` doesn't take for the
+    // program being idle.
+    let clock = &cpu.bus.clock;
+    let waited = clock.disk_wait / clock.cycles_per_ms() as u64;
+    assert!(waited >= 6, "{waited} ms of disk wait");
+}
+
+/// A Win32 program that times a ReadFile of 25600 bytes from a CD with
+/// timeGetTime at the default `cd_speed` gets at least a millisecond, so
+/// it can divide by it, as Betrayal in Antara does (#1389). It ends with
+/// the milliseconds.
+#[test]
+fn a_timed_read_from_a_cd_at_the_default_speed_takes_a_millisecond() {
+    let names = ["CreateFileA", "ReadFile", "ExitProcess", "timeGetTime"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &names[..3]), ("WINMM.DLL", &names[3..])];
+    // The file's name at 0, the count read at 0x20, the buffer at 0x40.
+    let mut data = b"D:\\DATA.BIN".to_vec();
+    data.resize(0x40 + 25600, 0);
+    let image = program(BASE, false, imports, &data, |a, l| {
+        let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+        for v in [0, 0, 3, 0, 1, i32::MIN, l.at(0) as i32] {
+            a.push(v)?;
+        }
+        a.call(f("CreateFileA"))?;
+        a.mov(ebx, eax)?;
+        a.call(f("timeGetTime"))?;
+        a.mov(esi, eax)?;
+        for v in [0, l.at(0x20) as i32, 25600, l.at(0x40) as i32] {
+            a.push(v)?;
+        }
+        a.push(ebx)?;
+        a.call(f("ReadFile"))?;
+        a.call(f("timeGetTime"))?;
+        a.sub(eax, esi)?;
+        // 200 if the read came short.
+        let mut done = a.create_label();
+        a.cmp(dword_ptr(l.at(0x20)), 25600)?;
+        a.je(done)?;
+        a.mov(eax, 200)?;
+        a.set_label(&mut done)?;
+        a.push(eax)?;
+        a.call(f("ExitProcess"))?;
+        a.int3()
+    });
+    let base = scratch("cd_read_default_speed", &[("T.EXE", image)]);
+    let dir = cdimage::scratch("cd_read_default_speed");
+    let disc = cdimage::iso("TESTDISC", &[cdimage::file("DATA.BIN", &[7; 25600])]);
+    fs::write(dir.join("DISC.ISO"), disc).unwrap();
+    let mut cpu = Cpu::new(base);
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    let options = rust_dos::disk::MountOptions::default();
+    cpu.bus
+        .mount_drive(3, &dir.join("DISC.ISO"), options, false)
+        .unwrap();
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    assert!(run_to_exit(&mut cpu, 200), "{}", printed(&cpu));
+    assert!((1..10).contains(&cpu.errorlevel), "{} ms", cpu.errorlevel);
 }
 
 /// What a Win32 program gets from the handles of its DOS program on
@@ -16304,6 +17089,113 @@ fn a_program_finds_its_paths_and_console() {
             call_with(a, f("DeleteFileA"), &[buffer])?;
             a.test(eax, eax)?;
             check(a, true, 7)?;
+            a.mov(eax, ebx)?;
+            a.ret()
+        }),
+    );
+    assert_eq!(code, 0xFF, "the checks that failed: {:08b}", !code);
+}
+
+/// A file that is there makes CREATE_NEW fail with ERROR_FILE_EXISTS also
+/// while it is open or a running program's, where the other opens fail
+/// with a sharing violation. So GetTempFileNameA goes on to the next
+/// number past a temporary file that is still open: 32 calls in a row,
+/// each file held open with no sharing, all give a file, as on Windows 98
+/// SE (fixtures/probe-temp-file-name). InstallShield's Windows Installer
+/// setups stop with "Error 1711" when one doesn't.
+#[test]
+fn a_new_file_isnt_made_over_one_that_is_open() {
+    use Arg::I;
+    const GENERIC_READ: u32 = 0x8000_0000;
+    const GENERIC_WRITE: u32 = 0x4000_0000;
+    const CREATE_NEW: u32 = 1;
+    const OPEN_EXISTING: u32 = 3;
+    const FILE_ATTRIBUTE_READONLY: u32 = 1;
+    const ERROR_ACCESS_DENIED: i32 = 5;
+    const ERROR_SHARING_VIOLATION: i32 = 32;
+    const ERROR_FILE_EXISTS: i32 = 80;
+    const CALLS: i32 = 32;
+    let names: &[&str] = &[
+        "GetTempFileNameA",
+        "CreateFileA",
+        "GetLastError",
+        "SetFileAttributesA",
+        "CopyFileA",
+        "CloseHandle",
+    ];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", names)];
+    // The directory, the prefix and the program's own file; at 30h the
+    // last handle and at 40h the name GetTempFileNameA gives.
+    let (dir, prefix, own, last, temp) = (0, 8, 0x10, 0x30, 0x40);
+    let mut data = vec![0; 0x200];
+    put(&mut data, dir, b".\0");
+    put(&mut data, prefix, b"pfx\0");
+    put(&mut data, own, b"C:\\T.EXE\0");
+    let (code, _) = run(
+        "new_file_over_open_one",
+        program(BASE, false, imports, &data, |a, l| {
+            let f = |name: &str| l.import(names.iter().position(|n| *n == name).unwrap());
+            let at = |offset: usize| I(l.at(offset as u32) as u32);
+            let open = |a: &mut CodeAssembler, name, access, share, disposition| {
+                let args = [at(name), I(access), I(share), I(0), I(disposition), I(0x80), I(0)];
+                call_with(a, f("CreateFileA"), &args)
+            };
+            // The open of `name` gives no handle, and the error is `error`.
+            // The error alone doesn't show that it failed: OPEN_EXISTING
+            // leaves the one of the call before when it succeeds.
+            let fails = |a: &mut CodeAssembler, name, access, disposition, error: i32, bit| {
+                open(a, name, access, 0, disposition)?;
+                a.mov(esi, eax)?;
+                a.call(f("GetLastError"))?;
+                a.xor(eax, error)?;
+                // 0 for INVALID_HANDLE_VALUE.
+                a.not(esi)?;
+                a.or(eax, esi)?;
+                check(a, false, bit)
+            };
+            a.xor(ebx, ebx)?;
+            // EDI counts the calls that gave a file, held open from then.
+            a.xor(edi, edi)?;
+            a.mov(esi, CALLS)?;
+            let mut next = a.create_label();
+            let mut failed = a.create_label();
+            a.set_label(&mut next)?;
+            let args = [at(dir), at(prefix), I(0), at(temp)];
+            call_with(a, f("GetTempFileNameA"), &args)?;
+            a.test(eax, eax)?;
+            a.jz(failed)?;
+            open(a, temp, GENERIC_WRITE, 0, OPEN_EXISTING)?;
+            a.cmp(eax, -1)?;
+            a.je(failed)?;
+            a.mov(dword_ptr(l.at(last)), eax)?;
+            a.inc(edi)?;
+            a.set_label(&mut failed)?;
+            a.dec(esi)?;
+            a.jnz(next)?;
+            a.cmp(edi, CALLS)?;
+            check(a, false, 0)?;
+            // The last one's file, open.
+            fails(a, temp, GENERIC_WRITE, CREATE_NEW, ERROR_FILE_EXISTS, 1)?;
+            fails(a, temp, GENERIC_WRITE, OPEN_EXISTING, ERROR_SHARING_VIOLATION, 2)?;
+            // The running program's.
+            fails(a, own, GENERIC_WRITE, CREATE_NEW, ERROR_FILE_EXISTS, 3)?;
+            fails(a, own, GENERIC_READ, OPEN_EXISTING, ERROR_SHARING_VIOLATION, 4)?;
+            // Read-only, and open for reading: no open can write to it,
+            // whatever its sharing, and that comes first.
+            a.mov(esi, dword_ptr(l.at(last)))?;
+            call_with(a, f("CloseHandle"), &[Arg::Esi])?;
+            let args = [at(temp), I(FILE_ATTRIBUTE_READONLY)];
+            call_with(a, f("SetFileAttributesA"), &args)?;
+            open(a, temp, GENERIC_READ, 0, OPEN_EXISTING)?;
+            fails(a, temp, GENERIC_WRITE, OPEN_EXISTING, ERROR_ACCESS_DENIED, 5)?;
+            fails(a, temp, GENERIC_READ, OPEN_EXISTING, ERROR_SHARING_VIOLATION, 6)?;
+            // Nor does CopyFileA copy onto it.
+            call_with(a, f("CopyFileA"), &[at(own), at(temp), I(0)])?;
+            a.mov(esi, eax)?;
+            a.call(f("GetLastError"))?;
+            a.xor(eax, ERROR_ACCESS_DENIED)?;
+            a.or(eax, esi)?;
+            check(a, false, 7)?;
             a.mov(eax, ebx)?;
             a.ret()
         }),

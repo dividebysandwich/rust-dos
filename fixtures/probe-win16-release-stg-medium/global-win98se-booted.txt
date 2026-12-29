@@ -1,0 +1,6 @@
+begin
+in=00000001 out=00000000 same-handle=1 same-owner=1 size=32/32 QI=0 AddRef=0 Release=0
+in=00000001 out=00000000 same-handle=1 same-owner=1 size=32/32 QI=0 AddRef=0 Release=0
+in=00000000 out=00000000 same-handle=1 same-owner=1 size=0/0 QI=0 AddRef=0 Release=0
+in=A55A0001 out=00000000 same-handle=1 same-owner=1 size=32/32 QI=0 AddRef=0 Release=0
+done

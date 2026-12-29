@@ -221,6 +221,15 @@ pub fn destroyed(cpu: &mut Cpu, id: u32) {
     palette::entries_gone(cpu, gdi);
 }
 
+/// The GDI palettes that DirectDraw's palettes are realized through.
+pub fn gdi_palettes(cpu: &mut Cpu) -> Vec<u32> {
+    let objects = state(cpu).objects.iter().flatten();
+    objects
+        .filter_map(|o| o.palette.as_ref().map(|p| *p.gdi))
+        .filter(|&gdi| gdi != 0)
+        .collect()
+}
+
 /// GetCaps(this, out).
 pub fn get_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(palette_of(cpu, args[0]));

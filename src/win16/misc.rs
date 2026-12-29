@@ -759,7 +759,7 @@ pub fn post(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Optio
         }
         P_WING_BITMAP => Some(wing_bitmap_made(cpu, value, d(1))),
         P_MCI => {
-            if value == 0 {
+            if value == 0 || d(3) == wmci::MCI_OPEN {
                 mci_returned(cpu, d(1), d(2), d(3));
             }
             // A status's answer, copied to the program's block, and the
@@ -2168,8 +2168,17 @@ const CALL_FRAME: usize = 10;
 
 /// The running task, as it asks for a message, makes the calls queued
 /// for it (`queue_call16`), and asks again when they are made. False
-/// when there are none.
+/// when there are none, or when the running thread isn't a task's.
+///
+/// USER's GetMessage and PeekMessage start with this, and so do
+/// USER32's: a wait in GetMessageA starts over there as it ends, and
+/// USER32's own loops, which track a menu or a scroll bar or run a
+/// message box, ask there. None of the task's 16-bit code may run in
+/// those loops, so nothing else would make the calls.
 pub fn call_queued16(cpu: &mut Cpu) -> bool {
+    if next_call16(cpu).is_none() {
+        return false;
+    }
     let mut resume = Context::of(cpu);
     resume.eip = resume.eip.wrapping_sub(crate::win32::TRAP_LEN);
     make_call16(cpu, resume)
@@ -2952,7 +2961,7 @@ fn mci_block32(cpu: &mut Cpu, segptr: u32, at16: u32, block: u32, msg: u32, flag
     widen(cpu, 0);
     match msg {
         wmci::MCI_OPEN => {
-            // wDeviceID comes back; the strings are 16:16 unless they
+            // wDeviceID comes back, 0 while none is written; the strings are 16:16 unless they
             // are numbers (the _ID flags). MCI_ANIM_OPEN_PARMS's and
             // MCI_DGV_OPEN_PARMS's hWndParent is a word.
             if flags & wmci::MCI_OPEN_TYPE != 0 && flags & wmci::MCI_OPEN_TYPE_ID == 0 {
@@ -2965,6 +2974,7 @@ fn mci_block32(cpu: &mut Cpu, segptr: u32, at16: u32, block: u32, msg: u32, flag
                 pointer(cpu, 16);
             }
             widen(cpu, 24);
+            w32(cpu, block + 4, 0);
         }
         wmci::MCI_INFO | wmci::MCI_SYSINFO => {
             // lpstrReturn; MCI_SYSINFO_PARMS's wDeviceType is a word.
@@ -3016,8 +3026,12 @@ fn mci_returned(cpu: &mut Cpu, block: u32, segptr: u32, msg: u32) {
     }
     match msg {
         wmci::MCI_OPEN => {
+            // An open that failed leaves an ID too if its device refused
+            // the element (fixtures/probe-mci-empty-element).
             let id = r32(cpu, block + 4);
-            super::write_16(cpu, at16 + 4, id as u16);
+            if id != 0 {
+                super::write_16(cpu, at16 + 4, id as u16);
+            }
         }
         wmci::MCI_STATUS | wmci::MCI_GETDEVCAPS => {
             let value = r32(cpu, block + 4);

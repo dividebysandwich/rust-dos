@@ -84,7 +84,7 @@ pub(crate) mod oleaut32;
 mod oledlg;
 mod olepro32;
 pub(crate) mod olesvr32;
-mod opengl32;
+pub(crate) mod opengl32;
 mod pace;
 mod pif;
 mod advpack;
@@ -144,6 +144,10 @@ mod wsock32;
 pub use heap::{ChurnBench as HeapChurnBench, churn_bench as heap_churn_bench};
 #[doc(hidden)]
 pub use heap::churn_bench_run as heap_churn_bench_run;
+#[doc(hidden)]
+pub use d3d8::draw::{DeclVerticesBench, decl_vertices_bench, decl_vertices_bench_run};
+#[doc(hidden)]
+pub use gdi32::draw::{FilmBlitBench, film_blit_bench, film_blit_bench_run};
 #[doc(hidden)]
 pub use gdi32::draw::{SpriteBlitBench, sprite_blit_bench, sprite_blit_bench_run};
 #[doc(hidden)]
@@ -853,6 +857,10 @@ pub struct Win32 {
     /// in a save state, and kept when a program ends or a state loads
     /// (`reset`), so that they count from the emulator's start.
     pub call_counts: CallCounts,
+    /// The place in the running process's `stub_pages` of the page that
+    /// the last call came from, where `in_stub_page` looks first: calls
+    /// come from the same DLL's stubs many times in a row.
+    last_stub_page: std::cell::Cell<usize>,
 
     /// The current directories SetCurrentDirectoryA was given with long
     /// names, as (the directory in short names, as DOS has it; as given),
@@ -1462,14 +1470,16 @@ pub fn execute_bench_run(b: &ExecuteBench) -> u32 {
 /// A draw that uses few of a long range of transformed vertices, all of
 /// which count in the clip status's extents, as Project IGI makes
 /// thousands of a second. For the instruction-count benchmark of that
-/// count (`ddraw::d3d::draw::clip_codes`, `benches/icount.rs`).
+/// count (`ddraw::d3d::draw::clip_codes_in_place`, `benches/icount.rs`).
 #[doc(hidden)]
 pub struct ClipStatusBench {
     setup: ddraw::d3d::pipeline::Setup,
     layout: ddraw::d3d::pipeline::Layout,
-    bytes: Vec<u8>,
+    /// The vertices, in the RAM that `pages` are of.
+    ram: Vec<u8>,
+    pages: crate::bus::guest::GuestPages,
     kept: Vec<ddraw::d3d::pipeline::Processed>,
-    used: Vec<bool>,
+    count: usize,
 }
 
 /// A `ClipStatusBench` of `count` vertices, the first 64 of them used.
@@ -1478,16 +1488,20 @@ pub fn clip_status_bench(count: usize) -> ClipStatusBench {
     use ddraw::d3d::pipeline::{self, Layout, Setup, Vertex};
     let setup = Setup::default();
     let layout = Layout::of(pipeline::FVF_TLVERTEX).expect("a valid FVF");
-    let bytes: Vec<u8> = (0..count)
+    let ram: Vec<u8> = (0..count)
         .flat_map(|k| {
             let (x, y) = ((k * 37 % 640) as f32, (k * 53 % 480) as f32);
             [x, y, 0.5, 1.0, 0.0, 0.0, 0.0, 0.0].map(f32::to_le_bytes)
         })
         .flatten()
         .collect();
-    let used: Vec<bool> = (0..count).map(|k| k < 64).collect();
+    let pages = crate::bus::guest::GuestPages {
+        first: 0,
+        len: ram.len(),
+        pages: (0..ram.len()).step_by(0x1000).collect(),
+    };
     let size = layout.size as usize;
-    let vertices: Vec<Vertex> = bytes
+    let vertices: Vec<Vertex> = ram
         .chunks(size)
         .take(64)
         .map(|b| layout.read(b))
@@ -1496,16 +1510,17 @@ pub fn clip_status_bench(count: usize) -> ClipStatusBench {
     ClipStatusBench {
         setup,
         layout,
-        bytes,
+        ram,
+        pages,
         kept,
-        used,
+        count,
     }
 }
 
 /// Take the vertices of `b` in once. Gives their extents.
 #[doc(hidden)]
 pub fn clip_status_bench_run(b: &ClipStatusBench) -> Option<[f32; 4]> {
-    ddraw::d3d::draw::sparse_clip_codes(&b.setup, &b.bytes, &b.layout, &b.kept, &b.used).1
+    ddraw::d3d::draw::clip_codes_in_place(&b.setup, &b.pages, &b.ram, &b.layout, &b.kept, b.count).1
 }
 
 /// The vtables of the built-in DLL with the most of them, by address,
@@ -1848,7 +1863,17 @@ pub(crate) fn in_stub_page(cpu: &Cpu, phys_ip: usize) -> bool {
     let Some(process) = running(cpu) else {
         return false;
     };
-    cpu.pm() && cpu.cpl == 3 && process.stub_pages.contains(&((phys_ip >> 12) as u32))
+    if !cpu.pm() || cpu.cpl != 3 {
+        return false;
+    }
+    let page = (phys_ip >> 12) as u32;
+    let last = &cpu.bus.win32.last_stub_page;
+    if process.stub_pages.get(last.get()) == Some(&page) {
+        return true;
+    }
+    let found = process.stub_pages.iter().position(|&p| p == page);
+    last.set(found.unwrap_or(0));
+    found.is_some()
 }
 
 /// Run the trap with id `id` (see `accepts`).
@@ -2932,14 +2957,15 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     dinput::process_ended(cpu, process.id, &tids);
     winmm::process_ended(cpu, process.id, &tids);
     // A built-in DLL's image stays reserved after its last FreeLibrary
-    // (`loader::unmap`): this finds GLIDE3X.DLL in a process that freed
-    // it too, which `modules` no longer lists.
-    let glide3 = glide::DLL3.base;
-    let had_glide3 = process
-        .memory
-        .region(glide3)
-        .is_some_and(|r| r.start == glide3 && r.kind == memory::MEM_IMAGE);
-    glide::process_ended(cpu, process.id, had_glide3);
+    // (`loader::unmap`): this finds Glide's in a process that freed them
+    // too, which `modules` no longer lists.
+    let had = |base: u32| {
+        let region = process.memory.region(base);
+        region.is_some_and(|r| r.start == base && r.kind == memory::MEM_IMAGE)
+    };
+    let had_glide3 = had(glide::DLL3.base);
+    let had_glide = had_glide3 || had(glide::DLL.base);
+    glide::process_ended(cpu, process.id, had_glide, had_glide3);
     opengl32::process_ended(cpu, process.id);
     dmusic::process_ended(cpu, process.id);
     dshow::process_ended(cpu, process.id);
@@ -2952,6 +2978,11 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
     if process.id == cpu.bus.win32.win16.pid {
         crate::win16::dos::release(cpu);
         cpu.bus.win32.win16 = crate::win16::State::default();
+        // The font files the programs added stay, without their modules:
+        // the next Win16 process can load one of them at the same handle.
+        for file in &mut cpu.bus.win32.gdi.font_files {
+            file.module = 0;
+        }
     }
     true
 }
@@ -3572,6 +3603,7 @@ crate::state_fields!(Win32 {
     older_images,
     mappings_due,
     call_counts,
+    last_stub_page,
     last_words,
 });
 

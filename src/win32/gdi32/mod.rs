@@ -301,7 +301,8 @@ pub struct Palette {
     /// The entries: red, green, blue and flags.
     pub entries: Vec<[u8; 4]>,
     /// On a desktop of 256 colours, the system palette's index of each
-    /// entry, from when it was last realized; empty before.
+    /// entry once the palette is in the foreground, which bitmaps drawn
+    /// through it hold; empty before it was first realized.
     pub mapping: Vec<u8>,
     /// Which entries had no entry of the system palette left when the
     /// palette was mapped, and share the entry of their nearest color
@@ -310,6 +311,18 @@ pub struct Palette {
     /// with `mapping`, and in a state saved before W32 105, where the
     /// first of the entries sharing one gives it its color.
     pub nearest: crate::savestate::Since<{ palette::NEAREST_SAVED }, Vec<bool>>,
+    /// The system palette's index each entry got on the screen when the
+    /// palette was last realized: `mapping`'s in the foreground, others in
+    /// the background (`palette::show_behind`). It stays when the mapping
+    /// goes, as RealizePalette counts from it (`last_screen_entry`). Empty
+    /// before the first realization, and in a state saved before W32 254.
+    pub screen: crate::savestate::Since<{ palette::SCREEN_SAVED }, Vec<u8>>,
+    /// Whether `screen` still holds: no realization in the foreground
+    /// changed anything or came after the last realized palette was lost
+    /// (`palette::LAST_LOST`), and no other palette became the primary one,
+    /// since the palette was realized. Realizing it in the background then
+    /// does nothing.
+    pub placed: crate::savestate::Since<{ palette::SCREEN_SAVED }, bool>,
 }
 
 impl Palette {
@@ -318,6 +331,24 @@ impl Palette {
     pub fn clear_mapping(&mut self) {
         self.mapping.clear();
         self.nearest.clear();
+        self.placed.0 = false;
+    }
+
+    /// The system palette's index that the entry `k` has on the screen;
+    /// none while the palette has no mapping.
+    pub fn screen_entry(&self, k: usize) -> Option<usize> {
+        self.mapping.get(k)?;
+        self.last_screen_entry(k)
+    }
+
+    /// The index the entry `k` got on the screen at the last realization,
+    /// also once UnrealizeObject or new colors took the mapping. A state
+    /// saved before W32 254 has only the mapping, by which palettes in the
+    /// background showed their colors too then.
+    pub fn last_screen_entry(&self, k: usize) -> Option<usize> {
+        let known = !self.screen.is_empty();
+        let table = if known { &self.screen.0 } else { &self.mapping };
+        table.get(k).map(|&i| i as usize)
     }
 }
 
@@ -405,8 +436,10 @@ pub struct State {
     /// SetSystemPaletteUse's setting: SYSPAL_STATIC or SYSPAL_NOSTATIC.
     pub static_use: u32,
     /// The palette realized in the foreground (USER's primary palette),
-    /// and the one realized last.
+    /// and the one realized last. The first keeps the handle of a palette
+    /// that was deleted (`palette::palette_deleted`).
     pub primary_palette: u32,
+    /// `palette::LAST_LOST` once that one was deleted or got new colors.
     pub last_realized: u32,
     /// The handles of the memory DCs DeleteDC deleted, until their place
     /// holds an object again: a blit from one fails and counts as its
@@ -465,9 +498,12 @@ impl State {
     /// A new object's handle, or None when there are too many.
     pub fn add(&mut self, object: Object) -> Option<u32> {
         let len = self.objects.len();
+        // The place of a deleted primary palette is the next palette's
+        // (`palette::add_palette`), unless there is no other.
+        let kept = slot(self.primary_palette).filter(|&i| i < len && self.objects[i].is_none());
         let free = (0..len)
             .map(|i| (self.next + i) % len.max(1))
-            .find(|&i| i >= STOCK_COUNT && self.objects[i].is_none());
+            .find(|&i| i >= STOCK_COUNT && self.objects[i].is_none() && Some(i) != kept);
         let i = match free {
             Some(i) if len >= 256 => i,
             _ if len < MAX_OBJECTS => {
@@ -475,7 +511,7 @@ impl State {
                 len
             }
             Some(i) => i,
-            None => return None,
+            None => kept?,
         };
         self.next = i + 1;
         self.objects[i] = Some(object);
@@ -921,7 +957,9 @@ pub fn get_object_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// DeleteObject(handle): an object selected into a DC goes when it is
-/// deselected; stock objects stay. A DC goes as DeleteDC deletes it, its
+/// deselected; stock objects stay. A program's DeleteObject of a palette
+/// that a DC has does nothing (`record.rs`), this one of the system's own
+/// lets it go like the others. A DC goes as DeleteDC deletes it, its
 /// bitmap free to be selected into another, and a window DC stays, as
 /// it does for DeleteDC. Both return TRUE. Windows 98 SE does so for a
 /// memory DC, a window's GetDC DC and the screen's (#2161), and Beetle
@@ -1024,6 +1062,7 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
         print::abort_doc(cpu, hdc);
     }
     let mut bitmaps = Vec::new();
+    let mut palettes = Vec::new();
     for (i, o) in gdi(cpu).objects.iter_mut().enumerate() {
         let goes = o.as_ref().is_some_and(|o| {
             let cache = matches!(&o.kind, Kind::Dc { dc } if dc::is_cache_dc(dc));
@@ -1037,8 +1076,18 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
             {
                 bitmaps.push((handle(i), bitmap.row_bytes()));
             }
+            if let Some(Object {
+                kind: Kind::Palette { .. },
+                ..
+            }) = o
+            {
+                palettes.push(handle(i));
+            }
             *o = None;
         }
+    }
+    for palette in palettes {
+        palette::palette_deleted(cpu, palette);
     }
     for (bitmap, size) in bitmaps {
         crate::win32::shims::win31::gdi_heap::bitmap_freed(cpu, bitmap);
@@ -2086,7 +2135,9 @@ crate::state_fields!(Bitmap {
 crate::state_fields!(Palette {
     entries,
     mapping,
-    nearest
+    nearest,
+    screen,
+    placed
 });
 crate::state_fields!(Object {
     kind,

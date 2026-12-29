@@ -6,7 +6,7 @@ use crate::opl::Chip;
 use crate::video::{self, ADDR_VGA_GRAPHICS, SIZE_GRAPHICS, VideoMode};
 use video_bus::Path;
 
-mod guest;
+pub(crate) mod guest;
 pub mod port_log;
 mod profile;
 pub mod s3;
@@ -471,6 +471,8 @@ pub struct Bus {
     gus_line: Option<u8>,
     /// The AdLib Gold, if one is installed (`adlibgold`).
     pub adlib_gold: Option<Box<crate::adlibgold::AdlibGold>>,
+    /// The ReelMagic MPEG-1 card, if one is installed (`reelmagic`).
+    pub reelmagic: Option<Box<crate::reelmagic::ReelMagic>>,
     /// The IRQ the AdLib Gold's interrupt line holds up, if any.
     adlib_gold_line: Option<u8>,
     /// The AWE32's EMU8000, with a Sound Blaster AWE32.
@@ -497,6 +499,10 @@ pub struct Bus {
     pub disknoise: crate::disknoise::DiskNoise,
     /// The monitor's sounds (`monitor_effects`).
     pub monitor_noise: crate::monitor_noise::MonitorNoise,
+    /// For each 3D card (`render::host::Card`), whether the log said that
+    /// the CPU draws it although the settings ask for OpenGL, and with true
+    /// the screen too (`render::host::draws_in_software`).
+    pub cpu_draws_told: [Option<bool>; 2],
     /// Bumped each time the machine is reset or a system it boots starts:
     /// the monitor's power effects show a power on.
     pub power_ons: u32,
@@ -602,6 +608,18 @@ pub struct Bus {
     /// Optional observer for every block of mixed audio samples produced by
     /// `pump_audio` (44.1 kHz mono i16). Used by the debug audio stream.
     pub audio_hook: Option<AudioHook>,
+}
+
+/// Copy `from` to the slice `to` of the same length, where most copies are
+/// of a word or a dword: those have a length known to the compiler, so that
+/// they aren't calls of the C library's memcpy.
+#[inline(always)]
+fn copy_small(to: &mut [u8], from: &[u8]) {
+    match to.len() {
+        4 => to[..4].copy_from_slice(&from[..4]),
+        2 => to[..2].copy_from_slice(&from[..2]),
+        _ => to.copy_from_slice(from),
+    }
 }
 
 impl Bus {
@@ -764,7 +782,8 @@ impl Bus {
     /// (`read_mapped`).
     pub(crate) fn read_into(&self, addr: usize, data: &mut [u8]) {
         if self.is_plain_run(addr, data.len()) {
-            data.copy_from_slice(&self.ram[addr..addr + data.len()]);
+            let from = &self.ram[addr..addr + data.len()];
+            copy_small(data, from);
         } else {
             self.read_mapped(addr, data);
         }
@@ -1669,7 +1688,7 @@ impl Bus {
         // Where its host renderer has newer pixels, the card notes
         // these bytes as card memory's.
         self.toadforce_writing(offset, bytes.len());
-        self.vbe.vram[offset..offset + bytes.len()].copy_from_slice(bytes);
+        copy_small(&mut self.vbe.vram[offset..offset + bytes.len()], bytes);
         self.vram_written(offset, bytes.len());
     }
 
@@ -1960,14 +1979,14 @@ impl Bus {
     pub fn slow_batch(&mut self, speed: u32) {
         let clock = &self.clock;
         let ticks = |count: u64| (count != u64::MAX).then(|| clock.ticks_at(count));
-        let (end, stop) = (ticks(clock.batch_end()), ticks(clock.deadline));
+        let (end, stop) = (ticks(clock.batch_end()), ticks(clock.due()));
         self.set_cycles_per_ms(speed);
         let count = |clock: &crate::timer::Clock, ticks: Option<u64>| {
             ticks.map_or(u64::MAX, |ticks| clock.icount_at(ticks))
         };
         self.clock.set_batch_end(count(&self.clock, end));
         self.clock.schedule(self.next_event());
-        self.clock.deadline = self.clock.deadline.min(count(&self.clock, stop));
+        self.clock.due_by(count(&self.clock, stop));
     }
 
     /// Recompute when the next timer event is due, after a device's own
@@ -2031,7 +2050,7 @@ impl Bus {
     /// Ultrasound's next timer, DMA or voice interrupt, the retrace a
     /// 3dfx card's swap waits for, or the built-in Windows's multimedia
     /// timers and devices.
-    fn next_event(&self) -> Option<u64> {
+    pub(crate) fn next_event(&self) -> Option<u64> {
         let sb = self.sb.as_ref().and_then(|sb| sb.next_event());
         let gus = self.gus_next_event();
         [
@@ -2039,6 +2058,7 @@ impl Bus {
             sb,
             gus,
             self.adlib_gold_next_event(),
+            self.reelmagic.as_ref().and_then(|card| card.next_event()),
             self.voodoo_next_event(),
             self.banshee_next_event(),
             self.powervr_next_event(),
@@ -2083,6 +2103,10 @@ impl Bus {
             // by now and so no longer its next event: the card's line is
             // checked at every service.
             self.adlib_gold_advance();
+        }
+        let film = self.reelmagic.as_ref().and_then(|card| card.next_event());
+        if film.is_some_and(|t| t <= now) {
+            self.reelmagic_service();
         }
         if self.voodoo_next_event().is_some_and(|t| t <= now) {
             self.voodoo_service();
@@ -2296,6 +2320,17 @@ impl Bus {
         }
         let mut settled = quiet;
 
+        // The sound of the ReelMagic card's films, up to the present.
+        let film = self
+            .reelmagic
+            .as_mut()
+            .filter(|card| !card.is_silent())
+            .map(|card| {
+                let mut out = vec![(0.0, 0.0); frames];
+                card.sound(now, &mut out);
+                out
+            });
+
         let ((vl, vr), (fl, fr)) = self.sb.as_ref().map_or(((1.0, 1.0), (1.0, 1.0)), |sb| sb.volumes());
         let (cl, cr) = self.sb.as_ref().map_or((1.0, 1.0), |sb| sb.cd_volume());
         // The built-in Windows's mixer and MIDI volume, 1 until a program
@@ -2426,6 +2461,9 @@ impl Bus {
             if let Some(cms) = &mut self.cms {
                 let frame = cms.render();
                 self.mixer.add(&mut mix, &mut peaks, Channel::Cms, frame);
+            }
+            if let Some(frames) = &film {
+                self.mixer.add(&mut mix, &mut peaks, Channel::ReelMagic, frames[n]);
             }
             if let Some(frames) = &windows {
                 self.mixer.add(&mut mix, &mut peaks, Channel::Windows, frames[n]);
@@ -2619,6 +2657,7 @@ impl Bus {
             && self.lpt_dac.is_none()
             && !self.tandy_sound_enabled()
             && self.cms.as_ref().is_none_or(|cms| cms.is_quiet())
+            && self.reelmagic.as_ref().is_none_or(|card| card.is_silent())
     }
 
     /// Keep the queues of output in bounds.
@@ -2875,7 +2914,9 @@ impl Bus {
     /// instruction of the handler.
     #[inline(always)]
     pub fn interrupt_requested(&self) -> bool {
-        self.pic.pending().is_some() || self.mouse.pending_callback_events & self.mouse.callback_mask != 0
+        self.pic.pending().is_some()
+            || self.mouse.pending_callback_events & self.mouse.callback_mask != 0
+            || self.reelmagic.as_ref().is_some_and(|card| card.wants_program())
     }
 
     /// Work out `irq_ready` again.

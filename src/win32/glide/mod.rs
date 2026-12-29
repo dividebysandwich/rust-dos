@@ -112,8 +112,10 @@ pub fn state(cpu: &mut Cpu) -> &mut State {
 /// already. So is its copy of GLIDE3X.DLL's data, where 3dfx's library
 /// keeps Glide 3's vertex layout and depth range: if it had the DLL
 /// (`had_glide3`), the next program starts without them, unless another
-/// process has the card open and the state is that process's.
-pub fn process_ended(cpu: &mut Cpu, pid: u32, had_glide3: bool) {
+/// process has the card open and the state is that process's. The last
+/// display's texture memory goes in the same way with a process that had
+/// either library (`had_glide`).
+pub fn process_ended(cpu: &mut Cpu, pid: u32, had_glide: bool, had_glide3: bool) {
     let owner = state(cpu).owner;
     if owner == pid {
         let s = state(cpu);
@@ -122,7 +124,27 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32, had_glide3: bool) {
         *s.window = Default::default();
         api::close(cpu);
     }
+    if had_glide && (owner == 0 || owner == pid) {
+        state(cpu).screen.tex_size = [0; 2];
+    }
     if had_glide3 && (owner == 0 || owner == pid) {
         state(cpu).g3 = glide3::State::default();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A program that never had Glide can end beside a game whose display is
+    /// closed, and the game's grTexMaxAddress stays. It goes with the game.
+    #[test]
+    fn another_programs_end_leaves_the_last_displays_texture_memory() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        state(&mut cpu).screen.tex_size = [0x69_E800; 2];
+        process_ended(&mut cpu, 7, false, false);
+        assert_eq!(state(&mut cpu).screen.tex_size, [0x69_E800; 2]);
+        process_ended(&mut cpu, 8, true, false);
+        assert_eq!(state(&mut cpu).screen.tex_size, [0; 2]);
     }
 }

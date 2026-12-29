@@ -1,0 +1,13 @@
+{
+ "args": {
+  "installed": {
+   "OVRREICH/OTR95.EXE": "cd158928ba4b729b0ce0fc09fa8cda19",
+   "WINDOWS/SYSTEM/QTIM32.DLL": "1742b0621cb81641950a62ed92cf988f",
+   "WINDOWS/SYSTEM/RPZA32.QTC": "dd847a03e780d39a0d2ef1e333fe569d",
+   "REGISTRY.REG": "e9e249370c06fbc909a764b4cc6facd3"
+  },
+  "disc": {
+   ".": "e0e324ebe59d3469f878550e1bd41461"
+  }
+ }
+}

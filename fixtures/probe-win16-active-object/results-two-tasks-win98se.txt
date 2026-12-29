@@ -1,0 +1,10 @@
+owner initialize hr=00000000 detail=0
+owner register hr=00000000 detail=2
+child initialize hr=00000000 detail=0
+owner ready after launch hr=00000000 detail=2
+child lookup owner hr=00000000 detail=0
+child revoke owner hr=80000003 detail=0
+child register same class hr=000401E7 detail=2
+child lookup own hr=00000000 detail=0
+child after uninitialize hr=00000000 detail=1
+done

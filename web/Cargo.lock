@@ -961,9 +961,9 @@ dependencies = [
 
 [[package]]
 name = "oxideav-mpeg12video"
-version = "0.0.14"
+version = "0.0.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "200b1423600b8346ea96c2c2b7ee2a5a04094763dd64e92b943627288af60580"
+checksum = "e768f806de06a28efb5b8729d8e89a3e29329ab68d5ffa85b71d6df91227d407"
 dependencies = [
  "oxideav-core",
 ]
@@ -1086,10 +1086,7 @@ dependencies = [
  "md-5",
  "memchr",
  "miniz_oxide 0.9.1",
- "oxideav-core",
  "oxideav-indeo",
- "oxideav-mp2",
- "oxideav-mpeg12video",
  "png",
  "rust-dos-adlibgold",
  "rust-dos-audio-core",
@@ -1100,12 +1097,14 @@ dependencies = [
  "rust-dos-inno",
  "rust-dos-installshield",
  "rust-dos-lpt-dac",
+ "rust-dos-mpeg1",
  "rust-dos-mpu401",
  "rust-dos-mt32",
  "rust-dos-ne",
  "rust-dos-opl",
  "rust-dos-pe",
  "rust-dos-rc",
+ "rust-dos-reelmagic",
  "rust-dos-runlock",
  "rust-dos-savestate",
  "rust-dos-sc55",
@@ -1204,6 +1203,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust-dos-mpeg1"
+version = "1.11.1"
+dependencies = [
+ "oxideav-core",
+ "oxideav-mp2",
+ "oxideav-mpeg12video",
+]
+
+[[package]]
 name = "rust-dos-mpu401"
 version = "1.11.1"
 dependencies = [
@@ -1248,6 +1256,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "rust-dos-reelmagic"
+version = "1.11.1"
+dependencies = [
+ "rust-dos-mpeg1",
+ "rust-dos-savestate",
+]
+
+[[package]]
 name = "rust-dos-runlock"
 version = "1.11.1"
 dependencies = [
@@ -1266,7 +1282,6 @@ version = "1.11.1"
 name = "rust-dos-sc55"
 version = "1.11.1"
 dependencies = [
- "dirs",
  "rust-dos-hostdirs",
  "rust-dos-zip",
  "sha2",

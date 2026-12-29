@@ -635,6 +635,138 @@ fn dpmi_0300h_runs_a_handler_a_task_put_in_the_vector_table() {
     assert_eq!(exit, 0x42, "{log}");
 }
 
+/// The block at BX:CX and SI:DI, whose first byte is to be 5Ah, through the
+/// selector at `RM_SEG`.
+fn block_holds(a: &mut CodeAssembler, bad: CodeLabel) -> Result<(), IcedError> {
+    a.cmp(bx, si)?;
+    a.jne(bad)?;
+    a.cmp(cx, di)?;
+    a.jne(bad)?;
+    a.mov(dx, cx)?;
+    a.mov(cx, bx)?;
+    a.mov(bx, word_ptr(RM_SEG))?;
+    a.mov(ax, 0x0007)?; // the selector's base
+    a.int(0x31)?;
+    a.mov(es, bx)?;
+    a.cmp(byte_ptr(0).es(), 0x5A)?;
+    a.jne(bad)
+}
+
+/// DPMI 0503h, as Windows 98 SE has it (fixtures/probe-dpmi-resize): a
+/// block that needs more pages moves with what it holds, and one that
+/// doesn't stays. A resize to nothing, and one of the handle from before
+/// the move, fail with AX as it was. The 32-bit engine of Chessmaster 4000
+/// Turbo ran out of memory at once, as every resize failed. The block is
+/// where one was freed before it, whose pages the processor mustn't find
+/// there any more: what is written then goes to the block's own.
+#[test]
+fn dpmi_0503h_resizes_a_block() {
+    const OLD: u32 = 0x20;
+    let main = asm16(|a| {
+        let mut bad = a.create_label();
+        a.xor(ax, ax)?;
+        a.mov(cx, 1)?;
+        a.int(0x31)?;
+        a.mov(word_ptr(RM_SEG), ax)?;
+        a.mov(bx, ax)?;
+        a.mov(ax, 0x0008)?; // its limit
+        a.xor(cx, cx)?;
+        a.mov(dx, 0xFFFF)?;
+        a.int(0x31)?;
+        a.jc(bad)?;
+        a.mov(ax, 0x0501)?;
+        a.xor(bx, bx)?;
+        a.mov(cx, 0x2000)?;
+        a.int(0x31)?;
+        a.jc(bad)?;
+        a.mov(dx, cx)?;
+        a.mov(cx, bx)?;
+        a.mov(bx, word_ptr(RM_SEG))?;
+        a.mov(ax, 0x0007)?;
+        a.int(0x31)?;
+        a.mov(es, bx)?;
+        a.mov(byte_ptr(0).es(), 1)?;
+        a.mov(byte_ptr(0x1000).es(), 2)?;
+        a.mov(ax, 0x0502)?;
+        a.int(0x31)?;
+        a.jc(bad)?;
+        a.mov(ax, 0x0501)?;
+        a.xor(bx, bx)?;
+        a.mov(cx, 0x2000)?;
+        a.int(0x31)?;
+        a.jc(bad)?;
+        a.mov(word_ptr(OLD), si)?;
+        a.mov(word_ptr(OLD + 2), di)?;
+        a.mov(dx, cx)?;
+        a.mov(cx, bx)?;
+        a.mov(bx, word_ptr(RM_SEG))?;
+        a.mov(ax, 0x0007)?;
+        a.int(0x31)?;
+        a.mov(es, bx)?;
+        a.mov(byte_ptr(0).es(), 0x5A)?;
+        // To 3 pages: elsewhere.
+        a.mov(ax, 0x0503)?;
+        a.xor(bx, bx)?;
+        a.mov(cx, 0x2001)?;
+        a.int(0x31)?;
+        a.jc(bad)?;
+        a.mov(ax, si)?;
+        a.xor(ax, word_ptr(OLD))?;
+        a.mov(dx, di)?;
+        a.xor(dx, word_ptr(OLD + 2))?;
+        a.or(ax, dx)?;
+        a.jz(bad)?;
+        block_holds(a, bad)?;
+        // To fewer bytes and to its 3 pages again: where it is.
+        for size in [100, 0x3000] {
+            a.push(si)?;
+            a.push(di)?;
+            a.mov(ax, 0x0503)?;
+            a.xor(bx, bx)?;
+            a.mov(cx, size)?;
+            a.int(0x31)?;
+            a.pop(dx)?;
+            a.pop(ax)?;
+            a.jc(bad)?;
+            a.cmp(ax, si)?;
+            a.jne(bad)?;
+            a.cmp(dx, di)?;
+            a.jne(bad)?;
+            block_holds(a, bad)?;
+        }
+        // To nothing, and by the old handle.
+        a.mov(ax, 0x0503)?;
+        a.xor(bx, bx)?;
+        a.xor(cx, cx)?;
+        a.int(0x31)?;
+        a.jnc(bad)?;
+        a.cmp(ax, 0x0503)?;
+        a.jne(bad)?;
+        a.push(si)?;
+        a.push(di)?;
+        a.mov(si, word_ptr(OLD))?;
+        a.mov(di, word_ptr(OLD + 2))?;
+        a.mov(cx, 0x1000)?;
+        a.int(0x31)?;
+        a.pop(di)?;
+        a.pop(si)?;
+        a.jnc(bad)?;
+        // The block is there still, and goes by its new handle.
+        a.mov(ax, 0x0502)?;
+        a.int(0x31)?;
+        a.jc(bad)?;
+        a.mov(ax, 0x4C01)?;
+        a.int(0x21)?;
+        a.set_label(&mut bad)?;
+        a.mov(ax, 0x4C02)?;
+        a.int(0x21)
+    });
+    let mut code = Code::new();
+    code.emit(&main);
+    let (exit, log) = run("dpmi_0503h", program(&code, CODE));
+    assert_eq!(exit, 1, "{log}");
+}
+
 #[test]
 fn dpmi_0300h_runs_the_bios_for_a_vector_it_has() {
     // INT 12h through the vector table's own handler, the BIOS's: the
@@ -1416,6 +1548,247 @@ fn entry_addr_proc_gives_a_stub_for_a_system_function_the_built_in_module_lacks(
         log.contains("An import of USER.#275 the module doesn't have"),
         "{log}"
     );
+}
+
+/// EntryAddrProc leaves AX OR DX in CX, as on Windows 98 SE
+/// (fixtures/probe-win16-loader-registers): the loader of a program that
+/// Blinker compressed takes 0 there for a missing function, whatever AX
+/// and DX are. ZF is set only without an address. The exit code has bit 0
+/// for a wrong CX or ZF with an address, and bit 1 for a clear ZF or
+/// anything but 0 in AX, DX and CX without one.
+#[test]
+fn entry_addr_proc_tells_in_cx_whether_it_has_an_address() {
+    let mut code = Code::new();
+    let user = code.here() + 2;
+    code.push_far(0);
+    code.call("KERNEL", 47); // GetModuleHandle
+    code.emit(&[0x8B, 0xF0, 0x56]).push(1); // mov si, ax; push si; push 1
+    code.emit(&[0xB9, 0x00, 0x00]); // mov cx, 0
+    code.call("KERNEL", 667); // EntryAddrProc(USER, 1)
+    code.emit(&[
+        0x75, 0x02, // jnz +2
+        0x33, 0xC9, // xor cx, cx
+        0x0B, 0xC2, // or ax, dx
+        0x33, 0xC1, // xor ax, cx
+        0xE3, 0x02, // jcxz +2
+        0xEB, 0x03, // jmp +3
+        0xB8, 0x01, 0x00, // mov ax, 1: no address
+        0xF7, 0xD8, // neg ax: CF for a CX other than AX OR DX
+        0x1B, 0xC0, // sbb ax, ax
+        0x25, 0x01, 0x00, // and ax, 1
+        0x50, // push ax
+        0x56, // push si
+    ]);
+    code.push(0).emit(&[0xB9, 0x34, 0x12]); // push 0; mov cx, 1234h
+    code.call("KERNEL", 667); // EntryAddrProc(USER, 0)
+    code.emit(&[
+        0x74, 0x02, // jz +2
+        0xB1, 0x01, // mov cl, 1
+        0x0B, 0xC2, // or ax, dx
+        0x0B, 0xC1, // or ax, cx
+        0xF7, 0xD8, // neg ax: CF for anything but 0
+        0x1B, 0xC0, // sbb ax, ax
+        0x25, 0x02, 0x00, // and ax, 2
+        0x59, // pop cx
+        0x0B, 0xC1, // or ax, cx
+    ]);
+    code.exit_al();
+    let at = code.here();
+    code.patch(user, at);
+    code.emit(b"USER\0");
+    let (exit, log) = win16::run("entry_addr_proc_cx", program(&code, CODE));
+    assert_eq!(exit, 0, "{log}");
+}
+
+/// A program whose data, stack and heap don't fit into a segment, the
+/// stack being at least 5 KB: WinExec gives 8, out of memory, as on
+/// Windows 98 SE (fixtures/probe-win16-self-loading, SELFN3 to SELFND),
+/// though the header's stack would fit. A minimum allocation of 0 starts.
+#[test]
+fn a_program_without_room_for_5_kb_of_stack_does_not_start() {
+    for (alloc, heap, starts) in [
+        (0xEF10u32, 0x400, false),
+        (0xE000, 0x1000, false),
+        (0xE800, 0x400, false),
+        (0xEC00, 0, false),
+        (0xE7FE, 0x400, false),
+        (0xE7F0, 0x400, true),
+        (0x1_0000, 0, true), // 0 in the header
+    ] {
+        let mut b = ne::Builder::new("BIG", ne::PROTMODE | ne::MULTIPLEDATA);
+        let code = b.segment(ne::SegmentSpec {
+            data: vec![0xB8, 0x00, 0x4C, 0xCD, 0x21], // mov ax, 4C00h; int 21h
+            flags: CODE,
+            alloc: 0,
+            relocations: Vec::new(),
+        });
+        let data = b.segment(ne::SegmentSpec {
+            data: vec![0],
+            flags: ne::SEG_DATA,
+            alloc,
+            relocations: Vec::new(),
+        });
+        b.auto_data(data, heap, 0x800);
+        b.entry_point(code, 0);
+        b.initial_stack(data, 0);
+        let big = b.build();
+
+        let mut code = Code::new();
+        let name = code.here() + 2;
+        code.push_far(0).push(1);
+        code.call("KERNEL", 166); // WinExec
+        code.emit(&[
+            0x3D, 0x20, 0x00, // cmp ax, 32
+            0x72, 0x02, // jb +2
+            0xB0, 0x20, // mov al, 32
+        ]);
+        code.exit_al();
+        let at = code.here();
+        code.patch(name, at);
+        code.emit(b"BIG.EXE\0");
+        let (exit, log) = win16::run_with("no_room_for_stack", program(&code, CODE), |_, dir| {
+            std::fs::write(dir.join("BIG.EXE"), &big).unwrap();
+        });
+        assert_eq!(exit, if starts { 32 } else { 8 }, "{alloc:04X} {heap:04X}\n{log}");
+    }
+}
+
+/// call far [es:24h] with ES from SI: FarSetOwner from a loader's table.
+const CALL_SET_OWNER: &[u8] = &[0x8E, 0xC6, 0x26, 0xFF, 0x1E, 0x24, 0x00];
+
+/// Load SELF.DLL and put the selector of its loader's segment into SI,
+/// where KERNEL has written the functions for loaders. Gives what writes
+/// the names it uses, for after the code.
+fn loader_table_in_si(code: &mut Code) -> impl FnOnce(&mut Code) + use<> {
+    let file = code.here() + 2;
+    code.push_far(0);
+    code.call("KERNEL", 95); // LoadLibrary
+    let module = code.here() + 2;
+    code.push_far(0);
+    code.call("KERNEL", 47); // GetModuleHandle
+    code.emit(&[
+        0x8E, 0xC0, // mov es, ax
+        0x26, 0x8B, 0x1E, 0x22, 0x00, // mov bx, es:[22h]: the segment table
+        0x26, 0x8B, 0x77, 0x08, // mov si, es:[bx+8]: segment 1's handle
+        0x83, 0xCE, 0x01, // or si, 1
+    ]);
+    move |code| {
+        for (at, name) in [(file, "SELF.DLL\0"), (module, "SELF\0")] {
+            let here = code.here();
+            code.patch(at, here);
+            code.emit(name.as_bytes());
+        }
+    }
+}
+
+/// Run `code` with SELF.DLL beside it.
+fn run_with_self_dll(name: &str, code: &Code) -> (u8, String) {
+    win16::run_with(name, program(code, CODE), |_, dir| {
+        std::fs::write(dir.join("SELF.DLL"), self_loading_dll(false)).unwrap();
+    })
+}
+
+/// MyAlloc gives a moveable block's selector in AX and its handle in DX
+/// and CX, and FarSetOwner the handle in AX and the selector in DX, as on
+/// Windows 98 SE (fixtures/probe-win16-loader-registers). The exit code
+/// has bit 0 for wrong registers after MyAlloc and bit 1 after
+/// FarSetOwner.
+#[test]
+fn my_alloc_and_far_set_owner_give_the_selector_and_the_handle() {
+    let mut code = Code::new();
+    let names = loader_table_in_si(&mut code);
+    code.push(0x1D50).push(0x120).push(0);
+    code.emit(&[0xB9, 0x00, 0x00]); // mov cx, 0
+    code.call("KERNEL", 668); // MyAlloc
+    code.emit(&[
+        0x8B, 0xFA, // mov di, dx
+        0x8B, 0xDA, // mov bx, dx
+        0x83, 0xCB, 0x01, // or bx, 1
+        0x33, 0xC3, // xor ax, bx: 0 for the selector
+        0x33, 0xCA, // xor cx, dx: 0 for the handle
+        0x0B, 0xC1, // or ax, cx
+        0xF7, 0xD8, // neg ax: CF for a wrong register
+        0x1B, 0xC0, // sbb ax, ax
+        0x25, 0x01, 0x00, // and ax, 1
+        0x50, // push ax
+        0x57, 0x57, // push di; push di
+    ]);
+    code.emit(CALL_SET_OWNER); // FarSetOwner(the block, its handle)
+    code.emit(&[
+        0x33, 0xC7, // xor ax, di: 0 for the handle
+        0x83, 0xCF, 0x01, // or di, 1
+        0x33, 0xD7, // xor dx, di: 0 for the selector
+        0x0B, 0xC2, // or ax, dx
+        0xF7, 0xD8, // neg ax: CF for a wrong register
+        0x1B, 0xC0, // sbb ax, ax
+        0x25, 0x02, 0x00, // and ax, 2
+        0x59, // pop cx
+        0x0B, 0xC1, // or ax, cx
+    ]);
+    code.exit_al();
+    names(&mut code);
+    let (exit, log) = run_with_self_dll("my_alloc_registers", &code);
+    assert_eq!(exit, 0, "{log}");
+}
+
+/// MyAlloc and FarSetOwner for the blocks whose handle and selector don't
+/// differ in bit 0, as on Windows 98 SE
+/// (fixtures/probe-win16-loader-registers): a fixed block, an empty fixed
+/// one, one there is no memory for, and an empty moveable one, whose
+/// flags CX has. The exit code is the number of the first check that
+/// fails.
+#[test]
+fn my_alloc_and_far_set_owner_of_fixed_and_empty_blocks() {
+    const JE: u8 = 0x74;
+    const JNE: u8 = 0x75;
+    // Over "mov al, n; mov ah, 4Ch; int 21h" when the jump is taken.
+    fn check(code: &mut Code, jump: u8, n: u8) {
+        code.emit(&[jump, 0x06, 0xB0, n, 0xB4, 0x4C, 0xCD, 0x21]);
+    }
+    fn my_alloc(code: &mut Code, flags: u16, size: u16, shift: u16) {
+        code.push(flags).push(size).push(shift);
+        code.emit(&[0xB9, 0x34, 0x12]); // mov cx, 1234h
+        code.call("KERNEL", 668);
+    }
+    let mut code = Code::new();
+    let names = loader_table_in_si(&mut code);
+    my_alloc(&mut code, 0x0C40, 0x120, 0);
+    code.emit(&[0x3B, 0xC2]); // cmp ax, dx
+    check(&mut code, JE, 1);
+    code.emit(&[0x3B, 0xC1]); // cmp ax, cx
+    check(&mut code, JE, 2);
+    code.emit(&[0x0B, 0xC0]); // or ax, ax
+    check(&mut code, JNE, 3);
+    for (n, flags, size, shift) in [(4, 0x0C40, 0, 0), (5, 0x0D50, 0xFFFF, 15)] {
+        my_alloc(&mut code, flags, size, shift);
+        code.emit(&[0x0B, 0xC2, 0x0B, 0xC1]); // or ax, dx; or ax, cx
+        check(&mut code, JE, n);
+    }
+    my_alloc(&mut code, 0x1D50, 0, 0);
+    code.emit(&[0x0B, 0xC0]); // or ax, ax
+    check(&mut code, JE, 6);
+    code.emit(&[0x0B, 0xD2]); // or dx, dx
+    check(&mut code, JNE, 7);
+    code.emit(&[0x83, 0xF9, 0x49]); // cmp cx, 49h
+    check(&mut code, JE, 10);
+    code.emit(&[0x8B, 0xFA, 0x57, 0x57]); // mov di, dx; push di; push di
+    code.emit(CALL_SET_OWNER); // FarSetOwner(the block, its handle)
+    code.emit(&[0x3B, 0xC7]); // cmp ax, di
+    check(&mut code, JE, 8);
+    code.emit(&[0x0B, 0xD2]); // or dx, dx
+    check(&mut code, JE, 9);
+    // KERNEL's own FarSetOwner leaves the registers.
+    code.emit(&[0x57, 0x57]); // push di; push di
+    code.emit(&[0xB8, 0x78, 0x56, 0xBA, 0x78, 0x56]); // mov ax, 5678h; mov dx, 5678h
+    code.call("KERNEL", 403);
+    code.emit(&[0x3D, 0x78, 0x56]); // cmp ax, 5678h
+    check(&mut code, JE, 11);
+    code.emit(&[0x3B, 0xC2]); // cmp ax, dx
+    check(&mut code, JE, 12);
+    code.emit(&[0xB0, 0x00]).exit_al(); // mov al, 0
+    names(&mut code);
+    let (exit, log) = run_with_self_dll("my_alloc_fixed_and_empty", &code);
+    assert_eq!(exit, 0, "{log}");
 }
 
 /// The handle of module T the loader logged, and how many selectors the

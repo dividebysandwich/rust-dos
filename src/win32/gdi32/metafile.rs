@@ -4,12 +4,14 @@
 
 use super::{Kind, Region, add, gdi, set_error};
 use crate::cpu::Cpu;
+use crate::win32::kernel32::files;
+use std::cell::Cell;
 
 const ERROR_INVALID_HANDLE: u32 = 6;
 const ERROR_INVALID_DATA: u32 = 13;
 
 /// A metafile header's size: 9 words.
-const HEADER: usize = 18;
+pub(crate) const HEADER: usize = 18;
 /// What GetObjectType says of a region.
 const OBJ_REGION: u32 = 8;
 
@@ -22,15 +24,7 @@ pub fn records(data: &[u8]) -> Vec<(u16, Vec<u16>)> {
         .get(2..4)
         .map_or(9, |b| u16::from_le_bytes([b[0], b[1]]));
     let mut at = header_words as usize * 2;
-    while let Some(b) = data.get(at..at + 6) {
-        let words = u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize;
-        let function = u16::from_le_bytes([b[4], b[5]]);
-        if function == 0 || words < 3 {
-            break;
-        }
-        let Some(end) = words.checked_mul(2).and_then(|n| at.checked_add(n)) else {
-            break;
-        };
+    while let Some((function, end)) = record_header(data, at) {
         let Some(params) = data.get(at + 6..end) else {
             break;
         };
@@ -46,9 +40,61 @@ pub fn records(data: &[u8]) -> Vec<(u16, Vec<u16>)> {
     out
 }
 
+/// A non-EOF record's function and declared end, if its header is
+/// present. Its parameters may still be beyond the bytes read so far.
+fn record_header(data: &[u8], at: usize) -> Option<(u16, usize)> {
+    let b = data.get(at..at + 6)?;
+    let words = u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize;
+    let function = u16::from_le_bytes([b[4], b[5]]);
+    if function == 0 || words < 3 {
+        return None;
+    }
+    let end = words.checked_mul(2)?.checked_add(at)?;
+    Some((function, end))
+}
+
+/// Read the records of a Win16 disk metafile through the guest's DOS
+/// filesystem. Use the descriptor's header. The Windows probes play
+/// from byte 18 with other header sizes and file types in the file.
+/// Stop at EOF or the caller's limit on an unterminated file.
+pub(crate) fn read_file(
+    cpu: &mut Cpu,
+    name: &str,
+    header: &[u8; HEADER],
+    limit: usize,
+) -> Vec<u8> {
+    let next = Cell::new(HEADER);
+    let Ok(mut data) = files::read_while(cpu, name, |data| {
+        if data.len() >= limit {
+            return false;
+        }
+        while next.get() + 6 <= data.len() {
+            let Some((_, end)) = record_header(data, next.get()) else {
+                return false;
+            };
+            if end > limit {
+                return false;
+            }
+            if end > data.len() {
+                break;
+            }
+            next.set(end);
+        }
+        true
+    }) else {
+        return Vec::new();
+    };
+    let Some(file_header) = data.get_mut(..HEADER) else {
+        return Vec::new();
+    };
+    file_header.copy_from_slice(header);
+    data.truncate(limit);
+    data
+}
+
 /// Whether `data` starts with a metafile header: in memory (1) or on
 /// disk (2), 9 words long.
-pub(super) fn is_metafile(data: &[u8]) -> bool {
+pub(crate) fn is_metafile(data: &[u8]) -> bool {
     data.len() >= HEADER
         && matches!(u16::from_le_bytes([data[0], data[1]]), 1 | 2)
         && u16::from_le_bytes([data[2], data[3]]) == 9
@@ -139,7 +185,13 @@ pub fn play_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(0);
     };
-    let records = records(&data);
+    play_meta_file_data(cpu, hdc, &data)
+}
+
+/// Play the records of a memory metafile, including one in a Win16
+/// global block. The caller supplies the bytes of its metafile.
+pub(crate) fn play_meta_file_data(cpu: &mut Cpu, hdc: u32, data: &[u8]) -> Option<u32> {
+    let records = records(data);
     // Guest memory for the records' structures, points, text and DIBs.
     let need = records
         .iter()

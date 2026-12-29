@@ -42,9 +42,6 @@ The two logs differ here:
 - mouse_event leaves 0 in DX on Windows and its argument in rust-dos.
 - Relative moves by mouse_event aren't accelerated in rust-dos, and
   SPI_GETMOUSE gives other values (#5281).
-- ScrollWindowEx without SW_INVALIDATE, with a child in the window, gives
-  another kind of region, and leaves the window with something to paint
-  (#5282).
 - DlgDirSelectEx of a control that isn't there ends the program on
   Windows. In rust-dos it returns 0 and writes nothing.
 

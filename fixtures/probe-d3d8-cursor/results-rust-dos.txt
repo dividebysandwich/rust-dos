@@ -1,0 +1,843 @@
+16 bits a pixel
+Direct3DCreate8(220) works
+adapter 3dfx Voodoo3, desktop 640x480 format 23
+== Wine's test_cursor, at the start
+  GetCursorInfo: flags 1, cursor arrow, GetCursor arrow, at 320,240
+  CreateDevice 00000000
+  ShowCursor(1) 0
+  ShowCursor(1) 0
+  SetCursorProperties(0, 0, 32x32 format 21) 00000000
+  GetCursorInfo: flags 1, cursor arrow, as before, GetCursor arrow
+  ShowCursor(1) 0
+  ShowCursor(1) 1
+  GetCursorInfo: flags 1, cursor arrow, as before, GetCursor another
+== Wine's test_cursor, 6 s later
+  GetCursorInfo: flags 1, cursor arrow, GetCursor null, at 320,240
+  CreateDevice 00000000
+  ShowCursor(1) 0
+  ShowCursor(1) 0
+  SetCursorProperties(0, 0, 32x32 format 21) 00000000
+  GetCursorInfo: flags 1, cursor arrow, as before, GetCursor null
+  ShowCursor(1) 0
+  ShowCursor(1) 1
+  GetCursorInfo: flags 1, cursor arrow, as before, GetCursor another
+== window
+  before the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 200,160
+  CreateDevice 00000000
+  CursorCaps 0
+  with the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 200,160
+  client 400x300
+ before an image
+  ShowCursor(1) 0
+  ShowCursor(1) 0
+  ShowCursor(0) 0
+  ShowCursor(0) 0
+  ShowCursor(1) 0
+  SetCursor(arrow), ShowCursor(1): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
+  ShowCursor(0) 0
+  SetCursor(arrow), ShowCursor(0): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
+  shown, Present
+    front buffer: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+ images
+  SetCursorProperties(no surface) 8876086C
+  SetCursorProperties(0, 0, 32x32 format 22) 8876086C
+  SetCursorProperties(0, 0, 32x32 format 23) 8876086C
+  SetCursorProperties(0, 0, 24x24 format 21) 8876086C
+  SetCursorProperties(0, 0, 16x16 format 21) 00000000
+  SetCursorProperties(0, 0, 64x32 format 21) 00000000
+  SetCursorProperties(0, 0, 64x64 format 21) 00000000
+  SetCursorProperties(0, 0, 512x512 format 21) 8876086C
+  SetCursorProperties(0, 0, 1024x32 format 21) 8876086C
+  SetCursorProperties(32, 32, 32x32 format 21) 8876086C
+  SetCursorProperties(40, 0, 32x32 format 21) 8876086C
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+ showing
+  ShowCursor(1) 0
+  ShowCursor(1) 1
+  shown: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor another and another, at 220,170
+  no Present since
+    front buffer: 0,0 to 639,479, 187712 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  Present, no SetCursorPosition yet (the mouse was at 200,160, now 220,170)
+    front buffer: 0,0 to 639,479, 187712 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+ places
+  SetCursorPosition(100, 100, 0), at once
+    front buffer: 0,0 to 639,479, 187648 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  100 ms later
+    front buffer: 0,0 to 639,479, 187648 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  Present
+    front buffer: 0,0 to 639,479, 187648 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor another and another, at 100,100
+  back buffer after Present: 0 pixels aren't the background
+  SetCursorPosition(200, 150, 1), at once
+    front buffer: 0,0 to 639,479, 187712 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  100 ms later
+    front buffer: 0,0 to 639,479, 187712 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  back buffer after Clear: 0 pixels aren't the background
+  Present
+    front buffer: 0,0 to 639,479, 187712 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  SetCursorPos(400, 300), USER32's, 100 ms later
+    front buffer: 0,0 to 639,479, 187712 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  Present
+    front buffer: 0,0 to 639,479, 187712 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  mouse_event(40, 20), 100 ms later
+    front buffer: 0,0 to 639,479, 187712 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor another and another, at 440,320
+  Present
+    front buffer: 0,0 to 639,479, 187712 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  SetCursorPosition(2, 3, 0), Present
+    front buffer: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  SetCursorPosition(638, 477, 0), Present
+    front buffer: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  SetCursorPosition(-20, 100, 0), Present
+    front buffer: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+ the image
+  SetCursorProperties(0, 0, green) 00000000
+  at once
+    front buffer: 0,0 to 639,479, 188224 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  Present
+    front buffer: 0,0 to 639,479, 188224 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  the surface painted anew, Present
+    front buffer: 0,0 to 639,479, 188224 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  the surface released, Present
+    front buffer: 0,0 to 639,479, 188224 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  SetCursorProperties(0, 0, 16x16 format 21) 00000000
+  Present
+    front buffer: 0,0 to 639,479, 187712 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  SetCursorProperties(0, 0, 64x64 format 21) 00000000
+  Present
+    front buffer: 0,0 to 639,479, 187712 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  SetCursorProperties(0, 0, 24x24 format 21) 8876086C
+  Present
+    front buffer: 0,0 to 639,479, 187712 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  SetCursorProperties(0, 0, alphas 0, 8, .. 255) 00000000
+  row in the front buffer: 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF E76142
+  SetCursorProperties(0, 0, alphas 224, 225, .. 255) 00000000
+  row in the front buffer: 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF E76142
+ hiding
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  ShowCursor(0) 1
+  at once
+    front buffer: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  Present
+    front buffer: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  ShowCursor(1) 0
+  at once
+    front buffer: 0,0 to 639,479, 187648 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  Present
+    front buffer: 0,0 to 639,479, 187648 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+ Windows' own cursor beside it
+  SetCursor(arrow): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 100,100
+  Present
+    front buffer: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  USER32's ShowCursor(0) -1
+  Present
+    front buffer: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  USER32's ShowCursor(1) 0
+  SetCursor(NULL), Present
+    front buffer: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+ Reset
+  Reset 00000000
+  Present
+    front buffer: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  ShowCursor(1) 0
+  Present
+    front buffer: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  ShowCursor(1) 0
+  Present
+    front buffer: 0,0 to 639,479, 187648 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+ what applies a position that waits for Present
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  (100, 100), Present, (150, 120, 0), SetCursorProperties
+    front buffer: 0,0 to 639,479, 187712 pixels; FF0000 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  (150, 120), Present, (200, 140, 0), ShowCursor(0), (1)
+    front buffer: 0,0 to 639,479, 187712 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  hidden, SetCursorPosition(250, 160, 1)
+    front buffer: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  ShowCursor(1)
+    front buffer: 0,0 to 639,479, 187712 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  Reset 00000000
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  SetCursorPosition(60, 70, 0), then the image and ShowCursor(1)
+    front buffer: 0,0 to 639,479, 187712 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  Present
+    front buffer: 0,0 to 639,479, 187712 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+ places outside, and repeated calls
+  SetCursorPosition(700, 100, 1): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and another, at 639,100
+  then: 0 pixels of the cursor, 0,0 to -1,-1
+  again, after ShowCursor(1): 0 pixels of the cursor, 0,0 to -1,-1
+  SetCursorPosition(100, 500, 1): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and another, at 100,479
+  then: 0 pixels of the cursor, 0,0 to -1,-1
+  again, after ShowCursor(1): 0 pixels of the cursor, 0,0 to -1,-1
+  SetCursorPosition(200, -20, 1): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and another, at 200,0
+  then: 0 pixels of the cursor, 0,0 to -1,-1
+  again, after ShowCursor(1): 0 pixels of the cursor, 0,0 to -1,-1
+  SetCursorPosition(200, 120, 1): 512 pixels of the cursor, 196,114 to 227,145
+  ShowCursor(1) 1
+  SetCursorPosition(220, 140, 0), ShowCursor(1) again: 512 pixels of the cursor, 216,134 to 247,165
+  USER32's ShowCursor(0) -1
+  then: 0 pixels of the cursor, 0,0 to -1,-1
+  USER32's ShowCursor(1) 0
+  then: 512 pixels of the cursor, 216,134 to 247,165
+  before: 10 WM_MOUSEMOVE
+  SetCursorPosition(230, 150, 1): 1 WM_MOUSEMOVE
+  the same again: 0 WM_MOUSEMOVE
+  SetCursorPos(240, 160): 1 WM_MOUSEMOVE
+  the same again: 1 WM_MOUSEMOVE
+  SetCursorPosition(230, 150, 1), as the last one: 1 WM_MOUSEMOVE
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor another and another, at 230,150
+  SetCursorPosition(240, 160, 1): 1 WM_MOUSEMOVE
+  ShowCursor(0) 1
+  hidden, SetCursorPosition(250, 170, 1): 1 WM_MOUSEMOVE
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 250,170
+  hidden, SetCursorPosition(240, 160, 1): 1 WM_MOUSEMOVE
+  ShowCursor(1) 0
+  SetCursor(arrow) while shown, ShowCursor(0) 0
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  hidden, then SetCursor(arrow): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 240,160
+  ShowCursor(0) 0
+  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  ShowCursor(1) 0
+  SetCursor(arrow), ShowCursor(1): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor another and another, at 240,160
+  then: 512 pixels of the cursor, 236,154 to 267,185
+  ShowCursor(1) 0
+  SetCursor(arrow), ShowCursor(1) again: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor another and another, at 240,160
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  SetCursor(arrow), SetCursorProperties: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 240,160
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  hidden, SetCursor(arrow), SetCursorProperties: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 240,160
+  SetCursorProperties(0, 0, 24x24 format 21) 8876086C
+  SetCursor(arrow), a refused image: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 240,160
+  SetCursorProperties(0, 32, 32x32 format 21) 8876086C
+  SetCursorProperties(0, 0, 8x8 format 21) 00000000
+  SetCursorProperties(0, 0, 1x1 format 21) 00000000
+  SetCursorProperties(41, 21, 64x64 format 21) 00000000
+  then, at 200,160: 512 pixels of the cursor, 180,150 to 211,181
+  SetCursorProperties(5, 3, 16x16 format 21) 00000000
+  then, at 200,160: 512 pixels of the cursor, 190,154 to 221,185
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+ Reset while it is shown
+  Present
+    front buffer: 0,0 to 639,479, 187712 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  Reset 00000000
+  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 200,160
+  before a Present
+    front buffer: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007D7B 007D7B
+    GDI: 0,0 to 639,479, 187200 pixels; 0000FF 0000FF 007F7F 007F7F
+  after the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 200,160
+== full screen, copy
+  before the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 200,160
+  CreateDevice 00000000
+  CursorCaps 0
+  with the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 200,160
+  client 640x480
+ before an image
+  ShowCursor(1) 0
+  ShowCursor(1) 0
+  ShowCursor(0) 0
+  ShowCursor(0) 0
+  ShowCursor(1) 0
+  SetCursor(arrow), ShowCursor(1): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
+  ShowCursor(0) 0
+  SetCursor(arrow), ShowCursor(0): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
+  shown, Present
+    front buffer: nothing but the background (0000FF)
+    GDI: nothing but the background (0000FF)
+ images
+  SetCursorProperties(no surface) 8876086C
+  SetCursorProperties(0, 0, 32x32 format 22) 8876086C
+  SetCursorProperties(0, 0, 32x32 format 23) 8876086C
+  SetCursorProperties(0, 0, 24x24 format 21) 8876086C
+  SetCursorProperties(0, 0, 16x16 format 21) 00000000
+  SetCursorProperties(0, 0, 64x32 format 21) 00000000
+  SetCursorProperties(0, 0, 64x64 format 21) 00000000
+  SetCursorProperties(0, 0, 512x512 format 21) 8876086C
+  SetCursorProperties(0, 0, 1024x32 format 21) 8876086C
+  SetCursorProperties(32, 32, 32x32 format 21) 8876086C
+  SetCursorProperties(40, 0, 32x32 format 21) 8876086C
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+ showing
+  ShowCursor(1) 0
+  ShowCursor(1) 1
+  shown: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 220,170
+  no Present since
+    front buffer: 316,234 to 347,265, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  Present, no SetCursorPosition yet (the mouse was at 200,160, now 220,170)
+    front buffer: 316,234 to 347,265, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+ places
+  SetCursorPosition(100, 100, 0), at once
+    front buffer: 316,234 to 347,265, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  100 ms later
+    front buffer: 316,234 to 347,265, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  Present
+    front buffer: 96,94 to 127,125, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 220,170
+  back buffer after Present: 0 pixels aren't the background
+  SetCursorPosition(200, 150, 1), at once
+    front buffer: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  100 ms later
+    front buffer: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  back buffer after Clear: 0 pixels aren't the background
+  Present
+    front buffer: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  SetCursorPos(400, 300), USER32's, 100 ms later
+    front buffer: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  Present
+    front buffer: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  mouse_event(40, 20), 100 ms later
+    front buffer: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 440,320
+  Present
+    front buffer: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  SetCursorPosition(2, 3, 0), Present
+    front buffer: 0,0 to 29,28, 438 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  SetCursorPosition(638, 477, 0), Present
+    front buffer: 634,471 to 639,479, 54 pixels; FF0000 FF0000 FF0000 FF0000
+    GDI: nothing but the background (0000FF)
+  SetCursorPosition(-20, 100, 0), Present
+    front buffer: 635,94 to 639,109, 80 pixels; FF0000 FF0000 FF0000 FF0000
+    GDI: nothing but the background (0000FF)
+ the image
+  SetCursorProperties(0, 0, green) 00000000
+  at once
+    front buffer: 100,100 to 131,131, 1024 pixels; 00FF00 00FF00 00FF00 00FF00
+    GDI: nothing but the background (0000FF)
+  Present
+    front buffer: 100,100 to 131,131, 1024 pixels; 00FF00 00FF00 00FF00 00FF00
+    GDI: nothing but the background (0000FF)
+  the surface painted anew, Present
+    front buffer: 100,100 to 131,131, 1024 pixels; 00FF00 00FF00 00FF00 00FF00
+    GDI: nothing but the background (0000FF)
+  the surface released, Present
+    front buffer: 100,100 to 131,131, 1024 pixels; 00FF00 00FF00 00FF00 00FF00
+    GDI: nothing but the background (0000FF)
+  SetCursorProperties(0, 0, 16x16 format 21) 00000000
+  Present
+    front buffer: 100,100 to 115,115, 128 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  SetCursorProperties(0, 0, 64x64 format 21) 00000000
+  Present
+    front buffer: 100,100 to 163,163, 2048 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  SetCursorProperties(0, 0, 24x24 format 21) 8876086C
+  Present
+    front buffer: 100,100 to 163,163, 2048 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  SetCursorProperties(0, 0, alphas 0, 8, .. 255) 00000000
+  row in the front buffer: 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF E76142
+  SetCursorProperties(0, 0, alphas 224, 225, .. 255) 00000000
+  row in the front buffer: 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF E76142
+ hiding
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  ShowCursor(0) 1
+  at once
+    front buffer: nothing but the background (0000FF)
+    GDI: nothing but the background (0000FF)
+  Present
+    front buffer: nothing but the background (0000FF)
+    GDI: nothing but the background (0000FF)
+  ShowCursor(1) 0
+  at once
+    front buffer: 96,94 to 127,125, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  Present
+    front buffer: 96,94 to 127,125, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+ Windows' own cursor beside it
+  SetCursor(arrow): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 440,320
+  Present
+    front buffer: 96,94 to 127,125, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  USER32's ShowCursor(0) -1
+  Present
+    front buffer: 96,94 to 127,125, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  USER32's ShowCursor(1) 0
+  SetCursor(NULL), Present
+    front buffer: 96,94 to 127,125, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+ Reset
+  Reset 00000000
+  Present
+    front buffer: nothing but the background (0000FF)
+    GDI: nothing but the background (0000FF)
+  ShowCursor(1) 0
+  Present
+    front buffer: nothing but the background (0000FF)
+    GDI: nothing but the background (0000FF)
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  ShowCursor(1) 0
+  Present
+    front buffer: 316,234 to 347,265, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+ what applies a position that waits for Present
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  (100, 100), Present, (150, 120, 0), SetCursorProperties
+    front buffer: 146,114 to 177,145, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  (150, 120), Present, (200, 140, 0), ShowCursor(0), (1)
+    front buffer: 196,134 to 227,165, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  hidden, SetCursorPosition(250, 160, 1)
+    front buffer: nothing but the background (0000FF)
+    GDI: nothing but the background (0000FF)
+  ShowCursor(1)
+    front buffer: 246,154 to 277,185, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  Reset 00000000
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  SetCursorPosition(60, 70, 0), then the image and ShowCursor(1)
+    front buffer: 0,0 to 639,479, 307200 pixels; 000000 000000 000000 000000
+    GDI: 0,0 to 639,479, 307200 pixels; 000000 000000 000000 000000
+  Present
+    front buffer: 56,64 to 87,95, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+ places outside, and repeated calls
+  SetCursorPosition(700, 100, 1): ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 440,320
+  then: 80 pixels of the cursor, 635,94 to 639,109
+  again, after ShowCursor(1): 80 pixels of the cursor, 635,94 to 639,109
+  SetCursorPosition(100, 500, 1): ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 440,320
+  then: 112 pixels of the cursor, 96,473 to 111,479
+  again, after ShowCursor(1): 112 pixels of the cursor, 96,473 to 111,479
+  SetCursorPosition(200, -20, 1): ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 440,320
+  then: 112 pixels of the cursor, 196,473 to 211,479
+  again, after ShowCursor(1): 112 pixels of the cursor, 196,473 to 211,479
+  SetCursorPosition(200, 120, 1): 512 pixels of the cursor, 196,114 to 227,145
+  ShowCursor(1) 1
+  SetCursorPosition(220, 140, 0), ShowCursor(1) again: 512 pixels of the cursor, 196,114 to 227,145
+  USER32's ShowCursor(0) -1
+  then: 512 pixels of the cursor, 216,134 to 247,165
+  USER32's ShowCursor(1) 0
+  then: 512 pixels of the cursor, 216,134 to 247,165
+  before: 5 WM_MOUSEMOVE
+  SetCursorPosition(230, 150, 1): 0 WM_MOUSEMOVE
+  the same again: 0 WM_MOUSEMOVE
+  SetCursorPos(240, 160): 1 WM_MOUSEMOVE
+  the same again: 1 WM_MOUSEMOVE
+  SetCursorPosition(230, 150, 1), as the last one: 0 WM_MOUSEMOVE
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  SetCursorPosition(240, 160, 1): 0 WM_MOUSEMOVE
+  ShowCursor(0) 1
+  hidden, SetCursorPosition(250, 170, 1): 0 WM_MOUSEMOVE
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  hidden, SetCursorPosition(240, 160, 1): 0 WM_MOUSEMOVE
+  ShowCursor(1) 0
+  SetCursor(arrow) while shown, ShowCursor(0) 1
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  hidden, then SetCursor(arrow): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 240,160
+  ShowCursor(0) 0
+  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  ShowCursor(1) 0
+  SetCursor(arrow), ShowCursor(1): ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  then: 512 pixels of the cursor, 236,154 to 267,185
+  ShowCursor(1) 1
+  SetCursor(arrow), ShowCursor(1) again: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  SetCursor(arrow), SetCursorProperties: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  hidden, SetCursor(arrow), SetCursorProperties: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  SetCursorProperties(0, 0, 24x24 format 21) 8876086C
+  SetCursor(arrow), a refused image: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 240,160
+  SetCursorProperties(0, 32, 32x32 format 21) 8876086C
+  SetCursorProperties(0, 0, 8x8 format 21) 00000000
+  SetCursorProperties(0, 0, 1x1 format 21) 00000000
+  SetCursorProperties(41, 21, 64x64 format 21) 00000000
+  then, at 200,160: 2048 pixels of the cursor, 159,139 to 222,202
+  SetCursorProperties(5, 3, 16x16 format 21) 00000000
+  then, at 200,160: 128 pixels of the cursor, 195,157 to 210,172
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+ Reset while it is shown
+  Present
+    front buffer: 196,154 to 227,185, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  Reset 00000000
+  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  before a Present
+    front buffer: 0,0 to 639,479, 307200 pixels; 000000 000000 000000 000000
+    GDI: 0,0 to 639,479, 307200 pixels; 000000 000000 000000 000000
+  after the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+== full screen, flip
+  before the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 200,160
+  CreateDevice 00000000
+  CursorCaps 0
+  with the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 200,160
+  client 640x480
+ before an image
+  ShowCursor(1) 0
+  ShowCursor(1) 0
+  ShowCursor(0) 0
+  ShowCursor(0) 0
+  ShowCursor(1) 0
+  SetCursor(arrow), ShowCursor(1): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
+  ShowCursor(0) 0
+  SetCursor(arrow), ShowCursor(0): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
+  shown, Present
+    front buffer: nothing but the background (0000FF)
+    GDI: 0,0 to 639,479, 307200 pixels; 000000 000000 000000 000000
+ images
+  SetCursorProperties(no surface) 8876086C
+  SetCursorProperties(0, 0, 32x32 format 22) 8876086C
+  SetCursorProperties(0, 0, 32x32 format 23) 8876086C
+  SetCursorProperties(0, 0, 24x24 format 21) 8876086C
+  SetCursorProperties(0, 0, 16x16 format 21) 00000000
+  SetCursorProperties(0, 0, 64x32 format 21) 00000000
+  SetCursorProperties(0, 0, 64x64 format 21) 00000000
+  SetCursorProperties(0, 0, 512x512 format 21) 8876086C
+  SetCursorProperties(0, 0, 1024x32 format 21) 8876086C
+  SetCursorProperties(32, 32, 32x32 format 21) 8876086C
+  SetCursorProperties(40, 0, 32x32 format 21) 8876086C
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+ showing
+  ShowCursor(1) 0
+  ShowCursor(1) 1
+  shown: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 220,170
+  no Present since
+    front buffer: 316,234 to 347,265, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: 0,0 to 639,479, 307200 pixels; 000000 000000 000000 000000
+  Present, no SetCursorPosition yet (the mouse was at 200,160, now 220,170)
+    front buffer: 316,234 to 347,265, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+ places
+  SetCursorPosition(100, 100, 0), at once
+    front buffer: 316,234 to 347,265, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  100 ms later
+    front buffer: 316,234 to 347,265, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  Present
+    front buffer: 96,94 to 127,125, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 220,170
+  back buffer after Present: 0 pixels aren't the background
+  SetCursorPosition(200, 150, 1), at once
+    front buffer: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  100 ms later
+    front buffer: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  back buffer after Clear: 0 pixels aren't the background
+  Present
+    front buffer: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  SetCursorPos(400, 300), USER32's, 100 ms later
+    front buffer: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  Present
+    front buffer: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  mouse_event(40, 20), 100 ms later
+    front buffer: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 440,320
+  Present
+    front buffer: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  SetCursorPosition(2, 3, 0), Present
+    front buffer: 0,0 to 29,28, 438 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  SetCursorPosition(638, 477, 0), Present
+    front buffer: 634,471 to 639,479, 54 pixels; FF0000 FF0000 FF0000 FF0000
+    GDI: nothing but the background (0000FF)
+  SetCursorPosition(-20, 100, 0), Present
+    front buffer: 635,94 to 639,109, 80 pixels; FF0000 FF0000 FF0000 FF0000
+    GDI: nothing but the background (0000FF)
+ the image
+  SetCursorProperties(0, 0, green) 00000000
+  at once
+    front buffer: 100,100 to 131,131, 1024 pixels; 00FF00 00FF00 00FF00 00FF00
+    GDI: nothing but the background (0000FF)
+  Present
+    front buffer: 100,100 to 131,131, 1024 pixels; 00FF00 00FF00 00FF00 00FF00
+    GDI: nothing but the background (0000FF)
+  the surface painted anew, Present
+    front buffer: 100,100 to 131,131, 1024 pixels; 00FF00 00FF00 00FF00 00FF00
+    GDI: nothing but the background (0000FF)
+  the surface released, Present
+    front buffer: 100,100 to 131,131, 1024 pixels; 00FF00 00FF00 00FF00 00FF00
+    GDI: nothing but the background (0000FF)
+  SetCursorProperties(0, 0, 16x16 format 21) 00000000
+  Present
+    front buffer: 100,100 to 115,115, 128 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  SetCursorProperties(0, 0, 64x64 format 21) 00000000
+  Present
+    front buffer: 100,100 to 163,163, 2048 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  SetCursorProperties(0, 0, 24x24 format 21) 8876086C
+  Present
+    front buffer: 100,100 to 163,163, 2048 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  SetCursorProperties(0, 0, alphas 0, 8, .. 255) 00000000
+  row in the front buffer: 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF E76142
+  SetCursorProperties(0, 0, alphas 224, 225, .. 255) 00000000
+  row in the front buffer: 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF 0000FF E76142
+ hiding
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  ShowCursor(0) 1
+  at once
+    front buffer: nothing but the background (0000FF)
+    GDI: nothing but the background (0000FF)
+  Present
+    front buffer: nothing but the background (0000FF)
+    GDI: nothing but the background (0000FF)
+  ShowCursor(1) 0
+  at once
+    front buffer: 96,94 to 127,125, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  Present
+    front buffer: 96,94 to 127,125, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+ Windows' own cursor beside it
+  SetCursor(arrow): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 440,320
+  Present
+    front buffer: 96,94 to 127,125, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  USER32's ShowCursor(0) -1
+  Present
+    front buffer: 96,94 to 127,125, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  USER32's ShowCursor(1) 0
+  SetCursor(NULL), Present
+    front buffer: 96,94 to 127,125, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+ Reset
+  Reset 00000000
+  Present
+    front buffer: nothing but the background (0000FF)
+    GDI: 0,0 to 639,479, 307200 pixels; 000000 000000 000000 000000
+  ShowCursor(1) 0
+  Present
+    front buffer: nothing but the background (0000FF)
+    GDI: nothing but the background (0000FF)
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  ShowCursor(1) 0
+  Present
+    front buffer: 316,234 to 347,265, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+ what applies a position that waits for Present
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  (100, 100), Present, (150, 120, 0), SetCursorProperties
+    front buffer: 146,114 to 177,145, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  (150, 120), Present, (200, 140, 0), ShowCursor(0), (1)
+    front buffer: 196,134 to 227,165, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  hidden, SetCursorPosition(250, 160, 1)
+    front buffer: nothing but the background (0000FF)
+    GDI: nothing but the background (0000FF)
+  ShowCursor(1)
+    front buffer: 246,154 to 277,185, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  Reset 00000000
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  SetCursorPosition(60, 70, 0), then the image and ShowCursor(1)
+    front buffer: 0,0 to 639,479, 307200 pixels; 000000 000000 000000 000000
+    GDI: 0,0 to 639,479, 307200 pixels; 000000 000000 000000 000000
+  Present
+    front buffer: 56,64 to 87,95, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: 0,0 to 639,479, 307200 pixels; 000000 000000 000000 000000
+ places outside, and repeated calls
+  SetCursorPosition(700, 100, 1): ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 440,320
+  then: 80 pixels of the cursor, 635,94 to 639,109
+  again, after ShowCursor(1): 80 pixels of the cursor, 635,94 to 639,109
+  SetCursorPosition(100, 500, 1): ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 440,320
+  then: 112 pixels of the cursor, 96,473 to 111,479
+  again, after ShowCursor(1): 112 pixels of the cursor, 96,473 to 111,479
+  SetCursorPosition(200, -20, 1): ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 440,320
+  then: 112 pixels of the cursor, 196,473 to 211,479
+  again, after ShowCursor(1): 112 pixels of the cursor, 196,473 to 211,479
+  SetCursorPosition(200, 120, 1): 512 pixels of the cursor, 196,114 to 227,145
+  ShowCursor(1) 1
+  SetCursorPosition(220, 140, 0), ShowCursor(1) again: 512 pixels of the cursor, 196,114 to 227,145
+  USER32's ShowCursor(0) -1
+  then: 512 pixels of the cursor, 216,134 to 247,165
+  USER32's ShowCursor(1) 0
+  then: 512 pixels of the cursor, 216,134 to 247,165
+  before: 4 WM_MOUSEMOVE
+  SetCursorPosition(230, 150, 1): 0 WM_MOUSEMOVE
+  the same again: 0 WM_MOUSEMOVE
+  SetCursorPos(240, 160): 1 WM_MOUSEMOVE
+  the same again: 1 WM_MOUSEMOVE
+  SetCursorPosition(230, 150, 1), as the last one: 0 WM_MOUSEMOVE
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  SetCursorPosition(240, 160, 1): 0 WM_MOUSEMOVE
+  ShowCursor(0) 1
+  hidden, SetCursorPosition(250, 170, 1): 0 WM_MOUSEMOVE
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  hidden, SetCursorPosition(240, 160, 1): 0 WM_MOUSEMOVE
+  ShowCursor(1) 0
+  SetCursor(arrow) while shown, ShowCursor(0) 1
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  hidden, then SetCursor(arrow): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 240,160
+  ShowCursor(0) 0
+  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  ShowCursor(1) 0
+  SetCursor(arrow), ShowCursor(1): ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  then: 512 pixels of the cursor, 236,154 to 267,185
+  ShowCursor(1) 1
+  SetCursor(arrow), ShowCursor(1) again: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  SetCursor(arrow), SetCursorProperties: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  hidden, SetCursor(arrow), SetCursorProperties: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  SetCursorProperties(0, 0, 24x24 format 21) 8876086C
+  SetCursor(arrow), a refused image: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 240,160
+  SetCursorProperties(0, 32, 32x32 format 21) 8876086C
+  SetCursorProperties(0, 0, 8x8 format 21) 00000000
+  SetCursorProperties(0, 0, 1x1 format 21) 00000000
+  SetCursorProperties(41, 21, 64x64 format 21) 00000000
+  then, at 200,160: 2048 pixels of the cursor, 159,139 to 222,202
+  SetCursorProperties(5, 3, 16x16 format 21) 00000000
+  then, at 200,160: 128 pixels of the cursor, 195,157 to 210,172
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+ Reset while it is shown
+  Present
+    front buffer: 196,154 to 227,185, 512 pixels; FF0000 0000FF 0000FF FFFFFF
+    GDI: nothing but the background (0000FF)
+  Reset 00000000
+  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  before a Present
+    front buffer: 0,0 to 639,479, 307200 pixels; 000000 000000 000000 000000
+    GDI: 0,0 to 639,479, 307200 pixels; 000000 000000 000000 000000
+  after the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+== full screen, SDK version 120
+  CreateDevice 00000000
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  ShowCursor(1) 0
+  SetCursor(arrow), ShowCursor(1): ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  ShowCursor(0) 1
+  SetCursor(arrow), ShowCursor(0): ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+== full screen, 512x384
+  CreateDevice 00000000
+  SetCursorProperties(0, 0, 256x256 format 21) 00000000
+  SetCursorProperties(0, 0, 512x32 format 21) 00000000
+  SetCursorProperties(0, 0, 512x256 format 21) 00000000
+  SetCursorProperties(0, 0, 32x512 format 21) 8876086C
+== full screen, 1280x1024
+  CreateDevice 00000000
+  SetCursorProperties(0, 0, 32x1024 format 21) 00000000
+  SetCursorProperties(0, 0, 1024x32 format 21) 00000000
+  SetCursorProperties(0, 0, 2048x32 format 21) 8876086C
+== window, back buffer 320x240 on 640x480
+  CreateDevice 00000000
+  SetCursorProperties(0, 0, 256x256 format 21) 00000000
+  SetCursorProperties(0, 0, 512x32 format 21) 00000000
+  SetCursorProperties(0, 0, 32x512 format 21) 8876086C
+== window, beside it, Reset and Release
+  CreateDevice 00000000
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  ShowCursor(1) 0
+  shown: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor another and another, at 200,160
+  SetCursorPos(620, 100): at 620,100 over a window of class #32769
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and another, at 620,100
+  ShowCursor(1) 1
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and another, at 620,100
+  ShowCursor(0) 1
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and null, at 620,100
+  ShowCursor(1) 0
+  SetCursorPos(200, 160): at 200,160 over a window of class D3DCUR
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor another and another, at 200,160
+  out and back, no call between: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor another and another, at 200,160
+  ShowCursor(1) 1
+  ShowCursor(0) 1, straight after leaving
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and null, at 620,100
+  ShowCursor(1) 0
+  SetCapture, SetCursorPos(620, 100): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and another, at 620,100
+  then: 0 pixels of the cursor, 0,0 to -1,-1
+  SetCursor(NULL), SetCursorPos(620, 100): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and null, at 620,100
+  SetCursorPosition(230, 150, 1): 9 WM_MOUSEMOVE
+  SetCursorPos(240, 160): 1 WM_MOUSEMOVE
+  SetCursorPosition(240, 160, 1), where the mouse is: 1 WM_MOUSEMOVE
+  SetCursorPosition(700, 100, 1): 0 WM_MOUSEMOVE
+  SetCursorPos(200, 160): 1 WM_MOUSEMOVE
+  SetCursorPosition(200, 500, 1): 0 WM_MOUSEMOVE
+  then: at 200,479 over a window of class #32769
+  the same again: 0 WM_MOUSEMOVE
+  SetCursor(arrow): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
+  Reset 00000000
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  ShowCursor(1) 0
+  SetCursor(arrow), Release: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
+  CreateDevice 00000000
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  ShowCursor(1) 0
+  shown: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor another and another, at 200,160
+  Release: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 200,160
+== full screen, beside it, Reset and Release
+  CreateDevice 00000000
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  ShowCursor(1) 0
+  SetCursorPosition(230, 150, 1): 2 WM_MOUSEMOVE
+  SetCursorPos(240, 160): 1 WM_MOUSEMOVE
+  SetCursorPosition(240, 160, 1), where the mouse is: 0 WM_MOUSEMOVE
+  SetCursorPosition(700, 100, 1): 0 WM_MOUSEMOVE
+  SetCursorPos(200, 160): 1 WM_MOUSEMOVE
+  SetCursorPosition(200, 500, 1): 0 WM_MOUSEMOVE
+  then: at 200,160 over a window of class D3DCUR
+  the same again: 0 WM_MOUSEMOVE
+  SetCursor(arrow): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
+  Reset 00000000
+  then: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  ShowCursor(1) 0
+  SetCursor(arrow), Release: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
+  CreateDevice 00000000
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  ShowCursor(1) 0
+  shown: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 200,160
+  Release: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 200,160
+done

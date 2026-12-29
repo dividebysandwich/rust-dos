@@ -9,10 +9,21 @@ How fast the emulated processor runs, in instructions per millisecond.
   Games that don't draw full frames (mostly early games from the 1980s)
   run at 3000 cycles. Such games can be forced to a higher cycle value 
   by typing **auto 10000**.
-  While they load from their disks, they get all the speed there is.
+  While they load from their disks, they get all the speed there is, up
+  to 200000 for DOS games that need no DOS extender.
   Games for DOS extenders (DOS/4GW) get all the speed there is. 
   Finding the speed takes a few seconds when a game starts.
-- **max**: as fast as your computer allows, for every game.
+- **auto 10000-60000**, typed: a range, for a game whose speeds you
+  know. It runs at the higher speed, or at the most your computer holds
+  under it, and never below the lower one. DOS games that need no DOS
+  extender get no more than 200000 of it.
+- **max**: as fast as your computer allows. DOS games that need no DOS
+  extender get no more than 200000, unless **CPU core** is **dynamic**:
+  faster, some of them stop with "Runtime error 200". If **auto** was
+  too slow for a game, a range is usually better: it starts at the lower
+  speed at once, and warns you if the game runs badly on your computer.
+  With a high second number, such as **auto 50000-1000000**, it works much
+  like **max** with a least speed.
 - A number: a fixed speed. **3000** is about a 286, **10000** a fast
   386, **50000** a fast 486.
 
@@ -54,9 +65,8 @@ Shown only while the CPU speed is auto.
 
 What runs the games' code:
 
-- **auto**: the interpreter for plain DOS games, the fast dynamic
-  recompiler once a game switches to protected mode (DOS/4GW games such
-  as Doom or Descent). Best for everything.
+- **auto**: the fast dynamic recompiler, or the interpreter where the
+  recompiler can't run. Best for everything.
 - **dynamic**: always the recompiler.
 - **normal**: always the interpreter.
 
@@ -141,7 +151,7 @@ add-on, or a Voodoo3 or Banshee as the *Video card*) and the ToadForce.
   sharper edges and textures; the ToadForce is faster in most games.
 - **OpenGL**: as **Auto**, but OpenGL is tried again on a graphics driver
   that ended an earlier start while it set OpenGL up, which **Auto**
-  leaves alone. The log says why when the window has no OpenGL.
+  leaves alone. When the window has no OpenGL, a message says so.
 - **Software**: Rust-DOS draws every card on the processor, at the
   card's own resolution, with the card's exact pixels. A 3dfx game can
   run faster this way on a weak graphics chip, or when it reads its
@@ -265,6 +275,17 @@ BIOS.
 
 Set *Processor* to **Pentium** and *Memory* to **32 MB**: Tomb Raider's
 PowerVR version wants 20 MB free. Takes effect at the DOS prompt.
+
+# ReelMagic MPEG card {#reelmagic}
+
+Adds Sigma Designs' ReelMagic, the card that plays MPEG films over the
+game's picture, for the DOS games that came in a ReelMagic version:
+Return to Zork, The Horde, Lord of the Rings, Dragon's Lair and others.
+Their usual versions don't use it.
+
+The games look for the card's driver, which rust-dos brings along: it is
+**FMPDRV.EXE** on **Z:**. No driver from the disc is needed. Takes effect
+at the DOS prompt.
 
 # PowerVR filtering {#powervr-filter}
 
@@ -522,7 +543,7 @@ loads instantly. Slower speeds are for the feel of it, with the
 # CD-ROM speed {#cd-speed}
 
 Slows CD-ROM drives down to a real drive's speed, from **1x** (150 KB a
-second) to **72x**. **max**, the default, reads at once.
+second) to **72x**. **max**, the default, takes 1 ms a read.
 
 A game made for a slow drive can play its videos, sounds or opening too
 fast with **max**: give it the drive it was made for, such as **2x** for
@@ -555,7 +576,8 @@ What the first game controller is for a game without its own gamepad
 mapping:
 
 - **auto**: keys while the computer has no keyboard, as on a handheld,
-  else the joystick.
+  else the joystick. In the libretro core, keys until the game reads the
+  joystick.
 - **the joystick**: the game port's joystick.
 - **keys**: the D-pad and the left stick are the arrow keys, **B**
   Ctrl, **A** Alt, **Y** Space, **X** Shift, **Start** Enter, **Select**
@@ -565,6 +587,9 @@ mapping:
 Switch while the game runs: keys in its menus, the joystick in play.
 Many Windows games look for a joystick only when they start. Start those
 with **the joystick**.
+
+In the libretro core, this counts while the device type of port 1 in
+RetroArch's Controls menu is **Automatic**.
 
 # Right stick as mouse {#pad-mouse}
 
@@ -594,6 +619,10 @@ the picture while a button bound to the wheel is held.
   **F** turns that off, so the pad moves through the list.
 - **F2** saves it into the profile, keeping the file's other lines. The
   game playing uses it at once.
+
+A game can play with a mapping from the almanac, if you said yes to it.
+This then opens on that one: **F2** makes it yours, with your changes.
+Clear every row and press **F2** to be rid of it.
 
 In the libretro core, RetroArch's Controls menu decides which of your
 pad's buttons is which RetroPad button; this maps those to the PC.
@@ -713,6 +742,19 @@ Start, or the RetroPad's Y) runs a paused program, and pauses a running
 one. In a LAN room it always runs on,
 whatever this says, as the other players' games would wait for it.
 
+# Priority on a busy PC {#priority}
+
+How Rust-DOS shares a busy Windows computer with other programs. **Auto**
+(the default) gives it a higher priority while a program runs and this
+window is in front, so that a download, a virus scan or a compiler in
+the background doesn't make the game stutter or its sound break up.
+Paused, minimised or in the background, it goes back to normal.
+
+**Normal** never raises it: choose this if other programs, such as one
+that records or streams the game, get too little time. **Higher whenever
+a program runs** raises it in the background too, which can help with a
+VR headset while another window is in front on the desktop.
+
 # Rewind {#rewind}
 
 When **on**, Rust-DOS keeps the last minutes of play: hold **Alt+F11**
@@ -806,22 +848,24 @@ the current locations.
 
 When **on**, Rust-DOS asks rust-dos.com at startup whether a newer version
 is out. If there is one, a notification says so over the picture and a line
-under the box above the first DOS prompt names it. Only the version number
-is fetched; nothing about you or your games is sent. **Off** skips the
-check. Press **F2** to save in the base configuration before starting a
+under the box above the first DOS prompt names it. The request has your
+Rust-DOS's version and the time, and nothing about your games. None goes
+out before you have agreed once: Rust-DOS asks at its first start. **Off**
+skips the check. Press **F2** to save in the base configuration before starting a
 game profile. The change takes effect at the next start.
 
-# Almanac lookups {#almanac-setting}
+# Automatic almanac lookup {#almanac-setting}
 
 As a game starts, Rust-DOS looks it up in almanac.rust-dos.com, which has
 the settings players found best. It sends the program file's name, size and
-checksums, and nothing else. If the almanac has settings that differ from
+checksums, and nothing else, and only once you have agreed: Rust-DOS asks
+before the first lookup. If the almanac has settings that differ from
 yours, Rust-DOS asks whether to use them.
 
 **ask before using its settings** is the default. **use its settings
 without asking** does so for programs started from the DOS prompt; a game
 on the Games page keeps its own. **off** sends nothing. *Fetch settings
-from Almanac* still works then.
+from Almanac* works either way.
 
 A game on the Games page keeps the settings you accept in its profile. A
 program from the prompt plays with them, and your own come back once it has
@@ -839,6 +883,10 @@ memory, sound cards and the like, never drives, commands or paths. Some,
 such as the memory size, take effect the next time Rust-DOS starts. Press
 **F2** to save this setting.
 
+The question can offer a player's gamepad mapping too. A game with a
+mapping of your own keeps yours. In the libretro core, on a device with a
+touchscreen, it can offer how players use that in the game as well.
+
 # The Almanac {#almanac}
 
 almanac.rust-dos.com collects players' reports on how games run in
@@ -854,7 +902,8 @@ program and installer, the game's profile gets them as its `[launch]` at
 once, unless it says how the game starts already: the next start installs
 the game if it isn't there, and starts it. **Enter** on another game puts
 that game's in place of a `[launch]` that the almanac gave, while the
-comment line in it that says so stays.
+comment line in it that says so stays. A player's gamepad mapping goes into
+the game's profile at once too, unless it has one of your own.
 
 *Report settings to Almanac* sends the settings as they are now, with
 how the game played: pick the rating with the arrow keys, fill in the
@@ -863,6 +912,15 @@ on the game. A game the almanac doesn't have yet is added by the name
 typed. The program's name and checksums go with the report, so others
 with the same version find it. The year and publisher fill in what the
 almanac doesn't know of the game, and the notes show with your report.
+
+If you mapped the gamepad's buttons for the game, the *Gamepad* row says
+whether the mapping is sent. **Left** and **Right** change that, and
+**Enter** shows its lines. The almanac shows them, with your words, to
+everybody. The *Touch* row sends the profile's `[touch]` settings or not.
+What may have come with the game isn't sent unless you turn it on.
+
+If you set a speed range (**auto 10000-60000**), the *Speeds* row can send
+it. Turn it on only if you played the game at both speeds.
 
 While a game launched from its profile plays, the year, publisher and
 notes come from the profile and are kept in it, and the profile's UUID

@@ -2706,3 +2706,222 @@ fn a_toadforce_renders_into_565_and_the_32_bit_formats() {
     let targets = [D3DFMT_R5G6B5, D3DFMT_X8R8G8B8, D3DFMT_A8R8G8B8];
     check_rt_textures(cpu, data, &targets, &targets);
 }
+
+// A device's own cursor.
+
+const DEV_SET_CURSOR_PROPERTIES: u32 = 10;
+const DEV_SET_CURSOR_POSITION: u32 = 11;
+const DEV_SHOW_CURSOR: u32 = 12;
+const DEV_CREATE_IMAGE_SURFACE: u32 = 27;
+const DEV_GET_FRONT_BUFFER: u32 = 30;
+const SURF_UNLOCK_RECT: u32 = 10;
+/// The cursor's image and the front buffer's copy, and how far the
+/// program is.
+const IMAGE: u32 = 0x34;
+const SCREEN: u32 = 0x38;
+const STAGE: u32 = 0x1F08;
+/// Turns of the empty loop the program stays at each stage for.
+const STAY: u32 = 2_000_000;
+
+/// The program: a full-screen device cleared to blue and a cursor of
+/// 16x16, its left half red and its right half red of alpha 80h, with its
+/// hot spot at (4, 6). It stays a while at each stage: before the
+/// cursor is shown, shown, moved with no flag, presented, moved with
+/// D3DCURSOR_IMMEDIATE_UPDATE, hidden, and shown after a Reset. Before the
+/// last two it copies the front buffer and keeps pixels of the copy.
+fn cursor_program() -> (Vec<u8>, u32) {
+    let mut d = vec![0u8; DATA_SIZE];
+    toadforce_present(&mut d);
+    let user32: (&str, &[&str]) = ("USER32.DLL", &["CreateWindowExA"]);
+    program(&[user32, D3D8], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        let stage = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.inc(dword_ptr(l.at(STAGE)))?;
+            a.mov(ecx, STAY)?;
+            let mut wait = a.create_label();
+            a.set_label(&mut wait)?;
+            a.dec(ecx)?;
+            a.jnz(wait)
+        };
+        let present = [Arg::I(0); 4];
+        let at = |x: u32, y: u32, flags: u32| [Arg::I(x), Arg::I(y), Arg::I(flags)];
+        toadforce_device(a, l, &mut c)?;
+        let image = [
+            Arg::I(16),
+            Arg::I(16),
+            Arg::I(D3DFMT_A8R8G8B8),
+            Arg::At(IMAGE),
+        ];
+        c.com(a, l, DEVICE, DEV_CREATE_IMAGE_SURFACE, &image)?;
+        let screen = [
+            Arg::I(640),
+            Arg::I(480),
+            Arg::I(D3DFMT_A8R8G8B8),
+            Arg::At(SCREEN),
+        ];
+        c.com(a, l, DEVICE, DEV_CREATE_IMAGE_SURFACE, &screen)?;
+        let lock = [Arg::At(LOCKED), Arg::I(0), Arg::I(0)];
+        c.com(a, l, IMAGE, SURF_LOCK_RECT, &lock)?;
+        for y in 0..16 {
+            a.mov(eax, dword_ptr(l.at(LOCKED)))?;
+            a.imul_3(eax, eax, y)?;
+            a.add(eax, dword_ptr(l.at(LOCKED + 4)))?;
+            for x in 0..16 {
+                let pixel = if x < 8 { 0xFFFF_0000 } else { 0x80FF_0000u32 };
+                a.mov(dword_ptr(eax + 4 * x), pixel)?;
+            }
+        }
+        c.com(a, l, IMAGE, SURF_UNLOCK_RECT, &[])?;
+        let properties = [Arg::I(4), Arg::I(6), Arg::Val(IMAGE)];
+        // From here on, the calls whose results the test reads.
+        a.mov(dword_ptr(l.at(RESULTS + 4 * CALLS)), c.next as i32)?;
+        c.com(a, l, DEVICE, DEV_SHOW_CURSOR, &[Arg::I(1)])?;
+        c.com(a, l, DEVICE, DEV_SET_CURSOR_PROPERTIES, &properties)?;
+        c.com(a, l, DEVICE, DEV_PRESENT, &present)?;
+        stage(a)?;
+        c.com(a, l, DEVICE, DEV_SHOW_CURSOR, &[Arg::I(1)])?;
+        c.com(a, l, DEVICE, DEV_SHOW_CURSOR, &[Arg::I(1)])?;
+        stage(a)?;
+        c.com(a, l, DEVICE, DEV_SET_CURSOR_POSITION, &at(100, 100, 0))?;
+        stage(a)?;
+        c.com(a, l, DEVICE, DEV_PRESENT, &present)?;
+        stage(a)?;
+        c.com(
+            a,
+            l,
+            DEVICE,
+            DEV_SET_CURSOR_POSITION,
+            &at(-20i32 as u32, 50, 1),
+        )?;
+        stage(a)?;
+        c.com(a, l, DEVICE, DEV_GET_FRONT_BUFFER, &[Arg::Val(SCREEN)])?;
+        c.com(a, l, SCREEN, SURF_LOCK_RECT, &lock)?;
+        for (i, x) in [634, 635, 639].into_iter().enumerate() {
+            a.mov(eax, dword_ptr(l.at(LOCKED)))?;
+            a.imul_3(eax, eax, 50)?;
+            a.add(eax, dword_ptr(l.at(LOCKED + 4)))?;
+            a.mov(eax, dword_ptr(eax + 4 * x))?;
+            a.mov(dword_ptr(l.at(PIXELS + 4 * i as u32)), eax)?;
+        }
+        c.com(a, l, DEVICE, DEV_SHOW_CURSOR, &[Arg::I(0)])?;
+        stage(a)?;
+        c.com(a, l, DEVICE, DEV_RESET, &[Arg::At(PRESENT)])?;
+        c.com(a, l, DEVICE, DEV_SHOW_CURSOR, &[Arg::I(1)])?;
+        stage(a)?;
+        c.com(a, l, DEVICE, DEV_SHOW_CURSOR, &[Arg::I(1)])?;
+        finish(a, l)
+    })
+}
+
+/// A full-screen device's cursor is on the screen as Windows 98 SE has it
+/// (fixtures/probe-d3d8-cursor), and a state saved with it keeps it.
+/// Magic & Mayhem: The Art of Magic had no pointer over the ground of its
+/// levels, as the calls drew nothing.
+#[test]
+fn a_full_screen_device_shows_its_own_cursor() {
+    let (exe, data) = cursor_program();
+    let mut cpu = machine_toadforce("d3d8_cursor", exe.clone());
+    // The box of the frame's red pixels.
+    let red = |cpu: &mut rust_dos::cpu::Cpu| {
+        cpu.bus.sync_display();
+        let (w, h) = rust_dos::video::frame_size(&cpu.bus);
+        let mut frame = rust_dos::video::Frame::new(w, h);
+        rust_dos::video::render_screen(&mut frame, &cpu.bus);
+        rust_dos::video::overlay::draw_cursors(&mut frame, &cpu.bus, false);
+        let pixels = frame.rgba.as_chunks::<4>().0.iter().zip(0u32..);
+        let at = pixels
+            .filter(|(p, _)| p[..3] == [0xFF, 0, 0])
+            .map(|(_, i)| (i % w, i / w));
+        at.fold(None, |b: Option<[u32; 4]>, (x, y)| {
+            let [l, t, r, b] = b.unwrap_or([x, y, x, y]);
+            Some([l.min(x), t.min(y), r.max(x), b.max(y)])
+        })
+    };
+    let mut boxes = Vec::new();
+    for stage in 1..=7 {
+        for _ in 0..200_000 {
+            cpu.bus.start_batch(cpu.bus.clock.icount + 20_000);
+            rust_dos::exec::run_batch(&mut cpu, &mut rust_dos::exec::NoHook, false);
+            if cpu.cr0 & 0x8000_0001 == 0x8000_0001 && peek(&cpu, data + STAGE) >= stage {
+                break;
+            }
+        }
+        assert_eq!(peek(&cpu, data + STAGE), stage);
+        boxes.push(red(&mut cpu));
+        if stage == 1 || stage == 6 {
+            // The arrow was set, and SetCursorProperties took it away. The
+            // host's pointer doesn't take its place.
+            use rust_dos::video::overlay;
+            assert!(!overlay::draws_windows_cursor(&cpu.bus), "stage {stage}");
+            assert!(overlay::hides_host_pointer(&cpu.bus), "stage {stage}");
+        }
+        if stage == 5 {
+            // Another machine has the cursor from the state alone.
+            let state = rust_dos::savestate::machine::save(&cpu);
+            let mut loaded = machine_toadforce("d3d8_cursor_loaded", exe.clone());
+            rust_dos::savestate::machine::load(&mut loaded, &state).unwrap();
+            assert_eq!(red(&mut loaded), boxes[4], "in the machine that loaded it");
+        }
+    }
+    let middle = Some([316, 234, 323, 249]);
+    let moved = Some([96, 94, 103, 109]);
+    let edge = Some([635, 44, 639, 59]);
+    assert_eq!(boxes, [None, middle, middle, moved, edge, None, None]);
+
+    run_until_done(&mut cpu, data);
+    // The front buffer's copy: beside the image, and in it.
+    let image = |i: u32| peek(&cpu, data + PIXELS + 4 * i) == 0xFFFF_0000;
+    assert_eq!([image(0), image(1), image(2)], [false, true, true]);
+    let first = peek(&cpu, data + RESULTS + 4 * CALLS);
+    let r = results(&cpu, data, first + 14);
+    // Not shown without an image, nor by the first call that shows it,
+    // whose result is what it was; nothing after the Reset.
+    assert_eq!(
+        r[first as usize..],
+        [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0][..],
+        "from call {first}"
+    );
+}
+
+/// SetCursorProperties takes and refuses the images and hot spots that it
+/// does on Windows 98 SE (fixtures/probe-d3d8-cursor). It took any image
+/// and any hot spot.
+#[test]
+fn a_device_refuses_the_cursors_that_windows_refuses() {
+    // Width, height, format and the hot spot, and the result.
+    let cases = [
+        ([32, 32, D3DFMT_X8R8G8B8, 0, 0], D3DERR_INVALIDCALL),
+        ([32, 32, D3DFMT_R5G6B5, 0, 0], D3DERR_INVALIDCALL),
+        ([24, 24, D3DFMT_A8R8G8B8, 0, 0], D3DERR_INVALIDCALL),
+        ([16, 16, D3DFMT_A8R8G8B8, 0, 0], 0),
+        ([64, 32, D3DFMT_A8R8G8B8, 0, 0], 0),
+        ([64, 64, D3DFMT_A8R8G8B8, 0, 0], 0),
+        ([512, 512, D3DFMT_A8R8G8B8, 0, 0], D3DERR_INVALIDCALL),
+        ([1024, 32, D3DFMT_A8R8G8B8, 0, 0], D3DERR_INVALIDCALL),
+        ([32, 32, D3DFMT_A8R8G8B8, 32, 32], D3DERR_INVALIDCALL),
+        ([32, 32, D3DFMT_A8R8G8B8, 40, 0], D3DERR_INVALIDCALL),
+        ([32, 32, D3DFMT_A8R8G8B8, 4, 6], 0),
+    ];
+    let mut d = vec![0u8; DATA_SIZE];
+    toadforce_present(&mut d);
+    let (exe, data) = program(&[USER32, D3D8], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        toadforce_device(a, l, &mut c)?;
+        a.mov(dword_ptr(l.at(RESULTS + 4 * CALLS)), c.next as i32)?;
+        for ([w, h, format, x, y], _) in cases {
+            let image = [Arg::I(w), Arg::I(h), Arg::I(format), Arg::At(IMAGE)];
+            c.com(a, l, DEVICE, DEV_CREATE_IMAGE_SURFACE, &image)?;
+            let properties = [Arg::I(x), Arg::I(y), Arg::Val(IMAGE)];
+            c.com(a, l, DEVICE, DEV_SET_CURSOR_PROPERTIES, &properties)?;
+        }
+        finish(a, l)
+    });
+    let mut cpu = machine_toadforce("d3d8_cursor_refused", exe);
+    run_until_done(&mut cpu, data);
+    let first = peek(&cpu, data + RESULTS + 4 * CALLS);
+    let r = results(&cpu, data, first + 2 * cases.len() as u32);
+    // CreateImageSurface, then SetCursorProperties.
+    for (got, (case, result)) in r[first as usize..].chunks(2).zip(cases) {
+        assert_eq!(got, [0, result], "{case:?}");
+    }
+}

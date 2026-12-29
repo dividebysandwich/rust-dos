@@ -1,0 +1,832 @@
+{
+  "cycles": 200000,
+  "start_time": "1998-07-14 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {
+      "arg": "game",
+      "how": "overlay"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "voodoo3-gl": {
+      "window": "hidden",
+      "renderer": [
+        "video.voodoo.opengl",
+        true
+      ],
+      "answers": {
+        "/api/status": [
+          "program",
+          "video.voodoo.triangles"
+        ]
+      }
+    }
+  },
+  "stops": [
+    {
+      "ms": 8000,
+      "shot": "launcher",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 400,
+          "y": 353,
+          "hold_ms": 120
+        },
+        {
+          "type": "wait_mode",
+          "width": 640,
+          "height": 480,
+          "label": "film",
+          "timeout_ms": 30000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 8000,
+        "limit_ms": 46000
+      },
+      "shot": "film-1",
+      "input": [
+        {
+          "type": "key",
+          "key": "esc",
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 11000,
+        "limit_ms": 49000
+      },
+      "shot": "film-2",
+      "input": [
+        {
+          "type": "key",
+          "key": "esc",
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 14000,
+        "limit_ms": 52000
+      },
+      "shot": "film-3",
+      "input": [
+        {
+          "type": "key",
+          "key": "esc",
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 24000,
+        "limit_ms": 62000
+      },
+      "shot": "menu",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 25,
+          "y": 210,
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 28000,
+        "limit_ms": 66000
+      },
+      "shot": "campaign",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 206,
+          "y": 280,
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 33000,
+        "limit_ms": 71000
+      },
+      "shot": "saved",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 154,
+          "y": 432,
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 41000,
+        "limit_ms": 79000
+      },
+      "shot": "camp",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 335,
+          "y": 180,
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 47000,
+        "limit_ms": 85000
+      },
+      "shot": "quarters",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 580,
+          "y": 460,
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 51000,
+        "limit_ms": 89000
+      },
+      "shot": "time",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 272,
+          "y": 448,
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 59000,
+        "limit_ms": 97000
+      },
+      "shot": "new-mission",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 320,
+          "y": 240,
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 62000,
+        "limit_ms": 100000
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 115,
+          "y": 455,
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 67000,
+        "limit_ms": 105000
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 190,
+          "y": 210,
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 73000,
+        "limit_ms": 111000
+      },
+      "shot": "operations",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 595,
+          "y": 80,
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 78000,
+        "limit_ms": 116000
+      }
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 78400,
+        "limit_ms": 116400
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 60,
+          "y": 71
+        },
+        {
+          "type": "mouse",
+          "action": "down",
+          "x": 60,
+          "y": 71
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 78800,
+        "limit_ms": 116800
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 132,
+          "y": 71
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 79200,
+        "limit_ms": 117200
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 205,
+          "y": 71
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 79600,
+        "limit_ms": 117600
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "up",
+          "x": 205,
+          "y": 71
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 80000,
+        "limit_ms": 118000
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 494,
+          "y": 67
+        },
+        {
+          "type": "mouse",
+          "action": "down",
+          "x": 494,
+          "y": 67
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 80400,
+        "limit_ms": 118400
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 349,
+          "y": 88
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 80800,
+        "limit_ms": 118800
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 205,
+          "y": 110
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 81200,
+        "limit_ms": 119200
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "up",
+          "x": 205,
+          "y": 110
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 81600,
+        "limit_ms": 119600
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 594,
+          "y": 67
+        },
+        {
+          "type": "mouse",
+          "action": "down",
+          "x": 594,
+          "y": 67
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 82000,
+        "limit_ms": 120000
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 399,
+          "y": 104
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 82400,
+        "limit_ms": 120400
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 205,
+          "y": 142
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 82800,
+        "limit_ms": 120800
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "up",
+          "x": 205,
+          "y": 142
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 83200,
+        "limit_ms": 121200
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 60,
+          "y": 130
+        },
+        {
+          "type": "mouse",
+          "action": "down",
+          "x": 60,
+          "y": 130
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 83600,
+        "limit_ms": 121600
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 209,
+          "y": 100
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 84000,
+        "limit_ms": 122000
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 358,
+          "y": 71
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 84400,
+        "limit_ms": 122400
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "up",
+          "x": 358,
+          "y": 71
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 84800,
+        "limit_ms": 122800
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 494,
+          "y": 109
+        },
+        {
+          "type": "mouse",
+          "action": "down",
+          "x": 494,
+          "y": 109
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 85200,
+        "limit_ms": 123200
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 426,
+          "y": 109
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 85600,
+        "limit_ms": 123600
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 358,
+          "y": 110
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 86000,
+        "limit_ms": 124000
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "up",
+          "x": 358,
+          "y": 110
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 86400,
+        "limit_ms": 124400
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 594,
+          "y": 109
+        },
+        {
+          "type": "mouse",
+          "action": "down",
+          "x": 594,
+          "y": 109
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 86800,
+        "limit_ms": 124800
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 476,
+          "y": 125
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 87200,
+        "limit_ms": 125200
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 358,
+          "y": 142
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 87600,
+        "limit_ms": 125600
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "up",
+          "x": 358,
+          "y": 142
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 88600,
+        "limit_ms": 126600
+      },
+      "shot": "roster",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 500,
+          "y": 412,
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 92600,
+        "limit_ms": 130600
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 580,
+          "y": 462,
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 96600,
+        "limit_ms": 134600
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 272,
+          "y": 448,
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 104600,
+        "limit_ms": 142600
+      },
+      "shot": "two-minutes",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 320,
+          "y": 240,
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 107600,
+        "limit_ms": 145600
+      },
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 365,
+          "y": 440,
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 112600,
+        "limit_ms": 150600
+      },
+      "shot": "camp-2",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 580,
+          "y": 165,
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 117600,
+        "limit_ms": 155600
+      },
+      "shot": "load-1"
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 122600,
+        "limit_ms": 160600
+      },
+      "shot": "load-2"
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 127600,
+        "limit_ms": 165600
+      },
+      "shot": "load-3"
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 132600,
+        "limit_ms": 170600
+      },
+      "shot": "load-4"
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 137600,
+        "limit_ms": 175600
+      },
+      "shot": "load-5"
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 142600,
+        "limit_ms": 180600
+      },
+      "shot": "load-6"
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 147600,
+        "limit_ms": 185600
+      },
+      "shot": "load-7"
+    },
+    {
+      "after": {
+        "wait": "film",
+        "ms": 152600,
+        "limit_ms": 190600
+      },
+      "shot": "load-8"
+    }
+  ]
+}

@@ -79,6 +79,131 @@ fn a_whole_file_isnt_written_by_a_name_ending_in_a_slash() {
     assert_eq!(fs::read(base.join("EXF.TXT")).unwrap(), b"ORIG");
 }
 
+/// `>>` adds to what the file has, in place of the ^Z it ends with.
+#[test]
+fn an_append_goes_after_what_the_file_has() {
+    let base = scratch("append");
+    let mut disk = DiskController::new(base.clone());
+    for (had, has) in [(&b"one\x1A"[..], "onetwo"), (b"one", "onetwo"), (b"", "two")] {
+        fs::write(base.join("A.TXT"), had).unwrap();
+        assert_eq!(disk.append_to_file(r"C:\A.TXT", b"two"), Ok(()));
+        assert_eq!(fs::read_to_string(base.join("A.TXT")).unwrap(), has);
+    }
+    // More than one write call takes.
+    assert_eq!(disk.append_to_file(r"C:\A.TXT", &[b'x'; 100_000]), Ok(()));
+    assert_eq!(fs::read(base.join("A.TXT")).unwrap().len(), 100_003);
+}
+
+/// A frontend that keeps what it is given, as a C stream does, and finds
+/// the disk full only when it is asked to write it out.
+struct Late;
+
+struct LateFile(std::io::Cursor<Vec<u8>>);
+
+impl Read for LateFile {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+impl Write for LateFile {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::StorageFull.into())
+    }
+}
+
+impl Seek for LateFile {
+    fn seek(&mut self, to: SeekFrom) -> std::io::Result<u64> {
+        self.0.seek(to)
+    }
+}
+
+impl hostfs::Handle for LateFile {
+    fn len(&mut self) -> std::io::Result<u64> {
+        Ok(self.0.get_ref().len() as u64)
+    }
+
+    fn set_len(&mut self, len: u64) -> std::io::Result<()> {
+        self.0.get_mut().resize(len as usize, 0);
+        Ok(())
+    }
+}
+
+/// Its one file is `A.TXT`.
+impl hostfs::Backend for Late {
+    fn open(&self, _path: &Path, _mode: hostfs::Mode) -> std::io::Result<Box<dyn hostfs::Handle>> {
+        Ok(Box::new(LateFile(std::io::Cursor::new(b"old".to_vec()))))
+    }
+
+    fn metadata(&self, path: &Path) -> std::io::Result<hostfs::Meta> {
+        let (is_dir, len) = match hostfs::layer_path(path).as_str() {
+            "" => (true, 0),
+            "A.TXT" => (false, 3),
+            _ => return Err(std::io::ErrorKind::NotFound.into()),
+        };
+        Ok(hostfs::Meta {
+            is_dir,
+            len,
+            modified: None,
+            readonly: false,
+        })
+    }
+
+    fn read_dir(&self, _path: &Path) -> std::io::Result<Vec<hostfs::Listed>> {
+        Ok(vec![hostfs::Listed {
+            name: "A.TXT".into(),
+            is_dir: false,
+            len: None,
+        }])
+    }
+
+    fn create_dir(&self, _path: &Path) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    }
+
+    fn remove_file(&self, _path: &Path) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    }
+
+    fn remove_dir(&self, _path: &Path) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    }
+
+    fn rename(&self, _from: &Path, _to: &Path) -> std::io::Result<()> {
+        Err(std::io::ErrorKind::PermissionDenied.into())
+    }
+}
+
+/// An append that never reaches the disk fails: the shell says so, where
+/// the text would be gone without a word.
+#[test]
+fn an_append_that_isnt_written_out_fails() {
+    let layer = hostfs::add_layer(std::sync::Arc::new(Late));
+    let mut disk = DiskController::new(layer.root().to_path_buf());
+    assert_eq!(disk.append_to_file(r"C:\A.TXT", b"x"), Err(0x05));
+}
+
+/// A file that is replaced (`replace_whole_file`) is whole at any time,
+/// but one that a program has open changes for its handle too.
+#[test]
+fn a_replaced_file_changes_for_an_open_handle() {
+    let base = scratch("replace_open");
+    fs::write(base.join("A.INI"), b"old").unwrap();
+    let mut disk = DiskController::new(base.clone());
+    assert_eq!(disk.replace_whole_file(r"C:\A.INI", b"new"), Ok(()));
+    assert_eq!(fs::read(base.join("A.INI")).unwrap(), b"new");
+    let file = disk.open_file(r"C:\A.INI", 0, PSP).unwrap();
+    assert_eq!(disk.replace_whole_file(r"C:\A.INI", b"newer"), Ok(()));
+    assert_eq!(disk.read_file(file, 10).unwrap(), b"newer");
+    disk.close_file(file);
+    let left: Vec<_> = fs::read_dir(&base).unwrap().map(|e| e.unwrap().file_name()).collect();
+    assert_eq!(left, ["A.INI"]);
+}
+
 #[test]
 fn a_device_name_may_end_in_a_colon() {
     assert_eq!(char_device("NUL"), Some(CharDevice::Nul));
@@ -2740,6 +2865,106 @@ fn a_find_next_after_a_delete_does_not_stat_every_file_left() {
         assert!(disk.find_entry_from(&spec, next, 0).is_err());
         assert_eq!(find_rest(&disk, &spec, 0).len(), 19, "{drive}: the files left");
     }
+}
+
+/// The look-ups CreateFileA makes for the file it opens, in one call
+/// (`Look`), and the open.
+fn open_as_win32(disk: &mut DiskController, name: &str) -> Result<u16, u8> {
+    disk.start_look();
+    let opened = if disk.is_directory(name) {
+        Err(0x05)
+    } else {
+        let _ = (disk.is_file(name), disk.file_key(name));
+        disk.open_file(name, 0, PSP)
+    };
+    disk.end_look();
+    opened
+}
+
+/// The Art of Magic opens 3,500 files in its loading, and each open asked
+/// the host three times about the file before it opened it, twice that on
+/// an overlay, where a stat looks above and then below. An open asks once,
+/// and so does an attribute call.
+#[test]
+fn an_open_asks_the_host_about_its_file_once() {
+    let (base, mut disk) = overlay_drive("open_stats");
+    fs::create_dir_all(base.join("c/DATA/ART")).unwrap();
+    fs::write(base.join("c/DATA/ART/ART.PAK"), b"x").unwrap();
+    // (the drive's file, host calls of an open, of an attribute call): the
+    // overlay's open looks above and below by itself.
+    for (name, open, attr) in [
+        (r"C:\DATA\ART\ART.PAK", 1, 1),
+        (r"D:\DATA\ART\ART.PAK", 4, 2),
+    ] {
+        assert!(disk.is_file(name), "{name}: its folders are kept now");
+        let (sft, stats) = host_stats(|| open_as_win32(&mut disk, name));
+        disk.close_file(sft.unwrap());
+        assert_eq!(stats, open, "{name}: an open");
+        let (sft, stats) = host_stats(|| disk.open_file(name, 0, PSP));
+        disk.close_file(sft.unwrap());
+        assert_eq!(stats, open, "{name}: DOS's open");
+        let (found, stats) = host_stats(|| disk.get_file_attribute(name));
+        assert_eq!(found, Ok(0x20));
+        assert_eq!(stats, attr, "{name}: an attribute call");
+    }
+}
+
+/// What a call found of a file is gone when the call ends, so the next one
+/// sees what another program did to it at once: a file deleted, made a
+/// folder, or made read-only.
+#[test]
+fn a_look_ends_with_its_call() {
+    let (base, mut disk) = overlay_drive("look_ends");
+    fs::write(base.join("c/A.DAT"), b"x").unwrap();
+    for (name, host) in [
+        (r"C:\A.DAT", "c/A.DAT"),
+        (r"D:\DATA\ART\ART.PAK", "game/DATA/ART/ART.PAK"),
+    ] {
+        let host = base.join(host);
+        let sft = open_as_win32(&mut disk, name).unwrap();
+        disk.close_file(sft);
+
+        let mut access = fs::metadata(&host).unwrap().permissions();
+        access.set_readonly(true);
+        fs::set_permissions(&host, access.clone()).unwrap();
+        assert_eq!(disk.get_file_attribute(name), Ok(0x21), "{name}: read-only");
+        #[allow(clippy::permissions_set_readonly_false)]
+        access.set_readonly(false);
+        fs::set_permissions(&host, access).unwrap();
+        assert_eq!(disk.get_file_attribute(name), Ok(0x20), "{name}: writable again");
+
+        fs::remove_file(&host).unwrap();
+        assert_eq!(open_as_win32(&mut disk, name), Err(0x02), "{name}: deleted");
+        fs::create_dir(&host).unwrap();
+        assert_eq!(open_as_win32(&mut disk, name), Err(0x05), "{name}: a folder now");
+        assert_eq!(disk.get_file_attribute(name), Ok(0x10));
+    }
+}
+
+/// A call that changes what it looked up sees the change: a file it made,
+/// one it deleted. And one call that takes a name as DOS cuts it, and then
+/// as a long name, finds each its own.
+#[test]
+fn a_look_sees_the_calls_own_changes() {
+    let (base, mut disk) = overlay_drive("look_changes");
+    for name in [r"C:\NEW.DAT", r"D:\DATA\NEW.DAT"] {
+        disk.start_look();
+        assert!(!disk.is_file(name));
+        let sft = disk.create_file(name, PSP).unwrap();
+        assert!(disk.is_file(name), "{name}: made");
+        disk.close_file(sft);
+        disk.delete_file(name).unwrap();
+        assert!(!disk.is_file(name), "{name}: deleted");
+        disk.end_look();
+    }
+
+    fs::write(base.join("c/MM_SLIDE.GXA"), b"x").unwrap();
+    disk.host_dirs.expire();
+    disk.start_look();
+    assert!(disk.is_file(r"C:\MM_SLIDER.GXA"), "DOS cuts the name");
+    assert!(!disk.long_name_call(|disk| disk.is_file(r"C:\MM_SLIDER.GXA")));
+    assert!(disk.is_file(r"C:\MM_SLIDER.GXA"));
+    disk.end_look();
 }
 
 /// What the guest does to a folder it searches shows in the FindNexts that

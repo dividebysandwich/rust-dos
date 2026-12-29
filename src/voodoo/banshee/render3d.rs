@@ -18,6 +18,7 @@
 //! vid_voodoo_banshee.c (86Box is under the GPL 2.0 or later): Copyright
 //! 2008-2020 Sarah Walker.
 
+use super::super::backlog::USES_AUX;
 use super::super::mirror::{BufferKey, COLOR_BUFFERS, LayoutKey};
 use super::super::raster::Stride;
 use super::super::regs::*;
@@ -212,8 +213,13 @@ impl Voodoo {
         if let Some(old) = old.filter(|old| self.banshee_layout_is(old)) {
             return *old;
         }
-        let (height, col, aux) = self.banshee_drawn_buffers();
-        let Some(old) = old.filter(|o| (o.height, o.aux) == (height, aux)) else {
+        let (height, col, aux) = self.banshee_drawn_buffers(old);
+        // The auxiliary buffer joins the colour buffers there are, or
+        // leaves them.
+        let goes_on = |o: &&LayoutKey| {
+            o.height == height && (o.aux == aux || !o.aux.is_some() || !aux.is_some())
+        };
+        let Some(old) = old.filter(goes_on) else {
             let mut color = [BufferKey::NONE; COLOR_BUFFERS];
             color[0] = col;
             return LayoutKey::new(height, color, aux);
@@ -244,14 +250,22 @@ impl Voodoo {
     /// auxiliary buffer, and colBufferAddr's buffer among its colour
     /// buffers, if there is one.
     pub(crate) fn banshee_layout_is(&self, old: &LayoutKey) -> bool {
-        let (height, col, aux) = self.banshee_drawn_buffers();
+        let (height, col, aux) = self.banshee_drawn_buffers(Some(old));
         (old.height, old.aux) == (height, aux)
             && (!col.is_some() || old.colors().any(|c| *c == col))
     }
 
     /// The rows a buffer of the recording has, colBufferAddr's buffer and
-    /// the auxiliary buffer.
-    fn banshee_drawn_buffers(&self) -> (u32, BufferKey, BufferKey) {
+    /// the auxiliary buffer, which is `NONE` until something uses it.
+    ///
+    /// The card has no register for whether there is an auxiliary buffer.
+    /// A program that draws without depth can leave auxBufferAddr where its
+    /// textures or its picture are: Glide's is 0 for a game that asks for
+    /// no auxiliary buffer. Taken for a buffer, what is written there would
+    /// go to the renderer as its pixels too. Once in the layout (`old`), it
+    /// stays while it is where it was, so that a program that turns depth on
+    /// and off doesn't make the recording start over.
+    fn banshee_drawn_buffers(&self, old: Option<&LayoutKey>) -> (u32, BufferKey, BufferKey) {
         let fbi = &self.fbi;
         let height = self.banshee.as_ref().map_or(1, |b| {
             let cfg = b.reg(VID_PROC_CFG);
@@ -265,7 +279,20 @@ impl Voodoo {
         };
         let col = buffer(fbi.rgboffs[0], fbi.stride);
         let aux = buffer(fbi.auxoffs, fbi.aux_stride);
+        let kept = old.is_some_and(|old| (old.height, old.aux) == (height, aux));
+        let aux = if kept || self.uses_aux() {
+            aux
+        } else {
+            BufferKey::NONE
+        };
         (height, col, aux)
+    }
+
+    /// Whether what is drawn or written now can read or write the auxiliary
+    /// buffer: with fbzMode's bits for it, or lfbMode's formats with depth
+    /// (12 to 15).
+    fn uses_aux(&self) -> bool {
+        self.reg[FBZ_MODE] & USES_AUX != 0 || self.reg[LFB_MODE] & 0xF >= 12
     }
 
     /// The colour buffer of the recording (its word offset) the video
@@ -1827,6 +1854,7 @@ pub(crate) mod tests {
         reg3d(&mut v, COL_BUFFER_STRIDE, 1 << 15 | 10);
         reg3d(&mut v, AUX_BUFFER_ADDR, 0x20_0000);
         reg3d(&mut v, AUX_BUFFER_STRIDE, 1280);
+        reg3d(&mut v, FBZ_MODE, 1 << 9 | 1 << 4);
         // Pixel (65, 33): tile 1 of the second row of tiles, row 1 in it.
         v.fbi
             .ram
@@ -1842,6 +1870,50 @@ pub(crate) mod tests {
         assert_eq!(snapshot.color[0][33 * 640 + 65], 0xF800);
         assert_eq!(snapshot.color[0][33 * 640 + 64], 0);
         assert_eq!(snapshot.aux.as_ref().unwrap()[33 * 640 + 65], 0x1234);
+    }
+
+    #[test]
+    fn textures_where_the_auxiliary_buffer_was_left_are_no_pixels() {
+        // Glide leaves auxBufferAddr at 0 for a game that asks for no
+        // auxiliary buffer, over whatever is there. The first draw that
+        // uses the buffer brings it into the recording, with what is there
+        // then, and it stays when a later one doesn't use it, until the
+        // address changes.
+        let mut v = mirrored();
+        reg3d(&mut v, COL_BUFFER_ADDR, 0x10_0000);
+        reg3d(&mut v, COL_BUFFER_STRIDE, 1 << 15 | 10);
+        reg3d(&mut v, AUX_BUFFER_ADDR, 0);
+        reg3d(&mut v, AUX_BUFFER_STRIDE, 1 << 15 | 10);
+        let square = (0.0, 0.0, 8.0, 8.0);
+        rectangle(&mut v, square, (0.0, 0.0, 0.0));
+        v.banshee_texture_download(0, &[0x34, 0x12].repeat(64));
+        rectangle(&mut v, square, (0.0, 0.0, 0.0));
+        let frame = v.take_mirror().unwrap();
+        let [snapshot] = snapshots(&frame)[..] else {
+            panic!("one snapshot")
+        };
+        assert!(snapshot.aux.is_none());
+        assert!(pixels(&frame).is_empty(), "{:?}", pixels(&frame));
+        for (fbz_mode, resyncs) in [(1 << 9 | 1 << 4, 1), (1 << 9, 0), (1 << 9 | 1 << 10, 0)] {
+            reg3d(&mut v, FBZ_MODE, fbz_mode);
+            rectangle(&mut v, square, (0.0, 0.0, 0.0));
+            let frame = v.take_mirror().unwrap();
+            let snapshots = snapshots(&frame);
+            assert_eq!(snapshots.len(), resyncs, "{fbz_mode:X}");
+            for snapshot in snapshots {
+                assert_eq!(snapshot.aux.as_ref().unwrap()[63], 0x1234);
+            }
+        }
+        // It is a buffer now, whose pixels a program can write.
+        v.banshee_texture_download(0, &[0x78, 0x56]);
+        assert_eq!(pixels(&v.take_mirror().unwrap()).len(), 1);
+        reg3d(&mut v, FBZ_MODE, 1 << 9);
+        reg3d(&mut v, AUX_BUFFER_ADDR, 0x20_0000);
+        rectangle(&mut v, square, (0.0, 0.0, 0.0));
+        v.banshee_texture_download(0x20_0000, &[0x34, 0x12]);
+        let frame = v.take_mirror().unwrap();
+        assert!(snapshots(&frame)[0].aux.is_none());
+        assert!(pixels(&frame).is_empty(), "{:?}", pixels(&frame));
     }
 
     #[test]
@@ -2178,8 +2250,16 @@ pub(crate) mod tests {
 
     /// A card whose 3D buffers are read back from the renderer
     /// (`voodoo_readback=gpu`), with `TestRenderer` as the renderer, or
-    /// with None from the software rasterizer.
+    /// with None from the software rasterizer. No list serves reads of a
+    /// few pixels (`replay`).
     fn gpu_card(log: Option<&Rc<RefCell<Vec<String>>>>) -> Voodoo {
+        let mut v = gpu_card_with_a_list(log);
+        v.replay_off();
+        v
+    }
+
+    /// The same, but such reads are served as in play.
+    fn gpu_card_with_a_list(log: Option<&Rc<RefCell<Vec<String>>>>) -> Voodoo {
         let mut v = mirrored();
         v.set_software_picture(false);
         if let Some(log) = log {
@@ -2316,6 +2396,46 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn gpu_reads_of_a_pixel_a_frame_dont_wait_for_the_renderer() {
+        // MechWarrior 4's read once a frame, of a frame whose depth has a
+        // clear of its own and whose colours have none, as its triangles
+        // cover them: the first one waits for the renderer, and the others
+        // get what the software rasterizer draws there.
+        let log = Rc::default();
+        let mut v = gpu_card_with_a_list(Some(&log));
+        let mut sw = gpu_card(None);
+        for buffer in [A, B, A, B] {
+            draw_frame(&mut v, buffer);
+            draw_frame(&mut sw, buffer);
+        }
+        v.banshee_linear_load(B, 2);
+        log.borrow_mut().clear();
+        for buffer in [A, B, A, B] {
+            draw_frame(&mut v, buffer);
+            draw_frame(&mut sw, buffer);
+            for x in [0, 1, 100] {
+                let at = buffer + tiled_row(0, 40) as u32 * 2 + x * 2;
+                assert_eq!(v.banshee_linear_load(at, 2), sw.banshee_linear_load(at, 2));
+            }
+        }
+        assert!(reads(&log).is_empty(), "{:?}", reads(&log));
+        // The next picture begins before the card shows the last one.
+        for card in [&mut v, &mut sw] {
+            draw_picture(card, A);
+            draw_picture(card, B);
+        }
+        assert_eq!(v.banshee_linear_load(B, 2), sw.banshee_linear_load(B, 2));
+        assert!(reads(&log).is_empty(), "{:?}", reads(&log));
+        // Pixels the processor writes end the list.
+        draw_frame(&mut v, B);
+        draw_picture(&mut v, A);
+        let served = v.describe(Now::default())["pixel_reads"]["served"].clone();
+        assert_eq!(served, 13);
+        v.write_buffer_pixels(&[(A, 0x4321)]);
+        assert_eq!(v.banshee_linear_load(A, 2), 0x1234, "read back");
+    }
+
+    #[test]
     fn gpu_reads_once_a_frame_leave_the_frames_to_the_gpu() {
         // MechWarrior 4 flips between two buffers and reads a byte of
         // every second frame. Its triangles were drawn in software too
@@ -2408,6 +2528,8 @@ pub(crate) mod tests {
         reg3d(&mut v, AUX_BUFFER_STRIDE, 1024);
         reg3d(&mut v, AUX_BUFFER_ADDR, A + 32 * 1280);
         reg3d(&mut v, COL_BUFFER_ADDR, A);
+        reg3d(&mut v, FBZ_MODE, 1 | 1 << 4 | 1 << 9);
+        v.mirror_sync();
         reg3d(&mut v, FBZ_MODE, 1 | 1 << 9);
         v
     }
@@ -2490,31 +2612,113 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn gpu_reads_of_row_after_row_leave_the_frames_to_software() {
-        // MechWarrior 3 reads every row of each finished frame, and would
-        // wait for the whole frame: the third row brings back the rest,
-        // and the next frames are drawn beside the program, with nothing
-        // to read back.
+    fn gpu_reads_of_row_after_row_leave_the_frames_to_the_gpu_in_batches() {
+        // MechWarrior 3 reads every row of each finished frame: the third
+        // row brings back the rest, and in the later frames the first row
+        // brings back all of them. The frames stay on the GPU, which gets
+        // the later ones while the program builds them, so that the read
+        // doesn't wait for all of the drawing (#4962).
+        use super::super::super::gpu::BATCH;
         let log = Rc::default();
         let mut v = gpu_frame_in_linear_buffer(&log);
         draw_frame(&mut v, B);
         for frame in 0..6 {
             let buffer = [A, B][frame % 2];
-            draw_frame(&mut v, buffer);
+            let before = gpu_only(&v);
             log.borrow_mut().clear();
+            draw_picture(&mut v, buffer);
+            for _ in 0..BATCH {
+                rectangle(&mut v, (0.0, 0.0, 640.0, 64.0), (200.0, 30.0, 60.0));
+            }
+            assert_eq!(gpu_only(&v) - before, 3 + 2 * BATCH as u64, "frame {frame}");
+            let starts = log.borrow().iter().filter(|l| *l == "start").count();
+            assert_eq!(starts, if frame == 0 { 0 } else { 2 }, "frame {frame}");
             for y in 10..40 {
                 v.banshee_linear_load(buffer + y * 1280, 2);
             }
             let key = Some(buffer / 2);
-            let mut expected = Vec::new();
-            if frame < 2 {
-                expected = ["10..11", "11..12", "0..10", "12..64"]
-                    .map(|rows| format!("read {key:?} {rows}"))
-                    .to_vec();
-            }
+            let rows: &[&str] = match frame {
+                0 => &["10..11", "11..12", "0..10", "12..64"],
+                _ => &["0..64"],
+            };
+            let expected: Vec<String> = rows
+                .iter()
+                .map(|rows| format!("read {key:?} {rows}"))
+                .collect();
             assert_eq!(reads(&log), expected, "frame {frame}");
+            reg3d(&mut v, LEFT_OVERLAY_BUF, buffer);
+            reg3d(&mut v, SWAPBUFFER_CMD, 0);
+            v.take_mirror();
         }
-        assert_eq!(gpu_only(&v), 12, "the frames after are software's");
+        assert_eq!(v.describe(Now::default())["gpu_batches"], 10);
+    }
+
+    #[test]
+    fn gpu_reads_of_one_whole_frame_bring_back_whole_ones_for_a_while_only() {
+        // A program reads one frame whole, for a picture of it, and one
+        // row of each frame after it. The first of those still come back
+        // whole. Then its reads are counted again, and it gets its row.
+        use super::super::super::gpu::WHOLE_FRAMES;
+        let log = Rc::default();
+        let mut v = gpu_frame_in_linear_buffer(&log);
+        for y in 0..64 {
+            v.banshee_linear_load(A + y * 1280, 2);
+        }
+        for frame in 1..=WHOLE_FRAMES {
+            draw_frame(&mut v, A);
+            log.borrow_mut().clear();
+            v.banshee_linear_load(A + 10 * 1280, 2);
+            let rows = if frame < WHOLE_FRAMES / 2 {
+                "0..64"
+            } else {
+                "10..11"
+            };
+            let expected = format!("read {:?} {rows}", Some(A / 2));
+            assert_eq!(reads(&log), [expected], "frame {frame}");
+        }
+    }
+
+    #[test]
+    fn gpu_writes_of_row_after_row_leave_the_frames_to_software() {
+        // A program that copies a picture of a few rows over each frame,
+        // and reads none of it: the third row turns the buffer hot, and
+        // the frames after are drawn beside the program, with nothing to
+        // read back.
+        let log = Rc::default();
+        let mut v = gpu_frame_in_linear_buffer(&log);
+        for frame in 0..4 {
+            let before = gpu_only(&v);
+            draw_picture(&mut v, A);
+            log.borrow_mut().clear();
+            for y in 10..20 {
+                v.banshee_memory_write(A + y * 1280, &[0x55; 1280]);
+            }
+            assert_eq!(reads(&log).is_empty(), frame > 0, "frame {frame}");
+            assert_eq!(gpu_only(&v) - before, if frame == 0 { 3 } else { 0 }, "frame {frame}");
+            reg3d(&mut v, LEFT_OVERLAY_BUF, A);
+            reg3d(&mut v, SWAPBUFFER_CMD, 0);
+            v.take_mirror();
+        }
+        assert_eq!(v.describe(Now::default())["gpu_batches"], 0);
+    }
+
+    #[test]
+    fn gpu_reads_of_whole_frames_in_a_window_leave_them_to_software() {
+        // A program that copies its frames to a window shows none of them
+        // itself, so the second frame it reads whole is a second wait.
+        let log = Rc::default();
+        let mut v = gpu_frame_in_linear_buffer(&log);
+        for frame in 0..4 {
+            draw_picture(&mut v, A);
+            log.borrow_mut().clear();
+            let before = gpu_only(&v);
+            for y in 0..64 {
+                v.banshee_linear_load(A + y * 1280, 2);
+            }
+            assert_eq!(reads(&log).is_empty(), frame > 1, "frame {frame}");
+            draw_picture(&mut v, A);
+            assert_eq!(gpu_only(&v) - before, if frame == 0 { 3 } else { 0 }, "frame {frame}");
+        }
     }
 
     /// The pixels of the recording's `Pixels` commands in `frame`, one by
@@ -3420,6 +3624,7 @@ pub(crate) mod tests {
         reg3d(&mut v, COL_BUFFER_STRIDE, 1280);
         reg3d(&mut v, AUX_BUFFER_ADDR, 0x20_0000);
         reg3d(&mut v, AUX_BUFFER_STRIDE, 1 << 15 | 10);
+        reg3d(&mut v, FBZ_MODE, 1 << 4 | 1 << 9);
         v.take_mirror();
         // The CPU through BAR1: pixels (2, 3) and (3, 3) of the colour
         // buffer, then (65, 33) of the tiled depth.

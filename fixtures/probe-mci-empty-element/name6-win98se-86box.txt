@@ -1,0 +1,31 @@
+GetVersion 070A5F03
+  type sequencer, element "": 304, id 1
+  type sequencer, element "C:\MCINAMES\NOFILE.MID": 275, id 1
+  type waveaudio, element "": 0, id 1
+  type waveaudio, element "C:\MCINAMES\NOFILE.MID": 275, id 1
+  type avivideo, element "": 274, id 1
+  type avivideo, element "C:\MCINAMES\NOFILE.MID": 275, id 1
+  type mpegvideo, element "": 277, id 1
+  type mpegvideo, element "C:\MCINAMES\NOFILE.MID": 275, id 1
+  type cdaudio, element "": 266, id 30583
+  type cdaudio, element "C:\MCINAMES\NOFILE.MID": 266, id 30583
+  type none, element "": 281, id 30583
+  type none, element "sequencer": 281, id 30583
+  type none, element "waveaudio": 281, id 30583
+  type none, element "cdaudio": 281, id 30583
+  type none, element "sequencer!": 281, id 30583
+  type none, element "C:\MCINAMES\TONE.WAV": 0, id 1
+  type none, element "C:\MCINAMES\TO!NE.WAV": 0, id 1
+  type none, element "waveaudio!C:\MCINAMES\TONE.WAV": 281, id 30583
+  type none, element "C:\MCINAMES\TONE.XYZ": 281, id 30583
+  type none, element "nodevice": 281, id 30583
+  open "" type sequencer alias a: 292
+  open new type sequencer alias a: 304
+  open sequencer alias a: 0
+  close a: 0
+  open sequencer! alias a: 263
+  open waveaudio!C:\MCINAMES\TONE.WAV alias a: 0
+  close a: 0
+  open C:\MCINAMES\TO!NE.WAV alias a: 0
+  close a: 0
+done

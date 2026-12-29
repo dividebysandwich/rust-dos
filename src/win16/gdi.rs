@@ -5,11 +5,12 @@
 //! functions that write it.
 
 use super::builtin::{Api16, Def, rust, win32};
+use super::global;
 use super::thunk::{self, KIND_FONTENUM, KIND_PLAIN};
 use super::user::{P_GDI, P_POINTS, P_WORDS};
 use crate::cpu::Cpu;
 use crate::dpmi::Context;
-use crate::win32::gdi32::{font, print};
+use crate::win32::gdi32::{font, gdi, metafile, print, record};
 
 pub static MODULE: Def = Def {
     name: "GDI",
@@ -98,7 +99,7 @@ static APIS: &[Api16] = &[
         b'w',
     ),
     win32("CreateCompatibleDC", 52, "w", G, "CreateCompatibleDC", b'w'),
-    rust("CreateDC", 53, "pppp", create_dc),
+    rust("CreateDC", 53, "plll", create_dc),
     win32(
         "CreateEllipticRgn",
         54,
@@ -133,8 +134,8 @@ static APIS: &[Api16] = &[
     ),
     win32("CreateSolidBrush", 66, "l", G, "CreateSolidBrush", b'w'),
     rust("DPtoLP", 67, "wps", dp_to_lp),
-    win32("DeleteDC", 68, "w", G, "DeleteDC", b'b'),
-    win32("DeleteObject", 69, "w", G, "DeleteObject", b'b'),
+    rust("DeleteDC", 68, "w", delete_dc),
+    rust("DeleteObject", 69, "w", delete_object),
     rust("EnumFonts", 70, "wpSl", enum_fonts),
     rust("EnumObjects", 71, "wwSl", enum_objects),
     win32("EqualRgn", 72, "ww", G, "EqualRgn", b'b'),
@@ -168,36 +169,28 @@ static APIS: &[Api16] = &[
     win32("PtVisible", 103, "wss", G, "PtVisible", b'b'),
     win32("RectVisible", 104, "wR", G, "RectVisible", b'b'),
     rust("SetBitmapBits", 106, "wlp", set_bitmap_bits),
-    win32("AddFontResource", 119, "p", G, "AddFontResourceA", b'w'),
+    rust("AddFontResource", 119, "l", add_font_resource),
     rust("Death", 121, "w", zero),
     rust("Resurrection", 122, "wwwwwww", zero),
-    win32("PlayMetaFile", 123, "ww", G, "PlayMetaFile", b'b'),
+    rust("PlayMetaFile", 123, "ww", play_meta_file),
     rust("GetMetaFile", 124, "p", zero),
     rust("CreateMetaFile", 125, "p", zero),
     rust("CloseMetaFile", 126, "w", zero),
-    win32("DeleteMetaFile", 127, "w", G, "DeleteMetaFile", b'b'),
+    rust("DeleteMetaFile", 127, "w", delete_meta_file),
     rust("MulDiv", 128, "sss", mul_div),
     rust("SetEnvironment", 132, "ppw", zero),
     rust("GetEnvironment", 133, "ppw", zero),
     win32("GetRgnBox", 134, "wR", G, "GetRgnBox", b'w'),
-    win32(
-        "RemoveFontResource",
-        136,
-        "p",
-        G,
-        "RemoveFontResourceA",
-        b'b',
-    ),
+    rust("RemoveFontResource", 136, "l", remove_font_resource),
     rust("SetBrushOrg", 148, "wss", set_brush_org),
     rust("GetBrushOrg", 149, "w", get_brush_org),
     win32("UnrealizeObject", 150, "w", G, "UnrealizeObject", b'b'),
     rust("CopyMetaFile", 151, "wp", zero),
-    rust("CreateIC", 153, "pppp", create_ic),
+    rust("CreateIC", 153, "plll", create_ic),
     win32("GetNearestColor", 154, "wl", G, "GetNearestColor", b'w'),
     rust("QueryAbort", 155, "ww", one),
-    // Metafiles in memory aren't kept: they fail.
-    rust("GetMetaFileBits", 159, "w", zero),
-    rust("SetMetaFileBits", 160, "w", zero),
+    rust("GetMetaFileBits", 159, "w", meta_file_bits),
+    rust("SetMetaFileBits", 160, "w", meta_file_bits),
     win32(
         "CreateDiscardableBitmap",
         156,
@@ -437,7 +430,101 @@ static APIS: &[Api16] = &[
     // Barkanoid asks for it by its number. On Windows 98 SE it draws
     // nothing and leaves 0 in AX (fixtures/probe-win16-fastwindowframe).
     rust("FastWindowFrame", 400, "wpwwl", zero),
+    rust("SetMetaFileBitsBetter", 196, "w", meta_file_bits),
 ];
+
+/// A Win16 metafile in memory uses the global block itself as its
+/// handle. SetMetaFileBits validates the header without copying the
+/// block or creating a separate GDI object.
+fn meta_file_block(cpu: &mut Cpu, handle: u16) -> Option<(global::Arena, [u8; metafile::HEADER])> {
+    // Win16 accepts the four low-bit aliases that select the LDT.
+    if handle & 4 == 0 {
+        return None;
+    }
+    let block = global::get(cpu, handle)?;
+    let mut header = [0; metafile::HEADER];
+    if block.base == 0
+        || block.size < metafile::HEADER as u32
+        || !cpu.bus.guest_probe(block.base, header.len(), false)
+    {
+        return None;
+    }
+    cpu.bus.guest_read_bytes(block.base, &mut header);
+    let version = u16::from_le_bytes([header[4], header[5]]);
+    (!cpu.bus.guest_faulted()
+        && matches!(version, 0x0100 | 0x0300)
+        && metafile::is_metafile(&header))
+    .then_some((block, header))
+}
+
+/// GetMetaFileBits and both SetMetaFileBits exports give back the
+/// supplied handle, including aliases of the global block. Ownership
+/// stays with the block until DeleteMetaFile frees it.
+fn meta_file_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let handle = args[0] as u16;
+    let valid = meta_file_block(cpu, handle).is_some();
+    (!cpu.bus.guest_faulted()).then_some(if valid { u32::from(handle) } else { 0 })
+}
+
+fn play_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[hdc, handle] = args else { unreachable!() };
+    // A Win16 global handle takes priority over an overlapping GDI32
+    // handle. Thunked callers can still use the GDI32 handle when no
+    // valid Win16 block has that number.
+    let Some((block, header)) = meta_file_block(cpu, handle as u16) else {
+        return if cpu.bus.guest_faulted() {
+            None
+        } else {
+            record::play_meta_file(cpu, args)
+        };
+    };
+    if gdi(cpu).dc(hdc).is_none() && !record::recording(cpu, hdc) {
+        return Some(0);
+    }
+    if !cpu.bus.guest_probe(block.base, block.size as usize, false) {
+        return None;
+    }
+    let mut data = vec![0; block.size as usize];
+    cpu.bus.guest_read_bytes(block.base, &mut data);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    if u16::from_le_bytes([header[0], header[1]]) == 2 {
+        data = disk_meta_file(cpu, &data, &header);
+        if data.is_empty() {
+            return Some(1);
+        }
+    }
+    // A memory metafile's records end at EOF or the block boundary.
+    // Windows reads them even when the header's mtSize is inaccurate.
+    record::play_meta_file_data(cpu, hdc, &data)
+}
+
+fn disk_meta_file(cpu: &mut Cpu, descriptor: &[u8], header: &[u8; metafile::HEADER]) -> Vec<u8> {
+    // The Windows probe plays a 192-byte disk descriptor with a
+    // path at byte 32. Use that layout and keep the path read within
+    // the descriptor. A missing file plays no records.
+    let Some(name) = descriptor
+        .get(32..192)
+        .and_then(|path| path.iter().position(|&byte| byte == 0).map(|end| &path[..end]))
+        .filter(|path| !path.is_empty())
+    else {
+        return Vec::new();
+    };
+    let name = crate::dosstr::from_bytes(name);
+    metafile::read_file(cpu, &name, header, global::MAX_ALLOC as usize)
+}
+
+fn delete_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let handle = args[0] as u16;
+    if meta_file_block(cpu, handle).is_some() {
+        Some(u32::from(global::free(cpu, handle)))
+    } else if cpu.bus.guest_faulted() {
+        None
+    } else {
+        metafile::delete_meta_file(cpu, args)
+    }
+}
 
 fn zero(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
@@ -1111,54 +1198,253 @@ fn create_ic(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// For the display and the printer use GDI32. The 16-bit DEVMODE is
 /// shorter, but its fields up to dmOrientation, all the printer reads,
-/// are where DEVMODEA has them. Director's DIRDIB driver takes a packed
-/// bitmap instead, and must be supplied by the program.
+/// are where DEVMODEA has them. DIB and DIRDIB drivers supplied by a
+/// program take a packed bitmap in the fourth argument.
 fn create_context(cpu: &mut Cpu, args: &[u32], info: bool) -> Option<u32> {
-    if args[0] != 0
-        && args[3] != 0
-        && crate::win32::user32::string_at(cpu, args[0])?.eq_ignore_ascii_case("DIRDIB")
-    {
-        let Some(driver) = load_dirdib(cpu) else {
-            return Some(0);
-        };
-        let hdc = crate::win32::gdi32::bitmap::packed_dc(cpu, args[3], info, driver);
-        if hdc == 0 {
-            super::module::release(cpu, driver);
+    let bitmap = super::linear(cpu, args[3]);
+    let file = if args[0] != 0 && bitmap != 0 {
+        let name = crate::win32::user32::string_at(cpu, args[0])?;
+        if name.eq_ignore_ascii_case("DIB") {
+            Some("DIB.DRV")
+        } else if name.eq_ignore_ascii_case("DIRDIB") {
+            Some("DIRDIB.DRV")
+        } else {
+            None
         }
-        return Some(hdc);
+    } else {
+        None
+    };
+    let Some(file) = file else {
+        let device = super::linear(cpu, args[1]);
+        let output = super::linear(cpu, args[2]);
+        return go(
+            cpu,
+            if info { "CreateICA" } else { "CreateDCA" },
+            &[args[0], device, output, bitmap],
+        );
+    };
+    let mut inits = Vec::new();
+    let Some(driver) = load_packed_driver(cpu, file, &mut inits) else {
+        return Some(0);
+    };
+    let packed = [
+        u32::from(driver),
+        args[1],
+        args[2],
+        args[3],
+        u32::from(info),
+        u32::from(file == "DIRDIB.DRV"),
+    ];
+    let mut resume = Context::of(cpu);
+    if inits.is_empty() {
+        return query_packed_driver(cpu, &packed, resume);
     }
-    go(cpu, if info { "CreateICA" } else { "CreateDCA" }, args)
+    let mut data = packed.to_vec();
+    data.push(0);
+    data.extend(
+        inits
+            .iter()
+            .map(|&i| u32::from(cpu.bus.win32.win16.modules[i].handle)),
+    );
+    then_packed_driver(cpu, 1, &data, &mut resume)
 }
 
-/// Each DIRDIB context holds a module reference until DeleteDC.
-/// The supplied driver can already be loaded from a private directory.
-/// GDI emulates the device here without calling its native entry points.
-fn load_dirdib(cpu: &mut Cpu) -> Option<u16> {
-    use super::module;
+/// Run ordinary library initialization before the device is used.
+pub(super) fn then_packed_driver(
+    cpu: &mut Cpu,
+    initialized: u32,
+    data: &[u32],
+    resume: &mut Context,
+) -> Option<u32> {
+    let (packed, rest) = data.split_first_chunk::<6>()?;
+    let (_, remaining) = rest.split_first()?;
+    if initialized as u16 == 0 {
+        super::module::release(cpu, packed[0] as u16);
+        return Some(0);
+    }
+    if let Some((&library, later)) = remaining.split_first() {
+        let mut next = packed.to_vec();
+        next.push(library);
+        next.extend_from_slice(later);
+        super::task::call_lib_init(
+            cpu,
+            library as u16,
+            *resume,
+            super::thunk::THEN_PACKED_DRIVER,
+            next,
+        );
+        return None;
+    }
+    query_packed_driver(cpu, packed, *resume)
+}
+
+/// A rejecting LibMain calls WEP only when it is the driver's own.
+pub(super) fn packed_lib_main_failed(
+    cpu: &mut Cpu,
+    data: &[u32],
+    resume: &Context,
+) -> Option<u32> {
+    let &[driver, _, _, _, _, _, initializing, ..] = data else {
+        return Some(0);
+    };
+    if initializing == driver {
+        return reject_packed_driver(cpu, driver as u16, *resume);
+    }
+    super::module::release(cpu, driver as u16);
+    Some(0)
+}
+
+/// Ask the packed driver for its GDIINFO. The actual drawing is
+/// provided by the packed bitmap context in GDI.
+fn query_packed_driver(cpu: &mut Cpu, data: &[u32; 6], resume: Context) -> Option<u32> {
+    use super::{global, module};
     use rust_dos_ne as ne;
 
+    let [driver, device, output, bitmap, info, _] = *data;
+    let driver = driver as u16;
+    let entry = super::module_index(cpu, driver).and_then(|index| {
+        let m = &cpu.bus.win32.win16.modules[index];
+        let image = ne::Module::parse(&m.file).ok()?;
+        if m.name != "DIB" || !image.is_dll() {
+            return None;
+        }
+        for name in ["ENABLE", "DISABLE", "BITBLT", "PIXEL"] {
+            if !matches!(
+                image.ordinal_of(name).and_then(|ordinal| image.entry(ordinal)),
+                Some(ne::Entry::Code { .. })
+            ) {
+                return None;
+            }
+        }
+        let target = module::entry_point(cpu, driver, image.ordinal_of("ENABLE")?);
+        (target != 0).then(|| (target, global::handle_to_sel(m.dgroup)))
+    });
+    let Some((target, ds)) = entry else {
+        module::release(cpu, driver);
+        return Some(0);
+    };
+
+    let (ss, sp) = thunk::stack16_for(cpu, &resume);
+    // Leave room for GDIINFO and the words pushed by the callback.
+    let Some(buffer) = sp.checked_sub(110).filter(|&buffer| buffer >= 22) else {
+        module::release(cpu, driver);
+        return Some(0);
+    };
+    let at = super::lin(cpu, ss, buffer);
+    if at == 0 || !super::poke(cpu, at, &[0; 110]) {
+        module::release(cpu, driver);
+        return Some(0);
+    }
+    let style = if info != 0 { 0x8001 } else { 1 };
+    let args = [
+        ss,
+        buffer,
+        style,
+        (device >> 16) as u16,
+        device as u16,
+        (output >> 16) as u16,
+        output as u16,
+        (bitmap >> 16) as u16,
+        bitmap as u16,
+    ];
+    thunk::call16_at(
+        cpu,
+        target,
+        &args,
+        ds,
+        resume,
+        thunk::THEN_PACKED_ENABLE,
+        data.to_vec(),
+        (ss, buffer),
+    );
+    None
+}
+
+pub(super) fn then_packed_enable(
+    cpu: &mut Cpu,
+    accepted: u32,
+    data: &[u32],
+    _: &mut Context,
+) -> Option<u32> {
+    use crate::win32::gdi32::{bitmap, dc};
+
+    let &[driver, _, _, dib, info, dirdib] = data else {
+        return Some(0);
+    };
+    let driver = driver as u16;
+    let hdc = if accepted as u16 == 0 {
+        0
+    } else {
+        let dib = super::linear(cpu, dib);
+        bitmap::packed_dc(cpu, dib, info != 0, driver)
+    };
+    if hdc == 0 || dc::share_packed_driver(cpu, hdc, dirdib != 0) {
+        super::module::release(cpu, driver);
+    }
+    Some(hdc)
+}
+
+/// Keep CreateDC's zero return while freeing the module and running WEP.
+fn reject_packed_driver(cpu: &mut Cpu, driver: u16, mut resume: Context) -> Option<u32> {
+    let free_library = super::builtin::find("KERNEL")
+        .and_then(|kernel| super::builtin::stub_address(cpu, kernel, "FreeLibrary"));
+    let Some(free_library) = free_library else {
+        super::module::release(cpu, driver);
+        return Some(0);
+    };
+    thunk::set_ax(&mut resume, 0);
+    thunk::call16(
+        cpu,
+        free_library,
+        &[driver],
+        0,
+        resume,
+        thunk::THEN_KEEP,
+        Vec::new(),
+    );
+    None
+}
+
+/// Resolve the requested packed device, retaining a module reference.
+/// The supplied driver can already be loaded from a private directory.
+fn load_packed_driver(cpu: &mut Cpu, file: &str, inits: &mut Vec<usize>) -> Option<u16> {
+    use super::module;
+
     let dir = module::task_dir(cpu);
-    let file = "DIRDIB.DRV";
-    let index = module::load(cpu, file, &dir, &mut Vec::new()).ok()?;
+    let index = module::load(cpu, file, &dir, inits).ok()?;
     let m = &cpu.bus.win32.win16.modules[index];
     let handle = m.handle;
-    // A DLL named DIB with no driver entry points is unsupported.
-    if module::loaded_from(m, file)
-        && m.name == "DIB"
-        && ne::Module::parse(&m.file).is_ok_and(|image| {
-            image.is_dll()
-                && ["ENABLE", "DISABLE", "BITBLT", "PIXEL"].iter().all(|name| {
-                    matches!(
-                        image.ordinal_of(name).and_then(|n| image.entry(n)),
-                        Some(ne::Entry::Code { .. })
-                    )
-                })
-        })
+    // A live DIRDIB context can supply DIB by its resident name
+    // even when DIB.DRV is absent (the coexistence probe). DIRDIB
+    // still looks up its own filename when DIB was loaded first.
+    if module::loaded_from(m, file) || (file == "DIB.DRV" && module::loaded_from(m, "DIRDIB.DRV"))
     {
         return Some(handle);
     }
     module::release(cpu, handle);
     None
+}
+
+fn delete_dc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    delete_context(cpu, args, "DeleteDC")
+}
+
+fn delete_object(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    delete_context(cpu, args, "DeleteObject")
+}
+
+fn delete_context(cpu: &mut Cpu, args: &[u32], call: &str) -> Option<u32> {
+    use crate::win32::gdi32::dc;
+
+    let hdc = args[0];
+    let Some(driver) = dc::take_packed_driver(cpu, hdc) else {
+        return go(cpu, call, args);
+    };
+    dc::delete(cpu, hdc, call);
+    if driver == 0 {
+        return Some(1);
+    }
+    super::freed::free_library(cpu, driver)
 }
 
 /// ResetDC(hdc, devmode): a printer DC takes the DEVMODE's orientation;
@@ -1240,6 +1526,47 @@ fn gdi_select_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn realize_default_palette(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     use crate::win32::gdi32::palette;
     Some(palette::realize_default_palette(cpu, args[0]))
+}
+
+/// The path of the file of the module whose handle, or instance, a font
+/// call was given in the low word of its file's name.
+fn font_module(cpu: &Cpu, name: u32) -> Option<String> {
+    let index = super::module_index(cpu, name as u16)?;
+    Some(super::module_path(cpu, index).to_string())
+}
+
+/// AddFontResource(file, or the handle of a module in the low word):
+/// Chessmaster 4000 Turbo loads its .FON files with LoadLibrary and adds
+/// them by their handles. GDI holds the module of a file it added, so the
+/// module stays after the program's FreeLibrary until RemoveFontResource
+/// (fixtures/probe-font-module). GDI loads the module of a file added by
+/// its name too, which isn't done here.
+fn add_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let before = font::files_added(cpu);
+    let count = if args[0] >> 16 == 0 {
+        match font_module(cpu, args[0]) {
+            Some(path) => font::add_module_fonts(cpu, &path),
+            None => 0,
+        }
+    } else {
+        let at = super::linear(cpu, args[0]);
+        font::add_font_resource(cpu, &[at])?
+    };
+    if font::files_added(cpu) > before {
+        font::hold_module(cpu);
+    }
+    Some(count)
+}
+
+/// RemoveFontResource(file, or the handle of a module in the low word),
+/// whichever of the two the file was added with.
+fn remove_font_resource(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[0] >> 16 == 0 {
+        let path = font_module(cpu, args[0]);
+        return Some(path.is_some_and(|p| font::remove_module_fonts(cpu, &p)) as u32);
+    }
+    let at = super::linear(cpu, args[0]);
+    font::remove_font_resource(cpu, &[at])
 }
 
 /// CreateDIBPatternBrush(global block, usage): the packed DIB in the
@@ -1400,4 +1727,58 @@ pub fn call_font_enum16(cpu: &mut Cpu, t: &super::Thunk) {
         then,
         (ss, lf_at),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::win16::flat::tests::alias_machine;
+    use crate::win32::gdi32::{Kind, add};
+
+    #[test]
+    fn win16_metafile_alias_takes_priority_over_a_gdi32_metafile() {
+        let cpu = &mut *alias_machine();
+        let data: Vec<u8> = [
+            1u16, 9, 0x300, 19, 0, 0, 7, 0, 0, // WMF header
+            7, 0, 0x041f, 0xff, 0, 4, 3, // SetPixel(3, 4, red)
+            3, 0, 0, // EOF
+        ]
+        .into_iter()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+        let base = 0x1_0000;
+        cpu.bus.guest_write_bytes(base, &data);
+        let memory =
+            global::create_block(cpu, global::GMEM_MOVEABLE, base, data.len() as u32, 0, false, true)
+                .unwrap();
+        let alias = u32::from((memory & !7) | 4);
+        assert_eq!(meta_file_bits(cpu, &[alias & !4]), Some(0));
+        cpu.bus.guest_write_bytes(base + 4, &0xffffu16.to_le_bytes());
+        assert_eq!(meta_file_bits(cpu, &[alias]), Some(0));
+        cpu.bus.guest_write_bytes(base + 4, &0x0300u16.to_le_bytes());
+        assert_eq!(meta_file_bits(cpu, &[alias]), Some(alias));
+
+        loop {
+            let handle = add(cpu, Kind::MetaFile { data: Vec::new() });
+            assert!(handle != 0 && handle <= alias);
+            if handle == alias {
+                break;
+            }
+        }
+
+        let recorder = record::create_meta_file(cpu, &[0]).unwrap();
+        assert_eq!(play_meta_file(cpu, &[recorder, alias]), Some(1));
+        let copy = record::close_meta_file(cpu, &[recorder]).unwrap();
+        let Kind::MetaFile { data } = &gdi(cpu).get(copy).unwrap().kind else {
+            panic!("recording did not produce a metafile");
+        };
+        assert_eq!(metafile::records(data), [(0x041f, vec![0xff, 0, 4, 3])]);
+
+        assert_eq!(delete_meta_file(cpu, &[alias]), Some(1));
+        assert!(global::get(cpu, memory).is_none());
+        assert!(gdi(cpu).get(alias).is_some());
+        // After the block is freed, the same number finds the GDI32 file.
+        assert_eq!(delete_meta_file(cpu, &[alias]), Some(1));
+        assert!(gdi(cpu).get(alias).is_none());
+    }
 }

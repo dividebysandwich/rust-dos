@@ -10,18 +10,22 @@
 //!
 //! Time is measured in PIT input clock ticks (1.193182 MHz).
 
-use crate::autospeed::{AutoSpeed, Backlog};
+use crate::autospeed::{AutoSpeed, Backlog, REAL_HOST_MOST};
 use crate::bus::Bus;
+use crate::cpu::CoreMode;
+use crate::savestate::{Reader, State, Writer};
 use crate::soundguard::SoundGuard;
+use crate::speedrange::SpeedRange;
 use crate::video::crt::CrtTiming;
 use std::collections::VecDeque;
+use std::num::NonZeroU64;
 use std::time::Duration;
 use web_time::Instant;
 
 pub use rust_dos_audio_core::{PIT_HZ, mul_div, mul_div_ceil};
 
 /// Emulated milliseconds per host video frame.
-const FRAME: Duration = Duration::from_micros(16_667);
+pub(crate) const FRAME: Duration = Duration::from_micros(16_667);
 /// How far emulated time may fall behind the wall clock before the backlog
 /// is dropped rather than caught up.
 pub(crate) const MAX_LAG: Duration = Duration::from_millis(50);
@@ -41,7 +45,13 @@ const DROPS_WITHIN: Duration = Duration::from_secs(10);
 /// `MAX_LAG`. The frontend stopped (a page in the background, a window
 /// being dragged, the host asleep), which says nothing of whether the host
 /// keeps up with the speed.
-const GAP: Duration = Duration::from_secs(2);
+pub(crate) const GAP: Duration = Duration::from_secs(2);
+/// The frames in a row that ran without the frontend's word on how late the
+/// machine is (`Pacer::set_frontend_lag`) before a range goes by the
+/// estimate: a pause or a loaded state leaves out one or two. With the
+/// sound off, or with run-ahead that loads a state into this machine before
+/// each frame, there is none for any.
+const UNTOLD: u32 = 10;
 
 /// How many frames of emulated time a frame runs while fast forwarding,
 /// as far as the host keeps up.
@@ -158,7 +168,9 @@ pub struct Clock {
     /// `BLITS_UNTIL_HALTED` of them (`Pacer::end_cpu_frame`).
     pub offloaded: u64,
     /// Of `idle`, the counts skipped while a disk service waited out the
-    /// drive's time (`diskio::wait`): the program didn't ask for those.
+    /// drive's time (`diskio::wait`), or while no thread of the built-in
+    /// Windows could run and one was held for the CD
+    /// (`DiskIo::cd_held_until`): the program didn't ask for those.
     /// Only differences between two points count, so a save state leaves
     /// it out.
     pub disk_wait: u64,
@@ -170,6 +182,9 @@ pub struct Clock {
     /// (`waited`). Only differences between two points count, so a save
     /// state leaves it out.
     pub handed_over: u64,
+    /// The deadline, while `deadline` stops translated code earlier
+    /// (`stop_here`). Never 0, as a stop comes before it.
+    held: Option<NonZeroU64>,
     batch_end: u64,
     cycles_per_ms: u32,
     /// The fraction of an instruction count, in 1/65536ths, that the
@@ -196,7 +211,24 @@ pub struct Tsc {
     pub base: u64,
     pub icount: u64,
     /// Counts a second, or None for one an instruction.
-    pub hz: Option<u64>,
+    pub hz: Option<NonZeroU64>,
+}
+
+impl State for Tsc {
+    fn save(&self, w: &mut Writer) {
+        self.base.save(w);
+        self.icount.save(w);
+        self.hz.map(NonZeroU64::get).save(w);
+    }
+
+    fn load(&mut self, r: &mut Reader) -> crate::savestate::Result<()> {
+        self.base.load(r)?;
+        self.icount.load(r)?;
+        let mut hz: Option<u64> = None;
+        hz.load(r)?;
+        self.hz = hz.and_then(NonZeroU64::new);
+        Ok(())
+    }
 }
 
 /// Of the `idle` counts skipped while `ran` counts passed, those the
@@ -222,6 +254,7 @@ impl Clock {
             offloaded: 0,
             disk_wait: 0,
             handed_over: 0,
+            held: None,
             batch_end: u64::MAX,
             cycles_per_ms: cycles_per_ms.clamp(MIN_CYCLES, MAX_CYCLES),
             video_frac: 0,
@@ -334,7 +367,7 @@ impl Clock {
         let delta = self.icount.saturating_sub(self.tsc.icount);
         let counts = match self.tsc.hz {
             None => delta,
-            Some(hz) => mul_div(delta, hz, self.instructions_per_second()),
+            Some(hz) => mul_div(delta, hz.get(), self.instructions_per_second()),
         };
         self.tsc.base.wrapping_add(counts)
     }
@@ -342,6 +375,7 @@ impl Clock {
     /// Make the time stamp counter count `hz` a second of emulated time
     /// from now on, or the instructions (None), going on from where it is.
     pub fn set_tsc_hz(&mut self, hz: Option<u64>) {
+        let hz = hz.and_then(NonZeroU64::new);
         if hz != self.tsc.hz {
             self.rebase_tsc();
             self.tsc.hz = hz;
@@ -364,7 +398,48 @@ impl Clock {
     /// Recompute `deadline` from the next timer event (in PIT ticks).
     pub fn schedule(&mut self, next_event: Option<u64>) {
         let event = next_event.map_or(u64::MAX, |t| self.icount_at(t));
-        self.deadline = event.min(self.batch_end);
+        let due = event.min(self.batch_end);
+        if self.held.is_some() {
+            // The stop stays: a write to a card's memory (a Voodoo's swap)
+            // schedules the events anew without ending the block, whose
+            // links would then run on past the loop's head.
+            self.held = NonZeroU64::new(due);
+            self.deadline = self.deadline.min(due);
+        } else {
+            self.deadline = due;
+        }
+    }
+
+    /// Have translated code come back to the execution loop before the
+    /// next block that checks the deadline, until `release_stop`. Nothing
+    /// is due then, so whatever the program could notice goes by `due`.
+    pub fn stop_here(&mut self) {
+        self.held = NonZeroU64::new(self.deadline);
+        self.deadline = self.deadline.min(self.icount);
+    }
+
+    /// The end of `stop_here`: the deadline is the next timer event's.
+    pub fn release_stop(&mut self) {
+        if let Some(deadline) = self.held.take() {
+            self.deadline = deadline.get();
+        }
+    }
+
+    /// Whether `stop_here` has translated code stop before the deadline.
+    pub fn stops(&self) -> bool {
+        self.held.is_some()
+    }
+
+    /// Bring the deadline forward to instruction count `at`, if it is
+    /// later: for a service or a device with something to do then.
+    pub fn due_by(&mut self, at: u64) {
+        self.deadline = self.deadline.min(at);
+        self.held = self.held.and_then(|due| NonZeroU64::new(due.get().min(at)));
+    }
+
+    /// The deadline, whether or not `stop_here` put a stop before it.
+    pub fn due(&self) -> u64 {
+        self.held.map_or(self.deadline, NonZeroU64::get)
     }
 
     /// Let `ns` nanoseconds of emulated time pass without executing
@@ -410,7 +485,7 @@ impl Clock {
     /// Fast-forward to the deadline, for a CPU that is waiting for an
     /// interrupt. Returns the number of instructions skipped.
     pub fn skip_to_deadline(&mut self) -> u64 {
-        let target = self.deadline.min(self.batch_end);
+        let target = self.due().min(self.batch_end);
         let skipped = target.saturating_sub(self.icount);
         self.icount += skipped;
         self.idle += skipped;
@@ -716,6 +791,9 @@ pub enum CpuSpeed {
     /// draws and its waiting (see autospeed.rs); at least this, the speed
     /// real-mode programs run at when they show nothing to go by.
     Auto(u32),
+    /// `Auto` between two speeds the game was played at: the ideal, or the
+    /// most the host holds under it (see speedrange.rs).
+    Range(SpeedRange),
 }
 
 impl Default for CpuSpeed {
@@ -732,19 +810,30 @@ impl std::fmt::Display for CpuSpeed {
             CpuSpeed::Fixed(n) => write!(f, "{}", n),
             CpuSpeed::Auto(AUTO_REAL_MODE_CYCLES) => write!(f, "auto"),
             CpuSpeed::Auto(n) => write!(f, "auto {}", n),
+            CpuSpeed::Range(range) => write!(f, "auto {}", range),
         }
     }
 }
 
 impl CpuSpeed {
-    /// Parse `max`, `auto`, `auto` with its least speed (`auto 5000`), or
-    /// an instruction count per millisecond.
+    /// Whether the emulator picks the speed for the program that runs.
+    pub fn is_auto(self) -> bool {
+        matches!(self, CpuSpeed::Auto(_) | CpuSpeed::Range(_))
+    }
+
+    /// Parse `max`, `auto`, `auto` with its least speed (`auto 5000`) or
+    /// with its least and most (`auto 5000-20000`), or an instruction count
+    /// per millisecond.
     pub fn parse(s: &str) -> Result<Self, String> {
         let s = s.trim();
         let count = |n: &str| match n.parse::<u32>() {
             Ok(n) if (MIN_CYCLES..=MAX_CYCLES).contains(&n) => Some(n),
             _ => None,
         };
+        let after_auto = s.get(..5).filter(|w| w.eq_ignore_ascii_case("auto ")).map(|_| &s[5..]);
+        if let Some(range) = after_auto.and_then(SpeedRange::parse) {
+            return Ok(CpuSpeed::Range(range));
+        }
         let mut words = s.split_whitespace();
         let speed = match (words.next(), words.next(), words.next()) {
             (Some(w), None, _) if w.eq_ignore_ascii_case("max") => Some(CpuSpeed::Max),
@@ -755,7 +844,8 @@ impl CpuSpeed {
         };
         speed.ok_or_else(|| {
             format!(
-                "invalid cycles '{}': expected auto, max or {}-{}",
+                "invalid cycles '{}': expected auto, max, {}-{}, or auto with a least speed or \
+                 a range (auto 10000-60000)",
                 s, MIN_CYCLES, MAX_CYCLES
             )
         })
@@ -765,6 +855,22 @@ impl CpuSpeed {
         match self {
             CpuSpeed::Max => MAX_INITIAL_CYCLES,
             CpuSpeed::Fixed(n) | CpuSpeed::Auto(n) => n,
+            CpuSpeed::Range(range) => range.minimum(),
+        }
+    }
+
+    /// The rate the clock goes to when the setting becomes this speed on
+    /// a machine that runs at `current`, if it changes at once. At max,
+    /// the pacer tunes the speed from the current one, but from no less
+    /// than max starts a machine at: a game's profile with `max` starts
+    /// from the prompt's 3000 at `auto`, and the faster the host, the
+    /// more frames each step up from there takes (`HOST_SAMPLE`). At
+    /// auto, the pacer picks the speed at the end of the frame.
+    pub fn switched_from(self, current: u32) -> Option<u32> {
+        match self {
+            CpuSpeed::Fixed(n) => Some(n),
+            CpuSpeed::Max => (current < MAX_INITIAL_CYCLES).then_some(MAX_INITIAL_CYCLES),
+            CpuSpeed::Auto(_) | CpuSpeed::Range(_) => None,
         }
     }
 
@@ -857,7 +963,8 @@ pub struct Pacer {
     backlog: Backlog,
     /// The time the last frame spent blocked in the host's file reads that
     /// `Auto` left out of it (`leave_out_blocked`), until the next batch
-    /// catches it up or drops it: part of how far behind the wall clock
+    /// catches it up or drops it, or a frontend that paces the machine
+    /// takes it (`take_blocked`): part of how far behind the wall clock
     /// the frame left the machine, but neither lag nor time lost.
     blocked: Duration,
     /// The emulated time the program lost to `SoundGuard`, less the time
@@ -866,9 +973,21 @@ pub struct Pacer {
     /// The last batch lost some of it.
     slowed: bool,
     /// Whether the frames run by the wall clock (`batch_end`). A frontend
-    /// that runs them at its own pace (libretro) drops nothing, so that
-    /// `lost_ns` says nothing and the host estimate is all there is.
+    /// that runs them at its own pace (libretro) says what it lost and how
+    /// late it is (`set_frontend_lag`), or where it can't tell, the host
+    /// estimate is all there is.
     wall_paced: bool,
+    /// How far behind a machine is that a frontend paces, as its sound
+    /// buffer tells (`frontendlag.rs`), if it does.
+    told: Option<Duration>,
+    /// What the late frames of such a machine add up to, and what it has
+    /// lost in all, as the frontend said last.
+    owes: Duration,
+    told_lost: Duration,
+    /// In a range, the frames in a row that ran without its word (`UNTOLD`).
+    untold: u32,
+    /// What the last frame itself took, without the time it was `blocked`.
+    took: Duration,
     /// Wall-clock instant that corresponds to emulated time `anchor_ticks`.
     anchor_wall: Instant,
     anchor_ticks: u64,
@@ -902,6 +1021,10 @@ pub struct Pacer {
     /// the CPU model ran in real mode (`hint_real_most`), once for each
     /// speed set.
     real_most_hinted: bool,
+    /// The most `max` gives the running program: `REAL_HOST_MOST` for an
+    /// old one (`Cpu::old_program`) that `core=auto` runs on the
+    /// recompiler.
+    max_most: u32,
 }
 
 /// What the host's time went into over about the last emulated second
@@ -985,9 +1108,13 @@ impl HostCost {
 
 impl Pacer {
     pub fn new(speed: CpuSpeed, auto_fps: Option<u32>, now: Instant) -> Self {
+        let mut auto = AutoSpeed::new(speed.initial_cycles(), auto_fps);
+        if let CpuSpeed::Range(range) = speed {
+            auto.set_range(range);
+        }
         Self {
             speed,
-            auto: AutoSpeed::new(speed.initial_cycles(), auto_fps),
+            auto,
             protected: false,
             host: HostEstimate::default(),
             boost_short: false,
@@ -1011,6 +1138,11 @@ impl Pacer {
             owed: Duration::ZERO,
             slowed: false,
             wall_paced: false,
+            told: None,
+            owes: Duration::ZERO,
+            told_lost: Duration::ZERO,
+            untold: 0,
+            took: Duration::ZERO,
             anchor_wall: now,
             anchor_ticks: 0,
             next_frame: now,
@@ -1025,6 +1157,7 @@ impl Pacer {
             dropped: None,
             more: false,
             real_most_hinted: false,
+            max_most: MAX_CYCLES,
         }
     }
 
@@ -1155,10 +1288,14 @@ impl Pacer {
     }
 
     /// Change the speed, as from the settings window. The caller sets the
-    /// clock's rate (`CpuSpeed::initial_cycles`).
+    /// clock's rate (`CpuSpeed::switched_from`).
     pub fn set_speed(&mut self, speed: CpuSpeed) {
-        if let CpuSpeed::Auto(base) = speed {
+        if speed.is_auto() {
+            let base = speed.initial_cycles();
             self.auto = self.auto.with(base, self.auto.target_fps());
+        }
+        if let CpuSpeed::Range(range) = speed {
+            self.auto.set_range(range);
         }
         self.speed = speed;
         self.real_most_hinted = false;
@@ -1172,6 +1309,42 @@ impl Pacer {
     /// display's refresh rate; the search starts over.
     pub fn set_auto_fps(&mut self, fps: Option<u32>) {
         self.auto = self.auto.with(self.auto.base(), fps);
+        if let CpuSpeed::Range(range) = self.speed {
+            self.auto.set_range(range);
+        }
+    }
+
+    /// A game starts in a range, or goes on with another renderer or card:
+    /// find afresh what the host holds, with nothing left of the limits of
+    /// what ran before, and start from `held`, what it held for the game
+    /// the last time. The caller sets the clock's rate to what this
+    /// returns.
+    pub fn start_from(&mut self, held: Option<u32>) -> Option<u32> {
+        let CpuSpeed::Range(range) = self.speed else {
+            return None;
+        };
+        self.auto = self.auto.with(range.minimum(), self.auto.target_fps());
+        self.auto.set_range(range);
+        let speed = range.clamp(held?);
+        self.auto.start_from(speed);
+        Some(speed)
+    }
+
+    /// In a range, the speed this host has held for the game so far, once
+    /// it has played for long enough to tell.
+    pub fn held_speed(&self) -> Option<u32> {
+        self.auto.played.held()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn played(&mut self) -> &mut crate::speedrange::Played {
+        &mut self.auto.played
+    }
+
+    /// The game runs badly, in a range whose minimum the host doesn't hold.
+    /// Once for each range set and each `start_from`.
+    pub fn take_runs_badly(&mut self) -> Option<crate::speedrange::RunsBadly> {
+        self.auto.runs_badly.take()
     }
 
     /// A pacer for `settings`' speed, `auto_fps` and `auto_busy_os`.
@@ -1195,7 +1368,7 @@ impl Pacer {
     /// one is interrupted by the next until its stack is full.
     pub fn guards_sound(&self, cpu: &crate::cpu::Cpu) -> bool {
         let bus = &cpu.bus;
-        matches!(self.speed, CpuSpeed::Auto(_))
+        self.speed.is_auto()
             && !(self.fast_forward || self.unpaced.is_some() || bus.mixer.unpaced)
             && cpu.pm_latched
             && bus.audio_device.as_ref().is_some_and(|device| device.name() != "null")
@@ -1272,6 +1445,11 @@ impl Pacer {
     ) -> Option<u32> {
         self.auto.set_protected_least(cpu.model.auto_least());
         self.auto.set_real_most(cpu.model.auto_real_most());
+        let old_most = (cpu.dynamic_active() && cpu.old_program()).then_some(REAL_HOST_MOST);
+        self.auto.set_old_most(old_most);
+        // With `core=dynamic`, `max` is the speed the user asked for.
+        let most = old_most.filter(|_| cpu.core == CoreMode::Auto);
+        self.max_most = most.unwrap_or(MAX_CYCLES);
         self.auto.set_idles(cpu.os_idles || cpu.bus.win32.active());
         self.auto.set_dpmi_client(cpu.bus.dpmi.active() && !cpu.bus.win32.active());
         self.auto.set_programs(cpu.programs.started + cpu.programs.ended);
@@ -1386,7 +1564,7 @@ impl Pacer {
         // What a device may go back to in the middle of the next frame
         // (`Bus::end_work_boost`): only a speed `Auto` set.
         cpu.bus.activity.work_return = match self.speed {
-            CpuSpeed::Auto(_) => self.auto.work_return(),
+            CpuSpeed::Auto(_) | CpuSpeed::Range(_) => self.auto.work_return(),
             _ => None,
         };
         cpu.bus.activity.fresh_lags = self.auto.fresh_lags();
@@ -1419,11 +1597,11 @@ impl Pacer {
     /// are counted in `Bus::host_blocked`.
     fn leave_out_blocked(&mut self, cpu: &mut crate::cpu::Cpu, exec: Duration) -> Duration {
         let blocked = crate::hostio::take();
-        if !matches!(self.speed, CpuSpeed::Auto(_)) || blocked < HOST_BLOCKED_LEAST {
+        if !self.speed.is_auto() || blocked < HOST_BLOCKED_LEAST {
             return exec;
         }
         let kept = blocked.min(exec);
-        if self.wall_paced {
+        if self.wall_paced || self.ranged() {
             self.blocked += kept;
         }
         cpu.bus.host_blocked.frames += 1;
@@ -1439,7 +1617,7 @@ impl Pacer {
     /// (Ultimate Domain divides by the count, #1813). A fixed speed and
     /// `max` are the user's choice and stay as they are.
     fn hint_real_most(&mut self, cpu: &mut crate::cpu::Cpu, next: Option<u32>) {
-        if self.real_most_hinted || cpu.pm_latched || matches!(self.speed, CpuSpeed::Auto(_)) {
+        if self.real_most_hinted || cpu.pm_latched || self.speed.is_auto() {
             return;
         }
         let Some(most) = cpu.model.auto_real_most() else {
@@ -1594,6 +1772,7 @@ impl Pacer {
         let ns = bus.clock.now_ns();
         self.ran = ns > self.last_ns;
         self.last_ns = ns;
+        self.took = exec + overhead;
         let frame_ns = self.period.as_nanos() as f64;
         let waited = std::mem::take(&mut self.waited);
         // A batch slowed down leaves a fifth of its time over by itself
@@ -1615,7 +1794,7 @@ impl Pacer {
                 counts_per_run(executed, waited),
             )
         });
-        let outlier = matches!(self.speed, CpuSpeed::Auto(_))
+        let outlier = self.speed.is_auto()
             && frame_ideal.is_some_and(|ideal| self.host.outlier(ideal));
         let ideal = if outlier {
             None
@@ -1643,12 +1822,13 @@ impl Pacer {
                     {
                         current as f64 * 1.1
                     }
+                    None if current > self.max_most => current as f64,
                     None => return None,
                 };
-                let next = (next as u32).clamp(MIN_CYCLES, MAX_CYCLES);
+                let next = (next as u32).clamp(MIN_CYCLES, self.max_most);
                 (next != current).then_some(next)
             }
-            CpuSpeed::Auto(_) => {
+            CpuSpeed::Auto(_) | CpuSpeed::Range(_) => {
                 if let Some(ideal) = ideal {
                     self.host.add(ideal, current);
                 }
@@ -1667,7 +1847,12 @@ impl Pacer {
                     // starts over. The protected-mode program ended (or
                     // the machine rebooted): whatever runs next starts
                     // from the real-mode speed, with no idle loop seen.
-                    if protected {
+                    // A range is the game's in both modes, and the host
+                    // the same: it measures afresh and keeps its speed,
+                    // but for a load's (`AutoSpeed::update`).
+                    if matches!(self.speed, CpuSpeed::Range(_)) {
+                        self.auto.start_over();
+                    } else if protected {
                         self.auto.reset();
                     } else {
                         self.auto.left_protected_mode();
@@ -1680,23 +1865,40 @@ impl Pacer {
                 if self.fast_forward {
                     return None;
                 }
-                if self.wall_paced {
-                    // How far the emulated time is behind the wall clock
-                    // now: what the next batch runs to catch up, as
-                    // `batch_end` reckons it, but for the time the frame
-                    // spent blocked in the host's file reads (`blocked`).
-                    let since = Instant::now().saturating_duration_since(self.anchor_wall);
-                    let wall = self.anchor_ticks + duration_to_ticks(since);
-                    let behind = ticks_to_duration(wall.saturating_sub(bus.clock.now_ticks()))
-                        .saturating_sub(self.blocked);
-                    let behind_ns = behind.as_nanos() as u64;
+                if self.knows_lag() {
+                    self.untold = 0;
+                    let behind_ns = self.behind(bus).as_nanos() as u64;
                     // A frame of a paused machine (the debugger, the
                     // settings window, a rewind) runs nothing and falls
                     // behind the wall clock by the pause: no batch_end
                     // moves the anchor until it resumes.
                     if self.ran {
                         let lag = self.backlog.frame(behind_ns, self.lost_ns, current);
-                        if let Some(cut) = self.auto.falling_behind(bus, lag) {
+                        let cut = self.auto.falling_behind(bus, lag);
+                        // A frontend tells of the frames before this one.
+                        // The program's next batch runs for as long as this
+                        // one took, and waits for a frame's time to pass: it
+                        // is late by what is over that.
+                        let took = self.took.as_nanos() as u64;
+                        let (behind_ns, late_ns) = match self.told {
+                            Some(_) => {
+                                let owes = self.owes.as_nanos() as u64;
+                                (owes + took, owes)
+                            }
+                            None => {
+                                let frame = self.period.as_nanos() as u64;
+                                (behind_ns, behind_ns.saturating_sub(frame))
+                            }
+                        };
+                        let start = self.auto.start_too_fast(
+                            bus,
+                            protected,
+                            behind_ns,
+                            late_ns + self.lost_ns,
+                            took,
+                            host_max,
+                        );
+                        if let Some(cut) = start.or(cut) {
                             return Some(cut);
                         }
                     }
@@ -1706,15 +1908,76 @@ impl Pacer {
                 let next = self
                     .auto
                     .update(bus, protected, host_max, self.backlog.lag_ns());
+                // The sound buffer says nothing of a paused machine, nor of
+                // the first frame after a pause or a loaded state. The speed
+                // in a range may be over the estimate: it kept up with it.
+                if matches!(self.speed, CpuSpeed::Range(_)) {
+                    self.untold = self.untold.saturating_add(u32::from(self.ran));
+                    if !self.ran || self.untold <= UNTOLD {
+                        return next;
+                    }
+                }
                 // Nothing tells that the host fell behind, but for its
                 // estimate: a heavier scene than it keeps up with at this
                 // speed.
+                let host_max = match self.speed {
+                    CpuSpeed::Range(range) => host_max.max(range.minimum()),
+                    _ => host_max,
+                };
                 match next.unwrap_or(current) {
                     speed if speed > host_max && current > host_max => Some(host_max),
                     speed => (speed != current).then_some(speed),
                 }
             }
         }
+    }
+
+    /// The frontend that paces the machine says how far `late` it is, None
+    /// where it can't tell, and how much time it has `lost` in all. In a
+    /// range, that is the backlog of a machine that runs by the wall clock.
+    /// `owes` is what late frames add up to, also while that does no harm.
+    /// What it lost before the range was set isn't the range's.
+    ///
+    /// Plain `auto` goes by the estimate alone. Its search judges a speed by
+    /// the pictures it brings, and without the estimate after each frame, it
+    /// kept fewer of them in Doom and Realms of Chaos on an RG35XX Pro.
+    pub fn set_frontend_lag(&mut self, late: Option<Duration>, owes: Duration, lost: Duration) {
+        let ranged = self.ranged();
+        let more = lost.saturating_sub(std::mem::replace(&mut self.told_lost, lost));
+        self.told = late.filter(|_| ranged);
+        if ranged {
+            self.owes = owes;
+            self.lost_ns += more.as_nanos() as u64;
+        }
+    }
+
+    /// Take the time that the last frame spent blocked in the host's file
+    /// reads (`leave_out_blocked`). For a frontend that paces the machine:
+    /// the time between its frames has it too, and it isn't lateness.
+    pub fn take_blocked(&mut self) -> Duration {
+        std::mem::take(&mut self.blocked)
+    }
+
+    /// Whether `behind` says how far behind the machine is.
+    fn knows_lag(&self) -> bool {
+        self.wall_paced || (self.told.is_some() && self.ranged())
+    }
+
+    fn ranged(&self) -> bool {
+        matches!(self.speed, CpuSpeed::Range(_))
+    }
+
+    /// How far the emulated time is behind the wall clock now: what the
+    /// next batch runs to catch up, as `batch_end` reckons it, but for the
+    /// time the frame spent blocked in the host's file reads (`blocked`).
+    fn behind(&self, bus: &Bus) -> Duration {
+        // With the frame's own time, which the wall clock has below too.
+        if let Some(late) = self.told {
+            return late + self.took;
+        }
+        let since = Instant::now().saturating_duration_since(self.anchor_wall);
+        let wall = self.anchor_ticks + duration_to_ticks(since);
+        ticks_to_duration(wall.saturating_sub(bus.clock.now_ticks())).saturating_sub(self.blocked)
     }
 
     /// The least speed whose frames have room for `TIMED_HEADROOM` times
@@ -2566,8 +2829,7 @@ crate::state_fields!(PitPort {
     latched,
     status
 });
-crate::state_fields!(Clock { icount, deadline, stalled, idle, batch_end, cycles_per_ms, base_icount, base_ticks, base_ns } skip { tsc, offloaded, disk_wait, handed_over, video_frac });
-crate::state_fields!(Tsc { base, icount, hz });
+crate::state_fields!(Clock { icount, deadline, stalled, idle, batch_end, cycles_per_ms, base_icount, base_ticks, base_ns } skip { tsc, offloaded, disk_wait, handed_over, held, video_frac });
 
 #[cfg(test)]
 mod tests {
@@ -2929,6 +3191,7 @@ mod tests {
         }
         let loading = crate::autospeed::Measurement {
             fps: None,
+            shown: 0.0,
             polling: 0.0,
             halted: 0.0,
             output: 14_800_000.0,
@@ -3411,6 +3674,197 @@ mod tests {
         assert_eq!(pacer.lost(), Duration::ZERO);
     }
 
+    fn a_range() -> CpuSpeed {
+        CpuSpeed::parse("auto 20000-80000").unwrap()
+    }
+
+    /// The speed after each frame of a game in a frontend, which is told
+    /// (`tells`) how late each leaves it, as `Core::run_frame` does: menus,
+    /// loads that block, scenes the host runs half as fast from one frame
+    /// to the next, pauses, and a state loaded.
+    fn speeds_in_a_frontend(speed: CpuSpeed, tells: bool) -> Vec<u32> {
+        struct Scene {
+            frames: u32,
+            /// The nanoseconds that an instruction takes the host.
+            costs: f64,
+            /// The instructions that a picture takes the game.
+            picture: u64,
+            protected: bool,
+            loads: bool,
+        }
+        let scene = |frames, costs, picture, protected, loads| Scene {
+            frames,
+            costs,
+            picture,
+            protected,
+            loads,
+        };
+        let scenes = [
+            scene(600, 40.0, 60_000, false, false),
+            scene(300, 14.0, 900_000, true, false),
+            scene(200, 25.0, 40_000_000, true, true),
+            scene(1500, 16.0, 1_400_000, true, false),
+            scene(1500, 31.0, 1_800_000, true, false),
+            scene(150, 60.0, 40_000_000, true, true),
+            scene(1200, 12.0, 700_000, true, false),
+            scene(900, 70.0, 1_500_000, true, false),
+            scene(1500, 20.0, 1_000_000, true, false),
+        ];
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_cycles_per_ms(3000);
+        let mut pacer = Pacer::new(speed, None, Instant::now());
+        crate::hostio::take();
+        let ms = |ms: f64| Duration::from_secs_f64(ms.max(0.0) / 1000.0);
+        let (mut late, mut lost, mut drawn, mut noise) = (0.0, 0.0, 0, 1u32);
+        let mut speeds = Vec::new();
+        for (at, scene) in scenes.iter().enumerate() {
+            cpu.pm_latched = scene.protected;
+            for frame in 0..scene.frames {
+                let paused = at == 3 && (700..760).contains(&frame);
+                let jumped = at == 4 && frame == 900;
+                if jumped {
+                    pacer.rebase(&mut cpu.bus, Instant::now());
+                }
+                pacer.take_blocked();
+                if tells {
+                    let known = (!jumped && !paused).then(|| ms(late));
+                    pacer.set_frontend_lag(known, ms(late * 1.5), ms(lost));
+                }
+                let speed = cpu.bus.clock.cycles_per_ms();
+                let runs = if paused { 0 } else { speed as u64 * 16_667 / 1000 };
+                cpu.bus.clock.icount += runs;
+                drawn += runs;
+                cpu.bus.activity.swapped(drawn / scene.picture);
+                drawn %= scene.picture;
+                // A tenth more or less for each frame, and now and then one
+                // that takes twice as long.
+                noise = noise.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let hitch = if noise >> 16 & 127 == 0 { 2.0 } else { 1.0 };
+                let costs = scene.costs * (0.9 + (noise >> 24) as f64 / 1280.0) * hitch;
+                let mut works = runs as f64 * costs / 1e6;
+                if scene.loads && !paused {
+                    cpu.bus.activity.io_bytes += 250_000;
+                    if frame % 20 == 0 {
+                        crate::hostio::add(ms(30.0));
+                        works += 30.0;
+                    }
+                }
+                let next = pacer.end_cpu_frame(&mut cpu, runs, ms(works), ms(2.0));
+                if let Some(next) = next {
+                    cpu.bus.set_cycles_per_ms(next);
+                }
+                late = f64::max(late + works + 2.0 - 16.667, 0.0);
+                lost += f64::max(late - 64.0, 0.0);
+                late = late.min(64.0);
+                speeds.push(cpu.bus.clock.cycles_per_ms());
+            }
+        }
+        speeds
+    }
+
+    /// Plain `auto` runs each frame of a game in a frontend at the speed
+    /// that it does where nothing tells how late the machine is. A search
+    /// that went by that kept fewer pictures than the estimate alone.
+    #[test]
+    fn plain_auto_in_a_frontend_goes_by_the_estimate_alone() {
+        let auto = CpuSpeed::Auto(3000);
+        let (told, untold) = (speeds_in_a_frontend(auto, true), speeds_in_a_frontend(auto, false));
+        let differ = told.iter().zip(&untold).position(|(a, b)| a != b);
+        assert_eq!(differ.map(|frame| (frame, told[frame], untold[frame])), None);
+        // The game gets late enough in it to move a range.
+        assert_ne!(speeds_in_a_frontend(a_range(), true), speeds_in_a_frontend(a_range(), false));
+    }
+
+    /// A frontend that paces the machine counts the time between two
+    /// frames, which has what the first was blocked in the host's file
+    /// reads. It can take that out, and the frame's own lag is without it.
+    #[test]
+    fn a_frontend_leaves_out_the_time_blocked_in_the_hosts_file_reads() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let ms = Duration::from_millis;
+        let mut pacer = Pacer::new(a_range(), None, Instant::now());
+        crate::hostio::take();
+        pacer.set_frontend_lag(Some(ms(5)), Duration::ZERO, Duration::ZERO);
+        crate::hostio::add(ms(300));
+        pacer.end_cpu_frame(&mut cpu, 1000, ms(310), ms(1));
+        assert_eq!(pacer.behind(&cpu.bus), ms(16));
+        assert_eq!(pacer.take_blocked(), ms(300));
+        assert_eq!(pacer.take_blocked(), Duration::ZERO);
+    }
+
+    /// What the machine lost at plain `auto`, which doesn't count it, says
+    /// nothing of a range that the player sets after that.
+    #[test]
+    fn time_lost_before_a_range_is_set_is_not_the_ranges() {
+        let ms = Duration::from_millis;
+        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
+        pacer.set_frontend_lag(Some(ms(5)), Duration::ZERO, ms(4000));
+        assert_eq!(pacer.lost(), Duration::ZERO);
+        pacer.set_speed(a_range());
+        pacer.set_frontend_lag(Some(ms(5)), Duration::ZERO, ms(4060));
+        assert_eq!(pacer.lost(), ms(60));
+    }
+
+    /// The program runs each batch up to the wall clock, so on a host too
+    /// slow, each takes longer than the one before, until the backlog is
+    /// dropped. One that runs two thirds of the speed as a game starts goes
+    /// down in one step, before a measurement is in.
+    #[test]
+    fn a_start_too_fast_in_the_program_goes_down_in_one_step() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_cycles_per_ms(80_000);
+        let mut pacer = Pacer::new(a_range(), None, Instant::now());
+        pacer.host.max = Some(82_000.0);
+        pacer.wall_paced = true;
+        crate::hostio::take();
+        let ms = |ms: f64| Duration::from_secs_f64(ms / 1000.0);
+        let frame = 16.667;
+        let mut runs = frame;
+        let step = (0..10).find_map(|_| {
+            cpu.bus.clock.icount += (runs * 80_000.0) as u64;
+            let takes = runs * 1.5;
+            pacer.anchor_ticks = cpu.bus.clock.now_ticks();
+            pacer.anchor_wall = Instant::now() - ms(takes);
+            let next = pacer.end_cpu_frame(&mut cpu, 0, ms(takes), Duration::ZERO);
+            // As `batch_end` does.
+            runs = if takes > 50.0 {
+                pacer.lose(duration_to_ticks(ms(takes - frame)), Duration::ZERO);
+                frame
+            } else {
+                takes
+            };
+            next
+        });
+        assert!(
+            step.is_some_and(|speed| (40_000..48_000).contains(&speed)),
+            "{step:?}"
+        );
+    }
+
+    /// The host kept up with a speed over its estimate, as the frontend's
+    /// sound buffer said. That says nothing of a paused machine, nor of the
+    /// first frames after the pause, which keep the speed. Where it goes on
+    /// saying nothing, the estimate counts.
+    #[test]
+    fn a_pause_leaves_a_speed_over_the_estimate() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_cycles_per_ms(60_000);
+        let mut pacer = Pacer::new(a_range(), None, Instant::now());
+        pacer.host.max = Some(20_000.0);
+        let mut frame = |runs: u64| {
+            cpu.bus.clock.icount += runs;
+            pacer.set_frontend_lag(None, Duration::ZERO, Duration::ZERO);
+            pacer.end_cpu_frame(&mut cpu, 0, Duration::ZERO, Duration::from_millis(1))
+        };
+        for _ in 0..2 * UNTOLD {
+            assert_eq!(frame(0), None);
+        }
+        for _ in 0..UNTOLD {
+            assert_eq!(frame(1_000_000), None);
+        }
+        assert_eq!(frame(1_000_000), Some(20_000));
+    }
+
     /// Once slow frames cap a boost, a frame now and then whose other work
     /// takes long (a loading screen's present) leaves the cap: one such
     /// frame says nothing of the program's work, as it says nothing to the
@@ -3481,6 +3935,62 @@ mod tests {
             }
         }
         cpu.bus.clock.cycles_per_ms()
+    }
+
+    /// `max` with `core=auto` runs a real-mode program no faster than the
+    /// interpreter did: Turbo Pascal's CRT unit fails from about 330,000
+    /// on. Protected mode, big real mode and `core=dynamic` get what the
+    /// host has.
+    #[test]
+    fn max_keeps_old_programs_to_what_the_interpreter_ran() {
+        let settled = |core, protected, code386, big: bool| {
+            let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+            (cpu.core, cpu.pm_latched, cpu.code386) = (core, protected, code386);
+            if big {
+                let mut ds = *cpu.seg_cache(crate::cpu::Seg::DS);
+                ds.limit = u32::MAX;
+                cpu.set_seg_cache(crate::cpu::Seg::DS, ds);
+            }
+            let mut pacer = Pacer::new(CpuSpeed::Max, None, Instant::now());
+            cpu.bus.clock.set_cycles_per_ms(20_000);
+            for _ in 0..1000 {
+                let executed = u64::from(cpu.bus.clock.cycles_per_ms()) * 16;
+                cpu.bus.clock.icount += executed;
+                // 1,000,000 instructions a ms.
+                let exec = Duration::from_nanos(executed);
+                if let Some(next) = pacer.end_cpu_frame(&mut cpu, executed, exec, Duration::ZERO) {
+                    cpu.bus.clock.set_cycles_per_ms(next);
+                }
+            }
+            cpu.bus.clock.cycles_per_ms()
+        };
+        if crate::dynrec::usable() {
+            assert_eq!(settled(CoreMode::Auto, false, 0, false), REAL_HOST_MOST);
+            // One with 386 code, and one started after a program in big
+            // real mode.
+            assert_eq!(settled(CoreMode::Auto, false, 10_000, false), REAL_HOST_MOST);
+            assert_eq!(settled(CoreMode::Auto, false, 0, true), REAL_HOST_MOST);
+        }
+        assert!(settled(CoreMode::Auto, true, 0, false) > 800_000);
+        assert!(settled(CoreMode::Auto, false, 10_000, true) > 800_000);
+        assert!(settled(CoreMode::Dynamic, false, 0, false) > 800_000);
+        assert!(settled(CoreMode::Normal, false, 0, false) > 800_000);
+    }
+
+    /// `auto` hears of an old program each frame.
+    #[test]
+    fn auto_is_told_whether_an_old_program_runs() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_cycles_per_ms(600_000);
+        let mut pacer = Pacer::new(CpuSpeed::Auto(3000), None, Instant::now());
+        let ms = Duration::from_millis(1);
+        for (core, most) in [(CoreMode::Normal, None), (CoreMode::Auto, Some(REAL_HOST_MOST))] {
+            cpu.core = core;
+            let next = pacer.end_cpu_frame(&mut cpu, 600_000, ms, Duration::ZERO);
+            if core == CoreMode::Normal || crate::dynrec::usable() {
+                assert_eq!(next, most, "{core:?}");
+            }
+        }
     }
 
     /// A program that waits for most of each frame and spends the time it
@@ -4054,11 +4564,34 @@ mod tests {
         assert_eq!(CpuSpeed::Max.stepped(123_456, false), CpuSpeed::Fixed(111_200));
         assert_eq!(CpuSpeed::Max.stepped(50_000, true), CpuSpeed::Max);
         // Auto goes either way from where it got to.
+        let range = CpuSpeed::parse("AUTO 10000-60000").unwrap();
+        assert_eq!(range, CpuSpeed::Range(SpeedRange::new(10_000, 60_000).unwrap()));
+        assert_eq!((range.to_string().as_str(), range.initial_cycles()), ("auto 10000-60000", 10_000));
+        assert_eq!(range.stepped(40_000, true), CpuSpeed::Fixed(44_000));
+        for bad in ["auto 60000-10000", "10000-60000", "auto 10000-", "max 10000-60000"] {
+            assert!(CpuSpeed::parse(bad).is_err(), "{bad}");
+        }
         assert_eq!(CpuSpeed::Auto(3000).stepped(40_000, true), CpuSpeed::Fixed(44_000));
         assert_eq!(CpuSpeed::Auto(3000).stepped(40_000, false), CpuSpeed::Fixed(36_000));
         // No slower than the slowest.
         assert_eq!(CpuSpeed::Fixed(150).stepped(150, false), CpuSpeed::Fixed(MIN_CYCLES));
         assert_eq!(CpuSpeed::Fixed(MIN_CYCLES).stepped(MIN_CYCLES, false), CpuSpeed::Fixed(MIN_CYCLES));
+    }
+
+    /// A game whose profile says `max` starts from the prompt, which runs
+    /// at `auto`'s 3000. Going up from there took a fast host 25 seconds.
+    #[test]
+    fn a_switch_to_max_starts_no_slower_than_a_machine_at_max() {
+        let start = CpuSpeed::Max.initial_cycles();
+        assert_eq!(
+            CpuSpeed::Max.switched_from(AUTO_REAL_MODE_CYCLES),
+            Some(start)
+        );
+        // One that runs faster already goes on from there.
+        assert_eq!(CpuSpeed::Max.switched_from(start), None);
+        assert_eq!(CpuSpeed::Max.switched_from(180_000), None);
+        assert_eq!(CpuSpeed::Fixed(9000).switched_from(180_000), Some(9000));
+        assert_eq!(CpuSpeed::Auto(3000).switched_from(180_000), None);
     }
 
     #[test]
