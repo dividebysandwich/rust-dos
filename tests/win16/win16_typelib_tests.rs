@@ -722,3 +722,66 @@ fn invoke_calls_the_objects_methods() {
     let (status, log) = run("typelib16_invoke", program);
     assert_eq!(status, 0, "check {status} failed:\n{log}");
 }
+
+/// Invoke must turn an ANSI BSTR into the Win16 DATE expected by the
+/// method and put the following argument after all eight date bytes.
+#[test]
+fn invoke_passes_an_automation_date_from_a_bstr() {
+    const MOVE_DATE_TYPE: usize = 0x2DF;
+    const VT_DATE: u8 = 7;
+    const SYS_ALLOC_STRING: u16 = 2;
+    const SYS_FREE_STRING: u16 = 6;
+
+    let mut library = library16_with(1); // CC_CDECL
+    // IShape::Move's first inline parameter is a VT_I4 in the fixture.
+    assert_eq!(&library[MOVE_DATE_TYPE..MOVE_DATE_TYPE + 2], &[3, 0]);
+    library[MOVE_DATE_TYPE] = VT_DATE;
+
+    let mut code = Code::new();
+    code.emit(&[0xE9, 0, 0]); // jmp over Move
+    let mv = code.here();
+    code.emit(&[0x55, 0x8B, 0xEC]); // push bp; mov bp,sp
+    for word in 0..4 {
+        store_arg(&mut code, 0x0A + 2 * word, MOVE_DX + 2 * u16::from(word));
+    }
+    store_arg(&mut code, 0x12, WIDTH);
+    store_arg(&mut code, 0x14, WIDTH + 2);
+    return_s_ok(&mut code);
+    let main = code.here();
+    code.patch(1, main - 3);
+
+    set_code(&mut code, VTABLE + 8, mv);
+    set(&mut code, OBJ, VTABLE);
+    set_ds(&mut code, OBJ + 2);
+    load_shape(&mut code, 2, INFO, 1);
+    disp_params(&mut code, 2, 0);
+    arg(&mut code, 0, 3, [0x5678, 0x1234, 0, 0]);
+    arg(&mut code, 1, 8, [0; 4]);
+    put_text(&mut code, TEXT, b"1/10/1996");
+    push_ds(&mut code, TEXT);
+    code.call("OLE2DISP", SYS_ALLOC_STRING);
+    let bstr = ARGS + 16 + 8;
+    code.emit(&[0xA3, lo(bstr), hi(bstr)]); // mov [bstr],ax
+    code.emit(&[0x89, 0x16, lo(bstr + 2), hi(bstr + 2)]); // mov [bstr+2],dx
+    invoke(&mut code, INFO, OBJ, 2, DISPATCH_METHOD);
+    expect_dx_ax(&mut code, 0, 3);
+    // DATE 35074 from the Windows 98 SE probe in data/ole-date.
+    for (word, bits) in [0, 0, 0x2040, 0x40E1].into_iter().enumerate() {
+        expect_word(&mut code, MOVE_DX + 2 * word as u16, bits, 4);
+    }
+    expect_word(&mut code, WIDTH, 0x5678, 5);
+    expect_word(&mut code, WIDTH + 2, 0x1234, 5);
+    push_dword(&mut code, bstr);
+    code.call("OLE2DISP", SYS_FREE_STRING);
+    call_method(&mut code, INFO, INFO_RELEASE, |_| {}, 0);
+    code.emit(&[0xB0, 0]).exit_al();
+
+    let resources = [(
+        ne::ResId::Name("TYPELIB".into()),
+        ne::ResId::Int(2),
+        library.as_slice(),
+    )];
+    let program = program_with_resources(&code, CODE, &resources);
+    let (status, log) = run("typelib16_invoke_date", program);
+    assert_eq!(status, 0, "check {status} failed:\n{log}");
+}

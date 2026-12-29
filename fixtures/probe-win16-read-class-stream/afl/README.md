@@ -28,3 +28,18 @@ The standard fixture runner declines a CUE image with a SUB
 file. This replay uses the same deterministic debugger stop
 and input helpers and mounts the original image with its
 subchannel file intact.
+
+## Clean installation
+
+Create a blank directory with an empty `WINDOWS/TEMP` subdirectory.
+Use it as the second argument in the replay command above and add
+`--install`. This starts both runs from blank, separate overlays,
+uses built-in Windows 98 SE in 256 colors, and drives the original
+installer through the default `C:\AFL` destination. It uses the
+same untouched disc image and its subchannel data.
+
+The baseline must reach the first file rejection. The candidate must
+reach the bundled Adobe Reader installer after the AFL file copies.
+The replay checks the hashes of the installed launcher, main game and
+first DLL. It saves the last frame and records the waits each build
+met. Discs, resulting drives and captures are local artifacts.
