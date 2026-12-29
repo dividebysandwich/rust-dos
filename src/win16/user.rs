@@ -1144,9 +1144,10 @@ fn class16(cpu: &mut Cpu, wc: u32, wc16: u32, menu: u32, class: u32) {
 fn register_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let wc16 = args[0];
     let instance = r16(cpu, wc16 + 10) as u16;
-    let expects_win30 = super::module_index(cpu, instance).is_some_and(|index| {
-        cpu.bus.win32.win16.modules[index].expected_version < 0x030A
-    });
+    let Some(owner) = super::module_index(cpu, instance) else {
+        return Some(0);
+    };
+    let expects_win30 = cpu.bus.win32.win16.modules[owner].expected_version < 0x030A;
     let proc = r32(cpu, wc16 + 2);
     let proc = proc32_of(cpu, proc, KIND_WNDPROC, instance);
     let menu = r32(cpu, wc16 + 18);

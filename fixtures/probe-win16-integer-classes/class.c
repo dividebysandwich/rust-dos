@@ -27,21 +27,21 @@ static void inspect_class(HINSTANCE instance, const char *label, LPCSTR name)
 {
     WNDCLASS wc;
     HWND window;
-    BOOL found = FALSE;
+    HWND found;
     WORD window_atom = 0;
     char actual[64];
     BOOL info = GetClassInfo(instance, name, &wc);
     window = CreateWindow(name, "Integer class probe", WS_OVERLAPPED,
                           0, 0, 100, 100, NULL, NULL, instance, NULL);
     actual[0] = 0;
+    found = FindWindow(name, "Integer class probe");
     if (window) {
         GetClassName(window, actual, sizeof(actual));
-        found = FindWindow(name, "Integer class probe") == window;
         window_atom = GetClassWord(window, GCW_ATOM);
         DestroyWindow(window);
     }
     fprintf(log_file, "%s info=%d create=%d find=%d name=%s",
-            label, !!info, window != NULL, !!found, actual);
+            label, !!info, window != NULL, found != NULL, actual);
     if (info) {
         DWORD menu = (DWORD)wc.lpszMenuName;
         if (HIWORD(menu)) {
@@ -120,6 +120,67 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
                 register_class(instance, number(0xC000)));
     }
 
+#ifdef EXTRA
+    {
+        typedef ATOM (FAR PASCAL *OWNER_REGISTER)(WORD);
+        HINSTANCE other = LoadLibrary("C:\\PRB\\OWNER.DLL");
+        OWNER_REGISTER owner_register = NULL;
+        ATOM first = register_with_menu(instance, number(503), "AppMenu");
+        ATOM second = 0;
+        WNDCLASS wc;
+        if (other >= 32)
+            owner_register = (OWNER_REGISTER)GetProcAddress(
+                other, "OWNERREGISTER");
+        if (owner_register)
+            second = owner_register(503);
+        fprintf(log_file, "two menus loaded=%d first=%04X second=%04X\n",
+                owner_register != NULL, first, second);
+        inspect_class(instance, "first module", "#0503");
+        if (second)
+            inspect_class(other, "second module", number(503));
+        atom = register_class(instance, "OnlyTheApplicationOwnsThisClass");
+        if (owner_register)
+            fprintf(log_file, "named atom registration in other module=%04X\n",
+                    owner_register(atom));
+        UnregisterClass("OnlyTheApplicationOwnsThisClass", instance);
+        if (other >= 32)
+            FreeLibrary(other);
+        fprintf(log_file, "unloaded class info=%d\n",
+                !!GetClassInfo(other, number(503), &wc));
+        inspect_class(instance, "first after other module unloads",
+                      number(503));
+        UnregisterClass(number(503), instance);
+    }
+    {
+        ATOM first = register_class(instance, "FirstPrivateClass");
+        ATOM concurrent = register_class(instance, "ConcurrentPrivateClass");
+        BOOL gone = UnregisterClass("FirstPrivateClass", instance);
+        ATOM replacement;
+        fprintf(log_file,
+                "atom lifetime first=%04X concurrent=%04X removed=%d\n",
+                first, concurrent, !!gone);
+        inspect_class(instance, "old atom before reuse", number(first));
+        replacement = register_class(instance, "ReplacementPrivateClass");
+        fprintf(log_file, "replacement=%04X\n", replacement);
+        inspect_class(instance, "old atom after reuse", number(first));
+        UnregisterClass("ReplacementPrivateClass", instance);
+        UnregisterClass("ConcurrentPrivateClass", instance);
+    }
+    {
+        HINSTANCE missing = 1;
+        WNDCLASS info;
+        ATOM bad = register_class(missing, number(504));
+        ATOM absent = register_class(0, number(505));
+        fprintf(log_file, "invalid owner result=%04X lookup=%d\n", bad,
+                !!GetClassInfo(missing, number(504), &info));
+        fprintf(log_file, "null owner result=%04X lookup=%d\n", absent,
+                !!GetClassInfo(0, number(505), &info));
+        if (bad)
+            UnregisterClass(number(504), missing);
+        if (absent)
+            UnregisterClass(number(505), 0);
+    }
+#else
     {
         HINSTANCE other = LoadLibrary("SHELL.DLL");
         ATOM first = register_with_menu(instance, number(503), number(23));
@@ -138,6 +199,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
         if (other >= 32)
             FreeLibrary(other);
     }
+#endif
     fputs("done\n", log_file);
     fclose(log_file);
     return 0;

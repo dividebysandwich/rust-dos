@@ -24,3 +24,13 @@ Use the installed Windows 98 SE image with `tools/guest_probe.py
 --kind windows`. Copy the selected CLASS30.EXE or CLASS31.EXE to
 C:\PRB\CLASS.EXE, use C:\PRB\CLASS.EXE as the command line, and read
 C:\PRB\CLSFIX.TXT with `--done done`.
+
+CLSEXTRA.EXE targets Windows 3.10. Copy it and OWNER.DLL to C:\PRB
+and run CLSEXTRA.EXE instead of CLASS.EXE. The library registers
+integer class 503 with a menu name distinct from the application's.
+FreeLibrary removes the library's class without changing the
+application's menu. A live named-class atom fails as the registration
+name of a class owned by the other module. Null and invalid owning
+instances also fail. The additional observations on named atom
+values describe the lifetime of entries in Windows' wider USER atom
+table.

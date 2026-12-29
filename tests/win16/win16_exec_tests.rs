@@ -1723,13 +1723,21 @@ fn an_integer_window_class_can_be_created_by_its_decimal_name() {
 #[test]
 fn windows_30_classes_return_boolean_registration_results() {
     let mut code = Code::new();
-    let mut probes = [Probe::default(), Probe::default(), Probe::default()];
-    for (index, (probe, (number, expected))) in probes
-        .iter_mut()
-        .zip([(Some(500), 1), (None, 1), (Some(500), 0)])
-        .enumerate()
+    let cases = [
+        (Some(500), 1, true),
+        (None, 1, true),
+        (Some(500), 0, true),
+        (Some(501), 0, false),
+    ];
+    let mut probes: [_; 4] = std::array::from_fn(|_| Probe::default());
+    for (index, (probe, (number, expected, has_owner))) in
+        probes.iter_mut().zip(cases).enumerate()
     {
-        code.emit(&[0x8B, 0xC7]); // mov ax,di: its instance
+        if has_owner {
+            code.emit(&[0x8B, 0xC7]); // mov ax,di: its instance
+        } else {
+            code.emit(&[0x31, 0xC0]); // xor ax,ax: no owning instance
+        }
         register_probe_named(&mut code, probe, 0, number);
         code.emit(&[
             0x83, 0xF8, expected, // cmp ax,expected
