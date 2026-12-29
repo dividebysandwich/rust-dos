@@ -557,7 +557,7 @@ pub(super) fn open(cpu: &mut Cpu, a: &[u32]) -> u32 {
     {
         refresh = Some(hz);
     }
-    if !api::open(cpu, w, h, refresh, a[3], a[4], a[5], a[6]) {
+    if !api::open(cpu, w, h, refresh, a[3], a[4], a[5], a[6], false) {
         return 0;
     }
     opened(cpu);

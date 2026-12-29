@@ -1,0 +1,688 @@
+card 121A:0005, BAR1 E6000000, I/O 9400
+Glide 2, desktop 640x480
+  320x240, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00054F86, textures 000000 to 7437F0, 000000 to 7437F0
+  320x240, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00054F86, textures 000000 to 7437F0, 000000 to 7437F0
+  320x240, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00054F88, textures 000000 to 7447F0, 000000 to 7447F0
+  320x240, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00054F5E, textures 000000 to 72F7F0, 000000 to 72F7F0
+  512x384, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00084EDE, textures 000000 to 6EF7F0, 000000 to 6EF7F0
+  512x384, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00084EDE, textures 000000 to 6EF7F0, 000000 to 6EF7F0
+  512x384, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00084EE0, textures 000000 to 6F07F0, 000000 to 6F07F0
+  512x384, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00084E7E, textures 000000 to 6BF7F0, 000000 to 6BF7F0
+  640x400, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A4E78, textures 000000 to 6BC7F0, 000000 to 6BC7F0
+  640x400, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A4E78, textures 000000 to 6BC7F0, 000000 to 6BC7F0
+  640x400, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A4E7A, textures 000000 to 6BD7F0, 000000 to 6BD7F0
+  640x400, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A4DF6, textures 000000 to 67B7F0, 000000 to 67B7F0
+  640x480, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A4E3C, textures 000000 to 69E7F0, 000000 to 69E7F0
+  640x480, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A4E3C, textures 000000 to 69E7F0, 000000 to 69E7F0
+  640x480, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A4E3E, textures 000000 to 69F7F0, 000000 to 69F7F0
+  640x480, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A4DA6, textures 000000 to 6537F0, 000000 to 6537F0
+  800x600, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D4D1A, textures 000000 to 60D7F0, 000000 to 60D7F0
+  800x600, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D4D1A, textures 000000 to 60D7F0, 000000 to 60D7F0
+  800x600, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D4D18, textures 000000 to 60C7F0, 000000 to 60C7F0
+  800x600, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D4C22, textures 000000 to 5917F0, 000000 to 5917F0
+  960x720, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F4BF4, textures 000000 to 57A7F0, 000000 to 57A7F0
+  960x720, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F4BF4, textures 000000 to 57A7F0, 000000 to 57A7F0
+  960x720, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F4BF2, textures 000000 to 5797F0, 000000 to 5797F0
+  960x720, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F4A9A, textures 000000 to 4CD7F0, 000000 to 4CD7F0
+  1024x768, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00104B7E, textures 000000 to 53F7F0, 000000 to 53F7F0
+  1024x768, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00104B7E, textures 000000 to 53F7F0, 000000 to 53F7F0
+  1024x768, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00104B80, textures 000000 to 5407F0, 000000 to 5407F0
+  1024x768, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001049FE, textures 000000 to 47F7F0, 000000 to 47F7F0
+  1280x1024, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 0014487E, textures 000000 to 3BF7F0, 000000 to 3BF7F0
+  1280x1024, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 0014487E, textures 000000 to 3BF7F0, 000000 to 3BF7F0
+  1280x1024, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00144880, textures 000000 to 3C07F0, 000000 to 3C07F0
+  1280x1024, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001445FE, textures 000000 to 27F7F0, 000000 to 27F7F0
+  1600x1200, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 001944DC, textures 000000 to 1FFFF0, 000000 to 1FFFF0
+  1600x1200, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 001944DC, textures 000000 to 1FFFF0, 000000 to 1FFFF0
+  1600x1200, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 001944DE, textures 000000 to 1FFFF0, 000000 to 1FFFF0
+  1600x1200, 3 color, 1 auxiliary: opened 0
+desktop change: 0
+Glide 2, desktop 1024x768
+  320x240, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00054F86, textures 000000 to 7437F0, 000000 to 7437F0
+  320x240, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00054F86, textures 000000 to 7437F0, 000000 to 7437F0
+  320x240, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00054F88, textures 000000 to 7447F0, 000000 to 7447F0
+  320x240, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00054F5E, textures 000000 to 72F7F0, 000000 to 72F7F0
+  512x384, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00084EDE, textures 000000 to 6EF7F0, 000000 to 6EF7F0
+  512x384, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00084EDE, textures 000000 to 6EF7F0, 000000 to 6EF7F0
+  512x384, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00084EE0, textures 000000 to 6F07F0, 000000 to 6F07F0
+  512x384, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00084E7E, textures 000000 to 6BF7F0, 000000 to 6BF7F0
+  640x400, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A4E78, textures 000000 to 6BC7F0, 000000 to 6BC7F0
+  640x400, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A4E78, textures 000000 to 6BC7F0, 000000 to 6BC7F0
+  640x400, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A4E7A, textures 000000 to 6BD7F0, 000000 to 6BD7F0
+  640x400, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A4DF6, textures 000000 to 67B7F0, 000000 to 67B7F0
+  640x480, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A4E3C, textures 000000 to 69E7F0, 000000 to 69E7F0
+  640x480, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A4E3C, textures 000000 to 69E7F0, 000000 to 69E7F0
+  640x480, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A4E3E, textures 000000 to 69F7F0, 000000 to 69F7F0
+  640x480, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A4DA6, textures 000000 to 6537F0, 000000 to 6537F0
+  800x600, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D4D1A, textures 000000 to 60D7F0, 000000 to 60D7F0
+  800x600, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D4D1A, textures 000000 to 60D7F0, 000000 to 60D7F0
+  800x600, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D4D18, textures 000000 to 60C7F0, 000000 to 60C7F0
+  800x600, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D4C22, textures 000000 to 5917F0, 000000 to 5917F0
+  960x720, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F4BF4, textures 000000 to 57A7F0, 000000 to 57A7F0
+  960x720, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F4BF4, textures 000000 to 57A7F0, 000000 to 57A7F0
+  960x720, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F4BF2, textures 000000 to 5797F0, 000000 to 5797F0
+  960x720, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F4A9A, textures 000000 to 4CD7F0, 000000 to 4CD7F0
+  1024x768, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00104B7E, textures 000000 to 53F7F0, 000000 to 53F7F0
+  1024x768, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00104B7E, textures 000000 to 53F7F0, 000000 to 53F7F0
+  1024x768, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00104B80, textures 000000 to 5407F0, 000000 to 5407F0
+  1024x768, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001049FE, textures 000000 to 47F7F0, 000000 to 47F7F0
+  1280x1024, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 0014487E, textures 000000 to 3BF7F0, 000000 to 3BF7F0
+  1280x1024, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 0014487E, textures 000000 to 3BF7F0, 000000 to 3BF7F0
+  1280x1024, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00144880, textures 000000 to 3C07F0, 000000 to 3C07F0
+  1280x1024, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001445FE, textures 000000 to 27F7F0, 000000 to 27F7F0
+  1600x1200, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 001944DC, textures 000000 to 1FFFF0, 000000 to 1FFFF0
+  1600x1200, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 001944DC, textures 000000 to 1FFFF0, 000000 to 1FFFF0
+  1600x1200, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 001944DE, textures 000000 to 1FFFF0, 000000 to 1FFFF0
+  1600x1200, 3 color, 1 auxiliary: opened 0
+Glide 2, 640x480, 2 color, 0 auxiliary: opened 1
+  lfbMemoryConfig 000A4E3C, textures 000000 to 69E7F0, 000000 to 69E7F0
+  read lock of buffer 0: 1, pointer CDF58000, stride 1000
+    readable up to +10DD000
+  write lock of buffer 0: 1, pointer CDF58000, stride 1000
+    readable up to +10DD000, writable up to +10DD000
+  read lock of buffer 1: 1, pointer CDD78000, stride 1000
+    readable up to +12BD000
+  write lock of buffer 1: 1, pointer CDD78000, stride 1000
+    readable up to +12BD000, writable up to +12BD000
+  the aperture starts at CCF3C000, tiled from +E3C000, readable up to +20F9000
+  buffer 0 is at +101C000, tiled row 480 column 0
+  buffer 1 is at +E3C000, tiled row 0 column 0
+    written to buffer 0 row 0 column 0, not found
+    written to buffer 0 row 0 column 700, tiled row 512 column 60
+    written to buffer 0 row 479 column 0, tiled row 959 column 0
+    written to buffer 0 row 480 column 0, tiled row 960 column 0
+    written to buffer 0 row 481 column 0, tiled row 961 column 0
+    written to buffer 0 row 511 column 0, tiled row 991 column 0
+    written to buffer 0 row 512 column 0, tiled row 992 column 0
+    written to buffer 0 row 599 column 0, tiled row 1079 column 0
+    written to buffer 0 row 680 column 0, tiled row 1160 column 0
+    written to buffer 1 row 0 column 0, tiled row 0 column 0
+    written to buffer 1 row 0 column 700, tiled row 32 column 60
+    written to buffer 1 row 479 column 0, tiled row 479 column 0
+    written to buffer 1 row 480 column 0, tiled row 480 column 0
+    written to buffer 1 row 481 column 0, tiled row 481 column 0
+    written to buffer 1 row 511 column 0, tiled row 511 column 0
+    written to buffer 1 row 512 column 0, tiled row 512 column 0
+    written to buffer 1 row 599 column 0, tiled row 599 column 0
+    written to buffer 1 row 680 column 0, tiled row 680 column 0
+    texture 0 at 000000, address 000000, address D3D3B4
+    texture 0 at 01FFFC, address 01FFFC, address D5DBA8
+    texture 0 at 670000, address 670000, address D5DBDC
+    texture 0 at 68FFFC, address 68FFFC, address D7E3D0
+  write lock of buffer 1, 565 through the pipeline: 1, pointer CBEFC000, stride 1000
+    readable up to +3139000
+  write lock of buffer 1, 8888: 1, pointer CBEFC000, stride 2000
+    readable up to +3139000
+Glide 2, 640x480, 2 color, 1 auxiliary: opened 1
+  lfbMemoryConfig 000A4E3C, textures 000000 to 69E7F0, 000000 to 69E7F0
+  read lock of buffer 0: 1, pointer CDF58000, stride 1000
+    readable up to +10DD000
+  write lock of buffer 0: 1, pointer CDF58000, stride 1000
+    readable up to +10DD000, writable up to +10DD000
+  read lock of buffer 1: 1, pointer CDD78000, stride 1000
+    readable up to +12BD000
+  write lock of buffer 1: 1, pointer CDD78000, stride 1000
+    readable up to +12BD000, writable up to +12BD000
+  read lock of buffer 2: 1, pointer CE138080, stride 1000
+    readable up to +EFCF80
+  write lock of buffer 2: 1, pointer CBEFC000, stride 1000
+    readable up to +3139000, writable up to +3139000
+    row 0 column 0 reads back FFFFFFFF, not F92D34BE
+    row 0 column 700 reads back FFFFFFFF, not 099F125F
+    row 479 column 0 reads back FFFFFFFF, not DAAFB94C
+    row 480 column 0 reads back FFFFFFFF, not C46C6E15
+    row 481 column 0 reads back FFFFFFFF, not 3A80680A
+    row 511 column 0 reads back FFFFFFFF, not C626023B
+    row 512 column 0 reads back FFFFFFFF, not 9CC7F878
+    row 599 column 0 reads back FFFFFFFF, not AC384051
+    row 680 column 0 reads back FFFFFFFF, not 04A0CE16
+  the aperture starts at CCF3C000, tiled from +E3C000, readable up to +20F9000
+  buffer 0 is at +101C000, tiled row 480 column 0
+  buffer 1 is at +E3C000, tiled row 0 column 0
+  buffer 2 is at +11FC080, tiled row 960 column 64
+    written to buffer 0 row 0 column 0, not found
+    written to buffer 0 row 0 column 700, tiled row 512 column 60
+    written to buffer 0 row 479 column 0, tiled row 959 column 0
+    written to buffer 0 row 480 column 0, tiled row 960 column 0
+    written to buffer 0 row 481 column 0, tiled row 961 column 0
+    written to buffer 0 row 511 column 0, tiled row 991 column 0
+    written to buffer 0 row 512 column 0, tiled row 992 column 0
+    written to buffer 0 row 599 column 0, tiled row 1079 column 0
+    written to buffer 0 row 680 column 0, tiled row 1160 column 0
+    written to buffer 1 row 0 column 0, tiled row 0 column 0
+    written to buffer 1 row 0 column 700, tiled row 32 column 60
+    written to buffer 1 row 479 column 0, tiled row 479 column 0
+    written to buffer 1 row 480 column 0, tiled row 480 column 0
+    written to buffer 1 row 481 column 0, tiled row 481 column 0
+    written to buffer 1 row 511 column 0, tiled row 511 column 0
+    written to buffer 1 row 512 column 0, tiled row 512 column 0
+    written to buffer 1 row 599 column 0, tiled row 599 column 0
+    written to buffer 1 row 680 column 0, tiled row 680 column 0
+    written to buffer 2 row 0 column 0, tiled row 960 column 64
+    written to buffer 2 row 0 column 700, tiled row 992 column 124
+    written to buffer 2 row 479 column 0, tiled row 1439 column 64
+    written to buffer 2 row 480 column 0, tiled row 1440 column 64
+    written to buffer 2 row 481 column 0, tiled row 1441 column 64
+    written to buffer 2 row 511 column 0, tiled row 1471 column 64
+    written to buffer 2 row 512 column 0, not found
+    written to buffer 2 row 599 column 0, not found
+    written to buffer 2 row 680 column 0, address 03B400
+    texture 0 at 000000, address 000000, address D3D404
+    texture 0 at 01FFFC, address 01FFFC, address D5DBF8
+    texture 0 at 670000, address 670000, address D5DC2C
+    texture 0 at 68FFFC, address 68FFFC, address D7E420
+  write lock of buffer 1, 565 through the pipeline: 1, pointer CBEFC000, stride 1000
+    readable up to +3139000
+  write lock of buffer 1, 8888: 1, pointer CBEFC000, stride 2000
+    readable up to +3139000
+Glide 2, 640x480, 3 color, 1 auxiliary: opened 1
+  lfbMemoryConfig 000A4DA6, textures 000000 to 6537F0, 000000 to 6537F0
+  read lock of buffer 0: 1, pointer CE0A2000, stride 1000
+    readable up to +F93000
+  write lock of buffer 0: 1, pointer CE0A2000, stride 1000
+    readable up to +F93000, writable up to +F93000
+  read lock of buffer 1: 1, pointer CDCE2000, stride 1000
+    readable up to +1353000
+  write lock of buffer 1: 1, pointer CDCE2000, stride 1000
+    readable up to +1353000, writable up to +1353000
+  read lock of buffer 2: 1, pointer CE282080, stride 1000
+    readable up to +DB2F80
+  write lock of buffer 2: 1, pointer CBEFC000, stride 1000
+    readable up to +3139000, writable up to +3139000
+    row 0 column 0 reads back FFFFFFFF, not 370CDE79
+    row 0 column 700 reads back FFFFFFFF, not 9B137C1E
+    row 479 column 0 reads back FFFFFFFF, not A8061A3F
+    row 480 column 0 reads back FFFFFFFF, not F67767AC
+    row 481 column 0 reads back FFFFFFFF, not D58DF0F5
+    row 511 column 0 reads back FFFFFFFF, not 28DB956A
+    row 512 column 0 reads back FFFFFFFF, not 73D7381B
+    row 599 column 0 reads back FFFFFFFF, not E94C7CD8
+    row 680 column 0 reads back FFFFFFFF, not 316F2131
+  the aperture starts at CCF3C000, tiled from +DA6000, readable up to +20F9000
+  buffer 0 is at +1166000, tiled row 960 column 0
+  buffer 1 is at +DA6000, tiled row 0 column 0
+  buffer 2 is at +1346080, tiled row 1440 column 64
+    written to buffer 0 row 0 column 0, tiled row 960 column 0
+    written to buffer 0 row 0 column 700, tiled row 992 column 60
+    written to buffer 0 row 479 column 0, tiled row 1439 column 0
+    written to buffer 0 row 480 column 0, tiled row 1440 column 0
+    written to buffer 0 row 481 column 0, tiled row 1441 column 0
+    written to buffer 0 row 511 column 0, tiled row 1471 column 0
+    written to buffer 0 row 512 column 0, tiled row 1472 column 0
+    written to buffer 0 row 599 column 0, tiled row 1559 column 0
+    written to buffer 0 row 680 column 0, tiled row 1640 column 0
+    written to buffer 1 row 0 column 0, tiled row 0 column 0
+    written to buffer 1 row 0 column 700, tiled row 32 column 60
+    written to buffer 1 row 479 column 0, tiled row 479 column 0
+    written to buffer 1 row 480 column 0, tiled row 480 column 0
+    written to buffer 1 row 481 column 0, tiled row 481 column 0
+    written to buffer 1 row 511 column 0, tiled row 511 column 0
+    written to buffer 1 row 512 column 0, tiled row 512 column 0
+    written to buffer 1 row 599 column 0, tiled row 599 column 0
+    written to buffer 1 row 680 column 0, tiled row 680 column 0
+    written to buffer 2 row 0 column 0, tiled row 1440 column 64
+    written to buffer 2 row 0 column 700, tiled row 1472 column 124
+    written to buffer 2 row 479 column 0, tiled row 1919 column 64
+    written to buffer 2 row 480 column 0, tiled row 1920 column 64
+    written to buffer 2 row 481 column 0, tiled row 1921 column 64
+    written to buffer 2 row 511 column 0, tiled row 1951 column 64
+    written to buffer 2 row 512 column 0, not found
+    written to buffer 2 row 599 column 0, not found
+    written to buffer 2 row 680 column 0, address 03B400
+    texture 0 at 000000, address 000000, address CA740C
+    texture 0 at 01FFFC, address 01FFFC, address CC7C00
+    texture 0 at 630000, address 630000, address CC7C34
+    texture 0 at 64FFFC, address 64FFFC, address CE8428
+  write lock of buffer 1, 565 through the pipeline: 1, pointer CBEFC000, stride 1000
+    readable up to +3139000
+  write lock of buffer 1, 8888: 1, pointer CBEFC000, stride 2000
+    readable up to +3139000
+Glide 2, 800x600, 2 color, 0 auxiliary: opened 1
+  lfbMemoryConfig 000D4D1A, textures 000000 to 60D7F0, 000000 to 60D7F0
+  read lock of buffer 0: 1, pointer CDEB6080, stride 1000
+    readable up to +117EF80
+  write lock of buffer 0: 1, pointer CDEB6080, stride 1000
+    readable up to +117EF80, writable up to +117EF80
+  read lock of buffer 1: 1, pointer CDC56000, stride 1000
+    readable up to +13DF000
+  write lock of buffer 1: 1, pointer CDC56000, stride 1000
+    readable up to +13DF000, writable up to +13DF000
+  the aperture starts at CCF3C000, tiled from +D1A000, readable up to +20F9000
+  buffer 0 is at +F7A080, tiled row 608 column 64
+  buffer 1 is at +D1A000, tiled row 0 column 0
+    written to buffer 0 row 0 column 0, tiled row 608 column 64
+    written to buffer 0 row 0 column 860, tiled row 640 column 92
+    written to buffer 0 row 599 column 0, tiled row 1207 column 64
+    written to buffer 0 row 600 column 0, tiled row 1208 column 64
+    written to buffer 0 row 601 column 0, tiled row 1209 column 64
+    written to buffer 0 row 631 column 0, tiled row 1239 column 64
+    written to buffer 0 row 632 column 0, tiled row 1240 column 64
+    written to buffer 0 row 719 column 0, tiled row 1327 column 64
+    written to buffer 0 row 800 column 0, tiled row 1408 column 64
+    written to buffer 1 row 0 column 0, tiled row 0 column 0
+    written to buffer 1 row 0 column 860, tiled row 32 column 28
+    written to buffer 1 row 599 column 0, tiled row 599 column 0
+    written to buffer 1 row 600 column 0, tiled row 600 column 0
+    written to buffer 1 row 601 column 0, tiled row 601 column 0
+    written to buffer 1 row 631 column 0, tiled row 631 column 0
+    written to buffer 1 row 632 column 0, tiled row 632 column 0
+    written to buffer 1 row 719 column 0, tiled row 719 column 0
+    written to buffer 1 row 800 column 0, tiled row 800 column 0
+    texture 0 at 000000, address 000000, address C1B3B4
+    texture 0 at 01FFFC, address 01FFFC, address C3BBA8
+    texture 0 at 5E0000, address 5E0000, address C3BBDC
+    texture 0 at 5FFFFC, address 5FFFFC, address C5C3D0
+  write lock of buffer 1, 565 through the pipeline: 1, pointer CBEFC000, stride 1000
+    readable up to +3139000
+  write lock of buffer 1, 8888: 1, pointer CBEFC000, stride 2000
+    readable up to +3139000
+Glide 2, 800x600, 2 color, 1 auxiliary: opened 1
+  lfbMemoryConfig 000D4D1A, textures 000000 to 60D7F0, 000000 to 60D7F0
+  read lock of buffer 0: 1, pointer CDEB6080, stride 1000
+    readable up to +117EF80
+  write lock of buffer 0: 1, pointer CDEB6080, stride 1000
+    readable up to +117EF80, writable up to +117EF80
+  read lock of buffer 1: 1, pointer CDC56000, stride 1000
+    readable up to +13DF000
+  write lock of buffer 1: 1, pointer CDC56000, stride 1000
+    readable up to +13DF000, writable up to +13DF000
+  read lock of buffer 2: 1, pointer CE116080, stride 1000
+    readable up to +F1EF80
+  write lock of buffer 2: 1, pointer CBEFC000, stride 1000
+    readable up to +3139000, writable up to +3139000
+    row 0 column 0 reads back FFFFFFFF, not 17F1237A
+    row 0 column 860 reads back FFFFFFFF, not 8E60CAEB
+    row 599 column 0 reads back FFFFFFFF, not B8BB9D68
+    row 600 column 0 reads back FFFFFFFF, not 12A38481
+    row 601 column 0 reads back FFFFFFFF, not BF2CD886
+    row 631 column 0 reads back FFFFFFFF, not 366E6187
+    row 632 column 0 reads back FFFFFFFF, not 92DF2454
+    row 719 column 0 reads back FFFFFFFF, not 15DC8B7D
+    row 800 column 0 reads back FFFFFFFF, not 402E3C52
+  the aperture starts at CCF3C000, tiled from +D1A000, readable up to +20F9000
+  buffer 0 is at +F7A080, tiled row 608 column 64
+  buffer 1 is at +D1A000, tiled row 0 column 0
+  buffer 2 is at +11DA080, tiled row 1216 column 64
+    written to buffer 0 row 0 column 0, tiled row 608 column 64
+    written to buffer 0 row 0 column 860, tiled row 640 column 92
+    written to buffer 0 row 599 column 0, tiled row 1207 column 64
+    written to buffer 0 row 600 column 0, tiled row 1208 column 64
+    written to buffer 0 row 601 column 0, tiled row 1209 column 64
+    written to buffer 0 row 631 column 0, tiled row 1239 column 64
+    written to buffer 0 row 632 column 0, tiled row 1240 column 64
+    written to buffer 0 row 719 column 0, tiled row 1327 column 64
+    written to buffer 0 row 800 column 0, tiled row 1408 column 64
+    written to buffer 1 row 0 column 0, tiled row 0 column 0
+    written to buffer 1 row 0 column 860, tiled row 32 column 28
+    written to buffer 1 row 599 column 0, tiled row 599 column 0
+    written to buffer 1 row 600 column 0, tiled row 600 column 0
+    written to buffer 1 row 601 column 0, tiled row 601 column 0
+    written to buffer 1 row 631 column 0, tiled row 631 column 0
+    written to buffer 1 row 632 column 0, tiled row 632 column 0
+    written to buffer 1 row 719 column 0, tiled row 719 column 0
+    written to buffer 1 row 800 column 0, tiled row 800 column 0
+    written to buffer 2 row 0 column 0, tiled row 1216 column 64
+    written to buffer 2 row 0 column 860, tiled row 1248 column 92
+    written to buffer 2 row 599 column 0, tiled row 1815 column 64
+    written to buffer 2 row 600 column 0, tiled row 1816 column 64
+    written to buffer 2 row 601 column 0, tiled row 1817 column 64
+    written to buffer 2 row 631 column 0, not found
+    written to buffer 2 row 632 column 0, not found
+    written to buffer 2 row 719 column 0, address 027780
+    written to buffer 2 row 800 column 0, address 04E000
+    texture 0 at 000000, address 000000, address C1B404
+    texture 0 at 01FFFC, address 01FFFC, address C3BBF8
+    texture 0 at 5E0000, address 5E0000, address C3BC2C
+    texture 0 at 5FFFFC, address 5FFFFC, address C5C420
+  write lock of buffer 1, 565 through the pipeline: 1, pointer CBEFC000, stride 1000
+    readable up to +3139000
+  write lock of buffer 1, 8888: 1, pointer CBEFC000, stride 2000
+    readable up to +3139000
+Glide 3, desktop 640x480
+  320x240, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00054FB0, textures 000000 to 7587F0, 000000 to 7587F0
+  320x240, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00054F86, textures 000000 to 7437F0, 000000 to 7437F0
+  320x240, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00054F88, textures 000000 to 7447F0, 000000 to 7447F0
+  320x240, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00054F5E, textures 000000 to 72F7F0, 000000 to 72F7F0
+  512x384, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00084F40, textures 000000 to 7207F0, 000000 to 7207F0
+  512x384, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00084EDE, textures 000000 to 6EF7F0, 000000 to 6EF7F0
+  512x384, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00084EE0, textures 000000 to 6F07F0, 000000 to 6F07F0
+  512x384, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00084E7E, textures 000000 to 6BF7F0, 000000 to 6BF7F0
+  640x400, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A4EFC, textures 000000 to 6FE7F0, 000000 to 6FE7F0
+  640x400, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A4E78, textures 000000 to 6BC7F0, 000000 to 6BC7F0
+  640x400, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A4E7A, textures 000000 to 6BD7F0, 000000 to 6BD7F0
+  640x400, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A4DF6, textures 000000 to 67B7F0, 000000 to 67B7F0
+  640x480, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A4ED4, textures 000000 to 6EA7F0, 000000 to 6EA7F0
+  640x480, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A4E3C, textures 000000 to 69E7F0, 000000 to 69E7F0
+  640x480, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A4E3E, textures 000000 to 69F7F0, 000000 to 69F7F0
+  640x480, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A4DA6, textures 000000 to 6537F0, 000000 to 6537F0
+  800x600, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D4E10, textures 000000 to 6887F0, 000000 to 6887F0
+  800x600, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D4D1A, textures 000000 to 60D7F0, 000000 to 60D7F0
+  800x600, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D4D18, textures 000000 to 60C7F0, 000000 to 60C7F0
+  800x600, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D4C22, textures 000000 to 5917F0, 000000 to 5917F0
+  960x720, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F4D4C, textures 000000 to 6267F0, 000000 to 6267F0
+  960x720, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F4BF4, textures 000000 to 57A7F0, 000000 to 57A7F0
+  960x720, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F4BF2, textures 000000 to 5797F0, 000000 to 5797F0
+  960x720, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F4A9A, textures 000000 to 4CD7F0, 000000 to 4CD7F0
+  1024x768, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00104D00, textures 000000 to 6007F0, 000000 to 6007F0
+  1024x768, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00104B7E, textures 000000 to 53F7F0, 000000 to 53F7F0
+  1024x768, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00104B80, textures 000000 to 5407F0, 000000 to 5407F0
+  1024x768, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001049FE, textures 000000 to 47F7F0, 000000 to 47F7F0
+  1280x1024, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00144B00, textures 000000 to 5007F0, 000000 to 5007F0
+  1280x1024, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 0014487E, textures 000000 to 3BF7F0, 000000 to 3BF7F0
+  1280x1024, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00144880, textures 000000 to 3C07F0, 000000 to 3C07F0
+  1280x1024, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001445FE, textures 000000 to 27F7F0, 000000 to 27F7F0
+  1600x1200, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00194894, textures 000000 to 3CA7F0, 000000 to 3CA7F0
+  1600x1200, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 001944DC, textures 000000 to 1FFFF0, 000000 to 1FFFF0
+  1600x1200, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 001944DE, textures 000000 to 1FFFF0, 000000 to 1FFFF0
+  1600x1200, 3 color, 1 auxiliary: opened 0
+desktop change: 0
+Glide 3, desktop 1024x768
+  320x240, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00054FB0, textures 000000 to 7587F0, 000000 to 7587F0
+  320x240, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00054F86, textures 000000 to 7437F0, 000000 to 7437F0
+  320x240, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00054F88, textures 000000 to 7447F0, 000000 to 7447F0
+  320x240, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00054F5E, textures 000000 to 72F7F0, 000000 to 72F7F0
+  512x384, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00084F40, textures 000000 to 7207F0, 000000 to 7207F0
+  512x384, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00084EDE, textures 000000 to 6EF7F0, 000000 to 6EF7F0
+  512x384, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00084EE0, textures 000000 to 6F07F0, 000000 to 6F07F0
+  512x384, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00084E7E, textures 000000 to 6BF7F0, 000000 to 6BF7F0
+  640x400, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A4EFC, textures 000000 to 6FE7F0, 000000 to 6FE7F0
+  640x400, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A4E78, textures 000000 to 6BC7F0, 000000 to 6BC7F0
+  640x400, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A4E7A, textures 000000 to 6BD7F0, 000000 to 6BD7F0
+  640x400, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A4DF6, textures 000000 to 67B7F0, 000000 to 67B7F0
+  640x480, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A4ED4, textures 000000 to 6EA7F0, 000000 to 6EA7F0
+  640x480, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A4E3C, textures 000000 to 69E7F0, 000000 to 69E7F0
+  640x480, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A4E3E, textures 000000 to 69F7F0, 000000 to 69F7F0
+  640x480, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A4DA6, textures 000000 to 6537F0, 000000 to 6537F0
+  800x600, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D4E10, textures 000000 to 6887F0, 000000 to 6887F0
+  800x600, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D4D1A, textures 000000 to 60D7F0, 000000 to 60D7F0
+  800x600, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D4D18, textures 000000 to 60C7F0, 000000 to 60C7F0
+  800x600, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D4C22, textures 000000 to 5917F0, 000000 to 5917F0
+  960x720, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F4D4C, textures 000000 to 6267F0, 000000 to 6267F0
+  960x720, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F4BF4, textures 000000 to 57A7F0, 000000 to 57A7F0
+  960x720, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F4BF2, textures 000000 to 5797F0, 000000 to 5797F0
+  960x720, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F4A9A, textures 000000 to 4CD7F0, 000000 to 4CD7F0
+  1024x768, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00104D00, textures 000000 to 6007F0, 000000 to 6007F0
+  1024x768, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00104B7E, textures 000000 to 53F7F0, 000000 to 53F7F0
+  1024x768, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00104B80, textures 000000 to 5407F0, 000000 to 5407F0
+  1024x768, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001049FE, textures 000000 to 47F7F0, 000000 to 47F7F0
+  1280x1024, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00144B00, textures 000000 to 5007F0, 000000 to 5007F0
+  1280x1024, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 0014487E, textures 000000 to 3BF7F0, 000000 to 3BF7F0
+  1280x1024, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00144880, textures 000000 to 3C07F0, 000000 to 3C07F0
+  1280x1024, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001445FE, textures 000000 to 27F7F0, 000000 to 27F7F0
+  1600x1200, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00194894, textures 000000 to 3CA7F0, 000000 to 3CA7F0
+  1600x1200, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 001944DC, textures 000000 to 1FFFF0, 000000 to 1FFFF0
+  1600x1200, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 001944DE, textures 000000 to 1FFFF0, 000000 to 1FFFF0
+  1600x1200, 3 color, 1 auxiliary: opened 0
+Glide 3, 640x480, 2 color, 0 auxiliary: opened 1
+  lfbMemoryConfig 000A4ED4, textures 000000 to 6EA7F0, 000000 to 6EA7F0
+  read lock of buffer 0: 1, pointer CDE10000, stride 1000
+    readable up to +1225000
+  write lock of buffer 0: 1, pointer CDE10000, stride 1000
+    readable up to +1225000, writable up to +1225000
+  read lock of buffer 1: 1, pointer CDFF0000, stride 1000
+    readable up to +1045000
+  write lock of buffer 1: 1, pointer CDFF0000, stride 1000
+    readable up to +1045000, writable up to +1045000
+    row 480 column 0 reads back 000000FF, not 00480ED3
+    row 481 column 0 reads back 000000FF, not F147C630
+    row 511 column 0 reads back 000000FF, not A1BA54A9
+    row 512 column 0 reads back 000000FF, not 4D2B908E
+    row 599 column 0 reads back 000000FF, not 92C827EF
+    row 680 column 0 reads back 000000FF, not DC3E4D9C
+  the aperture starts at CCF3C000, tiled from +ED4000, readable up to +20F9000
+  buffer 0 is at +ED4000, tiled row 0 column 0
+  buffer 1 is at +10B4000, tiled row 480 column 0
+    written to buffer 0 row 0 column 0, tiled row 0 column 0
+    written to buffer 0 row 0 column 700, tiled row 32 column 60
+    written to buffer 0 row 479 column 0, tiled row 479 column 0
+    written to buffer 0 row 480 column 0, not found
+    written to buffer 0 row 481 column 0, tiled row 481 column 0
+    written to buffer 0 row 511 column 0, tiled row 511 column 0
+    written to buffer 0 row 512 column 0, tiled row 512 column 0
+    written to buffer 0 row 599 column 0, tiled row 599 column 0
+    written to buffer 0 row 680 column 0, tiled row 680 column 0
+    written to buffer 1 row 0 column 0, tiled row 480 column 0
+    written to buffer 1 row 0 column 700, tiled row 512 column 60
+    written to buffer 1 row 479 column 0, tiled row 959 column 0
+    written to buffer 1 row 480 column 0, not found
+    written to buffer 1 row 481 column 0, not found
+    written to buffer 1 row 511 column 0, not found
+    written to buffer 1 row 512 column 0, not found
+    written to buffer 1 row 599 column 0, not found
+    written to buffer 1 row 680 column 0, not found
+    texture 0 at 000000, address 000000, address DD530C
+    texture 0 at 01FFFC, address 01FFFC, address DF5B00
+    texture 0 at 6C0000, address 6C0000, address DF5B34
+    texture 0 at 6DFFFC, address 6DFFFC, address E16328
+  write lock of buffer 1, 565 through the pipeline: 1, pointer CBEFC000, stride 1000
+    readable up to +3139000
+  write lock of buffer 1, 8888: 1, pointer CBEFC000, stride 2000
+    readable up to +3139000
+Glide 3, 640x480, 2 color, 1 auxiliary: opened 1
+  lfbMemoryConfig 000A4E3C, textures 000000 to 69E7F0, 000000 to 69E7F0
+  read lock of buffer 0: 1, pointer CDF58000, stride 1000
+    readable up to +10DD000
+  write lock of buffer 0: 1, pointer CDF58000, stride 1000
+    readable up to +10DD000, writable up to +10DD000
+  read lock of buffer 1: 1, pointer CDD78000, stride 1000
+    readable up to +12BD000
+  write lock of buffer 1: 1, pointer CDD78000, stride 1000
+    readable up to +12BD000, writable up to +12BD000
+  read lock of buffer 2: 1, pointer CE138080, stride 1000
+    readable up to +EFCF80
+  write lock of buffer 2: 1, pointer CBEFC000, stride 1000
+    readable up to +3139000, writable up to +3139000
+    row 0 column 0 reads back FFFFFFFF, not B84F0557
+    row 0 column 700 reads back FFFFFFFF, not 9FE3E1E4
+    row 479 column 0 reads back FFFFFFFF, not 7DD8A7CD
+    row 480 column 0 reads back FFFFFFFF, not 6ED0F862
+    row 481 column 0 reads back FFFFFFFF, not 525610B3
+    row 511 column 0 reads back FFFFFFFF, not 5E77A690
+    row 512 column 0 reads back FFFFFFFF, not 5FD5E189
+    row 599 column 0 reads back FFFFFFFF, not 7C42BFEE
+    row 680 column 0 reads back FFFFFFFF, not A520F7CF
+  the aperture starts at CCF3C000, tiled from +E3C000, readable up to +20F9000
+  buffer 0 is at +101C000, tiled row 480 column 0
+  buffer 1 is at +E3C000, tiled row 0 column 0
+  buffer 2 is at +11FC080, tiled row 960 column 64
+    written to buffer 0 row 0 column 0, not found
+    written to buffer 0 row 0 column 700, tiled row 512 column 60
+    written to buffer 0 row 479 column 0, tiled row 959 column 0
+    written to buffer 0 row 480 column 0, tiled row 960 column 0
+    written to buffer 0 row 481 column 0, tiled row 961 column 0
+    written to buffer 0 row 511 column 0, tiled row 991 column 0
+    written to buffer 0 row 512 column 0, tiled row 992 column 0
+    written to buffer 0 row 599 column 0, tiled row 1079 column 0
+    written to buffer 0 row 680 column 0, tiled row 1160 column 0
+    written to buffer 1 row 0 column 0, tiled row 0 column 0
+    written to buffer 1 row 0 column 700, tiled row 32 column 60
+    written to buffer 1 row 479 column 0, tiled row 479 column 0
+    written to buffer 1 row 480 column 0, tiled row 480 column 0
+    written to buffer 1 row 481 column 0, tiled row 481 column 0
+    written to buffer 1 row 511 column 0, tiled row 511 column 0
+    written to buffer 1 row 512 column 0, tiled row 512 column 0
+    written to buffer 1 row 599 column 0, tiled row 599 column 0
+    written to buffer 1 row 680 column 0, tiled row 680 column 0
+    written to buffer 2 row 0 column 0, tiled row 960 column 64
+    written to buffer 2 row 0 column 700, tiled row 992 column 124
+    written to buffer 2 row 479 column 0, tiled row 1439 column 64
+    written to buffer 2 row 480 column 0, tiled row 1440 column 64
+    written to buffer 2 row 481 column 0, tiled row 1441 column 64
+    written to buffer 2 row 511 column 0, tiled row 1471 column 64
+    written to buffer 2 row 512 column 0, not found
+    written to buffer 2 row 599 column 0, not found
+    written to buffer 2 row 680 column 0, address 03B400
+    texture 0 at 000000, address 000000, address D3D41C
+    texture 0 at 01FFFC, address 01FFFC, address D5DC10
+    texture 0 at 670000, address 670000, address D5DC44
+    texture 0 at 68FFFC, address 68FFFC, address D7E438
+  write lock of buffer 1, 565 through the pipeline: 1, pointer CBEFC000, stride 1000
+    readable up to +3139000
+  write lock of buffer 1, 8888: 1, pointer CBEFC000, stride 2000
+    readable up to +3139000
+Glide 3, 640x480, 3 color, 1 auxiliary: opened 1
+  lfbMemoryConfig 000A4DA6, textures 000000 to 6537F0, 000000 to 6537F0
+  read lock of buffer 0: 1, pointer CE0A2000, stride 1000
+    readable up to +F93000
+  write lock of buffer 0: 1, pointer CE0A2000, stride 1000
+    readable up to +F93000, writable up to +F93000
+  read lock of buffer 1: 1, pointer CDCE2000, stride 1000
+    readable up to +1353000
+  write lock of buffer 1: 1, pointer CDCE2000, stride 1000
+    readable up to +1353000, writable up to +1353000
+  read lock of buffer 2: 1, pointer CE282080, stride 1000
+    readable up to +DB2F80
+  write lock of buffer 2: 1, pointer CBEFC000, stride 1000
+    readable up to +3139000, writable up to +3139000
+    row 0 column 0 reads back FFFFFFFF, not C168EEF6
+    row 0 column 700 reads back FFFFFFFF, not 24200937
+    row 479 column 0 reads back FFFFFFFF, not 97565C44
+    row 480 column 0 reads back FFFFFFFF, not EF1B86AD
+    row 481 column 0 reads back FFFFFFFF, not 658ED1C2
+    row 511 column 0 reads back FFFFFFFF, not 65C70293
+    row 512 column 0 reads back FFFFFFFF, not 9E11B6F0
+    row 599 column 0 reads back FFFFFFFF, not 3169DE69
+    row 680 column 0 reads back FFFFFFFF, not D07B9F4E
+  the aperture starts at CCF3C000, tiled from +DA6000, readable up to +20F9000
+  buffer 0 is at +1166000, tiled row 960 column 0
+  buffer 1 is at +DA6000, tiled row 0 column 0
+  buffer 2 is at +1346080, tiled row 1440 column 64
+    written to buffer 0 row 0 column 0, tiled row 960 column 0
+    written to buffer 0 row 0 column 700, tiled row 992 column 60
+    written to buffer 0 row 479 column 0, tiled row 1439 column 0
+    written to buffer 0 row 480 column 0, tiled row 1440 column 0
+    written to buffer 0 row 481 column 0, tiled row 1441 column 0
+    written to buffer 0 row 511 column 0, tiled row 1471 column 0
+    written to buffer 0 row 512 column 0, tiled row 1472 column 0
+    written to buffer 0 row 599 column 0, tiled row 1559 column 0
+    written to buffer 0 row 680 column 0, tiled row 1640 column 0
+    written to buffer 1 row 0 column 0, tiled row 0 column 0
+    written to buffer 1 row 0 column 700, tiled row 32 column 60
+    written to buffer 1 row 479 column 0, tiled row 479 column 0
+    written to buffer 1 row 480 column 0, tiled row 480 column 0
+    written to buffer 1 row 481 column 0, tiled row 481 column 0
+    written to buffer 1 row 511 column 0, tiled row 511 column 0
+    written to buffer 1 row 512 column 0, tiled row 512 column 0
+    written to buffer 1 row 599 column 0, tiled row 599 column 0
+    written to buffer 1 row 680 column 0, tiled row 680 column 0
+    written to buffer 2 row 0 column 0, tiled row 1440 column 64
+    written to buffer 2 row 0 column 700, tiled row 1472 column 124
+    written to buffer 2 row 479 column 0, tiled row 1919 column 64
+    written to buffer 2 row 480 column 0, tiled row 1920 column 64
+    written to buffer 2 row 481 column 0, tiled row 1921 column 64
+    written to buffer 2 row 511 column 0, tiled row 1951 column 64
+    written to buffer 2 row 512 column 0, not found
+    written to buffer 2 row 599 column 0, not found
+    written to buffer 2 row 680 column 0, address 03B400
+    texture 0 at 000000, address 000000, address CA7424
+    texture 0 at 01FFFC, address 01FFFC, address CC7C18
+    texture 0 at 630000, address 630000, address CC7C4C
+    texture 0 at 64FFFC, address 64FFFC, address CE8440
+  write lock of buffer 1, 565 through the pipeline: 1, pointer CBEFC000, stride 1000
+    readable up to +3139000
+  write lock of buffer 1, 8888: 1, pointer CBEFC000, stride 2000
+    readable up to +3139000
+Glide 3, 800x600, 2 color, 0 auxiliary: opened 1
+  lfbMemoryConfig 000D4E10, textures 000000 to 6887F0, 000000 to 6887F0
+  read lock of buffer 0: 1, pointer CDD4C000, stride 1000
+    readable up to +12E9000
+  write lock of buffer 0: 1, pointer CDD4C000, stride 1000
+    readable up to +12E9000, writable up to +12E9000
+  read lock of buffer 1: 1, pointer CDFAC080, stride 1000
+    readable up to +1088F80
+  write lock of buffer 1: 1, pointer CDFAC080, stride 1000
+    readable up to +1088F80, writable up to +1088F80
+    row 719 column 0 reads back 000000FF, not 3DBF557B
+    row 800 column 0 reads back 000000FF, not 7F09E2B8
+  the aperture starts at CCF3C000, tiled from +E10000, readable up to +20F9000
+  buffer 0 is at +E10000, tiled row 0 column 0
+  buffer 1 is at +1070080, tiled row 608 column 64
+    written to buffer 0 row 0 column 0, tiled row 0 column 0
+    written to buffer 0 row 0 column 860, tiled row 32 column 28
+    written to buffer 0 row 599 column 0, tiled row 599 column 0
+    written to buffer 0 row 600 column 0, tiled row 600 column 0
+    written to buffer 0 row 601 column 0, tiled row 601 column 0
+    written to buffer 0 row 631 column 0, tiled row 631 column 0
+    written to buffer 0 row 632 column 0, tiled row 632 column 0
+    written to buffer 0 row 719 column 0, tiled row 719 column 0
+    written to buffer 0 row 800 column 0, tiled row 800 column 0
+    written to buffer 1 row 0 column 0, tiled row 608 column 64
+    written to buffer 1 row 0 column 860, tiled row 640 column 92
+    written to buffer 1 row 599 column 0, tiled row 1207 column 64
+    written to buffer 1 row 600 column 0, tiled row 1208 column 64
+    written to buffer 1 row 601 column 0, tiled row 1209 column 64
+    written to buffer 1 row 631 column 0, tiled row 1239 column 64
+    written to buffer 1 row 632 column 0, tiled row 1240 column 64
+    written to buffer 1 row 719 column 0, not found
+    written to buffer 1 row 800 column 0, not found
+    texture 0 at 000000, address 000000, address D1130C
+    texture 0 at 01FFFC, address 01FFFC, address D31B00
+    texture 0 at 660000, address 660000, address D31B34
+    texture 0 at 67FFFC, address 67FFFC, address D52328
+  write lock of buffer 1, 565 through the pipeline: 1, pointer CBEFC000, stride 1000
+    readable up to +3139000
+  write lock of buffer 1, 8888: 1, pointer CBEFC000, stride 2000
+    readable up to +3139000
+Glide 3, 800x600, 2 color, 1 auxiliary: opened 1
+  lfbMemoryConfig 000D4D1A, textures 000000 to 60D7F0, 000000 to 60D7F0
+  read lock of buffer 0: 1, pointer CDEB6080, stride 1000
+    readable up to +117EF80
+  write lock of buffer 0: 1, pointer CDEB6080, stride 1000
+    readable up to +117EF80, writable up to +117EF80
+  read lock of buffer 1: 1, pointer CDC56000, stride 1000
+    readable up to +13DF000
+  write lock of buffer 1: 1, pointer CDC56000, stride 1000
+    readable up to +13DF000, writable up to +13DF000
+  read lock of buffer 2: 1, pointer CE116080, stride 1000
+    readable up to +F1EF80
+  write lock of buffer 2: 1, pointer CBEFC000, stride 1000
+    readable up to +3139000, writable up to +3139000
+    row 0 column 0 reads back FFFFFFFF, not 3E586F63
+    row 0 column 860 reads back FFFFFFFF, not D9DC6980
+    row 599 column 0 reads back FFFFFFFF, not 105C2BB9
+    row 600 column 0 reads back FFFFFFFF, not F3C0985E
+    row 601 column 0 reads back FFFFFFFF, not 9154F97F
+    row 631 column 0 reads back FFFFFFFF, not AB366DEC
+    row 632 column 0 reads back FFFFFFFF, not 4C173235
+    row 719 column 0 reads back FFFFFFFF, not 4E5515AA
+    row 800 column 0 reads back FFFFFFFF, not 21E62B5B
+  the aperture starts at CCF3C000, tiled from +D1A000, readable up to +20F9000
+  buffer 0 is at +F7A080, tiled row 608 column 64
+  buffer 1 is at +D1A000, tiled row 0 column 0
+  buffer 2 is at +11DA080, tiled row 1216 column 64
+    written to buffer 0 row 0 column 0, tiled row 608 column 64
+    written to buffer 0 row 0 column 860, tiled row 640 column 92
+    written to buffer 0 row 599 column 0, tiled row 1207 column 64
+    written to buffer 0 row 600 column 0, tiled row 1208 column 64
+    written to buffer 0 row 601 column 0, tiled row 1209 column 64
+    written to buffer 0 row 631 column 0, tiled row 1239 column 64
+    written to buffer 0 row 632 column 0, tiled row 1240 column 64
+    written to buffer 0 row 719 column 0, tiled row 1327 column 64
+    written to buffer 0 row 800 column 0, tiled row 1408 column 64
+    written to buffer 1 row 0 column 0, tiled row 0 column 0
+    written to buffer 1 row 0 column 860, tiled row 32 column 28
+    written to buffer 1 row 599 column 0, tiled row 599 column 0
+    written to buffer 1 row 600 column 0, tiled row 600 column 0
+    written to buffer 1 row 601 column 0, tiled row 601 column 0
+    written to buffer 1 row 631 column 0, tiled row 631 column 0
+    written to buffer 1 row 632 column 0, tiled row 632 column 0
+    written to buffer 1 row 719 column 0, tiled row 719 column 0
+    written to buffer 1 row 800 column 0, tiled row 800 column 0
+    written to buffer 2 row 0 column 0, tiled row 1216 column 64
+    written to buffer 2 row 0 column 860, tiled row 1248 column 92
+    written to buffer 2 row 599 column 0, tiled row 1815 column 64
+    written to buffer 2 row 600 column 0, tiled row 1816 column 64
+    written to buffer 2 row 601 column 0, tiled row 1817 column 64
+    written to buffer 2 row 631 column 0, not found
+    written to buffer 2 row 632 column 0, not found
+    written to buffer 2 row 719 column 0, address 027780
+    written to buffer 2 row 800 column 0, address 04E000
+    texture 0 at 000000, address 000000, address C1B41C
+    texture 0 at 01FFFC, address 01FFFC, address C3BC10
+    texture 0 at 5E0000, address 5E0000, address C3BC44
+    texture 0 at 5FFFFC, address 5FFFFC, address C5C438
+  write lock of buffer 1, 565 through the pipeline: 1, pointer CBEFC000, stride 1000
+    readable up to +3139000
+  write lock of buffer 1, 8888: 1, pointer CBEFC000, stride 2000
+    readable up to +3139000
+done

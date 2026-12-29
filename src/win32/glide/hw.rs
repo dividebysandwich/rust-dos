@@ -318,7 +318,7 @@ pub fn texture_memory(cpu: &mut Cpu, tmu: u32) -> (u32, u32) {
 
 /// Glide's buffers on a Banshee: the colour buffers and auxiliary
 /// buffer's addresses, tiles a row, bytes each, where they start (the
-/// textures' end). None if they don't fit.
+/// textures' end).
 struct BansheeLayout {
     color: [u32; 3],
     aux: u32,
@@ -327,11 +327,19 @@ struct BansheeLayout {
     start: u32,
 }
 
+/// Glide's buffers on a Banshee, for textures above `floor`: None if they
+/// don't fit. They start where 3dfx's driver has its first
+/// (`fixtures/probe-glide-lfb-extent`), and so leave as much for textures.
+/// It places the buffers from the memory's end down, a colour buffer on an
+/// even page and the auxiliary one on an odd page. With `spare`, a display
+/// of two colour buffers and no auxiliary buffer has the room of one behind
+/// them, as in Glide 2: rows written past the last buffer's end go there.
 fn banshee_layout(
     width: u32,
     height: u32,
     colors: u32,
     auxes: u32,
+    spare: bool,
     floor: u32,
 ) -> Option<BansheeLayout> {
     // The largest display Glide opens on a Banshee or Voodoo3.
@@ -340,9 +348,17 @@ fn banshee_layout(
     }
     let tiles = (width * 2).div_ceil(128);
     let bytes = tiles * 4096 * height.div_ceil(32);
-    let total = bytes * (colors + auxes);
+    let mut start = b::MEMORY as u32;
+    if auxes > 0 || (spare && colors == 2) {
+        start = start.checked_sub(bytes)?;
+        if start & 0x1000 == 0 {
+            start = start.checked_sub(0x1000)?;
+        }
+    }
+    for _ in 0..colors {
+        start = start.checked_sub(bytes)? & !0x1FFF;
+    }
     // At least 1 MB for textures above `floor`.
-    let start = (b::MEMORY as u32).checked_sub(total)? & !0xFFF;
     if start < floor + (1 << 20) || tiles > 0x7F {
         return None;
     }
@@ -362,9 +378,9 @@ fn banshee_layout(
 /// Open the card's display at `width` x `height` with `colors` colour
 /// buffers and `auxes` auxiliary buffers, at the refresh rate `open_rate`
 /// gives for the one the program asks for, in Hz (None for a value that
-/// is no GrScreenRefresh_t). False if the board can't: no card, a size
-/// it doesn't have, not memory enough, or on a Voodoo Graphics a value
-/// that is no rate.
+/// is no GrScreenRefresh_t), and with `spare` as `banshee_layout` says.
+/// False if the board can't: no card, a size it doesn't have, not memory
+/// enough, or on a Voodoo Graphics a value that is no rate.
 pub fn open_display(
     cpu: &mut Cpu,
     width: u32,
@@ -372,6 +388,7 @@ pub fn open_display(
     asked: Option<u32>,
     colors: u32,
     auxes: u32,
+    spare: bool,
 ) -> bool {
     let Some(board) = board(cpu) else {
         return false;
@@ -383,7 +400,7 @@ pub fn open_display(
         return false;
     };
     let ok = match board.card {
-        Card::Banshee => open_banshee(cpu, width, height, refresh, colors, auxes),
+        Card::Banshee => open_banshee(cpu, width, height, refresh, colors, auxes, spare),
         _ => open_voodoo(cpu, board, width, height, refresh, colors, auxes),
     };
     if !ok {
@@ -738,7 +755,7 @@ pub fn fits(cpu: &mut Cpu, width: u32, height: u32, colors: u32, auxes: u32) -> 
     match board.card {
         Card::Banshee => {
             let floor = banshee_floor(cpu, width, height);
-            banshee_layout(width, height, colors, auxes, floor).is_some()
+            banshee_layout(width, height, colors, auxes, false, floor).is_some()
         }
         _ => voodoo_layout(board, width, height, colors, auxes).is_some(),
     }
@@ -769,12 +786,13 @@ fn open_banshee(
     refresh: u32,
     colors: u32,
     auxes: u32,
+    spare: bool,
 ) -> bool {
     let (dw, dh) = banshee_shown(width, height);
     // Whether the buffers fit above the picture, before anything
     // changes.
     let floor = banshee_floor(cpu, width, height);
-    let Some(layout) = banshee_layout(width, height, colors, auxes, floor) else {
+    let Some(layout) = banshee_layout(width, height, colors, auxes, spare, floor) else {
         return false;
     };
     let Some(mode) = display::take(cpu, dw, dh, 16, refresh) else {
@@ -803,14 +821,18 @@ fn open_banshee(
     write(cpu, ALL, render3d::AUX_BUFFER_ADDR, layout.aux);
     write(cpu, ALL, render3d::COL_BUFFER_ADDR, layout.color[1]);
 
-    // The textures from the floor; the two units share it, a half each.
-    let room = layout.start - floor;
+    // The textures from the floor, as many bytes as with 3dfx's driver,
+    // which keeps FF000h in front of the buffers for itself. Its textures
+    // start at the memory's first byte, so there is less room here for a
+    // large display or over a large desktop. The two units share it, a
+    // half each.
+    let room = (layout.start - floor).min(layout.start - 0xF_F000);
     let tmus = board(cpu).map_or(1, |b| b.tmus);
     let s = &mut state(cpu).screen;
     if tmus > 1 {
-        let half = (room / 2) & !0xFFF;
+        let half = (room / 2) & !0xF;
         s.tex_base = [floor, floor + half];
-        s.tex_size = [half, room - half];
+        s.tex_size = [half; 2];
     } else {
         s.tex_base = [floor, floor];
         s.tex_size = [room, 0];
@@ -995,9 +1017,14 @@ pub fn load_gamma(cpu: &mut Cpu, table: &[[u8; 3]]) {
 
 // --- Views of the linear frame buffer ---
 
-/// Map the card's window from `phys` on, `len` bytes, into the running
-/// process: where, or None if its address space has no room.
-fn map_view(cpu: &mut Cpu, phys: u32, len: u32) -> Option<View> {
+/// A page of a Banshee's BAR0 with no register in it: writes do nothing,
+/// and reads give all ones.
+const NOTHING: u32 = 0x80_0000;
+
+/// Map `len` bytes of the card's window into the running process, each
+/// page, by its offset, at the physical address `phys` gives: where, or
+/// None if its address space has no room.
+fn map_view(cpu: &mut Cpu, len: u32, phys: impl Fn(u32) -> u32) -> Option<View> {
     let len = len.next_multiple_of(PAGE);
     let at = crate::win32::with_process(cpu, |p, bus| {
         let at = p
@@ -1006,7 +1033,7 @@ fn map_view(cpu: &mut Cpu, phys: u32, len: u32) -> Option<View> {
         for page in 0..len / PAGE {
             let offset = page * PAGE;
             p.memory
-                .map(bus, at + offset, phys + offset, WRITABLE | USER)?;
+                .map(bus, at + offset, phys(offset), WRITABLE | USER)?;
         }
         Some(at)
     })?;
@@ -1041,8 +1068,11 @@ fn unmap_views(cpu: &mut Cpu) {
 }
 
 /// The process's view of the linear frame buffer, mapped if it isn't
-/// yet: a Voodoo Graphics' or Voodoo2's 4 MB, a Banshee's aperture over
-/// Glide's buffers.
+/// yet: a Voodoo Graphics' or Voodoo2's 4 MB, a Banshee's aperture from
+/// Glide's buffers to its end. 3dfx's driver maps the whole aperture, and
+/// programs write past a buffer's last row: Myth: The Fallen Lords clears
+/// 600 rows of a 640x480 one. As there (`fixtures/probe-glide-lfb-extent`),
+/// such rows are the next buffer's.
 pub fn view(cpu: &mut Cpu) -> Option<u32> {
     // A mode set while the display is given back makes BAR1 linear.
     if banshee(cpu) && !display::glide_has_display(cpu) {
@@ -1052,18 +1082,27 @@ pub fn view(cpu: &mut Cpu) -> Option<u32> {
     if s.view.at != 0 {
         return Some(s.view.at);
     }
-    let (phys, len) = if banshee(cpu) {
+    let view = if banshee(cpu) {
         let s = &state(cpu).screen;
-        let rows = s.height.div_ceil(32) * 32;
-        let buffers = s.color_buffers + s.aux_buffers;
-        let start = s.color[0];
-        let bar1 = cpu.bus.banshee()?.pci.bar1;
-        (bar1 + start, buffers * rows * 4096)
+        let (start, tile_row) = (s.color[0], s.tiles * 4096);
+        let pci = &cpu.bus.banshee()?.pci;
+        let (bar0, bar1) = (pci.bar0, pci.bar1);
+        // A page is a row of the aperture. The card takes the rows past
+        // its memory's end from address 0 on, where the driver has
+        // textures and we have the desktop's picture. They go to a page
+        // of the registers' window that has nothing instead.
+        map_view(cpu, b::BAR_SIZE - start, |offset| {
+            let end = start + (offset / 4096 / 32 + 1) * tile_row;
+            if end <= b::MEMORY as u32 {
+                bar1 + start + offset
+            } else {
+                bar0 + NOTHING
+            }
+        })?
     } else {
         let base = cpu.bus.voodoo.as_ref()?.base()?;
-        (base + 0x40_0000, 0x40_0000)
+        map_view(cpu, 0x40_0000, |offset| base + 0x40_0000 + offset)?
     };
-    let view = map_view(cpu, phys, len)?;
     state(cpu).screen.view = view;
     Some(view.at)
 }
@@ -1078,16 +1117,53 @@ pub fn aperture_offset(cpu: &mut Cpu, addr: u32) -> u32 {
 }
 
 /// A Banshee's 3D linear frame buffer in the process, mapped if it
-/// isn't yet: rows of 2048 pixels.
+/// isn't yet: rows of 2048 pixels, all 16 MB of it, as the driver maps
+/// it. The card drops writes past its memory's end there.
 pub fn pipe_view(cpu: &mut Cpu) -> Option<u32> {
-    let s = &state(cpu).screen;
-    if s.pipe_view.at != 0 {
-        return Some(s.pipe_view.at);
+    let view = state(cpu).screen.pipe_view;
+    if view.at != 0 {
+        return Some(view.at);
     }
-    let rows = s.height.div_ceil(32) * 32;
-    let len = (rows * 8192).min(16 << 20);
     let phys = cpu.bus.banshee()?.pci.bar0 + 0x100_0000;
-    let view = map_view(cpu, phys, len)?;
+    let view = map_view(cpu, 16 << 20, |offset| phys + offset)?;
     state(cpu).screen.pipe_view = view;
     Some(view.at)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::banshee_layout;
+
+    /// Where the buffers start (lfbMemoryConfig, in pages) with 3dfx's
+    /// driver on a Voodoo3 (`fixtures/probe-glide-lfb-extent`).
+    #[test]
+    fn a_banshees_buffers_start_where_the_drivers_do() {
+        // Two colour buffers without and with an auxiliary one, then three.
+        let glide2 = [
+            (320, 240, [0xF86, 0xF86, 0xF88, 0xF5E]),
+            (640, 480, [0xE3C, 0xE3C, 0xE3E, 0xDA6]),
+            (800, 600, [0xD1A, 0xD1A, 0xD18, 0xC22]),
+            (960, 720, [0xBF4, 0xBF4, 0xBF2, 0xA9A]),
+            (1024, 768, [0xB7E, 0xB7E, 0xB80, 0x9FE]),
+            (1600, 1200, [0x4DC, 0x4DC, 0x4DE, 0]),
+        ];
+        // Glide 3 differs only with two and no auxiliary buffer.
+        let glide3 = [0xFB0, 0xED4, 0xE10, 0xD4C, 0xD00, 0x894];
+        for ((w, h, starts), start3) in glide2.into_iter().zip(glide3) {
+            for (i, start) in starts.into_iter().enumerate() {
+                let (colors, auxes) = (2 + i as u32 / 2, i as u32 % 2);
+                let pages = |spare| {
+                    let floor = 640 * 480 * 2;
+                    banshee_layout(w, h, colors, auxes, spare, floor).map_or(0, |l| {
+                        assert!(l.aux + auxes * l.bytes <= 16 << 20);
+                        l.start >> 12
+                    })
+                };
+                let what = format!("{w}x{h}, {colors} colour, {auxes} auxiliary");
+                assert_eq!(pages(true), start, "{what}, Glide 2");
+                let start = if i == 0 { start3 } else { start };
+                assert_eq!(pages(false), start, "{what}, Glide 3");
+            }
+        }
+    }
 }

@@ -654,8 +654,9 @@ pub fn refresh_hz(refresh: u32) -> Option<u32> {
 /// `width` x `height` at the rate `refresh` asks for, in Hz (None for no
 /// GrScreenRefresh_t; `hw::open_rate`), colours passed in
 /// `color_format`, Y from `origin`, with `colors` colour buffers and
-/// `auxes` auxiliary (depth or alpha) buffers. False if another process
-/// has the card, or the board can't.
+/// `auxes` auxiliary (depth or alpha) buffers, on a Banshee with a
+/// `spare` one's room (`hw::open_display`). False if another process has
+/// the card, or the board can't.
 #[allow(clippy::too_many_arguments)]
 pub fn open(
     cpu: &mut Cpu,
@@ -666,6 +667,7 @@ pub fn open(
     origin: u32,
     colors: u32,
     auxes: u32,
+    spare: bool,
 ) -> bool {
     let pid = super::super::user32::current_pid(cpu);
     let owner = state(cpu).owner;
@@ -676,7 +678,7 @@ pub fn open(
         close(cpu);
     }
     let colors = colors.clamp(2, 3);
-    if !hw::open_display(cpu, width, height, refresh, colors, auxes.min(1)) {
+    if !hw::open_display(cpu, width, height, refresh, colors, auxes.min(1), spare) {
         return false;
     }
     state(cpu).owner = pid;
@@ -1485,7 +1487,9 @@ pub fn tex_min_address(_cpu: &mut Cpu, _tmu: u32) -> u32 {
 
 pub fn tex_max_address(cpu: &mut Cpu, tmu: u32) -> u32 {
     let (_, size) = hw::texture_memory(cpu, tmu);
-    size.saturating_sub(8)
+    // The smallest texture (3dfx's driver on a Voodoo3:
+    // `fixtures/probe-glide-lfb-extent`).
+    size.saturating_sub(if hw::banshee(cpu) { 16 } else { 8 })
 }
 
 /// The card's texBaseAddr for a texture whose largest level `info`

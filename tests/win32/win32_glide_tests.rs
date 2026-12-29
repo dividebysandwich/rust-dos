@@ -14,6 +14,7 @@ use rust_dos::cpu::{CoreMode, Cpu, HostConsole};
 use rust_dos::exec::{NoHook, StopReason, run_batch};
 use rust_dos::video::adapter::{Adapter, VideoSetup};
 use rust_dos::video::bios;
+use rust_dos::voodoo::banshee::LFB_MEMORY_CONFIG;
 use rust_dos::voodoo::{Board, Now};
 use rust_dos_pe::{self as pe, Builder, Imp};
 use std::fs;
@@ -239,6 +240,7 @@ const GLIDE: &[&str] = &[
     "_grSstStatus@0",
     "_grLfbWriteRegion@32",
     "_grSstVRetraceOn@0",
+    "_grTexMaxAddress@4",
 ];
 
 /// The functions' values the programs use.
@@ -269,6 +271,7 @@ const GR_BUFFER_FRONTBUFFER: u32 = 0;
 const GR_BUFFER_BACKBUFFER: u32 = 1;
 const GR_BUFFER_AUXBUFFER: u32 = 2;
 const GR_LFB_READ_ONLY: u32 = 0;
+const GR_LFB_WRITE_ONLY: u32 = 1;
 const GR_LFBWRITEMODE_ANY: u32 = 0xFF;
 const GR_MIPMAPLEVELMASK_BOTH: u32 = 3;
 
@@ -1272,6 +1275,114 @@ fn mode_then_control_program(codes: &'static [u32]) -> (Vec<u8>, u32) {
     })
 }
 
+/// The rows of a 640x480 buffer that `overflow_program` writes past its
+/// end: the first, the last that Myth: The Fallen Lords clears, one past
+/// the memory's end and the aperture's last.
+const OVERFLOW: [u32; 4] = [480, 599, 1000, 4000];
+/// The pixel the program writes `OVERFLOW[i]` of the front buffer with,
+/// and 16 more for the back buffer.
+const OVERFLOW_PIXEL: u32 = 0x5A01;
+
+/// A program that opens a 640x480 display of two buffers and no auxiliary
+/// one through `dll`, clears it, writes OVERFLOW's rows of each buffer
+/// through a lock, and reads the back buffer's first pixel back through one.
+/// Its result 3 is grTexMaxAddress.
+fn overflow_program(dll: &str, names: &'static [&'static str]) -> (Vec<u8>, u32) {
+    let d = vec![0u8; DATA_SIZE];
+    program_of(dll, names, &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        c.call(a, l, "_grGlideInit@0", &[])?;
+        c.call(a, l, "_grSstSelect@4", &[Arg::I(0)])?;
+        let open = [
+            Arg::I(0),
+            Arg::I(GR_RESOLUTION_640X480),
+            Arg::I(GR_REFRESH_60HZ),
+            Arg::I(GR_COLORFORMAT_ARGB),
+            Arg::I(GR_ORIGIN_UPPER_LEFT),
+            Arg::I(2),
+            Arg::I(0),
+        ];
+        c.call(a, l, "_grSstWinOpen@28", &open)?;
+        c.call(a, l, "_grTexMaxAddress@4", &[Arg::I(1)])?;
+        c.call(a, l, "_grBufferClear@12", &[Arg::I(0); 3])?;
+        a.mov(dword_ptr(l.at(LFB_INFO)), 20)?;
+        let lock = |c: &mut Calls, a: &mut CodeAssembler, kind: u32, buffer: u32| {
+            let args = [
+                Arg::I(kind),
+                Arg::I(buffer),
+                Arg::I(0),
+                Arg::I(GR_ORIGIN_UPPER_LEFT),
+                Arg::I(0),
+                Arg::At(LFB_INFO),
+            ];
+            c.call(a, l, "_grLfbLock@24", &args)
+        };
+        for buffer in [GR_BUFFER_FRONTBUFFER, GR_BUFFER_BACKBUFFER] {
+            lock(&mut c, a, GR_LFB_WRITE_ONLY, buffer)?;
+            for (i, row) in OVERFLOW.into_iter().enumerate() {
+                a.imul_3(eax, dword_ptr(l.at(LFB_INFO + 8)), row as i32)?;
+                a.add(eax, dword_ptr(l.at(LFB_INFO + 4)))?;
+                let pixel = OVERFLOW_PIXEL + 16 * buffer + i as u32;
+                a.mov(dword_ptr(eax), pixel as i32)?;
+            }
+            let args = [Arg::I(GR_LFB_WRITE_ONLY), Arg::I(buffer)];
+            c.call(a, l, "_grLfbUnlock@8", &args)?;
+        }
+        lock(&mut c, a, GR_LFB_READ_ONLY, GR_BUFFER_BACKBUFFER)?;
+        a.mov(eax, dword_ptr(l.at(LFB_INFO + 4)))?;
+        a.mov(eax, dword_ptr(eax))?;
+        a.mov(dword_ptr(l.at(LOCK_READ)), eax)?;
+        stay(a, l)
+    })
+}
+
+/// Rows written past a buffer's end through a lock, as Myth: The Fallen
+/// Lords writes them, don't fault and go where they do with 3dfx's driver
+/// on a Voodoo3 (`fixtures/probe-glide-lfb-extent`): the next buffer's, and
+/// behind the last buffer the free room of an auxiliary one with Glide 2.
+/// Nothing of the desktop's picture, at the memory's start, changes.
+#[test]
+fn rows_past_a_locked_buffers_end_are_the_next_buffers() {
+    // The driver's lfbMemoryConfig and grTexMaxAddress, and where the back
+    // buffer's rows past its end are, by row.
+    let glide2 = ("GLIDE2X.DLL", GLIDE, 0xE3C, 0x69_E7F0, 2);
+    let glide3 = ("GLIDE3X.DLL", GLIDE3, 0xED4, 0x6E_A7F0, 0);
+    for (dll, names, start, textures, kept) in [glide2, glide3] {
+        for board in [Board::Voodoo3, Board::Banshee] {
+            let (program, data) = overflow_program(dll, names);
+            let test = format!("overflow_{}_{board:?}", &dll[..6]);
+            let mut cpu = machine(&test, Some(board), program);
+            run_until_done(&mut cpu, data);
+            let what = format!("{dll}, {board:?}");
+            assert_ne!(result(&cpu, data, 2), 0, "{what}: opened");
+            if board == Board::Voodoo3 {
+                assert_eq!(result(&cpu, data, 3), textures, "{what}: textures");
+            }
+            assert_eq!(
+                peek(&cpu, data + LOCK_READ),
+                OVERFLOW_PIXEL,
+                "{what}: the front buffer's row 480"
+            );
+            let card = cpu.bus.voodoo.as_ref().unwrap();
+            let config = card.banshee().unwrap().reg(LFB_MEMORY_CONFIG);
+            assert_eq!(config & 0x1FFF, start, "{what}: the first buffer");
+            let mut memory = vec![0u8; 16 << 20];
+            card.banshee_memory_read(0, &mut memory);
+            // A row's address in the back buffer: 10 tiles of 32 rows.
+            let back = ((start as usize) << 12) + 10 * 4096 * 15;
+            for (i, row) in OVERFLOW.into_iter().enumerate().take(kept) {
+                let row = row as usize;
+                let at = back + row / 32 * 10 * 4096 + row % 32 * 128;
+                let pixel = u32::from_le_bytes(memory[at..at + 4].try_into().unwrap());
+                let written = OVERFLOW_PIXEL + 16 + i as u32;
+                assert_eq!(pixel, written, "{what}: the back buffer's row {row}");
+            }
+            let desktop = &memory[..640 * 480 * 2];
+            assert!(desktop.iter().all(|&b| b == 0), "{what}: the desktop");
+        }
+    }
+}
+
 /// Where `deactivated_lock_program` reads the back buffer.
 const LOCK_AT: (i32, i32) = (100, 450);
 
@@ -1618,6 +1729,9 @@ const GLIDE3: &[&str] = &[
     "_grDepthRange@8",
     "_grDepthBufferMode@4",
     "_grDepthMask@4",
+    "_grLfbLock@24",
+    "_grLfbUnlock@8",
+    "_grTexMaxAddress@4",
 ];
 
 // Glide 3's values the program uses.
