@@ -9802,10 +9802,10 @@ fn fpu_code_runs_under_every_stack_top() {
 #[test]
 fn fpu_code_runs_under_every_rounding() {
     // A function of x87 sums and stores for each control word, always
-    // called with that one, so that it can stay translated for it (ARM64).
-    // Another is called with all of them in turn. In each, an FLDCW in the
-    // middle chops, as compilers' conversions to integers do, and one way
-    // to the last stores goes through it again.
+    // called with that one, so that it can stay translated for it. Another
+    // is called with all of them in turn. In each, an FLDCW in the middle
+    // chops, as compilers' conversions to integers do, and one way to the
+    // last stores goes through it again.
     const CONTROLS: [u32; 8] =
         [0x027F, 0x007F, 0x037F, 0x0E7F, 0x0C7F, 0x067F, 0x0A7F, 0x0F7F];
     let (input, output) = (DATA, DATA + 0x1000);
@@ -9876,7 +9876,7 @@ fn fpu_code_runs_under_every_rounding() {
     // 1/3 - 2.8 as a single, to nearest and chopped.
     let single = |i: u32| b.read32(output + 128 * i);
     assert_ne!(single(0), single(3));
-    if AVAILABLE && cfg!(target_arch = "aarch64") {
+    if AVAILABLE {
         // `EXIT_TOP`, for the function called with all of them.
         assert!(stats.exits[16] > 0, "{:?}", stats);
     }
@@ -9975,7 +9975,8 @@ fn integers_are_stored_right_in_a_block_that_knows_its_rounding() {
 
 #[test]
 fn a_handler_that_changes_the_rounding_in_a_block_is_seen_after_it() {
-    // Blocks that know their control word, in which an FNINIT and an FLDENV, which run in their handlers, change it: what comes after them
+    // Blocks that know their control word, in which an FNINIT and an
+    // FLDENV, which run in their handlers, change it: what comes after them
     // rounds as they say.
     let (input, output) = (DATA, DATA + 0x1000);
     let (control, image) = (input + 0x100, input + 0x200);
