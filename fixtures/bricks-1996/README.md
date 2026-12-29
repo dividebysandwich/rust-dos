@@ -11,10 +11,18 @@ drive runs with an overlay and the CD is read-only.
 
 The scene runs from power-on in built-in Windows 98 SE at 30,000 cycles.
 It starts `BRICKS.EXE` at the DOS prompt and captures the display at
-6.5 seconds of emulated time. Main reaches missing Win16
-`OLE2.OleFlushClipboard` and exits to DOS.
+6.5 seconds of emulated time. Before #5667, Bricks reached missing
+Win16 `OLE2.OleFlushClipboard` and exited to DOS.
 
 Run `editor.plan.json` with the same arguments to select the red brick
 tool, place two bricks and check the resulting picture. The scene
 then closes Bricks, discards the unsaved model and returns to DOS.
 Save As is tracked separately in #5672.
+
+Run `copy.plan.json` and `copy-saved.plan.json` with the same arguments
+on code commit 60b7ff60e. Both scenes place two bricks, select one with
+the pointer and paste it into an empty document. They check the empty
+board, the red brick placed in the destination and the return to DOS.
+The saved scene first names the source model, so Copy also serializes
+its file link. On main ec0d03e74, Copy exits to DOS at the missing
+Win16 CreateILockBytesOnHGlobal export in both scenes.

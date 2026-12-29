@@ -26,3 +26,8 @@ for the separate file monikers used by the probe. Lookups return distinct
 file-moniker wrappers, including after the original wrapper is released.
 A Win16 application object looked up in its own task returns the same
 pointer with no change to its visible reference count.
+
+Build link-descriptor.c as LINKDESC.EXE to check the file, item and
+composite monikers a saved Bricks model can publish. It records
+class, bind context, display names and exact serialization of
+invented paths. Read LINKMON.TXT after its final done line.

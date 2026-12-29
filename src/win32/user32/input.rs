@@ -5145,6 +5145,7 @@ pub fn empty_clipboard(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     for h in gone {
         free_enh_meta_file(cpu, h);
     }
+    crate::win16::ole_clipboard_replaced(cpu);
     Some(TRUE)
 }
 
@@ -5282,11 +5283,19 @@ pub fn set_clipboard_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 pub(crate) fn set_win16_clipboard_text(cpu: &mut Cpu, handle: u16, bytes: Vec<u8>) -> u32 {
+    set_win16_clipboard_block(cpu, CF_TEXT, handle, bytes)
+}
+
+pub(crate) fn set_win16_clipboard_block(
+    cpu: &mut Cpu,
+    format: u32,
+    handle: u16,
+    bytes: Vec<u8>,
+) -> u32 {
     if !open_by_me(cpu) {
         set_error(cpu, ERROR_CLIPBOARD_NOT_OPEN);
         return 0;
     }
-    let format = crate::win16::clipboard::CF_TEXT;
     let text = ClipboardText {
         format,
         bytes,

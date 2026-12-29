@@ -1,4 +1,6 @@
-//! Win16 OLE2's IDataObject for the ordinary clipboard.
+//! Win16 OLE2 clipboard objects.
+
+pub(in crate::win16) mod owner;
 
 use super::object::{
     E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_OUTOFMEMORY, output_address, return_object,
@@ -72,6 +74,14 @@ pub(in crate::win16) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if clipboard_is_open(cpu) {
         return Some(CLIPBRD_E_CANT_OPEN);
+    }
+    let provider = owner::current_object(cpu);
+    if provider != 0 && super::method_address(cpu, provider, 0) != 0 {
+        return Some(if write_output(cpu, args[0], &provider.to_le_bytes()) {
+            S_OK
+        } else {
+            E_INVALIDARG
+        });
     }
     Some(return_object(cpu, args[0], OBJECT_METHODS, &[]))
 }

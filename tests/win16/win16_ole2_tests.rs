@@ -389,6 +389,7 @@ fn file_monikers_normalize_and_compare_paths_as_windows_98_se() {
     const SECOND: u16 = 0x5C;
     const SECOND_NAME: u16 = 0x64;
     const VALUE: u16 = 0x80;
+    const STREAM: u16 = 0x90;
 
     let mut code = Code::new();
     put_text(&mut code, TEXT, b"BLOCKS.BRK");
@@ -448,6 +449,41 @@ fn file_monikers_normalize_and_compare_paths_as_windows_98_se() {
         6,
     );
     expect_dx_ax(&mut code, 0x8000_0003, 15);
+
+    // Reproduce a file moniker whose guest vtable predates Save: the
+    // Save slot at +24 used the same far thunk as Load at +20.
+    les_bx(&mut code, OUT);
+    code.emit(&[0x26, 0xC4, 0x1F]) // les bx,es:[bx]
+        .emit(&[0x26, 0x8B, 0x47, 20, 0x26, 0x89, 0x47, 24])
+        .emit(&[0x26, 0x8B, 0x47, 22, 0x26, 0x89, 0x47, 26]);
+    code.push(0).push(1);
+    push_ds(&mut code, STREAM);
+    code.call("OLE2", 84); // CreateStreamOnHGlobal
+    expect_dx_ax(&mut code, 0, 18);
+    push_word(&mut code, OUT + 2);
+    push_word(&mut code, OUT);
+    push_word(&mut code, STREAM + 2);
+    push_word(&mut code, STREAM);
+    code.call("OLE2", 24); // OleSaveToStream
+    expect_dx_ax(&mut code, 0, 19);
+    // IStream::Seek(0, STREAM_SEEK_SET, NULL).
+    call_object(
+        &mut code,
+        STREAM,
+        5,
+        |c| {
+            c.push(0).push(0).push(0).push(0).push(0).push(0).push(0).push(0);
+        },
+        8,
+    );
+    expect_dx_ax(&mut code, 0, 20);
+    push_word(&mut code, STREAM + 2);
+    push_word(&mut code, STREAM);
+    push_ds(&mut code, VALUE);
+    code.call("OLE2", 20); // ReadClassStm
+    expect_dx_ax(&mut code, 0, 21);
+    expect(&mut code, VALUE, 0x0303, 22);
+    call_object(&mut code, STREAM, 2, |_| {}, 0);
 
     call_object(&mut code, SECOND, 2, |_| {}, 0);
     expect_dx_ax(&mut code, 0, 16);
@@ -655,6 +691,303 @@ fn win16_running_table_registers_and_revokes_equivalent_files() {
     code.emit(&[0xB0, 0]).exit_al();
 
     let (exit, log) = run("ole2_running_file_monikers", program(&code, CODE));
+    assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}
+
+/// A Win16 compound file commits its class and a named stream to
+/// ILockBytes, then reads them back through a newly opened root.
+#[test]
+fn a_win16_compound_file_writes_to_lock_bytes() {
+    const BYTES: u16 = 0x70;
+    const DOC: u16 = 0x74;
+    const GLOBAL: u16 = 0x78;
+    const COUNT: u16 = 0x7C;
+    const HEADER: u16 = 0x80;
+    const STREAM: u16 = 0x88;
+    const CLASS: u16 = 0x90;
+    const STATS: u16 = 0xA0;
+    const READBACK: u16 = 0xF0;
+    const READ_CLASS_STG: u16 = 18;
+    const WRITE_CLASS_STG: u16 = 19;
+    const CREATE_LOCK_BYTES: u16 = 54;
+    const GLOBAL_FROM_LOCK_BYTES: u16 = 55;
+    const CREATE_ON_LOCK_BYTES: u16 = 2;
+    const OPEN_ON_LOCK_BYTES: u16 = 4;
+    const READ_EXCLUSIVE: u16 = 0x0010;
+    const WRITE_EXCLUSIVE: u16 = 0x0011;
+    const IS_STORAGE_LOCK_BYTES: u16 = 6;
+    const CREATE_READWRITE_EXCLUSIVE: u16 = 0x1012;
+
+    let mut code = Code::new();
+    put_text(&mut code, TEXT, b"Payload");
+    put_text(&mut code, SOURCE, b"Bricks");
+    put_guid(
+        &mut code,
+        CLASS,
+        [0x44, 0x33, 0x22, 0x11, 0x66, 0x55, 0x88, 0x77, 0, 1, 2, 3, 4, 5, 6, 7],
+    );
+    code.push(0).push(0).call("OLE2", OLE_INITIALIZE);
+    expect_dx_ax(&mut code, 0, 1);
+    code.push(0).push(1);
+    push_ds(&mut code, BYTES);
+    code.call("OLE2", CREATE_LOCK_BYTES);
+    expect_dx_ax(&mut code, 0, 2);
+
+    let push_pointer = |code: &mut Code, at| {
+        push_word(code, at + 2);
+        push_word(code, at);
+    };
+    push_pointer(&mut code, BYTES);
+    push_ds(&mut code, GLOBAL);
+    code.call("OLE2", GLOBAL_FROM_LOCK_BYTES);
+    expect_dx_ax(&mut code, 0, 3);
+    push_pointer(&mut code, BYTES);
+    code.call("STORAGE", IS_STORAGE_LOCK_BYTES);
+    expect_dx_ax(&mut code, 1, 4);
+
+    push_pointer(&mut code, BYTES);
+    code.push(0).push(CREATE_READWRITE_EXCLUSIVE);
+    code.push(0).push(0);
+    push_ds(&mut code, DOC);
+    code.call("STORAGE", CREATE_ON_LOCK_BYTES);
+    expect_dx_ax(&mut code, 0, 5);
+    push_pointer(&mut code, DOC);
+    push_ds(&mut code, CLASS);
+    code.call("OLE2", WRITE_CLASS_STG);
+    expect_dx_ax(&mut code, 0, 6);
+    call_object(
+        &mut code,
+        DOC,
+        3,
+        |code| {
+            push_ds(code, STREAM);
+            code.push(0).push(0).push(0).push(0);
+            code.push(0).push(WRITE_EXCLUSIVE);
+            push_ds(code, TEXT);
+        },
+        10,
+    );
+    expect_dx_ax(&mut code, 0, 7);
+    call_object(
+        &mut code,
+        STREAM,
+        4,
+        |code| {
+            push_ds(code, COUNT);
+            code.push(0).push(7);
+            push_ds(code, SOURCE);
+        },
+        6,
+    );
+    expect_dx_ax(&mut code, 0, 8);
+    expect(&mut code, COUNT, 7, 9);
+    call_object(&mut code, STREAM, 2, |_| {}, 0);
+    call_object(
+        &mut code,
+        DOC,
+        9,
+        |code| {
+            code.push(0).push(0);
+        },
+        2,
+    );
+    expect_dx_ax(&mut code, 0, 10);
+    call_object(&mut code, DOC, 2, |_| {}, 0);
+    expect_dx_ax(&mut code, 0, 11);
+    push_pointer(&mut code, BYTES);
+    code.call("STORAGE", IS_STORAGE_LOCK_BYTES);
+    expect_dx_ax(&mut code, 0, 12);
+    call_object(
+        &mut code,
+        BYTES,
+        3,
+        |code| {
+            push_ds(code, COUNT);
+            code.push(0).push(8);
+            push_ds(code, HEADER);
+            code.push(0).push(0).push(0).push(0);
+        },
+        10,
+    );
+    expect_dx_ax(&mut code, 0, 13);
+    expect(&mut code, COUNT, 8, 14);
+    expect(&mut code, HEADER, 0xCFD0, 15);
+    expect(&mut code, HEADER + 2, 0xE011, 16);
+
+    push_pointer(&mut code, BYTES);
+    code.push(0).push(0);
+    code.push(0).push(READ_EXCLUSIVE);
+    code.push(0).push(0).push(0).push(0);
+    push_ds(&mut code, DOC);
+    code.call("STORAGE", OPEN_ON_LOCK_BYTES);
+    expect_dx_ax(&mut code, 0, 17);
+    push_pointer(&mut code, DOC);
+    push_ds(&mut code, STATS);
+    code.call("OLE2", READ_CLASS_STG);
+    expect_dx_ax(&mut code, 0, 18);
+    for offset in (0..16).step_by(2) {
+        expect_same(&mut code, STATS + offset, CLASS + offset, 19);
+    }
+
+    call_object(
+        &mut code,
+        DOC,
+        4,
+        |code| {
+            push_ds(code, STREAM);
+            code.push(0).push(0);
+            code.push(0).push(READ_EXCLUSIVE);
+            code.push(0).push(0);
+            push_ds(code, TEXT);
+        },
+        10,
+    );
+    expect_dx_ax(&mut code, 0, 20);
+    for offset in (0..12).step_by(2) {
+        set(&mut code, READBACK + offset, 0xCCCC);
+    }
+    call_object(
+        &mut code,
+        STREAM,
+        3,
+        |code| {
+            push_ds(code, COUNT);
+            code.push(0).push(12);
+            push_ds(code, READBACK);
+        },
+        6,
+    );
+    expect_dx_ax(&mut code, 0, 21);
+    expect(&mut code, COUNT, 7, 22);
+    for offset in [0, 2, 4] {
+        expect_same(&mut code, READBACK + offset, SOURCE + offset, 23);
+    }
+    expect(&mut code, READBACK + 6, 0xCC00, 27);
+    expect(&mut code, READBACK + 8, 0xCCCC, 27);
+    expect(&mut code, READBACK + 10, 0xCCCC, 27);
+    call_object(&mut code, STREAM, 2, |_| {}, 0);
+    call_object(&mut code, BYTES, 2, |_| {}, 0);
+    expect_dx_ax(&mut code, 1, 24);
+    call_object(&mut code, DOC, 2, |_| {}, 0);
+    expect_dx_ax(&mut code, 0, 25);
+    push_word(&mut code, GLOBAL);
+    code.call("KERNEL", 20); // GlobalSize
+    expect_dx_ax(&mut code, 0, 26);
+    code.call("OLE2", OLE_UNINITIALIZE);
+    code.emit(&[0xB0, 0]).exit_al();
+
+    let (exit, log) = run("ole2_compound_lock_bytes", program(&code, CODE));
+    assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}
+
+/// OLE2 reads the ANSI name and status bits of a registered class.
+#[test]
+fn win16_ole_reads_registered_class_names() {
+    const OLE_REG_GET_USER_TYPE: u16 = 89;
+    const OLE_REG_GET_MISC_STATUS: u16 = 90;
+    const REG_SET_VALUE: u16 = 5;
+    const NAME: u16 = 0x74;
+    const CLASS: u16 = 0x90;
+    const UNREGISTERED: u16 = 0xA0;
+    const FULL_KEY: u16 = 0x120;
+    const SHORT_KEY: u16 = 0x180;
+    const MISC_KEY: u16 = 0x1C0;
+    const ASPECT_KEY: u16 = 0x220;
+    const STATUS: u16 = 0xB0;
+
+    let mut code = Code::new();
+    let mut class = [
+        0x17, 0x3f, 0, 0xbc, 0xe2, 0x9a, 0xb0, 0x41, 0xa8, 0xc3, 0, 0, 0, 0, 0, 1,
+    ];
+    put_guid(&mut code, CLASS, class);
+    class[15] = 3;
+    put_guid(&mut code, UNREGISTERED, class);
+    put_text(&mut code, FULL_KEY, br"CLSID\{BC003F17-9AE2-41B0-A8C3-000000000001}");
+    put_text(
+        &mut code,
+        SHORT_KEY,
+        br"CLSID\{BC003F17-9AE2-41B0-A8C3-000000000001}\AuxUserType\2",
+    );
+    put_text(&mut code, TEXT, b"Full Thing");
+    put_text(&mut code, SOURCE, b"Short Thing");
+    put_text(
+        &mut code,
+        MISC_KEY,
+        br"CLSID\{BC003F17-9AE2-41B0-A8C3-000000000001}\MiscStatus",
+    );
+    put_text(
+        &mut code,
+        ASPECT_KEY,
+        br"CLSID\{BC003F17-9AE2-41B0-A8C3-000000000001}\MiscStatus\1",
+    );
+    put_text(&mut code, DEST, b" +321 tail");
+    put_text(&mut code, DEST + 16, b"17");
+    for (key, name, size) in [
+        (FULL_KEY, TEXT, 11),
+        (SHORT_KEY, SOURCE, 12),
+        (MISC_KEY, DEST, 11),
+        (ASPECT_KEY, DEST + 16, 3),
+    ] {
+        code.push(0).push(1);
+        push_ds(&mut code, key);
+        code.push(0).push(1);
+        push_ds(&mut code, name);
+        code.push(0).push(size).call("SHELL", REG_SET_VALUE);
+        expect_dx_ax(&mut code, 0, 1);
+    }
+    let query = |code: &mut Code, class, form| {
+        push_ds(code, class);
+        code.push(0).push(form);
+        push_ds(code, NAME);
+        code.call("OLE2", OLE_REG_GET_USER_TYPE);
+    };
+    let misc = |code: &mut Code, class, aspect| {
+        push_ds(code, class);
+        code.push(0).push(aspect);
+        push_ds(code, STATUS);
+        code.call("OLE2", OLE_REG_GET_MISC_STATUS);
+    };
+    set(&mut code, STATUS, 0x3344);
+    set(&mut code, STATUS + 2, 0x1122);
+    misc(&mut code, CLASS, 1);
+    expect_dx_ax(&mut code, 0x8004_01F0, 9);
+    expect(&mut code, STATUS, 0x3344, 10);
+    expect(&mut code, STATUS + 2, 0x1122, 10);
+    set(&mut code, NAME, 0x1111);
+    set(&mut code, NAME + 2, 0x2222);
+    query(&mut code, CLASS, 1);
+    expect_dx_ax(&mut code, 0x8004_01F0, 2);
+    expect(&mut code, NAME, 0x1111, 3);
+    expect(&mut code, NAME + 2, 0x2222, 3);
+
+    code.push(0).push(0).call("OLE2", OLE_INITIALIZE);
+    expect_dx_ax(&mut code, 0, 4);
+    for (form, expected) in [(1, &b"Full Thing\0"[..]), (2, &b"Short Thing\0"[..])] {
+        query(&mut code, CLASS, form);
+        expect_dx_ax(&mut code, 0, 5);
+        les_bx(&mut code, NAME);
+        for (offset, &byte) in expected.iter().enumerate() {
+            expect_es_bx(&mut code, offset as i8, byte, 6);
+        }
+    }
+    query(&mut code, UNREGISTERED, 1);
+    expect_dx_ax(&mut code, 0x8004_0154, 7);
+    expect(&mut code, NAME, 0, 8);
+    expect(&mut code, NAME + 2, 0, 8);
+    for (aspect, expected) in [(1, 17), (2, 321)] {
+        misc(&mut code, CLASS, aspect);
+        expect_dx_ax(&mut code, 0, 11);
+        expect(&mut code, STATUS, expected, 12);
+        expect(&mut code, STATUS + 2, 0, 12);
+    }
+    misc(&mut code, UNREGISTERED, 1);
+    expect_dx_ax(&mut code, 0x8004_0154, 13);
+    expect(&mut code, STATUS, 0, 14);
+    expect(&mut code, STATUS + 2, 0, 14);
+    code.call("OLE2", OLE_UNINITIALIZE);
+    code.emit(&[0xB0, 0]).exit_al();
+
+    let (exit, log) = run("ole2_registry_user_type", program(&code, CODE));
     assert_eq!(exit, 0, "check {exit} failed\n{log}");
 }
 
