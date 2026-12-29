@@ -360,6 +360,9 @@ fn tsr_loaded_by_a_program_gives_back_the_rest_of_its_memory() {
     cpu.set_dx(0x200);
     cpu.set_es(parent);
     cpu.set_bx(0x220);
+    // As the INT 21h leaves it, with its frame on the stack: DOS goes back
+    // to the parent through that, and it is inside the parent's block.
+    cpu.set_sp(cpu.sp() - 6);
     cpu.set_ax(0x4B00);
     int21::handle(&mut cpu);
     let driver = cpu.current_psp;

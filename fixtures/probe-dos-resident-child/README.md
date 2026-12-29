@@ -20,6 +20,8 @@ here:
 - The child keeps each block it owns, a second one it allocated included,
   after its parent has ended, by INT 21h AH=4Ch, AH=00h, INT 20h or AH=31h.
   The vector it hooked still leads to it, and it is whole.
+- One that stays without giving its environment back keeps that as well: PAR
+  in `pu3s3`, which stays resident itself.
 - The parent's own blocks are free again, also below the child's. The next
   program from the prompt gets the largest free block. That is the one above
   the child, or the parent's, below the child, where the parent had more
@@ -61,8 +63,7 @@ sets strategy 0 after each program.
   `pl3s3`, where the parent stays resident in conventional memory itself.
 
 The first two ran with HIMEM.SYS, EMM386.EXE NOEMS, DOS=HIGH,UMB and
-FILES=30 in
-CONFIG.SYS, and no resident programs of the systems' own.
+FILES=30 in CONFIG.SYS, and no resident programs of the systems' own.
 
 `build.cmd` builds the programs with FASM. The run, from the repository's
 root, with that CONFIG.SYS (and on Windows 98 its MSDOS.SYS) given by `--put`

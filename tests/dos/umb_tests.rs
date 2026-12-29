@@ -190,6 +190,9 @@ fn exec(cpu: &mut Cpu, name: &[u8]) -> bool {
     cpu.set_es(psp);
     cpu.set_dx(0x200);
     cpu.set_bx(0x220);
+    // In the program's block, as a program that shrinks it sets its stack:
+    // DOS goes back to it through the frame there.
+    cpu.set_sp(0x03F0);
     int21(cpu, 0x4B00)
 }
 
