@@ -1,0 +1,17 @@
+[package]
+name = "rust-dos-mpeg1"
+description = "MPEG-1 system streams, pictures and Layer II sound, piece by piece, as rust-dos's film players need them"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+license.workspace = true
+
+[dependencies]
+# Pinned to the exact versions: their API changes between 0.0.x versions,
+# and what they decode goes into deterministic runs, so a new release
+# comes in only by changing these lines, once its output is checked.
+oxideav-mpeg12video = "=0.0.15"
+oxideav-mp2 = "=0.0.10"
+# The framework's packet and frame types, which the sound decoder takes.
+oxideav-core = "=0.1.43"
