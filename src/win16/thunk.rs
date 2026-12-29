@@ -143,6 +143,7 @@ pub static THENS: &[Then] = &[
     super::ole2::then_read_class,
     super::ole2::active::then_query,
     super::ole2::active::then_finish_task,
+    super::user::then_call_window_proc,
 ];
 
 // Place 13 is then_block, which no call names now.
@@ -178,6 +179,7 @@ pub const THEN_PACKED_ENABLE: u16 = 29;
 pub const THEN_OLE_READ_CLASS: u16 = 30;
 pub const THEN_OLE_ACTIVE_QUERY: u16 = 31;
 pub const THEN_OLE_ACTIVE_CLEANUP: u16 = 32;
+pub const THEN_CALL_WINDOW_PROC: u16 = 33;
 
 fn post_plain(_: &mut Cpu, value: u32, _: &[u32], _: &mut Context) -> Option<u32> {
     Some(value)
@@ -469,13 +471,51 @@ pub fn call16_regs(
     resume: Context,
     then: u16,
     data: Vec<u32>,
+    stack: (u16, u16),
+) {
+    call16_with_regs(cpu, target, args, regs, resume, then, data, stack, true);
+}
+
+/// Enter a procedure on the caller's current stack with its supplied
+/// registers, including null data selectors.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn call16_exact(
+    cpu: &mut Cpu,
+    target: u32,
+    args: &[u16],
+    regs: Context,
+    resume: Context,
+    then: u16,
+    data: Vec<u32>,
+    stack_end: u16,
+) {
+    let ss = cpu.ss();
+    call16_with_regs(
+        cpu, target, args, regs, resume, then, data, (ss, stack_end), false,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn call16_with_regs(
+    cpu: &mut Cpu,
+    target: u32,
+    args: &[u16],
+    mut regs: Context,
+    resume: Context,
+    then: u16,
+    data: Vec<u32>,
     (ss, sp): (u16, u16),
+    defaults: bool,
 ) {
     let ret = super::builtin::call_return16(cpu);
     let mut words: Vec<u16> = args.to_vec();
     words.push((ret >> 16) as u16);
     words.push(ret as u16);
-    let base = super::selector_base(cpu, ss).map_or(0, |(b, _, _)| b);
+    let base = if defaults {
+        super::selector_base(cpu, ss).map_or(0, |(b, _, _)| b)
+    } else {
+        cpu.seg_cache(Seg::SS).base
+    };
     let mut sp = sp;
     for &word in &words {
         sp = sp.wrapping_sub(2);
@@ -486,26 +526,28 @@ pub fn call16_regs(
         then,
         data,
     });
-    let mut ctx16 = regs;
-    for seg in [Seg::DS, Seg::ES] {
-        if ctx16.seg[seg as usize] == 0 {
-            ctx16.seg[seg as usize] = ss;
-            if seg == Seg::DS && ctx16.gpr[EAX] == 0 {
-                ctx16.gpr[EAX] = ss as u32;
+    if defaults {
+        for seg in [Seg::DS, Seg::ES] {
+            if regs.seg[seg as usize] == 0 {
+                regs.seg[seg as usize] = ss;
+                if seg == Seg::DS && regs.gpr[EAX] == 0 {
+                    regs.gpr[EAX] = ss as u32;
+                }
             }
         }
+        regs.eflags = 0x0202;
+        regs.gpr[ESP] = 0;
+        regs.seg[Seg::FS as usize] = 0;
+        regs.seg[Seg::GS as usize] = 0;
+        if regs.gpr[EBP] == 0 {
+            regs.gpr[EBP] = sp as u32;
+        }
     }
-    ctx16.eip = target & 0xFFFF;
-    ctx16.eflags = 0x0202;
-    ctx16.seg[Seg::CS as usize] = (target >> 16) as u16;
-    ctx16.seg[Seg::SS as usize] = ss;
-    ctx16.seg[Seg::FS as usize] = 0;
-    ctx16.seg[Seg::GS as usize] = 0;
-    ctx16.gpr[ESP] = sp as u32;
-    if ctx16.gpr[EBP] == 0 {
-        ctx16.gpr[EBP] = sp as u32;
-    }
-    crate::win32::system::load_context(cpu, &ctx16);
+    regs.eip = target & 0xFFFF;
+    regs.seg[Seg::CS as usize] = (target >> 16) as u16;
+    regs.seg[Seg::SS as usize] = ss;
+    set_sp(&mut regs, sp);
+    crate::win32::system::load_context(cpu, &regs);
 }
 
 /// A fault in 16-bit code. In a library's WEP, or 16-bit code it calls, it
@@ -513,17 +555,20 @@ pub fn call16_regs(
 /// (fixtures/probe-win16-freed-library, cases 42, 54 and 55): FreeLibrary
 /// goes on, and this gives true.
 pub fn leave_wep(cpu: &mut Cpu) -> bool {
-    let wep = matches!(
-        frames(cpu).last(),
-        Some(Frame::To16 {
-            then: THEN_WEP,
-            ..
+    let frames = frames(cpu);
+    let Some((index, Frame::To16 { then: THEN_WEP, .. })) = frames
+        .iter()
+        .enumerate()
+        .rev()
+        .find(|(_, frame)| {
+            !matches!(frame, Frame::To16 { then: THEN_CALL_WINDOW_PROC, .. })
         })
-    );
-    if wep {
-        call_return16(cpu);
-    }
-    wep
+    else {
+        return false;
+    };
+    frames.truncate(index + 1);
+    call_return16(cpu);
+    true
 }
 
 /// KERNEL's `CallReturn16`: 16-bit code 32-bit code (or the system)
