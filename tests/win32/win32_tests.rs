@@ -2094,6 +2094,11 @@ enum MythPiece {
 /// 0 for anything else. For the scene it is the order of what was drawn, in
 /// hexadecimal digits: 1 the scene's start, 2 the panel, 3 its end.
 fn myth_15_3dfx(fixes: bool, piece: MythPiece) -> u8 {
+    myth_3dfx_in_a_file_of(None, fixes, piece)
+}
+
+/// `myth_15_3dfx` in a file of `bytes`, or of the size the fix wants.
+fn myth_3dfx_in_a_file_of(bytes: Option<usize>, fixes: bool, piece: MythPiece) -> u8 {
     use rust_dos::game_fixes::{Kind, by_name};
     let Kind::Win32ProgramAtLoad {
         program,
@@ -2273,11 +2278,12 @@ fn myth_15_3dfx(fixes: bool, piece: MythPiece) -> u8 {
     assert_eq!(code_rva, TEXT);
     b.entry(code_rva);
     let mut file = b.build();
+    let size = bytes.unwrap_or(size);
     assert!(file.len() <= size);
     file.resize(size, 0);
 
     let mut cpu = Cpu::new(scratch(
-        &format!("myth_15_3dfx_{fixes}_{piece:?}").replace([' ', '{', '}', ':'], ""),
+        &format!("myth_15_3dfx_{size}_{fixes}_{piece:?}").replace([' ', '{', '}', ':'], ""),
         &[(program, file)],
     ));
     cpu.bus.win32.enabled = true;
@@ -2304,6 +2310,20 @@ fn myth_15_s_3dfx_mode_draws_the_panel_over_the_scene() {
     assert_eq!(myth_15_3dfx(true, scene(false)), 0x13);
     // As shipped, the scene hides the panel.
     assert_eq!(myth_15_3dfx(false, scene(true)), 0x23);
+}
+
+/// Bungie's 1.3 has the same file name and 729088 bytes, and none of the
+/// four faults.
+#[test]
+fn myth_1_3_s_program_is_left_alone() {
+    for piece in [
+        MythPiece::Tiles,
+        MythPiece::Records,
+        MythPiece::Size { renderer: 1 },
+    ] {
+        let code = myth_3dfx_in_a_file_of(Some(729_088), true, piece);
+        assert_eq!(code, 2, "{piece:?} was patched");
+    }
 }
 
 #[test]

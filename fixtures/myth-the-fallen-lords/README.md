@@ -86,3 +86,26 @@ through OpenGL, so their hashes can differ on another GPU or driver:
 |---|---|---|
 | menu | 60120000003 | 6756318922 |
 | map | 64340000003 | 7227250633 |
+
+## Scene: crows-bridge-3dfx
+
+    python fixtures/run.py fixtures/myth-the-fallen-lords/crows-bridge-3dfx.plan.json --setup voodoo3 --exe RUST-DOS --work WORK --name NAME --arg game=DIR --arg disc=FILE
+
+- **What it runs:** the same mission in the 3Dfx mode. From power-on, a
+  click at 60 s ends the intro film, and the plan waits for the main menu's
+  picture. It opens Preferences, picks 3Dfx in the list of renderers,
+  presses OK, and waits for the menu again (`menu-again`), where it starts a
+  new game. A click ends the briefing 55 s later, the mission's film plays,
+  and the mission is on the screen from 95 to 130 s after `menu-again`. At
+  120 s the view turns.
+- **Setup:** `voodoo3.conf`: the built-in Windows 98 SE with its desktop of
+  800x600, `pentium_ii`, 128 MB, a Voodoo 3 drawn by the CPU. 112500 cycles,
+  from 1995-04-11 12:34:56.
+- **What it shows:** the game fix `myth-tfl-15-3dfx`. With it the mission
+  has its ground with light and shadows, the panel at the top and the map,
+  as 1.3 has them (`fixtures/myth-the-fallen-lords-1.3`). Without it
+  (`game_fixes=false`) the ground is black, the panel and the map are
+  missing, and the picture is cut off on the right and at the bottom. The
+  game does the same with 3dfx's own driver 4.11.01.1151 on Windows 98 SE
+  with a Voodoo 3 in 86Box.
+- **Limits:** the units take no orders.
