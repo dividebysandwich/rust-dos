@@ -2892,7 +2892,10 @@ fn an_open_asks_the_host_about_its_file_once() {
     fs::write(base.join("c/DATA/ART/ART.PAK"), b"x").unwrap();
     // (the drive's file, host calls of an open, of an attribute call): the
     // overlay's open looks above and below by itself.
-    for (name, open, attr) in [(r"C:\DATA\ART\ART.PAK", 1, 1), (r"D:\DATA\ART\ART.PAK", 4, 2)] {
+    for (name, open, attr) in [
+        (r"C:\DATA\ART\ART.PAK", 1, 1),
+        (r"D:\DATA\ART\ART.PAK", 4, 2),
+    ] {
         assert!(disk.is_file(name), "{name}: its folders are kept now");
         let (sft, stats) = host_stats(|| open_as_win32(&mut disk, name));
         disk.close_file(sft.unwrap());
@@ -2913,8 +2916,10 @@ fn an_open_asks_the_host_about_its_file_once() {
 fn a_look_ends_with_its_call() {
     let (base, mut disk) = overlay_drive("look_ends");
     fs::write(base.join("c/A.DAT"), b"x").unwrap();
-    for (name, host) in [(r"C:\A.DAT", "c/A.DAT"), (r"D:\DATA\ART\ART.PAK", "game/DATA/ART/ART.PAK")]
-    {
+    for (name, host) in [
+        (r"C:\A.DAT", "c/A.DAT"),
+        (r"D:\DATA\ART\ART.PAK", "game/DATA/ART/ART.PAK"),
+    ] {
         let host = base.join(host);
         let sft = open_as_win32(&mut disk, name).unwrap();
         disk.close_file(sft);

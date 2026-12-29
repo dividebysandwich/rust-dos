@@ -259,6 +259,15 @@ impl DiskController {
     // Returns: Attribute Byte (0x20 = Archive, 0x10 = Subdir, etc.)
     #[allow(dead_code)]
     pub fn get_file_attribute(&self, filename: &str) -> Result<u16, u8> {
+        // In a folder of shown system files, whether the drive has the file
+        // is asked before what it is.
+        self.start_look();
+        let found = self.file_attribute(filename);
+        self.end_look();
+        found
+    }
+
+    fn file_attribute(&self, filename: &str) -> Result<u16, u8> {
         if let Some(attr) = self.system_attribute(filename) {
             return Ok(attr);
         }
