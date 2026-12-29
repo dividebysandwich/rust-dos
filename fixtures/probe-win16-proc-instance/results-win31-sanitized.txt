@@ -1,0 +1,9 @@
+valid window=1 owner=123E foreign=1237
+direct raw DS=1237
+direct instance DS=1237
+CallWindowProc raw DS=123F ES=123F returned DS=1237 ES=123F
+CallWindowProc instance DS=123F ES=123F returned DS=1237 ES=123F
+CallWindowProc null window DS=0000 ES=0000 returned DS=1237 ES=0000
+CallWindowProc raw incoming AX=123F
+CallWindowProc nonlocal return=7
+done

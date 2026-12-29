@@ -138,6 +138,7 @@ pub static THENS: &[Then] = &[
     super::freed::then_wep,
     super::gdi::then_packed_driver,
     super::gdi::then_packed_enable,
+    super::user::then_call_window_proc,
 ];
 
 // Place 13 is then_block, which no call names now.
@@ -170,6 +171,7 @@ pub const THEN_ICM: u16 = 24;
 pub const THEN_WEP: u16 = 27;
 pub const THEN_PACKED_DRIVER: u16 = 28;
 pub const THEN_PACKED_ENABLE: u16 = 29;
+pub const THEN_CALL_WINDOW_PROC: u16 = 30;
 
 fn post_plain(_: &mut Cpu, value: u32, _: &[u32], _: &mut Context) -> Option<u32> {
     Some(value)
@@ -454,7 +456,38 @@ pub fn call16_regs(
     resume: Context,
     then: u16,
     data: Vec<u32>,
+    stack: (u16, u16),
+) {
+    call16_with_regs(cpu, target, args, regs, resume, then, data, stack, true);
+}
+
+/// Enter a procedure from a 16-bit caller with its supplied registers,
+/// including null data selectors. The continuation restores the caller.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn call16_exact(
+    cpu: &mut Cpu,
+    target: u32,
+    args: &[u16],
+    regs: Context,
+    resume: Context,
+    then: u16,
+    data: Vec<u32>,
+    stack: (u16, u16),
+) {
+    call16_with_regs(cpu, target, args, regs, resume, then, data, stack, false);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn call16_with_regs(
+    cpu: &mut Cpu,
+    target: u32,
+    args: &[u16],
+    mut regs: Context,
+    resume: Context,
+    then: u16,
+    data: Vec<u32>,
     (ss, sp): (u16, u16),
+    defaults: bool,
 ) {
     let ret = super::builtin::call_return16(cpu);
     let mut words: Vec<u16> = args.to_vec();
@@ -471,26 +504,28 @@ pub fn call16_regs(
         then,
         data,
     });
-    let mut ctx16 = regs;
-    for seg in [Seg::DS, Seg::ES] {
-        if ctx16.seg[seg as usize] == 0 {
-            ctx16.seg[seg as usize] = ss;
-            if seg == Seg::DS && ctx16.gpr[EAX] == 0 {
-                ctx16.gpr[EAX] = ss as u32;
+    if defaults {
+        for seg in [Seg::DS, Seg::ES] {
+            if regs.seg[seg as usize] == 0 {
+                regs.seg[seg as usize] = ss;
+                if seg == Seg::DS && regs.gpr[EAX] == 0 {
+                    regs.gpr[EAX] = ss as u32;
+                }
             }
         }
+        regs.eflags = 0x0202;
+        regs.gpr[ESP] = 0;
+        regs.seg[Seg::FS as usize] = 0;
+        regs.seg[Seg::GS as usize] = 0;
+        if regs.gpr[EBP] == 0 {
+            regs.gpr[EBP] = sp as u32;
+        }
     }
-    ctx16.eip = target & 0xFFFF;
-    ctx16.eflags = 0x0202;
-    ctx16.seg[Seg::CS as usize] = (target >> 16) as u16;
-    ctx16.seg[Seg::SS as usize] = ss;
-    ctx16.seg[Seg::FS as usize] = 0;
-    ctx16.seg[Seg::GS as usize] = 0;
-    ctx16.gpr[ESP] = sp as u32;
-    if ctx16.gpr[EBP] == 0 {
-        ctx16.gpr[EBP] = sp as u32;
-    }
-    crate::win32::system::load_context(cpu, &ctx16);
+    regs.eip = target & 0xFFFF;
+    regs.seg[Seg::CS as usize] = (target >> 16) as u16;
+    regs.seg[Seg::SS as usize] = ss;
+    set_sp(&mut regs, sp);
+    crate::win32::system::load_context(cpu, &regs);
 }
 
 /// A fault in 16-bit code. In a library's WEP, or 16-bit code it calls, it
