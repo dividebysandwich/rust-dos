@@ -22,4 +22,7 @@ GetRunningObjectTable before initialization and with a reserved value,
 table identity and Release, equivalent file names, distinct duplicate
 cookies, flags 0 through 2 individually, and stale cookies. Registration
 and revocation leave the caller's visible Win16 reference counts alone
-for the separate file monikers used by the probe.
+for the separate file monikers used by the probe. Lookups return distinct
+file-moniker wrappers, including after the original wrapper is released.
+A Win16 application object looked up in its own task returns the same
+pointer with no change to its visible reference count.
