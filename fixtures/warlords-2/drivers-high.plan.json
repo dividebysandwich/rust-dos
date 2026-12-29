@@ -1,0 +1,67 @@
+{
+ "cycles": 30000,
+ "start_time": "1995-04-11 12:34:56",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "gus": {
+   "window": "none",
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "cpu_mode",
+     "video.mode"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 5000,
+   "shot": "memory",
+   "input": [
+    {
+     "type": "key",
+     "key": "RETURN"
+    }
+   ]
+  },
+  {
+   "ms": 20000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 200,
+     "y": 330
+    }
+   ]
+  },
+  {
+   "ms": 30000,
+   "shot": "players",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 528,
+     "y": 368
+    }
+   ]
+  },
+  {
+   "ms": 45000,
+   "shot": "turn-1"
+  }
+ ]
+}
