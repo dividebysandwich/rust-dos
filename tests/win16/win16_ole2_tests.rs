@@ -1855,3 +1855,98 @@ fn release_stg_medium_clears_the_type_but_leaves_the_win16_global_handle() {
     assert_eq!(exit, 0, "check {exit} failed
 {log}");
 }
+
+/// The three Win16 entry points agree with the date probe on real
+/// Windows, including locale order, flags and failed writes.
+#[test]
+fn automation_date_strings_match_windows_98_se() {
+    const DATE_OUT: u16 = 0x60;
+    const VAR_DATE_FROM_STR: u16 = 80;
+    const VARIANT_CHANGE_TYPE_EX: u16 = 108;
+    const VARIANT_NOUSEROVERRIDE: u16 = 0x0004;
+    let rows: Vec<_> = include_str!("data/ole-date/windows98se-86box.txt")
+        .lines()
+        .take_while(|line| *line != "done")
+        .collect();
+    let hex = |s: &str| u64::from_str_radix(s, 16).unwrap();
+    let mut code = Code::new();
+    let (mut text, mut lcid) = (Vec::new(), 0u32);
+    for (index, row) in rows.iter().enumerate() {
+        let check = u8::try_from(index + 1).unwrap();
+        let mut fields = row.split_ascii_whitespace();
+        let kind = fields.next().unwrap();
+        let _case = fields.next().unwrap();
+        let (at, status, bits) = if kind == "date" {
+            text = row
+                .split_once(" <")
+                .unwrap()
+                .1
+                .strip_suffix('>')
+                .unwrap()
+                .chars()
+                .map(|character| u8::try_from(u32::from(character)).unwrap())
+                .collect();
+            lcid = hex(fields.next().unwrap()) as u32;
+            let flags = hex(fields.next().unwrap()) as u32;
+            for (i, word) in [0x1111, 0x1111, 0x2222, 0x2222].into_iter().enumerate() {
+                set(&mut code, DATE_OUT + 2 * i as u16, word);
+            }
+            put_text(&mut code, TEXT, &text);
+            push_ds(&mut code, TEXT);
+            code.push((lcid >> 16) as u16)
+                .push(lcid as u16)
+                .push((flags >> 16) as u16)
+                .push(flags as u16);
+            push_ds(&mut code, DATE_OUT);
+            code.call("OLE2DISP", VAR_DATE_FROM_STR);
+            (DATE_OUT, hex(fields.next().unwrap()), hex(fields.next().unwrap()))
+        } else {
+            let flags = match kind {
+                "var" | "default" => 0,
+                "noovr" => VARIANT_NOUSEROVERRIDE,
+                _ => panic!("unexpected native date row {row}"),
+            };
+            let vt = hex(fields.next().unwrap()) as u16;
+            push_ds(&mut code, TEXT);
+            code.push(text.len() as u16).call("OLE2DISP", SYS_ALLOC_STRING_LEN);
+            store_dx_ax(&mut code, SOURCE + 8);
+            set(&mut code, SOURCE, 8);
+            for offset in (0..16).step_by(2) {
+                set(&mut code, DEST + offset, 0);
+            }
+            push_ds(&mut code, DEST);
+            push_ds(&mut code, SOURCE);
+            if kind == "default" {
+                code.push(flags).push(7).call("OLE2DISP", VARIANT_CHANGE_TYPE);
+            } else {
+                code.push((lcid >> 16) as u16)
+                    .push(lcid as u16)
+                    .push(flags)
+                    .push(7)
+                    .call("OLE2DISP", VARIANT_CHANGE_TYPE_EX);
+            }
+            expect(&mut code, DEST, vt, check);
+            (DEST + 8, hex(fields.next().unwrap()), hex(fields.next().unwrap()))
+        };
+        expect_dx_ax(&mut code, status as u32, check);
+        for word in 0..4 {
+            expect(&mut code, at + 2 * word, (bits >> (16 * word)) as u16, check);
+        }
+        if kind != "date" {
+            push_word(&mut code, SOURCE + 10);
+            push_word(&mut code, SOURCE + 8);
+            code.call("OLE2DISP", 6); // SysFreeString
+        }
+    }
+    code.emit(&[0xB0, 0]).exit_al();
+    let (exit, log) = win16::run_with("ole2_automation_dates", program(&code, CODE), |cpu, _| {
+        cpu.bus.cmos.set_now(
+            chrono::NaiveDate::from_ymd_opt(2026, 6, 25)
+                .unwrap()
+                .and_hms_opt(12, 0, 0)
+                .unwrap(),
+        );
+    });
+    let row = rows.get(usize::from(exit).saturating_sub(1));
+    assert_eq!(exit, 0, "native date case {row:?} failed\n{log}");
+}

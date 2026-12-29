@@ -1209,6 +1209,183 @@ fn date_of_udate(u: &Udate) -> Option<f64> {
     Some(if days < 0.0 { days - time } else { days + time })
 }
 
+/// Parse the calendar and clock fields of a Win16 Automation date.
+/// Try the locale's date order first, then the other orders when it
+/// cannot make a date, as on Windows 98 SE.
+pub(crate) fn date_from_text(
+    cpu: &Cpu,
+    text: &str,
+    lcid: u32,
+    flags: u32,
+) -> Result<f64, u32> {
+    const VAR_TIMEVALUEONLY: u32 = 1;
+    const VAR_DATEVALUEONLY: u32 = 2;
+    const OLE16_E_UNKNOWNLCID: u32 = 0x8000_0008;
+    use crate::win32::nls;
+    use chrono::NaiveDate;
+
+    let locale = match lcid {
+        // Australian English has the same date order, month names
+        // and clock markers as en-GB.
+        0x0C09 => nls::locale_of(cpu, 0x0809),
+        _ => nls::locale_of(cpu, lcid),
+    }
+    .ok_or(OLE16_E_UNKNOWNLCID)?;
+    let info = locale.info;
+    let mut words: Vec<_> = text.split_whitespace().collect();
+    let meridiem = |word: &str| {
+        let marker = word.to_lowercase();
+        if marker == "pm" || (!info.pm.is_empty() && marker == info.pm.to_lowercase()) {
+            Some(true)
+        } else if marker == "am" || (!info.am.is_empty() && marker == info.am.to_lowercase()) {
+            Some(false)
+        } else {
+            None
+        }
+    };
+    let time_separator = |word: &str| {
+        if word.contains(':') {
+            Some(":")
+        } else if info.time_separator != info.date_separator
+            && !info.time_separator.is_empty()
+            && word.contains(info.time_separator)
+        {
+            Some(info.time_separator)
+        } else {
+            None
+        }
+    };
+    let clock = words
+        .iter()
+        .enumerate()
+        .find_map(|(i, word)| time_separator(word).map(|separator| (i, separator)));
+    let (mut hour, mut minute, mut second) = (0, 0, 0);
+    if let Some((at, separator)) = clock {
+        let token = words.remove(at);
+        let (time, pm) = if let Some(marker_at) = token.find(char::is_alphabetic) {
+            let (time, marker) = token.split_at(marker_at);
+            (time, Some(meridiem(marker).ok_or(DISP_E_TYPEMISMATCH)?))
+        } else {
+            let pm = words.get(at).and_then(|marker| meridiem(marker));
+            if pm.is_some() {
+                words.remove(at);
+            }
+            (token, pm)
+        };
+        let mut parts = time.split(separator);
+        let parse = |s: Option<&str>| s.and_then(|s| s.parse::<u16>().ok());
+        hour = parse(parts.next()).ok_or(DISP_E_TYPEMISMATCH)?;
+        minute = parse(parts.next()).ok_or(DISP_E_TYPEMISMATCH)?;
+        if let Some(next) = parts.next() {
+            second = parse(Some(next)).ok_or(DISP_E_TYPEMISMATCH)?;
+        }
+        if parts.next().is_some() {
+            return Err(DISP_E_TYPEMISMATCH);
+        }
+        if let Some(pm) = pm {
+            if !(1..=12).contains(&hour) {
+                return Err(DISP_E_TYPEMISMATCH);
+            }
+            hour = hour % 12 + if pm { 12 } else { 0 };
+        }
+        if hour > 23 || minute > 59 || second > 59 {
+            return Err(DISP_E_TYPEMISMATCH);
+        }
+    }
+
+    let (year, month, day) = if words.is_empty() && clock.is_some() {
+        (1899, 12, 30)
+    } else {
+        use chrono::Datelike;
+        let date = words.join(" ");
+        let mut rest = date.as_str();
+        let is_separator = |c| {
+            matches!(c, '/' | '-' | '.' | ',') || info.date_separator.contains(c)
+        };
+        let mut fields = Vec::new();
+        while !rest.is_empty() {
+            let end = rest
+                .find(|c: char| c.is_whitespace() || is_separator(c))
+                .unwrap_or(rest.len());
+            if end == 0 {
+                return Err(DISP_E_TYPEMISMATCH);
+            }
+            fields.push(&rest[..end]);
+            rest = rest[end..].trim_start();
+            if let Some(after) = rest.strip_prefix(is_separator) {
+                rest = after.trim_start();
+                if rest.is_empty() {
+                    return Err(DISP_E_TYPEMISMATCH);
+                }
+            }
+        }
+        let year = |field: &str| {
+            let year = field.parse::<u16>().ok()?;
+            let year = if year < 100 { year + 2000 } else { year };
+            (year <= 9999).then_some(year)
+        };
+        let month = |field: &str| {
+            field.parse::<u16>().ok().or_else(|| {
+                let name = field.to_lowercase();
+                info.months
+                    .iter()
+                    .zip(info.abbrev_months)
+                    .position(|(full, short)| {
+                        full.to_lowercase() == name
+                            || short.trim_end_matches('.').to_lowercase() == name
+                    })
+                    .map(|index| index as u16 + 1)
+            })
+        };
+        let make_date = |year: u16, month: u16, day: u16| {
+            NaiveDate::from_ymd_opt(year.into(), month.into(), day.into())?;
+            Some((year, month, day))
+        };
+        match fields.as_slice() {
+            [_, _, _] => {
+                let preferred = match info.date_order {
+                    "1" => (2, 1, 0),
+                    "2" => (0, 1, 2),
+                    _ => (2, 0, 1),
+                };
+                [preferred, (0, 1, 2), (2, 0, 1), (2, 1, 0)]
+                    .into_iter()
+                    .find_map(|(y, m, d)| {
+                        make_date(year(fields[y])?, month(fields[m])?, fields[d].parse().ok()?)
+                    })
+            }
+            [_, _] => {
+                let current_year = cpu.bus.cmos.now().year() as u16;
+                let month_first = info.date_order != "1";
+                let preferred = usize::from(!month_first);
+                [preferred, 1 - preferred]
+                    .into_iter()
+                    .find_map(|m| {
+                        make_date(current_year, month(fields[m])?, fields[1 - m].parse().ok()?)
+                    })
+                    .or_else(|| {
+                        let preferred = usize::from(info.date_order == "2");
+                        [preferred, 1 - preferred]
+                            .into_iter()
+                            .find_map(|m| make_date(year(fields[1 - m])?, month(fields[m])?, 1))
+                    })
+            }
+            _ => None,
+        }
+        .ok_or(DISP_E_TYPEMISMATCH)?
+    };
+    let (year, month, day) = if flags & VAR_TIMEVALUEONLY != 0 {
+        (1899, 12, 30)
+    } else {
+        if flags & VAR_DATEVALUEONLY != 0 {
+            (hour, minute, second) = (0, 0, 0);
+        }
+        (year, month, day)
+    };
+    date_of_udate(&[year, month, 0, day, hour, minute, second, 0, 0])
+        .ok_or(DISP_E_TYPEMISMATCH)
+}
+
 /// GetAltMonthNames(lcid, out): S_OK, with the address of the table of
 /// the locale's other month names at `out`, or NULL for a locale that
 /// has none. Microsoft's page on GetAltMonthNames says the function is
