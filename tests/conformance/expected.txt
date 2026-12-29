@@ -86,11 +86,10 @@ comdlg32/filedlg: skipped filedlg.c:353 (x6)
 d3d8/buffer: buffer: 1 tests executed (0 marked as todo, 0 failures), 1 skipped.
 d3d8/buffer: skipped buffer.c:65
 d3d8/d3d8_main: d3d8_main: 18 tests executed (0 marked as todo, 0 failures), 0 skipped.
-d3d8/device: device: 312 tests executed (0 marked as todo, 1 failure), 8 skipped.
+d3d8/device: device: 312 tests executed (0 marked as todo, 0 failures), 8 skipped.
 d3d8/device: skipped device.c:1869
 d3d8/device: skipped device.c:532
 d3d8/device: skipped device.c:541
-d3d8/device: failed device.c:742
 d3d8/device: skipped device.c:1136
 d3d8/device: skipped device.c:1271
 d3d8/device: skipped device.c:1359

@@ -2,7 +2,8 @@
 //! and ShowCursor. In full screen Direct3D itself draws it into the
 //! picture on the screen, as neither the Voodoo3 nor the ToadForce has a
 //! cursor for it (D3DCAPS8's CursorCaps is 0). Direct3D 9's devices take
-//! the same calls.
+//! the same calls and get the same behaviour, which wasn't probed for them
+//! (#5638).
 //!
 //! What Windows 98 SE does in full screen with DirectX 8.0a and 9.0c on a
 //! Voodoo3 (fixtures/probe-d3d8-cursor):
@@ -193,7 +194,8 @@ fn for_windows(image: &CursorImage) -> CursorImage {
 /// mode's pixels. In full screen Direct3D 8's two are unsigned: one past
 /// the mode, as a negative one is, becomes the last column or row.
 /// Direct3D 9's are signed (its reference, IDirect3DDevice9::
-/// SetCursorPosition), and the image goes where they say.
+/// SetCursorPosition). That the image then goes where they say, partly
+/// off the picture, is read into the type; no probe shows it (#5638).
 pub fn set_cursor_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, x, y, flags] = args[..] else {
         return Some(0);
@@ -295,20 +297,25 @@ pub fn process_ended(state: &mut super::State) {
 /// of a state saved before `CURSORS_SAVED` can show one whose image isn't
 /// known until the program sets the next.
 pub fn shown(win32: &crate::win32::Win32) -> Option<(&CursorImage, (i32, i32))> {
-    let shows = |c: &&DeviceCursor| {
-        let device = win32.d3d8.object(c.device).and_then(|o| o.dev.as_ref());
-        device.is_some_and(|d| {
-            let front = win32.ddraw.surface(d.front);
-            let drawn = c.handle == 0 && !c.image.pixels.is_empty();
-            drawn && d.cursor_shown && front.is_some_and(|s| !s.lost.get())
-        })
-    };
-    win32
-        .d3d8
-        .cursors
-        .iter()
-        .find(shows)
-        .map(|c| (&c.image, c.at))
+    own(win32)
+        .find(|(_, d)| d.cursor_shown)
+        .map(|(c, _)| (&c.image, c.at))
+}
+
+/// Whether a device that has the screen was given a cursor, shown or not.
+pub fn has_own(win32: &crate::win32::Win32) -> bool {
+    own(win32).next().is_some()
+}
+
+/// The cursors with an image of the devices that have the screen, with
+/// their devices.
+fn own(win32: &crate::win32::Win32) -> impl Iterator<Item = (&DeviceCursor, &device::Device)> {
+    win32.d3d8.cursors.iter().filter_map(|c| {
+        let d = win32.d3d8.object(c.device)?.dev.as_ref()?;
+        let front = win32.ddraw.surface(d.front)?;
+        let drawn = c.handle == 0 && !c.image.pixels.is_empty();
+        (drawn && !front.lost.get()).then_some((c, d))
+    })
 }
 
 /// Put the cursor the device `id` shows on `pixels`, a copy of the screen
@@ -322,10 +329,11 @@ pub fn draw(cpu: &mut Cpu, id: u32, pixels: &mut [u32], width: i32) {
     let Some(c) = win32.d3d8.cursors.iter().find(|c| c.device == id) else {
         return;
     };
-    // In a window, while Windows' cursor is the device's and shows.
+    // In a window, while Windows' cursor is the device's and shows, which
+    // it doesn't over the desktop beside the window.
     let at = match c.handle {
         0 => Some(c.at),
-        handle if handle == win32.user.input.cursor_handle => {
+        handle if handle == win32.user.input.cursor_handle && !cursor::over_desktop(win32) => {
             cursor::shown(win32, now).map(|(_, at)| at)
         }
         _ => None,

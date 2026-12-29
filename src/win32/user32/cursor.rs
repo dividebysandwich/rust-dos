@@ -214,16 +214,34 @@ pub fn device_shown(win32: &crate::win32::Win32) -> Option<(&CursorImage, (i32, 
     crate::win32::d3d8::cursor::shown(win32).filter(|_| has_screen(win32))
 }
 
+/// Whether the pointer is over the bare desktop, which has the arrow on
+/// Windows whatever cursor a program set for its own windows
+/// (fixtures/probe-d3d8-cursor). A program that took the screen has no
+/// desktop there.
+pub fn over_desktop(win32: &crate::win32::Win32) -> bool {
+    let state = &win32.user;
+    state.desktop
+        && win32.ddraw.display.mode.0 == 0
+        && !win32.glide_open()
+        && super::input::under_cursor(state) == super::DESKTOP
+}
+
 /// Whether Windows hides the cursor for a Win32 program while the
 /// desktop, a DirectDraw mode or Glide is on the screen: the program
-/// brought ShowCursor's count below 0, or DirectInput has the mouse
-/// exclusively, which hides it too (`shown`). Windows then shows no
+/// brought ShowCursor's count below 0, DirectInput has the mouse
+/// exclusively, which hides it too (`shown`), or a full-screen Direct3D
+/// 8 or 9 device has a cursor of its own and Windows' is set to none
+/// (`d3d8::cursor`). Windows then shows no
 /// pointer at all: a program that draws its own cursor shows the only
 /// one, where it puts it, which need not be where Windows has the mouse
 /// (Test Drive: Off-Road 3's menus draw it lower, #3557).
 pub fn hidden(win32: &crate::win32::Win32) -> bool {
     let on_screen = pointer_screen(win32).is_some() || win32.glide_open();
-    let hides = super::input::display_cursor_count(win32) < 0 || win32.dinput.mouse_taken();
+    let replaced =
+        win32.user.input.cursor_handle == 0 && crate::win32::d3d8::cursor::has_own(win32);
+    let hides = super::input::display_cursor_count(win32) < 0
+        || win32.dinput.mouse_taken()
+        || replaced;
     has_screen(win32) && on_screen && hides
 }
 

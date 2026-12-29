@@ -2848,8 +2848,13 @@ fn a_full_screen_device_shows_its_own_cursor() {
         }
         assert_eq!(peek(&cpu, data + STAGE), stage);
         boxes.push(red(&mut cpu));
-        // The arrow was set, and SetCursorProperties took it away.
-        assert_eq!(cpu.bus.win32.user.input.cursor_handle, 0);
+        if stage == 1 || stage == 6 {
+            // The arrow was set, and SetCursorProperties took it away. The
+            // host's pointer doesn't take its place.
+            use rust_dos::video::overlay;
+            assert!(!overlay::draws_windows_cursor(&cpu.bus), "stage {stage}");
+            assert!(overlay::hides_host_pointer(&cpu.bus), "stage {stage}");
+        }
         if stage == 5 {
             // Another machine has the cursor from the state alone.
             let state = rust_dos::savestate::machine::save(&cpu);

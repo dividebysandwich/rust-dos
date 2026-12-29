@@ -16,8 +16,14 @@ image's upper left quarter is opaque red, its upper right green of alpha
 80h, its lower left white of alpha 0 and its lower right opaque white.
 Its hot spot is (4, 6). The last steps of each device count only the
 pixels that hiding the cursor changes in `GetFrontBuffer`'s copy, and the
-`WM_MOUSEMOVE`s that the window gets. A fourth device, in full screen at
-512x384, is given images as wide and as high as the mode.
+`WM_MOUSEMOVE`s that the window gets.
+
+Before that it makes the calls of Wine's `test_cursor`
+(`tests/conformance/wine/d3d8/device.c`), whose window is never shown,
+twice: as the program starts and 6 seconds later, when Windows no longer
+has its starting cursor. After it come a full-screen device of SDK version
+120, and images as wide or as high as the mode (512x384 and 1280x1024) or
+larger than a window's back buffer (320x240 on 640x480).
 
 The log is `C:\PRB\D3DCUR.TXT`. `build.sh` builds `D3DCUR.EXE` with
 MinGW's 32-bit compiler, without the C runtime. The probe asks for
@@ -44,13 +50,13 @@ Direct3D 9 can't be asked: the Voodoo3 gives it no device
 (`fixtures/probe-d3d8-rt-texture`), and 86Box has no card with a
 Direct3D 9 driver. Its reference (Microsoft, "IDirect3DDevice9::
 SetCursorProperties", "::SetCursorPosition" and "::ShowCursor") agrees
-with the results here: the image is A8R8G8B8 with sides that are powers of
-two; a windowed device uses Windows' cursor; the flag makes a move show
-before the next `Present`; the cursor is gone after a `Reset`. It has the
-sides less than the mode's, where Direct3D 8 also takes 512 in a mode of
-512x384, and it declares the place as `int`, where Direct3D 8 has `UINT`.
-That a negative place then puts the image partly outside the picture is
-taken from the type; no probe shows it.
+with the results here in this: the image is A8R8G8B8 with sides that are
+powers of two; a windowed device uses Windows' cursor; the flag makes a
+move show before the next `Present`; the cursor is gone after a `Reset`.
+The rest of what rust-dos does for Direct3D 9 is Direct3D 8's behaviour,
+with no evidence of its own, and so is the reading that a negative place,
+an `int` there, puts the image partly outside the picture (#5638 lists
+these choices).
 
 ## What Windows does
 
@@ -63,7 +69,10 @@ the hot spot in it. It answers `D3DERR_INVALIDCALL` for no surface, for
 X8R8G8B8 and R5G6B5, 24x24, 512x512 (more than 480 rows), 1024x32, and a
 hot spot of (32, 32) or (40, 0) in 32x32. The cursor it had then stays.
 A side as large as the mode's fits: 512x384 takes 512x32 and 512x256, and
-refuses 32x512.
+refuses 32x512, and 1280x1024 takes 32x1024 and refuses 2048x32. In a
+window the desktop's size counts and the back buffer's doesn't. Images of
+8x8 and 1x1 are taken too, and a hot spot of (0, 32) in 32x32 isn't. A
+refused image leaves Windows' own cursor.
 `ShowCursor` returns whether the cursor was shown before the call, and
 shows none before there is an image. The card's `CursorCaps` is 0.
 
@@ -73,8 +82,10 @@ In full screen Direct3D draws the image into the picture on the screen:
   `GetFrontBuffer`'s copy does, and so does the screen's DC. (With two
   buffers that take turns, GDI reads the same one each time, so it sees
   the image every other `Present`.)
-- Only the pixels of alpha FFh show. The row of 32 alphas from 0 to F8h
-  shows nothing. Nothing is mixed, and the colors become the mode's.
+- Only the pixels of alpha FFh show. The rows of alphas from 0 to F0h in
+  steps of 8 and from E0h to FEh one by one show nothing. Nothing is
+  mixed, and the colors become the mode's, which is R5G6B5 here: a 32-bit
+  one wasn't asked, as the Voodoo3 has none for Direct3D.
 - `ShowCursor` acts at once, with no `Present`, and so does
   `SetCursorProperties` with a new image while the cursor is shown.
 - `SetCursorPosition` with `D3DCURSOR_IMMEDIATE_UPDATE` acts at once.
@@ -93,7 +104,8 @@ In full screen Direct3D draws the image into the picture on the screen:
 - The image is a copy: drawing into the surface later, or releasing it,
   changes nothing.
 - After `Reset` there is no image, none is shown, and the place is the
-  middle again.
+  middle again. The picture on the screen stays until the next `Present`,
+  with the image that was in it.
 - `SetCursorProperties` sets Windows' own cursor to none, and so does
   `ShowCursor` with either value once there is an image. Before that it
   leaves it. An arrow that the program sets afterwards is there beside
@@ -113,18 +125,27 @@ USER32's `SetCursorPos` gives the window a `WM_MOUSEMOVE` each time. A
 program's `SetCursor` takes the image away, and the cursor then counts as
 hidden: `ShowCursor(TRUE)` returns FALSE and sets the image again, and
 `ShowCursor(FALSE)` returns FALSE and sets none. `SetCursorProperties`
-leaves the program's cursor. `GetFrontBuffer`'s copy has the image, unless
-USER32's count hides Windows' cursor. GDI's hasn't.
+leaves the program's cursor. `Reset` sets none and takes the image away at
+once. The hot spot is scaled with the image, rounded down: (41, 21) of
+64x64 becomes (20, 10), and (5, 3) of 16x16 becomes (10, 6).
 
-So `GetCursorInfo` gives another cursor after a windowed device's
-`ShowCursor(TRUE)` than the arrow that was set before it. Wine's test of
-Direct3D 8 (`tests/conformance/wine/d3d8/device.c`, line 742) wants the
-same one, and fails on this Windows with either DirectX.
+`GetFrontBuffer`'s copy has the image while Windows shows it: not while
+USER32's count is below 0, and not while the pointer is over the desktop
+beside the window. GDI's copy never has it. Over the desktop
+`GetCursorInfo` gives the arrow, though `GetCursor` still gives the
+program the device's cursor. So does Wine's sequence: its window is never
+shown, the pointer is over the desktop, and `GetCursorInfo` gives the same
+arrow before and after the device's `ShowCursor(TRUE)`, as the test wants.
 
-DirectX 8.0a differs in two things. Its `ShowCursor` leaves a cursor that
-the program set, with either value in full screen and with FALSE in a
-window. The 16x16 image in a window shows 496 pixels, a column less than
-its 512 with 9.0c.
+DirectX 8.0a differs in three things:
+
+- Its `ShowCursor` leaves a cursor that the program set, with either
+  value in full screen and with FALSE in a window. 9.0c doesn't, for a
+  device of SDK version 120 (DirectX 8.0's) either.
+- In a window, `SetCursorPosition` does nothing where the place is the
+  last one it was given, even if the mouse has moved since. 9.0c moves the
+  mouse back.
+- The 16x16 image in a window shows 496 pixels, 16 less than with 9.0c.
 
 ## In rust-dos
 
@@ -137,7 +158,9 @@ before the change (6a0aa8613) no step showed the image, and
 What still differs from Windows:
 
 - The screen's DC never has a full-screen device's image. The front ends
-  draw it over the picture, and it isn't in the card's memory.
+  draw it over the picture, and it isn't in the card's memory. A gamma
+  ramp doesn't change it for the same reason. Where Windows' own cursor
+  lies over it, Windows' is on top, which is rust-dos's choice.
 - In the window the probe counts other pixels around the image: the
   desktop beside the window has a taskbar and icons of its own on each.
   The image adds the same number to them, up to 3 pixels where it lies
@@ -145,7 +168,7 @@ What still differs from Windows:
   as with DirectX 9.0c.
 - `mouse_event` moves the mouse by what it says, where this Windows
   doubles it (its mouse acceleration).
-- After `Reset` the screen is black until the first `Present`, where the
-  card's memory still held the blue.
+- After `Reset` the screen is black until the first `Present`, where
+  Windows keeps the last picture (#5636).
 - The back buffer of the device without
-  `D3DPRESENTFLAG_LOCKABLE_BACKBUFFER` can be locked.
+  `D3DPRESENTFLAG_LOCKABLE_BACKBUFFER` can be locked (#5635).
