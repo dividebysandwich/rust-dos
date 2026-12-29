@@ -610,7 +610,7 @@ crash or a hang, input that is lost, a feature the game or its setup
 uses that doesn't work, a scene measured in the game that runs below
 full speed or keeps `cpu_use` near 100 (a slower host plays it below
 full speed). Don't ask the user whether to take it on. List it in the
-report's follow-ups (Phase 5) with what the fix needs, so that it is
+report's follow-ups (Phase 6) with what the fix needs, so that it is
 queued as a fix task of its own: by you, if you go on working, or by
 whoever runs the session.
 
@@ -679,7 +679,28 @@ than one at it.
   conflicts with main, merge main in, keep every game's entry, and keep
   one runner that plays every plan.
 
-## Phase 5: report
+## Phase 5: the almanac entry
+
+Once the session's fixes are settled, prepare the game's entry for
+almanac.rust-dos.com, or bring the one it has up to date
+(`docs/compatibility.md`, "Sharing your settings"):
+
+- the settings the game was played with, the card chosen above, and a
+  rating that fits the problems still left;
+- notes with what a player has to know: the patch it needs, how to start
+  it, a problem that is left;
+- its speed range, measured as `docs/speed-ranges.md` says. Read that
+  page before you measure: a lower speed at which the pictures look fine
+  can still run the game in slow motion.
+
+Print the entry with `rust-dos report --speed-range --dry-run` and put it
+in the report to the user. Sending it publishes it, so send it only if
+the maintainer you work for has said that you may. A report from the same
+profile replaces the earlier one whole: check that the gamepad mapping
+and the touch settings are in it, and read the entry in the almanac
+afterwards.
+
+## Phase 6: report
 
 Finish with a short report to the user:
 
@@ -701,5 +722,7 @@ Finish with a short report to the user:
 - the speed figures from `stats.jsonl`: the slowest scenes and their
   `speed`, `fps` and `cpu_use`;
 - for a 3D game that both cards can run, the card chosen and why;
+- the almanac entry, sent or waiting for approval, with the speed range
+  and the figures behind it, or why it has none;
 - where `$W` is, with the save states and screenshots, since they aren't
   in the issues.
