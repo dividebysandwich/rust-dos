@@ -1,0 +1,9 @@
+bits=0 set=0 better=0 get=0
+bits=1 set=0 better=0 get=0
+bits=2 set=0 better=0 get=0
+bits=3 set=0 better=0 get=0
+bits=4 set=1 better=1 get=1
+bits=5 set=1 better=1 get=1
+bits=6 set=1 better=1 get=1
+bits=7 set=1 better=1 get=1
+done

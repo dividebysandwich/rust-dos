@@ -590,6 +590,7 @@ fn builtin_node(
         "IPHLPAPI" => [5, 0, 1717, 2],
         // Windows 98 SE's, from Internet Explorer 5.
         "SHLWAPI" | "WININET" | "SHFOLDER" | "MSXML" | "SHDOCVW" | "URLMON" => [5, 0, 2614, 3500],
+        "CTL3D32" => [2, 31, 0, 0],
         // Its IEXPLORE.EXE (iexplore.rs, fixtures/probe-iexplore-exe).
         "IEXPLORE" => [5, 0, 2614, 3500],
         "MSACM32" | "DCIMAN32" if windows.is_98() => [4, 3, 0, 1998],

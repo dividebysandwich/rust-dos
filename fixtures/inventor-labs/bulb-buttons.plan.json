@@ -52,7 +52,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "fad1db5e4c851a4930b4bdc7",
+          "hash": "0f2fd32cf025b1a44d3cde9b",
           "label": "gallery",
           "timeout_ms": 40000
         }
@@ -74,7 +74,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "70ec4ff4c791667aa12d13a2",
+          "hash": "409aaeac5aa5f89a18d4d85f",
           "label": "lab",
           "timeout_ms": 66000
         }
@@ -96,7 +96,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "5865e1d0b072ef865ad89a7b",
+          "hash": "41d6ce4e13c7d5ce460d7b24",
           "label": "bulb",
           "timeout_ms": 18000
         }
@@ -118,7 +118,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "87217e3f3947f4c7bfef75f2",
+          "hash": "ddd9e9330eea0c345976fd60",
           "label": "investigations",
           "timeout_ms": 15000
         }
@@ -140,7 +140,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "768f2e6cd571521472101f15",
+          "hash": "d7e471dff39b44f7f340a70c",
           "label": "circuits",
           "timeout_ms": 15000
         }
@@ -162,7 +162,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "87217e3f3947f4c7bfef75f2",
+          "hash": "ddd9e9330eea0c345976fd60",
           "label": "investigations-2",
           "timeout_ms": 15000
         }
@@ -184,7 +184,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "6a02b05247696f9e113706f5",
+          "hash": "e778158ecc27bf72f0dab0d9",
           "label": "resistance",
           "timeout_ms": 15000
         }
@@ -206,7 +206,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "87217e3f3947f4c7bfef75f2",
+          "hash": "ddd9e9330eea0c345976fd60",
           "label": "investigations-3",
           "timeout_ms": 15000
         }
@@ -228,7 +228,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "70ec4ff4c791667aa12d13a2",
+          "hash": "409aaeac5aa5f89a18d4d85f",
           "label": "lab-2",
           "timeout_ms": 66000
         }
@@ -250,7 +250,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "5865e1d0b072ef865ad89a7b",
+          "hash": "41d6ce4e13c7d5ce460d7b24",
           "label": "bulb-2",
           "timeout_ms": 18000
         }
@@ -272,7 +272,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "e2f4539cadeeeb7fb08e245a",
+          "hash": "95ed2f3cf87946c4147f39be",
           "label": "diary",
           "timeout_ms": 18000
         }
@@ -294,7 +294,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "87217e3f3947f4c7bfef75f2",
+          "hash": "ddd9e9330eea0c345976fd60",
           "label": "investigations-4",
           "timeout_ms": 18000
         }
@@ -316,7 +316,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "768f2e6cd571521472101f15",
+          "hash": "d7e471dff39b44f7f340a70c",
           "label": "circuits-2",
           "timeout_ms": 15000
         }
@@ -338,7 +338,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "87217e3f3947f4c7bfef75f2",
+          "hash": "ddd9e9330eea0c345976fd60",
           "label": "investigations-5",
           "timeout_ms": 15000
         }

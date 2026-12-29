@@ -14,16 +14,20 @@
 //! see (`super::backlog`).
 
 use glow::HasContext;
+use crate::render::compiler::Compiler;
 use crate::render::overlay;
-use crate::render::program::{Program, compile};
+use crate::render::program::{Program, compile, compile_with};
 use crate::render::readback::{self, Scratch};
+use crate::render::saved::Saved;
 use crate::video::Frame;
 use crate::video::shader::Glsl;
 use super::gpu::GpuLink;
 use super::mirror::{
-    AlphaPlanes, Blit, BlitSource, BufferCopy, BufferLoad, Command, Convert, Draw, Fill,
+    AlphaPlanes, Blit, BlitSource, BufferCopy, BufferLoad, Command, Convert, Draw, DrawState, Fill,
     Frame as Recording, Key, Pixels, Scanout, Snapshot, Surface, Texture, Vertex,
 };
+use std::borrow::Cow;
+use variants::{Variants, Where};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::c_void;
@@ -42,7 +46,10 @@ const BLIT_FRAG: &str = include_str!("gl/blit.frag");
 const COPY_FRAG: &str = include_str!("gl/copy.frag");
 const LOAD_FRAG: &str = include_str!("gl/load.frag");
 
+mod reads;
 mod uniforms;
+mod variants;
+use reads::Reads;
 use uniforms::{Banshee, Blit2d, CopyQuad, FillQuad, LoadQuad, Quad, Triangle};
 
 /// Bytes a row of the textures of the card's memory (`CardMemory`) at
@@ -55,12 +62,22 @@ const MEMORY_ROW: u32 = 4096;
 /// program of the 2D operations, as if it didn't compile, and
 /// `RUST_DOS_GL_NO_PER_SAMPLE=1` the program that blends each sample on
 /// its own (`VoodooGl::per_sample`), as if the driver had no
-/// GL_ARB_sample_shading.
+/// GL_ARB_sample_shading. `RUST_DOS_GL_NO_READS=1` leaves out the reads
+/// back on OpenGL ES (`VoodooGl::reads`), as if they failed there, and
+/// `RUST_DOS_GL_NO_FETCH=1` the program that is given the pixel it draws
+/// over (`VoodooGl::fetch`), as if the driver had no extension for it.
+/// `RUST_DOS_GL_VARIANTS=0` leaves out the programs made for a draw's
+/// registers (`gl/variants.rs`), and `RUST_DOS_GL_VARIANTS=now` makes
+/// each at its first draw, before that goes on.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Limits {
     pub max_texture_size: Option<u32>,
     pub no_blit: bool,
     pub no_per_sample: bool,
+    pub no_reads: bool,
+    pub no_fetch: bool,
+    pub no_variants: bool,
+    pub variants_now: bool,
 }
 
 impl Limits {
@@ -71,9 +88,40 @@ impl Limits {
                 .and_then(|v| v.trim().parse().ok()),
             no_blit: std::env::var("RUST_DOS_GL_NO_BLIT").is_ok_and(|v| v != "0"),
             no_per_sample: std::env::var("RUST_DOS_GL_NO_PER_SAMPLE").is_ok_and(|v| v != "0"),
+            no_reads: std::env::var("RUST_DOS_GL_NO_READS").is_ok_and(|v| v != "0"),
+            no_fetch: std::env::var("RUST_DOS_GL_NO_FETCH").is_ok_and(|v| v != "0"),
+            no_variants: std::env::var("RUST_DOS_GL_VARIANTS").is_ok_and(|v| v == "0"),
+            variants_now: std::env::var("RUST_DOS_GL_VARIANTS").is_ok_and(|v| v == "now"),
         }
     }
 }
+
+/// Where the programs made for a draw's registers are kept between
+/// starts (`render::saved`): the frontend's folder, the driver with
+/// rust-dos's version, and the game, if its programs are to be loaded as
+/// the machine starts.
+pub struct Keep<'a> {
+    pub dir: &'a std::path::Path,
+    pub driver: &'a str,
+    pub game: Option<&'a str>,
+}
+
+/// The triangle program's attributes and their places.
+const TRIANGLE_ATTRIBUTES: [(u32, &str); 10] = [
+    (0, "a_pos"),
+    (1, "a_color"),
+    (2, "a_zw"),
+    (3, "a_tex0"),
+    (4, "a_tex1"),
+    (5, "a_lod"),
+    (6, "a_dx0"),
+    (7, "a_dy0"),
+    (8, "a_dx1"),
+    (9, "a_dy1"),
+];
+
+/// Its samplers and their texture units.
+const TRIANGLE_SAMPLERS: [(&str, i32); 3] = [("u_tex0", 1), ("u_tex1", 2), ("u_dst", 3)];
 
 /// The card's depth functions as OpenGL's.
 const DEPTH_FUNCS: [u32; 8] =
@@ -446,8 +494,10 @@ impl CardMemory {
     }
 
     /// Bytes from byte `at` on (which starts a page) into `out`, whole
-    /// pages. False, with `out` as it was, if the texture hasn't them all.
-    fn read(&self, gl: &glow::Context, at: u32, out: &mut [u8]) -> bool {
+    /// pages, on OpenGL ES through the pass of `reads`. False, with `out`
+    /// as it was, if the texture hasn't them all, or the pass nothing to
+    /// draw them into.
+    fn read(&self, gl: &glow::Context, reads: Option<&Reads>, at: u32, out: &mut [u8]) -> bool {
         let w = self.layout.width() as usize;
         let (first, rows) = (at as usize / w, out.len() / w);
         let whole = (at as usize).is_multiple_of(w) && out.len().is_multiple_of(w);
@@ -459,6 +509,14 @@ impl CardMemory {
         // SAFETY: see `VoodooGl`.
         unsafe {
             for (layer, top, bottom, bytes) in parts {
+                if let Some(reads) = reads {
+                    let (from, rows) = ((layer, w as u32), (top, bottom));
+                    if !reads.bytes(gl, self.texture, from, rows, &mut out[bytes]) {
+                        restore(gl);
+                        return false;
+                    }
+                    continue;
+                }
                 gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(self.fbos[layer as usize]));
                 gl.read_buffer(glow::COLOR_ATTACHMENT0);
                 let rect = (0, top as i32, w as i32, (bottom - top) as i32);
@@ -686,6 +744,10 @@ pub struct VoodooGl {
     /// buffer has while it keeps alpha planes, followed from the commands
     /// as the recording follows it.
     alpha: AlphaPlanes,
+    /// Whether a colour buffer's alpha may hold alpha planes: they stay
+    /// there when `alpha` loses their owner, as frame buffer writes to the
+    /// auxiliary buffer change only some of them.
+    alpha_used: bool,
     /// Frame buffer writes waiting: a colour buffer's, or with None the
     /// auxiliary buffer's.
     staging: HashMap<Option<u32>, Staging>,
@@ -719,6 +781,18 @@ pub struct VoodooGl {
     /// with the buffer's samples to copy them into: those draws then
     /// blend every sample of a pixel with the pixel's resolved colour.
     per_sample: Option<Program<Triangle>>,
+    /// Without samples on OpenGL ES, the triangle program that the driver
+    /// gives the pixel it draws over (`fetch`), for the draws that blend as
+    /// the card does. A copy of the pixels before each of them would end
+    /// the pass, which a GPU that draws in tiles then stores and loads
+    /// again.
+    fetch: Option<Program<Triangle>>,
+    /// `fetch`'s lines for a shader.
+    fetch_lines: Option<(&'static str, &'static str)>,
+    /// The programs made for a draw's registers (`gl/variants.rs`).
+    variants: Option<variants::Variants>,
+    glsl: Glsl,
+    limits: Limits,
     pixels: Program<Quad>,
     depth_program: Program<Quad>,
     clut_program: Program<Quad>,
@@ -740,10 +814,14 @@ pub struct VoodooGl {
     /// (`run_early`) since the last frame.
     ran_early: bool,
     /// Where `read_buffer` picks one sample of each block of a scaled
-    /// colour buffer.
+    /// colour buffer, and `copy` keeps the rows it moves within one.
     picked: RefCell<Scratch>,
     /// Where `read_buffer` resolves a multisampled depth buffer.
     resolved: RefCell<Scratch>,
+    /// The reads back that need a pass of their own on OpenGL ES. None on
+    /// desktop OpenGL, and where `read_problem` says why there are none.
+    reads: Option<Reads>,
+    read_problem: Option<String>,
     /// The bytes of the last read, kept for the next.
     read_bytes: RefCell<Vec<u8>>,
     /// The pixels drawn over the picture last composed, kept from one
@@ -772,6 +850,11 @@ impl GpuLink for SharedGl {
         }
     }
 
+    fn start(&mut self) {
+        // SAFETY: see `VoodooGl`.
+        unsafe { self.gl.flush() };
+    }
+
     fn read(&mut self, at: u32, out: &mut [u8]) -> bool {
         let renderer = self.renderer.borrow();
         renderer.as_ref().is_some_and(|r| r.read_memory(&self.gl, at, out))
@@ -782,6 +865,10 @@ impl GpuLink for SharedGl {
         renderer
             .as_ref()
             .is_some_and(|r| r.read_buffer(&self.gl, dest, rows, out))
+    }
+
+    fn programs(&self) -> Option<[u64; 5]> {
+        self.renderer.borrow().as_ref()?.programs()
     }
 }
 
@@ -808,18 +895,7 @@ impl VoodooGl {
         anisotropy: u32,
         limits: Limits,
     ) -> Result<Self, String> {
-        let attributes = [
-            (0, "a_pos"),
-            (1, "a_color"),
-            (2, "a_zw"),
-            (3, "a_tex0"),
-            (4, "a_tex1"),
-            (5, "a_lod"),
-            (6, "a_dx0"),
-            (7, "a_dy0"),
-            (8, "a_dx1"),
-            (9, "a_dy1"),
-        ];
+        let attributes = TRIANGLE_ATTRIBUTES;
         let triangle: Program<Triangle> =
             compile(gl, glsl, "3dfx", TRIANGLE_VERT, TRIANGLE_FRAG, &attributes)?;
         let fill_program: Program<FillQuad> = compile(gl, glsl, "3dfx", QUAD_VERT, FILL_FRAG, &[])?;
@@ -866,10 +942,31 @@ impl VoodooGl {
         } else {
             None
         };
+        let fetch_lines = fetch(gl, glsl).filter(|_| samples == 1 && !limits.no_fetch);
+        let fetch = match fetch_lines {
+            Some((extension, define)) => {
+                let fragment = format!("{define}{TRIANGLE_FRAG}");
+                let extensions = ("", extension);
+                let (vertex, card) = (TRIANGLE_VERT, "3dfx");
+                compile_with::<Triangle>(gl, glsl, extensions, card, vertex, &fragment, &attributes)
+                    .inspect_err(|e| eprintln!("[VOODOO] blending with a copy of the pixels: {e}"))
+                    .ok()
+            }
+            None => None,
+        };
         let banshee = BansheeGl::new(gl, glsl, limits);
+        let reads = match glsl {
+            Glsl::Es300 if limits.no_reads => Err("RUST_DOS_GL_NO_READS is set".to_string()),
+            Glsl::Es300 => Reads::new(gl, glsl).map(Some),
+            Glsl::Gl130 | Glsl::Gl150 => Ok(None),
+        };
+        let (reads, read_problem) = match reads {
+            Ok(reads) => (reads, None),
+            Err(e) => (None, Some(e)),
+        };
         // SAFETY: see `VoodooGl`.
-        unsafe {
-            let triangle_samplers = &[("u_tex0", 1), ("u_tex1", 2), ("u_dst", 3)][..];
+        let mut made = unsafe {
+            let triangle_samplers = &TRIANGLE_SAMPLERS[..];
             let programs = [
                 (triangle.program, triangle_samplers),
                 (pixels.program, &[("u_src", 0)][..]),
@@ -878,7 +975,9 @@ impl VoodooGl {
                 (copy_program.program, &[("u_src", 0)][..]),
             ];
             let per_sample_program = per_sample.as_ref().map(|p| (p.program, triangle_samplers));
-            for (program, samplers) in programs.into_iter().chain(per_sample_program) {
+            let fetch_program = fetch.as_ref().map(|p| (p.program, triangle_samplers));
+            let more = per_sample_program.into_iter().chain(fetch_program);
+            for (program, samplers) in programs.into_iter().chain(more) {
                 gl.use_program(Some(program));
                 for &(name, unit) in samplers {
                     gl.uniform_1_i32(gl.get_uniform_location(program, name).as_ref(), unit);
@@ -930,7 +1029,7 @@ impl VoodooGl {
                 // SAFETY: see `VoodooGl`.
                 (anisotropy as f32).min(gl.get_parameter_f32(MAX_TEXTURE_MAX_ANISOTROPY))
             });
-            Ok(Self {
+            Self {
                 scale: scale.max(1),
                 samples,
                 anisotropy,
@@ -941,6 +1040,7 @@ impl VoodooGl {
                 targets: HashMap::new(),
                 depth: None,
                 alpha: AlphaPlanes::default(),
+                alpha_used: false,
                 staging: HashMap::new(),
                 staging_texture,
                 textures: HashMap::new(),
@@ -953,6 +1053,13 @@ impl VoodooGl {
                 unread: Unread::default(),
                 triangle,
                 per_sample,
+                fetch,
+                fetch_lines,
+                variants: limits
+                    .variants_now
+                    .then(|| Variants::new(gl, glsl, fetch_lines, Where::Here, None)),
+                glsl,
+                limits,
                 pixels,
                 depth_program,
                 clut_program,
@@ -968,10 +1075,27 @@ impl VoodooGl {
                 ran_early: false,
                 picked: RefCell::new(Scratch::colour()),
                 resolved: RefCell::new(Scratch::depth()),
+                reads,
+                read_problem,
                 read_bytes: RefCell::new(Vec::new()),
                 over: RefCell::new(Vec::new()),
-            })
+            }
+        };
+        if made.reads.is_some() {
+            let started = web_time::Instant::now();
+            made.read_problem = made.check_reads(gl).err();
+            if made.read_problem.is_some() {
+                // What the driver refused left its errors queued, where the
+                // next check of the context's errors (xBRZ's allocation,
+                // for one) would take them for its own.
+                // SAFETY: see `VoodooGl`.
+                unsafe { readback::drop_errors(gl) };
+            }
+            if let Some(reads) = &mut made.reads {
+                reads.tried = started.elapsed();
+            }
         }
+        Ok(made)
     }
 
     pub fn scale(&self) -> u32 {
@@ -1007,6 +1131,57 @@ impl VoodooGl {
         self.unread.forget();
     }
 
+    /// Whether `set_compiler` would have a use for a compiler: not where
+    /// the environment leaves the programs out, or has them made at their
+    /// first draw.
+    pub fn wants_compiler(&self) -> bool {
+        self.variants.is_none() && !self.limits.no_variants
+    }
+
+    /// Have the programs for a draw's registers made (`gl/variants.rs`)
+    /// by `compiler`, or with None between two draws, unless the
+    /// environment says otherwise, and keep them as `keep` says. False if
+    /// two runs ended while they were made, so that none are.
+    pub fn make_programs(
+        &mut self,
+        gl: &glow::Context,
+        compiler: Option<Rc<Compiler>>,
+        keep: Option<Keep>,
+    ) -> bool {
+        if !self.wants_compiler() {
+            return true;
+        }
+        let place = compiler.map_or(Where::Between, Where::Beside);
+        let saved = match keep {
+            Some(Keep { dir, driver, game }) => {
+                let text = variants::text(self.glsl, self.fetch_lines);
+                let Some(saved) = Saved::open(gl, dir, driver, &[text.as_str()], game) else {
+                    self.limits.no_variants = true;
+                    return false;
+                };
+                let pauses = matches!(place, Where::Between) && !variants::has_threads(gl);
+                if pauses && !saved.binaries() && self.glsl == Glsl::Gl150 {
+                    // Each run would wait for its programs again (macOS).
+                    // Graphics chips slow enough to gain from them mostly
+                    // have OpenGL ES.
+                    self.limits.no_variants = true;
+                    return true;
+                }
+                Some(saved)
+            }
+            None => None,
+        };
+        let mut variants = Variants::new(gl, self.glsl, self.fetch_lines, place, saved);
+        variants.start(gl);
+        self.variants = Some(variants);
+        true
+    }
+
+    /// `Variants::counts`, where there are any.
+    pub fn programs(&self) -> Option<[u64; 5]> {
+        self.variants.as_ref().map(Variants::counts)
+    }
+
     /// Give everything back to OpenGL.
     pub fn destroy(mut self, gl: &glow::Context) {
         self.drop_targets(gl);
@@ -1023,7 +1198,13 @@ impl VoodooGl {
             }
             gl.delete_texture(self.staging_texture);
             gl.delete_texture(self.lut);
-            if let Some(p) = self.per_sample.take() {
+            if let Some(variants) = self.variants.take() {
+                variants.delete(gl);
+            }
+            for p in [self.per_sample.take(), self.fetch.take()]
+                .into_iter()
+                .flatten()
+            {
                 gl.delete_program(p.program);
             }
             for program in [
@@ -1041,6 +1222,9 @@ impl VoodooGl {
             gl.delete_buffer(self.vbo);
             self.picked.get_mut().delete(gl);
             self.resolved.get_mut().delete(gl);
+        }
+        if let Some(reads) = &self.reads {
+            reads.delete(gl);
         }
         if let Ok(banshee) = &mut self.banshee {
             banshee.destroy(gl);
@@ -1086,6 +1270,9 @@ impl VoodooGl {
         self.front = recording.front;
         self.run_commands(gl, &recording.commands);
         self.clut = recording.clut;
+        if let Some(variants) = &mut self.variants {
+            variants.frame(gl);
+        }
         changed
     }
 
@@ -1129,7 +1316,10 @@ impl VoodooGl {
     /// it was, if it hasn't them: it keeps no copy of the memory, or one
     /// too small.
     pub fn read_memory(&self, gl: &glow::Context, at: u32, out: &mut [u8]) -> bool {
-        self.banshee.as_ref().is_ok_and(|b| b.memory.read(gl, at, out))
+        let reads = self.reads.as_ref();
+        self.banshee
+            .as_ref()
+            .is_ok_and(|b| b.memory.read(gl, reads, at, out))
     }
 
     /// Rows `top..bottom` of a buffer's pixels as drawn, at the card's
@@ -1207,10 +1397,35 @@ impl VoodooGl {
                 }
             } else {
                 let band = ((top as usize * scale) as i32, (rows * scale) as i32);
-                if !self.read_depth(gl, target, (sw, sh), band, &mut bytes) {
+                let Some(from) = self.resolve_depth(gl, target, (sw, sh), band) else {
                     restore(gl);
                     return false;
+                };
+                if let Some(reads) = &self.reads {
+                    let depth = match self.depth {
+                        Some(Depth::Texture(depth)) => Some(depth),
+                        _ => self.resolved.borrow().texture(),
+                    };
+                    let size = (w as u32, scale as u32);
+                    let read =
+                        depth.is_some_and(|d| reads.depths(gl, d, size, (top, bottom), &mut bytes));
+                    restore(gl);
+                    if !read {
+                        return false;
+                    }
+                    let packed = bytes.as_chunks::<2>().0.chunks_exact(w.next_multiple_of(2));
+                    for (out, row) in out.chunks_exact_mut(w).zip(packed) {
+                        for (value, &bytes) in out.iter_mut().zip(row) {
+                            *value = u16::from_le_bytes(bytes);
+                        }
+                    }
+                    return true;
                 }
+                bytes.resize(sw as usize * rows * scale * 4, 0);
+                gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(from));
+                let rect = (0, band.0, sw, band.1);
+                readback::read_rows(gl, rect, glow::DEPTH_COMPONENT, glow::FLOAT, &mut bytes);
+                gl.bind_framebuffer(glow::FRAMEBUFFER, None);
                 let depth = bytes.as_chunks::<4>().0;
                 let middle = |x: usize, y: usize| {
                     (y * scale + scale / 2) * sw as usize + x * scale + scale / 2
@@ -1226,30 +1441,26 @@ impl VoodooGl {
         true
     }
 
-    /// The depth buffer's values in the band of `height` rows from row
-    /// `y` up of a buffer of size `(w, h)`, as floats in `bytes`: with
-    /// multisampling through the depth scratch, one sample a pixel.
-    /// False if they couldn't be read.
+    /// The framebuffer whose depth buffer has the values of the band of
+    /// `height` rows from row `y` up of a buffer of size `(w, h)`: with
+    /// multisampling the depth scratch, which gets one sample a pixel of
+    /// them. None if there is none to resolve them into.
     ///
     /// # Safety
     /// See `VoodooGl`.
-    unsafe fn read_depth(
+    unsafe fn resolve_depth(
         &self,
         gl: &glow::Context,
         target: &Target,
         (w, h): (i32, i32),
         (y, height): (i32, i32),
-        bytes: &mut Vec<u8>,
-    ) -> bool {
-        bytes.resize(w as usize * height as usize * 4, 0);
+    ) -> Option<glow::Framebuffer> {
         // SAFETY: the caller's.
         unsafe {
-            let from = match target.samples {
+            Some(match target.samples {
                 None => target.fbo,
                 Some((samples, _, _)) => {
-                    let Some(resolved) = self.resolved.borrow_mut().bind(gl, (w, h)) else {
-                        return false;
-                    };
+                    let resolved = self.resolved.borrow_mut().bind(gl, (w, h))?;
                     gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(samples));
                     let (top, bottom) = (y, y + height);
                     gl.blit_framebuffer(
@@ -1266,19 +1477,15 @@ impl VoodooGl {
                     );
                     resolved
                 }
-            };
-            gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(from));
-            let rect = (0, y, w, height);
-            readback::read_rows(gl, rect, glow::DEPTH_COMPONENT, glow::FLOAT, bytes);
-            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            })
         }
-        true
     }
 
     fn run_commands(&mut self, gl: &glow::Context, commands: &[Command]) {
         self.unread.forget();
         for command in commands {
             self.alpha.command(command);
+            self.alpha_used |= self.alpha.owner.is_some();
             // Only triangles draw what `unread` can follow; textures
             // aren't drawn into, and staged pixels are drawn by
             // `flush_staging`, which forgets then.
@@ -1481,10 +1688,13 @@ impl VoodooGl {
     /// block of `scale` by `scale` pixels: every sample of a pixel of the
     /// destination gets the source's pixel as resolved, which is what a
     /// read back of either takes (`read_buffer`). Without samples it is a
-    /// blit between the framebuffers. With them it is a quad drawn from
-    /// the source's texture into the destination's samples, as OpenGL
-    /// blits into a framebuffer of samples only from one with the same
-    /// rectangle.
+    /// blit between the framebuffers, and within one buffer two of them,
+    /// through the colour scratch: OpenGL ES refuses a blit from a buffer
+    /// into itself, also where the rectangles share no pixel (section
+    /// 4.3.3 of its 3.0.6 specification). With samples it is a quad drawn
+    /// from the source's texture into the destination's samples, as
+    /// OpenGL blits into a framebuffer of samples only from one with the
+    /// same rectangle.
     fn copy(&mut self, gl: &glow::Context, copy: &BufferCopy) {
         let [left, right, top, bottom] = copy.rect;
         let [x, y] = copy.src;
@@ -1507,7 +1717,17 @@ impl VoodooGl {
             gl.disable(glow::SCISSOR_TEST);
             gl.color_mask(true, true, true, true);
             if to.samples.is_none() {
-                gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(from.fbo));
+                let (source, y) = if copy.from == copy.to {
+                    // The rows whole, as `pick` takes them.
+                    let mut scratch = self.picked.borrow_mut();
+                    match pick(gl, &mut scratch, from.fbo, (sw, y), 1, (sw, h)) {
+                        Some(rows) => (rows, 0),
+                        None => (from.fbo, y),
+                    }
+                } else {
+                    (from.fbo, y)
+                };
+                gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(source));
                 gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(to.fbo));
                 let (bits, nearest) = (glow::COLOR_BUFFER_BIT, glow::NEAREST);
                 let (x1, y1, right, bottom) = (x + w, y + h, left + w, top + h);
@@ -1536,6 +1756,7 @@ impl VoodooGl {
     fn resync(&mut self, gl: &glow::Context, snapshot: &Snapshot) {
         self.drop_targets(gl);
         self.staging.clear();
+        self.alpha_used = false;
         let layout = &snapshot.layout;
         (self.width, self.height) = (layout.width.max(1), layout.height.max(1));
         let (w, h) = self.scaled();
@@ -1770,8 +1991,13 @@ impl VoodooGl {
             && s.alpha_mode & (1 << 4) != 0
             && s.fbz_mode & (1 << 8) != 0
             && s.fbz_mode & (1 << 9) != 0;
+        // On OpenGL ES the driver may give the shader that pixel, in the
+        // order the triangles come.
         let single = target.samples.is_none();
-        let barrier = self.texture_barrier.filter(|_| card_blend && single);
+        let fetch = self.fetch.as_ref().filter(|_| card_blend && single);
+        let barrier = self
+            .texture_barrier
+            .filter(|_| card_blend && single && fetch.is_none());
         let mut copy_samples = match target.samples {
             Some((_, _, n)) if self.per_sample.is_some() => n,
             _ => 1,
@@ -1779,7 +2005,7 @@ impl VoodooGl {
         // A new copy has none of the buffer yet. Only a draw that reads
         // the copy makes one: one that doesn't, or one behind the barrier
         // (where there is no copy), leaves `unread` following.
-        if card_blend && barrier.is_none() {
+        if card_blend && barrier.is_none() && fetch.is_none() {
             let mut made = blend_copy_ready(&mut self.blend_copy, gl, size, copy_samples);
             if made.is_none() && copy_samples > 1 {
                 // OpenGL has no copy of the samples (`blend_copy_ready`
@@ -1815,10 +2041,49 @@ impl VoodooGl {
         let rgb = fbz & (1 << 9) != 0;
         let (w, h) = size;
         let scale = self.scale as f32;
-        let p = match &self.per_sample {
-            Some(p) if per_sample => p,
+        let p = match (&self.per_sample, fetch) {
+            (_, Some(p)) => p,
+            (Some(p), None) if per_sample => p,
             _ => &self.triangle,
         };
+        // The program made for these registers, once there is one. The
+        // depth of a draw with a constant depth to test takes two passes of
+        // one program, which stays the common one.
+        let mut p = p;
+        if !per_sample
+            && !constant_depth
+            && let Some(variants) = &mut self.variants
+        {
+            let mut units = 0;
+            let mut tmode = [0; 2];
+            for (unit, t) in s.tmu.iter().enumerate() {
+                if let Some(t) = t.as_ref().filter(|t| self.textures.contains_key(&t.texture)) {
+                    units |= 1 << unit;
+                    tmode[unit] = t.mode;
+                }
+            }
+            if s.send_config.is_some() && units & 1 != 0 {
+                units |= 4;
+            }
+            let key = variants::Modes {
+                fbzcp: s.fbz_color_path,
+                fbz: s.fbz_mode,
+                alpha: s.alpha_mode,
+                fog: s.fog_mode,
+                tmode,
+                units,
+                gl_sampling: self.texture_anisotropy.is_some(),
+                dither: self.dither,
+                card_blend: if card_blend { 1 + has_alpha as u32 } else { 0 },
+            }
+            .key();
+            if variants.draw(gl, &key, fetch.is_some())
+                && let Some(made) = self.variants.as_ref().and_then(|v| v.program(&key))
+            {
+                p = made;
+            }
+        }
+        let p = p;
         // SAFETY: see `VoodooGl`.
         unsafe {
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.draw_fbo()));
@@ -1863,6 +2128,7 @@ impl VoodooGl {
                 (&p.uniforms.u_fbzcp, s.fbz_color_path),
                 (&p.uniforms.u_fbz, s.fbz_mode),
                 (&p.uniforms.u_alpha, s.alpha_mode),
+                (&p.uniforms.u_alpha_ref, s.alpha_mode >> 24),
                 (&p.uniforms.u_fog, s.fog_mode),
                 (&p.uniforms.u_color0, s.color0),
                 (&p.uniforms.u_color1, s.color1),
@@ -1939,7 +2205,9 @@ impl VoodooGl {
             };
             p.uniforms.u_card_blend.set(gl, card_blend_mode);
             let copy = match &self.blend_copy {
-                Some((copy, _)) if card_blend && barrier.is_none() => copy.as_ref(),
+                Some((copy, _)) if card_blend && barrier.is_none() && fetch.is_none() => {
+                    copy.as_ref()
+                }
                 _ => None,
             };
             let read = match barrier {
@@ -1953,15 +2221,31 @@ impl VoodooGl {
                 gl.active_texture(glow::TEXTURE3);
                 gl.bind_texture(read_target, Some(read));
             }
+            // At the card's size a point's triangle decides about one place,
+            // the pixel's centre, which is on its edges. OpenGL leaves it to
+            // the driver which side of an edge gets that place. Those tried
+            // draw it on an upper edge, as the card does, and not on a
+            // lower one, where it is with the Y origin at the bottom.
+            let larger = self.scale > 1 || self.samples > 1;
+            let points = if larger || fbz & (1 << 17) != 0 {
+                fill_points(&draw.vertices, s)
+            } else {
+                Cow::Borrowed(&draw.vertices[..])
+            };
+            let vertices = if larger {
+                fill_outer_pixels(&points, s)
+            } else {
+                points.as_ref().into()
+            };
             // The runs of triangles to draw, and before each, what makes the
             // pixels drawn since the last barrier or copy readable for the
             // shader to blend with (`Unread`). A draw that doesn't read the
             // buffer is one run, which `unread` notes.
-            let runs = if card_blend {
-                self.unread.blend(s.dest, &draw.vertices)
+            let runs = if card_blend && fetch.is_none() {
+                self.unread.blend(s.dest, &vertices)
             } else {
-                self.unread.draw(s.dest, &draw.vertices);
-                vec![(0, draw.vertices.len(), None)]
+                self.unread.draw(s.dest, &vertices);
+                vec![(0, vertices.len(), None)]
             };
             let under = |catch: Option<Catch>| {
                 let Some(catch) = catch else { return };
@@ -1996,7 +2280,11 @@ impl VoodooGl {
 
             gl.bind_vertex_array(Some(self.vao));
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(self.vbo));
-            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, vertex_bytes(&draw.vertices), glow::STREAM_DRAW);
+            gl.buffer_data_u8_slice(
+                glow::ARRAY_BUFFER,
+                vertex_bytes(&vertices),
+                glow::STREAM_DRAW,
+            );
             if constant_depth && depth_write {
                 // The card compares zaColor but stores the interpolated
                 // depth. GL uses gl_FragDepth for both: record which samples
@@ -2080,16 +2368,45 @@ impl VoodooGl {
         // SAFETY: see `VoodooGl`.
         unsafe {
             gl.disable(glow::BLEND);
-            self.clip(gl, Some([l, r, t, b]));
+            // A clear of all of the buffer and all of its planes is free
+            // on a GPU that draws in tiles, which loads the tiles for any
+            // other: without a clip, with the alpha while it holds no
+            // alpha planes (`alpha_used`), and the depth buffer's
+            // stencil, which the draws that use it clear themselves.
+            let all = l == 0 && t == 0 && r >= self.width && b >= self.height;
+            self.clip(gl, (!all).then_some([l, r, t, b]));
+            let depth = fill
+                .aux
+                .filter(|_| !fill.alpha_planes && self.depth.is_some());
+            if all && depth.is_some() {
+                // Depths took the place of all the alpha planes.
+                self.alpha_used = false;
+            }
+            let alpha = !self.alpha_used;
             let own = self.targets.get(&fill.dest);
             let Some(target) = own.or_else(|| self.targets.values().next()) else {
                 return;
             };
             let own = own.is_some();
             gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.draw_fbo()));
-            if let Some(pattern) =
-                fill.pattern.as_deref().filter(|_| self.dither && fill.color.is_some())
-            {
+            let pattern = fill
+                .pattern
+                .as_deref()
+                .filter(|_| self.dither && fill.color.is_some());
+            if let Some(aux) = depth {
+                gl.depth_mask(true);
+                gl.clear_depth(aux as f64 / 65535.0);
+                gl.clear_stencil(0);
+                gl.clear(glow::DEPTH_BUFFER_BIT | glow::STENCIL_BUFFER_BIT);
+            }
+            if let Some(pattern) = pattern {
+                if all {
+                    // The dithered colour covers it, but its tiles would be
+                    // loaded.
+                    gl.color_mask(true, true, true, alpha);
+                    gl.clear_color(0.0, 0.0, 0.0, 1.0);
+                    gl.clear(glow::COLOR_BUFFER_BIT);
+                }
                 // The colour as the card dithers it, through the clip.
                 gl.color_mask(true, true, true, false);
                 gl.disable(glow::DEPTH_TEST);
@@ -2105,26 +2422,17 @@ impl VoodooGl {
                 gl.bind_vertex_array(Some(self.quad_vao));
                 gl.draw_arrays(glow::TRIANGLE_STRIP, 0, 4);
             } else if let Some(color) = fill.color {
-                gl.color_mask(true, true, true, false);
+                gl.color_mask(true, true, true, alpha);
                 let c = |shift: u32| ((color >> shift) & 0xFF) as f32 / 255.0;
                 gl.clear_color(c(16), c(8), c(0), 1.0);
                 gl.clear(glow::COLOR_BUFFER_BIT);
             }
-            if let Some(aux) = fill.aux {
-                // The alpha planes go into the alpha of the colour buffer
-                // the fill is for (`AlphaPlanes`), and of no other.
-                if fill.alpha_planes {
-                    if !own {
-                        return;
-                    }
-                    gl.color_mask(false, false, false, true);
-                    gl.clear_color(0.0, 0.0, 0.0, (aux & 0xFF) as f32 / 255.0);
-                    gl.clear(glow::COLOR_BUFFER_BIT);
-                } else if self.depth.is_some() {
-                    gl.depth_mask(true);
-                    gl.clear_depth(aux as f64 / 65535.0);
-                    gl.clear(glow::DEPTH_BUFFER_BIT);
-                }
+            // The alpha planes go into the alpha of the colour buffer the
+            // fill is for (`AlphaPlanes`), and of no other.
+            if let Some(aux) = fill.aux.filter(|_| fill.alpha_planes && own) {
+                gl.color_mask(false, false, false, true);
+                gl.clear_color(0.0, 0.0, 0.0, (aux & 0xFF) as f32 / 255.0);
+                gl.clear(glow::COLOR_BUFFER_BIT);
             }
         }
     }
@@ -2502,6 +2810,23 @@ fn copy_rect(gl: &glow::Context, from: glow::Framebuffer, to: glow::Framebuffer,
     }
 }
 
+/// How a fragment shader of the context `gl` of `glsl` gets the pixel it
+/// draws over: the `#extension` line, and what triangle.frag wants defined
+/// for it. None where OpenGL ES has neither extension, and on desktop
+/// OpenGL, where the texture barrier does the same.
+fn fetch(gl: &glow::Context, glsl: Glsl) -> Option<(&'static str, &'static str)> {
+    let extensions = gl.supported_extensions();
+    let has = |name: &str| glsl == Glsl::Es300 && extensions.contains(name);
+    if has("GL_EXT_shader_framebuffer_fetch") {
+        let line = "#extension GL_EXT_shader_framebuffer_fetch : require\n";
+        return Some((line, "#define FETCH_EXT\n"));
+    }
+    has("GL_ARM_shader_framebuffer_fetch").then_some((
+        "#extension GL_ARM_shader_framebuffer_fetch : require\n",
+        "#define FETCH_ARM\n",
+    ))
+}
+
 /// `VoodooGl::blend_copy`: the copy, if OpenGL could make it, its size
 /// and its samples a pixel.
 type BlendCopy = Option<(Option<Target>, ((i32, i32), u32))>;
@@ -2530,14 +2855,9 @@ fn blend_copy_ready(
             eprintln!("[VOODOO] no copy of the buffer to blend with: {e}");
             // A failed allocation leaves its error queued, where the next
             // check of the context's errors (xBRZ's allocation, for one)
-            // would take it for its own. A lost context may keep
-            // reporting, so the reads stop after a few.
+            // would take it for its own.
             // SAFETY: see `VoodooGl`.
-            for _ in 0..8 {
-                if unsafe { gl.get_error() } == glow::NO_ERROR {
-                    break;
-                }
-            }
+            unsafe { readback::drop_errors(gl) };
         }
         *copy = Some((new.ok(), key));
     }
@@ -2797,6 +3117,307 @@ unsafe fn pick(
     }
 }
 
+/// The triangles `vertices` of a draw with `state`, with a square of the
+/// whole pixel in place of each of Glide's points.
+///
+/// 3dfx's released Glide for the Voodoo Graphics, Voodoo2 and Voodoo3 draws
+/// a point (grDrawPoint) as the same small triangle: a corner on the
+/// pixel's centre, one half a pixel to the right and one half a pixel below
+/// that ("the pixel center that is drawn is exactly at vertex A", gdraw.c).
+/// So does the built-in Glide (`glide::api::draw_point`), which also draws
+/// the points of the built-in Windows' Direct3D and OpenGL. The card draws
+/// the whole pixel, as its centre is in the triangle. At more than the
+/// card's size, or with samples, OpenGL draws only the places in the pixel
+/// that the triangle covers: with the Y origin at the top one of the four
+/// at 2x, three of the nine at 3x and none of the usual four samples at 1x.
+///
+/// The square has the values at the centre, which are the ones the card
+/// draws the pixel with. The other two corners' mean nothing: the Voodoo
+/// Graphics' Glide and the built-in one leave the gradients as they were,
+/// and the Voodoo2's and Voodoo3's sends those corners without any values.
+fn fill_points<'a>(vertices: &'a [Vertex], state: &DrawState) -> Cow<'a, [Vertex]> {
+    // Rows count up from the bottom with the Y origin there (fbzMode bit
+    // 17), and the triangle's lower corner is above the centre.
+    let below = if state.fbz_mode & (1 << 17) != 0 {
+        -0.5
+    } else {
+        0.5
+    };
+    let triangles = vertices.as_chunks::<3>().0;
+    let Some(first) = triangles.iter().position(|t| point(t, below).is_some()) else {
+        return Cow::Borrowed(vertices);
+    };
+    let mut out = Vec::with_capacity(vertices.len() * 2);
+    out.extend_from_slice(triangles[..first].as_flattened());
+    for t in &triangles[first..] {
+        let Some(centre) = point(t, below) else {
+            out.extend_from_slice(t);
+            continue;
+        };
+        let [x, y] = centre.pos;
+        let corner = |dx: f32, dy: f32| Vertex {
+            pos: [x + dx, y + dy],
+            ..*centre
+        };
+        let [a, b, c, d] = [
+            corner(-0.5, -0.5),
+            corner(0.5, -0.5),
+            corner(-0.5, 0.5),
+            corner(0.5, 0.5),
+        ];
+        out.extend([a, b, c, c, b, d]);
+    }
+    Cow::Owned(out)
+}
+
+/// The corner on the pixel's centre if the triangle is one of Glide's
+/// points (`fill_points`), whose lower corner is `below` the centre. The
+/// places alone tell: the corners' values can't be compared, since the
+/// Voodoo2's and Voodoo3's Glide sends them for the centre only.
+fn point(t: &[Vertex; 3], below: f32) -> Option<&Vertex> {
+    // Most triangles are larger, which one look settles.
+    if (t[0].pos[0] - t[1].pos[0]).abs() > 0.5 {
+        return None;
+    }
+    // Glide's versions send the corners in different orders.
+    [[0, 1, 2], [1, 2, 0], [2, 0, 1]]
+        .into_iter()
+        .find_map(|corners| {
+            let [centre, b, c] = corners.map(|i| &t[i]);
+            let from = |v: &Vertex| [v.pos[0] - centre.pos[0], v.pos[1] - centre.pos[1]];
+            let (b, c) = (from(b), from(c));
+            let (right, corner) = ([0.5, 0.0], [0.5, below]);
+            let shape = (b == right && c == corner) || (b == corner && c == right);
+            (shape && centre.pos.map(|v| v.rem_euclid(1.0)) == [0.5; 2]).then_some(centre)
+        })
+}
+
+/// The triangles `vertices` of a draw with `state`, with what a renderer
+/// that draws a pixel at several points needs for the outermost pixels the
+/// clip rectangle lets through.
+///
+/// Direct3D has its pixels' centres at whole coordinates, the card half a
+/// pixel further on, so a Direct3D shape from 0 on starts at the centre of
+/// the card's first pixel. The card cuts coordinates off to sixteenths of a
+/// pixel, so where the game's 0 came out a little less, the shape starts a
+/// sixteenth before the centre. A Glide game can end its shapes a little
+/// before the screen does, as Team Apache does at 799.75 of 800. The card
+/// draws such a pixel whole, as its centre is in the shape. At more than the
+/// card's size, or with samples, the points outside the shape aren't in it,
+/// and showed what was there before as a line along the picture's edge.
+///
+/// So each triangle with an edge between such a pixel's centre and the clip
+/// rectangle's edge is followed by a strip from there to the rectangle's
+/// edge, with the values at the centres, which are the ones the card draws
+/// the pixels with. Only the triangle on the inner side of the edge gets
+/// one. Strips meet where their triangles do, so shapes that meet have no
+/// gap. A triangle that comes from outside the clip rectangle and ends there
+/// with an edge is left out: the card draws none of it, and the strip of the
+/// shape it meets would blend with it. The other triangles stay as they are.
+fn fill_outer_pixels<'a>(vertices: &'a [Vertex], state: &DrawState) -> Cow<'a, [Vertex]> {
+    let sides = Side::all(state);
+    // Few draws have a vertex there. A look at each vertex, without a
+    // branch, settles the others.
+    if !vertices.iter().fold(false, |any, v| {
+        sides.iter().fold(any, |any, side| any | side.near(v))
+    }) {
+        return Cow::Borrowed(vertices);
+    }
+    // A triangle's edges at a side, each by its ends and the corner across.
+    let edges_at = |t: &'a [Vertex; 3], side: &Side| {
+        let edges = [[0, 1, 2], [1, 2, 0], [2, 0, 1]].map(|corners| corners.map(|i| &t[i]));
+        let (side, mut edges) = (*side, edges.into_iter());
+        std::iter::from_fn(move || edges.find(|[a, b, _]| side.near(a) && side.near(b)))
+    };
+    let triangles = vertices.as_chunks::<3>().0;
+    if !triangles
+        .iter()
+        .any(|t| sides.iter().any(|side| edges_at(t, side).next().is_some()))
+    {
+        return Cow::Borrowed(vertices);
+    }
+    let to = |v: Vertex, pos: [f32; 2]| Vertex { pos, ..v };
+    let mut out = Vec::with_capacity(vertices.len() + 18);
+    for t in triangles {
+        // The card draws none of a triangle that doesn't come further in. One
+        // with only a corner there stays: it is part of a mesh that goes on
+        // past the clip rectangle, which has no strip to fill the hole it
+        // would leave.
+        if sides
+            .iter()
+            .any(|side| t.iter().all(|v| side.before(v)) && edges_at(t, side).next().is_some())
+        {
+            continue;
+        }
+        out.extend_from_slice(t);
+        // Without an area it has no values between its corners.
+        if area(t) == 0.0 {
+            continue;
+        }
+        let edges = sides.each_ref().map(|side| {
+            let mut edges = edges_at(t, side);
+            let inner = edges.find(|[a, b, across]| side.faces([a, b], across));
+            inner.map(|[a, b, _]| [a, b])
+        });
+        for (side, ends) in sides.iter().zip(&edges) {
+            let Some(ends) = ends else { continue };
+            let [(a, outer_a), (b, outer_b)] = ends.map(|v| {
+                let mut pos = v.pos;
+                pos[side.axis] = side.centre;
+                let values = values_at(t, v, pos);
+                pos[side.axis] = side.border;
+                (to(values, v.pos), to(values, pos))
+            });
+            out.extend([a, b, outer_a, outer_a, b, outer_b]);
+        }
+        // The corner pixels, outside both of their centre lines: past the
+        // ends of a column's edge.
+        for (column, ends) in sides[..2].iter().zip(&edges) {
+            let Some([a, b]) = ends else { continue };
+            for row in &sides[2..] {
+                let v = if row.inside(a) < row.inside(b) { a } else { b };
+                if row.near(v) {
+                    let values = values_at(t, v, [column.centre, row.centre]);
+                    let ([left, top], [x, y]) = ([column.border, row.border], v.pos);
+                    let corners = [[left, top], [x, top], [left, y], [x, y]];
+                    let [a, b, c, d] = corners.map(|pos| to(values, pos));
+                    out.extend([a, b, c, c, b, d]);
+                }
+            }
+        }
+    }
+    Cow::Owned(out)
+}
+
+/// One side of the clip rectangle, for `fill_outer_pixels`.
+#[derive(Clone, Copy)]
+struct Side {
+    /// 0 for the left and right sides, 1 for the top and bottom ones.
+    axis: usize,
+    /// 1 where coordinates grow into the rectangle, -1 where they grow out
+    /// of it.
+    inward: f32,
+    /// The side's coordinate.
+    border: f32,
+    /// The centre of the pixels along the side.
+    centre: f32,
+    /// The furthest inside that a shape can end for the card to draw those
+    /// pixels.
+    reach: f32,
+}
+
+impl Side {
+    /// The left, right, top and bottom sides of `state`'s clip rectangle.
+    /// Without one, no vertex is near the right and the bottom.
+    ///
+    /// The card draws a pixel whose centre is on a shape's left or upper
+    /// edge and leaves out one on its right or lower edge. With the Y origin
+    /// at the bottom (fbzMode bit 17), it is the upper edge that leaves the
+    /// pixel out and the lower one that draws it.
+    fn all(state: &DrawState) -> [Side; 4] {
+        let [left, right, top, bottom] = match state.clip {
+            Some(clip) => clip.map(|c| c as f32),
+            None => [0.0, f32::INFINITY, 0.0, f32::INFINITY],
+        };
+        let flipped = state.fbz_mode & (1 << 17) != 0;
+        let side = |axis, inward: f32, border: f32, on_edge| Side {
+            axis,
+            inward,
+            border,
+            centre: border + inward * 0.5,
+            reach: if on_edge { 0.5 } else { 0.4375 },
+        };
+        [
+            side(0, 1.0, left, true),
+            side(0, -1.0, right, false),
+            side(1, 1.0, top, !flipped),
+            side(1, -1.0, bottom, flipped),
+        ]
+    }
+
+    /// How far inside the rectangle `v` is.
+    fn inside(&self, v: &Vertex) -> f32 {
+        (v.pos[self.axis] - self.border) * self.inward
+    }
+
+    /// No further in than a shape that ends there may be for the card to
+    /// draw the side's pixels, or outside.
+    fn before(&self, v: &Vertex) -> bool {
+        self.inside(v) <= self.reach
+    }
+
+    /// Whether the triangle on the edge `a` to `b` with its other corner
+    /// `across` lies on the edge's inner side.
+    fn faces(&self, [a, b]: [&Vertex; 2], across: &Vertex) -> bool {
+        // Along the side, how far the edge goes, and where it is level with
+        // the corner across.
+        let along = 1 - self.axis;
+        let [from, to, at] = [a, b, across].map(|v| f64::from(v.pos[along]));
+        let [a, b, across] = [a, b, across].map(|v| f64::from(self.inside(v)));
+        from != to && across > a + (b - a) * (at - from) / (to - from)
+    }
+
+    /// `before`, and inside.
+    fn near(&self, v: &Vertex) -> bool {
+        let inside = self.inside(v);
+        (inside > 0.0) & (inside <= self.reach)
+    }
+}
+
+/// From `o` to `p`.
+fn from(o: [f32; 2], p: [f32; 2]) -> [f64; 2] {
+    [p[0] - o[0], p[1] - o[1]].map(f64::from)
+}
+
+fn cross(a: [f64; 2], b: [f64; 2]) -> f64 {
+    a[0] * b[1] - a[1] * b[0]
+}
+
+/// Twice a triangle's area, with the sign of its winding.
+fn area([a, b, c]: &[Vertex; 3]) -> f64 {
+    cross(from(a.pos, b.pos), from(a.pos, c.pos))
+}
+
+/// Vertex `v` of the triangle `t`, moved to `pos` with the values the
+/// triangle has there, inside it or not: they are linear across the screen.
+/// For a thin triangle, less than a pixel away can be far out of its own
+/// values, and then it gets some between them.
+fn values_at(t: &[Vertex; 3], v: &Vertex, pos: [f32; 2]) -> Vertex {
+    let [a, b, c] = t;
+    let (ab, ac, moved) = (from(a.pos, b.pos), from(a.pos, c.pos), from(v.pos, pos));
+    let area = cross(ab, ac);
+    // On the spot, the vertex's own values to the bit. A triangle without
+    // area has no others.
+    if moved == [0.0; 2] || area == 0.0 {
+        return Vertex { pos, ..*v };
+    }
+    let (to_b, to_c) = (cross(moved, ac) / area, cross(ab, moved) / area);
+    // How much of each corner the place has, 1 together.
+    let own = t.each_ref().map(|corner| f64::from(corner.pos == v.pos));
+    let parts = [own[0] - to_b - to_c, own[1] + to_b, own[2] + to_c];
+    let far = parts.iter().any(|part| !(-1.0..=2.0).contains(part));
+    let within = parts.map(|part| part.clamp(0.0, 1.0));
+    let all: f64 = within.iter().sum();
+    let at = |value: &dyn Fn(&Vertex) -> f32| {
+        if far {
+            let values = t
+                .iter()
+                .zip(within)
+                .map(|(corner, part)| f64::from(value(corner)) * part);
+            return (values.sum::<f64>() / all) as f32;
+        }
+        let [v, a, b, c] = [v, a, b, c].map(|p| f64::from(value(p)));
+        (v + (b - a) * to_b + (c - a) * to_c) as f32
+    };
+    Vertex {
+        pos,
+        color: std::array::from_fn(|i| at(&|p| p.color[i])),
+        zw: std::array::from_fn(|i| at(&|p| p.zw[i])),
+        tex: std::array::from_fn(|unit| std::array::from_fn(|i| at(&|p| p.tex[unit][i]))),
+        ..*v
+    }
+}
+
 fn vertex_bytes(vertices: &[Vertex]) -> &[u8] {
     // SAFETY: a Vertex is repr(C) and all f32, so it has no padding, and
     // any bytes may be read as u8.
@@ -2899,9 +3520,11 @@ pub(crate) mod tests {
     /// Every 3dfx shader compiles in every dialect a context may take (the
     /// per-sample program in GLSL 1.50 only, the one `VoodooGl` makes it
     /// in), where glslang's validator is installed. OpenGL ES is what
-    /// RetroArch has on Android, and no OpenGL test runs it. CI sets
-    /// `RUST_DOS_REQUIRE_GLSLANG`, so that there a missing validator fails
-    /// the test instead of skipping it.
+    /// RetroArch has on Android, and CI runs no OpenGL test on it: run by
+    /// hand with `VOODOO_TEST_GLES=1`, the tests that take
+    /// `test_context_either` draw on it. CI sets `RUST_DOS_REQUIRE_GLSLANG`,
+    /// so that there a missing validator fails the test instead of skipping
+    /// it.
     #[test]
     fn sources_compile() {
         use super::*;
@@ -2929,6 +3552,8 @@ pub(crate) mod tests {
             ("banshee", BANSHEE_FRAG),
             ("blit", BLIT_FRAG),
             ("load", LOAD_FRAG),
+            ("bytes", reads::BYTES_FRAG),
+            ("depths", reads::DEPTHS_FRAG),
         ];
         for glsl in [Glsl::Gl130, Glsl::Gl150, Glsl::Es300] {
             let mut programs = vec![("triangle", TRIANGLE_VERT, TRIANGLE_FRAG)];
@@ -3044,13 +3669,16 @@ pub(crate) mod tests {
     fn read_buffer_gives_back_the_buffers() {
         use super::*;
         use crate::voodoo::mirror::Layout;
-        let t = test_context("Read buffer");
+        let t = test_context_either("Read buffer");
         let gl = t.gl;
-        let (w, h) = (16u32, 12u32);
+        // An odd width, whose last value a pass of `Reads` has alone, and
+        // every value of the buffers.
+        let (w, h) = (257u32, 256u32);
         let colour: Vec<u16> = (0..w * h).map(|i| (i * 40503) as u16).collect();
-        let depth: Vec<u16> = (0..w * h).map(|i| (i * 977 + 3) as u16).collect();
-        for (scale, samples) in [(1, 1), (2, 1), (2, 4)] {
-            let mut renderer = VoodooGl::new(&gl, Glsl::Gl150, scale, samples, 1).unwrap();
+        let depth: Vec<u16> = (0..w * h).map(|i| i as u16).collect();
+        for (scale, samples) in [(1, 1), (2, 1), (3, 1), (1, 4), (2, 4)] {
+            let mut renderer = VoodooGl::new(&gl, t.glsl, scale, samples, 1).unwrap();
+            assert_eq!(renderer.read_problem(), None);
             renderer.run(
                 &gl,
                 Recording {
@@ -3075,17 +3703,462 @@ pub(crate) mod tests {
             let case = format!("scale {scale}, {samples} samples");
             // 3 rows, then 7 and 12 grow the colour scratch, and 3 again
             // reuses it.
-            for (top, bottom) in [(2, 5), (5, 12), (0, h), (2, 5)] {
+            for (top, bottom) in [(2, 5), (5, 12), (0, h), (h - 1, h), (2, 5)] {
                 let rows = (top * w) as usize..(bottom * w) as usize;
                 let mut out = vec![0u16; rows.len()];
                 assert!(renderer.read_buffer(&gl, Some(0), (top, bottom), &mut out), "{case}");
                 let at = format!("{case}, rows {top}..{bottom}");
-                assert_eq!(out, colour[rows.clone()], "colour, {at}");
+                assert!(out == colour[rows.clone()], "colour, {at}");
                 assert!(renderer.read_buffer(&gl, None, (top, bottom), &mut out), "{case}");
-                assert_eq!(out, depth[rows], "depth, {at}");
+                assert!(out == depth[rows], "depth, {at}");
             }
             renderer.destroy(&gl);
         }
+    }
+
+    /// A fill of the colours leaves the alpha planes that the buffer
+    /// holds, also once a write to the auxiliary buffer has changed some
+    /// of them. Without any, and once depths took their place, it writes
+    /// all of the pixel, for GPUs that draw in tiles.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn a_fill_of_the_colours_leaves_the_alpha_planes() {
+        use super::*;
+        use crate::voodoo::mirror::{Fill, Layout};
+        let t = test_context_either("Alpha planes");
+        let gl = &t.gl;
+        let mut renderer = VoodooGl::new(gl, t.glsl, 1, 1, 1).unwrap();
+        let (w, h) = (16u32, 8u32);
+        let layout = Layout {
+            width: w,
+            height: h,
+            color: vec![0],
+            aux: Some(0x1_0000),
+        };
+        let fill = |color: Option<u32>, aux: Option<u16>, alpha_planes: bool| {
+            Command::Fill(Fill {
+                dest: 0,
+                rect: [0, w, 0, h],
+                color,
+                aux,
+                alpha_planes,
+                pattern: None,
+            })
+        };
+        let alphas = |renderer: &VoodooGl| {
+            let mut rgba = vec![0u8; (w * h * 4) as usize];
+            // SAFETY: the context and framebuffer belong to this thread.
+            unsafe {
+                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(renderer.targets[&0].fbo));
+                let pixels = glow::PixelPackData::Slice(Some(&mut rgba));
+                let (w, h) = (w as i32, h as i32);
+                gl.read_pixels(0, 0, w, h, glow::RGBA, glow::UNSIGNED_BYTE, pixels);
+                gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            }
+            rgba.as_chunks::<4>()
+                .0
+                .iter()
+                .map(|p| p[3])
+                .collect::<Vec<u8>>()
+        };
+        let start = Command::Resync(Box::new(Snapshot {
+            layout,
+            color: vec![vec![0; (w * h) as usize]],
+            aux: Some(vec![0; (w * h) as usize]),
+        }));
+        renderer.run_early(gl, &[start, fill(Some(0x20_4060), Some(0x40), true)]);
+        assert_eq!(alphas(&renderer), vec![0x40; (w * h) as usize]);
+        let depth = Command::Pixels(Pixels {
+            dest: None,
+            x: 3,
+            y: 2,
+            values: vec![0x1234],
+        });
+        renderer.run_early(gl, &[depth, fill(Some(0x60_4020), None, false)]);
+        assert_eq!(alphas(&renderer), vec![0x40; (w * h) as usize]);
+        let depths = fill(Some(0), Some(0xFFFF), false);
+        renderer.run_early(gl, &[depths, fill(Some(0x60_4020), None, false)]);
+        assert_ne!(alphas(&renderer), vec![0x40; (w * h) as usize]);
+        renderer.destroy(gl);
+    }
+
+    /// A program with a draw's registers compiled in draws every pixel as
+    /// the common one with uniforms does, whatever the registers: both
+    /// draw the same triangles over each other with random ones, and
+    /// their colours, alphas and depths are equal after each.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn programs_for_a_draws_registers_draw_the_same() {
+        use super::*;
+        use crate::voodoo::mirror::{Draw, Layout, Level, TexUnit};
+        let t = test_context_either("Variants");
+        let gl = &t.gl;
+        let mut seed = 0x1234_5678u32;
+        let mut noise = move || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            seed >> 16
+        };
+        let (w, h) = (96u32, 64u32);
+        let texture = |id: u32, noise: &mut dyn FnMut() -> u32| {
+            let level = |l: u32| {
+                let side = 64 >> l;
+                let argb = (0..side * side).map(|_| noise() << 16 | noise()).collect();
+                Level {
+                    width: side,
+                    height: side,
+                    argb,
+                }
+            };
+            let levels = (0..7).map(level).collect();
+            Command::Texture(Box::new(Texture { id, levels }))
+        };
+        let mut start = vec![
+            Command::Resync(Box::new(Snapshot {
+                layout: Layout {
+                    width: w,
+                    height: h,
+                    color: vec![0],
+                    aux: Some(0x10_0000),
+                },
+                color: vec![(0..w * h).map(|_| noise() as u16).collect()],
+                aux: Some((0..w * h).map(|_| noise() as u16).collect()),
+            })),
+        ];
+        start.extend([1, 2].map(|id| texture(id, &mut noise)));
+        let made = [false, true].map(|variants_now| {
+            let limits = Limits {
+                no_variants: !variants_now,
+                variants_now,
+                ..Limits::default()
+            };
+            let mut made = VoodooGl::with_limits(gl, t.glsl, 1, 1, 1, limits).unwrap();
+            made.run_early(gl, &start);
+            made
+        });
+        let [mut common, mut variants] = made;
+        let picture = |renderer: &VoodooGl| {
+            let mut rgba = vec![0u8; (w * h * 4) as usize];
+            let mut depth = vec![0u16; (w * h) as usize];
+            // SAFETY: the context and framebuffer belong to this thread.
+            unsafe {
+                gl.bind_framebuffer(glow::FRAMEBUFFER, Some(renderer.targets[&0].fbo));
+                let pixels = glow::PixelPackData::Slice(Some(&mut rgba));
+                let (w, h) = (w as i32, h as i32);
+                gl.read_pixels(0, 0, w, h, glow::RGBA, glow::UNSIGNED_BYTE, pixels);
+                gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+            }
+            assert!(renderer.read_buffer(gl, None, (0, h), &mut depth));
+            (rgba, depth)
+        };
+        let mut drew = 0;
+        let mut last = Vec::new();
+        for n in 0..160 {
+            let before = picture(&common);
+            let mut word = || noise() << 16 | noise();
+            // Any mode, with the stipple and the chroma key seldom on, as
+            // they leave out pixels, and a depth test most pass.
+            let mut fbz = word() & 0x003F_FF0E | 0x600;
+            if n % 8 != 0 {
+                fbz &= !(1 << 1 | 1 << 2 | 1 << 13);
+            }
+            fbz |= [0x10 | 7 << 5, 0x10 | 3 << 5, 0][n % 3];
+            // Not a depth to test of its own (bit 20), and depth in the
+            // auxiliary buffer rather than alpha (bit 18) in most.
+            fbz &= !(1 << 20);
+            if n % 5 != 0 {
+                fbz &= !(1 << 18);
+            }
+            let factors = [0, 1, 2, 3, 4, 5, 6, 7, 15];
+            let mut factor = || factors[word() as usize % factors.len()];
+            let blend = factor() << 8 | factor() << 12 | 4 << 16;
+            let alpha = word() & 0xFF00_001E | blend | (n % 4 == 0) as u32;
+            let mut unit = |texture| {
+                let mode = word() & 0x7FFF_F0DF;
+                Some(TexUnit {
+                    texture,
+                    mode,
+                    unfiltered: mode & 6 == 0,
+                    width: 64,
+                    height: 64,
+                    first_level: 0,
+                    lodmin: 0,
+                    lodmax: 6 << 8,
+                    lodbias: (word() & 0x1FF) as i32 - 0x100,
+                    lodmask: 0x1FF,
+                    bilinear_mask: 0xFF,
+                    detailmax: (word() & 0xFF) as i32,
+                    detailbias: (word() & 0x7FF) as i32,
+                    detailscale: word() & 7,
+                })
+            };
+            let units = [unit(1), unit(2)];
+            let state = DrawState {
+                dest: 0,
+                fbz_color_path: word() & 0x1BFF_FFFF,
+                fbz_mode: fbz,
+                alpha_mode: alpha,
+                fog_mode: word() & 0x7F,
+                za_color: word(),
+                chroma_key: word(),
+                chroma_range: word(),
+                color0: word(),
+                color1: word(),
+                fog_color: word(),
+                stipple: word(),
+                yorigin: h - 1,
+                clip: None,
+                aux: true,
+                fogblend: std::array::from_fn(|i| i as u8 * 4),
+                fogdelta: std::array::from_fn(|i| i as i16 * 3 - 90),
+                send_config: (n % 16 == 3).then_some(0x1234_5678),
+                tmu: [units[0].filter(|_| n % 7 != 0), units[1].filter(|_| n % 2 == 0)],
+            };
+            let mut vertices = Vec::new();
+            for (x, y) in [(-8.0, -6.0), (150.0, 5.0), (4.0, 120.0)] {
+                let mut part = |most: f32| (word() & 0xFFFF) as f32 / 65536.0 * most;
+                let q = 0.2 + part(0.7);
+                let tex = |s: f32, t: f32| [s * q, t * q, q];
+                vertices.push(Vertex {
+                    pos: [x, y],
+                    color: std::array::from_fn(|_| part(280.0) - 12.0),
+                    zw: [part(65535.0), q],
+                    tex: [tex(part(400.0), part(400.0)), tex(part(90.0), part(90.0))],
+                    lod: [300.0, 100.0],
+                    grad: [[[0.9, 0.1, 0.001], [0.2, 1.1, 0.002]]; 2],
+                });
+            }
+            let draw = Command::Draw(Box::new(Draw { state, vertices }));
+            for renderer in [&mut common, &mut variants] {
+                renderer.run_early(gl, std::slice::from_ref(&draw));
+            }
+            let (one, other) = (picture(&common), picture(&variants));
+            let differ = |a: &[u8], b: &[u8]| {
+                let pairs = a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0);
+                pairs.filter(|(a, b)| a != b).count()
+            };
+            let depths = one.1.iter().zip(&other.1).filter(|(a, b)| a != b).count();
+            let colours = differ(&one.0, &other.0);
+            assert_eq!((colours, depths), (0, 0), "draw {n}: {draw:?}");
+            if one != before {
+                drew += 1;
+                last = vec![draw];
+            }
+        }
+        assert!(drew > 100, "{drew} of the draws drew");
+        assert_eq!(common.programs(), None);
+        let [there, compiling, compiled, ..] = variants.programs().unwrap();
+        assert!(there > 100 && compiling == 0 && compiled >= there, "{there}, {compiled}");
+        // A renderer without another context makes the program between two
+        // draws, and the next one starts with it, from its file where the
+        // driver gives it out. Both draw the same as the common program.
+        let dir = std::env::temp_dir();
+        let dir = dir.join(format!("rust-dos-kept-shaders-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let draw = last.as_slice();
+        for run in 0..2 {
+            let limits = Limits::default();
+            let new = || VoodooGl::with_limits(gl, t.glsl, 1, 1, 1, limits).unwrap();
+            let (mut plain, mut kept) = (new(), new());
+            let keep = Keep {
+                dir: &dir,
+                driver: "test",
+                game: Some("GAME"),
+            };
+            assert!(kept.make_programs(gl, None, Some(keep)));
+            let mut draws = 0;
+            for renderer in [&mut plain, &mut kept] {
+                renderer.run_early(gl, &start);
+            }
+            let ready = |kept: &VoodooGl| kept.programs().unwrap()[0] == 1;
+            if run == 0 {
+                assert!(!ready(&kept));
+            }
+            while draws < 20 || !ready(&kept) {
+                for renderer in [&mut plain, &mut kept] {
+                    renderer.run_early(gl, draw);
+                }
+                kept.variants.as_mut().unwrap().frame(gl);
+                draws += 1;
+                assert!(draws < 3000, "no program");
+                if draws > 20 {
+                    std::thread::sleep(std::time::Duration::from_millis(10));
+                }
+            }
+            for renderer in [&mut plain, &mut kept] {
+                renderer.run_early(gl, draw);
+            }
+            assert!(picture(&plain) == picture(&kept), "run {run}");
+            let [_, _, compiled, loaded, _] = kept.programs().unwrap();
+            eprintln!("Kept shaders, run {run}: {compiled} compiled, {loaded} loaded");
+            assert_eq!(compiled + loaded, 1);
+            let files = std::fs::read_dir(dir.join("shaders")).unwrap().flatten();
+            let programs = files.filter(|f| f.path().extension().is_some_and(|e| e == "prog"));
+            let programs = programs.count() as u64;
+            // One was written if the driver gives them out, and loaded then.
+            assert!(run == 0 || programs == loaded, "{programs} files");
+            plain.destroy(gl);
+            kept.destroy(gl);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+        // SAFETY: this thread owns the current context.
+        assert_eq!(unsafe { gl.get_error() }, glow::NO_ERROR);
+        common.destroy(gl);
+        variants.destroy(gl);
+    }
+
+    /// What the renderer has of the card's memory after 2D operations,
+    /// and its buffers after a surface was loaded and pixels were copied
+    /// within a buffer and between two, read back, are what the tests'
+    /// model of it works out, with the memory in one layer of the host's
+    /// texture and in many.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn memory_and_2d_operations_read_back_as_the_model_has_them() {
+        use super::*;
+        use crate::voodoo::gpu::Model;
+        use crate::voodoo::mirror::{Layout, Plane};
+        let t = test_context_either("Read memory");
+        let gl = &t.gl;
+        let mut seed = 0x1234_5678u32;
+        let mut noise = move || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            seed >> 16
+        };
+        let size = 1u32 << 20;
+        let (w, h) = (64u32, 48u32);
+        let plane = |start, stride, bpp, tiled| Plane {
+            start,
+            stride,
+            bpp,
+            tiled,
+        };
+        let blit = |dst: Plane, src: BlitSource, convert: Convert| {
+            let area = [3, 2, 60, 45];
+            Command::Blit(Box::new(Blit {
+                dst,
+                area,
+                rects: vec![[3, 2, 40, 45], [44, 10, 60, 30]],
+                src,
+                convert,
+                mirror: [false, true],
+                src_key: None,
+                dst_key: None,
+            }))
+        };
+        let rect = [1, 1, 58, 44];
+        let memory = |plane| BlitSource::Memory { plane, rect };
+        let commands = [
+            Command::Memory {
+                size,
+                at: 0,
+                bytes: (0..size).map(|_| noise() as u8).collect(),
+            },
+            Command::Resync(Box::new(Snapshot {
+                layout: Layout {
+                    width: w,
+                    height: h,
+                    color: vec![0x7_0000, 0x7_8000],
+                    aux: Some(0x7_C000),
+                },
+                color: (0..2)
+                    .map(|_| (0..w * h).map(|_| noise() as u16).collect())
+                    .collect(),
+                aux: Some((0..w * h).map(|_| noise() as u16).collect()),
+            })),
+            blit(
+                plane(0x1002, 300, 2, false),
+                BlitSource::Fill(0x1234),
+                Convert::None,
+            ),
+            blit(
+                plane(0x8000, 256, 4, false),
+                memory(plane(0x2_0000, 130, 2, false)),
+                Convert::Widen,
+            ),
+            blit(
+                plane(0x4_0000, 0x4000, 2, true),
+                memory(plane(0x8000, 256, 4, false)),
+                Convert::Narrow,
+            ),
+            blit(
+                plane(0xF_0123, 256, 4, false),
+                BlitSource::Buffer {
+                    buffer: 0x7_0000,
+                    rect,
+                },
+                Convert::WidenChanged,
+            ),
+            Command::Load(BufferLoad {
+                to: 0x7_8000,
+                plane: plane(0x8000, 256, 4, false),
+                size: [w, h],
+            }),
+            Command::Copy(BufferCopy {
+                from: 0x7_0000,
+                to: 0x7_0000,
+                src: [2, 1],
+                rect: [30, 60, 22, 42],
+            }),
+            Command::Copy(BufferCopy {
+                from: 0x7_0000,
+                to: 0x7_8000,
+                src: [25, 20],
+                rect: [10, 45, 3, 28],
+            }),
+        ];
+        let mut model = Model::default();
+        model.apply(&commands);
+        let cases = [(None, 1, 1), (None, 2, 4), (Some(512), 1, 1), (Some(256), 2, 1)];
+        for (most, scale, samples) in cases {
+            let limits = Limits {
+                max_texture_size: most,
+                ..Limits::default()
+            };
+            let case = format!("textures of {most:?}, scale {scale}, {samples} samples");
+            let made = VoodooGl::with_limits(gl, t.glsl, scale, samples, 1, limits);
+            let mut renderer = made.unwrap();
+            assert_eq!(renderer.read_problem(), None, "{case}");
+            assert_eq!(renderer.gpu_2d_problem(), None, "{case}");
+            renderer.run_early(gl, &commands);
+            // Whole, a page in the middle, and pages across layers.
+            for (at, len) in [(0, size), (0x8000, 0x1000), (0xF000, 0x3000)] {
+                let mut out = vec![0; len as usize];
+                assert!(renderer.read_memory(gl, at, &mut out), "{case}");
+                let expected = &model.memory[at as usize..(at + len) as usize];
+                let differ = |page: &usize| {
+                    let at = page * 0x1000;
+                    out[at..at + 0x1000] != expected[at..at + 0x1000]
+                };
+                let pages: Vec<usize> = (0..out.len() / 0x1000).filter(differ).collect();
+                assert_eq!(pages, [0; 0], "pages from {at:X}h, {case}");
+            }
+            for key in [Some(0x7_0000), Some(0x7_8000), None] {
+                let mut out = vec![0; (w * h) as usize];
+                assert!(renderer.read_buffer(gl, key, (0, h), &mut out), "{case}");
+                let expected: Vec<u16> =
+                    (0..w * h).map(|i| model.pixel(key, i % w, i / w)).collect();
+                assert!(out == expected, "buffer {key:X?}, {case}");
+            }
+            // SAFETY: this thread owns the current context.
+            assert_eq!(unsafe { gl.get_error() }, glow::NO_ERROR, "{case}");
+            renderer.destroy(gl);
+        }
+    }
+
+    /// Without its reads on OpenGL ES the renderer says why, and draws as
+    /// before; desktop OpenGL needs none of them.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn a_renderer_without_reads_says_why() {
+        use super::*;
+        let t = test_context_either("No reads");
+        let limits = Limits {
+            no_reads: true,
+            ..Limits::default()
+        };
+        let renderer = VoodooGl::with_limits(&t.gl, t.glsl, 1, 1, 1, limits).unwrap();
+        assert_eq!(renderer.read_problem().is_some(), t.glsl == Glsl::Es300);
+        renderer.destroy(&t.gl);
     }
 
     /// What is drawn over the picture covers its band of rows, at the
@@ -3809,20 +4882,8 @@ pub(crate) mod tests {
         use crate::voodoo::regs::SWAPBUFFER_CMD;
         use crate::voodoo::{Board, Now, Voodoo};
 
-        let sdl = sdl3::init().unwrap();
-        let video = sdl.video().unwrap();
-        let attrs = video.gl_attr();
-        attrs.set_context_profile(sdl3::video::GLProfile::Core);
-        attrs.set_context_version(3, 3);
-        let window = video
-            .window("Banshee composition", 8, 8)
-            .opengl()
-            .hidden()
-            .build()
-            .unwrap();
-        let _context = window.gl_create_context().unwrap();
-        // SAFETY: this thread owns the current SDL OpenGL context.
-        let gl = unsafe { glow::Context::from_loader_function(|s| proc_address(&video, s)) };
+        let t = test_context_either("Banshee composition");
+        let (gl, glsl) = (&t.gl, t.glsl);
 
         // A 160x100 desktop at 1000h, memory and CLUT of noise. It is
         // narrow, so the picture shows each pixel twice across.
@@ -4001,16 +5062,18 @@ pub(crate) mod tests {
             ];
             let mut pictures = Vec::new();
             for limits in limits {
-                let mut renderer =
-                    VoodooGl::with_limits(&gl, Glsl::Gl150, 1, 1, 1, limits).unwrap();
+                let mut renderer = VoodooGl::with_limits(gl, glsl, 1, 1, 1, limits).unwrap();
                 assert!(renderer.banshee_problem().is_none(), "{name}: {limits:?}");
                 assert_eq!(renderer.gpu_2d_problem().is_some(), limits.no_blit);
-                renderer.run(&gl, recording.clone());
+                renderer.run(gl, recording.clone());
                 // Something drawn over the picture (a message) goes on top.
                 let base = Frame::new(w as u32, h as u32);
+                // So does a black pixel of Windows' cursor, though `base`,
+                // which doesn't have the card's picture, is black there.
                 let mut screen = base.clone();
                 screen.rgba[..3].copy_from_slice(&[1, 2, 3]);
-                let (_, size) = renderer.composite(&gl, &screen, &base, 0..h).unwrap();
+                screen.cursor_pixels = vec![(h / 2 * w + w / 2) as u32];
+                let (_, size) = renderer.composite(gl, &screen, &base, 0..h).unwrap();
                 assert_eq!(size, (w as u32, h as u32));
                 let mut composed = vec![0; w * h * 4];
                 // SAFETY: the context and framebuffer belong to this thread.
@@ -4023,7 +5086,7 @@ pub(crate) mod tests {
                     gl.read_pixels(0, 0, w as i32, h as i32, format, kind, pixels);
                     assert_eq!(gl.get_error(), glow::NO_ERROR);
                 }
-                renderer.destroy(&gl);
+                renderer.destroy(gl);
                 pictures.push((limits, composed));
             }
             v.set_software_picture(true);
@@ -4031,6 +5094,7 @@ pub(crate) mod tests {
             let mut reference = vec![0; w * h * 4];
             v.render(&mut reference, w);
             reference[..3].copy_from_slice(&[1, 2, 3]);
+            reference[(h / 2 * w + w / 2) * 4..][..3].fill(0);
             for (limits, composed) in pictures {
                 let bad: Vec<usize> = (0..w * h)
                     .filter(|&i| composed[i * 4..i * 4 + 3] != reference[i * 4..i * 4 + 3])
@@ -4226,6 +5290,8 @@ pub(crate) mod tests {
     /// thread, with the window and SDL that keep it.
     pub(crate) struct TestContext {
         pub gl: glow::Context,
+        /// The dialect its shaders are in.
+        glsl: super::Glsl,
         barrier: Option<super::TextureBarrier>,
         _context: sdl3::video::GLContext,
         _window: sdl3::video::Window,
@@ -4240,19 +5306,48 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn test_context(title: &str) -> TestContext {
+        test_context_of(title, (sdl3::video::GLProfile::Core, 3, 3))
+    }
+
+    /// `test_context` with OpenGL ES 3.0, from a driver for OpenGL ES
+    /// (`libEGL` and `libGLESv2`, on Windows ANGLE's beside the test
+    /// program) where there is one.
+    pub(crate) fn test_context_es(title: &str) -> TestContext {
+        sdl3::hint::set("SDL_OPENGL_ES_DRIVER", "1");
+        test_context_of(title, (sdl3::video::GLProfile::GLES, 3, 0))
+    }
+
+    /// `test_context`, or with `VOODOO_TEST_GLES` set `test_context_es`,
+    /// for the tests of what the renderer does another way there.
+    fn test_context_either(title: &str) -> TestContext {
+        match std::env::var_os("VOODOO_TEST_GLES") {
+            Some(_) => test_context_es(title),
+            None => test_context(title),
+        }
+    }
+
+    fn test_context_of(
+        title: &str,
+        (profile, major, minor): (sdl3::video::GLProfile, u8, u8),
+    ) -> TestContext {
         let sdl = sdl3::init().unwrap();
         let video = sdl.video().unwrap();
         let attrs = video.gl_attr();
-        attrs.set_context_profile(sdl3::video::GLProfile::Core);
-        attrs.set_context_version(3, 3);
+        attrs.set_context_profile(profile);
+        attrs.set_context_version(major, minor);
         let window = video.window(title, 8, 8).opengl().hidden().build().unwrap();
         let context = window.gl_create_context().unwrap();
         // SAFETY: this thread owns the current SDL OpenGL context.
         let gl = unsafe { glow::Context::from_loader_function(|s| proc_address(&video, s)) };
         // SAFETY: as above.
         let barrier = unsafe { super::TextureBarrier::load(&gl, |s| proc_address(&video, s)) };
+        let glsl = match profile {
+            sdl3::video::GLProfile::GLES => super::Glsl::Es300,
+            _ => super::Glsl::Gl150,
+        };
         TestContext {
             gl,
+            glsl,
             barrier,
             _context: context,
             _window: window,
@@ -4395,7 +5490,11 @@ pub(crate) mod tests {
         let card = bus.voodoo.as_mut().unwrap();
         let recording = card.take_mirror().unwrap();
         let software = software_picture(&mut bus);
-        let mut renderer = VoodooGl::new(gl, Glsl::Gl150, scale, samples, 1).unwrap();
+        let glsl = match gl.version().is_embedded {
+            true => Glsl::Es300,
+            false => Glsl::Gl150,
+        };
+        let mut renderer = VoodooGl::new(gl, glsl, scale, samples, 1).unwrap();
         renderer.set_dither(on);
         renderer.set_texture_barrier(barrier);
         renderer.run(gl, resync);
@@ -4556,10 +5655,533 @@ pub(crate) mod tests {
         w(bus, 0x080, 0);
     }
 
+    /// A triangle of one colour with its corners in sixteenths of a pixel.
+    fn fine_triangle(bus: &mut crate::bus::Bus, corners: [(i32, i32); 3]) {
+        fine_triangle_alpha(bus, corners, 255);
+    }
+
+    /// `fine_triangle` with alpha `alpha`.
+    fn fine_triangle_alpha(bus: &mut crate::bus::Bus, corners: [(i32, i32); 3], alpha: u32) {
+        for (reg, v) in [(0x020, 123), (0x024, 61), (0x028, 149), (0x030, alpha)] {
+            w(bus, reg, (v << 12) | 0x800);
+        }
+        for reg in [0x040, 0x044, 0x048, 0x050, 0x060, 0x064, 0x068, 0x070] {
+            w(bus, reg, 0);
+        }
+        for (i, (x, y)) in corners.into_iter().enumerate() {
+            w(bus, 0x008 + 8 * i as u32, x as u32);
+            w(bus, 0x00C + 8 * i as u32, y as u32);
+        }
+        w(bus, 0x080, 0);
+    }
+
+    /// Glide's points are whole pixels at every scale and with samples,
+    /// opaque and blended, wherever the Y origin is and in whatever order
+    /// their corners come. Jane's F-15 draws its cockpit's text with them.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn glides_points_are_whole_pixels() {
+        let t = test_context_either("Points");
+        let orders = [[0, 1, 2], [2, 1, 0], [1, 2, 0]];
+        for (scale, samples) in [(1, 1), (2, 1), (3, 1), (4, 1), (1, 4), (2, 4)] {
+            for y_origin in [0, 1 << 17] {
+                let draw = |bus: &mut crate::bus::Bus| {
+                    draw_scene(bus, 1 << 8 | y_origin, false);
+                    for (row, blend) in [(100, 0), (110, (1 << 4) | (1 << 8) | (5 << 12))] {
+                        w(bus, 0x10C, blend);
+                        // The first and last pixels, two pairs side by side,
+                        // and one of each pair again over itself.
+                        for (n, x) in [0, 5, 6, 90, 91, 639, 5, 91].into_iter().enumerate() {
+                            let (x, y) = (x * 16 + 8, row * 16 + 8);
+                            let corners = [(x, y), (x + 8, y), (x + 8, y + 8)];
+                            let order = orders[n % 3].map(|i| corners[i]);
+                            fine_triangle_alpha(bus, order, 96);
+                        }
+                    }
+                    w(bus, 0x10C, 0);
+                };
+                let (software, opengl) =
+                    both_pictures_with(&t.gl, draw, true, scale, None, samples);
+                assert_eq!(
+                    differences(&software, &opengl, scale as usize),
+                    (0, vec![]),
+                    "{scale}x, {samples} samples, Y origin {y_origin:x}"
+                );
+            }
+        }
+    }
+
+    /// Only Glide's points get a square of the whole pixel, with the
+    /// centre's values, in whatever order their corners come; the triangles
+    /// around them stay as they are.
+    #[test]
+    fn only_glides_points_become_squares() {
+        use super::fill_points;
+        use crate::voodoo::mirror::Vertex;
+        let v = |x: f32, y: f32| Vertex {
+            pos: [x, y],
+            color: [x * 2.0, y * 3.0, 0.0, 255.0],
+            ..Vertex::default()
+        };
+        let mut state = outer_pixel_state(None);
+        let point = [v(7.5, 9.5), v(8.0, 9.5), v(8.0, 10.0)];
+        let upwards = [v(7.5, 9.5), v(8.0, 9.5), v(8.0, 9.0)];
+        let others = [
+            // As large as a point, a sixteenth off the centre.
+            [v(7.5625, 9.5), v(8.0625, 9.5), v(8.0625, 10.0)],
+            // On the centre, the card's rule leaves it out, or it is
+            // another size.
+            [v(7.5, 9.5), v(7.0, 9.5), v(7.0, 10.0)],
+            [v(7.5, 9.5), v(8.5, 9.5), v(8.5, 10.5)],
+            [v(7.5, 9.5), v(7.5, 9.5), v(7.5, 9.5)],
+        ];
+        // The pixel's two halves, on either side of a diagonal.
+        let square = [
+            [7.0, 9.0],
+            [8.0, 9.0],
+            [7.0, 10.0],
+            [7.0, 10.0],
+            [8.0, 9.0],
+            [8.0, 10.0],
+        ];
+        // The Voodoo Graphics' Glide sends them in the first order, the
+        // Voodoo2's and Voodoo3's in the last.
+        let orders = [
+            [0, 1, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [0, 2, 1],
+            [1, 0, 2],
+            [2, 1, 0],
+        ];
+        for (flipped, point, not) in [(false, point, upwards), (true, upwards, point)] {
+            state.fbz_mode = if flipped { 1 << 17 } else { 0 };
+            for order in orders {
+                let sent = order.map(|i| point[i]);
+                for other in others.iter().chain([&not]) {
+                    let drawn = [*other, sent, *other].concat();
+                    let filled = fill_points(&drawn, &state);
+                    assert_eq!(filled.len(), 12, "{order:?} {other:?}");
+                    assert_eq!((&filled[..3], &filled[9..]), (&other[..], &other[..]));
+                    for (v, pos) in filled[3..9].iter().zip(square) {
+                        assert_eq!((v.pos, v.color), (pos, point[0].color), "{order:?}");
+                    }
+                    assert_eq!(fill_points(other, &state)[..], *other);
+                }
+            }
+        }
+    }
+
+    /// A shape of the whole screen, from `start` sixteenths past its first
+    /// corner to `end` sixteenths past its last one. Direct3D's goes from 8,
+    /// the middle of the first pixel, or a little less, to 8, the middle of
+    /// the one after the last.
+    fn whole_screen(bus: &mut crate::bus::Bus, start: i32, end: i32) {
+        let (x0, y0, x1, y1) = (start, start, 640 * 16 + end, 480 * 16 + end);
+        fine_triangle(bus, [(x0, y0), (x1, y0), (x0, y1)]);
+        fine_triangle(bus, [(x1, y0), (x1, y1), (x0, y1)]);
+    }
+
+    /// A triangle with an edge on the first pixels' centres, or a little
+    /// before them, gets a strip from there to the clip rectangle's edge,
+    /// with the values at the centres. The triangles stay, and one that only
+    /// touches the centres gets none. One that ends at the centres, of which
+    /// the card draws nothing, is left out.
+    #[test]
+    fn strips_fill_the_first_pixels_before_their_centres() {
+        use super::fill_outer_pixels;
+        use crate::voodoo::mirror::Vertex;
+        let vertex = |x: f32, y: f32| Vertex {
+            pos: [x, y],
+            color: [x * 2.0, y * 3.0, 0.0, 255.0],
+            ..Vertex::default()
+        };
+        // Twice the area the triangles cover, and each one's vertices.
+        let area = |vertices: &[Vertex]| -> f32 {
+            let one = |[a, b, c]: &[Vertex; 3]| {
+                let d = |v: &Vertex| [v.pos[0] - a.pos[0], v.pos[1] - a.pos[1]];
+                let (b, c) = (d(b), d(c));
+                (b[0] * c[1] - b[1] * c[0]).abs()
+            };
+            vertices.as_chunks::<3>().0.iter().map(one).sum()
+        };
+        let mut state = outer_pixel_state(None);
+        for clip in [None, Some([100, 640, 50, 480])] {
+            state.clip = clip;
+            let (l, t) = clip.map_or((0.0, 0.0), |[l, _, t, _]| (l as f32, t as f32));
+            let v = |x: f32, y: f32| vertex(l + x, t + y);
+            // The square's halves have the column and the row.
+            let square = [
+                [v(0.5, 0.5), v(20.5, 0.5), v(20.5, 10.5)],
+                [v(0.5, 0.5), v(20.5, 10.5), v(0.5, 10.5)],
+            ]
+            .concat();
+            let filled = fill_outer_pixels(&square, &state);
+            assert_eq!(filled[..3], square[..3]);
+            assert_eq!(area(&filled), 2.0 * 20.5 * 10.5, "{clip:?}");
+            assert!(filled.iter().all(|v| v.pos[0] >= l && v.pos[1] >= t));
+            // The strip's values are the ones at the centres.
+            for v in filled.iter().filter(|v| v.pos[0] == l) {
+                assert_eq!(v.color[0], (l + 0.5) * 2.0, "{v:?}");
+            }
+            for v in filled.iter().filter(|v| v.pos[1] == t) {
+                assert_eq!(v.color[1], (t + 0.5) * 3.0, "{v:?}");
+            }
+            // A game's edge that isn't quite at 0 at one end: the strip
+            // is as wide as the edge is far in, 7 and 8 sixteenths, over 8
+            // rows, and has the centres' values all the same.
+            let uneven = [v(0.4375, 1.0), v(0.5, 9.0), v(20.5, 9.0)];
+            let filled = fill_outer_pixels(&uneven, &state);
+            assert_eq!(filled[..3], uneven);
+            assert_eq!(area(&filled), area(&uneven) + 7.5, "{clip:?}");
+            for v in &filled[3..] {
+                assert_eq!(v.color[0], (l + 0.5) * 2.0, "{v:?}");
+            }
+            // One corner there, on either side, or an edge on the clip
+            // rectangle's.
+            for other in [
+                [v(0.5, 5.0), v(20.5, 0.75), v(20.5, 10.5)],
+                [v(0.5, 5.0), v(-3.0, 1.0), v(-3.0, 9.0)],
+                [v(0.0, 1.0), v(0.0, 9.0), v(20.5, 9.0)],
+            ] {
+                assert_eq!(fill_outer_pixels(&other, &state)[..], other, "{clip:?}");
+            }
+            // A shape from outside that ends there.
+            for before in [
+                [v(0.5, 1.0), v(0.5, 9.0), v(-3.0, 9.0)],
+                [v(9.0, 0.5), v(1.0, 0.5), v(9.0, -3.0)],
+            ] {
+                assert!(fill_outer_pixels(&before, &state).is_empty(), "{clip:?}");
+            }
+        }
+        // With the Y origin at the bottom the row isn't the card's, unless
+        // the edge is before the centres.
+        state.clip = None;
+        state.fbz_mode |= 1 << 17;
+        let row = |y: f32| [vertex(0.5, y), vertex(20.5, y), vertex(9.0, 10.5)];
+        assert_eq!(fill_outer_pixels(&row(0.5), &state)[..], row(0.5));
+        assert_eq!(fill_outer_pixels(&row(0.4375), &state).len(), 9);
+    }
+
+    /// The same on the right and the bottom, where the edge is past the
+    /// centres: a strip goes on to the clip rectangle's edge, and one to
+    /// the corner. An edge on the centres gets none, as the card doesn't
+    /// draw those pixels, and nor does one of a shape that starts there.
+    #[test]
+    fn strips_fill_the_last_pixels_past_their_centres() {
+        use super::fill_outer_pixels;
+        use crate::voodoo::mirror::Vertex;
+        let v = |x: f32, y: f32| Vertex {
+            pos: [x, y],
+            color: [x * 2.0, y * 3.0, 0.0, 255.0],
+            ..Vertex::default()
+        };
+        let mut state = outer_pixel_state(None);
+        let square = [
+            [v(0.0, 0.0), v(639.75, 0.0), v(639.75, 479.75)],
+            [v(0.0, 0.0), v(639.75, 479.75), v(0.0, 479.75)],
+        ]
+        .concat();
+        // Without a clip rectangle, no side is known there.
+        assert_eq!(fill_outer_pixels(&square, &state)[..], square);
+        state.clip = Some([0, 640, 0, 480]);
+        let filled = fill_outer_pixels(&square, &state);
+        // The square, two strips and the corner, two triangles each.
+        assert_eq!(filled.len(), 4 * 6);
+        let covers = |x: f32, y: f32| {
+            let inside = |[a, b, c]: &[Vertex; 3]| {
+                let side = |a: &Vertex, b: &Vertex| {
+                    (b.pos[0] - a.pos[0]) * (y - a.pos[1]) - (b.pos[1] - a.pos[1]) * (x - a.pos[0])
+                };
+                let sides = [side(a, b), side(b, c), side(c, a)];
+                sides.iter().all(|s| *s > 0.0) || sides.iter().all(|s| *s < 0.0)
+            };
+            filled
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .filter(|t| inside(t))
+                .count()
+        };
+        for (x, y) in [(639.875, 100.0), (100.0, 479.875), (639.9, 479.8)] {
+            assert_eq!(covers(x, y), 1, "{x}, {y}");
+        }
+        for v in &filled[6..] {
+            assert!(v.pos[0] <= 640.0 && v.pos[1] <= 480.0, "{v:?}");
+            if v.pos[0] == 640.0 {
+                assert_eq!(v.color[0], 639.5 * 2.0, "{v:?}");
+            }
+            if v.pos[1] == 480.0 {
+                assert_eq!(v.color[1], 479.5 * 3.0, "{v:?}");
+            }
+        }
+        for other in [
+            [v(9.0, 1.0), v(639.5, 1.0), v(639.5, 9.0)],
+            [v(9.0, 1.0), v(639.75, 1.0), v(9.0, 9.0)],
+            [v(9.0, 1.0), v(640.0, 1.0), v(640.0, 9.0)],
+        ] {
+            assert_eq!(fill_outer_pixels(&other, &state)[..], other);
+        }
+        // The part of a shape past the right edge, which meets the square,
+        // also where the edge is slanted.
+        for past in [
+            [v(639.75, 1.0), v(700.0, 1.0), v(639.75, 9.0)],
+            [v(639.6875, 1.0), v(700.0, 5.0), v(639.75, 9.0)],
+        ] {
+            assert!(fill_outer_pixels(&past, &state).is_empty());
+        }
+        // Past the right edge, with an edge at the top alone: it stays.
+        let corner = [v(639.75, 0.5), v(700.0, 0.5), v(700.0, 60.0)];
+        assert_eq!(fill_outer_pixels(&corner, &state)[..3], corner);
+        // Two that share a slanted edge and both come from inside: the one
+        // on its inner side has the strip.
+        let (a, b) = (v(639.625, 100.0), v(639.875, 101.0));
+        assert_eq!(fill_outer_pixels(&[a, b, v(620.0, 150.0)], &state).len(), 9);
+        assert_eq!(fill_outer_pixels(&[a, b, v(639.5, 90.0)], &state).len(), 3);
+        // No strip and no corner without an area, and none of a thin
+        // triangle's values far past its corners' own.
+        let last = v(639.75, 479.75);
+        assert_eq!(
+            fill_outer_pixels(&[v(100.0, 50.0), last, last], &state).len(),
+            3
+        );
+        let red = |x, y, red| Vertex {
+            color: [red, 0.0, 0.0, 255.0],
+            ..v(x, y)
+        };
+        let thin = [
+            red(639.75, 100.0, 100.0),
+            red(639.75, 100.5, 120.0),
+            red(639.0, 0.0, 200.0),
+        ];
+        let filled = fill_outer_pixels(&thin, &state);
+        assert_eq!(filled.len(), 9);
+        assert!(filled.iter().all(|v| (100.0..=200.0).contains(&v.color[0])));
+        // With the Y origin at the bottom, the card draws the last row of a
+        // shape that ends on its centres.
+        let row = [v(1.0, 470.0), v(20.0, 479.5), v(1.0, 479.5)];
+        assert_eq!(fill_outer_pixels(&row, &state)[..], row);
+        state.fbz_mode |= 1 << 17;
+        assert_eq!(fill_outer_pixels(&row, &state).len(), 9);
+    }
+
+    /// The state of a draw without textures, blending or depth.
+    fn outer_pixel_state(
+        unit: Option<crate::voodoo::mirror::TexUnit>,
+    ) -> crate::voodoo::mirror::DrawState {
+        crate::voodoo::mirror::DrawState {
+            dest: 0,
+            fbz_color_path: 1 | (1 << 2) | (1 << 27),
+            fbz_mode: 1 << 9,
+            alpha_mode: 0,
+            fog_mode: 0,
+            za_color: 0,
+            chroma_key: 0,
+            chroma_range: 0,
+            color0: 0,
+            color1: 0,
+            fog_color: 0,
+            stipple: 0,
+            yorigin: 7,
+            clip: None,
+            aux: false,
+            fogblend: [0; 64],
+            fogdelta: [0; 64],
+            send_config: None,
+            tmu: [unit, None],
+        }
+    }
+
+    /// A Direct3D shape of the whole screen has no line at its edges at any
+    /// scale, also where it starts a little before 0: its pixels are the
+    /// card's. So are those of a Glide shape that ends a little before the
+    /// screen does.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn a_shape_of_the_whole_screen_fills_the_outer_rows_and_columns() {
+        let t = test_context("Outer pixels");
+        let settings = [(1, 1), (2, 1), (3, 1), (4, 1), (1, 4), (2, 4)];
+        let shapes = [(8, 8), (7, 8), (0, -4), (0, -7)];
+        for ((scale, samples), (start, end)) in settings
+            .into_iter()
+            .flat_map(|s| shapes.map(|shape| (s, shape)))
+        {
+            let (software, opengl) = both_pictures_with(
+                &t.gl,
+                |bus| {
+                    draw_scene(bus, 1 << 8 | 1, false);
+                    whole_screen(bus, start, end);
+                },
+                true,
+                scale,
+                None,
+                samples,
+            );
+            assert_eq!(
+                differences(&software, &opengl, scale as usize),
+                (0, vec![]),
+                "{scale}x, {samples} samples, from {start} to {end} sixteenths"
+            );
+        }
+    }
+
+    /// The points before the first pixel's centre show the texel at the
+    /// centre, not the other end of a texture that repeats, also where the
+    /// shape starts a sixteenth before it and has that end at its edge.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn a_repeating_texture_doesnt_show_its_other_end_at_the_edge() {
+        use super::*;
+        use crate::voodoo::mirror::{Layout, Level, TexUnit, Texture};
+        let t = test_context("Repeat");
+        let gl = t.gl;
+        // The first column and row red, the others blue.
+        let argb = (0..64)
+            .map(|i| match (i % 8, i / 8) {
+                (0, _) | (_, 0) => 0xFFFF_0000,
+                _ => 0xFF00_00FF,
+            })
+            .collect();
+        let texture = Texture {
+            id: 1,
+            levels: vec![Level {
+                width: 8,
+                height: 8,
+                argb,
+            }],
+        };
+        let combine = (1 << 12) | (1 << 18) | (1 << 21) | (1 << 27);
+        let unit = TexUnit {
+            texture: 1,
+            mode: (10 << 8) | combine,
+            unfiltered: true,
+            width: 8,
+            height: 8,
+            first_level: 0,
+            lodmin: 0,
+            lodmax: 0,
+            lodbias: 0,
+            lodmask: 1,
+            bilinear_mask: 0xF0,
+            detailmax: 0,
+            detailbias: 0,
+            detailscale: 0,
+        };
+        let state = outer_pixel_state(Some(unit));
+        // The card's pixel centres have the texels' first corners.
+        let shape = |start: f32| {
+            [(0.0, 0.0), (8.0, 0.0), (0.0, 8.0)]
+                .into_iter()
+                .chain([(8.0, 0.0), (8.0, 8.0), (0.0, 8.0)])
+                .map(|(x, y): (f32, f32)| Vertex {
+                    pos: [x + start, y + start],
+                    color: [0.0, 0.0, 0.0, 255.0],
+                    tex: [[x + start - 0.5, y + start - 0.5, 1.0]; 2],
+                    grad: [[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]]; 2],
+                    ..Vertex::default()
+                })
+                .collect::<Vec<_>>()
+        };
+        for (scale, start) in [(2, 0.5), (4, 0.5), (2, 0.4375), (4, 0.4375)] {
+            let mut renderer = VoodooGl::new(&gl, Glsl::Gl150, scale, 1, 1).unwrap();
+            let layout = Layout {
+                width: 8,
+                height: 8,
+                color: vec![0],
+                aux: None,
+            };
+            renderer.run(
+                &gl,
+                Recording {
+                    commands: vec![
+                        Command::Resync(Box::new(Snapshot {
+                            layout,
+                            color: vec![vec![0; 64]],
+                            aux: None,
+                        })),
+                        Command::Texture(Box::new(texture.clone())),
+                        Command::Draw(Box::new(Draw {
+                            state: state.clone(),
+                            vertices: shape(start),
+                        })),
+                    ],
+                    front: Some(0),
+                    output: true,
+                    width: 8,
+                    height: 8,
+                    clut: [0; 33],
+                    scanout: None,
+                },
+            );
+            let target = &renderer.targets[&0];
+            let side = 8 * scale as i32;
+            target.resolve(&gl, (side, side));
+            // The first column and row, away from the red ones' corner.
+            for (x, y) in [(0, side / 2), (side / 2, 0)] {
+                let mut pixel = [0; 4];
+                // SAFETY: the context and framebuffer belong to this thread.
+                unsafe {
+                    gl.bind_framebuffer(glow::FRAMEBUFFER, Some(target.fbo));
+                    let out = glow::PixelPackData::Slice(Some(&mut pixel));
+                    gl.read_pixels(x, y, 1, 1, glow::RGBA, glow::UNSIGNED_BYTE, out);
+                    gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+                    assert_eq!(gl.get_error(), glow::NO_ERROR);
+                }
+                assert_eq!(
+                    pixel[..3],
+                    [255, 0, 0],
+                    "{scale}x from {start} at ({x}, {y})"
+                );
+            }
+            renderer.destroy(&gl);
+        }
+    }
+
+    /// Blended Direct3D shapes that meet at the first row and column leave
+    /// no gap there and blend nowhere twice, whether they meet at a pixel's
+    /// centre or between two, or share a slanted edge, or one of them is
+    /// outside the screen.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn blended_direct3d_shapes_meet_at_the_first_row_and_column() {
+        let t = test_context("First pixels blended");
+        for (scale, samples) in [(1, 1), (2, 1), (3, 1), (4, 1), (2, 4)] {
+            let draw = |bus: &mut crate::bus::Bus| {
+                draw_scene(bus, 1 << 8, false);
+                w(bus, 0x10C, (1 << 4) | (1 << 8) | (5 << 12));
+                let (e, r, b) = (8, 640 * 16 + 8, 480 * 16 + 8);
+                let (y, x) = (100 * 16 + 3, 200 * 16 + 8);
+                for t in [
+                    [(e, e), (x, e), (e, y)],
+                    [(x, e), (r, y), (e, y)],
+                    [(x, e), (r, e), (r, y)],
+                    [(e, y), (r, y), (e, b)],
+                    [(r, y), (r, b), (e, b)],
+                    // To the left of the screen and above it.
+                    [(e, e), (e, b), (-1600, b)],
+                    [(e, e), (r, e), (r, -1600)],
+                ] {
+                    fine_triangle_alpha(bus, t, 96);
+                }
+                w(bus, 0x10C, 0);
+            };
+            let (software, opengl) = both_pictures_with(&t.gl, draw, true, scale, None, samples);
+            assert_eq!(
+                differences(&software, &opengl, scale as usize),
+                (0, vec![]),
+                "{scale}x, {samples} samples"
+            );
+        }
+    }
+
     #[test]
     #[ignore = "requires a desktop OpenGL context"]
     fn dithered_blending_matches_the_software_rasterizer() {
-        let t = test_context("Blend");
+        let t = test_context_either("Blend");
+        eprintln!(
+            "the shader gets the pixel underneath by {:?}",
+            super::fetch(&t.gl, t.glsl)
+        );
         let gl = &t.gl;
         let (dither, dither2, subtract) = (1 << 8, 1 << 11, 1 << 19);
         // The card blends with the 5-6-5 pixel under it, takes the
@@ -4575,6 +6197,7 @@ pub(crate) mod tests {
                 (dither | subtract, "4x4, subtracting"),
                 (dither | dither2 | subtract, "2x2, subtracting"),
                 (dither, "4x4"),
+                (dither | dither2, "2x2"),
             ]
             .map(|f| (b, f))
         }) {

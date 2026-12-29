@@ -146,6 +146,15 @@ pub fn icon(cpu: &mut Cpu, handle: u32) -> Option<Icon> {
     user(cpu).icons.get((i / STEP) as usize)?.clone()
 }
 
+/// The hot spot of the icon or cursor `handle` changed in the memory a
+/// 16-bit program has of it.
+pub(crate) fn set_hotspot(cpu: &mut Cpu, handle: u32, hotspot: (i32, i32)) {
+    let i = (handle.wrapping_sub(ICON_BASE) / STEP) as usize;
+    if let Some(Some(ic)) = user(cpu).icons.get_mut(i) {
+        ic.hotspot = hotspot;
+    }
+}
+
 /// A new icon or cursor takes the first free slot, but never the slot of
 /// the cursor that is set. A program can destroy that cursor
 /// (DestroyCursor, SetSystemCursor) while its handle stays the one set,
@@ -554,6 +563,7 @@ pub fn set_system_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         let i = ((handle - ICON_BASE) / STEP) as usize;
         user(cpu).icons[i] = None;
+        crate::win16::shapes::destroyed(cpu, handle);
         ic
     };
     for b in new.bitmaps() {
@@ -1713,7 +1723,23 @@ pub fn destroy_icon(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
+/// A 16-bit program frees the memory of the icon or cursor `handle`, which
+/// destroys a shared one too.
+pub(crate) fn free_memory(cpu: &mut Cpu, handle: u32) {
+    if let Some(ic) = icon(cpu, handle) {
+        free_icon(cpu, handle, &ic);
+    }
+}
+
+/// Makes the icon or cursor `handle` one that LoadIcon or LoadCursor gave.
+#[cfg(test)]
+pub(crate) fn share(cpu: &mut Cpu, handle: u32) {
+    let i = ((handle - ICON_BASE) / STEP) as usize;
+    user(cpu).icons[i].as_mut().unwrap().shared = true;
+}
+
 fn free_icon(cpu: &mut Cpu, handle: u32, ic: &Icon) {
+    crate::win16::shapes::destroyed(cpu, handle);
     for b in ic.bitmaps() {
         gdi32::delete_object_now(cpu, b);
     }
@@ -2005,6 +2031,12 @@ const TASK_RESOURCE: u16 = 18;
 
 /// TranslateAcceleratorA(hwnd, table, msg): whether a key of the message
 /// is in the table, which sends the window its WM_COMMAND.
+///
+/// A key for the help viewer's windows is none of the program's: the
+/// viewer is another process on Windows, whose messages never come to the
+/// program's loop. Here they do, and Alt+F4 in the help would close the
+/// program where its table has that key (#5262). A window of the program's
+/// own that the viewer owns is still the program's.
 pub fn translate_accelerator(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (hwnd, handle, at) = (args[0], args[1], args[2]);
     let Some(table) = accel_table(cpu, handle) else {
@@ -2025,7 +2057,11 @@ pub fn translate_accelerator(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         WM_CHAR | WM_SYSCHAR => false,
         _ => return Some(0),
     };
-    let input = &user(cpu).input;
+    let state = user(cpu);
+    if super::winhelp::is_viewer_frame(state, state.top_level(m[0])) {
+        return Some(0);
+    }
+    let input = &state.input;
     let down = |vk: usize| input.keys.get(vk).is_some_and(|&k| k & 0x80 != 0);
     let (shift, ctrl, alt) = (down(0x10), down(0x11), down(0x12));
     let found = table.iter().find(|a| {
@@ -2080,6 +2116,7 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32) {
         if let Some(slot) = user(cpu).icons.get_mut(i) {
             *slot = None;
         }
+        crate::win16::shapes::destroyed(cpu, handle);
         let _ = ic;
     }
 }

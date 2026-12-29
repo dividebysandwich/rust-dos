@@ -205,12 +205,7 @@ pub fn def_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             Some(0)
         }
         WM_NCCALCSIZE => {
-            if lp != 0 {
-                let r = Rect::read(cpu, lp);
-                let client = window::client_for(user(cpu), hwnd, r);
-                client.write(cpu, lp);
-            }
-            Some(0)
+            super::menu::calc_size(cpu, hwnd, lp)
         }
         WM_NCHITTEST => {
             let (x, y) = super::point_of(lp);
@@ -680,7 +675,7 @@ fn caption_buttons(state: &State, hwnd: u32) -> Vec<(u32, Rect)> {
 
 /// The caption's rectangle in window coordinates, with the line under
 /// it.
-fn caption_rect(state: &State, hwnd: u32) -> Option<Rect> {
+pub fn caption_rect(state: &State, hwnd: u32) -> Option<Rect> {
     let w = state.window(hwnd)?;
     let (style, ex) = (w.style, w.ex_style);
     if style & WS_CAPTION != WS_CAPTION && style & WS_MINIMIZE == 0 {
@@ -897,8 +892,9 @@ pub fn nc_paint(cpu: &mut Cpu, hwnd: u32, rgn: u32) {
     }
     // The menu bar.
     if style & WS_MINIMIZE == 0 && super::menu::has_bar(user(cpu), hwnd) {
-        let bar = Rect::new(r.left, r.top, r.right, r.top + m(15));
-        r.top += m(15);
+        let bottom = r.top + super::menu::bar_height(user(cpu), hwnd);
+        let bar = Rect::new(r.left, r.top, r.right, bottom);
+        r.top = bottom;
         super::menu::draw_bar(cpu, hwnd, hdc, bar);
     }
     if !minimized_bare {

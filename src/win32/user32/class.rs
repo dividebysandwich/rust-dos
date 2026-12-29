@@ -472,8 +472,8 @@ pub fn unregister_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// A Win16 module of the process `pid` was freed: the classes it
-/// registered, local and global, are unregistered, as USER does for
-/// Windows 3.1 and Windows 95 when KERNEL frees a module (an
+/// registered, local and global, are unregistered, as Windows 98 SE does
+/// (fixtures/probe-win16-freed-library) when KERNEL frees a module (an
 /// application's when its last instance ends, a library's when its last
 /// user frees it). `ours` holds the instance handles the module's
 /// classes were registered with. Those handles can come back as another
@@ -482,13 +482,10 @@ pub fn unregister_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// procedure in code that had gone (Memphis Math's MMAP after STORYBRD,
 /// MS Setup's second bootstrapper after the first).
 ///
-/// A class that still has windows stays, as UnregisterClass leaves it
-/// (and Wine's CLASS_FreeClass): a window keeps its class by its index
-/// here, and with the class gone, the next class registered would take
-/// that slot and the window with it. A task's own windows go before its
-/// module does (`task::exit`), so this leaves only the classes of a
-/// library freed while another task's windows of them were open. Gives
-/// the names and atoms of the classes that went.
+/// Their windows went before them (`win16::module`'s `unload`): a window
+/// keeps its class by its index here, and with the class gone, the next
+/// class registered would take that slot and the window with it. Gives the
+/// names and atoms of the classes that went.
 pub fn module_freed(state: &mut State, pid: u32, ours: &[u32]) -> Vec<(String, u16)> {
     let mut gone = Vec::new();
     for slot in state.classes.iter_mut() {

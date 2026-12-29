@@ -464,7 +464,7 @@ fn run_checks(test: &str, d: &[u8], calls: &[Call], shown: u32, checks: Checks) 
     assert_ne!(r[1], 0, "the edit is made");
     let top = peek(&cpu, data + RECT + 4);
     let bottom = peek(&cpu, data + RECT + 12);
-    assert_eq!((bottom - top) / 16, shown, "the edit shows {shown} lines");
+    assert_eq!((bottom - top) / 15, shown, "the edit shows {shown} lines");
     for (what, first, sel, line, caret) in checks {
         assert_eq!(
             (r[first], r[sel] >> 16, r[sel] & 0xFFFF),
@@ -473,6 +473,39 @@ fn run_checks(test: &str, d: &[u8], calls: &[Call], shown: u32, checks: Checks) 
         );
     }
     r
+}
+
+/// EM_SETSEL leaves the view of an edit with several lines as it is, so a
+/// text that is selected as a property sheet opens shows its beginning.
+/// A program that writes a log puts the selection at the end and adds a
+/// line with EM_REPLACESEL, which scrolls to it. So do EM_SCROLLCARET and
+/// typing (fixtures/probe-edit-scroll, on Windows 98 SE).
+#[test]
+fn em_setsel_leaves_the_view_and_a_log_shows_its_end() {
+    const WM_CHAR: u32 = 0x0102;
+    const EM_REPLACESEL: u32 = 0x00C2;
+    const LINE: u32 = TEXT + 0x400;
+    const END: u32 = 100 * 9 - 2;
+    let (mut d, mut calls) = edit_program(141);
+    d[LINE as usize..LINE as usize + 7].copy_from_slice(b"\r\nnext\0");
+    let mut checks = Checks::new();
+    for i in 0..3 {
+        let end = END + 6 * i;
+        calls.push(send(EM_SETSEL, end, end));
+        let line = if i == 0 { 0 } else { 91 + i };
+        check(&mut calls, &mut checks, "EM_SETSEL", line, end);
+        let args = [Arg::Res(1), Arg::I(EM_REPLACESEL), Arg::I(0), Arg::At(LINE)];
+        calls.push(call("SendMessageA", &args));
+        check(&mut calls, &mut checks, "EM_REPLACESEL", 92 + i, end + 6);
+    }
+    calls.push(send(EM_SETSEL, 0, 0));
+    check(&mut calls, &mut checks, "EM_SETSEL to the start", 94, 0);
+    calls.push(send(EM_SCROLLCARET, 0, 0));
+    check(&mut calls, &mut checks, "EM_SCROLLCARET", 0, 0);
+    calls.push(send(EM_SETSEL, END, END));
+    calls.push(send(WM_CHAR, u32::from(b'x'), 1));
+    check(&mut calls, &mut checks, "typing", 91, END + 1);
+    run_checks("setsel_view", &d, &calls, 9, checks);
 }
 
 /// Page Down and Page Up in a multi-line edit, and EM_SCROLL's and
@@ -487,8 +520,8 @@ fn run_checks(test: &str, d: &[u8], calls: &[Call], shown: u32, checks: Checks) 
 /// place after it.
 #[test]
 fn page_keys_scroll_a_page() {
-    // Nine lines of the fixed font, 16 pixels high, and the border.
-    let (d, mut calls) = edit_program(162);
+    // Nine lines of the fixed font, 15 pixels high, the border and 4 pixels.
+    let (d, mut calls) = edit_program(141);
     let mut checks = Checks::new();
     let key = |vk: u32| send(WM_KEYDOWN, vk, 1);
     // From the top: a page is 8 lines, and the caret keeps its row.
@@ -614,7 +647,7 @@ fn page_keys_scroll_a_page() {
 #[test]
 fn page_keys_in_a_one_line_edit() {
     // One line of the fixed font and the border.
-    let (d, mut calls) = edit_program(18);
+    let (d, mut calls) = edit_program(17);
     let mut checks = Checks::new();
     let key = |vk: u32| send(WM_KEYDOWN, vk, 1);
     // The view at 0 and the caret below it, at line 30.

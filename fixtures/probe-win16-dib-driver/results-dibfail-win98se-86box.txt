@@ -1,0 +1,3 @@
+CreateDC context=0 libmain=1 wep-arg=0 loaded=0
+CreateIC context=0 libmain=1 wep-arg=0 loaded=0
+done

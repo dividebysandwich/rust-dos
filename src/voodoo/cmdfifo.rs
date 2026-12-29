@@ -10,6 +10,10 @@
 //! packet as soon as its last word is written, so the FIFO is about empty
 //! whenever the host looks: the read pointer it polls for room follows
 //! its writes.
+//!
+//! The code this comes from is MAME's 3dfx Voodoo emulation: Copyright
+//! Aaron Giles, under the BSD 3-clause licence, whose text is in
+//! voodoo/mod.rs.
 
 use super::regs::*;
 use super::{Effect, Now, Voodoo};

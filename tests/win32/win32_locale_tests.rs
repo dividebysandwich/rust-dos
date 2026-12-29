@@ -718,8 +718,10 @@ fn abc_widths_take_codes_past_ffh_and_w_is_a_stub() {
 
 /// Under an East Asian locale (ja-JP), an `ANSI_CHARSET` font (`Arial`, as
 /// created with `lfCharSet = 0` by InstallShield 3) decodes Shift-JIS bytes
-/// and UTF-16 CJK via the system DBCS code page (matching `SHIFTJIS_CHARSET`
-/// output) while `GetTextCharset` keeps `ANSI_CHARSET` (0). Under `en-US`
+/// and UTF-16 CJK via the system DBCS code page while `GetTextCharset`
+/// keeps `ANSI_CHARSET` (0), which `DEFAULT_CHARSET` gives as well.
+/// `SHIFTJIS_CHARSET` gives MS P Gothic
+/// (`fixtures/probe-japanese-faces`). Under `en-US`
 /// or with `RUSSIAN_CHARSET`, single-byte glyphs are used instead (#4370;
 /// exact East Asian Windows 98 SE Font Association details are unprobed,
 /// #4374).
@@ -800,6 +802,8 @@ fn ansi_charset_font_draws_dbcs_on_east_asian_locale() {
         render("fontassoc_ansi_ja", Win32Locale::JaJp, 0, false);
     let (cs_sjis_ja, cx_sjis_ja, px_sjis_ja) =
         render("fontassoc_sjis_ja", Win32Locale::JaJp, 128, false);
+    let (cs_default_ja, cx_default_ja, px_default_ja) =
+        render("fontassoc_default_ja", Win32Locale::JaJp, 1, false);
     let (cs_ru_ja, _, px_ru_ja) = render("fontassoc_ru_ja", Win32Locale::JaJp, 204, false);
     let (cs_ansi_us, _, px_ansi_us) = render("fontassoc_ansi_us", Win32Locale::EnUs, 0, false);
     let (_, _, px_ansi_ja_w) = render("fontassoc_ansi_ja_w", Win32Locale::JaJp, 0, true);
@@ -807,15 +811,19 @@ fn ansi_charset_font_draws_dbcs_on_east_asian_locale() {
 
     assert_eq!(cs_ansi_ja, 0);
     assert_eq!(cs_sjis_ja, 128);
+    assert_eq!(cs_default_ja, 0);
     assert_eq!(cs_ru_ja, 204);
     assert_eq!(cs_ansi_us, 0);
     assert!(px_sjis_ja.iter().any(|&b| b != 0));
-    assert_eq!(cx_ansi_ja, cx_sjis_ja);
-    assert_eq!(px_ansi_ja, px_sjis_ja);
-    assert_eq!(px_ansi_ja_w, px_sjis_ja);
-    assert_ne!(px_ansi_us, px_sjis_ja);
-    assert_ne!(px_ansi_us_w, px_sjis_ja);
-    assert_ne!(px_ru_ja, px_sjis_ja);
+    // U+306E is an em wide in MS P Gothic too.
+    assert!(cx_sjis_ja > 0 && cx_sjis_ja <= cx_ansi_ja);
+    assert!(px_ansi_ja.iter().any(|&b| b != 0));
+    assert_eq!(cx_ansi_ja, cx_default_ja);
+    assert_eq!(px_ansi_ja, px_default_ja);
+    assert_eq!(px_ansi_ja_w, px_ansi_ja);
+    assert_ne!(px_ansi_us, px_ansi_ja);
+    assert_ne!(px_ansi_us_w, px_ansi_ja);
+    assert_ne!(px_ru_ja, px_ansi_ja);
 }
 
 /// EnumCalendarInfoA: enumerates calendar info strings (months, abbreviated

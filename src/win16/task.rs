@@ -525,16 +525,11 @@ const BOOT_STACK: u16 = 0xFF00;
 
 /// The registers a task of the program `m` starts with, as Windows 3.1
 /// gives them: CS:IP its entry point, SS:SP its stack, in the automatic
-/// data segment unless the header says otherwise, DS and DI its instance,
-/// ES its PDB `psp`, SI the previous instance `prev`, BX the stack's size
-/// and CX the local heap's. None if the entry point's segment isn't
-/// there.
-///
-/// For a program that loads its own segments, Windows 98 counts the
-/// local heap into the stack: BX is the header's stack and heap sizes
-/// added, and with SP 0 in the header SP is the automatic data
-/// segment's minimum allocation plus both
-/// (fixtures/probe-win16-self-loading).
+/// data segment unless the header says otherwise (`module::initial_sp`),
+/// DS and DI its instance, ES its PDB `psp`, SI the previous instance
+/// `prev`, BX the stack's size (`module::stack_size`) and CX the local
+/// heap's (fixtures/probe-win16-self-loading). None if the entry point's
+/// segment isn't there.
 fn entry_context(
     m: &super::Module16,
     parsed: &ne::Module,
@@ -542,7 +537,7 @@ fn entry_context(
     prev: u16,
     psp: u16,
 ) -> Option<Context> {
-    let (ss_seg, sp) = parsed.ss_sp;
+    let ss_seg = parsed.ss_sp.0;
     let ss = if ss_seg == 0 || ss_seg == parsed.auto_data {
         global::handle_to_sel(instance)
     } else {
@@ -550,17 +545,7 @@ fn entry_context(
             .get(ss_seg as usize - 1)
             .map_or(0, |s| s.selector)
     };
-    let stack = if parsed.flags & ne::SELFLOAD != 0 {
-        parsed.stack.wrapping_add(parsed.heap)
-    } else {
-        parsed.stack
-    };
-    let sp = if sp != 0 {
-        sp
-    } else {
-        let seg = parsed.segments.get(parsed.auto_data.max(1) as usize - 1);
-        (seg.map_or(0, |s| s.min_alloc) as u16).wrapping_add(stack)
-    } & !1;
+    let sp = module::initial_sp(parsed) & !1;
     let (cs_seg, ip) = parsed.cs_ip;
     let cs = m.segments.get(cs_seg.max(1) as usize - 1)?.selector;
     let mut ctx = Context {
@@ -569,7 +554,7 @@ fn entry_context(
         seg: [psp, cs, ss, global::handle_to_sel(instance), 0, 0],
         ..Context::default()
     };
-    ctx.gpr[EBX] = stack as u32;
+    ctx.gpr[EBX] = module::stack_size(parsed) as u32;
     ctx.gpr[ECX] = parsed.heap as u32;
     ctx.gpr[EDI] = instance as u32;
     ctx.gpr[ESI] = prev as u32;
@@ -903,12 +888,12 @@ fn new_tdb(cpu: &mut Cpu) -> Option<(u16, u16)> {
     Some((tdb, psp))
 }
 
-/// The task database `tdb` and its PDB `psp` go, with the blocks the task
-/// database owns (its environment, a client's stack): the files the PDB's
-/// handles refer to close, and the task database's DOS memory is free
-/// again (`dos::free_pdb`).
+/// The task database `tdb` and its PDB `psp` go, with the blocks either
+/// owns (its environment, a client's stack, blocks FarSetOwner gave to
+/// the PDB): the files the PDB's handles refer to close, and the task
+/// database's DOS memory is free again (`dos::free_pdb`).
 fn free_tdb(cpu: &mut Cpu, tdb: u16, psp: u16) {
-    global::free_owned(cpu, tdb);
+    global::free_task_owned(cpu, tdb, psp);
     global::free(cpu, tdb);
     super::dos::free_pdb(cpu, psp);
     cpu.bus.win32.win16.ldt.free(psp, 1);
@@ -1409,12 +1394,16 @@ pub fn call_lib_init(cpu: &mut Cpu, module: u16, resume: Context, then: u16, dat
 
 /// A library's entry point returned (`call_lib_init`): its DllEntryPoint
 /// runs next, if it has one, and then the `then` it was given.
-pub fn then_dll_entry(cpu: &mut Cpu, _: u32, data: &[u32], ctx: &mut Context) -> Option<u32> {
+pub fn then_dll_entry(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Context) -> Option<u32> {
     let then = data.first().copied().unwrap_or(0) as u16;
     let module = data.get(1).copied().unwrap_or(0) as u16;
     let rest = data.get(2..).map(<[u32]>::to_vec).unwrap_or_default();
-    let Some((target, instance, ds, heap)) = dll_entry_point(cpu, module) else {
-        return thunk::THENS[then as usize](cpu, 0, &rest, ctx);
+    let packed_driver = then == thunk::THEN_PACKED_DRIVER;
+    if packed_driver && value as u16 == 0 {
+        return super::gdi::packed_lib_main_failed(cpu, &rest, ctx);
+    }
+    let Some((target, instance, ds, heap)) = dll_entry_point(cpu, module, packed_driver) else {
+        return thunk::THENS[then as usize](cpu, u32::from(packed_driver), &rest, ctx);
     };
     cpu.bus.log_string(&format!(
         "[W16] Calling DllEntryPoint at {:04X}:{:04X}",
@@ -1436,17 +1425,25 @@ pub fn then_dll_entry(cpu: &mut Cpu, _: u32, data: &[u32], ctx: &mut Context) ->
 /// The DllEntryPoint of the library `module`, if it is one made for
 /// Windows 4.0 that exports one: its 16:16 address, the library's
 /// instance, its data segment's selector and its local heap's size.
-fn dll_entry_point(cpu: &Cpu, module: u16) -> Option<(u32, u16, u16, u16)> {
+fn dll_entry_point(cpu: &Cpu, module: u16, packed_driver: bool) -> Option<(u32, u16, u16, u16)> {
     let m = &cpu.bus.win32.win16.modules[super::module_index(cpu, module)?];
     if m.builtin.is_some() || m.flags & ne::LIBMODULE == 0 || m.expected_version < 0x0400 {
         return None;
     }
-    let ordinal = module::ordinal_of(cpu, m.handle, "DllEntryPoint")?;
+    let parsed = module::parsed_of(cpu, m)?;
+    let ordinal = if packed_driver {
+        // The packed driver load looks up the callback in resident names.
+        parsed.resident_names.iter().find_map(|(name, ordinal)| {
+            name.eq_ignore_ascii_case("DllEntryPoint").then_some(*ordinal)
+        })?
+    } else {
+        module::ordinal_of(cpu, m.handle, "DllEntryPoint")?
+    };
     let target = module::entry_point(cpu, m.handle, ordinal);
     if target == 0 {
         return None;
     }
-    let heap = module::parsed_of(cpu, m)?.heap;
+    let heap = parsed.heap;
     let instance = if m.dgroup != 0 { m.dgroup } else { m.handle };
     Some((target, instance, global::handle_to_sel(m.dgroup), heap))
 }
@@ -1458,7 +1455,8 @@ fn dll_entry_point(cpu: &Cpu, module: u16) -> Option<(u32, u16, u16, u16)> {
 /// at once.
 pub fn call_lib_main(cpu: &mut Cpu, module: u16, mut resume: Context, then: u16, data: Vec<u32>) {
     let skip = |cpu: &mut Cpu, resume: &mut Context, data: &[u32]| {
-        if let Some(value) = thunk::THENS[then as usize](cpu, 0, data, resume) {
+        // A DLL without LibMain has no initialization failure to report.
+        if let Some(value) = thunk::THENS[then as usize](cpu, 1, data, resume) {
             resume.gpr[EAX] = resume.gpr[EAX] & 0xFFFF_0000 | value & 0xFFFF;
             crate::win32::system::load_context(cpu, resume);
         }
@@ -1980,7 +1978,7 @@ pub fn end(cpu: &mut Cpu, code: u16) {
     crate::win32::user32::destroy_thread_windows(cpu, task.tid);
     crate::win32::user32::ddeml::thread_ended(cpu, task.tid);
     super::dos::free_pdb(cpu, task.psp);
-    global::free_owned(cpu, task.handle);
+    global::free_task_owned(cpu, task.handle, task.psp);
     let shared = cpu
         .bus
         .win32
@@ -2002,10 +2000,10 @@ pub fn end(cpu: &mut Cpu, code: u16) {
 }
 
 /// A fault in a task's code: as Windows 3.1's "Application Error", the
-/// task ends, the others go on. CLI and STI, which fault at level 3 with
-/// IOPL 0, are the exception (`interrupt_flag`).
+/// task ends, the others go on. CLI, STI and others that fault at level 3
+/// with IOPL 0 are the exception (`passes_over`).
 pub fn fault(cpu: &mut Cpu, vector: u8, error: Option<u32>, mut ctx: Context) {
-    if vector == 13 && error == Some(0) && interrupt_flag(cpu, &mut ctx) {
+    if (vector == 6 || vector == 13 && error == Some(0)) && passes_over(cpu, &mut ctx) {
         crate::win32::system::load_context(cpu, &ctx);
         return;
     }
@@ -2016,6 +2014,15 @@ pub fn fault(cpu: &mut Cpu, vector: u8, error: Option<u32>, mut ctx: Context) {
         && crate::win32::seh::page_in(cpu, cpu.cr2, &ctx)
     {
         crate::win32::system::load_context(cpu, &ctx);
+        return;
+    }
+    if thunk::leave_wep(cpu) {
+        cpu.bus.log_string(&format!(
+            "[W16] A WEP ended: exception {:02X}h at {:04X}:{:04X}",
+            vector,
+            ctx.seg[Seg::CS as usize],
+            ctx.eip
+        ));
         return;
     }
     let name = super::current_task(cpu)
@@ -2044,27 +2051,33 @@ pub fn fault(cpu: &mut Cpu, vector: u8, error: Option<u32>, mut ctx: Context) {
     exit(cpu, 0xFF, &ctx);
 }
 
-/// Whether the instruction `ctx` faulted on is CLI or STI, which then
-/// goes on after it. Windows' VMM keeps a virtual interrupt flag for
-/// the protected-mode code of the system VM: CLI and STI change that
-/// flag, and the code goes on, as Windows 3.1 programs expect around
-/// their changes to the vector table or the BIOS data area. Both
-/// instructions are skipped here, with no virtual flag: the hardware
+/// Whether the instruction `ctx` faulted on is one that Windows' VMM passes
+/// over (`seh::pass_over`), which then goes on after it: CLI and STI, as
+/// Windows 3.1 programs expect around their changes to the vector table or
+/// the BIOS data area, and those that Windows 98 passes over in 32-bit
+/// programs too. The VMM keeps a virtual interrupt flag for the
+/// protected-mode code of the system VM. There is none here: the hardware
 /// interrupts go on to the real-mode handlers between a task's CLI and
-/// STI, where Windows would hold them back.
-fn interrupt_flag(cpu: &Cpu, ctx: &mut Context) -> bool {
-    let Some((base, _, attr)) = super::task_code(cpu, ctx) else {
+/// STI, where Windows would hold them back. The code can be a 32-bit DLL's
+/// that the task calls (thunk.rs).
+fn passes_over(cpu: &mut Cpu, ctx: &mut Context) -> bool {
+    use crate::win32::seh::{LONGEST, pass_over};
+    let flat = ctx.seg[Seg::CS as usize] == crate::win32::system::CODE3;
+    let (base, big) = match super::task_code(cpu, ctx) {
+        Some((base, _, attr)) => (base, attr & crate::cpu::ATTR_DB != 0),
+        None if flat => (0, true),
+        None => return false,
+    };
+    let eip = if big { ctx.eip } else { ctx.eip & 0xFFFF };
+    let at = base.wrapping_add(eip);
+    let here = LONGEST.min(0x1000 - (at as usize & 0xFFF));
+    let code = super::peek(cpu, at, LONGEST).or_else(|| super::peek(cpu, at, here));
+    let Some(len) = code.and_then(|code| pass_over(cpu, &code, &mut ctx.gpr)) else {
         return false;
     };
-    let big = attr & crate::cpu::ATTR_DB != 0;
-    let eip = if big { ctx.eip } else { ctx.eip & 0xFFFF };
-    let is_cli_sti =
-        super::peek(cpu, base.wrapping_add(eip), 1).is_some_and(|b| matches!(b[0], 0xFA | 0xFB));
-    if is_cli_sti {
-        let next = eip.wrapping_add(1);
-        ctx.eip = if big { next } else { next & 0xFFFF };
-    }
-    is_cli_sti
+    let next = eip.wrapping_add(len);
+    ctx.eip = if big { next } else { next & 0xFFFF };
+    true
 }
 
 #[cfg(test)]

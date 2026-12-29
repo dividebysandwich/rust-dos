@@ -221,6 +221,11 @@ pub(crate) struct Args {
     #[arg(long, value_name = "PATH")]
     pub(crate) import: Option<std::path::PathBuf>,
 
+    /// Let the game of --import use the drives of its configuration that
+    /// are outside its own folder, which are left out otherwise
+    #[arg(long, requires = "import")]
+    pub(crate) allow_outside_drives: bool,
+
     /// Relay LAN rooms for other rust-dos instances on this UDP port,
     /// without starting the emulator
     #[arg(long, value_name = "PORT", num_args = 0..=1, default_missing_value = "21213")]
@@ -493,8 +498,24 @@ pub(crate) struct ReportArgs {
     #[arg(long, value_name = "UUID")]
     pub(crate) key: Option<String>,
 
-    /// Print the game the report would go to and its settings, and send
-    /// nothing
+    /// Leave out the gamepad mapping of --game's profile, which is sent
+    /// if you made it: one of a profile that came with its game never is
+    #[arg(long)]
+    pub(crate) no_gamepad: bool,
+
+    /// Leave out how --game's profile has the game played on a touchscreen
+    /// (`[touch]`), which is sent as the gamepad mapping is
+    #[arg(long)]
+    pub(crate) no_touch: bool,
+
+    /// Send the two speeds of `cycles=auto 10000-60000`: you played the
+    /// game at both, it was worth playing at the first and ran as it
+    /// should at the second
+    #[arg(long)]
+    pub(crate) speed_range: bool,
+
+    /// Print the game the report would go to, its settings, its gamepad
+    /// mapping, its touch settings and its speed range, and send nothing
     #[arg(long)]
     pub(crate) dry_run: bool,
 }
@@ -530,6 +551,7 @@ pub(crate) struct CommitArgs {
 #[derive(clap::Args, Debug)]
 pub(crate) struct UnpackArgs {
     /// The cabinet set's header, InstallShield 3 archive, or Inno setup EXE
+    /// (with any -1.bin, -2.bin slices of it beside it)
     pub(crate) archive: std::path::PathBuf,
 
     /// List the files, the file groups and the entries that can't be read,

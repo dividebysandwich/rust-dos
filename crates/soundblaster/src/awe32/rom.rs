@@ -121,7 +121,7 @@ pub fn download(dest: &Path) -> Result<(), String> {
 
 #[cfg(not(all(feature = "download", not(target_arch = "wasm32"))))]
 pub fn download(_dest: &Path) -> Result<(), String> {
-    Err("downloads are only available in the rust-dos program".to_string())
+    Err("this rust-dos is built without downloads".to_string())
 }
 
 #[cfg(test)]

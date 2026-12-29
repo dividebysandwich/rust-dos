@@ -14,13 +14,14 @@
 
 use std::cell::RefCell;
 use std::collections::btree_map::Entry;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ffi::OsString;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::SystemTime;
 
+use crate::host_guard::HostGuard;
 use crate::hostfs::{self, Backend, File, Handle, Listed, Meta, Mode, OpenOptions};
 
 /// The upper folder's list of the names deleted below, one path a line.
@@ -48,10 +49,14 @@ pub trait Lower {
     }
 }
 
-/// `path` (`A/B`) under the host folder `root`.
+/// `path` (`A/B`) under the host folder `root`, and never out of it.
 fn join(root: &Path, path: &str) -> PathBuf {
     let mut joined = root.to_path_buf();
-    joined.extend(path.split('/').filter(|c| !c.is_empty()));
+    let parts = path.split('/').filter(|c| !c.is_empty());
+    joined.extend(parts.map(|part| match hostfs::is_plain_name(part) {
+        true => part,
+        false => hostfs::NO_NAME,
+    }));
     joined
 }
 
@@ -69,30 +74,90 @@ fn not_found() -> io::Error {
 }
 
 /// A host folder, below.
-pub struct Folder(pub PathBuf);
+pub struct Folder {
+    dir: PathBuf,
+    guard: HostGuard,
+    /// The links in it that lead out of what the machine was given, by
+    /// `fold`: nothing is behind them.
+    hidden: RefCell<BTreeSet<String>>,
+}
+
+impl Folder {
+    pub fn new(dir: PathBuf, guard: HostGuard) -> Self {
+        Self { dir, guard, hidden: RefCell::default() }
+    }
+
+    /// The host path of `path`, unless it leads through such a link. A path
+    /// is asked for once the folders on it were listed (`read_dir`).
+    fn at(&self, path: &str) -> io::Result<PathBuf> {
+        if path.is_empty() {
+            return Ok(self.dir.clone());
+        }
+        let hidden = self.hidden.borrow();
+        if !hidden.is_empty() {
+            let folded = fold(path);
+            let ends = folded.match_indices('/').map(|(at, _)| at).chain([folded.len()]);
+            for end in ends {
+                let part = &folded[..end];
+                let name = part.rsplit('/').next().unwrap_or(part);
+                let alias = name.contains('~') || !name.is_ascii();
+                let leaves = || {
+                    let link = join(&self.dir, &path[..end]);
+                    std::fs::symlink_metadata(&link).is_ok() && self.guard.link_leaves(&link)
+                };
+                if hidden.contains(part) || (alias && leaves()) {
+                    return Err(not_found());
+                }
+            }
+        }
+        Ok(join(&self.dir, path))
+    }
+
+    /// Whether writing to `path`, one of the folder, stays in it, or goes
+    /// to where a link may lead.
+    fn is_inside(&self, path: &Path) -> bool {
+        if hostfs::has_scheme(path) || self.guard.is_anywhere() {
+            return true;
+        }
+        let (Some(to), Some(dir)) =
+            (crate::config::resolved(path), crate::config::resolved(&self.dir))
+        else {
+            return false;
+        };
+        to.starts_with(dir) || self.guard.check_write(&to).is_ok()
+    }
+}
 
 impl Lower for Folder {
     fn metadata(&self, path: &str) -> io::Result<Meta> {
-        hostfs::metadata(join(&self.0, path))
+        hostfs::metadata(self.at(path)?)
     }
 
     fn read_dir(&self, path: &str) -> io::Result<Vec<Listed>> {
-        Ok(hostfs::read_dir(join(&self.0, path))?
-            .into_iter()
-            .map(|e| Listed { name: e.name, is_dir: e.is_dir, len: e.len })
-            .collect())
+        let mut entries = hostfs::read_dir(self.at(path)?)?;
+        entries.retain(|entry| {
+            let hide = entry.is_link && self.guard.link_leaves(&entry.path);
+            let key = fold(&child(path, &entry.name.to_string_lossy()));
+            match hide {
+                true => self.hidden.borrow_mut().insert(key),
+                false => self.hidden.borrow_mut().remove(&key),
+            };
+            !hide
+        });
+        let listed = |e: hostfs::DirEntry| Listed { name: e.name, is_dir: e.is_dir, len: e.len };
+        Ok(entries.into_iter().map(listed).collect())
     }
 
     fn open(&self, path: &str) -> io::Result<Box<dyn Handle>> {
-        Ok(Box::new(File::open(join(&self.0, path))?))
+        Ok(Box::new(File::open(self.at(path)?)?))
     }
 
     fn folder_time(&self, path: &str) -> Option<SystemTime> {
-        hostfs::folder_time(join(&self.0, path))
+        hostfs::folder_time(self.at(path).ok()?)
     }
 
     fn folder_time_of(&self, path: &str, meta: &Meta) -> Option<SystemTime> {
-        hostfs::folder_time_of(&join(&self.0, path), meta)
+        hostfs::folder_time_of(&self.at(path).ok()?, meta)
     }
 }
 
@@ -100,7 +165,7 @@ pub struct Overlay {
     lower: Box<dyn Lower>,
     /// Where the changes go; None keeps the drive as it is below, and
     /// refuses writes.
-    upper: Option<PathBuf>,
+    upper: Option<Folder>,
     /// The paths below that were deleted, and everything in them, by
     /// `fold`, each with the spelling it was deleted by (`below`), which
     /// the list keeps.
@@ -140,22 +205,31 @@ fn copy_blocks(from: &mut dyn Read, to: &mut dyn Write) -> io::Result<()> {
     }
 }
 
-/// `from`, at most `limit` bytes of it, copied to the new file `target`,
-/// which gets the date `modified`. A copy that fails is removed: a part
-/// of the file above would hide the whole one below.
+/// `from`, at most `limit` bytes of it from its start, copied to the new
+/// file `target`, which gets the date `modified`. A part of the file above
+/// would hide the whole one below, so the copy is made as `partial` and
+/// renamed: a kill in between leaves the one below in sight. Where that
+/// can't be (`hostfs::replace_by`), it is written in place, and removed if
+/// it fails.
 fn copy_file(
-    from: &mut dyn Read,
+    mut from: &mut dyn Handle,
     target: &Path,
+    partial: &Path,
     modified: Option<SystemTime>,
     limit: u64,
 ) -> io::Result<()> {
-    let copied = File::create(target).and_then(|mut out| {
-        copy_blocks(&mut Read::take(from, limit), &mut out)?;
+    let mut fill = |mut out: &File| {
+        from.seek(SeekFrom::Start(0))?;
+        copy_blocks(&mut Read::take(&mut from, limit), &mut out)?;
         if let Some(time) = modified {
             let _ = out.set_modified(time);
         }
         Ok(())
-    });
+    };
+    if let Some(copied) = hostfs::replace_by(target, partial, &mut fill) {
+        return copied;
+    }
+    let copied = File::create(target).and_then(|out| fill(&out));
     if copied.is_err() {
         let _ = hostfs::remove_file(target);
     }
@@ -180,31 +254,63 @@ impl Overlay {
     /// The overlay of `lower` with the changes in `upper`, which is made
     /// if it isn't there.
     pub fn new(lower: Box<dyn Lower>, upper: Option<PathBuf>) -> io::Result<Overlay> {
+        Self::guarded(lower, upper, HostGuard::default())
+    }
+
+    /// `new` for a machine: `guard` says which links in `upper`, which can
+    /// come with a game, are followed.
+    pub fn guarded(
+        lower: Box<dyn Lower>,
+        upper: Option<PathBuf>,
+        guard: HostGuard,
+    ) -> io::Result<Overlay> {
         let mut deleted = BTreeMap::new();
         if let Some(dir) = &upper {
             hostfs::create_dir_all(dir)?;
-            if let Ok(text) = hostfs::read_to_string(dir.join(DELETED)) {
+            // Not one that is a link: rust-dos makes none (`save_deleted`).
+            let list = dir.join(DELETED);
+            if !hostfs::is_link(&list) && let Ok(text) = hostfs::read_to_string(list) {
                 let paths = text.lines().map(str::trim).filter(|l| !l.is_empty());
                 deleted.extend(paths.map(|p| (fold(p), p.to_string())));
             }
         }
         Ok(Overlay {
             lower,
-            upper,
+            upper: upper.map(|dir| Folder::new(dir, guard)),
             deleted: RefCell::new(deleted),
             above: RefCell::default(),
         })
     }
 
+    /// The upper folder's path for `path`; None without an upper folder,
+    /// and for one behind a link in it that isn't followed.
     fn upper_path(&self, path: &str) -> Option<PathBuf> {
-        self.upper.as_ref().map(|dir| join(dir, path))
+        self.upper.as_ref()?.at(path).ok()
     }
 
     /// The upper folder's path for `path`, to write: an error when there
     /// is no upper folder.
     fn writable(&self, path: &str) -> io::Result<PathBuf> {
-        self.upper_path(path)
-            .ok_or_else(|| io::Error::new(io::ErrorKind::PermissionDenied, "the drive is read-only"))
+        let upper = self.upper_path(path).ok_or_else(|| {
+            io::Error::new(io::ErrorKind::PermissionDenied, "the drive is read-only")
+        })?;
+        // The upper folder can be the program's own.
+        crate::own_files::check(&upper)?;
+        if let Some(folder) = self.upper.as_ref().filter(|folder| !folder.is_inside(&upper)) {
+            let shown = folder.dir.display();
+            let why = format!("{path} is a link out of {shown}");
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, why));
+        }
+        Ok(upper)
+    }
+
+    /// Where the new contents of `upper`, a file above, are put together
+    /// (`hostfs::partial`): in the upper folder itself, so that one a kill
+    /// left keeps no folder from being removed. What has the name goes
+    /// before the new file is made (`hostfs::replace_by`), so a link there,
+    /// which can come with a game, leads nowhere and isn't refused.
+    fn partial(&self, upper: &Path) -> Option<PathBuf> {
+        Some(hostfs::partial(&self.upper.as_ref()?.dir, upper))
     }
 
     /// Whether `path` below is hidden: it, or a folder it's in, was
@@ -255,6 +361,8 @@ impl Overlay {
         }
         let text: String = deleted.values().map(|p| format!("{}\n", p)).collect();
         let partial = file.with_extension("partial");
+        // One left there can be a link.
+        let _ = hostfs::remove_file(&partial);
         hostfs::write(&partial, text)?;
         hostfs::rename(&partial, &file)
     }
@@ -321,6 +429,11 @@ impl Overlay {
 
     /// The folder `path` in the upper folder, with the folders it's in.
     fn upper_dir(&self, path: &str) -> io::Result<()> {
+        // One that is there may be the program's own folder, in which most
+        // files can be made.
+        if self.upper_path(path).is_some_and(|dir| hostfs::is_dir(&dir)) {
+            return Ok(());
+        }
         hostfs::create_dir_all(self.writable(path)?)
     }
 
@@ -328,7 +441,8 @@ impl Overlay {
     fn copy_up(&self, path: &str, target: &Path) -> io::Result<()> {
         let mut source = self.lower.open(path)?;
         let modified = self.lower.metadata(path).ok().and_then(|m| m.modified);
-        copy_file(&mut source, target, modified, u64::MAX)?;
+        let partial = self.partial(target).ok_or_else(not_found)?;
+        copy_file(source.as_mut(), target, &partial, modified, u64::MAX)?;
         self.copied_up(path, target);
         Ok(())
     }
@@ -405,13 +519,16 @@ impl Overlay {
     /// says. Without an upper folder nothing copies it up.
     fn below_handle(&self, path: &str, meta: Meta, mode: Mode) -> io::Result<Box<dyn Handle>> {
         let file = self.lower.open(path)?;
-        let Some(upper) = self.upper_path(path) else {
+        let upper = self.upper_path(path);
+        let partial = upper.as_ref().and_then(|upper| self.partial(upper));
+        let (Some(upper), Some(partial)) = (upper, partial) else {
             return Ok(file);
         };
         Ok(Box::new(Below {
             file,
             above: self.above(path),
             upper,
+            partial,
             modified: meta.modified,
             mode,
             up: false,
@@ -447,17 +564,18 @@ impl Overlay {
                     .filter(|listed| shown(&listed.name)),
             );
         }
-        if let Some(dir) = self
-            .upper_path(path)
+        if let Some(folder) = self
+            .upper
+            .as_ref()
             .filter(|_| above.is_some_and(|m| m.is_dir))
         {
-            for entry in hostfs::read_dir(dir)? {
-                if path.is_empty() && entry.name == DELETED {
+            for entry in folder.read_dir(path)? {
+                if path.is_empty() && (entry.name == DELETED || hostfs::is_partial(&entry.name)) {
                     continue;
                 }
                 let upper = entry.name.to_string_lossy().to_lowercase();
                 names.retain(|listed| listed.name.to_string_lossy().to_lowercase() != upper);
-                names.push(Listed { name: entry.name, is_dir: entry.is_dir, len: entry.len });
+                names.push(entry);
             }
         }
         Ok(names)
@@ -676,7 +794,11 @@ impl Backend for Overlay {
         self.upper_dir(parent(&to))?;
         // Nothing of it below: the upper folder's own rename.
         if self.lower_meta(&from).is_none() {
+            if [&source, &target].iter().any(|path| crate::own_files::protects_name(path)) {
+                return Err(io::Error::from(io::ErrorKind::PermissionDenied));
+            }
             hostfs::rename(&source, &target)?;
+            crate::own_files::forget_folders();
             self.moved(&from, &to);
             return self.unhide(&to);
         }
@@ -684,6 +806,22 @@ impl Backend for Overlay {
         // Before the delete, which would leave the handles behind.
         self.moved(&from, &to);
         self.remove_tree(&from)
+    }
+
+    /// The new file is above, and what is below by its name is hidden.
+    fn replace(&self, path: &Path, write: &mut hostfs::Fill) -> Option<io::Result<()>> {
+        let path = hostfs::layer_path(path);
+        if path.is_empty() || self.is_dir(&path) || !self.is_dir(parent(&path)) {
+            return None;
+        }
+        let upper = self.writable(&path).ok()?;
+        let partial = self.partial(&upper)?;
+        self.upper_dir(parent(&path)).ok()?;
+        let replaced = hostfs::replace_by(&upper, &partial, write)?;
+        Some(replaced.and_then(|()| {
+            self.copied_up(&path, &upper);
+            self.unhide(&path)
+        }))
     }
 
     fn set_readonly(&self, path: &Path, readonly: bool) -> io::Result<()> {
@@ -713,6 +851,8 @@ struct Below {
     above: Arc<Mutex<Place>>,
     /// Where this handle copies the file up to.
     upper: PathBuf,
+    /// What the copy is called until it is whole.
+    partial: PathBuf,
     /// The date below, which the copy keeps.
     modified: Option<SystemTime>,
     mode: Mode,
@@ -769,11 +909,16 @@ impl Below {
         let mut place = lock(&above);
         if matches!(*place, Place::Below) {
             let at = self.file.stream_position()?;
-            self.file.seek(SeekFrom::Start(0))?;
             if let Some(folder) = self.upper.parent() {
                 hostfs::create_dir_all(folder)?;
             }
-            let copied = copy_file(&mut self.file, &self.upper, self.modified, limit);
+            let copied = copy_file(
+                self.file.as_mut(),
+                &self.upper,
+                &self.partial,
+                self.modified,
+                limit,
+            );
             self.file.seek(SeekFrom::Start(at))?;
             copied?;
             *place = Place::Above(self.upper.clone());
@@ -846,6 +991,7 @@ impl Handle for Below {
 #[allow(clippy::arc_with_non_send_sync)]
 mod tests {
     use super::*;
+    use crate::host_guard::Access;
     use std::sync::Arc;
 
     fn scratch(name: &str) -> PathBuf {
@@ -858,7 +1004,11 @@ mod tests {
     }
 
     fn layer(dir: &Path) -> hostfs::Layer {
-        let overlay = Overlay::new(Box::new(Folder(dir.join("lower"))), Some(dir.join("upper"))).unwrap();
+        let overlay = Overlay::new(
+            Box::new(Folder::new(dir.join("lower"), HostGuard::default())),
+            Some(dir.join("upper")),
+        )
+        .unwrap();
         hostfs::add_layer(Arc::new(overlay))
     }
 
@@ -867,6 +1017,195 @@ mod tests {
             hostfs::read_dir(path).unwrap().into_iter().map(|e| e.name.to_string_lossy().into_owned()).collect();
         names.sort();
         names
+    }
+
+    /// Below, a file `GAME.EXE` of 100,000 bytes. Each read of it notes
+    /// whether `copy`, the one above, is there already, and the last ones
+    /// fail with `broken`.
+    struct Slow {
+        copy: PathBuf,
+        seen: Arc<Mutex<Vec<bool>>>,
+        broken: bool,
+    }
+
+    struct SlowFile {
+        data: std::io::Cursor<Vec<u8>>,
+        copy: PathBuf,
+        seen: Arc<Mutex<Vec<bool>>>,
+        broken: bool,
+    }
+
+    impl Lower for Slow {
+        fn metadata(&self, path: &str) -> io::Result<Meta> {
+            match path {
+                "" => Ok(Meta { is_dir: true, len: 0, modified: None, readonly: false }),
+                "GAME.EXE" => {
+                    Ok(Meta { is_dir: false, len: 100_000, modified: None, readonly: false })
+                }
+                _ => Err(not_found()),
+            }
+        }
+
+        fn read_dir(&self, _: &str) -> io::Result<Vec<Listed>> {
+            Ok(Vec::new())
+        }
+
+        fn open(&self, _: &str) -> io::Result<Box<dyn Handle>> {
+            Ok(Box::new(SlowFile {
+                data: std::io::Cursor::new(vec![7; 100_000]),
+                copy: self.copy.clone(),
+                seen: Arc::clone(&self.seen),
+                broken: self.broken,
+            }))
+        }
+    }
+
+    impl Read for SlowFile {
+        fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+            lock(&self.seen).push(self.copy.exists());
+            if self.broken && self.data.position() >= 50_000 {
+                return Err(io::Error::other("the disk is broken"));
+            }
+            let most = buf.len().min(50_000);
+            self.data.read(&mut buf[..most])
+        }
+    }
+
+    impl Write for SlowFile {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(io::Error::from(io::ErrorKind::PermissionDenied))
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Seek for SlowFile {
+        fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+            self.data.seek(to)
+        }
+    }
+
+    impl Handle for SlowFile {
+        fn len(&mut self) -> io::Result<u64> {
+            Ok(100_000)
+        }
+
+        fn set_len(&mut self, _: u64) -> io::Result<()> {
+            Err(io::Error::from(io::ErrorKind::PermissionDenied))
+        }
+    }
+
+    fn slow(name: &str, broken: bool) -> (PathBuf, Arc<Mutex<Vec<bool>>>, hostfs::Layer) {
+        let dir = scratch(name);
+        let upper = dir.join("upper");
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let copy = upper.join("GAME.EXE");
+        let below = Slow { copy, seen: Arc::clone(&seen), broken };
+        let overlay = Overlay::new(Box::new(below), Some(upper.clone())).unwrap();
+        (upper, seen, hostfs::add_layer(Arc::new(overlay)))
+    }
+
+    /// A kill in the middle of a copy up leaves what is there then: the
+    /// copy must not have the file's name before it is whole, or it hides
+    /// the whole file below (#5523).
+    #[test]
+    fn a_copy_up_is_in_sight_only_when_it_is_whole() {
+        let (upper, seen, layer) = slow("whole-copy", false);
+        let file = layer.root().join("GAME.EXE");
+        let mut open = OpenOptions::new().read(true).write(true).open(&file).unwrap();
+        open.write_all(b"new").unwrap();
+        drop(open);
+        let seen = lock(&seen).clone();
+        assert!(seen.len() >= 2 && !seen.contains(&true), "{seen:?}");
+        let copy = std::fs::read(upper.join("GAME.EXE")).unwrap();
+        assert_eq!((copy.len(), &copy[..4]), (100_000, &b"new\x07"[..]));
+        let partial = hostfs::partial(&upper, Path::new("GAME.EXE"));
+        assert!(!partial.exists());
+        // One that a kill left isn't in the drive's listing.
+        std::fs::write(&partial, b"part").unwrap();
+        assert_eq!(names(layer.root().to_path_buf()), ["GAME.EXE"]);
+    }
+
+    #[test]
+    fn a_copy_up_that_fails_leaves_the_file_below_in_sight() {
+        let (upper, _, layer) = slow("broken-copy", true);
+        let file = layer.root().join("GAME.EXE");
+        let mut open = OpenOptions::new().read(true).write(true).open(&file).unwrap();
+        assert!(open.write_all(b"new").is_err());
+        assert_eq!(std::fs::read_dir(&upper).unwrap().count(), 0);
+        assert_eq!(hostfs::metadata(&file).unwrap().len, 100_000);
+    }
+
+    /// `hostfs::replace` on a drive with an overlay: what is below stays,
+    /// and until the new file is whole, so does what is in sight.
+    #[test]
+    fn a_file_is_replaced_above_in_one_step() {
+        let dir = scratch("replace");
+        let layer = layer(&dir);
+        let file = layer.root().join("SAVES/SLOT1.SAV");
+        for (old, new) in [("one", "two"), ("two", "three")] {
+            let done = hostfs::replace(&file, &mut |mut out| {
+                out.write_all(new.as_bytes())?;
+                assert_eq!(hostfs::read_to_string(&file)?, old);
+                Ok(())
+            });
+            assert!(matches!(done, Some(Ok(()))));
+            assert_eq!(hostfs::read_to_string(&file).unwrap(), new);
+        }
+        let failed = hostfs::replace(&file, &mut |mut out| {
+            out.write_all(b"half")?;
+            Err(io::Error::other("the disk is full"))
+        });
+        assert!(matches!(failed, Some(Err(_))));
+        assert_eq!(hostfs::read_to_string(&file).unwrap(), "three");
+        assert_eq!(std::fs::read(dir.join("lower/SAVES/SLOT1.SAV")).unwrap(), b"one");
+        assert_eq!(names(dir.join("upper")), ["SAVES"]);
+    }
+
+    /// An overlay's folder can come with a game, and hold a link by the
+    /// name that a copy up has until it is whole. The link goes: it neither
+    /// leads the copy out of the folder nor stops the game's writes.
+    #[test]
+    fn a_link_by_the_name_of_a_copy_up_stops_no_write() {
+        let dir = scratch("partial-link");
+        let (upper, outside) = (dir.join("upper"), dir.join("outside"));
+        std::fs::create_dir_all(&upper).unwrap();
+        std::fs::write(&outside, b"out").unwrap();
+        let partial = hostfs::partial(&upper, Path::new("GAME.EXE"));
+        if !hostfs::tests::link_file(&outside, &partial) {
+            return;
+        }
+        let guard = HostGuard::default();
+        guard.give(&dir.join("lower"), Access::Write);
+        guard.give(&upper, Access::Write);
+        let below = Box::new(Folder::new(dir.join("lower"), guard.clone()));
+        let overlay = Overlay::guarded(below, Some(upper.clone()), guard).unwrap();
+        let layer = hostfs::add_layer(Arc::new(overlay));
+        // The listing is what finds the links that aren't followed.
+        assert_eq!(names(layer.root().to_path_buf()), ["GAME.EXE", "SAVES"]);
+        let file = layer.root().join("GAME.EXE");
+        let mut open = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&file)
+            .unwrap();
+        open.write_all(b"new!").unwrap();
+        drop(open);
+        assert_eq!(std::fs::read(upper.join("GAME.EXE")).unwrap(), b"new!");
+        assert_eq!(std::fs::read(&outside).unwrap(), b"out");
+        assert!(std::fs::symlink_metadata(&partial).is_err());
+    }
+
+    /// `ECHO x >> file` whose old contents can't be read says so and leaves
+    /// the file, where it had replaced it with the new text (#5525).
+    #[test]
+    fn an_append_that_fails_leaves_the_file() {
+        let (upper, _, layer) = slow("append", true);
+        let mut disk = crate::disk::DiskController::new(layer.root().to_path_buf());
+        assert!(disk.append_to_file("C:\\GAME.EXE", b"x\r\n").is_err());
+        assert!(!upper.join("GAME.EXE").exists());
     }
 
     /// A layer's listing gives each file's size, above and below, where
@@ -1210,7 +1549,11 @@ mod tests {
     #[test]
     fn without_an_upper_folder_nothing_is_written() {
         let dir = scratch("readonly");
-        let overlay = Overlay::new(Box::new(Folder(dir.join("lower"))), None).unwrap();
+        let overlay = Overlay::new(
+            Box::new(Folder::new(dir.join("lower"), HostGuard::default())),
+            None,
+        )
+        .unwrap();
         let layer = hostfs::add_layer(Arc::new(overlay));
         assert_eq!(hostfs::read(layer.root().join("GAME.EXE")).unwrap(), b"game");
         assert!(hostfs::write(layer.root().join("NEW.TXT"), b"x").is_err());

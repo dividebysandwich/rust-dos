@@ -45,7 +45,8 @@ const S_IEXEC: u32 = 0x0040;
 const EOF: u32 = u32::MAX;
 
 /// Win32's errors.
-const ERROR_FILE_NOT_FOUND: u32 = 2;
+pub(super) const ERROR_FILE_NOT_FOUND: u32 = 2;
+pub(super) const ERROR_NO_MORE_FILES: u32 = 18;
 const ERROR_PATH_NOT_FOUND: u32 = 3;
 pub(super) const ERROR_CALL_NOT_IMPLEMENTED: u32 = 120;
 const ERROR_BUFFER_OVERFLOW: u32 = 111;
@@ -877,12 +878,26 @@ struct Stat {
     time: u32,
 }
 
-/// Fill the `struct _stat` at `at`, or with `wide` the `struct _stati64`,
-/// whose size field has 64 bits, starts at an offset that is a multiple of
-/// 8 and moves the times after it. As on Windows 98 SE
-/// (fixtures/probe-msvcrt-wide-files), the bytes between the fields stay
-/// as they were.
-fn write_stat(cpu: &mut Cpu, at: u32, stat: &Stat, wide: bool) -> Option<()> {
+/// The structures it is written in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Layout {
+    /// MSVCRT's `struct _stat`, 36 bytes.
+    Msvcrt,
+    /// `struct _stati64`, 48 bytes.
+    Size64,
+    /// CRTDLL's `struct _stat`, 32 bytes.
+    Crtdll,
+}
+
+/// Fill the structure at `at`. The size field of `struct _stati64` has 64
+/// bits, starts at an offset that is a multiple of 8 and moves the times
+/// after it. As on Windows 98 SE (fixtures/probe-msvcrt-wide-files), the
+/// bytes between the fields stay as they were.
+fn write_stat(cpu: &mut Cpu, at: u32, stat: &Stat, layout: Layout) -> Option<()> {
+    if layout == Layout::Crtdll {
+        return write_crtdll_stat(cpu, at, stat);
+    }
+    let wide = layout == Layout::Size64;
     let (size, times, len) = if wide { (24, 32, 48) } else { (20, 24, 36) };
     if !cpu.bus.guest_probe(at, len, true) {
         return None;
@@ -935,7 +950,7 @@ fn entry_stat(entry: &DosDirEntry, drive: u32, name: &str) -> Stat {
 /// that FindFirstFileA left. Only a root and a path up from a folder
 /// ("SUB\..\") may end with a slash, and a drive alone ("C:") names
 /// nothing.
-fn stat_path(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
+fn stat_path(cpu: &mut Cpu, args: &[u32], layout: Layout) -> Option<u32> {
     let name = cstr(cpu, args[0])?;
     let path = dos_path(&name);
     // A root has other spellings (".", "SUB\..\"): its full path tells.
@@ -971,18 +986,49 @@ fn stat_path(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
         }
     };
     let drive = drive_of(cpu, &path);
-    write_stat(cpu, args[1], &entry_stat(&entry, drive, &path), wide)?;
+    let mut stat = entry_stat(&entry, drive, &path);
+    if root && layout == Layout::Crtdll {
+        stat.time = u32::MAX;
+    }
+    write_stat(cpu, args[1], &stat, layout)?;
     Some(0)
+}
+
+/// Write `stat` as CRTDLL.DLL's `struct _stat`, 32 bytes with a 16-bit
+/// st_dev and st_rdev. The two bytes before st_size keep what they had,
+/// and a root's times are FFFFFFFFh (fixtures/probe-crtdll-startup).
+fn write_crtdll_stat(cpu: &mut Cpu, at: u32, stat: &Stat) -> Option<()> {
+    if !cpu.bus.guest_probe(at, 32, true) {
+        return None;
+    }
+    let device = stat.device as u16;
+    // st_dev, st_ino, st_mode, st_nlink, st_uid, st_gid and st_rdev.
+    let words = [device, 0, stat.mode as u16, 1, 0, 0, device];
+    for (at, word) in (at..).step_by(2).zip(words) {
+        cpu.bus.guest_write_16(at, word);
+    }
+    for (at, value) in (at + 16..)
+        .step_by(4)
+        .zip([stat.size, stat.time, stat.time, stat.time])
+    {
+        cpu.bus.guest_write_32(at, value);
+    }
+    Some(())
+}
+
+/// CRTDLL's _stat(path, buffer).
+pub fn crtdll_stat(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    stat_path(cpu, args, Layout::Crtdll)
 }
 
 /// _stat(path, buffer).
 pub fn stat(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    stat_path(cpu, args, false)
+    stat_path(cpu, args, Layout::Msvcrt)
 }
 
 /// _stati64(path, buffer).
 pub fn stati64(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    stat_path(cpu, args, true)
+    stat_path(cpu, args, Layout::Size64)
 }
 
 /// The error of a call that MSVCRT makes to one of KERNEL32's wide
@@ -1054,15 +1100,14 @@ pub fn kbhit(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 /// _fstat(fd, buffer): what its open file says. A read-only file isn't
 /// writable, whatever the descriptor is open for.
-fn stat_fd(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
+fn stat_fd(cpu: &mut Cpu, args: &[u32], layout: Layout) -> Option<u32> {
     let Some((handle, flags)) = fd_info(cpu, args[0]) else {
         return Some(EOF);
     };
     let sft = sft_of(cpu, handle).filter(|_| flags & FDEV == 0);
     let disk = &cpu.bus.disk;
-    let stat = match sft.and_then(|sft| Some((disk.sft_entry(sft)?, disk.open_path(sft)))) {
-        Some((info, path)) => {
-            let attributes = path.and_then(|path| disk.get_file_attribute(&path).ok());
+    let stat = match sft.and_then(|sft| Some((disk.sft_entry(sft)?, disk.handle_attributes(sft)))) {
+        Some((info, attributes)) => {
             let mode = if attributes.is_some_and(|a| a & 1 != 0) {
                 S_IFREG | S_IREAD
             } else {
@@ -1083,18 +1128,23 @@ fn stat_fd(cpu: &mut Cpu, args: &[u32], wide: bool) -> Option<u32> {
             time: 0,
         },
     };
-    write_stat(cpu, args[1], &stat, wide)?;
+    write_stat(cpu, args[1], &stat, layout)?;
     Some(0)
+}
+
+/// CRTDLL's _fstat(fd, buffer).
+pub fn crtdll_fstat(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    stat_fd(cpu, args, Layout::Crtdll)
 }
 
 /// _fstat(fd, buffer).
 pub fn fstat(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    stat_fd(cpu, args, false)
+    stat_fd(cpu, args, Layout::Msvcrt)
 }
 
 /// _fstati64(fd, buffer).
 pub fn fstati64(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    stat_fd(cpu, args, true)
+    stat_fd(cpu, args, Layout::Size64)
 }
 
 /// _access(path, mode): 0 if the file is there and, for mode 2 or 6,
@@ -1177,12 +1227,7 @@ pub fn unlink(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 pub fn rename(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let from = dos_path(&cstr(cpu, args[0])?);
     let to = dos_path(&cstr(cpu, args[1])?);
-    let done = if from.is_empty() || to.is_empty() {
-        Err(ERROR_BAD_PATHNAME)
-    } else {
-        kernel32::files::move_file(cpu, &from, &to)
-    };
-    let Err(code) = done else {
+    let Err(code) = kernel32::files::move_file(cpu, &from, &to) else {
         return Some(0);
     };
     crate::win32::set_last_error(cpu, code);

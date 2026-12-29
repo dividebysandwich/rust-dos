@@ -1215,7 +1215,7 @@ pub fn present_buffer(
             dd_surface::DDFLIP_WAIT
         };
         let copy = matches!(p[PP_SWAPEFFECT], SWAPEFFECT_COPY | SWAPEFFECT_COPY_VSYNC);
-        let hr = dd_surface::flip(cpu, &[front_iface, 0, flags])?;
+        let hr = dd_surface::flip_for_present(cpu, &[front_iface, 0, flags])?;
         if hr != 0 {
             return Some(if hr == ddraw::DDERR_WASSTILLDRAWING {
                 D3D_OK

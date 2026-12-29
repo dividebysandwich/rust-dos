@@ -10,13 +10,8 @@ gdi/clipping: clipping: 89 tests executed (0 marked as todo, 0 failures), 0 skip
 gdi/dc: dc: 87 tests executed (0 marked as todo, 0 failures), 2 skipped.
 gdi/dc: skipped dc.c:276
 gdi/dc: skipped dc.c:299
-gdi/font: font: 3033 tests executed (0 marked as todo, 7 failures), 3 skipped.
-gdi/font: failed font.c:451 (x2)
-gdi/font: failed font.c:452 (x2)
-gdi/font: failed font.c:453
-gdi/font: failed font.c:455
-gdi/font: failed font.c:460
-gdi/font: skipped font.c:572 (x3)
+gdi/font: font: 6231 tests executed (0 marked as todo, 3 failures), 0 skipped.
+gdi/font: failed font.c:617 (x3)
 gdi/gdiobj: gdiobj: 43 tests executed (0 marked as todo, 0 failures), 0 skipped.
 gdi/mapping: mapping: 142 tests executed (0 marked as todo, 0 failures), 0 skipped.
 gdi/palette: palette: 29 tests executed (0 marked as todo, 0 failures), 0 skipped.
@@ -41,10 +36,7 @@ user/menu: menu: 139 tests executed (0 marked as todo, 3 failures), 0 skipped.
 user/menu: failed menu.c:210
 user/menu: failed menu.c:226
 user/menu: failed menu.c:110
-user/msg: msg: 217 tests executed (0 marked as todo, 9 failures), 0 skipped.
-user/msg: failed msg.c:484 (x2)
-user/msg: failed msg.c:494 (x2)
-user/msg: failed msg.c:500 (x2)
+user/msg: msg: 226 tests executed (0 marked as todo, 3 failures), 0 skipped.
 user/msg: failed msg.c:519 (x3)
 user/text: text: 88 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user/win: win: 561 tests executed (0 marked as todo, 4 failures), 0 skipped.

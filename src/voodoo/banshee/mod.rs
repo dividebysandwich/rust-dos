@@ -5,10 +5,10 @@
 //! run Direct3D on the primary display and register its OpenGL ICD.
 //!
 //! The card is a port of 86Box's vid_voodoo_banshee.c and its 2D engine
-//! (Sarah Walker, PCem; GPLv2), checked against 3dfx's Voodoo3
-//! specification (revision 1.0, November 1999) and its programming guide
-//! (revision 1.4a). Its 3D engine is the Voodoo2's (`super`), drawing
-//! into the card's memory where the 3D registers' buffer addresses say.
+//! (Sarah Walker, PCem), checked against 3dfx's Voodoo3 specification
+//! (revision 1.0, November 1999) and its programming guide (revision 1.4a).
+//! Its 3D engine is the Voodoo2's (`super`), drawing into the card's memory
+//! where the 3D registers' buffer addresses say.
 //!
 //! On the PCI bus it is device 1 (vendor 121Ah, device 0005h for the
 //! Voodoo3, 0003h for the Banshee, a VGA-compatible display controller)
@@ -28,6 +28,9 @@
 //! the card's memory holds what the extended modes show, which the video
 //! processor puts on the screen once vgaInit0 bit 12 (extended shift out)
 //! and vidProcCfg bit 0 are set, in the size the CRTC registers give.
+//!
+//! 86Box's vid_voodoo_banshee.c and vid_voodoo_banshee_blitter.c (86Box is
+//! under the GPL 2.0 or later): Copyright 2008-2020 Sarah Walker.
 
 pub mod blit2d;
 pub mod ddc;
@@ -807,7 +810,7 @@ impl Voodoo {
                 self.catch_up_workers();
             }
             let at = addr & *self.fbi.mask;
-            self.gpu_sync(at, at + 4);
+            self.gpu_sync_read(at, at + 4);
             return blit2d::read(&self.fbi.ram, addr, 4, *self.fbi.mask);
         }
         match offset & 0x1F0_0000 {
@@ -894,7 +897,7 @@ impl Voodoo {
             self.read_waits.set(self.read_waits.get() + 1);
             self.catch_up_workers();
         }
-        self.gpu_sync_bytes(addr, data.len());
+        self.gpu_sync_bytes_read(addr, data.len());
         let mask = *self.fbi.mask;
         let start = (addr & mask) as usize;
         if start + data.len() <= self.fbi.ram.bytes() {
@@ -1062,7 +1065,7 @@ impl Voodoo {
     /// first, as for a program's read: the drawing queued before is done,
     /// and what only the GPU has there is read back, so that a buffer of
     /// the 3D engine's with more than a few rows blitted from it a frame
-    /// is drawn in software, as one the program reads is (`gpu_wait`). A
+    /// is drawn in software, as one the program writes is (`gpu_wait`). A
     /// command whose bytes can't be bounded reads back all of the memory
     /// without it turning hot: the engine reads little of it, and every
     /// 3D buffer hot would send all the drawing to software for a second.

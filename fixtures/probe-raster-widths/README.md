@@ -43,9 +43,15 @@ for the two next to Small Fonts.
   any raster font, so there a text and each `GetCharWidth` are 1 less.
 - In Small Fonts 3 pixels high, `GetCharWidth` gives 1306 for the control
   characters. The built-in Windows gives 0.
-- Courier has 13, 16 and 20 pixels, and Fixedsys 15. The built-in Windows
-  doesn't follow these two yet.
+- Courier has 13, 16 and 20 pixels, and Fixedsys 15. `nearest_size` gives
+  them another size at 1 of the 200 heights up to 50 pixels, Courier at 31,
+  and at 30 of the 548 above that are in the log. A width doubles them from
+  one and a half times their average. Courier's 16 and 20 pixels go on to 5
+  times. A width of 13 gives Courier's 16 pixels at some heights, which the
+  built-in Windows doesn't. An enlarged Courier or Fixedsys is once, twice or
+  5 times as wide with a width asked for
+  (`fixtures/probe-japanese-faces/unknown.c`).
 
-Two tests replay the log: `ms_serif_and_small_fonts_have_windows_98s_sizes`
-and, for some of the large heights and the widths,
-`ms_serif_and_small_fonts_are_stretched_as_windows_98_does`.
+Two tests replay the log: `raster_fonts_have_windows_98s_sizes` and, for
+some of the large heights and the widths,
+`raster_fonts_are_stretched_as_windows_98_does`.

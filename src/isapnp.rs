@@ -14,6 +14,9 @@
 //! cards again and gives the card other resources (Windows 95 does) moves
 //! the Sound Blaster to them; with the audio device deactivated, its ports
 //! and lines are gone.
+//!
+//! DOSBox-X's sblaster.cpp and bios.cpp are under the GPL 2.0 or later:
+//! Copyright (C) 2002-2021 The DOSBox Team.
 
 use crate::savestate::{Reader, Result, State, StateError, Writer};
 

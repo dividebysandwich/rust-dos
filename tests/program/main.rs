@@ -18,6 +18,7 @@ mod tempdir;
 
 mod cheats_tests;
 mod cli_tests;
+mod consent_tests;
 mod debug_journal_tests;
 mod deterministic_tests;
 mod exe_exports;

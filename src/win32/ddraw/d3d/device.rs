@@ -205,10 +205,13 @@ pub struct Drawn {
     pub handles: Vec<Handle>,
     /// What OpenGL (`win32::opengl32`) draws with that Direct3D 7
     /// hasn't: the scissor box (left, top, right, bottom on the
-    /// target), the depth bias in steps of the 16-bit depth buffer, and
-    /// whether the color buffer is left as it is (glColorMask), for a
-    /// card that writes all of a color or none of it. A card that masks
-    /// each channel takes OpenGL's mask from RS_COLORWRITEENABLE.
+    /// target), the depth bias in steps of the 16-bit depth buffer for a
+    /// 3dfx card (above 0 away from the eye, where RS_ZBIAS goes towards
+    /// it), and whether the color buffer is left as it is (glColorMask),
+    /// for a card that writes all of a color or none of it. A card that
+    /// masks each channel takes OpenGL's mask from RS_COLORWRITEENABLE, and
+    /// a ToadForce its polygon offset from the numbers of Direct3D 9's
+    /// depth biases.
     pub scissor: Option<[u32; 4]>,
     pub depth_bias: i16,
     pub color_off: bool,
@@ -476,6 +479,9 @@ pub const RS_CLIPPLANEENABLE: u32 = 152;
 // Direct3D 8's, which a device of version 8 has.
 pub const RS_COLORWRITEENABLE: u32 = 168;
 pub const RS_BLENDOP: u32 = 171;
+// Direct3D 9's.
+pub const RS_SLOPESCALEDEPTHBIAS: u32 = 175;
+pub const RS_DEPTHBIAS: u32 = 195;
 pub const RENDER_STATES: usize = 256;
 
 // Texture stage states.
@@ -1071,21 +1077,10 @@ pub fn delete_viewport(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(d) = get(cpu, id) else {
         return Some(DDERR_INVALIDOBJECT);
     };
-    let Some(i) = d.viewports.iter().position(|v| v.0 == vid) else {
+    if !d.viewports.iter().any(|v| v.0 == vid) {
         return Some(DDERR_INVALIDPARAMS);
-    };
-    let (_, held) = d.viewports.remove(i);
-    let current = (d.current.0 == vid).then_some(d.current.1);
-    if current.is_some() {
-        d.current = (0, 0);
     }
-    if let Some(v) = super::object(cpu, vid).and_then(|o| o.viewport.as_mut()) {
-        v.device = 0;
-    }
-    if let Some(c) = current {
-        super::super::release(cpu, c);
-    }
-    super::super::release(cpu, held);
+    super::viewport::take_from_device(cpu, vid, id);
     Some(D3D_OK)
 }
 
@@ -1222,6 +1217,21 @@ pub fn delete_matrix(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
+/// What drawing by device `id` comes to while a flip holds its target
+/// (`surface::drawing_held`). S3's drivers wait in EndScene, where Windows
+/// gives them the scene. A scene is drawn call by call here, so it waits
+/// before the first.
+pub fn held(cpu: &mut Cpu, id: u32) -> Option<Option<u32>> {
+    let target = get(cpu, id)?.target;
+    surface::drawing_held(cpu, target, true)
+}
+
+/// `held` for a Clear with `flags`: one of the depth buffer alone waits for
+/// no flip (`fixtures/probe-flip-pending`).
+pub fn clear_held(cpu: &mut Cpu, id: u32, flags: u32) -> Option<Option<u32>> {
+    (flags & CLEAR_TARGET != 0).then(|| held(cpu, id))?
+}
+
 /// BeginScene(this).
 pub fn begin_scene(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (_, id) = hr!(device_of(cpu, args[0]));
@@ -1231,7 +1241,12 @@ pub fn begin_scene(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if d.in_scene {
         return Some(D3DERR_SCENE_IN_SCENE);
     }
-    d.in_scene = true;
+    if let Some(held) = held(cpu, id) {
+        return held;
+    }
+    if let Some(d) = get(cpu, id) {
+        d.in_scene = true;
+    }
     Some(D3D_OK)
 }
 
@@ -1377,6 +1392,9 @@ pub fn clear(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (_, id) = hr!(device_of(cpu, this));
     if count != 0 && !probe(cpu, rects, count.saturating_mul(16), false) {
         return Some(DDERR_INVALIDPARAMS);
+    }
+    if let Some(held) = clear_held(cpu, id, flags) {
+        return held;
     }
     // The device is lent, not copied: neither `missing_buffer` nor a
     // HAL's clear looks it up by its id.

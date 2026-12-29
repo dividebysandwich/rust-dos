@@ -1,19 +1,152 @@
 joyGetNumDevs: 16
 id 0: joyGetDevCaps 165, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: as it was
+  JOYINFO:
 id 1: joyGetDevCaps 165, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: as it was
+  JOYINFO:
 id 2: joyGetDevCaps 165, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: as it was
+  JOYINFO:
 id 3: joyGetDevCaps 165, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: as it was
+  JOYINFO:
 id 4: joyGetDevCaps 165, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: as it was
+  JOYINFO:
 id 5: joyGetDevCaps 165, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: as it was
+  JOYINFO:
 id 6: joyGetDevCaps 165, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: as it was
+  JOYINFO:
 id 7: joyGetDevCaps 165, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: as it was
+  JOYINFO:
 id 8: joyGetDevCaps 165, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: as it was
+  JOYINFO:
 id 9: joyGetDevCaps 165, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: as it was
+  JOYINFO:
 id 10: joyGetDevCaps 165, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: as it was
+  JOYINFO:
 id 11: joyGetDevCaps 165, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: as it was
+  JOYINFO:
 id 12: joyGetDevCaps 165, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: as it was
+  JOYINFO:
 id 13: joyGetDevCaps 165, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: as it was
+  JOYINFO:
 id 14: joyGetDevCaps 165, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: as it was
+  JOYINFO:
 id 15: joyGetDevCaps 165, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: as it was
+  JOYINFO:
 id 16: joyGetDevCaps 6, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: as it was
+  JOYINFO:
+id 17: joyGetDevCaps 6, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: as it was
+  JOYINFO:
+id 65534: joyGetDevCaps 6, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: as it was
+  JOYINFO:
+id 65535: joyGetDevCaps 0, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: wMid 1, wPid 12, szPname "Microsoft PC-joystick driver", szRegKey "<FixedKey>", 403 bytes changed in all
+  JOYINFO:
+id 65536: joyGetDevCaps 165, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: as it was
+  JOYINFO:
+id 65551: joyGetDevCaps 165, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: as it was
+  JOYINFO:
+id 131071: joyGetDevCaps 0, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: wMid 1, wPid 12, szPname "Microsoft PC-joystick driver", szRegKey "<FixedKey>", 403 bytes changed in all
+  JOYINFO:
+id 4294967295: joyGetDevCaps 0, joyGetPos 165, joyGetPosEx 165, JOYINFOEX after: 00000034 000000FF 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 5A5A5A5A 000000A5 5A5A5A5A
+  JOYCAPS: wMid 1, wPid 12, szPname "Microsoft PC-joystick driver", szRegKey "<FixedKey>", 403 bytes changed in all
+  JOYINFO:
+joyGetPosEx with size 52 and flags 0: 165
+  past the flags: 36=A5 37=00 38=00 39=00
+joyGetPosEx with size 52 and flags 1: 165
+  past the flags: 36=A5 37=00 38=00 39=00
+joyGetPosEx with size 40 and flags FF: 11
+  past the flags:
+joyGetPosEx with size 0 and flags FF: 11
+  past the flags:
+joyGetPosEx with size 51 and flags FF: 11
+  past the flags:
+joyGetPosEx with size 53 and flags FF: 165
+  past the flags: 36=A5 37=00 38=00 39=00
+joyGetPosEx with size 56 and flags FF: 165
+  past the flags: 36=A5 37=00 38=00 39=00
+joyGetPosEx with size 104 and flags FF: 165
+  past the flags: 36=A5 37=00 38=00 39=00
+joyGetPosEx with size 52 and flags 100: 165
+  past the flags: 36=A5 37=00 38=00 39=00
+joyGetPosEx with size 52 and flags 200: 165
+  past the flags: 36=A5 37=00 38=00 39=00
+joyGetPosEx with size 52 and flags 400: 165
+  past the flags: 36=A5 37=00 38=00 39=00
+joyGetPosEx with size 52 and flags 800: 165
+  past the flags: 36=A5 37=00 38=00 39=00
+joyGetPosEx with size 52 and flags 10000: 165
+  past the flags: 36=A5 37=00 38=00 39=00
+joyGetPosEx with size 52 and flags 20000: 165
+  past the flags: 36=A5 37=00 38=00 39=00
+joyGetPosEx with size 52 and flags 40000: 165
+  past the flags: 36=A5 37=00 38=00 39=00
+joyGetPosEx with size 52 and flags FFFFFFFF: 165
+  past the flags: 36=A5 37=00 38=00 39=00
+id 15: joyGetPosEx with size 40: 11
+id 15: joyGetPosEx with size 51: 11
+id 15: joyGetPosEx with size 56: 165
+id 16: joyGetPosEx with size 40: 11
+id 16: joyGetPosEx with size 51: 11
+id 16: joyGetPosEx with size 56: 165
+id 65535: joyGetPosEx with size 40: 11
+id 65535: joyGetPosEx with size 51: 11
+id 65535: joyGetPosEx with size 56: 165
+id 4294967295: joyGetPosEx with size 40: 11
+id 4294967295: joyGetPosEx with size 51: 11
+id 4294967295: joyGetPosEx with size 56: 165
+id 0: joyGetThreshold 0 with 00000000, joySetThreshold 0, then joyGetThreshold 0 with 00000005, joySetCapture 165, joyReleaseCapture 0
+id 1: joyGetThreshold 0 with 00000000, joySetThreshold 0, then joyGetThreshold 0 with 00000005, joySetCapture 165, joyReleaseCapture 0
+id 2: joyGetThreshold 0 with 00000000, joySetThreshold 0, then joyGetThreshold 0 with 00000005, joySetCapture 165, joyReleaseCapture 0
+id 3: joyGetThreshold 0 with 00000000, joySetThreshold 0, then joyGetThreshold 0 with 00000005, joySetCapture 165, joyReleaseCapture 0
+id 4: joyGetThreshold 0 with 00000000, joySetThreshold 0, then joyGetThreshold 0 with 00000005, joySetCapture 165, joyReleaseCapture 0
+id 5: joyGetThreshold 0 with 00000000, joySetThreshold 0, then joyGetThreshold 0 with 00000005, joySetCapture 165, joyReleaseCapture 0
+id 6: joyGetThreshold 0 with 00000000, joySetThreshold 0, then joyGetThreshold 0 with 00000005, joySetCapture 165, joyReleaseCapture 0
+id 7: joyGetThreshold 0 with 00000000, joySetThreshold 0, then joyGetThreshold 0 with 00000005, joySetCapture 165, joyReleaseCapture 0
+id 8: joyGetThreshold 0 with 00000000, joySetThreshold 0, then joyGetThreshold 0 with 00000005, joySetCapture 165, joyReleaseCapture 0
+id 9: joyGetThreshold 0 with 00000000, joySetThreshold 0, then joyGetThreshold 0 with 00000005, joySetCapture 165, joyReleaseCapture 0
+id 10: joyGetThreshold 0 with 00000000, joySetThreshold 0, then joyGetThreshold 0 with 00000005, joySetCapture 165, joyReleaseCapture 0
+id 11: joyGetThreshold 0 with 00000000, joySetThreshold 0, then joyGetThreshold 0 with 00000005, joySetCapture 165, joyReleaseCapture 0
+id 12: joyGetThreshold 0 with 00000000, joySetThreshold 0, then joyGetThreshold 0 with 00000005, joySetCapture 165, joyReleaseCapture 0
+id 13: joyGetThreshold 0 with 00000000, joySetThreshold 0, then joyGetThreshold 0 with 00000005, joySetCapture 165, joyReleaseCapture 0
+id 14: joyGetThreshold 0 with 00000000, joySetThreshold 0, then joyGetThreshold 0 with 00000005, joySetCapture 165, joyReleaseCapture 0
+id 15: joyGetThreshold 0 with 00000000, joySetThreshold 0, then joyGetThreshold 0 with 00000005, joySetCapture 165, joyReleaseCapture 0
+id 16: joyGetThreshold 11 with 00005A5A, joySetThreshold 11, then joyGetThreshold 11 with 00005A5A, joySetCapture 11, joyReleaseCapture 11
+id 17: joyGetThreshold 11 with 00005A5A, joySetThreshold 11, then joyGetThreshold 11 with 00005A5A, joySetCapture 11, joyReleaseCapture 11
+id 65534: joyGetThreshold 11 with 00005A5A, joySetThreshold 11, then joyGetThreshold 11 with 00005A5A, joySetCapture 11, joyReleaseCapture 11
+id 65535: joyGetThreshold 11 with 00005A5A, joySetThreshold 11, then joyGetThreshold 11 with 00005A5A, joySetCapture 11, joyReleaseCapture 11
+id 65536: joyGetThreshold 0 with 00000005, joySetThreshold 0, then joyGetThreshold 0 with 00000005, joySetCapture 165, joyReleaseCapture 0
+id 65551: joyGetThreshold 0 with 00000005, joySetThreshold 0, then joyGetThreshold 0 with 00000005, joySetCapture 165, joyReleaseCapture 0
+id 131071: joyGetThreshold 11 with 00005A5A, joySetThreshold 11, then joyGetThreshold 11 with 00005A5A, joySetCapture 11, joyReleaseCapture 11
+id 4294967295: joyGetThreshold 11 with 00005A5A, joySetThreshold 11, then joyGetThreshold 11 with 00005A5A, joySetCapture 11, joyReleaseCapture 11
+id 0: null joyGetDevCaps 11, joyGetPos 11, joyGetPosEx 11, joyGetThreshold 11, joySetCapture without a window 11 and with a bad one 11
+  joyGetDevCaps with size 0 0 and 4 165, null with size 0 0
+id 15: null joyGetDevCaps 11, joyGetPos 11, joyGetPosEx 11, joyGetThreshold 11, joySetCapture without a window 11 and with a bad one 11
+  joyGetDevCaps with size 0 0 and 4 165, null with size 0 0
+id 16: null joyGetDevCaps 11, joyGetPos 11, joyGetPosEx 11, joyGetThreshold 11, joySetCapture without a window 11 and with a bad one 11
+  joyGetDevCaps with size 0 0 and 4 6, null with size 0 0
+id 65535: null joyGetDevCaps 11, joyGetPos 11, joyGetPosEx 11, joyGetThreshold 11, joySetCapture without a window 11 and with a bad one 11
+  joyGetDevCaps with size 0 0 and 4 0, null with size 0 0
+id 4294967295: null joyGetDevCaps 11, joyGetPos 11, joyGetPosEx 11, joyGetThreshold 11, joySetCapture without a window 11 and with a bad one 11
+  joyGetDevCaps with size 0 0 and 4 0, null with size 0 0
 done

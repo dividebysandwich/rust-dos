@@ -44,6 +44,16 @@ pub(super) const EMISSIVE: usize = 1;
 pub(super) const AMBIENT: usize = 2;
 
 impl Material {
+    /// A material of an X file.
+    pub fn with(power: f32, specular: [f32; 3], emissive: [f32; 3]) -> Self {
+        Material {
+            power,
+            specular,
+            emissive,
+            ..Material::default()
+        }
+    }
+
     /// The color that ambient light shines on in place of the group's,
     /// once the program set it.
     pub fn ambient(&self) -> Option<[f32; 3]> {

@@ -7,7 +7,7 @@
 //! The rasterizer is the card's (`hal`). Without a card to draw on,
 //! what comes out of the pipeline is only counted (`pipeline::Counter`).
 
-use super::super::DDERR_INVALIDPARAMS;
+use super::super::{DDERR_INVALIDPARAMS, state};
 use super::device::{
     Begin, Device, RS_AMBIENT, RS_AMBIENTMATERIALSOURCE, RS_CLIPPING, RS_CLIPPLANEENABLE,
     RS_COLORVERTEX, RS_CULLMODE, RS_DIFFUSEMATERIALSOURCE, RS_EMISSIVEMATERIALSOURCE, RS_FILLMODE,
@@ -26,6 +26,7 @@ use super::{
     D3D_OK, D3DERR_INBEGIN, D3DERR_INVALIDPRIMITIVETYPE, D3DERR_INVALIDVERTEXTYPE,
     D3DERR_NOTINBEGIN, D3DERR_VERTEXBUFFERLOCKED, probe, read_bytes, read_dwords,
 };
+use crate::bus::guest::GuestPages;
 use crate::cpu::Cpu;
 use crate::win32::trace3d::Pass;
 use std::borrow::Cow;
@@ -440,6 +441,11 @@ fn setup_of(
         local_viewer: s(RS_LOCALVIEWER) != 0,
         cull: s(RS_CULLMODE),
         fill: s(RS_FILLMODE),
+        edge_bias: if super::hal::transforms(kind) && s(RS_FILLMODE) != 3 {
+            super::hal::toadforce::edge_bias(cpu, d)
+        } else {
+            (0.0, 0.0)
+        },
         shade: s(RS_SHADEMODE),
         coords: std::array::from_fn(|stage| {
             let stage = stage as u32;
@@ -508,13 +514,13 @@ pub fn account(
 /// the program's buffer, of which a draw that uses few (`Sparse`)
 /// decodes only those.
 #[derive(Clone, Copy)]
-enum Range<'a> {
+pub(super) enum Range<'a> {
     Read(&'a [Vertex]),
     Bytes(&'a [u8], &'a Layout),
 }
 
 impl Range<'_> {
-    fn len(&self) -> usize {
+    pub(super) fn len(&self) -> usize {
         match self {
             Range::Read(v) => v.len(),
             Range::Bytes(b, layout) => b.len() / layout.size.max(1) as usize,
@@ -546,11 +552,74 @@ impl Range<'_> {
         }
     }
 
+    /// The extents of all of them, transformed vertices.
+    fn transformed_extents(&self) -> Option<[f32; 4]> {
+        match self {
+            Range::Read(v) => pipeline::transformed_extents(v.iter().map(|v| {
+                let [x, y, z, _] = v.position;
+                [x, y, z]
+            })),
+            Range::Bytes(b, layout) => pipeline::transformed_extents(
+                b.chunks_exact(layout.size.max(1) as usize)
+                    .map(Layout::position),
+            ),
+        }
+    }
+
     /// All of them.
     fn all(&self) -> Cow<'_, [Vertex]> {
         match self {
             Range::Read(v) => Cow::Borrowed(v),
             Range::Bytes(..) => (0..self.len()).map(|i| self.get(i)).collect(),
+        }
+    }
+}
+
+/// The positions of the vertices of `size` bytes that `pages` has.
+fn positions<'a>(
+    pages: &'a GuestPages,
+    ram: &'a [u8],
+    size: usize,
+    count: usize,
+) -> impl Iterator<Item = [f32; 3]> + 'a {
+    let mut next = 0;
+    // The vertices that are in one piece in RAM, and the one after them
+    // that isn't.
+    let parts = std::iter::from_fn(move || {
+        (next < count).then(|| {
+            let run = pages.run(ram, next * size);
+            let whole = run.len() / size;
+            next += whole;
+            let split = (next < count).then(|| {
+                let mut bytes = [0; 12];
+                pages.read(ram, next * size, &mut bytes);
+                next += 1;
+                Layout::position(&bytes)
+            });
+            (&run[..whole * size], split)
+        })
+    });
+    parts
+        .flat_map(move |(whole, split)| whole.chunks_exact(size).map(Layout::position).chain(split))
+}
+
+/// What a draw's vertices that none of its primitives uses add to the
+/// clip status.
+enum Rest<'a> {
+    Vertices(Unused<'a>),
+    /// Of `count` transformed ones, which add no clip codes: the extents
+    /// of the whole range, where the draw asks for them.
+    Transformed {
+        count: usize,
+        extents: Option<[f32; 4]>,
+    },
+}
+
+impl Rest<'_> {
+    fn count(&self) -> usize {
+        match self {
+            Rest::Vertices(u) => u.count,
+            Rest::Transformed { count, .. } => *count,
         }
     }
 }
@@ -571,14 +640,14 @@ fn account_with(
     id: u32,
     setup: &Setup,
     verts: &[Processed],
-    unused: Option<Unused>,
+    unused: Option<Rest>,
     drawn: pipeline::Drawn,
     flags: u32,
 ) {
     let Some(d) = get(cpu, id) else {
         return;
     };
-    let count = verts.len() + unused.as_ref().map_or(0, |u| u.count);
+    let count = verts.len() + unused.as_ref().map_or(0, Rest::count);
     d.stats[0] = d.stats[0].wrapping_add(drawn.triangles);
     d.stats[1] = d.stats[1].wrapping_add(drawn.lines);
     d.stats[2] = d.stats[2].wrapping_add(drawn.points);
@@ -607,7 +676,7 @@ fn account_with(
 fn clip_codes(
     setup: &Setup,
     verts: &[Processed],
-    unused: Option<Unused>,
+    unused: Option<Rest>,
     want_extents: bool,
 ) -> ((u32, u32), Option<[f32; 4]>) {
     let mut codes = (!verts.is_empty()).then(|| pipeline::clip_union(verts));
@@ -617,13 +686,24 @@ fn clip_codes(
     };
     let placed = unused.and_then(|u| {
         let _profile = crate::profile::zone(crate::profile::Zone::D3dVertices);
+        let u = match u {
+            Rest::Vertices(u) => u,
+            Rest::Transformed { extents, .. } if want_extents => {
+                return extents.map(|e| (0, 0, Some(e)));
+            }
+            Rest::Transformed { .. } => return Some((0, 0, None)),
+        };
         let unused = (0..u.used.len()).filter(|&k| !u.used[k]);
         // Transformed vertices add only their x, y and z, so the rest of
-        // them isn't decoded. Project IGI asks for the extents and draws
-        // a few dozen triangles of ranges of thousands of transformed
-        // vertices about 6,500 times a second: decoding each unused
-        // vertex whole cost a fifth of its draws' time.
+        // them isn't decoded.
         if u.rhw {
+            // The used ones count too, so all of the range is read
+            // straight through, without asking of each whether it is
+            // used. Only a vertex drawn from what ProcessVertices kept
+            // (`at_clip_coordinates`) isn't where the range has it.
+            if want_extents && verts.iter().all(|v| v.tl) {
+                return u.vertices.transformed_extents().map(|e| (0, 0, Some(e)));
+            }
             let positions = unused.map(|k| u.vertices.position(k));
             return pipeline::transformed_clip_of(positions, want_extents);
         }
@@ -638,6 +718,44 @@ fn clip_codes(
         extents = pipeline::merge_extents(extents, e);
     }
     (codes.unwrap_or((0, 0)), extents)
+}
+
+/// What `ClipStatusBench` measures (`win32::clip_status_bench`): the
+/// clip codes and extents of a draw that uses the vertices `kept` of the
+/// `count` transformed ones that `pages` has in `ram` (`draw_in_place`).
+pub(in crate::win32) fn clip_codes_in_place(
+    setup: &Setup,
+    pages: &GuestPages,
+    ram: &[u8],
+    layout: &Layout,
+    kept: &[Processed],
+    count: usize,
+) -> ((u32, u32), Option<[f32; 4]>) {
+    let positions = positions(pages, ram, layout.size as usize, count);
+    let rest = Rest::Transformed {
+        count: count - kept.len(),
+        extents: pipeline::transformed_extents(positions),
+    };
+    clip_codes(setup, kept, Some(rest), true)
+}
+
+/// The clip codes and extents of a draw that uses the vertices `kept` of
+/// the transformed ones in `bytes`, copied out of the program's memory.
+#[cfg(test)]
+fn sparse_clip_codes(
+    setup: &Setup,
+    bytes: &[u8],
+    layout: &Layout,
+    kept: &[Processed],
+    used: &[bool],
+) -> ((u32, u32), Option<[f32; 4]>) {
+    let unused = Unused {
+        vertices: Range::Bytes(bytes, layout),
+        rhw: layout.rhw,
+        used,
+        count: used.len() - kept.len(),
+    };
+    clip_codes(setup, kept, Some(Rest::Vertices(unused)), true)
 }
 
 /// Draw `kind` primitives of `vertices` (in the order `order`, or as
@@ -672,6 +790,25 @@ pub fn draw_blended(
     blend: Option<Blend>,
     clipped: &[(usize, Clipped)],
 ) -> Result<(), u32> {
+    let vertices = Range::Read(vertices);
+    draw_range(cpu, id, version, layout, kind, vertices, order, flags, blend, clipped)
+}
+
+/// `draw_blended` for vertices that are read or still the program's
+/// bytes: a card that transforms them takes them straight from those.
+#[allow(clippy::too_many_arguments)]
+fn draw_range(
+    cpu: &mut Cpu,
+    id: u32,
+    version: u32,
+    layout: &Layout,
+    kind: u32,
+    vertices: Range,
+    order: Option<&[u32]>,
+    flags: u32,
+    blend: Option<Blend>,
+    clipped: &[(usize, Clipped)],
+) -> Result<(), u32> {
     check_kind(kind)?;
     // One setup for the card and the pipeline both: making it records
     // the draw in a 3D trace.
@@ -688,8 +825,12 @@ pub fn draw_blended(
     }
     let prims = primitives(kind, order, vertices.len())?;
     let clip = (setup.clip && !clipped.is_empty()).then_some(Clip::D3d8(clipped));
-    let range = Range::Read(vertices);
-    draw_set_up(cpu, id, &mut setup, layout, range, clip, &prims, flags);
+    let vertices = vertices.all();
+    let range = Range::Read(&vertices);
+    let sparse = Sparse::of(&prims, range.len());
+    draw_set_up(
+        cpu, id, &mut setup, layout, range, clip, &prims, sparse, flags,
+    );
     Ok(())
 }
 
@@ -700,8 +841,9 @@ pub fn draw_blended(
 /// Transformed vertices go from there to a card that takes them so
 /// (`hal::draw_screen`), which most draws of them do: the pipeline has
 /// nothing to work out for a triangle that needs no cutting. The
-/// others, and every draw of vertices to transform, are read and drawn
-/// by `draw`'s path.
+/// others, and every draw of vertices to transform, are drawn by
+/// `draw`'s path. It decodes the latter's bytes only where the card
+/// doesn't transform them.
 #[allow(clippy::too_many_arguments)]
 fn draw_from(
     cpu: &mut Cpu,
@@ -717,16 +859,15 @@ fn draw_from(
     if let Some((at, count)) = from.indices {
         indices_there(cpu, at, count)?;
     }
-    // Probed above, so read without probing again.
-    let read = |cpu: &mut Cpu| {
-        let vertices = vertices_at(cpu, from.at, layout, from.count);
-        let order = from.indices.map(|(at, count)| indices_at(cpu, at, count));
-        (vertices, order)
-    };
     if !layout.rhw {
-        let (vertices, order) = read(cpu);
-        let order = order.as_deref();
-        return draw(cpu, id, version, layout, kind, &vertices, order, flags);
+        let mut room = std::mem::take(&mut state(cpu).draw_room);
+        room.read(cpu, layout, from);
+        let vertices = Range::Bytes(&room.vertices, layout);
+        let order = from.indices.map(|_| &room.order[..]);
+        let drawn =
+            draw_range(cpu, id, version, layout, kind, vertices, order, flags, None, &[]);
+        state(cpu).draw_room = room.kept();
+        return drawn;
     }
     check_kind(kind)?;
     let Some(mut setup) = setup(cpu, Pass::Draw, id, version, layout, flags) else {
@@ -753,13 +894,117 @@ fn draw_from(
         super::super::surface::changed(cpu, target);
         return Ok(());
     }
-    // Read as bytes: a draw that uses few of them reads only those.
-    let bytes = read_bytes(cpu, from.at, layout.size * from.count);
     let order = from.indices.map(|(at, count)| indices_at(cpu, at, count));
+    let count = from.count as usize;
+    let prims = primitives(kind, order.as_deref(), count)?;
+    let sparse = Sparse::of(&prims, count);
+    if let Some(sparse) = &sparse
+        && draw_in_place(cpu, id, &mut setup, layout, from, &prims, sparse, flags)
+    {
+        return Ok(());
+    }
+    // Read as bytes: a draw that uses few of them decodes only those.
+    let bytes = read_bytes(cpu, from.at, layout.size * from.count);
     let range = Range::Bytes(&bytes, layout);
-    let prims = primitives(kind, order.as_deref(), range.len())?;
-    draw_set_up(cpu, id, &mut setup, layout, range, None, &prims, flags);
+    draw_set_up(
+        cpu, id, &mut setup, layout, range, None, &prims, sparse, flags,
+    );
     Ok(())
+}
+
+/// What the vertices and indices of draws are read into, kept from one
+/// to the next for its room.
+#[derive(Clone, Debug, Default)]
+pub struct Room {
+    vertices: Vec<u8>,
+    /// The indices as the program has them, and as numbers.
+    indices: Vec<u8>,
+    order: Vec<u32>,
+}
+
+impl Room {
+    /// The vertices of `layout` and the indices at `from`, which the
+    /// caller has probed, so they are read without probing again.
+    fn read(&mut self, cpu: &mut Cpu, layout: &Layout, from: &Source) {
+        let mut bytes = |to: &mut Vec<u8>, at: u32, len: u32| {
+            to.clear();
+            to.resize(len as usize, 0);
+            cpu.bus.guest_read_bytes(at, to);
+        };
+        bytes(&mut self.vertices, from.at, layout.size * from.count);
+        self.order.clear();
+        if let Some((at, count)) = from.indices {
+            bytes(&mut self.indices, at, 2 * count);
+            let indices = self.indices.as_chunks::<2>().0.iter();
+            self.order
+                .extend(indices.map(|b| u16::from_le_bytes(*b) as u32));
+        }
+    }
+
+    /// The room for the next draw: none of a rare large one's, which can
+    /// have 16 MB of vertices.
+    fn kept(self) -> Room {
+        const MOST: usize = 1 << 20;
+        let sizes = [
+            self.vertices.capacity(),
+            self.indices.capacity(),
+            4 * self.order.capacity(),
+        ];
+        match sizes.iter().all(|&size| size <= MOST) {
+            true => self,
+            false => Room::default(),
+        }
+    }
+}
+
+/// Draw `prims`, which use few of the transformed vertices at `from`
+/// (`sparse`), if all of those are in plain RAM: only the vertices used
+/// are read, and the others are looked through where they are for the
+/// clip status, if the program asked for it. (Project IGI draws a few
+/// dozen triangles of ranges of 15,000 vertices.) False, with nothing
+/// done, where some of them are elsewhere.
+#[allow(clippy::too_many_arguments)]
+fn draw_in_place(
+    cpu: &mut Cpu,
+    id: u32,
+    setup: &mut Setup,
+    layout: &Layout,
+    from: &Source,
+    prims: &[Prim],
+    sparse: &Sparse,
+    flags: u32,
+) -> bool {
+    let (size, count) = (layout.size as usize, from.count as usize);
+    let Some(pages) = cpu.bus.guest_ram_pages(from.at, size * count) else {
+        return false;
+    };
+    setup.restrict_affine(prims);
+    let wants = flags & D3DDP_DONOTUPDATEEXTENTS == 0
+        && get(cpu, id).is_some_and(|d| d.keeps_clip_status());
+    let (processed, extents) = {
+        let _profile = crate::profile::zone(crate::profile::Zone::D3dVertices);
+        let ram = cpu.bus.ram();
+        let mut bytes = vec![0; size];
+        let kept: Vec<Vertex> = sparse
+            .kept
+            .iter()
+            .map(|&i| {
+                pages.read(ram, i * size, &mut bytes);
+                layout.read(&bytes)
+            })
+            .collect();
+        let extents = wants
+            .then(|| pipeline::transformed_extents(positions(&pages, ram, size, count)))
+            .flatten();
+        (pipeline::process(setup, &kept, layout), extents)
+    };
+    let drawn = rasterize(cpu, id, setup, &processed, &sparse.prims);
+    let rest = Rest::Transformed {
+        count: count - processed.len(),
+        extents,
+    };
+    account_with(cpu, id, setup, &processed, Some(rest), drawn, flags);
+    true
 }
 
 /// Draw on a card that transforms and lights vertices itself, which
@@ -771,7 +1016,7 @@ fn draw_on_card(
     setup: &Setup,
     layout: &Layout,
     kind: u32,
-    vertices: &[Vertex],
+    vertices: Range,
     order: Option<&[u32]>,
 ) -> bool {
     let drawn = super::device::lend(cpu, id, |cpu, d| {
@@ -914,8 +1159,15 @@ fn draw_clipped(
     if clip.is_some() && setup.affine.is_some() {
         setup.affine = Some(pipeline::Affine::Buffered);
     }
+    let sparse = clip
+        .is_none()
+        .then(|| Sparse::of(prims, vertices.len()))
+        .flatten();
     let vertices = Range::Read(vertices);
-    draw_set_up(cpu, id, &mut setup, layout, vertices, clip.map(Clip::D3d7), prims, flags);
+    let clip = clip.map(Clip::D3d7);
+    draw_set_up(
+        cpu, id, &mut setup, layout, vertices, clip, prims, sparse, flags,
+    );
     Ok(())
 }
 
@@ -926,7 +1178,8 @@ enum Clip<'a> {
 }
 
 /// `draw_clipped` with the pipeline's setup made already, of the
-/// vertices `range`.
+/// vertices `range`, over only those of `sparse` if the draw has one:
+/// `Sparse::of`, but none with Direct3D 7's clip coordinates.
 #[allow(clippy::too_many_arguments)]
 fn draw_set_up(
     cpu: &mut Cpu,
@@ -936,12 +1189,11 @@ fn draw_set_up(
     range: Range,
     clip: Option<Clip<'_>>,
     prims: &[Prim],
+    sparse: Option<Sparse>,
     flags: u32,
 ) {
     setup.restrict_affine(prims);
-    if !matches!(clip, Some(Clip::D3d7(_)))
-        && let Some(sparse) = Sparse::of(prims, range.len())
-    {
+    if let Some(sparse) = sparse {
         let kept: Vec<Vertex> = sparse.kept.iter().map(|&i| range.get(i)).collect();
         let processed = {
             let _profile = crate::profile::zone(crate::profile::Zone::D3dVertices);
@@ -963,7 +1215,8 @@ fn draw_set_up(
             used: &sparse.used,
             count: range.len() - kept.len(),
         };
-        account_with(cpu, id, setup, &processed, Some(unused), drawn, flags);
+        let rest = Some(Rest::Vertices(unused));
+        account_with(cpu, id, setup, &processed, rest, drawn, flags);
         return;
     }
     let vertices = range.all();
@@ -1005,9 +1258,9 @@ fn draw_set_up(
 /// over only those it uses. An indexed draw may name a range far larger
 /// than its indices use: Project IGI draws a few dozen triangles of
 /// ranges of 15,000 transformed vertices. Only the vertices used are
-/// decoded from the bytes of the program's buffer (`Range`) and go
-/// through the pipeline; the others are decoded and placed for the clip
-/// status alone, when the program asked for it (`account_with`), as
+/// decoded, from the program's memory (`draw_in_place`) or a copy of the
+/// range (`Range`), and go through the pipeline; the others count for
+/// the clip status alone, when the program asked for it (`Rest`), as
 /// Direct3D, which transforms the whole range, counts them.
 struct Sparse {
     /// The places of the vertices used, in order.
@@ -1820,11 +2073,13 @@ mod tests {
         );
         // The used and the unused together add to the clip status what
         // the whole range does, with the extents and without.
-        let rest = || Unused {
-            vertices: range,
-            rhw: layout.rhw,
-            used: &sparse.used,
-            count: input.len() - kept.len(),
+        let rest = || {
+            Rest::Vertices(Unused {
+                vertices: range,
+                rhw: layout.rhw,
+                used: &sparse.used,
+                count: input.len() - kept.len(),
+            })
         };
         assert_eq!(
             clip_codes(&setup, &some, Some(rest()), true),
@@ -1881,6 +2136,61 @@ mod tests {
         a_sparse_draw_draws_as_the_whole_range(&layout, range);
     }
 
+    /// Transformed vertices of which 0 and 1 are used: 1 isn't finite,
+    /// nor is 3, which isn't used.
+    fn transformed_range() -> (Layout, Vec<u8>) {
+        let layout = Layout::of(pipeline::FVF_TLVERTEX).unwrap();
+        let points = [
+            [900.0, 20.0, 0.5, 1.0],
+            [f32::NAN, 400.0, 0.5, 1.0],
+            [-5.0, 30.0, 0.5, 1.0],
+            [5000.0, 30.0, f32::INFINITY, 1.0],
+            [60.0, -2.0, 0.25, 0.5],
+            [30.0, 10.0, 0.25, 0.5],
+        ];
+        let bytes = points
+            .iter()
+            .flat_map(|p| p.iter().flat_map(|f| f.to_le_bytes()).chain([0; 16]))
+            .collect();
+        (layout, bytes)
+    }
+
+    #[test]
+    fn a_draws_extents_leave_out_vertices_that_are_not_finite() {
+        let (layout, bytes) = transformed_range();
+        let setup = Setup::default();
+        let all = pipeline::process(&setup, &Range::Bytes(&bytes, &layout).all(), &layout);
+        let used = [true, true, false, false, false, false];
+        let got = sparse_clip_codes(&setup, &bytes, &layout, &all[..2], &used);
+        assert_eq!(got, ((0, 0), pipeline::extents(&setup, &all)));
+        assert_eq!(got.1, Some([-5.0, 900.0, -2.0, 30.0]));
+    }
+
+    /// A vertex drawn from what ProcessVertices kept of it counts from
+    /// there, not from where the range has it.
+    #[test]
+    fn a_clipped_vertex_does_not_count_where_its_buffer_has_it() {
+        let (layout, bytes) = transformed_range();
+        let setup = Setup {
+            view_map: ViewMap::dx7(0, 0, 100, 100, 0.0, 1.0),
+            ..Setup::default()
+        };
+        let all = pipeline::process(&setup, &Range::Bytes(&bytes, &layout).all(), &layout);
+        // Left of the view volume, and in the middle of its height.
+        let clip = [-1.5, 0.0, 0.5, 1.0];
+        let kept = [pipeline::at_clip_coordinates(&setup, &all[0], clip, [0.0; 6])];
+        assert_ne!(kept[0].code, 0);
+        let used = [true, false, false, false, false, false];
+        let ((intersection, union), extents) =
+            sparse_clip_codes(&setup, &bytes, &layout, &kept, &used);
+        assert_eq!((intersection, union), (0, kept[0].code));
+        let rest = pipeline::extents(&setup, &all[1..]);
+        assert_eq!(rest, Some([-5.0, 60.0, -2.0, 30.0]));
+        let clipped = pipeline::extents(&setup, &kept);
+        assert_eq!(extents, pipeline::merge_extents(clipped, rest));
+        assert!(extents.unwrap()[1] < 900.0);
+    }
+
     /// The extents of transformed vertices, read from their x, y and z
     /// alone, are those `pipeline::extents` gives the vertices `process`
     /// makes of them whole: one with a coordinate that isn't finite is
@@ -1913,8 +2223,81 @@ mod tests {
             Some((0, 0, pipeline::extents(&setup, &processed)))
         );
         assert_eq!(of(0..4, true), Some((0, 0, Some([10.0, 60.0, -2.0, 20.0]))));
+        assert_eq!(range.transformed_extents(), Some([10.0, 60.0, -2.0, 20.0]));
+        assert_eq!(
+            Range::Read(&range.all()).transformed_extents(),
+            Some([10.0, 60.0, -2.0, 20.0])
+        );
+        assert_eq!(
+            Range::Bytes(&bytes[32..96], &layout).transformed_extents(),
+            None
+        );
+        assert_eq!(Range::Bytes(&[], &layout).transformed_extents(), None);
         assert_eq!(of(1..2, true), Some((0, 0, None)));
         assert_eq!(of(0..4, false), Some((0, 0, None)));
         assert_eq!(of(0..0, true), None);
+    }
+
+    #[test]
+    fn vertices_are_found_where_pages_split_them() {
+        // Vertices of 32 bytes in pages out of order in RAM but for the
+        // last two: from 20 bytes into their first page, so every page's
+        // end splits one, and from the page's start, so none does.
+        for first in [20, 0] {
+            vertices_are_found_from(first);
+        }
+    }
+
+    fn vertices_are_found_from(first: usize) {
+        let layout = Layout::of(pipeline::FVF_TLVERTEX).unwrap();
+        let size = layout.size as usize;
+        let count = 420;
+        let bytes: Vec<u8> = (0..count * size / 4)
+            .flat_map(|k| ((k * 7 % 1000) as f32).to_le_bytes())
+            .collect();
+        let pages = GuestPages {
+            first,
+            len: bytes.len(),
+            pages: vec![0x5000, 0x1000, 0x3000, 0x4000],
+        };
+        let mut ram = vec![0xFF; 0x6000];
+        for (k, b) in bytes.iter().enumerate() {
+            let at = first + k;
+            ram[pages.pages[at / 0x1000] + at % 0x1000] = *b;
+        }
+        let range = Range::Bytes(&bytes, &layout);
+        let found: Vec<_> = positions(&pages, &ram, size, count).collect();
+        let expected: Vec<_> = (0..count).map(|i| range.position(i)).collect();
+        assert_eq!(found, expected);
+        for i in 0..count {
+            let mut vertex = vec![0; size];
+            pages.read(&ram, i * size, &mut vertex);
+            assert_eq!(vertex, bytes[i * size..(i + 1) * size], "vertex {i}");
+        }
+        // Transformed vertices add their extents and no clip codes.
+        let extents = pipeline::transformed_extents(found.into_iter());
+        assert_eq!(extents, range.transformed_extents());
+        let setup = Setup::default();
+        let prims = pipeline::assemble(pipeline::TRIANGLELIST, &[9, 10, 11]).unwrap();
+        let sparse = Sparse::of(&prims, count).unwrap();
+        let kept: Vec<Vertex> = sparse.kept.iter().map(|&i| range.get(i)).collect();
+        let kept = pipeline::process(&setup, &kept, &layout);
+        for want in [true, false] {
+            let old = Rest::Vertices(Unused {
+                vertices: range,
+                rhw: true,
+                used: &sparse.used,
+                count: count - kept.len(),
+            });
+            let new = Rest::Transformed {
+                count: count - kept.len(),
+                extents,
+            };
+            assert_eq!(old.count(), new.count());
+            assert_eq!(
+                clip_codes(&setup, &kept, Some(new), want),
+                clip_codes(&setup, &kept, Some(old), want)
+            );
+        }
     }
 }

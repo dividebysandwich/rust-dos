@@ -6,6 +6,9 @@
 //! (vid_voodoo_blitter.c), with the Voodoo2 specification's sizes (a
 //! fill is |bltSizeX| + 1 pixels wide, as a copy is) and its byte
 //! swizzling and transparent monochrome bits.
+//!
+//! 86Box's vid_voodoo_blitter.c (86Box is under the GPL 2.0 or later):
+//! Copyright 2008-2020 Sarah Walker.
 
 use super::regs::*;
 use super::workers::{Buffer, Job, Word};
@@ -1759,7 +1762,8 @@ mod tests {
         // it, though nothing is behind the GPU there to read back. It
         // goes back to the renderer for a frame, to see if the game still
         // waits too often, after one period (`HOT_FRAMES`) and then after
-        // two. A period without reads gives it back for good.
+        // two. A period without reads gives it back for good. No list
+        // serves the reads here (`replay`).
         use crate::voodoo::gpu::HOT_FRAMES;
         let mut v = glide_card(2);
         v.set_mirror(true);
@@ -1767,6 +1771,7 @@ mod tests {
         let log: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::default();
         v.set_gpu_link(Some(Box::new(Renderer(std::rc::Rc::clone(&log)))));
         v.set_gpu_reads(true);
+        v.replay_off();
         glide_frames(&mut v, 2);
         let gpu_only = |v: &Voodoo| {
             v.describe(Now::default())["gpu_only_jobs"]
@@ -1787,8 +1792,11 @@ mod tests {
         assert_eq!(gpu_only(&v), before + 1, "on the GPU after one wait");
         v.lfb_read(100 << 9 | 5);
         let before = gpu_only(&v);
+        let drawn = |v: &Voodoo| v.describe(Now::default())["software_jobs"].clone();
+        let too = drawn(&v)["read"].as_u64().unwrap();
         fill(&mut v, 0x00F8_0000);
         assert_eq!(gpu_only(&v), before, "drawn in software");
+        assert_eq!(drawn(&v)["read"], too + 1, "as the game reads it");
         log.borrow_mut().clear();
         assert_eq!(v.lfb_read(100 << 9 | 5) & 0xFFFF, 0xF800);
         let reads = log
@@ -1815,12 +1823,59 @@ mod tests {
         assert_eq!(gpu_only(&v), before + 1, "back on the GPU");
     }
 
+    /// The status says why jobs are drawn in software beside OpenGL: no
+    /// link to the renderer, and then its reads left alone.
+    #[test]
+    fn jobs_drawn_twice_are_counted_by_why() {
+        let mut v = glide_card(2);
+        v.set_mirror(true);
+        v.set_software_picture(false);
+        let status = |v: &Voodoo| v.describe(Now::default());
+        let count = |v: &Voodoo, why: &str| status(v)["software_jobs"][why].as_u64().unwrap();
+        glide_frames(&mut v, 1);
+        let unlinked = count(&v, "no_link");
+        assert!(unlinked > 0);
+        assert!(status(&v)["gpu_link_problem"].is_null());
+        v.set_gpu_link_problem(Some("no program".to_string()));
+        assert_eq!(status(&v)["gpu_link_problem"], "no program");
+        let log: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::default();
+        v.set_gpu_link(Some(Box::new(Renderer(std::rc::Rc::clone(&log)))));
+        assert!(status(&v)["gpu_link_problem"].is_null(), "there is a link");
+        glide_frames(&mut v, 1);
+        let exact = count(&v, "exact");
+        assert!(exact > 0);
+        v.set_gpu_reads(true);
+        glide_frames(&mut v, 1);
+        assert_eq!(
+            (count(&v, "no_link"), count(&v, "exact")),
+            (unlinked, exact)
+        );
+        // A fill past the end of the buffer's rows is drawn at once.
+        let placed = count(&v, "place");
+        write(&mut v, CLIP_LEFT_RIGHT, 700);
+        write(&mut v, CLIP_LOW_Y_HIGH_Y, 10);
+        write(&mut v, FASTFILL_CMD, 0);
+        assert_eq!(count(&v, "place"), placed + 1);
+        // Once the program read a pixel counter, software draws every job
+        // to count its pixels.
+        v.register_read(crate::voodoo::regs::FBI_PIXELS_OUT as u32, Now::default());
+        glide_frames(&mut v, 1);
+        assert!(count(&v, "counters") > 0);
+        assert_eq!(count(&v, "place"), placed + 1);
+        // The reason there is no link goes with the renderer.
+        v.set_gpu_link(None);
+        v.set_gpu_link_problem(Some("no program".to_string()));
+        v.set_mirror(false);
+        assert!(status(&v)["gpu_link_problem"].is_null(), "no renderer");
+    }
+
     #[test]
     fn a_deterministic_run_cools_the_rows_read_with_emulated_time() {
         // How many frames the host draws depends on its speed and on how
         // long a debugger keeps the machine paused. If they cooled the
         // rows, the program could read OpenGL's pixels in one run and
-        // the rasterizer's in the next, at the same instruction.
+        // the rasterizer's in the next, at the same instruction. No list
+        // serves the reads here (`replay`).
         let _mode = crate::deterministic::Deterministic::new(crate::deterministic::default_start());
         let mut v = glide_card(2);
         v.set_mirror(true);
@@ -1828,6 +1883,7 @@ mod tests {
         let log: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::default();
         v.set_gpu_link(Some(Box::new(Renderer(log))));
         v.set_gpu_reads(true);
+        v.replay_off();
         glide_frames(&mut v, 2);
         let on_the_gpu = |v: &mut Voodoo| {
             let jobs = |v: &Voodoo| v.describe(Now::default())["gpu_only_jobs"].as_u64().unwrap();
@@ -1949,8 +2005,10 @@ mod tests {
     fn gpu_reads_of_the_back_buffer_take_its_depth_clears_to_software() {
         // A fill of the depth alone has dest 0, the front buffer here, and
         // goes with the colour buffer fbzMode selects: the back buffer,
-        // whose rows are hot, so it is drawn in software with it.
+        // whose rows are hot, so it is drawn in software with it. No list
+        // serves the reads that made them hot (`replay`).
         let (mut v, gpu_only) = hot_card();
+        v.replay_off();
         v.reg[crate::voodoo::regs::LFB_MODE] = 1 << 6;
         v.lfb_read(100 << 9 | 5);
         write(&mut v, FBZ_MODE, 1 | 1 << 9 | 1 << 14);

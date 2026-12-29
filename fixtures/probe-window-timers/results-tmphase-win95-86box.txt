@@ -1,0 +1,20 @@
+timer 1 runs on every tick; timer 2 is set some ms after a tick
+period 1: first message, in ms after that tick:  +1: 50.9, then 50.7  +7: 53.7, then 75.3  +13: 29.6, then 99.5  +19: 42.6, then 48.7  +25: 25.2, then 134.4  +31: 81.4, then 78.6  +37: 326.3, then 50.8  +43: 43.2, then 11.9  +49: 109.8, then 54.9
+period 40: first message, in ms after that tick:  +1: 158.3, then 6.5  +7: 54.9, then 54.9  +13: 54.9, then 110.0  +19: 54.9, then 54.9  +25: 54.9, then 54.9  +31: 109.8, then 61.3  +37: 109.9, then 54.9  +43: 109.8, then 55.0  +49: 109.8, then 68.7
+period 55: first message, in ms after that tick:  +1: 54.9, then 54.9  +7: 55.0, then 54.9  +13: 109.8, then 55.0  +19: 109.9, then 54.9  +25: 109.8, then 54.9  +31: 109.8, then 54.9  +37: 109.8, then 54.9  +43: 109.9, then 54.9  +49: 109.8, then 54.9
+period 56: first message, in ms after that tick:  +1: 109.9, then 109.9  +7: 109.9, then 109.8  +13: 109.9, then 109.8  +19: 109.9, then 109.8  +25: 109.8, then 109.8  +31: 109.9, then 109.9  +37: 109.9, then 109.8  +43: 109.8, then 109.9  +49: 109.8, then 110.0
+period 100: first message, in ms after that tick:  +1: 109.9, then 109.8  +7: 110.0, then 109.7  +13: 109.9, then 109.8  +19: 164.7, then 109.9  +25: 164.9, then 109.8  +31: 164.8, then 109.9  +37: 164.8, then 109.9  +43: 164.7, then 109.8  +49: 164.9, then 109.8
+period 250: first message, in ms after that tick:  +1: 274.7, then 274.5  +7: 274.7, then 274.6  +13: 274.7, then 274.6  +19: 274.7, then 288.3  +25: 274.7, then 274.6  +31: 329.6, then 274.7  +37: 329.6, then 274.6  +43: 329.6, then 274.6  +49: 329.6, then 274.6
+set again each time its message comes, 20 ms of work before
+period 1: 54.9 109.9 54.8 54.9 55.0 54.9
+period 40: 54.9 54.9 54.9 55.0 54.9 54.9
+period 55: 164.8 109.8 109.9 109.8 109.8 109.8
+period 56: 164.8 109.8 109.8 109.8 109.9 109.9
+period 100: 164.8 164.7 164.9 164.7 164.8 164.8
+period 250: 274.7 274.6 274.6 274.5 274.7 274.5
+set again every 30 ms, before it is due: 10
+not looked at for 300 ms, then: 300.0 329.5 384.5 439.4 494.4
+a callback, period 40: 54.8 109.8 164.8 274.5 329.5 384.4 439.3 494.2
+GetTickCount steps: 14 14 13 14 14 14 13 14 14 13 14 14
+at a tick, GetTickCount against the tick before: 55 55 55 55 55 68 55 55 55 55 55 55 55 55 55 55 55 54 55 55
+done

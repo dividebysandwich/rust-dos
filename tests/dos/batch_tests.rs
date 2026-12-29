@@ -3,7 +3,10 @@
 //! variables put in, programs they start run before the next line, and
 //! chaining, CALL, labels and Ctrl+C behave as in DOS.
 
+use crate::fatimage;
+
 use rust_dos::cpu::Cpu;
+use rust_dos::disk::MountOptions;
 use rust_dos::exec::{self, NoHook, StopReason};
 use rust_dos::shell::{self, ShellWait};
 use std::fs;
@@ -52,6 +55,7 @@ fn run_until(cpu: &mut Cpu, ms: u64, stop: impl Fn(&Cpu) -> bool) -> bool {
 }
 
 /// Run until the batch files have ended and the prompt is back.
+#[track_caller]
 fn run_batch_files(cpu: &mut Cpu) {
     assert!(
         run_until(cpu, 10_000, |cpu| !cpu.batch.is_active() && cpu.pending_command.is_none() && cpu.shell_idle()),
@@ -1171,6 +1175,35 @@ fn a_batch_file_started_with_a_redirection_makes_its_output_file() {
     assert!(screen.contains("from the batch"), "{}", screen);
 }
 
+/// A secondary COMMAND.COM starts a program from a disk image's folder with
+/// a letter beyond ASCII in its name, and one with such a name of its own.
+/// Windows 98 SE's finds programs by both, shown with Win32 ones
+/// (fixtures/probe-dos-command-line).
+#[test]
+fn command_c_starts_programs_with_a_letter_beyond_ascii_in_their_path() {
+    let dir = scratch("command_c_beyond_ascii", &[]);
+    let hi = prints(b"hi$");
+    let files: [(&str, &[u8]); 2] = [("CAF_.COM", &hi), ("_T\\CHILD.COM", &hi)];
+    let mut bytes = fatimage::image(fatimage::FLOPPY_1440, None, &[], &files);
+    for (name, letter) in [(b"CAF_    COM", 3), (b"_T         ", 0)] {
+        let at = bytes.windows(11).position(|entry| entry == name).unwrap();
+        bytes[at + letter] = 0x90;
+    }
+    let image = fatimage::write(&fatimage::scratch("command_c_beyond_ascii"), "a.img", &bytes);
+    let mut cpu = machine(&dir);
+    cpu.bus.mount_drive(0, &image, MountOptions::default(), true).unwrap();
+    cpu.queue_batch_lines([
+        "@A:",
+        "@COMMAND /C CAF\u{90} >C:\\NAME.TXT",
+        "@CD \u{90}T",
+        "@COMMAND /C CHILD >C:\\FOLDER.TXT",
+    ]);
+    run_batch_files(&mut cpu);
+    for out in ["NAME.TXT", "FOLDER.TXT"] {
+        assert_eq!(fs::read(dir.join(out)).unwrap(), b"hi", "{out}: {}", screen(&cpu));
+    }
+}
+
 /// A .COM program that copies up to 20 bytes of standard input to standard
 /// output.
 const ECHO_IN: [u8; 23] = [
@@ -1222,6 +1255,24 @@ fn pipes_hand_output_to_the_next_command_through_files() {
     assert_eq!(fs::read(dir.join("SHELL.TXT")).ok(), Some(b"from a file".to_vec()), "a pipe in COMMAND /C: {}", screen(&cpu));
     assert!(screen(&cpu).contains("Banana\nafter"), "{}", screen(&cpu));
     assert!(pipe_files(&dir).is_empty(), "the pipes' files are deleted: {:?}", pipe_files(&dir));
+}
+
+/// A pipe's files go to the folder TEMP names, also where a redirection's
+/// name would end in the middle of it: at a '/' or a blank.
+#[test]
+fn a_pipe_takes_a_temp_with_a_slash_and_a_blank() {
+    let dir = scratch("pipe_temp", &[("IN.TXT", b"from a file")]);
+    fs::create_dir(dir.join("My Temp")).unwrap();
+    let mut cpu = machine(&dir);
+    cpu.queue_batch_lines([
+        "@SET TEMP=C:/My Temp",
+        "@TYPE IN.TXT | FIND \"from\" > OUT.TXT",
+        "@ECHO done",
+    ]);
+    run_batch_files(&mut cpu);
+    let out = fs::read(dir.join("OUT.TXT")).unwrap();
+    assert!(out.starts_with(b"from a file"), "{}", screen(&cpu));
+    assert!(pipe_files(&dir.join("My Temp")).is_empty());
 }
 
 #[test]
@@ -1420,8 +1471,8 @@ fn a_program_called_mode_on_the_path_runs_instead_of_the_command() {
     assert_eq!(cpu.errorlevel, 5);
 }
 
-/// With `almanac_auto`, `win game` at the prompt asks the almanac about
-/// the game before it starts, as `game` does.
+/// With `almanac_auto_lookup`, `win game` at the prompt asks the almanac
+/// about the game before it starts, as `game` does.
 #[test]
 fn win_asks_the_almanac_about_the_program_first() {
     let dir = scratch("win_almanac", &[("GAME.EXE", &exits_with(4))]);
@@ -1431,4 +1482,75 @@ fn win_asks_the_almanac_about_the_program_first() {
     rust_dos::exec::run_command_line(&mut cpu, "win game");
     let asked = rust_dos::almanac::waiting(&cpu).map(str::to_ascii_uppercase);
     assert!(asked.is_some_and(|p| p.ends_with("GAME.EXE")), "{}", screen(&cpu));
+}
+
+/// A program that starts with the almanac's settings, while nothing else is
+/// looked up, waits again at its next start. It used to start at once then,
+/// with the player's own settings.
+#[test]
+fn a_program_waits_for_the_almanac_at_each_start() {
+    let dir = scratch("almanac_again", &[("GAME.COM", &exits_with(4))]);
+    let mut cpu = machine(&dir);
+    for start in 1..=2 {
+        cpu.errorlevel = 0;
+        cpu.almanac.auto = true;
+        rust_dos::exec::run_command_line(&mut cpu, "game");
+        assert!(rust_dos::almanac::waiting(&cpu).is_some(), "start {start}");
+        cpu.almanac.answer = Some("with its settings".into());
+        cpu.almanac.auto = false;
+        assert!(!rust_dos::almanac::tick(&mut cpu));
+        run_batch_files(&mut cpu);
+        assert_eq!(cpu.errorlevel, 4, "start {start}");
+    }
+}
+
+/// A '/' after `>` and `<` separates folders, as rust-dos has always had
+/// it. Windows 98 SE ends the name there.
+#[test]
+fn a_redirection_takes_a_path_with_slashes() {
+    let root = scratch("slash_output", &[("LIST.TXT", b"b\r\na\r\n")]);
+    let game = root.join("GAME");
+    fs::create_dir(&game).unwrap();
+    fs::write(game.join("A.TXT"), "a").unwrap();
+    let mut cpu = Cpu::new(root.clone());
+    for line in [
+        "ECHO y>GAME/FOO",
+        "ECHO z>>GAME/A.TXT",
+        "CD GAME",
+        "ECHO x>C:/FOO",
+        "FIND \"a\" <A.TXT >/B",
+        // The list is read before it is written over.
+        "SORT </LIST.TXT >/LIST.TXT",
+    ] {
+        exec::run_command_line(&mut cpu, line);
+    }
+    let read = |path: &str| fs::read_to_string(root.join(path)).unwrap_or_default();
+    assert_eq!([read("FOO"), read("GAME/FOO"), read("GAME/A.TXT")], ["x\r\n", "y\r\n", "az\r\n"]);
+    assert!(read("B").contains("az"), "{}", screen(&cpu));
+    assert_eq!(read("LIST.TXT"), "a\r\nb\r\n");
+    let _ = fs::remove_dir_all(&root);
+}
+
+/// Each command of a FOR makes its own output file
+/// (fixtures/probe-quoted-names, [382], [383]). An IF's is made when the
+/// command runs, unlike Windows 98 SE's ([377] to [380]): a false condition
+/// leaves the file as it is.
+#[test]
+fn for_and_if_leave_the_output_file_to_their_command() {
+    let batch = b"@ECHO OFF\r\n\
+        FOR %%A IN (1 2) DO ECHO %%A>L.TXT\r\n\
+        IF NOT EXIST M.TXT ECHO y>M.TXT\r\n\
+        IF NOT EXIST M.TXT ECHO z>M.TXT\r\n\
+        IF EXIST NONE.TXT ECHO z>N.TXT\r\n\
+        IF EXIST M.TXT ECHO more>>M.TXT\r\n\
+        FOR %%A IN (L.TXT) DO DEL %%A >NONE\\X.TXT\r\n";
+    let root = scratch("for_if_output", &[("T.BAT", batch)]);
+    let mut cpu = machine(&root);
+    cpu.pending_command = Some("T".into());
+    run_batch_files(&mut cpu);
+    let read = |name: &str| fs::read_to_string(root.join(name)).ok();
+    assert_eq!(read("L.TXT").as_deref(), Some("2\r\n"), "{}", screen(&cpu));
+    assert_eq!(read("M.TXT").as_deref(), Some("y\r\nmore\r\n"));
+    assert_eq!(read("N.TXT"), None);
+    let _ = fs::remove_dir_all(&root);
 }

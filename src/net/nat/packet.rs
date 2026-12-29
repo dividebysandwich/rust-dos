@@ -91,6 +91,13 @@ pub struct Udp<'a> {
     pub payload: &'a [u8],
 }
 
+/// Whether the checksum of a UDP datagram is right, or it has none.
+pub fn udp_checksum_fits(src: Ipv4Addr, dst: Ipv4Addr, segment: &[u8]) -> bool {
+    let len = segment.get(4..6).map_or(0, |len| u16::from_be_bytes([len[0], len[1]]) as usize);
+    let Some(datagram) = segment.get(..len).filter(|_| len >= 8) else { return false };
+    datagram[6..8] == [0, 0] || checksum(datagram, pseudo_sum(src, dst, PROTO_UDP, len)) == 0
+}
+
 pub fn parse_udp(segment: &[u8]) -> Option<Udp<'_>> {
     if segment.len() < 8 {
         return None;
@@ -158,6 +165,23 @@ pub fn echo_reply(icmp: &[u8]) -> Option<Vec<u8>> {
     let sum = checksum(&reply, 0);
     reply[2..4].copy_from_slice(&sum.to_be_bytes());
     Some(reply)
+}
+
+/// The source and the destination in the IP header `head`.
+pub fn addresses(head: &[u8]) -> Option<(Ipv4Addr, Ipv4Addr)> {
+    let at = |i: usize| Some(Ipv4Addr::from(<[u8; 4]>::try_from(head.get(i..i + 4)?).ok()?));
+    Some((at(12)?, at(16)?))
+}
+
+/// What a host answers to a UDP packet for a port that nothing listens
+/// on: ICMP's destination unreachable, port unreachable, with the packet's
+/// IP header and the 8 bytes after it, which are `head` (RFC 792).
+pub fn port_unreachable(head: &[u8]) -> Vec<u8> {
+    let mut icmp = vec![3, 3, 0, 0, 0, 0, 0, 0];
+    icmp.extend_from_slice(head);
+    let sum = checksum(&icmp, 0);
+    icmp[2..4].copy_from_slice(&sum.to_be_bytes());
+    icmp
 }
 
 /// An ARP request for an IPv4 address: who asks (address and IP), and

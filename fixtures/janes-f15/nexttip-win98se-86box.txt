@@ -1,0 +1,19 @@
+the first page
+the wizard is in front
+  another page
+to Next, and a click after 50 ms; the mouse stays
+  after    0 ms: no tip
+  another page
+the mouse moves by one pixel on Next
+  after    0 ms: no tip
+away from Next for a second, and back
+  after    0 ms: no tip
+away from Next in the page for a second, and back
+  after    0 ms: no tip
+  after  600 ms: a tip of 195x17
+a click on Next with the tip shown; the mouse stays
+  after    0 ms: no tip
+  another page
+the mouse moves by one pixel on Next
+  after    0 ms: no tip
+done

@@ -1,4 +1,5 @@
 use crate::cpu::Cpu;
+use crate::host_guard::{Actor, OUTSIDE};
 use crate::disk::{DRIVE_C, DriveKind, drive_letter, drive_name, parse_drive_prefix};
 use crate::mount::{
     MOUNT_USAGE, MountCmd, MountSpec, PathContext, display_host_path, parse_dos_mount_tokens,
@@ -18,7 +19,7 @@ static COMMANDS: &[(&str, &(dyn ShellCommand + Sync))] = &[
     ("LS", &LsCommand),
     ("VER", &VerCommand),
     ("VERSION", &VerCommand),
-    ("TYPE", &TypeCommand),
+    ("TYPE", &crate::file_commands::TypeCommand),
     ("CLS", &ClsCommand),
     ("EXIT", &ExitCommand),
     ("HISTORY", &crate::cmdline::history::HistoryCommand),
@@ -55,6 +56,7 @@ static COMMANDS: &[(&str, &(dyn ShellCommand + Sync))] = &[
     ("SUBST", &SubstCommand),
     ("MAKEIMG", &crate::makeimg_command::MakeImgCommand),
     ("COMMIT", &crate::commit_command::CommitCommand),
+    ("PATCHONCE", &crate::patch_once::PatchOnceCommand),
     ("SET", &SetCommand),
     ("PATH", &PathCommand),
     ("DOSCONFIG", &DosConfigCommand),
@@ -157,6 +159,20 @@ fn builtin(name: &str) -> Option<&'static (dyn ShellCommand + Sync)> {
     COMMANDS.iter().find(|(n, _)| n.eq_ignore_ascii_case(name)).map(|&(_, command)| command)
 }
 
+/// Whether the built-in `name` runs the command line in its arguments. A
+/// program started that way gets the blanks at the end of the line too
+/// (fixtures/probe-dos-command-line).
+pub fn runs_a_line(name: &str) -> bool {
+    ["CALL", "IF", "FOR", "LH", "LOADHIGH"].iter().any(|n| name.eq_ignore_ascii_case(n))
+}
+
+/// Whether `name`, without quotes, runs a built-in command whatever files
+/// there are. Those that stand for programs (`Z_PROGRAMS`: CONFIG, WIN)
+/// don't count: a program of the name in the current folder comes first.
+pub fn is_builtin(name: &str) -> bool {
+    builtin(name).is_some()
+}
+
 /// The command name at the start of a command line, and the rest of the
 /// line after it, as COMMAND.COM splits them. The name ends at a space or
 /// tab, or at one of `/ = , ;` (DIR/W, PATH=C:\DOS), which the rest begins
@@ -247,7 +263,12 @@ impl CommandDispatcher {
         // ECHO prints its text as it is, spaces and all, which batch files
         // indent their menus with.
         let raw = command.eq_ignore_ascii_case("ECHO") || command.eq_ignore_ascii_case("REM");
-        cmd.execute(cpu, if raw { args } else { args.trim() });
+        let args = match raw {
+            true => args,
+            false if runs_a_line(command) => args.trim_start(),
+            false => args.trim(),
+        };
+        cmd.execute(cpu, args);
         true
     }
 }
@@ -690,44 +711,6 @@ impl ShellCommand for VerCommand {
     }
 }
 
-struct TypeCommand;
-impl ShellCommand for TypeCommand {
-    fn execute(&self, cpu: &mut Cpu, args: &str) {
-        let target = args.trim();
-        if target.is_empty() {
-            print_string(cpu, "Required parameter missing\r\n");
-            return;
-        }
-
-        match cpu.bus.disk.file_data(target) {
-            Some(file) => match file.read() {
-                Ok(bytes) => {
-                    crate::video::print_console(cpu, &type_text(&bytes));
-                    if cpu.bus.console_cursor().0 != 0 {
-                        print_string(cpu, "\r\n");
-                    }
-                }
-                Err(_) => print_string(cpu, "Error reading file\r\n"),
-            },
-            None => print_string(cpu, "File not found\r\n"),
-        }
-    }
-}
-
-/// A text file as TYPE shows it: up to its end of file mark (^Z), with its
-/// lines ending in CR LF even where the file has LF alone.
-fn type_text(bytes: &[u8]) -> Vec<u8> {
-    let end = bytes.iter().position(|&b| b == 0x1A).unwrap_or(bytes.len());
-    let mut text = Vec::with_capacity(end);
-    for (i, &b) in bytes[..end].iter().enumerate() {
-        if b == b'\n' && (i == 0 || bytes[i - 1] != b'\r') {
-            text.push(b'\r');
-        }
-        text.push(b);
-    }
-    text
-}
-
 struct ClsCommand;
 /// MS-DOS 6.22's COMMAND.COM prints no CR LF after CLS: the prompt, or
 /// the next line a batch file echoes, comes on the top line.
@@ -904,7 +887,7 @@ impl ShellCommand for DosConfigCommand {
 struct LoadHighCommand;
 impl ShellCommand for LoadHighCommand {
     fn execute(&self, cpu: &mut Cpu, args: &str) {
-        let mut rest = args.trim();
+        let mut rest = args.trim_start();
         while rest.starts_with('/') {
             rest = rest.split_once(char::is_whitespace).map_or("", |(_, r)| r.trim_start());
         }
@@ -918,7 +901,7 @@ impl ShellCommand for LoadHighCommand {
         if cpu.bus.umb.is_none() {
             print_string(cpu, "No upper memory (umb=false): loading the program low\r\n");
         }
-        if !crate::exec::run_program(cpu, program, program_args.trim(), true) {
+        if !crate::exec::run_program(cpu, program, program_args, true) {
             crate::exec::bad_command(cpu);
         }
     }
@@ -1029,7 +1012,7 @@ impl ShellCommand for IfCommand {
 }
 
 /// What separates words on a command line.
-const WHITESPACE: &[char] = &[' ', '\t'];
+pub(crate) const WHITESPACE: &[char] = &[' ', '\t'];
 /// What separates the words of IF ERRORLEVEL and IF EXIST.
 const IF_DELIMITERS: &[char] = &[' ', '\t', ',', ';', '='];
 
@@ -1052,22 +1035,6 @@ fn first_word(text: &str) -> (&str, &str) {
     first_word_in(text, WHITESPACE)
 }
 
-/// The first argument of `args` as a path. A part in double quotes may
-/// hold spaces, and the quotes go: COMMAND.COM in Windows 95 and 98 takes
-/// `MD "New Folder"` and `RD "C:\Program Files\Old"`.
-pub fn path_argument(args: &str) -> Option<String> {
-    let mut path = String::new();
-    let mut quoted = false;
-    for c in args.trim_start().chars() {
-        match c {
-            '"' => quoted = !quoted,
-            c if c.is_whitespace() && !quoted => break,
-            c => path.push(c),
-        }
-    }
-    (!path.is_empty()).then_some(path)
-}
-
 /// `first_word`, with words separated by any of `delimiters`.
 fn first_word_in<'a>(text: &'a str, delimiters: &[char]) -> (&'a str, &'a str) {
     let text = text.trim_start_matches(delimiters);
@@ -1077,7 +1044,7 @@ fn first_word_in<'a>(text: &'a str, delimiters: &[char]) -> (&'a str, &'a str) {
 /// `first_word_in`, where a delimiter between double quotes is part of
 /// the word, which keeps its quotes: `"C:\Program Files\A.EXE" X` is
 /// `"C:\Program Files\A.EXE"` and `X`.
-fn first_quoted_word_in<'a>(text: &'a str, delimiters: &[char]) -> (&'a str, &'a str) {
+pub(crate) fn first_quoted_word_in<'a>(text: &'a str, delimiters: &[char]) -> (&'a str, &'a str) {
     let text = text.trim_start_matches(delimiters);
     let mut quoted = false;
     for (i, c) in text.char_indices() {
@@ -1369,7 +1336,7 @@ struct ForCommand;
 impl ShellCommand for ForCommand {
     fn execute(&self, cpu: &mut Cpu, args: &str) {
         match for_lines(cpu, args) {
-            Some(lines) => cpu.batch.push_for(lines),
+            Some(lines) => cpu.batch.push_for(lines, cpu.actor),
             None => print_string(cpu, "Syntax error\r\n"),
         }
     }
@@ -1445,11 +1412,14 @@ impl ShellCommand for MountCommand {
         let home = crate::hostdirs::home_dir();
         let disk = &cpu.bus.disk;
         let locate = |path: &str| disk.resolve_path(path);
+        let guest = cpu.actor == Actor::Guest;
+        let _off = guest.then(|| disk.guard.off_other_shares());
         let paths = PathContext {
             base: &cwd,
             config_dir: cpu.bus.config_dir.as_deref(),
             home: home.as_deref(),
             locate: &locate,
+            guard: guest.then_some(&disk.guard),
         };
         // Host paths among the words as the host spells them.
         match tokenize(args).and_then(|tokens| parse_dos_mount_tokens(&tokens, &paths)) {
@@ -1624,12 +1594,99 @@ fn disk_number(index: usize, count: usize) -> String {
     if count > 1 { format!(" (disk {} of {})", index + 1, count) } else { String::new() }
 }
 
+/// `spec` as the command line running may mount it: the player's as it
+/// is, a batch file's or a program's checked (host_guard.rs).
+pub(crate) fn check_mount(cpu: &mut Cpu, spec: MountSpec) -> Result<MountSpec, String> {
+    if cpu.actor == Actor::Host {
+        return Ok(spec);
+    }
+    let asked_read_only = spec.opts.read_only || spec.opts.kind == DriveKind::CdRom;
+    match cpu.bus.disk.guard.check_mount(spec.drive, &spec.path, spec.opts.clone()) {
+        Ok(opts) => {
+            if opts.read_only && !asked_read_only {
+                let name = drive_name(spec.drive);
+                print_string(
+                    cpu,
+                    &format!("Drive {name} is read-only: -overlay DIR keeps changes in DIR\r\n"),
+                );
+            }
+            Ok(MountSpec { opts, ..spec })
+        }
+        Err(e) => Err(not_mounted(cpu, &spec, e)),
+    }
+}
+
+/// What to tell where `spec` of a batch file or a program can't be mounted
+/// for `refused`: how the player allows it, if it is outside.
+pub(crate) fn not_mounted(cpu: &mut Cpu, spec: &MountSpec, refused: String) -> String {
+    if cpu.actor == Actor::Host || !refused.ends_with(OUTSIDE) {
+        return refused;
+    }
+    let asked = crate::mount::mount_spec_value(spec, None);
+    cpu.bus.log_string(&format!("[DISK] Not mounted: {refused}"));
+    // The browser has no folder of the computer to give (`other_folders`).
+    if cfg!(target_arch = "wasm32") {
+        return format!("{refused}.\r\n{}", other_folders(cpu));
+    }
+    // Any program can write that file. Its messages scroll away as DOS
+    // starts: the player is told over the picture too.
+    if cpu.batch.runs_autoexec_bat() {
+        cpu.startup.refused.push(spec.path.clone());
+        // With a line for a folder that isn't there, the next start fails.
+        if !crate::hostfs::is_share(&spec.path) && !crate::hostfs::exists(&spec.path) {
+            let path = crate::outside_drives::shown(&display_host_path(&spec.path));
+            return format!("{path} isn't there");
+        }
+        let line = format!("{}={asked}", crate::disk::drive_key(spec.drive));
+        let line = crate::outside_drives::shown(&line);
+        let file = crate::config::host_code().file;
+        let file = file.map_or("your rust-dos.conf".to_string(), |f| display_host_path(&f));
+        cpu.bus.notices.push((
+            format!("AUTOEXEC.BAT can't mount drive {}", drive_name(spec.drive)),
+            format!("If that line is yours, put  {line}  under [drives] in {file}"),
+        ));
+        let window = settings_window(cpu);
+        return format!(
+            "{refused}.\r\nIf that line is yours, put this one under [drives] in\r\n{file}:\r\n\
+             {line}\r\nOr mount it in {window} under Drives,\r\n\
+             where F2 keeps it for the next start"
+        );
+    }
+    format!("{refused}.\r\n{}", other_folders(cpu))
+}
+
+/// The settings window, with the key that opens it.
+fn settings_window(cpu: &Cpu) -> String {
+    match &cpu.startup.settings_key {
+        None => "the settings window".to_string(),
+        Some(key) => format!("the settings window ({key})"),
+    }
+}
+
+/// How the player gives the machine a folder that a batch file or a
+/// program couldn't use.
+pub(crate) fn other_folders(cpu: &Cpu) -> String {
+    if cfg!(target_arch = "wasm32") {
+        return "The browser has no folders of your computer. Drop files on the page to\r\n\
+                put them on C:, or disk and CD images to mount them."
+            .to_string();
+    }
+    let window = settings_window(cpu);
+    format!(
+        "Batch files, and what is typed once a program has run, can use only\r\n\
+         what is in those folders. To use another one, open\r\n\
+         {window}: Drives, then \"+ Mount a drive\"."
+    )
+}
+
 fn mount(cpu: &mut Cpu, spec: MountSpec) {
-    // C: is always there; a disk image can take the host directory's place,
-    // and anything the empty C: REMOUNT leaves.
-    let replace = spec.drive == DRIVE_C
-        && (spec.path.is_file() || cpu.bus.disk.drive_kind(DRIVE_C) == Some(DriveKind::Virtual));
-    match cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts, replace) {
+    let spec = match check_mount(cpu, spec) {
+        Ok(spec) => spec,
+        Err(e) => return print_host_text(cpu, &format!("{}\r\n", e)),
+    };
+    // C: is always there; a disk image can take the host directory's place.
+    let replace = spec.drive == DRIVE_C && spec.path.is_file();
+    match cpu.bus.mount_drive(spec.drive, &spec.path, spec.opts.clone(), replace) {
         Ok(path) => {
             let kind = cpu.bus.disk.drive_kind(spec.drive).map_or("", DriveKind::name);
             let count = cpu.bus.disk.drive_info(spec.drive).map_or(0, |info| info.images.len());
@@ -1643,11 +1700,15 @@ fn mount(cpu: &mut Cpu, spec: MountSpec) {
             print_host_text(cpu, &msg);
         }
         Err(e) => {
+            let e = not_mounted(cpu, &spec, e);
             print_host_text(cpu, &format!("{}\r\n", e));
-            if spec.drive == DRIVE_C && !replace && crate::hostfs::is_dir(&spec.path) {
+            // An empty C: has nothing to unmount: something else is wrong.
+            let in_use = spec.drive == DRIVE_C && !cpu.bus.disk.is_free(DRIVE_C);
+            if in_use && !replace && crate::hostfs::is_dir(&spec.path) {
                 print_string(
                     cpu,
-                    "Run MOUNT -u C, then MOUNT C with the full host path, then C:\r\n",
+                    "Run MOUNT -u C, then MOUNT C with the full host path, then C:\r\n\
+                     (REMOUNT C D in place of MOUNT -u C keeps what C: is now, as D:)\r\n",
                 );
             }
         }
@@ -1662,12 +1723,47 @@ fn overlay(cpu: &mut Cpu, drive: u8, dir: std::path::PathBuf) {
         return;
     };
     spec.opts.overlay = Some(dir.clone());
-    match cpu.bus.mount_drive(drive, &spec.path, spec.opts, true) {
+    let spec = match check_mount(cpu, spec) {
+        Ok(spec) => spec,
+        Err(e) => return print_host_text(cpu, &format!("{}\r\n", e)),
+    };
+    match cpu.bus.mount_drive(drive, &spec.path, spec.opts.clone(), true) {
         Ok(_) => {
             let dir = display_host_path(&dir);
             print_host_text(cpu, &format!("Drive {}'s changes go to {}\r\n", drive_name(drive), dir))
         }
-        Err(e) => print_host_text(cpu, &format!("{}\r\n", e)),
+        Err(e) => {
+            let e = not_mounted(cpu, &spec, e);
+            print_host_text(cpu, &format!("{}\r\n", e))
+        }
+    }
+}
+
+/// Unmount `drive` for the settings window, as MOUNT -u does.
+pub fn unmount_in_window(cpu: &mut Cpu, drive: u8) -> Result<(), String> {
+    let before = cpu.bus.disk.get_current_drive();
+    cpu.bus.shell_unmount(drive)?;
+    let name = drive_name(drive);
+    prompt_follows(cpu, before, &format!("Drive {name} has been unmounted"));
+    Ok(())
+}
+
+/// Move the drive `from` to the letter `to` for the settings window, as
+/// REMOUNT does.
+pub fn remount_in_window(cpu: &mut Cpu, from: u8, to: u8) -> Result<(), String> {
+    let before = cpu.bus.disk.get_current_drive();
+    cpu.bus.remount_drive(from, to)?;
+    let (from, to) = (drive_name(from), drive_name(to));
+    cpu.bus.log_string(&format!("[CONFIG] Settings window: drive {from} is now {to}"));
+    prompt_follows(cpu, before, &format!("Drive {from} is now {to}"));
+    Ok(())
+}
+
+/// Show the prompt that waits again, under `why`, if the current drive
+/// isn't `before` any more, which it names.
+fn prompt_follows(cpu: &mut Cpu, before: u8, why: &str) {
+    if cpu.bus.disk.get_current_drive() != before {
+        crate::shell::print_above_prompt(cpu, why);
     }
 }
 
@@ -1704,6 +1800,38 @@ mod tests {
         assert!(z_program(&cpu, "WIN", "").is_none());
         assert!(z_program(&cpu, "WIN", " /3").is_none());
         assert!(z_program(&cpu, "win", " hellcab").is_some());
+    }
+
+    /// The host's whole drive as C:, as some players type it before they
+    /// start anything, or have it in their configuration's `[autoexec]`.
+    /// Nothing is written there.
+    #[test]
+    fn mount_makes_a_whole_host_drive_c() {
+        let dir = crate::test_dir::path("mount-whole-drive");
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = std::path::absolute(&dir).unwrap().ancestors().last().unwrap().to_path_buf();
+        let lines = ["MOUNT -u C".to_string(), format!("MOUNT C {}", root.display())];
+        let whole = |cpu: &Cpu| {
+            let drives = cpu.bus.disk.mounted_drives();
+            let c = drives.iter().find(|d| d.drive == DRIVE_C).unwrap();
+            let there = c.root.as_deref().unwrap();
+            assert!(!c.read_only && there.parent().is_none(), "{there:?}");
+            assert!(crate::config::is_inside(there, &dir), "{there:?}");
+        };
+        let mut typed = Cpu::new(dir.clone());
+        for line in &lines {
+            crate::exec::run_command_line(&mut typed, line);
+        }
+        whole(&typed);
+
+        let config = format!("[autoexec]\n{}\n", lines.join("\n"));
+        let mut own = Cpu::new(dir.clone());
+        own.queue_host_lines(crate::config::parse(&config, &dir, None).autoexec);
+        while let Some(line) = own.batch.next_line(&[]) {
+            own.actor = line.by;
+            crate::exec::run_command_line(&mut own, &line.text);
+        }
+        whole(&own);
     }
 
     #[test]

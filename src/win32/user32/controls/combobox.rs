@@ -12,6 +12,9 @@
 //! to change it. Where Windows changes the state after a call returns,
 //! the combo box sends itself `CBM_CLEAR`, `CBM_CLICK`, `CBM_DROP` or
 //! `CBM_ROLL_UP` after it.
+//!
+//! Wine's combo.c is under the LGPL 2.1 or later: Copyright 1997 Alex
+//! Korobka.
 
 use super::super::defwnd::def_window_proc;
 use super::super::message::{
@@ -29,9 +32,10 @@ use super::super::sysparams::{
     self, COLOR_GRAYTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_WINDOW,
 };
 use super::super::window::{
-    HWND_TOP, SW_HIDE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOREDRAW, SWP_NOSIZE, SWP_NOZORDER,
-    SWP_SHOWWINDOW, WS_BORDER, WS_CHILD, WS_CLIPSIBLINGS, WS_DISABLED, WS_EX_CLIENTEDGE,
-    WS_EX_NOPARENTNOTIFY, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_HSCROLL, WS_VISIBLE, WS_VSCROLL,
+    HWND_TOP, SW_HIDE, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOREDRAW, SWP_NOSIZE,
+    SWP_NOZORDER, SWP_SHOWWINDOW, WS_BORDER, WS_CHILD, WS_CLIPSIBLINGS, WS_DISABLED,
+    WS_EX_CLIENTEDGE, WS_EX_NOPARENTNOTIFY, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_HSCROLL,
+    WS_VISIBLE, WS_VSCROLL,
 };
 use super::super::{address_of, bytes_at, make_long, read_words, user, write_words};
 use super::edit::{
@@ -265,6 +269,28 @@ pub fn state_of(cpu: &mut Cpu, hwnd: u32) -> (u32, bool, bool) {
     (c.list, c.state & CBF_EUI != 0, c.state & CBF_DROPPED != 0)
 }
 
+/// The item selected in the list of the combo box `hwnd`, its text and its
+/// data.
+pub fn selected(cpu: &mut Cpu, hwnd: u32) -> Option<(Vec<u8>, u32)> {
+    let list = state(cpu, hwnd).list;
+    let index = listbox::cur_sel(cpu, list);
+    listbox::item(cpu, list, index)
+}
+
+/// The text and the data of the item `index` in the list of the combo box
+/// `hwnd`.
+pub fn item(cpu: &mut Cpu, hwnd: u32, index: i32) -> Option<(Vec<u8>, u32)> {
+    let list = state(cpu, hwnd).list;
+    listbox::item(cpu, list, index)
+}
+
+/// The text in the edit of the combo box `hwnd`, which has one but for
+/// CBS_DROPDOWNLIST.
+pub fn edit_text(cpu: &mut Cpu, hwnd: u32) -> Vec<u8> {
+    let edit = state(cpu, hwnd).edit;
+    edit::text_of(cpu, edit)
+}
+
 pub fn set_extended_ui(cpu: &mut Cpu, hwnd: u32, on: bool) {
     set_state(cpu, hwnd, CBF_EUI, on);
 }
@@ -434,7 +460,7 @@ impl Ctx {
         if drop {
             if self.c.state & CBF_DROPPED != 0 {
                 self.c.state &= !CBF_DROPPED;
-                self.out.call(cpu, "ShowWindow", &[self.c.list, SW_HIDE]);
+                self.hide_list(cpu);
             }
             if redraw && self.c.state & CBF_NOREDRAW == 0 {
                 let flags = RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW;
@@ -624,17 +650,25 @@ impl Ctx {
         }
     }
 
+    /// Hide the list's window. It gives up the capture first, as a hidden
+    /// window keeps it (fixtures/probe-capture-hidden): the move that the
+    /// hide brings would go to the list and select the item under the
+    /// cursor, and the clicks after it would too.
+    fn hide_list(&mut self, cpu: &Cpu) {
+        let list = self.c.list;
+        if cpu.bus.win32.user.input.capture == list {
+            self.out.call(cpu, "ReleaseCapture", &[]);
+        }
+        self.out.call(cpu, "ShowWindow", &[list, SW_HIDE]);
+    }
+
     /// Hide the list, and draw the text again, with `button` the button too.
     fn close_list(&mut self, cpu: &mut Cpu, button: bool) {
         if self.c.state & CBF_DROPPED == 0 {
             return;
         }
         self.c.state &= !CBF_DROPPED;
-        let list = self.c.list;
-        self.out.call(cpu, "ShowWindow", &[list, SW_HIDE]);
-        if user(cpu).input.capture == list {
-            self.out.call(cpu, "ReleaseCapture", &[]);
-        }
+        self.hide_list(cpu);
         let mut button = button;
         let rect = if self.c.kind() == CBS_DROPDOWN {
             self.c.button_rect
@@ -686,6 +720,14 @@ impl Ctx {
             return;
         }
         self.roll_up(cpu, false, true);
+        // With the button held the combo box has the capture, and lets it
+        // go too (fixtures/probe-capture-hidden, `nextwin.c`).
+        if self.c.state & CBF_CAPTURE != 0 {
+            self.c.state &= !CBF_CAPTURE;
+            if user(cpu).input.capture == self.hwnd {
+                self.out.call(cpu, "ReleaseCapture", &[]);
+            }
+        }
         if self.c.kind() == CBS_DROPDOWNLIST {
             self.out.send(cpu, self.c.list, LB_CARETOFF, 0, 0);
         }
@@ -914,7 +956,13 @@ pub fn combobox_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             0
         }
         WM_WINDOWPOSCHANGED | WM_SIZE => {
-            if list != 0 && c.c.state & CBF_NORESIZE == 0 {
+            // A hide without another size doesn't lay it out: the open
+            // list stays until the focus goes, and the owner hears that
+            // it closes (fixtures/probe-capture-hidden, `nextwin.c`).
+            let kept = SWP_HIDEWINDOW | SWP_NOSIZE;
+            let hides =
+                msg == WM_WINDOWPOSCHANGED && cpu.bus.guest_read_32(lp + 24) & kept == kept;
+            if list != 0 && !hides && c.c.state & CBF_NORESIZE == 0 {
                 c.size(cpu, msg == WM_SIZE);
             }
             1
@@ -1399,19 +1447,22 @@ fn create_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 return Next::call(0, &[], 2);
             }
             let height = c.text_area_height(cpu);
-            measure_item(cpu, mis, c.id, -1, width, height - 6);
+            // 18 for the field and 16 for the items in the system font, and
+            // the field is as high as the owner says
+            // (fixtures/probe-listbox-partial-row).
+            measure_item(cpu, mis, c.id, -1, width, height - 2);
             let args = [c.c.owner, WM_MEASUREITEM, c.id, mis];
             c.finish(cpu);
             Next::call(send, &args, 1)
         }
         1 => {
             let original = c.text_area_height(cpu);
-            c.c.edit_height = 6 + cpu.bus.guest_read_32(mis + 16) as i32;
+            c.c.edit_height = (cpu.bus.guest_read_32(mis + 16) as i32).saturating_add(2);
             if c.c.style & CBS_OWNERDRAWFIXED == 0 {
                 c.finish(cpu);
                 return Next::call(0, &[], 2);
             }
-            measure_item(cpu, mis, c.id, 0, width, original);
+            measure_item(cpu, mis, c.id, 0, width, original - 4);
             t.set(3, 1);
             let args = [c.c.owner, WM_MEASUREITEM, c.id, mis];
             c.finish(cpu);

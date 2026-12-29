@@ -40,7 +40,7 @@
       "input": [
         {
           "type": "wait_frame",
-          "hash": "5ad7ae80f84e8b5cda151129",
+          "hash": "cc52c261a1fbc404e19c9b72",
           "label": "launcher",
           "timeout_ms": 30000
         }

@@ -634,6 +634,8 @@ mod tests {
             masks: [0; 3],
             header_size: 40,
             image_size: 0,
+            resolution: [0; 2],
+            important: 0,
             core: false,
             pal_indices: None,
         }

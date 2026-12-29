@@ -69,6 +69,11 @@ pub const WAIT_IO_COMPLETION: u32 = 0xC0;
 /// alertable.
 pub const APCS: u16 = 138;
 
+/// The first version of the W32 section with the order of the threads that
+/// wait for a critical section (`Wait::place`, `Wait::passed`) and with the
+/// turns that a leaving thread lent (`Thread::lent_to`).
+pub const PLACE_SAVED: u16 = 236;
+
 /// DllMain's reason for a thread that starts.
 const DLL_THREAD_ATTACH: u32 = 2;
 
@@ -118,8 +123,19 @@ pub struct Wait {
     /// What it returns when it times out: WAIT_TIMEOUT, or 0 for Sleep.
     pub timeout_result: u32,
     /// The address of the critical section it waits to enter, or 0. The
-    /// thread that leaves the section hands it over.
+    /// thread that leaves the section hands it over. While it waits for
+    /// the system's lock, `ddraw::system_lock`'s mark.
     pub section: u32,
+    /// Its place among the threads that wait for `section`: the one with
+    /// the lowest came first and gets in first
+    /// (`kernel32::sync::critical_section_wake`). All have 0 in a state
+    /// from before it was kept, which leaves them in the threads' order.
+    pub place: Since<PLACE_SAVED, u32>,
+    /// Whether it was suspended when a thread left `section` and so was
+    /// passed over (`kernel32::sync::critical_section_wake`). Once it is
+    /// resumed, it takes the section if that is free, or else comes to it
+    /// again, behind the others (`kernel32::sync::resumed`).
+    pub passed: Since<PLACE_SAVED, bool>,
     /// What its message queue must have to end it (MsgWaitForMultipleObjects,
     /// GetMessageA): it then returns the number of objects.
     pub queue: Option<super::user32::message::QueueWait>,
@@ -193,6 +209,10 @@ pub struct Thread {
     pub(crate) winsock_block: Since<{ super::wsock32::ANSWER_BLOCK_SAVED }, Option<u32>>,
     /// This thread's SERVENT and PROTOENT, once either is needed.
     pub(crate) winsock_database: Since<{ super::wsock32::SOCKETS_SAVED }, Option<u32>>,
+    /// The thread that goes on in this one's turn since this one left a
+    /// critical section that the other waited for (`lend_turn`), by its
+    /// id, or 0. Until this one runs again.
+    pub lent_to: Since<PLACE_SAVED, u32>,
 }
 
 impl Thread {
@@ -325,6 +345,10 @@ struct RotationThread {
     exit_code: Option<u32>,
     /// The wait's objects, timeout, section and whether it waits for all.
     wait: Option<(Vec<u32>, Option<u64>, u32, bool)>,
+    /// Its place among those waiting for the section, and whether it was
+    /// passed over.
+    place: Option<(u32, bool)>,
+    lent_to: u32,
     calls: usize,
     apcs: usize,
 }
@@ -403,6 +427,8 @@ pub(crate) fn rotation(win32: &Win32) -> Rotation {
                         .wait
                         .as_ref()
                         .map(|w| (w.objects.clone(), w.deadline, w.section, w.all)),
+                    place: thread.wait.as_ref().map(|w| (*w.place, *w.passed)),
+                    lent_to: *thread.lent_to,
                     calls: thread.calls.len(),
                     apcs: thread.apcs.len(),
                 })
@@ -425,7 +451,7 @@ pub fn times(cpu: &mut Cpu) -> Vec<(u32, u64, u64)> {
 }
 
 /// The running thread, if one runs.
-fn current(win32: &Win32) -> Option<At> {
+pub(crate) fn current(win32: &Win32) -> Option<At> {
     let process = win32.processes.get(win32.running)?;
     Some((win32.running, process.current?))
 }
@@ -497,6 +523,7 @@ fn run(cpu: &mut Cpu, (p, t): At, used: u64) {
     let owner = super::directories::owner_of(win32, p, t);
     let process = &mut win32.processes[p];
     process.current = Some(t);
+    *process.threads[t].lent_to = 0;
     let thread = &process.threads[t];
     let (ctx, fpu, sse, dr, tib) = (
         thread.ctx,
@@ -627,6 +654,18 @@ fn next_ready(win32: &Win32, after: Option<At>) -> Option<At> {
     next_where(win32, after, |at| can_run(win32, at))
 }
 
+/// The thread that runs after the idle loop: of those that can, the first
+/// in order of the highest priority, as Microsoft's "Scheduling
+/// Priorities" says ("the system assigns time slices in a round-robin
+/// fashion to all threads with the highest priority"). So the multimedia
+/// thread makes a timer's call before a thread that the same moment woke
+/// takes its WM_TIMER.
+fn first_ready(win32: &Win32) -> Option<At> {
+    let first = next_ready(win32, None)?;
+    let mine = win32.processes[first.0].threads[first.1].priority;
+    higher(win32, mine).or(Some(first))
+}
+
 /// Whether the thread `at` can run: it is ready, and the Win16 lock lets
 /// it.
 fn can_run(win32: &Win32, (p, t): At) -> bool {
@@ -651,12 +690,19 @@ fn next_where(win32: &Win32, after: Option<At>, pick: impl Fn(At) -> bool) -> Op
 
 /// The running thread doesn't go on for now (it waits, was suspended or
 /// gave up its turn): the next one that can run does, or else the idle
-/// loop.
+/// loop. The one that lent it its turn goes on with what is left of that
+/// (`lend_turn`).
 pub fn reschedule(cpu: &mut Cpu) {
     let ctx = Context::of(cpu);
     save(cpu, ctx);
-    if let Some((at, used)) = take_preempted(&mut cpu.bus.win32, |_, _| true) {
-        run(cpu, at, used);
+    let now = cpu.bus.clock.now_micros();
+    let win32 = &mut cpu.bus.win32;
+    let stopped = current(win32).map(|(p, t)| win32.processes[p].threads[t].id);
+    if let Some(((p, t), mut used)) = take_preempted(win32, |_, _| true) {
+        if stopped == Some(*win32.processes[p].threads[t].lent_to) {
+            used = used.max(now.saturating_sub(win32.slice_start));
+        }
+        run(cpu, (p, t), used);
         return;
     }
     let win32 = &cpu.bus.win32;
@@ -811,7 +857,7 @@ fn idle(cpu: &mut Cpu) {
 /// next interrupt.
 pub fn idle_trap(cpu: &mut Cpu) {
     wake(cpu);
-    match next_ready(&cpu.bus.win32, None) {
+    match first_ready(&cpu.bus.win32) {
         Some(at) => enter(cpu, at),
         None if super::dosvm::resume_idle(cpu) => {}
         None if super::dosvm::start_idle(cpu) => {}
@@ -834,7 +880,7 @@ pub fn after_interrupt(cpu: &mut Cpu, ctx: Context) {
     let now = cpu.bus.clock.now_micros();
     let win32 = &mut cpu.bus.win32;
     match current(win32) {
-        None => match next_ready(win32, None) {
+        None => match first_ready(win32) {
             Some(at) => enter(cpu, at),
             None => super::system::enter_user(cpu, &ctx),
         },
@@ -907,15 +953,35 @@ pub fn give_way_to_higher(cpu: &mut Cpu) -> bool {
 /// running one, and true: the caller has set its result in EAX, as for
 /// `give_way_to_higher`.
 pub fn give_way_to(cpu: &mut Cpu, tid: u32) -> bool {
-    let win32 = &cpu.bus.win32;
-    let (Some(from), Some(next)) = (current(win32), find(win32, tid)) else {
+    let Some((from, next)) = can_give_way_to(&cpu.bus.win32, tid) else {
         return false;
     };
-    let ready = win32.processes[next.0].threads[next.1].ready();
-    if from == next || !ready || !crate::win16::task::may_run(win32, next.0, next.1) {
-        return false;
-    }
     take_over(cpu, from, next);
+    true
+}
+
+/// The running thread and the one with the id `tid`, if that is another
+/// one that can run.
+fn can_give_way_to(win32: &Win32, tid: u32) -> Option<(At, At)> {
+    let (from, next) = (current(win32)?, find(win32, tid)?);
+    (from != next && can_run(win32, next)).then_some((from, next))
+}
+
+/// `give_way_to` for a thread that the running one just handed a critical
+/// section: it goes on in the running one's turn. When it stops, the running
+/// one gets what is left of the turn (`reschedule`), and when the turn ends
+/// first, what was left of it at the leave (`next_turn`). With a turn of its
+/// own at each hand-over, two threads that pass two sections back and forth
+/// would keep the processor, and a third one that is ready would wait until
+/// the lower of the two had used up 20 ms by itself. This is rust-dos's own
+/// choice: whose turn it is on Windows 98 SE isn't known.
+pub fn lend_turn(cpu: &mut Cpu, tid: u32) -> bool {
+    let Some((from, next)) = can_give_way_to(&cpu.bus.win32, tid) else {
+        return false;
+    };
+    let used = put_aside(cpu, from);
+    *cpu.bus.win32.processes[from.0].threads[from.1].lent_to = tid;
+    run(cpu, next, used);
     true
 }
 
@@ -951,13 +1017,20 @@ fn higher(win32: &Win32, mine: i32) -> Option<At> {
 /// which goes on when the other stops, or before the one taken from
 /// earlier if the other is preempted in turn.
 fn take_over(cpu: &mut Cpu, from: At, next: At) {
+    put_aside(cpu, from);
+    enter(cpu, next);
+}
+
+/// The running thread `from` is saved and goes on when the one that runs
+/// next stops (`preempted`): how much of its turn it has used.
+fn put_aside(cpu: &mut Cpu, from: At) -> u64 {
     let now = cpu.bus.clock.now_micros();
     let win32 = &mut cpu.bus.win32;
     let used = now.saturating_sub(win32.slice_start);
     let id = win32.processes[from.0].threads[from.1].id;
     win32.preempted.push((id, used));
     save(cpu, Context::of(cpu));
-    enter(cpu, next);
+    used
 }
 
 /// Whether the object `id` is signaled for the thread `tid`.
@@ -1097,6 +1170,8 @@ pub fn hold_for_cd(cpu: &mut Cpu, caller: Option<(usize, usize)>) {
     }
     let ns = cpu.bus.disk_io.take_cd_pending();
     let deadline = cpu.bus.clock.now_micros() + ns.div_ceil(1000);
+    let held_until = &mut cpu.bus.disk_io.cd_held_until;
+    *held_until = (*held_until).max(deadline);
     let tid = process(cpu).current_thread().map_or(0, |t| t.id);
     if crate::win16::current_task(cpu).is_some() {
         let now = cpu.bus.clock.now_micros();
@@ -1190,16 +1265,38 @@ pub fn block(cpu: &mut Cpu, wait: Wait) {
 }
 
 /// When the first of the threads' timed waits that are still to come
-/// ends, or an ASPI request the drive is still working on is done, by
-/// the clock's microseconds. A wait whose time has passed but that
-/// hasn't ended, while the system runs code of its own, ends at the next
-/// interrupt and gets no event of its own.
+/// ends, a message wait's window timer is due, or an ASPI request the
+/// drive is still working on is done, by the clock's microseconds. A wait
+/// whose time has passed but that hasn't ended, while the system runs code
+/// of its own, ends at the next interrupt and gets no event of its own.
 pub(crate) fn wait_due(win32: &Win32, now: u64) -> Option<u64> {
     win32
         .processes
         .iter()
         .flat_map(|p| &p.threads)
-        .filter_map(|t| t.wait.as_ref()?.deadline)
+        .filter_map(|t| t.wait.as_ref().map(|wait| (t.id, wait)))
+        .flat_map(|(tid, wait)| {
+            // MsgWaitForMultipleObjects ends at a timer, though its own
+            // deadline is only its time-out, and one that waits for all
+            // its objects too (WAITALL) once it has them, as on Windows
+            // 98 SE (fixtures/probe-window-timers, tmtie.c, and tmseen.c
+            // for objects signaled during the wait). They may be signaled
+            // until the timer is due, so only the look for what is overdue
+            // (`now` 0) leaves out one that still lacks them. With fast
+            // window timers a wait looks at the next interrupt, and so
+            // keeps the pace it had in rust-dos 1.11.
+            let timer = wait
+                .queue
+                .as_ref()
+                .filter(|_| !super::has_fast_window_timers(win32, tid))
+                .filter(|_| {
+                    let has = |&o: &u32| signaled(&win32.objects, o, tid);
+                    now != 0 || !wait.all || wait.objects.iter().all(has)
+                })
+                .and_then(|q| super::user32::message::wait_timer(win32, tid, q));
+            [wait.deadline, timer]
+        })
+        .flatten()
         // An ASPI request ends a wait on its event when the drive is done.
         .chain(super::wnaspi32::due(&win32.wnaspi32))
         .filter(|&d| d > now)
@@ -1273,9 +1370,11 @@ pub fn end_wait(win32: &mut Win32, (p, t): At, result: u32) {
         return;
     };
     thread.ctx.gpr[EAX] = result;
+    let tid = thread.id;
     for id in wait.objects {
         win32.objects.release(id);
     }
+    super::ddraw::system_lock::wait_ended(win32, tid);
 }
 
 /// The object `id` changed: the running thread set an event or released a
@@ -1381,7 +1480,7 @@ pub fn wake(cpu: &mut Cpu) -> Vec<At> {
                     if wait.queue.as_ref().is_some_and(|q| q.wake_result.is_some()) {
                         // WaitMessage has no timeout. A timer may have
                         // been canceled or moved since it blocked.
-                        let due = super::user32::message::next_unseen_timer(&win32.user, tid);
+                        let due = super::user32::message::next_unseen_timer(win32, tid);
                         if let Some(wait) = &mut win32.processes[p].threads[t].wait {
                             wait.deadline = due;
                         }
@@ -1536,6 +1635,7 @@ pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
     ];
     win32.user.input.forget_cursor_count(tid);
     super::user32::message::thread_ended(win32, tid);
+    super::ddraw::system_lock::thread_ended(win32, tid);
     crate::win16::flat::thread_ended(win32, tid);
     super::winmm::callback::thread_ended(cpu, tid);
     let objects = &mut cpu.bus.win32.objects;
@@ -1600,7 +1700,9 @@ crate::state_fields!(Wait {
     timeout_result,
     section,
     queue,
-    alertable
+    alertable,
+    place,
+    passed
 });
 
 /// Move the TIB fields of a state saved before `TIB_98` to where the TIB
@@ -1667,7 +1769,8 @@ crate::state_fields!(Thread {
     vxd_call,
     winsock_block,
     winsock_database,
-    apc_reentry
+    apc_reentry,
+    lent_to
 });
 
 #[cfg(test)]
@@ -1690,6 +1793,62 @@ mod tests {
         crate::win32::memory::exhaust_test_pool(bus);
         assert!(reserve_stack(&mut memory, bus, GRANULARITY, PAGE).is_none());
         assert_eq!(memory.reserve(Some(base), size, PRIVATE, SHARED), Some(base));
+    }
+
+    /// A wait for a message and an event (WAITALL) is looked at again as
+    /// its thread's timer is due while the event isn't set, which another
+    /// thread may do until then. Once the timer is overdue, only the set
+    /// event ends the wait, so that it isn't looked at over and over.
+    #[test]
+    fn a_waitall_s_timer_wakes_it_whether_its_event_is_set_yet_or_not() {
+        use crate::win32::user32::message;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let event = cpu.bus.win32.objects.add(
+            Kind::Event {
+                manual: true,
+                signaled: false,
+            },
+            None,
+        );
+        cpu.bus.win32.user.timers.push(message::Timer {
+            hwnd: 1,
+            id: 1,
+            tid: 42,
+            elapse: 100,
+            due: 110_000,
+            ..Default::default()
+        });
+        cpu.bus.win32.window_timers = crate::config::WindowTimers::Win98;
+        let mut queue = message::QueueWait::default();
+        queue.mask = message::QS_TIMER;
+        let wait = Wait {
+            objects: vec![event],
+            all: true,
+            deadline: Some(2_000_000),
+            queue: Some(queue),
+            ..Wait::default()
+        };
+        cpu.bus.win32.processes.push(super::super::Process {
+            threads: vec![Thread {
+                id: 42,
+                wait: Some(wait),
+                ..Thread::default()
+            }],
+            ..Default::default()
+        });
+        let win32 = &mut cpu.bus.win32;
+        assert_eq!(wait_due(win32, 30_000), Some(110_000));
+        assert_eq!(wait_due(win32, 120_000), Some(2_000_000));
+        assert_eq!(wait_due(win32, 0), Some(2_000_000));
+        win32.objects.get_mut(event).unwrap().kind = Kind::Event {
+            manual: true,
+            signaled: true,
+        };
+        assert_eq!(wait_due(win32, 0), Some(110_000));
+        // With `window_timers=fast` only the time-out ends it by itself.
+        win32.window_timers = crate::config::WindowTimers::Fast;
+        assert_eq!(wait_due(win32, 0), Some(2_000_000));
+        assert_eq!(wait_due(win32, 30_000), Some(2_000_000));
     }
 
     #[test]

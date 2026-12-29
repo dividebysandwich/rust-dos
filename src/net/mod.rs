@@ -17,6 +17,8 @@ pub mod ipx;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod nat;
 pub mod ne2000;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod outgoing;
 pub mod port;
 pub mod serial;
 pub mod switch;
@@ -31,8 +33,8 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use switch::Port;
 
-/// Fill `buf` with random bytes: from the operating system, or in the
-/// browser, where there is none to ask, from the clock.
+/// Fill `buf` with random bytes: from the operating system, or from the
+/// clock where it gives none, as in the browser.
 pub fn fill_random(buf: &mut [u8]) {
     #[cfg(not(target_arch = "wasm32"))]
     if getrandom::fill(buf).is_ok() {
@@ -172,6 +174,13 @@ impl NetSettings {
                         Ok(irq) if matches!(irq, 3..=5 | 7 | 9..=11 | 15) => Some(irq),
                         _ => return Err(format!("invalid ipxirq '{}' (auto, 3, 4, 5, 7, 9, 10, 11 or 15)", value)),
                     },
+                }
+            }
+            // Read from the user's own file only (config/own.rs), and
+            // kept out of these settings, which a game's are laid over.
+            "hostaccess" => {
+                if crate::config::parse_bool(value).is_none() {
+                    return Err(format!("invalid hostaccess '{}' (true or false)", value));
                 }
             }
             "ne2000" => {
@@ -448,6 +457,9 @@ pub struct Net {
     listing: Arc<Mutex<(u64, Listing)>>,
     /// What the screen should show.
     notices: Vec<String>,
+    /// What this program was kept from on this computer (`take_refused`).
+    #[cfg(not(target_arch = "wasm32"))]
+    refused: Vec<String>,
     /// The serial ports' links.
     pub serial: serial::SerialNet,
 }
@@ -481,6 +493,8 @@ impl Net {
             #[cfg(not(target_arch = "wasm32"))]
             listing: Arc::default(),
             notices: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            refused: Vec::new(),
             serial: serial::SerialNet::default(),
         }
     }
@@ -594,6 +608,7 @@ impl Net {
 
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn reset_winsock(&mut self) {
+        self.refused.clear();
         if self.winsock.take().is_some() {
             if let Some(hub) = &self.hub {
                 hub.send(hub::Command::Detach(Port::Winsock));
@@ -863,7 +878,27 @@ impl Net {
         }
         std::mem::take(&mut self.notices)
     }
+
+    /// What the machine was kept from on this computer: the texts for the
+    /// log, and whether the screen shows each. A game may try again all
+    /// the time, so until DOS is back at its prompt the screen shows only
+    /// the first, and the log has each once.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn take_refused(&mut self) -> Vec<(String, bool)> {
+        let mut new = Vec::new();
+        for refused in self.hub.as_ref().map(|hub| hub.take_refused()).unwrap_or_default() {
+            if self.refused.len() < REFUSED_KEPT && !self.refused.contains(&refused) {
+                new.push((refused.clone(), self.refused.is_empty()));
+                self.refused.push(refused);
+            }
+        }
+        new
+    }
 }
+
+/// How many of them the log gets until DOS is back at its prompt.
+#[cfg(not(target_arch = "wasm32"))]
+const REFUSED_KEPT: usize = 32;
 
 /// Why the browser can't join a LAN.
 #[cfg(target_arch = "wasm32")]

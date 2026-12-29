@@ -44,11 +44,10 @@ is read from the image that `--keep` leaves in WORK, with
 
 `planes.rs` decodes the same frames with the `oxideav-indeo` crate that
 rust-dos uses, and writes their Y, U and V planes. Build it as the
-`main.rs` of a scratch Cargo project that depends on
-`vendor/oxideav-indeo` by path, and run it on IN.BIN, and on OUT.BIN
-with a third argument for the frames that the DLL compressed. Its
-24-bit pictures from those planes are within 1 per channel of the
-DLL's for the films.
+`main.rs` of a scratch Cargo project that depends on the release that the
+root `Cargo.toml` pins, and run it on IN.BIN, and on OUT.BIN with a third
+argument for the frames that the DLL compressed. Its 24-bit pictures from
+those planes are within 1 per channel of the DLL's for the films.
 
 `check.py` compares the DLL's indexes with the model in `indeo3.rs`,
 which it mirrors, and with what rust-dos wrote before, which it mirrors

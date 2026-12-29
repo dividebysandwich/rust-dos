@@ -1,6 +1,7 @@
 //! Retained Mode frame ownership on Windows 98 SE.
 //! See fixtures/probe-d3drm-frames for the interface and lifetime tests.
 
+pub(super) mod place;
 pub(super) mod transform;
 
 use super::{Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Guid, com, dll_index};
@@ -18,6 +19,8 @@ const PARENT: u32 = OWNER + 4;
 const CHILD: u32 = PARENT + 4;
 const NEXT: u32 = CHILD + 4;
 const SIZE: u32 = NEXT + 4;
+/// D3DRMFOGMETHOD_ANY, which a frame made by the third interface has.
+const ANY_FOG: u32 = 4;
 
 const fn original(id: u32) -> Guid {
     Guid::new(
@@ -42,6 +45,12 @@ const FRAME3: Guid = Guid::new(
     [0x91, 0xf9, 0, 0, 0xf8, 0x75, 0x8e, 0x66],
 );
 const VISUAL: Guid = original(0xeb16cb04);
+
+/// Bring in or make what a new matrix of the frame needs. False if there
+/// is no memory for it.
+pub(super) fn prepare(cpu: &mut Cpu, base: u32) -> bool {
+    transform::prepare(cpu, base)
+}
 
 // Every frame holds its creating root's first interface. The first
 // live frame also takes one shared reference that lasts until the
@@ -129,6 +138,9 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if parent != 0 && !transform::prepare_child(cpu, parent, base) {
         com::free_interface(cpu, base);
         return Some(E_OUTOFMEMORY);
+    }
+    if version == super::VT_D3DRM3 {
+        super::scene::with(cpu, base, |f| f.fog.method = ANY_FOG);
     }
     retain_owner(cpu, owner);
     cpu.bus.guest_write_32(base + OWNER, owner);
@@ -229,6 +241,7 @@ pub(super) fn add_child(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !transform::adopt(cpu, parent, child) {
         return Some(E_OUTOFMEMORY);
     }
+    place::keep_motion(cpu, child, parent);
     if old == 0 {
         increment(cpu, child);
     } else {

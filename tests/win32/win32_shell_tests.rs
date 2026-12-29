@@ -2008,6 +2008,189 @@ fn winhelp_shows_its_window_over_a_caller_that_raises_itself() {
     }
 }
 
+/// WinHelpA's viewer comes up although its caller never stops painting.
+/// Hard Truck: Road to Victory's menu invalidates its window all the
+/// time, so a WM_PAINT always waits in its queue. On Windows the viewer
+/// is WINHLP32, another program, which shows its window whatever the
+/// caller does. The program invalidates its window before each
+/// PeekMessageA for about a second, and checks that every one gave a
+/// message and that the viewer's window shows.
+#[test]
+fn winhelp_shows_its_window_while_the_caller_keeps_painting() {
+    const WS_OVERLAPPEDWINDOW_VISIBLE: i32 = 0x10CF_0000;
+    const HELP_CONTENTS: i32 = 3;
+    const PM_REMOVE: i32 = 1;
+    let mut data = vec![0u8; 0x100];
+    put(&mut data, 0x00, b"C:\\T.HLP\0");
+    put(&mut data, 0x20, b"MS_WINHELP\0");
+    put(&mut data, 0x40, b"STATIC\0");
+    // The MSG is at 0x60.
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess", "Sleep"]),
+        (
+            "USER32.dll",
+            &[
+                "CreateWindowExA",
+                "WinHelpA",
+                "InvalidateRect",
+                "PeekMessageA",
+                "DispatchMessageA",
+                "FindWindowA",
+                "IsWindowVisible",
+            ],
+        ),
+    ];
+    let code = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        let style = WS_OVERLAPPEDWINDOW_VISIBLE;
+        let window = [0, l.at(0x40), 0, style, 0, 0, 200, 100, 0, 0, 0, 0];
+        call(a, l.import(2), &window)?;
+        a.mov(esi, eax)?;
+        check_nonzero(a, 0)?;
+        for arg in [0, HELP_CONTENTS, l.at(0x00)] {
+            a.push(arg)?;
+        }
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        check_nonzero(a, 1)?;
+        let mut next = a.create_label();
+        let mut empty = a.create_label();
+        let mut end = a.create_label();
+        a.mov(edi, 200)?;
+        a.set_label(&mut next)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(l.import(4))?;
+        call(a, l.import(5), &[l.at(0x60), 0, 0, 0, PM_REMOVE])?;
+        a.test(eax, eax)?;
+        a.je(empty)?;
+        call(a, l.import(6), &[l.at(0x60)])?;
+        call(a, l.import(1), &[5])?;
+        a.dec(edi)?;
+        a.jnz(next)?;
+        a.or(ebx, 1 << 2)?;
+        a.jmp(end)?;
+        a.set_label(&mut empty)?;
+        a.nop()?;
+        a.set_label(&mut end)?;
+        call(a, l.import(7), &[l.at(0x20), 0])?;
+        a.push(eax)?;
+        a.call(l.import(8))?;
+        check_nonzero(a, 3)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let files = [("T.EXE", code.clone()), ("T.HLP", help_file("Test"))];
+        let mut cpu = machine("winhelp_painting_caller", core, &files);
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 0xF, "{core:?}: {}", printed(&cpu));
+    }
+}
+
+/// A key pressed in the help viewer isn't an accelerator of the program
+/// that opened it (#5262). BreakThru!'s message loop gives every message
+/// to TranslateAccelerator, and its table has Alt+F4, so that closed the
+/// game and not its help. On Windows the viewer is another program, whose
+/// keys never come to the loop. The program gives the function a key for
+/// the viewer's window, one for the topic in it and one for its own.
+#[test]
+fn keys_for_the_help_viewer_are_no_accelerators() {
+    const WS_OVERLAPPEDWINDOW_VISIBLE: i32 = 0x10CF_0000;
+    const HELP_CONTENTS: i32 = 3;
+    const PM_REMOVE: i32 = 1;
+    const GW_CHILD: i32 = 5;
+    const VK_F5: i32 = 0x74;
+    let mut data = vec![0u8; 0x100];
+    put(&mut data, 0x00, b"C:\\T.HLP\0");
+    put(&mut data, 0x20, b"MS_WINHELP\0");
+    put(&mut data, 0x40, b"STATIC\0");
+    // An ACCEL: FVIRTKEY, F5, command 7. The MSG is at 0x60.
+    put(&mut data, 0x50, &[1, 0, VK_F5 as u8, 0, 7, 0]);
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess", "Sleep"]),
+        (
+            "USER32.dll",
+            &[
+                "CreateWindowExA",
+                "WinHelpA",
+                "PeekMessageA",
+                "DispatchMessageA",
+                "FindWindowA",
+                "GetWindow",
+                "CreateAcceleratorTableA",
+                "TranslateAcceleratorA",
+            ],
+        ),
+    ];
+    let code = program(imports, &data, |a, l| {
+        const WM_KEYDOWN: i32 = 0x100;
+        // TranslateAccelerator of F5 for the window in eax: esi is the
+        // program's window, ebp the table.
+        let translate = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            a.mov(dword_ptr(l.at(0x60)), eax)?;
+            a.mov(dword_ptr(l.at(0x64)), WM_KEYDOWN)?;
+            a.mov(dword_ptr(l.at(0x68)), VK_F5)?;
+            a.push(l.at(0x60))?;
+            a.push(ebp)?;
+            a.push(esi)?;
+            a.call(l.import(9))?;
+            a.xor(eax, 1)
+        };
+        a.xor(ebx, ebx)?;
+        let style = WS_OVERLAPPEDWINDOW_VISIBLE;
+        let window = [0, l.at(0x40), 0, style, 0, 0, 200, 100, 0, 0, 0, 0];
+        call(a, l.import(2), &window)?;
+        a.mov(esi, eax)?;
+        call(a, l.import(8), &[l.at(0x50), 1])?;
+        a.mov(ebp, eax)?;
+        check_nonzero(a, 0)?;
+        for arg in [0, HELP_CONTENTS, l.at(0x00)] {
+            a.push(arg)?;
+        }
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        // Take the messages for a second: the viewer opens meanwhile.
+        let mut wait = a.create_label();
+        let mut none = a.create_label();
+        a.mov(edi, 100)?;
+        a.set_label(&mut wait)?;
+        call(a, l.import(4), &[l.at(0x60), 0, 0, 0, PM_REMOVE])?;
+        a.test(eax, eax)?;
+        a.je(none)?;
+        call(a, l.import(5), &[l.at(0x60)])?;
+        a.set_label(&mut none)?;
+        call(a, l.import(1), &[10])?;
+        a.dec(edi)?;
+        a.jnz(wait)?;
+        call(a, l.import(6), &[l.at(0x20), 0])?;
+        a.mov(edi, eax)?;
+        check_nonzero(a, 1)?;
+        a.mov(eax, edi)?;
+        translate(a)?;
+        check_nonzero(a, 2)?;
+        a.push(GW_CHILD)?;
+        a.push(edi)?;
+        a.call(l.import(7))?;
+        a.mov(edi, eax)?;
+        check_nonzero(a, 3)?;
+        a.mov(eax, edi)?;
+        translate(a)?;
+        check_nonzero(a, 4)?;
+        a.mov(eax, esi)?;
+        translate(a)?;
+        a.xor(eax, 1)?;
+        check_nonzero(a, 5)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let files = [("T.EXE", code.clone()), ("T.HLP", help_file("Test"))];
+        let mut cpu = machine("winhelp_accelerators", core, &files);
+        run_to_exit(&mut cpu);
+        assert_eq!(cpu.errorlevel, 0x3F, "{core:?}: {}", printed(&cpu));
+    }
+}
+
 /// A program in DirectDraw's exclusive full-screen mode opens its help
 /// file, as Outpost 2's Online Manual and F1 do (#3220). On Windows 98
 /// SE the viewer is WINHLP32, another program: the game's window gets

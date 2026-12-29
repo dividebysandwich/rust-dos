@@ -3,6 +3,9 @@
 //! One struct holds them all, as they reach into each other. The LCD's
 //! controller isn't kept: nothing it does is heard.
 //! A port of Nuked-SC55's `mcu.cpp` and `mcu_interrupt.cpp`.
+//!
+//! Nuked-SC55 is under the GPL 2.0 or later: Copyright (C) 2021, 2024
+//! nukeykt.
 
 use super::pcm::Pcm;
 use super::rom::{Family, Loaded, Location};

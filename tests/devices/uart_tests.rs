@@ -277,6 +277,11 @@ fn the_modem_dials_a_host_and_takes_calls() {
     use std::io::{Read, Write};
     use std::net::{TcpListener, TcpStream};
     use std::time::{Duration, Instant};
+    // The host it dials is this computer, which `hostaccess` allows.
+    let own = std::env::temp_dir().join(format!("rust-dos-modem-{}.conf", std::process::id()));
+    std::fs::write(&own, "[network]\nhostaccess=true\n").unwrap();
+    rust_dos::config::set_host_code(Some(&own), None);
+    std::fs::remove_file(&own).unwrap();
     let free_port = || TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let listen = free_port();
     let settings = SerialSettings {

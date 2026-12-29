@@ -1,0 +1,127 @@
+{
+ "cycles": 200000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 4000,
+   "input": [
+    {
+     "type": "type",
+     "text": "C:\nCD \"\\Program Files\\AdventurePinball\\System\"\nPB\n"
+    }
+   ]
+  },
+  {
+   "ms": 10000,
+   "shot": "film010"
+  },
+  {
+   "ms": 12500,
+   "shot": "film012"
+  },
+  {
+   "ms": 15000,
+   "shot": "film015"
+  },
+  {
+   "ms": 17500,
+   "shot": "film017"
+  },
+  {
+   "ms": 20000,
+   "shot": "film020"
+  },
+  {
+   "ms": 22500,
+   "shot": "film022"
+  },
+  {
+   "ms": 25000,
+   "shot": "film025"
+  },
+  {
+   "ms": 27500,
+   "shot": "film027"
+  },
+  {
+   "ms": 30000,
+   "shot": "film030"
+  },
+  {
+   "ms": 32500,
+   "shot": "film032"
+  },
+  {
+   "ms": 35000,
+   "shot": "film035"
+  },
+  {
+   "ms": 37500,
+   "shot": "film037"
+  },
+  {
+   "ms": 40000,
+   "shot": "film040"
+  },
+  {
+   "ms": 42500,
+   "shot": "film042"
+  },
+  {
+   "ms": 45000,
+   "shot": "film045"
+  },
+  {
+   "ms": 47500,
+   "shot": "film047"
+  },
+  {
+   "ms": 50000,
+   "shot": "film050"
+  },
+  {
+   "ms": 52500,
+   "shot": "film052"
+  },
+  {
+   "ms": 55000,
+   "shot": "film055"
+  },
+  {
+   "ms": 57500,
+   "shot": "film057"
+  },
+  {
+   "ms": 60000,
+   "shot": "film060"
+  }
+ ]
+}

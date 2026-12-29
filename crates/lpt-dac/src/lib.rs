@@ -7,6 +7,10 @@
 //! (bit 6 of the status port) while the FIFO is full. As in DOSBox
 //! Staging (disney.cpp and covox.cpp), both play through filters that give
 //! them the sound of the real devices.
+//!
+//! DOSBox Staging's disney.cpp and covox.cpp are under the GPL 2.0 or
+//! later: Copyright (C) 2021-2026 The DOSBox Staging Team, Copyright (C)
+//! 2002-2021 The DOSBox Team.
 
 use rust_dos_audio_core::dsp::{BUTTERWORTH_Q, Biquad, OnePoleHighpass};
 use std::collections::VecDeque;

@@ -23,11 +23,10 @@ pub const WM_DISPLAYCHANGE: u32 = 0x007E;
 pub const DISP_CHANGE_SUCCESSFUL: u32 = 0;
 pub const DISP_CHANGE_BADMODE: u32 = -2i32 as u32;
 
-/// The display's mode: width, height and bits a pixel. While DirectDraw
-/// has set a mode it is that one; else the desktop's, which
-/// ChangeDisplaySettings may have changed (`set_display_mode`). A mode
-/// Glide set on a Banshee or Voodoo3 isn't, as Windows doesn't know of
-/// it.
+/// The display's mode: width, height and bits a pixel. While DirectDraw,
+/// or Glide on a Banshee or Voodoo3, has set a mode it is that one; else
+/// the desktop's, which ChangeDisplaySettings may have changed
+/// (`set_display_mode`).
 pub fn display_mode(cpu: &Cpu) -> (u32, u32, u32) {
     crate::win32::ddraw::display::screen_mode(cpu).unwrap_or_else(|| {
         let d = screen::desktop(cpu);
@@ -52,17 +51,28 @@ pub fn screen_size(cpu: &Cpu) -> (i32, i32) {
     (w as i32, h as i32)
 }
 
-/// The modes EnumDisplaySettings lists and ChangeDisplaySettings sets,
-/// as width, height and bits a pixel. Like DirectDraw, they use the
-/// display driver's list. The desktop's own mode is one of these.
+/// The modes EnumDisplaySettings lists, as width, height and bits a
+/// pixel. Like DirectDraw, they use the display driver's list. The
+/// desktop's own mode is one of these. On a Voodoo3 they are DirectDraw's
+/// from 640x480 up without the 720 wide ones, as Windows 98 SE lists them
+/// (fixtures/probe-display-modes). It also lists 640x480 in 16 colours,
+/// which isn't here (#5509).
 pub fn display_modes(cpu: &Cpu) -> Vec<(u32, u32, u32)> {
+    if screen::is_voodoo3(cpu) {
+        let mut modes = screen::voodoo3_modes();
+        modes.retain(|&(w, h, _)| h >= 480 && w != 720);
+        return modes;
+    }
     screen::modes_at_sizes(cpu, &screen::DESKTOP_SIZES)
 }
 
 /// Whether ChangeDisplaySettings sets the mode `w` x `h` x `bpp`: one of
-/// `display_modes`.
+/// `display_modes`, or on a Voodoo3 any that its DirectDraw offers. On
+/// Windows 98 SE it sets those there and no others, the small ones that
+/// EnumDisplaySettings doesn't list too (fixtures/probe-display-modes).
 fn settable(cpu: &Cpu, mode: (u32, u32, u32)) -> bool {
     display_modes(cpu).contains(&mode)
+        || screen::is_voodoo3(cpu) && screen::voodoo3_modes().contains(&mode)
 }
 
 /// Set the desktop's display mode, as ChangeDisplaySettings does, for
@@ -73,12 +83,12 @@ fn settable(cpu: &Cpu, mode: (u32, u32, u32)) -> bool {
 ///
 /// The desktop takes the size and the depth (`set_desktop_mode_for`):
 /// the adapter is set to them at once if the desktop is on the screen
-/// and DirectDraw doesn't have the display, and everything is painted
-/// again; else when the desktop next shows. Unless DirectDraw has the
-/// display, its surfaces in video memory are lost. GDI draws at the new
-/// depth, as Windows 98 changes it without a restart: Zoombinis Logical
-/// Journey sets 16 bits a pixel this way and refuses to run when
-/// GetDeviceCaps still says 32. The screen's size and the metrics
+/// and DirectDraw doesn't have the display, and the windows paint again
+/// (`paint::redraw_after_mode`); else when the desktop next shows. Unless
+/// DirectDraw has the display, its surfaces in video memory are lost. GDI
+/// draws at the new depth, as Windows 98 changes it without a restart:
+/// Zoombinis Logical Journey sets 16 bits a pixel this way and refuses to
+/// run when GetDeviceCaps still says 32. The screen's size and the metrics
 /// follow, and the windows are told (`display_changed`). The process's
 /// end gives the desktop's own mode back (`process_ended`).
 pub fn set_display_mode(cpu: &mut Cpu, mode: Option<(u32, u32, u32)>) -> u32 {
@@ -130,7 +140,8 @@ pub fn set_desktop_depth(cpu: &mut Cpu, depth: crate::config::DesktopDepth) {
 /// the screen and ClipCursor's rectangle goes (`input::screen_changed`),
 /// minimized windows stay on it (`window::keep_minimized_on_screen`), and
 /// each top-level window gets WM_DISPLAYCHANGE with the bits a pixel and
-/// the size.
+/// the size. A mode of more than 256 colours ends what GDI keeps for one of
+/// 256 (`gdi32::palette::display_left_palette`).
 ///
 /// Within a program's call that changes the mode (`holding_notice`) the
 /// message waits until the call sends it (`send_notice`), as Windows 98
@@ -141,6 +152,9 @@ pub fn display_changed(cpu: &mut Cpu, old: (u32, u32, u32)) {
     let mode = display_mode(cpu);
     if mode == old {
         return;
+    }
+    if old.2 == 8 && mode.2 != 8 {
+        crate::win32::gdi32::palette::display_left_palette(cpu);
     }
     let (w, h) = (mode.0 as i32, mode.1 as i32);
     if let Some(d) = user(cpu).window_mut(super::DESKTOP) {
@@ -421,10 +435,15 @@ pub(crate) fn change_sys_colors(cpu: &mut Cpu, indices: &[u32], colors: &[u32]) 
 }
 
 /// The LOGFONTA of the screen's 8-point MS Sans Serif, bold or not, in
-/// the system locale's character set.
+/// the system locale's character set. A Japanese Windows 98 SE has 9-point
+/// MS UI Gothic, never bold, for its captions, menus, messages and icons
+/// (fixtures/probe-japanese-faces).
 pub fn sans_serif(cpu: &Cpu, bold: bool) -> Vec<u8> {
     let weight = if bold { 700 } else { 400 };
     let charset = crate::win32::nls::current(cpu).charset;
+    if charset == crate::win32::nls::SHIFTJIS_CHARSET {
+        return gdi32::font::logfont(-12, 0, 400, charset, 0, "MS UI Gothic");
+    }
     gdi32::font::logfont(-11, 0, weight, charset, 0x22, "MS Sans Serif")
 }
 
@@ -972,6 +991,52 @@ mod tests {
         assert_eq!((scanout.width, scanout.height, scanout.bpp), mode);
     }
 
+    /// A Voodoo3's DirectDraw lists and sets the driver's small modes.
+    /// Gunman Chronicles sets 400x300 at 16 bits for its software
+    /// renderer; refused, it drew in the corner of a 640x480 screen.
+    /// EnumDisplaySettings doesn't list them, and ChangeDisplaySettings
+    /// sets them.
+    #[test]
+    fn a_voodoo3_sets_its_drivers_small_modes() {
+        use crate::video::adapter::Adapter;
+        use crate::win32::ddraw::{DD_OK, DDERR_INVALIDMODE, display as ddraw};
+
+        let mut cpu = desktop_on(Adapter::Voodoo3);
+        for mode in [(400, 300, 8), (400, 300, 16), (512, 384, 32)] {
+            let (w, h, bpp) = mode;
+            assert!(ddraw::modes(&cpu).contains(&mode), "{mode:?} listed");
+            assert!(!display_modes(&cpu).contains(&mode), "{mode:?}");
+            assert_eq!(ddraw::set_mode(&mut cpu, 1, w, h, bpp), DD_OK);
+            assert_eq!(screen_size(&cpu), (w as i32, h as i32));
+        }
+        for (w, h, bpp) in [(400, 256, 16), (320, 400, 8), (640, 480, 24)] {
+            let refused = ddraw::set_mode(&mut cpu, 1, w, h, bpp);
+            assert_eq!(refused, DDERR_INVALIDMODE, "{w}x{h}x{bpp}");
+        }
+
+        let mut cpu = desktop_on(Adapter::Voodoo3);
+        let changed = set_display_mode(&mut cpu, Some((400, 300, 16)));
+        assert_eq!(changed, DISP_CHANGE_SUCCESSFUL);
+        assert_eq!(screen_size(&cpu), (400, 300));
+        let refused = set_display_mode(&mut cpu, Some((400, 256, 16)));
+        assert_eq!(refused, DISP_CHANGE_BADMODE);
+        assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
+    }
+
+    /// Every mode a Voodoo3 lists can be set: a program may take any.
+    #[test]
+    fn a_voodoo3_sets_every_mode_it_lists() {
+        use crate::video::adapter::Adapter;
+        use crate::win32::ddraw::{DD_OK, display as ddraw};
+
+        let mut cpu = desktop_on(Adapter::Voodoo3);
+        for (w, h, bpp) in ddraw::modes(&cpu) {
+            assert_eq!(ddraw::set_mode(&mut cpu, 1, w, h, bpp), DD_OK);
+            let shown = screen::mode(&cpu).expect("a Voodoo3 mode");
+            assert_eq!((shown.width, shown.height, shown.bpp), (w, h, bpp));
+        }
+    }
+
     #[test]
     fn the_voodoo3_mode_is_not_added_to_the_banshee() {
         use crate::video::adapter::Adapter;
@@ -1006,6 +1071,86 @@ mod tests {
         assert_eq!(set_display_mode(&mut cpu, None), DISP_CHANGE_SUCCESSFUL);
         assert_eq!(display_mode(&cpu), (640, 480, 32));
         assert_eq!(screen::desktop_size_owner(&cpu), None);
+    }
+
+    /// A mode set gives each window its whole area to paint, until the
+    /// windows from the top down cover the new screen together
+    /// (fixtures/probe-mode-set-paint). A launcher behind a full-screen
+    /// game got a WM_PAINT, realized its palette and put its colours over
+    /// the game's (#5335).
+    #[test]
+    fn a_mode_set_paints_no_window_under_a_covered_screen() {
+        use super::super::window::{WS_EX_TRANSPARENT, WS_VISIBLE};
+        use super::super::{DESKTOP, Window, class};
+        use crate::win32::ddraw::{DD_OK, display as ddraw};
+        use crate::win32::gdi32::Rect;
+
+        let screen = Rect::new(0, 0, 640, 480);
+        let left = Rect::new(0, 0, 320, 480);
+        let right = Rect::new(320, 0, 640, 480);
+        let gap = Rect::new(340, 0, 640, 480);
+        let small = Rect::new(250, 300, 450, 400);
+        let shown = |r: Rect| (r, WS_VISIBLE, 0);
+        let (vga, svga) = ((640, 480, 16), (800, 600, 16));
+        // The mode set, the windows above "inside", the top first, and
+        // whether "inside" paints. The other of the two sizes is the
+        // screen's before.
+        let cases = [
+            (vga, vec![shown(screen)], false),
+            (vga, vec![shown(left), shown(right)], false),
+            (vga, vec![shown(left), shown(gap)], true),
+            (vga, vec![shown(small), shown(screen)], false),
+            (vga, vec![shown(Rect::new(0, 0, 400, 300))], true),
+            (vga, vec![(screen, 0, 0)], true),
+            (vga, vec![(screen, WS_VISIBLE, WS_EX_TRANSPARENT)], true),
+            (svga, vec![shown(screen)], true),
+            (svga, vec![shown(Rect::new(0, 0, 800, 600))], false),
+        ];
+        for (n, (mode, above, paints)) in cases.into_iter().enumerate() {
+            for directdraw in [false, true] {
+                let mut cpu = desktop_on(crate::video::adapter::Adapter::default());
+                let before = if mode == vga { svga } else { vga };
+                set_display_mode(&mut cpu, Some(before));
+                let state = user(&mut cpu);
+                let class = class::find_system(state, "MDIClient").expect("a class");
+                let inside = (Rect::new(100, 80, 300, 230), WS_VISIBLE, 0);
+                let mut windows = Vec::new();
+                for &(rect, style, ex_style) in above.iter().chain([&inside]) {
+                    let w = Window {
+                        class,
+                        style,
+                        ex_style,
+                        parent: DESKTOP,
+                        rect,
+                        client: rect,
+                        ..Window::default()
+                    };
+                    windows.push(state.new_window(w).expect("a window"));
+                }
+                state.window_mut(DESKTOP).unwrap().children = windows.clone();
+                if directdraw {
+                    let hr = ddraw::set_mode(&mut cpu, 1, mode.0, mode.1, mode.2);
+                    assert_eq!(hr, DD_OK);
+                } else {
+                    let changed = set_display_mode(&mut cpu, Some(mode));
+                    assert_eq!(changed, DISP_CHANGE_SUCCESSFUL);
+                }
+                let case = format!("case {n}, DirectDraw {directdraw}");
+                let state = user(&mut cpu);
+                let inside = windows.pop().unwrap();
+                for h in windows {
+                    let w = state.window(h).unwrap();
+                    let all = Rect::new(0, 0, w.rect.width(), w.rect.height());
+                    if w.style & WS_VISIBLE != 0 {
+                        assert_eq!(w.update.bounds(), all, "{case}");
+                    } else {
+                        assert!(w.update.is_empty(), "{case}");
+                    }
+                }
+                let update = &state.window(inside).unwrap().update;
+                assert_eq!(!update.is_empty(), paints, "{case}");
+            }
+        }
     }
 
     /// A size that a DEVMODEA leaves out or gives as 0 is the desktop's

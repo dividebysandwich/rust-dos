@@ -17,6 +17,11 @@ needs Python 3.11 and the xxhash package:
 
     python -m pip install xxhash
 
+At the end it says "played, nothing checked" of a plan without a
+wait_frame or wait_text, since such a run also ends as "complete" where the
+program showed nothing: look at its pictures or compare them.
+result.json's "screens_checked" is how many of those waits were met.
+
 It only does deterministic runs. It doesn't do live runs (OpenGL's timing,
 cycles=max or auto) yet.
 
@@ -187,8 +192,9 @@ no host path and no drives. It sets keyboard_layout (not auto), and its
 settings added before [autoexec]: save_history=false, capture_dir,
 mt32roms, sc55roms and awe32rom. The runner doesn't see whether CLS ran,
 so look at each scene's first picture. A value with a slash or a
-backslash counts as a path outside [autoexec], and MOUNT and IMGMOUNT are
-refused there. The runner doesn't find other host paths.
+backslash counts as a path outside [autoexec] and [launch], and MOUNT and
+IMGMOUNT are refused in [autoexec]. The runner doesn't find other host
+paths.
 
 A timed stop, or one after a wait, can be late: one instruction or one
 call of the emulator's own code can take more emulated time than is left.
@@ -608,6 +614,9 @@ def check_config(text, window):
             command = line.lstrip("@").split(None, 1)[0].upper() if line.strip("@ ") else ""
             first = first or line.lstrip("@").strip().upper()
             need(command not in ("MOUNT", "IMGMOUNT"), f"[autoexec] has {command}")
+            continue
+        if section == "launch":
+            # Its paths are the emulated machine's.
             continue
         key, _, value = (part.strip() for part in line.partition("="))
         key = key.lower()
@@ -1960,7 +1969,9 @@ def run_plan(options):
             run_.cache.discard()
     if run_.cache is not None:
         result["cache"] = run_.cache.summary()
-    return finish(run_, result)
+    checks = ("wait_frame", "wait_text")
+    result["screens_checked"] = sum(w["event"] in checks for w in result["waits"])
+    return finish(run_, result), result["screens_checked"]
 
 
 def state_cache(run_, work):
@@ -2259,7 +2270,10 @@ def main(argv=None):
     options = parser.parse_args(argv)
     options.started = False
     try:
-        print(f"complete: {run_plan(options)}")
+        target, checked = run_plan(options)
+        # A black screen ends such a plan as well as a right one.
+        note = "" if checked else " (played, nothing checked: no wait of the plan checks the screen)"
+        print(f"complete: {target}{note}")
         return 0
     except Refused as error:
         print(f"refused: {error}", file=sys.stderr)

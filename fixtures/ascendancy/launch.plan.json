@@ -1,0 +1,104 @@
+{
+ "cycles": 20000,
+ "start_time": "1995-12-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "empty",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  },
+  "E": {
+   "arg": "patches",
+   "how": "read-only"
+  }
+ },
+ "setups": {
+  "launch": {
+   "window": "none",
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 2000,
+   "input": [
+    {
+     "type": "wait_text",
+     "text": "press <ENTER> to accept",
+     "label": "folder",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "folder",
+    "ms": 500,
+    "limit_ms": 60000
+   },
+   "shot": "folder",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_text",
+     "text": "Sound Configuration Options",
+     "label": "sound",
+     "timeout_ms": 300000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "sound",
+    "ms": 500,
+    "limit_ms": 360000
+   },
+   "shot": "sound",
+   "input": [
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "key",
+     "key": "down"
+    },
+    {
+     "type": "key",
+     "key": "enter"
+    },
+    {
+     "type": "wait_text",
+     "text": "Ascendancy version",
+     "label": "version",
+     "timeout_ms": 120000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "version",
+    "ms": 500,
+    "limit_ms": 480000
+   },
+   "shot": "version"
+  }
+ ]
+}

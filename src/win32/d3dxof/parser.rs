@@ -370,8 +370,17 @@ impl<'a> Parser<'a> {
                     break;
                 }
             }
-            if !self.lexer.is_binary() {
-                self.expect(b';')?;
+            // The value of another template ends with a semicolon of its
+            // own, and does without the field's. In MeshFaceWraps that goes
+            // for the Booleans of a Boolean2d, as in "1;0;,", and for the
+            // whole list (flags-win98se.txt in fixtures/probe-d3drm-builder,
+            // "semicolons"). For other templates Windows loads such a file,
+            // and that it takes the values the same way is assumed.
+            if !self.lexer.is_binary()
+                && !self.eat(b';')?
+                && !matches!(field.kind, Kind::Template(_))
+            {
+                return Err(Error::Parse);
             }
             if top_level && let Some(name) = &field.name {
                 payload.fields.insert(
@@ -506,6 +515,27 @@ mod tests {
         match holder.children.as_slice() {
             [Child::Reference { name, id: None }] => assert_eq!(name, &leaf.name),
             _ => panic!("expected one reference by name"),
+        }
+    }
+
+    #[test]
+    fn values_of_templates_do_without_the_fields_semicolon() {
+        const TEMPLATES: &str = "xof 0302txt 0064
+            template Pair { <84cbf201-a0b1-42b9-9d0c-526a63a10007> DWORD x; DWORD y; }
+            template Pairs { <84cbf201-a0b1-42b9-9d0c-526a63a10008> Pair a; Pair b; }
+            template Many { <84cbf201-a0b1-42b9-9d0c-526a63a10009> DWORD n; array Pair p[n]; }";
+        for (body, values) in [
+            ("Pairs { 1;2;;3;4;; }", vec![1, 2, 3, 4]),
+            ("Pairs { 1;2;3;4;; }", vec![1, 2, 3, 4]),
+            ("Pairs { 1;2;3;4; }", vec![1, 2, 3, 4]),
+            ("Many { 2; 1;2;, 3;4;; }", vec![2, 1, 2, 3, 4]),
+            ("Many { 2; 1;2;, 3;4; }", vec![2, 1, 2, 3, 4]),
+        ] {
+            let file = format!("{TEMPLATES}\n{body}");
+            let mut parser = Parser::new(file.as_bytes()).unwrap();
+            let object = parser.next_object(&mut Templates::new()).unwrap().unwrap();
+            let expected: Vec<u8> = values.into_iter().flat_map(u32::to_le_bytes).collect();
+            assert_eq!(object.payload.bytes, expected, "{body}");
         }
     }
 

@@ -1,8 +1,10 @@
 //! munt's library and the synthesizer it plays.
 
-use std::ffi::{CStr, CString, c_char, c_int, c_void};
+use std::collections::HashMap;
+use std::ffi::{CStr, c_char, c_int, c_void};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use libloading::Library;
 
@@ -11,20 +13,42 @@ use crate::Mt32Model;
 /// Frames munt renders at a time.
 const BLOCK: usize = 64;
 
-/// Where the ROMs are looked for without an `mt32roms` setting: rust-dos's
-/// own directory, DOSBox Staging's, and where Linux packages of munt's ROM
-/// data put them.
+/// Directories a frontend adds to those looked in for the ROMs.
+static SEARCH_DIRS: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// Look for `mt32-roms` in `dir` too, before the usual places.
+pub fn add_search_dir(dir: PathBuf) {
+    let mut dirs = SEARCH_DIRS.lock().unwrap_or_else(|e| e.into_inner());
+    if !dirs.contains(&dir) {
+        dirs.push(dir);
+    }
+}
+
+/// Where the ROMs are looked for without an `mt32roms` setting: the
+/// frontend's directories, rust-dos's own, DOSBox Staging's, and where
+/// Linux packages of munt's ROM data put them. Last comes the folder that
+/// rust-dos up to 1.11 took for Staging's on Windows and macOS: its log
+/// named it, so ROMs may be there.
 pub fn default_rom_dirs() -> Vec<PathBuf> {
-    let mut dirs = Vec::new();
+    let frontend = SEARCH_DIRS.lock().unwrap_or_else(|e| e.into_inner());
+    let mut dirs: Vec<PathBuf> = frontend.iter().map(|dir| dir.join("mt32-roms")).collect();
+    drop(frontend);
     if let Some(user) = rust_dos_hostdirs::user_dir() {
         dirs.push(user.join("mt32-roms"));
     }
-    if let Some(config) = rust_dos_hostdirs::config_dir() {
-        dirs.push(config.join("dosbox").join("mt32-roms"));
+    if let Some(staging) = rust_dos_hostdirs::dosbox_staging_dir() {
+        dirs.push(staging.join("mt32-roms"));
     }
     if cfg!(unix) {
         dirs.push(PathBuf::from("/usr/share/mt32-rom-data"));
         dirs.push(PathBuf::from("/usr/local/share/mt32-rom-data"));
+    }
+    if let Some(config) = rust_dos_hostdirs::config_dir() {
+        let dir = config.join("dosbox").join("mt32-roms");
+        // On Linux it is Staging's own.
+        if !dirs.contains(&dir) {
+            dirs.push(dir);
+        }
     }
     dirs
 }
@@ -119,8 +143,10 @@ struct Api {
     version: unsafe extern "C" fn() -> *const c_char,
     create_context: unsafe extern "C" fn(ReportHandler, *mut c_void) -> Context,
     free_context: unsafe extern "C" fn(Context),
-    identify_rom_file: unsafe extern "C" fn(*mut RomInfo, *const c_char, *const c_char) -> c_int,
-    add_rom_file: unsafe extern "C" fn(Context, *const c_char) -> c_int,
+    // By their bytes: munt opens a path in the system's code page, which
+    // on Windows has no name for many folders, such as a user's own.
+    identify_rom_data: unsafe extern "C" fn(*mut RomInfo, *const u8, usize, *const c_char) -> c_int,
+    add_rom_data: unsafe extern "C" fn(Context, *const u8, usize, *const c_char) -> c_int,
     set_stereo_output_samplerate: unsafe extern "C" fn(Context, f64),
     open_synth: unsafe extern "C" fn(Context) -> c_int,
     close_synth: unsafe extern "C" fn(Context),
@@ -144,8 +170,8 @@ impl Api {
                 version: f!(b"mt32emu_get_library_version_string"),
                 create_context: f!(b"mt32emu_create_context"),
                 free_context: f!(b"mt32emu_free_context"),
-                identify_rom_file: f!(b"mt32emu_identify_rom_file"),
-                add_rom_file: f!(b"mt32emu_add_rom_file"),
+                identify_rom_data: f!(b"mt32emu_identify_rom_data"),
+                add_rom_data: f!(b"mt32emu_add_rom_data"),
                 set_stereo_output_samplerate: f!(b"mt32emu_set_stereo_output_samplerate"),
                 open_synth: f!(b"mt32emu_open_synth"),
                 close_synth: f!(b"mt32emu_close_synth"),
@@ -157,38 +183,74 @@ impl Api {
     }
 }
 
-/// The names the library goes by, in the order they are tried.
-fn library_names() -> &'static [&'static str] {
+/// Where the library is looked for without an `mt32lib` setting, in this
+/// order. By its name alone, Windows and macOS would look in the current
+/// folder too, which can be a game's, and a file there would run in
+/// rust-dos: there they are full paths. Linux looks for a name in its
+/// library folders only.
+fn libraries() -> Vec<PathBuf> {
+    // The program's own folder, or the frontend's.
+    let program = rust_dos_hostdirs::exe_dir();
     if cfg!(target_os = "windows") {
         // munt's own build names it after its major version, as the Windows
         // packages of rust-dos ship it.
-        &["mt32emu-2.dll", "mt32emu.dll", "libmt32emu-2.dll", "libmt32emu.dll"]
+        let names = ["mt32emu-2.dll", "mt32emu.dll", "libmt32emu-2.dll", "libmt32emu.dll"];
+        let system = std::env::var_os("SystemRoot").map(|dir| Path::new(&dir).join("System32"));
+        let dirs: Vec<PathBuf> = program.into_iter().chain(system).collect();
+        names.iter().flat_map(|name| dirs.iter().map(move |dir| dir.join(name))).collect()
     } else if cfg!(target_os = "macos") {
-        &[
-            "libmt32emu.dylib",
-            "libmt32emu.2.dylib",
-            "/opt/homebrew/lib/libmt32emu.dylib",
-            "/usr/local/lib/libmt32emu.dylib",
-        ]
+        // Beside the program, in its bundle, and where Homebrew (on Apple
+        // silicon and on Intel) and MacPorts put it.
+        let names = ["libmt32emu.dylib", "libmt32emu.2.dylib"];
+        let bundle = program.as_ref().and_then(|dir| Some(dir.parent()?.join("Frameworks")));
+        let package = ["/opt/homebrew/lib", "/usr/local/lib", "/opt/local/lib"];
+        let package = package.iter().map(PathBuf::from);
+        let dirs: Vec<PathBuf> = program.into_iter().chain(bundle).chain(package).collect();
+        names.iter().flat_map(|name| dirs.iter().map(move |dir| dir.join(name))).collect()
     } else {
-        &["libmt32emu.so.2", "libmt32emu.so"]
+        vec!["libmt32emu.so.2".into(), "libmt32emu.so".into()]
     }
 }
 
-/// Load libmt32emu: from `path` (`mt32lib`), or wherever the system finds
-/// it under its usual names.
-fn open_library(path: Option<&Path>) -> Result<Library, String> {
+/// Load the library at `path`. On Windows the libraries it needs come
+/// from its own folder first.
+fn load_library(path: &Path) -> Result<Library, String> {
     // SAFETY: loading runs the library's initializers, which munt's are
     // fine with.
+    #[cfg(windows)]
+    let loaded = unsafe {
+        use libloading::os::windows;
+        windows::Library::load_with_flags(path, windows::LOAD_WITH_ALTERED_SEARCH_PATH)
+    }
+    .map(Library::from);
+    // SAFETY: as above.
+    #[cfg(not(windows))]
+    let loaded = unsafe { Library::new(path) };
+    loaded.map_err(load_error)
+}
+
+/// Load libmt32emu: from `path` (`mt32lib`), or from where it is
+/// installed (`libraries`).
+fn open_library(path: Option<&Path>) -> Result<Library, String> {
     if let Some(path) = path {
-        return unsafe { Library::new(path) }.map_err(|e| format!("{}: {}", path.display(), load_error(e)));
+        return load_library(path).map_err(|e| format!("{}: {}", path.display(), e));
     }
     let mut last = String::new();
-    for name in library_names() {
-        match unsafe { Library::new(*name) } {
+    // One that is there but can't be loaded is the one to tell of, if no
+    // other loads: Homebrew's for the Mac's other processor, say.
+    let mut broken = None;
+    for library in libraries() {
+        let there = library.is_absolute() && library.exists();
+        match load_library(&library) {
             Ok(lib) => return Ok(lib),
-            Err(e) => last = load_error(e),
+            Err(e) if there => {
+                broken.get_or_insert_with(|| format!("{}: {}", library.display(), e));
+            }
+            Err(e) => last = e,
         }
+    }
+    if let Some(broken) = broken {
+        return Err(broken);
     }
     Err(format!("munt's libmt32emu isn't installed ({})", last))
 }
@@ -208,17 +270,42 @@ struct Rom {
     path: PathBuf,
 }
 
+/// munt's ids for the files looked at, by path, size and time: the
+/// settings window asks often, and a frontend's folder can hold many
+/// other ROMs.
+type Ids = HashMap<PathBuf, (u64, Option<SystemTime>, Vec<String>)>;
+static IDS: Mutex<Option<Ids>> = Mutex::new(None);
+
 /// The ROMs in `dir` that munt knows.
 fn identify_roms(api: &Api, dir: &Path) -> Result<Vec<Rom>, String> {
     let listing = std::fs::read_dir(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
     let mut roms = Vec::new();
+    // The ROMs and their halves are 32 KB to 1 MB, each a power of two:
+    // what can't be one isn't read.
+    let rom_sized = |len: u64| len.is_power_of_two() && (32 << 10..=1 << 20).contains(&len);
     for entry in listing.flatten() {
         let path = entry.path();
-        // The ROMs are 32 KB to 1 MB: skip what can't be one.
-        if !entry.metadata().is_ok_and(|m| m.is_file() && (16 * 1024..=2 * 1024 * 1024).contains(&m.len())) {
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if !(meta.is_file() && rom_sized(meta.len())) {
             continue;
         }
-        let Some(c_path) = path.to_str().and_then(|p| CString::new(p).ok()) else { continue };
+        let (len, modified) = (meta.len(), meta.modified().ok());
+        let mut known = IDS.lock().unwrap_or_else(|e| e.into_inner());
+        let known = known.get_or_insert_with(HashMap::new);
+        if let Some((l, m, ids)) = known.get(&path)
+            && (*l, *m) == (len, modified)
+        {
+            roms.extend(ids.iter().map(|id| Rom {
+                id: id.clone(),
+                path: path.clone(),
+            }));
+            continue;
+        }
+        let Ok(data) = std::fs::read(&path) else {
+            continue;
+        };
         let mut info = RomInfo {
             control_rom_id: std::ptr::null(),
             control_rom_description: std::ptr::null(),
@@ -227,18 +314,23 @@ fn identify_roms(api: &Api, dir: &Path) -> Result<Vec<Rom>, String> {
             pcm_rom_description: std::ptr::null(),
             pcm_rom_sha1_digest: std::ptr::null(),
         };
-        // SAFETY: a valid out-structure and a NUL-terminated path; the ids
-        // point into the library's static tables.
-        let rc = unsafe { (api.identify_rom_file)(&mut info, c_path.as_ptr(), std::ptr::null()) };
-        if rc < 0 {
-            continue;
-        }
+        // SAFETY: a valid out-structure and a buffer of the length given;
+        // the ids point into the library's static tables.
+        let rc = unsafe {
+            (api.identify_rom_data)(&mut info, data.as_ptr(), data.len(), std::ptr::null())
+        };
+        let mut ids = Vec::new();
         for id in [info.control_rom_id, info.pcm_rom_id] {
-            if !id.is_null() {
-                let id = unsafe { CStr::from_ptr(id) }.to_string_lossy().into_owned();
-                roms.push(Rom { id, path: path.clone() });
+            if rc >= 0 && !id.is_null() {
+                // SAFETY: a NUL-terminated string of the library's.
+                ids.push(unsafe { CStr::from_ptr(id) }.to_string_lossy().into_owned());
             }
         }
+        roms.extend(ids.iter().map(|id| Rom {
+            id: id.clone(),
+            path: path.clone(),
+        }));
+        known.insert(path, (len, modified, ids));
     }
     roms.sort_by(|a, b| a.id.cmp(&b.id));
     Ok(roms)
@@ -286,6 +378,175 @@ fn pick_roms(roms: &[Rom], model: Mt32Model) -> Result<(&Rom, &Rom), String> {
     })
 }
 
+/// The ROMs to play with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Found {
+    /// munt's id of the control ROM, e.g. "ctrl_mt32_1_07".
+    control_id: String,
+    control: PathBuf,
+    pcm: PathBuf,
+}
+
+impl Found {
+    /// The module the ROMs are of.
+    pub fn module(&self) -> &'static str {
+        if self.control_id.starts_with("ctrl_cm32l") {
+            "CM-32L"
+        } else {
+            "MT-32"
+        }
+    }
+}
+
+/// Why the MT-32 can't play. As text, all of it, for the log; `short` and
+/// `state` are what the window has room for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Problem {
+    /// munt's library isn't there or can't be used.
+    Library(String),
+    /// No folder has a ROM munt knows.
+    NoRoms(String),
+    /// There are ROMs, but no control and PCM ROM of the model.
+    NoPair(String),
+    /// munt refuses the ROMs, or doesn't start with them.
+    Refused(String),
+}
+
+impl Problem {
+    /// One line for the player.
+    pub fn short(&self) -> &'static str {
+        match self {
+            Problem::Library(_) => "MT-32: munt's library is missing or can't be used",
+            Problem::NoRoms(_) => "No MT-32 ROMs found",
+            Problem::NoPair(_) => "MT-32: a ROM of the chosen model is missing",
+            Problem::Refused(_) => "The MT-32 ROMs can't be used",
+        }
+    }
+
+    /// What the ROMs' row says in place of the module found.
+    pub fn state(&self) -> &'static str {
+        match self {
+            Problem::Library(_) => "no munt library",
+            Problem::NoRoms(_) => "none found",
+            Problem::NoPair(_) => "incomplete",
+            Problem::Refused(_) => "unusable",
+        }
+    }
+}
+
+impl std::fmt::Display for Problem {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        let (Problem::Library(text)
+        | Problem::NoRoms(text)
+        | Problem::NoPair(text)
+        | Problem::Refused(text)) = self;
+        f.write_str(text)
+    }
+}
+
+/// The ROMs for `model` in `rom_dir`, or else in the first of
+/// `default_rom_dirs` that has them.
+fn find_with(api: &Api, rom_dir: Option<&Path>, model: Mt32Model) -> Result<Found, Problem> {
+    let identify = |dir: &Path| identify_roms(api, dir);
+    match rom_dir {
+        Some(dir) => find_in(&[dir.to_path_buf()], true, model, identify),
+        None => find_in(&default_rom_dirs(), false, model, identify),
+    }
+}
+
+/// The ROMs for `model` in the first of `dirs` that has them, by what
+/// `identify` knows in each. A folder that can't be read is a problem to
+/// tell only where the user named it (`named`).
+fn find_in(
+    dirs: &[PathBuf],
+    named: bool,
+    model: Mt32Model,
+    identify: impl Fn(&Path) -> Result<Vec<Rom>, String>,
+) -> Result<Found, Problem> {
+    let mut problems = Vec::new();
+    let mut any = false;
+    for dir in dirs {
+        match identify(dir) {
+            Ok(roms) => match pick_roms(&roms, model) {
+                Ok((control, pcm)) => {
+                    return Ok(Found {
+                        control_id: control.id.clone(),
+                        control: control.path.clone(),
+                        pcm: pcm.path.clone(),
+                    });
+                }
+                Err(e) => {
+                    any |= !roms.is_empty();
+                    problems.push(format!("{}: {}", dir.display(), e));
+                }
+            },
+            Err(e) if named => problems.push(e),
+            // A default directory that isn't there.
+            Err(_) => {}
+        }
+    }
+    if any {
+        return Err(Problem::NoPair(problems.join("; ")));
+    }
+    if problems.is_empty() {
+        let tried: Vec<String> = dirs.iter().map(|d| d.display().to_string()).collect();
+        problems.push(format!(
+            "no MT-32 ROMs (mt32roms), looked in {}",
+            tried.join(", ")
+        ));
+    }
+    Err(Problem::NoRoms(problems.join("; ")))
+}
+
+/// The ROMs `Mt32::open` would play with, or why it can't.
+pub fn find(
+    rom_dir: Option<&Path>,
+    model: Mt32Model,
+    lib: Option<&Path>,
+) -> Result<Found, Problem> {
+    let library = open_library(lib).map_err(Problem::Library)?;
+    let api = Api::load(&library).map_err(Problem::Library)?;
+    find_with(&api, rom_dir, model)
+}
+
+/// What `find` was asked and answered lately, and when: the settings window
+/// asks every frame, and munt reads each file to know it. While a game's
+/// profile has ROMs of its own, the window asks for the main
+/// configuration's too, so one answer isn't enough.
+struct Lately {
+    when: std::time::Instant,
+    rom_dir: Option<PathBuf>,
+    model: Mt32Model,
+    lib: Option<PathBuf>,
+    answer: Result<Found, Problem>,
+}
+static LATELY: Mutex<Vec<Lately>> = Mutex::new(Vec::new());
+
+/// `find`, its answer kept for a couple of seconds.
+pub fn find_cached(
+    rom_dir: Option<&Path>,
+    model: Mt32Model,
+    lib: Option<&Path>,
+) -> Result<Found, Problem> {
+    let mut lately = LATELY.lock().unwrap_or_else(|e| e.into_inner());
+    lately.retain(|l| l.when.elapsed() < std::time::Duration::from_secs(2));
+    let asked = |l: &&Lately| {
+        l.rom_dir.as_deref() == rom_dir && l.model == model && l.lib.as_deref() == lib
+    };
+    if let Some(l) = lately.iter().find(asked) {
+        return l.answer.clone();
+    }
+    let answer = find(rom_dir, model, lib);
+    lately.push(Lately {
+        when: std::time::Instant::now(),
+        rom_dir: rom_dir.map(Path::to_path_buf),
+        model,
+        lib: lib.map(Path::to_path_buf),
+        answer: answer.clone(),
+    });
+    answer
+}
+
 /// A running MT-32.
 pub struct Mt32 {
     api: Api,
@@ -293,6 +554,9 @@ pub struct Mt32 {
     /// The message on the display, until it is taken. munt keeps the
     /// address of the mutex, which the Arc doesn't move.
     lcd: Arc<Mutex<Option<String>>>,
+    /// The control and PCM ROM, which munt doesn't copy and refers to for
+    /// as long as the context lives.
+    roms: [Vec<u8>; 2],
     /// A block of rendered frames (left, right interleaved) and how many
     /// were used.
     block: [f32; BLOCK * 2],
@@ -311,39 +575,28 @@ impl Mt32 {
     /// Start an MT-32 of `model` with the ROMs in `rom_dir` (or the first of
     /// `default_rom_dirs` with ROMs), at `rate` frames a second, from the
     /// library at `lib` or the system's.
-    pub fn open(rom_dir: Option<&Path>, model: Mt32Model, lib: Option<&Path>, rate: u32) -> Result<Self, String> {
-        let library = open_library(lib)?;
-        let api = Api::load(&library)?;
+    pub fn open(
+        rom_dir: Option<&Path>,
+        model: Mt32Model,
+        lib: Option<&Path>,
+        rate: u32,
+    ) -> Result<Self, Problem> {
+        let library = open_library(lib).map_err(Problem::Library)?;
+        let api = Api::load(&library).map_err(Problem::Library)?;
         // SAFETY: returns a static string.
         let version = unsafe { CStr::from_ptr((api.version)()) }.to_string_lossy().into_owned();
 
-        let dirs = match rom_dir {
-            Some(dir) => vec![dir.to_path_buf()],
-            None => default_rom_dirs(),
+        let found = find_with(&api, rom_dir, model)?;
+        let name = found.module();
+        let Found {
+            control_id,
+            control,
+            pcm,
+        } = found;
+        let read = |rom: &Path| {
+            std::fs::read(rom).map_err(|e| Problem::Refused(format!("{}: {}", rom.display(), e)))
         };
-        let mut problems = Vec::new();
-        let mut chosen = None;
-        for dir in &dirs {
-            match identify_roms(&api, dir) {
-                Ok(roms) => match pick_roms(&roms, model) {
-                    Ok((control, pcm)) => {
-                        chosen = Some((control.id.clone(), control.path.clone(), pcm.path.clone()));
-                        break;
-                    }
-                    Err(e) => problems.push(format!("{}: {}", dir.display(), e)),
-                },
-                Err(e) if rom_dir.is_some() => problems.push(e),
-                // A default directory that isn't there.
-                Err(_) => {}
-            }
-        }
-        let Some((control_id, control, pcm)) = chosen else {
-            if problems.is_empty() {
-                let tried: Vec<String> = dirs.iter().map(|d| d.display().to_string()).collect();
-                return Err(format!("no MT-32 ROMs (mt32roms), looked in {}", tried.join(", ")));
-            }
-            return Err(problems.join("; "));
-        };
+        let roms = [read(&control)?, read(&pcm)?];
 
         let lcd: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
         let handler = ReportHandler { v0: &REPORT_HANDLER };
@@ -351,23 +604,29 @@ impl Mt32 {
         // the Arc) lives as long as the context, which Drop frees first.
         let context = unsafe { (api.create_context)(handler, Arc::as_ptr(&lcd) as *mut c_void) };
         if context.is_null() {
-            return Err("libmt32emu couldn't make a synthesizer".to_string());
+            let text = "libmt32emu couldn't make a synthesizer".to_string();
+            return Err(Problem::Refused(text));
         }
         let mut synth = Mt32 {
             api,
             context,
             lcd,
+            roms,
             block: [0.0; BLOCK * 2],
             at: BLOCK,
             description: String::new(),
             _lib: library,
         };
-        for rom in [&control, &pcm] {
-            let c_path = CString::new(rom.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
-            // SAFETY: a live context and a NUL-terminated path.
-            let rc = unsafe { (synth.api.add_rom_file)(synth.context, c_path.as_ptr()) };
+        for (rom, data) in [&control, &pcm].into_iter().zip(&synth.roms) {
+            // SAFETY: a live context, and a buffer of the length given that
+            // `synth` keeps until Drop has freed the context.
+            let rc = unsafe {
+                let (data, len) = (data.as_ptr(), data.len());
+                (synth.api.add_rom_data)(synth.context, data, len, std::ptr::null())
+            };
             if rc < 0 {
-                return Err(format!("{}: libmt32emu refused it (error {})", rom.display(), rc));
+                let text = format!("{}: libmt32emu refused it (error {})", rom.display(), rc);
+                return Err(Problem::Refused(text));
             }
         }
         // SAFETY: a live context.
@@ -375,9 +634,9 @@ impl Mt32 {
         let rc = unsafe { (synth.api.open_synth)(synth.context) };
         if rc != 0 {
             // SAFETY: never opened, only freed by Drop.
-            return Err(format!("libmt32emu couldn't start the synthesizer (error {})", rc));
+            let text = format!("libmt32emu couldn't start the synthesizer (error {})", rc);
+            return Err(Problem::Refused(text));
         }
-        let name = if control_id.starts_with("ctrl_cm32l") { "CM-32L" } else { "MT-32" };
         synth.description = format!(
             "{} ({}) from {} with munt {}",
             name,
@@ -480,5 +739,100 @@ mod tests {
         let err = pick_roms(&roms, Mt32Model::Mt32).err().unwrap();
         assert!(err.contains("ctrl_mt32_1_07"), "{}", err);
         assert!(pick_roms(&[], Mt32Model::Auto).err().unwrap().contains("no ROMs"));
+    }
+
+    /// A folder whose name the system's code page doesn't have, as below a
+    /// Windows user's own: munt couldn't open the files by their paths.
+    /// Runs where munt's library and ROMs are, as tests/devices does.
+    #[test]
+    fn roms_play_from_a_folder_named_in_any_letters() {
+        let roms = std::env::var_os("RUST_DOS_MT32_ROMS").map(PathBuf::from);
+        let found = match find(roms.as_deref(), Mt32Model::Auto, None) {
+            Ok(found) => found,
+            Err(e) => return eprintln!("skipped, no MT-32: {}", e),
+        };
+        let name = format!(
+            "rust-dos-mt32-{}-J\u{f6}rg-\u{418}\u{433}",
+            std::process::id()
+        );
+        let dir = std::env::temp_dir().join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::copy(&found.control, dir.join("control.rom")).unwrap();
+        std::fs::copy(&found.pcm, dir.join("pcm.rom")).unwrap();
+        let problem = Mt32::open(Some(&dir), Mt32Model::Auto, None, 44100).err();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(problem, None);
+    }
+
+    /// Staging's own folder is searched, and the one rust-dos took for it
+    /// before on Windows and macOS, where a player may have put the ROMs.
+    #[test]
+    fn stagings_folder_and_the_one_searched_before_are_both_there() {
+        let dirs = default_rom_dirs();
+        let staging = rust_dos_hostdirs::dosbox_staging_dir().map(|d| d.join("mt32-roms"));
+        let before = rust_dos_hostdirs::config_dir().map(|d| d.join("dosbox").join("mt32-roms"));
+        for dir in [staging, before].into_iter().flatten() {
+            let times = dirs.iter().filter(|d| **d == dir).count();
+            assert_eq!(times, 1, "{} in {:?}", dir.display(), dirs);
+        }
+    }
+
+    /// Two settings asked for in turn, as the window does with a game's
+    /// profile, each keep their answer.
+    #[test]
+    fn answers_to_two_questions_are_kept_side_by_side() {
+        let libs = ["no-such-munt-1", "no-such-munt-2"].map(Path::new);
+        let ask = |lib| find_cached(None, Mt32Model::Auto, Some(lib));
+        let first = libs.map(ask);
+        assert!(
+            first
+                .iter()
+                .all(|answer| matches!(answer, Err(Problem::Library(_))))
+        );
+        assert_eq!(libs.map(ask), first);
+        let kept = LATELY.lock().unwrap();
+        for lib in libs {
+            let times = kept
+                .iter()
+                .filter(|l| l.lib.as_deref() == Some(lib))
+                .count();
+            assert_eq!(times, 1, "{}", lib.display());
+        }
+    }
+
+    /// Half a set in the first folder doesn't hide the whole one in the
+    /// next, and what is told apart is what the player has to do: find
+    /// ROMs, or complete those there.
+    #[test]
+    fn the_folders_are_searched_in_order_and_the_problem_is_named() {
+        let dirs = [
+            PathBuf::from("gone"),
+            PathBuf::from("half"),
+            PathBuf::from("whole"),
+        ];
+        let identify = |dir: &Path| match dir.to_str().unwrap() {
+            "half" => Ok(vec![rom("ctrl_cm32l_1_02")]),
+            "whole" => Ok(vec![rom("ctrl_mt32_1_07"), rom("pcm_mt32")]),
+            "empty" => Ok(vec![]),
+            _ => Err("gone: not there".to_string()),
+        };
+        let find = |dirs: &[PathBuf], named| find_in(dirs, named, Mt32Model::Auto, identify);
+        let found = find(&dirs, false).unwrap();
+        assert_eq!(
+            (found.module(), found.control_id.as_str()),
+            ("MT-32", "ctrl_mt32_1_07")
+        );
+
+        let half = find(&dirs[..2], false);
+        assert!(matches!(half, Err(Problem::NoPair(text)) if text.contains("ctrl_cm32l_1_02")));
+        assert!(matches!(
+            find(&[PathBuf::from("empty")], true),
+            Err(Problem::NoRoms(_))
+        ));
+        // The log names a folder that isn't there, default or not.
+        for named in [false, true] {
+            let gone = find(&dirs[..1], named);
+            assert!(matches!(gone, Err(Problem::NoRoms(text)) if text.contains("gone")));
+        }
     }
 }

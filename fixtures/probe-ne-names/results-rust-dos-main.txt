@@ -1,0 +1,83 @@
+whole table: loads; NONRES gives 7, ordinal 2 7, RESIDENT 8; JUNK not found
+whole table with another name: loads; NONRES gives 7, ordinal 2 7, RESIDENT 8; JUNK found
+no empty name, a zero after the table: LoadLibrary fails with 11
+no empty name, another name after the table: LoadLibrary fails with 11
+cut in the last ordinal: LoadLibrary fails with 11
+cut before the last ordinal: LoadLibrary fails with 11
+cut in the last name: LoadLibrary fails with 11
+no empty name, at the end of the file: LoadLibrary fails with 11
+32 bytes, a description alone: LoadLibrary fails with 11
+32 bytes, no empty name: LoadLibrary fails with 11
+32 bytes, cut in the last ordinal: LoadLibrary fails with 11
+the size runs 1 byte past the file: LoadLibrary fails with 11
+the empty name is there, the size runs past the file: LoadLibrary fails with 11
+the size runs 40 bytes past the file: LoadLibrary fails with 11
+the table starts past the file: LoadLibrary fails with 11
+two names, cut in the second: LoadLibrary fails with 11
+two names, cut before the second's ordinal: LoadLibrary fails with 11
+two names, the size runs 1 byte past the file: LoadLibrary fails with 11
+import by ordinal, whole table: starts, its import gives 7
+import by ordinal, cut before the last ordinal: WinExec fails with 11
+import by ordinal, the size runs past the file: WinExec fails with 11
+import by ordinal, the table starts past the file: WinExec fails with 11
+import by name, whole table: starts, its import gives 7
+import by name, 32 bytes, no empty name: WinExec fails with 11
+import by name, cut before the last ordinal: WinExec fails with 11
+import by name, the size runs past the file: WinExec fails with 11
+import by name, the table starts past the file: WinExec fails with 11
+a program with no empty name: writes nothing
+a program whose size runs past the file: writes nothing
+a program whose table starts past the file: writes nothing
+from COMMAND.COM, a whole table: writes nothing
+from COMMAND.COM, no empty name: writes nothing
+from COMMAND.COM, the size runs past the file: writes nothing
+from COMMAND.COM, the table starts past the file: writes nothing
+a program with a whole table: ExtractIcon counts 1, the first is there
+a program with no empty name: ExtractIcon counts 0, the first isn't there
+a program whose size runs past the file: ExtractIcon counts 0, the first isn't there
+a program whose table starts past the file: ExtractIcon counts 0, the first isn't there
+a DLL with a whole table: ExtractIcon counts 1, the first is there
+a DLL with no empty name: ExtractIcon counts 0, the first isn't there
+a DLL whose size runs past the file: ExtractIcon counts 0, the first isn't there
+a DLL whose table starts past the file: ExtractIcon counts 0, the first isn't there
+Win32, IMPORD.EXE: ExtractIcon counts 1, the first is there; ExtractIconEx counts 1, gives 2, large yes, small yes
+Win32, IMPCUT.EXE: ExtractIcon counts 0, the first isn't there; ExtractIconEx counts 0, gives 0, large no, small no
+Win32, IMPPAST.EXE: ExtractIcon counts 0, the first isn't there; ExtractIconEx counts 0, gives 0, large no, small no
+Win32, IMPOFF.EXE: ExtractIcon counts 0, the first isn't there; ExtractIconEx counts 0, gives 0, large no, small no
+Win32, WHOLE.DLL: ExtractIcon counts 1, the first is there; ExtractIconEx counts 1, gives 2, large yes, small yes
+Win32, FULL32.DLL: ExtractIcon counts 0, the first isn't there; ExtractIconEx counts 0, gives 0, large no, small no
+Win32, PASTEND.DLL: ExtractIcon counts 0, the first isn't there; ExtractIconEx counts 0, gives 0, large no, small no
+Win32, OFFEND.DLL: ExtractIcon counts 0, the first isn't there; ExtractIconEx counts 0, gives 0, large no, small no
+Win32, IMPORD.EXE: CreateProcess gives 1; starts, its import gives 7
+Win32, IMPCUT.EXE: CreateProcess gives 1; writes nothing
+Win32, IMPPAST.EXE: CreateProcess gives 1; writes nothing
+Win32, IMPOFF.EXE: CreateProcess gives 1; writes nothing
+3.10, whole table
+  LibMain
+  LoadLibrary returns a module
+  GetProcAddress finds DllEntryPoint
+  freed
+4.0, whole table
+  LibMain
+  DllEntryPoint, attach
+  LoadLibrary returns a module
+  GetProcAddress finds DllEntryPoint
+  freed
+4.0, cut before DllEntryPoint's ordinal
+  LoadLibrary fails with 11
+4.0, the size runs past the file
+  LoadLibrary fails with 11
+LoadTypeLib, a type library's own file: 00000000
+  it has 7 types
+LoadTypeLib, in a DLL with a whole table: 00000000
+  it has 7 types
+LoadTypeLib, in a DLL cut before the last ordinal: 80029C4A
+LoadTypeLib, in a DLL whose size runs past the file: 80029C4A
+LoadTypeLib, in a DLL without one: 80029C4A
+4.0, DllEntryPoint a resident name
+  LibMain
+  DllEntryPoint, attach
+  LoadLibrary returns a module
+  GetProcAddress finds DllEntryPoint
+  freed
+done

@@ -18,10 +18,10 @@
 //! sizes the owner-drawn items of a popup in WM_MEASUREITEM before it
 //! shows, and draws them in WM_DRAWITEM: all of them each time the
 //! popup is drawn, and the two whose selection changed; the loop sends
-//! both. The owner-drawn items of a menu bar are measured when it is
-//! painted after they changed, and drawn each time it is painted
-//! (DefWindowProcA's non-client painting, a menu task) and when tracking
-//! changes their selection.
+//! both. The owner-drawn items of a menu bar are measured once, as
+//! DefWindowProcA answers the first WM_NCCALCSIZE after they were added,
+//! and drawn each time the bar is painted (its non-client painting, a menu
+//! task) and when tracking changes their selection.
 
 use super::message::{
     Msg, SC_CLOSE, SC_MAXIMIZE, SC_MINIMIZE, SC_MOVE, SC_RESTORE, SC_SIZE, WM_CANCELMODE, WM_CHAR,
@@ -171,9 +171,9 @@ pub struct Item {
     pub rect: Rect,
     pub tab: i32,
     /// An owner-drawn item's size, as the owner's WM_MEASUREITEM gave
-    /// it before its popup showed, or before its menu bar was painted.
-    /// (0, 0) for a bar's item that is to be measured again: one that
-    /// changed, or whose bar was set or redrawn (`forget_sizes`).
+    /// it before its popup showed, or as the frame of the window with its
+    /// menu bar was worked out. (0, 0) for a bar's item that wasn't
+    /// measured yet.
     pub measured: Since<OWNER_DRAWN, (i32, i32)>,
 }
 
@@ -400,14 +400,9 @@ fn info_of(flags: u32, id: u32, raw: u32, text: Option<Vec<u8>>) -> Info {
         info.mask |= MIIM_STRING | MIIM_BITMAP;
         match text {
             None => flags |= MF_SEPARATOR,
-            Some(mut t) => {
-                // A backspace first makes a help item.
-                if t.first() == Some(&8) {
-                    flags |= MF_HELP;
-                    t.remove(0);
-                }
-                info.text = Some(t);
-            }
+            // 08h at its start is kept and makes no help item (Windows 98
+            // SE, fixtures/probe-menu-right-text).
+            Some(t) => info.text = Some(t),
         }
     } else if flags & MF_BITMAP != 0 {
         info.mask |= MIIM_BITMAP | MIIM_STRING;
@@ -499,6 +494,7 @@ fn set_info(state: &mut State, at: (u32, usize), info: &Info) -> Result<(), u32>
         sub.flags |= MF_POPUP;
     }
     let it = item_mut(state, at).unwrap();
+    let drawn = it.kind & MF_OWNERDRAW != 0;
     if info.mask & MIIM_FTYPE != 0 {
         it.kind = (it.kind & !TYPE_MASK) | (info.kind & TYPE_MASK);
     }
@@ -529,9 +525,11 @@ fn set_info(state: &mut State, at: (u32, usize), info: &Info) -> Result<(), u32>
     if info.mask & MIIM_BITMAP != 0 {
         it.bitmap = info.bitmap;
     }
-    // A changed item is measured again before its menu bar is painted,
-    // as Windows lays out a changed menu again.
-    *it.measured = (0, 0);
+    // An owner-drawn item keeps the size it was measured with, whatever
+    // else changes (Windows 98 SE, fixtures/probe-owner-drawn-bar).
+    if !drawn {
+        *it.measured = (0, 0);
+    }
     if it.text.is_none() && it.kind & MFT_OWNERDRAW == 0 && it.bitmap == 0 {
         it.kind |= MFT_SEPARATOR;
     }
@@ -641,13 +639,63 @@ pub fn load_menu(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(0);
         }
     };
-    parse_template(cpu, at)
+    let h = parse_template(cpu, at)?;
+    crate::win16::menu_loaded(cpu, args[0], args[1], h);
+    Some(h)
 }
 
 /// LoadMenuIndirectA(template): a MENU or MENUEX template, whose strings
 /// are UTF-16 in either case.
 pub fn load_menu_indirect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     parse_template(cpu, args[0])
+}
+
+/// Give the owner-drawn items of the menu `h`, which a template was just
+/// loaded into, the item data `data`: one for each of the template's items,
+/// in their order there.
+pub fn set_template_data(cpu: &mut Cpu, h: u32, data: &[u32]) {
+    fn fill(state: &mut State, h: u32, data: &mut std::slice::Iter<u32>) {
+        let count = get(state, h).map_or(0, |m| m.items.len());
+        for i in 0..count {
+            let (Some(it), Some(&d)) = (item_mut(state, (h, i)), data.next()) else {
+                return;
+            };
+            if it.kind & MF_OWNERDRAW != 0 {
+                it.data = d;
+            }
+            if it.kind & MF_POPUP != 0 {
+                let sub = it.submenu;
+                fill(state, sub, data);
+            }
+        }
+    }
+    fill(user(cpu), h, &mut data.iter());
+}
+
+/// The id, the type and state flags, the text and the data of each item of
+/// the menu `h` and its submenus, a popup's items after it.
+#[cfg(test)]
+pub fn items_of(cpu: &mut Cpu, h: u32) -> Vec<(u32, u32, Option<Vec<u8>>, u32)> {
+    let items = get(user(cpu), h).map(|m| m.items.clone()).unwrap_or_default();
+    let mut all = Vec::new();
+    for it in items {
+        all.push((it.id, it.kind | it.state, it.text.clone(), it.data));
+        if it.kind & MF_POPUP != 0 {
+            all.extend(items_of(cpu, it.submenu));
+        }
+    }
+    all
+}
+
+/// The type a template's item gets for the type `kind` it has there: with
+/// MF_BITMAP, Windows 98 SE makes it one with text and the bit 4000h
+/// (fixtures/probe-menu-template-data).
+fn template_kind(kind: u32) -> u32 {
+    if kind & MF_BITMAP != 0 {
+        kind & !MF_BITMAP | MF_RIGHTJUSTIFY
+    } else {
+        kind
+    }
 }
 
 fn parse_template(cpu: &mut Cpu, at: u32) -> Option<u32> {
@@ -703,7 +751,7 @@ fn parse_items(cpu: &mut Cpu, p: u32, h: u32, depth: u32) -> Option<u32> {
         let mut flags = cpu.bus.guest_read_16(p) as u32;
         p += 2;
         let end = flags & MF_END != 0;
-        flags &= !MF_END;
+        flags = template_kind(flags & !MF_END);
         let mut id = 0;
         if flags & MF_POPUP == 0 {
             id = cpu.bus.guest_read_16(p) as u32;
@@ -730,7 +778,13 @@ fn parse_items(cpu: &mut Cpu, p: u32, h: u32, depth: u32) -> Option<u32> {
                     return None;
                 }
             }
-            info_of(flags, sub, 1, is_string(flags).then_some(text))
+            info_of(flags, sub, !text.is_empty() as u32, is_string(flags).then_some(text))
+        } else if flags & MF_OWNERDRAW != 0 {
+            // Without a text too, and a separator is the owner's to draw as
+            // well. The data on Windows 98 SE is a 16:16 pointer to the text
+            // in USER's own copy, which a 32-bit program can't use: 1 stands
+            // for it (`set_template_data` gives a 16-bit program its own).
+            info_of(flags, id, !text.is_empty() as u32, None)
         } else if flags & MF_SEPARATOR != 0 || text.is_empty() {
             info_of(MF_SEPARATOR, id, 0, None)
         } else {
@@ -759,11 +813,15 @@ fn parse_items_ex(cpu: &mut Cpu, p: u32, h: u32, depth: u32) -> Option<u32> {
         }
         let mut info = Info {
             mask: MIIM_STATE | MIIM_ID | MIIM_FTYPE,
-            kind: w[0],
+            kind: template_kind(w[0]),
             state: w[1],
             id: w[2],
             ..Info::default()
         };
+        if info.kind & MF_OWNERDRAW != 0 {
+            info.mask |= MIIM_DATA;
+            info.data = !text.is_empty() as u32;
+        }
         if resinfo & 1 != 0 {
             let help_id = cpu.bus.guest_read_32(p);
             p += 4;
@@ -787,8 +845,11 @@ fn parse_items_ex(cpu: &mut Cpu, p: u32, h: u32, depth: u32) -> Option<u32> {
             }
             info.mask |= MIIM_SUBMENU;
             info.submenu = sub;
-        } else if text.is_empty() && info.kind & MF_SEPARATOR == 0 {
+        } else if text.is_empty() && info.kind & MF_OWNERDRAW == 0 {
             info.kind |= MF_SEPARATOR;
+        }
+        if info.kind & MF_SEPARATOR != 0 {
+            info.state |= MF_GRAYED | MF_DISABLED;
         }
         if is_string(info.kind) {
             info.mask |= MIIM_STRING;
@@ -1192,19 +1253,41 @@ pub fn get_menu_item_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(found) = find(user(cpu), h, pos, true) else {
         return Some(FALSE);
     };
-    let (flags, owner) = get(user(cpu), found.0).map_or((0, 0), |m| (m.flags, m.hwnd));
-    if flags & MF_POPUP == 0 && owner != 0 {
-        layout_bar_now(cpu, owner);
+    let owner = bar_window(user(cpu), found.0, hwnd);
+    if unmeasured_bar(user(cpu), owner) {
+        let vars = vec![K_ITEM_RECT, owner, 0, 0, 0, hwnd, h, pos, at];
+        return task::start(cpu, TASK_MENU, vars, DRAW_SIZE);
     }
-    let window = if hwnd != 0 { hwnd } else { owner };
+    Some(item_rect(cpu, hwnd, found, at))
+}
+
+/// The window whose menu bar is the menu `h`: `hwnd`, or the one the menu
+/// was set on or laid out for last, or 0. A menu given to CreateWindowEx
+/// isn't known by its window until then, and several windows can have the
+/// same one.
+fn bar_window(state: &State, h: u32, hwnd: u32) -> u32 {
+    let owner = get(state, h).map_or(0, |m| m.hwnd);
+    let has = |&w: &u32| w != 0 && bar_menu(state, w) == h;
+    [hwnd, owner].into_iter().find(has).unwrap_or(0)
+}
+
+/// GetMenuItemRect of the item `found`, its menu bar measured: whether the
+/// rectangle was written to `at`.
+fn item_rect(cpu: &mut Cpu, hwnd: u32, found: (u32, usize), at: u32) -> u32 {
+    let bar = bar_window(user(cpu), found.0, hwnd);
+    if bar != 0 {
+        layout_bar_now(cpu, bar);
+    }
     let state = user(cpu);
+    let owner = get(state, found.0).map_or(0, |m| m.hwnd);
+    let window = if hwnd != 0 { hwnd } else { owner };
     if window == 0 || !state.is_window(window) {
-        return Some(FALSE);
+        return FALSE;
     }
     let r = item(state, found).map_or(Rect::default(), |it| it.rect);
     let (x, y) = state.window_origin(window);
     r.offset(x, y).write(cpu, at);
-    Some(TRUE)
+    TRUE
 }
 
 /// MenuItemFromPoint(hwnd, hmenu, point): the item at the point on the
@@ -1272,19 +1355,51 @@ fn frame(w: &Window) -> Rect {
     super::window::adjust(Rect::default(), w.style, ex, false)
 }
 
+/// How high the menu bar of `hwnd` is: the room WM_NCCALCSIZE last made
+/// for it, or SM_CYMENU before the first time.
+pub fn bar_height(state: &State, hwnd: u32) -> i32 {
+    state.window(hwnd).map_or(0, |w| w.bar.0).max(metric(15))
+}
+
+/// Lay out the menu bar of `hwnd` for a window `width` wide, as
+/// WM_NCCALCSIZE makes room for it: the bar's height, 0 when it takes no
+/// room.
+pub fn fit_bar(cpu: &mut Cpu, hwnd: u32, width: i32) -> i32 {
+    let state = user(cpu);
+    if !shows_bar(state, hwnd) {
+        return 0;
+    }
+    let h = bar_menu(state, hwnd);
+    let Some(rect) = state.window(hwnd).map(|w| bar_place(w, width)) else {
+        return 0;
+    };
+    let Some(mem) = gdi32::dc::create_compatible_dc(cpu, &[0]).filter(|&d| d != 0) else {
+        return metric(15);
+    };
+    let height = with_font(cpu, mem, |cpu| layout_bar(cpu, h, hwnd, mem, rect));
+    gdi32::dc::delete_dc(cpu, &[mem]);
+    if let Some(w) = user(cpu).window_mut(hwnd) {
+        w.bar = super::window::BarRoom(height);
+    }
+    height
+}
+
+/// The first row of the menu bar of `w`, its window `width` wide, in the
+/// window's coordinates.
+fn bar_place(w: &Window, width: i32) -> Rect {
+    let o = frame(w);
+    Rect::new(-o.left, -o.top, width - o.right, -o.top + metric(15))
+}
+
 /// Where the menu bar of `hwnd` is, in its window's coordinates.
 fn bar_rect(state: &State, hwnd: u32) -> Option<Rect> {
     let w = state.window(hwnd)?;
     if w.style & WS_MINIMIZE != 0 || !has_bar(state, hwnd) {
         return None;
     }
-    let o = frame(w);
-    Some(Rect::new(
-        -o.left,
-        -o.top,
-        w.rect.width() - o.right,
-        -o.top + metric(15),
-    ))
+    let mut r = bar_place(w, w.rect.width());
+    r.bottom = r.top + bar_height(state, hwnd);
+    Some(r)
 }
 
 /// The title of the menu bar of `hwnd` at the point (`x`, `y`) on the
@@ -1343,22 +1458,11 @@ pub fn set_menu(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if let Some(m) = get_mut(state, h) {
         m.hwnd = hwnd;
-        forget_sizes(m);
     }
     if let Some(w) = state.window_mut(hwnd) {
         w.id = h;
     }
     task::start(cpu, TASK_MENU, vec![K_SET_POS, hwnd], 0)
-}
-
-/// The owner-drawn items of the menu bar `m` are measured again before
-/// it is painted next: Windows lays a bar out again after SetMenu and
-/// DrawMenuBar, sending WM_MEASUREITEM for each of them (Wine's clear
-/// the bar's height for that).
-fn forget_sizes(m: &mut Menu) {
-    for it in &mut m.items {
-        *it.measured = (0, 0);
-    }
 }
 
 /// DrawMenuBar(hwnd).
@@ -1377,7 +1481,6 @@ pub fn draw_menu_bar(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(TRUE);
     };
     m.hwnd = hwnd;
-    forget_sizes(m);
     task::start(cpu, TASK_MENU, vec![K_SET_POS, hwnd], 0)
 }
 
@@ -1566,6 +1669,29 @@ fn split_tab(text: &[u8]) -> (&[u8], Option<&[u8]>) {
     }
 }
 
+/// What `\a` in a resource script's MENUITEM leaves in an item's text: on
+/// a popup menu, what follows ends at the right end of the column that the
+/// text before the tabs is in. The item's width counts the whole text, 08h
+/// included. On a bar, one at the start of the text isn't shown and doesn't
+/// move the item to the right end. So does Windows 98 SE
+/// (fixtures/probe-menu-right-text).
+const ALIGN_RIGHT: u8 = 8;
+
+/// The parts of a popup item's text before a tab that go to the left and,
+/// after an 08h, to the right. One that starts with 08h shows neither.
+fn split_right(text: &[u8]) -> (&[u8], Option<&[u8]>) {
+    match text.iter().position(|&c| c == ALIGN_RIGHT) {
+        Some(0) => (&[], None),
+        Some(i) => (&text[..i], Some(&text[i + 1..])),
+        None => (text, None),
+    }
+}
+
+/// The text of a menu bar's item, as the bar shows it.
+fn bar_text(text: &[u8]) -> &[u8] {
+    text.strip_prefix(&[ALIGN_RIGHT]).unwrap_or(text)
+}
+
 /// Whether a bitmap handle is one of HBMMENU_'s, which aren't drawn.
 fn is_special_bitmap(b: u32) -> bool {
     b <= 11 || b == NONE
@@ -1591,9 +1717,25 @@ fn text_x() -> i32 {
 /// The space between a popup item's text and the text after its tab.
 const TAB_SPACE: i32 = 8;
 
-/// The space a popup item has after its text, for a submenu's arrow.
-fn arrow_space() -> i32 {
-    metric(71) + 5
+/// The space a popup item has after its text, for a submenu's arrow. It is
+/// 2 pixels more where no item of the column has text after a tab (Windows
+/// 98 SE, fixtures/probe-menu-arrow).
+fn arrow_space(tabs: bool) -> i32 {
+    metric(71) + if tabs { 5 } else { 7 }
+}
+
+/// Draw the arrow of the popup item in `r` that opens a submenu: 4 pixels
+/// wide and 7 high whatever the item's height, and cut off where a low
+/// owner-drawn item ends (Windows 98 SE, fixtures/probe-menu-arrow).
+fn submenu_arrow(cpu: &mut Cpu, hdc: u32, r: Rect, color: u32) {
+    let x = r.right - 10;
+    let top = r.top + 3 + ((r.height() - 15) / 2).max(0);
+    for (i, w) in [1, 2, 3, 4, 3, 2, 1].into_iter().enumerate() {
+        let y = top + i as i32;
+        if y < r.bottom {
+            paint::fill_color(cpu, hdc, Rect::new(x, y, x + w, y + 1), color);
+        }
+    }
 }
 
 /// The space a menu bar item has around its text, as Windows 98 lays
@@ -1601,18 +1743,17 @@ fn arrow_space() -> i32 {
 const BAR_ITEM_SPACE: i32 = 12;
 
 /// The size an item needs: the width of its text before a tab and after
-/// it, and its height. A menu bar item is one pixel lower than the bar
-/// (SM_CYMENU), and a popup item with text is 4 pixels taller than it:
-/// 18 and 17 on Windows 98.
+/// it, and its height. A popup item with text is 4 pixels taller than it,
+/// 17 on Windows 98. Every item of a menu bar is as high as its row
+/// (`layout_bar`), so its height is 0 here.
 fn measure(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) -> (i32, i32, i32) {
     let fm = font::metrics(cpu, hdc).unwrap_or_default();
     let th = fm.height;
     let line = (th + 4).max(metric(55));
-    let bar_h = th.max(metric(15) - 1);
-    if it.kind & MF_SEPARATOR != 0 {
-        return (0, 0, if bar { 0 } else { metric(55) / 2 });
-    }
     if it.kind & MF_OWNERDRAW != 0 {
+        // A separator is sized this way too, as on Windows 98 SE
+        // (fixtures/probe-menu-arrow).
+        //
         // Windows 98 adds two of the menu font's average characters to
         // the width the owner asked for, and nothing else: a popup of
         // owner-drawn items asked for 50 and 0 is 62 and 12 wide with
@@ -1622,18 +1763,19 @@ fn measure(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) -> (i32, i32, i32) {
         let letters = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
         let w = font::text_extent(cpu, hdc, letters).map_or(0, |(w, _)| w);
         let chars = (w / 26 + 1) / 2;
-        // A menu bar's item is as high as the bar, whatever height the
-        // owner asked for.
         return if bar {
-            (it.measured.0.0 + 2 * chars, 0, bar_h)
+            (it.measured.0.0 + 2 * chars, 0, 0)
         } else {
             (it.measured.0.0 + 2 * chars, 0, it.measured.0.1)
         };
     }
+    if it.kind & MF_SEPARATOR != 0 {
+        return (0, 0, if bar { 0 } else { metric(55) / 2 });
+    }
     if let Some(text) = &it.text {
         if bar {
-            let (w, _) = text_size(cpu, hdc, text);
-            return (w + BAR_ITEM_SPACE, 0, bar_h);
+            let (w, _) = text_size(cpu, hdc, bar_text(text));
+            return (w + BAR_ITEM_SPACE, 0, 0);
         }
         let (left, right) = split_tab(text);
         let (lw, lh) = text_size(cpu, hdc, left);
@@ -1643,7 +1785,11 @@ fn measure(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) -> (i32, i32, i32) {
     if it.bitmap != 0 {
         let (bw, bh) = bitmap_size(cpu, it.bitmap);
         return if bar {
-            (bw + 4, 0, bh.max(bar_h))
+            // 51 for a bitmap 50 wide, and 18 for a button of a maximized
+            // MDI child, which is SM_CXMENUSIZE there
+            // (fixtures/probe-menu-bar-rows).
+            let special = is_special_bitmap(it.bitmap);
+            (if special { metric(54) } else { bw + 1 }, 0, 0)
         } else {
             (bw, 0, (bh + 2).max(line))
         };
@@ -1651,30 +1797,45 @@ fn measure(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) -> (i32, i32, i32) {
     (0, 0, line)
 }
 
-/// Lay out the menu bar `h` of `hwnd` in `rect` (window coordinates) of
-/// `hdc`, on one line. The items from the first with MF_RIGHTJUSTIFY on
-/// go to the right end.
-fn layout_bar(cpu: &mut Cpu, h: u32, hwnd: u32, hdc: u32, rect: Rect) {
+/// The room an item of a menu bar needs to its right to stay on its row.
+const BAR_ROOM: i32 = 10;
+
+/// Lay out the menu bar `h` of `hwnd` from the top of `rect` (window
+/// coordinates) of `hdc` on, in as many rows as its items need, as
+/// Windows 98 SE does (fixtures/probe-menu-bar-rows): an item starts a new
+/// row with MF_MENUBREAK or MF_MENUBARBREAK, or when fewer than `BAR_ROOM`
+/// pixels would be left beside it. The items from the first with
+/// MF_RIGHTJUSTIFY on go to the right end, each up to the next one,
+/// whatever its row, but none to the left of where it was. Each row is one
+/// pixel lower than SM_CYMENU, whatever its items ask for. The height of
+/// the rows and the line below them.
+fn layout_bar(cpu: &mut Cpu, h: u32, hwnd: u32, hdc: u32, rect: Rect) -> i32 {
     let Some(items) = get(user(cpu), h).map(|m| m.items.clone()) else {
-        return;
+        return metric(15);
     };
-    let mut rects = Vec::with_capacity(items.len());
-    let mut x = rect.left;
+    let row = metric(15) - 1;
+    let mut rects: Vec<Rect> = Vec::with_capacity(items.len());
+    let (mut x, mut y) = (rect.left, rect.top);
     let mut right_from = None;
     for (i, it) in items.iter().enumerate() {
         if right_from.is_none() && it.kind & MF_RIGHTJUSTIFY != 0 {
             right_from = Some(i);
         }
-        let (w, _, h) = measure(cpu, hdc, it, true);
-        rects.push(Rect::new(x, rect.top, x + w, rect.top + h));
+        let (w, _, _) = measure(cpu, hdc, it, true);
+        let breaks = it.kind & (MF_MENUBREAK | MF_MENUBARBREAK) != 0;
+        if x > rect.left && (breaks || x + w + BAR_ROOM > rect.right) {
+            x = rect.left;
+            y += row;
+        }
+        rects.push(Rect::new(x, y, x + w, y + row));
         x += w;
     }
+    let height = y - rect.top + metric(15);
     if let Some(i) = right_from {
-        let shift = rect.right - x;
-        if shift > 0 {
-            for r in &mut rects[i..] {
-                *r = r.offset(shift, 0);
-            }
+        let mut end = rect.right;
+        for r in rects[i..].iter_mut().rev() {
+            end -= r.width();
+            *r = r.offset((end - r.left).max(0), 0);
         }
     }
     if let Some(m) = get_mut(user(cpu), h) {
@@ -1683,24 +1844,22 @@ fn layout_bar(cpu: &mut Cpu, h: u32, hwnd: u32, hdc: u32, rect: Rect) {
             it.tab = 0;
         }
         m.width = rect.width();
-        m.height = rect.height();
+        m.height = height;
         m.hwnd = hwnd;
     }
+    height
 }
 
 /// Lay out the menu bar of `hwnd` where it is, measuring on a DC of its
 /// own. A bar stays as it was laid out last while one of its owner-drawn
-/// items has changed: the owner gives that item's size as the bar is
-/// painted next (`bar_step`), and until then the bar is on the screen as
-/// it was. ModifyMenuA in WM_INITMENU makes such an item.
+/// items wasn't measured yet: the owner gives that item's size as the
+/// window's frame is worked out or painted next, and until then the bar is
+/// on the screen as it was. AppendMenuA in WM_INITMENU makes such an item.
 fn layout_bar_now(cpu: &mut Cpu, hwnd: u32) {
     let state = user(cpu);
     let h = bar_menu(state, hwnd);
     let Some(rect) = bar_rect(state, hwnd).filter(|_| h != 0) else {
         return;
-    };
-    let unmeasured = |it: &Item| {
-        it.kind & (MF_OWNERDRAW | MF_SEPARATOR) == MF_OWNERDRAW && *it.measured == (0, 0)
     };
     if get(state, h).is_some_and(|m| m.width != 0 && m.items.iter().any(unmeasured)) {
         return;
@@ -1738,21 +1897,26 @@ fn layout_popup(cpu: &mut Cpu, h: u32) -> (i32, i32) {
             while i < n && items[i].kind & (MF_MENUBREAK | MF_MENUBARBREAK) == 0 {
                 i += 1;
             }
-            // An owner-drawn item takes the width it measured, without
-            // the room the other items have for a check mark and an
-            // arrow; the column is as wide as its widest item.
+            // Owner-drawn items alone take the width they measured, without
+            // the room the other items have for a check mark and an arrow
+            // (fixtures/probe-menu-arrow).
             let drawn = |j: &usize| items[*j].kind & MF_OWNERDRAW != 0;
             let (od, other): (Vec<usize>, Vec<usize>) = (start..i).partition(drawn);
-            let left = other.iter().map(|&j| sizes[j].0).max().unwrap_or(0);
+            let separator = |j: &&usize| items[**j].kind & MF_SEPARATOR != 0;
+            let texts = other.iter().filter(|j| !separator(j));
             let right = other.iter().map(|&j| sizes[j].1).max().unwrap_or(0);
             let gap = if right > 0 { TAB_SPACE + right } else { 0 };
-            let texts = if other.is_empty() {
-                0
-            } else {
-                text_x() + left + gap + arrow_space()
-            };
             let owner = od.iter().map(|&j| sizes[j].0).max().unwrap_or(0);
-            let width = texts.max(owner);
+            // Among other items, a separator too, it counts as a text that
+            // ends a pixel before it does: the texts after a tab and the
+            // arrow come after it.
+            let drawn = (!od.is_empty()).then(|| owner - 1 - text_x());
+            let left = texts.map(|&j| sizes[j].0).chain(drawn).max().unwrap_or(0);
+            let width = if other.is_empty() {
+                owner
+            } else {
+                text_x() + left + gap + arrow_space(right > 0)
+            };
             let mut y = POPUP_BORDER;
             for j in start..i {
                 rects[j] = Rect::new(x, y, x + width, y + sizes[j].2);
@@ -1851,8 +2015,10 @@ fn draw_item(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) {
             paint::check_mark(cpu, hdc, cr, color);
         }
         if it.kind & MF_POPUP != 0 {
-            let ar = Rect::new(r.right - check - 2, r.top, r.right - 2, r.bottom);
-            paint::arrow(cpu, hdc, ar, 3, color);
+            if grayed && !hilite {
+                submenu_arrow(cpu, hdc, r.offset(1, 1), COLOR_BTNHIGHLIGHT);
+            }
+            submenu_arrow(cpu, hdc, r, color);
         }
     }
     let flags = text::DT_SINGLELINE | text::DT_VCENTER;
@@ -1861,7 +2027,7 @@ fn draw_item(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) {
             label(
                 cpu,
                 hdc,
-                text,
+                bar_text(text),
                 r,
                 flags | text::DT_CENTER,
                 color,
@@ -1872,7 +2038,13 @@ fn draw_item(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) {
             let (left, right) = split_tab(text);
             let gray = grayed && !hilite;
             let tr = Rect::new(r.left + text_x(), r.top, r.right, r.bottom);
+            let (left, end) = split_right(left);
             label(cpu, hdc, left, tr, flags, color, gray);
+            if let Some(part) = end {
+                // Windows ends it 2 pixels after the column's widest text.
+                let tr = Rect::new(tr.left, r.top, it.tab - TAB_SPACE + 2, r.bottom);
+                label(cpu, hdc, part, tr, flags | text::DT_RIGHT, color, gray);
+            }
             if let Some(right) = right {
                 let tr = Rect::new(it.tab, r.top, r.right, r.bottom);
                 label(cpu, hdc, right, tr, flags, color, gray);
@@ -1885,15 +2057,25 @@ fn draw_item(cpu: &mut Cpu, hdc: u32, it: &Item, bar: bool) {
             } else {
                 r.left + text_x()
             };
-            let y = r.top + (r.height() - bh) / 2;
-            text::draw_bitmap(cpu, hdc, it.bitmap, (x, y), (0, 0));
+            // On a bar it starts a pixel below the top of its row, whatever
+            // its height (Windows 98 SE, fixtures/probe-menu-bar-rows). A
+            // tall one is cut at the row's end here. That Windows draws at
+            // least a line more, and makes the last row higher (#5497).
+            let (y, bh) = if bar {
+                (r.top + 1, bh.min(r.height() - 1))
+            } else {
+                (r.top + (r.height() - bh) / 2, bh)
+            };
+            if bh > 0 {
+                text::draw_bitmap(cpu, hdc, it.bitmap, (x, y), (bw, bh));
+            }
         }
         None => {}
     }
 }
 
 /// Draw the menu bar of `hwnd` in `rect` of `hdc`, a DC of the whole
-/// window (window coordinates): one line, metric(15) high.
+/// window (window coordinates).
 pub fn draw_bar(cpu: &mut Cpu, hwnd: u32, hdc: u32, rect: Rect) {
     let h = bar_menu(user(cpu), hwnd);
     with_font(cpu, hdc, |cpu| {
@@ -2069,6 +2251,16 @@ const K_TRACK: u32 = 1;
 /// DefWindowProcA's non-client painting of a window whose menu bar has
 /// owner-drawn items (`paint_owner_drawn_bar`).
 const K_BAR: u32 = 2;
+/// Measuring the owner-drawn items of a menu bar for WM_NCCALCSIZE
+/// (`measure_owner_drawn_bar`), and for GetMenuItemRect, whose arguments
+/// follow at 5.
+const K_MEASURE: u32 = 3;
+const K_ITEM_RECT: u32 = 4;
+
+/// The variables of K_BAR, K_MEASURE and K_ITEM_RECT for the item that is
+/// being measured: its menu and its id.
+const V_MENU: usize = 9;
+const V_ITEM: usize = 10;
 
 /// The calling thread's menu loop, from initialization until tracking ends.
 pub(crate) fn tracking_on_current_thread(cpu: &Cpu) -> bool {
@@ -2970,6 +3162,8 @@ fn key(cpu: &mut Cpu, tr: &mut Track, vk: u32, scratch: u32) -> Option<Next> {
     tr.mode &= !M_MOUSE;
     match vk {
         VK_MENU | VK_F10 => end(cpu, tr),
+        // They do nothing on the bar itself (fixtures/probe-menu-bar-rows).
+        VK_HOME | VK_END if cur == 0 && bar => {}
         VK_HOME | VK_END => {
             select(cpu, tr, cur, NONE, false, false);
             move_selection(cpu, tr, cur, if vk == VK_HOME { 1 } else { -1 });
@@ -3296,7 +3490,7 @@ fn owner_drawn_from(state: &State, h: u32, from: u32) -> Option<u32> {
         .items
         .iter()
         .skip(from as usize)
-        .position(|it| it.kind & (MF_OWNERDRAW | MF_SEPARATOR) == MF_OWNERDRAW)?;
+        .position(|it| it.kind & MF_OWNERDRAW != 0)?;
     Some(from + at as u32)
 }
 
@@ -3518,17 +3712,13 @@ fn item_drawn(cpu: &mut Cpu, hwnd: u32, popup: bool, h: u32, i: u32, hdc: u32, f
         && popup
         && it.kind & MF_POPUP != 0
     {
-        let r = it.rect;
-        let color = if it.state & MF_GRAYED != 0 {
-            COLOR_GRAYTEXT
-        } else if it.state & MF_HILITE != 0 {
+        // It isn't greyed with its item.
+        let color = if it.state & MF_HILITE != 0 {
             COLOR_HIGHLIGHTTEXT
         } else {
             COLOR_MENUTEXT
         };
-        let check = metric(71);
-        let ar = Rect::new(r.right - check - 2, r.top, r.right - 2, r.bottom);
-        paint::arrow(cpu, hdc, ar, 3, color);
+        submenu_arrow(cpu, hdc, it.rect, color);
     }
     paint::release_dc(cpu, &[hwnd, hdc]);
     gdi32::delete_object(cpu, &[font]);
@@ -3556,12 +3746,108 @@ pub fn has_owner_drawn_bar(state: &State, hwnd: u32) -> bool {
 /// Paint the non-client area of `hwnd`, whose menu bar has owner-drawn
 /// items, where the region `rgn` is, for DefWindowProcA, which returns
 /// `result`. As Windows 98 does, the window is asked the size of each
-/// item that changed since it was measured last (WM_MEASUREITEM), the
-/// frame and the bar are drawn, and the window draws each item in
-/// WM_DRAWITEM with ODA_DRAWENTIRE.
+/// item that wasn't measured yet (WM_MEASUREITEM), the frame and the bar
+/// are drawn, and the window draws each item in WM_DRAWITEM with
+/// ODA_DRAWENTIRE.
 pub fn paint_owner_drawn_bar(cpu: &mut Cpu, hwnd: u32, rgn: u32, result: u32) -> Option<u32> {
     let vars = vec![K_BAR, hwnd, rgn, result, 0, 0, 0];
     task::start(cpu, TASK_MENU, vars, DRAW_SIZE)
+}
+
+/// Whether an owner-drawn item of the menu bar of `hwnd` wasn't measured
+/// yet. The bar may have no room yet: the first WM_NCCALCSIZE gives it.
+fn unmeasured_bar(state: &State, hwnd: u32) -> bool {
+    get(state, bar_menu(state, hwnd)).is_some_and(|m| m.items.iter().any(unmeasured))
+}
+
+/// Whether `it` is an owner-drawn item that wasn't measured yet.
+fn unmeasured(it: &Item) -> bool {
+    it.kind & MF_OWNERDRAW != 0 && *it.measured == (0, 0)
+}
+
+/// DefWindowProcA's WM_NCCALCSIZE, which returns 0: the client area for
+/// the window rectangle at `at`, after the window `hwnd` was asked the size
+/// of each owner-drawn item of its menu bar that wasn't measured yet.
+/// Windows 98 SE asks here, also for a hidden window, and once for each item
+/// (fixtures/probe-owner-drawn-bar). Chessmaster 4000 Turbo paints its
+/// frame itself, so asking only for WM_NCPAINT left its titles without a
+/// width, and a click on one opened another's menu.
+pub fn calc_size(cpu: &mut Cpu, hwnd: u32, at: u32) -> Option<u32> {
+    if !unmeasured_bar(user(cpu), hwnd) {
+        write_client(cpu, hwnd, at);
+        return Some(0);
+    }
+    let vars = vec![K_MEASURE, hwnd, 0, 0, 0, at, 0];
+    task::start(cpu, TASK_MENU, vars, DRAW_SIZE)
+}
+
+/// Put the client area in place of the rectangle of `hwnd` at `at`.
+fn write_client(cpu: &mut Cpu, hwnd: u32, at: u32) {
+    if at != 0 {
+        let r = Rect::read(cpu, at);
+        super::window::client_for(cpu, hwnd, r).write(cpu, at);
+    }
+}
+
+/// Ask the window for the size of the next item of its menu bar `h` that
+/// wasn't measured, from the one after the task's variable 4 on. None when
+/// all are.
+fn measure_bar_next(cpu: &mut Cpu, t: &mut Task, h: u32) -> Option<Next> {
+    let from = t.var(4) as usize;
+    let m = get(user(cpu), h)?;
+    let i = from + m.items.iter().skip(from).position(unmeasured)?;
+    let (id, data) = (m.items[i].id, m.items[i].data);
+    let height = menu_font_height(cpu) as u32;
+    for (k, v) in [ODT_MENU, 0, id, 0, height, data].into_iter().enumerate() {
+        cpu.bus.guest_write_32(t.scratch + 4 * k as u32, v);
+    }
+    t.vars[4] = i as u32 + 1;
+    t.set(V_MENU, h);
+    t.set(V_ITEM, id);
+    // A window that resizes itself as it is asked isn't asked for the same
+    // item again meanwhile, which would never end.
+    if let Some(it) = item_mut(user(cpu), (h, i)) {
+        *it.measured = (0, 1);
+    }
+    Some(super::window::send(cpu, t.var(1), WM_MEASUREITEM, 0, t.scratch, S_MEASURED))
+}
+
+/// The steps of the K_MEASURE and K_ITEM_RECT tasks.
+fn measure_step(cpu: &mut Cpu, t: &mut Task) -> Next {
+    let hwnd = t.var(1);
+    let h = bar_menu(user(cpu), hwnd);
+    if t.step == S_MEASURED {
+        bar_item_measured(cpu, t, h);
+    }
+    if let Some(next) = measure_bar_next(cpu, t, h) {
+        return next;
+    }
+    if t.var(0) == K_MEASURE {
+        write_client(cpu, hwnd, t.var(5));
+        return Next::Done(t.var(3));
+    }
+    let found = find(user(cpu), t.var(6), t.var(7), true);
+    Next::Done(found.map_or(FALSE, |found| item_rect(cpu, t.var(5), found, t.var(8))))
+}
+
+/// The window answered WM_MEASUREITEM for the item of its menu bar `h`
+/// before the task's variable 4: the item keeps the size. Another item can
+/// be there by now, if the window changed its menu as it was asked: that
+/// one keeps its own.
+fn bar_item_measured(cpu: &mut Cpu, t: &Task, h: u32) {
+    let width = cpu.bus.guest_read_32(t.scratch + 12) as i32;
+    let height = cpu.bus.guest_read_32(t.scratch + 16) as i32;
+    if h == t.var(V_MENU)
+        && let Some(it) = item_mut(user(cpu), (h, (t.var(4) - 1) as usize))
+        && it.id == t.var(V_ITEM)
+    {
+        // The height is kept as a popup's is, though the bar's item is as
+        // high as the bar (`measure`). An owner that leaves the structure
+        // as it came still answers with the font's height. One that answers
+        // 0 by 0 isn't asked again either (fixtures/probe-owner-drawn-bar),
+        // so that its item isn't taken for one that was never measured.
+        *it.measured = (width.max(0), height.max(1));
+    }
 }
 
 /// The steps of the K_BAR task.
@@ -3569,19 +3855,7 @@ fn bar_step(cpu: &mut Cpu, t: &mut Task) -> Next {
     let (hwnd, at) = (t.var(1), t.scratch);
     let h = bar_menu(user(cpu), hwnd);
     match t.step {
-        S_MEASURED => {
-            let width = cpu.bus.guest_read_32(at + 12) as i32;
-            let height = cpu.bus.guest_read_32(at + 16) as i32;
-            let pos = (h, (t.var(4) - 1) as usize);
-            if let Some(it) = item_mut(user(cpu), pos) {
-                // The height is kept as a popup's is, though the bar's
-                // item is as high as the bar (`measure`). An owner that
-                // leaves the structure as it came still answers with the
-                // font's height, so the item isn't taken for one that
-                // was never measured and asked again at each painting.
-                *it.measured = (width.max(0), height.max(0));
-            }
-        }
+        S_MEASURED => bar_item_measured(cpu, t, h),
         S_DRAWN => {
             let i = (t.var(4) & !BAR_DRAWING) - 1;
             item_drawn(cpu, hwnd, false, h, i, t.var(5), t.var(6));
@@ -3591,22 +3865,8 @@ fn bar_step(cpu: &mut Cpu, t: &mut Task) -> Next {
         _ => {}
     }
     if t.var(4) & BAR_DRAWING == 0 {
-        let mut from = t.var(4);
-        while let Some(i) = owner_drawn_from(user(cpu), h, from) {
-            from = i + 1;
-            let Some(it) = item(user(cpu), (h, i as usize)) else {
-                break;
-            };
-            if *it.measured != (0, 0) {
-                continue;
-            }
-            let (id, data) = (it.id, it.data);
-            let height = menu_font_height(cpu) as u32;
-            for (k, v) in [ODT_MENU, 0, id, 0, height, data].into_iter().enumerate() {
-                cpu.bus.guest_write_32(at + 4 * k as u32, v);
-            }
-            t.vars[4] = from;
-            return super::window::send(cpu, hwnd, WM_MEASUREITEM, 0, at, S_MEASURED);
+        if let Some(next) = measure_bar_next(cpu, t, h) {
+            return next;
         }
         super::defwnd::nc_paint(cpu, hwnd, t.var(2));
         t.vars[4] = BAR_DRAWING;
@@ -3652,6 +3912,9 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
     if t.var(0) == K_BAR {
         return bar_step(cpu, t);
+    }
+    if matches!(t.var(0), K_MEASURE | K_ITEM_RECT) {
+        return measure_step(cpu, t);
     }
     let mut tr = Track::decode(t.vars.get(1..).unwrap_or(&[]));
     if t.scratch != 0 {
@@ -3755,10 +4018,14 @@ mod tests {
             ..Window::default()
         };
         let hwnd = user(&mut cpu).new_window(w).expect("a window");
+        // A menu that came with the window doesn't know it before
+        // WM_NCCALCSIZE lays out the bar.
+        assert_eq!(bar_window(user(&mut cpu), h, 0), 0);
+        assert_eq!(bar_window(user(&mut cpu), h, hwnd), hwnd);
         let r = Rect::new(20, 20, 440, 220);
-        let client = super::super::window::client_for(user(&mut cpu), hwnd, r);
+        let client = super::super::window::client_for(&mut cpu, hwnd, r);
         user(&mut cpu).window_mut(hwnd).unwrap().client = client;
-        layout_bar_now(&mut cpu, hwnd);
+        assert_eq!(bar_window(user(&mut cpu), h, 0), hwnd);
         let state = user(&mut cpu);
         let (x, y) = state.window_origin(hwnd);
         let rect = |pos| item(state, (h, pos)).unwrap().rect.offset(x, y);
@@ -3766,11 +4033,125 @@ mod tests {
         assert_eq!(rect(3), Rect::new(150, 43, 184, 61), "Help");
     }
 
-    /// An owner-drawn item of a menu bar that ModifyMenuA changes in
-    /// WM_INITMENU, which is measured again only as the bar is painted,
-    /// keeps its place until then, so a click opens the menu under it.
+    /// A window of `width` by 200 whose menu bar has the items `texts`,
+    /// each with its type, and the rows it is laid out in: the client
+    /// area's top, and each item's place in the window.
+    fn bar_rows(width: i32, texts: &[(&str, u32)]) -> (i32, Vec<(i32, i32)>) {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let h = new_menu(user(&mut cpu), 0, 0);
+        for (i, &(text, kind)) in texts.iter().enumerate() {
+            let info = info_of(kind, i as u32 + 1, 0, Some(text.as_bytes().to_vec()));
+            insert_item(&mut cpu, h, NONE, MF_BYPOSITION, &info);
+        }
+        let r = Rect::new(0, 0, width, 200);
+        let w = Window {
+            style: WS_CAPTION | WS_SYSMENU | WS_THICKFRAME,
+            rect: r,
+            id: h,
+            ..Window::default()
+        };
+        let hwnd = user(&mut cpu).new_window(w).expect("a window");
+        let client = super::super::window::client_for(&mut cpu, hwnd, r);
+        user(&mut cpu).window_mut(hwnd).unwrap().client = client;
+        let state = user(&mut cpu);
+        // The whole of the bar is HTMENU.
+        let bar = bar_rect(state, hwnd).expect("a bar");
+        assert_eq!(bar.bottom, client.top);
+        let hit = |y| super::super::input::hit_test(state, hwnd, 30, y);
+        assert_eq!(hit(client.top - 1), super::super::input::HTMENU);
+        assert_ne!(hit(client.top), super::super::input::HTMENU);
+        let items = &get(state, h).unwrap().items;
+        (client.top, items.iter().map(|it| (it.rect.left, it.rect.top)).collect())
+    }
+
+    /// A bar is as high as the room WM_NCCALCSIZE made for it: another
+    /// window with the same menu, or a menu that changes without
+    /// DrawMenuBar, doesn't change where a window's client area starts.
+    /// The hit test and the frame went by the last layout, and left a gap
+    /// in the frame or covered the client area.
     #[test]
-    fn a_changed_owner_drawn_bar_item_keeps_its_place_until_painted() {
+    fn a_menu_bar_keeps_the_room_its_window_has() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let h = new_menu(user(&mut cpu), 0, 0);
+        for i in 0..6 {
+            let info = info_of(0, i + 1, 0, Some(b"Longer title".to_vec()));
+            insert_item(&mut cpu, h, NONE, MF_BYPOSITION, &info);
+        }
+        let [narrow, wide] = [180, 600].map(|width| {
+            let r = Rect::new(0, 0, width, 200);
+            let w = Window {
+                style: WS_CAPTION | WS_SYSMENU | WS_THICKFRAME,
+                rect: r,
+                id: h,
+                ..Window::default()
+            };
+            let hwnd = user(&mut cpu).new_window(w).expect("a window");
+            let client = super::super::window::client_for(&mut cpu, hwnd, r);
+            user(&mut cpu).window_mut(hwnd).unwrap().client = client;
+            (hwnd, client.top)
+        });
+        // Three rows of two titles, and one row.
+        assert_eq!((narrow.1, wide.1), (78, 42));
+        let check = |cpu: &mut Cpu, what| {
+            for (hwnd, top) in [narrow, wide] {
+                layout_bar_now(cpu, hwnd);
+                let state = user(cpu);
+                assert_eq!(bar_rect(state, hwnd).unwrap().bottom, top, "{what}");
+                let hit = super::super::input::hit_test(state, hwnd, 30, top - 1);
+                assert_eq!(hit, super::super::input::HTMENU, "{what}");
+            }
+        };
+        check(&mut cpu, "a shared menu");
+        get_mut(user(&mut cpu), h).unwrap().items.truncate(1);
+        check(&mut cpu, "a menu with one item left");
+    }
+
+    /// The titles that don't fit go to more rows, and the client area
+    /// starts below them. The numbers are Windows 98 SE's
+    /// (fixtures/probe-menu-bar-rows). The smallest layout of Chessmaster
+    /// 4000 Turbo has its bar in four rows, and with one here the menus of
+    /// the lower three didn't open.
+    #[test]
+    fn a_menu_bar_takes_the_rows_its_titles_need() {
+        let names = ["File", "Edit", "Search", "Window", "Longer title", "Help", "&Options", "x"];
+        let all = names.map(|n| (n, 0));
+        let one_row = [4, 32, 62, 108, 159, 223, 257, 305].map(|x| (x, 23));
+        assert_eq!(bar_rows(400, &all), (42, one_row.to_vec()));
+        // The last ends 4 pixels before the end.
+        let (top, at) = bar_rows(330, &all);
+        assert_eq!((top, at[6], at[7]), (60, (257, 23), (4, 41)));
+        let (top, at) = bar_rows(180, &all);
+        assert_eq!(top, 78);
+        let rows = [(4, 23), (32, 23), (62, 23), (108, 23), (4, 41), (68, 41), (102, 41), (4, 59)];
+        assert_eq!(at, rows);
+
+        let breaks = [
+            ("File", 0),
+            ("Edit", 0),
+            ("Break", MF_MENUBREAK),
+            ("Four", 0),
+            ("Bar break", MF_MENUBARBREAK),
+            ("Six", 0),
+        ];
+        let rows = [(4, 23), (32, 23), (4, 41), (44, 41), (4, 59), (62, 59)];
+        assert_eq!(bar_rows(400, &breaks), (78, rows.to_vec()));
+
+        let right = [("File", 0), ("Right", MF_RIGHTJUSTIFY), ("After it", 0), ("Last of all", 0)];
+        let at = |width| bar_rows(width, &right).1;
+        assert_eq!(at(400), [(4, 23), (260, 23), (297, 23), (339, 23)]);
+        assert_eq!(at(180), [(4, 23), (40, 23), (77, 23), (119, 41)]);
+        assert_eq!(at(150), [(4, 23), (32, 23), (69, 23), (89, 41)]);
+        assert_eq!(at(112), [(4, 23), (32, 23), (9, 41), (51, 59)]);
+    }
+
+    /// An owner-drawn item of a menu bar that ModifyMenuA changes keeps
+    /// its size, as on Windows 98 SE (fixtures/probe-owner-drawn-bar). One
+    /// that AppendMenuA adds in WM_INITMENU, which isn't measured yet,
+    /// leaves the others where they are, so a click opens the menu under it.
+    #[test]
+    fn a_changed_owner_drawn_bar_item_keeps_its_place() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         super::super::init(&mut cpu);
         let h = new_menu(user(&mut cpu), 0, 0);
@@ -3789,7 +4170,7 @@ mod tests {
             ..Window::default()
         };
         let hwnd = user(&mut cpu).new_window(w).expect("a window");
-        let client = super::super::window::client_for(user(&mut cpu), hwnd, r);
+        let client = super::super::window::client_for(&mut cpu, hwnd, r);
         user(&mut cpu).window_mut(hwnd).unwrap().client = client;
         layout_bar_now(&mut cpu, hwnd);
         let rects = |cpu: &mut Cpu| [0, 1].map(|pos| item(user(cpu), (h, pos)).unwrap().rect);
@@ -3797,8 +4178,169 @@ mod tests {
         assert!(before[0].width() > 40, "laid out as the owner measured it");
         let info = info_of(MF_OWNERDRAW | MF_GRAYED, 1, 0, None);
         set_info(user(&mut cpu), (h, 0), &info).unwrap();
+        assert!(!unmeasured_bar(user(&mut cpu), hwnd), "measured again");
         layout_bar_now(&mut cpu, hwnd);
         assert_eq!(rects(&mut cpu), before);
+        let info = info_of(MF_OWNERDRAW, 3, 0, None);
+        insert_item(&mut cpu, h, NONE, MF_BYPOSITION, &info);
+        assert!(unmeasured_bar(user(&mut cpu), hwnd), "a new item has no size");
+        layout_bar_now(&mut cpu, hwnd);
+        assert_eq!(rects(&mut cpu), before);
+    }
+
+    /// An 08h at the start of a bar item's text stays in the text, isn't
+    /// measured and leaves the item where it is; only MF_HELP moves one to
+    /// the right end. In a popup item it counts for the width (Windows 98
+    /// SE, fixtures/probe-menu-right-text).
+    #[test]
+    fn a_backspace_in_an_items_text_moves_no_bar_item() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let hdc = gdi32::dc::create_compatible_dc(&mut cpu, &[0]).unwrap();
+        let mut bar = |flags: u32, last: &[u8]| {
+            let h = new_menu(user(&mut cpu), 0, 0);
+            for (flags, text) in [(0, &b"File"[..]), (flags, last)] {
+                let info = info_of(flags, 1, 0, Some(text.to_vec()));
+                insert_item(&mut cpu, h, NONE, MF_BYPOSITION, &info);
+            }
+            layout_bar(&mut cpu, h, 0, hdc, Rect::new(0, 0, 400, 18));
+            let it = item(user(&mut cpu), (h, 1)).unwrap();
+            (it.rect, it.kind & MF_HELP, it.text.clone().unwrap())
+        };
+        let plain = bar(0, b"Help");
+        let marked = bar(0, b"\x08Help");
+        assert_eq!(marked, (plain.0, 0, b"\x08Help".to_vec()));
+        assert_eq!(bar(MF_HELP, b"Help").0.right, 400);
+        let width = |cpu: &mut Cpu, text: &[u8]| {
+            let it = Item { text: Some(text.to_vec()), ..Item::default() };
+            measure(cpu, hdc, &it, false).0
+        };
+        assert!(width(&mut cpu, b"Pause\x08F3") > width(&mut cpu, b"PauseF3"));
+        assert_eq!(split_right(b"\x08F3"), (&b""[..], None));
+    }
+
+    /// An owner-drawn separator of a popup has the size its owner gave: it
+    /// is measured and drawn by the owner on Windows 98 SE
+    /// (fixtures/probe-menu-template-data).
+    #[test]
+    fn an_owner_drawn_separator_has_its_owners_size() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let h = new_menu(user(&mut cpu), MF_POPUP, 0);
+        for flags in [MF_OWNERDRAW | MF_SEPARATOR, MF_SEPARATOR] {
+            let info = info_of(flags, 1, 0, None);
+            insert_item(&mut cpu, h, NONE, MF_BYPOSITION, &info);
+        }
+        *item_mut(user(&mut cpu), (h, 0)).unwrap().measured = (50, 20);
+        layout_popup(&mut cpu, h);
+        let height = |cpu: &mut Cpu, i| item(user(cpu), (h, i)).unwrap().rect.height();
+        assert_eq!(height(&mut cpu, 0), 20);
+        assert_eq!(height(&mut cpu, 1), metric(55) / 2);
+    }
+
+    /// The widths of popups with an owner-drawn item among others, as on
+    /// Windows 98 SE (fixtures/probe-menu-arrow): they were 19 pixels too
+    /// narrow, and the item's owner drew over the room for an arrow.
+    #[test]
+    fn an_owner_drawn_item_among_others_widens_the_popup() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        /// The other items' texts, None for a separator.
+        type Others = &'static [Option<&'static [u8]>];
+        const SEPARATOR: Option<&[u8]> = None;
+        let cases: [(Others, i32, i32); 8] = [
+            (&[], 60, 78),
+            (&[SEPARATOR], 10, 47),
+            (&[SEPARATOR], 60, 97),
+            (&[Some(b"Plain")], 30, 71),
+            (&[Some(b"Plain")], 45, 82),
+            (&[Some(b"Plain"), SEPARATOR], 60, 97),
+            (&[Some(b"Plain\tF1")], 60, 115),
+            (&[Some(b"Plain\tF1"), Some(b"A longer text")], 60, 125),
+        ];
+        for (others, asked, width) in cases {
+            let h = new_menu(user(&mut cpu), MF_POPUP, 0);
+            for text in others {
+                let flags = if text.is_none() { MF_SEPARATOR } else { 0 };
+                let info = info_of(flags, 1, 0, text.map(<[u8]>::to_vec));
+                insert_item(&mut cpu, h, NONE, MF_BYPOSITION, &info);
+            }
+            let info = info_of(MF_OWNERDRAW, 2, 0, None);
+            insert_item(&mut cpu, h, NONE, MF_BYPOSITION, &info);
+            let at = (h, others.len());
+            *item_mut(user(&mut cpu), at).unwrap().measured = (asked, 20);
+            let (w, _) = layout_popup(&mut cpu, h);
+            assert_eq!(w, width, "{others:?} and {asked}");
+        }
+    }
+
+    /// The arrow of an item that opens a submenu is 10 pixels from the
+    /// item's right end and 4 by 7 whatever the item's height, and a low
+    /// item cuts it off. A popup is 2 pixels wider without text after a
+    /// tab. Both as on Windows 98 SE (fixtures/probe-menu-arrow).
+    #[test]
+    fn a_submenus_arrow_is_where_windows_98_draws_it() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let hdc = gdi32::dc::create_compatible_dc(&mut cpu, &[0]).unwrap();
+        let bmp = gdi32::bitmap::create_compatible_bitmap(&mut cpu, &[hdc, 30, 40]).unwrap();
+        gdi32::dc::select_object(&mut cpu, &[hdc, bmp]);
+        for (height, rows) in [(8, 3..8), (13, 3..10), (17, 4..11), (18, 4..11), (30, 10..17)] {
+            let all = Rect::new(0, 0, 30, 40);
+            paint::fill_color(&mut cpu, hdc, all, COLOR_HIGHLIGHTTEXT);
+            submenu_arrow(&mut cpu, hdc, Rect::new(0, 0, 30, height), COLOR_MENUTEXT);
+            let black = |cpu: &mut Cpu, x: i32, y: i32| {
+                gdi32::draw::get_pixel(cpu, &[hdc, x as u32, y as u32]) == Some(0)
+            };
+            let drawn: Vec<i32> = (0..40).filter(|&y| black(&mut cpu, 20, y)).collect();
+            assert_eq!(drawn, rows.collect::<Vec<_>>(), "{height} high");
+            assert!(!(0..40).any(|y| black(&mut cpu, 19, y) || black(&mut cpu, 24, y)));
+        }
+        let mut width = |texts: [&[u8]; 2]| {
+            let h = new_menu(user(&mut cpu), MF_POPUP, 0);
+            for text in texts {
+                let info = info_of(0, 1, 0, Some(text.to_vec()));
+                insert_item(&mut cpu, h, NONE, MF_BYPOSITION, &info);
+            }
+            layout_popup(&mut cpu, h).0
+        };
+        assert_eq!(width([b"Plain", b"Longer text"]), 101);
+        assert_eq!(width([b"Plain\tF1", b"Longer text"]), 119);
+        assert_eq!(width([b"Plain", b"Longer text\tCtrl+S"]), 135);
+    }
+
+    /// The text after an 08h ends where the column's widest text would, and
+    /// a gap is between it and the item's own: columns 25 to 53 and 83 to
+    /// 93 of the window on Windows 98 SE, its border 3 of them
+    /// (fixtures/probe-menu-right-text).
+    #[test]
+    fn text_after_a_backspace_is_drawn_at_its_columns_right_end() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        super::super::init(&mut cpu);
+        let h = new_menu(user(&mut cpu), MF_POPUP, 0);
+        for text in [&b"Pause\x08F3"[..], b"New Game\x08F2", b"Exit\x08Alt+X"] {
+            let info = info_of(0, 1, 0, Some(text.to_vec()));
+            insert_item(&mut cpu, h, NONE, MF_BYPOSITION, &info);
+        }
+        let (w, height) = layout_popup(&mut cpu, h);
+        let hdc = gdi32::dc::create_compatible_dc(&mut cpu, &[0]).unwrap();
+        let size = [hdc, w as u32, height as u32];
+        let bitmap = gdi32::bitmap::create_compatible_bitmap(&mut cpu, &size).unwrap();
+        gdi32::dc::select_object(&mut cpu, &[hdc, bitmap]);
+        let all = [hdc, 0, 0, w as u32, height as u32, 0x00FF_0062];
+        gdi32::draw::pat_blt(&mut cpu, &all);
+        gdi32::dc::with(&mut cpu, hdc, |d| d.attrs.bk_mode = TRANSPARENT);
+        let it = item(user(&mut cpu), (h, 0)).unwrap().clone();
+        with_font(&mut cpu, hdc, |cpu| draw_item(cpu, hdc, &it, false));
+        let mut dark = |x: i32| {
+            (it.rect.top..it.rect.bottom).any(|y| {
+                gdi32::draw::get_pixel(&mut cpu, &[hdc, x as u32, y as u32]) == Some(0)
+            })
+        };
+        let columns: Vec<i32> = (0..w).filter(|&x| dark(x)).collect();
+        let gap = columns.windows(2).find(|c| c[1] - c[0] >= 6).unwrap();
+        let (first, last) = (columns[0], columns[columns.len() - 1]);
+        assert_eq!((first, gap[0], gap[1], last), (25, 53, 83, 93));
     }
 
     /// Windows 98 SE's File popup from the same window: at (24, 61), 131

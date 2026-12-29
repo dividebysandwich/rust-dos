@@ -33,6 +33,13 @@ fn native_locale(cpu: &Cpu) -> (Vec<u8>, [Vec<u8>; 3]) {
 /// and a quote that opens or closes, 2n+1 and a quote n and a quote, and
 /// two quotes within quotes one.
 pub fn split_command_line(line: &[u8]) -> Vec<Vec<u8>> {
+    split_quoted(line).into_iter().map(|(arg, _)| arg).collect()
+}
+
+/// The same, each argument with whether its wildcards stay as they are:
+/// the program's name's, and those of an argument that starts with a
+/// quote.
+fn split_quoted(line: &[u8]) -> Vec<(Vec<u8>, bool)> {
     let mut args = Vec::new();
     let mut i = 0;
     let blank = |b: u8| b == b' ' || b == b'\t';
@@ -53,7 +60,7 @@ pub fn split_command_line(line: &[u8]) -> Vec<Vec<u8>> {
             i += 1;
         }
     }
-    args.push(name);
+    args.push((name, true));
     loop {
         while i < line.len() && blank(line[i]) {
             i += 1;
@@ -63,6 +70,7 @@ pub fn split_command_line(line: &[u8]) -> Vec<Vec<u8>> {
         }
         let mut arg = Vec::new();
         let mut quoted = false;
+        let literal = line[i] == b'"';
         while i < line.len() && (quoted || !blank(line[i])) {
             let mut slashes = 0;
             while i < line.len() && line[i] == b'\\' {
@@ -88,7 +96,7 @@ pub fn split_command_line(line: &[u8]) -> Vec<Vec<u8>> {
                 }
             }
         }
-        args.push(arg);
+        args.push((arg, literal));
     }
     args
 }
@@ -289,11 +297,10 @@ fn wide_copy(cpu: &mut Cpu, s: &[u8]) -> Option<u32> {
     Some(at)
 }
 
-/// The NULL-ended array of strings at `at`, copied with `wide_copy`.
-fn wide_array(cpu: &mut Cpu, at: u32) -> Option<u32> {
-    let strings = string_array(cpu, at)?;
+/// A NULL-ended array of `strings`, copied with `wide_copy`.
+fn wide_array(cpu: &mut Cpu, strings: &[Vec<u8>]) -> Option<u32> {
     let array = heap_alloc(cpu, 4 * (strings.len() as u32 + 1))?;
-    for (i, (_, s)) in strings.iter().enumerate() {
+    for (i, s) in strings.iter().enumerate() {
         let copy = wide_copy(cpu, s)?;
         write32(cpu, array + 4 * i as u32, copy)?;
     }
@@ -302,17 +309,22 @@ fn wide_array(cpu: &mut Cpu, at: u32) -> Option<u32> {
 }
 
 /// The wide copies of the arguments, environment, command line and
-/// path, made the first time a wide function asks.
+/// path, made the first time a wide function asks. The arguments keep
+/// their wildcards: FindFirstFileW is a stub on Windows 98 SE
+/// (fixtures/probe-kernel32-stubs).
 fn make_wide(cpu: &mut Cpu) -> Option<()> {
     if read32(cpu, var_at(V_WARGV))? != 0 {
         return Some(());
     }
-    let argv = read32(cpu, var_at(V_ARGV))?;
-    let wargv = wide_array(cpu, argv)?;
-    let environ = read32(cpu, var_at(V_ENVIRON))?;
-    let wenviron = wide_array(cpu, environ)?;
     let line = read32(cpu, var_at(V_ACMDLN))?;
     let line = cstr(cpu, line)?;
+    let wargv = wide_array(cpu, &split_command_line(&line))?;
+    let environ = read32(cpu, var_at(V_ENVIRON))?;
+    let environ: Vec<_> = string_array(cpu, environ)?
+        .into_iter()
+        .map(|(_, s)| s)
+        .collect();
+    let wenviron = wide_array(cpu, &environ)?;
     let wline = wide_copy(cpu, &line)?;
     let path = read32(cpu, var_at(V_PGMPTR))?;
     let path = cstr(cpu, path)?;
@@ -324,8 +336,76 @@ fn make_wide(cpu: &mut Cpu) -> Option<()> {
     write32(cpu, var_at(V_WPGMPTR), wpath)
 }
 
+/// Set `__argc` and `__argv` from the command line `_acmdln` points to,
+/// which the program may have changed. With `wildcards`, as setargv.obj
+/// asks for, the files that an argument's * and ? find take its place:
+/// sorted by name without regard to case, directories and hidden files
+/// too, each after the argument's own path. One that finds nothing stays,
+/// and so does one that starts with a quote. The search leaves its last
+/// error (fixtures/probe-crtdll-startup, which has no log of the one after
+/// a search that finds nothing: here it is FindFirstFileA's).
+fn set_arguments(cpu: &mut Cpu, wildcards: bool) -> Option<()> {
+    let line = read32(cpu, var_at(V_ACMDLN))?;
+    let line = cstr(cpu, line)?;
+    let mut args = Vec::new();
+    for (arg, literal) in split_quoted(&line) {
+        if !wildcards || literal || !arg.iter().any(|b| matches!(b, b'*' | b'?')) {
+            args.push(arg);
+            continue;
+        }
+        let spec = crate::dosstr::from_bytes(&arg);
+        let found = crate::win32::kernel32::files::find_spec(cpu, &spec);
+        cpu.bus.log_listing_notes();
+        let (found, error) = match found {
+            Ok(found) if found.is_empty() => (found, super::io::ERROR_FILE_NOT_FOUND),
+            Ok(found) => (found, super::io::ERROR_NO_MORE_FILES),
+            Err(error) => (Vec::new(), error),
+        };
+        crate::win32::set_last_error(cpu, error);
+        let mut names: Vec<String> = found
+            .into_iter()
+            .map(|e| e.name)
+            .filter(|name| name != "." && name != "..")
+            .collect();
+        if names.is_empty() {
+            args.push(arg);
+            continue;
+        }
+        names.sort_by_key(|name| name.to_ascii_lowercase());
+        let path = arg
+            .iter()
+            .rposition(|b| matches!(b, b'\\' | b'/' | b':'))
+            .map_or(0, |i| i + 1);
+        for name in names {
+            args.push([&arg[..path], &crate::dosstr::to_bytes(&name)].concat());
+        }
+    }
+    write32(cpu, var_at(V_ARGC), args.len() as u32)?;
+    // The array of the start, or of the last call, serves the same ones.
+    let old = read32(cpu, var_at(V_ARGV))?;
+    if string_array(cpu, old)?.iter().map(|(_, s)| s).eq(&args) {
+        return Some(());
+    }
+    // Without the memory for them the arguments stay as they were.
+    let size = args.iter().map(|a| a.len() as u32 + 1).sum::<u32>();
+    let table = 4 * (args.len() as u32 + 1);
+    let Some(array) = heap_alloc(cpu, table + size) else {
+        let argc = string_array(cpu, old)?.len() as u32;
+        return write32(cpu, var_at(V_ARGC), argc);
+    };
+    let mut copy = array + table;
+    for (i, arg) in args.iter().enumerate() {
+        put_cstr(cpu, copy, arg)?;
+        write32(cpu, array + 4 * i as u32, copy)?;
+        copy += arg.len() as u32 + 1;
+    }
+    write32(cpu, array + 4 * args.len() as u32, 0)?;
+    write32(cpu, var_at(V_ARGV), array)
+}
+
 /// __getmainargs(&argc, &argv, &env, wildcards, &startinfo): 0.
 pub fn getmainargs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    set_arguments(cpu, args[3] != 0)?;
     let argc = read32(cpu, var_at(V_ARGC))?;
     let argv = read32(cpu, var_at(V_ARGV))?;
     let environ = read32(cpu, var_at(V_ENVIRON))?;
@@ -339,7 +419,17 @@ pub fn getmainargs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// __wgetmainargs: the same, wide.
+/// CRTDLL's __GetMainArgs(&argc, &argv, &env, wildcards), which has no
+/// result: EAX holds `env`.
+pub fn crtdll_get_main_args(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[argc, argv, env, wildcards] = args else {
+        unreachable!()
+    };
+    getmainargs(cpu, &[argc, argv, env, wildcards, 0])?;
+    Some(env)
+}
+
+/// __wgetmainargs: the same, wide, and without wildcards.
 pub fn wgetmainargs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if make_wide(cpu).is_none() {
         if cpu.bus.guest_faulted() {
@@ -347,8 +437,12 @@ pub fn wgetmainargs(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         return Some(EOF);
     }
-    let argc = read32(cpu, var_at(V_ARGC))?;
     let argv = read32(cpu, var_at(V_WARGV))?;
+    let mut argc = 0;
+    while read32(cpu, argv + 4 * argc)? != 0 {
+        argc += 1;
+    }
+    write32(cpu, var_at(V_ARGC), argc)?;
     let environ = read32(cpu, var_at(V_WENVIRON))?;
     write32(cpu, args[0], argc)?;
     write32(cpu, args[1], argv)?;
@@ -586,11 +680,20 @@ pub fn exit_now(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     None
 }
 
-/// _amsg_exit(number): "runtime error R60nn" and the end, with 255.
+/// _amsg_exit(number): "runtime error R60nn" and the end, with 255,
+/// through the function `_aexit_rtn` points to. If a program's function
+/// returns, so does _amsg_exit, which no probe has shown.
 pub fn amsg_exit(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let text = format!("\r\nruntime error R60{:02}\r\n", args[0] % 100);
     let _ = super::stdio::flush_all(cpu);
     super::io::write_fd(cpu, 2, text.as_bytes());
+    let exit = read32(cpu, var_at(V_AEXIT_RTN))?;
+    if exit != super::cxx::api_address("_exit") {
+        let resume = call::here(cpu);
+        if call_program(cpu, exit, &[255], C_SIGNAL, resume, &[0, 0]) {
+            return None;
+        }
+    }
     end_process(cpu, 255);
     None
 }
@@ -767,9 +870,11 @@ pub fn xcpt_filter(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
 }
 
-// Structured exception handling: _except_handler3.
+// Structured exception handling: _except_handler3, and _except_handler2
+// of the code older compilers made.
 //
-// The frame a function with __try makes, at EBP - 10h, as `frame`:
+// The frame a function with __try makes for _except_handler3, at
+// EBP - 10h, as `frame`:
 //   frame - 8   the stack pointer of the function's body
 //   frame - 4   EXCEPTION_POINTERS of the exception, for the filters
 //   frame + 0   the next frame
@@ -777,6 +882,14 @@ pub fn xcpt_filter(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 //   frame + 8   the scope table: 12 bytes for each __try (the enclosing
 //               level, the filter or 0 for __finally, the handler)
 //   frame + 12  the level the function is in, -1 outside every __try
+//
+// The one for _except_handler2, at EBP - 38h in DirectX 1's DXSETUP.EXE,
+// has the first four fields too, and then:
+//   frame + 16  the function's EBP, which its filters and blocks get
+//   frame + 20  EXCEPTION_POINTERS of the exception, for the filters
+// The function's own code keeps its stack pointer (at EBP - 10h) and loads
+// it at the start of a handler. Both handlers run the same search and the
+// same unwinding (fixtures/probe-crtdll-startup, on Windows 98 SE).
 
 const UNWINDING: u32 = 0x06;
 const TRYLEVEL_NONE: u32 = u32::MAX;
@@ -807,6 +920,22 @@ fn restore_registers(cpu: &mut Cpu, regs: &[u32]) {
 
 /// _except_handler3(record, frame, context, dispatcher).
 pub fn except_handler3(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let frame = args[1];
+    except_handler(cpu, args, frame.wrapping_add(0x10), frame.wrapping_sub(4), 0)
+}
+
+/// _except_handler2(record, frame, context, dispatcher), for the older
+/// frame.
+pub fn except_handler2(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let frame = args[1];
+    let ebp = read32(cpu, frame.wrapping_add(16))?;
+    except_handler(cpu, args, ebp, frame.wrapping_add(20), OLDER)
+}
+
+/// What both handlers do, for a function whose EBP is `ebp` and whose
+/// filters find the EXCEPTION_POINTERS through the word at `shown`. `kind`
+/// is `OLDER` for the older frame.
+fn except_handler(cpu: &mut Cpu, args: &[u32], ebp: u32, shown: u32, kind: u32) -> Option<u32> {
     let &[record, frame, ctx, _] = args else {
         unreachable!()
     };
@@ -819,38 +948,56 @@ pub fn except_handler3(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // Unwinding: the frame's __finally blocks, then on.
         let mut d = vec![M_RETURN, frame, TRYLEVEL_NONE, CONTINUE_SEARCH];
         d.extend(regs);
+        d.push(ebp);
         local_unwind(cpu, resume, d);
         return None;
     }
-    // The filters see the exception through frame - 4.
     let pointers = cpu.esp().wrapping_sub(8);
     if !cpu.bus.guest_probe(pointers.wrapping_sub(64), 72, true) {
         return None;
     }
     write32(cpu, pointers, record)?;
     write32(cpu, pointers + 4, ctx)?;
-    write32(cpu, frame.wrapping_sub(4), pointers)?;
+    write32(cpu, shown, pointers)?;
     cpu.set_esp(pointers);
     let mut d = vec![record, frame, ctx, level];
     d.extend(regs);
+    d.extend([ebp, kind]);
     search(cpu, resume, d);
     None
 }
 
+/// The EBP of the function whose frame is d[1], for its filters and
+/// blocks: d[8], or in the save state of a build that knew only
+/// _except_handler3's frames, 10h after the frame.
+fn function_ebp(d: &[u32]) -> u32 {
+    d.get(8).copied().unwrap_or(d[1].wrapping_add(0x10))
+}
+
+/// d[9] for a frame of _except_handler2's.
+const OLDER: u32 = 1;
+
+/// The most levels a search or an unwind goes through: a scope table whose
+/// levels go round would never end.
+const MAX_LEVELS: usize = 0x1_0000;
+
 /// Call the filter of the level d[3], or of an enclosing one; with none
-/// left, return ContinueSearch. `d`: the record, frame, context, level
-/// and the caller's registers.
+/// left, return ContinueSearch. `d`: the record, frame, context, level,
+/// the caller's registers, the function's EBP and the frame's kind.
 fn search(cpu: &mut Cpu, resume: (u32, u32), mut d: Vec<u32>) {
     let frame = d[1];
     let scope = cpu.bus.guest_read_32(frame + 8);
-    while d[3] != TRYLEVEL_NONE {
-        let entry = scope.wrapping_add(12 * d[3]);
+    for _ in 0..MAX_LEVELS {
+        if d[3] == TRYLEVEL_NONE {
+            break;
+        }
+        let entry = scope.wrapping_add(d[3].wrapping_mul(12));
         let filter = cpu.bus.guest_read_32(entry + 4);
         if cpu.bus.guest_faulted() {
             break;
         }
         if filter != 0 {
-            cpu.set_ebp(frame + 0x10);
+            cpu.set_ebp(function_ebp(&d));
             if call_program(cpu, filter, &[], C_FILTER, resume, &d) {
                 return;
             }
@@ -866,7 +1013,7 @@ fn search(cpu: &mut Cpu, resume: (u32, u32), mut d: Vec<u32>) {
 /// exception was (-1), or the search goes on (0).
 pub fn filter_returned(cpu: &mut Cpu, value: u32, call: Call) {
     let mut d = call.data;
-    if d.len() != 8 {
+    if d.len() < 8 {
         return;
     }
     let (record, frame, level) = (d[0], d[1], d[3]);
@@ -877,6 +1024,7 @@ pub fn filter_returned(cpu: &mut Cpu, value: u32, call: Call) {
             // within the __try, then the handler.
             let mut u = vec![M_HANDLER, frame, level, 0];
             u.extend_from_slice(&d[4..8]);
+            u.extend([function_ebp(&d), d.get(9).copied().unwrap_or(0)]);
             if !global_unwind(cpu, frame, call.resume, &u) {
                 restore_registers(cpu, &d[4..8]);
                 call::finish(cpu, call.resume, CONTINUE_SEARCH);
@@ -926,11 +1074,12 @@ pub fn rtl_unwound(cpu: &mut Cpu, _: u32, call: Call) {
 
 /// Run the `__finally` blocks of the frame d[1] from its level down to
 /// the level d[2], then do what d[0] says (`M_RETURN` and the others).
-/// `d`: the mode, the frame, the level, a value and four more words.
+/// `d`: the mode, the frame, the level, a value, four more words, the
+/// function's EBP and, for M_HANDLER, the frame's kind.
 fn local_unwind(cpu: &mut Cpu, resume: (u32, u32), d: Vec<u32>) {
     let frame = d[1];
     let stop = d[2];
-    loop {
+    for _ in 0..MAX_LEVELS {
         let level = cpu.bus.guest_read_32(frame + 12);
         let scope = cpu.bus.guest_read_32(frame + 8);
         if cpu.bus.guest_faulted() || level == stop || level == TRYLEVEL_NONE {
@@ -945,7 +1094,7 @@ fn local_unwind(cpu: &mut Cpu, resume: (u32, u32), d: Vec<u32>) {
         }
         cpu.bus.guest_write_32(frame + 12, prev);
         if filter == 0 {
-            cpu.set_ebp(frame + 0x10);
+            cpu.set_ebp(function_ebp(&d));
             let depth = state(cpu, S_ABNORMAL);
             set_state(cpu, S_ABNORMAL, depth + 1);
             if call_program(cpu, handler, &[], C_FINALLY, resume, &d) {
@@ -974,12 +1123,19 @@ fn unwound(cpu: &mut Cpu, resume: (u32, u32), d: &[u32]) {
             let entry = scope.wrapping_add(12 * d[2]);
             let prev = cpu.bus.guest_read_32(entry);
             let handler = cpu.bus.guest_read_32(entry + 8);
-            let esp = cpu.bus.guest_read_32(frame.wrapping_sub(8));
             cpu.bus.guest_write_32(frame + 12, prev);
             restore_registers(cpu, &d[4..8]);
-            cpu.set_ebp(frame + 0x10);
-            cpu.set_esp(esp);
-            call::unwound_to(cpu, esp);
+            cpu.set_ebp(function_ebp(d));
+            if d.get(9) == Some(&OLDER) {
+                // The handler starts on the stack as the unwinding left
+                // it, and loads the function's stack pointer itself. The
+                // calls made above the frame won't return.
+                call::unwound_to(cpu, frame);
+            } else {
+                let esp = cpu.bus.guest_read_32(frame.wrapping_sub(8));
+                cpu.set_esp(esp);
+                call::unwound_to(cpu, esp);
+            }
             cpu.set_eip(handler);
         }
         M_LONGJMP => long_jump(cpu, d[3], d[4]),
@@ -991,12 +1147,21 @@ fn unwound(cpu: &mut Cpu, resume: (u32, u32), d: &[u32]) {
 }
 
 /// _local_unwind2(frame, level): the frame's __finally blocks down to
-/// `level`, for a return or goto out of a __try.
+/// `level`, for a return or goto out of a __try. The blocks get the
+/// caller's EBP, so it serves both kinds of frame.
 pub fn local_unwind2(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    read32(cpu, args[0] + 12)?;
+    let ebp = cpu.ebp();
+    unwind_for(cpu, args[0], args[1], ebp)
+}
+
+/// Run the `__finally` blocks of `frame` down to `level` with the
+/// function's EBP `ebp`, then return.
+fn unwind_for(cpu: &mut Cpu, frame: u32, level: u32, ebp: u32) -> Option<u32> {
+    read32(cpu, frame + 12)?;
     let resume = call::here(cpu);
-    let mut d = vec![M_RETURN, args[0], args[1], 0];
+    let mut d = vec![M_RETURN, frame, level, 0];
     d.extend(saved_registers(cpu));
+    d.push(ebp);
     local_unwind(cpu, resume, d);
     None
 }
@@ -1157,8 +1322,19 @@ fn unwind_setjmp_frame(cpu: &mut Cpu, resume: (u32, u32), buffer: u32, value: u3
     }
     if !marked {
         // A buffer of _setjmp's: the frame's __finally blocks, then the
-        // jump (`unwound`'s M_LONGJMP).
-        let d = vec![M_LONGJMP, registration, level, buffer, value, 0, 0, 0];
+        // jump (`unwound`'s M_LONGJMP), with the EBP setjmp saved.
+        let ebp = cpu.bus.guest_read_32(buffer);
+        let d = vec![
+            M_LONGJMP,
+            registration,
+            level,
+            buffer,
+            value,
+            0,
+            0,
+            0,
+            ebp,
+        ];
         local_unwind(cpu, resume, d);
     } else if unwind == 0
         || !call_program(cpu, unwind, &[buffer], C_LONGJMP, resume, &[buffer, value])
@@ -1181,7 +1357,8 @@ pub fn longjmp_unwound(cpu: &mut Cpu, _: u32, call: Call) {
 pub fn seh_longjmp_unwind(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let registration = read32(cpu, args[0] + JMP_REGISTRATION)?;
     let level = read32(cpu, args[0] + JMP_TRYLEVEL)?;
-    local_unwind2(cpu, &[registration, level])
+    let ebp = read32(cpu, args[0])?;
+    unwind_for(cpu, registration, level, ebp)
 }
 
 /// Back to setjmp's return with the registers it saved.
@@ -2369,13 +2546,58 @@ fn inherit_block(cpu: &mut Cpu) -> Vec<u8> {
     block
 }
 
-/// Start the program `path` with the arguments `argv`, joined by spaces
+/// The full path of the program `name` for the _spawn and _exec
+/// functions: from the current directory, a name without an extension
+/// with ".COM", ".EXE", ".BAT" and ".CMD" in turn. A batch file then
+/// starts only if argv[0] has its extension (kernel32/process.rs,
+/// `spawn_in`), and a .CMD never does. A drive without a path in front of
+/// the name isn't taken. Those
+/// with a p in their name (`on_path`) look in PATH's directories next for
+/// a name without a path. None of them looks in the running program's
+/// directory or the system's (fixtures/probe-application-name, Windows 98
+/// SE's MSVCRT.DLL). Windows 98 SE's own PATH has the Windows directory
+/// (fixtures/probe-win98-environment) and the built-in DOS's doesn't, so
+/// that comes after PATH's: "_spawnlp" of NOTEPAD.EXE starts it there.
+fn find_program(cpu: &mut Cpu, name: &str, on_path: bool) -> Option<String> {
+    use super::super::kernel32::files;
+    let file = name.rsplit(['\\', '/', ':']).next().unwrap_or(name);
+    let has_path = file.len() != name.len();
+    if name.len() == file.len() + 2 && name.as_bytes()[1] == b':' {
+        return None;
+    }
+    let extensions: &[&str] = if file.contains('.') {
+        &[""]
+    } else {
+        &[".COM", ".EXE", ".BAT", ".CMD"]
+    };
+    let mut directories = vec![files::current_directory(cpu)];
+    if on_path && !has_path {
+        let path = files::expand(cpu, "%PATH%");
+        directories.extend(path.split(';').filter(|d| !d.is_empty()).map(str::to_string));
+        directories.push(super::super::loader::WINDOWS_DIR.to_string());
+    }
+    directories.chunks(1).find_map(|directory| {
+        extensions
+            .iter()
+            .find_map(|e| files::search_in(cpu, directory, &format!("{name}{e}")))
+    })
+}
+
+/// Start the program `path`, looked for on PATH too if `on_path`
+/// (`find_program`), with the arguments `argv`, joined by spaces
 /// as MSVCRT joins them, and the environment `envp` (NULL for the
 /// running one's), as `mode` says: _P_WAIT waits for it and gives its
 /// exit code, _P_NOWAIT gives its process handle, _P_OVERLAY ends this
 /// process; the others start it and give 0. -1, errno set, when it
 /// can't start.
-fn spawn(cpu: &mut Cpu, mode: u32, path: u32, argv: u32, envp: u32) -> Option<u32> {
+fn spawn(
+    cpu: &mut Cpu,
+    mode: u32,
+    path: u32,
+    argv: u32,
+    envp: u32,
+    on_path: bool,
+) -> Option<u32> {
     let path = crate::dosstr::from_bytes(&cstr(cpu, path)?);
     let line = string_list(cpu, argv)?.join(" ");
     let environment = match envp {
@@ -2386,6 +2608,11 @@ fn spawn(cpu: &mut Cpu, mode: u32, path: u32, argv: u32, envp: u32) -> Option<u3
         set_errno(cpu, EINVAL);
         return Some(EOF);
     }
+    let Some(path) = find_program(cpu, &path, on_path) else {
+        set_doserrno(cpu, 2);
+        set_errno(cpu, ENOENT);
+        return Some(EOF);
+    };
     let size = super::super::kernel32::STARTUPINFO_SIZE;
     let mut startup = vec![0u8; size as usize];
     startup[..4].copy_from_slice(&size.to_le_bytes());
@@ -2452,31 +2679,54 @@ pub fn spawned(cpu: &mut Cpu, _: u32, call: Call) {
     call::finish(cpu, call.resume, code);
 }
 
-/// _spawnv(mode, path, argv) and _spawnvp, which looks in PATH too.
+/// _spawnv(mode, path, argv).
 pub fn spawnv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    spawn(cpu, args[0], args[1], args[2], 0)
+    spawn(cpu, args[0], args[1], args[2], 0, false)
+}
+
+/// _spawnvp(mode, name, argv): _spawnv, which looks in PATH too.
+pub fn spawnvp(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    spawn(cpu, args[0], args[1], args[2], 0, true)
 }
 
 /// _spawnve(mode, path, argv, envp).
 pub fn spawnve(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    spawn(cpu, args[0], args[1], args[2], args[3])
+    spawn(cpu, args[0], args[1], args[2], args[3], false)
 }
 
-/// _spawnl(mode, path, arg0, ..., NULL) and _spawnlp.
+/// _spawnl(mode, path, arg0, ..., NULL).
 pub fn spawnl(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let argv = varargs(cpu, 2);
-    spawn(cpu, args[0], args[1], argv, 0)
+    spawn(cpu, args[0], args[1], argv, 0, false)
 }
 
-/// _execv(path, argv) and _execvp: the program in this one's place.
+/// _spawnlp(mode, name, arg0, ..., NULL): _spawnl, which looks in PATH
+/// too.
+pub fn spawnlp(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let argv = varargs(cpu, 2);
+    spawn(cpu, args[0], args[1], argv, 0, true)
+}
+
+/// _execv(path, argv): the program in this one's place.
 pub fn execv(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    spawn(cpu, P_OVERLAY, args[0], args[1], 0)
+    spawn(cpu, P_OVERLAY, args[0], args[1], 0, false)
 }
 
-/// _execl(path, arg0, ..., NULL) and _execlp.
+/// _execvp(name, argv): _execv, which looks in PATH too.
+pub fn execvp(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    spawn(cpu, P_OVERLAY, args[0], args[1], 0, true)
+}
+
+/// _execl(path, arg0, ..., NULL).
 pub fn execl(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let argv = varargs(cpu, 1);
-    spawn(cpu, P_OVERLAY, args[0], argv, 0)
+    spawn(cpu, P_OVERLAY, args[0], argv, 0, false)
+}
+
+/// _execlp(name, arg0, ..., NULL): _execl, which looks in PATH too.
+pub fn execlp(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let argv = varargs(cpu, 1);
+    spawn(cpu, P_OVERLAY, args[0], argv, 0, true)
 }
 
 // The heap.

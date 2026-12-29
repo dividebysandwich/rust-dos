@@ -1,0 +1,4 @@
+caller descriptor play=1 pixel=0000FF
+after overwrite play=1 pixel=00FF00
+after removal play=1 pixel=FFFFFF
+done

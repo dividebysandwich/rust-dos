@@ -8,6 +8,16 @@
 //! byte L is in plane L & 3 at L >> 2, as the chip lays it out, so the
 //! Super VGA modes keep the VGA's latches and write modes. The registers
 //! follow DOSBox-X's vga_tseng.cpp and 86Box's vid_et4000.c.
+//!
+//! DOSBox-X's vga_tseng.cpp is under the GPL 2.0 or later: Copyright (C)
+//! 2002-2021 The DOSBox Team.
+//!
+//! 86Box's vid_et4000.c is under the GPL 2.0 or later: Copyright 2017-2018
+//! Fred N. van Kempen, Copyright 2016-2018 Miran Grca, Copyright 2008-2018
+//! Sarah Walker.
+//!
+//! The DAC follows 86Box's vid_ramdac_sc1148x.c (86Box is under the GPL 2.0
+//! or later): Copyright 2020 TheCollector1995.
 
 use super::vga::VgaCard;
 

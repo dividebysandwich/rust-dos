@@ -1,0 +1,6 @@
+option quiet
+system windows dll
+name BAD.DLL
+file badwin.obj
+export Entry.1=unused,WEP.17=wep
+export DllEntryPoint.30=dllentry resident

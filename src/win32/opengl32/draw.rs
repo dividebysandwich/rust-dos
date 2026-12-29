@@ -22,13 +22,13 @@
 
 use super::super::ddraw::d3d::device::{
     self as inner_device, RS_ALPHAFUNC, RS_BLENDOP, RS_CLIPPING, RS_CLIPPLANEENABLE,
-    RS_COLORWRITEENABLE, RS_CULLMODE, RS_DESTBLEND, RS_FILLMODE, RS_FOGDENSITY, RS_FOGENABLE,
-    RS_FOGEND, RS_FOGSTART, RS_FOGTABLEMODE, RS_FOGVERTEXMODE, RS_LIGHTING, RS_SHADEMODE,
-    RS_SPECULARENABLE, RS_SRCBLEND, RS_ZENABLE, RS_ZFUNC, RS_ZWRITEENABLE, TA_CURRENT, TA_DIFFUSE,
-    TA_TEXTURE, TOP_ADD, TOP_BLENDTEXTUREALPHA, TOP_DISABLE, TOP_MODULATE, TOP_SELECTARG1,
-    TOP_SELECTARG2, TSS_ADDRESSU, TSS_ADDRESSV, TSS_ALPHAARG1, TSS_ALPHAARG2, TSS_ALPHAOP,
-    TSS_COLORARG1, TSS_COLORARG2, TSS_COLOROP, TSS_MAGFILTER, TSS_MINFILTER, TSS_MIPFILTER,
-    TSS_TEXCOORDINDEX,
+    RS_COLORWRITEENABLE, RS_CULLMODE, RS_DEPTHBIAS, RS_DESTBLEND, RS_FILLMODE, RS_FOGDENSITY,
+    RS_FOGENABLE, RS_FOGEND, RS_FOGSTART, RS_FOGTABLEMODE, RS_FOGVERTEXMODE, RS_LIGHTING,
+    RS_SHADEMODE, RS_SLOPESCALEDEPTHBIAS, RS_SPECULARENABLE, RS_SRCBLEND, RS_ZENABLE, RS_ZFUNC,
+    RS_ZWRITEENABLE, TA_CURRENT, TA_DIFFUSE, TA_TEXTURE, TOP_ADD, TOP_BLENDTEXTUREALPHA,
+    TOP_DISABLE, TOP_MODULATE, TOP_SELECTARG1, TOP_SELECTARG2, TSS_ADDRESSU, TSS_ADDRESSV,
+    TSS_ALPHAARG1, TSS_ALPHAARG2, TSS_ALPHAOP, TSS_COLORARG1, TSS_COLORARG2, TSS_COLOROP,
+    TSS_MAGFILTER, TSS_MINFILTER, TSS_MIPFILTER, TSS_TEXCOORDINDEX,
 };
 use super::super::ddraw::d3d::hal::{
     RS_ALPHABLENDENABLE, RS_ALPHAREF, RS_ALPHATESTENABLE, RS_COLORKEYENABLE, RS_DITHERENABLE,
@@ -50,9 +50,10 @@ use super::texture::{self, GL_ADD, GL_CLAMP, GL_DECAL, GL_LINEAR, GL_REPLACE};
 use super::tnl::{self, Why};
 use super::{
     Array, CAP_ALPHA_TEST, CAP_BLEND, CAP_COLOR_MATERIAL, CAP_CULL_FACE, CAP_DEPTH_TEST,
-    CAP_DITHER, CAP_FOG, CAP_LIGHTING, CAP_NORMALIZE, CAP_POLYGON_OFFSET_FILL, CAP_SCISSOR_TEST,
-    Context, GL_INVALID_ENUM, GL_INVALID_OPERATION, GL_INVALID_VALUE, ImmVertex, Settings, Texture,
-    UNITS, ctx, current, error, signed_unit, state,
+    CAP_DITHER, CAP_FOG, CAP_LIGHTING, CAP_NORMALIZE, CAP_POLYGON_OFFSET_FILL,
+    CAP_POLYGON_OFFSET_LINE, CAP_POLYGON_OFFSET_POINT, CAP_SCISSOR_TEST, Context, GL_INVALID_ENUM,
+    GL_INVALID_OPERATION, GL_INVALID_VALUE, ImmVertex, Settings, Texture, UNITS, ctx, current,
+    error, signed_unit, state,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -460,6 +461,7 @@ fn applied_in(
         _ => 3,
     };
     let planes = c.clip.on();
+    let offset = polygon_offset(c);
     let render = vec![
         (RS_ZENABLE, depth as u32),
         (RS_ZWRITEENABLE, (depth && c.depth_mask) as u32),
@@ -495,6 +497,10 @@ fn applied_in(
         (RS_COLORWRITEENABLE, color_write(c.color_mask)),
         // D3DBLENDOP_ADD: OpenGL 1.1 has no other.
         (RS_BLENDOP, 1),
+        // A ToadForce takes the polygon offset from the numbers of Direct3D
+        // 9's states, the units as they are.
+        (RS_SLOPESCALEDEPTHBIAS, offset[0].to_bits()),
+        (RS_DEPTHBIAS, offset[1].to_bits()),
     ];
 
     // The units that texture: the first ones, each with a texture that
@@ -534,13 +540,9 @@ fn applied_in(
         stages.push((s, TSS_ALPHAOP, TOP_DISABLE));
     }
 
-    // Polygon offset: the units, and the factor as if the slope were
-    // one step, as the card adds one bias to a whole triangle.
-    let depth_bias = if on(CAP_POLYGON_OFFSET_FILL) {
-        (c.offset[0] + c.offset[1]).round().clamp(-32768.0, 32767.0) as i16
-    } else {
-        0
-    };
+    // A 3dfx card has one number for the polygon offset: the units, and
+    // the factor as if the slope were one step.
+    let depth_bias = (offset[0] + offset[1]).round().clamp(-32768.0, 32767.0) as i16;
     let projection = c.projection.last().copied().unwrap_or(IDENTITY);
     Applied {
         inner: c.inner,
@@ -555,6 +557,30 @@ fn applied_in(
         color_off: !c.color_mask[..3].iter().any(|&m| m),
         planes: Since(planes),
     }
+}
+
+/// The polygon offset's factor and units for the mode polygons are drawn
+/// in, 0 where its switch is off (OpenGL 1.1's section 3.5.5). A number so
+/// large that it reaches an end of the depth range on any slope is cut to
+/// one that still does.
+fn polygon_offset(c: &Settings) -> [f32; 2] {
+    let switch = match c.polygon_mode {
+        GL_POINT => CAP_POLYGON_OFFSET_POINT,
+        GL_LINE => CAP_POLYGON_OFFSET_LINE,
+        _ => CAP_POLYGON_OFFSET_FILL,
+    };
+    if c.caps & switch == 0 {
+        return [0.0; 2];
+    }
+    const MOST: f32 = 16777216.0;
+    let number = |v: f32| {
+        if v.is_nan() {
+            0.0
+        } else {
+            v.clamp(-MOST, MOST)
+        }
+    };
+    c.offset.map(number)
 }
 
 /// Direct3D's vertex fog mode of the context's fog.
@@ -639,9 +665,16 @@ fn same_viewport(a: &inner_device::Viewport7, b: &inner_device::Viewport7) -> bo
 /// third of each triangle of a strip or fan, and the first of a
 /// polygon. Direct3D takes the first vertex of a line or triangle and
 /// the second of a fan's triangle.
+#[cfg(test)]
 pub(super) fn primitives(kind: u32, order: &[u32]) -> Vec<Prim> {
-    let n = order.len();
     let mut out = Vec::new();
+    add_primitives(kind, order, &mut out);
+    out
+}
+
+/// Add the primitives of `kind` that the vertices `order` make to `out`.
+fn add_primitives(kind: u32, order: &[u32], out: &mut Vec<Prim>) {
+    let n = order.len();
     match kind {
         GL_POINTS => out.extend(order.iter().map(|&i| Prim::Point(i))),
         GL_LINES => out.extend(
@@ -715,7 +748,6 @@ pub(super) fn primitives(kind: u32, order: &[u32]) -> Vec<Prim> {
         }
         _ => {}
     }
-    out
 }
 
 /// How many of the triangles `primitives` makes of `kind` make one
@@ -1092,7 +1124,10 @@ pub fn waiting_pid(w: &Waiting, s: &super::State) -> Option<u32> {
 /// their vertices. The card takes a flat primitive's color from its
 /// last vertex (`FLAT_VERTEX`), so with `flat` a triangle starts after
 /// the vertex that gives its color, wound as it was.
-fn card_lists(prims: &[Prim], flat: bool) -> Vec<(u32, Vec<u32>)> {
+///
+/// The first list is made in `room`, whose contents go.
+fn card_lists(prims: &[Prim], flat: bool, mut room: Vec<u32>) -> Vec<(u32, Vec<u32>)> {
+    room.clear();
     let mut out: Vec<(u32, Vec<u32>)> = Vec::new();
     for p in prims {
         let (kind, places): (u32, [u32; 3]) = match *p {
@@ -1102,18 +1137,25 @@ fn card_lists(prims: &[Prim], flat: bool) -> Vec<(u32, Vec<u32>)> {
             Prim::Triangle([a, b, c], provoking, _) if flat && provoking == b => (4, [c, a, b]),
             Prim::Triangle(t, ..) => (4, t),
         };
-        let places = &places[..(kind as usize).min(3)];
+        // Each kind's number of places by itself: with a length that isn't
+        // known, the copy is a call of the C library's memcpy.
+        let add = |list: &mut Vec<u32>| match kind {
+            1 => list.push(places[0]),
+            2 => list.extend_from_slice(&[places[0], places[1]]),
+            _ => list.extend_from_slice(&places),
+        };
         match out.last_mut() {
-            Some((last, list)) if *last == kind => list.extend_from_slice(places),
+            Some((last, list)) if *last == kind => add(list),
             _ => {
                 // The draws that wait are nearly always of one kind, so
                 // the first list gets room for all the primitives. A
                 // later list, after a change of kind, grows as it
                 // fills: room for the rest in each would add up when
                 // the kinds alternate.
-                let room = if out.is_empty() { prims.len() } else { 1 };
-                let mut list = Vec::with_capacity(room * places.len());
-                list.extend_from_slice(places);
+                let mut list = std::mem::take(&mut room);
+                let count = if out.is_empty() { prims.len() } else { 1 };
+                list.reserve(count * (kind as usize).min(3));
+                add(&mut list);
                 out.push((kind, list));
             }
         }
@@ -1121,11 +1163,34 @@ fn card_lists(prims: &[Prim], flat: bool) -> Vec<(u32, Vec<u32>)> {
     out
 }
 
+/// Whether the primitives of a draw are polygons, rather than lines or
+/// points: one draw has one kind.
+fn polygons(prims: &[Prim]) -> bool {
+    matches!(prims.first(), Some(Prim::Triangle(..)))
+}
+
+/// The bias that `bias`, a polygon offset, gives `prims` on a 3dfx card,
+/// whose bias goes for all it draws: the offset moves no lines or points.
+fn bias_of(bias: i16, prims: &[Prim]) -> i16 {
+    match polygons(prims) {
+        true => bias,
+        false => 0,
+    }
+}
+
 /// Draw what waits (`Waiting`), if anything does.
 pub fn flush_waiting(cpu: &mut Cpu) {
-    let Some(w) = state(cpu).waiting.take() else {
+    let Some(mut w) = state(cpu).waiting.take() else {
         return;
     };
+    // A ToadForce knows by itself what the offset moves.
+    w.applied.depth_bias = bias_of(w.applied.depth_bias, &w.prims);
+    draw_waiting(cpu, &w);
+    state(cpu).spare.keep(w);
+}
+
+/// Draw `w`, which waited.
+fn draw_waiting(cpu: &mut Cpu, w: &Waiting) {
     let put = {
         let _profile = crate::profile::zone(crate::profile::Zone::OpenGlApply);
         put(cpu, &w.applied, w.card.is_some())
@@ -1139,7 +1204,8 @@ pub fn flush_waiting(cpu: &mut Cpu) {
         return;
     };
     let flat = w.applied.render.contains(&(RS_SHADEMODE, 1));
-    let lists = card_lists(&w.prims, flat);
+    let room = std::mem::take(&mut state(cpu).spare.places);
+    let mut lists = card_lists(&w.prims, flat, room);
     let layout = if gl.lighting.is_some() {
         lit_layout()
     } else {
@@ -1156,6 +1222,35 @@ pub fn flush_waiting(cpu: &mut Cpu) {
             cpu.bus
                 .log_string("[W32] OPENGL32: the card refused draws it was to transform");
         }
+    }
+    if let Some((_, places)) = lists.first_mut() {
+        state(cpu).spare.places = std::mem::take(places);
+    }
+}
+
+/// Memory of draws that waited and are drawn, for the next ones: a
+/// program that changes its state often makes thousands of them a second.
+/// What is in it is of no use to them, and is cleared before they use it.
+#[derive(Clone, Debug, Default)]
+pub struct Spare {
+    packed: Vec<u32>,
+    prims: Vec<Prim>,
+    /// `card_lists`' first list.
+    places: Vec<u32>,
+}
+
+impl Spare {
+    /// Keep the memory of `w`. A list that never got any doesn't take the
+    /// place of one that has some.
+    fn keep(&mut self, w: Waiting) {
+        fn emptied<T>(kept: &mut Vec<T>, mut list: Vec<T>) {
+            if list.capacity() > kept.capacity() {
+                list.clear();
+                *kept = list;
+            }
+        }
+        emptied(&mut self.packed, w.packed);
+        emptied(&mut self.prims, w.prims);
     }
 }
 
@@ -1190,49 +1285,92 @@ impl Source<'_> {
 /// `ImmVertex`es: no texture coordinates generated, and the card
 /// transforming them.
 fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
+    draw_or_join(cpu, kind, source, order, false);
+}
+
+/// `draw`, but with `joining` only if the draw joins those that wait, or
+/// draws nothing: false, with nothing drawn or changed, if it doesn't.
+fn draw_or_join(
+    cpu: &mut Cpu,
+    kind: u32,
+    source: Source<'_>,
+    order: Option<&[u32]>,
+    joining: bool,
+) -> bool {
+    let mut scratch = std::mem::take(&mut state(cpu).scratch);
+    let done = draw_in(cpu, kind, source, order, &mut scratch, joining);
+    scratch.prims.clear();
+    state(cpu).scratch = scratch;
+    done
+}
+
+/// Memory for a draw's work, kept from one to the next: a program that
+/// draws a triangle or a quad at a time makes thousands of draws a frame.
+#[derive(Clone, Debug, Default)]
+pub struct Scratch {
+    /// 0, 1, 2 and so on: the order of a draw that gives none.
+    counting: Vec<u32>,
+    /// The draw's primitives.
+    prims: Vec<Prim>,
+}
+
+impl Scratch {
+    /// 0 to `count` - 1, and the primitives' memory.
+    fn split(&mut self, count: usize) -> (&[u32], &mut Vec<Prim>) {
+        if self.counting.len() < count {
+            self.counting
+                .extend(self.counting.len() as u32..count as u32);
+        }
+        (&self.counting[..count], &mut self.prims)
+    }
+}
+
+/// `draw_or_join`, working in `scratch`, whose primitives are empty.
+fn draw_in(
+    cpu: &mut Cpu,
+    kind: u32,
+    source: Source<'_>,
+    order: Option<&[u32]>,
+    scratch: &mut Scratch,
+    joining: bool,
+) -> bool {
     let count = source.len();
     if count == 0 {
-        return;
+        return true;
     }
     let _profile = crate::profile::zone(crate::profile::Zone::OpenGl);
     let Some((index, _)) = current(cpu) else {
-        return;
+        return true;
     };
     let Some(Some(c)) = state(cpu).contexts.get(index) else {
-        return;
+        return true;
     };
     if c.target == 0 {
-        return;
+        return true;
     }
     let dd = c.dd;
     let transforms = hal::transforms_gl(cpu, dd);
     let st = state(cpu);
     let Some(Some(c)) = st.contexts.get_mut(index) else {
-        return;
+        return true;
     };
     let faces = !(c.caps & CAP_CULL_FACE != 0 && c.cull_face == GL_FRONT_AND_BACK);
     // The order a glDrawElements gives, whose vertices are the only
     // ones the processor lights.
     let named = order;
-    let all: Vec<u32>;
-    let order = match order {
-        Some(o) => o,
-        None => {
-            all = (0..count as u32).collect();
-            &all
-        }
-    };
+    let (all, prims) = scratch.split(count);
+    let order = order.unwrap_or(all);
     let triangles = matches!(
         kind,
         GL_TRIANGLES | GL_TRIANGLE_STRIP | GL_TRIANGLE_FAN | GL_QUADS | GL_QUAD_STRIP | GL_POLYGON
     );
     if triangles && !faces {
-        return;
+        return true;
     }
-    let mut prims = primitives(kind, order);
+    add_primitives(kind, order, prims);
     // Nothing is drawn with a viewport off the buffers.
     if prims.is_empty() || applied_of(c, &st.lists).is_none() {
-        return;
+        return true;
     }
     // The arrays' vertices are made only where something takes them
     // as `ImmVertex`es: the texture coordinates generated below, or
@@ -1262,11 +1400,29 @@ fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
     };
     let stamp = c.stamp();
     let lit_stamp = super::Stamped::stamp(&c.lighting);
+    let on_card = path.is_ok();
+    // The draws that wait take this one if they are the context's, go
+    // the same way and have its state: its stamp, or the state made
+    // anew and equal.
+    // The card's state is the context's copy (`tnl::state_of`), which
+    // the two stamps stand for.
+    let joins = st.waiting.as_ref().is_some_and(|w| {
+        w.context == index as u32
+            && w.card.is_some() == on_card
+            && w.count() + count <= WAITING_VERTICES
+            && ((w.stamp == stamp && w.lit_stamp == lit_stamp)
+                || (applied_of(c, &st.lists).is_some_and(|a| a.same(&w.applied))
+                    && (!on_card || w.card.as_ref() == card_of(c))))
+            && bias_of(w.applied.depth_bias, &w.prims) == bias_of(w.applied.depth_bias, prims)
+    });
+    if joining && !joins {
+        return false;
+    }
     // `counter` is the place of the ToadForce's count the draw adds to.
-    let (vertices, on_card, counter) = match path {
+    let (vertices, counter) = match path {
         // The card's vertices go to those that wait as they are
         // packed, below.
-        Ok(()) => (Vec::new(), true, tnl::COUNT_CARD),
+        Ok(()) => (Vec::new(), tnl::COUNT_CARD),
         Err(why) => {
             let made: Vec<ImmVertex>;
             let raw = match arrays {
@@ -1286,26 +1442,13 @@ fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
             let (vertices, backs) = shaded(c, raw, used.as_deref());
             // Points and lines take the front colors.
             let vertices = match backs {
-                Some(backs) if triangles => back_faces(c, &vertices, &backs, &mut prims, per),
+                Some(backs) if triangles => back_faces(c, &vertices, &backs, prims, per),
                 _ => vertices,
             };
-            (vertices, false, tnl::count_of(why))
+            (vertices, tnl::count_of(why))
         }
     };
     c.drawn = true;
-    // The draws that wait take this one if they are the context's, go
-    // the same way and have its state: its stamp, or the state made
-    // anew and equal.
-    // The card's state is the context's copy (`tnl::state_of`), which
-    // the two stamps stand for.
-    let joins = st.waiting.as_ref().is_some_and(|w| {
-        w.context == index as u32
-            && w.card.is_some() == on_card
-            && w.count() + count <= WAITING_VERTICES
-            && ((w.stamp == stamp && w.lit_stamp == lit_stamp)
-                || (applied_of(c, &st.lists).is_some_and(|a| a.same(&w.applied))
-                    && (!on_card || w.card.as_ref() == card_of(c))))
-    });
     let n = count as u64;
     // The card's vertices as it takes them, added to `packed`.
     let matrices = texture_matrices(c);
@@ -1340,13 +1483,15 @@ fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
         }));
     } else {
         let Some(applied) = applied_of(c, &st.lists).cloned() else {
-            return;
+            return true;
         };
         let card = if on_card { card_of(c).cloned() } else { None };
         let mut packed = Vec::new();
         if on_card {
+            packed = std::mem::take(&mut st.spare.packed);
             pack_all(&mut packed);
         }
+        let spare = std::mem::take(&mut st.spare.prims);
         let waiting = Waiting {
             context: index as u32,
             stamp,
@@ -1355,7 +1500,7 @@ fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
             card,
             vertices,
             packed,
-            prims,
+            prims: std::mem::replace(prims, spare),
         };
         flush_waiting(cpu);
         state(cpu).waiting = Some(waiting);
@@ -1364,6 +1509,7 @@ fn draw(cpu: &mut Cpu, kind: u32, source: Source<'_>, order: Option<&[u32]>) {
     if on_card {
         hal::toadforce::count_gl(cpu, tnl::COUNT_VERTICES, n);
     }
+    true
 }
 
 /// The card's state of the context `c`, when it has one that is made
@@ -1478,6 +1624,8 @@ pub(super) fn draw_fragments(
             RS_SHADEMODE => 1,
             // The clip planes cut the raster position, not its fragments.
             RS_CLIPPLANEENABLE => 0,
+            // Nor does the polygon offset move them.
+            RS_SLOPESCALEDEPTHBIAS | RS_DEPTHBIAS => 0,
             _ => *v,
         };
     }
@@ -1526,7 +1674,7 @@ pub(super) fn draw_fragments(
 }
 
 /// Whether a primitive is one there is.
-fn valid_kind(kind: u32) -> bool {
+pub(super) fn valid_kind(kind: u32) -> bool {
     kind <= GL_POLYGON
 }
 
@@ -1543,9 +1691,15 @@ pub fn begin(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     // A glBegin between glBegin and glEnd doesn't get here: the calls
     // are refused there (`lists::refused`).
-    c.begin = Some(args[0]);
-    c.vertices.clear();
+    start(c, args[0]);
     Some(0)
+}
+
+/// Gather the vertices of a primitive of the kind `kind` from here on.
+#[inline]
+pub(super) fn start(c: &mut Context, kind: u32) {
+    c.begin = Some(kind);
+    c.vertices.clear();
 }
 
 /// glEnd().
@@ -1558,10 +1712,60 @@ pub fn end(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         error(cpu, GL_INVALID_OPERATION);
         return Some(0);
     };
-    let gathered = std::mem::take(&mut c.vertices);
+    let mut gathered = std::mem::take(&mut c.vertices);
     drop(profile);
     draw(cpu, kind, Source::Vertices(&gathered), None);
+    // The next glBegin's vertices go in the same memory.
+    if let Some(c) = ctx(cpu) {
+        gathered.clear();
+        c.vertices = gathered;
+    }
     Some(0)
+}
+
+/// Whether glEnd's draw in the context at `index` looks like one that
+/// joins the draws that wait: they are the same context's and have its
+/// state, and there is room. That is nearly every glEnd of a game that
+/// gives each triangle a glBegin and glEnd of its own.
+pub(super) fn end_may_join(cpu: &mut Cpu, index: usize) -> bool {
+    let st = state(cpu);
+    let Some(Some(c)) = st.contexts.get(index) else {
+        return false;
+    };
+    c.begin.is_some()
+        && st.waiting.as_ref().is_some_and(|w| {
+            w.context as usize == index
+                && w.stamp == c.stamp()
+                && w.lit_stamp == super::Stamped::stamp(&c.lighting)
+                && w.count() + c.vertices.len() <= WAITING_VERTICES
+        })
+}
+
+/// glEnd in the running thread's context, which is at `index`, if its
+/// draw joins the draws that wait: false, with nothing changed, if it
+/// doesn't, and `end` has to run.
+pub(super) fn end_joining(cpu: &mut Cpu, index: usize) -> bool {
+    let _profile = crate::profile::zone(crate::profile::Zone::OpenGlEnd);
+    fn context(cpu: &mut Cpu, index: usize) -> Option<&mut Context> {
+        state(cpu).contexts.get_mut(index)?.as_mut()
+    }
+    let Some(c) = context(cpu, index) else {
+        return false;
+    };
+    let Some(kind) = c.begin.take() else {
+        return false;
+    };
+    let mut gathered = std::mem::take(&mut c.vertices);
+    let done = draw_or_join(cpu, kind, Source::Vertices(&gathered), None, true);
+    if let Some(c) = context(cpu, index) {
+        if done {
+            gathered.clear();
+        } else {
+            c.begin = Some(kind);
+        }
+        c.vertices = gathered;
+    }
+    done
 }
 
 /// The texture matrices of the context's units that aren't the
@@ -1592,9 +1796,14 @@ fn texture_coords(m: &Option<Matrix>, t: [f32; 4]) -> [f32; 4] {
 /// coordinates, between glBegin and glEnd.
 pub fn vertex(cpu: &mut Cpu, position: [f32; 4]) {
     let _profile = crate::profile::zone(crate::profile::Zone::OpenGlVertex);
-    let Some(c) = ctx(cpu) else {
-        return;
-    };
+    if let Some(c) = ctx(cpu) {
+        add_vertex(c, position);
+    }
+}
+
+/// `vertex` in the context `c`.
+#[inline]
+pub(super) fn add_vertex(c: &mut Context, position: [f32; 4]) {
     if c.begin.is_none() {
         return;
     }
@@ -2508,6 +2717,44 @@ mod tests {
         assert_eq!(compare(0x0207), 8);
     }
 
+    /// Each way of drawing polygons has its own switch for the offset, and
+    /// the device gets the two numbers as they are.
+    #[test]
+    fn the_polygon_offset_goes_by_the_switch_of_the_polygon_mode() {
+        let mut c = super::super::new_context(0, 0, 1);
+        c.offset = [-1.0, 2.5];
+        let modes = [
+            (super::super::state::GL_FILL, CAP_POLYGON_OFFSET_FILL),
+            (GL_LINE, CAP_POLYGON_OFFSET_LINE),
+            (GL_POINT, CAP_POLYGON_OFFSET_POINT),
+        ];
+        for (mode, _) in modes {
+            for (_, on) in modes {
+                c.polygon_mode = mode;
+                c.caps = on;
+                let mine = modes.contains(&(mode, on));
+                let want = if mine { c.offset } else { [0.0; 2] };
+                assert_eq!(polygon_offset(&c), want, "{mode:x} {on:x}");
+            }
+        }
+        c.offset = [f32::NAN, f32::NEG_INFINITY];
+        assert_eq!(polygon_offset(&c), [0.0, -16777216.0]);
+    }
+
+    /// Lines and points of a 3dfx card get no polygon offset, so they
+    /// aren't drawn together with triangles that have one.
+    #[test]
+    fn a_polygon_offset_is_the_triangles_alone() {
+        let triangle = primitives(GL_TRIANGLES, &[0, 1, 2]);
+        let line = primitives(GL_LINES, &[0, 1]);
+        let point = primitives(GL_POINTS, &[0]);
+        assert_eq!(
+            [&triangle, &line, &point].map(|p| bias_of(-3, p)),
+            [-3, 0, 0]
+        );
+        assert_eq!([&triangle, &line, &point].map(|p| bias_of(0, p)), [0; 3]);
+    }
+
     #[test]
     fn a_viewport_past_the_left_edge_keeps_its_place() {
         let mut c = super::super::new_context(0, 0, 1);
@@ -2580,7 +2827,7 @@ mod tests {
         let triangles: Vec<Prim> = (0..100)
             .map(|i| Prim::Triangle([3 * i, 3 * i + 1, 3 * i + 2], 3 * i + 2, 7))
             .collect();
-        let lists = card_lists(&triangles, false);
+        let lists = card_lists(&triangles, false, Vec::new());
         assert_eq!(lists, [(4, (0..300).collect::<Vec<u32>>())]);
         // The room it was made with: a list that grew to its 300 places
         // would have more.
@@ -2592,7 +2839,7 @@ mod tests {
         let mixed: Vec<Prim> = (0..100)
             .flat_map(|i| [Prim::Point(i), Prim::Line(i, i + 1, i + 1)])
             .collect();
-        let lists = card_lists(&mixed, false);
+        let lists = card_lists(&mixed, false, vec![9; 3]);
         assert_eq!(lists.len(), 200);
         for (i, pair) in lists.as_chunks::<2>().0.iter().enumerate() {
             let i = i as u32;

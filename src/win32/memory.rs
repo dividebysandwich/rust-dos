@@ -75,7 +75,7 @@ pub const PAGED: u32 = 0x080;
 /// Page table entry bits the processor sets when it uses the page, and
 /// when it writes it.
 const ACCESSED: u32 = 0x020;
-const DIRTY: u32 = 0x040;
+pub(crate) const DIRTY: u32 = 0x040;
 
 /// Whether the page table entry `entry` is of a committed page in the
 /// page file (`PAGED`).
@@ -220,8 +220,9 @@ pub struct PageFile {
 /// the pages of zeros that got a physical page (on their first touch, or
 /// sent out holding zeros), the pages read back from it, and the pages
 /// written out to it. And the pages of views of files read from their
-/// files, those given back to the pool (`mapping::evict`), and the
-/// searches for those (its calls).
+/// files, those given back to the pool (`mapping::evict`), the searches
+/// for those (its calls), and those written to their files when a view
+/// went or was flushed (`mapping::write_back`).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct PagingCounts {
     pub zero_ins: u64,
@@ -230,6 +231,7 @@ pub struct PagingCounts {
     pub reads: u64,
     pub evicted: u64,
     pub sweeps: u64,
+    pub written_back: u64,
 }
 
 /// The page file now, for the debugger's status.
@@ -792,6 +794,18 @@ impl Memory {
     /// (present added), making its page table if there is none yet.
     pub fn map(&mut self, bus: &mut Bus, lin: u32, phys: u32, flags: u32) -> Option<()> {
         self.set_entry(bus, lin, phys & !0xFFF | flags | PRESENT)
+    }
+
+    /// The page at `lin`, if it is in the physical page `phys`, was written
+    /// by another way than its entry: set the entry's bits as a write
+    /// through it does. A PAGE_NOACCESS page keeps its physical page.
+    pub fn note_written(&self, bus: &mut Bus, lin: u32, phys: u32) {
+        if let Some(at) = self.entry_at(bus, lin) {
+            let entry = bus.read_32(at);
+            if entry != 0 && !is_paged(entry) && entry & !0xFFF == phys {
+                written(bus, at);
+            }
+        }
     }
 
     /// The physical address `lin` is mapped to, if it is.
@@ -2195,6 +2209,69 @@ mod tests {
         assert!(!cpu.bus.guest_faulted());
         cpu.bus.guest_paging = None;
         assert_eq!(bytes(&cpu, &memory, page(0) + 5, data.len()), data);
+    }
+
+    /// A service gets the places of a range's pages in RAM only where all
+    /// of them are there at the same time: bringing one in may send
+    /// another out, whose place then has other bytes.
+    #[test]
+    fn a_service_gets_the_places_of_pages_that_are_all_there() {
+        let (mut cpu, mut memory) = machine(3, 32);
+        memory
+            .commit_paged(&mut cpu.bus, page(0), 6 * PAGE, PAGE_READWRITE)
+            .expect("room");
+        let data: Vec<u8> = (0..6 * PAGE - 10).map(|i| (i / PAGE + 1) as u8).collect();
+        cpu.bus.set_a20(true);
+        cpu.bus.guest_paging = Some(GuestPaging {
+            cr3: memory.cr3,
+            user: true,
+            write_protect: false,
+            pse: false,
+        });
+        cpu.bus.guest_write_bytes(page(0) + 5, &data);
+        assert!(cpu.bus.guest_ram_pages(page(0) + 5, data.len()).is_none());
+        assert!(!cpu.bus.guest_faulted());
+        // One page is there again once it was read, and stays there.
+        let at = PAGE as usize + 100;
+        let mut read = [0; 200];
+        cpu.bus.guest_read_bytes(page(0) + 5 + at as u32, &mut read);
+        let pages = cpu.bus.guest_ram_pages(page(0) + 5 + at as u32, read.len());
+        let pages = pages.expect("a page that is there");
+        assert_eq!(pages.run(cpu.bus.ram(), 0), &data[at..at + read.len()]);
+        assert_eq!(read, data[at..at + read.len()]);
+        // Without paging, plain RAM only: not up to the video memory.
+        cpu.bus.guest_paging = None;
+        assert!(cpu.bus.guest_ram_pages(0x9_E800, 0x1000).is_some());
+        assert!(cpu.bus.guest_ram_pages(0x9_F800, 0x1000).is_none());
+    }
+
+    /// The pages of a range are found where they are, in whatever order,
+    /// and the range starts and ends within them.
+    #[test]
+    fn a_service_finds_a_ranges_pages_out_of_order() {
+        let (mut cpu, mut memory) = machine(8, 32);
+        memory
+            .commit_paged(&mut cpu.bus, page(0), 3 * PAGE, PAGE_READWRITE)
+            .expect("room");
+        // The first page touched gets the first of the pool.
+        for n in [2, 0, 1] {
+            touch(&mut cpu, &memory, page(n), 0x5A);
+        }
+        cpu.bus.set_a20(true);
+        cpu.bus.guest_paging = Some(GuestPaging {
+            cr3: memory.cr3,
+            user: true,
+            write_protect: false,
+            pse: false,
+        });
+        let data: Vec<u8> = (0..3 * PAGE - 300).map(|i| (i % 251) as u8).collect();
+        cpu.bus.guest_write_bytes(page(0) + 100, &data);
+        let pages = cpu.bus.guest_ram_pages(page(0) + 100, data.len());
+        let pages = pages.expect("pages that are there");
+        assert!(!pages.pages.is_sorted(), "{:X?}", pages.pages);
+        let mut read = vec![0; data.len()];
+        pages.read(cpu.bus.ram(), 0, &mut read);
+        assert_eq!(read, data);
     }
 
     /// An image of more pages than the pool has, mapped page by page as

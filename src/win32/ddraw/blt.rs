@@ -36,7 +36,9 @@ const DDBLT_KEYSRCOVERRIDE: u32 = 0x1_0000;
 const DDBLT_ROP: u32 = 0x2_0000;
 const DDBLT_ROTATIONANGLE: u32 = 0x4_0000;
 const DDBLT_ZBUFFER: u32 = 0x8_0000 | 0x10_0000 | 0x20_0000 | 0x40_0000 | 0x80_0000;
+const DDBLT_WAIT: u32 = 0x100_0000;
 const DDBLT_DEPTHFILL: u32 = 0x200_0000;
+const DDBLT_DONOTWAIT: u32 = 0x800_0000;
 
 const DDBLTFX_MIRRORLEFTRIGHT: u32 = 0x2;
 const DDBLTFX_MIRRORUPDOWN: u32 = 0x4;
@@ -44,6 +46,8 @@ const DDBLTFX_ROTATE: u32 = 0x10 | 0x20 | 0x40;
 
 const DDBLTFAST_SRCCOLORKEY: u32 = 0x1;
 const DDBLTFAST_DESTCOLORKEY: u32 = 0x2;
+const DDBLTFAST_WAIT: u32 = 0x10;
+const DDBLTFAST_DONOTWAIT: u32 = 0x20;
 
 const SRCCOPY: u32 = 0x00CC_0020;
 const BLACKNESS: u32 = 0x0000_0042;
@@ -674,6 +678,15 @@ fn ready(cpu: &mut Cpu, this: u32) -> Result<(u32, Surface), u32> {
     Ok((id, s))
 }
 
+/// What a blit to surface `dst` comes to while a flip holds that
+/// (`surface::drawing_held`): one that `waits` waits. So does a copy from
+/// system memory, whatever its flags (`fixtures/probe-flip-pending`).
+fn held(cpu: &mut Cpu, dst: u32, op: &Op, waits: bool) -> Option<Option<u32>> {
+    let memory = |s: &Surface| s.memory == surface::MEM_SYSTEM;
+    let copied = (op.src).is_some_and(|(id, _)| state(cpu).surface(id).is_some_and(memory));
+    surface::drawing_held(cpu, dst, waits || copied)
+}
+
 /// Read a COLORKEY at `at`.
 fn read_key(cpu: &mut Cpu, at: u32) -> (u32, u32) {
     (cpu.bus.guest_read_32(at), cpu.bus.guest_read_32(at + 4))
@@ -853,6 +866,11 @@ pub fn blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         op.mirror_x = ddfx & DDBLTFX_MIRRORLEFTRIGHT != 0;
         op.mirror_y = ddfx & DDBLTFX_MIRRORUPDOWN != 0;
     }
+    let (vtable, _) = hr!(surface_of(cpu, this));
+    let waits = surface::waits(vtable, flags, DDBLT_WAIT, DDBLT_DONOTWAIT);
+    if let Some(held) = held(cpu, dst_id, &op, waits) {
+        return held;
+    }
     Some(match run(cpu, dst_id, &op) {
         Ok(()) => DD_OK,
         Err(e) => e,
@@ -909,6 +927,11 @@ pub fn blt_fast(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if flags & DDBLTFAST_DESTCOLORKEY != 0 && d.key_set & 1 << KEY_DEST_BLT != 0 {
         op.dst_key = Some(d.keys[KEY_DEST_BLT]);
+    }
+    let (vtable, _) = hr!(surface_of(cpu, this));
+    let waits = surface::waits(vtable, flags, DDBLTFAST_WAIT, DDBLTFAST_DONOTWAIT);
+    if let Some(held) = held(cpu, dst_id, &op, waits) {
+        return held;
     }
     Some(match run(cpu, dst_id, &op) {
         Ok(()) => DD_OK,

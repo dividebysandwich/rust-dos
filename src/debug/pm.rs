@@ -166,6 +166,11 @@ impl DebugAddr {
                     } else {
                         cpu.bus.write_8(p, data[i]);
                     }
+                    if let Some(lin) = self.lin.map(|lin| lin.wrapping_add(i as u32))
+                        && (i == 0 || lin & 0xFFF == 0)
+                    {
+                        rust_dos::win32::poked(cpu, lin);
+                    }
                     i += 1;
                 }
                 Place::PageFile(lin) => {

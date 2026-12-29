@@ -72,7 +72,8 @@ window in the same order.
   screen (SWP_NOZORDER, SWP_NOACTIVATE) and topmost (SWP_NOMOVE,
   SWP_NOSIZE, SWP_NOACTIVATE), and then its procedure gets
   WM_ACTIVATEAPP with wParam TRUE.
-- **The mode stays the desktop's.** No WM_DISPLAYCHANGE comes, the
+- **The mode stays the desktop's** in this run, unlike in the five
+  below. No WM_DISPLAYCHANGE comes, the
   screen stays 640x480 at 8 bits (86Box's window showed the desktop
   with the probe's 16-bit fill across it as stripes), and the surfaces
   are still lost. Restore now succeeds for each, and so do the fill,
@@ -101,5 +102,46 @@ Voodoo3's gave the program's mode. After ShowWindow(SW_RESTORE) and
 SetForegroundWindow the S3's DirectDraw set the program's mode again:
 the window covered 800x600 and got WM_DISPLAYCHANGE (16 bits, 800x600)
 before WM_ACTIVATEAPP (TRUE), and the screen and GetDisplayMode gave
-800x600 at 16 bits. So whether the mode comes back depends on the
-display driver (#4204).
+800x600 at 16 bits.
+
+## The runs on a Trio64 and with three setups of a Voodoo3
+
+The same `DDACT.EXE` ran the same way on four more images of Windows 98
+SE, with `--set Video.gfxcard=s3_trio64_pci` or `voodoo3_3k_pci`:
+
+| Log | Driver | DirectX |
+|---|---|---|
+| `results-win98se-trio64-86box.txt` | Windows 98 SE's own | 6.1 |
+| `results-win98se-v3-1151-dx61-86box.txt` | 3dfx's 4.11.01.1151 | 6.1 |
+| `results-win98se-v3-1151-dx8a-86box.txt` | 3dfx's 4.11.01.1151 | 8.0a |
+| `results-win98se-v3-666-dx7-86box.txt` | 3dfx's 4.12.01.0666 | 7 |
+
+All four did what the ViRGE's did. While the window was away,
+GetDisplayMode gave the desktop's mode. After the window was restored,
+it was made to cover 800x600, then topmost if it wasn't, and then the
+windows got WM_DISPLAYCHANGE (16 bits, 800x600). WM_ACTIVATEAPP (TRUE)
+came after that. The surfaces were lost until Restore.
+
+On the Voodoo3 Notepad's closing gave the activation to the minimized
+window, as in the first run. So neither the card, these
+drivers nor the order of the activations explains why the desktop's mode
+stayed in the first run. The DirectX and driver versions of its image
+weren't written down. The built-in Windows does what the other five runs
+show (#4204).
+
+## What the program does besides
+
+Built under another name the program does one more thing, by the letter
+after `DDACT`. These ran on the Voodoo3 with DirectX 6.1:
+
+- **`DDACTN.EXE`** sets the level with DDSCL_NOWINDOWCHANGES
+  (`results-win98se-v3-nowindowchanges-86box.txt`). Its window isn't
+  minimized, and nothing resizes it. The desktop's mode comes with
+  WM_DISPLAYCHANGE all the same, before WM_ACTIVATEAPP (FALSE), and as
+  Notepad closes the program's mode does, before WM_ACTIVATEAPP (TRUE).
+- **`DDACTM.EXE`** calls RestoreDisplayMode while Notepad is in front
+  (`results-win98se-v3-restoredisplaymode-86box.txt`). It returns DD_OK,
+  and the program's mode comes back with the window as without it.
+- **`DDACTP.EXE`** releases its primary surface then
+  (`results-win98se-v3-primary-released-86box.txt`). The mode that
+  SetDisplayMode set comes back here too.

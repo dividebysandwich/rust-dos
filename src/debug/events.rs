@@ -108,7 +108,7 @@ impl DebugHub {
         fields["kind"] = kind.name().into();
         fields["from_paused"] = self.paused.into();
         fields["supersedes"] = supersedes.into();
-        self.resume();
+        self.resume(cpu);
         self.append_then(cpu, Kind::Resumed, Some(req), fields, |j, seq| {
             if let Some(old) = supersedes {
                 j.supersede_op(old, req);
@@ -368,7 +368,7 @@ impl DebugHub {
         self.told_starts = cpu.programs.started;
         self.told_ends = cpu.programs.ended;
         self.append(cpu, Kind::StateLoaded, None, json!({"source": source}));
-        self.overrides.forget_frames();
+        self.forget_frames();
         // The loaded machine's processes, before a stop lists what is
         // kept.
         self.drop_ended_spots(cpu);

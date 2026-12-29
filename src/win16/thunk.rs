@@ -89,6 +89,7 @@ pub static POSTS: &[Post] = &[
     super::misc::post_mmio_open,
     super::misc::post_mmio_close,
     super::kernel::post_win_exec,
+    super::freed::post,
 ];
 
 pub const POST_PLAIN: u16 = 0;
@@ -103,6 +104,7 @@ pub const POST_YIELD: u16 = 8;
 pub const POST_MMIO_OPEN: u16 = 9;
 pub const POST_MMIO_CLOSE: u16 = 10;
 pub const POST_WIN_EXEC: u16 = 11;
+pub const POST_FREED: u16 = 12;
 
 /// The thens, by their place. Append only.
 pub static THENS: &[Then] = &[
@@ -133,9 +135,13 @@ pub static THENS: &[Then] = &[
     super::icm::then,
     super::module::then_library_booted,
     super::olesvr::then_released,
+    super::freed::then_wep,
+    super::gdi::then_packed_driver,
+    super::gdi::then_packed_enable,
 ];
 
-// Place 0 is then_keep, and 13 then_block, which no call names now.
+// Place 13 is then_block, which no call names now.
+pub const THEN_KEEP: u16 = 0;
 pub const THEN_PROC: u16 = 1;
 pub const THEN_TASK: u16 = 2;
 pub const THEN_MESSAGE: u16 = 3;
@@ -161,6 +167,9 @@ pub const THEN_EXEC_BOOTED: u16 = 23;
 pub const THEN_LIBRARY_BOOTED: u16 = 25;
 pub const THEN_OLESVR: u16 = 26;
 pub const THEN_ICM: u16 = 24;
+pub const THEN_WEP: u16 = 27;
+pub const THEN_PACKED_DRIVER: u16 = 28;
+pub const THEN_PACKED_ENABLE: u16 = 29;
 
 fn post_plain(_: &mut Cpu, value: u32, _: &[u32], _: &mut Context) -> Option<u32> {
     Some(value)
@@ -482,6 +491,24 @@ pub fn call16_regs(
         ctx16.gpr[EBP] = sp as u32;
     }
     crate::win32::system::load_context(cpu, &ctx16);
+}
+
+/// A fault in 16-bit code. In a library's WEP, or 16-bit code it calls, it
+/// ends the WEP alone, as on Windows 98 SE
+/// (fixtures/probe-win16-freed-library, cases 42, 54 and 55): FreeLibrary
+/// goes on, and this gives true.
+pub fn leave_wep(cpu: &mut Cpu) -> bool {
+    let wep = matches!(
+        frames(cpu).last(),
+        Some(Frame::To16 {
+            then: THEN_WEP,
+            ..
+        })
+    );
+    if wep {
+        call_return16(cpu);
+    }
+    wep
 }
 
 /// KERNEL's `CallReturn16`: 16-bit code 32-bit code (or the system)

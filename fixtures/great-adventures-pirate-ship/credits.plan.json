@@ -1,0 +1,99 @@
+{
+ "cycles": 200000,
+ "start_time": "1997-02-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "s3-credits": {
+   "window": "none",
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ],
+   "answers": {
+    "/api/status": [
+     "program"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 10000,
+   "shot": "p10",
+   "input": [
+    {
+     "type": "key",
+     "key": "Return",
+     "action": "press"
+    }
+   ]
+  },
+  {
+   "ms": 12000,
+   "shot": "p12"
+  },
+  {
+   "ms": 16000,
+   "shot": "p16"
+  },
+  {
+   "ms": 20000,
+   "shot": "p20"
+  },
+  {
+   "ms": 24000,
+   "shot": "p24"
+  },
+  {
+   "ms": 28000,
+   "shot": "p28"
+  },
+  {
+   "ms": 32000,
+   "shot": "p32"
+  },
+  {
+   "ms": 36000,
+   "shot": "p36"
+  },
+  {
+   "ms": 40000,
+   "shot": "p40"
+  },
+  {
+   "ms": 44000,
+   "shot": "p44"
+  },
+  {
+   "ms": 48000,
+   "shot": "p48"
+  },
+  {
+   "ms": 52000,
+   "shot": "p52"
+  },
+  {
+   "ms": 56000,
+   "shot": "p56"
+  },
+  {
+   "ms": 60000,
+   "shot": "p60"
+  }
+ ],
+ "click_settle_ms": 50
+}

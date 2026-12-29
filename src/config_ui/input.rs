@@ -3,6 +3,7 @@
 
 use super::dialog::{Field, TextField};
 use super::item::{Applies, Input, Item};
+use super::values::module_problem;
 use super::{ConfigUi, Host, PAGES, Page, Pick, Popup, Target, UiKey};
 use crate::mount::contract_home;
 
@@ -36,8 +37,17 @@ impl ConfigUi {
         if self.setup.is_some() {
             return self.setup_key(key, host);
         }
+        if self.consent_box.is_some() {
+            return self.consent_box_key(key, host);
+        }
         if self.glide_box.is_some() {
             return self.glide_box_key(key, host);
+        }
+        if self.outside_box.is_some() {
+            return self.outside_box_key(key, host);
+        }
+        if self.almanac_box.is_some() {
+            return self.almanac_box_key(key, host);
         }
         if key == UiKey::Overlay {
             self.overlay_key();
@@ -49,10 +59,14 @@ impl ConfigUi {
             self.suggest_key(key, host);
         } else if self.confirm_launch.is_some() {
             self.confirm_launch_key(key, host);
+        } else if self.pull.is_some() {
+            self.pull_key(key, host);
         } else if self.chooser.is_some() {
             self.chooser_key(key, host);
         } else if self.browser.is_some() {
             self.browser_key(key, host);
+        } else if self.insert_disc.is_some() {
+            self.insert_disc_key(key, host);
         } else if self.manual.is_some() {
             self.manual_key(key, host);
         } else if self.dialog.is_some() {
@@ -75,6 +89,8 @@ impl ConfigUi {
             self.almanac_key(key, host);
         } else if self.disc_game.is_some() {
             self.disc_game_key(key, host);
+        } else if self.installer_game.is_some() {
+            self.installer_game_key(key, host);
         } else if self.cheats.edit.is_some() {
             self.cheats_edit_key(key, host);
         } else if self.achievements.edit.is_some() {
@@ -93,6 +109,11 @@ impl ConfigUi {
     /// Mouse wheel: `dy` > 0 is up.
     pub fn wheel(&mut self, dy: i32, host: &mut dyn Host) {
         if self.manual_page_shown() && self.manual_wheel(dy) {
+            return;
+        }
+        // Down in a field puts the setting at its default, which nobody
+        // asks for with the wheel.
+        if self.edit.is_some() && self.help.is_none() {
             return;
         }
         let key = if dy > 0 { UiKey::Up } else { UiKey::Down };
@@ -128,8 +149,17 @@ impl ConfigUi {
             return;
         }
         let Some((target, into)) = hit else { return };
+        if self.consent_box.is_some() {
+            return self.consent_box_clicked(target, host);
+        }
         if self.glide_box.is_some() {
             return self.glide_box_clicked(target, host);
+        }
+        if self.outside_box.is_some() {
+            return self.outside_box_clicked(target, host);
+        }
+        if self.almanac_box.is_some() {
+            return self.almanac_box_clicked(target, host);
         }
         // The offer to add what a setup installed takes its keys only: a
         // tab clicked under it would change the page its Enter selects
@@ -142,6 +172,10 @@ impl ConfigUi {
         }
         if self.chooser.is_some() {
             self.chooser_clicked(target, host);
+            return;
+        }
+        if self.insert_disc.is_some() && self.browser.is_none() {
+            self.insert_disc_clicked(target, host);
             return;
         }
         // The list of manuals' rows.
@@ -167,6 +201,7 @@ impl ConfigUi {
                     && self.phonebook.is_none()
                     && self.almanac.is_none()
                     && self.disc_game.is_none()
+                    && self.installer_game.is_none()
                     && !self.hotkeys_page.busy()
                 {
                     self.edit = None;
@@ -241,6 +276,7 @@ impl ConfigUi {
             Target::PhoneRow(_) => self.phone_clicked(target, host),
             Target::AlmanacRow(_) => self.almanac_clicked(target, host),
             Target::DiscRow(row) => self.disc_game_clicked(row, host),
+            Target::InstallerField(field) => self.installer_field_clicked(field, host),
             Target::PopupRow(i) => {
                 if let Some(popup) = &mut self.popup {
                     popup.selected = i;
@@ -257,6 +293,7 @@ impl ConfigUi {
             self.select(0);
             self.scroll = 0;
             self.confirm_delete = None;
+            self.pull = None;
             self.confirm_sc55 = None;
             self.confirm_glide = None;
             self.confirm_known_good = false;
@@ -436,13 +473,40 @@ impl ConfigUi {
             },
             (UiKey::Enter, Input::Link) if item == Item::PadButtons => self.open_running_pad(host),
             (UiKey::Enter, Input::Link) => self.open_autoexec(host),
-            (UiKey::Delete | UiKey::Backspace, _) if item.clear(&mut self.settings) => self.changed(item, host),
+            (UiKey::Delete | UiKey::Backspace, _) | (UiKey::Left, Input::File) => {
+                self.set_default(item, host)
+            }
             _ => {}
         }
     }
 
     fn step(&mut self, item: Item, dir: isize, host: &mut dyn Host) {
         item.step(&mut self.settings, dir, &self.drives, self.frontend);
+        self.chose(item, host);
+    }
+
+    /// Put `item` at its default, which it follows when a later rust-dos
+    /// has another.
+    fn set_default(&mut self, item: Item, host: &mut dyn Host) {
+        if !self.has_default(item) || self.settings.follows_default(&item.keys()) {
+            return;
+        }
+        let choices = item.choices(&self.settings, &self.drives, self.frontend);
+        self.settings = item.at_default(&self.settings, &choices);
+        self.changed(item, host);
+    }
+
+    /// Whether `item` is a setting, which has a default.
+    pub(super) fn has_default(&self, item: Item) -> bool {
+        item.input() != Input::Link
+            && item.fields(&self.settings).is_empty()
+            && !item.keys().is_empty()
+    }
+
+    /// `changed`, after the player picked or typed `item`'s value, which
+    /// they get from then on, also where it equals the default.
+    fn chose(&mut self, item: Item, host: &mut dyn Host) {
+        self.settings.choose(&item.keys());
         self.changed(item, host);
     }
 
@@ -455,23 +519,43 @@ impl ConfigUi {
 
     /// List `item`'s values over the page, the one it has selected.
     fn open_popup(&mut self, item: Item) {
-        let choices = item.choices(&self.settings, &self.drives, self.frontend);
+        let mut choices = item.choices(&self.settings, &self.drives, self.frontend);
         if choices.is_empty() {
             return;
         }
-        // A processor that follows the card is none of the models listed,
-        // which set `cpu`: the model the machine has is selected.
-        let current = |c: &crate::config::Settings| match item {
-            Item::Cpu => c.cpu_model() == self.settings.cpu_model(),
+        let home = self.home.as_deref();
+        let mut labels = None;
+        if self.has_default(item) {
+            let keys = item.keys();
+            let default = item.at_default(&self.settings, &choices);
+            for choice in &mut choices {
+                choice.choose(&keys);
+            }
+            // The default first, and not again as a value of its own that
+            // stands for it, such as the desktop's size of the version.
+            choices.retain(|choice| *choice != default);
+            choices.insert(0, default);
+            let label = |(i, choice): (usize, &crate::config::Settings)| {
+                let value = item.value(choice, home);
+                if i == 0 { format!("default ({value})") } else { value }
+            };
+            labels = Some(choices.iter().enumerate().map(label).collect());
+        }
+        let mut current = self.settings.clone();
+        if item == Item::Win32Depth {
             // A True Color depth the card lacks shows as the card's.
-            Item::Win32Depth => c.win32_depth == super::values::win32_depth_shown(&self.settings),
-            _ => *c == self.settings,
-        };
-        let selected = choices.iter().position(current).unwrap_or(0);
+            current.win32_depth = super::values::win32_depth_shown(&current);
+        }
+        // As the choices have it, also after a program changed the setting
+        // under the choice made here (`sync_win32_depth`).
+        if !current.follows_default(&item.keys()) {
+            current.choose(&item.keys());
+        }
+        let selected = choices.iter().position(|c| *c == current).unwrap_or(0);
         self.popup = Some(Popup {
             item,
             choices,
-            labels: None,
+            labels,
             selected,
             scroll: 0,
             visible: self.visible,
@@ -567,6 +651,7 @@ impl ConfigUi {
             self.settings.mouse_menu_hold = true;
             return self.error("Nothing else opens this window: give settings_window a key first");
         }
+        host.settings_chosen(&keys, &self.settings);
         let result = host.apply(&self.settings);
         self.status = None;
         let memory_mb = self.settings.memory_mb();
@@ -591,6 +676,18 @@ impl ConfigUi {
             (Ok(None), Some(memory)) => self.info(format!("The {}", memory)),
             (Ok(None), None) => {}
         }
+        // A MIDI module that can't play, in a line that fits, also while a
+        // program runs and the host has yet to try it. The log has the
+        // folders looked in.
+        self.module_line = None;
+        let of_modules = matches!(
+            item,
+            Item::Midi | Item::Mt32Roms | Item::Mt32Model | Item::Sc55Roms | Item::Sc55Model
+        );
+        if of_modules && let Some(problem) = module_problem(&self.settings) {
+            self.module_line = Some(problem.clone());
+            self.error(problem);
+        }
         // Conflicts between the cards, as the configuration file reports them.
         if self.page == Page::Sound
             && let Some(problem) = self.settings.sound.clone().check().into_iter().next()
@@ -610,12 +707,20 @@ impl ConfigUi {
         }
         match key {
             UiKey::Esc => self.edit = None,
+            // A gamepad types nothing, and gets here with its Enter.
+            UiKey::Down => {
+                self.edit = None;
+                self.set_default(item, host);
+            }
             UiKey::Enter => {
                 let text = field.text();
                 let mut settings = self.settings.clone();
                 match item.set_text(&mut settings, &text) {
                     Ok(()) => {
                         self.edit = None;
+                        if !text.trim().is_empty() {
+                            settings.choose(&item.keys());
+                        }
                         if settings != self.settings {
                             self.settings = settings;
                             self.changed(item, host);

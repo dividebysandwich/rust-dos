@@ -6,6 +6,7 @@
 
 pub(crate) mod browse;
 pub(crate) mod desk;
+pub mod clips;
 mod exec;
 mod extract;
 pub mod installed;
@@ -33,7 +34,7 @@ pub static DLL: Dll = Dll {
     init: None,
     term: None,
     vtables: VTABLES,
-    resources: None,
+    resources: Some(clips::shell32),
 };
 
 const fn stdcall(
