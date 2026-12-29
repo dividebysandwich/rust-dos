@@ -37,13 +37,16 @@ lookup success and pointer equality against the caller's
 expected object address.
 
 The retained-proxy variant uses active-retained.c and the same
-compiler and linker options. Place ACTLIFE.EXE and its identical
-copy ACTCHILD.EXE on a private CD mounted at D:. Run ACTLIFE.EXE
-and read C:\ACTLIFE.TXT after its last line. The child checks
+compiler and linker options. Place ACTFIN.EXE and its identical
+copy ACTCHILD.EXE on a private CD mounted at D:. Run ACTFIN.EXE
+and read C:\ACTFIN.TXT after its last line. The child checks
 for a nonnull pointer, reuse on repeated lookup, and the same
 proxy from QueryInterface for IUnknown. It keeps one reference
-until CoUninitialize. The owner checks that teardown returns
-its reference count to the level held by its own registration.
+until CoUninitialize. The child's own registered object looks up
+the owner again from its final Release callback and holds the
+returned proxy until shutdown. After CoUninitialize returns, the
+child sends a message to the owner to sample its reference count.
+The count is back to the level held by the owner's registration.
 
 The retained-proxy reference ran in an existing Windows 98 SE
 installation booted from C: in rust-dos b38f7938d with a new
@@ -54,6 +57,3 @@ The FAT reader extracted only the probe's output file from the
 overlay. The probe supplies the objects, identifiers and
 messages. The results concern Windows' object identity and
 reference counts.
-
-Build with -dFILTER_OWNER_QUEUE to exercise the emulator's
-asynchronous cleanup while the owner filters posted messages.

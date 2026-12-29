@@ -8,6 +8,7 @@ child IUnknown identity hr=00000000 detail=1
 child revoke owner hr=80000003 detail=0
 child register same class hr=000401E7 detail=2
 child lookup own hr=00000000 detail=0
+lookup during client Release hr=00000000 detail=1
 child after uninitialize hr=00000000 detail=1
 owner refs after client shutdown hr=00000000 detail=2
 done

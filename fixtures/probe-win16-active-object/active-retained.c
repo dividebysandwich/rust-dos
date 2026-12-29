@@ -12,17 +12,28 @@ typedef struct {
 static const CLSID shared_class = {
     0xD2312B19UL, 0xAFE5, 0x43A3, {0x90, 0x40, 1, 2, 3, 4, 5, 6}
 };
-static const char output[] = "C:\\ACTLIFE.TXT";
+static const char output[] = "C:\\ACTFIN.TXT";
 static Object object;
+static BOOL client_teardown;
+static void record(const char *, HRESULT, ULONG);
 
 static ULONG STDMETHODCALLTYPE add_ref(IUnknown FAR *unknown)
 {
     return ++((Object FAR *)unknown)->refs;
 }
 
-static ULONG STDMETHODCALLTYPE release(IUnknown FAR *unknown)
+static ULONG STDMETHODCALLTYPE __loadds release(IUnknown FAR *unknown)
 {
-    return --((Object FAR *)unknown)->refs;
+    Object FAR *self = (Object FAR *)unknown;
+    ULONG refs = --self->refs;
+    if (client_teardown && refs == 1) {
+        IUnknown FAR *found = NULL;
+        HRESULT hr;
+        client_teardown = FALSE;
+        hr = GetActiveObject(&shared_class, NULL, &found);
+        record("lookup during client Release", hr, found != NULL);
+    }
+    return refs;
 }
 
 static HRESULT STDMETHODCALLTYPE query(IUnknown FAR *unknown, REFIID iid,
@@ -98,6 +109,7 @@ static int child(LPSTR arguments)
                                   0, &cookie);
     record("child register same class", result, object.refs);
     lookup("child lookup own", &shared_class, (ULONG)(Object FAR *)&object);
+    client_teardown = TRUE;
     CoUninitialize();
     record("child after uninitialize", 0, object.refs);
     SendMessage((HWND)hwnd, WM_USER + 20, 0, 0);
@@ -148,11 +160,7 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
     if (WinExec(command, SW_SHOWNORMAL) < 32)
         return 2;
     record("owner ready after launch", 0, object.refs);
-#ifdef FILTER_OWNER_QUEUE
-    while (GetMessage(&message, hwnd, WM_USER, WM_USER + 40)) {
-#else
     while (GetMessage(&message, NULL, 0, 0)) {
-#endif
         TranslateMessage(&message);
         DispatchMessage(&message);
     }
