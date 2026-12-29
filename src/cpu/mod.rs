@@ -1107,6 +1107,7 @@ impl Cpu {
         let cover = crate::mcb::umb_cover_seg(&self.bus);
         if psp > cover {
             self.resident_upper.push(psp);
+            self.keep_resident_children();
             self.bus.xms.keep_resident();
             self.ended_itself = true;
             self.bus.log_string(&format!("[DOS] TSR: resident in upper memory at {:04X}", psp));
@@ -1129,6 +1130,7 @@ impl Cpu {
             return;
         }
         self.resident_end = end;
+        self.keep_resident_children();
         self.ended_itself = true;
         self.bus.xms.keep_resident();
         self.bus.log_string(&format!(
@@ -1231,10 +1233,49 @@ impl Cpu {
         if self.return_to_parent() {
             return true;
         }
+        self.keep_resident_children();
         self.errorlevel = code;
         self.ended_itself = true;
         self.state = CpuState::RebootShell;
         false
+    }
+
+    /// The program the shell started has ended by itself. The programs it
+    /// started that stay resident (AH=31h, INT 27h) keep every block they
+    /// own, in conventional and upper memory, and the next program loads
+    /// above them (fixtures/probe-dos-resident-child): the loader
+    /// FMPLOAD.COM starts a driver that stays, and ends.
+    fn keep_resident_children(&mut self) {
+        let cover = crate::mcb::umb_cover_seg(&self.bus);
+        let chain = crate::mcb::walk_all(&mut self.bus);
+        let resident = |bus: &mut Bus, psp: u16| {
+            psp > crate::mcb::DOS_OWNER
+                && chain.iter().any(|&(s, m)| s + 1 == psp && m.owner == psp)
+                && bus.guest_read_16(psp as u32 * 16) == 0x20CD
+        };
+        let mut found = false;
+        for &(seg, m) in &chain {
+            if !resident(&mut self.bus, m.owner) {
+                continue;
+            }
+            let end = seg.saturating_add(1).saturating_add(m.size);
+            if seg >= cover {
+                if !self.resident_upper.contains(&m.owner) {
+                    self.resident_upper.push(m.owner);
+                    found = true;
+                }
+            } else if end > self.resident_end && end < crate::mcb::low_end(&self.bus) {
+                self.resident_end = end;
+                found = true;
+            }
+        }
+        if found {
+            self.bus.xms.keep_resident();
+            self.bus.log_string(&format!(
+                "[DOS] A program it started stays resident; programs now load at {:04X}",
+                self.transient_segment()
+            ));
+        }
     }
 
     /// Count the running program as ended with exit code `code`, staying
@@ -2322,7 +2363,21 @@ impl Cpu {
 
     /// LOADHIGH: load a program from the shell into the largest free upper
     /// memory block, if it fits there, else as `load_executable` does.
+    /// Upper memory is linked while it runs, and what it allocates and the
+    /// programs it starts go there first, as COMMAND.COM has it for
+    /// LOADHIGH (fixtures/probe-dos-resident-child). `load_shell` puts both
+    /// back.
     pub fn load_executable_high(&mut self, filename: &str) -> bool {
+        if !self.load_high(filename) {
+            return false;
+        }
+        if crate::mcb::link_upper(&mut self.bus, true) {
+            self.alloc_strategy = 0x80;
+        }
+        true
+    }
+
+    fn load_high(&mut self, filename: &str) -> bool {
         self.bus.disk.look_again();
         let Some(bytes) = self.read_program_file(filename) else {
             return false;

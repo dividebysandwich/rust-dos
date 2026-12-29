@@ -376,6 +376,17 @@ fn tsr_loaded_by_a_program_gives_back_the_rest_of_its_memory() {
     cpu.set_bx(0x1000);
     int21(&mut cpu, 0x48);
     assert!(!cpu.get_cpu_flag(CpuFlags::CF), "allocation failed, max free {:04X}", cpu.bx());
+
+    // The parent ends, and the driver stays: its memory isn't given to the
+    // next program, and what it hooked is still its own.
+    set_ivt(&mut cpu, 0x80, driver, 0x0180);
+    int21(&mut cpu, 0x4C);
+    cpu.load_shell();
+    assert_eq!(ivt(&cpu, 0x80), (driver, 0x0180));
+    let chain = walk(&mut cpu.bus);
+    assert!(chain[0].1.is_free(), "the parent's memory is free");
+    assert_eq!(chain.iter().filter(|(_, m)| m.owner == driver).count(), 1);
+    assert_eq!(cpu.transient_segment(), driver + 0x21);
 }
 
 #[test]

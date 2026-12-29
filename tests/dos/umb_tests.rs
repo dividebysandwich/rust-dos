@@ -177,6 +177,76 @@ fn mz_exe() -> Vec<u8> {
     exe
 }
 
+/// EXEC `name` from the running program, in its segment.
+fn exec(cpu: &mut Cpu, name: &[u8]) -> bool {
+    let psp = cpu.current_psp;
+    let base = psp as usize * 16;
+    cpu.bus.load_bytes(base + 0x200, name);
+    cpu.bus.load_bytes(base + 0x210, &[0x00, 0x0D]);
+    cpu.bus.load_bytes(base + 0x220, &[0; 14]);
+    cpu.bus.write_16(base + 0x222, 0x210);
+    cpu.bus.write_16(base + 0x224, psp);
+    cpu.set_ds(psp);
+    cpu.set_es(psp);
+    cpu.set_dx(0x200);
+    cpu.set_bx(0x220);
+    int21(cpu, 0x4B00)
+}
+
+/// A loader started with LOADHIGH that starts a driver and ends: upper
+/// memory is linked and asked for first while it runs, so the driver goes
+/// there, and keeps its memory and its hook. fixtures/probe-dos-resident-child
+/// has the same on MS-DOS 6.22 and Windows 98 SE. The next program was
+/// loaded over such a driver.
+#[test]
+fn a_driver_stays_when_its_loader_loaded_high_ends() {
+    let files: &[(&str, &[u8])] = &[
+        ("LOADER.COM", &[0xEB, 0xFE]),
+        ("DRIVER.COM", &[0xEB, 0xFE]),
+        // Code for more than upper memory has left below.
+        ("BIG.COM", &[0x90; 0xC000]),
+    ];
+    let mut cpu = machine("loadhigh_child", files, false);
+    for big in [false, true] {
+        assert!(CommandDispatcher::new().dispatch(&mut cpu, "LH", "LOADER"));
+        let loader = cpu.current_psp;
+        assert!(loader > UMB_START, "loaded high");
+        assert_eq!(cpu.alloc_strategy, 0x80);
+        assert!(cpu.bus.umb.is_some_and(|umb| umb.linked));
+        cpu.set_es(loader);
+        cpu.set_bx(if big { 0x1800 } else { 0x40 });
+        assert!(int21(&mut cpu, 0x4A00));
+        assert!(exec(&mut cpu, if big { b"BIG.COM\0" } else { b"DRIVER.COM\0" }));
+        let driver = cpu.current_psp;
+        assert_eq!(driver > UMB_START, !big, "high where it fits, else low");
+        cpu.bus.write_16(0x60 * 4, 0x0180);
+        cpu.bus.write_16(0x60 * 4 + 2, driver);
+        cpu.set_dx(0x20);
+        assert!(int21(&mut cpu, 0x3100));
+        assert_eq!(cpu.current_psp, loader);
+        int21(&mut cpu, 0x4C00);
+        cpu.load_shell();
+
+        assert_eq!(cpu.alloc_strategy, 0);
+        assert!(cpu.bus.umb.is_some_and(|umb| !umb.linked));
+        assert_eq!(ivt(&cpu, 0x60), (driver, 0x0180));
+        let block = mcb::read_mcb(&mut cpu.bus, driver - 1);
+        assert_eq!((block.owner, block.size), (driver, 0x20));
+        let next = if big { driver + 0x21 } else { FIRST_MCB_SEG + 1 };
+        assert_eq!(cpu.transient_segment(), next);
+    }
+
+    // With upper memory only (40h), a child that doesn't fit isn't started.
+    assert!(CommandDispatcher::new().dispatch(&mut cpu, "LH", "LOADER"));
+    cpu.set_es(cpu.current_psp);
+    cpu.set_bx(0x1800);
+    assert!(int21(&mut cpu, 0x4A00));
+    cpu.set_bx(0x40);
+    assert!(int21(&mut cpu, 0x5801));
+    assert!(!exec(&mut cpu, b"BIG.COM\0"));
+    assert_eq!(cpu.ax(), 8);
+}
+
 #[test]
 fn loadhigh_keeps_a_tsr_and_its_hooks_in_upper_memory() {
     // The TSR and the program after it just loop; the test makes their
