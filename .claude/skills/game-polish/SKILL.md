@@ -106,7 +106,7 @@ taken.
 - **minutes** (default 30): wall-clock time to spend playing. Setup,
   triage and fixing don't count toward it.
 - **`--no-fix`**: skip Phase 3: file the issues, then go on with the
-  regression list and the report.
+  regression list, the almanac entry and the report.
 - **`--no-issues`**: don't file issues; write the findings to the report
   only, and fix them only if asked. The regression list's rows go in the
   report too, with no pull request, and the scene's fixture stays in
@@ -681,9 +681,10 @@ than one at it.
 
 ## Phase 5: the almanac entry
 
-Once the session's fixes are settled, prepare the game's entry for
-almanac.rust-dos.com, or bring the one it has up to date
-(`docs/compatibility.md`, "Sharing your settings"):
+Once the session's fixes are settled (with `--no-fix`, once the issues
+are filed), prepare the game's entry for almanac.rust-dos.com, or bring
+the one it has up to date (`docs/compatibility.md`, "Sharing your
+settings"):
 
 - the settings the game was played with, the card chosen above, and a
   rating that fits the problems still left;
@@ -693,12 +694,17 @@ almanac.rust-dos.com, or bring the one it has up to date
   page before you measure: a lower speed at which the pictures look fine
   can still run the game in slow motion.
 
-Print the entry with `rust-dos report --speed-range --dry-run` and put it
-in the report to the user. Sending it publishes it, so send it only if
-the maintainer you work for has said that you may. A report from the same
-profile replaces the earlier one whole: check that the gamepad mapping
-and the touch settings are in it, and read the entry in the almanac
-afterwards.
+Print the entry with `rust-dos --game NAME report --speed-range
+--dry-run`, and put it in the report to the user together with the notes,
+which the dry run doesn't print. Leave `--speed-range` out if the game
+has no range, or if its range came from the almanac: `report` refuses
+both. Sending the entry publishes it, so send it only if the maintainer
+you work for has said that you may.
+
+A report replaces an earlier one only if it comes from the same profile
+or has its key (`--key`). Otherwise it is a second report. Check that the
+gamepad mapping, the touch settings and the speed range are in the new
+one, and read the entry in the almanac afterwards.
 
 ## Phase 6: report
 

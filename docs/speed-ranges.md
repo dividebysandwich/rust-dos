@@ -9,8 +9,9 @@ them:
 
 - **MIN too low:** a slow computer runs the game badly, or at the wrong
   pace, and Rust-DOS doesn't warn the player.
-- **MIN too high:** players are warned about a game that plays well on
-  their computer.
+- **MIN too high:** the speed never goes below MIN, so a computer that
+  can't hold it runs the game in slow motion, with a warning, though the
+  game would play well at a lower speed.
 - **IDEAL too low:** a fast computer holds the game back.
 - **IDEAL too high:** the computer works harder and gets hotter for
   nothing, since the speed goes up to IDEAL wherever the host can hold
@@ -25,12 +26,38 @@ them:
   changes.
 - Find the heaviest places that a player reaches in normal play, such as
   a fight, a crowded level or a race's start, and save a state at each.
-  Menus, films and quiet rooms don't count as heavy.
-- Measure at fixed speeds (`--cycles N`), on a host that holds them:
-  `emulated_speed` stays at 1. Count pictures per second of emulated
-  time. Such a count doesn't depend on the host's speed.
+  Menus, films and quiet rooms don't count as heavy. Stay in the place
+  while you measure it: a run that moves on shows an easier one.
+- Measure at fixed speeds (`--cycles N`). Read `fps` and
+  `emulated_speed` in the `frame` object of `/api/stats` (the `fps`
+  outside it counts the window's frames). `frame.fps` counts pictures per
+  second of the host's time, so it is good only while `emulated_speed`
+  stays near 1. If the host doesn't hold the speed, use a faster or a
+  quieter one.
 - Look at a screenshot from the measured stretch. A run that stopped at a
   title picture or a question gives numbers too.
+
+Find IDEAL first: the check of MIN needs it.
+
+## IDEAL
+
+IDEAL is the speed above which a player notices no gain in the heaviest
+place, plus a quarter to a half for places that weren't measured. Raise
+the speed in steps until the picture rate stops rising, reaches the
+game's own limit or reaches 60 a second. A higher IDEAL needs a written
+reason, such as long loads, a film that stutters or a higher resolution
+that players choose.
+
+The game's pace has to be right at IDEAL too. Compare IDEAL with about
+twice that speed as "The pace" below says. If the game gets further at
+the higher speed, find out which of the two is right from something that
+shows real time: a clock in the game, a length that the manual gives, or
+the game on a real PC or in 86Box. If IDEAL is the slow one, raise it. If
+the higher speed is too fast, IDEAL stays below the speed where that
+starts, whatever the margin above says.
+
+For a real-mode DOS program, neither number goes over 200000: a range
+gives it no more, though a fixed `--cycles` does.
 
 ## MIN
 
@@ -38,49 +65,40 @@ MIN is the lowest speed at which all of these hold:
 
 1. **Pictures:** about 15 a second in the worst 2 seconds of the heaviest
    place. A game whose own rate is below about 17 needs 90 % of that
-   rate.
+   rate. A game that draws only when something changes has no rate to
+   measure: compare how long it takes to answer an input, to scroll or to
+   finish a computer player's turn.
 2. **Pace:** the game runs as fast as at IDEAL (below).
 3. **The rest:** input answers, and sound, music and films play without
    gaps.
 
-Then try one step lower. If everything still holds there, MIN was too
-high. A game that still draws all the pictures of its own limit at MIN
-shows the same, unless its pace or one of the other points needs that
+Then try about a fifth lower. If everything still holds there, MIN was
+too high. It is also too high if the game still draws as many pictures
+there as its own limit allows, unless its pace, input or sound needs that
 speed. Write down the reason when MIN is higher than the pictures alone
 ask for.
 
-### Check the pace
+## The pace
 
 Some games tie their clock to the pictures they draw. Below some speed,
 everything in them happens in slow motion, while the picture rate, the
 sound and `emulated_speed` all look fine. So this has a check of its own:
 
-1. Load the same saved scene at MIN and at IDEAL.
-2. Send the same input at the same emulated times, or none.
-3. After the same emulated time, 30 to 60 seconds, compare how far the
-   game has got: how far a unit has walked, a clock or a counter in the
-   game, where a scripted scene stands.
-
-Compare something that happens once and takes a known way, such as a
-unit's walk between two places. A message that comes and goes in turns
-proves nothing. Standing still or idle movement isn't enough either.
+1. Load the same saved scene at both speeds. A live run keeps its
+   `--cycles` when it loads a state. With `--deterministic`, the load
+   brings the speed that the state was saved at, so set the speed again
+   while the machine is paused (`/api/speed`). Check `cycles_per_ms` in
+   `/api/status` in both runs, or you may compare a speed with itself.
+2. Send the same input at the same emulated times.
+3. Compare how long something takes that happens once and goes a known
+   way, such as a unit's walk between two places or a scripted scene, or
+   how far a clock in the game has got after 30 to 60 seconds. Idle
+   movement, or a message that comes and goes in turns, proves nothing.
 
 If the game is behind at MIN, raise MIN until it keeps up. Star Command:
 Revolution moves its ships by a fixed distance in each picture. The same
 flight takes about 3.2 seconds at 24000, 2 at 50000 and 1.2 from 120000
 on, though the pictures and the sound at 24000 were good enough.
-
-Check at IDEAL and above it too that the game doesn't run too fast, as
-some games without a clock of their own do. IDEAL then has to stay below
-that speed.
-
-## IDEAL
-
-IDEAL is the speed above which a player notices no gain in the heaviest
-place, plus a quarter to a half for places that weren't measured. Raise
-the speed in steps until the picture rate stops rising or reaches the
-game's own limit. A higher IDEAL needs a written reason, such as long
-loads, a film that stutters or a higher resolution that players choose.
 
 ## Before it goes out
 
