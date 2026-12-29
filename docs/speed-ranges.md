@@ -28,12 +28,14 @@ them:
   a fight, a crowded level or a race's start, and save a state at each.
   Menus, films and quiet rooms don't count as heavy. Stay in the place
   while you measure it: a run that moves on shows an easier one.
-- Measure at fixed speeds (`--cycles N`). Read `fps` and
-  `emulated_speed` in the `frame` object of `/api/stats` (the `fps`
-  outside it counts the window's frames). `frame.fps` counts pictures per
-  second of the host's time, so it is good only while `emulated_speed`
-  stays near 1. If the host doesn't hold the speed, use a faster or a
-  quieter one.
+- Measure at fixed speeds (`--cycles N`), and count pictures per second of
+  emulated time: with `--deterministic --unpaced`, from `frames_drawn`
+  and `emulated_ns` in the `activity` object of `/api/status`. A busy
+  host then makes the run longer and leaves the count as it is.
+- Sound, films and input need runs in real time. There, `fps` in the
+  `frame` object of `/api/stats` counts per second of the host's time, so
+  it is good only while `emulated_speed` beside it stays near 1. Write
+  `emulated_speed` down with each figure.
 - Look at a screenshot from the measured stretch. A run that stopped at a
   title picture or a question gives numbers too.
 
