@@ -59,3 +59,31 @@ disc image.
   running. The ToadForce charges these writes one AGP clock each, as
   the Voodoo3: they aren't write-combined, and the Fast Writes rate
   needs a Pentium III as well.
+
+## Scene: mouse-joystick
+
+    python fixtures/run.py fixtures/quake/mouse-joystick.plan.json \
+        --setup mouse-joystick --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR
+
+- `mouse-joystick.conf`: as `svga.conf`, with `joysticktype=mouse`. The
+  autoexec runs `QUAKE.EXE -nocdaudio -nosound +sensitivity 0 +joystick
+  1 +map start`, so the mouse steers only as the joystick. The files are
+  in `mouse-joystick.files.json`.
+- **What it does:** it answers the game's three calibration prompts,
+  each awaited by its picture, with the pointer in the middle and in two
+  corners. At 320x200 (`200-lines-*`), then at 640x480 after `vid_mode
+  12` (`480-lines-*`), it leaves the pointer in the middle for 3 s, then
+  has it near the left edge and near the upper edge for 1 s each, with
+  2 s in the middle after each.
+- **What it reaches:** the game port's reads of the mouse as a joystick
+  (`Bus::mouse_stick`), in a mode with 200 lines and in one with 480.
+- **What to see:** the view moves while the pointer is near an edge and
+  rests while it is in the middle. So `*-left-held` is the picture of
+  `*-left-middle`, and `*-up-held` that of `*-up-middle`. A build whose
+  stick is all the way back below line 200 (#5677) shows this only for
+  the 200-line stops: at 640x480 the view tilts up to the ceiling with
+  the pointer in the middle, and each of the 480-line pictures differs
+  from the others.
+- **Limits:** the game takes the stick as pushed only from halfway to
+  an edge, so smaller errors of the middle don't show.
