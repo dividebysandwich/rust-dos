@@ -6028,9 +6028,12 @@ mod tests {
             ..Default::default()
         });
         crate::win32::winmm::joy::tests::windows_screen(&mut cpu, 640, 480);
+        let thread = current_own_queue(&cpu);
+        let queue = current_queue(&cpu);
+        user(&mut cpu).input.foreground = queue;
         let stick = |cpu: &mut Cpu| {
             set_cursor_pos(cpu, &[320, 240]);
-            let (axes, _) = crate::win32::dinput::joystick_raw(cpu, 0);
+            let (axes, _) = cpu.bus.joystick.joystick(&cpu.bus.mouse_stick(), 0).unwrap();
             (axes[0], axes[1])
         };
         let end = TRIP_MIN + TRIP_RANGE;
@@ -6040,7 +6043,7 @@ mod tests {
         );
         cpu.bus.mouse.set_position(0, 479);
         assert_eq!(stick(&mut cpu), middle, "the cursor shows");
-        user(&mut cpu).input.set_cursor_count(0, -1);
+        user(&mut cpu).input.set_cursor_count(thread, -1);
         assert_eq!(stick(&mut cpu), middle);
         assert_eq!(stick(&mut cpu), middle);
         poll(&mut cpu);
@@ -6053,7 +6056,7 @@ mod tests {
         cpu.bus.mouse.move_by(320.0, -239.0);
         assert_eq!(stick(&mut cpu), middle);
         cpu.bus.mouse.move_by(1000.0, 0.0);
-        user(&mut cpu).input.set_cursor_count(0, 0);
+        user(&mut cpu).input.set_cursor_count(thread, 0);
         cpu.bus.clock.icount += 2_000 * u64::from(cpu.bus.clock.cycles_per_ms());
         assert_eq!(stick(&mut cpu), middle, "the cursor is the stick again");
     }
