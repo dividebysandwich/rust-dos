@@ -25,11 +25,11 @@ files that the game writes on its first start, which must not be there.
   menu's picture and starts a new game. A click ends the briefing 55 s after
   the menu, the first mission's film plays, and the mission, Crow's Bridge,
   is on the screen from 95 to 130 s after the menu. At 120 s the view turns.
-- **Setup:** `voodoo3.conf`: the built-in Windows 98 SE, `pentium_ii`,
-  128 MB, a Voodoo 3 drawn by the CPU. The game takes its 3Dfx mode by
-  itself on this card. 112500 cycles, from 1995-04-11 12:34:56.
+- **Setup:** `voodoo3.conf`: the built-in Windows 98 SE with its desktop of
+  800x600, `pentium_ii`, 128 MB, a Voodoo 3 drawn by the CPU, and no game
+  fix (`game_fixes=none`). The game takes its 3Dfx mode by itself on this
+  card. 112500 cycles, from 1995-04-11 12:34:56.
 - **What it shows:** the ground with its light, the units' shadows, the
-  panel at the top and the map are all there. It is the picture that the
-  game fix `myth-tfl-15-3dfx` gives back to 1.5, and the fix leaves this
-  version alone.
+  panel at the top and the map are all there, without a game fix. It is the
+  picture that `myth-tfl-15-3dfx` gives back to 1.5.
 - **Limits:** the units take no orders.

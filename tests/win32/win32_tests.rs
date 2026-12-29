@@ -2078,8 +2078,9 @@ fn cyberswine_s_player_takes_the_first_of_a_free_and_a_lost_descriptor() {
 enum MythPiece {
     /// Cut a panel whose rows have 1280 bytes into tiles.
     Tiles,
-    /// Push the records of the light map (four times), of the shadow map
-    /// (twice) and of the slots that a new picture frees.
+    /// Push the records of the shadow map (as the mode is set up), of the
+    /// light map (four times), of the shadow map again (twice) and of the
+    /// slots that a new picture frees.
     Records,
     /// Draw a picture, with or without the panel.
     Scene { panel: bool },
@@ -2144,7 +2145,7 @@ fn myth_3dfx_in_a_file_of(bytes: Option<usize>, fixes: bool, piece: MythPiece) -
                 a.mov(eax, 1280)?;
                 a.jmp(va(0x178F3))
             }
-            MythPiece::Records => a.jmp(va(0x6F270)),
+            MythPiece::Records => a.jmp(va(0x6EEAC)),
             MythPiece::Scene { panel } => {
                 a.mov(dword_ptr(va(PANEL)), i32::from(panel))?;
                 a.push(0x22)?;
@@ -2200,21 +2201,22 @@ fn myth_3dfx_in_a_file_of(bytes: Option<usize>, fixes: bool, piece: MythPiece) -
     });
     // The records: each push goes on to the next one.
     let pushes = [
-        0x6F270, 0x6F27F, 0x6F29F, 0x6F2AA, 0x703EA, 0x703F6, 0x704F8,
+        0x6EEAC, 0x6F270, 0x6F27F, 0x6F29F, 0x6F2AA, 0x703EA, 0x703F6, 0x704F8,
     ];
     for next in pushes.windows(2) {
         ours(next[0] + 2, &|a| a.jmp(va(next[1])));
     }
     ours(0x704FA, &|a| a.jmp(va(0x1400)));
     ours(0x1400, &|a| {
-        // The freed one, the shadow's two and the light's four.
+        // The freed one, the shadow's two, the light's four and the
+        // shadow's from the set-up.
         a.xor(edx, edx)?;
         for _ in pushes {
             a.pop(ecx)?;
             a.shl(edx, 4)?;
             a.or(edx, ecx)?;
         }
-        either(a, &[(edx, 0x233_2222, 0x322_3333)])
+        either(a, &[(edx, 0x2332_2223, 0x3223_3332)])
     });
     // The scene, which starts with the panel in 1.5, the panel and the
     // question whether there is one.

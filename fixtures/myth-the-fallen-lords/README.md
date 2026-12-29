@@ -46,10 +46,11 @@ of the files that the game writes there on its first start: `LOCAL.GOR`,
   110 to 150 s after the map, show that battle starting. No orders are
   given.
 - **Setup:** `toadforce.conf`: the built-in Windows 98 SE, `pentium_ii`,
-  128 MB, a ToadForce drawn with OpenGL (checked at every stop). 112500
-  cycles, from 1995-04-11 12:34:56. The named answers are
-  `video.toadforce.commands`, `activity.flips` and `activity.presents`;
-  each stop also saves the sound's peak.
+  128 MB, a ToadForce drawn with OpenGL (checked at every stop). It takes
+  none of the game's fixes (`game_fixes=none`). 112500 cycles, from
+  1995-04-11 12:34:56. The named answers are `video.toadforce.commands`,
+  `activity.flips` and `activity.presents`; each stop also saves the
+  sound's peak.
 - **What it reaches:** the game draws through the built-in OPENGL32,
   which the ToadForce takes as transformed draws: 472,027 draws and
   1,008 presents in the 40 s from 110 to 150 s after the map (about
@@ -99,12 +100,15 @@ through OpenGL, so their hashes can differ on another GPU or driver:
   and the mission is on the screen from 95 to 130 s after `menu-again`. At
   120 s the view turns.
 - **Setup:** `voodoo3.conf`: the built-in Windows 98 SE with its desktop of
-  800x600, `pentium_ii`, 128 MB, a Voodoo 3 drawn by the CPU. 112500 cycles,
-  from 1995-04-11 12:34:56.
-- **What it shows:** the game fix `myth-tfl-15-3dfx`. With it the mission
-  has its ground with light and shadows, the panel at the top and the map,
-  as 1.3 has them (`fixtures/myth-the-fallen-lords-1.3`). Without it
-  (`game_fixes=false`) the ground is black, the panel and the map are
+  800x600, `pentium_ii`, 128 MB, a Voodoo 3 drawn by the CPU, with the game
+  fix `myth-tfl-15-3dfx`. The log says whether the fix patched the program
+  or isn't for this file. A build from before the fix refuses the setup's
+  `game_fixes` line, so run it from a copy without that line. 112500
+  cycles, from 1995-04-11 12:34:56.
+- **What it shows:** what the fix does. With it the mission has its ground
+  with light and shadows, the panel at the top and the map, as 1.3 has them
+  (`fixtures/myth-the-fallen-lords-1.3`). Without it (a copy of the setup
+  with `game_fixes=none`) the ground is black, the panel and the map are
   missing, and the picture is cut off on the right and at the bottom. The
   game does the same with 3dfx's own driver 4.11.01.1151 on Windows 98 SE
   with a Voodoo 3 in 86Box.

@@ -875,7 +875,7 @@ const MYTH_TFL_15_3DFX: CodePatch = CodePatch {
             bytes: &[0x0A, 0x00, 0x40, 0x00, 0x40, 0x00],
         },
         Bytes {
-            at: 0xB0FE8,
+            at: 0xB0FC0,
             bytes: &[0x20, 0x00, 0x40, 0x00, 0x40, 0x00],
         },
         Bytes {
@@ -915,7 +915,16 @@ const MYTH_TFL_15_3DFX: CodePatch = CodePatch {
             },
             &[0xE8, 0xAE, 0x53, 0x08, 0x00],
         ),
-        // The light map's four uses of a record.
+        // The shadow map's first use of a record: the Glide mode's set-up
+        // loads it empty. 1.3 does so at 0045FC91.
+        (
+            Bytes {
+                at: 0x6EEAC,
+                bytes: &[0x6A, 0x02],
+            },
+            &[0x6A, 0x03],
+        ),
+        // The light map's four.
         (
             Bytes {
                 at: 0x6F270,
@@ -944,7 +953,7 @@ const MYTH_TFL_15_3DFX: CodePatch = CodePatch {
             },
             &[0x6A, 0x02],
         ),
-        // The shadow map's two.
+        // The shadow map's other two.
         (
             Bytes {
                 at: 0x703EA,
