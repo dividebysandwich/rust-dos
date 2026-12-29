@@ -1,0 +1,16 @@
+installed
+hook-dll code=0 task=owner key=003F0001
+window phase=1 code=256 task=owner key=003F0001
+hook-dll code=0 task=owner key=C03F0001
+window phase=1 code=257 task=owner key=C03F0001
+post F5
+window phase=3 code=256 task=owner key=003F0001
+window phase=3 code=257 task=owner key=C03F0001
+hide begin
+hide end
+hook-dll code=0 task=other key=003F0001
+hook-dll code=0 task=other key=C03F0001
+show after hide
+open Notepad
+hook-dll code=0 task=other key=003F0001
+hook-dll code=0 task=other key=C03F0001

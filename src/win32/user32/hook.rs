@@ -95,6 +95,17 @@ pub struct HookModule {
 /// in the order they are called.
 fn chain(cpu: &Cpu, kind: i32) -> Vec<u32> {
     let (tid, pid) = (current_tid(cpu), current_pid(cpu));
+    if kind == WH_KEYBOARD && crate::win16::flat::desktop_hook_thread(cpu, tid) {
+        return cpu
+            .bus
+            .win32
+            .user
+            .hooks
+            .iter()
+            .filter(|h| crate::win16::hook::desktop_keyboard_hook(cpu, h))
+            .map(|h| h.handle)
+            .collect();
+    }
     chain_of(&cpu.bus.win32.user, tid, pid, kind)
 }
 
@@ -234,6 +245,7 @@ const H_LP: usize = 4;
 const H_FIRST: usize = 5;
 const H_MODULE: usize = 6;
 const H_RESULT: usize = 7;
+const H_DESKTOP: usize = 8;
 
 /// CallHooks(kind, code, wParam, lParam): USER's own function, which calls
 /// the first hook of the chain; 0 when there is none, or while the thread
@@ -252,6 +264,21 @@ pub fn call_hooks(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         cpu,
         TASK_HOOK,
         vec![handle, args[0], args[1], args[2], args[3], is_first],
+        0,
+    )
+}
+
+/// The desktop's client takes a key for its Win16 DLL hooks without
+/// passing a keyboard message to an application.
+pub fn call_desktop_keyboard(cpu: &mut Cpu, key: u32, bits: u32) -> Option<u32> {
+    let Some(handle) = first(cpu, WH_KEYBOARD) else {
+        crate::win16::flat::desktop_hook_done(cpu);
+        return Some(0);
+    };
+    task::start(
+        cpu,
+        TASK_HOOK,
+        vec![handle, WH_KEYBOARD as u32, 0, key, bits, 1, 0, 0, 1],
         0,
     )
 }
@@ -517,6 +544,9 @@ fn free_modules(cpu: &mut Cpu, t: &mut Task) -> Next {
         if let Some(i) = in_hooks.iter().rposition(|&e| e == entry) {
             in_hooks.remove(i);
         }
+    }
+    if t.var(H_DESKTOP) != 0 {
+        crate::win16::flat::desktop_hook_done(cpu);
     }
     Next::Done(t.var(H_RESULT))
 }

@@ -70,6 +70,11 @@ pub const FT_CALL: u8 = 5;
 pub const UT_REGISTER: u8 = 6;
 /// ThunkInitLS's: load a 16-bit DLL and look up its thunk data.
 pub const INIT_LS: u8 = 7;
+/// A keyboard hook on the built-in desktop's Win16 client.
+const DESKTOP_KEYBOARD: u8 = 8;
+
+/// The desktop has a client task but no Win32 caller.
+const DESKTOP_CLIENT_PID: u32 = 0;
 
 /// The W32 save-state version that added 16-bit code's calls of 32-bit
 /// code (`Link::joined`, `State::backs`) and the windows of selectors
@@ -91,6 +96,7 @@ const QT_FRAME: u32 = 0x40;
 /// process, which runs the calls.
 #[derive(Clone, Debug, Default)]
 pub struct Client {
+    /// A Win32 process or DESKTOP_CLIENT_PID.
     pub pid: u32,
     /// The task's thread.
     pub tid: u32,
@@ -1692,11 +1698,15 @@ pub(super) fn ensure_client(cpu: &mut Cpu, pid: u32) -> Option<usize> {
         return Some(c);
     }
     ensure_win16(cpu)?;
-    let name = crate::win32::running(cpu)
-        .and_then(|p| p.modules.first())
-        .map_or("WIN32".to_string(), |m| {
-            m.name.split('.').next().unwrap_or("WIN32").to_string()
-        });
+    let name = if pid == DESKTOP_CLIENT_PID {
+        "DESKTOP".to_string()
+    } else {
+        crate::win32::running(cpu)
+            .and_then(|p| p.modules.first())
+            .map_or("WIN32".to_string(), |m| {
+                m.name.split('.').next().unwrap_or("WIN32").to_string()
+            })
+    };
     let ctx = Context {
         eip: crate::win32::kernel32::address_of(cpu, "Win16Serve"),
         eflags: 0x0202,
@@ -1740,6 +1750,11 @@ pub(super) fn post(cpu: &mut Cpu, pid: u32, request: Request) {
     else {
         return;
     };
+    enqueue(cpu, c, request);
+    crate::win32::thread::block(cpu, Wait::default());
+}
+
+fn enqueue(cpu: &mut Cpu, c: usize, request: Request) {
     let client = &mut cpu.bus.win32.win16.clients[c];
     client.queue.push(request);
     let tid = client.tid;
@@ -1747,7 +1762,64 @@ pub(super) fn post(cpu: &mut Cpu, pid: u32, request: Request) {
     if idle && let Some(at) = crate::win32::thread::find(&cpu.bus.win32, tid) {
         crate::win32::thread::end_wait(&mut cpu.bus.win32, at, 0);
     }
-    crate::win32::thread::block(cpu, Wait::default());
+}
+
+/// The built-in desktop has no guest application taking its keys. Its
+/// client calls Win16 DLL hooks in a task distinct from the game's, as
+/// the Explorer desktop does. The key has no application window.
+pub fn desktop_key(cpu: &mut Cpu, key: u32, bits: u32) {
+    if !cpu
+        .bus
+        .win32
+        .user
+        .hooks
+        .iter()
+        .any(|hook| super::hook::desktop_keyboard_hook(cpu, hook))
+    {
+        return;
+    }
+    if let Some(c) = ensure_client(cpu, DESKTOP_CLIENT_PID) {
+        enqueue(
+            cpu,
+            c,
+            Request {
+                kind: DESKTOP_KEYBOARD,
+                target: key,
+                data32: bits,
+                ..Request::default()
+            },
+        );
+    }
+}
+
+pub fn desktop_hook_thread(cpu: &Cpu, tid: u32) -> bool {
+    client_of(cpu, tid)
+        .is_some_and(|c| cpu.bus.win32.win16.clients[c].pid == DESKTOP_CLIENT_PID)
+}
+
+pub fn desktop_hook_done(cpu: &mut Cpu) {
+    let tid = crate::win32::user32::current_tid(cpu);
+    if let Some(c) = client_of(cpu, tid) {
+        cpu.bus.win32.win16.clients[c].current = None;
+    }
+}
+
+/// End the desktop's client when no Win16 application remains. It
+/// must not keep the Win16 process alive when the last program exits.
+pub(super) fn end_desktop_if_alone(cpu: &mut Cpu) {
+    let win16 = &mut cpu.bus.win32.win16;
+    if win16.tasks.iter().any(|t| t.exit_code.is_none() && t.module != 0) {
+        return;
+    }
+    let desktop = win16
+        .clients
+        .iter()
+        .find(|c| c.pid == DESKTOP_CLIENT_PID)
+        .map(|c| c.tid);
+    if let Some(tid) = desktop {
+        task_ending(cpu, tid);
+        super::task::end_client_task(cpu, tid);
+    }
 }
 
 /// The place in `State::clients` of the client whose task's thread is
@@ -1771,9 +1843,10 @@ pub(crate) fn served_pid(cpu: &Cpu) -> u32 {
     let tid = crate::win32::running(cpu)
         .and_then(|p| p.current_thread())
         .map_or(0, |t| t.id);
-    client_of(cpu, tid).map_or(cpu.bus.win32.win16.pid, |c| {
-        cpu.bus.win32.win16.clients[c].pid
-    })
+    client_of(cpu, tid)
+        .map(|c| cpu.bus.win32.win16.clients[c].pid)
+        .filter(|&pid| pid != DESKTOP_CLIENT_PID)
+        .unwrap_or(cpu.bus.win32.win16.pid)
 }
 
 /// Whether the thread `tid` is a client's task. Between calls it waits in
@@ -1807,6 +1880,15 @@ pub fn serve(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
             CALL | CALLBACK | CALLBACK_EX | FT_CALL => {
                 let resume = Context::of(cpu);
                 start_call(cpu, c, request, resume);
+            }
+            DESKTOP_KEYBOARD => {
+                let serve = crate::win32::kernel32::address_of(cpu, "Win16Serve");
+                cpu.set_eip(serve);
+                return crate::win32::user32::hook::call_desktop_keyboard(
+                    cpu,
+                    request.target,
+                    request.data32,
+                );
             }
             LOAD | UT_REGISTER => start_load(cpu, c, request),
             _ => start_connect(cpu, c, request),
