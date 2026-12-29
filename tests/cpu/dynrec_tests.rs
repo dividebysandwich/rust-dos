@@ -3840,6 +3840,478 @@ fn flags_set_in_one_block_reach_the_blocks_linked_after_it() {
     assert!((1..3000).contains(&b.cpu.ebp()), "{}", b.cpu.ebp());
 }
 
+type Code<'a> = &'a dyn Fn(&mut CodeAssembler) -> Result<(), IcedError>;
+
+/// Sum the arithmetic flags in EAX's EFLAGS into EBP.
+fn sum_flags(a: &mut CodeAssembler) -> Result<(), IcedError> {
+    a.and(eax, ARITH as i32)?;
+    a.imul_3(ebp, ebp, 33)?;
+    a.add(ebp, eax)
+}
+
+/// Set all the arithmetic flags, to other values nearly each time, from
+/// the numbers EDI counts through (a byte's addition: CF, PF, AF, ZF, SF
+/// and OF all come and go). EDX is changed.
+fn other_flags(a: &mut CodeAssembler) -> Result<(), IcedError> {
+    a.imul_3(edi, edi, 0x0019_660D)?;
+    a.add(edi, 0x3C6E_F35Fu32 as i32)?;
+    a.mov(edx, edi)?;
+    a.shr(edx, 12)?;
+    a.and(edx, 0xCACA)?;
+    a.add(dl, dh)
+}
+
+/// The block that `body` is in, and the one before it, which sets the
+/// flags and jumps to it.
+const FLAGS_BODY: u32 = CODE + 0x400;
+const FLAGS_TOP: u32 = CODE + 0x100;
+
+/// Twins with a loop of three blocks, linked to each other, which runs 3000
+/// times, with IRQ 0 interrupting it often: `before` and `other_flags`;
+/// `body`, which leaves the flags alone; and one in another page that adds
+/// EFLAGS up. FS is a segment of 256 bytes at DATA.
+fn flags_twins(setup: impl Fn(&mut Rig), before: Code, body: Code) -> (Rig, Rig) {
+    let tail = CODE + 0x1000;
+    twins(|rig| {
+        rig.set_gdt(FREE, seg_desc(DATA, 0xFF, DATA_R0, 0x4));
+        timer_handler(rig);
+        setup(rig);
+        rig.load(CODE, &asm32(CODE, |a| {
+            a.mov(ax, FREE as u32)?;
+            a.mov(fs, ax)?;
+            a.cld()?;
+            a.fninit()?;
+            a.xor(ebp, ebp)?;
+            start_timer(a)?;
+            a.jmp(FLAGS_TOP as u64)
+        }));
+        rig.load(FLAGS_TOP, &asm32(FLAGS_TOP, |a| {
+            before(a)?;
+            other_flags(a)?;
+            a.jmp(FLAGS_BODY as u64)
+        }));
+        rig.load(FLAGS_BODY, &asm32(FLAGS_BODY, |a| {
+            body(a)?;
+            a.jmp(tail as u64)
+        }));
+        rig.load(tail, &asm32(tail, |a| {
+            a.pushfd()?;
+            a.pop(eax)?;
+            sum_flags(a)?;
+            a.dec(ecx)?;
+            a.jnz(FLAGS_TOP as u64)?;
+            a.cli()?;
+            a.hlt()
+        }));
+    })
+}
+
+/// Run `flags_twins`.
+fn flags_into(setup: impl Fn(&mut Rig), before: Code, body: Code) -> (Rig, DynStats) {
+    let (mut a, mut b) = flags_twins(setup, before, body);
+    let stats = run_both(&mut a, &mut b);
+    (b, stats)
+}
+
+/// AL = the opcode byte of MOV EBX, EAX or MOV EAX, EBX (89 C3 or 8B C3),
+/// in turn from pass to pass.
+fn changing_mov(a: &mut CodeAssembler) -> Result<(), IcedError> {
+    a.mov(eax, ecx)?;
+    a.and(eax, 1)?;
+    a.lea(eax, ptr(eax * 2 + 0x89))
+}
+
+#[test]
+fn flags_of_the_block_before_reach_the_blocks_after_a_plain_one() {
+    // (The timer deadline stops the chain before each block in turn.)
+    let (_, stats) = flags_into(|_| {}, &|_| Ok(()), &|a| a.mov(ebx, ecx));
+    if AVAILABLE {
+        // `EXIT_DEADLINE` and `EXIT_UNLINKED`.
+        assert!(stats.exits[5] > 10 && stats.exits[9] > 0, "{:?}", stats);
+    }
+}
+
+#[test]
+fn flags_of_the_block_before_are_in_the_cpu_wherever_the_code_stops() {
+    // In single steps, whose blocks hold one instruction and have no links.
+    let body: Code = &|a| {
+        a.mov(eax, CODE + 0x1000)?;
+        a.jmp(eax)
+    };
+    let (mut a, mut b) = flags_twins(|_| {}, &|_| Ok(()), body);
+    for step in 0..3000 {
+        a.cpu.step();
+        b.cpu.step();
+        assert_eq!(State::of(&a.cpu), State::of(&b.cpu), "step {step}");
+    }
+    if AVAILABLE {
+        assert!(b.cpu.dynrec.stats().runs > 1000);
+    }
+    // And with a state saved and loaded again after every batch, each
+    // ending elsewhere in the loop.
+    let (mut a, mut b) = flags_twins(|_| {}, &|_| Ok(()), body);
+    let load = |_, cpu: &mut Cpu| {
+        let state = rust_dos::savestate::machine::save(cpu);
+        rust_dos::savestate::machine::load(cpu, &state).unwrap();
+    };
+    lockstep_with(&mut a.cpu, &mut b.cpu, 50, 997, true, load).unwrap();
+}
+
+#[test]
+fn flags_of_the_block_before_reach_the_handler_of_a_fault() {
+    // The block's first memory operand is past FS's limit: the handler
+    // adds the frame's flags up and goes on after the instruction.
+    let faulting = |a: &mut CodeAssembler| a.mov(ebx, dword_ptr(0x200).fs());
+    let len = asm32(0, faulting).len() as i32;
+    let (_, stats) = flags_into(
+        |rig| {
+            rig.handler(GP, 0, |a| {
+                a.add(esp, 4)?;
+                a.mov(eax, dword_ptr(esp + 8))?;
+                sum_flags(a)?;
+                a.add(dword_ptr(esp), len)?;
+                a.iretd()
+            })
+        },
+        &|_| Ok(()),
+        &faulting,
+    );
+    if AVAILABLE {
+        // `EXIT_FAULT`.
+        assert!(stats.exits[1] > 100, "{:?}", stats);
+    }
+}
+
+#[test]
+fn flags_of_the_block_before_survive_a_store_into_the_rest_of_the_block() {
+    let store = |a: &mut CodeAssembler, at: u32| a.mov(byte_ptr(at), al);
+    let len = asm32(0, |a| store(a, FLAGS_BODY)).len() as u32;
+    let (_, stats) = flags_into(|_| {}, &changing_mov, &|a| {
+        store(a, FLAGS_BODY + len)?;
+        a.db(&[0x89, 0xC3])
+    });
+    if AVAILABLE {
+        assert!(stats.smc > 0, "{:?}", stats);
+    }
+}
+
+#[test]
+fn flags_of_the_block_before_survive_a_block_that_is_translated_again() {
+    // The block before rewrites the body, whose code finds it as it starts.
+    let (_, stats) = flags_into(
+        |_| {},
+        &|a| {
+            changing_mov(a)?;
+            a.mov(byte_ptr(FLAGS_BODY), al)
+        },
+        &|a| a.db(&[0x89, 0xC3]),
+    );
+    if AVAILABLE {
+        assert!(stats.stale > 0, "{:?}", stats);
+    }
+}
+
+#[test]
+fn flags_of_the_block_before_reach_an_interrupt_that_the_block_lets_through() {
+    // With IRQ 0 waiting, the OUT that unmasks it, and the STI, stop the
+    // block after them, and the interrupt's frame has the flags.
+    let (b, stats) = flags_into(
+        |_| {},
+        &|a| {
+            a.mov(al, 0xFF)?;
+            a.out(0x21, al)
+        },
+        &|a| {
+            a.mov(al, 0xFE)?;
+            a.out(0x21, al)?;
+            a.mov(ebx, ecx)
+        },
+    );
+    assert!(b.cpu.dynrec.calls().is_none_or(|calls| calls.port > 1000));
+    if AVAILABLE {
+        // `EXIT_AFTER`.
+        assert!(stats.exits[12] > 10, "OUT: {:?}", stats);
+    }
+    let (_, stats) = flags_into(|_| {}, &|a| a.cli(), &|a| {
+        a.sti()?;
+        a.mov(ebx, ecx)?;
+        a.mov(ebx, eax)
+    });
+    if AVAILABLE {
+        assert!(stats.exits[12] > 10, "STI: {:?}", stats);
+    }
+}
+
+#[test]
+fn flags_of_the_block_before_reach_the_interpreters_handlers() {
+    // SMSW and DAA run through their handlers: SMSW leaves the flags as
+    // they are, and DAA reads CF and AF. A REP STOSB too long for the
+    // translated loop, and an FADD of empty registers, are translated, but
+    // run through theirs after all.
+    let (b, _) = flags_into(|_| {}, &|_| Ok(()), &|a| {
+        a.smsw(bx)?;
+        a.mov(eax, ecx)?;
+        a.daa()
+    });
+    if AVAILABLE {
+        assert!(handled(&b, Mnemonic::Smsw) > 1000 && handled(&b, Mnemonic::Daa) > 1000);
+    }
+    let (b, _) = flags_into(|_| {}, &|_| Ok(()), &|a| {
+        a.push(ecx)?;
+        a.push(edi)?;
+        a.mov(edi, DATA)?;
+        a.mov(ecx, 100u32)?;
+        a.rep().stosb()?;
+        a.pop(edi)?;
+        a.pop(ecx)
+    });
+    if AVAILABLE {
+        assert!(handled(&b, Mnemonic::Stosb) > 1000);
+    }
+    let (b, _) = flags_into(|_| {}, &|_| Ok(()), &|a| {
+        a.fadd_2(st0, st1)?;
+        a.mov(ebx, ecx)
+    });
+    if AVAILABLE {
+        assert!(handled(&b, Mnemonic::Fadd) > 1000);
+    }
+}
+
+#[test]
+fn flags_of_the_block_before_stay_as_an_instruction_leaves_them() {
+    // A shift by CL of 0, and REPE CMPSB of no bytes, keep them.
+    flags_into(|_| {}, &|_| Ok(()), &|a| {
+        a.push(ecx)?;
+        a.mov(ecx, 0u32)?;
+        a.shl(ebx, cl)?;
+        a.repe().cmpsb()?;
+        a.pop(ecx)
+    });
+}
+
+#[test]
+fn flags_of_the_block_before_survive_the_end_of_a_block_without_a_link() {
+    // The block's 64th and last instruction is a MOV SS: the execution
+    // loop runs the next one, as it is in the interrupt shadow.
+    flags_into(|_| {}, &|_| Ok(()), &|a| {
+        a.mov(dx, ss)?;
+        for _ in 0..62 {
+            a.mov(ebx, ecx)?;
+        }
+        a.mov(ss, dx)?;
+        a.mov(ebx, eax)
+    });
+    // And one that ends for its length alone, which has a link.
+    flags_into(|_| {}, &|_| Ok(()), &|a| (0..80).try_for_each(|_| a.mov(ebx, ecx)));
+}
+
+#[test]
+fn flags_of_the_block_before_survive_another_stack_top() {
+    // The body is translated for one stack top, and finds another in the
+    // second half of the passes.
+    let (_, stats) = flags_into(
+        |_| {},
+        &|a| {
+            let mut same = a.create_label();
+            a.cmp(ecx, 1500)?;
+            a.jne(same)?;
+            a.fincstp()?;
+            a.set_label(&mut same)?;
+            a.mov(ebx, ecx)
+        },
+        &|a| {
+            a.fld1()?;
+            a.fadd_2(st0, st0)?;
+            a.fstp(dword_ptr(DATA + 0x100))
+        },
+    );
+    if AVAILABLE {
+        // `EXIT_TOP`.
+        assert!(stats.exits[16] > 0, "{:?}", stats);
+    }
+}
+
+#[test]
+fn flags_of_the_block_before_go_through_calls_returns_and_interrupts() {
+    // A call through a register and its return, a far call within the code
+    // segment and its return, and INT 60h, whose handler adds the frame's
+    // flags up.
+    let (near, far) = (CODE + 0x2000, CODE + 0x3000);
+    flags_into(
+        |rig| {
+            rig.load(near, &asm32(near, |a| a.ret()));
+            rig.load(far, &asm32(far, |a| {
+                a.mov(ebx, ecx)?;
+                a.retf()
+            }));
+            rig.handler(0x60, 0, |a| {
+                a.mov(eax, dword_ptr(esp + 8))?;
+                sum_flags(a)?;
+                a.iretd()
+            });
+        },
+        &|_| Ok(()),
+        &|a| {
+            a.mov(eax, near)?;
+            a.call(eax)?;
+            a.db(&[0x9A])?;
+            a.dd(&[far])?;
+            a.dw(&[CODE32])?;
+            a.int(0x60)
+        },
+    );
+}
+
+#[test]
+fn flags_a_handler_leaves_reach_the_next_block_whichever_way_the_block_ends() {
+    // DAA runs through its handler, which leaves the flags in the CPU;
+    // then the block goes on to the next by a jump, a jump through a
+    // register, a call, a return, conditional jumps that are taken or
+    // not, a JECXZ, and a far return.
+    let next = CODE + 0x1800;
+    let to_next: [(&str, Code); 10] = [
+        ("jmp", &|a| a.jmp(next as u64)),
+        ("jmp register", &|a| a.jmp(ebx)),
+        ("call", &|a| a.call(next as u64)),
+        ("call register", &|a| a.call(ebx)),
+        ("ret", &|a| a.ret()),
+        ("jc", &|a| a.jb(next as u64)),
+        ("jbe", &|a| a.jbe(next as u64)),
+        ("jl", &|a| a.jl(next as u64)),
+        ("jecxz", &|a| a.jecxz(FLAGS_BODY as u64 + 0x40)),
+        ("retf", &|a| a.retf()),
+    ];
+    for (way, end) in to_next {
+        let (b, _) = flags_into(
+            |rig| {
+                rig.load(next, &asm32(next, |a| {
+                    a.pushfd()?;
+                    a.pop(eax)?;
+                    a.mov(esp, esi)?;
+                    sum_flags(a)?;
+                    a.jmp(FLAGS_BODY as u64 + 0x80)
+                }));
+                rig.load(FLAGS_BODY + 0x80, &asm32(FLAGS_BODY + 0x80, |a| a.jmp(CODE as u64 + 0x1000)));
+            },
+            &|a| {
+                a.mov(esi, esp)?;
+                a.push(CODE32 as u32)?;
+                a.push(next)?;
+                a.mov(ebx, next)?;
+                a.mov(eax, edi)
+            },
+            &|a| {
+                a.daa()?;
+                end(a)?;
+                // Conditional jumps not taken: as `next`, from here.
+                a.pushfd()?;
+                a.pop(eax)?;
+                a.mov(esp, esi)?;
+                sum_flags(a)
+            },
+        );
+        if AVAILABLE {
+            assert!(handled(&b, Mnemonic::Daa) > 1000, "{way}");
+        }
+    }
+}
+
+#[test]
+fn flags_a_function_leaves_reach_each_place_it_returns_to() {
+    // A function returns to twelve places in turn, more than its return
+    // has links for, with other flags each time. The instruction at the
+    // sixth is rewritten on every pass, so the block there goes and the
+    // return's link to it ends.
+    let f = CODE + 0x1000;
+    let (mut a, mut b) = twins(|rig| {
+        rig.load(f, &asm32(f, |a| {
+            other_flags(a)?;
+            a.ret()
+        }));
+        // MOV [at], AL is the first instruction after `changing_mov`.
+        let top = CODE + 0x40;
+        let start = |a: &mut CodeAssembler, at: u32| {
+            changing_mov(a)?;
+            a.mov(byte_ptr(at), al)
+        };
+        let place = |a: &mut CodeAssembler| {
+            a.pushfd()?;
+            a.pop(eax)?;
+            sum_flags(a)
+        };
+        let len = |code: Code| asm32(top, code).len() as u32;
+        let one = len(&|a| a.call(f as u64)) + len(&place);
+        let at = top + len(&|a| start(a, CODE)) + 5 * one + len(&|a| a.call(f as u64));
+        rig.load(CODE, &asm32(CODE, |a| {
+            a.xor(ebp, ebp)?;
+            a.mov(ecx, 500u32)?;
+            a.jmp(top as u64)
+        }));
+        rig.load(top, &asm32(top, |a| {
+            start(a, at)?;
+            for k in 0..12 {
+                a.call(f as u64)?;
+                if k == 5 {
+                    a.db(&[0x89, 0xC3])?;
+                }
+                place(a)?;
+            }
+            a.dec(ecx)?;
+            a.jnz(top as u64)?;
+            a.hlt()
+        }));
+    });
+    let stats = run_both(&mut a, &mut b);
+    if AVAILABLE {
+        assert!(stats.stale > 0 && stats.return_misses > 0, "{:?}", stats);
+    }
+}
+
+#[test]
+fn flags_of_the_block_before_reach_a_fault_at_the_code_segments_limit() {
+    // Two blocks run linked under a code segment that holds both, then
+    // under one that ends within the second: it doesn't start, and the
+    // interpreter runs it up to the #GP(0), whose frame has the flags the
+    // first block set.
+    let (first, second) = (CODE + 0x100, CODE + 0x200);
+    let (mut a, mut b) = twins(|rig| {
+        rig.record(GP);
+        rig.set_gdt(FREE, seg_desc(0, 0x1_FFFF, CODE_R0, 0x4));
+        rig.set_gdt(FREE + 8, seg_desc(0, second + 6, CODE_R0, 0x4));
+        let far_jump = |a: &mut CodeAssembler, selector: u16| {
+            a.db(&[0xEA])?;
+            a.dd(&[first])?;
+            a.dw(&[selector])
+        };
+        rig.load(CODE, &asm32(CODE, |a| {
+            a.mov(ecx, 50u32)?;
+            far_jump(a, FREE)
+        }));
+        rig.load(first, &asm32(first, |a| {
+            a.cmp(ecx, 2)?;
+            a.jmp(second as u64)
+        }));
+        rig.load(second, &asm32(second, |a| {
+            // 5 bytes and 5: the limit is in the second.
+            a.mov(ebx, 1u32)?;
+            a.mov(ebx, 2u32)?;
+            a.dec(ecx)?;
+            a.cmp(ecx, 1)?;
+            a.jne(first as u64)?;
+            far_jump(a, FREE + 8)
+        }));
+    });
+    let stats = run_both(&mut a, &mut b);
+    let (vector, stack) = b.recorded();
+    assert_eq!((vector, stack[1]), (GP as u32, second + 5));
+    // 1 - 2: CF, PF, AF and SF. (The CMP before the far jump set ZF and PF.)
+    assert_eq!(stack[3] & ARITH, 0x95, "EFLAGS {:08X}", stack[3]);
+    if AVAILABLE {
+        // `EXIT_LIMIT`.
+        assert!(stats.exits[8] > 0, "{:?}", stats);
+    }
+}
+
 #[test]
 fn the_instructions_before_a_deadline_a_block_doesnt_fit_get_no_blocks_of_their_own() {
     // A loop of 41 instructions, 3000 times, in batches of 25 rounds: the
