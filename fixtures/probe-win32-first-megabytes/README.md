@@ -36,8 +36,9 @@ What they show, in all three unless said otherwise:
 - The pages below 0000A000 (00010000 with `DOS=LOW`, 00008000 with
   `EMM386.EXE`) fault on a program's first read. The second map, made
   after the probe read every byte below 00110000 that it could, shows
-  that they can be read then, and a write faults still. When exactly that
-  changes, the probe doesn't show. rust-dos has them fault on every read.
+  that nearly all of them can be read then, and a write faults still.
+  When exactly that changes, the probe doesn't show. rust-dos has them
+  fault on every read.
 - VirtualQuery calls free all that isn't allocated, whether it can be read
   or not. For free memory it gives type MEM_PRIVATE and leaves the
   Protect field as it was. The AllocationBase is where the free block
@@ -55,9 +56,12 @@ What they show, in all three unless said otherwise:
 rust-dos has the high memory area in both places. It has one page of zeros
 for all the pages from 00120000 and 001A0000 on, one for each process, so
 that a write to one of them shows in the others and in no other process.
-It refuses addresses from 80000000 to BFFFFFFF, with error 8,
-and a block that a program reserves ends at its last page, where Windows
-gives it all of its last 64 KB (#4504).
+`results-rust-dos.txt` is the probe's log there. It still differs from
+Windows in these answers (#4504): it refuses addresses from 80000000 to
+BFFFFFFF, with error 8, it commits pages of an image and of a view again,
+where Windows fails with error 8, and a block that a program reserves ends
+at its last page, where Windows gives it all of its last 64 KB.
+IsBadReadPtr and IsBadWritePtr call C0000000 good there.
 
 ## Building
 
