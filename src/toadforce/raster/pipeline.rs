@@ -16,9 +16,10 @@ use super::texel::{self, Rgba};
 use crate::toadforce::caps;
 use crate::toadforce::format::Format;
 use crate::toadforce::level1::states::*;
-use crate::toadforce::level1::{Level1, Target, Texture};
+use crate::toadforce::level1::{Level1, Target, Texture, Viewport};
 use crate::toadforce::regs::Error;
 use std::num::NonZeroU32;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Where a step reads or writes a colour.
@@ -380,31 +381,147 @@ impl std::fmt::Debug for HostProgram {
 }
 
 /// A state's `DrawState`, kept beside the state while it is the
-/// state's. It is no part of the state: two states are equal with or
-/// without it, a copy starts without, and a saved state has none.
+/// state's, and those of the states before it, for when the card comes
+/// back to one: a program that draws a triangle or two a call goes back
+/// and forth between a few. It is no part of the state: two states are
+/// equal with or without it, a copy starts without, and a saved state
+/// has none.
 #[derive(Default)]
-pub struct Lowered(Option<std::sync::Arc<DrawState>>);
+pub struct Lowered {
+    now: Option<Arc<DrawState>>,
+    /// The kept states, by `Lowered::place`. Empty until the first.
+    kept: Vec<Option<Box<KeptState>>>,
+    /// A hash of the render and stage states' changes: the same again when
+    /// each is back at its value. It only says where to look. A kept state
+    /// is taken if all it was lowered from is equal.
+    hash: u64,
+}
+
+/// A state lowered, and all of `Level1` that `lower` reads.
+struct KeptState {
+    render: [u32; RENDER_STATES],
+    stages: [[u32; STAGE_STATES]; STAGES],
+    viewport: Viewport,
+    scissor_on: bool,
+    scissor: [u32; 4],
+    target: Option<Target>,
+    textures: [Option<Texture>; STAGES],
+    state: Arc<DrawState>,
+}
+
+impl KeptState {
+    fn new(l: &Level1, state: Arc<DrawState>) -> KeptState {
+        KeptState {
+            render: l.render,
+            stages: l.stages,
+            viewport: l.viewport,
+            scissor_on: l.scissor_on,
+            scissor: l.scissor,
+            target: l.target,
+            textures: std::array::from_fn(|stage| l.texture(stage).cloned()),
+            state,
+        }
+    }
+
+    /// Hold `l` and its lowered form in place of another state's, copying
+    /// the textures only where they differ: a program with more states than
+    /// places comes here on most of its draws.
+    fn replace(&mut self, l: &Level1, state: Arc<DrawState>) {
+        for (stage, texture) in self.textures.iter_mut().enumerate() {
+            if texture.as_ref() != l.texture(stage) {
+                *texture = l.texture(stage).cloned();
+            }
+        }
+        self.render = l.render;
+        self.stages = l.stages;
+        self.viewport = l.viewport;
+        (self.scissor_on, self.scissor) = (l.scissor_on, l.scissor);
+        self.target = l.target;
+        self.state = state;
+    }
+
+    /// Whether `lower` would read from `l` what it read for this.
+    fn is_of(&self, l: &Level1) -> bool {
+        let mut textures = self.textures.iter().enumerate();
+        textures.all(|(stage, texture)| texture.as_ref() == l.texture(stage))
+            && self.render == l.render
+            && self.stages == l.stages
+            && self.viewport == l.viewport
+            && (self.scissor_on, self.scissor) == (l.scissor_on, l.scissor)
+            && self.target == l.target
+    }
+}
+
+/// The places for kept states, a power of two.
+const KEPT_STATES: usize = 64;
 
 impl Lowered {
     /// The state changed.
     pub fn forget(&mut self) {
-        self.0 = None;
+        self.now = None;
+    }
+
+    /// A render state (`stage` None) or a stage state is about to go from
+    /// `old` to `new`.
+    pub fn changing(&mut self, stage: Option<usize>, id: u32, old: u32, new: u32) {
+        let place = (stage.map_or(0, |stage| stage as u64 + 1) << 16 | id as u64) << 32;
+        let mix = |value: u32| {
+            let h = (place | value as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+            (h ^ h >> 29).wrapping_mul(0xBF58_476D_1CE4_E5B9)
+        };
+        self.hash ^= mix(old) ^ mix(new);
     }
 
     /// The lowered form of `l`, which holds this.
-    pub fn of(l: &mut Level1) -> Result<std::sync::Arc<DrawState>, Error> {
-        if let Some(state) = &l.lowered.0 {
+    pub fn of(l: &mut Level1) -> Result<Arc<DrawState>, Error> {
+        if let Some(state) = &l.lowered.now {
             return Ok(state.clone());
         }
-        let state = std::sync::Arc::new(lower(l)?);
-        l.lowered.0 = Some(state.clone());
+        let place = Lowered::place(l);
+        let kept = l.lowered.kept.get(place).and_then(|kept| kept.as_ref());
+        let state = match kept.filter(|kept| kept.is_of(l)) {
+            Some(kept) => {
+                // Compared as text, in which a NaN equals itself.
+                debug_assert_eq!(
+                    lower(l).map(|state| format!("{state:?}")),
+                    Ok(format!("{:?}", kept.state)),
+                    "`lower` reads more than a `KeptState` has"
+                );
+                kept.state.clone()
+            }
+            None => {
+                let state = Arc::new(lower(l)?);
+                let mut kept = std::mem::take(&mut l.lowered.kept);
+                kept.resize_with(KEPT_STATES, || None);
+                match &mut kept[place] {
+                    Some(kept) => kept.replace(l, state.clone()),
+                    none => *none = Some(Box::new(KeptState::new(l, state.clone()))),
+                }
+                l.lowered.kept = kept;
+                state
+            }
+        };
+        l.lowered.now = Some(state.clone());
         Ok(state)
+    }
+
+    /// Where the state `l` is kept: by its render and stage states, and by
+    /// where the first two textures are in card memory.
+    fn place(l: &Level1) -> usize {
+        let at = |stage, factor: u64| {
+            let image = l.texture(stage).and_then(|t| t.images.first());
+            image.map_or(0, |image| (image.0 as u64 + 1).wrapping_mul(factor))
+        };
+        let textures = at(0, 0x9E37_79B9_7F4A_7C15) ^ at(1, 0xC2B2_AE3D_27D4_EB4F);
+        // The product's high bits depend on all of an address.
+        let mixed = (textures ^ l.lowered.hash).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        (mixed >> (64 - KEPT_STATES.ilog2())) as usize
     }
 }
 
 impl Clone for Lowered {
     fn clone(&self) -> Self {
-        Lowered(None)
+        Lowered::default()
     }
 }
 
@@ -416,7 +533,7 @@ impl PartialEq for Lowered {
 
 impl std::fmt::Debug for Lowered {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(if self.0.is_some() {
+        f.write_str(if self.now.is_some() {
             "Lowered(kept)"
         } else {
             "Lowered(none)"
@@ -428,7 +545,7 @@ impl crate::savestate::State for Lowered {
     fn save(&self, _: &mut crate::savestate::Writer) {}
 
     fn load(&mut self, _: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
-        self.forget();
+        *self = Lowered::default();
         Ok(())
     }
 }
@@ -879,7 +996,7 @@ pub fn lower(l: &Level1) -> Result<DrawState, Error> {
 mod tests {
     use super::*;
     use crate::toadforce::format::Surface;
-    use crate::toadforce::level1::{Depth, Texture, Viewport};
+    use crate::toadforce::level1::{Command, Depth, Texture, Viewport};
 
     /// A state with a 64x32 target with a `D24S8` buffer, and a
     /// viewport of all of it.
@@ -924,6 +1041,178 @@ mod tests {
             },
         );
         l.bound[stage] = handle;
+    }
+
+    /// A state the card comes back to is the one lowered before, and only
+    /// then: whatever the commands change, and in any order, a draw gets
+    /// what `lower` gives for the state as it is.
+    #[test]
+    fn a_state_the_card_comes_back_to_is_the_one_lowered_before() {
+        fn define(l: &mut Level1, handle: u32, offset: u32, format: Format, key: Option<u32>) {
+            l.apply(Command::DefineTexture {
+                handle,
+                format,
+                width: 4,
+                height: 4,
+                levels: 1,
+                cube: false,
+                palette: None,
+                key,
+                images: &[offset, 16],
+            })
+            .unwrap();
+        }
+        let set = |l: &mut Level1, stage, handle| {
+            l.apply(Command::SetTexture { stage, handle }).unwrap();
+        };
+        let blend = |l: &mut Level1, on: u32| {
+            l.apply(Command::RenderState(&[RS_ALPHABLENDENABLE, on]))
+                .unwrap();
+        };
+        let same = |a: &Arc<DrawState>, l: &mut Level1| Arc::ptr_eq(a, &Lowered::of(l).unwrap());
+        let argb = Format::A8R8G8B8;
+        let mut l = state();
+        define(&mut l, 1, 0x8000, argb, None);
+        define(&mut l, 2, 0x9000, argb, None);
+        set(&mut l, 0, 1);
+        let first = Lowered::of(&mut l).unwrap();
+        set(&mut l, 0, 2);
+        let second = Lowered::of(&mut l).unwrap();
+        assert!(first != second);
+        set(&mut l, 0, 1);
+        assert!(same(&first, &mut l));
+        blend(&mut l, 1);
+        assert!(!same(&first, &mut l));
+        blend(&mut l, 0);
+        assert!(same(&first, &mut l));
+        // The handle's texture is the other one now, and then none.
+        define(&mut l, 1, 0x9000, argb, None);
+        assert!(same(&second, &mut l));
+        l.apply(Command::FreeTexture(1)).unwrap();
+        assert!(!same(&second, &mut l) && !same(&first, &mut l));
+
+        let mut seed = 0x1234_5678_u32;
+        let mut next = |n: u32| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed % n
+        };
+        // How often a state was one kept.
+        let mut again = 0;
+        for round in 0..20_000 {
+            match next(16) {
+                0 | 1 => blend(&mut l, next(2)),
+                2 => {
+                    let def = &RENDER[next(RENDER.len() as u32) as usize];
+                    let value = [def.reset, 1, 2][next(3) as usize];
+                    // Some take fewer values: the decoder's to refuse.
+                    if def.id != RS_COLORWRITEENABLE {
+                        l.apply(Command::RenderState(&[def.id, value])).unwrap();
+                    }
+                }
+                3 => {
+                    let def = &STAGE[next(STAGE.len() as u32) as usize];
+                    let stage = next(2) as usize;
+                    let pairs = [def.id, stage_reset(def, stage)];
+                    let pairs = &pairs;
+                    l.apply(Command::StageState { stage, pairs }).unwrap();
+                }
+                4 => {
+                    let pairs = [TSS_ADDRESSU, 1 + next(3)];
+                    let stage = next(2) as usize;
+                    let pairs = &pairs;
+                    l.apply(Command::StageState { stage, pairs }).unwrap();
+                }
+                5 => {
+                    let format = [argb, Format::R5G6B5][next(2) as usize];
+                    let key = (next(2) == 1).then_some(7);
+                    let offset = 0x8000 + 0x1000 * next(4);
+                    define(&mut l, 1 + next(2), offset, format, key);
+                }
+                6 => {
+                    // Freed, if it is there.
+                    let _ = l.apply(Command::FreeTexture(1 + next(2)));
+                }
+                7 => {
+                    let mut target = l.target.unwrap();
+                    target.colour.offset = 0x1000 + 0x100 * next(2);
+                    target.depth = target.depth.filter(|_| next(8) != 0).or(state()
+                        .target
+                        .unwrap()
+                        .depth
+                        .filter(|_| next(2) == 0));
+                    l.apply(Command::RenderTarget(Some(target))).unwrap();
+                }
+                8 => {
+                    let viewport = Viewport {
+                        width: 32 + next(2),
+                        ..l.viewport
+                    };
+                    l.apply(Command::Viewport(viewport)).unwrap();
+                }
+                9 => {
+                    let rect = [next(2), 0, 16, 16];
+                    let enable = next(2) == 0;
+                    l.apply(Command::Scissor { enable, rect }).unwrap();
+                }
+                10 => {
+                    let ambient = [next(2) as f32; 3];
+                    l.apply(Command::Ambient(ambient)).unwrap();
+                }
+                _ => {
+                    // A texture that isn't defined is refused, and changes
+                    // nothing.
+                    let (stage, handle) = (next(2) as usize, next(3));
+                    let _ = l.apply(Command::SetTexture { stage, handle });
+                }
+            }
+            let place = Lowered::place(&l);
+            let kept = l.lowered.kept.get(place).and_then(|k| k.as_ref());
+            again += (l.lowered.now.is_none() && kept.is_some_and(|k| k.is_of(&l))) as u32;
+            let got = Lowered::of(&mut l).map(|state| format!("{state:?}"));
+            let want = lower(&l).map(|state| format!("{state:?}"));
+            assert_eq!(got, want, "round {round}");
+        }
+        assert!(again > 500, "{again} states came back");
+    }
+
+    /// Textures near each other in card memory, on either stage, spread
+    /// over the places: a program's lightmaps would push each other out.
+    #[test]
+    fn states_that_differ_in_a_near_texture_have_places_of_their_own() {
+        for stage in 0..2 {
+            for step in [0x400, 0x8000, 0x40_0000] {
+                let mut l = state();
+                bind(&mut l, 0, 0x100_0000);
+                let mut places = std::collections::BTreeSet::new();
+                for i in 0..64 {
+                    bind(&mut l, stage, 0x200_0000 + i * step);
+                    places.insert(Lowered::place(&l));
+                }
+                let places = places.len();
+                assert!(places >= 24, "stage {stage}, {step:X}: {places}");
+            }
+        }
+    }
+
+    /// A loaded state is lowered anew, whatever was kept for the state it
+    /// replaces, and so is a copy.
+    #[test]
+    fn a_loaded_state_takes_nothing_lowered_before() {
+        use crate::savestate::{Reader, State, Writer};
+        let mut other = state();
+        bind(&mut other, 0, 0x9000);
+        let mut w = Writer::new();
+        other.save(&mut w);
+        let mut l = state();
+        bind(&mut l, 0, 0x8000);
+        let before = Lowered::of(&mut l).unwrap();
+        l.load(&mut Reader::new(&w.buf)).unwrap();
+        let loaded = Lowered::of(&mut l).unwrap();
+        assert!(loaded != before);
+        assert_eq!(*loaded, lower(&other).unwrap());
+        assert!(l.clone().lowered.now.is_none());
     }
 
     const PASS: Step = Step::Combine {

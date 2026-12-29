@@ -905,8 +905,9 @@ draws, with the lights and the fog as values (`shader::VERTEX_TNL`),
 and takes the others as the screen vertices that code makes.
 
 A key is lowered once into a short list of typed operations (sample
-stage 2, modulate, add signed, clamp, fog blend). Two back ends consume
-that list:
+stage 2, modulate, add signed, clamp, fog blend). The last 64 lowered
+states are kept (`pipeline::Lowered`), and one is taken again when all
+that it was lowered from is equal. Two back ends consume that list:
 
 - the software renderer runs it over the spans of each triangle;
 - the OpenGL renderer prints it as GLSL.
