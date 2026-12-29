@@ -2378,9 +2378,10 @@ impl Gen<'_> {
         // value's stays its own. (Chopping needs them for longer.)
         let host = (!chop).then(|| self.fpu_sum_host(dst)).flatten();
         // The sum. Rounding to nearest leaves it in a floating-point
-        // register, and X7 is only for the checks: the way there and back
-        // takes twice as long as the sum itself on a Cortex-A72, and the
-        // next instruction often waits for it.
+        // register, and X7 is only for the checks: a Cortex-A72 takes 4
+        // cycles for a sum, and 5 for a move each way between the integer
+        // and the floating-point registers (its Software Optimization
+        // Guide, 3.10 and 3.11), which the next instruction would wait for.
         let sum = if p24 { 19 } else { host.unwrap_or(19) };
         if sub {
             dynasm!(self.ops ; .arch aarch64 ; fsub D(sum), D(from[0]), D(from[1]));
