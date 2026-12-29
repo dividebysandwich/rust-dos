@@ -180,6 +180,8 @@ What still differs from Windows, or was chosen without asking it (#5640):
 - There is no starting cursor: a program has the arrow from its start.
 - The pointer over another program's window, and beside the window of a
   program that took the screen in a DirectDraw mode, weren't asked.
+- The two single steps above whose cause isn't known come out as the others
+  do.
 - The screen's DC never has a full-screen device's image. The front ends
   draw it over the picture, and it isn't in the card's memory. A gamma
   ramp doesn't change it for the same reason. Where Windows' own cursor
