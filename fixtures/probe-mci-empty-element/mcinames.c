@@ -77,6 +77,13 @@ static void window(void) {
         put(line);
         DestroyWindow(w);
     }
+    w = create(NULL, GetModuleHandleA(NULL), WS_OVERLAPPEDWINDOW | 0x4000, NULL);
+    SendMessageA(w, WM_USER + 153, 0, (LPARAM)"TONE.WAV");
+    i = SendMessageA(w, WM_USER + 153, 0, (LPARAM)"");
+    wsprintfA(line, "  \"\" after TONE.WAV: %d, device %ld", i,
+              (LONG)SendMessageA(w, WM_USER + 100, 0, 0));
+    put(line);
+    DestroyWindow(w);
 }
 
 static void graph(void) {
@@ -118,6 +125,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     write("TONE.WAV", wave, sizeof wave);
     write("TO!NE.WAV", wave, sizeof wave);
     write("TONE.XYZ", wave, sizeof wave);
+    CreateDirectoryA("SUB", NULL);
+    write("SUB\\TO!NE.WAV", wave, sizeof wave);
     put("elements without a type");
     for (i = 0; i < sizeof names / sizeof *names; i++)
         open(NULL, 0, names[i], NULL, MCI_OPEN_ELEMENT, 0);
@@ -164,6 +173,34 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     say("status \"\" ready");
     say("close waveaudio");
     say("close all");
+    open("waveaudio", 0, "", NULL, TE, 1);
+    wsprintfA(line, "  mciGetDeviceID \"\": %u", mciGetDeviceIDA(""));
+    put(line);
+    open("sequencer", 0, "", NULL, TE, 0);
+    open("avivideo", 0, "", NULL, TE, 0);
+    open("cdaudio", 0, "", NULL, TE, 0);
+    open("waveaudio", 0, "TONE.WAV", NULL, TE, 0);
+    say("close all");
+    open("cdaudio", 0, "", NULL, TE, 1);
+    say("status cdaudio mode");
+    say("close cdaudio");
+    say("close all");
+    put("paths before a \"!\"");
+    for (i = 0; i < 4; i++) {
+        static const char *paths[] = {"SUB\\TO!NE.WAV", "SUB/TO!NE.WAV", "C:TO!NE.WAV",
+                                      "\\MCINAMES\\TO!NE.WAV"};
+        char command[100];
+        open(NULL, 0, paths[i], NULL, MCI_OPEN_ELEMENT, 0);
+        wsprintfA(command, "open %s alias a wait", paths[i]);
+        say(command);
+        say("close a");
+    }
+    put("an empty name in other commands");
+    say("close \"\"");
+    say("play \"\"");
+    say("sysinfo \"\" quantity");
+    say("capability \"\" can play");
+    say("sound \"\"");
     put("MCIWnd");
     window();
     put("DirectShow");

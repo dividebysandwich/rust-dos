@@ -754,12 +754,13 @@ pub fn open(cpu: &mut Cpu, flags: u32, p: &mut Parms, auto: bool) -> u32 {
 
 /// What Windows 98 SE's device of `kind` answers to an MCI_OPEN whose
 /// element is "" (fixtures/probe-mci-empty-element), 0 for one that opens:
-/// waveaudio with a new, empty file. The probe's cdaudio had no drive, so
-/// how one with a drive takes "" isn't known. JumpStart Typing opens the
-/// sequencer like that where a screen has no music, and plays it again at
-/// each MM_MCINOTIFY if it opens.
-fn empty_element_error(kind: u32) -> u32 {
+/// waveaudio with a new, empty file. cdaudio without a drive has its own
+/// error (`cdaudio::open`). JumpStart Typing opens the sequencer like that
+/// where a screen has no music, and plays it again at each MM_MCINOTIFY if
+/// it opens.
+fn empty_element_error(cpu: &Cpu, kind: u32) -> u32 {
     match kind {
+        MCI_DEVTYPE_CD_AUDIO if cdaudio::has_drive(cpu) => MCIERR_INVALID_FILE,
         MCI_DEVTYPE_SEQUENCER => MCIERR_FILENAME_REQUIRED,
         video::AVI_VIDEO => MCIERR_UNSUPPORTED_FUNCTION,
         video::MCI_DEVTYPE_DIGITAL_VIDEO => MCIERR_INTERNAL,
@@ -781,7 +782,7 @@ fn open_kind(
     let name = if flags & MCI_OPEN_ALIAS != 0 {
         p.alias.clone()
     } else if flags & MCI_OPEN_ELEMENT != 0 {
-        // "" too, which names no device to a later command.
+        // "" too, which no command string can name.
         element.clone()
     } else {
         type_name(kind).to_string()
@@ -799,7 +800,7 @@ fn open_kind(
     let id = free_id(cpu);
     p.ret = id;
     if flags & MCI_OPEN_ELEMENT != 0 && element.is_empty() {
-        let error = empty_element_error(kind);
+        let error = empty_element_error(cpu, kind);
         if error != 0 {
             return error;
         }

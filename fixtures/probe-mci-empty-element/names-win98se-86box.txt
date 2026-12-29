@@ -29,7 +29,7 @@ the same names in command strings
   close a: 263, ""
   open NO!FILE.WAV alias a wait: 263, ""
   close a: 263, ""
-  open sequencer!TONE.WAV alias a wait: 296, ""
+  open sequencer!TONE.WAV alias a wait: 275, ""
   close a: 263, ""
   open TO!NE.WAV alias a style child parent 0 wait: 263, ""
   close a: 263, ""
@@ -44,14 +44,14 @@ types by number
   type number 523, element "", alias none: 304, id 1
   type number 522, element "", alias none: 0, id 1
   type number 520, element "", alias none: 263, id 30583
-  type number 516, element "", alias none: 266, id 30583
+  type number 516, element "", alias none: 296, id 1
 while a device is open
   type waveaudio 0, element "TONE.WAV", alias first: 0, id 1
   type sequencer 0, element "", alias none: 304, id 2
   type avivideo 0, element "", alias none: 274, id 2
   type mpegvideo 0, element "", alias none: 277, id 2
   type sequencer 0, element "NOFILE.MID", alias none: 275, id 2
-  type cdaudio 0, element "", alias none: 266, id 30583
+  type cdaudio 0, element "", alias none: 296, id 2
   type waveaudio 0, element "TO!NE.WAV", alias first: 289, id 30583
   close all: 0, ""
 a name that is taken
@@ -69,6 +69,36 @@ the name of a device opened with ""
   status "" ready: 292, ""
   close waveaudio: 263, ""
   close all: 0, ""
+  type waveaudio 0, element "", alias none: 0, id 1
+  mciGetDeviceID "": 1
+  type sequencer 0, element "", alias none: 265, id 30583
+  type avivideo 0, element "", alias none: 265, id 30583
+  type cdaudio 0, element "", alias none: 265, id 30583
+  type waveaudio 0, element "TONE.WAV", alias none: 0, id 2
+  close all: 0, ""
+  type cdaudio 0, element "", alias none: 296, id 1
+  status cdaudio mode: 0, "stopped"
+  close cdaudio: 263, ""
+  close all: 0, ""
+paths before a "!"
+  type none 0, element "SUB\TO!NE.WAV", alias none: 0, id 1
+  open SUB\TO!NE.WAV alias a wait: 0, "1"
+  close a: 0, ""
+  type none 0, element "SUB/TO!NE.WAV", alias none: 0, id 1
+  open SUB/TO!NE.WAV alias a wait: 0, "1"
+  close a: 0, ""
+  type none 0, element "C:TO!NE.WAV", alias none: 0, id 1
+  open C:TO!NE.WAV alias a wait: 0, "1"
+  close a: 0, ""
+  type none 0, element "\MCINAMES\TO!NE.WAV", alias none: 0, id 1
+  open \MCINAMES\TO!NE.WAV alias a wait: 0, "1"
+  close a: 0, ""
+an empty name in other commands
+  close "": 292, ""
+  play "": 292, ""
+  sysinfo "" quantity: 292, ""
+  capability "" can play: 292, ""
+  sound "": 0, ""
 MCIWnd
   "": 292, device 0, error 292
   "sequencer": 0, device 1, error 0
@@ -81,6 +111,7 @@ MCIWnd
   "nodevice": 275, device 0, error 275
   "NOFILE.WAV": 275, device 0, error 275
   "TONE.XYZ": 0, device 1, error 0
+  "" after TONE.WAV: 292, device 1
 DirectShow
   FilterGraph: 00000000
   RenderFile "": 800700A1

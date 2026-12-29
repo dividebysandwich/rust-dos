@@ -15,9 +15,11 @@ answered each play at once, so the game did nothing else.
   messages that come. Then it opens "", device names and files without a
   type, and sends opens through mciSendString.
 - `mcinames.c` opens "device!file" and files with a "!" in their own
-  name through both functions, types by number, and "" while another
-  device is open or has the name. It also gives such names to
-  MCIWNDM_OPENA, and "" to IGraphBuilder::RenderFile.
+  name through both functions, types by number, "" while another device
+  is open or has the name, and "" in other command strings. It also
+  gives such names to MCIWNDM_OPENA, and "" to IGraphBuilder::RenderFile.
+  It ran with an audio CD's image in the drive (`--cd`), the other two
+  without a CD drive.
 - `mciname6.c` is a 16-bit program that makes the main ones of these
   calls through MMSYSTEM.
 
@@ -54,6 +56,7 @@ with neither, and from a 16-bit program:
 | avivideo | 274, MCIERR_UNSUPPORTED_FUNCTION | the next free ID | opens |
 | mpegvideo | 277, MCIERR_INTERNAL | the next free ID | opens |
 | waveaudio | opens, with a length of 0 | the next free ID | opens |
+| cdaudio | 296, MCIERR_INVALID_FILE | the next free ID | opens |
 | cdaudio without a drive | 266, MCIERR_CANNOT_LOAD_DRIVER | not written | 266 |
 
 - **An open that fails posts no MM_MCINOTIFY.** When the device refuses
@@ -61,7 +64,8 @@ with neither, and from a 16-bit program:
   ID that the device would have had: 1, or 2 while another is open. It
   stays as it was when the driver doesn't load, when MCI finds no device
   and when the name is taken. Main never wrote it.
-- **A "!" separates a device from a file** when no path comes before it.
+- **A "!" separates a device from a file** when no ":", "\" or "/" comes
+  before it.
   mciSendString takes "waveaudio!TONE.WAV", and gives 263
   (MCIERR_INVALID_DEVICE_NAME) for "TO!NE.WAV" and "nodevice!TONE.WAV",
   whose device it doesn't know, and for "sequencer!", which has no file.
@@ -71,15 +75,18 @@ with neither, and from a 16-bit program:
   (MCIERR_EXTENSION_NOT_FOUND). Main opened those of a known device.
 - **An empty name in a command string** gives 292
   (MCIERR_MISSING_DEVICE_NAME), for an `open` with and without a type
-  and for `status`.
-- **A device opened with "" and no alias has no name:** `close waveaudio`
-  gives 263, a second waveaudio with "" 265 (MCIERR_DEVICE_OPEN), and a
-  sequencer with "" its own 304 while another sequencer is open.
+  and for `status`, `close`, `play`, `sysinfo` and `capability`.
+  `sound ""` works.
+- **A device opened with "" and no alias has the name "":** `close
+  waveaudio` gives 263, mciGetDeviceID finds it by "", and while it is
+  open each other type with "" gives 265 (MCIERR_DEVICE_OPEN) and writes
+  no ID. A sequencer with "" gives its own 304 while another sequencer is
+  open.
 - **Without an element**, each type but cdaudio opens. That was so on
   main.
 - **MCIWNDM_OPENA** gives 292 for "", and 275 (MCIERR_FILE_NOT_FOUND) for
   "sequencer!" and "nodevice". It opens "sequencer", "waveaudio!TONE.WAV"
-  and "TO!NE.WAV".
+  and "TO!NE.WAV". After "" the window keeps the device it had.
 - **RenderFile with ""** gives 800700A1h.
 
 MCI_PLAY of the empty waveaudio device gives 320

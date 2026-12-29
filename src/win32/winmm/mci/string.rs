@@ -885,7 +885,9 @@ fn send_string(
     let Some(&(_, msg, table)) = VERBS.iter().find(|(v, _, _)| v.eq_ignore_ascii_case(verb)) else {
         return Some(MCIERR_UNRECOGNIZED_COMMAND);
     };
-    let Some(name) = words.get(1).filter(|name| !name.is_empty()) else {
+    // A sound's name isn't a device's (fixtures/probe-mci-empty-element).
+    let given = |name: &&String| msg == MCI_SOUND || !name.is_empty();
+    let Some(name) = words.get(1).filter(given) else {
         return Some(MCIERR_MISSING_DEVICE_NAME);
     };
     let mut p = Parms {

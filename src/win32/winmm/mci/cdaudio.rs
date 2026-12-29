@@ -52,6 +52,11 @@ fn image(cpu: &Cpu, i: usize) -> Option<Rc<CdImage>> {
         .or_else(|| disk.boot_cd_image(d.drive))
 }
 
+/// Whether there is a drive for the device.
+pub fn has_drive(cpu: &Cpu) -> bool {
+    !cpu.bus.disk.drives_of_kind(DriveKind::CdRom).is_empty()
+}
+
 /// Open the device: on the drive its element names ("E:"), or the first
 /// CD-ROM drive.
 pub fn open(cpu: &mut Cpu, i: usize) -> u32 {

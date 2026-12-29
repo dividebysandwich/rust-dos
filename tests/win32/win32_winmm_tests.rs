@@ -2854,10 +2854,11 @@ fn mci_open_answers_an_empty_element_as_windows_98s() {
         // The last, as it stays open.
         ("waveaudio", "", 0, 1),
     ];
-    const STRINGS: [(&str, i32); 17] = [
+    const STRINGS: [(&str, i32); 18] = [
         // It has no name.
         ("close waveaudio", 263),
         ("status \"\" ready", 292),
+        ("sound \"\"", 0),
         ("close all", 0),
         ("open \"\" type sequencer alias a", 292),
         ("open \"\" type waveaudio alias a", 292),
