@@ -27,8 +27,9 @@ MS-DOS 6.22 and Windows 98 SE in its DOS mode agree on INT 21h:
 - The call returns with the caller's flag: interrupts are off again, and
   InDOS is 0.
 - A call made with interrupts off inside an interrupt's handler lets the
-  next one through in the same way ("in handler": two ticks, the handler's
-  own and the one during its AH=0Bh).
+  next one through in the same way ("in handler": two ticks, and the
+  second one's handler finds InDOS at 1; on rust-dos before, it came after
+  the first handler had ended, with InDOS 0).
 
 INT 16h AH=01h and INT 1Ah AH=00h let the interrupt through too, and
 return with interrupts on. INT 10h AH=0Fh and INT 2Fh AX=1600h let it
