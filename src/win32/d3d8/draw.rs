@@ -125,45 +125,78 @@ fn shading(d: &Device) -> Option<Shading> {
     Some(Shading::Fixed(Layout::of_d3d8(h)?))
 }
 
-/// The registers of `count` vertices from `first`, as a declaration
-/// loads them.
-fn registers(
+/// The bytes of one stream's vertices, as a declaration reads them.
+struct StreamBytes {
+    stream: u32,
+    stride: u32,
+    /// How many bytes of each vertex the declaration reads.
+    len: u32,
+    bytes: Vec<u8>,
+}
+
+impl StreamBytes {
+    /// The bytes of the vertex `k`.
+    fn vertex(&self, k: u32) -> &[u8] {
+        vertex_bytes(&self.bytes, self.stride, k, self.len)
+    }
+}
+
+/// What a declaration reads of `count` vertices from `first`, each
+/// stream once, by its number.
+fn decl_streams(
     cpu: &mut Cpu,
     decl: &Decl,
     sources: &[Option<Source>],
     first: u32,
     count: u32,
-) -> Option<Vec<[[f32; 4]; REGISTERS]>> {
-    let mut out = vec![[[0.0, 0.0, 0.0, 1.0]; REGISTERS]; count as usize];
-    let streams: Vec<u32> = {
-        let mut s: Vec<u32> = decl.inputs.iter().map(|i| i.stream).collect();
-        s.sort();
-        s.dedup();
-        s
-    };
-    for stream in streams {
+) -> Option<Vec<StreamBytes>> {
+    let mut streams: Vec<u32> = decl.inputs.iter().map(|i| i.stream).collect();
+    streams.sort();
+    streams.dedup();
+    let read = |stream| {
         let src = (*sources.get(stream as usize)?)?;
-        let inputs: Vec<_> = decl.inputs.iter().filter(|i| i.stream == stream).collect();
-        let len = inputs
+        let len = decl
+            .inputs
             .iter()
+            .filter(|i| i.stream == stream)
             .map(|i| i.offset + shader::input_size(i.kind).unwrap_or(4))
             .max()
             .unwrap_or(4);
-        let bytes = stream_bytes(cpu, src, first, count, len)?;
+        Some(StreamBytes {
+            stream,
+            stride: src.stride,
+            len,
+            bytes: stream_bytes(cpu, src, first, count, len)?,
+        })
+    };
+    streams.into_iter().map(read).collect()
+}
+
+/// The registers of `count` vertices, as a declaration loads them from
+/// its streams, for a function's program. All of a stream's elements are
+/// loaded into one vertex before the next: each pass over the vertices
+/// goes through all their registers' memory.
+fn registers(decl: &Decl, streams: &[StreamBytes], count: u32) -> Vec<[[f32; 4]; REGISTERS]> {
+    let mut out = vec![[[0.0, 0.0, 0.0, 1.0]; REGISTERS]; count as usize];
+    for s in streams {
+        let inputs: Vec<_> = decl
+            .inputs
+            .iter()
+            .filter(|i| i.stream == s.stream)
+            .collect();
         for (k, regs) in out.iter_mut().enumerate() {
-            let v = vertex_bytes(&bytes, src.stride, k as u32, len);
+            let v = s.vertex(k as u32);
             for i in &inputs {
                 let at = i.offset as usize;
                 regs[i.reg as usize] = shader::fetch(i.kind, v.get(at..).unwrap_or(&[]));
             }
         }
     }
-    Some(out)
+    out
 }
 
-/// A fixed-function declaration's registers as an FVF vertex, and the
-/// layout that has its parts.
-fn decl_vertices(decl: &Decl, regs: &[[[f32; 4]; REGISTERS]]) -> (Layout, Vec<Vertex>) {
+/// The layout that has a fixed-function declaration's parts.
+fn decl_layout(decl: &Decl) -> Layout {
     let input = |r: u32| decl.inputs.iter().find(|i| i.reg == r);
     let has = |r: u32| input(r).is_some();
     // How many values a register of the type `kind` loads.
@@ -188,37 +221,100 @@ fn decl_vertices(decl: &Decl, regs: &[[[f32; 4]; REGISTERS]]) -> (Layout, Vec<Ve
         let numbers = input(REG_TEXCOORD0 + t as u32).map_or(4, |i| values(i.kind));
         layout.tex[t] = (0, numbers);
     }
-    let (position2, normal2) = (has(REG_POSITION2), has(REG_NORMAL2));
+    layout
+}
+
+/// How many vertices `decl_vertices` fills at a time: 14 KB of them.
+const BLOCK: usize = 64;
+
+/// `count` vertices of a fixed-function declaration, and their layout.
+/// Each has what the declaration's registers would hold (0, 0, 0 and 1
+/// in one it doesn't load), read straight from the streams: the
+/// registers of a level's vertices are much memory to go through.
+fn decl_vertices(decl: &Decl, streams: &[StreamBytes], count: u32) -> (Layout, Vec<Vertex>) {
+    let layout = decl_layout(decl);
+    let has = |r: u32| decl.inputs.iter().any(|i| i.reg == r);
+    const UNSET: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
+    let black = pipeline::color(UNSET);
+    let blank = Vertex {
+        position: UNSET,
+        diffuse: layout.diffuse.map(|_| black),
+        specular: layout.specular.map(|_| black),
+        tex: [UNSET; 8],
+        weights: UNSET,
+        indices: [0, 0, 0, 1],
+        position2: has(REG_POSITION2).then_some([0.0; 3]),
+        normal2: has(REG_NORMAL2).then_some([0.0; 3]),
+        ..Vertex::default()
+    };
+    let mut out = vec![blank; count as usize];
     let xyz = |v: [f32; 4]| [v[0], v[1], v[2]];
-    let vertices = regs
-        .iter()
-        .map(|r| {
-            let p = r[REG_POSITION as usize];
-            // The indices as D3DVSDT_UBYTE4, which the documentation
-            // asks for, loads them: each byte's value.
-            let indices = r[REG_BLENDINDICES as usize].map(|x| x.clamp(0.0, 255.0) as u8);
-            let mut v = Vertex {
-                position: [p[0], p[1], p[2], 1.0],
-                normal: xyz(r[REG_NORMAL as usize]),
-                diffuse: layout
-                    .diffuse
-                    .map(|_| pipeline::color(r[REG_DIFFUSE as usize])),
-                specular: layout
-                    .specular
-                    .map(|_| pipeline::color(r[REG_SPECULAR as usize])),
-                weights: r[REG_BLENDWEIGHT as usize],
-                indices,
-                position2: position2.then(|| xyz(r[REG_POSITION2 as usize])),
-                normal2: normal2.then(|| xyz(r[REG_NORMAL2 as usize])),
-                ..Vertex::default()
-            };
-            for t in 0..8 {
-                v.tex[t] = r[REG_TEXCOORD0 as usize + t];
+    // One element after the other, in blocks that stay in the cache.
+    for (first, block) in (0..).step_by(BLOCK).zip(out.chunks_mut(BLOCK)) {
+        for s in streams {
+            for i in decl.inputs.iter().filter(|i| i.stream == s.stream) {
+                match i.reg {
+                    REG_POSITION => load(s, i, first, block, |v, r| {
+                        v.position = [r[0], r[1], r[2], 1.0]
+                    }),
+                    REG_BLENDWEIGHT => load(s, i, first, block, |v, r| v.weights = r),
+                    // The indices as D3DVSDT_UBYTE4, which the documentation
+                    // asks for, loads them: each byte's value.
+                    REG_BLENDINDICES => load(s, i, first, block, |v, r| {
+                        v.indices = r.map(|x| x.clamp(0.0, 255.0) as u8);
+                    }),
+                    REG_NORMAL => load(s, i, first, block, |v, r| v.normal = xyz(r)),
+                    REG_DIFFUSE => load(s, i, first, block, |v, r| {
+                        v.diffuse = Some(pipeline::color(r))
+                    }),
+                    REG_SPECULAR => load(s, i, first, block, |v, r| {
+                        v.specular = Some(pipeline::color(r))
+                    }),
+                    REG_POSITION2 => load(s, i, first, block, |v, r| v.position2 = Some(xyz(r))),
+                    REG_NORMAL2 => load(s, i, first, block, |v, r| v.normal2 = Some(xyz(r))),
+                    r if (REG_TEXCOORD0..REG_TEXCOORD0 + 8).contains(&r) => {
+                        let t = (r - REG_TEXCOORD0) as usize;
+                        load(s, i, first, block, |v, r| v.tex[t] = r);
+                    }
+                    _ => {}
+                }
             }
-            v
-        })
-        .collect();
-    (layout, vertices)
+        }
+    }
+    (layout, out)
+}
+
+/// Give `set` each vertex of `out`, the first of which is the vertex
+/// `first`, with the value of its input `i`: two to four floats and
+/// colors, which most vertices are made of, in loops of their own.
+fn load(
+    s: &StreamBytes,
+    i: &shader::Input,
+    first: u32,
+    out: &mut [Vertex],
+    set: impl Fn(&mut Vertex, [f32; 4]),
+) {
+    match i.kind {
+        1 => fill(s, i, first, out, set, |b| shader::fetch(1, b)),
+        2 => fill(s, i, first, out, set, |b| shader::fetch(2, b)),
+        3 => fill(s, i, first, out, set, |b| shader::fetch(3, b)),
+        4 => fill(s, i, first, out, set, |b| shader::fetch(4, b)),
+        kind => fill(s, i, first, out, set, |b| shader::fetch(kind, b)),
+    }
+}
+
+fn fill(
+    s: &StreamBytes,
+    i: &shader::Input,
+    first: u32,
+    out: &mut [Vertex],
+    set: impl Fn(&mut Vertex, [f32; 4]),
+    fetch: impl Fn(&[u8]) -> [f32; 4],
+) {
+    let at = i.offset as usize;
+    for (k, v) in (first..).zip(out) {
+        set(v, fetch(s.vertex(k).get(at..).unwrap_or(&[])));
+    }
 }
 
 // Geometry blending's render states and their values.
@@ -373,13 +469,14 @@ fn draw_vertices(
             );
         }
         Shading::Decl(decl, program) => {
-            let Some(regs) = registers(cpu, &decl, sources, first, count) else {
+            let Some(streams) = decl_streams(cpu, &decl, sources, first, count) else {
                 return D3DERR_INVALIDCALL;
             };
             if let Some(program) = program {
+                let regs = registers(&decl, &streams, count);
                 run_function(cpu, id, kind, &program, &regs, order);
             } else {
-                let (layout, vertices) = decl_vertices(&decl, &regs);
+                let (layout, vertices) = decl_vertices(&decl, &streams, count);
                 let b = blend(cpu, id, &layout);
                 let _ = inner_draw::draw_blended(
                     cpu, inner, 8, &layout, kind, &vertices, order, 0, b, &[],
@@ -863,9 +960,10 @@ pub fn process_vertices_shader(
         return Some(D3DERR_INVALIDCALL);
     }
     let sources = sources(cpu, id);
-    let Some(regs) = registers(cpu, &decl, &sources, start, count) else {
+    let Some(streams) = decl_streams(cpu, &decl, &sources, start, count) else {
         return Some(D3DERR_INVALIDCALL);
     };
+    let regs = registers(&decl, &streams, count);
     let layout = Layout::default();
     let Some(setup) = inner_draw::setup(cpu, Pass::Process, inner, 8, &layout, 0) else {
         return Some(D3DERR_INVALIDCALL);
@@ -919,6 +1017,75 @@ pub fn delete_patch(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3DERR_INVALIDCALL)
 }
 
+/// The vertices of a fixed-function declaration in buffers of their own,
+/// for the instruction-count benchmark of reading them for a draw
+/// (`benches/icount.rs`).
+#[doc(hidden)]
+pub struct DeclVerticesBench {
+    cpu: Box<Cpu>,
+    decl: Decl,
+    sources: Vec<Option<Source>>,
+    /// The vertices of a draw, and the draws.
+    count: u32,
+    draws: u32,
+}
+
+/// A `DeclVerticesBench` on a machine with `root` as its C:, of `draws`
+/// draws of `count` vertices. `streams` gives the elements of each
+/// stream, one after the other: a type and a register each.
+#[doc(hidden)]
+pub fn decl_vertices_bench(
+    root: std::path::PathBuf,
+    streams: &[&[(u32, u32)]],
+    count: u32,
+    draws: u32,
+) -> DeclVerticesBench {
+    let mut cpu = Cpu::new(root);
+    let mut decl = Decl::default();
+    let mut sources = Vec::new();
+    for (stream, elements) in (0..).zip(streams) {
+        let mut stride = 0;
+        for &(kind, reg) in *elements {
+            decl.inputs.push(shader::Input {
+                stream,
+                offset: stride,
+                kind,
+                reg,
+            });
+            stride += shader::input_size(kind).expect("a type");
+        }
+        let at = 0x20_0000 + stream * 0x8_0000;
+        for i in 0..count * stride / 4 {
+            cpu.bus.guest_write_32(at + 4 * i, (i as f32).to_bits());
+        }
+        sources.push(Some(Source {
+            at,
+            stride,
+            buffer: 0,
+        }));
+    }
+    DeclVerticesBench {
+        cpu,
+        decl,
+        sources,
+        count,
+        draws,
+    }
+}
+
+/// Read `b`'s vertices as its draws do. Gives the sum of their x.
+#[doc(hidden)]
+pub fn decl_vertices_bench_run(b: &mut DeclVerticesBench) -> f32 {
+    let mut sum = 0.0;
+    for _ in 0..b.draws {
+        let streams =
+            decl_streams(&mut b.cpu, &b.decl, &b.sources, 0, b.count).expect("the vertices");
+        let (_, vertices) = decl_vertices(&b.decl, &streams, b.count);
+        sum += vertices.iter().map(|v| v.position[0]).sum::<f32>();
+    }
+    sum
+}
+
 #[cfg(test)]
 mod tests {
     use super::shader::Input;
@@ -964,9 +1131,14 @@ mod tests {
             ],
             ..Decl::default()
         };
-        let mut regs = [[0.0, 0.0, 0.0, 1.0]; REGISTERS];
-        regs[REG_TEXCOORD0 as usize + 1] = [0.25, 0.75, 0.0, 1.0];
-        let (layout, vertices) = decl_vertices(&decl, &[regs]);
+        let floats = [0.0f32, 0.0, 0.0, 0.25, 0.75];
+        let stream = StreamBytes {
+            stream: 0,
+            stride: 20,
+            len: 20,
+            bytes: floats.iter().flat_map(|f| f.to_le_bytes()).collect(),
+        };
+        let (layout, vertices) = decl_vertices(&decl, &[stream], 1);
         assert_eq!(layout.textures, 2);
         assert_eq!(layout.tex[1].1, 2);
         let setup = pipeline::Setup::default();
@@ -975,5 +1147,247 @@ mod tests {
         // The first set, which the declaration doesn't load, is the
         // register's.
         assert_eq!(p[0].tex[0], [0.0, 0.0, 0.0, 1.0]);
+    }
+
+    /// The vertices made from the registers, and their layout: what
+    /// `decl_vertices` has to give.
+    fn from_registers(decl: &Decl, regs: &[[[f32; 4]; REGISTERS]]) -> (Layout, Vec<Vertex>) {
+        let input = |r: u32| decl.inputs.iter().find(|i| i.reg == r);
+        let has = |r: u32| input(r).is_some();
+        // How many values a register of the type `kind` loads.
+        let values = |kind: u32| shader::values(kind) as u32;
+        let mut layout = Layout {
+            normal: has(REG_NORMAL).then_some(0),
+            diffuse: has(REG_DIFFUSE).then_some(0),
+            specular: has(REG_SPECULAR).then_some(0),
+            weights: input(REG_BLENDWEIGHT).map_or(0, |i| values(i.kind)),
+            indices: has(REG_BLENDINDICES).then_some(0),
+            ..Layout::default()
+        };
+        // The texture coordinate sets up to the last the declaration loads,
+        // each with the values of its register's type: a texture matrix puts
+        // its 1 after the last of them. A set it doesn't load has the
+        // register's four, 0, 0, 0 and 1.
+        layout.textures = (0..8)
+            .rev()
+            .find(|&t| has(REG_TEXCOORD0 + t))
+            .map_or(0, |t| t as usize + 1);
+        for t in 0..layout.textures {
+            let numbers = input(REG_TEXCOORD0 + t as u32).map_or(4, |i| values(i.kind));
+            layout.tex[t] = (0, numbers);
+        }
+        let (position2, normal2) = (has(REG_POSITION2), has(REG_NORMAL2));
+        let xyz = |v: [f32; 4]| [v[0], v[1], v[2]];
+        let vertices = regs
+            .iter()
+            .map(|r| {
+                let p = r[REG_POSITION as usize];
+                // The indices as D3DVSDT_UBYTE4, which the documentation
+                // asks for, loads them: each byte's value.
+                let indices = r[REG_BLENDINDICES as usize].map(|x| x.clamp(0.0, 255.0) as u8);
+                let mut v = Vertex {
+                    position: [p[0], p[1], p[2], 1.0],
+                    normal: xyz(r[REG_NORMAL as usize]),
+                    diffuse: layout
+                        .diffuse
+                        .map(|_| pipeline::color(r[REG_DIFFUSE as usize])),
+                    specular: layout
+                        .specular
+                        .map(|_| pipeline::color(r[REG_SPECULAR as usize])),
+                    weights: r[REG_BLENDWEIGHT as usize],
+                    indices,
+                    position2: position2.then(|| xyz(r[REG_POSITION2 as usize])),
+                    normal2: normal2.then(|| xyz(r[REG_NORMAL2 as usize])),
+                    ..Vertex::default()
+                };
+                for t in 0..8 {
+                    v.tex[t] = r[REG_TEXCOORD0 as usize + t];
+                }
+                v
+            })
+            .collect();
+        (layout, vertices)
+    }
+
+    /// Compare `decl_vertices` with the vertices made from the registers,
+    /// bit for bit.
+    fn check(decl: &Decl, streams: &[StreamBytes], count: u32) {
+        let (layout, vertices) = decl_vertices(decl, streams, count);
+        let (old_layout, old) = from_registers(decl, &registers(decl, streams, count));
+        assert_eq!(format!("{layout:?}"), format!("{old_layout:?}"), "{decl:?}");
+        assert_eq!(vertices.len(), old.len());
+        for (k, (new, old)) in vertices.iter().zip(&old).enumerate() {
+            assert_eq!(bits(new), bits(old), "vertex {k} of {decl:?}");
+        }
+    }
+
+    /// A vertex's floats as bits, so that a NaN is equal to itself and 0
+    /// isn't to -0.
+    fn bits(v: &Vertex) -> impl PartialEq + std::fmt::Debug + use<> {
+        let all = |f: &[f32]| f.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+        (
+            [
+                all(&v.position),
+                all(&v.normal),
+                all(v.tex.as_flattened()),
+                all(&v.weights),
+            ],
+            (v.diffuse, v.specular, v.indices),
+            [v.position2.map(|p| all(&p)), v.normal2.map(|p| all(&p))],
+        )
+    }
+
+    /// Bytes that hold every value of a byte, floats of all sizes, NaNs
+    /// and infinities.
+    fn noise(len: usize, seed: u32) -> Vec<u8> {
+        let mut x = seed | 1;
+        let mut next = || {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            x
+        };
+        let special = [
+            0.5f32,
+            -0.0,
+            1.0,
+            f32::NAN,
+            f32::INFINITY,
+            -2.5e-41,
+            255.0,
+            -3.0,
+        ];
+        (0..len.div_ceil(4))
+            .flat_map(|_| {
+                let r = next();
+                match r % 4 {
+                    0 => special[(r >> 8) as usize % special.len()].to_le_bytes(),
+                    _ => next().to_le_bytes(),
+                }
+            })
+            .take(len)
+            .collect()
+    }
+
+    /// Vertices read straight from the streams are the ones that the
+    /// registers gave: a wrong one draws a wrong shape. Every type in
+    /// every register, alone.
+    #[test]
+    fn each_type_in_each_register_gives_what_the_registers_gave() {
+        for reg in 0..REGISTERS as u32 {
+            for kind in 0..=17 {
+                for (offset, extra) in [(0, 0), (12, 4), (5, 3)] {
+                    let decl = Decl {
+                        inputs: vec![Input {
+                            stream: 0,
+                            offset,
+                            kind,
+                            reg,
+                        }],
+                        ..Decl::default()
+                    };
+                    let len = offset + shader::input_size(kind).unwrap_or(4);
+                    for stride in [0, len, len + extra] {
+                        let bytes = noise((299 * stride + len) as usize, kind * 31 + reg);
+                        let s = StreamBytes {
+                            stream: 0,
+                            stride,
+                            len,
+                            bytes,
+                        };
+                        check(&decl, &[s], 300);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Declarations of several streams, with elements that lie over each
+    /// other, registers that are loaded twice, strides shorter than what
+    /// is read of a vertex, and streams that end early.
+    #[test]
+    fn declarations_of_many_streams_give_what_the_registers_gave() {
+        let mut r = noise(4 * 40_000, 7).into_iter();
+        let mut below = |n: u32| {
+            let b: [u8; 4] = std::array::from_fn(|_| r.next().unwrap());
+            (u32::from_le_bytes(b) >> 3) % n
+        };
+        for _ in 0..600 {
+            let inputs: Vec<Input> = (0..below(9))
+                .map(|_| Input {
+                    stream: [0, 1, 2, 15][below(4) as usize],
+                    offset: below(40),
+                    kind: below(17),
+                    reg: below(REGISTERS as u32),
+                })
+                .collect();
+            let decl = Decl {
+                inputs,
+                ..Decl::default()
+            };
+            let count = below(150);
+            let mut numbers: Vec<u32> = decl.inputs.iter().map(|i| i.stream).collect();
+            numbers.sort();
+            numbers.dedup();
+            let streams: Vec<_> = numbers
+                .into_iter()
+                .map(|stream| {
+                    let ends = decl.inputs.iter().filter(|i| i.stream == stream);
+                    let len = ends
+                        .map(|i| i.offset + shader::input_size(i.kind).unwrap())
+                        .max()
+                        .unwrap();
+                    let stride = below(70);
+                    let whole = (count.max(1) - 1) * stride + len;
+                    let short = whole - below(2) * below(whole + 1);
+                    StreamBytes {
+                        stream,
+                        stride,
+                        len,
+                        bytes: noise(short as usize, below(u32::MAX >> 4)),
+                    }
+                })
+                .collect();
+            check(&decl, &streams, count);
+        }
+    }
+
+    /// Every D3DCOLOR's bytes stay in their places.
+    #[test]
+    fn a_colors_bytes_stay_as_they_are() {
+        let bytes: Vec<u8> = (0..=255u8)
+            .flat_map(|b| [b, b ^ 0x55, !b, b.wrapping_mul(7)])
+            .collect();
+        let colors: Vec<u32> = bytes
+            .as_chunks()
+            .0
+            .iter()
+            .map(|&b| u32::from_le_bytes(b))
+            .collect();
+        for reg in [REG_DIFFUSE, REG_SPECULAR] {
+            let decl = Decl {
+                inputs: vec![Input {
+                    kind: 4,
+                    reg,
+                    ..Input::default()
+                }],
+                ..Decl::default()
+            };
+            let s = StreamBytes {
+                stream: 0,
+                stride: 4,
+                len: 4,
+                bytes: bytes.clone(),
+            };
+            let (_, vertices) = decl_vertices(&decl, &[s], 256);
+            let got = |v: &Vertex| {
+                if reg == REG_DIFFUSE {
+                    v.diffuse
+                } else {
+                    v.specular
+                }
+            };
+            assert!(vertices.iter().map(got).eq(colors.iter().map(|&c| Some(c))));
+        }
     }
 }
