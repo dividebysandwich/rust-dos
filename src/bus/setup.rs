@@ -419,6 +419,22 @@ impl Bus {
         self.write_16(0x0410, equipment | if self.joystick.present() { 0x1000 } else { 0 });
     }
 
+    /// The mouse as the game port's joystick A (`joysticktype=mouse`): its
+    /// travel is the screen the program shows, in Windows the desktop's or
+    /// DirectDraw's mode and in DOS the mouse driver's virtual screen
+    /// (`MouseState::virtual_screen`). Nothing asks for it with another
+    /// `joysticktype`.
+    pub fn mouse_stick(&self) -> crate::joystick::MouseStick {
+        if self.joystick.settings().kind != crate::joystick::JoystickType::Mouse {
+            return Default::default();
+        }
+        crate::joystick::MouseStick {
+            at: self.mouse.stick_position(self.clock.now_ns()),
+            screen: self.mouse.virtual_screen(self),
+            buttons: self.mouse.buttons,
+        }
+    }
+
     /// Power-on state of the PIT channel 0 and the PIC, so a program that
     /// exits (or is killed) with a fast timer or masked IRQs doesn't leave
     /// them behind for the shell and the next program.

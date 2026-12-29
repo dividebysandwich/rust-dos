@@ -3574,6 +3574,10 @@ The game port, which programs read joysticks from.
   * `2axis` is two controllers, each a joystick with two buttons (A and
     B).
   * `mouse` makes the mouse joystick A, its buttons the fire buttons.
+    The program's whole screen is the stick's travel: in the middle of
+    the picture the stick is centred, at an edge it is pushed all the
+    way. In a game that keeps putting its hidden pointer back in the
+    middle, the stick stays where you moved the mouse.
   * On every controller the D-pad moves the left stick while the stick
     is at rest.
 * `deadzone` is how far a stick moves, in percent of its travel (0 to 90,

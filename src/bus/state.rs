@@ -29,6 +29,8 @@ const CD_KEPT_VERSION: u16 = 1;
 const VCPI_VERSION: u16 = 1;
 const MOUSE_CURSOR_VERSION: u16 = 1;
 const MOUSE_TEXT_VERSION: u16 = 1;
+/// `MouseState::steered`'s section.
+const MOUSE_STICK_VERSION: u16 = 1;
 const LOCK_VERSION: u16 = 1;
 const LABEL_VERSION: u16 = 1;
 const JOINED_VERSION: u16 = 1;
@@ -750,6 +752,13 @@ impl Bus {
         // And its text cursor, for the same reason (with the driver's
         // default, which inverts the cell's colours).
         w.section(b"MTXT", MOUSE_TEXT_VERSION, |w| mouse.text_cursor.save(w));
+        // Where the mouse is as a joystick while a program steers with its
+        // motion, only where it is one, so other states are as they were.
+        if joystick.settings().kind == crate::joystick::JoystickType::Mouse
+            && mouse.steered.is_some()
+        {
+            w.section(b"MSTK", MOUSE_STICK_VERSION, |w| mouse.steered.save(w));
+        }
         // The locked ranges of open files (INT 21h AH=5Ch), only with any,
         // so other states are as they were.
         if !disk.locks().is_empty() {
@@ -1304,6 +1313,10 @@ impl Bus {
         mouse.text_cursor = Default::default();
         if r.next_is(b"MTXT") {
             mouse.text_cursor.load(&mut r.section(b"MTXT", MOUSE_TEXT_VERSION)?)?;
+        }
+        mouse.steered = None;
+        if r.next_is(b"MSTK") {
+            mouse.steered.load(&mut r.section(b"MSTK", MOUSE_STICK_VERSION)?)?;
         }
         if r.next_is(b"LOCK") {
             let mut locks = Vec::new();

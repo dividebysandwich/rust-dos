@@ -172,6 +172,42 @@ fn the_mouse_drives_stick_a_when_asked() {
     assert_eq!(poll(&mut bus).1, 0xC);
 }
 
+/// Set the BIOS video mode `mode`, whose screen the driver's range takes.
+fn set_mode(cpu: &mut Cpu, mode: u16) {
+    cpu.set_ax(mode);
+    rust_dos::interrupts::int10::handle(cpu);
+}
+
+/// The driver's screen in the program's mode is the stick's travel:
+/// 640x200 in the 320x200 modes and 640x480 in mode 12h, whose lower 280
+/// lines pinned the stick (#5677).
+#[test]
+fn the_mouse_joystick_spans_the_dos_mode() {
+    let mut cpu = Cpu::new(PathBuf::from("."));
+    cpu.bus.set_joystick(JoystickSettings {
+        kind: JoystickType::Mouse,
+        ..Default::default()
+    });
+    cpu.bus.set_cycles_per_ms(100_000);
+    for (mode, height) in [(0x03, 200), (0x13, 200), (0x0D, 200), (0x10, 350), (0x12, 480)] {
+        set_mode(&mut cpu, mode);
+        let mut at = |x, y| {
+            cpu.bus.mouse.set_position(x, y);
+            poll(&mut cpu.bus).0
+        };
+        assert_eq!(at(0, 0), [10, 10, 0, 0], "mode {mode:X}h");
+        assert_eq!(at(639, height - 1), [450, 450, 0, 0], "mode {mode:X}h");
+        let y = 10 + 440 * (height as u32 / 2) / (height as u32 - 1);
+        assert_eq!(at(320, height / 2), [230, y, 0, 0], "mode {mode:X}h");
+    }
+    // The BIOS's calls read the same stick.
+    cpu.bus.mouse.set_position(639, 0);
+    cpu.set_ax(0x8400);
+    cpu.set_dx(1);
+    int15::handle(&mut cpu);
+    assert_eq!((cpu.ax(), cpu.bx()), (450, 10));
+}
+
 #[test]
 fn one_pad_is_four_axes_and_four_buttons() {
     let mut bus = bus_with(JoystickType::Auto);

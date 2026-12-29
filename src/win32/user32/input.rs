@@ -215,8 +215,10 @@ pub struct Input {
     pub attached: Since<ATTACHED_SAVED, Vec<(u32, u32, u32)>>,
     /// SetCursorPos's last call made while the calling queue hid the
     /// cursor, if the last call was such a one (`Recentring`). Only the
-    /// host's capture of the mouse looks at it, so it isn't saved, and
-    /// the program's next calls after a load note it again.
+    /// host's capture of the mouse and the mouse as a joystick look at
+    /// it, so it isn't saved, and the program's next calls after a load
+    /// note it again, within the second that the joystick keeps its place
+    /// (`MouseState::stick_position`).
     pub recentred: Option<Recentring>,
 }
 
@@ -633,9 +635,11 @@ pub fn play_event(cpu: &mut Cpu, message: u32, param_l: u32, param_h: u32) {
 ///
 /// A program steering with the mouse doesn't count: the read notes it
 /// (`MouseState::note_steering`), but only for the host's capture of the
-/// mouse, which the program never sees, and the reads at every interrupt
-/// (`thread::wake`) note it again after the passes skipped, which end by
-/// the next timer event, long before the note's second runs out.
+/// mouse, which the program never sees, and for the mouse as a joystick
+/// (`MouseState::stick_position`), which a note leaves where it is. The
+/// reads at every interrupt (`thread::wake`) note it again after the
+/// passes skipped, which end by the next timer event, long before the
+/// note's second runs out.
 #[derive(PartialEq)]
 pub struct Seen {
     cursor: (i32, i32),
@@ -4277,7 +4281,8 @@ fn read_quiet(cpu: &mut Cpu, read: impl FnOnce(&mut Cpu) -> bool) {
 /// moved. When none has, a `poll` finds the devices as the last one left
 /// them and changes nothing but the note that the program steers with
 /// the mouse (`MouseState::note_steering`), which only the host's capture
-/// of the mouse looks at and the reads at every wake of the threads keep.
+/// of the mouse and the mouse as a joystick look at and the reads at
+/// every wake of the threads keep.
 /// So the asynchronous reads (GetAsyncKeyState, GetCursorPos) poll only
 /// when this holds, and find what the system already has, as on Windows
 /// 98, where they read the state that the keyboard's and the mouse's
@@ -6008,6 +6013,49 @@ mod tests {
             !steers_with_mouse(&mut cpu, None),
             "hidden again, not put back"
         );
+    }
+
+    /// With the mouse as the joystick, a program that keeps putting the
+    /// hidden cursor back in the middle (Jane's F-15, #5677) doesn't put
+    /// the stick back: it stays where the mouse went, by the host's
+    /// pointer or by motion, until the program stops.
+    #[test]
+    fn a_cursor_put_back_leaves_the_mouse_joystick_where_it_is() {
+        use crate::joystick::{JoystickSettings, JoystickType, TRIP_MIN, TRIP_RANGE};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_joystick(JoystickSettings {
+            kind: JoystickType::Mouse,
+            ..Default::default()
+        });
+        crate::win32::winmm::joy::tests::windows_screen(&mut cpu, 640, 480);
+        let stick = |cpu: &mut Cpu| {
+            set_cursor_pos(cpu, &[320, 240]);
+            let (axes, _) = crate::win32::dinput::joystick_raw(cpu, 0);
+            (axes[0], axes[1])
+        };
+        let end = TRIP_MIN + TRIP_RANGE;
+        let middle = (
+            TRIP_MIN + TRIP_RANGE * 320 / 639,
+            TRIP_MIN + TRIP_RANGE * 240 / 479,
+        );
+        cpu.bus.mouse.set_position(0, 479);
+        assert_eq!(stick(&mut cpu), middle, "the cursor shows");
+        user(&mut cpu).input.set_cursor_count(0, -1);
+        assert_eq!(stick(&mut cpu), middle);
+        assert_eq!(stick(&mut cpu), middle);
+        poll(&mut cpu);
+        cpu.bus.mouse.set_position(639, 0);
+        for _ in 0..3 {
+            assert_eq!(stick(&mut cpu), (end, TRIP_MIN), "the pointer's place");
+        }
+        cpu.bus.mouse.move_by(-1000.0, 1000.0);
+        assert_eq!(stick(&mut cpu), (TRIP_MIN, end), "the motion, to the edges");
+        cpu.bus.mouse.move_by(320.0, -239.0);
+        assert_eq!(stick(&mut cpu), middle);
+        cpu.bus.mouse.move_by(1000.0, 0.0);
+        user(&mut cpu).input.set_cursor_count(0, 0);
+        cpu.bus.clock.icount += 2_000 * cpu.bus.clock.cycles_per_ms as u64;
+        assert_eq!(stick(&mut cpu), middle, "the cursor is the stick again");
     }
 
     /// A program that hides the cursor and reads the mouse through

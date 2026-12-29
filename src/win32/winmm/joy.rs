@@ -489,7 +489,7 @@ crate::state_fields!(Joy {
 });
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::joystick::{JoystickSettings, JoystickType, PAD_A, PadState};
 
@@ -509,6 +509,35 @@ mod tests {
         let p = position(&mut cpu, 0).expect("joystick 1");
         assert_eq!(p.axes, [65535, 0, 0, 0]);
         assert_eq!(position(&mut cpu, 1), Err(JOYERR_UNPLUGGED));
+    }
+
+    /// Windows' programs have a screen of `w` x `h`, as DirectDraw sets it.
+    pub(crate) fn windows_screen(cpu: &mut Cpu, w: u32, h: u32) {
+        crate::win32::user32::message::tests::process_with_threads(cpu, &[1]);
+        cpu.bus.win32.ddraw.display.mode = (w, h, 16);
+        let mouse = &mut cpu.bus.mouse;
+        (mouse.min_x, mouse.max_x, mouse.min_y, mouse.max_y) = (0, w as i32 - 1, 0, h as i32 - 1);
+        assert_eq!(cpu.bus.mouse.virtual_screen(&cpu.bus), (w as i32, h as i32));
+    }
+
+    /// The program's whole screen is the stick's travel, past line 200
+    /// and column 640 too (#5677).
+    #[test]
+    fn the_mouse_joystick_spans_the_windows_screen() {
+        let mut cpu = machine(JoystickType::Mouse);
+        for (w, h) in [(640, 480), (1024, 768), (320, 240)] {
+            windows_screen(&mut cpu, w, h);
+            let mut at = |x: u32, y: u32| {
+                cpu.bus.mouse.set_position(x as i32, y as i32);
+                let p = position(&mut cpu, 0).expect("joystick 1");
+                (p.axes[0], p.axes[1])
+            };
+            assert_eq!(at(0, 0), (0, 0));
+            assert_eq!(at(w - 1, h - 1), (65535, 65535), "{w}x{h}");
+            let (x, y) = at(w / 2, h / 2);
+            let centred = 32600..=32900;
+            assert!(centred.contains(&x) && centred.contains(&y), "{w}x{h}: {x} {y}");
+        }
     }
 
     /// One controller is a joystick of four axes and four buttons; two
