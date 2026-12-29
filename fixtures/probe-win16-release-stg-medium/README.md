@@ -47,15 +47,18 @@ their authored log files.
 
 ## Original game replay
 
-From the repository root, use the existing replay runner
-with the coin-toss plan and baseline executable first:
+Follow the original disc preparation in
+fixtures/probe-win16-read-class-stream/afl/README.md. Run from
+the repository root under the shared run lock with the two
+builds in directories named for their revisions. Give the
+runner the coin-toss plan and the baseline executable first:
 
     python fixtures/probe-win16-read-class-stream/afl/replay-original-disc.py --plan fixtures/probe-win16-read-class-stream/afl/coin-toss.plan.json OUTPUT_DIR INSTALLED_DIR ORIGINAL_CUE BASELINE_EXE CANDIDATE_EXE
 
 The runner verifies the original disc tracks, its subchannel
 file and the installed files listed in the fixture. The
-baseline waits for the missing Win16 call after Toss. The
-candidate checks two first-quarter Adelaide vs Sydney frames
-at equal settings, with the match clock advancing from
-2:54 to 2:43. Only authored plans, file identities and frame
-hashes are kept in this fixture.
+baseline waits for the missing Win16 call after the Toss menu
+is ready. The candidate waits for a live first-quarter frame
+and the Quit prompt. It sends N and captures resumed play
+two and a half emulated seconds after the prompt. Only
+authored plans, file identities and frame hashes are kept.
