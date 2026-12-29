@@ -498,8 +498,9 @@ no program runs.
   from the almanac. The long press has an *Automatic* of its own. To have it
   in one game without a profile, choose *Manage Core Options → Save Game
   Options* in RetroArch's core options before you turn it on. Choose *On,
-  hide pointer* to hide the pointer the core draws, not a game's own
-  pointer. It is for programs that ask the mouse driver or the built-in
+  hide pointer* to hide the pointer the core draws, which includes one that
+  a game gives its Direct3D 8 or 9 device, but not one the game draws
+  itself. It is for programs that ask the mouse driver or the built-in
   Windows where the pointer is. Leave it off for a system started from a
   disk image, such as Windows 98, and for games that steer by the mouse's
   motion: they only see how far the mouse moved, so their pointer doesn't

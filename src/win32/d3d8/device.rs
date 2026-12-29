@@ -10,7 +10,7 @@
 //! are render targets in video memory, and Present copies the first to
 //! the window's client area on the desktop, converted to the desktop's
 //! format and stretched to the size it has there, where the window can
-//! be seen. The cursor SetCursorProperties gives isn't drawn.
+//! be seen. The device's cursor is in `cursor.rs`.
 
 use super::super::ddraw::d3d::device::{self as inner_device, Device as Inner, Viewport7};
 use super::super::ddraw::d3d::{D3dObject, hal, shadow};
@@ -369,6 +369,7 @@ pub fn destroyed(cpu: &mut Cpu, id: u32, o: &Object) {
     let Some(d) = o.dev.clone() else {
         return;
     };
+    super::cursor::forget(cpu, id);
     // What has no references left goes; what the program still has is
     // the device's no more.
     for other in state(cpu).ids(|o| o.device == id && o.container == 0) {
@@ -999,41 +1000,6 @@ pub fn get_creation_parameters(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
-/// SetCursorProperties(this, x, y, surface): the cursor's image, which
-/// isn't drawn.
-pub fn set_cursor_properties(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [this, _, _, surface] = args[..] else {
-        return Some(D3DERR_INVALIDCALL);
-    };
-    let id = hr!(this_id(cpu, this));
-    if surface == 0 || resource::surface_of(cpu, surface).is_err() {
-        return Some(D3DERR_INVALIDCALL);
-    }
-    if let Some(d) = get(cpu, id) {
-        d.cursor_set = true;
-    }
-    Some(D3D_OK)
-}
-
-/// SetCursorPosition(this, x, y, flags).
-pub fn set_cursor_position(_: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(0)
-}
-
-/// ShowCursor(this, show): whether it was shown. It is only with an
-/// image.
-pub fn show_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Ok(id) = this_id(cpu, args[0]) else {
-        return Some(0);
-    };
-    let Some(d) = get(cpu, id) else {
-        return Some(0);
-    };
-    let was = d.cursor_shown;
-    d.cursor_shown = args[1] != 0 && d.cursor_set;
-    Some(was as u32)
-}
-
 /// CreateAdditionalSwapChain(this, params, out): in a window.
 pub fn create_additional_swap_chain(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at, out] = args[..] else {
@@ -1140,6 +1106,7 @@ pub fn reset(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     super::states::unbind(cpu, id);
     set_targets(cpu, id, 0, 0);
     drop_chain(cpu, id);
+    super::cursor::forget(cpu, id);
     let chain = match build(cpu, id, &p) {
         Ok(c) => c,
         Err(_) => {
@@ -1223,6 +1190,7 @@ pub fn present_buffer(
                 D3DERR_INVALIDCALL
             });
         }
+        super::cursor::presented(cpu, device);
         if copy {
             // The back buffer keeps what it had: the front's pixels now.
             super::copy::copy_all(cpu, front, back_dd);

@@ -104,6 +104,15 @@ fn read_argb(cpu: &mut Cpu, s: &DdSurface, r: &Rect) -> Vec<u32> {
     out
 }
 
+/// The pixels of the surface `id` of Direct3D 8's, as `read_argb`.
+pub fn surface_argb(cpu: &mut Cpu, id: u32) -> Option<Vec<u32>> {
+    let (dd_id, _) = dd(cpu, id)?;
+    shadow::expose(cpu, dd_id);
+    let (_, s) = dd(cpu, id)?;
+    let r = Rect::new(0, 0, s.width as i32, s.height as i32);
+    Some(read_argb(cpu, &s, &r))
+}
+
 /// The DirectDraw surface of the surface `id` of Direct3D 8's.
 pub fn dd(cpu: &mut Cpu, id: u32) -> Option<(u32, DdSurface)> {
     let dd = dd_surface_of(cpu, id);
@@ -304,7 +313,7 @@ pub fn get_front_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, dst] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
     };
-    let (_, front) = hr!(device::read(cpu, this, |d| d.front));
+    let (id, front) = hr!(device::read(cpu, this, |d| d.front));
     let (dst_id, d8) = hr!(resource::surface_of(cpu, dst));
     if d8.format != FMT_A8R8G8B8 || d8.locked {
         return Some(D3DERR_INVALIDCALL);
@@ -316,7 +325,7 @@ pub fn get_front_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if d.width < w || d.height < h {
         return Some(D3DERR_INVALIDCALL);
     }
-    let pixels: Vec<u32> = if front != 0
+    let mut pixels: Vec<u32> = if front != 0
         && let Some(s) = ddraw::state(cpu).surface(front).cloned()
     {
         let r = Rect::new(0, 0, s.width as i32, s.height as i32);
@@ -347,6 +356,7 @@ pub fn get_front_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     };
     let width = (pixels.len() as u32).checked_div(h).unwrap_or(0);
+    super::cursor::draw(cpu, id, &mut pixels, width as i32);
     for y in 0..h {
         let row: Vec<u8> = pixels[(y * width) as usize..((y + 1) * width) as usize]
             .iter()
