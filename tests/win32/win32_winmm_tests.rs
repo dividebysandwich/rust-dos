@@ -2836,16 +2836,22 @@ fn mci_open_answers_an_empty_element_as_windows_98s() {
     const MCI_OPEN_ELEMENT: i32 = 0x200;
     const MCI_OPEN_TYPE: i32 = 0x2000;
     const NOT_WRITTEN: i32 = 0x7777;
-    // The device type, the error and the ID left in wDeviceID.
-    const OPENS: [(&str, i32, i32); 5] = [
-        ("sequencer", 304, 1),
-        ("avivideo", 274, 1),
-        ("mpegvideo", 277, 1),
-        ("", 281, NOT_WRITTEN),
+    // The device type, the element, the error and the ID left in
+    // wDeviceID.
+    const OPENS: [(&str, &str, i32, i32); 10] = [
+        ("sequencer", "", 304, 1),
+        ("avivideo", "", 274, 1),
+        ("mpegvideo", "", 277, 1),
+        ("cdaudio", "", 266, NOT_WRITTEN),
+        ("sequencer", "NOFILE.MID", 275, 1),
+        ("", "", 281, NOT_WRITTEN),
+        ("", "sequencer", 281, NOT_WRITTEN),
+        ("", "sequencer!", 281, NOT_WRITTEN),
+        ("", "waveaudio!A!B.WAV", 281, NOT_WRITTEN),
         // The last, as it stays open.
-        ("waveaudio", 0, 1),
+        ("waveaudio", "", 0, 1),
     ];
-    const STRINGS: [(&str, i32); 9] = [
+    const STRINGS: [(&str, i32); 14] = [
         ("close waveaudio", 0),
         ("open \"\" type sequencer alias a", 292),
         ("open \"\" type waveaudio alias a", 292),
@@ -2853,17 +2859,23 @@ fn mci_open_answers_an_empty_element_as_windows_98s() {
         ("open new type avivideo alias a", 274),
         ("open new type mpegvideo alias a", 277),
         ("open new type waveaudio alias a", 0),
+        ("close a", 0),
+        ("open sequencer! alias a", 263),
+        ("open waveaudio!A!B.WAV alias a", 0),
+        ("close a", 0),
+        ("open A!B.WAV alias a", 0),
         // Without an element, each device opens.
         ("open sequencer alias b", 0),
         ("open avivideo alias c", 0),
     ];
     const PARMS: u32 = 0x00;
-    const EMPTY: u32 = 0x20;
-    const TYPES: u32 = 0x40;
-    const COMMANDS: u32 = 0xC0;
-    let mut data = vec![0u8; 0x400];
-    for (i, (name, _, _)) in OPENS.iter().enumerate() {
+    const TYPES: u32 = 0x20;
+    const ELEMENTS: u32 = 0x100;
+    const COMMANDS: u32 = 0x240;
+    let mut data = vec![0u8; 0x600];
+    for (i, (name, element, _, _)) in OPENS.iter().enumerate() {
         put(&mut data, TYPES as usize + i * 16, name.as_bytes());
+        put(&mut data, ELEMENTS as usize + i * 32, element.as_bytes());
     }
     for (i, (command, _)) in STRINGS.iter().enumerate() {
         put(&mut data, COMMANDS as usize + i * 0x40, command.as_bytes());
@@ -2887,12 +2899,12 @@ fn mci_open_answers_an_empty_element_as_windows_98s() {
     };
     let exe = program(imports, &data, |a, l| {
         a.xor(ebx, ebx)?;
-        for (i, &(name, error, id)) in OPENS.iter().enumerate() {
+        for (i, &(name, _, error, id)) in OPENS.iter().enumerate() {
             // MCI_OPEN_PARMSA's dwCallback, wDeviceID, lpstrDeviceType,
             // lpstrElementName and lpstrAlias.
             a.mov(dword_ptr(l.at(PARMS + 4)), NOT_WRITTEN)?;
             a.mov(dword_ptr(l.at(PARMS + 8)), l.at(TYPES + i as u32 * 16) as i32)?;
-            a.mov(dword_ptr(l.at(PARMS + 12)), l.at(EMPTY) as i32)?;
+            a.mov(dword_ptr(l.at(PARMS + 12)), l.at(ELEMENTS + i as u32 * 32) as i32)?;
             let kind = if name.is_empty() { 0 } else { MCI_OPEN_TYPE };
             let flags = MCI_OPEN_ELEMENT | MCI_WAIT | kind;
             call(a, l.import(1), &[0, MCI_OPEN, flags, l.at(PARMS) as i32])?;
@@ -2909,7 +2921,8 @@ fn mci_open_answers_an_empty_element_as_windows_98s() {
         a.call(l.import(0))?;
         a.int3()
     });
-    let mut cpu = machine("mciempty", CoreMode::Normal, &[("T.EXE", exe)], |_| {});
+    let files = [("T.EXE", exe), ("A!B.WAV", short_wav())];
+    let mut cpu = machine("mciempty", CoreMode::Normal, &files, |_| {});
     run_to_exit(&mut cpu, 20_000, |_| {});
     assert_eq!(cpu.errorlevel, 0, "the first wrong answer's number");
 }

@@ -943,12 +943,11 @@ fn send_string(
                 flags |= MCI_OPEN_ELEMENT;
             } else if name.is_empty() {
                 return Some(MCIERR_MISSING_DEVICE_NAME);
-            } else if flags & MCI_OPEN_TYPE == 0 && type_of_name(name).is_some() {
-                flags |= MCI_OPEN_TYPE;
-                p.open_type = name.clone();
             } else {
-                flags |= MCI_OPEN_ELEMENT;
-                p.element = name.clone();
+                flags = match open_by_name(name, flags, &mut p) {
+                    Ok(flags) => flags,
+                    Err(e) => return Some(e),
+                };
             }
             open(cpu, flags, &mut p, false)
         }
@@ -1099,13 +1098,7 @@ fn auto_open(cpu: &mut Cpu, name: &str, msg: u32, flags: u32) -> Result<usize, u
         return Err(MCIERR_NOTIFY_ON_AUTO_OPEN);
     }
     let mut p = Parms::default();
-    let open_flags = if type_of_name(name).is_some() {
-        p.open_type = name.to_string();
-        MCI_OPEN_TYPE
-    } else {
-        p.element = name.to_string();
-        MCI_OPEN_ELEMENT
-    };
+    let open_flags = open_by_name(name, 0, &mut p)?;
     match open(cpu, open_flags, &mut p, true) {
         0 => find(cpu, p.ret).ok_or(MCIERR_INTERNAL),
         e => Err(e),

@@ -5,15 +5,16 @@ element "" on a screen that has no music, plays it with MCI_NOTIFY, and
 plays it again at each MM_MCINOTIFY. rust-dos opened the device and
 answered each play at once, so the game did nothing else.
 
-`mciempty.c` opens sequencer, waveaudio, avivideo and mpegvideo with
-mciSendCommand and the element "" (with MCI_WAIT as the game does,
+`mciempty.c` opens sequencer, waveaudio, avivideo, mpegvideo and cdaudio
+(in a machine without a CD drive) with mciSendCommand and the element "" (with MCI_WAIT as the game does,
 without it, and with MCI_NOTIFY), and with a space, a missing file, a
 folder, an empty file and no element. It logs each return code and
 wDeviceID afterwards (0x7777, 30583, before the call), and what each
 device that opens answers to MCI_STATUS, MCI_PLAY, MCI_SEEK, MCI_PAUSE,
 MCI_RESUME and MCI_STOP, with the MM_MCINOTIFY messages that come. Then
-it opens "" and device names without a type, and sends `open ""`,
-`open new` and `open` with each type through mciSendString. The log is
+it opens "", device names and files without a type, and sends `open ""`,
+`open new` and `open` with each type, and `open device!file`, through
+mciSendString. The log is
 `C:\MCIEMPTY\MCIEMPTY.TXT`. `build.sh` builds `MCIEMPTY.EXE` with Open
 Watcom (`WATCOM` set to its folder).
 
@@ -36,23 +37,33 @@ Watcom (`WATCOM` set to its folder).
 ## Results
 
 The element "" with a type, the same with MCI_WAIT, with MCI_NOTIFY and
-with neither. No MM_MCINOTIFY comes for a failed open, and wDeviceID
-gets the ID that the device would have had:
+with neither:
 
-| Type | mciSendCommand and `open new` | On main |
-| --- | --- | --- |
-| sequencer | 304, MCIERR_FILENAME_REQUIRED | opens |
-| avivideo | 274, MCIERR_UNSUPPORTED_FUNCTION | opens |
-| mpegvideo | 277, MCIERR_INTERNAL | opens |
-| waveaudio | opens, with a length of 0 | opens |
+| Type | mciSendCommand and `open new` | wDeviceID | On main |
+| --- | --- | --- | --- |
+| sequencer | 304, MCIERR_FILENAME_REQUIRED | 1 | opens |
+| avivideo | 274, MCIERR_UNSUPPORTED_FUNCTION | 1 | opens |
+| mpegvideo | 277, MCIERR_INTERNAL | 1 | opens |
+| waveaudio | opens, with a length of 0 | 1 | opens |
+| cdaudio | 266, MCIERR_CANNOT_LOAD_DRIVER | not written | 266 |
 
-- **The element "" without a type** gives 281
-  (MCIERR_EXTENSION_NOT_FOUND) and leaves wDeviceID alone, as the
-  element "sequencer!" does, which names a type and no file. Main gave
-  273 for the first and opened the second.
+- **An open that fails posts no MM_MCINOTIFY.** It leaves the ID that
+  the device would have had in wDeviceID when the device refuses its
+  element, a missing or unreadable file included. It leaves wDeviceID
+  alone when the driver doesn't load, as cdaudio's without a drive, and
+  when MCI finds no device. Main never wrote it.
+- **mciSendCommand without a type** finds the device by the file's
+  extension only. "", a device's name, "device!", "device!file" and an
+  extension that has no device give 281 (MCIERR_EXTENSION_NOT_FOUND).
+  Main opened the ones that name a device.
+- **mciSendString takes a device's name and "device!file"**, and gives
+  263 (MCIERR_INVALID_DEVICE_NAME) for "sequencer!" and "waveaudio!",
+  which main opened. A "!" in a file's own name (`TO!NE.WAV`) is part of
+  it in both functions. Main gave 263.
 - **`open ""` with a type through mciSendString** gives 292
   (MCIERR_MISSING_DEVICE_NAME) for each type. Main opened it.
-- **Without an element**, each type opens. That was so on main.
+- **Without an element**, each type but cdaudio opens. That was so on
+  main.
 
 MCI_PLAY of the empty waveaudio device gives 320
 (MCIERR_WAVE_OUTPUTSINUSE), and so does the play of `TONE.WAV`, a good
@@ -60,6 +71,6 @@ file: the wave device of this Windows installation doesn't play. So the
 log doesn't show what a play of the empty device gives.
 
 The logs differ in more that this probe wasn't made for, which #5682
-has: the commands to a device opened without an element, a device's name
-as the element, files that can't be read, and the pause and the time
-format of a song without notes.
+has: the commands to a device opened without an element, the errors for
+files that can't be read, and the pause and the time format of a song
+without notes.

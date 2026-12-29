@@ -123,7 +123,8 @@ static void write(const char *name, const void *data, DWORD size) {
 }
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
-    static const char *types[4] = {"sequencer", "waveaudio", "avivideo", "mpegvideo"};
+    static const char *types[5] = {"sequencer", "waveaudio", "avivideo", "mpegvideo",
+                                   "cdaudio"};
     /* A song with nothing but its end. */
     static const BYTE song[26] = {'M', 'T', 'h', 'd', 0, 0, 0, 6, 0, 0, 0, 1, 0, 96,
                                   'M', 'T', 'r', 'k', 0, 0, 0, 4, 0, 0xFF, 0x2F, 0};
@@ -143,10 +144,12 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     write("C:\\MCIEMPTY\\ZERO.MID", song, 0);
     for (i = 44; i < 444; i++) wave[i] = 128;
     write("C:\\MCIEMPTY\\TONE.WAV", wave, sizeof wave);
+    write("C:\\MCIEMPTY\\TO!NE.WAV", wave, sizeof wave);
+    write("C:\\MCIEMPTY\\TONE.XYZ", wave, sizeof wave);
     wsprintfA(line, "waveOutGetNumDevs %u, midiOutGetNumDevs %u", waveOutGetNumDevs(),
               midiOutGetNumDevs());
     put(line);
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 5; i++) {
         put(types[i]);
         open(types[i], "", te | MCI_WAIT);
         open(types[i], "", te);
@@ -166,9 +169,21 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
     put("no type");
     open(NULL, "", MCI_OPEN_ELEMENT | MCI_WAIT);
     open(NULL, "sequencer", MCI_OPEN_ELEMENT | MCI_WAIT);
+    open(NULL, "waveaudio", MCI_OPEN_ELEMENT | MCI_WAIT);
+    open(NULL, "avivideo", MCI_OPEN_ELEMENT | MCI_WAIT);
+    open(NULL, "cdaudio", MCI_OPEN_ELEMENT | MCI_WAIT);
     open(NULL, "sequencer!", MCI_OPEN_ELEMENT | MCI_WAIT);
+    open(NULL, "waveaudio!", MCI_OPEN_ELEMENT | MCI_WAIT);
+    open(NULL, "avivideo!", MCI_OPEN_ELEMENT | MCI_WAIT);
+    open(NULL, "nodevice!", MCI_OPEN_ELEMENT | MCI_WAIT);
+    open(NULL, "nodevice", MCI_OPEN_ELEMENT | MCI_WAIT);
+    open(NULL, "waveaudio!C:\\MCIEMPTY\\TONE.WAV", MCI_OPEN_ELEMENT | MCI_WAIT);
+    open(NULL, "C:\\MCIEMPTY\\TONE.WAV", MCI_OPEN_ELEMENT | MCI_WAIT);
+    open(NULL, "C:\\MCIEMPTY\\TO!NE.WAV", MCI_OPEN_ELEMENT | MCI_WAIT);
+    open(NULL, "C:\\MCIEMPTY\\TONE.XYZ", MCI_OPEN_ELEMENT | MCI_WAIT);
+    open("nodevice", "", te | MCI_WAIT);
     put("command strings");
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 5; i++) {
         {
             char command[80];
             wsprintfA(command, "open \"\" type %s alias a wait", types[i]);
@@ -194,6 +209,18 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show) {
         say("play a");
         say("close a");
     }
+    say("open waveaudio!C:\\MCIEMPTY\\TONE.WAV alias a wait");
+    say("close a");
+    say("open C:\\MCIEMPTY\\TO!NE.WAV alias a wait");
+    say("close a");
+    say("open sequencer! alias a wait");
+    say("status a mode");
+    say("close a");
+    say("open waveaudio! alias a wait");
+    say("status a mode");
+    say("close a");
+    say("open nodevice alias a wait");
+    say("open nodevice! alias a wait");
     put("done");
     CloseHandle(out);
     return 0;

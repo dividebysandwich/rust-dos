@@ -285,13 +285,16 @@ fn open(cpu: &mut Cpu, hwnd: u32, name: &str, no_parent_notify: bool) -> u32 {
     }
     if extra(cpu, hwnd, DEVICE) == 0 {
         let mut p = Parms {
-            element: name.to_string(),
             style: window::WS_CHILD,
             parent: hwnd,
             no_parent_notify,
             ..Parms::default()
         };
-        let flags = mci::MCI_OPEN_ELEMENT | video::MCI_DGV_OPEN_PARENT | video::MCI_DGV_OPEN_WS;
+        let flags = video::MCI_DGV_OPEN_PARENT | video::MCI_DGV_OPEN_WS;
+        let flags = match mci::open_by_name(name, flags, &mut p) {
+            Ok(flags) => flags,
+            Err(e) => return e,
+        };
         let error = mci::open(cpu, flags, &mut p, false);
         if error != 0 {
             return error;
