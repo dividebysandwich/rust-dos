@@ -39,14 +39,9 @@ here:
 
 ## What rust-dos does
 
-With #5647's fix, rust-dos does all but the last of these, with two limits:
-
-- The next program from the prompt loads above the last block that a
-  resident program keeps. In the cases here that is the largest free block.
-  Where the parent had more memory than there is above the child, the
-  program gets less than on the two systems.
-- A child with a block at the end of conventional memory doesn't stay, as a
-  program from the prompt that keeps such a block doesn't.
+With #5647's fix, rust-dos does all but the last of these, with one limit: a
+child with a block at the end of conventional memory doesn't stay, as a
+program from the prompt that keeps such a block doesn't.
 
 The last one stays different: rust-dos's prompt unlinks upper memory and
 sets strategy 0 after each program.

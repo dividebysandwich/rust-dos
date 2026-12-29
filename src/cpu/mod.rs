@@ -41,9 +41,10 @@ enum Placement {
     Shell,
     /// Started by EXEC, into the block allocated for it at this PSP segment.
     Child(u16),
-    /// Started from the shell with LOADHIGH, into the upper memory block
-    /// allocated for it at this PSP segment.
-    High(u16),
+    /// Started from the shell, into the block allocated for it at this PSP
+    /// segment: in upper memory with LOADHIGH, or below a resident program
+    /// (`load_low`).
+    Block(u16),
 }
 
 /// Where an MZ file's load module ends in the file (`bytes`, with at
@@ -2425,17 +2426,19 @@ impl Cpu {
         true
     }
 
-    /// Load a program: from the shell (`segment` None), above the resident
-    /// programs with all of memory, or for EXEC, into the block allocated
-    /// for it at PSP segment `segment`.
+    /// Load a program: from the shell (`segment` None), into the largest
+    /// free block of conventional memory (`load_low`), or for EXEC, into
+    /// the block allocated for it at PSP segment `segment`.
     pub fn load_executable(&mut self, filename: &str, segment: Option<u16>) -> bool {
         // From the shell or the host: the file may be new (`look_again`).
         self.bus.disk.look_again();
         let Some(bytes) = self.read_program_file(filename) else {
             return false;
         };
-        let placement = segment.map_or(Placement::Shell, Placement::Child);
-        self.load_program_bytes(filename, &bytes, placement)
+        match segment {
+            Some(segment) => self.load_program_bytes(filename, &bytes, Placement::Child(segment)),
+            None => self.load_low(filename, &bytes),
+        }
     }
 
     /// EXEC: load a program already read from `filename` (with
@@ -2466,20 +2469,48 @@ impl Cpu {
             return false;
         };
         let block = crate::mcb::largest_free_upper(&mut self.bus).filter(|&(_, size)| size >= program_paras(&bytes));
-        let Some((mcb_seg, size)) = block else {
+        let Some((mcb_seg, _)) = block else {
             self.bus.log_string(&format!("[DOS] LOADHIGH: {} doesn't fit in upper memory, loading it low", filename));
-            return self.load_program_bytes(filename, &bytes, Placement::Shell);
+            return self.load_low(filename, &bytes);
         };
-        // The whole block, as EXEC gives a child all of one; the program
-        // gives back what it doesn't need.
-        let block = crate::mcb::read_mcb(&mut self.bus, mcb_seg);
-        crate::mcb::write_mcb(&mut self.bus, mcb_seg, &crate::mcb::Mcb { owner: 0xFFFF, ..block });
+        self.load_into_block(filename, &bytes, mcb_seg)
+    }
+
+    /// Load a program from the shell into conventional memory: above the
+    /// resident programs, or into a larger free block below them, which
+    /// the program that started one of them has left. DOS gives it the
+    /// largest free block (fixtures/probe-dos-resident-child).
+    fn load_low(&mut self, filename: &str, bytes: &[u8]) -> bool {
+        let above = crate::mcb::low_end(&self.bus).saturating_sub(self.transient_segment());
+        let end = self.resident_end;
+        let below = crate::mcb::walk(&mut self.bus)
+            .into_iter()
+            .filter(|(seg, block)| *seg < end && block.is_free())
+            .max_by_key(|(_, block)| block.size);
+        match below {
+            Some((mcb_seg, block)) if block.size > above => {
+                self.load_into_block(filename, bytes, mcb_seg)
+            }
+            _ => self.load_program_bytes(filename, bytes, Placement::Shell),
+        }
+    }
+
+    /// Load a program from the shell into the free block at `mcb_seg`: all
+    /// of it, or what an EXE file's header asks for at most, as EXEC does.
+    fn load_into_block(&mut self, filename: &str, bytes: &[u8], mcb_seg: u16) -> bool {
         let psp = mcb_seg + 1;
-        if !self.load_program_bytes(filename, &bytes, Placement::High(psp)) {
-            crate::mcb::write_mcb(&mut self.bus, mcb_seg, &block);
+        let block = crate::mcb::read_mcb(&mut self.bus, mcb_seg);
+        let mcb = crate::mcb::Mcb { owner: 0xFFFF, ..block };
+        crate::mcb::write_mcb(&mut self.bus, mcb_seg, &mcb);
+        if let Some(paras) = exec_block_paras(bytes).filter(|&paras| paras < block.size) {
+            let _ = crate::mcb::resize(&mut self.bus, psp, paras);
+        }
+        if !self.load_program_bytes(filename, bytes, Placement::Block(psp)) {
+            let _ = crate::mcb::free(&mut self.bus, psp);
             return false;
         }
-        crate::mcb::write_mcb(&mut self.bus, mcb_seg, &crate::mcb::Mcb { owner: psp, size, ..block });
+        let mcb = crate::mcb::read_mcb(&mut self.bus, mcb_seg);
+        crate::mcb::write_mcb(&mut self.bus, mcb_seg, &crate::mcb::Mcb { owner: psp, ..mcb });
         crate::mcb::name_program(&mut self.bus, psp, filename);
         true
     }
@@ -2812,7 +2843,7 @@ impl Cpu {
     /// EXEC sizes to an EXE file's MAXALLOC.
     fn memory_top(&mut self, placement: Placement, load_segment: u16) -> u16 {
         match placement {
-            Placement::High(psp) | Placement::Child(psp) => {
+            Placement::Block(psp) | Placement::Child(psp) => {
                 psp.saturating_add(crate::mcb::read_mcb(&mut self.bus, psp - 1).size)
             }
             Placement::Shell => crate::mcb::low_end(&self.bus),
@@ -2825,7 +2856,7 @@ impl Cpu {
         let is_nested = matches!(placement, Placement::Child(_));
         let load_segment = match placement {
             Placement::Shell => self.transient_segment(),
-            Placement::Child(segment) | Placement::High(segment) => segment,
+            Placement::Child(segment) | Placement::Block(segment) => segment,
         };
         let start_offset = 0x100; // COM files always start at 100h
         // The program's segment is its block, up to 64 KB: EXEC may have
@@ -2962,7 +2993,7 @@ impl Cpu {
 
         let load_segment: u16 = match placement {
             Placement::Shell => self.transient_segment(),
-            Placement::Child(segment) | Placement::High(segment) => segment,
+            Placement::Child(segment) | Placement::Block(segment) => segment,
         };
 
         // Load Binary

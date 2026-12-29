@@ -332,6 +332,40 @@ fn a_driver_below_the_resident_ones_keeps_its_extended_memory() {
     assert_eq!(cpu.bus.xms.handles().len(), 2);
 }
 
+/// A game that needs more memory than there is above a driver, whose big
+/// loader has ended: DOS gives it the largest free block, below the driver.
+#[test]
+fn a_program_goes_into_the_larger_free_memory_below_a_driver() {
+    let files: &[(&str, &[u8])] = &[
+        ("LOADER.COM", &[0xEB, 0xFE]),
+        ("DRIVER.COM", &[0xEB, 0xFE]),
+        ("GAME.COM", &[0xEB, 0xFE]),
+    ];
+    let mut cpu = machine("game_below", files, false);
+    assert!(cpu.load_executable("LOADER.COM", None));
+    let loader = cpu.current_psp;
+    // 384 KB, which leaves less above the driver.
+    cpu.set_es(loader);
+    cpu.set_bx(0x6000);
+    assert!(int21(&mut cpu, 0x4A00));
+    assert!(exec(&mut cpu, b"DRIVER.COM\0"));
+    let driver = cpu.current_psp;
+    cpu.set_dx(0x20);
+    assert!(int21(&mut cpu, 0x3100));
+    int21(&mut cpu, 0x4C00);
+    cpu.load_shell();
+    let chain = walk(&mut cpu.bus);
+
+    assert!(cpu.load_executable("GAME.COM", None));
+    let game = cpu.current_psp;
+    assert_eq!(game, loader);
+    let top = cpu.bus.read_16(game as usize * 16 + 2);
+    assert!(top - game >= 0x6000 && top < driver, "all of the block");
+    int21(&mut cpu, 0x4C00);
+    cpu.load_shell();
+    assert_eq!(walk(&mut cpu.bus), chain, "and it is free again");
+}
+
 /// A TSR in conventional memory with a block in upper memory, as HDPMI32
 /// has one, holds upper memory until it is unloaded.
 #[test]

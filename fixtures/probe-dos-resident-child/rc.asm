@@ -11,7 +11,10 @@
 ;            a block of its own besides with X (m; s: only its own);
 ;            then end by E (4: AH=4Ch, 2: INT 20h, 0: AH=00h, 3: stay
 ;            resident by AH=31h)
+;            with C a g, keep 384 KB, more than is free above the child
 ;   k HX     be that child
+;   m        make a PSP in a block of its own (AH=26h), switch to it
+;            (AH=50h) and end (AH=4Ch)
 ;   r        unlink upper memory and set the first-fit strategy, which DOS
 ;            keeps from one program to the next
 ;   e        write "done"
@@ -55,7 +58,24 @@ skip:	lodsb
 	xor bx,bx
 	int 21h
 	jmp quit
-role_e:	cmp al,'e'
+role_e:	cmp al,'m'
+	jne @f
+	mov sp,stack_end
+	mov bx,(stack_end+15)/16
+	mov ah,4Ah
+	int 21h
+	mov bx,20h
+	mov ah,48h
+	int 21h
+	mov dx,ax
+	push ax
+	mov ah,26h
+	int 21h
+	pop bx
+	mov ah,50h
+	int 21h
+	jmp quit
+@@:	cmp al,'e'
 	jne quit
 	call log_open
 	mov dx,t_done
@@ -78,7 +98,10 @@ args:	lodsb
 ; ---- The parent ----
 parent:	mov sp,stack_end	; a program that starts another shrinks
 	mov bx,(stack_end-0+15)/16
-	mov ah,4Ah
+	cmp byte [arg+4],'g'
+	jne @f
+	mov bx,6000h
+@@:	mov ah,4Ah
 	int 21h
 	call log_open
 	mov dx,t_parent

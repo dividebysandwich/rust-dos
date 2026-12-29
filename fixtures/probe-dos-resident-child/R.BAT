@@ -82,7 +82,12 @@ C:\RC\RC r
 LH C:\RC\PAR pu3s4B
 C:\RC\RC c LH pu3s4B
 C:\RC\RC r
+C:\RC\PAR pu3s4g
+C:\RC\RC c pu3s4g
+C:\RC\RC r
 LH C:\RC\BIGX c LH a program too big for it
 C:\RC\RC c after
 C:\RC\RC r
+C:\RC\RC m
+C:\RC\RC c made PSP
 C:\RC\RC e
