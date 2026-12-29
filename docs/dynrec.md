@@ -238,13 +238,12 @@ Each block's prologue checks three things:
    (see [Poked code](#poked-code)).
    On hosts that let code be written in place, the block's code has the
    sum it compares with as a constant (in two instructions on ARM64),
-   which `BlockData::note_gens` changes whenever `gen_sum` changes, the
-   first 7 times (`block::SUM_PATCHES`). The 8th time the constant goes on
-   ARM64, where the instructions load `gen_sum` from the block's data from
-   then on, as the code does on the other hosts. On x86-64 it stays
-   behind, and the way to `jit_revalidate` compares with `gen_sum` first.
-   So a program that keeps writing beside its code doesn't make the host
-   fetch changed code each time.
+   which `BlockData::note_gens` changes whenever `gen_sum` changes. The
+   8th time (`block::SUM_PATCHES`) the code goes over to `gen_sum` in the
+   block's data, as on the other hosts: ARM64's two instructions are made
+   to load it, and on x86-64 the block is translated again without the
+   constant (`BlockData::worn`). So a program that keeps writing beside
+   its code doesn't make the host fetch changed code each time.
 
 A block translated for one stack top of the FPU checks that as well (see
 [The FPU](#the-fpu)). If any check fails, the block stops before

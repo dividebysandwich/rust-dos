@@ -58,6 +58,55 @@ fn halted(cpu: &Cpu) -> bool {
 }
 
 #[test]
+fn a_sum_that_was_once_in_a_blocks_code_isnt_right_again_for_other_bytes() {
+    // The byte beside the loop is written before each batch, until the code
+    // has had the sum of its chunk's generations changed for the last time
+    // (`block::SUM_PATCHES`). Then the loop's ADD becomes a SUB, and the
+    // generation the one whose sum the code had last, as after 2^32 more
+    // writes.
+    let (lp, beside) = (CODE + 0x100, CODE as usize + 0x120);
+    let (mut a, mut b) = twins(|rig| {
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                a.xor(eax, eax)?;
+                a.mov(ecx, 100_000u32)?;
+                a.jmp(lp as u64)
+            }),
+        );
+        rig.load(
+            lp,
+            &asm32(lp, |a| {
+                a.add(eax, ecx)?; // 01 C8
+                a.dec(ecx)?;
+                a.jnz(lp as u64)?;
+                a.hlt()
+            }),
+        );
+    });
+    let gen_at = beside >> rust_dos::bus::GEN_SHIFT;
+    let mut last = None;
+    // (Each batch ends where the loop's block does.)
+    lockstep_with(&mut a.cpu, &mut b.cpu, 30, 3 * 333, true, |n, cpu| {
+        if cpu.core == CoreMode::Dynamic && cpu.dynrec.calls().is_some_and(|c| c.sum_patches == 7) {
+            last = Some(cpu.bus.page_gen[gen_at]);
+        }
+        if n < 20 {
+            cpu.bus.write_8(beside, n as u8);
+        } else if n == 20 {
+            cpu.bus.write_8(lp as usize, 0x29);
+            if let (CoreMode::Dynamic, Some(last)) = (cpu.core, last) {
+                cpu.bus.page_gen[gen_at] = last;
+            }
+        }
+    })
+    .unwrap();
+    if AVAILABLE {
+        assert!(last.is_some(), "{:?}", b.cpu.dynrec.calls());
+    }
+}
+
+#[test]
 fn a_store_into_the_rest_of_its_block_is_seen() {
     // The loop patches the immediate of the ADD after it, in the same
     // block, with the count: EAX sums 100..1.
@@ -142,10 +191,12 @@ fn a_block_whose_neighbour_is_written_many_times_still_sees_new_code() {
         .wrapping_sub(sum(50, 100))
         .wrapping_add(sum(1, 49));
     assert_eq!(b.cpu.eax(), expected);
-    // The sum in the loop's code hasn't been changed since long before.
+    // The loop's code has used the sum in its data since long before: on
+    // ARM64 the 8th change made it, on x86-64 another translation.
     if AVAILABLE {
         let calls = b.cpu.dynrec.calls().unwrap();
-        assert!(calls.sums_left > 0 && calls.sum_patches >= 8 * calls.sums_left, "{calls:?}");
+        assert!(calls.sums_left > 0 && calls.sum_patches >= 7 * calls.sums_left, "{calls:?}");
+        assert!(calls.sum_patches < 100, "{calls:?}");
     }
 }
 

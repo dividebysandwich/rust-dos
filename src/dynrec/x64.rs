@@ -1831,6 +1831,17 @@ pub fn patch_link(mem: &mut super::codemem::CodeMemory, site: *const u8, to: *co
     mem.patch(site, &rel.to_le_bytes());
 }
 
+/// Put `sum` into a block's code (`BlockData::sum_at`): the constant at
+/// `at`, which the prologue compares with.
+///
+/// # Safety
+/// `at` is such a constant in the code of a live block of a `CodeMemory`
+/// that is `patchable`, and translated code runs on this thread alone, which
+/// is in a helper called from behind the prologue.
+pub unsafe fn patch_sum(at: usize, sum: u32) {
+    unsafe { (at as *mut u32).write_unaligned(sum) };
+}
+
 pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: super::Env) -> Code {
     let mut ops = Asm::new(0);
     let n = data.count();
@@ -2323,18 +2334,9 @@ impl Gen<'_> {
                 ; jmp QWORD [r12 + CTX_EXIT]
             );
         }
-        dynasm!(self.ops ; .arch x64 ; =>revalidate);
-        if self.env.patch {
-            // The sum in the code may be an old one (`SUM_PATCHES`).
-            dynasm!(self.ops
-                ; .arch x64
-                ; mov rdx, QWORD data_ptr
-                ; cmp eax, DWORD [rdx + DATA_GEN_SUM]
-                ; je =>body
-            );
-        }
         dynasm!(self.ops
             ; .arch x64
+            ; =>revalidate
             ; mov rdi, rbx
             ; mov rsi, r12
             ; call QWORD [r12 + CTX_REVALIDATE]

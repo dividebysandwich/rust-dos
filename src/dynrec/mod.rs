@@ -119,7 +119,7 @@ pub struct Calls {
     pub win32_direct: u64,
     pub win32_declined: u64,
     /// Changes of the sum in blocks' code (`BlockData::sum_at`), and blocks
-    /// whose code uses the one in their data since the last
+    /// whose code uses the one in their data since they had that many
     /// (`block::SUM_PATCHES`).
     pub sum_patches: u64,
     pub sums_left: u64,
@@ -663,11 +663,14 @@ mod engine {
     /// translated for one: stack tops of the FPU, or precisions and ways to
     /// round. For those, the upper byte of the control word whose sums its
     /// code has inline then: the one it was translated for before, as the
-    /// other may be rare, unless only the other has inline sums.
+    /// other may be rare, unless only the other has inline sums. And whether
+    /// its chunks had so many sums that its code has none
+    /// (`BlockData::worn`).
     #[derive(Clone, Copy, Default)]
     struct Several {
         tops: bool,
         rounding: Option<u8>,
+        sums: bool,
     }
 
     pub struct Engine {
@@ -693,8 +696,8 @@ mod engine {
         /// a block went stale or wrote over itself (see
         /// `block::WATCH_AFTER`).
         pokes: HashMap<u32, Box<[u8]>>,
-        /// The keys of blocks that ran with several stack tops of the FPU
-        /// or several ways to round.
+        /// The keys of blocks that ran with several stack tops of the FPU,
+        /// several ways to round or many sums of generations.
         any_top: HashMap<Key, Several, std::hash::BuildHasherDefault<KeyHasher>>,
         /// The blocks that start in each physical page, to find where a
         /// block that starts inside another stops (`Engine::stop_for`).
@@ -997,7 +1000,7 @@ mod engine {
                 fpu_control: several
                     .rounding
                     .map_or(cpu.fpu_control, |r| (r as u16) << 8 | cpu.fpu_control & 0xFF),
-                patch: self.mem.patchable(),
+                patch: self.mem.patchable() && !several.sums,
                 check_values: self.check_values,
             };
             let mut code = backend::block(unsafe { data.as_ref() }, &items, !single, env);
@@ -1499,6 +1502,10 @@ mod engine {
                             let profile = cpu.bus.profile.as_mut();
                             if let Some(page) = profile.and_then(|p| p.code_page(data.phys)) {
                                 page.stale += 1;
+                            }
+                            if data.worn() && data.unchanged_from(cpu.bus.ram(), 0) {
+                                let block = self.blocks[exited as usize].as_ref().unwrap();
+                                self.any_top.entry(block.key).or_default().sums = true;
                             }
                         }
                         self.note_pokes(cpu.bus.ram(), data);
