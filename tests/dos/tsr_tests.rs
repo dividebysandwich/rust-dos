@@ -382,7 +382,8 @@ fn tsr_loaded_by_a_program_gives_back_the_rest_of_its_memory() {
 
     // The parent ends, and the driver stays: its memory isn't given to the
     // next program, and what it hooked is still its own. What the parent
-    // hooked itself goes with the parent.
+    // hooked itself is put back: DOS would leave that vector at the freed
+    // memory (`bios::restore_ivt`).
     let unhooked = ivt(&cpu, 0x81);
     set_ivt(&mut cpu, 0x80, driver, 0x0180);
     set_ivt(&mut cpu, 0x81, parent, 0x0180);
@@ -421,9 +422,8 @@ fn tsr_loaded_by_a_program_gives_back_the_rest_of_its_memory() {
 fn a_program_that_ends_as_a_psp_it_made_leaves_its_memory_in_use() {
     // A program that moves itself: a PSP elsewhere (AH=26h), made current
     // (AH=50h), that ends with AH=4Ch. Its terminate address is the
-    // shell's, so the program ends with it. DOS frees only what the made
-    // PSP owns, so the program's own memory stays in use
-    // (fixtures/probe-dos-resident-child, "made PSP").
+    // shell's, so the program ends with it. The program's own
+    // memory stays in use (fixtures/probe-dos-resident-child, "made PSP").
     let mut cpu = Cpu::new(scratch("made_psp_ends", &[("APP.COM", &[0xEB, 0xFE])]));
     cpu.load_shell();
     assert!(cpu.load_executable("APP.COM", None));

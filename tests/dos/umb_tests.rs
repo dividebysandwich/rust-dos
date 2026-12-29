@@ -367,6 +367,16 @@ fn a_program_goes_into_the_larger_free_memory_below_a_driver() {
     int21(&mut cpu, 0x4C00);
     cpu.load_shell();
     assert_eq!(walk(&mut cpu.bus), chain, "and it is free again");
+
+    // Also when the program is stopped.
+    assert!(cpu.load_executable("GAME.COM", None));
+    let unhooked = ivt(&cpu, 0x60);
+    cpu.bus.write_16(0x60 * 4, 0x0180);
+    cpu.bus.write_16(0x60 * 4 + 2, game);
+    cpu.close_program();
+    cpu.load_shell();
+    assert_eq!(walk(&mut cpu.bus), chain);
+    assert_eq!(ivt(&cpu, 0x60), unhooked);
 }
 
 /// A TSR in conventional memory with a block in upper memory, as HDPMI32

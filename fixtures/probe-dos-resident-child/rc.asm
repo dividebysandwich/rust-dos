@@ -4,17 +4,25 @@
 ;
 ;   c TAG    write the chain of memory blocks to C:\RC.TXT, under TAG
 ;   p LHXEC  be the parent: by L, link upper memory and set the strategy
-;            to upper memory first (l) or only (o), or leave both (u);
+;            to upper memory first (l) or only (o), or leave both (u),
+;            or set the strategy of `strategies` with the link on (1 to 7)
+;            or off (8);
 ;            with C, take all of upper memory but 2Fh paragraphs (b), or
 ;            start KIDX.EXE instead (x), or both (B); start KID.COM, which
 ;            stays by H (3: INT 21h AH=31h, 7: INT 27h), and which holds
-;            a block of its own besides with X (m; s: only its own);
+;            a block of its own besides with X (m; e: at the end of
+;            conventional memory; s: only its own), or which ends as a PSP
+;            it made (H: p);
 ;            then end by E (4: AH=4Ch, 2: INT 20h, 0: AH=00h, 3: stay
 ;            resident by AH=31h)
-;            with C a g, keep 384 KB, more than is free above the child
+;            with C a g, keep 384 KB, more than is free above the child,
+;            with an h, 64 KB;
+;            with C a digit N, take all of upper memory but as much as
+;            KID.COM's file and PSP and 4N paragraphs more
 ;   k HX     be that child
 ;   m        make a PSP in a block of its own (AH=26h), switch to it
-;            (AH=50h) and end (AH=4Ch)
+;            (AH=50h), allocate a block and end (AH=4Ch)
+;   s LS     link upper memory and set the strategy, as L above
 ;   r        unlink upper memory and set the first-fit strategy, which DOS
 ;            keeps from one program to the next
 ;   e        write "done"
@@ -58,8 +66,16 @@ skip:	lodsb
 	xor bx,bx
 	int 21h
 	jmp quit
-role_e:	cmp al,'m'
+role_e:	cmp al,'s'
 	jne @f
+	inc si
+	lodsb
+	mov [arg],al
+	call set_strategy
+	jmp quit
+@@:	cmp al,'m'
+	jne @f
+selfmade:
 	mov sp,stack_end
 	mov bx,(stack_end+15)/16
 	mov ah,4Ah
@@ -73,6 +89,9 @@ role_e:	cmp al,'m'
 	int 21h
 	pop bx
 	mov ah,50h
+	int 21h
+	mov bx,5
+	mov ah,48h
 	int 21h
 	jmp quit
 @@:	cmp al,'e'
@@ -101,6 +120,9 @@ parent:	mov sp,stack_end	; a program that starts another shrinks
 	cmp byte [arg+4],'g'
 	jne @f
 	mov bx,6000h
+@@:	cmp byte [arg+4],'h'
+	jne @f
+	mov bx,1000h
 @@:	mov ah,4Ah
 	int 21h
 	call log_open
@@ -110,29 +132,27 @@ parent:	mov sp,stack_end	; a program that starts another shrinks
 	call hex
 	call links
 	call log_close
-	cmp byte [arg],'u'
-	je unlinked
-	mov ax,5803h
-	mov bx,1
-	int 21h
-	jc nolink
-	mov ax,5801h
-	mov bx,80h
-	cmp byte [arg],'o'
-	jne @f
-	mov bx,40h
-@@:	int 21h
-	jmp unlinked
-nolink:	mov byte [arg],'!'
-unlinked:
+	call set_strategy
 	mov al,[arg+1]
 	mov [kidtail+3],al
 	mov al,[arg+2]
 	mov [kidtail+4],al
 	mov al,[arg+4]
-	and al,0DFh
+	mov cx,2Fh		; what to leave
+	cmp al,'0'
+	jb .none
+	cmp al,'9'
+	ja @f
+	sub al,'0'
+	mov ah,0
+	shl ax,2
+	add ax,10h+(filled-100h+15)/16
+	mov cx,ax
+	jmp .fill
+@@:	and al,0DFh
 	cmp al,'B'
-	jne @f
+	jne .none
+.fill:	mov [leave_],cx
 	mov ax,5800h		; upper memory only, for the time
 	int 21h
 	push ax
@@ -142,13 +162,14 @@ unlinked:
 	mov bx,0FFFFh
 	mov ah,48h
 	int 21h
-	sub bx,30h
+	sub bx,[leave_]
+	dec bx
 	mov ah,48h
 	int 21h
 	pop bx
 	mov ax,5801h
 	int 21h
-@@:	call log_open
+.none:	call log_open
 	mov dx,t_most
 	call puts
 	mov bx,0FFFFh
@@ -215,18 +236,58 @@ exec:
 @@:	mov ax,4C00h
 	int 21h
 
+; Link upper memory and set the strategy by the letter in ARG.
+set_strategy:
+	mov al,[arg]
+	cmp al,'u'
+	je .done
+	mov bx,strategies
+@@:	cmp al,[bx]
+	je @f
+	add bx,2
+	jmp @b
+@@:	mov cl,[bx+1]
+	mov ch,0
+	mov bx,1
+	cmp al,'8'
+	jne @f
+	dec bx
+@@:	mov ax,5803h
+	int 21h
+	jc .nolink
+	mov ax,5801h
+	mov bx,cx
+	int 21h
+.done:	ret
+.nolink:
+	mov byte [arg],'!'
+	ret
+
 ; ---- The child ----
-kid:	mov ax,2560h
+kid:	cmp byte [arg],'p'
+	jne @f
+	jmp selfmade
+@@:	mov ax,2560h
 	mov dx,handler
 	int 21h
 	mov sp,stack_end
-	cmp byte [arg+1],'m'
-	jne single
+	cmp byte [arg+1],'s'
+	je single
 	mov bx,(stack_end+15)/16	; room for the block besides
 	mov ah,4Ah
 	int 21h
-	mov bx,8
+	cmp byte [arg+1],'e'
+	jne @f
+	mov ax,5801h		; the last that fits
+	mov bx,2
+	int 21h
+@@:	mov bx,8
 	mov ah,48h
+	int 21h
+	mov ax,5801h
+	mov bx,0
+	cmp byte [arg+1],'e'
+	jne single
 	int 21h
 single:	mov es,[2Ch]		; the environment goes back
 	mov ah,49h
@@ -304,7 +365,7 @@ blocks:	mov ax,5802h
 	mov ah,52h
 	int 21h
 	mov ax,[es:bx-2]
-	mov cx,60
+	mov cx,250
 next:	push cx
 	mov es,ax
 	mov [here],ax
@@ -415,6 +476,8 @@ hex:	push ax bx cx dx
 	pop dx cx bx ax
 	ret
 
+strategies db 'l',80h,'o',40h,'1',1,'2',2,'3',41h,'4',42h,'5',81h,'6',82h
+	db '7',0,'8',80h
 logname	db 'C:\RC.TXT',0
 kidname	db 'C:\RC\KID.COM',0
 kidxname db 'C:\RC\KIDX.EXE',0
@@ -438,7 +501,9 @@ kidtail	db 4,' k3s',13
 pblock	dw 0,kidtail,0,5Ch,0,6Ch,0
 
 role	db 0
+filled:			; the end of the file
 arg	rb 5
+leave_	dw ?
 log	dw ?
 failed	dw ?
 error	dw ?

@@ -584,6 +584,10 @@ pub struct Cpu {
     pub edit_clipboard: Vec<u8>,
     /// RC while a command line it left to run runs, to come back after.
     pub rc_resume: Option<crate::rc_command::RcWait>,
+    /// The PSP of the program the shell started last, 0 at the prompt: what
+    /// a stopped program had, `load_shell` frees, also where it is in the
+    /// free memory below a TSR.
+    pub shell_program: u16,
     /// The prompt's side of asking the almanac for a program's settings.
     pub almanac: crate::almanac::Shell,
     /// How the session started, for a reboot to start it again.
@@ -921,6 +925,7 @@ impl Cpu {
             shell_prompt_at: None,
             edit_clipboard: Vec::new(),
             rc_resume: None,
+            shell_program: 0,
             almanac: Default::default(),
             startup: crate::boot::Startup::default(),
             reboot: false,
@@ -1105,6 +1110,7 @@ impl Cpu {
     /// block to `paras` and keep it, plus any other block it owns, resident
     /// under the programs started afterwards.
     pub fn keep_resident(&mut self, psp: u16, paras: u16) {
+        self.shell_program = 0;
         self.shrink_resident(psp, paras);
         // Loaded high: it stays in its upper memory block.
         let cover = crate::mcb::umb_cover_seg(&self.bus);
@@ -1261,11 +1267,18 @@ impl Cpu {
         let low_end = crate::mcb::low_end(&self.bus);
         let chain = crate::mcb::walk_all(&mut self.bus);
         let before = self.resident_end;
+        // One that waits for a program it started isn't resident. It is
+        // still there where the program ended as a PSP it made, at the
+        // shell.
+        let waiting: Vec<u16> = self.process_stack.iter().flat_map(|c| [c.psp, c.child]).collect();
         let mut found = false;
         for &(first, m) in &chain {
             // A program's own block, with its PSP.
             let psp = first + 1;
-            if m.owner != psp || self.bus.guest_read_16(psp as u32 * 16) != 0x20CD {
+            if m.owner != psp
+                || waiting.contains(&psp)
+                || self.bus.guest_read_16(psp as u32 * 16) != 0x20CD
+            {
                 continue;
             }
             let blocks = chain.iter().filter(|(_, block)| block.owner == psp);
@@ -2077,19 +2090,22 @@ impl Cpu {
         // that wait for it. What they allocated can be in the free memory
         // below a TSR, where the loader that started the TSR was. A TSR
         // that ran for one of them, or started it, stays.
-        let mut stopped: Vec<u16> = self.process_stack.iter().map(|c| c.psp).collect();
-        if aborted || !ended_itself {
-            stopped.push(last_psp);
+        let shell_program = std::mem::take(&mut self.shell_program);
+        let mut stopped: Vec<u16> = self.process_stack.iter().map(|c| c.child).collect();
+        let waits = !stopped.is_empty();
+        if waits || aborted || !ended_itself {
+            stopped.push(shell_program);
         }
-        let chain = crate::mcb::walk(&mut self.bus);
-        stopped.retain(|&psp| {
-            !self.resident_upper.contains(&psp)
-                && !chain
-                    .iter()
-                    .any(|&(seg, m)| seg < self.resident_end && seg + 1 == psp && m.owner == psp)
-        });
-        // The ones EXEC started aren't resident, wherever they are.
-        stopped.extend(self.process_stack.iter().map(|c| c.child));
+        if aborted || !ended_itself {
+            // A PSP that a program made, unless it is a TSR's.
+            let resident = self.resident_upper.contains(&last_psp)
+                || last_psp < self.resident_end
+                    && crate::mcb::read_mcb(&mut self.bus, last_psp.wrapping_sub(1)).owner
+                        == last_psp;
+            if !resident {
+                stopped.push(last_psp);
+            }
+        }
         for psp in stopped {
             crate::mcb::free_owned_by(&mut self.bus, psp);
         }
@@ -2590,6 +2606,9 @@ impl Cpu {
                 };
                 crate::mcb::write_mcb(&mut self.bus, layout.environment + size, &rest);
             }
+        }
+        if loaded && !matches!(placement, Placement::Child(_)) {
+            self.shell_program = self.current_psp;
         }
         if loaded && placement == Placement::Shell {
             crate::mcb::name_program(&mut self.bus, self.current_psp, filename);
