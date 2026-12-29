@@ -85,6 +85,7 @@ pub mod launch;
 pub mod make_config;
 pub use rust_dos_gus as gus;
 pub use rust_dos_adlibgold as adlibgold;
+pub mod reelmagic;
 pub mod instr_cache;
 pub mod kbc;
 pub mod keyboard;

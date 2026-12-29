@@ -2092,6 +2092,34 @@ and a real PCX2 differ, the measurements z2k-retro made on a Matrox m3D
 for their PCX2 in 86Box: where a texture's mip map levels lie, and how
 each BILINEAR setting filters.
 
+### ReelMagic
+
+`reelmagic=true` in `[emulator]` puts Sigma Designs' ReelMagic in the
+machine, the MPEG-1 card of 1993. It plays films with their sound over the
+VGA's picture, and the DOS games that came in a ReelMagic version show
+their films with it: Return to Zork, The Horde, Lord of the Rings, Dragon's
+Lair, Crime Patrol, Drug Wars, Flash Traffic and Entity.
+
+```ini
+[emulator]
+reelmagic=true
+```
+
+The card is off by default, and the usual versions of these games don't
+use it.
+
+* No driver from the game's disc is needed. The games ask for the driver
+  FMPDRV.EXE, and rust-dos has its own on Z:, which is on the PATH. It also
+  runs when a game starts an FMPDRV.EXE of its own. A game whose batch file
+  doesn't load the driver needs `FMPDRV` typed before it.
+* The card works with any `machine`. The film shows where the game lets it,
+  by the palette index or the colour of the pixels it drew, and screenshots
+  and recordings have it. It doesn't show over a 3D card's picture.
+* The films' sound has the volume `reelmagic` in [`[mixer]`](#mixer).
+* Save states keep a film where it is.
+* Only the driver's calls are there. A program that drives the card's ports
+  itself, such as Windows 3.1's driver for it, finds no card.
+
 ### Tseng ET4000
 
 With `machine=svga_et4000` programs find a Tseng ET4000AX on the ISA bus, as
@@ -2561,6 +2589,9 @@ order.
   It takes effect at the DOS prompt. `powervr_filter` is how it filters
   textures: `auto` (the default, as the game sets the card), `point` or
   `bilinear`; it changes at once.
+* `reelmagic=true` adds a ReelMagic MPEG-1 card, for the DOS games that
+  came in a version for it (see [ReelMagic](#reelmagic)). `false` is the
+  default. It takes effect at the DOS prompt.
 * `toadforce_memory`, `toadforce_renderer`, `toadforce_scale`,
   `toadforce_gamma` and `toadforce_identity` set up the
   [ToadForce](#toadforce), and `verite_risc`, `verite_mhz`, `verite_rom`
@@ -3424,10 +3455,10 @@ PCjr's sound chip), `cms` (the Game Blaster's SAA1099s), `awe32` (the
 AWE32's wavetable synthesizer), `monitor` (the [monitor's
 effects](#the-window-and-the-picture)), `modem` (the [modem's
 speaker](#serial-and-modem-games)), `windows` (the built-in Windows's
-sound: DirectSound and WinMM's wave audio), and `master` for all of them
-together. At 100, the default, a source plays as loud as its card makes
-it. The volumes apply on top of the Sound Blaster's own mixer, which
-programs set.
+sound: DirectSound and WinMM's wave audio), `reelmagic` (the [ReelMagic
+card's](#reelmagic) films), and `master` for all of them together. At 100,
+the default, a source plays as loud as its card makes it. The volumes
+apply on top of the Sound Blaster's own mixer, which programs set.
 
 While a game runs, Ctrl+Shift+F7 and Ctrl+Shift+F8 turn `master` down and
 up in steps of 5%, and show the new level (`volume_down` and `volume_up`

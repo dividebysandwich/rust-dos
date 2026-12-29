@@ -161,6 +161,7 @@ pub(super) enum Item {
     VoodooOverlay,
     PowerVr,
     PowerVrFilter,
+    ReelMagic,
     /// The Rendition Vérité's RISC: emulated or its commands carried out.
     VeriteRisc,
     VeriteMhz,
@@ -507,6 +508,7 @@ impl Item {
             VoodooOverlay => "  Download Glide's DOS overlay...",
             PowerVr => "PowerVR card",
             PowerVrFilter => "PowerVR filtering",
+            ReelMagic => "ReelMagic MPEG card",
             VeriteRisc => "Vérité RISC",
             VeriteMhz => "  RISC speed",
             VeriteRom => "  Board ROM",
@@ -1048,6 +1050,7 @@ impl Item {
                 None => "Off".to_string(),
                 Some(g) => format!("{}", g),
             },
+            ReelMagic => on_off(s.reelmagic),
             PowerVr => match s.powervr {
                 None => "Off",
                 Some(crate::powervr::Chip::Pcx1) => "PCX1 (Apocalypse 3D)",

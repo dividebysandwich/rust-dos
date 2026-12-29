@@ -1104,6 +1104,7 @@ fn settings(dir: &Path) -> rust_dos::config::Settings {
     // the two runs compare.
     s.fps_cap = rust_dos::frame_cap::DEFAULT;
     s.powervr = Some(rust_dos::powervr::Chip::Pcx2);
+    s.reelmagic = true;
     s.capture_dir = dir.join("capture");
     // The CD drive reads at 4x (`cd_speed`), so the read of the image's
     // sector 16 waits for the drive and its head is in the state (`CDTM`).
@@ -1673,6 +1674,7 @@ const SECTION_FIELDS: &[(&str, &str)] = &[
     ("isapnp", "PNP"),
     ("adlib_gold", "AGLD"),
     ("adlib_gold_line", "AGLD"),
+    ("reelmagic", "RMGC"),
     ("cms", "CMS"),
     ("vfx1", "VFX1"),
     ("win32", "W32"),

@@ -1572,7 +1572,7 @@ fn mixer_effects_keep_their_configuration_names() {
 fn mixer_keys_control_distinct_channels() {
     let text = "[mixer]\nmaster=1\nspeaker=2\nsb=3\nfm=4\ngus=5\nmidi=6\ncdaudio=7\n\
                 disknoise=8\nlptdac=9\ntandy=10\nawe32=11\nmonitor=12\nmodem=13\n\
-                windows=14\nadlibgold=15\ncms=16\n";
+                windows=14\nadlibgold=15\ncms=16\nreelmagic=17\n";
     let config = parse(text, Path::new("."), None);
     assert!(config.warnings.is_empty(), "{:?}", config.warnings);
     let settings = Settings::from_config(&config);
@@ -1600,6 +1600,7 @@ fn mixer_keys_control_distinct_channels() {
         (Channel::Windows, 14),
         (Channel::AdlibGold, 15),
         (Channel::Cms, 16),
+        (Channel::ReelMagic, 17),
     ] {
         assert_eq!(settings.mixer.level(channel), level, "{channel:?}");
     }
@@ -1614,7 +1615,7 @@ fn mixer_settings() {
     assert!(config.warnings[1].starts_with("line 6: unknown setting 'bass'"), "{:?}", config.warnings);
     let mixer = Settings::from_config(&config).mixer;
     let levels = Channel::ALL.map(|channel| mixer.level(channel));
-    assert_eq!(levels, [80, 100, 100, 150, 100, 100, 0, 100, 100, 100, 100, 100, 100, 100, 100, 100]);
+    assert_eq!(levels, [80, 100, 100, 150, 100, 100, 0, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]);
     assert!(mixer.speaker_filter && mixer.sb_coupling);
     assert_eq!((mixer.sb_filter, mixer.reverb, mixer.chorus), (SbFilter::Auto, ReverbPreset::Off, ChorusPreset::Off));
 
@@ -1810,6 +1811,7 @@ fn changed_settings() -> Settings {
             gpu_reads: false,
         },
         powervr: Some(crate::powervr::Chip::Pcx2),
+        reelmagic: true,
         powervr_filter: crate::powervr::tsp::Filter::Point,
         verite: crate::verite::VeriteSettings {
             risc: crate::verite::Risc::Hle,

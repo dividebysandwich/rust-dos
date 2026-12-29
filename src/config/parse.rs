@@ -266,6 +266,12 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Some(on) => config.voodoo = Some(on),
                             None => warn(format!("invalid voodoo '{}' (true or false)", value)),
                         },
+                        "reelmagic" => match parse_bool(value) {
+                            Some(on) => config.reelmagic = Some(on),
+                            None => {
+                                warn(format!("invalid reelmagic '{}' (true or false)", value))
+                            }
+                        },
                         "powervr" => match crate::powervr::Chip::parse(value) {
                             Some(chip) => config.powervr = Some(chip),
                             None => {

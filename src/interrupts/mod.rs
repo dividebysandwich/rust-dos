@@ -188,6 +188,9 @@ pub fn handle_inline_bop(cpu: &mut Cpu, service: u8) {
         crate::bios::SERVICE_IPX_ESR => crate::net::ipx::esr(cpu),
         crate::bios::SERVICE_BREAK_RETURN => int21::break_return(cpu),
         crate::bios::SERVICE_DOS_ENTRY => interrupts_let_in(cpu),
+        crate::bios::SERVICE_REELMAGIC_LOAD..=crate::bios::SERVICE_REELMAGIC_ANSWER => {
+            crate::reelmagic::service(cpu, service)
+        }
         _ => cpu.bus.log_string(&format!(
             "[CPU] Unknown inline emulator service {:02X}",
             service

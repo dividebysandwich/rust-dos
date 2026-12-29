@@ -397,6 +397,7 @@ impl Item {
             VoodooMsaa => each(s, [1, 2, 4, 8], |s, samples| s.voodoo.msaa = samples),
             VoodooAnisotropy => each(s, [1, 2, 4, 8, 16], |s, n| s.voodoo.anisotropy = n),
             VoodooGamma => each(s, gammas(), |s, gamma| s.voodoo.gamma = gamma),
+            ReelMagic => on_off(|s, on| s.reelmagic = on),
             PowerVr => {
                 use crate::powervr::Chip;
                 each(s, [None, Some(Chip::Pcx1), Some(Chip::Pcx2)], |s, chip| s.powervr = chip)

@@ -216,6 +216,9 @@
 # game sets it), point or bilinear.
 #powervr=off
 #powervr_filter=auto
+# A ReelMagic MPEG-1 card (true or false), for the DOS games that came in
+# a ReelMagic version. Changes take effect at the DOS prompt.
+#reelmagic=false
 # With machine=svga_verite, how the Rendition Vérité runs the microcode
 # programs load into it: lle (its RISC emulated, for every Vérité game,
 # the 3D Blaster PCI's CGL games among them) or hle (Speedy3D's and the

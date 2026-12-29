@@ -359,6 +359,7 @@ impl Item {
             VoodooGlideFile => "voodoo-glide-file",
             VoodooOverlay => "voodoo-overlay",
             PowerVr => "powervr",
+            ReelMagic => "reelmagic",
             PowerVrFilter => "powervr-filter",
             VeriteRisc => "verite-risc",
             VeriteMhz => "verite-mhz",

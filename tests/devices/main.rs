@@ -36,6 +36,7 @@ mod pci_irq_tests;
 mod pit_8254_tests;
 mod printer_tests;
 mod ps2_mouse_tests;
+mod reelmagic_tests;
 mod sb_tests;
 mod sc55_tests;
 mod tandy_sound_tests;

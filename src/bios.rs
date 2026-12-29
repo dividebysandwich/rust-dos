@@ -65,6 +65,13 @@ pub const SERVICE_BREAK_RETURN: u8 = 0x27;
 /// INT 21h after the interrupts it let in, before its function runs
 /// (`interrupts::let_interrupts_in`).
 pub const SERVICE_DOS_ENTRY: u8 = 0x28;
+/// The ReelMagic driver's services (`reelmagic::service`): it starts, a
+/// program calls it, it is entered to send events, and a program's routine
+/// has answered one.
+pub const SERVICE_REELMAGIC_LOAD: u8 = 0x29;
+pub const SERVICE_REELMAGIC_CALL: u8 = 0x2A;
+pub const SERVICE_REELMAGIC_EVENTS: u8 = 0x2B;
+pub const SERVICE_REELMAGIC_ANSWER: u8 = 0x2C;
 pub const SERVICE_POST: u8 = 0xF0;
 
 /// Far-call services (`FE 3A nn`, then RETF) at the ROM's entry points for
@@ -141,6 +148,9 @@ const PORT_ACCESSES_MORE: u16 = 0x1500;
 /// system that passes the IRQ down to real mode gets the program's event
 /// handler called (`mouse::irq_service`).
 pub const MOUSE_IRQ: u16 = 0x1600;
+/// The folder of the ReelMagic driver, put here for the program that asks
+/// for it (`reelmagic::multiplex`).
+pub const REELMAGIC_PATH: u16 = 0x1680;
 /// The real-time clock's interrupt (IRQ 8, INT 70h).
 const RTC_HANDLER: u16 = 0x1640;
 /// Where an INT 21h call goes on that lets waiting interrupts in first
