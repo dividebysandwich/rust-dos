@@ -2130,6 +2130,11 @@ MessageBoxDlgProc
 WINNLSEnableIME
 WINNLSGetEnableStatus
 WINNLSGetIMEHotkey
+RegisterClass16
+UnregisterClass16
+GetClassInfo16
+CreateWindowEx16
+FindWindow16
 
 DLL GDI32.DLL
 GetStockObject
@@ -8365,6 +8370,7 @@ DlgDirSelectEx
 DlgDirSelectComboBoxEx
 keybd_event
 mouse_event
+ActiveObjectWindow
 
 MODULE GDI
 SetBkColor
@@ -8969,6 +8975,9 @@ IMalloc_Free
 IMalloc_GetSize
 IMalloc_DidAlloc
 IMalloc_HeapMinimize
+ActiveQueryInterface
+ActiveAddRef
+ActiveRelease
 
 MODULE STORAGE
 StgCreateDocfile

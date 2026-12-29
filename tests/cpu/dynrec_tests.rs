@@ -7349,6 +7349,131 @@ fn fpu_square_roots_of_80_bit_values_run_as_their_handlers() {
 }
 
 #[test]
+fn fpu_signs_of_80_bit_values_change_as_in_their_handlers() {
+    // FCHS and FABS of registers that hold 80 bits, of doubles and singles,
+    // with C1 set before them and the stack top known and not (FLDENV
+    // makes the block forget it), and their results used again.
+    let (input, output) = (DATA, DATA + 0x8000);
+    let n = EXTENDED.len() as u32;
+    let (mut a, mut b) = twins(|rig| {
+        for (k, (se, man)) in EXTENDED.iter().enumerate() {
+            let at = input + 16 * k as u32;
+            rig.write32(at, *man as u32);
+            rig.write32(at + 4, (man >> 32) as u32);
+            rig.write32(at + 8, *se as u32);
+        }
+        rig.load(CODE, &asm32(CODE, |a| {
+            let mut round = a.create_label();
+            let mut again = a.create_label();
+            a.fninit()?;
+            a.mov(edx, 40)?;
+            a.set_label(&mut round)?;
+            a.mov(esi, input)?;
+            a.mov(edi, output)?;
+            a.mov(ecx, n)?;
+            a.set_label(&mut again)?;
+            a.fld(tword_ptr(esi))?;
+            a.fchs()?;
+            a.fst(qword_ptr(edi + 40))?;
+            a.fstp(tword_ptr(edi))?;
+            a.fld(tword_ptr(esi))?;
+            a.fabs()?;
+            a.fld(st0)?;
+            a.fchs()?;
+            a.fstp(tword_ptr(edi + 10))?;
+            a.fstp(tword_ptr(edi + 20))?;
+            a.fld(qword_ptr(esi))?;
+            a.fchs()?;
+            a.fabs()?;
+            a.fchs()?;
+            a.fstp(qword_ptr(edi + 48))?;
+            a.fld(dword_ptr(esi + 4))?;
+            a.fchs()?;
+            a.fst(dword_ptr(edi + 56))?;
+            a.fmul_2(st0, st0)?;
+            a.fnstsw(ax)?;
+            a.mov(dword_ptr(edi + 60), eax)?;
+            a.fnstenv(ptr(output + 0x4000))?;
+            a.or(dword_ptr(output + 0x4004), 0x200)?;
+            a.fldenv(ptr(output + 0x4000))?;
+            a.fchs()?;
+            a.fnstsw(ax)?;
+            a.mov(dword_ptr(edi + 64), eax)?;
+            a.fstp(tword_ptr(edi + 30))?;
+            a.add(esi, 16)?;
+            a.add(edi, 80)?;
+            a.dec(ecx)?;
+            a.jnz(again)?;
+            a.dec(edx)?;
+            a.jnz(round)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+}
+
+#[test]
+fn fpu_signs_of_empty_registers_change_as_in_their_handlers() {
+    // The masked stack fault gives the indefinite, not what the register
+    // last held.
+    let (mut a, mut b) = twins(|rig| {
+        rig.load(CODE, &asm32(CODE, |a| {
+            let mut again = a.create_label();
+            a.mov(ecx, 40)?;
+            a.set_label(&mut again)?;
+            a.fninit()?;
+            a.fchs()?;
+            a.fstp(tword_ptr(DATA))?;
+            a.fninit()?;
+            a.fld1()?;
+            a.ffree(st0)?;
+            a.fchs()?;
+            a.fstp(tword_ptr(DATA + 16))?;
+            a.fld1()?;
+            a.ffree(st0)?;
+            a.fabs()?;
+            a.fstp(tword_ptr(DATA + 32))?;
+            a.dec(ecx)?;
+            a.jnz(again)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    let sign = |at| b.read32(at + 8) & 0xFFFF;
+    assert_eq!([DATA, DATA + 16, DATA + 32].map(sign), [0x7FFF; 3]);
+}
+
+#[test]
+fn fpu_sign_changes_call_no_handler_on_arm64() {
+    const ROUNDS: u32 = 1000;
+    let (mut a, mut b) = twins(|rig| {
+        rig.write32(DATA, 1.5f32.to_bits());
+        rig.load(CODE, &asm32(CODE, |a| {
+            let mut again = a.create_label();
+            a.fninit()?;
+            a.mov(ecx, ROUNDS)?;
+            a.set_label(&mut again)?;
+            a.fld(dword_ptr(DATA))?;
+            a.fchs()?;
+            a.fstp(dword_ptr(DATA))?;
+            a.fld(dword_ptr(DATA))?;
+            a.fabs()?;
+            a.fchs()?;
+            a.fstp(dword_ptr(DATA + 4))?;
+            a.dec(ecx)?;
+            a.jnz(again)?;
+            a.hlt()
+        }));
+    });
+    run_both(&mut a, &mut b);
+    assert_eq!([DATA, DATA + 4].map(|at| b.read32(at)), [1.5, -1.5].map(f32::to_bits));
+    if AVAILABLE && cfg!(target_arch = "aarch64") {
+        let calls = b.cpu.dynrec.calls().map_or(0, |c| c.fpu);
+        assert!(calls < ROUNDS as u64 / 10, "{calls} calls in {ROUNDS} rounds");
+    }
+}
+
+#[test]
 fn fpu_sums_of_80_bit_values_run_as_their_handlers() {
     // Also where the block's code has sums inline (translated to nearest
     // at 53 and 24 bits): registers that hold more than their doubles

@@ -1594,6 +1594,10 @@ fn register_probe(code: &mut Code, probe: &mut Probe, global: bool) {
 
 /// `register_probe`, with the class style `style`.
 fn register_probe_styled(code: &mut Code, probe: &mut Probe, style: u16) {
+    register_probe_named(code, probe, style, None);
+}
+
+fn register_probe_named(code: &mut Code, probe: &mut Probe, style: u16, number: Option<u16>) {
     let [lo, hi] = style.to_le_bytes();
     code.emit(&[
         0x83, 0xEC, 0x1A, // sub sp,26
@@ -1610,12 +1614,17 @@ fn register_probe_styled(code: &mut Code, probe: &mut Probe, style: u16) {
     for at in [6, 8, 12, 14, 16, 18, 20] {
         code.emit(&[0x36, 0xC7, 0x47, at, 0x00, 0x00]);
     }
-    probe.names_at.push(code.here() + 4);
-    code.emit(&[
-        0x36, 0xC7, 0x47, 0x16, 0x00, 0x00, // mov word [ss:bx+22],name
-        0x36, 0x8C, 0x4F, 0x18, // mov [ss:bx+24],cs
-        0x16, 0x53, // push ss; push bx
-    ]);
+    let [lo, hi] = number.unwrap_or(0).to_le_bytes();
+    if number.is_none() {
+        probe.names_at.push(code.here() + 4);
+    }
+    code.emit(&[0x36, 0xC7, 0x47, 0x16, lo, hi]); // mov word [ss:bx+22],name
+    if number.is_some() {
+        code.emit(&[0x36, 0xC7, 0x47, 0x18, 0x00, 0x00]); // mov word [ss:bx+24],0
+    } else {
+        code.emit(&[0x36, 0x8C, 0x4F, 0x18]); // mov [ss:bx+24],cs
+    }
+    code.emit(&[0x16, 0x53]); // push ss; push bx
     code.call("USER", REGISTER_CLASS);
     code.emit(&[0x83, 0xC4, 0x1A]); // add sp,26
 }
@@ -1662,11 +1671,15 @@ fn create_probe_owned(
 /// The class's name, and its window procedure (a jump to
 /// DefWindowProc), at the end of `code`.
 fn finish_probe(code: &mut Code, probe: Probe) {
+    finish_named_probe(code, probe, b"Probe\0");
+}
+
+fn finish_named_probe(code: &mut Code, probe: Probe, name: &[u8]) {
     let here = code.here();
     for at in probe.names_at {
         code.patch(at, here);
     }
-    code.emit(b"Probe\0");
+    code.emit(name);
     if let Some(at) = probe.proc_at {
         let here = code.here();
         code.patch(at, here);
@@ -1679,6 +1692,90 @@ fn finish_probe(code: &mut Code, probe: Probe) {
         code.emit(&[0xEA, 0xFF, 0xFF, 0x00, 0x00]); // jmp far DefWindowProc
         code.fixup(at, ne::ADDR_FARPTR, target);
     }
+}
+
+#[test]
+fn an_integer_window_class_can_be_created_by_its_decimal_name() {
+    let mut code = Code::new();
+    let mut probe = Probe::default();
+    code.emit(&[0x8B, 0xC7]); // mov ax,di: its instance
+    register_probe_named(&mut code, &mut probe, 0, Some(500));
+    code.emit(&[
+        0x3D, 0xF4, 0x01, // cmp ax,500
+        0x74, 0x06, // je over the exit
+        0xB0, 0x01, 0xB4, 0x4C, 0xCD, 0x21, // exit 1
+    ]);
+    create_probe(&mut code, &mut probe);
+    exit_if_zero(&mut code, 2);
+    code.emit(&[0x8B, 0xF0]); // mov si,ax: the created window
+    code.push(0).push(500).push(0).push(0).call("USER", FIND_WINDOW);
+    code.emit(&[
+        0x3B, 0xC6, // cmp ax,si
+        0xB0, 0x03, // mov al,3
+        0x75, 0x02, // jne over xor al,al
+        0x30, 0xC0, // xor al,al
+    ]).exit_al();
+    finish_named_probe(&mut code, probe, b"#000500\0");
+    let (exit, log) = run("integer_window_class", program(&code, CODE));
+    assert_eq!(exit, 0, "{log}");
+}
+
+#[test]
+fn an_application_cannot_unregister_the_system_dialog_class() {
+    const UNREGISTER_CLASS: u16 = 403;
+    const GET_CLASS_INFO: u16 = 404;
+    let mut code = Code::new();
+    let name = code.here() + 2;
+    code.push_far(0).emit(&[0x57]).call("USER", UNREGISTER_CLASS);
+    code.emit(&[
+        0x09, 0xC0, // or ax,ax
+        0x74, 0x06, // jz over the exit
+        0xB0, 0x01, 0xB4, 0x4C, 0xCD, 0x21, // exit 1
+    ]);
+    code.push(0).push(0).push(32770).emit(&[0x1E]).push(0x40);
+    code.call("USER", GET_CLASS_INFO);
+    exit_if_zero(&mut code, 2);
+    code.emit(&[0x31, 0xC0]).exit_al(); // exit 0
+    code.patch(name, code.here());
+    code.emit(b"#00032770\0");
+    let (exit, log) = run("system_dialog_class_is_retained", program(&code, CODE));
+    assert_eq!(exit, 0, "{log}");
+}
+
+#[test]
+fn windows_30_classes_return_boolean_registration_results() {
+    let mut code = Code::new();
+    let cases = [
+        (Some(500), 1, true),
+        (None, 1, true),
+        (Some(500), 0, true),
+        (Some(501), 0, false),
+    ];
+    let mut probes: [_; 4] = std::array::from_fn(|_| Probe::default());
+    for (index, (probe, (number, expected, has_owner))) in
+        probes.iter_mut().zip(cases).enumerate()
+    {
+        if has_owner {
+            code.emit(&[0x8B, 0xC7]); // mov ax,di: its instance
+        } else {
+            code.emit(&[0x31, 0xC0]); // xor ax,ax: no owning instance
+        }
+        register_probe_named(&mut code, probe, 0, number);
+        code.emit(&[
+            0x83, 0xF8, expected, // cmp ax,expected
+            0x74, 0x06, // je over the exit
+            0xB0, (index + 1) as u8, 0xB4, 0x4C, 0xCD, 0x21, // exit
+        ]);
+    }
+    code.emit(&[0x31, 0xC0]).exit_al(); // exit 0
+    for probe in probes {
+        finish_probe(&mut code, probe);
+    }
+    let mut exe = program(&code, CODE);
+    let ne = u32::from_le_bytes(exe[0x3C..0x40].try_into().unwrap()) as usize;
+    exe[ne + 0x3E..ne + 0x40].copy_from_slice(&0x0300_u16.to_le_bytes());
+    let (exit, log) = run("windows_30_class_bool", exe);
+    assert_eq!(exit, 0, "{log}");
 }
 
 /// `mov al,exit`, and the end of the program, if AX is 0.

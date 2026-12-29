@@ -318,7 +318,16 @@ pub fn register_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if cpu.bus.guest_faulted() {
         return None;
     }
-    register(cpu, &w, 0)
+    register(cpu, &w, 0, None)
+}
+
+/// The Win16 thunk also supplies the original 16:16 menu name.
+pub(super) fn register_class16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let w = read_words(cpu, args[0], 10);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    register(cpu, &w, 0, Some(args[1]))
 }
 
 /// RegisterClassExA(class): its atom.
@@ -331,12 +340,33 @@ pub fn register_class_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     }
-    register(cpu, &w[1..11], w[11])
+    register(cpu, &w[1..11], w[11], None)
+}
+
+/// A Win16 decimal class name. Zero also represents an out-of-range
+/// decimal name, which cannot name a class.
+fn win16_integer_name(text: &str) -> Option<u16> {
+    let digits = text.strip_prefix('#')?;
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    Some(digits.parse().ok().filter(|id| *id < 0xC000).unwrap_or(0))
+}
+
+pub(super) fn read_name(cpu: &mut Cpu, at: u32, win16: bool) -> Option<Name> {
+    if at < 0x1_0000 || !win16 {
+        return Name::read(cpu, at);
+    }
+    let text = string_at(cpu, at)?;
+    Some(match win16_integer_name(&text) {
+        Some(id) => Name::Id(id),
+        None => Name::Text(text),
+    })
 }
 
 /// Register the class WNDCLASSA `w` describes, with the small icon
 /// `icon_small`.
-fn register(cpu: &mut Cpu, w: &[u32], icon_small: u32) -> Option<u32> {
+fn register(cpu: &mut Cpu, w: &[u32], icon_small: u32, menu16: Option<u32>) -> Option<u32> {
     super::init(cpu);
     let &[
         style,
@@ -353,12 +383,18 @@ fn register(cpu: &mut Cpu, w: &[u32], icon_small: u32) -> Option<u32> {
     else {
         unreachable!()
     };
-    let name = match Name::read(cpu, name)? {
-        Name::Text(text) => text,
+    let win16 = menu16.is_some();
+    let (name, integer_atom) = match read_name(cpu, name, win16)? {
+        Name::Text(text) => (text, None),
+        Name::Id(id @ 1..=0xBFFF) if win16 => (format!("#{id}"), Some(id)),
+        Name::Id(_) if win16 => {
+            set_error(cpu, ERROR_INVALID_PARAMETER);
+            return Some(0);
+        }
         Name::Id(id) => {
             // A class may be registered under an atom it has already.
             match user(cpu).registered.get(id.wrapping_sub(0xC000) as usize) {
-                Some(n) => n.clone(),
+                Some(n) => (n.clone(), None),
                 None => {
                     set_error(cpu, ERROR_INVALID_PARAMETER);
                     return Some(0);
@@ -398,7 +434,7 @@ fn register(cpu: &mut Cpu, w: &[u32], icon_small: u32) -> Option<u32> {
         set_error(cpu, ERROR_CLASS_ALREADY_EXISTS);
         return Some(0);
     }
-    let atom = atom(state, &name);
+    let atom = integer_atom.unwrap_or_else(|| atom(state, &name));
     let class = Class {
         atom,
         name,
@@ -420,13 +456,44 @@ fn register(cpu: &mut Cpu, w: &[u32], icon_small: u32) -> Option<u32> {
         Some(i) => state.classes[i] = Some(class),
         None => state.classes.push(Some(class)),
     }
+    if let Some(menu) = menu16.filter(|menu| *menu >> 16 != 0) {
+        cpu.bus
+            .win32
+            .win16
+            .class_menus
+            .push((win16_menu_key(instance, atom), menu));
+    }
     Some(atom as u32)
+}
+
+/// The NUL distinguishes these keys from class names in old save states.
+fn win16_menu_key(instance: u32, atom: u16) -> String {
+    format!("\0{instance:08X}:{atom:04X}")
+}
+
+fn win16_menu_name(cpu: &Cpu, class: &Class) -> u32 {
+    if class.menu_name < 0x1_0000 {
+        return class.menu_name;
+    }
+    let menus = &cpu.bus.win32.win16.class_menus;
+    let key = win16_menu_key(class.instance, class.atom);
+    menus
+        .iter()
+        .find(|(k, _)| *k == key)
+        .or_else(|| {
+            menus.iter().find(|(k, menu)| {
+                k.eq_ignore_ascii_case(&class.name)
+                    && *menu >> 16 != 0
+                    && crate::win16::linear(cpu, *menu) == class.menu_name
+            })
+        })
+        .map_or(0, |(_, menu)| *menu)
 }
 
 /// The class an Unregister or GetClassInfo call names: the module's
 /// local one, or a global or system one.
-fn named(cpu: &mut Cpu, name: u32, instance: u32) -> Option<Option<u32>> {
-    let name = Name::read(cpu, name)?;
+fn named(cpu: &mut Cpu, name: u32, instance: u32, win16: bool) -> Option<Option<u32>> {
+    let name = read_name(cpu, name, win16)?;
     let pid = current_pid(cpu);
     let instance = if instance == 0 {
         crate::win32::running(cpu).map_or(0, |p| p.image_base)
@@ -454,20 +521,32 @@ fn named(cpu: &mut Cpu, name: u32, instance: u32) -> Option<Option<u32>> {
 
 /// UnregisterClassA(name, instance).
 pub fn unregister_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    unregister(cpu, args, false)
+}
+
+pub(super) fn unregister_class16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    unregister(cpu, args, true)
+}
+
+fn unregister(cpu: &mut Cpu, args: &[u32], win16: bool) -> Option<u32> {
     super::init(cpu);
-    let Some(index) = named(cpu, args[0], args[1])? else {
+    let Some(index) = named(cpu, args[0], args[1], win16)? else {
         set_error(cpu, ERROR_CLASS_DOES_NOT_EXIST);
         return Some(FALSE);
     };
     let state = user(cpu);
-    if state.classes[index as usize]
-        .as_ref()
-        .is_some_and(|c| c.windows > 0)
-    {
+    let class = state.classes[index as usize].as_ref().unwrap();
+    if win16 && class.system {
+        return Some(FALSE);
+    }
+    if class.windows > 0 {
         set_error(cpu, ERROR_CLASS_HAS_WINDOWS);
         return Some(FALSE);
     }
-    state.classes[index as usize] = None;
+    let class = state.classes[index as usize].take().unwrap();
+    if win16 {
+        forget_win16_menus(cpu, [class]);
+    }
     Some(TRUE)
 }
 
@@ -484,9 +563,8 @@ pub fn unregister_class(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 ///
 /// Their windows went before them (`win16::module`'s `unload`): a window
 /// keeps its class by its index here, and with the class gone, the next
-/// class registered would take that slot and the window with it. Gives the
-/// names and atoms of the classes that went.
-pub fn module_freed(state: &mut State, pid: u32, ours: &[u32]) -> Vec<(String, u16)> {
+/// class registered would take that slot and the window with it.
+pub fn module_freed(state: &mut State, pid: u32, ours: &[u32]) -> Vec<Class> {
     let mut gone = Vec::new();
     for slot in state.classes.iter_mut() {
         let Some(c) = slot else {
@@ -495,10 +573,23 @@ pub fn module_freed(state: &mut State, pid: u32, ours: &[u32]) -> Vec<(String, u
         if c.system || c.pid != pid || !ours.contains(&c.instance) || c.windows > 0 {
             continue;
         }
-        gone.push((c.name.clone(), c.atom));
-        *slot = None;
+        gone.extend(slot.take());
     }
     gone
+}
+
+pub(crate) fn forget_win16_menus(cpu: &mut Cpu, classes: impl IntoIterator<Item = Class>) {
+    for class in classes {
+        let key = win16_menu_key(class.instance, class.atom);
+        let another = user(cpu).classes.iter().flatten().any(|other| {
+            !other.system
+                && other.pid == class.pid
+                && other.name.eq_ignore_ascii_case(&class.name)
+        });
+        cpu.bus.win32.win16.class_menus.retain(|(k, _)| {
+            *k != key && (another || !k.eq_ignore_ascii_case(&class.name))
+        });
+    }
 }
 
 /// Whether `c` is one of COMCTL32's classes.
@@ -538,8 +629,16 @@ fn reported_style(c: &Class) -> u32 {
 
 /// GetClassInfoA(instance, name, class): TRUE, with the WNDCLASSA.
 pub fn get_class_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get_info(cpu, args, false)
+}
+
+pub(super) fn get_class_info16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    get_info(cpu, args, true)
+}
+
+fn get_info(cpu: &mut Cpu, args: &[u32], win16: bool) -> Option<u32> {
     super::init(cpu);
-    let Some(index) = named(cpu, args[1], args[0])? else {
+    let Some(index) = named(cpu, args[1], args[0], win16)? else {
         set_error(cpu, ERROR_CLASS_DOES_NOT_EXIST);
         return Some(FALSE);
     };
@@ -557,7 +656,7 @@ pub fn get_class_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         c.icon,
         c.cursor,
         c.background,
-        c.menu_name,
+        if win16 { win16_menu_name(cpu, &c) } else { c.menu_name },
         args[1],
     ];
     write_words(cpu, args[2], &words);
@@ -567,7 +666,7 @@ pub fn get_class_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// GetClassInfoExA(instance, name, class): the WNDCLASSEXA.
 pub fn get_class_info_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     super::init(cpu);
-    let Some(index) = named(cpu, args[1], args[0])? else {
+    let Some(index) = named(cpu, args[1], args[0], false)? else {
         set_error(cpu, ERROR_CLASS_DOES_NOT_EXIST);
         return Some(FALSE);
     };

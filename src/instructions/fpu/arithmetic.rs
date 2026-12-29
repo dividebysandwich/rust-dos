@@ -624,17 +624,13 @@ fn rounded(cpu: &mut Cpu, order: Option<std::cmp::Ordering>) {
 
 // FABS: Absolute Value
 pub fn fabs(cpu: &mut Cpu) {
-    let mut st0 = cpu.fpu_get(0);
-    st0.set_sign(false);
-    cpu.fpu_set(0, st0);
+    cpu.fpu_abs();
     cpu.set_fpu_flag(FpuFlags::C1, false);
 }
 
 // FCHS: Change Sign
 pub fn fchs(cpu: &mut Cpu) {
-    let mut st0 = cpu.fpu_get(0);
-    st0.neg();
-    cpu.fpu_set(0, st0);
+    cpu.fpu_neg();
     cpu.set_fpu_flag(FpuFlags::C1, false);
 }
 

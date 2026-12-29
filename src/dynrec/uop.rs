@@ -143,7 +143,9 @@ pub fn known_doubles(known: u8, uop: &Uop) -> u8 {
         // (0 / 0 gives the 80 bits' real indefinite.)
         Uop::FDiv { i, .. } => known & !(1 << i),
         Uop::FAddSt { dst, .. } => known & !(1 << dst),
-        Uop::FAddValue { .. } | Uop::FChs | Uop::FAbs | Uop::FSqrt | Uop::FRndint => known & !1,
+        Uop::FAddValue { .. } | Uop::FSqrt | Uop::FRndint => known & !1,
+        // (`FpuRegs::neg` and `abs`: a double stays one.)
+        Uop::FChs | Uop::FAbs => known,
         // (They push or pop, some only for some operands.)
         Uop::FTrig { .. } | Uop::FYl2x | Uop::FHandler { .. } => 0,
         // An MMX instruction makes the registers' 80 bits, and with

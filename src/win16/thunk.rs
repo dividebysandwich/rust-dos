@@ -90,6 +90,7 @@ pub static POSTS: &[Post] = &[
     super::misc::post_mmio_close,
     super::kernel::post_win_exec,
     super::freed::post,
+    super::ole2::active::proxy::post,
 ];
 
 pub const POST_PLAIN: u16 = 0;
@@ -105,6 +106,7 @@ pub const POST_MMIO_OPEN: u16 = 9;
 pub const POST_MMIO_CLOSE: u16 = 10;
 pub const POST_WIN_EXEC: u16 = 11;
 pub const POST_FREED: u16 = 12;
+pub const POST_OLE_ACTIVE_PROXY: u16 = 13;
 
 /// The thens, by their place. Append only.
 pub static THENS: &[Then] = &[
@@ -138,6 +140,9 @@ pub static THENS: &[Then] = &[
     super::freed::then_wep,
     super::gdi::then_packed_driver,
     super::gdi::then_packed_enable,
+    super::ole2::then_read_class,
+    super::ole2::active::then_query,
+    super::ole2::active::then_finish_task,
     super::user::then_call_window_proc,
 ];
 
@@ -171,7 +176,10 @@ pub const THEN_ICM: u16 = 24;
 pub const THEN_WEP: u16 = 27;
 pub const THEN_PACKED_DRIVER: u16 = 28;
 pub const THEN_PACKED_ENABLE: u16 = 29;
-pub const THEN_CALL_WINDOW_PROC: u16 = 30;
+pub const THEN_OLE_READ_CLASS: u16 = 30;
+pub const THEN_OLE_ACTIVE_QUERY: u16 = 31;
+pub const THEN_OLE_ACTIVE_CLEANUP: u16 = 32;
+pub const THEN_CALL_WINDOW_PROC: u16 = 33;
 
 fn post_plain(_: &mut Cpu, value: u32, _: &[u32], _: &mut Context) -> Option<u32> {
     Some(value)
@@ -207,6 +215,13 @@ pub fn set_sp(ctx: &mut Context, value: u16) {
 /// The running task's frames.
 fn frames(cpu: &mut Cpu) -> &mut Vec<Frame> {
     &mut super::task(cpu).frames
+}
+
+/// Whether the running task is inside this system-initiated callback.
+pub(super) fn call16_pending(cpu: &mut Cpu, then: u16) -> bool {
+    frames(cpu).iter().any(|frame| {
+        matches!(frame, Frame::To16 { then: pending, .. } if *pending == then)
+    })
 }
 
 /// Take back the call of 32-bit code `enter32` set up last, before it

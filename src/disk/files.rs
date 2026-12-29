@@ -98,7 +98,9 @@ impl DiskController {
     /// probe for files by opening them read/write. The host's time in it
     /// counts as blocked (`hostio`).
     pub(super) fn open_or_create(&mut self, filename: &str, mode: u8, owner: u16, create: bool) -> Result<u16, u8> {
-        crate::hostio::timed(|| self.open_or_create_untimed(filename, mode, owner, create))
+        crate::hostio::timed(|| {
+            self.one_look(|disk| disk.open_or_create_untimed(filename, mode, owner, create))
+        })
     }
 
     fn open_or_create_untimed(
@@ -202,7 +204,7 @@ impl DiskController {
         // its folder's entries lack names nothing there (`locate_found`):
         // programs poll for files that aren't there, and a stat or an
         // open of a missing name costs the host more than the lookup.
-        let existing = if missing { None } else { hostfs::metadata(&path).ok() };
+        let existing = if missing { None } else { self.look_at(&path) };
         if existing.as_ref().is_some_and(|m| m.is_dir) {
             return Err(0x05);
         }
