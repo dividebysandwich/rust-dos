@@ -6054,7 +6054,7 @@ mod tests {
         assert_eq!(stick(&mut cpu), middle);
         cpu.bus.mouse.move_by(1000.0, 0.0);
         user(&mut cpu).input.set_cursor_count(0, 0);
-        cpu.bus.clock.icount += 2_000 * cpu.bus.clock.cycles_per_ms as u64;
+        cpu.bus.clock.icount += 2_000 * u64::from(cpu.bus.clock.cycles_per_ms());
         assert_eq!(stick(&mut cpu), middle, "the cursor is the stick again");
     }
 
