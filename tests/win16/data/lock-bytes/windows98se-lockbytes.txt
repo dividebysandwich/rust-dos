@@ -1,0 +1,43 @@
+OleInitialize 00000000
+create with null handle 00000000
+global for new object 00000000
+created handle is nonzero 00000001
+new global size 00000000
+new Stat 00000000
+new Stat type 00000000
+new Stat size 00000000
+write at 3 00000000
+written byte count 00000004
+global after write 00000000
+same movable handle 00000001
+read 12 from 0 00000000
+short read byte count 00000007
+data at write offset 00000001
+read leaves bytes past end untouched 00000001
+write gap is zero 00000000
+shrink to 5 00000000
+shrunken Stat 00000000
+shrunken Stat size 00000005
+Flush 00000000
+LockRegion 00000000
+UnlockRegion 00000000
+last Release with delete clear 00000000
+retained global flags 00000000
+create around existing global 00000000
+existing Stat 00000000
+existing Stat size 00000020
+last Release with delete set 00000000
+existing global flags after release 00000000
+create bytes for compound storage 00000000
+empty bytes IsStorage 00000001
+create compound storage 00000000
+create named stream 00000000
+write named stream 00000000
+named stream byte count 00000007
+commit compound storage 00000000
+compound bytes IsStorage 00000000
+read compound header 00000000
+compound header byte count 00000008
+compound header signature 00000001
+last bytes Release 00000000
+done 00000000

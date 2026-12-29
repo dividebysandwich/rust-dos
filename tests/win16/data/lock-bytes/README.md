@@ -1,0 +1,14 @@
+# Win16 memory-backed storage
+
+Build the probe with the Open Watcom Win16 compiler.
+
+    wcl -q -bt=windows -l=windows -ml -fe=LOCKBYTE.EXE lockbytes.c
+
+Run the probe on Windows 98 SE in 86Box 6.0 build 9001 using a copy
+of the installed system disk. Read C:\LOCKBYTE.TXT after its final
+done line.
+
+The probe creates a lock-bytes object with and without a global
+handle, reads and writes it, changes its size, and releases it.
+It then writes a stream in a compound file on a lock-bytes object
+and reads the compound file signature through that object.
