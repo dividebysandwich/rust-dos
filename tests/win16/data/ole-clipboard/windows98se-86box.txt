@@ -1,0 +1,11 @@
+uninitialized empty 800401F0
+CoInitialize 00000000
+COM only empty 80000008
+after CoUninitialize 80000008
+initialize 00000000
+initialized empty 80000008
+initialized CF_TEXT 80000008
+CF_TEXT preserved 00000001
+while open 80000008
+uninitialized CF_TEXT 80000008
+done
