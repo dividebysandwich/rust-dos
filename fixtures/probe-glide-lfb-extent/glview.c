@@ -177,6 +177,7 @@ static void mode(FARPROC *g, int three, int res, int w, int h, int colors, int a
 {
     static const int past[] = {0, 1, 31, 32, 119, 200};
     INFO f;
+    static BYTE *window;
     BYTE *base = 0, *buffer_at[3];
     int b, i, ok;
     DWORD opened, tiled, stride = 0;
@@ -222,7 +223,11 @@ static void mode(FARPROC *g, int three, int res, int w, int h, int colors, int a
     /* The tiled part starts at the page in lfbMemoryConfig's low 13 bits,
        where the lowest buffer is. */
     tiled = (ind(io + 0x0C) & 0x1FFF) << 12;
-    base -= tiled;
+    /* The window stays where it is. With three colour buffers the lowest may
+       be the one that can't be locked, so the first display, of two, tells. */
+    if (!window)
+        window = base - tiled;
+    base = window;
     put("  the aperture starts at %08X, tiled from +%X, readable up to +%X\r\n", (DWORD)base, tiled,
         (DWORD)(buffer_at[0] + reach(buffer_at[0], 0) - base));
     for (b = 0; b < 2 + aux; b++)

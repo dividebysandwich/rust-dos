@@ -20,7 +20,6 @@ on Windows 98, where a program may read the card's I/O ports.
 - `results-win98se-86box-voodoo3-1151.txt`: Windows 98 SE in 86Box with a
   Voodoo 3 3000 and 3dfx's driver 4.11.01.1151.
 - `results-win98se-86box-voodoo3-666.txt`: the same with 4.12.01.0666.
-- `results-rust-dos-voodoo3.txt`: the built-in Windows 98 SE.
 
 ## What the driver does
 
@@ -31,8 +30,8 @@ on Windows 98, where a program may read the card's I/O ports.
   double-buffered displays that is the other colour buffer for the lower
   one, and the auxiliary buffer's place for the upper one.
 - **The buffers' places** go down from the memory's end: the auxiliary
-  buffer on an odd page, then each colour buffer on an even one. With
-  1151, all 140 displays that opened follow this. Glide 2 keeps the
+  buffer on an odd page, then each colour buffer on an even one. All
+  140 displays that opened follow this, with both drivers. Glide 2 keeps the
   auxiliary buffer's place free in a display of two colour buffers without
   one. Glide 3 doesn't, and neither does with three colour buffers.
 - **Textures** start at address 0. Each unit has half of the memory in
