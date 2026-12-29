@@ -1,78 +1,80 @@
 card 121A:0005, BAR1 E6000000, I/O 9400
+Glide 2, before the first display: grTexMaxAddress(0) 1FFFF0
+Glide 2, before the first display: grTexMaxAddress(1) 1FFFF0
 Glide 2, desktop 640x480
-  320x240, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00056F86, textures 000000 to 7437F0, 000000 to 7437F0
-  320x240, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00056F86, textures 000000 to 7437F0, 000000 to 7437F0
-  320x240, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00056F88, textures 000000 to 7447F0, 000000 to 7447F0
-  320x240, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00056F5E, textures 000000 to 72F7F0, 000000 to 72F7F0
-  512x384, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00086EDE, textures 000000 to 6EF7F0, 000000 to 6EF7F0
-  512x384, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00086EDE, textures 000000 to 6EF7F0, 000000 to 6EF7F0
-  512x384, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00086EE0, textures 000000 to 6F07F0, 000000 to 6F07F0
-  512x384, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00086E7E, textures 000000 to 6BF7F0, 000000 to 6BF7F0
-  640x400, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E78, textures 000000 to 6BC7F0, 000000 to 6BC7F0
-  640x400, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6E78, textures 000000 to 6BC7F0, 000000 to 6BC7F0
-  640x400, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E7A, textures 000000 to 6BD7F0, 000000 to 6BD7F0
-  640x400, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6DF6, textures 000000 to 67B7F0, 000000 to 67B7F0
-  640x480, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E3C, textures 000000 to 69E7F0, 000000 to 69E7F0
-  640x480, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6E3C, textures 000000 to 69E7F0, 000000 to 69E7F0
-  640x480, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E3E, textures 000000 to 69F7F0, 000000 to 69F7F0
-  640x480, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6DA6, textures 000000 to 6537F0, 000000 to 6537F0
-  800x600, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D6D1A, textures 000000 to 60D7F0, 000000 to 60D7F0
-  800x600, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D6D1A, textures 000000 to 60D7F0, 000000 to 60D7F0
-  800x600, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D6D18, textures 000000 to 60C7F0, 000000 to 60C7F0
-  800x600, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D6C22, textures 000000 to 5917F0, 000000 to 5917F0
-  960x720, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F6BF4, textures 000000 to 57A7F0, 000000 to 57A7F0
-  960x720, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F6BF4, textures 000000 to 57A7F0, 000000 to 57A7F0
-  960x720, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F6BF2, textures 000000 to 5797F0, 000000 to 5797F0
-  960x720, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F6A9A, textures 000000 to 4CD7F0, 000000 to 4CD7F0
-  1024x768, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00106B7E, textures 000000 to 53F7F0, 000000 to 53F7F0
-  1024x768, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00106B7E, textures 000000 to 53F7F0, 000000 to 53F7F0
-  1024x768, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00106B80, textures 000000 to 5407F0, 000000 to 5407F0
-  1024x768, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001069FE, textures 000000 to 47F7F0, 000000 to 47F7F0
-  1280x1024, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 0014687E, textures 000000 to 3BF7F0, 000000 to 3BF7F0
-  1280x1024, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 0014687E, textures 000000 to 3BF7F0, 000000 to 3BF7F0
-  1280x1024, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00146880, textures 000000 to 3C07F0, 000000 to 3C07F0
-  1280x1024, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001465FE, textures 000000 to 27F7F0, 000000 to 27F7F0
-  1600x1200, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 001964DC, textures 000000 to 1FFFF0, 000000 to 1FFFF0
-  1600x1200, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 001964DC, textures 000000 to 1FFFF0, 000000 to 1FFFF0
-  1600x1200, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 001964DE, textures 000000 to 1FFFF0, 000000 to 1FFFF0
+  320x240, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00056F86, textures 000000 to 7437F0, 000000 to 7437F0, pages 28 0
+  320x240, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00056F86, textures 000000 to 7437F0, 000000 to 7437F0, pages 28 0 51
+  320x240, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00056F88, textures 000000 to 7447F0, 000000 to 7447F0, pages 0 28
+  320x240, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00056F5E, textures 000000 to 72F7F0, 000000 to 72F7F0, pages 50 0 79
+  512x384, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00086EDE, textures 000000 to 6EF7F0, 000000 to 6EF7F0, pages 60 0
+  512x384, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00086EDE, textures 000000 to 6EF7F0, 000000 to 6EF7F0, pages 60 0 C1
+  512x384, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00086EE0, textures 000000 to 6F07F0, 000000 to 6F07F0, pages 0 60
+  512x384, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00086E7E, textures 000000 to 6BF7F0, 000000 to 6BF7F0, pages C0 0 121
+  640x400, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E78, textures 000000 to 6BC7F0, 000000 to 6BC7F0, pages 82 0
+  640x400, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6E78, textures 000000 to 6BC7F0, 000000 to 6BC7F0, pages 82 0 105
+  640x400, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E7A, textures 000000 to 6BD7F0, 000000 to 6BD7F0, pages 0 82
+  640x400, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6DF6, textures 000000 to 67B7F0, 000000 to 67B7F0, pages 104 0 187
+  640x480, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E3C, textures 000000 to 69E7F0, 000000 to 69E7F0, pages 96 0
+  640x480, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6E3C, textures 000000 to 69E7F0, 000000 to 69E7F0, pages 96 0 12D
+  640x480, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E3E, textures 000000 to 69F7F0, 000000 to 69F7F0, pages 0 96
+  640x480, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6DA6, textures 000000 to 6537F0, 000000 to 6537F0, pages 12C 0 1C3
+  800x600, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D6D1A, textures 000000 to 60D7F0, 000000 to 60D7F0, pages F8 0
+  800x600, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D6D1A, textures 000000 to 60D7F0, 000000 to 60D7F0, pages F8 0 1EF
+  800x600, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D6D18, textures 000000 to 60C7F0, 000000 to 60C7F0, pages 0 F8
+  800x600, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D6C22, textures 000000 to 5917F0, 000000 to 5917F0, pages 1F0 0 2E7
+  960x720, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F6BF4, textures 000000 to 57A7F0, 000000 to 57A7F0, pages 15A 0
+  960x720, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F6BF4, textures 000000 to 57A7F0, 000000 to 57A7F0, pages 15A 0 2B3
+  960x720, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F6BF2, textures 000000 to 5797F0, 000000 to 5797F0, pages 0 15A
+  960x720, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F6A9A, textures 000000 to 4CD7F0, 000000 to 4CD7F0, pages 2B4 0 40D
+  1024x768, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00106B7E, textures 000000 to 53F7F0, 000000 to 53F7F0, pages 180 0
+  1024x768, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00106B7E, textures 000000 to 53F7F0, 000000 to 53F7F0, pages 180 0 301
+  1024x768, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00106B80, textures 000000 to 5407F0, 000000 to 5407F0, pages 0 180
+  1024x768, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001069FE, textures 000000 to 47F7F0, 000000 to 47F7F0, pages 300 0 481
+  1280x1024, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 0014687E, textures 000000 to 3BF7F0, 000000 to 3BF7F0, pages 280 0
+  1280x1024, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 0014687E, textures 000000 to 3BF7F0, 000000 to 3BF7F0, pages 280 0 501
+  1280x1024, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00146880, textures 000000 to 3C07F0, 000000 to 3C07F0, pages 0 280
+  1280x1024, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001465FE, textures 000000 to 27F7F0, 000000 to 27F7F0, pages 500 0 781
+  1600x1200, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 001964DC, textures 000000 to 1FFFF0, 000000 to 1FFFF0, pages 3B6 0
+  1600x1200, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 001964DC, textures 000000 to 1FFFF0, 000000 to 1FFFF0, pages 3B6 0 76D
+  1600x1200, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 001964DE, textures 000000 to 1FFFF0, 000000 to 1FFFF0, pages 0 3B6
   1600x1200, 3 color, 1 auxiliary: opened 0
 desktop change: 0
 Glide 2, desktop 1024x768
-  320x240, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00056F86, textures 000000 to 7437F0, 000000 to 7437F0
-  320x240, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00056F86, textures 000000 to 7437F0, 000000 to 7437F0
-  320x240, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00056F88, textures 000000 to 7447F0, 000000 to 7447F0
-  320x240, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00056F5E, textures 000000 to 72F7F0, 000000 to 72F7F0
-  512x384, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00086EDE, textures 000000 to 6EF7F0, 000000 to 6EF7F0
-  512x384, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00086EDE, textures 000000 to 6EF7F0, 000000 to 6EF7F0
-  512x384, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00086EE0, textures 000000 to 6F07F0, 000000 to 6F07F0
-  512x384, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00086E7E, textures 000000 to 6BF7F0, 000000 to 6BF7F0
-  640x400, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E78, textures 000000 to 6BC7F0, 000000 to 6BC7F0
-  640x400, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6E78, textures 000000 to 6BC7F0, 000000 to 6BC7F0
-  640x400, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E7A, textures 000000 to 6BD7F0, 000000 to 6BD7F0
-  640x400, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6DF6, textures 000000 to 67B7F0, 000000 to 67B7F0
-  640x480, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E3C, textures 000000 to 69E7F0, 000000 to 69E7F0
-  640x480, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6E3C, textures 000000 to 69E7F0, 000000 to 69E7F0
-  640x480, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E3E, textures 000000 to 69F7F0, 000000 to 69F7F0
-  640x480, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6DA6, textures 000000 to 6537F0, 000000 to 6537F0
-  800x600, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D6D1A, textures 000000 to 60D7F0, 000000 to 60D7F0
-  800x600, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D6D1A, textures 000000 to 60D7F0, 000000 to 60D7F0
-  800x600, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D6D18, textures 000000 to 60C7F0, 000000 to 60C7F0
-  800x600, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D6C22, textures 000000 to 5917F0, 000000 to 5917F0
-  960x720, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F6BF4, textures 000000 to 57A7F0, 000000 to 57A7F0
-  960x720, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F6BF4, textures 000000 to 57A7F0, 000000 to 57A7F0
-  960x720, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F6BF2, textures 000000 to 5797F0, 000000 to 5797F0
-  960x720, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F6A9A, textures 000000 to 4CD7F0, 000000 to 4CD7F0
-  1024x768, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00106B7E, textures 000000 to 53F7F0, 000000 to 53F7F0
-  1024x768, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00106B7E, textures 000000 to 53F7F0, 000000 to 53F7F0
-  1024x768, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00106B80, textures 000000 to 5407F0, 000000 to 5407F0
-  1024x768, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001069FE, textures 000000 to 47F7F0, 000000 to 47F7F0
-  1280x1024, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 0014687E, textures 000000 to 3BF7F0, 000000 to 3BF7F0
-  1280x1024, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 0014687E, textures 000000 to 3BF7F0, 000000 to 3BF7F0
-  1280x1024, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00146880, textures 000000 to 3C07F0, 000000 to 3C07F0
-  1280x1024, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001465FE, textures 000000 to 27F7F0, 000000 to 27F7F0
-  1600x1200, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 001964DC, textures 000000 to 1FFFF0, 000000 to 1FFFF0
-  1600x1200, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 001964DC, textures 000000 to 1FFFF0, 000000 to 1FFFF0
-  1600x1200, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 001964DE, textures 000000 to 1FFFF0, 000000 to 1FFFF0
+  320x240, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00056F86, textures 000000 to 7437F0, 000000 to 7437F0, pages 28 0
+  320x240, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00056F86, textures 000000 to 7437F0, 000000 to 7437F0, pages 28 0 51
+  320x240, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00056F88, textures 000000 to 7447F0, 000000 to 7447F0, pages 0 28
+  320x240, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00056F5E, textures 000000 to 72F7F0, 000000 to 72F7F0, pages 50 0 79
+  512x384, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00086EDE, textures 000000 to 6EF7F0, 000000 to 6EF7F0, pages 60 0
+  512x384, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00086EDE, textures 000000 to 6EF7F0, 000000 to 6EF7F0, pages 60 0 C1
+  512x384, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00086EE0, textures 000000 to 6F07F0, 000000 to 6F07F0, pages 0 60
+  512x384, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00086E7E, textures 000000 to 6BF7F0, 000000 to 6BF7F0, pages C0 0 121
+  640x400, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E78, textures 000000 to 6BC7F0, 000000 to 6BC7F0, pages 82 0
+  640x400, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6E78, textures 000000 to 6BC7F0, 000000 to 6BC7F0, pages 82 0 105
+  640x400, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E7A, textures 000000 to 6BD7F0, 000000 to 6BD7F0, pages 0 82
+  640x400, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6DF6, textures 000000 to 67B7F0, 000000 to 67B7F0, pages 104 0 187
+  640x480, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E3C, textures 000000 to 69E7F0, 000000 to 69E7F0, pages 96 0
+  640x480, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6E3C, textures 000000 to 69E7F0, 000000 to 69E7F0, pages 96 0 12D
+  640x480, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E3E, textures 000000 to 69F7F0, 000000 to 69F7F0, pages 0 96
+  640x480, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6DA6, textures 000000 to 6537F0, 000000 to 6537F0, pages 12C 0 1C3
+  800x600, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D6D1A, textures 000000 to 60D7F0, 000000 to 60D7F0, pages F8 0
+  800x600, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D6D1A, textures 000000 to 60D7F0, 000000 to 60D7F0, pages F8 0 1EF
+  800x600, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D6D18, textures 000000 to 60C7F0, 000000 to 60C7F0, pages 0 F8
+  800x600, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D6C22, textures 000000 to 5917F0, 000000 to 5917F0, pages 1F0 0 2E7
+  960x720, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F6BF4, textures 000000 to 57A7F0, 000000 to 57A7F0, pages 15A 0
+  960x720, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F6BF4, textures 000000 to 57A7F0, 000000 to 57A7F0, pages 15A 0 2B3
+  960x720, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F6BF2, textures 000000 to 5797F0, 000000 to 5797F0, pages 0 15A
+  960x720, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F6A9A, textures 000000 to 4CD7F0, 000000 to 4CD7F0, pages 2B4 0 40D
+  1024x768, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00106B7E, textures 000000 to 53F7F0, 000000 to 53F7F0, pages 180 0
+  1024x768, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00106B7E, textures 000000 to 53F7F0, 000000 to 53F7F0, pages 180 0 301
+  1024x768, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00106B80, textures 000000 to 5407F0, 000000 to 5407F0, pages 0 180
+  1024x768, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001069FE, textures 000000 to 47F7F0, 000000 to 47F7F0, pages 300 0 481
+  1280x1024, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 0014687E, textures 000000 to 3BF7F0, 000000 to 3BF7F0, pages 280 0
+  1280x1024, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 0014687E, textures 000000 to 3BF7F0, 000000 to 3BF7F0, pages 280 0 501
+  1280x1024, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00146880, textures 000000 to 3C07F0, 000000 to 3C07F0, pages 0 280
+  1280x1024, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001465FE, textures 000000 to 27F7F0, 000000 to 27F7F0, pages 500 0 781
+  1600x1200, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 001964DC, textures 000000 to 1FFFF0, 000000 to 1FFFF0, pages 3B6 0
+  1600x1200, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 001964DC, textures 000000 to 1FFFF0, 000000 to 1FFFF0, pages 3B6 0 76D
+  1600x1200, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 001964DE, textures 000000 to 1FFFF0, 000000 to 1FFFF0, pages 0 3B6
   1600x1200, 3 color, 1 auxiliary: opened 0
 Glide 2, 640x480, 2 color, 0 auxiliary: opened 1
   lfbMemoryConfig 000A6E3C, textures 000000 to 69E7F0, 000000 to 69E7F0
@@ -346,9 +348,9 @@ Glide 2, 640x480, 2 color, 0 auxiliary, order: opened 1
   after 4 swaps: buffer 0 tiled row 480 column 0; buffer 1 tiled row 0 column 0;
   unit 0: guTexMemQueryAvail 69E800, then 52 textures of 128 KB fit and 1E800 is left
   unit 1: guTexMemQueryAvail 69E800, then 52 textures of 128 KB fit and 1E800 is left
-  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +306F000
-  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +306F000
-  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +306F000
+  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +306F000, lfbMode 00002040
+  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +306F000, lfbMode 00000045
+  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +306F000, lfbMode 00000140
     written to buffer 0 row 479 column 638, tiled row 959 column 638
     written to buffer 0 row 479 column 700, tiled row 991 column 60
     written to buffer 1 row 479 column 638, tiled row 479 column 638
@@ -363,6 +365,7 @@ Glide 2, 640x480, 2 color, 0 auxiliary, order: opened 1
     written to buffer 1 (8888) row 480 column 8, tiled row 480 column 8
     written to buffer 1 (8888) row 600 column 8, tiled row 600 column 8
     written to buffer 1 (8888) row 2100 column 8, not found
+    written to buffer 1 (8888, raw) row 2100 column 8, address 028020, address 150384, address 15066C
     written to buffer 1 (565, pipeline) row 0 column 16, tiled row 0 column 16
     written to buffer 1 (565, pipeline) row 100 column 16, tiled row 100 column 16
     written to buffer 1 (565, pipeline) row 480 column 16, tiled row 480 column 16
@@ -376,9 +379,9 @@ Glide 2, 640x480, 2 color, 1 auxiliary, order: opened 1
   after 4 swaps: buffer 0 tiled row 480 column 0; buffer 1 tiled row 0 column 0; buffer 2 tiled row 960 column 64;
   unit 0: guTexMemQueryAvail 69E800, then 52 textures of 128 KB fit and 1E800 is left
   unit 1: guTexMemQueryAvail 69E800, then 52 textures of 128 KB fit and 1E800 is left
-  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +306F000
-  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +306F000
-  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +306F000
+  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +306F000, lfbMode 00002080
+  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +306F000, lfbMode 00000085
+  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +306F000, lfbMode 00000180
     written to buffer 0 row 479 column 638, tiled row 959 column 638
     written to buffer 0 row 479 column 700, tiled row 991 column 60
     written to buffer 1 row 479 column 638, tiled row 479 column 638
@@ -395,6 +398,7 @@ Glide 2, 640x480, 2 color, 1 auxiliary, order: opened 1
     written to buffer 1 (8888) row 480 column 8, tiled row 480 column 8
     written to buffer 1 (8888) row 600 column 8, tiled row 600 column 8
     written to buffer 1 (8888) row 2100 column 8, not found
+    written to buffer 1 (8888, raw) row 2100 column 8, address 028020, address 150384, address 15066C
     written to buffer 1 (565, pipeline) row 0 column 16, tiled row 0 column 16
     written to buffer 1 (565, pipeline) row 100 column 16, tiled row 100 column 16
     written to buffer 1 (565, pipeline) row 480 column 16, tiled row 480 column 16
@@ -409,9 +413,9 @@ Glide 2, 640x480, 3 color, 0 auxiliary, order: opened 1
   unit 0: guTexMemQueryAvail 69F800, then 52 textures of 128 KB fit and 1F800 is left
   unit 1: guTexMemQueryAvail 69F800, then 52 textures of 128 KB fit and 1F800 is left
     row 479 column 700 reads back 000000FF, not A991CF02
-  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +306F000
-  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +306F000
-  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +306F000
+  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +306F000, lfbMode 00002040
+  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +306F000, lfbMode 00000045
+  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +306F000, lfbMode 00000140
     written to buffer 0 row 479 column 638, tiled row 1439 column 638
     written to buffer 0 row 479 column 700, not found
     written to buffer 1 row 479 column 638, tiled row 479 column 638
@@ -426,6 +430,7 @@ Glide 2, 640x480, 3 color, 0 auxiliary, order: opened 1
     written to buffer 1 (8888) row 480 column 8, tiled row 480 column 8
     written to buffer 1 (8888) row 600 column 8, tiled row 600 column 8
     written to buffer 1 (8888) row 2100 column 8, not found
+    written to buffer 1 (8888, raw) row 2100 column 8, address 028020, address 150384, address 15066C
     written to buffer 1 (565, pipeline) row 0 column 16, address E3C020, tiled row 0 column 16
     written to buffer 1 (565, pipeline) row 100 column 16, tiled row 100 column 16
     written to buffer 1 (565, pipeline) row 480 column 16, tiled row 480 column 16
@@ -439,9 +444,9 @@ Glide 2, 640x480, 3 color, 1 auxiliary, order: opened 1
   after 4 swaps: buffer 0 tiled row 0 column 0; buffer 1 tiled row 480 column 0; buffer 2 tiled row 1440 column 64;
   unit 0: guTexMemQueryAvail 653800, then 50 textures of 128 KB fit and 13800 is left
   unit 1: guTexMemQueryAvail 653800, then 50 textures of 128 KB fit and 13800 is left
-  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +306F000
-  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +306F000
-  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +306F000
+  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +306F000, lfbMode 00002080
+  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +306F000, lfbMode 00000085
+  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +306F000, lfbMode 00000180
     written to buffer 0 row 479 column 638, tiled row 479 column 638
     written to buffer 0 row 479 column 700, tiled row 511 column 60
     written to buffer 1 row 479 column 638, tiled row 959 column 638
@@ -458,87 +463,95 @@ Glide 2, 640x480, 3 color, 1 auxiliary, order: opened 1
     written to buffer 1 (8888) row 480 column 8, tiled row 960 column 8
     written to buffer 1 (8888) row 600 column 8, tiled row 1080 column 8
     written to buffer 1 (8888) row 2100 column 8, not found
+    written to buffer 1 (8888, raw) row 2100 column 8, address 028020, address 150384, address 15066C
     written to buffer 1 (565, pipeline) row 0 column 16, tiled row 480 column 16
     written to buffer 1 (565, pipeline) row 100 column 16, tiled row 580 column 16
     written to buffer 1 (565, pipeline) row 480 column 16, tiled row 960 column 16
     written to buffer 1 (565, pipeline) row 600 column 16, tiled row 1080 column 16
     written to buffer 1 (565, pipeline) row 2100 column 16, tiled row 532 column 16
-Glide 2, after a display was closed: grTexMaxAddress 6537F0
-Glide 2, before one is opened: grTexMaxAddress 6537F0
+Glide 2, after a display was closed: grTexMaxAddress(0) 6537F0
+Glide 2, after a display was closed: grTexMaxAddress(1) 6537F0
+Glide 2, after a shutdown: grTexMaxAddress(0) 6537F0
+Glide 2, after a shutdown: grTexMaxAddress(1) 6537F0
+Glide 3, before the first display: grTexMaxAddress(0) 0
+Glide 3, before the first display: grTexMaxAddress(1) 0
+Glide 3, before the first display: grGet(0C) 4 bytes, A00000
+Glide 3, before the first display: grGet(0D) 4 bytes, 200000
+Glide 3, before the first display: grGet(0E) 4 bytes, 1000000
 Glide 3, desktop 640x480
-  320x240, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00056FB0, textures 000000 to 7587F0, 000000 to 7587F0
-  320x240, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00056F86, textures 000000 to 7437F0, 000000 to 7437F0
-  320x240, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00056F88, textures 000000 to 7447F0, 000000 to 7447F0
-  320x240, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00056F5E, textures 000000 to 72F7F0, 000000 to 72F7F0
-  512x384, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00086F40, textures 000000 to 7207F0, 000000 to 7207F0
-  512x384, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00086EDE, textures 000000 to 6EF7F0, 000000 to 6EF7F0
-  512x384, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00086EE0, textures 000000 to 6F07F0, 000000 to 6F07F0
-  512x384, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00086E7E, textures 000000 to 6BF7F0, 000000 to 6BF7F0
-  640x400, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6EFC, textures 000000 to 6FE7F0, 000000 to 6FE7F0
-  640x400, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6E78, textures 000000 to 6BC7F0, 000000 to 6BC7F0
-  640x400, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E7A, textures 000000 to 6BD7F0, 000000 to 6BD7F0
-  640x400, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6DF6, textures 000000 to 67B7F0, 000000 to 67B7F0
-  640x480, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6ED4, textures 000000 to 6EA7F0, 000000 to 6EA7F0
-  640x480, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6E3C, textures 000000 to 69E7F0, 000000 to 69E7F0
-  640x480, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E3E, textures 000000 to 69F7F0, 000000 to 69F7F0
-  640x480, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6DA6, textures 000000 to 6537F0, 000000 to 6537F0
-  800x600, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D6E10, textures 000000 to 6887F0, 000000 to 6887F0
-  800x600, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D6D1A, textures 000000 to 60D7F0, 000000 to 60D7F0
-  800x600, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D6D18, textures 000000 to 60C7F0, 000000 to 60C7F0
-  800x600, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D6C22, textures 000000 to 5917F0, 000000 to 5917F0
-  960x720, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F6D4C, textures 000000 to 6267F0, 000000 to 6267F0
-  960x720, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F6BF4, textures 000000 to 57A7F0, 000000 to 57A7F0
-  960x720, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F6BF2, textures 000000 to 5797F0, 000000 to 5797F0
-  960x720, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F6A9A, textures 000000 to 4CD7F0, 000000 to 4CD7F0
-  1024x768, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00106D00, textures 000000 to 6007F0, 000000 to 6007F0
-  1024x768, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00106B7E, textures 000000 to 53F7F0, 000000 to 53F7F0
-  1024x768, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00106B80, textures 000000 to 5407F0, 000000 to 5407F0
-  1024x768, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001069FE, textures 000000 to 47F7F0, 000000 to 47F7F0
-  1280x1024, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00146B00, textures 000000 to 5007F0, 000000 to 5007F0
-  1280x1024, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 0014687E, textures 000000 to 3BF7F0, 000000 to 3BF7F0
-  1280x1024, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00146880, textures 000000 to 3C07F0, 000000 to 3C07F0
-  1280x1024, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001465FE, textures 000000 to 27F7F0, 000000 to 27F7F0
-  1600x1200, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00196894, textures 000000 to 3CA7F0, 000000 to 3CA7F0
-  1600x1200, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 001964DC, textures 000000 to 1FFFF0, 000000 to 1FFFF0
-  1600x1200, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 001964DE, textures 000000 to 1FFFF0, 000000 to 1FFFF0
+  320x240, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00056FB0, textures 000000 to 7587F0, 000000 to 7587F0, pages 0 28
+  320x240, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00056F86, textures 000000 to 7437F0, 000000 to 7437F0, pages 0 28 51
+  320x240, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00056F88, textures 000000 to 7447F0, 000000 to 7447F0, pages 0 28
+  320x240, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00056F5E, textures 000000 to 72F7F0, 000000 to 72F7F0, pages 0 28 51
+  512x384, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00086F40, textures 000000 to 7207F0, 000000 to 7207F0, pages 0 60
+  512x384, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00086EDE, textures 000000 to 6EF7F0, 000000 to 6EF7F0, pages 0 60 C1
+  512x384, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00086EE0, textures 000000 to 6F07F0, 000000 to 6F07F0, pages 0 60
+  512x384, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00086E7E, textures 000000 to 6BF7F0, 000000 to 6BF7F0, pages 0 60 C1
+  640x400, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6EFC, textures 000000 to 6FE7F0, 000000 to 6FE7F0, pages 0 82
+  640x400, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6E78, textures 000000 to 6BC7F0, 000000 to 6BC7F0, pages 0 82 105
+  640x400, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E7A, textures 000000 to 6BD7F0, 000000 to 6BD7F0, pages 0 82
+  640x400, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6DF6, textures 000000 to 67B7F0, 000000 to 67B7F0, pages 0 82 105
+  640x480, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6ED4, textures 000000 to 6EA7F0, 000000 to 6EA7F0, pages 0 96
+  640x480, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6E3C, textures 000000 to 69E7F0, 000000 to 69E7F0, pages 0 96 12D
+  640x480, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E3E, textures 000000 to 69F7F0, 000000 to 69F7F0, pages 0 96
+  640x480, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6DA6, textures 000000 to 6537F0, 000000 to 6537F0, pages 0 96 12D
+  800x600, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D6E10, textures 000000 to 6887F0, 000000 to 6887F0, pages 0 F8
+  800x600, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D6D1A, textures 000000 to 60D7F0, 000000 to 60D7F0, pages 0 F8 1EF
+  800x600, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D6D18, textures 000000 to 60C7F0, 000000 to 60C7F0, pages 0 F8
+  800x600, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D6C22, textures 000000 to 5917F0, 000000 to 5917F0, pages 0 F8 1EF
+  960x720, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F6D4C, textures 000000 to 6267F0, 000000 to 6267F0, pages 0 15A
+  960x720, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F6BF4, textures 000000 to 57A7F0, 000000 to 57A7F0, pages 0 15A 2B3
+  960x720, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F6BF2, textures 000000 to 5797F0, 000000 to 5797F0, pages 0 15A
+  960x720, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F6A9A, textures 000000 to 4CD7F0, 000000 to 4CD7F0, pages 0 15A 2B3
+  1024x768, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00106D00, textures 000000 to 6007F0, 000000 to 6007F0, pages 0 180
+  1024x768, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00106B7E, textures 000000 to 53F7F0, 000000 to 53F7F0, pages 0 180 301
+  1024x768, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00106B80, textures 000000 to 5407F0, 000000 to 5407F0, pages 0 180
+  1024x768, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001069FE, textures 000000 to 47F7F0, 000000 to 47F7F0, pages 0 180 301
+  1280x1024, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00146B00, textures 000000 to 5007F0, 000000 to 5007F0, pages 0 280
+  1280x1024, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 0014687E, textures 000000 to 3BF7F0, 000000 to 3BF7F0, pages 0 280 501
+  1280x1024, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00146880, textures 000000 to 3C07F0, 000000 to 3C07F0, pages 0 280
+  1280x1024, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001465FE, textures 000000 to 27F7F0, 000000 to 27F7F0, pages 0 280 501
+  1600x1200, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00196894, textures 000000 to 3CA7F0, 000000 to 3CA7F0, pages 0 3B6
+  1600x1200, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 001964DC, textures 000000 to 1FFFF0, 000000 to 1FFFF0, pages 0 3B6 76D
+  1600x1200, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 001964DE, textures 000000 to 1FFFF0, 000000 to 1FFFF0, pages 0 3B6
   1600x1200, 3 color, 1 auxiliary: opened 0
 desktop change: 0
 Glide 3, desktop 1024x768
-  320x240, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00056FB0, textures 000000 to 7587F0, 000000 to 7587F0
-  320x240, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00056F86, textures 000000 to 7437F0, 000000 to 7437F0
-  320x240, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00056F88, textures 000000 to 7447F0, 000000 to 7447F0
-  320x240, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00056F5E, textures 000000 to 72F7F0, 000000 to 72F7F0
-  512x384, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00086F40, textures 000000 to 7207F0, 000000 to 7207F0
-  512x384, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00086EDE, textures 000000 to 6EF7F0, 000000 to 6EF7F0
-  512x384, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00086EE0, textures 000000 to 6F07F0, 000000 to 6F07F0
-  512x384, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00086E7E, textures 000000 to 6BF7F0, 000000 to 6BF7F0
-  640x400, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6EFC, textures 000000 to 6FE7F0, 000000 to 6FE7F0
-  640x400, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6E78, textures 000000 to 6BC7F0, 000000 to 6BC7F0
-  640x400, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E7A, textures 000000 to 6BD7F0, 000000 to 6BD7F0
-  640x400, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6DF6, textures 000000 to 67B7F0, 000000 to 67B7F0
-  640x480, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6ED4, textures 000000 to 6EA7F0, 000000 to 6EA7F0
-  640x480, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6E3C, textures 000000 to 69E7F0, 000000 to 69E7F0
-  640x480, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E3E, textures 000000 to 69F7F0, 000000 to 69F7F0
-  640x480, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6DA6, textures 000000 to 6537F0, 000000 to 6537F0
-  800x600, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D6E10, textures 000000 to 6887F0, 000000 to 6887F0
-  800x600, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D6D1A, textures 000000 to 60D7F0, 000000 to 60D7F0
-  800x600, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D6D18, textures 000000 to 60C7F0, 000000 to 60C7F0
-  800x600, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D6C22, textures 000000 to 5917F0, 000000 to 5917F0
-  960x720, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F6D4C, textures 000000 to 6267F0, 000000 to 6267F0
-  960x720, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F6BF4, textures 000000 to 57A7F0, 000000 to 57A7F0
-  960x720, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F6BF2, textures 000000 to 5797F0, 000000 to 5797F0
-  960x720, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F6A9A, textures 000000 to 4CD7F0, 000000 to 4CD7F0
-  1024x768, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00106D00, textures 000000 to 6007F0, 000000 to 6007F0
-  1024x768, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00106B7E, textures 000000 to 53F7F0, 000000 to 53F7F0
-  1024x768, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00106B80, textures 000000 to 5407F0, 000000 to 5407F0
-  1024x768, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001069FE, textures 000000 to 47F7F0, 000000 to 47F7F0
-  1280x1024, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00146B00, textures 000000 to 5007F0, 000000 to 5007F0
-  1280x1024, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 0014687E, textures 000000 to 3BF7F0, 000000 to 3BF7F0
-  1280x1024, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00146880, textures 000000 to 3C07F0, 000000 to 3C07F0
-  1280x1024, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001465FE, textures 000000 to 27F7F0, 000000 to 27F7F0
-  1600x1200, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00196894, textures 000000 to 3CA7F0, 000000 to 3CA7F0
-  1600x1200, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 001964DC, textures 000000 to 1FFFF0, 000000 to 1FFFF0
-  1600x1200, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 001964DE, textures 000000 to 1FFFF0, 000000 to 1FFFF0
+  320x240, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00056FB0, textures 000000 to 7587F0, 000000 to 7587F0, pages 0 28
+  320x240, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00056F86, textures 000000 to 7437F0, 000000 to 7437F0, pages 0 28 51
+  320x240, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00056F88, textures 000000 to 7447F0, 000000 to 7447F0, pages 0 28
+  320x240, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00056F5E, textures 000000 to 72F7F0, 000000 to 72F7F0, pages 0 28 51
+  512x384, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00086F40, textures 000000 to 7207F0, 000000 to 7207F0, pages 0 60
+  512x384, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00086EDE, textures 000000 to 6EF7F0, 000000 to 6EF7F0, pages 0 60 C1
+  512x384, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00086EE0, textures 000000 to 6F07F0, 000000 to 6F07F0, pages 0 60
+  512x384, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 00086E7E, textures 000000 to 6BF7F0, 000000 to 6BF7F0, pages 0 60 C1
+  640x400, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6EFC, textures 000000 to 6FE7F0, 000000 to 6FE7F0, pages 0 82
+  640x400, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6E78, textures 000000 to 6BC7F0, 000000 to 6BC7F0, pages 0 82 105
+  640x400, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E7A, textures 000000 to 6BD7F0, 000000 to 6BD7F0, pages 0 82
+  640x400, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6DF6, textures 000000 to 67B7F0, 000000 to 67B7F0, pages 0 82 105
+  640x480, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6ED4, textures 000000 to 6EA7F0, 000000 to 6EA7F0, pages 0 96
+  640x480, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6E3C, textures 000000 to 69E7F0, 000000 to 69E7F0, pages 0 96 12D
+  640x480, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000A6E3E, textures 000000 to 69F7F0, 000000 to 69F7F0, pages 0 96
+  640x480, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000A6DA6, textures 000000 to 6537F0, 000000 to 6537F0, pages 0 96 12D
+  800x600, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D6E10, textures 000000 to 6887F0, 000000 to 6887F0, pages 0 F8
+  800x600, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D6D1A, textures 000000 to 60D7F0, 000000 to 60D7F0, pages 0 F8 1EF
+  800x600, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000D6D18, textures 000000 to 60C7F0, 000000 to 60C7F0, pages 0 F8
+  800x600, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000D6C22, textures 000000 to 5917F0, 000000 to 5917F0, pages 0 F8 1EF
+  960x720, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F6D4C, textures 000000 to 6267F0, 000000 to 6267F0, pages 0 15A
+  960x720, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F6BF4, textures 000000 to 57A7F0, 000000 to 57A7F0, pages 0 15A 2B3
+  960x720, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 000F6BF2, textures 000000 to 5797F0, 000000 to 5797F0, pages 0 15A
+  960x720, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 000F6A9A, textures 000000 to 4CD7F0, 000000 to 4CD7F0, pages 0 15A 2B3
+  1024x768, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00106D00, textures 000000 to 6007F0, 000000 to 6007F0, pages 0 180
+  1024x768, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 00106B7E, textures 000000 to 53F7F0, 000000 to 53F7F0, pages 0 180 301
+  1024x768, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00106B80, textures 000000 to 5407F0, 000000 to 5407F0, pages 0 180
+  1024x768, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001069FE, textures 000000 to 47F7F0, 000000 to 47F7F0, pages 0 180 301
+  1280x1024, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00146B00, textures 000000 to 5007F0, 000000 to 5007F0, pages 0 280
+  1280x1024, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 0014687E, textures 000000 to 3BF7F0, 000000 to 3BF7F0, pages 0 280 501
+  1280x1024, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 00146880, textures 000000 to 3C07F0, 000000 to 3C07F0, pages 0 280
+  1280x1024, 3 color, 1 auxiliary: opened 1, lfbMemoryConfig 001465FE, textures 000000 to 27F7F0, 000000 to 27F7F0, pages 0 280 501
+  1600x1200, 2 color, 0 auxiliary: opened 1, lfbMemoryConfig 00196894, textures 000000 to 3CA7F0, 000000 to 3CA7F0, pages 0 3B6
+  1600x1200, 2 color, 1 auxiliary: opened 1, lfbMemoryConfig 001964DC, textures 000000 to 1FFFF0, 000000 to 1FFFF0, pages 0 3B6 76D
+  1600x1200, 3 color, 0 auxiliary: opened 1, lfbMemoryConfig 001964DE, textures 000000 to 1FFFF0, 000000 to 1FFFF0, pages 0 3B6
   1600x1200, 3 color, 1 auxiliary: opened 0
 Glide 3, 640x480, 2 color, 0 auxiliary: opened 1
   lfbMemoryConfig 000A6ED4, textures 000000 to 6EA7F0, 000000 to 6EA7F0
@@ -822,9 +835,9 @@ Glide 3, 640x480, 2 color, 0 auxiliary, order: opened 1
   grGet(GR_MEMORY_TMU): 4 bytes, 6EA800
   grGet(GR_MEMORY_UMA): 4 bytes, 1000000
     row 479 column 700 reads back 000000FF, not DDBD915F
-  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +306F000
-  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +306F000
-  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +306F000
+  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +306F000, lfbMode 00002040
+  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +306F000, lfbMode 00000045
+  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +306F000, lfbMode 00000140
     written to buffer 0 row 479 column 638, tiled row 479 column 638
     written to buffer 0 row 479 column 700, tiled row 511 column 60
     written to buffer 1 row 479 column 638, tiled row 959 column 638
@@ -839,6 +852,7 @@ Glide 3, 640x480, 2 color, 0 auxiliary, order: opened 1
     written to buffer 1 (8888) row 480 column 8, address 000010
     written to buffer 1 (8888) row 600 column 8, address 01EC10
     written to buffer 1 (8888) row 2100 column 8, not found
+    written to buffer 1 (8888, raw) row 2100 column 8, address 028020, address 150384, address 15066C
     written to buffer 1 (565, pipeline) row 0 column 16, tiled row 480 column 16
     written to buffer 1 (565, pipeline) row 100 column 16, tiled row 580 column 16
     written to buffer 1 (565, pipeline) row 480 column 16, address 000020
@@ -853,9 +867,9 @@ Glide 3, 640x480, 2 color, 1 auxiliary, order: opened 1
   grGet(GR_MEMORY_FB): 4 bytes, 1C4000
   grGet(GR_MEMORY_TMU): 4 bytes, 69E800
   grGet(GR_MEMORY_UMA): 4 bytes, 1000000
-  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +306F000
-  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +306F000
-  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +306F000
+  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +306F000, lfbMode 00002080
+  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +306F000, lfbMode 00000085
+  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +306F000, lfbMode 00000180
     written to buffer 0 row 479 column 638, tiled row 479 column 638
     written to buffer 0 row 479 column 700, tiled row 511 column 60
     written to buffer 1 row 479 column 638, tiled row 959 column 638
@@ -872,6 +886,7 @@ Glide 3, 640x480, 2 color, 1 auxiliary, order: opened 1
     written to buffer 1 (8888) row 480 column 8, address 000010, tiled row 960 column 8
     written to buffer 1 (8888) row 600 column 8, tiled row 1080 column 8
     written to buffer 1 (8888) row 2100 column 8, not found
+    written to buffer 1 (8888, raw) row 2100 column 8, address 028020, address 150384, address 15066C
     written to buffer 1 (565, pipeline) row 0 column 16, tiled row 480 column 16
     written to buffer 1 (565, pipeline) row 100 column 16, tiled row 580 column 16
     written to buffer 1 (565, pipeline) row 480 column 16, address 000020, tiled row 960 column 16
@@ -887,9 +902,9 @@ Glide 3, 640x480, 3 color, 0 auxiliary, order: opened 1
   grGet(GR_MEMORY_TMU): 4 bytes, 69F800
   grGet(GR_MEMORY_UMA): 4 bytes, 1000000
     row 479 column 700 reads back 000000FF, not B00AB4D7
-  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +306F000
-  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +306F000
-  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +306F000
+  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +306F000, lfbMode 00002040
+  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +306F000, lfbMode 00000045
+  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +306F000, lfbMode 00000140
     written to buffer 0 row 479 column 638, tiled row 1439 column 638
     written to buffer 0 row 479 column 700, not found
     written to buffer 1 row 479 column 638, tiled row 479 column 638
@@ -904,6 +919,7 @@ Glide 3, 640x480, 3 color, 0 auxiliary, order: opened 1
     written to buffer 1 (8888) row 480 column 8, address 000010, tiled row 480 column 8
     written to buffer 1 (8888) row 600 column 8, tiled row 600 column 8
     written to buffer 1 (8888) row 2100 column 8, not found
+    written to buffer 1 (8888, raw) row 2100 column 8, address 028020, address 150384, address 15066C
     written to buffer 1 (565, pipeline) row 0 column 16, tiled row 0 column 16
     written to buffer 1 (565, pipeline) row 100 column 16, tiled row 100 column 16
     written to buffer 1 (565, pipeline) row 480 column 16, address 000020, tiled row 480 column 16
@@ -918,9 +934,9 @@ Glide 3, 640x480, 3 color, 1 auxiliary, order: opened 1
   grGet(GR_MEMORY_FB): 4 bytes, 25A000
   grGet(GR_MEMORY_TMU): 4 bytes, 653800
   grGet(GR_MEMORY_UMA): 4 bytes, 1000000
-  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +306F000
-  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +306F000
-  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +306F000
+  write lock (565, lower left): pointer window+FEFC0000, stride 1000, writable up to +306F000, lfbMode 00002080
+  write lock (8888): pointer window+FEFC0000, stride 2000, writable up to +306F000, lfbMode 00000085
+  write lock (565, pipeline): pointer window+FEFC0000, stride 1000, writable up to +306F000, lfbMode 00000180
     written to buffer 0 row 479 column 638, tiled row 1439 column 638
     written to buffer 0 row 479 column 700, tiled row 1471 column 60
     written to buffer 1 row 479 column 638, tiled row 479 column 638
@@ -937,11 +953,20 @@ Glide 3, 640x480, 3 color, 1 auxiliary, order: opened 1
     written to buffer 1 (8888) row 480 column 8, address 000010, tiled row 480 column 8
     written to buffer 1 (8888) row 600 column 8, tiled row 600 column 8
     written to buffer 1 (8888) row 2100 column 8, not found
+    written to buffer 1 (8888, raw) row 2100 column 8, address 028020, address 150384, address 15066C
     written to buffer 1 (565, pipeline) row 0 column 16, tiled row 0 column 16
     written to buffer 1 (565, pipeline) row 100 column 16, tiled row 100 column 16
     written to buffer 1 (565, pipeline) row 480 column 16, address 000020, tiled row 480 column 16
     written to buffer 1 (565, pipeline) row 600 column 16, tiled row 600 column 16
     written to buffer 1 (565, pipeline) row 2100 column 16, tiled row 52 column 16
-Glide 3, after a display was closed: grTexMaxAddress 0
-Glide 3, before one is opened: grTexMaxAddress 0
+Glide 3, after a display was closed: grTexMaxAddress(0) 0
+Glide 3, after a display was closed: grTexMaxAddress(1) 0
+Glide 3, after a display was closed: grGet(0C) 4 bytes, A00000
+Glide 3, after a display was closed: grGet(0D) 4 bytes, 200000
+Glide 3, after a display was closed: grGet(0E) 4 bytes, 1000000
+Glide 3, after a shutdown: grTexMaxAddress(0) 0
+Glide 3, after a shutdown: grTexMaxAddress(1) 0
+Glide 3, after a shutdown: grGet(0C) 4 bytes, A00000
+Glide 3, after a shutdown: grGet(0D) 4 bytes, 200000
+Glide 3, after a shutdown: grGet(0E) 4 bytes, 1000000
 done

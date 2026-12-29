@@ -316,11 +316,17 @@ pub fn texture_memory(cpu: &mut Cpu, tmu: u32) -> (u32, u32) {
     (0, board(cpu).map_or(0, |b| b.tmu_bytes))
 }
 
-/// The bytes from a Banshee's first buffer to the memory's end, or all of
-/// the memory before the first display (Glide 3's GR_MEMORY_FB, with 3dfx's
-/// driver on a Voodoo3: `fixtures/probe-glide-lfb-extent`).
-pub fn buffer_memory(cpu: &mut Cpu) -> u32 {
-    b::MEMORY as u32 - state(cpu).screen.color[0]
+/// A Banshee's memory for buffers and for the textures of unit 0, as Glide
+/// 3's grGet tells it with 3dfx's driver on a Voodoo3
+/// (`fixtures/probe-glide-lfb-extent`): from the first buffer to the
+/// memory's end, and the unit's part. Without a display, 10 MB and 2 MB.
+pub fn banshee_memory(cpu: &mut Cpu) -> (u32, u32) {
+    let s = &state(cpu).screen;
+    if s.open {
+        (b::MEMORY as u32 - s.color[0], s.tex_size[0])
+    } else {
+        (10 << 20, 2 << 20)
+    }
 }
 
 /// Glide's buffers on a Banshee: the colour buffers and auxiliary

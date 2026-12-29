@@ -1485,13 +1485,18 @@ pub fn tex_min_address(_cpu: &mut Cpu, _tmu: u32) -> u32 {
     0
 }
 
-/// With a Banshee's display closed, the last one's answer.
+/// With a Banshee's display closed, the last one's answer, and 2 MB for
+/// each unit before the program's first.
 pub fn tex_max_address(cpu: &mut Cpu, tmu: u32) -> u32 {
     let (_, mut size) = hw::texture_memory(cpu, tmu);
     let s = &state(cpu).screen;
-    let last = s.tex_size[tmu.min(1) as usize];
-    if !s.open && last != 0 && hw::banshee(cpu) {
-        size = last;
+    let last = s.tex_size;
+    if !s.open && hw::banshee(cpu) {
+        size = if last[0] != 0 {
+            last[tmu.min(1) as usize]
+        } else {
+            2 << 20
+        };
     }
     // 3dfx's driver on a Voodoo3 says 16 bytes less
     // (`fixtures/probe-glide-lfb-extent`).

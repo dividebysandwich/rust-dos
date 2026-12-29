@@ -286,8 +286,11 @@ static void other_lock(FARPROC *g, const char *how, int format, int origin, int 
         put("  write lock%s: none\r\n", how);
         return;
     }
-    put("  write lock%s: pointer window+%X, stride %X, writable up to +%X\r\n", how,
+    put("  write lock%s: pointer window+%X, stride %X, writable up to +%X", how,
         (DWORD)(f.ptr - window), f.stride, reach(f.ptr, 1));
+    /* The pointer is 16 MB behind the registers' start, and the 3D engine's
+       registers are 2 MB behind it. */
+    put(", lfbMode %08X\r\n", *(volatile DWORD *)(f.ptr - 16 * MB + 2 * MB + 0x114));
     for (i = 0; i < 5; i++) {
         BYTE *at = f.ptr + rows[i] * f.stride + col * (format ? 4 : 2);
         if (IsBadWritePtr(at, 8)) {
@@ -308,6 +311,12 @@ static void other_lock(FARPROC *g, const char *how, int format, int origin, int 
         mark[marks].row = rows[i];
         mark[marks].col = col;
         mark[marks++].how = how;
+        /* Past the 3D engine's frame buffer the pixels stay as written. */
+        if (format && rows[i] == 2100) {
+            mark[marks] = mark[marks - 1];
+            mark[marks].value = plain8888[a];
+            mark[marks++].how = " (8888, raw)";
+        }
     }
     ((UNLOCK)g[4])(1, 1);
 }
@@ -413,11 +422,53 @@ static LONG WINAPI fault(EXCEPTION_POINTERS *e)
     e->ContextRecord->Esp = (e->ContextRecord->Esp & ~15u) - 4;
     return EXCEPTION_CONTINUE_EXECUTION;
 }
-static void closed(FARPROC *g, int three, const char *when)
+static void closed(FARPROC *g, HMODULE m, int three, const char *when)
 {
-    put("Glide %d, %s: grTexMaxAddress", three ? 3 : 2, when);
-    if (!setjmp(back))
-        put(" %X\r\n", ((D1)g[8])(0));
+    typedef DWORD(__stdcall * GET)(DWORD, DWORD, DWORD *);
+    static int i;
+    for (i = 0; i < 2; i++) {
+        put("Glide %d, %s: grTexMaxAddress(%d)", three ? 3 : 2, when, i);
+        if (!setjmp(back))
+            put(" %X\r\n", ((D1)g[8])(i));
+    }
+    for (i = 0x0C; three && i < 0x0F; i++) {
+        DWORD v = 0xEEEEEEEE, n;
+        put("Glide 3, %s: grGet(%02X)", when, i);
+        if (!setjmp(back)) {
+            n = ((GET)GetProcAddress(m, "_grGet@12"))(i, 4, &v);
+            put(" %d bytes, %X\r\n", n, v);
+        }
+    }
+}
+
+/* Where each buffer is, in pages of 4 KB from the lowest one: a page is 32
+   rows of 128 bytes in the tiled window. */
+static void places(FARPROC *g, int aux)
+{
+    DWORD at[3], low = 0xFFFFFFFF, tiles = (ind(io + 0x0C) >> 16) & 0x7F;
+    DWORD stride = 0, d;
+    int b;
+    INFO f;
+    for (b = 0; b < 2 + aux; b++) {
+        ZeroMemory(&f, sizeof(f));
+        f.size = sizeof(f);
+        at[b] = 0;
+        if (((LOCK)g[3])(0, b, 0xFF, 0, 0, &f)) {
+            at[b] = (DWORD)f.ptr;
+            stride = f.stride;
+            ((UNLOCK)g[4])(0, b);
+        }
+        if (at[b] && at[b] < low)
+            low = at[b];
+    }
+    put(", pages");
+    for (b = 0; b < 2 + aux; b++) {
+        d = at[b] - low;
+        if (at[b])
+            put(" %X", d / stride / 32 * tiles + d % stride / 128);
+        else
+            put(" none");
+    }
 }
 
 /* What texture memory each display leaves: lfbMemoryConfig and the texture
@@ -441,6 +492,7 @@ static void memory(FARPROC *g, int three)
                     put(", lfbMemoryConfig %08X, textures %06X to %06X, %06X to %06X",
                         ind(io + 0x0C), ((D1)g[7])(0), ((D1)g[8])(0), ((D1)g[7])(1),
                         ((D1)g[8])(1));
+                    places(g, aux);
                     if (three)
                         ((I1)g[5])(opened);
                     else
@@ -471,6 +523,8 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
             continue;
         }
         ((V0)g[0])();
+        ((I1)g[1])(0);
+        closed(g, m, three, "before the first display");
         memory(g, three);
         ZeroMemory(&d, sizeof(d));
         d.dmSize = sizeof(d);
@@ -490,11 +544,11 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         for (i = 0; i < 4; i++)
             order(g, m, three, 640, 480, 2 + i / 2, i % 2);
         ((I1)g[1])(0);
-        closed(g, three, "after a display was closed");
+        closed(g, m, three, "after a display was closed");
         ((V0)g[6])();
         ((V0)g[0])();
         ((I1)g[1])(0);
-        closed(g, three, "before one is opened");
+        closed(g, m, three, "after a shutdown");
         ((V0)g[6])();
         FreeLibrary(m);
     }

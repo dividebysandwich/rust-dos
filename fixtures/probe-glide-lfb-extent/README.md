@@ -18,7 +18,8 @@ leaves for textures. Through GLIDE2X.DLL and then GLIDE3X.DLL it
   of four swaps, what the other calls say about texture memory, and where
   marks land that are right of the picture, or go through a write lock from
   the lower left, in 8888 or through the pixel pipeline;
-- asks grTexMaxAddress again with no display open.
+- asks grTexMaxAddress and Glide 3's grGet before the first display, after
+  one was closed, and after a shutdown.
 
 `build.sh` builds it with MinGW-w64. It writes `C:\GLVIEW.TXT`, and runs
 on Windows 98, where a program may read the card's I/O ports.
@@ -45,12 +46,17 @@ on Windows 98, where a program may read the card's I/O ports.
   Each swap goes on to the next buffer, and from the last to the first. The
   driver 666 follows this too, except in Glide 3's displays with an
   auxiliary buffer: there the front one is the last but one and the back
-  one the last.
+  one the last. The "pages" show it for all displays that opened, and the
+  "order" part each swap at 640x480.
 - **The buffers' places** go down from the memory's end: the auxiliary
-  buffer on an odd page, then each colour buffer on an even one. All 140
-  displays that opened follow this, with both drivers. Glide 2 keeps the
-  auxiliary buffer's place free in a display of two colour buffers without
-  one, but not in one of three. Glide 3 doesn't.
+  buffer on an odd page, then each colour buffer on an even one. In all 140
+  displays that opened the first buffer is there, with both drivers. The
+  others are too, by the locks' pointers, with 666 in all 140 and with 1151
+  in 96. In the other 44 the height is 240, 400, 720 or 1200, 16 rows more
+  than a multiple of 32, and 1151's pointer for the third or fourth buffer
+  in memory is one row of tiles lower. Glide 2 keeps the auxiliary buffer's
+  place free in a display of two colour buffers without one, but not in one
+  of three. Glide 3 doesn't.
 - **Textures** start at address 0. Each unit has half of the memory in
   front of the buffers, less FF000h that the driver keeps, and
   grTexMaxAddress is 16 less than that. At 1600x1200 with three buffers it
@@ -58,9 +64,13 @@ on Windows 98, where a program may read the card's I/O ports.
   desktop's size changes nothing. guTexMemQueryAvail and Glide 3's
   grGet(GR_MEMORY_TMU) give the unit's whole part, and
   guTexAllocateMemory fills it. grGet(GR_MEMORY_FB) gives the bytes from
-  the first buffer to the memory's end, and GR_MEMORY_UMA 16 MB. After the
-  display is closed, grTexMaxAddress gives the same as before with Glide 2
-  and 0 with Glide 3.
+  the first buffer to the memory's end, and GR_MEMORY_UMA 16 MB.
+- **Without a display:** before the first one grTexMaxAddress gives
+  1FFFF0h, 2 MB less 16, for each unit with Glide 2 and for unit 0 with
+  Glide 3, where unit 1 gets FFFFFFF0h. After one was closed, and after a
+  shutdown, it gives the last answer with Glide 2 and 0 with Glide 3.
+  Glide 3's grGet gives 10 MB for GR_MEMORY_FB, 2 MB for GR_MEMORY_TMU and
+  16 MB for GR_MEMORY_UMA in all three cases.
 - **Behind the memory's 16 MB** it depends on the way there. Through the
   tiled window (Glide 3, two colour buffers, no auxiliary one) the marks
   came out nowhere, and the rows read back 000000FFh. Through the 3D
@@ -70,9 +80,13 @@ on Windows 98, where a program may read the card's I/O ports.
   its later displays are that one's marks, still there.) That is how
   86Box's card decodes the addresses. This probe can't tell whether a real
   card does the same.
-- **A write lock's rows** wrap after 2048 in 565: row 2100 is row 52. A
-  lock from the lower left without the pixel pipeline writes its rows from
-  the top, on 86Box's card.
+- **A write lock's rows** wrap after 2048 in 565: row 2100 is row 52. In
+  8888 the 3D engine's frame buffer ends there, and row 2100 lands behind
+  it, in the card's linear window, as written.
+- **A write lock from the lower left** has bit 13 of lfbMode set (00002080h
+  and 00002040h), which is where a row counts from. 86Box's card takes no
+  notice of it without the pixel pipeline, and writes the rows from the
+  top.
 
 The driver 666 has rows of 8192 bytes in the window, where 1151 has 4096
 (lfbMemoryConfig's stride field). The places' start and the texture memory
@@ -86,7 +100,8 @@ at the first buffer and reaches to the end of a window of 32 MB.
 The buffers start where the driver's do, and grTexMaxAddress is the same,
 for displays and desktops up to 800x600 in 16 bits. The buffers behind the
 first one follow it without the driver's gaps of a page, so they start up
-to three pages lower than there.
+to three pages lower than there. A pointer always gives the buffer's real
+place, also where 1151's is a row of tiles lower.
 
 The textures start behind the desktop's picture, which is at the memory's
 start here. A larger display or desktop, or one of 32 bits, takes more than
@@ -103,7 +118,10 @@ the driver's FF000h, so there
 Rows behind the memory's end go nowhere here through either way, so they
 don't change the desktop's picture, and read as all ones, where the driver
 gives 000000FFh. Pixels right of the picture in the last row of tiles still
-come out at the memory's start here.
+come out at the memory's start here. A write lock from the lower left
+counts its rows from the bottom, as the driver asks of the card. The view of
+the 3D engine's frame buffer ends after its 16 MB, so in 8888 rows from
+2048 on aren't there.
 
 The Banshee has the same places here as the Voodoo 3, and one unit with all
 of the texture memory. The probe hasn't run on one.

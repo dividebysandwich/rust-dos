@@ -122,6 +122,10 @@ pub fn process_ended(cpu: &mut Cpu, pid: u32, had_glide3: bool) {
         *s.window = Default::default();
         api::close(cpu);
     }
+    if owner == 0 || owner == pid {
+        // The next program hasn't opened a display yet.
+        state(cpu).screen.tex_size = [0; 2];
+    }
     if had_glide3 && (owner == 0 || owner == pid) {
         state(cpu).g3 = glide3::State::default();
     }

@@ -722,11 +722,13 @@ fn pixel_counter(cpu: &mut Cpu, reg: usize) -> u32 {
     hw::read(cpu, reg) & 0xFF_FFFF
 }
 
-/// The highest address a texture may start at: 0 on a Banshee without a
-/// display, as with 3dfx's Glide 3 on a Voodoo3
+/// The highest address a texture may start at: 0 on a Banshee whose display
+/// was closed, as with 3dfx's Glide 3 on a Voodoo3
 /// (`fixtures/probe-glide-lfb-extent`).
 fn gr_tex_max_address(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
-    if hw::banshee(cpu) && !state(cpu).screen.open {
+    let s = &state(cpu).screen;
+    let was_closed = !s.open && s.tex_size[0] != 0;
+    if was_closed && hw::banshee(cpu) {
         return Some(0);
     }
     x::gr_tex_max_address(cpu, a)
@@ -758,11 +760,15 @@ fn get(cpu: &mut Cpu, what: u32, asked: u32) -> Option<Vec<u32>> {
         MAX_TEXTURE_SIZE => vec![256],
         MAX_TEXTURE_ASPECT_RATIO => vec![3],
         MEMORY_FB => vec![if banshee {
-            hw::buffer_memory(cpu)
+            hw::banshee_memory(cpu).0
         } else {
             board.fb_bytes
         }],
-        MEMORY_TMU => vec![hw::texture_memory(cpu, 0).1],
+        MEMORY_TMU => vec![if banshee {
+            hw::banshee_memory(cpu).1
+        } else {
+            hw::texture_memory(cpu, 0).1
+        }],
         // A Banshee's one memory, for its buffers and its textures.
         MEMORY_UMA => vec![if banshee { board.fb_bytes } else { 0 }],
         NON_POWER_OF_TWO_TEXTURES => vec![FALSE],
