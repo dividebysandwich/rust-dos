@@ -19,7 +19,7 @@ The 1994 release for the ReelMagic card, on one disc, installed.
         --arg folder=DIR --arg disc=IMAGE
 
 - **What it runs:** the game's start, without a key pressed: the logo and
-  the films of the introduction (`logo-04` to `flight-96`), the credits
+  the films of the introduction (`logo-08` to `flight-96`), the credits
   over them (`credits-124`), and the first screen with the vulture and
   the wizard (`vulture-176`, `wizard-184`). At `pass-200` the player can
   move.
