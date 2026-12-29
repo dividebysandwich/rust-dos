@@ -2073,6 +2073,271 @@ fn cyberswine_s_player_takes_the_first_of_a_free_and_a_lost_descriptor() {
     assert_eq!(cyberswine_texture_search(false, &[Lost, Free]), Some(0x22));
 }
 
+/// What a run of the pieces of the `myth-tfl-15-3dfx` fix does.
+#[derive(Clone, Copy, Debug)]
+enum MythPiece {
+    /// Cut a panel whose rows have 1280 bytes into tiles.
+    Tiles,
+    /// Push the records of the shadow map (as the mode is set up), of the
+    /// light map (four times), of the shadow map again (twice) and of the
+    /// slots that a new picture frees.
+    Records,
+    /// Draw a picture, with or without the panel.
+    Scene { panel: bool },
+    /// Take the largest size, 800x600, for a mode of this renderer.
+    Size { renderer: u16 },
+}
+
+/// Run one of Myth: The Fallen Lords 1.5's four pieces of code that the
+/// `myth-tfl-15-3dfx` fix changes, in a program made of the fix's bytes at
+/// their RVAs in a file of the size it wants, with `game_fixes` at `fixes`.
+/// The exit code is 1 for what 1.3 does and 2 for what 1.5 does as shipped,
+/// 0 for anything else. For the scene it is the order of what was drawn, in
+/// hexadecimal digits: 1 the scene's start, 2 the panel, 3 its end.
+fn myth_15_3dfx(fixes: bool, piece: MythPiece) -> u8 {
+    myth_3dfx_in_a_file_of(None, fixes, piece)
+}
+
+/// `myth_15_3dfx` in a file of `bytes`, or of the size the fix wants.
+fn myth_3dfx_in_a_file_of(bytes: Option<usize>, fixes: bool, piece: MythPiece) -> u8 {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32ProgramAtLoad {
+        program,
+        size,
+        code,
+    } = by_name("myth-tfl-15-3dfx").unwrap().kind
+    else {
+        panic!("myth-tfl-15-3dfx patches a Win32 program");
+    };
+    const TEXT: u32 = 0x1000;
+    const END: u32 = 0xB1000;
+    // Our code's end of the program, and its data: the entry's stack
+    // pointer, the order, and whether there is a panel.
+    const FINISH: u32 = 0x1100;
+    const SAVED: u32 = 0x1200;
+    const ORDER: u32 = 0x1204;
+    const PANEL: u32 = 0x1208;
+    // The request for a mode, with its renderer at +20h.
+    const REQUEST: u32 = 0x1210;
+    let va = |rva: u32| u64::from(BASE + rva);
+
+    let mut text = vec![0u8; (END - TEXT) as usize];
+    let mut put = |rva: u32, bytes: &[u8]| {
+        text[(rva - TEXT) as usize..][..bytes.len()].copy_from_slice(bytes);
+    };
+    type Emit<'a> = &'a dyn Fn(&mut CodeAssembler) -> Result<(), iced_x86::IcedError>;
+    let assemble = |rva: u32, emit: Emit| {
+        let mut a = CodeAssembler::new(32).unwrap();
+        emit(&mut a).unwrap();
+        a.assemble(va(rva)).unwrap()
+    };
+    let mut ours = |rva: u32, emit: Emit| put(rva, &assemble(rva, emit));
+    let log = |a: &mut CodeAssembler, digit: i32| {
+        a.shl(dword_ptr(va(ORDER)), 4)?;
+        a.or(dword_ptr(va(ORDER)), digit)
+    };
+
+    ours(TEXT, &|a| {
+        a.mov(dword_ptr(va(SAVED)), esp)?;
+        a.sub(esp, 0x40)?;
+        match piece {
+            MythPiece::Tiles => {
+                a.mov(eax, 1280)?;
+                a.jmp(va(0x178F3))
+            }
+            MythPiece::Records => a.jmp(va(0x6EEAC)),
+            MythPiece::Scene { panel } => {
+                a.mov(dword_ptr(va(PANEL)), i32::from(panel))?;
+                a.push(0x22)?;
+                a.push(0x11)?;
+                a.jmp(va(0x17D1D))
+            }
+            MythPiece::Size { renderer } => {
+                a.mov(ebp, va(REQUEST) as u32)?;
+                a.mov(word_ptr(ebp + 0x20), i32::from(renderer))?;
+                a.mov(dword_ptr(esp + 0x14), 600)?;
+                a.mov(dword_ptr(esp + 0x18), 800)?;
+                a.jmp(va(0x7AB4E))
+            }
+        }
+    });
+    ours(FINISH, &|a| {
+        a.mov(esp, dword_ptr(va(SAVED)))?;
+        a.ret()
+    });
+    // The program ends with 1 if each of `values` is its first number, with
+    // 2 if each is its second.
+    let either = |a: &mut CodeAssembler, values: &[(AsmRegister32, i32, i32)]| {
+        let mut other = a.create_label();
+        let mut done = a.create_label();
+        let mut neither = a.create_label();
+        for &(r, fixed, _) in values {
+            a.cmp(r, fixed)?;
+            a.jne(other)?;
+        }
+        a.mov(eax, 1)?;
+        a.jmp(done)?;
+        a.set_label(&mut other)?;
+        for &(r, _, shipped) in values {
+            a.cmp(r, shipped)?;
+            a.jne(neither)?;
+        }
+        a.mov(eax, 2)?;
+        a.jmp(done)?;
+        a.set_label(&mut neither)?;
+        a.xor(eax, eax)?;
+        a.set_label(&mut done)?;
+        a.jmp(va(FINISH))
+    };
+    // The tiles: how many, from `mov dword [esp+1Ch],count`, and the bytes
+    // of a tile's row.
+    ours(0x17901, &|a| {
+        a.jmp(va(0x1300))?;
+        a.nop()
+    });
+    ours(0x1300, &|a| {
+        a.mov(ecx, dword_ptr(va(0x17907)))?;
+        either(a, &[(ecx, 10, 32), (edi, 128, 40)])
+    });
+    // The records: each push goes on to the next one.
+    let pushes = [
+        0x6EEAC, 0x6F270, 0x6F27F, 0x6F29F, 0x6F2AA, 0x703EA, 0x703F6, 0x704F8,
+    ];
+    for next in pushes.windows(2) {
+        ours(next[0] + 2, &|a| a.jmp(va(next[1])));
+    }
+    ours(0x704FA, &|a| a.jmp(va(0x1400)));
+    ours(0x1400, &|a| {
+        // The freed one, the shadow's two, the light's four and the
+        // shadow's from the set-up.
+        a.xor(edx, edx)?;
+        for _ in pushes {
+            a.pop(ecx)?;
+            a.shl(edx, 4)?;
+            a.or(edx, ecx)?;
+        }
+        either(a, &[(edx, 0x2332_2223, 0x3223_3332)])
+    });
+    // The scene, which starts with the panel in 1.5, the panel and the
+    // question whether there is one.
+    ours(0x704A0, &|a| a.jmp(va(0x1500)));
+    ours(0x1500, &|a| {
+        let mut wrong = a.create_label();
+        a.cmp(dword_ptr(esp + 4), 0x11)?;
+        a.jne(wrong)?;
+        a.cmp(dword_ptr(esp + 8), 0x22)?;
+        a.jne(wrong)?;
+        log(a, 1)?;
+        a.set_label(&mut wrong)?;
+        a.jmp(va(0x70502))
+    });
+    ours(0x70507, &|a| {
+        log(a, 3)?;
+        a.ret()
+    });
+    ours(0x6EF20, &|a| {
+        log(a, 2)?;
+        a.ret()
+    });
+    ours(0x871C0, &|a| {
+        a.mov(eax, dword_ptr(va(PANEL)))?;
+        a.ret()
+    });
+    // The exit code has room for two digits, so of three the first is left
+    // out if it is the scene's start. Any other order gives FFh.
+    ours(0x17D22, &|a| a.jmp(va(0x1600)));
+    ours(0x1600, &|a| {
+        let mut done = a.create_label();
+        a.mov(eax, dword_ptr(va(ORDER)))?;
+        a.cmp(eax, 0x13)?;
+        a.je(done)?;
+        a.sub(eax, 0x100)?;
+        a.cmp(eax, 0x100)?;
+        a.jb(done)?;
+        a.mov(eax, 0xFF)?;
+        a.set_label(&mut done)?;
+        a.jmp(va(FINISH))
+    });
+    // The size: the height in EDX and the width in EAX.
+    ours(0x7AB56, &|a| a.jmp(va(0x1700)));
+    ours(0x1700, &|a| either(a, &[(edx, 480, 600), (eax, 640, 800)]));
+
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for b in pieces {
+        put(b.at as u32, b.bytes);
+    }
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section(
+        ".text",
+        &text,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    assert_eq!(code_rva, TEXT);
+    b.entry(code_rva);
+    let mut file = b.build();
+    let size = bytes.unwrap_or(size);
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let mut cpu = Cpu::new(scratch(
+        &format!("myth_15_3dfx_{size}_{fixes}_{piece:?}").replace([' ', '{', '}', ':'], ""),
+        &[(program, file)],
+    ));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 100), "{piece:?} doesn't end");
+    cpu.errorlevel
+}
+
+#[test]
+fn myth_15_s_3dfx_mode_uses_the_textures_that_1_3_does() {
+    for piece in [MythPiece::Tiles, MythPiece::Records] {
+        assert_eq!(myth_15_3dfx(true, piece), 1, "{piece:?}");
+        assert_eq!(myth_15_3dfx(false, piece), 2, "{piece:?} as shipped");
+    }
+}
+
+#[test]
+fn myth_15_s_3dfx_mode_draws_the_panel_over_the_scene() {
+    let scene = |panel| MythPiece::Scene { panel };
+    assert_eq!(myth_15_3dfx(true, scene(true)), 0x32);
+    assert_eq!(myth_15_3dfx(true, scene(false)), 0x13);
+    // As shipped, the scene hides the panel.
+    assert_eq!(myth_15_3dfx(false, scene(true)), 0x23);
+}
+
+/// Bungie's 1.3 has the same file name and 729088 bytes, and none of the
+/// four faults.
+#[test]
+fn myth_1_3_s_program_is_left_alone() {
+    for piece in [
+        MythPiece::Tiles,
+        MythPiece::Records,
+        MythPiece::Size { renderer: 1 },
+    ] {
+        let code = myth_3dfx_in_a_file_of(Some(729_088), true, piece);
+        assert_eq!(code, 2, "{piece:?} was patched");
+    }
+}
+
+#[test]
+fn myth_15_s_3dfx_mode_is_laid_out_for_640x480() {
+    let size = |renderer| MythPiece::Size { renderer };
+    assert_eq!(myth_15_3dfx(true, size(1)), 1);
+    assert_eq!(myth_15_3dfx(false, size(1)), 2);
+    // Software and OpenGL keep the desktop's size.
+    assert_eq!(myth_15_3dfx(true, size(0)), 2);
+    assert_eq!(myth_15_3dfx(true, size(3)), 2);
+}
+
 /// Run Fur Fighters' pool reset (53EF49) once, in a program made of the
 /// `fur-fighters-level-effects` fix's pieces at their RVAs in a file of
 /// the size the fix wants, with `game_fixes` at `fixes`. The effect list

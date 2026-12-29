@@ -1,0 +1,6 @@
+size=12 type=0 data=4 owner=8 handle=2
+stream type=0 same=1 refs=2/1
+storage type=0 same=1 refs=2/1
+bitmap type=0 same=1 bytes=14/14
+metafile type=0 same=1 size=32/32 copy=1/1
+done

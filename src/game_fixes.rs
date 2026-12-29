@@ -831,6 +831,199 @@ const CYBERSWINE_TEXTURE_LEAK: CodePatch = CodePatch {
     data: &[],
 };
 
+/// Myth: The Fallen Lords 1.5, Project Magma's unofficial patch (build 264),
+/// in its 3Dfx mode, which Bungie's 1.3 draws right. The patch brought an
+/// OpenGL mode and changed code that both modes use, and four things in the
+/// Glide mode no longer fit together:
+///
+/// - The table of the Glide mode's textures (004B0F70) has a record of 32
+///   maps of 64x64 for the ground's light and one of a single map of 256x256
+///   for a unit's shadow. 1.3 uses record 2 for the light (00460139) and 3
+///   for the shadow (00461020), and 1.5 has the two swapped, so the ground
+///   is multiplied by a map that is nearly all black.
+/// - The panel at the top is 640x64 pixels, for ten textures of 64x64
+///   (record 0). 1.3 cuts it into ten tiles (004273EE), and 1.5 into 32 of
+///   20 pixels, which also overwrite the next record's textures.
+/// - 1.5's ground covers the whole screen, where 1.3's starts below the
+///   panel. Its OpenGL mode draws the panel last, if there is one
+///   (00419984), but the Glide mode still draws it first, as 1.3 does, and
+///   the ground hides it.
+/// - 1.5 lays its picture out for the desktop's size, or for the size in its
+///   file `resolution`, but opens Glide with 640x480 whatever that size is
+///   (0048DA94). On a larger desktop the right and lower parts of the
+///   picture, with the map, are off the screen.
+///
+/// The fix gives the light and the shadow their records back, cuts the panel
+/// into ten tiles, draws it after the scene, and limits the size to 640x480
+/// when the mode is for Glide. The other modes keep theirs. The new code is
+/// in the padding behind the code section's end, in its last page.
+///
+/// Offsets are RVAs: the program loads at 400000h. MYTH_TFL.EXE of 745472
+/// bytes, SHA-256
+/// e1f88ebba7721f9debdb086156b28359618614b8a953fbe68af45eb06f918da6.
+const MYTH_TFL_15_3DFX: CodePatch = CodePatch {
+    checks: &[
+        // grSstWinOpen's resolution: 7, 640x480.
+        Bytes {
+            at: 0x8DA94,
+            bytes: &[0x6A, 0x07],
+        },
+        // The start of the texture table's records 0, 2 and 3: how many
+        // textures, and their width and height.
+        Bytes {
+            at: 0xB0F70,
+            bytes: &[0x0A, 0x00, 0x40, 0x00, 0x40, 0x00],
+        },
+        Bytes {
+            at: 0xB0FC0,
+            bytes: &[0x20, 0x00, 0x40, 0x00, 0x40, 0x00],
+        },
+        Bytes {
+            at: 0xB0FE8,
+            bytes: &[0x01, 0x00, 0x00, 0x01, 0x00, 0x01],
+        },
+    ],
+    irq_handler: None,
+    patches: &[
+        // push 10 / pop ecx / cdq / idiv ecx / mov edi,eax / add esp,8 /
+        // nops: a tile takes a tenth of the row's bytes.
+        (
+            Bytes {
+                at: 0x178F3,
+                bytes: &[
+                    0x99, 0x83, 0xE2, 0x1F, 0x03, 0xC2, 0x8B, 0xF8, 0x83, 0xC4, 0x08, 0xC1, 0xFF,
+                    0x05,
+                ],
+            },
+            &[
+                0x6A, 0x0A, 0x59, 0x99, 0xF7, 0xF9, 0x8B, 0xF8, 0x83, 0xC4, 0x08, 0x90, 0x90, 0x90,
+            ],
+        ),
+        // And there are ten.
+        (
+            Bytes {
+                at: 0x17907,
+                bytes: &[0x20, 0x00, 0x00, 0x00],
+            },
+            &[0x0A, 0x00, 0x00, 0x00],
+        ),
+        // The scene is drawn through the padding's code below.
+        (
+            Bytes {
+                at: 0x17D1D,
+                bytes: &[0xE8, 0x7E, 0x87, 0x05, 0x00],
+            },
+            &[0xE8, 0xAE, 0x53, 0x08, 0x00],
+        ),
+        // The shadow map's first use of a record: the Glide mode's set-up
+        // loads it empty. 1.3 does so at 0045FC91.
+        (
+            Bytes {
+                at: 0x6EEAC,
+                bytes: &[0x6A, 0x02],
+            },
+            &[0x6A, 0x03],
+        ),
+        // The light map's four.
+        (
+            Bytes {
+                at: 0x6F270,
+                bytes: &[0x6A, 0x03],
+            },
+            &[0x6A, 0x02],
+        ),
+        (
+            Bytes {
+                at: 0x6F27F,
+                bytes: &[0x6A, 0x03],
+            },
+            &[0x6A, 0x02],
+        ),
+        (
+            Bytes {
+                at: 0x6F29F,
+                bytes: &[0x6A, 0x03],
+            },
+            &[0x6A, 0x02],
+        ),
+        (
+            Bytes {
+                at: 0x6F2AA,
+                bytes: &[0x6A, 0x03],
+            },
+            &[0x6A, 0x02],
+        ),
+        // The shadow map's other two.
+        (
+            Bytes {
+                at: 0x703EA,
+                bytes: &[0x6A, 0x02],
+            },
+            &[0x6A, 0x03],
+        ),
+        (
+            Bytes {
+                at: 0x703F6,
+                bytes: &[0x6A, 0x02],
+            },
+            &[0x6A, 0x03],
+        ),
+        // The record whose slots are free again with each picture.
+        (
+            Bytes {
+                at: 0x704F8,
+                bytes: &[0x6A, 0x03],
+            },
+            &[0x6A, 0x02],
+        ),
+        // The scene no longer draws the panel first.
+        (
+            Bytes {
+                at: 0x70502,
+                bytes: &[0xE8, 0x19, 0xEA, 0xFF, 0xFF],
+            },
+            &[0x90; 5],
+        ),
+        // The largest size goes through the padding's code below.
+        (
+            Bytes {
+                at: 0x7AB4E,
+                bytes: &[0x8B, 0x54, 0x24, 0x14, 0x8B, 0x44, 0x24, 0x18],
+            },
+            &[0xE9, 0x4D, 0x25, 0x02, 0x00, 0x90, 0x90, 0x90],
+        ),
+        // Padding: cmp word [ebp+20h],1 / jne over / mov [esp+14h],480 / mov
+        // [esp+18h],640 / over: mov edx,[esp+14h] / mov eax,[esp+18h] / jmp
+        // back.
+        (
+            Bytes {
+                at: 0x9D0A0,
+                bytes: &[0x00; 36],
+            },
+            &[
+                0x66, 0x83, 0x7D, 0x20, 0x01, 0x75, 0x10, 0xC7, 0x44, 0x24, 0x14, 0xE0, 0x01, 0x00,
+                0x00, 0xC7, 0x44, 0x24, 0x18, 0x80, 0x02, 0x00, 0x00, 0x8B, 0x54, 0x24, 0x14, 0x8B,
+                0x44, 0x24, 0x18, 0xE9, 0x92, 0xDA, 0xFD, 0xFF,
+            ],
+        ),
+        // Padding: push the scene's two arguments again / call the scene / add
+        // esp,8 / push 0 / call 4871C0h / pop ecx / test eax,eax / je over /
+        // call the panel's drawing (46EF20h) / over: ret.
+        (
+            Bytes {
+                at: 0x9D0D0,
+                bytes: &[0x00; 34],
+            },
+            &[
+                0xFF, 0x74, 0x24, 0x08, 0xFF, 0x74, 0x24, 0x08, 0xE8, 0xC3, 0x33, 0xFD, 0xFF, 0x83,
+                0xC4, 0x08, 0x6A, 0x00, 0xE8, 0xD9, 0xA0, 0xFE, 0xFF, 0x59, 0x85, 0xC0, 0x74, 0x05,
+                0xE8, 0x2F, 0x1E, 0xFD, 0xFF, 0xC3,
+            ],
+        ),
+    ],
+    data: &[],
+};
+
 /// Hardcore 4x4's palette fade (4X4.EXE, 00420CE0), which takes the
 /// colours down a step a frame towards black: ECX is the frame's length
 /// times 4, EDX the time now and EBX the time the fade ends. Each frame
@@ -2438,6 +2631,50 @@ const ISHAR3_DISK_SPEED_DIV_ZERO: CodePatch = CodePatch {
     data: &[],
 };
 
+// Brickbuster's BUSTER.EXE (79,872 bytes), segment 2. A successful
+// PeekMessage reaches the comparison with WM_MOUSEMOVE. Check for WM_QUIT
+// there as well, so the existing return at 08EFh uses MSG.wParam and the
+// game returns before drawing in the WM_QUIT iteration.
+const BRICKBUSTER_QUIT: CodePatch = CodePatch {
+    checks: &[
+        // or ax,ax / je 087Eh: an empty peek still goes around the patch.
+        Bytes {
+            at: 0x085F,
+            bytes: &[0x0B, 0xC0, 0x74, 0x1B],
+        },
+        // je 087Eh, the original skip for WM_MOUSEMOVE.
+        Bytes {
+            at: 0x0868,
+            bytes: &[0x74, 0x14],
+        },
+        // mov ax,[bp-14h] / jmp 0806h, the return with MSG.wParam.
+        Bytes {
+            at: 0x08EF,
+            bytes: &[0x8B, 0x46, 0xEC, 0xE9, 0x11, 0xFF],
+        },
+    ],
+    irq_handler: None,
+    patches: &[(
+        // cmp word [bp-16h],0200h, to jmp 0933h / nop / nop.
+        Bytes {
+            at: 0x0863,
+            bytes: &[0x81, 0x7E, 0xEA, 0x00, 0x02],
+        },
+        &[0xE9, 0xCD, 0x00, 0x90, 0x90],
+    )],
+    data: &[],
+};
+
+// At 0933h, preserve the original comparison for every other message.
+// The jump back to 0868h preserves its flags for the original branch.
+const BRICKBUSTER_QUIT_ADDED: &[u8] = &[
+    0x83, 0x7E, 0xEA, 0x12, // cmp word [bp-16h],WM_QUIT
+    0x74, 0x08, // je 0941h
+    0x81, 0x7E, 0xEA, 0x00, 0x02, // cmp word [bp-16h],WM_MOUSEMOVE
+    0xE9, 0x27, 0xFF, // jmp 0868h
+    0xE9, 0xAB, 0xFF, // jmp 08EFh
+];
+
 /// NFL Football's NFL.EXE (295,040 bytes), segment 1: the routine that
 /// changes the screen (02EEh). As it leaves the coin toss (state 3), it
 /// destroys the main window's children in a loop and deletes a bitmap, but
@@ -2666,6 +2903,16 @@ pub const FIXES: &[Fix] = &[
         },
     },
     Fix {
+        name: "myth-tfl-15-3dfx",
+        game: "Myth: The Fallen Lords 1.5",
+        reason: "in the 3Dfx mode the ground is black, and the panel and the map are missing",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "MYTH_TFL.EXE",
+            size: 745_472,
+            code: &MYTH_TFL_15_3DFX,
+        },
+    },
+    Fix {
         name: "hardcore-4x4-quit-fade",
         game: "Hardcore 4x4",
         reason: "quitting a race can stop the game with a divide error after a frame \
@@ -2891,6 +3138,25 @@ pub const FIXES: &[Fix] = &[
             program: "PAJAMA.HE1",
             size: 124_416_431,
             code: &PAJAMA_SAM_BRANCH_SOCK,
+        },
+    },
+    Fix {
+        name: "brickbuster-quit",
+        game: "Brickbuster (1995)",
+        reason: "closing the game destroys its window but leaves its message loop running",
+        kind: Kind::Win16ProgramAtLoad {
+            program: "BUSTER.EXE",
+            size: 79_872,
+            patches: &[Win16Patch {
+                segment: 2,
+                code: &BRICKBUSTER_QUIT,
+                added: Some(Bytes {
+                    at: 0x0933,
+                    bytes: BRICKBUSTER_QUIT_ADDED,
+                }),
+                selectors: &[],
+                imports: &[],
+            }],
         },
     },
     Fix {

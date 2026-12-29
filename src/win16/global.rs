@@ -609,6 +609,12 @@ fn free_where(cpu: &mut Cpu, which: impl Fn(&State, &Arena) -> bool) {
     }
 }
 
+/// Whether an ordinary clipboard block was given to the system.
+pub(super) fn clipboard_owned(cpu: &Cpu, handle: u16) -> bool {
+    arena(&cpu.bus.win32.win16, handle)
+        .is_some_and(|block| block.owner == 0 && *block.owner_given && block.size != 0)
+}
+
 /// FarSetOwner(handle, owner).
 pub fn give(cpu: &mut Cpu, handle: u16, owner: u16) {
     if let Some(a) = arena_mut(&mut cpu.bus.win32.win16, handle) {

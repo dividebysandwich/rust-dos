@@ -1,0 +1,34 @@
+parent initialize 00000000
+parent GetClipboard 00000000
+QueryGetData 00000000
+GetData 00000000
+text (1 first, 2 second) 00000001
+GetDataHere 00000000
+EnumFormatEtc 00000000
+GetClipboard while caller holds lock 800401D0
+child raw open 00000000
+child initialize 00000000
+child GetClipboard under lock 800401D0
+child lock failure clears output 00000001
+child complete
+child holds clipboard 00000001
+child complete
+parent retained object while child holds lock 00000000
+QueryGetData 00000000
+GetData 800401D0
+GetDataHere 800401D0
+EnumFormatEtc 800401D0
+child complete
+child opens 00000001
+child publishes without emptying 00000001
+child remains a non-owner 00000001
+child takes ownership 00000001
+child publishes after emptying 00000001
+child complete
+parent retained object after replacement 00000000
+QueryGetData 00000000
+GetData 00000000
+text (1 first, 2 second) 00000002
+GetDataHere 00000000
+EnumFormatEtc 00000000
+done

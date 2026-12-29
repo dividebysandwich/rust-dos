@@ -7444,7 +7444,7 @@ fn fpu_signs_of_empty_registers_change_as_in_their_handlers() {
 }
 
 #[test]
-fn fpu_sign_changes_call_no_handler_on_arm64() {
+fn fpu_sign_changes_call_no_handler() {
     const ROUNDS: u32 = 1000;
     let (mut a, mut b) = twins(|rig| {
         rig.write32(DATA, 1.5f32.to_bits());
@@ -7467,7 +7467,7 @@ fn fpu_sign_changes_call_no_handler_on_arm64() {
     });
     run_both(&mut a, &mut b);
     assert_eq!([DATA, DATA + 4].map(|at| b.read32(at)), [1.5, -1.5].map(f32::to_bits));
-    if AVAILABLE && cfg!(target_arch = "aarch64") {
+    if AVAILABLE {
         let calls = b.cpu.dynrec.calls().map_or(0, |c| c.fpu);
         assert!(calls < ROUNDS as u64 / 10, "{calls} calls in {ROUNDS} rounds");
     }
@@ -9802,10 +9802,10 @@ fn fpu_code_runs_under_every_stack_top() {
 #[test]
 fn fpu_code_runs_under_every_rounding() {
     // A function of x87 sums and stores for each control word, always
-    // called with that one, so that it can stay translated for it (ARM64).
-    // Another is called with all of them in turn. In each, an FLDCW in the
-    // middle chops, as compilers' conversions to integers do, and one way
-    // to the last stores goes through it again.
+    // called with that one, so that it can stay translated for it. Another
+    // is called with all of them in turn. In each, an FLDCW in the middle
+    // chops, as compilers' conversions to integers do, and one way to the
+    // last stores goes through it again.
     const CONTROLS: [u32; 8] =
         [0x027F, 0x007F, 0x037F, 0x0E7F, 0x0C7F, 0x067F, 0x0A7F, 0x0F7F];
     let (input, output) = (DATA, DATA + 0x1000);
@@ -9876,7 +9876,7 @@ fn fpu_code_runs_under_every_rounding() {
     // 1/3 - 2.8 as a single, to nearest and chopped.
     let single = |i: u32| b.read32(output + 128 * i);
     assert_ne!(single(0), single(3));
-    if AVAILABLE && cfg!(target_arch = "aarch64") {
+    if AVAILABLE {
         // `EXIT_TOP`, for the function called with all of them.
         assert!(stats.exits[16] > 0, "{:?}", stats);
     }
@@ -9918,7 +9918,7 @@ fn a_block_run_once_under_a_rare_rounding_keeps_its_inline_sums() {
             }));
         });
         let stats = run_both(&mut a, &mut b);
-        if AVAILABLE && cfg!(target_arch = "aarch64") {
+        if AVAILABLE {
             // `EXIT_TOP`: it was translated again.
             assert_eq!(stats.exits[16], 1, "{:?}", stats);
         }
@@ -9928,8 +9928,54 @@ fn a_block_run_once_under_a_rare_rounding_keeps_its_inline_sums() {
 }
 
 #[test]
+fn integers_are_stored_right_in_a_block_that_knows_its_rounding() {
+    // A block translated for each way to round stores halves, a value that
+    // fits only one of the sizes, one that fits neither and a NaN, as
+    // integers of 16 and 32 bits, and as singles.
+    let values = [2.5, -2.5, 3.7, -3.7, -0.4, 40000.6, 3e9, f64::NAN];
+    for control in [0x027F, 0x067F, 0x0A7F, 0x0E7F] {
+        let (mut a, mut b) = twins(|rig| {
+            for (i, v) in values.into_iter().enumerate() {
+                let (at, bits) = (DATA + 8 * i as u32, f64::to_bits(v));
+                rig.write32(at, bits as u32);
+                rig.write32(at + 4, (bits >> 32) as u32);
+            }
+            rig.write32(DATA + 0x100, control);
+            rig.load(CODE, &asm32(CODE, |a| {
+                let mut next = a.create_label();
+                a.fninit()?;
+                a.fldcw(word_ptr(DATA + 0x100))?;
+                a.xor(ebx, ebx)?;
+                a.set_label(&mut next)?;
+                a.fld(qword_ptr(DATA + ebx * 8))?;
+                a.fist(word_ptr(DATA + 0x200 + ebx * 4))?;
+                a.fist(dword_ptr(DATA + 0x300 + ebx * 4))?;
+                a.fstp(dword_ptr(DATA + 0x400 + ebx * 4))?;
+                a.inc(ebx)?;
+                a.cmp(ebx, values.len() as u32)?;
+                a.jb(next)?;
+                a.hlt()
+            }));
+        });
+        run_both(&mut a, &mut b);
+        let stored = |from: u32| -> Vec<u32> {
+            (0..values.len() as u32 * 4).step_by(4).map(|o| b.read32(DATA + from + o)).collect()
+        };
+        let whole = stored(0x300);
+        let want: [i32; 2] = match control {
+            0x027F => [2, -2],
+            0x067F => [2, -3],
+            0x0A7F => [3, -2],
+            _ => [2, -2],
+        };
+        assert_eq!([whole[0] as i32, whole[1] as i32], want, "{control:04X}");
+        assert_eq!([whole[6], whole[7]], [0x8000_0000; 2], "{control:04X}");
+    }
+}
+
+#[test]
 fn a_handler_that_changes_the_rounding_in_a_block_is_seen_after_it() {
-    // Blocks that know their control word (ARM64), in which an FNINIT and an
+    // Blocks that know their control word, in which an FNINIT and an
     // FLDENV, which run in their handlers, change it: what comes after them
     // rounds as they say.
     let (input, output) = (DATA, DATA + 0x1000);

@@ -130,6 +130,534 @@ fn put_text(code: &mut Code, at: u16, text: &[u8]) {
     }
 }
 
+/// Windows 98 SE's OLE2 reports the task's COM history when there is
+/// no OLE clipboard object (data/ole-clipboard/windows98se-86box.txt).
+#[test]
+fn ole_flush_clipboard_checks_com_initialization_history() {
+    const OLE_FLUSH_CLIPBOARD: u16 = 76;
+    const CO_INITIALIZE: u16 = 2;
+    const CO_UNINITIALIZE: u16 = 3;
+    const CO_E_NOTINITIALIZED: u32 = 0x8004_01F0;
+    const OLE16_E_FAIL: u32 = 0x8000_0008;
+    let mut code = Code::new();
+    code.call("OLE2", OLE_FLUSH_CLIPBOARD);
+    expect_dx_ax(&mut code, CO_E_NOTINITIALIZED, 1);
+    code.push(0).push(0).call("COMPOBJ", CO_INITIALIZE);
+    expect_dx_ax(&mut code, 0, 2);
+    code.call("OLE2", OLE_FLUSH_CLIPBOARD);
+    expect_dx_ax(&mut code, OLE16_E_FAIL, 3);
+    code.call("COMPOBJ", CO_UNINITIALIZE);
+    code.call("OLE2", OLE_FLUSH_CLIPBOARD);
+    expect_dx_ax(&mut code, OLE16_E_FAIL, 4);
+    code.emit(&[0xB0, 0]).exit_al();
+
+    let (exit, log) = run("ole2_flush_clipboard_history", program(&code, CODE));
+    assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}
+
+/// The test pushes any arguments first, in reverse order, then
+/// the object's far pointer. Its methods are far cdecl calls.
+fn clipboard_method(code: &mut Code, object: u16, index: u8, words: u8) {
+    push_word(code, object + 2);
+    push_word(code, object);
+    les_bx(code, object);
+    code.emit(&[0x26, 0xC4, 0x1F]) // les bx, es:[bx]
+        .emit(&[0x26, 0xFF, 0x5F, 4 * index])
+        .emit(&[0x83, 0xC4, 2 * (words + 2)]);
+}
+
+/// Windows 98 SE leaves the output untouched before COM starts.
+/// An initialized task gets an empty IDataObject and an enumerator.
+#[test]
+fn ole_get_clipboard_provides_an_empty_data_object() {
+    const OLE_GET_CLIPBOARD: u16 = 50;
+    const FORMAT: u16 = 0x80;
+    const MEDIUM: u16 = 0x98;
+    const ENUMERATOR: u16 = 0xA8;
+    const FETCHED: u16 = 0xB0;
+    const CLONE: u16 = 0xB8;
+    const CANONICAL: u16 = 0xC0;
+    const TARGET: u16 = 0xD4;
+
+    let mut code = Code::new();
+    set(&mut code, OUT, 0x1111);
+    set(&mut code, OUT + 2, 0x2222);
+    push_ds(&mut code, OUT);
+    code.call("OLE2", OLE_GET_CLIPBOARD);
+    expect_dx_ax(&mut code, 0x8004_01F0, 1);
+    expect(&mut code, OUT, 0x1111, 2);
+    expect(&mut code, OUT + 2, 0x2222, 2);
+
+    code.push(0).push(0).call("OLE2", OLE_INITIALIZE);
+    expect_dx_ax(&mut code, 0, 3);
+    push_ds(&mut code, OUT);
+    code.call("OLE2", OLE_GET_CLIPBOARD);
+    expect_dx_ax(&mut code, 0, 4);
+
+    for (i, word) in [1, 0, 0, 1, 0, 0xFFFF, 0xFFFF, 1, 0].into_iter().enumerate() {
+        set(&mut code, FORMAT + 2 * i as u16, word);
+    }
+    push_ds(&mut code, FORMAT);
+    clipboard_method(&mut code, OUT, 5, 2); // QueryGetData(CF_TEXT)
+    expect_dx_ax(&mut code, 0x8004_006A, 5);
+    for word in 0..6 {
+        set(&mut code, MEDIUM + 2 * word, 0x1111);
+    }
+    push_ds(&mut code, MEDIUM);
+    push_ds(&mut code, FORMAT);
+    clipboard_method(&mut code, OUT, 3, 4); // GetData(CF_TEXT)
+    expect_dx_ax(&mut code, 0x8004_0064, 6);
+    for word in 0..6 {
+        expect(&mut code, MEDIUM + 2 * word, 0, 7);
+    }
+    set(&mut code, MEDIUM, 1); // TYMED_HGLOBAL with a null handle
+    push_ds(&mut code, MEDIUM);
+    push_ds(&mut code, FORMAT);
+    clipboard_method(&mut code, OUT, 4, 4); // GetDataHere(CF_TEXT)
+    expect_dx_ax(&mut code, 0x8004_006A, 17);
+    set(&mut code, MEDIUM, 0); // TYMED_NULL
+    push_ds(&mut code, MEDIUM);
+    push_ds(&mut code, FORMAT);
+    clipboard_method(&mut code, OUT, 4, 4);
+    expect_dx_ax(&mut code, 0x8004_0064, 18);
+
+    for (word, value) in [12, 0, 0, 0, 0, 0].into_iter().enumerate() {
+        set(&mut code, TARGET + 2 * word as u16, value);
+    }
+    set(&mut code, FORMAT + 2, TARGET);
+    code.emit(&[0x8C, 0x1E, lo(FORMAT + 4), hi(FORMAT + 4)]); // mov [ptd+2],ds
+    set(&mut code, FORMAT + 6, 4); // DVASPECT_ICON
+    set(&mut code, FORMAT + 10, 14);
+    set(&mut code, FORMAT + 12, 0);
+    set(&mut code, FORMAT + 14, 2); // TYMED_FILE
+    push_ds(&mut code, CANONICAL);
+    push_ds(&mut code, FORMAT);
+    clipboard_method(&mut code, OUT, 6, 4); // GetCanonicalFormatEtc
+    expect_dx_ax(&mut code, 0, 8);
+    expect(&mut code, CANONICAL, 1, 9);
+    expect(&mut code, CANONICAL + 2, 0, 9);
+    expect(&mut code, CANONICAL + 4, 0, 9);
+    expect(&mut code, CANONICAL + 6, 1, 9);
+    expect(&mut code, CANONICAL + 10, 0xFFFF, 9);
+    expect(&mut code, CANONICAL + 12, 0xFFFF, 9);
+    expect(&mut code, CANONICAL + 14, 2, 9);
+
+    push_ds(&mut code, ENUMERATOR);
+    code.push(0).push(1); // DATADIR_GET
+    clipboard_method(&mut code, OUT, 8, 4);
+    expect_dx_ax(&mut code, 0, 10);
+    set(&mut code, FORMAT, 0x1111);
+    set(&mut code, FETCHED, 99);
+    push_ds(&mut code, FETCHED);
+    push_ds(&mut code, FORMAT);
+    code.push(0).push(1);
+    clipboard_method(&mut code, ENUMERATOR, 3, 6); // Next(1, &format, &fetched)
+    expect_dx_ax(&mut code, 1, 11);
+    expect(&mut code, FETCHED, 0, 12);
+    expect(&mut code, FORMAT, 0x1111, 13);
+    push_ds(&mut code, CLONE);
+    clipboard_method(&mut code, ENUMERATOR, 6, 2);
+    expect_dx_ax(&mut code, 0x8000_0002, 14);
+    clipboard_method(&mut code, ENUMERATOR, 2, 0);
+    expect_dx_ax(&mut code, 0, 15);
+    clipboard_method(&mut code, OUT, 2, 0);
+    expect_dx_ax(&mut code, 0, 16);
+    code.call("OLE2", OLE_UNINITIALIZE);
+    code.emit(&[0xB0, 0]).exit_al();
+
+    let (exit, log) = run("ole2_empty_clipboard_object", program(&code, CODE));
+    assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}
+
+/// A Win16-owned plain text block stays on the clipboard across
+/// OleFlushClipboard and is copied by the native IDataObject path.
+#[test]
+fn ole_clipboard_reads_win16_text_and_empty_releases_the_original() {
+    const GLOBAL_ALLOC: u16 = 15;
+    const GLOBAL_LOCK: u16 = 18;
+    const GLOBAL_UNLOCK: u16 = 19;
+    const GLOBAL_SIZE: u16 = 20;
+    const OPEN_CLIPBOARD: u16 = 137;
+    const CLOSE_CLIPBOARD: u16 = 138;
+    const EMPTY_CLIPBOARD: u16 = 139;
+    const SET_CLIPBOARD_DATA: u16 = 141;
+    const GET_CLIPBOARD_DATA: u16 = 142;
+    const OLE_GET_CLIPBOARD: u16 = 50;
+    const OLE_FLUSH_CLIPBOARD: u16 = 76;
+    const HGLOBAL: u16 = 0x70;
+    const OWNER: u16 = 0x74;
+    const FORMAT: u16 = 0x80;
+    const MEDIUM: u16 = 0x98;
+
+    let mut guest = crate::task_program::Program::default();
+    guest.create_window(b"Clipboard owner\0");
+    let code = &mut guest.code;
+    store_dx_ax(code, OWNER);
+    code.push(2).push(0).push(4).call("KERNEL", GLOBAL_ALLOC);
+    store_dx_ax(code, HGLOBAL);
+    push_word(code, HGLOBAL);
+    code.call("KERNEL", GLOBAL_LOCK)
+        .emit(&[0x8E, 0xC2, 0x8B, 0xD8]) // mov es,dx; mov bx,ax
+        .emit(&[0x26, 0xC7, 0x07, b'A', b'B'])
+        .emit(&[0x26, 0xC7, 0x47, 2, b'C', 0]);
+    push_word(code, HGLOBAL);
+    code.call("KERNEL", GLOBAL_UNLOCK);
+    push_word(code, OWNER);
+    code.call("USER", OPEN_CLIPBOARD);
+    store_dx_ax(code, BLOCK);
+    expect(code, BLOCK, 1, 1);
+    code.call("USER", EMPTY_CLIPBOARD);
+    code.push(1);
+    push_word(code, HGLOBAL);
+    code.call("USER", SET_CLIPBOARD_DATA);
+    store_dx_ax(code, BLOCK);
+    expect_same(code, BLOCK, HGLOBAL, 2);
+    code.push(1).call("USER", GET_CLIPBOARD_DATA);
+    store_dx_ax(code, BLOCK);
+    expect_same(code, BLOCK, HGLOBAL, 3);
+    code.call("USER", CLOSE_CLIPBOARD);
+
+    code.push(0).push(0).call("OLE2", OLE_INITIALIZE);
+    code.call("OLE2", OLE_FLUSH_CLIPBOARD);
+    expect_dx_ax(code, 0x8000_0008, 4);
+    push_ds(code, OUT);
+    code.call("OLE2", OLE_GET_CLIPBOARD);
+    expect_dx_ax(code, 0, 5);
+    for (i, word) in [1, 0, 0, 1, 0, 0xFFFF, 0xFFFF, 1, 0].into_iter().enumerate() {
+        set(code, FORMAT + 2 * i as u16, word);
+    }
+    push_ds(code, FORMAT);
+    clipboard_method(code, OUT, 5, 2); // QueryGetData(CF_TEXT)
+    expect_dx_ax(code, 0, 6);
+    push_ds(code, MEDIUM);
+    push_ds(code, FORMAT);
+    clipboard_method(code, OUT, 3, 4); // GetData(CF_TEXT)
+    expect_dx_ax(code, 0, 7);
+    expect(code, MEDIUM, 1, 8);
+    push_word(code, MEDIUM + 4);
+    code.call("KERNEL", GLOBAL_LOCK)
+        .emit(&[0x8E, 0xC2, 0x8B, 0xD8]);
+    for (i, byte) in b"ABC\0".iter().copied().enumerate() {
+        expect_es_bx(code, i as i8, byte, 9);
+    }
+    push_word(code, OWNER);
+    code.call("USER", OPEN_CLIPBOARD);
+    code.push(16).call("USER", GET_CLIPBOARD_DATA); // CF_LOCALE
+    store_dx_ax(code, BLOCK);
+    push_word(code, BLOCK);
+    code.call("KERNEL", GLOBAL_LOCK)
+        .emit(&[0x8E, 0xC2, 0x8B, 0xD8]);
+    for (i, byte) in [9, 4, 9, 4].into_iter().enumerate() {
+        expect_es_bx(code, i as i8, byte, 17);
+    }
+    push_word(code, BLOCK);
+    code.call("KERNEL", GLOBAL_UNLOCK);
+    set(code, BLOCK, 0x1111);
+    set(code, BLOCK + 2, 0x2222);
+    push_ds(code, BLOCK);
+    code.call("OLE2", OLE_GET_CLIPBOARD);
+    expect_dx_ax(code, 0x8004_01D0, 12);
+    expect(code, BLOCK, 0, 13);
+    expect(code, BLOCK + 2, 0, 14);
+    push_ds(code, FORMAT);
+    clipboard_method(code, OUT, 5, 2); // QueryGetData(CF_TEXT)
+    expect_dx_ax(code, 0, 15);
+    push_ds(code, MEDIUM);
+    push_ds(code, FORMAT);
+    clipboard_method(code, OUT, 3, 4); // GetData(CF_TEXT)
+    expect_dx_ax(code, 0x8004_01D0, 16);
+    clipboard_method(code, OUT, 2, 0);
+    expect_dx_ax(code, 0, 10);
+
+    code.call("USER", EMPTY_CLIPBOARD);
+    code.call("USER", CLOSE_CLIPBOARD);
+    push_word(code, HGLOBAL);
+    code.call("KERNEL", GLOBAL_SIZE);
+    expect_dx_ax(code, 0, 11);
+    code.call("OLE2", OLE_UNINITIALIZE);
+    code.emit(&[0xB0, 0]).exit_al();
+
+    let (exit, log) = run("ole2_clipboard_win16_text", guest.build(None));
+    assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}
+
+/// The Win98 SE file moniker's class, kind, equality and persistence
+/// queries for case variants and leading dot components.
+#[test]
+fn file_monikers_normalize_and_compare_paths_as_windows_98_se() {
+    const CREATE_FILE_MONIKER: u16 = 28;
+    const SECOND: u16 = 0x5C;
+    const SECOND_NAME: u16 = 0x64;
+    const VALUE: u16 = 0x80;
+
+    let mut code = Code::new();
+    put_text(&mut code, TEXT, b"BLOCKS.BRK");
+    put_text(&mut code, SECOND_NAME, br".\.\Blocks.Brk");
+
+    let create = |code: &mut Code, path, output| {
+        push_ds(code, path);
+        push_ds(code, output);
+        code.call("OLE2", CREATE_FILE_MONIKER);
+    };
+    create(&mut code, TEXT, OUT);
+    expect_dx_ax(&mut code, 0x8004_01F0, 1);
+
+    code.push(0).push(0).call("OLE2", OLE_INITIALIZE);
+    expect_dx_ax(&mut code, 0, 2);
+    create(&mut code, TEXT, OUT);
+    expect_dx_ax(&mut code, 0, 3);
+    create(&mut code, SECOND_NAME, SECOND);
+    expect_dx_ax(&mut code, 0, 4);
+
+    call_object(&mut code, OUT, 3, |code| push_ds(code, VALUE), 2);
+    expect_dx_ax(&mut code, 0, 5);
+    expect(&mut code, VALUE, 0x0303, 6);
+    call_object(&mut code, OUT, 22, |code| push_ds(code, VALUE), 2);
+    expect_dx_ax(&mut code, 0, 7);
+    expect(&mut code, VALUE, 2, 8);
+    expect(&mut code, VALUE + 2, 0, 8);
+
+    call_object(
+        &mut code,
+        OUT,
+        13,
+        |code| {
+            push_word(code, SECOND + 2);
+            push_word(code, SECOND);
+        },
+        2,
+    );
+    expect_dx_ax(&mut code, 0, 9);
+    call_object(&mut code, SECOND, 14, |code| push_ds(code, VALUE), 2);
+    expect_dx_ax(&mut code, 0, 10);
+    expect(&mut code, VALUE, 0x21FF, 11);
+    expect(&mut code, VALUE + 2, 0x000F, 11);
+    call_object(&mut code, SECOND, 7, |code| push_ds(code, VALUE), 2);
+    expect_dx_ax(&mut code, 0, 12);
+    expect(&mut code, VALUE, 0x0060, 13);
+    call_object(&mut code, OUT, 4, |_| {}, 0);
+    expect_dx_ax(&mut code, 1, 14);
+    call_object(
+        &mut code,
+        OUT,
+        20,
+        |code| {
+            push_ds(code, VALUE);
+            code.push(0).push(0).push(0).push(0);
+        },
+        6,
+    );
+    expect_dx_ax(&mut code, 0x8000_0003, 15);
+
+    call_object(&mut code, SECOND, 2, |_| {}, 0);
+    expect_dx_ax(&mut code, 0, 16);
+    call_object(&mut code, OUT, 2, |_| {}, 0);
+    expect_dx_ax(&mut code, 0, 17);
+    code.call("OLE2", OLE_UNINITIALIZE);
+    code.emit(&[0xB0, 0]).exit_al();
+
+    let (exit, log) = run("ole2_file_moniker", program(&code, CODE));
+    assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}
+
+/// The Win16 running table keeps distinct cookies for equivalent file
+/// monikers, returns registered objects and stops reporting the file
+/// after the final revocation.
+#[test]
+fn win16_running_table_registers_and_revokes_equivalent_files() {
+    const CREATE_FILE_MONIKER: u16 = 28;
+    const GET_RUNNING_OBJECT_TABLE: u16 = 30;
+    const TABLE: u16 = 0x70;
+    const AGAIN: u16 = 0x74;
+    const KEY: u16 = 0x80;
+    const EQUIVALENT: u16 = 0x84;
+    const OBJECT: u16 = 0x88;
+    const FIRST: u16 = 0x8C;
+    const DUPLICATE: u16 = 0x90;
+    const HIT: u16 = 0x94;
+    const SECOND_HIT: u16 = 0x98;
+    const CLASS: u16 = 0xA0;
+
+    let mut code = Code::new();
+    put_text(&mut code, TEXT, b"BLOCKS.BRK");
+    put_text(&mut code, SOURCE, br".\Blocks.Brk");
+    put_text(&mut code, DEST, b"OBJECT.BRK");
+
+    let table = |code: &mut Code, reserved, output| {
+        code.push(0).push(reserved);
+        push_ds(code, output);
+        code.call("OLE2", GET_RUNNING_OBJECT_TABLE);
+    };
+    set(&mut code, TABLE, 0x1111);
+    set(&mut code, TABLE + 2, 0x2222);
+    table(&mut code, 0, TABLE);
+    expect_dx_ax(&mut code, 0x8004_01F0, 1);
+    expect(&mut code, TABLE, 0x1111, 2);
+    expect(&mut code, TABLE + 2, 0x2222, 2);
+
+    code.push(0).push(0).call("OLE2", OLE_INITIALIZE);
+    expect_dx_ax(&mut code, 0, 3);
+    table(&mut code, 1, TABLE);
+    expect_dx_ax(&mut code, 0, 4);
+    table(&mut code, 0, AGAIN);
+    expect_dx_ax(&mut code, 0, 5);
+    expect_same(&mut code, TABLE, AGAIN, 6);
+    expect_same(&mut code, TABLE + 2, AGAIN + 2, 6);
+    call_object(&mut code, AGAIN, 2, |_| {}, 0);
+    expect_dx_ax(&mut code, 1, 7);
+
+    for (name, output) in [(TEXT, KEY), (SOURCE, EQUIVALENT), (DEST, OBJECT)] {
+        push_ds(&mut code, name);
+        push_ds(&mut code, output);
+        code.call("OLE2", CREATE_FILE_MONIKER);
+        expect_dx_ax(&mut code, 0, 8);
+    }
+
+    let is_running = |code: &mut Code| {
+        call_object(
+            code,
+            TABLE,
+            5,
+            |code| {
+                push_word(code, EQUIVALENT + 2);
+                push_word(code, EQUIVALENT);
+            },
+            2,
+        );
+    };
+    let lookup = |code: &mut Code, output| {
+        call_object(
+            code,
+            TABLE,
+            6,
+            |code| {
+                push_ds(code, output);
+                push_word(code, EQUIVALENT + 2);
+                push_word(code, EQUIVALENT);
+            },
+            4,
+        );
+    };
+    let register = |code: &mut Code, flags, object, output| {
+        call_object(
+            code,
+            TABLE,
+            3,
+            |code| {
+                push_ds(code, output);
+                push_word(code, KEY + 2);
+                push_word(code, KEY);
+                push_word(code, object + 2);
+                push_word(code, object);
+                code.push(0).push(flags);
+            },
+            8,
+        );
+    };
+    let revoke = |code: &mut Code, cookie| {
+        call_object(
+            code,
+            TABLE,
+            4,
+            |code| {
+                push_word(code, cookie + 2);
+                push_word(code, cookie);
+            },
+            2,
+        );
+    };
+
+    let different = |code: &mut Code, a, b, fail| {
+        code.emit(&[0xA1, lo(a), hi(a)]) // mov ax,[a]
+            .emit(&[0x33, 0x06, lo(b), hi(b)]) // xor ax,[b]
+            .emit(&[0x8B, 0x16, lo(a + 2), hi(a + 2)]) // mov dx,[a+2]
+            .emit(&[0x33, 0x16, lo(b + 2), hi(b + 2)]) // xor dx,[b+2]
+            .emit(&[0x09, 0xD0, 0x75, 0x06]) // or ax,dx; jne over exit
+            .emit(&[0xB0, fail, 0xB4, 0x4C, 0xCD, 0x21]);
+    };
+
+    is_running(&mut code);
+    expect_dx_ax(&mut code, 1, 9);
+    set(&mut code, HIT, 0x1111);
+    set(&mut code, HIT + 2, 0x2222);
+    lookup(&mut code, HIT);
+    expect_dx_ax(&mut code, 0x8004_01E3, 23);
+    expect(&mut code, HIT, 0, 24);
+    expect(&mut code, HIT + 2, 0, 24);
+    register(&mut code, 0, OBJECT, FIRST);
+    expect_dx_ax(&mut code, 0, 10);
+    is_running(&mut code);
+    expect_dx_ax(&mut code, 0, 11);
+    lookup(&mut code, HIT);
+    expect_dx_ax(&mut code, 0, 25);
+    lookup(&mut code, SECOND_HIT);
+    expect_dx_ax(&mut code, 0, 26);
+    different(&mut code, HIT, OBJECT, 27);
+    different(&mut code, HIT, SECOND_HIT, 28);
+    call_object(&mut code, HIT, 3, |code| push_ds(code, CLASS), 2);
+    expect_dx_ax(&mut code, 0, 29);
+    expect(&mut code, CLASS, 0x303, 30);
+    call_object(&mut code, HIT, 2, |_| {}, 0);
+    call_object(&mut code, SECOND_HIT, 2, |_| {}, 0);
+    register(&mut code, 0, OBJECT, DUPLICATE);
+    expect_dx_ax(&mut code, 0x0004_01E7, 12);
+    revoke(&mut code, DUPLICATE);
+    expect_dx_ax(&mut code, 0, 13);
+    is_running(&mut code);
+    expect_dx_ax(&mut code, 0, 14);
+    revoke(&mut code, FIRST);
+    expect_dx_ax(&mut code, 0, 15);
+    is_running(&mut code);
+    expect_dx_ax(&mut code, 1, 16);
+    revoke(&mut code, FIRST);
+    expect_dx_ax(&mut code, 0x8000_0003, 17);
+
+    register(&mut code, 2, OBJECT, FIRST);
+    expect_dx_ax(&mut code, 0, 18);
+    revoke(&mut code, FIRST);
+    expect_dx_ax(&mut code, 0, 19);
+    set(&mut code, DUPLICATE, 0x1111);
+    set(&mut code, DUPLICATE + 2, 0x2222);
+    register(&mut code, 4, OBJECT, DUPLICATE);
+    expect_dx_ax(&mut code, 0x8000_0003, 20);
+    expect(&mut code, DUPLICATE, 0, 21);
+    expect(&mut code, DUPLICATE + 2, 0, 21);
+
+    register(&mut code, 1, OBJECT, FIRST);
+    expect_dx_ax(&mut code, 0, 31);
+    call_object(&mut code, OBJECT, 2, |_| {}, 0);
+    expect_dx_ax(&mut code, 0, 32);
+    is_running(&mut code);
+    expect_dx_ax(&mut code, 0, 33);
+    lookup(&mut code, HIT);
+    expect_dx_ax(&mut code, 0, 34);
+    call_object(&mut code, HIT, 3, |code| push_ds(code, CLASS), 2);
+    expect_dx_ax(&mut code, 0, 35);
+    call_object(&mut code, HIT, 2, |_| {}, 0);
+    revoke(&mut code, FIRST);
+    expect_dx_ax(&mut code, 0, 36);
+
+    // An application object in the same task is returned as-is.
+    register(&mut code, 0, TABLE, FIRST);
+    expect_dx_ax(&mut code, 0, 37);
+    lookup(&mut code, HIT);
+    expect_dx_ax(&mut code, 0, 38);
+    expect_same(&mut code, HIT, TABLE, 39);
+    expect_same(&mut code, HIT + 2, TABLE + 2, 39);
+    revoke(&mut code, FIRST);
+    expect_dx_ax(&mut code, 0, 40);
+    call_object(&mut code, TABLE, 2, |_| {}, 0);
+    expect_dx_ax(&mut code, 0, 22);
+    for object in [KEY, EQUIVALENT] {
+        call_object(&mut code, object, 2, |_| {}, 0);
+    }
+    code.call("OLE2", OLE_UNINITIALIZE);
+    code.emit(&[0xB0, 0]).exit_al();
+
+    let (exit, log) = run("ole2_running_file_monikers", program(&code, CODE));
+    assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}
+
 /// A Visual Basic 4 program's first calls: OleInitialize, the task
 /// allocator from CoGetMalloc and a block from it, BSTRs, a VARIANT
 /// changed to text, numbers from and to text, an interface's GUID
@@ -1808,4 +2336,145 @@ fn active_object_duplicates_keep_one_reference_until_uninitialize() {
     code.emit(&[0xB0, 0]).exit_al();
     let (exit, log) = run("ole2_active_object_lifetime", program(&code, CODE));
     assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}
+
+#[test]
+fn release_stg_medium_clears_the_type_but_leaves_the_win16_global_handle() {
+    const GLOBAL_ALLOC: u16 = 15;
+    const GLOBAL_SIZE: u16 = 20;
+    const RELEASE_STG_MEDIUM: u16 = 32;
+    const MEDIUM: u16 = 0x40;
+    const HANDLE: u16 = MEDIUM + 4;
+    const SAVED_HANDLE: u16 = MEDIUM + 12;
+    const SAVED_SIZE: u16 = MEDIUM + 14;
+
+    let mut code = Code::new();
+    code.push(2).push(0).push(16).call("KERNEL", GLOBAL_ALLOC);
+    code.emit(&[0xA3, lo(HANDLE), hi(HANDLE)]); // mov [HANDLE],ax
+    code.emit(&[0xA3, lo(SAVED_HANDLE), hi(SAVED_HANDLE)]);
+    set(&mut code, MEDIUM, 1); // TYMED_HGLOBAL
+    push_word(&mut code, HANDLE);
+    code.call("KERNEL", GLOBAL_SIZE);
+    store_dx_ax(&mut code, SAVED_SIZE);
+    code.emit(&[0x09, 0xD0, 0x75, 0x06]); // or ax,dx; jnz over exit 1
+    code.emit(&[0xB0, 1, 0xB4, 0x4C, 0xCD, 0x21]);
+
+    push_ds(&mut code, MEDIUM);
+    code.call("OLE2", RELEASE_STG_MEDIUM);
+    expect(&mut code, MEDIUM, 0, 2);
+    expect(&mut code, MEDIUM + 2, 0, 3);
+
+    push_word(&mut code, HANDLE);
+    code.call("KERNEL", GLOBAL_SIZE);
+    store_dx_ax(&mut code, OUT);
+    expect_same(&mut code, HANDLE, SAVED_HANDLE, 4);
+    expect_same(&mut code, OUT, SAVED_SIZE, 5);
+    expect_same(&mut code, OUT + 2, SAVED_SIZE + 2, 6);
+
+    set(&mut code, MEDIUM, 1);
+    set(&mut code, MEDIUM + 2, 0xA55A);
+    push_ds(&mut code, MEDIUM);
+    code.call("OLE2", RELEASE_STG_MEDIUM);
+    expect(&mut code, MEDIUM, 0, 7);
+    expect(&mut code, MEDIUM + 2, 0, 8);
+
+    code.emit(&[0xB0, 0]).exit_al();
+    let (exit, log) = run("ole2_release_stg_medium_global", program(&code, CODE));
+    assert_eq!(exit, 0, "check {exit} failed
+{log}");
+}
+
+/// The three Win16 entry points agree with the date probe on real
+/// Windows, including locale order, flags and failed writes.
+#[test]
+fn automation_date_strings_match_windows_98_se() {
+    const DATE_OUT: u16 = 0x60;
+    const VAR_DATE_FROM_STR: u16 = 80;
+    const VARIANT_CHANGE_TYPE_EX: u16 = 108;
+    const VARIANT_NOUSEROVERRIDE: u16 = 0x0004;
+    let rows: Vec<_> = include_str!("data/ole-date/windows98se-86box.txt")
+        .lines()
+        .take_while(|line| *line != "done")
+        .collect();
+    let hex = |s: &str| u64::from_str_radix(s, 16).unwrap();
+    let mut code = Code::new();
+    let (mut text, mut lcid) = (Vec::new(), 0u32);
+    for (index, row) in rows.iter().enumerate() {
+        let check = u8::try_from(index + 1).unwrap();
+        let mut fields = row.split_ascii_whitespace();
+        let kind = fields.next().unwrap();
+        let _case = fields.next().unwrap();
+        let (at, status, bits) = if kind == "date" {
+            text = row
+                .split_once(" <")
+                .unwrap()
+                .1
+                .strip_suffix('>')
+                .unwrap()
+                .chars()
+                .map(|character| u8::try_from(u32::from(character)).unwrap())
+                .collect();
+            lcid = hex(fields.next().unwrap()) as u32;
+            let flags = hex(fields.next().unwrap()) as u32;
+            for (i, word) in [0x1111, 0x1111, 0x2222, 0x2222].into_iter().enumerate() {
+                set(&mut code, DATE_OUT + 2 * i as u16, word);
+            }
+            put_text(&mut code, TEXT, &text);
+            push_ds(&mut code, TEXT);
+            code.push((lcid >> 16) as u16)
+                .push(lcid as u16)
+                .push((flags >> 16) as u16)
+                .push(flags as u16);
+            push_ds(&mut code, DATE_OUT);
+            code.call("OLE2DISP", VAR_DATE_FROM_STR);
+            (DATE_OUT, hex(fields.next().unwrap()), hex(fields.next().unwrap()))
+        } else {
+            let flags = match kind {
+                "var" | "default" => 0,
+                "noovr" => VARIANT_NOUSEROVERRIDE,
+                _ => panic!("unexpected native date row {row}"),
+            };
+            let vt = hex(fields.next().unwrap()) as u16;
+            push_ds(&mut code, TEXT);
+            code.push(text.len() as u16).call("OLE2DISP", SYS_ALLOC_STRING_LEN);
+            store_dx_ax(&mut code, SOURCE + 8);
+            set(&mut code, SOURCE, 8);
+            for offset in (0..16).step_by(2) {
+                set(&mut code, DEST + offset, 0);
+            }
+            push_ds(&mut code, DEST);
+            push_ds(&mut code, SOURCE);
+            if kind == "default" {
+                code.push(flags).push(7).call("OLE2DISP", VARIANT_CHANGE_TYPE);
+            } else {
+                code.push((lcid >> 16) as u16)
+                    .push(lcid as u16)
+                    .push(flags)
+                    .push(7)
+                    .call("OLE2DISP", VARIANT_CHANGE_TYPE_EX);
+            }
+            expect(&mut code, DEST, vt, check);
+            (DEST + 8, hex(fields.next().unwrap()), hex(fields.next().unwrap()))
+        };
+        expect_dx_ax(&mut code, status as u32, check);
+        for word in 0..4 {
+            expect(&mut code, at + 2 * word, (bits >> (16 * word)) as u16, check);
+        }
+        if kind != "date" {
+            push_word(&mut code, SOURCE + 10);
+            push_word(&mut code, SOURCE + 8);
+            code.call("OLE2DISP", 6); // SysFreeString
+        }
+    }
+    code.emit(&[0xB0, 0]).exit_al();
+    let (exit, log) = win16::run_with("ole2_automation_dates", program(&code, CODE), |cpu, _| {
+        cpu.bus.cmos.set_now(
+            chrono::NaiveDate::from_ymd_opt(2026, 6, 25)
+                .unwrap()
+                .and_hms_opt(12, 0, 0)
+                .unwrap(),
+        );
+    });
+    let row = rows.get(usize::from(exit).saturating_sub(1));
+    assert_eq!(exit, 0, "native date case {row:?} failed\n{log}");
 }
