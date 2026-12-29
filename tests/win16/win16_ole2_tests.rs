@@ -381,6 +381,85 @@ fn ole_clipboard_reads_win16_text_and_empty_releases_the_original() {
     assert_eq!(exit, 0, "check {exit} failed\n{log}");
 }
 
+/// The Win98 SE file moniker's class, kind, equality and persistence
+/// queries for case variants and leading dot components.
+#[test]
+fn file_monikers_normalize_and_compare_paths_as_windows_98_se() {
+    const CREATE_FILE_MONIKER: u16 = 28;
+    const SECOND: u16 = 0x5C;
+    const SECOND_NAME: u16 = 0x64;
+    const VALUE: u16 = 0x80;
+
+    let mut code = Code::new();
+    put_text(&mut code, TEXT, b"BLOCKS.BRK");
+    put_text(&mut code, SECOND_NAME, br".\.\Blocks.Brk");
+
+    let create = |code: &mut Code, path, output| {
+        push_ds(code, path);
+        push_ds(code, output);
+        code.call("OLE2", CREATE_FILE_MONIKER);
+    };
+    create(&mut code, TEXT, OUT);
+    expect_dx_ax(&mut code, 0x8004_01F0, 1);
+
+    code.push(0).push(0).call("OLE2", OLE_INITIALIZE);
+    expect_dx_ax(&mut code, 0, 2);
+    create(&mut code, TEXT, OUT);
+    expect_dx_ax(&mut code, 0, 3);
+    create(&mut code, SECOND_NAME, SECOND);
+    expect_dx_ax(&mut code, 0, 4);
+
+    call_object(&mut code, OUT, 3, |code| push_ds(code, VALUE), 2);
+    expect_dx_ax(&mut code, 0, 5);
+    expect(&mut code, VALUE, 0x0303, 6);
+    call_object(&mut code, OUT, 22, |code| push_ds(code, VALUE), 2);
+    expect_dx_ax(&mut code, 0, 7);
+    expect(&mut code, VALUE, 2, 8);
+    expect(&mut code, VALUE + 2, 0, 8);
+
+    call_object(
+        &mut code,
+        OUT,
+        13,
+        |code| {
+            push_word(code, SECOND + 2);
+            push_word(code, SECOND);
+        },
+        2,
+    );
+    expect_dx_ax(&mut code, 0, 9);
+    call_object(&mut code, SECOND, 14, |code| push_ds(code, VALUE), 2);
+    expect_dx_ax(&mut code, 0, 10);
+    expect(&mut code, VALUE, 0x21FF, 11);
+    expect(&mut code, VALUE + 2, 0x000F, 11);
+    call_object(&mut code, SECOND, 7, |code| push_ds(code, VALUE), 2);
+    expect_dx_ax(&mut code, 0, 12);
+    expect(&mut code, VALUE, 0x0060, 13);
+    call_object(&mut code, OUT, 4, |_| {}, 0);
+    expect_dx_ax(&mut code, 1, 14);
+    call_object(
+        &mut code,
+        OUT,
+        20,
+        |code| {
+            push_ds(code, VALUE);
+            code.push(0).push(0).push(0).push(0);
+        },
+        6,
+    );
+    expect_dx_ax(&mut code, 0x8000_0003, 15);
+
+    call_object(&mut code, SECOND, 2, |_| {}, 0);
+    expect_dx_ax(&mut code, 0, 16);
+    call_object(&mut code, OUT, 2, |_| {}, 0);
+    expect_dx_ax(&mut code, 0, 17);
+    code.call("OLE2", OLE_UNINITIALIZE);
+    code.emit(&[0xB0, 0]).exit_al();
+
+    let (exit, log) = run("ole2_file_moniker", program(&code, CODE));
+    assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}
+
 /// A Visual Basic 4 program's first calls: OleInitialize, the task
 /// allocator from CoGetMalloc and a block from it, BSTRs, a VARIANT
 /// changed to text, numbers from and to text, an interface's GUID

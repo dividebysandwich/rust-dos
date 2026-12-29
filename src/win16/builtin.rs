@@ -799,7 +799,7 @@ pub(crate) fn mend(
         return Ok(());
     };
     let process = std::mem::take(&mut bus.win32.processes[index]);
-    mend_pascal_stubs(bus, &process, "OLE2", &[32, 50]);
+    mend_pascal_stubs(bus, &process, "OLE2", &[28, 32, 50]);
     if let Some(version) = version {
         if version < super::icm::SAVED {
             mend_pascal_stubs(bus, &process, "MSVIDEO", &[201, 202]);

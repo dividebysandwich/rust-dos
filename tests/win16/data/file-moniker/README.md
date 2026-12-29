@@ -11,3 +11,8 @@ from C: after the final line, done.
 The probe checks CreateFileMoniker before and after OLE initialization,
 the file class and kind, display names, and comparison of equivalent
 paths. It uses only invented paths.
+
+Build filemk-paths.c as FILEMK.EXE and run it the same way. It checks
+normalization of dot components, parent components, forward and
+repeated separators, and drive-relative paths. It also checks
+GetDisplayName with a null bind context, IsDirty, Hash and GetSizeMax.

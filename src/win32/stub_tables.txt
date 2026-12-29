@@ -8063,6 +8063,15 @@ ClipboardEnumNext
 ClipboardEnumSkip
 ClipboardEnumReset
 ClipboardEnumClone
+FileMonikerQueryInterface
+FileMonikerGetClassID
+FileMonikerIsDirty
+FileMonikerGetSizeMax
+FileMonikerIsEqual
+FileMonikerHash
+FileMonikerGetDisplayName
+FileMonikerIsSystemMoniker
+FileMonikerUnsupported
 
 MODULE USER
 MessageBox

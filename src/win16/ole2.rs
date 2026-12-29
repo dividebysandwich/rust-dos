@@ -46,6 +46,8 @@ use crate::win32::com::{
 pub(super) mod active;
 pub(super) mod clipboard;
 mod medium;
+pub(super) mod moniker;
+mod object;
 
 const K: &str = "KERNEL32.DLL";
 
@@ -413,7 +415,7 @@ pub static OLE2: Def = Def {
         missing("OleLoadFromStream", 25),
         missing("CreateBindCtx", 26),
         missing("CreateItemMoniker", 27),
-        missing("CreateFileMoniker", 28),
+        rust("CreateFileMoniker", 28, "ll", moniker::create_file),
         missing("CreateGenericComposite", 29),
         missing("GetRunningObjectTable", 30),
         missing("OleGetMalloc", 31),
