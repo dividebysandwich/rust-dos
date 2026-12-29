@@ -1,28 +1,34 @@
 {
   "cycles": 45000,
   "start_time": "1998-06-25 12:00:00",
-  "drives": {
-    "C": {"arg": "installed", "how": "overlay"},
-    "D": {"arg": "disc", "how": "read-only", "options": "cdrom"}
-  },
   "setups": {
     "afl": {
-      "window": "none",
       "renderer": ["video.adapter", "svga_s3"],
       "answers": {"/api/status": ["program", "shell_idle", "process_depth"]}
     }
   },
   "click_settle_ms": 100,
+  "baseline_stops": [
+    {"ms": 750, "shot": "dos", "input": [
+      {"type": "type", "text": "D:\nAFL.EXE\n"},
+      {"type": "wait_text", "label": "unimplemented", "text": "ReadClassStm", "timeout_ms": 45000}
+    ]},
+    {"after": {"wait": "unimplemented", "ms": 100, "limit_ms": 46000}, "shot": "missing"}
+  ],
   "stops": [
     {"ms": 750, "shot": "dos", "input": [
-      {"type": "type", "text": "D:\nAFL.EXE\n"}
+      {"type": "type", "text": "D:\nAFL.EXE\n"},
+      {"type": "wait", "ms": 14500},
+      {"type": "wait_frame", "label": "setup", "hash": "dac55312ebc67913cb4887ab", "timeout_ms": 45000}
     ]},
-    {"ms": 15500, "shot": "setup", "input": [
-      {"type": "mouse", "action": "click", "x": 563, "y": 452}
+    {"after": {"wait": "setup", "ms": 0, "limit_ms": 46000}, "shot": "setup", "input": [
+      {"type": "mouse", "action": "click", "x": 563, "y": 452},
+      {"type": "wait_frame", "label": "menu", "hash": "1bb3f3c2e9cda58bd9a73fbc", "timeout_ms": 20000}
     ]},
-    {"ms": 16700, "shot": "menu", "input": [
-      {"type": "mouse", "action": "click", "x": 142, "y": 452}
+    {"after": {"wait": "menu", "ms": 0, "limit_ms": 67000}, "shot": "menu", "input": [
+      {"type": "mouse", "action": "click", "x": 142, "y": 452},
+      {"type": "wait_frame", "label": "teams", "hash": "a6dc468c462eb7931468132f", "timeout_ms": 25000}
     ]},
-    {"ms": 19500, "shot": "teams"}
+    {"after": {"wait": "teams", "ms": 0, "limit_ms": 93000}, "shot": "teams"}
   ]
 }

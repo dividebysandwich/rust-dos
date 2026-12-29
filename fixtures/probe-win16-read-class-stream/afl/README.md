@@ -12,11 +12,16 @@ two builds in directories named for their revisions:
     python fixtures/probe-win16-read-class-stream/afl/replay-original-disc.py \
         OUTPUT_DIR INSTALLED_DRIVE "AFL Finals Fever.cue" BASE_EXE CANDIDATE_EXE
 
-The base and candidate both include the Automation active-object
-fix. The candidate adds ReadClassStm. The game runs in built-in
-Windows 98 SE at 640x480 in 16-bit color, with each run writing
-to a separate overlay. At the final stop, the base is back at
-DOS and the candidate shows the Sydney vs Adelaide team screen.
+The base (371e9cd4e) and paired candidate (1a7d616c2) both include
+the Automation active-object fix. The candidate adds ReadClassStm.
+The game runs in built-in Windows 98 SE at 640x480 in 16-bit color.
+Each run writes to a separate overlay.
+
+The base waits for the DOS error mentioning ReadClassStm. The
+candidate checks the setup, menu and Sydney vs Adelaide team
+selection frames against the hashes in teams.plan.json. The two
+menu clicks follow successful setup and menu waits. Each run
+records the waits it met in evidence.json.
 
 The standard fixture runner declines a CUE image with a SUB
 file. This replay uses the same deterministic debugger stop

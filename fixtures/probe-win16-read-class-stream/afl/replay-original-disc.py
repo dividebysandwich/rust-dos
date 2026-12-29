@@ -41,7 +41,7 @@ class Server(run.Server):
         return super().left(most)
 
 
-for exe in builds:
+for number, exe in enumerate(builds):
     result = output_dir / exe.parent.name
     result.mkdir()
     config = result / "run.conf"
@@ -71,17 +71,20 @@ for exe in builds:
             else:
                 raise RuntimeError("The emulator did not open its debug port")
             server = Server(child, address.group().decode(), deadline)
-            _, now, _ = server.now()
-            for stop in plan["stops"]:
-                status, now, _ = run.stop_at_time(server, stop["ms"], now)
-                print(exe.parent.name, stop["shot"], now, status.get("shell_idle"), flush=True)
-                picture = server.ask("GET", "/api/screenshot", kind="image/png")
-                (result / (stop["shot"] + ".png")).write_bytes(picture)
-                if "input" in stop:
-                    events = run.settled(stop["input"], plan["click_settle_ms"])
-                    held = server.ask("POST", "/api/input/batch?wait=false", {"events": events})
-                    if not held.get("held"):
-                        raise RuntimeError("Input was not held while the emulator was paused")
+            stops = plan["baseline_stops"] if number == 0 else plan["stops"]
+            playback = {**plan, "stops": stops}
+            evidence = {
+                "same": {},
+                "answers": plan["setups"]["afl"]["answers"],
+                "inputs": [],
+                "stops": [],
+                "waits": [],
+            }
+            try:
+                run.play(server, playback, "afl", files, None, result, evidence)
+            finally:
+                run.write_json(result / "evidence.json", evidence)
+            print(exe.parent.name, [wait["label"] for wait in evidence["waits"]], flush=True)
         finally:
             if child.poll() is None:
                 child.terminate()
