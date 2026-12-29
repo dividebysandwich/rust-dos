@@ -995,6 +995,61 @@ pub fn delete_patch(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3DERR_INVALIDCALL)
 }
 
+/// 4,096 vertices of a fixed-function declaration in three buffers, as
+/// Devastation's levels have them: a position and a normal, a color, and
+/// a set of texture coordinates. For the instruction-count benchmark of
+/// reading them for a draw (`benches/icount.rs`).
+#[doc(hidden)]
+pub struct DeclVerticesBench {
+    cpu: Box<Cpu>,
+    decl: Decl,
+    sources: Vec<Option<Source>>,
+}
+
+/// A `DeclVerticesBench` on a machine with `root` as its C:.
+#[doc(hidden)]
+pub fn decl_vertices_bench(root: std::path::PathBuf) -> DeclVerticesBench {
+    let mut cpu = Cpu::new(root);
+    let input = |stream, offset, kind, reg| shader::Input {
+        stream,
+        offset,
+        kind,
+        reg,
+    };
+    // FLOAT3, FLOAT3, D3DCOLOR and FLOAT2.
+    let decl = Decl {
+        inputs: vec![
+            input(0, 0, 2, REG_POSITION),
+            input(0, 12, 2, REG_NORMAL),
+            input(1, 0, 4, REG_DIFFUSE),
+            input(2, 0, 1, REG_TEXCOORD0),
+        ],
+        ..Decl::default()
+    };
+    let mut at = 0x20_0000;
+    let mut sources = Vec::new();
+    for stride in [24, 4, 8] {
+        for i in 0..4096 * stride / 4 {
+            cpu.bus.guest_write_32(at + 4 * i, (i as f32).to_bits());
+        }
+        sources.push(Some(Source {
+            at,
+            stride,
+            buffer: 0,
+        }));
+        at += 0x4_0000;
+    }
+    DeclVerticesBench { cpu, decl, sources }
+}
+
+/// Read `b`'s vertices as a draw does. Gives the sum of their x.
+#[doc(hidden)]
+pub fn decl_vertices_bench_run(b: &mut DeclVerticesBench) -> f32 {
+    let streams = decl_streams(&mut b.cpu, &b.decl, &b.sources, 0, 4096).expect("the vertices");
+    let (_, vertices) = decl_vertices(&b.decl, &streams, 4096);
+    vertices.iter().map(|v| v.position[0]).sum()
+}
+
 #[cfg(test)]
 mod tests {
     use super::shader::Input;

@@ -317,10 +317,22 @@ mod counted {
         b
     }
 
+    // 4,096 vertices of a fixed-function declaration read from three
+    // buffers for a draw, as Devastation draws its levels
+    // (`d3d8::draw::decl_vertices`).
+    #[library_benchmark]
+    #[bench::streams_3(rust_dos::win32::decl_vertices_bench(scratch("icount_decl_vertices")))]
+    fn decl_vertices(
+        mut b: rust_dos::win32::DeclVerticesBench,
+    ) -> rust_dos::win32::DeclVerticesBench {
+        assert!(black_box(rust_dos::win32::decl_vertices_bench_run(&mut b)) > 0.0);
+        b
+    }
+
     library_benchmark_group!(
         name = direct3d;
         benchmarks = vertex_shader, pipeline_draw, pipeline_execute, clip_status, com_lookup,
-            texture_levels
+            texture_levels, decl_vertices
     );
 
     // 4,000 blocks allocated and 4,000 freed, one of each in turn, in a
