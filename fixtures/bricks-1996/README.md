@@ -14,6 +14,7 @@ It starts `BRICKS.EXE` at the DOS prompt and captures the display at
 6.5 seconds of emulated time. Main reaches missing Win16
 `OLE2.OleFlushClipboard` and exits to DOS.
 
-Run `editor.plan.json` with the same arguments to open the Basic parts
-palette, select a brick and place two bricks. This scene stops in the
-editor. Save As is tracked separately in #5672.
+Run `editor.plan.json` with the same arguments to select the red brick
+tool, place two bricks and check the resulting picture. The scene
+then closes Bricks, discards the unsaved model and returns to DOS.
+Save As is tracked separately in #5672.
