@@ -383,9 +383,12 @@ const TWO_STEPS: f64 = FINE_STEP * FINE_STEP;
 /// on to every minute (`RANGE_LAGGED_WINDOWS`). A fall past that speed, in
 /// a range by over a `FINE_STEP`, leaves the trial under judgement. A trial
 /// that holds until the next, and each `AGAIN_WINDOWS` without a limit
-/// after it, halves the wait again. The windows count emulated time, so a
-/// low frame rate doesn't stretch the wait: 30 measurements of 20 frames
-/// took a minute at 12 frames a second.
+/// after it, halves the wait again. Under a CPU model's least speed on a
+/// host that has less, the speed goes up with the limit, the trial after
+/// one that held comes after `RETEST` and goes the whole way back, and one
+/// after a trial that failed goes halfway to where it did (`HALVED`). The
+/// windows count emulated time, so a low frame rate doesn't stretch the
+/// wait: 30 measurements of 20 frames took a minute at 12 frames a second.
 ///
 /// A scene that takes more work says nothing of a limit a lighter one
 /// found (Unreal's 60 frame a second fly-through at 100,000 and the 10
@@ -393,6 +396,14 @@ const TWO_STEPS: f64 = FINE_STEP * FINE_STEP;
 /// frame rate that falls by `DROPPED` at the limit multiplies it by
 /// `HEAVIER`. Too much meets the limit again at once.
 const KEPT_UP: f64 = 0.95;
+/// Under the CPU model's least speed, a trial after one that failed goes
+/// halfway, in the logarithm, from the speed that holds to the one that
+/// failed, and to that one again after halfway held. Halfway has to be
+/// this much over the speed that holds, or only the speed that failed is
+/// tried. Always tried a `FINE_STEP` up, No One Lives Forever stayed at
+/// 44,660 for two minutes on an RG Vita Pro that ran it at 48,026 to
+/// 50,995 without a loss.
+const HALVED: f64 = 1.02;
 const HEAVIER: f64 = 2.0;
 /// Under the least speed for the program's CPU, a speed over the host's
 /// estimate stays only while the host loses next to no time at it: a
@@ -402,6 +413,26 @@ const HEAVIER: f64 = 2.0;
 /// second or two in all of them. Chosen: one backlog dropped (`MAX_LAG`) in
 /// a measurement of 2 s reads 0.98, and it takes three of those in a row.
 const ON_TIME: f64 = 0.99;
+/// Under that least speed, while the host's estimate is under it too, the
+/// emulated time that a run of dropped backlogs may lose in a measurement
+/// before the speed goes down at once, to what the host ran
+/// (`AutoSpeed::losing`). In a run, each comes within `WINDOW_NS` of the
+/// one before.
+/// A program that draws under `ENOUGH_FRAMES` in a window is measured for up
+/// to `LONG_WINDOW_NS`: Test Drive 4's race on an RG Vita Pro stayed at
+/// 44,753 for 2.5 s, at 0.78 of real time, and the sound broke up 7 times.
+/// A dropped backlog loses what it had past a frame, 33 ms or more
+/// (`MAX_LAG`), so frames that are a little too long drop two or three.
+const LOST_NS: u64 = 100_000_000;
+/// The host's time that such a run takes at least, from its first backlog
+/// on, before its pace is believed. Two frames of 85 ms in a row drop two
+/// backlogs of 68 ms, one frame of emulated time apart: a pace of 0.2,
+/// though the host keeps up again right after them. Where frames on time
+/// leave the host 15 ms behind, they are no stall for `Backlog` either
+/// (`STALL_COST`). Chosen: a scene that runs at 0.78 of real time drops its
+/// third backlog 370 ms after the first, and loses no more for this. One
+/// at half of real time loses 200 ms before the speed goes down, not 100.
+const LOST_OVER_NS: u64 = 250_000_000;
 /// The longest wait, in windows, before a limit is tried (see `KEPT_UP`):
 /// a host that fails every trial meets the speed it can't run every 15 s.
 const LAGGED_WINDOWS: u32 = HOLD_WINDOWS;
@@ -2139,6 +2170,65 @@ impl Frames {
     }
 }
 
+/// The last run of backlogs that the pacer dropped for lag in the
+/// measurement going on, and what the host ran in it (`LOST_NS`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Losses {
+    /// Which measurement: its mark's `lost_at`.
+    of: u64,
+    /// The lag in it so far, and the emulated time of the last of it.
+    lost_ns: u64,
+    at: Option<u64>,
+    /// When the run's first backlog showed, the instructions run by then
+    /// and what it lost, and from there on the emulated time that ran and
+    /// what was dropped.
+    from_ns: u64,
+    from_count: u64,
+    first_ns: u64,
+    ran_ns: u64,
+    dropped_ns: u64,
+}
+
+impl Losses {
+    /// The measurement whose mark's `lost_at` is `of` has lost `lost_ns` by
+    /// `now_ns`, with the clock's `count` (halts and charges included). The
+    /// instructions the host ran a ms of its own time since the run's first
+    /// backlog, at a frame that shows another, once the run has lost
+    /// `LOST_NS` and taken `LOST_OVER_NS`. Batches slowed for the sound
+    /// (`Held`) ran fewer than the speed says, which the time alone doesn't
+    /// show, and fewer than the host could. The time before the first says
+    /// nothing of a scene that has just become heavier. A backlog more than
+    /// `WINDOW_NS` after the last starts another run: hitches that far
+    /// apart are no heavier scene, and what they lose over a measurement is
+    /// for its end to judge.
+    fn ran(&mut self, of: u64, now_ns: u64, count: u64, lost_ns: u64) -> Option<f64> {
+        if self.of != of {
+            *self = Losses {
+                of,
+                ..Losses::default()
+            };
+        }
+        let dropped = lost_ns.saturating_sub(self.lost_ns);
+        if dropped == 0 {
+            return None;
+        }
+        self.lost_ns = lost_ns;
+        let last = self.at.replace(now_ns);
+        let ran = last.map(|last| now_ns.saturating_sub(last));
+        let Some(ran) = ran.filter(|&ran| ran <= WINDOW_NS) else {
+            (self.from_ns, self.from_count, self.first_ns) = (now_ns, count, dropped);
+            (self.ran_ns, self.dropped_ns) = (0, 0);
+            return None;
+        };
+        self.ran_ns += ran;
+        self.dropped_ns += dropped;
+        let took = self.ran_ns + self.dropped_ns;
+        let enough = self.first_ns + self.dropped_ns >= LOST_NS && took >= LOST_OVER_NS;
+        let counts = count.saturating_sub(self.from_count);
+        enough.then(|| counts as f64 * 1e6 / took as f64)
+    }
+}
+
 /// The most the speed goes to since the host fell behind (`KEPT_UP`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Limit {
@@ -2253,6 +2343,11 @@ pub struct AutoSpeed {
     /// speed or under it before `AGAIN_WINDOWS` at it pass fails it, and in
     /// a range also a step past it.
     tried: Option<(u32, Option<u32>)>,
+    /// The least speed a trial failed at, until one holds there. Only
+    /// trials under the CPU model's least speed go by it (`HALVED`). And
+    /// whether the last of those went halfway to it.
+    failed_at: Option<u32>,
+    halfway: bool,
     /// What held before that trial in play, which a range goes back to: the
     /// limit, or the speed that the game went back to when one ended.
     tried_from: u32,
@@ -2266,6 +2361,9 @@ pub struct AutoSpeed {
     /// The windows the measurement being decided spans (`WINDOW_NS`),
     /// at least one.
     windows: u32,
+    /// Those of its last part alone, without what didn't settle before it:
+    /// about what the next measurement spans.
+    last_windows: u32,
     /// The share of the measurement's counts that were charged
     /// (`CHARGED`).
     charged: f64,
@@ -2336,6 +2434,8 @@ pub struct AutoSpeed {
     fresh_lags: u64,
     /// The frames of the measurement going on.
     frames: Frames,
+    /// The backlogs dropped in the measurement going on.
+    losses: Losses,
     /// The flips' pacing since the speed was what it is (`UNEVEN`).
     paced: Paced,
     /// The pacing of the measurements of the last `POOLED` intervals of
@@ -2522,10 +2622,13 @@ impl AutoSpeed {
             behind: false,
             lag_wait: RETEST,
             tried: None,
+            failed_at: None,
+            halfway: false,
             tried_from: 0,
             calm: 0,
             kept_at: None,
             windows: 1,
+            last_windows: 1,
             charged: 0.0,
             limits: 0,
             limit_lifts: 0,
@@ -2545,6 +2648,7 @@ impl AutoSpeed {
             since_reset: 0,
             fresh_lags: 0,
             frames: Frames::default(),
+            losses: Losses::default(),
             paced: Paced::default(),
             pool: VecDeque::new(),
             even_done: [false; 2],
@@ -2738,6 +2842,7 @@ impl AutoSpeed {
         self.lagged = None;
         self.lag_wait = RETEST;
         self.tried = None;
+        (self.failed_at, self.halfway) = (None, false);
         self.calm = 0;
         self.kept_at = None;
         self.pace = 1.0;
@@ -2794,6 +2899,8 @@ impl AutoSpeed {
             return (false, None);
         };
         self.tried = None;
+        let failed = self.failed_at.map_or(at, |failed| failed.min(at));
+        self.failed_at = Some(failed);
         self.lag_wait = (self.lag_wait * 2).min(longest);
         self.limit_fails += 1;
         if trace() {
@@ -3190,6 +3297,9 @@ impl AutoSpeed {
         // the window took. A host less far behind, as with stalls counted
         // as lag while a game loads (#783), keeps the whole window.
         let dropped = now.lost_ns.saturating_sub(mark.lost_ns);
+        if protected && let Some(next) = self.losing(current, &mark, &now, dropped, host_max) {
+            return Some(next);
+        }
         let behind = dropped >= WINDOW_NS && (ns as f64) < (ns + dropped) as f64 * FAR_BEHIND;
         let waits = ns < WINDOW_NS || (frames > 0 && frames < ENOUGH_FRAMES && ns < LONG_WINDOW_NS);
         let first = self.first_frame.filter(|first| first.of == mark.ns);
@@ -3284,6 +3394,8 @@ impl AutoSpeed {
         let from = self.unsettled_from.take().unwrap_or(mark.ns);
         let spans = now.ns.saturating_sub(from) as f64 / WINDOW_NS as f64;
         self.windows = (spans.round() as u32).max(1);
+        let last = now.ns.saturating_sub(mark.ns) as f64 / WINDOW_NS as f64;
+        self.last_windows = (last.round() as u32).max(1);
         let counts = now.icount.saturating_sub(mark.icount).max(1);
         self.charged = now.charged.saturating_sub(mark.charged) as f64 / counts as f64;
         let paced = now.ns.saturating_sub(mark.lost_at);
@@ -3761,6 +3873,102 @@ impl AutoSpeed {
         (next != current).then_some(next)
     }
 
+    /// The measurement from `mark` has lost `lost_ns` by `now`: the speed
+    /// to go down to, if the host doesn't run `current` (`LOST_NS`). Only
+    /// for a protected-mode program under the least speed for its CPU while
+    /// the host's estimate is under that too, at a speed the search found.
+    /// A limit can be under the least on a faster host as well, whose loss
+    /// the measurement's end judges as long as its estimate stays up. A
+    /// step up being watched ends by its frames (`falling_behind`), and
+    /// what a start loses sets no limit (`FRESH`). A speed well under what
+    /// the host has (`STALLED`), as under a limit that a stall set, is left
+    /// to the measurement's end: late frames may be another stall there,
+    /// which only a whole measurement tells from lag, by how many of its
+    /// frames were on time (`Frames::stall_ns`). So is a load, which a
+    /// measurement has to find before it gets all the host has: reads, and
+    /// no picture since the run of backlogs began. The host is slow at a
+    /// load's own code (Grom's, `soundguard`), and the play after it would
+    /// start at that speed.
+    fn losing(
+        &mut self,
+        current: u32,
+        mark: &Mark,
+        now: &Mark,
+        lost_ns: u64,
+        host_max: u32,
+    ) -> Option<u32> {
+        let now_ns = now.ns;
+        let count = now.icount;
+        let ran = self.losses.ran(mark.lost_at, now_ns, count, lost_ns)?;
+        let from = self.losses.from_ns;
+        let drew = self.drew_at.is_some_and(|at| at > from);
+        if !drew && now_ns.saturating_sub(self.io.1) < WORK_DONE_NS {
+            // What it loses doesn't count for the play after it either.
+            self.losses.at = None;
+            return None;
+        }
+        let far_under = current as f64 * STALLED < host_max as f64;
+        if far_under
+            || current >= self.protected_least
+            || host_max >= self.protected_least
+            || self.range.is_some()
+            || self.trying.is_some()
+            || self.flat_out
+            || self.working.is_some()
+            || self.since_reset < FRESH
+        {
+            return None;
+        }
+        let least = self.least(true, 0);
+        let c = current as f64;
+        let most = (ran * KEPT_UP).clamp(c * FAR_BEHIND, c * KEPT_UP).round() as u32;
+        let next = most.max(least);
+        if next >= current {
+            return None;
+        }
+        // The limit a measurement's end would set (`search`).
+        self.fell_behind_at(current);
+        let was = self.lagged;
+        let (_, tried) = self.trial_failed(current);
+        let here = self.kept_at.filter(|&kept| kept >= current);
+        let back = here
+            .map(|_| current)
+            .max(was.and_then(|limit| limit.back))
+            .max(tried);
+        self.lagged = (most > least).then_some(Limit {
+            most,
+            left: self.lag_wait,
+            back,
+        });
+        self.limits += u64::from(was.is_none() && self.lagged.is_some());
+        let slow = self.slow_host.filter(|_| was.is_some());
+        self.slow_host = Some(slow.map_or(host_max, |host| host.min(host_max)));
+        (self.calm, self.far_more) = (0, 0);
+        self.step = Step::Hold {
+            fps: f64::NAN,
+            left: HOLD_WINDOWS,
+            more: false,
+            recent: f64::NAN,
+            seen: 0,
+            dipped: 0,
+        };
+        if trace() {
+            eprintln!(
+                "[auto] {} -> {}: {:.1}ms lost in {:.1}ms, {:.0} run in the last run, limit={:?}",
+                current,
+                next,
+                lost_ns as f64 / 1e6,
+                now_ns.saturating_sub(mark.ns) as f64 / 1e6,
+                ran,
+                self.lagged
+            );
+        }
+        self.mark = None;
+        self.settle_until = now_ns + SETTLE_NS;
+        self.unsettled = Some((f64::NAN, 0));
+        Some(next)
+    }
+
     /// The work the program got all the host has for is done: back to
     /// `before`, the speed it had, at once.
     fn work_done(&mut self, before: u32, now_ns: u64, current: u32) -> Option<u32> {
@@ -4212,6 +4420,54 @@ impl AutoSpeed {
         // The limit is tried once the host has kept up for its wait (see
         // `KEPT_UP`). The estimate dipping to the limit doesn't end it.
         let mut restore = None;
+        // Under the CPU model's least speed the search doesn't step up by
+        // itself (`scarce` below), so a limit that rises takes the speed
+        // along: to what the host kept up at before first, and past that
+        // only from there. Otherwise a speed that a scene took down would
+        // stay there once the first trial failed, however light the scene
+        // gets. A trial that holds for `RETEST` there says that the scene
+        // is lighter, and the next one goes the whole way back.
+        let short = protected
+            && self.range.is_none()
+            && current < self.protected_least
+            && host_max < self.protected_least;
+        let mut risen = None;
+        // The trial waits for a measurement that can take the speed along:
+        // one that kept up, of a program whose frames could use more. In
+        // another, the limit would rise away from the speed, and no trial
+        // would come again. Nor does one start while the host goes on
+        // losing time (`loses` below), which would fail it unseen.
+        let wants = m.polling < WAITING
+            && m.fps.is_some_and(|fps| {
+                fps < m.refresh * AT_REFRESH && m.halted < WAITS.max(RETRACES * fps / m.refresh)
+            });
+        let losing_time = m.pace < ON_TIME && self.pace < ON_TIME;
+        let waits = short && (m.pace < KEPT_UP || losing_time || !wants);
+        // A hitch as a trial that ended the limit starts takes the speed
+        // down with no limit set, and only one brings it back.
+        if short
+            && !lagged
+            && host_max <= current
+            && self.lagged.is_none()
+            && let Some((at, back)) = self.tried
+            && c * 1.01 < at as f64
+        {
+            self.lagged = Some(Limit {
+                most: current,
+                left: self.lag_wait,
+                back,
+            });
+        }
+        // However the speed got under its limit (a hitch as a trial starts),
+        // the limit comes down to it, or no trial would come. Not where the
+        // estimate takes the speed back up.
+        if short
+            && !lagged
+            && host_max <= current
+            && let Some(limit) = &mut self.lagged
+        {
+            limit.most = limit.most.min(current);
+        }
         // Only the windows the speed ran at the limit count: under it, the
         // host shows nothing of whether it runs it (a search that holds
         // below for its own reasons).
@@ -4220,15 +4476,29 @@ impl AutoSpeed {
             .is_some_and(|limit| c * 1.01 >= limit.most as f64);
         if let (false, Some(limit), true) = (lagged, self.lagged, at_limit && tells) {
             let left = limit.left.saturating_sub(self.windows);
-            if left > 0 {
+            // Under the least speed it is tried at the end of a measurement
+            // that is nearest to its wait, if the next takes as long: at the
+            // first after it, those of 2 s made 15 s of wait into 16.3.
+            let early = if short { self.last_windows / 2 } else { 0 };
+            if left > early || waits {
                 self.lagged = Some(Limit { left, ..limit });
             } else {
                 // The trial before this one held.
-                if self.tried.is_some() {
+                let held = self.tried.is_some();
+                if held {
                     self.lag_wait = (self.lag_wait / 2).max(RETEST);
                 }
+                // One that went halfway to the speed that failed says only
+                // that the host runs that much: the speed that failed is
+                // next, and the whole way back only once that holds.
+                let half_held = short && held && self.halfway;
+                let whole = !half_held && (self.lag_wait <= RETEST || (short && held));
                 self.calm = 0;
-                let back = limit.back.filter(|_| self.lag_wait <= RETEST);
+                // The speed that failed holds now.
+                if self.failed_at.is_some_and(|at| c * 1.01 >= at as f64) {
+                    self.failed_at = None;
+                }
+                let back = limit.back.filter(|_| whole);
                 if self.play_limits.is_none() {
                     // A stall's limit is far under the speed before it.
                     self.tried_from = back.unwrap_or(limit.most);
@@ -4244,6 +4514,7 @@ impl AutoSpeed {
                     self.limit_lifts += 1;
                     restore = Some(back);
                     self.tried = Some((back, Some(back)));
+                    self.halfway = false;
                     if trace() {
                         eprintln!(
                             "[auto] limit at {} ends after {} windows: back to {}",
@@ -4268,17 +4539,45 @@ impl AutoSpeed {
                         (limit.most as f64 * FINE_STEP).max((limit.most as f64 * under).sqrt());
                     let most = most as u32;
                     let top = self.range().map_or(top, |range| top.min(range.ideal()));
+                    let kept_before = limit.back.filter(|_| short).unwrap_or(0);
+                    let (most, top) = if limit.most < kept_before {
+                        (most.min(kept_before), top.max(kept_before))
+                    } else {
+                        (most, top)
+                    };
+                    // A trial that far has failed: halfway to where it did,
+                    // and there again once halfway held or is next to it
+                    // (`HALVED`).
+                    let failed = self
+                        .failed_at
+                        .filter(|&at| short && at as f64 <= most as f64 * 1.01);
+                    let half = failed.map(|at| (limit.most as f64 * at as f64).sqrt());
+                    self.halfway =
+                        !half_held && half.is_some_and(|half| half > limit.most as f64 * HALVED);
+                    let (most, top) = match (failed, half) {
+                        // The limit stays until the speed that failed holds.
+                        (Some(_), Some(half)) if self.halfway => {
+                            (half as u32, top.max(half as u32 + 1))
+                        }
+                        (Some(at), _) => (at, top.max(at + 1)),
+                        _ => (most, top),
+                    };
+                    // To what the host has at most, unless the speed is
+                    // there already.
+                    let up_to = if current < top { top } else { most };
+                    risen = short.then_some(most.min(up_to));
+                    let left = if short { RETEST } else { self.lag_wait };
                     self.lagged = (most < top).then_some(Limit {
                         most,
-                        left: self.lag_wait,
+                        left,
                         ..limit
                     });
                     self.limit_lifts += u64::from(self.lagged.is_none());
-                    self.tried = Some((most, limit.back));
+                    self.tried = Some((risen.unwrap_or(most), limit.back));
                     if trace() {
                         eprintln!(
                             "[auto] limit at {} rises to {}, next in {} windows",
-                            limit.most, most, self.lag_wait
+                            limit.most, most, left
                         );
                     }
                 }
@@ -4469,19 +4768,37 @@ impl AutoSpeed {
         // one at a speed that leaves a handheld little to do, as it slows
         // its clock then (18,456 in Test Drive 4, which the same device ran
         // at 32,633). So the speed is the most the estimate has read, or
-        // what the host kept up at before a limit that ended (`restore`).
-        // Where the host goes on losing time (`ON_TIME`), it is what the
-        // host ran or its estimate, whichever is more.
+        // what the host kept up at before a limit that ended (`restore`),
+        // or a limit that rose (`risen`). Where the host goes on losing
+        // time (`ON_TIME`), it is what the host ran or its estimate,
+        // whichever is more. A limit goes down with it, or is set there:
+        // without one at the speed, no trial comes.
         let scarce = protected
             && current < self.protected_least
             && host_max.max(have) < self.protected_least
             && m.pace >= KEPT_UP;
+        let loses = scarce && losing_time;
+        if loses && self.lagged.is_none_or(|limit| ran < limit.most) {
+            let (_, tried) = self.trial_failed(current);
+            let most = ran.max(base);
+            let back = match self.lagged {
+                Some(limit) => limit.back.max(tried),
+                None => Some(current),
+            };
+            if most < current {
+                self.limits += u64::from(self.lagged.is_none());
+                self.lagged = Some(Limit {
+                    most,
+                    left: self.lag_wait,
+                    back,
+                });
+            }
+        }
         let kept = scarce.then(|| {
             let most = self.lagged.map_or(u32::MAX, |limit| limit.most);
             let most = past_fall.map_or(most, |past| past.min(most));
-            let loses = m.pace < ON_TIME && self.pace < ON_TIME;
             let kept = if loses { ran } else { current };
-            let kept = kept.max(restore.unwrap_or(0)).min(most);
+            let kept = kept.max(restore.or(risen).unwrap_or(0)).min(most);
             base.max(kept.min(self.protected_least))
         });
         // Frames nobody sees: as many less as the frame rate is too high
@@ -9105,6 +9422,448 @@ mod tests {
             }
             (cut, next)
         }
+    }
+
+    /// What a program at 40,000 instructions per ms does on a host that
+    /// runs 60,000 of them, and has read 40,000 all along.
+    fn light_scene(auto: &mut AutoSpeed, bus: &mut Bus, paced: &mut Paced) {
+        bus.set_cycles_per_ms(40_000);
+        for _ in 0..240 {
+            paced.frame(auto, bus, 60_000.0, 0.0, 40_000);
+        }
+        assert_eq!(bus.clock.cycles_per_ms(), 40_000);
+    }
+
+    /// From there, a scene of which the host runs 31,200: the speed that
+    /// follows, and the ms lost until then.
+    fn heavier_scene(auto: &mut AutoSpeed, bus: &mut Bus, paced: &mut Paced) -> (u32, f64) {
+        heavier_scene_read_as(26_000, auto, bus, paced)
+    }
+
+    /// The same with an estimate of `host_max`.
+    fn heavier_scene_read_as(
+        host_max: u32,
+        auto: &mut AutoSpeed,
+        bus: &mut Bus,
+        paced: &mut Paced,
+    ) -> (u32, f64) {
+        let lost = paced.lost;
+        for _ in 0..600 {
+            paced.frame(auto, bus, 31_200.0, 0.0, host_max);
+            let speed = bus.clock.cycles_per_ms();
+            if speed != 40_000 {
+                return (speed, (paced.lost - lost) * 1e3);
+            }
+        }
+        panic!("the speed stays at 40,000");
+    }
+
+    /// Test Drive 4's race on an RG Vita Pro ran at 0.78 of real time until
+    /// a measurement of two seconds and more had ended. The speed goes to
+    /// 95% of what the host runs once 100 ms are lost, and is back within 5
+    /// s of the light scene's return.
+    #[test]
+    fn a_heavier_scene_takes_the_speed_down_before_the_measurement_ends() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        auto.set_protected_least(crate::cpu::CpuModel::PentiumII.auto_least());
+        let mut paced = Paced::default();
+        light_scene(&mut auto, bus, &mut paced);
+        let (speed, lost) = heavier_scene(&mut auto, bus, &mut paced);
+        assert!((100.0..150.0).contains(&lost), "{lost} ms");
+        assert!((29_000..=30_200).contains(&speed), "{speed}");
+        let from = bus.clock.now_ns();
+        while bus.clock.cycles_per_ms() != 40_000 {
+            paced.frame(&mut auto, bus, 60_000.0, 0.0, 26_000);
+            let since = bus.clock.now_ns() - from;
+            assert!(since < 5_000_000_000, "{:?}", auto.lagged);
+        }
+    }
+
+    /// After `seconds` of the heavy scene, how long the speed takes to be
+    /// back in the light one, and the seconds the trials of more speed lost
+    /// in the heavy one.
+    fn way_back(seconds: u64) -> (f64, f64) {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        auto.set_protected_least(crate::cpu::CpuModel::PentiumII.auto_least());
+        let mut paced = Paced::default();
+        light_scene(&mut auto, bus, &mut paced);
+        heavier_scene(&mut auto, bus, &mut paced);
+        let (from, lost) = (bus.clock.now_ns(), paced.lost);
+        while bus.clock.now_ns() - from < seconds * 1_000_000_000 {
+            paced.frame(&mut auto, bus, 31_200.0, 0.0, 26_000);
+        }
+        let lost = paced.lost - lost;
+        let from = bus.clock.now_ns();
+        for _ in 0..3600 {
+            if bus.clock.cycles_per_ms() >= 40_000 {
+                assert_eq!(bus.clock.cycles_per_ms(), 40_000);
+                return ((bus.clock.now_ns() - from) as f64 / 1e9, lost);
+            }
+            paced.frame(&mut auto, bus, 60_000.0, 0.0, 26_000);
+        }
+        panic!("{} {:?}", bus.clock.cycles_per_ms(), auto.lagged);
+    }
+
+    /// Trials of more speed in a heavy scene fail, and lose next to
+    /// nothing. Once the scene is light again, the speed is back within the
+    /// wait for the next trial, 15 s at most, and the 2 to 3 s each of the
+    /// two trials up to the speed that failed, though the host's estimate
+    /// reads far less.
+    #[test]
+    fn the_speed_comes_back_after_a_long_heavy_scene() {
+        for (seconds, most) in [(5, 10.0), (10, 15.0), (20, 18.0), (30, 18.0), (60, 18.0)] {
+            let (took, lost) = way_back(seconds);
+            assert!(lost < 0.3, "{seconds} s: {lost} s lost");
+            assert!(took < most, "{seconds} s: back after {took} s");
+        }
+    }
+
+    /// No One Lives Forever on an RG Vita Pro: a fall from 59,026 left it at
+    /// 44,660, and each trial went to 51,358 and failed, for two minutes.
+    /// On a host that runs 50,000, the speed is within 4% of that after 30
+    /// s and stays there, with next to nothing lost.
+    #[test]
+    fn a_trial_after_one_that_failed_goes_halfway() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        auto.set_protected_least(crate::cpu::CpuModel::PentiumII.auto_least());
+        auto.lagged = Some(Limit {
+            most: 44_660,
+            left: RETEST,
+            back: None,
+        });
+        auto.fell_at = Some(59_026);
+        bus.set_cycles_per_ms(44_660);
+        let mut paced = Paced::default();
+        let (mut least, mut instructions, mut ns) = (u32::MAX, 0, 0);
+        let start = bus.clock.now_ns();
+        for _ in 0..7_800 {
+            let (at, count) = (bus.clock.now_ns() - start, bus.clock.icount);
+            paced.frame(&mut auto, bus, 50_000.0, 0.0, 38_000);
+            if at > 30_000_000_000 {
+                least = least.min(bus.clock.cycles_per_ms());
+                instructions += bus.clock.icount - count;
+                ns += bus.clock.now_ns() - start - at;
+            }
+        }
+        assert!(least >= 48_000, "{least}");
+        assert!(paced.lost < 0.3, "{} s lost", paced.lost);
+        let mean = instructions as f64 * 1e6 / ns as f64;
+        assert!(mean > 48_500.0, "{mean}");
+    }
+
+    /// Halfway holds: the speed that failed comes next, not the one before
+    /// the fall, and that one only once the failed speed holds too.
+    #[test]
+    fn after_halfway_holds_the_speed_that_failed_comes_next() {
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        let m = at_limit(&mut auto, 1);
+        (auto.fell_at, auto.failed_at) = (Some(34_000), Some(34_000));
+        let mut speeds = vec![30_000];
+        for _ in 0..12 {
+            let speed = auto.decide(speeds[speeds.len() - 1], &m, true, 26_000);
+            if speed != speeds[speeds.len() - 1] {
+                speeds.push(speed);
+            }
+        }
+        assert_eq!(speeds, [30_000, 31_937, 34_000, 40_000]);
+        assert_eq!(auto.failed_at, None);
+    }
+
+    /// A trial comes due at the end of the measurement that is nearest to
+    /// its wait: with two windows left, one of four windows is. What didn't
+    /// settle before it says nothing of how long the next one takes.
+    #[test]
+    fn a_long_measurement_makes_no_wait_longer() {
+        let next = |left: u32, last: u32| {
+            let mut auto = past_start(AutoSpeed::new(3000, None));
+            let m = at_limit(&mut auto, left);
+            (auto.windows, auto.last_windows) = (4, last);
+            auto.decide(30_000, &m, true, 26_000)
+        };
+        assert_eq!((next(6, 4), next(7, 4)), (34_500, 30_000));
+        assert_eq!(next(5, 1), 30_000);
+    }
+
+    /// At its limit, a program at 30 frames a second on a host that keeps
+    /// up.
+    fn at_limit(auto: &mut AutoSpeed, left: u32) -> Measurement {
+        auto.set_protected_least(crate::cpu::CpuModel::PentiumII.auto_least());
+        auto.lagged = Some(Limit {
+            most: 30_000,
+            left,
+            back: Some(40_000),
+        });
+        auto.fell_at = Some(40_000);
+        auto.lag_wait = 16;
+        auto.step = Step::Scarce;
+        Measurement {
+            fps: Some(30.0),
+            pace: 1.0,
+            ..STILL
+        }
+    }
+
+    /// A trial that comes due in a measurement that lost 8% waits for the
+    /// next. The limit alone went up, and the speed stayed under it.
+    #[test]
+    fn a_trial_waits_for_a_measurement_that_kept_up() {
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        let m = at_limit(&mut auto, 1);
+        let hitched = Measurement { pace: 0.92, ..m };
+        assert_eq!(auto.decide(30_000, &hitched, true, 26_000), 30_000);
+        assert_eq!(auto.lagged.map(|limit| limit.most), Some(30_000));
+        assert_eq!(auto.decide(30_000, &m, true, 26_000), 34_500);
+    }
+
+    /// A hitch in the first measurement of a trial takes the speed down a
+    /// little, and the limit with it. The limit stayed over the speed, and
+    /// no trial came again.
+    #[test]
+    fn a_hitch_as_a_trial_starts_leaves_the_way_back_open() {
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        let m = at_limit(&mut auto, 1);
+        let mut speed = auto.decide(30_000, &m, true, 26_000);
+        assert_eq!(speed, 34_500);
+        let hitched = Measurement { pace: 0.94, ..m };
+        speed = auto.decide(speed, &hitched, true, 26_000);
+        assert!((28_000..34_500).contains(&speed), "{speed}");
+        for _ in 0..40 {
+            speed = auto.decide(speed, &m, true, 26_000);
+        }
+        assert_eq!(speed, 40_000, "{:?}", auto.lagged);
+    }
+
+    /// The same where the trial went the whole way back and ended the limit:
+    /// the speed stayed at what the hitch left.
+    #[test]
+    fn a_hitch_after_the_whole_way_back_leaves_it_open() {
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        let m = at_limit(&mut auto, 1);
+        auto.lag_wait = RETEST;
+        let mut speed = auto.decide(30_000, &m, true, 26_000);
+        assert_eq!((speed, auto.lagged), (40_000, None));
+        let hitched = Measurement { pace: 0.94, ..m };
+        speed = auto.decide(speed, &hitched, true, 26_000);
+        assert!((28_000..40_000).contains(&speed), "{speed}");
+        for _ in 0..40 {
+            speed = auto.decide(speed, &m, true, 26_000);
+        }
+        assert_eq!(speed, 40_000, "{:?}", auto.lagged);
+    }
+
+    /// A slow loss with no limit sets one, so that the speed comes back once
+    /// it ends. Test Drive 4's race stayed at 28,946 for 80 s after one.
+    #[test]
+    fn a_slow_loss_without_a_limit_leaves_the_way_back_open() {
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        let m = at_limit(&mut auto, 1);
+        (auto.lagged, auto.fell_at) = (None, None);
+        let losing = Measurement { pace: 0.98, ..m };
+        let mut speed = 40_000;
+        for _ in 0..4 {
+            speed = auto.decide(speed, &losing, true, 26_000);
+        }
+        assert!((26_000..39_000).contains(&speed), "{speed}");
+        for _ in 0..80 {
+            speed = auto.decide(speed, &m, true, 26_000);
+        }
+        // A last step of 1% or less isn't taken.
+        let back = (39_604..=40_000).contains(&speed);
+        assert!(back, "{speed} {:?}", auto.lagged);
+    }
+
+    /// A slow loss at a trial's time fails no trial: none has started.
+    #[test]
+    fn a_trial_waits_for_a_slow_loss_to_end() {
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        let m = at_limit(&mut auto, 1);
+        auto.pace = 0.97;
+        let losing = Measurement { pace: 0.96, ..m };
+        let speed = auto.decide(30_000, &losing, true, 26_000);
+        assert!(speed < 30_000, "{speed}");
+        assert_eq!((auto.lag_wait, auto.limit_fails), (16, 0));
+    }
+
+    /// A program at the display's rate or waiting half of the time gains
+    /// nothing from a trial: the limit and the speed stay.
+    #[test]
+    fn a_program_that_needs_no_more_speed_gets_no_trial() {
+        let next = |fps: f64, halted: f64| {
+            let mut auto = past_start(AutoSpeed::new(3000, None));
+            let m = Measurement {
+                fps: Some(fps),
+                halted,
+                ..at_limit(&mut auto, 1)
+            };
+            let next = auto.decide(30_000, &m, true, 26_000);
+            (next, auto.lagged.map(|limit| limit.most))
+        };
+        assert_eq!(next(70.0, 0.0), (30_000, Some(30_000)));
+        assert_eq!(next(15.0, 0.6), (30_000, Some(30_000)));
+        assert_eq!(next(30.0, 0.0), (34_500, Some(34_500)));
+    }
+
+    /// A host that loses 3% at the limit takes the limit down with the
+    /// speed, so that trials go on from there.
+    #[test]
+    fn a_slow_loss_takes_the_limit_down_too() {
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        let m = Measurement {
+            pace: 0.97,
+            ..at_limit(&mut auto, 16)
+        };
+        let speed = (0..4)
+            .map(|_| auto.decide(30_000, &m, true, 26_000))
+            .find(|&speed| speed != 30_000)
+            .expect("the speed goes down");
+        assert!((27_000..28_500).contains(&speed), "{speed}");
+        assert_eq!(auto.lagged.map(|limit| limit.most), Some(speed));
+        assert_eq!(auto.lagged.and_then(|limit| limit.back), Some(40_000));
+    }
+
+    /// One frame of 300 ms among frames on time costs no speed. A scene
+    /// that loses less than that in frames a little too long does.
+    #[test]
+    fn a_hitch_takes_no_speed_where_a_heavier_scene_does() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        auto.set_protected_least(crate::cpu::CpuModel::PentiumII.auto_least());
+        let mut paced = Paced::default();
+        light_scene(&mut auto, bus, &mut paced);
+        paced.frame(&mut auto, bus, 60_000.0, 0.3, 40_000);
+        for _ in 0..120 {
+            paced.frame(&mut auto, bus, 60_000.0, 0.0, 40_000);
+            assert_eq!(bus.clock.cycles_per_ms(), 40_000);
+        }
+        assert!(paced.lost > 0.25, "{} s", paced.lost);
+        let (_, lost) = heavier_scene(&mut auto, bus, &mut paced);
+        assert!(lost < 150.0, "{lost} ms");
+    }
+
+    /// Two frames of 85 ms in a row, on a host that has a tenth to spare.
+    /// Its frames on time leave it 15 ms behind, so these are lag and no
+    /// stall. They lose 137 ms at a fifth of real time, and cost no speed.
+    #[test]
+    fn two_long_frames_in_a_row_take_no_speed() {
+        let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        let mut auto = past_start(AutoSpeed::new(3000, None));
+        auto.set_protected_least(crate::cpu::CpuModel::PentiumII.auto_least());
+        let mut paced = Paced::default();
+        light_scene(&mut auto, bus, &mut paced);
+        for i in 0..240 {
+            let stall = if matches!(i, 130 | 131) { 0.07 } else { 0.0 };
+            paced.frame(&mut auto, bus, 40_000.0 / 0.9, stall, 40_000);
+            assert_eq!(bus.clock.cycles_per_ms(), 40_000, "frame {i}");
+        }
+        let lag = paced.sorted.lag_ns();
+        assert!(lag > LOST_NS, "{lag} ns");
+    }
+
+    /// Backlogs of 40 ms every 0.7 s are hitches, however many come in a
+    /// measurement. Every 150 ms, they are a scene the host runs at 0.79.
+    #[test]
+    fn only_backlogs_close_together_say_what_the_host_ran() {
+        const MS: u64 = 1_000_000;
+        let mut losses = Losses::default();
+        for i in 1..=8 {
+            let ran = losses.ran(0, i * 700 * MS, i * 7_000_000, i * 40 * MS);
+            assert_eq!(ran, None);
+        }
+        assert_eq!(losses.ran(0, 5_750 * MS, 57_500_000, 360 * MS), None);
+        let ran = losses.ran(0, 5_900 * MS, 59_000_000, 400 * MS).unwrap();
+        assert!((ran - 10_000.0 * 300.0 / 380.0).abs() < 1e-6, "{ran}");
+        // Batches slowed for the sound ran two thirds of the instructions.
+        let mut slowed = Losses::default();
+        assert_eq!(slowed.ran(0, 100 * MS, 0, 40 * MS), None);
+        assert_eq!(slowed.ran(0, 250 * MS, 1_000_000, 80 * MS), None);
+        let ran = slowed.ran(0, 400 * MS, 2_000_000, 120 * MS).unwrap();
+        assert!((ran - 2_000_000.0 / 380.0).abs() < 1e-6, "{ran}");
+        // The next measurement starts without them.
+        assert_eq!(losses.ran(1, 6_050 * MS, 60_500_000, 40 * MS), None);
+    }
+
+    /// Six frames that each drop 60 ms as a measurement starts: at the most
+    /// the host has, that is a scene too heavy for it. On a host that reads
+    /// two and a half times the speed it may be a stall, and the
+    /// measurement goes on.
+    #[test]
+    fn well_under_what_the_host_has_a_measurement_judges_its_late_frames() {
+        let next = |host_max: u32| {
+            let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+            let bus = &mut cpu.bus;
+            let mut auto = past_start(AutoSpeed::new(3000, None));
+            auto.set_protected_least(crate::cpu::CpuModel::PentiumII.auto_least());
+            bus.set_cycles_per_ms(40_000);
+            assert_eq!(auto.update(bus, true, host_max, 0), None);
+            (1..=6u64).find_map(|i| {
+                bus.clock.icount += 40_000 * 17;
+                bus.activity.swapped(1);
+                auto.update(bus, true, host_max, i * 60_000_000)
+            })
+        };
+        assert_eq!(next(40_000), Some(PROTECTED_LEAST));
+        assert_eq!(next(100_000), None);
+    }
+
+    /// A load that starts while the game is measured: after a last picture,
+    /// each frame reads 20 KB and drops 40 ms. That takes no speed from the
+    /// play after it. The same frames with pictures are a heavier scene.
+    #[test]
+    fn a_load_takes_no_speed_before_the_measurement_ends() {
+        let next = |draws: u64| {
+            let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+            let bus = &mut cpu.bus;
+            let mut auto = past_start(AutoSpeed::new(3000, None));
+            auto.set_protected_least(crate::cpu::CpuModel::PentiumII.auto_least());
+            bus.set_cycles_per_ms(40_000);
+            assert_eq!(auto.update(bus, true, 40_000, 0), None);
+            bus.activity.swapped(1);
+            (1..=12u64).find_map(|i| {
+                bus.clock.icount += 40_000 * 17;
+                bus.activity.io_bytes += 20_000;
+                bus.activity.swapped(draws);
+                auto.update(bus, true, 40_000, i * 40_000_000)
+            })
+        };
+        assert_eq!(next(1), Some(PROTECTED_LEAST));
+        assert_eq!(next(0), None);
+    }
+
+    /// Only a speed under the CPU model's least goes down before the
+    /// measurement ends, on a host that has less: one at it or over it, one
+    /// in a range, and one under it whose host reads as much, lose more
+    /// first.
+    #[test]
+    fn only_a_speed_under_the_least_goes_down_before_the_measurement_ends() {
+        let lost_at = |mut auto: AutoSpeed, least: u32, host_max: u32| {
+            let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+            let bus = &mut cpu.bus;
+            auto.set_protected_least(least);
+            let mut paced = Paced::default();
+            light_scene(&mut auto, bus, &mut paced);
+            heavier_scene_read_as(host_max, &mut auto, bus, &mut paced).1
+        };
+        let lost = |auto, least| lost_at(auto, least, 26_000);
+        let auto = || past_start(AutoSpeed::new(3000, None));
+        let under = lost(auto(), 40_500);
+        assert!(under < 150.0, "{under} ms");
+        let under = lost_at(auto(), 40_500, 40_499);
+        assert!(under < 150.0, "{under} ms");
+        let others = [
+            lost(auto(), 40_000),
+            lost(auto(), 30_000),
+            lost(past_start(ranged(20_000, 40_000)), 112_500),
+            lost_at(auto(), 40_500, 40_500),
+        ];
+        assert!(others.iter().all(|&ms| ms > 200.0), "{others:?} ms");
     }
 
     #[test]

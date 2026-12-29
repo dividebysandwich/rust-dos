@@ -5,7 +5,7 @@ use std::any::Any;
 use std::mem::offset_of;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use super::block::{BlockData, Guard, LINKS, RETURN_BITS, RETURN_LINK, RETURN_MISS, Return};
+use super::block::{BlockData, Guard, LINKS, RETURN_LINK, RETURN_MISS, Return};
 use crate::cpu::{Access, Cpu, Fault, MemRef, Seg};
 use crate::bus::lfb::{LfbDirect, NOTES};
 use crate::voodoo::banshee::direct::Direct;
@@ -73,40 +73,9 @@ pub const EXIT_FLAGS: u32 = 1 << 16;
 pub const NEAR_DEADLINE: u64 = super::MAX_BLOCK as u64;
 
 /// What `Gen::check_values` found wrong (`value_differs`).
-#[cfg(target_arch = "aarch64")]
 pub const DIFFERS: u32 = 0;
-#[cfg(target_arch = "aarch64")]
 pub const NOT_A_SINGLE: u32 = 1;
-#[cfg(target_arch = "aarch64")]
 pub const NOT_STALE: u32 = 2;
-
-/// `Gen::check_values`: before the instruction at `eip`, `what` is wrong
-/// for ST(`i`), whose host register holds `host`. The panic goes on where
-/// the code returns to Rust, as a handler's does.
-#[cfg(target_arch = "aarch64")]
-pub extern "C" fn value_differs(
-    ctx: *mut JitCtx,
-    eip: u32,
-    i: u32,
-    what: u32,
-    host: u64,
-    cpu: u64,
-) {
-    // SAFETY: as in `jit_fallback`.
-    let ctx = unsafe { &mut *ctx };
-    if ctx.panic.is_some() {
-        return;
-    }
-    ctx.panic = catch_unwind(|| {
-        let what = match what {
-            DIFFERS => format!("is {cpu:016X}, its host register {host:016X}"),
-            NOT_A_SINGLE => format!("is marked as a single's value, but holds {host:016X}"),
-            _ => "is known to be a double, but has 80 bits of its own".to_string(),
-        };
-        panic!("x87 values: before {eip:08X}, ST({i}) {what}")
-    })
-    .err();
-}
 
 /// A memory operand handle at or above this is `SLOW + slot`: the operand
 /// isn't plain RAM in one page, and loads and stores go through
@@ -758,6 +727,7 @@ pub const DATA_LINKS: i32 = offset_of!(BlockData, links) as i32;
 pub const DATA_STUBS: i32 = offset_of!(BlockData, stubs) as i32;
 pub const DATA_GUARDS: i32 = offset_of!(BlockData, guards) as i32;
 pub const GUARD_SIZE: i32 = std::mem::size_of::<Guard>() as i32;
+#[cfg(target_arch = "x86_64")]
 pub const GUARD_EIP: i32 = offset_of!(Guard, eip) as i32;
 pub const GUARD_CS_BASE: i32 = offset_of!(Guard, cs_base) as i32;
 pub const GUARD_PAGE: i32 = offset_of!(Guard, page) as i32;
@@ -766,11 +736,15 @@ pub const GUARD_PHYS: i32 = offset_of!(Guard, phys) as i32;
 pub const GUARD_MODE: i32 = offset_of!(Guard, mode) as i32;
 pub const CTX_MODE: i32 = offset_of!(JitCtx, mode) as i32;
 pub const CTX_RETURNS: i32 = offset_of!(JitCtx, returns) as i32;
-pub const RETURN_GUARD: i32 = offset_of!(Return, guard) as i32;
+pub const RETURN_SHIFT: i32 = std::mem::size_of::<Return>().trailing_zeros() as i32;
+pub const RETURN_EIP: i32 = offset_of!(Return, eip) as i32;
+pub const RETURN_CS_BASE: i32 = offset_of!(Return, cs_base) as i32;
+pub const RETURN_PAGE: i32 = offset_of!(Return, page) as i32;
+pub const RETURN_PHYS: i32 = offset_of!(Return, phys) as i32;
 pub const RETURN_MODE: i32 = offset_of!(Return, mode) as i32;
 pub const RETURN_CODE: i32 = offset_of!(Return, code) as i32;
-/// (The code indexes the table with a scale of 5, then 8.)
-const _: () = assert!(std::mem::size_of::<Return>() == 40);
+/// (The code shifts an entry's index by `RETURN_SHIFT`.)
+const _: () = assert!(std::mem::size_of::<Return>() == 1 << RETURN_SHIFT);
 
 impl JitCtx {
     /// The groups of memory operands look their pages up again: for each
@@ -911,6 +885,28 @@ macro_rules! jit_fn {
     ($(#[$m:meta])* fn $name:ident($($arg:ident: $ty:ty),*) -> $ret:ty $body:block) => {
         $(#[$m])* pub extern "C" fn $name($($arg: $ty),*) -> $ret $body
     };
+}
+
+jit_fn! {
+    /// `Gen::check_values`: before the instruction at `eip`, `what` is
+    /// wrong for ST(`i`), whose host register holds `host`. The panic goes
+    /// on where the code returns to Rust, as a handler's does.
+    fn value_differs(ctx: *mut JitCtx, eip: u32, i: u32, what: u32, host: u64, cpu: u64) -> () {
+        // SAFETY: as in `jit_fallback`.
+        let ctx = unsafe { &mut *ctx };
+        if ctx.panic.is_some() {
+            return;
+        }
+        ctx.panic = catch_unwind(|| {
+            let what = match what {
+                DIFFERS => format!("is {cpu:016X}, its host register {host:016X}"),
+                NOT_A_SINGLE => format!("is marked as a single's value, but holds {host:016X}"),
+                _ => "is known to be a double, but has 80 bits of its own".to_string(),
+            };
+            panic!("x87 values: before {eip:08X}, ST({i}) {what}")
+        })
+        .err();
+    }
 }
 
 jit_fn! {
@@ -1481,10 +1477,10 @@ jit_fn! {
     fn jit_return(cpu: *mut Cpu, ctx: *mut JitCtx, data: *const BlockData, eip: u32) -> u64 {
         let exit = |slot: usize| (EXIT_UNLINKED | (slot as u32) << 8) as u64;
         let found = |guard: Guard, code: usize| {
-            let at = eip as usize & ((1 << RETURN_BITS) - 1);
+            let at = Return::index(eip);
             // SAFETY: the engine's table, with an entry for every value of
             // the low bits. Nothing else uses it while code runs.
-            unsafe { *(*ctx).returns.add(at) = Return { guard, mode: guard.mode, code } };
+            unsafe { *(*ctx).returns.add(at) = Return::new(&guard, guard.mode, code) };
             code as u64
         };
         for slot in RETURN_LINK..LINKS {

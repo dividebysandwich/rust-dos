@@ -2230,9 +2230,11 @@ order.
 
   A protected-mode program whose `cpu` model asks for more than the host has
   gets the most the host was seen to have. Rust-DOS lowers that speed when
-  the host falls behind at it, or while the program waits. The RetroArch
-  core can't tell when the host falls behind, and lowers the speed whenever
-  it measures the host as slower.
+  the host falls behind at it, or while the program waits. In a scene that
+  suddenly gets much heavier it usually does so once the game has lost one
+  or two tenths of a second. The RetroArch core can't tell when the host
+  falls behind, and lowers the speed whenever it measures the host as
+  slower.
 
   When the host can't run a protected-mode program at this speed for a
   moment, as in a load, and the sound queued for the host's device runs
@@ -5806,7 +5808,8 @@ started from the Games page has ended, the drive has the disc from before
 it again.
 
 In the [libretro core](libretro/README.md), Ctrl+F4 changes only the
-drives mounted from a list.
+drives mounted from a list. The frontend's *Disc Control* changes them too
+([Changing discs](libretro/README.md#changing-discs)).
 
 Files a program has open keep reading the disk they were opened on, and
 INT 13h's disk change line tells the program another disk went in. A CD
@@ -7051,9 +7054,13 @@ files, and checks the format's CRC32, SHA1 and MD5 values. The reader
 tries the matching header layouts and accepts one only when its file
 and data tables agree. It extracts payload rows without evaluating
 installer selection conditions such as Components, Tasks, Languages or
-Check. Other Inno versions, encrypted data, external slices and
-unfamiliar BeforeInstall/AfterInstall transformations are refused.
-This does not add Inno support to a game profile's `[install]` section.
+Check. An installer whose data is in slices beside it, as GOG's larger
+ones have it, needs them in its folder under the names GOG gives them:
+`setup_game-1.bin`, `setup_game-2.bin` and so on for `setup_game.exe`.
+Each slice's signature and length are checked. Other Inno versions,
+encrypted data, more than one slice per disk and unfamiliar
+BeforeInstall/AfterInstall transformations are refused. This does not
+add Inno support to a game profile's `[install]` section.
 
 The destination constants `{app}`, `{tmp}`, `{commonappdata}` and
 `{sys}` become subdirectories beneath `--to`; they never write to the

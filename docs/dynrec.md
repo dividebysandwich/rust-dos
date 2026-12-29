@@ -24,10 +24,16 @@ settings window's Emulator page) picks what runs the instructions:
 | `normal` | The interpreter. |
 
 `Cpu::dynamic_active()` says which applies. `run_batch` picks its loop by
-it at the start of a batch. The debugger's per-instruction hooks
-(breakpoints, stepping, tracing) run on the interpreter; a hook whose
-`ExecHook::per_instruction` is false (the tests' `StopAtHlt`) sees the
-instructions the execution loop dispatches, which include every HLT.
+it at the start of a batch. The debugger's hooks that need every
+instruction (stepping, tracing, watchpoints) run on the interpreter. A
+hook whose `ExecHook::per_instruction` is false sees the instructions the
+execution loop dispatches, which include every HLT and those at the page
+offsets it names (`ExecHook::stop_offsets`): no block holds an instruction
+at one (`DynState::stop_at`). The debugger does that while only
+breakpoints, a run-to target or overrides are set. An address's low 12
+bits are the same in linear and physical memory, so the offset of a stop
+finds its instruction wherever its page is mapped, and the hook then looks
+at the whole address.
 
 `RUST_DOS_CORE=dynamic|normal|auto` in the environment sets the core
 `Cpu::new` starts with. That is how the whole test suite runs on the
@@ -134,13 +140,16 @@ runs isn't asked: all of a thread's state is in the `Cpu`, where the code
 after the trap reads it.
 
 OpenGL's immediate-mode calls (glBegin, glVertex, glColor, glNormal,
-glTexCoord and glMultiTexCoordARB) don't go through `exec::win32_trap`
-where nothing has to look at them: `opengl32::direct::call` reads their
-arguments and the values they point at, changes the context and goes on
-in the block. It leaves a call to `win32_trap`, with nothing changed,
-where a display list is being compiled, the 3D trace is on, a proof
-watches the run, the call is an error, the memory it reads isn't in the
-TLB and in plain RAM, or the call log has more to do than to count it.
+glTexCoord, glMultiTexCoordARB and glEnd) don't go through
+`exec::win32_trap` where nothing has to look at them:
+`opengl32::direct::call` reads their arguments and the values they point
+at, changes the context and goes on in the block. It leaves a call to
+`win32_trap`, with nothing changed, where a display list is being
+compiled, the 3D trace is on, a proof watches the run, the call is an
+error, the memory it reads isn't in the TLB and in plain RAM, or the call
+log has more to do than to count it. A glEnd is done this way only where
+its draw joins those that wait for the card (`draw::Waiting`), and not
+with `cycles=max`, which charges a draw the time it took the host.
 A stub's trap for one of these functions calls `helpers::jit_direct`
 in place of `jit_fallback`. What a call has to ask that the calls done
 this way can't change (the running process's stub pages, the thread's
@@ -438,28 +447,31 @@ register's tag once, or not at all where the block pushed it
 (`x64::Gen::fpu_known`): what one instruction found holds for those
 after it, until a handler's call.
 
-On ARM64, an instruction takes a register's double from the host register
-(D8 to D15) that an earlier one of the block left it in, and loads it only
-where there is none (`values.rs`, `Gen::values`). Every double is also
-stored in the `Cpu` where it is made, with its tag and the stack top, so a
-fault, a handler's call and the block's ways out have nothing to write
-back. The host registers are named by ST(i) and move with it: a push, a pop
-and FXCH change only which one stands for which ST(i). A pass over the
+An instruction takes a register's double from the host register (XMM6 to
+XMM14, on ARM64 D8 to D15) that an earlier one of the block left it in, and
+loads it only where there is none (`values.rs`, `Gen::values`). Every double
+is also stored in the `Cpu` where it is made, with its tag and the stack
+top, so a fault, a handler's call and the block's ways out have nothing to
+write back. The host registers are named by ST(i) and move with it: a push,
+a pop and FXCH change only which one stands for which ST(i). A pass over the
 block's operations finds the registers that are read again before they are
 written (`values::live_after`), and only those are kept.
 
-- Calls into Rust keep the host registers. After an instruction that ran
-  through its handler on a slow path, they are loaded from the `Cpu` again,
-  and after a handler's call in the block's own path they are forgotten.
-  FCHS, FABS and FRNDINT change ST(0) alone, and only that is forgotten.
+- Calls into Rust keep ARM64's host registers, and lose those of x86-64.
+  After an instruction that ran through its handler on a slow path, they are
+  loaded from the `Cpu` again, on x86-64 also after any other call on a slow
+  path (an operand that isn't plain RAM, a store beside code). After a
+  handler's call in the block's own path they are forgotten. FCHS, FABS and
+  FRNDINT change ST(0) alone, and only that is forgotten on ARM64. On
+  x86-64 that holds for FRNDINT, and FCHS and FABS forget them all.
 - They are also forgotten where a jump of the block comes in, and by
   whatever changes the registers without an operation of its own: FNINIT,
   FRSTOR, FFREE and FINCSTP, which run in handlers.
 - The double of a loaded single is marked. FST and FSTP of it as a single
   convert it back without looking at the rounding: that is exact, and a
   NaN is quiet since FLD.
-- A sum's routine takes its operands from the `Cpu` and gives back the
-  result, which goes to a host register from there.
+- A sum's routine takes its operands from the `Cpu`. The result goes to a
+  host register from there.
 
 Memory operands are checked as the handlers check them, before anything
 changes. Operands of 8 and 10 bytes and the other instructions go
@@ -724,7 +736,7 @@ Registers while translated code runs:
 | the TLB's entries | in the `Cpu`, from RBX | in the `JitCtx`, from X20 |
 | the guest's arithmetic flags | EBP | W28 |
 | the operations' temporaries | R8–R10 (saved around calls) | W24–W26 (kept by calls) |
-| an FPU instruction's doubles, and on ARM64 the FPU registers' | XMM0, XMM1 | D8–D15 (kept by calls) |
+| an FPU instruction's doubles and the FPU registers' | XMM6–XMM14 (loaded again after calls), XMM2–XMM5 and XMM15 scratch | D8–D15 (kept by calls) |
 | an MMX or SSE instruction's operands | XMM0, XMM1 (XMM2 scratch) | |
 | the guest registers the block uses most | R11, RSI, RDI (saved around calls), R15 (kept by calls) | |
 
@@ -910,9 +922,12 @@ takes more care:
     the execution loop.
     On ARM64 the table comes first, through a routine the blocks share
     (`a64::return_routine`): the check of four links in each block that
-    returns took 440 bytes. The block's own links, for places that take
-    each other's entry in the table, are looked at in Rust (`jit_return`),
-    which gives the place it finds there its entry back.
+    returns took 440 bytes. A near call has the host fetch the table's entry
+    for its return address, which the return might wait for otherwise: the
+    table's 512 KB compete with the program for a small host's caches. The
+    block's own links, for places that take each other's entry in the table,
+    are looked at in Rust (`jit_return`), which gives the place it finds
+    there its entry back.
   - A return after a segment load in its block may have links to blocks of
     more than one mode at the same EIP, as the load leaves the segments
     flat or not: it takes only the one made in the mode it is in
@@ -1066,10 +1081,10 @@ RUST_DOS_CORE=dynamic TEST386_DIR=target/test386 \
 ```
 
 **x87 values in host registers.** A mistake in `values.rs` or in the FPU
-operations of `a64.rs` gives a program wrong results without a crash. CI
-runs the same 250 random sequences each time, so after a change there, run
-a long one once, on ARM64 (natively, or under qemu as below), from a first
-sequence that nobody has run:
+operations of `a64.rs` or `x64.rs` gives a program wrong results without a
+crash. CI runs the same 250 random sequences each time, so after a change
+there, run a long one once on each host whose code changed (ARM64 natively,
+or under qemu as below), from a first sequence that nobody has run:
 
 ```sh
 FPU_SEQUENCES=100000 FPU_SEQUENCES_FROM=100000 cargo test --release --test cpu fpu_values_kept

@@ -48,6 +48,56 @@ fn an_unchanged_screen_draws_no_frames() {
 }
 
 #[test]
+fn restoring_a_picture_counts_only_a_draw_the_guest_had_pending() {
+    use rust_dos::savestate::machine;
+
+    let mut cpu = rust_dos::cpu::Cpu::new(PathBuf::from("."));
+    cpu.bus.set_cycles_per_ms(1000);
+    fixed_display(&mut cpu.bus);
+    cpu.bus.write_8(0xB8000, b'A');
+    cpu.bus.clock.icount = cpu.bus.clock.icount_at_ns(15_000_000);
+    cpu.bus.sync_display();
+
+    let advance = |bus: &mut Bus| {
+        bus.clock.icount += 16_000;
+        bus.sync_display();
+    };
+    for pending in [false, true] {
+        if pending {
+            cpu.bus.write_8(0xB8000, b'B');
+        }
+        let saved = machine::save(&cpu);
+        let before = cpu.bus.frames_drawn;
+        advance(&mut cpu.bus);
+        assert_eq!(cpu.bus.frames_drawn - before, u64::from(pending));
+
+        // Give the load the opposite pending state to replace.
+        if !pending {
+            cpu.bus.write_8(0xB8000, b'C');
+        }
+        cpu.bus.vga.clear_dirty();
+        machine::load(&mut cpu, &saved).unwrap();
+        assert!(cpu.bus.vga.dirty);
+        assert_eq!(cpu.bus.vga.dirty_y_min, 0);
+        assert_eq!(cpu.bus.vga.dirty_y_max, u32::MAX);
+        assert_eq!(cpu.bus.vga.drawn, pending);
+        // An old picture of a different size requires a full repaint.
+        let mut picture = rust_dos::video::Frame::new(1, 1);
+        let (width, height) = rust_dos::video::frame_size(&cpu.bus);
+        assert!(picture.resize(width, height));
+
+        rust_dos::video::render_screen(&mut picture, &cpu.bus);
+        cpu.bus.vga.clear_dirty();
+        let restored = cpu.bus.frames_drawn;
+        advance(&mut cpu.bus);
+        let expected = restored + u64::from(pending);
+        assert_eq!(cpu.bus.frames_drawn, expected);
+        advance(&mut cpu.bus);
+        assert_eq!(cpu.bus.frames_drawn, expected);
+    }
+}
+
+#[test]
 fn page_flipping_counts_only_the_flips() {
     let mut bus = bus();
     let before = bus.frames_drawn;
@@ -65,4 +115,18 @@ fn page_flipping_counts_only_the_flips() {
         next_retrace(&mut bus);
     }
     assert_eq!(bus.frames_drawn - before, 10);
+}
+
+/// Sixteen milliseconds per frame, retrace starting at fourteen.
+fn fixed_display(bus: &mut Bus) {
+    bus.vga
+        .set_fixed_timing(Some(rust_dos::video::crt::CrtTiming {
+            line_ns: 20_000,
+            hdisplay_ns: 15_000,
+            total: 800,
+            display: 600,
+            retrace_start: 700,
+            retrace_end: 705,
+        }));
+    bus.sync_display();
 }

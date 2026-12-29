@@ -542,23 +542,26 @@ fn keep_shared() {
 #[unsafe(no_mangle)]
 pub extern "C" fn retro_reset() {
     // A power cycle: the machine as the content started it.
-    start_again(&callbacks());
+    start_again(&callbacks(), false);
 }
 
-/// Set the machine up again for the content it has.
-fn start_again(cb: &Callbacks) {
+/// Set the machine up again for the content it has, with the disk that is in
+/// if `keep_disk` is set.
+fn start_again(cb: &Callbacks, keep_disk: bool) {
     keep_shared();
-    let Some((content, held)) = with_core(|core| {
+    let Some((content, held, disk, given)) = with_core(|core| {
+        let disk = keep_disk.then(|| core.disk_in()).flatten();
         core.keep_speed();
         core.make_way();
-        (core.content.clone(), core.held())
+        (core.content.clone(), core.held(), disk, std::mem::take(&mut core.disk.given))
     }) else {
         return;
     };
-    match Core::new(content, cb, options::read(cb.env), None, false) {
+    match Core::new(content, cb, options::read(cb.env), disk, false) {
         Ok(mut core) => {
             core.ports = ports();
             core.keep_held(held);
+            core.give_disks(given);
             CORE.with(|cell| *cell.borrow_mut() = Some(core));
         }
         Err(e) => cb.message(&format!("rust-dos can't start again: {}", e)),
@@ -569,7 +572,7 @@ fn start_again(cb: &Callbacks) {
 pub extern "C" fn retro_run() {
     let cb = callbacks();
     if with_core(|core| core.run_frame(&cb)) == Some(true) {
-        start_again(&cb);
+        start_again(&cb, true);
         with_core(|core| core.run_frame(&cb));
     }
 }

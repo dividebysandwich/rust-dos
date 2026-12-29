@@ -69,11 +69,13 @@ stages:
     - cp ${CI_PROJECT_DIR}/${TARGET_DIR}/lib${LIB}.so ${CI_PROJECT_DIR}/${TARGET_DIR}/lib${CORENAME}.so
 
 # Apple: the template's script, with the core's manifest and library.
+# The dSYM gets symbols and line numbers only: with full debug info one
+# rustc grew to 8-13 GB, which the shared runners don't have (#5610).
 .core-build-apple:
   variables:
     CARGO_BUILD: cargo build
   script:
-    - if [ "$DSYM_CORE_LIB" -eq 1 ]; then export CARGO_PROFILE_RELEASE_DEBUG=true; fi
+    - if [ "$DSYM_CORE_LIB" -eq 1 ]; then export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only; fi
     - $CARGO_BUILD --release --locked --target ${TARGET_ARCH} --manifest-path ${MANIFEST}
     - mv target/${TARGET_ARCH}/release/lib${LIB}.dylib ${CORENAME}_libretro.dylib
     - if [ "$DSYM_CORE_LIB" -eq 1 ]; then dsymutil-18 ${CORENAME}_libretro.dylib -o ${CORENAME}_libretro.dylib.dSYM; fi

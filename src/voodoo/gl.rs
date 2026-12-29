@@ -2221,10 +2221,21 @@ impl VoodooGl {
                 gl.active_texture(glow::TEXTURE3);
                 gl.bind_texture(read_target, Some(read));
             }
-            let vertices = if self.scale > 1 || self.samples > 1 {
-                fill_outer_pixels(&draw.vertices, s)
+            // At the card's size a point's triangle decides about one place,
+            // the pixel's centre, which is on its edges. OpenGL leaves it to
+            // the driver which side of an edge gets that place. Those tried
+            // draw it on an upper edge, as the card does, and not on a
+            // lower one, where it is with the Y origin at the bottom.
+            let larger = self.scale > 1 || self.samples > 1;
+            let points = if larger || fbz & (1 << 17) != 0 {
+                fill_points(&draw.vertices, s)
             } else {
                 Cow::Borrowed(&draw.vertices[..])
+            };
+            let vertices = if larger {
+                fill_outer_pixels(&points, s)
+            } else {
+                points.as_ref().into()
             };
             // The runs of triangles to draw, and before each, what makes the
             // pixels drawn since the last barrier or copy readable for the
@@ -3104,6 +3115,81 @@ unsafe fn pick(
         );
         Some(picked)
     }
+}
+
+/// The triangles `vertices` of a draw with `state`, with a square of the
+/// whole pixel in place of each of Glide's points.
+///
+/// 3dfx's released Glide for the Voodoo Graphics, Voodoo2 and Voodoo3 draws
+/// a point (grDrawPoint) as the same small triangle: a corner on the
+/// pixel's centre, one half a pixel to the right and one half a pixel below
+/// that ("the pixel center that is drawn is exactly at vertex A", gdraw.c).
+/// So does the built-in Glide (`glide::api::draw_point`), which also draws
+/// the points of the built-in Windows' Direct3D and OpenGL. The card draws
+/// the whole pixel, as its centre is in the triangle. At more than the
+/// card's size, or with samples, OpenGL draws only the places in the pixel
+/// that the triangle covers: with the Y origin at the top one of the four
+/// at 2x, three of the nine at 3x and none of the usual four samples at 1x.
+///
+/// The square has the values at the centre, which are the ones the card
+/// draws the pixel with. The other two corners' mean nothing: the Voodoo
+/// Graphics' Glide and the built-in one leave the gradients as they were,
+/// and the Voodoo2's and Voodoo3's sends those corners without any values.
+fn fill_points<'a>(vertices: &'a [Vertex], state: &DrawState) -> Cow<'a, [Vertex]> {
+    // Rows count up from the bottom with the Y origin there (fbzMode bit
+    // 17), and the triangle's lower corner is above the centre.
+    let below = if state.fbz_mode & (1 << 17) != 0 {
+        -0.5
+    } else {
+        0.5
+    };
+    let triangles = vertices.as_chunks::<3>().0;
+    let Some(first) = triangles.iter().position(|t| point(t, below).is_some()) else {
+        return Cow::Borrowed(vertices);
+    };
+    let mut out = Vec::with_capacity(vertices.len() * 2);
+    out.extend_from_slice(triangles[..first].as_flattened());
+    for t in &triangles[first..] {
+        let Some(centre) = point(t, below) else {
+            out.extend_from_slice(t);
+            continue;
+        };
+        let [x, y] = centre.pos;
+        let corner = |dx: f32, dy: f32| Vertex {
+            pos: [x + dx, y + dy],
+            ..*centre
+        };
+        let [a, b, c, d] = [
+            corner(-0.5, -0.5),
+            corner(0.5, -0.5),
+            corner(-0.5, 0.5),
+            corner(0.5, 0.5),
+        ];
+        out.extend([a, b, c, c, b, d]);
+    }
+    Cow::Owned(out)
+}
+
+/// The corner on the pixel's centre if the triangle is one of Glide's
+/// points (`fill_points`), whose lower corner is `below` the centre. The
+/// places alone tell: the corners' values can't be compared, since the
+/// Voodoo2's and Voodoo3's Glide sends them for the centre only.
+fn point(t: &[Vertex; 3], below: f32) -> Option<&Vertex> {
+    // Most triangles are larger, which one look settles.
+    if (t[0].pos[0] - t[1].pos[0]).abs() > 0.5 {
+        return None;
+    }
+    // Glide's versions send the corners in different orders.
+    [[0, 1, 2], [1, 2, 0], [2, 0, 1]]
+        .into_iter()
+        .find_map(|corners| {
+            let [centre, b, c] = corners.map(|i| &t[i]);
+            let from = |v: &Vertex| [v.pos[0] - centre.pos[0], v.pos[1] - centre.pos[1]];
+            let (b, c) = (from(b), from(c));
+            let (right, corner) = ([0.5, 0.0], [0.5, below]);
+            let shape = (b == right && c == corner) || (b == corner && c == right);
+            (shape && centre.pos.map(|v| v.rem_euclid(1.0)) == [0.5; 2]).then_some(centre)
+        })
 }
 
 /// The triangles `vertices` of a draw with `state`, with what a renderer
@@ -5587,6 +5673,103 @@ pub(crate) mod tests {
             w(bus, 0x00C + 8 * i as u32, y as u32);
         }
         w(bus, 0x080, 0);
+    }
+
+    /// Glide's points are whole pixels at every scale and with samples,
+    /// opaque and blended, wherever the Y origin is and in whatever order
+    /// their corners come. Jane's F-15 draws its cockpit's text with them.
+    #[test]
+    #[ignore = "requires a desktop OpenGL context"]
+    fn glides_points_are_whole_pixels() {
+        let t = test_context_either("Points");
+        let orders = [[0, 1, 2], [2, 1, 0], [1, 2, 0]];
+        for (scale, samples) in [(1, 1), (2, 1), (3, 1), (4, 1), (1, 4), (2, 4)] {
+            for y_origin in [0, 1 << 17] {
+                let draw = |bus: &mut crate::bus::Bus| {
+                    draw_scene(bus, 1 << 8 | y_origin, false);
+                    for (row, blend) in [(100, 0), (110, (1 << 4) | (1 << 8) | (5 << 12))] {
+                        w(bus, 0x10C, blend);
+                        // The first and last pixels, two pairs side by side,
+                        // and one of each pair again over itself.
+                        for (n, x) in [0, 5, 6, 90, 91, 639, 5, 91].into_iter().enumerate() {
+                            let (x, y) = (x * 16 + 8, row * 16 + 8);
+                            let corners = [(x, y), (x + 8, y), (x + 8, y + 8)];
+                            let order = orders[n % 3].map(|i| corners[i]);
+                            fine_triangle_alpha(bus, order, 96);
+                        }
+                    }
+                    w(bus, 0x10C, 0);
+                };
+                let (software, opengl) =
+                    both_pictures_with(&t.gl, draw, true, scale, None, samples);
+                assert_eq!(
+                    differences(&software, &opengl, scale as usize),
+                    (0, vec![]),
+                    "{scale}x, {samples} samples, Y origin {y_origin:x}"
+                );
+            }
+        }
+    }
+
+    /// Only Glide's points get a square of the whole pixel, with the
+    /// centre's values, in whatever order their corners come; the triangles
+    /// around them stay as they are.
+    #[test]
+    fn only_glides_points_become_squares() {
+        use super::fill_points;
+        use crate::voodoo::mirror::Vertex;
+        let v = |x: f32, y: f32| Vertex {
+            pos: [x, y],
+            color: [x * 2.0, y * 3.0, 0.0, 255.0],
+            ..Vertex::default()
+        };
+        let mut state = outer_pixel_state(None);
+        let point = [v(7.5, 9.5), v(8.0, 9.5), v(8.0, 10.0)];
+        let upwards = [v(7.5, 9.5), v(8.0, 9.5), v(8.0, 9.0)];
+        let others = [
+            // As large as a point, a sixteenth off the centre.
+            [v(7.5625, 9.5), v(8.0625, 9.5), v(8.0625, 10.0)],
+            // On the centre, the card's rule leaves it out, or it is
+            // another size.
+            [v(7.5, 9.5), v(7.0, 9.5), v(7.0, 10.0)],
+            [v(7.5, 9.5), v(8.5, 9.5), v(8.5, 10.5)],
+            [v(7.5, 9.5), v(7.5, 9.5), v(7.5, 9.5)],
+        ];
+        // The pixel's two halves, on either side of a diagonal.
+        let square = [
+            [7.0, 9.0],
+            [8.0, 9.0],
+            [7.0, 10.0],
+            [7.0, 10.0],
+            [8.0, 9.0],
+            [8.0, 10.0],
+        ];
+        // The Voodoo Graphics' Glide sends them in the first order, the
+        // Voodoo2's and Voodoo3's in the last.
+        let orders = [
+            [0, 1, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [0, 2, 1],
+            [1, 0, 2],
+            [2, 1, 0],
+        ];
+        for (flipped, point, not) in [(false, point, upwards), (true, upwards, point)] {
+            state.fbz_mode = if flipped { 1 << 17 } else { 0 };
+            for order in orders {
+                let sent = order.map(|i| point[i]);
+                for other in others.iter().chain([&not]) {
+                    let drawn = [*other, sent, *other].concat();
+                    let filled = fill_points(&drawn, &state);
+                    assert_eq!(filled.len(), 12, "{order:?} {other:?}");
+                    assert_eq!((&filled[..3], &filled[9..]), (&other[..], &other[..]));
+                    for (v, pos) in filled[3..9].iter().zip(square) {
+                        assert_eq!((v.pos, v.color), (pos, point[0].color), "{order:?}");
+                    }
+                    assert_eq!(fill_points(other, &state)[..], *other);
+                }
+            }
+        }
     }
 
     /// A shape of the whole screen, from `start` sixteenths past its first

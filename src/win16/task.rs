@@ -525,16 +525,11 @@ const BOOT_STACK: u16 = 0xFF00;
 
 /// The registers a task of the program `m` starts with, as Windows 3.1
 /// gives them: CS:IP its entry point, SS:SP its stack, in the automatic
-/// data segment unless the header says otherwise, DS and DI its instance,
-/// ES its PDB `psp`, SI the previous instance `prev`, BX the stack's size
-/// and CX the local heap's. None if the entry point's segment isn't
-/// there.
-///
-/// For a program that loads its own segments, Windows 98 counts the
-/// local heap into the stack: BX is the header's stack and heap sizes
-/// added, and with SP 0 in the header SP is the automatic data
-/// segment's minimum allocation plus both
-/// (fixtures/probe-win16-self-loading).
+/// data segment unless the header says otherwise (`module::initial_sp`),
+/// DS and DI its instance, ES its PDB `psp`, SI the previous instance
+/// `prev`, BX the stack's size (`module::stack_size`) and CX the local
+/// heap's (fixtures/probe-win16-self-loading). None if the entry point's
+/// segment isn't there.
 fn entry_context(
     m: &super::Module16,
     parsed: &ne::Module,
@@ -542,7 +537,7 @@ fn entry_context(
     prev: u16,
     psp: u16,
 ) -> Option<Context> {
-    let (ss_seg, sp) = parsed.ss_sp;
+    let ss_seg = parsed.ss_sp.0;
     let ss = if ss_seg == 0 || ss_seg == parsed.auto_data {
         global::handle_to_sel(instance)
     } else {
@@ -550,17 +545,7 @@ fn entry_context(
             .get(ss_seg as usize - 1)
             .map_or(0, |s| s.selector)
     };
-    let stack = if parsed.flags & ne::SELFLOAD != 0 {
-        parsed.stack.wrapping_add(parsed.heap)
-    } else {
-        parsed.stack
-    };
-    let sp = if sp != 0 {
-        sp
-    } else {
-        let seg = parsed.segments.get(parsed.auto_data.max(1) as usize - 1);
-        (seg.map_or(0, |s| s.min_alloc) as u16).wrapping_add(stack)
-    } & !1;
+    let sp = module::initial_sp(parsed) & !1;
     let (cs_seg, ip) = parsed.cs_ip;
     let cs = m.segments.get(cs_seg.max(1) as usize - 1)?.selector;
     let mut ctx = Context {
@@ -569,7 +554,7 @@ fn entry_context(
         seg: [psp, cs, ss, global::handle_to_sel(instance), 0, 0],
         ..Context::default()
     };
-    ctx.gpr[EBX] = stack as u32;
+    ctx.gpr[EBX] = module::stack_size(parsed) as u32;
     ctx.gpr[ECX] = parsed.heap as u32;
     ctx.gpr[EDI] = instance as u32;
     ctx.gpr[ESI] = prev as u32;

@@ -551,6 +551,7 @@ pub(crate) struct CommitArgs {
 #[derive(clap::Args, Debug)]
 pub(crate) struct UnpackArgs {
     /// The cabinet set's header, InstallShield 3 archive, or Inno setup EXE
+    /// (with any -1.bin, -2.bin slices of it beside it)
     pub(crate) archive: std::path::PathBuf,
 
     /// List the files, the file groups and the entries that can't be read,

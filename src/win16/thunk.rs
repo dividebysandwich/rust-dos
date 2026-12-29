@@ -140,6 +140,7 @@ pub static THENS: &[Then] = &[
     super::freed::then_wep,
     super::gdi::then_packed_driver,
     super::gdi::then_packed_enable,
+    super::ole2::then_read_class,
     super::ole2::active::then_query,
     super::ole2::active::then_finish_task,
 ];
@@ -174,8 +175,9 @@ pub const THEN_ICM: u16 = 24;
 pub const THEN_WEP: u16 = 27;
 pub const THEN_PACKED_DRIVER: u16 = 28;
 pub const THEN_PACKED_ENABLE: u16 = 29;
-pub const THEN_OLE_ACTIVE_QUERY: u16 = 30;
-pub const THEN_OLE_ACTIVE_CLEANUP: u16 = 31;
+pub const THEN_OLE_READ_CLASS: u16 = 30;
+pub const THEN_OLE_ACTIVE_QUERY: u16 = 31;
+pub const THEN_OLE_ACTIVE_CLEANUP: u16 = 32;
 
 fn post_plain(_: &mut Cpu, value: u32, _: &[u32], _: &mut Context) -> Option<u32> {
     Some(value)

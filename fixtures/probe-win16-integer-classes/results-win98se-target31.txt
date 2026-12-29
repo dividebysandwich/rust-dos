@@ -1,0 +1,50 @@
+register integer 500=01F4
+integer 500 info=1 create=1 find=1 name=#500 menu=37 atom=01F4
+text #500 info=1 create=1 find=1 name=#500 menu=37 atom=01F4
+duplicate #500=0000
+unregister integer 500=1
+integer 500 removed info=0 create=0 find=0 name= atom=0000
+register text #501=01F5
+integer 501 info=1 create=1 find=1 name=#501 menu=0 atom=01F5
+text #501 info=1 create=1 find=1 name=#501 menu=0 atom=01F5
+unregister text #501=1
+register named class=C1E7
+returned class atom info=1 create=1 find=1 name=AtomProbeClass menu=ProbeMenu atom=C1E7
+global atom=C145 registration=0000
+global atom lookup info=0 create=0 find=0 name= atom=0000
+global text lookup info=0 create=0 find=0 name= atom=0000
+register #000500=01F4
+text lookup info=1 create=1 find=1 name=#500 menu=0 atom=01F4
+atom lookup info=1 create=1 find=1 name=#500 menu=0 atom=01F4
+register #+500=C1E7
+text lookup info=1 create=1 find=1 name=#+500 menu=0 atom=C1E7
+atom lookup info=1 create=1 find=1 name=#+500 menu=0 atom=C1E7
+register #500x=C1E7
+text lookup info=1 create=1 find=1 name=#500x menu=0 atom=C1E7
+atom lookup info=1 create=1 find=1 name=#500x menu=0 atom=C1E7
+register # 500=C1E7
+text lookup info=1 create=1 find=1 name=# 500 menu=0 atom=C1E7
+atom lookup info=1 create=1 find=1 name=# 500 menu=0 atom=C1E7
+register #-1=C1E7
+text lookup info=1 create=1 find=1 name=#-1 menu=0 atom=C1E7
+atom lookup info=1 create=1 find=1 name=#-1 menu=0 atom=C1E7
+register #0=0000
+register #1=0001
+text lookup info=1 create=1 find=1 name=#1 menu=0 atom=0001
+atom lookup info=1 create=1 find=1 name=#1 menu=0 atom=0001
+register #32768=8000
+text lookup info=1 create=1 find=1 name=#32768 menu=0 atom=8000
+atom lookup info=1 create=1 find=1 name=#32768 menu=0 atom=8000
+register #49151=BFFF
+text lookup info=1 create=1 find=1 name=#49151 menu=0 atom=BFFF
+atom lookup info=1 create=1 find=1 name=#49151 menu=0 atom=BFFF
+register #49152=0000
+register #65535=0000
+register #65536=0000
+register integer 49151=BFFF
+register integer 49152=0000
+two modules loaded=1 first=01F7 second=01F7
+first module info=1 create=1 find=1 name=#503 menu=23 atom=01F7
+second module info=1 create=1 find=1 name=#503 menu=24 atom=01F7
+first after second removed info=1 create=1 find=1 name=#503 menu=23 atom=01F7
+done
