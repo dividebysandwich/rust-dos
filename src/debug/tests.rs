@@ -1815,6 +1815,1050 @@ fn stopped_by(cpu: &mut Cpu, hub: &mut DebugHub, cmd: Cmd, reason: &str) -> Valu
 }
 
 #[test]
+fn stopping_after_sti_preserves_the_shadow_and_the_first_irq_breakpoint() {
+    for (name, user) in [("halt-user", true), ("halt-target", false)] {
+        let (mut cpu, mut hub) = machine(name);
+        let dir = crate::test_dir::path(&format!("debug-{name}"));
+        // CLI, STI, HLT, INC BX, JMP $. The pending interrupt reaches
+        // its handler after HLT, before the first INC.
+        let code = [0xFA, 0xFB, 0xF4, 0x43, 0xEB, 0xFE];
+        std::fs::write(dir.join("WAKE.COM"), code).unwrap();
+        let command = Cmd::Run {
+            command: "WAKE.COM".into(),
+            stop_at_entry: true,
+            queue: false,
+        };
+        stopped_by(&mut cpu, &mut hub, command, "program_start");
+        let bx = cpu.bx();
+        stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 2 }, "step");
+        assert_eq!(cpu.ip(), 0x102);
+        raise_irq0(&mut cpu);
+        stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 1 }, "step");
+        assert_eq!(cpu.state, CpuState::Halted, "{name}");
+        assert_eq!(cpu.ip(), 0x103);
+        let entry = (cpu.bus.read_16(0x22), cpu.bus.read_16(0x20));
+        let addr = format!("{:04X}:{:04X}", entry.0, entry.1);
+        let until = if user {
+            ask(
+                &mut cpu,
+                &mut hub,
+                Cmd::AddBreakpoint { addr, once: true },
+                0,
+            )
+            .unwrap();
+            None
+        } else {
+            Some(addr)
+        };
+        let resume = Cmd::Resume {
+            until,
+            until_ms: None,
+        };
+        stopped_by(&mut cpu, &mut hub, resume, "breakpoint");
+        assert_eq!((cpu.cs(), cpu.ip()), entry, "{name}");
+        assert_eq!(cpu.bx(), bx, "first interrupt after the halt, {name}");
+    }
+}
+
+#[test]
+fn a_debugger_step_ends_at_hlt_even_with_interrupts_disabled() {
+    let (mut cpu, mut hub) = machine("step-halt");
+    let dir = crate::test_dir::path("debug-step-halt");
+    // CLI, HLT, INC AX. The debugger can step the HLT itself, but a
+    // batch boundary cannot make the following INC runnable.
+    std::fs::write(dir.join("HALT.COM"), [0xFA, 0xF4, 0x40]).unwrap();
+    let run = Cmd::Run {
+        command: "HALT.COM".into(),
+        stop_at_entry: true,
+        queue: false,
+    };
+    stopped_by(&mut cpu, &mut hub, run, "program_start");
+    stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 1 }, "step");
+    let count = cpu.bus.clock.run_count();
+    let ax = cpu.ax();
+    let stop = stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 1 }, "step");
+    assert_eq!(stop["registers"]["ip"], "0102");
+    assert_eq!(cpu.state, CpuState::Halted);
+    assert_eq!(cpu.bus.clock.run_count() - count, 1);
+    assert_eq!(cpu.ax(), ax);
+    // Nothing can wake it, so steps from here end where they began.
+    for step in [
+        Cmd::Step { count: 1 },
+        Cmd::Step { count: 5 },
+        Cmd::StepOver,
+    ] {
+        let stop = stopped_by(&mut cpu, &mut hub, step, "step");
+        assert_eq!(stop["registers"]["ip"], "0102");
+        assert_eq!(cpu.state, CpuState::Halted);
+        assert_eq!(cpu.ax(), ax);
+    }
+}
+
+#[test]
+fn steps_past_a_hlt_end_at_it_only_when_nothing_can_wake_it() {
+    // CLI or STI, HLT, INC AX, JMP $.
+    for (name, first, wakes) in [("steps-cli", 0xFA, false), ("steps-sti", 0xFB, true)] {
+        let (mut cpu, mut hub) = machine(name);
+        let dir = crate::test_dir::path(&format!("debug-{name}"));
+        std::fs::write(dir.join("STEPS.COM"), [first, 0xF4, 0x40, 0xEB, 0xFE]).unwrap();
+        let run = Cmd::Run {
+            command: "STEPS.COM".into(),
+            stop_at_entry: true,
+            queue: false,
+        };
+        stopped_by(&mut cpu, &mut hub, run, "program_start");
+        let cs = cpu.cs();
+        stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 3 }, "step");
+        if wakes {
+            // The third instruction is the interrupt handler's first.
+            assert_ne!(cpu.state, CpuState::Halted);
+            assert_ne!(cpu.cs(), cs);
+        } else {
+            assert_eq!(cpu.state, CpuState::Halted);
+            assert_eq!((cpu.cs(), cpu.ip()), (cs, 0x102));
+        }
+    }
+}
+
+#[test]
+fn steps_from_a_halt_end_whatever_keeps_it_halted() {
+    // The byte after HLT begins CALL 0110h, which a step over runs past.
+    let cases: [(&str, &[u8]); 3] = [
+        // CLI; HLT
+        ("wake-cli", &[0xFA, 0xF4]),
+        // MOV AL,FFh; OUT 21h,AL; OUT A1h,AL; STI; HLT
+        (
+            "wake-masked",
+            &[0xB0, 0xFF, 0xE6, 0x21, 0xE6, 0xA1, 0xFB, 0xF4],
+        ),
+        // Only the second PIC's lines open, behind a masked cascade:
+        // MOV AL,FFh; OUT 21h,AL; MOV AL,0; OUT A1h,AL; STI; HLT
+        (
+            "wake-cascade",
+            &[0xB0, 0xFF, 0xE6, 0x21, 0xB0, 0x00, 0xE6, 0xA1, 0xFB, 0xF4],
+        ),
+    ];
+    for (name, before) in cases {
+        let (mut cpu, mut hub) = machine(name);
+        let dir = crate::test_dir::path(&format!("debug-{name}"));
+        let halt = 0x100 + before.len() as u16;
+        let mut code = before.to_vec();
+        code.extend([0xE8, 0x10, 0x00, 0xEB, 0xFE]);
+        code.resize(0x40, 0xC3);
+        std::fs::write(dir.join("WAKE.COM"), code).unwrap();
+        let run = Cmd::Run {
+            command: "WAKE.COM".into(),
+            stop_at_entry: true,
+            queue: false,
+        };
+        stopped_by(&mut cpu, &mut hub, run, "program_start");
+        // More steps than there are instructions up to the HLT.
+        for step in [
+            Cmd::Step { count: 20 },
+            Cmd::StepOver,
+            Cmd::Step { count: 1 },
+        ] {
+            stopped_by(&mut cpu, &mut hub, step, "step");
+            assert_eq!(cpu.state, CpuState::Halted, "{name}");
+            assert_eq!(cpu.ip(), halt, "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_waiting_reset_can_wake_a_halt() {
+    let (mut cpu, mut hub) = machine("halt-reset");
+    let dir = crate::test_dir::path("debug-halt-reset");
+    std::fs::write(dir.join("HALT.COM"), [0xFA, 0xF4, 0x40]).unwrap();
+    let run = Cmd::Run {
+        command: "HALT.COM".into(),
+        stop_at_entry: true,
+        queue: false,
+    };
+    stopped_by(&mut cpu, &mut hub, run, "program_start");
+    stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 2 }, "step");
+    assert_eq!(cpu.state, CpuState::Halted);
+    assert!(!super::run::can_wake(&cpu));
+    cpu.bus.reset_requested = true;
+    assert!(super::run::can_wake(&cpu));
+}
+
+/// NEST.COM, stopped at its first CALL, with ESP=0200h, EAX=5 and ECX=3:
+/// CALL 0120h, MOV [0142h],AX, JMP $. 0120h calls 0130h three times, adds
+/// 17 to AX and returns; 0130h counts in AX and [0140h].
+fn nested_calls(name: &str) -> (Box<Cpu>, DebugHub) {
+    let (mut cpu, mut hub) = machine(name);
+    let mut code = vec![
+        0x66, 0xBC, 0x00, 0x02, 0x00, 0x00, // 0100 mov esp, 200h
+        0x66, 0xB8, 0x05, 0x00, 0x00, 0x00, // 0106 mov eax, 5
+        0x66, 0xB9, 0x03, 0x00, 0x00, 0x00, // 010C mov ecx, 3
+        0xE8, 0x0B, 0x00, // 0112 call 0120
+        0xA3, 0x42, 0x01, // 0115 mov [0142], ax
+        0xEB, 0xFE, // 0118 jmp $
+    ];
+    code.resize(0x20, 0x90);
+    code.extend([0xE8, 0x0D, 0x00]); // 0120 call 0130
+    code.extend([0xE2, 0xFB]); // 0123 loop 0120
+    code.extend([0x05, 0x11, 0x00, 0xC3]); // 0125 add ax, 17; ret
+    code.resize(0x30, 0x90);
+    code.extend([0x40, 0xFF, 0x06, 0x40, 0x01, 0xC3]); // 0130 inc ax; inc word [0140]; ret
+    code.resize(0x40, 0x90);
+    code.extend([0x00, 0x00, 0x34, 0x12]); // 0140
+    code.resize(0x100, 0);
+    std::fs::write(
+        crate::test_dir::path(&format!("debug-{name}")).join("NEST.COM"),
+        code,
+    )
+    .unwrap();
+    let run = Cmd::Run {
+        command: "NEST.COM".into(),
+        stop_at_entry: true,
+        queue: false,
+    };
+    stopped_by(&mut cpu, &mut hub, run, "program_start");
+    stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 3 }, "step");
+    assert_eq!(nested_state(&cpu), (0x112, 5, 0x200, 3, 0, 0x1234));
+    (cpu, hub)
+}
+
+/// IP, EAX, ESP, ECX and the words at 0140h and 0142h.
+fn nested_state(cpu: &Cpu) -> (u16, u32, u32, u32, u16, u16) {
+    let word = |at: usize| {
+        let at = ((cpu.cs() as usize) << 4) + at;
+        u16::from_le_bytes([cpu.bus.peek_8(at), cpu.bus.peek_8(at + 1)])
+    };
+    (
+        cpu.ip(),
+        cpu.eax(),
+        cpu.esp(),
+        cpu.ecx(),
+        word(0x140),
+        word(0x142),
+    )
+}
+
+/// The word `at` bytes up the stack.
+fn stacked(cpu: &Cpu, at: usize) -> u16 {
+    let at = ((cpu.ss() as usize) << 4) + cpu.sp() as usize + at;
+    u16::from_le_bytes([cpu.bus.peek_8(at), cpu.bus.peek_8(at + 1)])
+}
+
+#[test]
+fn a_step_over_nested_calls_stops_where_single_steps_do() {
+    // The return, before the write of 0142h that follows it.
+    let returned = (0x115, 25, 0x200, 0, 3, 0x1234);
+    let stored = (0x118, 25, 0x200, 0, 3, 25);
+    let (mut cpu, mut hub) = nested_calls("nest-into");
+    let step = || Cmd::Step { count: 1 };
+    stopped_by(&mut cpu, &mut hub, step(), "step");
+    assert_eq!(nested_state(&cpu), (0x120, 5, 0x1FE, 3, 0, 0x1234));
+    assert_eq!(stacked(&cpu, 0), 0x115);
+    stopped_by(&mut cpu, &mut hub, step(), "step");
+    assert_eq!(nested_state(&cpu), (0x130, 5, 0x1FC, 3, 0, 0x1234));
+    assert_eq!((stacked(&cpu, 0), stacked(&cpu, 2)), (0x123, 0x115));
+    for _ in 0..16 {
+        assert_ne!(cpu.ip(), 0x115);
+        stopped_by(&mut cpu, &mut hub, step(), "step");
+    }
+    assert_eq!(nested_state(&cpu), returned);
+    stopped_by(&mut cpu, &mut hub, step(), "step");
+    assert_eq!(nested_state(&cpu), stored);
+
+    let (mut cpu, mut hub) = nested_calls("nest-over");
+    let stop = stopped_by(&mut cpu, &mut hub, Cmd::StepOver, "breakpoint");
+    assert!(
+        stop["target"].is_string() && stop.get("breakpoint").is_none(),
+        "{}",
+        stop
+    );
+    assert_eq!(nested_state(&cpu), returned);
+    stopped_by(&mut cpu, &mut hub, step(), "step");
+    assert_eq!(nested_state(&cpu), stored);
+}
+
+#[test]
+fn a_breakpoint_in_a_nested_call_ends_the_step_over_it() {
+    let (mut cpu, mut hub) = nested_calls("nest-stop");
+    let addr = format!("{:04X}:0131", cpu.cs());
+    let listed = ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint { addr, once: true },
+        0,
+    )
+    .unwrap();
+    assert_eq!(listed["once"].as_array().map(Vec::len), Some(1));
+    let stop = stopped_by(&mut cpu, &mut hub, Cmd::StepOver, "breakpoint");
+    assert!(
+        stop["breakpoint"].is_string() && stop.get("target").is_none(),
+        "{}",
+        stop
+    );
+    assert_eq!(nested_state(&cpu), (0x131, 6, 0x1FC, 3, 0, 0x1234));
+    assert_eq!((stacked(&cpu, 0), stacked(&cpu, 2)), (0x123, 0x115));
+    // The return address the step waited for stops nothing after it.
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::Resume {
+            until: None,
+            until_ms: None,
+        },
+        0,
+    )
+    .unwrap();
+    run(&mut cpu, &mut hub, 5);
+    assert!(!hub.paused);
+    assert_eq!(nested_state(&cpu), (0x118, 25, 0x200, 0, 3, 25));
+}
+
+#[test]
+fn a_breakpoint_where_a_step_ends_is_reported() {
+    for over in [true, false] {
+        let (mut cpu, mut hub) = nested_calls(if over {
+            "nest-both-over"
+        } else {
+            "nest-both-into"
+        });
+        let at = if over { 0x115 } else { 0x120 };
+        let addr = format!("{:04X}:{at:04X}", cpu.cs());
+        ask(
+            &mut cpu,
+            &mut hub,
+            Cmd::AddBreakpoint { addr, once: false },
+            0,
+        )
+        .unwrap();
+        let step = if over {
+            Cmd::StepOver
+        } else {
+            Cmd::Step { count: 1 }
+        };
+        let stop = stopped_by(&mut cpu, &mut hub, step, "breakpoint");
+        assert_eq!(cpu.ip(), at);
+        // The step's own target and the breakpoint, both.
+        assert!(stop["breakpoint"].is_string(), "{}", stop);
+        assert_eq!(stop["target"].is_string(), over, "{}", stop);
+        let left = ask(&mut cpu, &mut hub, Cmd::ListBreakpoints, 0).unwrap();
+        assert_eq!(
+            left["breakpoints"].as_array().map(Vec::len),
+            Some(1),
+            "{}",
+            left
+        );
+    }
+}
+
+/// IRQ.COM, stopped at its entry: STI, NOP, NOP, INC BX, JMP 0103h, and
+/// at 0110h an IRQ 0 handler: PUSH AX, MOV AL,20h, OUT 20h,AL, POP AX,
+/// IRET. The handler's address.
+fn irq_program(name: &str) -> (Box<Cpu>, DebugHub, String) {
+    let (mut cpu, mut hub) = machine(name);
+    let dir = crate::test_dir::path(&format!("debug-{name}"));
+    let mut code = vec![0xFB, 0x90, 0x90, 0x43, 0xEB, 0xFD];
+    code.resize(0x10, 0x90);
+    code.extend([0x50, 0xB0, 0x20, 0xE6, 0x20, 0x58, 0xCF]);
+    std::fs::write(dir.join("IRQ.COM"), code).unwrap();
+    let run = Cmd::Run {
+        command: "IRQ.COM".into(),
+        stop_at_entry: true,
+        queue: false,
+    };
+    stopped_by(&mut cpu, &mut hub, run, "program_start");
+    let cs = cpu.cs();
+    // Room above the stack, which a COM program starts at the segment's end.
+    cpu.set_sp(0xFF00);
+    cpu.bus.write_16(0x20, 0x0110);
+    cpu.bus.write_16(0x22, cs);
+    (cpu, hub, format!("{cs:04X}"))
+}
+
+/// Raise IRQ 0, as a device does while the machine is stopped.
+fn raise_irq0(cpu: &mut Cpu) {
+    cpu.bus.pic.raise(0);
+    cpu.bus.refresh_irq();
+}
+
+#[test]
+fn an_irq_during_a_stop_runs_its_handler_and_then_the_instruction_once() {
+    let (mut cpu, mut hub, cs) = irq_program("pause-irq");
+    let go = || Cmd::Resume {
+        until: None,
+        until_ms: None,
+    };
+    for addr in ["0103", "0110"] {
+        let addr = format!("{cs}:{addr}");
+        ask(
+            &mut cpu,
+            &mut hub,
+            Cmd::AddBreakpoint { addr, once: false },
+            0,
+        )
+        .unwrap();
+    }
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    assert_eq!(cpu.ip(), 0x103);
+    let (bx, sp) = (cpu.bx(), cpu.sp());
+    raise_irq0(&mut cpu);
+    // The handler's own breakpoint counts.
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    assert_eq!((cpu.ip(), cpu.sp(), cpu.bx()), (0x110, sp - 6, bx));
+    // Back from it, the INC BX the machine first went on from runs without
+    // another stop. The next one is the loop's next pass.
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    assert_eq!((cpu.ip(), cpu.sp(), cpu.bx()), (0x103, sp, bx + 1));
+    assert!(hub.resumed.is_empty());
+    // Without an interrupt every pass stops.
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    assert_eq!((cpu.ip(), cpu.bx()), (0x103, bx + 2));
+}
+
+#[test]
+fn an_override_continued_past_with_an_irq_waiting_stops_once() {
+    let (mut cpu, mut hub, cs) = irq_program("pause-irq-override");
+    let arm = Cmd::AddOverride {
+        addr: format!("{cs}:0103"),
+        ret: crate::debug::overrides::Ret::Near,
+        pop: 0,
+        code: None,
+        name: None,
+    };
+    ask(&mut cpu, &mut hub, arm, 0).unwrap();
+    let go = || Cmd::Resume {
+        until: None,
+        until_ms: None,
+    };
+    stopped_by(&mut cpu, &mut hub, go(), "override");
+    let bx = cpu.bx();
+    raise_irq0(&mut cpu);
+    stopped_by(&mut cpu, &mut hub, go(), "override");
+    assert_eq!(
+        (cpu.ip(), cpu.bx()),
+        (0x103, bx + 1),
+        "the next pass's stop"
+    );
+}
+
+#[test]
+fn an_irq_during_a_stop_with_an_empty_stack_stops_once() {
+    let (mut cpu, mut hub, cs) = irq_program("pause-irq-wrap");
+    // The interrupt's frame goes to the top of the segment.
+    cpu.set_sp(0);
+    let addr = format!("{cs}:0103");
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint { addr, once: false },
+        0,
+    )
+    .unwrap();
+    let go = || Cmd::Resume {
+        until: None,
+        until_ms: None,
+    };
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    let bx = cpu.bx();
+    raise_irq0(&mut cpu);
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    assert_eq!((cpu.ip(), cpu.sp(), cpu.bx()), (0x103, 0, bx + 1));
+}
+
+#[test]
+fn a_run_from_a_handler_to_where_it_returns_stops_there() {
+    let (mut cpu, mut hub, cs) = irq_program("pause-irq-until");
+    let back = format!("{cs}:0103");
+    let go = |until| Cmd::Resume {
+        until,
+        until_ms: None,
+    };
+    for once in [false, true] {
+        for addr in [back.clone(), format!("{cs}:0110")] {
+            ask(
+                &mut cpu,
+                &mut hub,
+                Cmd::AddBreakpoint { addr, once: false },
+                0,
+            )
+            .unwrap();
+        }
+        stopped_by(&mut cpu, &mut hub, go(None), "breakpoint");
+        let bx = cpu.bx();
+        assert_eq!(cpu.ip(), 0x103);
+        raise_irq0(&mut cpu);
+        stopped_by(&mut cpu, &mut hub, go(None), "breakpoint");
+        assert_eq!(cpu.ip(), 0x110);
+        // Asked for by a run to it, or by a breakpoint set again.
+        ask(
+            &mut cpu,
+            &mut hub,
+            Cmd::RemoveBreakpoint(Some(back.clone())),
+            0,
+        )
+        .unwrap();
+        let until = if once {
+            ask(
+                &mut cpu,
+                &mut hub,
+                Cmd::AddBreakpoint {
+                    addr: back.clone(),
+                    once,
+                },
+                0,
+            )
+            .unwrap();
+            None
+        } else {
+            Some(back.clone())
+        };
+        stopped_by(&mut cpu, &mut hub, go(until), "breakpoint");
+        assert_eq!((cpu.ip(), cpu.bx()), (0x103, bx));
+    }
+    // And by an override armed there.
+    let bx = cpu.bx();
+    raise_irq0(&mut cpu);
+    stopped_by(&mut cpu, &mut hub, go(None), "breakpoint");
+    assert_eq!(cpu.ip(), 0x110);
+    let arm = Cmd::AddOverride {
+        addr: back,
+        ret: crate::debug::overrides::Ret::Near,
+        pop: 0,
+        code: None,
+        name: None,
+    };
+    ask(&mut cpu, &mut hub, arm, 0).unwrap();
+    stopped_by(&mut cpu, &mut hub, go(None), "override");
+    assert_eq!((cpu.ip(), cpu.bx()), (0x103, bx));
+}
+
+#[test]
+fn a_stop_added_in_a_handler_leaves_the_interrupted_instruction_its_skip() {
+    let (mut cpu, mut hub, cs) = irq_program("pause-irq-added");
+    let at = |ip: &str| format!("{cs}:{ip}");
+    for addr in [at("0103"), at("0110")] {
+        ask(
+            &mut cpu,
+            &mut hub,
+            Cmd::AddBreakpoint { addr, once: false },
+            0,
+        )
+        .unwrap();
+    }
+    let go = |until| Cmd::Resume {
+        until,
+        until_ms: None,
+    };
+    stopped_by(&mut cpu, &mut hub, go(None), "breakpoint");
+    for added in ["breakpoint", "override", "until"] {
+        assert_eq!(cpu.ip(), 0x103);
+        let bx = cpu.bx();
+        raise_irq0(&mut cpu);
+        stopped_by(&mut cpu, &mut hub, go(None), "breakpoint");
+        assert_eq!(cpu.ip(), 0x110);
+        // Somewhere the program doesn't come to, as far into its page.
+        let until = match added {
+            "breakpoint" => {
+                let addr = at("1103");
+                ask(
+                    &mut cpu,
+                    &mut hub,
+                    Cmd::AddBreakpoint { addr, once: false },
+                    0,
+                )
+                .unwrap();
+                None
+            }
+            "override" => {
+                let arm = Cmd::AddOverride {
+                    addr: at("2103"),
+                    ret: crate::debug::overrides::Ret::Near,
+                    pop: 0,
+                    code: None,
+                    name: None,
+                };
+                ask(&mut cpu, &mut hub, arm, 0).unwrap();
+                None
+            }
+            _ => Some(at("3103")),
+        };
+        stopped_by(&mut cpu, &mut hub, go(until), "breakpoint");
+        assert_eq!(
+            (cpu.ip(), cpu.bx()),
+            (0x103, bx + 1),
+            "{added}: one stop a pass"
+        );
+    }
+}
+
+#[test]
+fn an_instruction_that_faults_stops_once_however_its_handler_returns() {
+    let (mut cpu, mut hub) = machine("resume-fault");
+    // MOV AX,5; DIV BL (a breakpoint, BL is 0); XOR BL,BL; INC CX; JMP 0100h.
+    let mut code = vec![0xB8, 0x05, 0x00, 0xF6, 0xF3, 0x30, 0xDB, 0x41, 0xEB, 0xF6];
+    code.resize(0x10, 0x90);
+    // 0110h: MOV BL,1; IRET: the DIV runs again.
+    code.extend([0xB3, 0x01, 0xCF]);
+    code.resize(0x20, 0x90);
+    // 0120h: PUSH BP; MOV BP,SP; ADD WORD PTR [BP+2],2; POP BP; IRET: it
+    // is left out.
+    code.extend([0x55, 0x8B, 0xEC, 0x83, 0x46, 0x02, 0x02, 0x5D, 0xCF]);
+    let dir = crate::test_dir::path("debug-resume-fault");
+    std::fs::write(dir.join("DIV.COM"), code).unwrap();
+    let start = Cmd::Run {
+        command: "DIV.COM".into(),
+        stop_at_entry: true,
+        queue: false,
+    };
+    stopped_by(&mut cpu, &mut hub, start, "program_start");
+    let cs = cpu.cs();
+    cpu.set_bx(0);
+    cpu.set_cx(0);
+    let addr = format!("{cs:04X}:0103");
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint { addr, once: false },
+        0,
+    )
+    .unwrap();
+    let go = || Cmd::Resume {
+        until: None,
+        until_ms: None,
+    };
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    let mut passes = 0;
+    for handler in [0x110, 0x120] {
+        cpu.bus.write_16(0, handler);
+        cpu.bus.write_16(2, cs);
+        for _ in 0..3 {
+            assert_eq!(
+                (cpu.ip(), cpu.cx()),
+                (0x103, passes),
+                "handler {handler:04X}"
+            );
+            stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+            passes += 1;
+        }
+    }
+    assert_eq!((cpu.ip(), cpu.cx()), (0x103, passes));
+}
+
+#[test]
+fn coming_back_to_one_resume_leaves_another_stacks() {
+    use crate::exec::ExecHook;
+    let (mut cpu, mut hub, cs) = irq_program("resume-two-stacks");
+    for ip in ["0101", "0103"] {
+        let addr = format!("{cs}:{ip}");
+        ask(
+            &mut cpu,
+            &mut hub,
+            Cmd::AddBreakpoint { addr, once: false },
+            0,
+        )
+        .unwrap();
+    }
+    let ss = cpu.ss();
+    let at = |cpu: &mut Cpu, ip: u16, ss: u16| {
+        cpu.set_ip(ip);
+        cpu.set_ss(ss);
+    };
+    // Two tasks went on from a breakpoint, and an interrupt came before
+    // either ran its instruction.
+    for (ip, ss) in [(0x101, ss), (0x103, ss + 0x100)] {
+        at(&mut cpu, ip, ss);
+        hub.paused = true;
+        hub.resume(&cpu);
+    }
+    assert_eq!(hub.resumed.len(), 2);
+    hub.begin_batch(&cpu);
+    // The first comes back first: neither stops again.
+    for (ip, ss) in [(0x101, ss), (0x103, ss + 0x100)] {
+        at(&mut cpu, ip, ss);
+        let phys = ((cpu.cs() as usize) << 4) + ip as usize;
+        let stopped = hub.before_exec(&cpu, phys, cpu.bus.ram());
+        assert!(!stopped, "{ip:04X} stopped again");
+    }
+    assert!(hub.resumed.is_empty());
+}
+
+#[test]
+fn a_run_to_an_instruction_that_just_faulted_stops_there() {
+    let (mut cpu, mut hub) = machine("resume-fault-until");
+    // DIV BL (BL is 0); INC CX; JMP 0100h.
+    let mut code = vec![0xF6, 0xF3, 0x41, 0xEB, 0xFB];
+    code.resize(0x10, 0x90);
+    // 0110h: MOV BL,1; IRET: the DIV runs again.
+    code.extend([0xB3, 0x01, 0xCF]);
+    let dir = crate::test_dir::path("debug-resume-fault-until");
+    std::fs::write(dir.join("DIV.COM"), code).unwrap();
+    let start = Cmd::Run {
+        command: "DIV.COM".into(),
+        stop_at_entry: true,
+        queue: false,
+    };
+    stopped_by(&mut cpu, &mut hub, start, "program_start");
+    let cs = cpu.cs();
+    cpu.set_ax(5);
+    cpu.set_bx(0);
+    cpu.set_cx(0);
+    cpu.bus.write_16(0, 0x110);
+    cpu.bus.write_16(2, cs);
+    let on = Cmd::BreakOn {
+        exceptions: Some(1),
+        clear_exceptions: None,
+        mode_switch: None,
+        program_start: None,
+        program_exit: None,
+    };
+    ask(&mut cpu, &mut hub, on, 0).unwrap();
+    // The breakpoint only keeps the hook looking for stops.
+    let addr = format!("{cs:04X}:0200");
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint { addr, once: false },
+        0,
+    )
+    .unwrap();
+    let go = |until: Option<&str>| Cmd::Resume {
+        until: until.map(|ip| format!("{cs:04X}:{ip}")),
+        until_ms: None,
+    };
+    // It stops as the DIV faults, before the handler runs.
+    stopped_by(&mut cpu, &mut hub, go(None), "exception");
+    assert_eq!(cpu.ip(), 0x110);
+    stopped_by(&mut cpu, &mut hub, go(Some("0100")), "breakpoint");
+    assert_eq!(
+        (cpu.ip(), cpu.cx()),
+        (0x100, 0),
+        "before the DIV runs again"
+    );
+}
+
+#[test]
+fn coming_back_forgets_what_the_stack_is_past() {
+    use crate::exec::ExecHook;
+    let (mut cpu, mut hub, cs) = irq_program("resume-past");
+    let addr = format!("{cs}:0103");
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint { addr, once: false },
+        0,
+    )
+    .unwrap();
+    let sp = cpu.sp();
+    // An interrupt came before the instruction at 0101h, the machine
+    // stopped at 0103h in its handler, and another came there.
+    for (ip, sp) in [(0x101, sp), (0x103, sp - 8)] {
+        cpu.set_ip(ip);
+        cpu.set_sp(sp);
+        hub.paused = true;
+        hub.resume(&cpu);
+    }
+    hub.begin_batch(&cpu);
+    // That one's handler leaves both frames. 0103h is then a new visit.
+    for (ip, sp, stops) in [(0x101, sp, false), (0x103, sp - 8, true)] {
+        cpu.set_ip(ip);
+        cpu.set_sp(sp);
+        let phys = ((cpu.cs() as usize) << 4) + ip as usize;
+        assert_eq!(
+            hub.before_exec(&cpu, phys, cpu.bus.ram()),
+            stops,
+            "{ip:04X}"
+        );
+    }
+}
+
+#[test]
+fn a_resume_nothing_comes_back_to_is_forgotten_in_time() {
+    use crate::exec::ExecHook;
+    let (mut cpu, mut hub, cs) = irq_program("resume-time");
+    let addr = format!("{cs}:0103");
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint { addr, once: false },
+        0,
+    )
+    .unwrap();
+    cpu.set_ip(0x103);
+    hub.paused = true;
+    hub.resume(&cpu);
+    hub.begin_batch(&cpu);
+    // The machine goes on with another stack, and doesn't come back.
+    cpu.set_ip(0x101);
+    cpu.set_ss(cpu.ss() + 0x100);
+    let phys = ((cpu.cs() as usize) << 4) + 0x101;
+    let start = cpu.bus.clock.now_ns();
+    for (ms, kept) in [(0, 1), (900, 1), (1100, 0)] {
+        cpu.bus.clock.icount = cpu.bus.clock.icount_at_ns(start + ms * 1_000_000);
+        assert!(!hub.before_exec(&cpu, phys, cpu.bus.ram()));
+        assert_eq!(hub.resumed.len(), kept, "after {ms} ms");
+    }
+    // Resumes that follow don't keep an older one longer.
+    cpu.set_ip(0x103);
+    cpu.set_ss(cpu.ss() - 0x100);
+    let start = cpu.bus.clock.now_ns();
+    for ms in [0, 600, 1200] {
+        cpu.bus.clock.icount = cpu.bus.clock.icount_at_ns(start + ms * 1_000_000);
+        hub.paused = true;
+        hub.resume(&cpu);
+        cpu.set_ss(cpu.ss() + 0x100);
+    }
+    cpu.set_ip(0x101);
+    assert!(!hub.before_exec(&cpu, phys, cpu.bus.ram()));
+    assert_eq!(hub.resumed.len(), 2, "the first is over a second old");
+}
+
+#[test]
+fn a_stop_in_another_address_space_leaves_a_resume() {
+    use super::pm::Spot;
+    let (mut cpu, mut hub, _) = irq_program("resume-spaces");
+    cpu.set_ip(0x103);
+    hub.paused = true;
+    hub.resume(&cpu);
+    let lin = ((cpu.cs() as u32) << 4) + 0x103;
+    let (here, other) = (cpu.cr3, cpu.cr3 + 0x1000);
+    hub.stop_added(&cpu, Spot::Lin { cr3: other, lin });
+    assert_eq!(hub.resumed.len(), 1);
+    hub.stop_added(&cpu, Spot::Lin { cr3: here, lin });
+    assert_eq!(hub.resumed.len(), 0);
+}
+
+#[test]
+fn a_resume_is_forgotten_when_its_program_ends() {
+    // (A process of the built-in Windows can leave its page tables and
+    // addresses to the next one.)
+    let ends: [fn(&mut Cpu); 2] = [
+        |cpu| cpu.note_exit(0, false),
+        |cpu| cpu.programs.processes_ended += 1,
+    ];
+    for (i, end) in ends.into_iter().enumerate() {
+        forgotten_after(&format!("pause-irq-ended-{i}"), end);
+    }
+}
+
+/// The machine was turned off, or started again, and a program of the next
+/// run came to the same place with the same stack; or another copy of the
+/// program did, as on Windows 9x, where only FS tells the threads apart.
+#[test]
+fn a_resume_is_forgotten_in_another_run_or_thread() {
+    let changes: [fn(&mut Cpu); 4] = [
+        |cpu| cpu.bus.boot = Some(Default::default()),
+        |cpu| cpu.bus.power_ons += 1,
+        |cpu| cpu.load_seg_real(crate::cpu::Seg::FS, 0x1234),
+        // Another task's LDT has the same selector for its own stack.
+        |cpu| {
+            let mut stack = *cpu.seg_cache(crate::cpu::Seg::SS);
+            stack.base += 0x1000;
+            cpu.set_seg_cache(crate::cpu::Seg::SS, stack);
+        },
+    ];
+    for (i, change) in changes.into_iter().enumerate() {
+        forgotten_after(&format!("pause-irq-elsewhere-{i}"), change);
+    }
+}
+
+/// A resume from before the machine started again goes at the next
+/// instruction, wherever that is: until it does, every instruction is
+/// looked at.
+#[test]
+fn a_restart_leaves_no_resumes() {
+    use crate::exec::ExecHook;
+    let (mut cpu, mut hub, cs) = irq_program("pause-restart");
+    let addr = format!("{cs}:0103");
+    let add = Cmd::AddBreakpoint { addr, once: false };
+    ask(&mut cpu, &mut hub, add, 0).unwrap();
+    let go = Cmd::Resume {
+        until: None,
+        until_ms: None,
+    };
+    stopped_by(&mut cpu, &mut hub, go, "breakpoint");
+    hub.resume(&cpu);
+    hub.begin_batch(&cpu);
+    cpu.bus.power_ons += 1;
+    // Below the stack the machine resumed with, as a handler would be.
+    cpu.set_ip(0x110);
+    cpu.set_sp(cpu.sp() - 6);
+    let phys = ((cpu.cs() as usize) << 4) + 0x110;
+    assert!(!hub.before_exec(&cpu, phys, cpu.bus.ram()));
+    assert!(hub.resumed.is_empty());
+}
+
+/// A load that keeps the breakpoints, through the debug server or from the
+/// window, doesn't keep where the machine before it resumed.
+#[test]
+fn a_resume_is_forgotten_when_a_state_is_loaded() {
+    use crate::exec::ExecHook;
+    for elsewhere in [false, true] {
+        let (mut cpu, mut hub, cs) = irq_program(&format!("resume-load-{elsewhere}"));
+        for addr in ["0103", "0110"] {
+            let addr = format!("{cs}:{addr}");
+            let set = Cmd::AddBreakpoint { addr, once: false };
+            ask(&mut cpu, &mut hub, set, 0).unwrap();
+        }
+        let go = || Cmd::Resume {
+            until: None,
+            until_ms: None,
+        };
+        stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+        let sp = cpu.sp();
+        raise_irq0(&mut cpu);
+        stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+        assert_eq!((cpu.ip(), hub.resumed.len()), (0x110, 1));
+        if elsewhere {
+            hub.state_loaded_elsewhere(&cpu, "rewind");
+        } else {
+            let load = Cmd::LoadState {
+                path: "a.state".into(),
+                strict_match: false,
+                check_files: false,
+                folders: Vec::new(),
+                overlays: Vec::new(),
+            };
+            let _sent = send(&mut cpu, &mut hub, load);
+            let taken = hub.next_state_request().unwrap();
+            hub.state_done(&cpu, taken, Ok(json!({"loaded": true})));
+        }
+        // The loaded machine comes to the instruction with that stack.
+        hub.resume(&cpu);
+        hub.begin_batch(&cpu);
+        cpu.set_ip(0x103);
+        cpu.set_sp(sp);
+        let phys = ((cpu.cs() as usize) << 4) + 0x103;
+        assert!(hub.before_exec(&cpu, phys, cpu.bus.ram()), "{elsewhere}");
+    }
+}
+
+fn forgotten_after(name: &str, end: fn(&mut Cpu)) {
+    use crate::exec::ExecHook;
+    let (mut cpu, mut hub, cs) = irq_program(name);
+    for addr in ["0103", "0110"] {
+        let addr = format!("{cs}:{addr}");
+        ask(
+            &mut cpu,
+            &mut hub,
+            Cmd::AddBreakpoint { addr, once: false },
+            0,
+        )
+        .unwrap();
+    }
+    let go = || Cmd::Resume {
+        until: None,
+        until_ms: None,
+    };
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    let sp = cpu.sp();
+    raise_irq0(&mut cpu);
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    assert_eq!((cpu.ip(), hub.resumed.len()), (0x110, 1));
+    // Another program comes to the same place with the same stack. (An
+    // instruction before it with that stack would forget the resume too.)
+    hub.resume(&cpu);
+    hub.begin_batch(&cpu);
+    end(&mut cpu);
+    cpu.set_ip(0x103);
+    cpu.set_sp(sp);
+    let phys = ((cpu.cs() as usize) << 4) + 0x103;
+    assert!(hub.before_exec(&cpu, phys, cpu.bus.ram()), "{name}");
+}
+
+#[test]
+fn a_resume_a_handler_never_returns_to_is_forgotten() {
+    let (mut cpu, mut hub, cs) = irq_program("pause-irq-left");
+    let addr = format!("{cs}:0103");
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint { addr, once: false },
+        0,
+    )
+    .unwrap();
+    let go = || Cmd::Resume {
+        until: None,
+        until_ms: None,
+    };
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    // In place of the IRET: ADD SP,8; PUSH AX; JMP 0103h. It leaves its
+    // frame, and comes to INC BX with the stack as it was.
+    let base = (cpu.cs() as usize) << 4;
+    for (i, byte) in [0x83, 0xC4, 0x08, 0x50, 0xE9, 0xE6, 0xFF]
+        .iter()
+        .enumerate()
+    {
+        cpu.bus.write_8(base + 0x116 + i, *byte);
+    }
+    let (bx, sp) = (cpu.bx(), cpu.sp());
+    raise_irq0(&mut cpu);
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    assert_eq!(
+        (cpu.ip(), cpu.sp(), cpu.bx()),
+        (0x103, sp, bx),
+        "a new visit stops"
+    );
+}
+
+#[test]
+fn a_stop_after_a_load_of_ss_leaves_its_interrupt_shadow() {
+    let (mut cpu, mut hub) = machine("ss-shadow");
+    let dir = crate::test_dir::path("debug-ss-shadow");
+    // MOV AX,SS; STI; NOP; MOV SS,AX; INC BX; INC CX; JMP $: the load of
+    // SS lets INC BX run before an IRQ.
+    let code = [0x8C, 0xD0, 0xFB, 0x90, 0x8E, 0xD0, 0x43, 0x41, 0xEB, 0xFE];
+    std::fs::write(dir.join("SS.COM"), code).unwrap();
+    let run = Cmd::Run {
+        command: "SS.COM".into(),
+        stop_at_entry: true,
+        queue: false,
+    };
+    stopped_by(&mut cpu, &mut hub, run, "program_start");
+    stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 4 }, "step");
+    assert_eq!(cpu.ip(), 0x106);
+    let bx = cpu.bx();
+    raise_irq0(&mut cpu);
+    stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 1 }, "step");
+    assert_eq!(
+        cpu.bx(),
+        bx + 1,
+        "INC BX runs in the shadow; at {:04X}:{:04X}",
+        cpu.cs(),
+        cpu.ip()
+    );
+    let cx = cpu.cx();
+    stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 1 }, "step");
+    assert_eq!(cpu.cx(), cx, "the IRQ comes before INC CX");
+}
+
+#[test]
+fn a_stop_after_sti_leaves_its_interrupt_shadow() {
+    let (mut cpu, mut hub) = machine("sti-shadow");
+    let dir = crate::test_dir::path("debug-sti-shadow");
+    // CLI, STI, INC AX, INC BX, JMP $: STI lets INC AX run before an IRQ.
+    std::fs::write(dir.join("SHADOW.COM"), [0xFA, 0xFB, 0x40, 0x43, 0xEB, 0xFE]).unwrap();
+    let run = Cmd::Run {
+        command: "SHADOW.COM".into(),
+        stop_at_entry: true,
+        queue: false,
+    };
+    stopped_by(&mut cpu, &mut hub, run, "program_start");
+    stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 2 }, "step");
+    assert_eq!(cpu.ip(), 0x102);
+    let ax = cpu.ax();
+    raise_irq0(&mut cpu);
+    stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 1 }, "step");
+    assert_eq!(
+        cpu.ax(),
+        ax + 1,
+        "INC AX runs in the shadow; at {:04X}:{:04X}",
+        cpu.cs(),
+        cpu.ip()
+    );
+    let bx = cpu.bx();
+    stopped_by(&mut cpu, &mut hub, Cmd::Step { count: 1 }, "step");
+    assert_eq!(cpu.bx(), bx, "the IRQ comes before INC BX");
+}
+
+#[test]
 fn every_stop_names_its_reason_and_ends_its_operation() {
     let (mut cpu, mut hub) = machine("journal-stops");
     let dir = crate::test_dir::path("debug-journal-stops");
@@ -2235,4 +3279,63 @@ fn win32_snapshot_reads_as_json() {
     let event = json!({"handle": 16, "object": 7, "kind": "event", "state": {"manual": false, "signaled": true}, "name": "go", "refs": 2});
     assert_eq!(p["handles"][0], event);
     assert_eq!(p["handles"][1]["state"], json!({"id": "FFF00048", "exit_code": null}));
+}
+
+/// A boot sector starts again at the same place with the same stack. With an
+/// interrupt waiting, or from its handler, the reboot left the machine's
+/// resume at the breakpoint there unused, and the new start was taken for a
+/// return to it: the breakpoint was missed.
+#[test]
+fn a_resume_is_forgotten_when_the_machine_reboots() {
+    for in_handler in [false, true] {
+        let name = format!("reboot-resume-{in_handler}");
+        let (mut cpu, mut hub) = machine(&name);
+        let mut image = vec![0; 1_474_560];
+        // INC BX; NOP; JMP $
+        image[..4].copy_from_slice(&[0x43, 0x90, 0xEB, 0xFE]);
+        image[510..512].copy_from_slice(&[0x55, 0xAA]);
+        let dir = crate::test_dir::path(&format!("debug-{name}"));
+        std::fs::write(dir.join("T.IMG"), image).unwrap();
+        let until_paused = |cpu: &mut Cpu, hub: &mut DebugHub| {
+            for _ in 0..200 {
+                if !hub.paused {
+                    run(cpu, hub, 1);
+                }
+            }
+            assert!(hub.paused, "in handler: {in_handler}");
+            assert_eq!((cpu.cs(), cpu.ip()), (0, 0x7C00));
+        };
+        let start = Cmd::AddBreakpoint {
+            addr: "0000:7C00".into(),
+            once: false,
+        };
+        ask(&mut cpu, &mut hub, start, 0).unwrap();
+        let boot = Cmd::Run {
+            command: "BOOT T.IMG".into(),
+            stop_at_entry: false,
+            queue: false,
+        };
+        let _reply = send(&mut cpu, &mut hub, boot);
+        until_paused(&mut cpu, &mut hub);
+        let starts = cpu.bus.power_ons;
+
+        raise_irq0(&mut cpu);
+        if in_handler {
+            let (ip, cs) = (cpu.bus.read_16(0x20), cpu.bus.read_16(0x22));
+            let handler = Cmd::AddBreakpoint {
+                addr: format!("{cs:04X}:{ip:04X}"),
+                once: true,
+            };
+            ask(&mut cpu, &mut hub, handler, 0).unwrap();
+            let go_on = Cmd::Resume {
+                until: None,
+                until_ms: None,
+            };
+            stopped_by(&mut cpu, &mut hub, go_on, "breakpoint");
+            assert_eq!((cpu.cs(), cpu.ip()), (cs, ip));
+        }
+        ask(&mut cpu, &mut hub, Cmd::Reboot, 0).unwrap();
+        until_paused(&mut cpu, &mut hub);
+        assert_eq!(cpu.bus.power_ons, starts + 1);
+    }
 }

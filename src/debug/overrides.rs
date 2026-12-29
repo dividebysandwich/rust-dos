@@ -301,13 +301,14 @@ fn stack32(cpu: &Cpu) -> bool {
     cpu.seg_cache(Seg::SS).attr & ATTR_DB != 0
 }
 
+/// The bits of ESP that the stack's size uses.
+pub(super) fn sp_mask(cpu: &Cpu) -> u32 {
+    if stack32(cpu) { u32::MAX } else { 0xFFFF }
+}
+
 /// The stack pointer the stack's size uses: ESP, or SP.
 fn sp(cpu: &Cpu) -> u32 {
-    if stack32(cpu) {
-        cpu.esp()
-    } else {
-        cpu.esp() & 0xFFFF
-    }
+    cpu.esp() & sp_mask(cpu)
 }
 
 fn set_sp(cpu: &mut Cpu, v: u32) {
@@ -646,7 +647,9 @@ impl DebugHub {
             completed: 0,
             originals: 0,
         };
-        self.overrides.armed.insert(spot, o);
+        if self.overrides.armed.insert(spot, o).is_none() {
+            self.stop_added(cpu, spot);
+        }
         self.record(cpu, Kind::OverrideSet, fields);
         Reply::Json(self.overrides_json())
     }
@@ -833,7 +836,7 @@ impl DebugHub {
             self.start_op(cpu, OpKind::Complete, json!({"addr": spot.name()}));
             // The machine left the stop: an override or a breakpoint at
             // the return address stops it there.
-            self.skip_bp_once = false;
+            self.stop_here(cpu);
         }
         Reply::Json(json!({
             "ok": true,
@@ -964,7 +967,7 @@ impl DebugHub {
         self.start_op(cpu, OpKind::Call, fields);
         // The machine is at the target, not at the stop: an override or a
         // breakpoint at the target's entry stops it there.
-        self.skip_bp_once = false;
+        self.stop_here(cpu);
         Reply::Json(json!({"ok": true, "paused": false, "depth": self.overrides.calls.len()}))
     }
 }
