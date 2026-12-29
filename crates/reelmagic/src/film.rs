@@ -29,8 +29,9 @@ const STREAM_LEAD: i64 = HZ / 4;
 /// with the next: the time a pack of the games' films lasts, and some.
 const PATIENCE: i64 = HZ / 10;
 
-/// A jump of the film's times by more than this is a cut, where another
-/// film was joined on, and no gap.
+/// A jump ahead of the film's times by more than this is a cut, where
+/// another film was joined on, and no gap. A step back always is one, as a
+/// film's own times only grow.
 const CUT: i64 = HZ;
 
 /// The most pictures that wait for their time. Where the time stamps are
@@ -408,7 +409,9 @@ impl Film {
                     match self.due {
                         // The clock starts at the first pack.
                         None => self.time = Some(due),
-                        Some(before) if (due - before).abs() > CUT => self.shift(due - before),
+                        Some(before) if due < before || due - before > CUT => {
+                            self.shift(due - before);
+                        }
                         _ => {}
                     }
                     waits = self.time_at(now).is_some_and(|time| due > time);

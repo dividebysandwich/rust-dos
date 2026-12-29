@@ -688,13 +688,7 @@ impl Driver {
         }
     }
 
-    fn open(
-        &mut self,
-        now: u64,
-        function: u16,
-        value: u32,
-        host: &mut dyn Host,
-    ) -> (u32, u16) {
+    fn open(&mut self, now: u64, function: u16, value: u32, host: &mut dyn Host) -> (u32, u16) {
         let refused = (0, error::KIND_OF_OPEN);
         let file = match function & 0xFF {
             1 => {
@@ -798,7 +792,12 @@ impl Driver {
             // A film with sound doesn't say what it had before.
             Some(h) if h.film.is_system() && item >= 0x400 => 0,
             Some(_) => self.get(id, item).0,
-            None => self.defaults.get(&item).copied().or(default(item)).unwrap_or(0),
+            None => self
+                .defaults
+                .get(&item)
+                .copied()
+                .or(default(item))
+                .unwrap_or(0),
         };
         let set = |h: &mut Handle| {
             h.items.insert(item, value);

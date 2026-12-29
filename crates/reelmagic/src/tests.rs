@@ -147,6 +147,26 @@ fn a_films_place_depends_on_the_time_alone() {
     );
 }
 
+/// A film joined on a short one, whose times start again, plays from its
+/// start: what is due by then isn't taken in at once, which would put the
+/// place the program asks for ahead of the picture.
+#[test]
+fn a_joined_film_plays_from_its_start() {
+    let mut one = sample::film(18);
+    one.truncate(one.len() - 4); // without the end code
+    let mut film = whole(&[one.clone(), one.clone()].concat());
+    film.run(0, true);
+    let seconds = 18.0 / FPS as f64;
+    let mut now = 0;
+    while now < at(seconds * 1.5) {
+        now += at(0.01);
+        film.advance(now);
+        film.sync(now);
+    }
+    let got = film.position() as f64 / one.len() as f64;
+    assert!((1.35..1.65).contains(&got), "{got} films taken in");
+}
+
 /// Moving pictures: with another key than the film's, they come out wrong.
 #[test]
 fn an_altered_film_needs_its_key() {
@@ -320,9 +340,11 @@ impl Program {
                     if e.code == event::DATA {
                         let left = self.machine.film.len() as u32 - e.value;
                         // From within the routine.
-                        for (item, value) in
-                            [(0x307, 0x20007), (0x303, e.value), (0x304, left.min(self.brings))]
-                        {
+                        for (item, value) in [
+                            (0x307, 0x20007),
+                            (0x303, e.value),
+                            (0x304, left.min(self.brings)),
+                        ] {
                             let set = Call {
                                 command: 9,
                                 handle: e.handle,
