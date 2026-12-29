@@ -1425,6 +1425,174 @@ fn janes_fa18_s_hat_works_as_it_shipped_with_a_joystick() {
     }
 }
 
+/// What the joystick setup of Jane's F-15 (00410D50) leaves, in a program
+/// made of the `janes-f15-stick-without-joystick` fix's pieces at their
+/// RVAs in a file of the size the fix wants. joyGetNumDevs gives `ids`,
+/// and joyGetPos finds a joystick at the id `joystick`, if any. The exit
+/// code's bit 0 says that the setup returned 1 for a joystick, bit 1 that
+/// the six axes are in the middle (8000h), bit 2 that the hat is centred,
+/// bit 3 that the state is all zeros, bit 4 that it asked for a
+/// joystick's caps, and bit 5 that it kept the stack and the registers a
+/// caller goes on to use.
+fn f15_joystick_setup(fixes: bool, ids: i32, joystick: Option<i32>) -> u8 {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32ProgramAtLoad {
+        program,
+        size,
+        code,
+    } = by_name("janes-f15-stick-without-joystick").unwrap().kind
+    else {
+        panic!("the fix patches a program as it loads");
+    };
+    const TEXT: u32 = 0x1000;
+    const SETUP: u64 = 0x41_0D50;
+    const NUM_DEVS: u32 = 0x40_2000;
+    const GET_POS: u32 = 0x40_2100;
+    const DEV_CAPS: u32 = 0x40_2200;
+    // The game's import slots and its pointer to the state.
+    const NUM_DEVS_SLOT: u64 = 0xC5_77F8;
+    const GET_POS_SLOT: u64 = 0xC5_77FC;
+    const DEV_CAPS_SLOT: u64 = 0xC5_7800;
+    const STATE_POINTER: u64 = 0x58_5D9C;
+    const STATE: u32 = 0xA2_1160;
+    // Ours: whether the caps were asked for, and the stack's level.
+    const CAPS_ASKED: u64 = 0xC5_7900;
+    const LEVEL: u64 = 0xC5_7904;
+    const END: u32 = 0x85_8000;
+    let assemble = |va: u32, f: &dyn Fn(&mut CodeAssembler) -> Result<(), IcedError>| {
+        let mut a = CodeAssembler::new(32).unwrap();
+        f(&mut a).unwrap();
+        (va - BASE, a.assemble(u64::from(va)).unwrap())
+    };
+    // Sets `bit` in EBP if the state's dwords at `offsets` are `value`.
+    let all = |a: &mut CodeAssembler, offsets: &[u32], value: u32, bit: u32| {
+        let mut differs = a.create_label();
+        for &at in offsets {
+            a.cmp(dword_ptr(u64::from(STATE + at)), value)?;
+            a.jne(differs)?;
+        }
+        a.or(ebp, bit)?;
+        a.set_label(&mut differs)?;
+        a.nop()
+    };
+    let axes = [0x08, 0x0C, 0x10, 0x14, 0x18, 0x1C];
+    let state = [&axes[..], &[0x20, 0x24, 0x28]].concat();
+    let mut parts = vec![
+        assemble(BASE + TEXT, &|a| {
+            a.mov(dword_ptr(NUM_DEVS_SLOT), NUM_DEVS)?;
+            a.mov(dword_ptr(GET_POS_SLOT), GET_POS)?;
+            a.mov(dword_ptr(DEV_CAPS_SLOT), DEV_CAPS)?;
+            a.mov(dword_ptr(STATE_POINTER), STATE)?;
+            a.mov(ebx, 0x5151)?;
+            a.mov(esi, 0x6161)?;
+            a.mov(edi, 0x7171)?;
+            a.mov(ebp, 0)?;
+            a.mov(dword_ptr(LEVEL), esp)?;
+            a.call(SETUP)?;
+            let mut none = a.create_label();
+            a.cmp(eax, 1)?;
+            a.jne(none)?;
+            a.or(ebp, 1)?;
+            a.set_label(&mut none)?;
+            all(a, &axes, 0x8000, 2)?;
+            all(a, &[0x28], 0xFFFF, 4)?;
+            all(a, &state, 0, 8)?;
+            a.or(ebp, dword_ptr(CAPS_ASKED))?;
+            let mut changed = a.create_label();
+            a.cmp(esp, dword_ptr(LEVEL))?;
+            a.jne(changed)?;
+            a.cmp(ebx, 0x5151)?;
+            a.jne(changed)?;
+            a.cmp(esi, 0x6161)?;
+            a.jne(changed)?;
+            a.cmp(edi, 0x7171)?;
+            a.jne(changed)?;
+            a.or(ebp, 32)?;
+            a.set_label(&mut changed)?;
+            a.mov(esp, dword_ptr(LEVEL))?;
+            a.mov(eax, ebp)?;
+            a.ret()
+        }),
+        assemble(NUM_DEVS, &|a| {
+            a.mov(eax, ids)?;
+            a.ret()
+        }),
+        // JOYERR_PARMS, but for the joystick's id.
+        assemble(GET_POS, &|a| {
+            let mut found = a.create_label();
+            a.xor(eax, eax)?;
+            a.cmp(dword_ptr(esp + 4), joystick.unwrap_or(-1))?;
+            a.je(found)?;
+            a.mov(eax, 165)?;
+            a.set_label(&mut found)?;
+            a.mov(ecx, -1)?;
+            a.mov(edx, -1)?;
+            a.ret_1(8)
+        }),
+        assemble(DEV_CAPS, &|a| {
+            a.mov(dword_ptr(CAPS_ASKED), 16)?;
+            a.xor(eax, eax)?;
+            a.mov(ecx, -1)?;
+            a.mov(edx, -1)?;
+            a.ret_1(12)
+        }),
+    ];
+    let shipped = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    parts.extend(shipped.map(|b| (b.at as u32, b.bytes.to_vec())));
+    let end = parts.iter().map(|(rva, b)| *rva as usize + b.len()).max();
+    let mut text = vec![0u8; end.unwrap() - TEXT as usize];
+    for (rva, bytes) in parts {
+        text[(rva - TEXT) as usize..][..bytes.len()].copy_from_slice(&bytes);
+    }
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section_sized(
+        ".text",
+        &text,
+        END - TEXT,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    assert_eq!(code_rva, TEXT);
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("f15_setup_{fixes}_{ids}_{}", joystick.unwrap_or(-1));
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 100), "the program didn't end");
+    cpu.errorlevel
+}
+
+#[test]
+fn janes_f15_s_stick_is_centred_without_a_joystick() {
+    // Windows 98's 16 ids, none of them a joystick, and a PC without a
+    // joystick driver. As it shipped, the stick is in a corner.
+    for ids in [16, 0] {
+        assert_eq!(f15_joystick_setup(false, ids, None), 32 | 8, "{ids} ids");
+        assert_eq!(f15_joystick_setup(true, ids, None), 32 | 2 | 4, "{ids} ids");
+    }
+}
+
+#[test]
+fn janes_f15_s_joystick_is_set_up_as_it_shipped() {
+    for fixes in [true, false] {
+        for id in [0, 1] {
+            let left = f15_joystick_setup(fixes, 2, Some(id));
+            assert_eq!(left, 32 | 16 | 1 | 2 | 4, "fixes {fixes}, id {id}");
+        }
+    }
+}
+
 /// What the campaign map's call 8 of MechWarrior 4: Vengeance (00578568)
 /// leaves, in a program made of the `mechwarrior-4-mechlab-after-load`
 /// fix's pieces at their RVAs in a file of the size the fix wants, with
