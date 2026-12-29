@@ -1,6 +1,6 @@
 //! The IUnknown proxy of an Automation object in another Win16 task.
 
-use super::{call_method, current, linear, method_address, ole, read_guid, thunk, write_32};
+use super::{Class, call_method, current, linear, method_address, ole, read_guid, thunk, write_32};
 use crate::cpu::Cpu;
 use crate::dpmi::Context;
 use crate::win16::{builtin, live_task};
@@ -24,6 +24,7 @@ pub(in crate::win16) struct Proxy {
     owner: u16,
     hwnd: u32,
     object: u32,
+    registration: u32,
     refs: u32,
     held: bool,
     ready: bool,
@@ -36,10 +37,21 @@ crate::state_fields!(Proxy {
     owner,
     hwnd,
     object,
+    registration,
     refs,
     held,
     ready
 });
+
+impl Proxy {
+    fn has_registration(&self, registrations: &[Class]) -> bool {
+        registrations.iter().any(|entry| {
+            entry.cookie == self.registration
+                && entry.task == self.owner
+                && entry.object == self.object
+        })
+    }
+}
 
 fn index(cpu: &mut Cpu, pointer: u32) -> Option<usize> {
     ole(cpu)
@@ -107,7 +119,9 @@ fn send(cpu: &mut Cpu, hwnd: u32, message: u32, id: u32, out: u32) {
     );
 }
 
-pub(super) fn lookup(cpu: &mut Cpu, owner: u16, object: u32, out: u32) -> Option<u32> {
+pub(super) fn lookup(cpu: &mut Cpu, entry: &Class, out: u32) -> Option<u32> {
+    let owner = entry.task;
+    let object = entry.object;
     let client = current(cpu);
     if let Some(proxy) = ole(cpu)
         .active_proxies
@@ -152,6 +166,7 @@ pub(super) fn lookup(cpu: &mut Cpu, owner: u16, object: u32, out: u32) -> Option
         owner,
         hwnd,
         object,
+        registration: entry.cookie,
         refs: 1,
         held: false,
         ready: false,
@@ -200,6 +215,7 @@ pub(in crate::win16) fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
     let Some(i) = by_id(cpu, id) else {
         return Some(0);
     };
+    let proxy = ole(cpu).active_proxies[i];
     let Proxy {
         owner,
         hwnd: window,
@@ -207,12 +223,19 @@ pub(in crate::win16) fn window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
         refs,
         held,
         ..
-    } = ole(cpu).active_proxies[i];
+    } = proxy;
     if owner != current(cpu) || hwnd != window || object == 0 {
         return Some(0);
     }
     match message {
-        ADD_REF if refs != 0 && !held && method_address(cpu, object, 1) != 0 => {
+        ADD_REF if refs != 0 && !held => {
+            // The owner can revoke the registration before pumping
+            // this send. A fresh registration can reuse its pointer.
+            if !proxy.has_registration(&ole(cpu).active_objects)
+                || method_address(cpu, object, 1) == 0
+            {
+                return Some(0);
+            }
             ole(cpu).active_proxies[i].held = true;
             call_method(cpu, object, 1, &[], "", Some(1))
         }
@@ -340,6 +363,25 @@ pub(super) fn drop_client(cpu: &mut Cpu, task: u16) {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn a_reused_object_pointer_does_not_restore_a_revoked_registration() {
+        let proxy = Proxy {
+            registration: 7,
+            owner: 2,
+            object: 0x1234_5678,
+            ..Default::default()
+        };
+        let mut entry = Class {
+            cookie: 7,
+            task: 2,
+            object: 0x1234_5678,
+            ..Default::default()
+        };
+        assert!(proxy.has_registration(std::slice::from_ref(&entry)));
+        entry.cookie = 8;
+        assert!(!proxy.has_registration(&[entry]));
+    }
 
     #[test]
     fn a_client_that_uninitializes_during_addref_gets_no_proxy() {

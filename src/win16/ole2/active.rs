@@ -96,7 +96,7 @@ pub(in crate::win16) fn get(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(MK_E_UNAVAILABLE);
     };
     if entry.task != current(cpu) {
-        return proxy::lookup(cpu, entry.task, entry.object, out);
+        return proxy::lookup(cpu, &entry, out);
     }
     write_32(cpu, out, entry.object);
     call_method(cpu, entry.object, 1, &[], "", Some(S_OK))

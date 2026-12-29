@@ -1852,7 +1852,7 @@ mod tests {
         (256, 0x2952_B8A8_079E_0E51), // the palette that waits for an AVI device's next play
         (257, 0x975C_2A7D_0904_4DC9), // truncated LZRead output windows
         (259, 0x8877_89E0_FC72_F7DE), // Win16 COM initialization history
-        (260, 0xDF64_9FB3_B5CB_4A0F), // Win16 active-object registrations
+        (260, 0xFA62_3BC6_66DD_B9DA), // Win16 active-object registrations
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

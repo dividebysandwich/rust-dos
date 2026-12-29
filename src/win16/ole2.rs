@@ -84,7 +84,7 @@ pub const IID_IMALLOC: [u8; 16] = ole_guid(2);
 
 /// The W32 state version that first saves `Ole16`.
 pub const OLE16: u16 = 84;
-const ACTIVE_OBJECTS_SAVED: u16 = 260;
+pub(super) const ACTIVE_OBJECTS_SAVED: u16 = 260;
 
 /// What the OLE modules keep of the Win16 process.
 #[derive(Clone, Debug, Default)]
