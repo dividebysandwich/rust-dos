@@ -382,8 +382,8 @@ fn tsr_loaded_by_a_program_gives_back_the_rest_of_its_memory() {
 
     // The parent ends, and the driver stays: its memory isn't given to the
     // next program, and what it hooked is still its own. What the parent
-    // hooked itself is put back: DOS would leave that vector at the freed
-    // memory (`bios::restore_ivt`).
+    // hooked itself is put back, rust-dos's own choice
+    // (`bios::restore_ivt`).
     let unhooked = ivt(&cpu, 0x81);
     set_ivt(&mut cpu, 0x80, driver, 0x0180);
     set_ivt(&mut cpu, 0x81, parent, 0x0180);

@@ -371,7 +371,9 @@ fn country_info(cpu: &mut Cpu) -> [u8; 34] {
 /// and its program: the running program's (AH=58h), but upper memory first
 /// or only where that is linked. On MS-DOS 6.22 and Windows 98 SE the
 /// environment goes to upper memory so even when the program is too big
-/// for it (fixtures/probe-dos-resident-child).
+/// for it (fixtures/probe-dos-resident-child). That the fit counts for the
+/// program too, and that upper memory only (0040h) is conventional memory
+/// where it isn't linked, wasn't tried there.
 fn exec_strategy(cpu: &Cpu) -> u16 {
     if cpu.bus.umb.is_some_and(|u| u.linked) {
         cpu.alloc_strategy

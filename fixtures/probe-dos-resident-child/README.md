@@ -25,8 +25,11 @@ here:
 - The parent's own blocks are free again, also below the child's. The next
   program from the prompt gets the largest free block. That is the one above
   the child, or the parent's, below the child, where the parent had more
-  memory than there is above (`pu3s4g`). An .EXE that asks for little gets
-  the first block that has it, below the child (`SMALL.EXE after pu3s4h`).
+  memory than there is above (`pu3s4g`). An .EXE that asks for little goes
+  below the child, into the first block that has room, which is also the
+  smallest there (`SMALL.EXE after pu3s4h`). Its block is AEh paragraphs:
+  its PSP, the three pages of its header less the header, though the file
+  ends inside the third, and MAXALLOC.
 - LOADHIGH runs its program with upper memory linked and the strategy 0080h
   (upper memory first), also a program that is too big for upper memory and
   runs low. Where a program before had set a fit, it is 0081h, with that
@@ -36,8 +39,8 @@ here:
   if what it needs fits there, though conventional memory has a larger block
   free, both as a .COM and as an .EXE that asks for all there is. If it
   doesn't fit, it goes low. With 0040h (upper memory only) EXEC then fails
-  with error 8. A .COM fits where there is room for it, its PSP and 256
-  bytes more (`pl3s40` to `pl3s49`).
+  with error 8. A .COM fits where there is room for it, its PSP and some
+  bytes more: 192 aren't enough, and 256 are (`pl3s40` to `pl3s49`).
 - With upper memory unlinked and 0080h, both go low (`p83s4`).
 - The environment that EXEC makes for a child goes by the strategy too. With
   0080h it is in upper memory also for a program that goes low, as KIDX.EXE's
@@ -60,14 +63,21 @@ With #5647's fix, rust-dos does all of this but:
 - A child with a block at the end of conventional memory doesn't stay
   (`pu3e4`), as a program from the prompt that keeps such a block doesn't
   (#5665).
-- A child that ends as a PSP it made ends at the prompt (#5662).
+- A child that ends as a PSP it made ends at the prompt, and its memory is
+  freed (#5662).
+- An .EXE from the prompt that asks for all there is gets one paragraph
+  less (#5669).
 - What a program that ends had hooked into its own memory is put back.
   That is rust-dos's own choice, and not from the probe.
 
-Not tried: strategies 0041h and 0042h (Windows 98 SE restarted after the
-first in an earlier run), a made PSP that ends in another way or comes from
-AH=55h (#412 is about one that stays), and a child that stays after it moved
-itself or gave its PSP's block back.
+Not tried (#5669 has the first four): the fit's part in where the program
+itself goes, as the children with a fit took the largest block; a child
+whose largest free block is in upper memory with strategy 0 to 2 and the
+link on; 0040h with upper memory unlinked; a .COM of more than FE00h bytes,
+to which rust-dos gives less room for its stack; strategies 0041h and 0042h
+(Windows 98 SE restarted after the first in an earlier run); a made PSP that
+ends in another way or comes from AH=55h (#412 is about one that stays), and
+a child that stays after it moved itself or gave its PSP's block back.
 
 ## Files
 
