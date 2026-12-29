@@ -2441,7 +2441,7 @@ const ISHAR3_DISK_SPEED_DIV_ZERO: CodePatch = CodePatch {
 // Brickbuster's BUSTER.EXE (79,872 bytes), segment 2. A successful
 // PeekMessage reaches the comparison with WM_MOUSEMOVE. Check for WM_QUIT
 // there as well, so the existing return at 08EFh uses MSG.wParam and the
-// game no longer draws after destroying its window.
+// game returns before drawing in the WM_QUIT iteration.
 const BRICKBUSTER_QUIT: CodePatch = CodePatch {
     checks: &[
         // or ax,ax / je 087Eh: an empty peek still goes around the patch.
