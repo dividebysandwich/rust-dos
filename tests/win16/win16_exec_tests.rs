@@ -2544,7 +2544,11 @@ const GET_WINDOW_LONG: u16 = 135;
 /// answers with the DS its prologue set up. CHILD ends with 5 if that
 /// was its own data segment (its SS), 6 if not, 7 if CreateWindow
 /// failed. T ends with 1, or 3 if RegisterClass failed.
-fn window_procedure_data_segment(test: &str, call_window_proc: bool) -> (u8, String) {
+fn window_procedure_data_segment(
+    test: &str,
+    call_window_proc: bool,
+    exported: bool,
+) -> (u8, String) {
     let mut code = Code::new();
     let mut probe = Probe::default();
     let mut paths_at = Vec::new();
@@ -2587,7 +2591,9 @@ fn window_procedure_data_segment(test: &str, call_window_proc: bool) -> (u8, Str
         0xCA, 0x0A, 0x00, // retf 10
     ]);
     finish_probe(&mut code, probe);
-    let program = win16::module(&code, CODE, ne::SINGLEDATA, &[], &[proc]);
+    let entries = [proc];
+    let exports = if exported { &entries[..] } else { &[] };
+    let program = win16::module(&code, CODE, ne::SINGLEDATA, &[], exports);
 
     let mut child = Code::new();
     let mut probe = Probe::default();
@@ -2604,7 +2610,13 @@ fn window_procedure_data_segment(test: &str, call_window_proc: bool) -> (u8, Str
             .push(0)
             .push(0)
             .emit(&[0x31, 0xC0, 0x8E, 0xD8]) // xor ax,ax; mov ds,ax
-            .call("USER", CALL_WINDOW_PROC);
+            .call("USER", CALL_WINDOW_PROC)
+            .emit(&[
+                0x8C, 0xDB, // mov bx,ds
+                0x09, 0xDB, // or bx,bx
+                0x74, 0x06, // jz over the exit: the caller's DS is restored
+                0xB0, 0x08, 0xB4, 0x4C, 0xCD, 0x21, // exit 8
+            ]);
     } else {
         child
             .emit(&[0x50]) // push ax: the window
@@ -2632,7 +2644,7 @@ fn window_procedure_data_segment(test: &str, call_window_proc: bool) -> (u8, Str
 
 #[test]
 fn a_singledata_programs_window_procedure_runs_on_the_windows_instance() {
-    let (exit, log) = window_procedure_data_segment("singledata_window_proc", false);
+    let (exit, log) = window_procedure_data_segment("singledata_window_proc", false, true);
     assert_eq!(exit, 1, "{log}");
     assert!(ended_with(&log, 5), "{log}");
 }
@@ -2642,7 +2654,16 @@ fn a_singledata_programs_window_procedure_runs_on_the_windows_instance() {
 /// procedure, say) has.
 #[test]
 fn call_window_proc_gives_a_programs_procedure_the_windows_instance() {
-    let (exit, log) = window_procedure_data_segment("call_window_proc_ds", true);
+    let (exit, log) = window_procedure_data_segment("call_window_proc_ds", true, true);
+    assert_eq!(exit, 1, "{log}");
+    assert!(ended_with(&log, 5), "{log}");
+}
+
+/// A private callback may load AX from DS in its unpatched prologue,
+/// as Beat the House does when CTL3D forwards a dialog message.
+#[test]
+fn call_window_proc_sets_ds_for_an_unexported_procedure() {
+    let (exit, log) = window_procedure_data_segment("call_private_window_proc_ds", true, false);
     assert_eq!(exit, 1, "{log}");
     assert!(ended_with(&log, 5), "{log}");
 }

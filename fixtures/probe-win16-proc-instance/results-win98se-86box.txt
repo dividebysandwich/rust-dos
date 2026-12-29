@@ -1,0 +1,15 @@
+valid window=1 owner=26B6 foreign=26C7
+value before=8C D8 90
+window before=8C D8 90
+value after=8C D8 90
+window after=8C D8 90
+value thunk=B8 B7 26
+window thunk=B8 B7 26
+direct raw DS=26C7
+direct instance DS=26C7
+CallWindowProc raw DS=26B7 ES=26B7 returned DS=26C7
+CallWindowProc instance DS=26B7 ES=26B7 returned DS=26C7
+CallWindowProc null window DS=0000 ES=0000 returned DS=26C7
+value after free=8C D8 90
+window after free=8C D8 90
+done

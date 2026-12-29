@@ -2200,49 +2200,47 @@ fn def_frame_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     None
 }
 
-/// CallWindowProc(proc, hwnd, msg, wParam, lParam): a 32-bit procedure
-/// (a slot standing for one) gets the message translated; a 16-bit one
-/// is called as it is, by jumping to it with the caller's frame in place
-/// of this call's and AX the data segment of the window's instance.
+/// CallWindowProc translates a message for a 32-bit procedure. A 16-bit
+/// procedure sees the original message and the window instance's data
+/// selector in AX, DS and ES. Keep the caller's selectors for the return.
 fn call_window_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let proc = args[0];
+    let [proc, hwnd, msg, wp, lp] = [args[0], args[1], args[2], args[3], args[4]];
     if let Some(t) = thunk::thunk16_of(cpu, proc) {
-        message::send32(cpu, t.target, args[1], args[2], args[3], args[4]);
+        message::send32(cpu, t.target, hwnd, msg, wp, lp);
         return None;
     }
-    // The stack: the return address, lParam, wParam, msg, hwnd, proc.
-    // The return address moves up over the procedure's place, and the
-    // procedure returns to the caller, taking its 10 bytes off.
-    let mut ctx = Context::of(cpu);
-    let base = cpu.seg_cache(Seg::SS).base;
+
+    let mut resume = Context::of(cpu);
+    let mut regs = resume;
+    let ss = resume.seg[Seg::SS as usize];
     let sp = cpu.sp();
-    let at = |off: u16| base.wrapping_add(sp.wrapping_add(off) as u32);
-    let ret = super::read_32(cpu, at(0));
-    let frame: Vec<u8> = super::peek(cpu, at(4), 10).unwrap_or_default();
-    super::write_32(cpu, at(4), ret);
-    super::poke(cpu, at(8), &frame);
-    thunk::set_sp(&mut ctx, sp.wrapping_add(4));
-    ctx.eip = proc & 0xFFFF;
-    ctx.seg[Seg::CS as usize] = (proc >> 16) as u16;
-    // AX the data segment of the window's instance, as Windows'
-    // CallWindowProc loads it and as USER calls a procedure for a
-    // message (`message::call_wndproc16`). A program's exported
-    // procedure, whose prologue the loader made "nop; nop", sets DS from
-    // AX, so when a DLL's subclass procedure passes a message on to it,
-    // it runs on the window's instance's data. The caller's DS for a
-    // window without an instance.
+    let ret = super::read_32(cpu, cpu.seg_cache(Seg::SS).base.wrapping_add(sp as u32));
+    let sp = sp.wrapping_add(18); // Return address and the five arguments.
+    resume.eip = ret & 0xFFFF;
+    resume.seg[Seg::CS as usize] = (ret >> 16) as u16;
+    thunk::set_sp(&mut resume, sp);
+
     let instance = cpu
         .bus
         .win32
         .user
-        .window(args[1])
+        .window(hwnd)
         .map_or(0, |w| instance16(cpu, w.instance));
-    let ds = match message::instance_ds(cpu, instance) {
-        0 => ctx.seg[Seg::DS as usize],
-        ds => ds,
-    };
-    thunk::set_ax(&mut ctx, ds);
-    crate::win32::system::load_context(cpu, &ctx);
+    let ds = message::instance_ds(cpu, instance);
+    thunk::set_ax(&mut regs, ds);
+    regs.seg[Seg::DS as usize] = ds;
+    regs.seg[Seg::ES as usize] = ds;
+    // The usual Win16 message result, without the SendMessage hook.
+    thunk::call16_exact(
+        cpu,
+        proc,
+        &[hwnd as u16, msg as u16, wp as u16, (lp >> 16) as u16, lp as u16],
+        regs,
+        resume,
+        thunk::THEN_SEND16,
+        Vec::new(),
+        (ss, sp),
+    );
     None
 }
 
