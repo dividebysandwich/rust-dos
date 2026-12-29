@@ -1003,7 +1003,9 @@ fn in_frames(cpu: &mut Cpu, times: &[u64]) -> Vec<u64> {
 /// done, while Lock of the back buffer is refused, or waits until the last
 /// has shown (`fixtures/probe-flip-pending`). It takes three flips ahead.
 /// Here each waits until the one before it has shown, so that the screen
-/// shows every picture.
+/// shows every picture. The ToadForce doesn't hold the back buffer, which
+/// its display no longer reads: Lock takes it at once, and the one after it
+/// finds it locked (`held_by_flip`).
 #[test]
 fn a_card_that_flips_always_wait_refuses_none() {
     for card in [FlipCard::Voodoo3, FlipCard::ToadForce] {
@@ -1012,10 +1014,14 @@ fn a_card_that_flips_always_wait_refuses_none() {
         let mut times = Vec::new();
         run_flip_queue(&mut cpu, data, 9, &mut times);
         let got = results(&mut cpu, data, 15)[7..].to_vec();
-        let refused = DDERR_WASSTILLDRAWING;
-        assert_eq!(got, [0, 0, 0, 0, 0, 0, refused, 0], "{card:?}");
+        let (locks, last) = match card {
+            FlipCard::ToadForce => ([0, DDERR_SURFACEBUSY], 4),
+            _ => ([DDERR_WASSTILLDRAWING, 0], 5),
+        };
+        assert_eq!(got[..6], [0; 6], "{card:?}");
+        assert_eq!(got[6..], locks, "{card:?}");
         let frames = in_frames(&mut cpu, &times);
-        assert_eq!(frames, [0, 1, 2, 3, 4, 4, 4, 5], "{card:?}");
+        assert_eq!(frames, [0, 1, 2, 3, 4, 4, 4, last], "{card:?}");
     }
 }
 
@@ -1036,8 +1042,8 @@ fn a_voodoo3_queues_the_flips_of_16_bit_3d_chains_alone() {
             let got = results(&mut cpu, data, 15)[7..].to_vec();
             let frames = in_frames(&mut cpu, &times);
             if card == FlipCard::ToadForce {
-                assert_eq!(got, [0, 0, 0, 0, 0, 0, refused, 0], "{chain:?}");
-                assert_eq!(frames, [0, 1, 2, 3, 4, 4, 4, 5], "{chain:?}");
+                assert_eq!(got, [0, 0, 0, 0, 0, 0, 0, DDERR_SURFACEBUSY], "{chain:?}");
+                assert_eq!(frames, [0, 1, 2, 3, 4, 4, 4, 4], "{chain:?}");
                 continue;
             }
             let r = refused;
@@ -1138,7 +1144,8 @@ fn shown_after(until: u32, card: FlipCard, chain: Chain, answers: [u32; 7]) {
 /// On the Voodoo3 a flip made as a retrace begins is still to show until
 /// the next one, 13.3 ms later at 75 Hz. A Lock refused for it leaves 0 as
 /// the surface's address (`fixtures/probe-flip-pending`). The ToadForce,
-/// whose card wasn't probed, waits only until this retrace ends.
+/// whose card wasn't probed, holds only the front buffer, until this retrace
+/// ends.
 #[test]
 fn a_flip_made_in_the_retrace_holds_lock_for_a_frame_on_the_voodoo3() {
     const DDLOCK_WAIT: u32 = 1;
@@ -1147,24 +1154,28 @@ fn a_flip_made_in_the_retrace_holds_lock_for_a_frame_on_the_voodoo3() {
     put32(&mut d, CAPS, DDSCAPS_BACKBUFFER);
     put32(&mut d, LOCKED, 108);
     put32(&mut d, ADDRESS, 0xA5A5_A5A5);
-    let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
-        let mut c = Calls { next: 0 };
-        start_flip_chain(a, l, &mut c)?;
-        let get_back = [Arg::At(CAPS), Arg::At(BACK)];
-        c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
-        let wait = [Arg::I(DDWAITVB_BLOCKBEGIN), Arg::I(0)];
-        c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &wait)?;
-        c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
-        for flags in [0, DDLOCK_WAIT] {
-            let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(flags), Arg::I(0)];
-            c.com(a, l, BACK, S_LOCK, &lock)?;
-            a.inc(dword_ptr(l.at(POLLS)))?;
-        }
-        finish(a, l)
-    });
     // How long Lock waits, in hundredths of a frame.
-    for (card, wait) in [(FlipCard::Voodoo3, 90..=100), (FlipCard::ToadForce, 1..=10)] {
-        let mut cpu = machine_with_card("flip_in_retrace", program.clone(), card);
+    let cards = [
+        (FlipCard::Voodoo3, BACK, 90..=100),
+        (FlipCard::ToadForce, FRONT, 1..=10),
+    ];
+    for (card, held, wait) in cards {
+        let (program, data) = program(&[USER32, DDRAW], &d, |a, l| {
+            let mut c = Calls { next: 0 };
+            start_flip_chain(a, l, &mut c)?;
+            let get_back = [Arg::At(CAPS), Arg::At(BACK)];
+            c.com(a, l, FRONT, S_GET_ATTACHED_SURFACE, &get_back)?;
+            let wait = [Arg::I(DDWAITVB_BLOCKBEGIN), Arg::I(0)];
+            c.com(a, l, DD, DD_WAIT_FOR_VERTICAL_BLANK, &wait)?;
+            c.com(a, l, FRONT, S_FLIP, &[Arg::I(0), Arg::I(0)])?;
+            for flags in [0, DDLOCK_WAIT] {
+                let lock = [Arg::I(0), Arg::At(LOCKED), Arg::I(flags), Arg::I(0)];
+                c.com(a, l, held, S_LOCK, &lock)?;
+                a.inc(dword_ptr(l.at(POLLS)))?;
+            }
+            finish(a, l)
+        });
+        let mut cpu = machine_with_card("flip_in_retrace", program, card);
         let mut times = Vec::new();
         for calls in 1..=2 {
             run_flip_queue(&mut cpu, data, calls, &mut times);
@@ -1433,15 +1444,15 @@ fn beside_the_chain_program(chain: Chain) -> (Vec<u8>, u32) {
 /// GetDC of the back buffer waits as well (`fixtures/probe-flip-pending`).
 /// Beside other chains it holds the texture alone, and the second flip goes
 /// ahead after that wait (`fixtures/probe-flip-chains`). After a flip that
-/// copied it holds nothing. The ToadForce holds the chain's buffers alone,
-/// and the S3 only the back buffer, which is the one still on the screen.
-/// The plain SVGA holds none (`held_by_flip`).
+/// copied it holds nothing. The S3 holds only the back buffer, which is the
+/// one still on the screen. The ToadForce holds none of these, only the
+/// front buffer, and the plain SVGA none at all (`held_by_flip`).
 #[test]
 fn a_flip_still_to_show_holds_the_surfaces_each_card_does() {
     let refused = DDERR_WASSTILLDRAWING;
     let texture = ([0; 6], [0, 0, 0, 1, 1, 2]);
     let all = ([0, refused, 0, 0, 0, 0], [0, 0, 0, 1, 1, 2]);
-    let none = ([0; 6], [0, 0, 0, 0, 1, 2]);
+    let none = ([0; 6], [0, 0, 0, 0, 1, 1]);
     let one = ([0, 0, 0, 0, refused, 0], [0; 6]);
     let cards = [
         (FlipCard::Svga, Chain::Plain8, one),
@@ -1618,11 +1629,11 @@ fn chain_of_two_program(flips: &[(bool, u32)], chain: Chain) -> (Vec<u8>, u32) {
 /// With two back buffers, only the one that took the picture still on the
 /// screen is held: the last after a plain flip, and the target of a flip
 /// that names one, as with the ViRGE's driver
-/// (`fixtures/probe-flip-pending`). The ToadForce holds the front buffer as
-/// well, which has the picture still to show, and so does the Voodoo3. That
-/// holds the first back buffer too if it has DDSCAPS_3DDEVICE
-/// (`fixtures/probe-flip-chains`). A machine loaded from a state saved after
-/// the flip holds the same.
+/// (`fixtures/probe-flip-pending`). The Voodoo3 holds the front buffer as
+/// well, which has the picture still to show, and the first back buffer too
+/// if it has DDSCAPS_3DDEVICE (`fixtures/probe-flip-chains`). The ToadForce
+/// holds the front buffer alone: its display no longer reads the others. A
+/// machine loaded from a state saved after the flip holds the same.
 #[test]
 fn a_flip_holds_the_buffer_it_takes_off_the_screen() {
     use rust_dos::savestate::machine as snapshot;
@@ -1653,7 +1664,8 @@ fn a_flip_holds_the_buffer_it_takes_off_the_screen() {
             let got = results(cpu, data, 12);
             let case = format!("{card:?} {chain:?} named {named}");
             assert_eq!(got[5..9], [0; 4], "{case}");
-            assert_eq!(got[9..], [first, refused, refused], "{case}");
+            let taken = if card == FlipCard::ToadForce { 0 } else { refused };
+            assert_eq!(got[9..], [first, taken, refused], "{case}");
         }
     }
 }

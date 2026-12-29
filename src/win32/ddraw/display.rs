@@ -213,11 +213,12 @@ pub fn picture_pending(cpu: &mut Cpu) -> Option<u64> {
 /// frame, and takes the buffer at `offset` of video memory off the screen
 /// when the next retrace begins. For a flip made during a retrace that is
 /// the one after it on the Voodoo3, a whole frame later
-/// (`fixtures/probe-flip-pending`). The ToadForce lets go of the buffer as
-/// this retrace ends: no card like it was probed, and the longer wait
-/// would cost a game a frame. On an S3 it is a frame at most
-/// (`flip_awaited`). A flip that `copies` a buffer in system memory to the
-/// screen is done when it returns, there and on the Voodoo3
+/// (`fixtures/probe-flip-pending`). On the ToadForce it is over as this
+/// retrace ends: no card like it was probed, and the longer wait would cost
+/// a game a frame. It holds the front buffer until then, and the one taken
+/// off the screen not at all (`surface::held_by_flip`). On an S3 it is a
+/// frame at most (`flip_awaited`). A flip that `copies` a buffer in system
+/// memory to the screen is done when it returns, there and on the Voodoo3
 /// (`fixtures/probe-flip-chains`).
 pub fn flipped(cpu: &mut Cpu, offset: u32, copies: bool) {
     let (timing, now) = timing(cpu);

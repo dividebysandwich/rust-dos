@@ -243,18 +243,21 @@ came with it, and `results-CARD-rust-dos.txt` after, with parts 8 and 9 in
 made it hold the buffer still on the screen, with parts 11 and 12 in
 `results-s3-rust-dos-draw.txt` and `results-s3-rust-dos-rest.txt`. The
 Voodoo3 (`svga_voodoo3`) and the ToadForce (`svga_toadforce`) refuse no flip
-there. No GeForce was probed: the ToadForce waits as the Voodoo3 does, but
-`Lock` and `GetDC` only for the buffer on the screen and the front one. What
-the built-in Windows still does otherwise:
+there. No GeForce was probed: on the ToadForce a flip waits for the last one
+as on the Voodoo3, but `Lock` and `GetDC` only wait for the front buffer. The
+buffer that the flip takes off the screen goes through at once, as the
+ToadForce's display no longer reads it. The files for the ToadForce are from
+before that: there it is held too. What the built-in Windows still does
+otherwise:
 
 - On the Voodoo3 the second flip already waits for the first, and `Lock`
   for one flip at most: it shows a flip's picture at once, and would never
   show the first of two flips in one frame. A flip's wait ends 5 us after
   the frame's start, when the emulator's display has its picture of it
   (`PICTURE_TAKEN_NS`). The probe can't show when a real monitor does.
-- After a flip made during the retrace, `Lock` on the ToadForce waits only
-  until that retrace ends. The Voodoo3 waits for the next one, as the real
-  one does.
+- After a flip made during the retrace, `Lock` of the front buffer on the
+  ToadForce waits only until that retrace ends. The Voodoo3 waits for the
+  next one, as the real one does.
 - A `Flip` waits for another thread's `Unlock` as on the real cards
   (`fixtures/probe-ddraw-system-lock`). The results for rust-dos are from
   before that: there it returns `DDERR_SURFACEBUSY` (`887601AE`).

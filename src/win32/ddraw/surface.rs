@@ -2258,11 +2258,17 @@ pub fn waits(vtable: usize, flags: u32, wait: u32, dont: u32) -> bool {
 /// that was to be shown instead of the one on the screen
 /// (`display::flip_refused_to`). At 16 bits a chain made with
 /// DDSCAPS_3DDEVICE holds every surface in video memory
-/// (`fixtures/probe-flip-chains`). The ToadForce, whose card wasn't probed,
-/// holds the buffer on the screen and the front one of any chain. A surface
-/// in system memory is the program's own. S3's drivers hold the
-/// buffer that is still on the screen, from blits to it and 3D drawing too
-/// (`drawing_held`). The other cards, which weren't probed, hold none.
+/// (`fixtures/probe-flip-chains`). A surface in system memory is the
+/// program's own. S3's drivers hold the buffer that is still on the screen,
+/// from blits to it and 3D drawing too (`drawing_held`).
+///
+/// The ToadForce, whose card wasn't probed, holds the front buffer alone.
+/// Its display goes over to that at the flip and no longer reads the buffer
+/// that it took off the screen, so nothing drawn there can show. A wait for
+/// that buffer would cost a game that asks for it early in each picture
+/// (Jane's F/A-18, a GetDC) the rest of the display's frame each time. The
+/// next flip still waits for this one. The other cards, which weren't probed
+/// either, hold none.
 fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
     let s = state(cpu).surface(id)?;
     let (memory, bits, caps) = (s.memory, s.bits, s.caps[0]);
@@ -2278,7 +2284,11 @@ fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
         return None;
     }
     let (leaving, until) = display::leaving(cpu)?;
-    if card && caps & (DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE) != 0 {
+    if !card {
+        let front = state(cpu).surface(id).is_some_and(Surface::is_primary);
+        return front.then_some(until);
+    }
+    if caps & (DDSCAPS_TEXTURE | DDSCAPS_3DDEVICE) != 0 {
         return Some(until);
     }
     let cpu = &*cpu;
@@ -2287,9 +2297,6 @@ fn held_by_flip(cpu: &mut Cpu, id: u32) -> Option<u64> {
     let front = front.filter(|&f| st.surface(f).is_some_and(Surface::is_primary));
     if front.is_some() && (front == Some(id) || bits == leaving) {
         return Some(until);
-    }
-    if !card {
-        return None;
     }
     let chain = match front {
         Some(f) => st.surface(f),
