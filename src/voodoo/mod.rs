@@ -2441,6 +2441,12 @@ impl Voodoo {
         self.timing.status(now.ns) & 0x08 != 0
     }
 
+    /// When, in nanoseconds, the vertical retrace next begins or ends after
+    /// `now`: until then `in_vretrace` stays as it is.
+    pub fn next_vretrace_change(&self, now: Now) -> u64 {
+        self.timing.next_status_change(now.ns, 0x08)
+    }
+
     /// The status register (`register_r`'s status case). Bit 6 is set
     /// outside the vertical retrace and clear during it, as the Voodoo
     /// and Voodoo2 specifications say. 3dfx's drivers read it that way:
