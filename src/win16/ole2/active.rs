@@ -263,6 +263,9 @@ pub(super) fn finish_task(
         }
     }
 
+    // Guest Release callbacks can look up a foreign active object.
+    // Drop any proxy they acquired before ending this COM session.
+    proxy::drop_client(cpu, current(cpu));
     for &handle in libraries {
         crate::win16::module::release(cpu, handle);
     }
