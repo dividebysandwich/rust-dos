@@ -127,12 +127,14 @@ counts its rows from the bottom, as we read the bit the driver sets. The
 view of the 3D engine's frame buffer ends after its 16 MB, so in 8888 rows
 from 2048 on aren't there.
 
-Without a display, grTexMaxAddress and grGet answer as 1151 does in a
-program that uses one of the two libraries. Both share what is remembered
-here, so in a program that uses both, Glide 3 gives 0 once Glide 2's
-display was closed, where the driver still gives 1FFFF0h, and Glide 2 gives
-the last answer of Glide 3's. The probe didn't ask that way round, and it
-didn't ask guTexMemQueryAvail without a display.
+In the three cases above without a display, grTexMaxAddress and grGet answer
+as 1151 does in a program that uses one of the two libraries. Both share
+what is remembered here, so in a program that uses both, Glide 3 gives 0
+once Glide 2's display was closed, where the driver still gives 1FFFF0h, and
+Glide 2 gives the last answer of Glide 3's. The probe didn't ask that way
+round, nor after a library was freed and loaded again, nor between
+grGlideShutdown and the next grGlideInit, and it didn't ask
+guTexMemQueryAvail without a display.
 
 The Banshee has the same places here as the Voodoo 3, one unit with all
 of the texture memory, and the same answers without a display. The probe
