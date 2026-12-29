@@ -12,6 +12,7 @@ use tokio::sync::oneshot;
 mod overrides;
 mod capture;
 mod paging;
+mod stop_cost;
 mod swap;
 mod waits;
 mod win9x;
@@ -1438,11 +1439,131 @@ fn a_breakpoint_once_goes_once_it_stops_the_machine() {
     assert!(stop.get("breakpoint").is_none() && stop["target"].is_string(), "{}", stop);
 }
 
+/// LOOP.COM on the recompiler, after enough frames that its loop is
+/// translated: INC BX; INC DX; ADD AX,BX; INC SI; JMP 0100h.
+fn hot_loop(name: &str) -> (Box<Cpu>, DebugHub, String) {
+    let (mut cpu, mut hub) = machine(name);
+    cpu.core = crate::cpu::CoreMode::Dynamic;
+    let dir = crate::test_dir::path(&format!("debug-{name}"));
+    std::fs::write(
+        dir.join("LOOP.COM"),
+        [0x43, 0x42, 0x01, 0xD8, 0x46, 0xEB, 0xF9],
+    )
+    .unwrap();
+    let start = Cmd::Run {
+        command: "LOOP.COM".into(),
+        stop_at_entry: true,
+        queue: false,
+    };
+    let stop = ask(&mut cpu, &mut hub, start, 50).unwrap();
+    let cs = stop["registers"]["cs"].as_str().unwrap().to_string();
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::Resume {
+            until: None,
+            until_ms: None,
+        },
+        0,
+    )
+    .unwrap();
+    run(&mut cpu, &mut hub, 20);
+    (cpu, hub, cs)
+}
+
+#[test]
+fn a_breakpoint_inside_a_translated_loop_stops_every_pass() {
+    let (mut cpu, mut hub, cs) = hot_loop("breakpoint-dynrec");
+    let addr = format!("{cs}:0104");
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint { addr, once: false },
+        0,
+    )
+    .unwrap();
+    run(&mut cpu, &mut hub, 2);
+    assert!(hub.paused);
+    assert_eq!(cpu.ip(), 0x104);
+    let (bx, si) = (cpu.bx(), cpu.si());
+    for pass in 1..=3 {
+        ask(
+            &mut cpu,
+            &mut hub,
+            Cmd::Resume {
+                until: None,
+                until_ms: None,
+            },
+            0,
+        )
+        .unwrap();
+        run(&mut cpu, &mut hub, 2);
+        assert_eq!((hub.paused, cpu.ip()), (true, 0x104));
+        assert_eq!(
+            (cpu.bx(), cpu.si()),
+            (bx + pass, si + pass),
+            "one pass each"
+        );
+    }
+    // A run to another place in the block, past the breakpoint.
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::Resume {
+            until: Some(format!("{cs}:0101")),
+            until_ms: None,
+        },
+        0,
+    )
+    .unwrap();
+    run(&mut cpu, &mut hub, 2);
+    assert_eq!((hub.paused, cpu.ip(), cpu.bx()), (true, 0x101, bx + 4));
+}
+
+#[test]
+fn a_breakpoint_the_program_doesnt_come_to_leaves_it_on_the_recompiler() {
+    let (mut cpu, mut hub, cs) = hot_loop("breakpoint-dynrec-far");
+    let translated = |cpu: &mut Cpu, hub: &mut DebugHub| {
+        let before = (cpu.dynrec.counts().executed, cpu.executed);
+        run(cpu, hub, 10);
+        assert!(!hub.paused && cpu.executed > before.1);
+        (cpu.dynrec.counts().executed - before.0) * 100 / (cpu.executed - before.1)
+    };
+    let free = translated(&mut cpu, &mut hub);
+    let addr = format!("{cs}:0200");
+    ask(
+        &mut cpu,
+        &mut hub,
+        Cmd::AddBreakpoint { addr, once: false },
+        0,
+    )
+    .unwrap();
+    assert!(hub.begin_batch(&cpu), "the hook runs");
+    let armed = translated(&mut cpu, &mut hub);
+    assert!(
+        !rust_dos::dynrec::usable() || free > 90 && armed > 90,
+        "{free}% and {armed}%"
+    );
+    // A watchpoint has to see every instruction.
+    let watch = Cmd::AddWatchpoint {
+        addr: format!("{cs}:0300"),
+        len: 2,
+    };
+    ask(&mut cpu, &mut hub, watch, 0).unwrap();
+    assert_eq!(translated(&mut cpu, &mut hub), 0);
+}
+
 #[test]
 fn the_page_offsets_of_the_stops_rule_out_only_other_addresses() {
     use super::Spot;
-    use super::run::StopOffsets;
-    assert!((0..0x2000).all(|at| !StopOffsets::of(std::iter::empty()).may_hold(at)));
+    use crate::exec::PageOffsets;
+    let of = |spots: &[Spot]| {
+        let mut stops = PageOffsets::NONE;
+        spots.iter().for_each(|s| stops.insert(s.page_offset()));
+        stops
+    };
+    assert!(of(&[]).is_empty());
+    assert!((0..0x2000).all(|at| !of(&[]).has(at)));
     let spots = [
         Spot::Phys(0x12_3000),
         Spot::Lin {
@@ -1456,15 +1577,20 @@ fn the_page_offsets_of_the_stops_rule_out_only_other_addresses() {
         },
     ];
     for spot in spots {
-        let stops = StopOffsets::of([spot].into_iter());
+        let stops = of(&[spot]);
         let hits: Vec<usize> = (0..0x1000)
-            .filter(|&at| stops.may_hold(0x7_0000 + at))
+            .filter(|&at| stops.has(0x7_0000 + at))
             .collect();
         assert_eq!(hits, [spot.page_offset()], "{:?}", spot);
     }
-    let all = StopOffsets::of(spots.into_iter());
-    let hits: Vec<usize> = (0..0x1000).filter(|&at| all.may_hold(at)).collect();
+    let all = of(&spots);
+    let hits: Vec<usize> = (0..0x1000).filter(|&at| all.has(at)).collect();
     assert_eq!(hits, [0x000, 0x040, 0xFFF]);
+    // Those that weren't there before, whose blocks the recompiler drops.
+    let new = all.without(&of(&spots[..2]));
+    let hits: Vec<usize> = (0..0x1000).filter(|&at| new.has(at)).collect();
+    assert_eq!(hits, [0x040]);
+    assert!(all.without(&all).is_empty());
 }
 
 #[test]
@@ -2317,6 +2443,53 @@ fn an_irq_during_a_stop_runs_its_handler_and_then_the_instruction_once() {
     // Without an interrupt every pass stops.
     stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
     assert_eq!((cpu.ip(), cpu.bx()), (0x103, bx + 2));
+}
+
+/// While a handler hasn't come back to the instruction the machine resumed
+/// at, the hook follows the stack at every instruction, on the interpreter.
+/// Once it has, a breakpoint leaves the program to the recompiler again.
+#[test]
+fn the_recompiler_goes_on_once_a_handler_is_back_at_the_resumed_instruction() {
+    use crate::exec::ExecHook;
+    let (mut cpu, mut hub, cs) = irq_program("resume-dynrec");
+    cpu.core = crate::cpu::CoreMode::Dynamic;
+    let go = || Cmd::Resume {
+        until: None,
+        until_ms: None,
+    };
+    for addr in ["0103", "0110"] {
+        let addr = format!("{cs}:{addr}");
+        let set = Cmd::AddBreakpoint { addr, once: false };
+        ask(&mut cpu, &mut hub, set, 0).unwrap();
+    }
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    let bx = cpu.bx();
+    raise_irq0(&mut cpu);
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    assert_eq!(cpu.ip(), 0x110);
+    assert_eq!(hub.resumed.len(), 1);
+    assert!(hub.per_instruction(), "0103h waits for the handler");
+    // The INC BX runs without another stop, which is the next pass's.
+    stopped_by(&mut cpu, &mut hub, go(), "breakpoint");
+    assert_eq!((cpu.ip(), cpu.bx()), (0x103, bx + 1));
+    assert!(hub.resumed.is_empty());
+
+    // Only a breakpoint the program doesn't come to is left.
+    ask(&mut cpu, &mut hub, Cmd::RemoveBreakpoint(None), 0).unwrap();
+    let addr = format!("{cs}:0200");
+    let set = Cmd::AddBreakpoint { addr, once: false };
+    ask(&mut cpu, &mut hub, set, 0).unwrap();
+    ask(&mut cpu, &mut hub, go(), 0).unwrap();
+    run(&mut cpu, &mut hub, 2);
+    assert!(!hub.paused && !hub.per_instruction());
+    let before = (cpu.dynrec.counts().executed, cpu.executed);
+    run(&mut cpu, &mut hub, 10);
+    let translated = cpu.dynrec.counts().executed - before.0;
+    let executed = cpu.executed - before.1;
+    assert!(
+        !rust_dos::dynrec::usable() || translated * 2 > executed,
+        "{translated} of {executed}"
+    );
 }
 
 #[test]
