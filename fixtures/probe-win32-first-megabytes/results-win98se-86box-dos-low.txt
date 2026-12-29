@@ -1,0 +1,130 @@
+Windows 4.10.2222  A 
+00000000 ................wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+00040000 wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+00080000 wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+000C0000 wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+00100000 wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww...........................
+00140000 ................................................................
+00180000 ................................wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww
+001C0000 ................................................................
+00200000 ................................................................
+00240000 ................................................................
+00280000 ................................................................
+002C0000 ................................................................
+00300000 ................................................................
+00340000 ................................................................
+00380000 ................................................................
+003C0000 ................................................................
+page tables at FF800000: ring 3 can't read them
+000F0000 w data
+000F1000 w data
+000F2000 w data
+000F3000 w data
+000F4000 w data
+000F5000 w data
+000F6000 w data
+000F7000 w data
+000F8000 w data
+000F9000 w data
+000FA000 w data
+000FB000 w data
+000FC000 w data
+000FD000 w data
+000FE000 w data
+000FF000 w data
+00100000 w as 1 MB below
+00101000 w as 1 MB below
+00102000 w as 1 MB below
+00103000 w as 1 MB below
+00104000 w as 1 MB below
+00105000 w as 1 MB below
+00106000 w as 1 MB below
+00107000 w as 1 MB below
+00108000 w as 1 MB below
+00109000 w as 1 MB below
+0010A000 w as 1 MB below
+0010B000 w as 1 MB below
+0010C000 w as 1 MB below
+0010D000 w as 1 MB below
+0010E000 w as 1 MB below
+0010F000 w as 1 MB below
+00110000 w data
+00111000 w data
+00112000 w data
+00113000 w data
+00114000 w data
+00115000 w data
+00116000 w data
+00117000 w data
+00118000 w data
+00119000 w data
+0011A000 w data
+0011B000 w data
+0011C000 w data
+0011D000 w data
+0011E000 w zeros
+0011F000 w zeros
+00120000 w data
+00121000 w data
+00122000 w data
+00123000 w data
+00124000 w zeros
+001A0000 w data
+001A1000 w data
+001A2000 w data
+001A3000 w data
+001A4000 w data
+001A5000 w data
+001A6000 w data
+001A7000 w data
+001A8000 w data
+001A9000 w data
+001AA000 w data
+001AB000 w data
+001AC000 w data
+001AD000 w data
+001AE000 w data
+001AF000 w data
+001B0000 w data
+001B1000 w data
+001B2000 w data
+001B3000 w data
+001B4000 w data
+001B5000 w data
+001B6000 w data
+001B7000 w data
+001B8000 w data
+001B9000 w data
+001BA000 w data
+001BB000 w data
+001BC000 w data
+001BD000 w data
+001BE000 w data
+001BF000 w data
+000FFFFC size 4: reads, equals its bytes, writes
+000FFFFD size 4: reads, equals its bytes, writes
+000FFFFE size 4: reads, equals its bytes, writes
+000FFFFF size 4: reads, equals its bytes, writes
+000FFFFF size 2: reads, equals its bytes
+000FFFFF size 1: reads, equals its bytes
+00100000 size 1: reads, equals its bytes
+00100000 size 4: reads, equals its bytes, writes
+a write at 00100000 shows at 00110000: on 0 pages of 5, not on 5, 0 fault
+a write at 000A0000 shows at 001A0000: on 0 pages of 5, not on 5, 0 fault
+a write at 000B0000 shows at 001B0000: on 0 pages of 5, not on 5, 0 fault
+a write at 0000A000 shows at 0010A000: on 0 pages of 5, not on 5, 0 fault
+000F0000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 000F0000 size 00310000, IsBadReadPtr 0 IsBadWritePtr 0
+00100000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00100000 size 00300000, IsBadReadPtr 0 IsBadWritePtr 0
+0010F000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 0010F000 size 002F1000, IsBadReadPtr 0 IsBadWritePtr 0
+00110000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00110000 size 002F0000, IsBadReadPtr 0 IsBadWritePtr 0
+00124000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00124000 size 002DC000, IsBadReadPtr 0 IsBadWritePtr 0
+00125000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00125000 size 002DB000, IsBadReadPtr 1 IsBadWritePtr 1
+00190000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 00190000 size 00270000, IsBadReadPtr 1 IsBadWritePtr 1
+001C1000: VirtualQuery state 00010000 protect 00000000 type 00020000 base 001C1000 size 0023F000, IsBadReadPtr 1 IsBadWritePtr 1
+this process writes A5 at 0010FFE0
+the second process reads A5 and writes 3C
+after the second process, this one reads 3C
+this process writes 5A there
+the DOS program reads 5A at FFFF:FFF0 and writes C3, which 0000:FFE0 shows
+after the DOS program, this one reads C3
+done

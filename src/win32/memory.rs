@@ -6,7 +6,8 @@
 //! same pages in every process. A program reads and writes it from
 //! `FIRST_USER_PAGE` on, as on Windows 98 SE, and the Dark engine's
 //! games (Thief) clear the monochrome adapter's text buffer at B0000 when
-//! they start. Below that the pages are the system's only.
+//! they start. Below that the pages are the system's only. The high memory
+//! area follows the megabyte, as it does there (`HIGH_AREA`).
 //!
 //! The memory a program commits for itself (VirtualAlloc, heaps) is
 //! backed by the page file (`PageFile`), as on Windows 98: a page
@@ -39,6 +40,20 @@ pub const USER: u32 = 0x004;
 /// table, the BIOS's data and DOS's below A000, and reads and writes
 /// every page from there to the end of the megabyte.
 pub const FIRST_USER_PAGE: u32 = 0xA;
+
+/// The high memory area's first page and its number of pages. A probe on
+/// Windows 98 SE (`fixtures/probe-win32-first-megabytes`) reads and writes
+/// it at its own address, the same memory in every process and in a DOS
+/// program, and again right after it. Hidden & Dangerous reads a dword at a
+/// random place of the BIOS, sometimes across its end.
+const HIGH_AREA: u32 = 0x100;
+const HIGH_PAGES: u32 = 0x10;
+
+/// Five pages after the high memory area's second copy that a program
+/// reads and writes there too. They hold data of the system, so they are
+/// zeros here. (32 more hold its heap, at a place that differs from
+/// machine to machine, and aren't mapped here.)
+const SYSTEM_DATA: std::ops::Range<u32> = 0x120..0x125;
 
 /// Windows 95's arenas: the private one of each process from 4 MB to
 /// 2 GB, the shared one (system DLLs, memory-mapped files) to 3 GB, the
@@ -492,7 +507,8 @@ pub struct Memory {
 impl Memory {
     /// An empty page directory, its pages from the pool, with the first
     /// megabyte mapped as it is in physical memory: for the system only
-    /// below `FIRST_USER_PAGE`, for the program too from there on.
+    /// below `FIRST_USER_PAGE`, for the program too from there on. The high
+    /// memory area (`HIGH_AREA`) and `SYSTEM_DATA` follow it.
     pub fn new(bus: &mut Bus) -> Option<Memory> {
         let mut memory = Memory::default();
         memory.cr3 = memory.page(bus)?;
@@ -503,6 +519,15 @@ impl Memory {
                 WRITABLE | USER
             };
             memory.map(bus, page * PAGE, page * PAGE, flags)?;
+        }
+        for page in 0..2 * HIGH_PAGES {
+            let phys = HIGH_AREA + page % HIGH_PAGES;
+            let lin = HIGH_AREA + page;
+            memory.map(bus, lin * PAGE, phys * PAGE, WRITABLE | USER)?;
+        }
+        for page in SYSTEM_DATA {
+            let phys = memory.page(bus)?;
+            memory.map(bus, page * PAGE, phys, WRITABLE | USER)?;
         }
         Some(memory)
     }
@@ -2823,10 +2848,41 @@ mod tests {
                 assert_eq!(walked.map(|w| w.page), Ok(page), "{lin:05X}, write {write}");
             }
         }
-        // Above the megabyte nothing is mapped.
-        assert_eq!(
-            walk_tables(&mut cpu.bus, as_program, 0x10_0000, false).map(|w| w.page),
-            Err(0x04)
-        );
+        // The high memory area at its own address and once more, then
+        // pages of the process's own, all zeros, and nothing after them.
+        let mut at = |lin| walk_tables(&mut cpu.bus, as_program, lin, true).map(|w| w.page);
+        for lin in [0x10_0000, 0x10_F000] {
+            assert_eq!(at(lin), Ok(lin), "{lin:X}");
+            assert_eq!(at(lin + 0x1_0000), Ok(lin), "{lin:X}'s second place");
+        }
+        let own = [0x12_0000, 0x12_4000].map(|lin| at(lin).expect("a page") as usize);
+        assert_eq!(at(0x12_5000), Err(0x06));
+        for page in own {
+            assert!(page >= 0x11_0000, "{page:X}");
+            assert!(cpu.bus.ram()[page..page + 0x1000].iter().all(|&b| b == 0));
+        }
+    }
+
+    /// A dword read across the end of the first megabyte, as Hidden &
+    /// Dangerous makes them at random places of the BIOS, takes its upper
+    /// bytes from the high memory area, which two processes share.
+    #[test]
+    fn a_read_across_the_first_megabyte_reaches_the_high_memory_area() {
+        let (mut cpu, first) = machine(16, 32);
+        cpu.bus.set_a20(true);
+        let second = Memory::new(&mut cpu.bus).expect("a page directory");
+        let paging = |memory: &Memory| GuestPaging {
+            cr3: memory.cr3,
+            user: true,
+            write_protect: false,
+            pse: false,
+        };
+        cpu.bus.guest_paging = Some(paging(&first));
+        cpu.bus.guest_write_16(0x10_0000, 0xBEEF);
+        cpu.bus.guest_paging = Some(paging(&second));
+        let last = cpu.bus.guest_read_16(0xF_FFFE);
+        let read = cpu.bus.guest_read_32(0xF_FFFE);
+        assert!(!cpu.bus.guest_faulted());
+        assert_eq!(read, 0xBEEF_0000 | last as u32);
     }
 }
