@@ -70,8 +70,9 @@ pub(crate) fn mz_module_end(bytes: &[u8]) -> usize {
 }
 
 /// The paragraphs a program needs to start: its PSP, its code, and for a
-/// COM file a stack, for an EXE file the memory its header asks for. An
-/// EXE file's image is cut at the end of the file, as `load_exe` cuts it.
+/// COM file 256 bytes of stack (fixtures/probe-dos-resident-child, `pl3s43`
+/// and `pl3s44`), for an EXE file the memory its header asks for. An EXE
+/// file's image is cut at the end of the file, as `load_exe` cuts it.
 pub(crate) fn program_paras(bytes: &[u8]) -> u16 {
     if bytes.len() >= 0x20 && &bytes[0..2] == b"MZ" {
         let word = |at: usize| u16::from_le_bytes([bytes[at], bytes[at + 1]]) as usize;
@@ -79,7 +80,7 @@ pub(crate) fn program_paras(bytes: &[u8]) -> u16 {
         let module = mz_module_end(bytes);
         (0x10 + module.saturating_sub(header * 16).div_ceil(16) + min_alloc).min(0xFFFF) as u16
     } else {
-        (0x10 + bytes.len().div_ceil(16) + 0x20).min(0x1000) as u16
+        (0x10 + bytes.len().div_ceil(16) + 0x10).min(0x1000) as u16
     }
 }
 
@@ -2467,8 +2468,12 @@ impl Cpu {
         let Some(bytes) = self.read_program_file(filename) else {
             return false;
         };
-        let block = crate::mcb::largest_free_upper(&mut self.bus).filter(|&(_, size)| size >= program_paras(&bytes));
-        let Some((mcb_seg, _)) = block else {
+        let chain = crate::mcb::walk_upper(&mut self.bus);
+        let free: Vec<_> = chain.into_iter().filter(|(_, block)| block.is_free()).collect();
+        let largest = free.iter().map(|(_, block)| block.size).max().unwrap_or(0);
+        let paras = exec_block_paras(&bytes).map_or(largest, |wanted| wanted.min(largest));
+        let block = free.into_iter().find(|(_, block)| block.size >= paras);
+        let Some((mcb_seg, _)) = block.filter(|_| largest >= program_paras(&bytes)) else {
             self.bus.log_string(&format!("[DOS] LOADHIGH: {} doesn't fit in upper memory, loading it low", filename));
             return self.load_low(filename, &bytes);
         };
@@ -2476,21 +2481,21 @@ impl Cpu {
     }
 
     /// Load a program from the shell into conventional memory: above the
-    /// resident programs, or into a larger free block below them, which
-    /// the program that started one of them has left. DOS gives it the
-    /// largest free block (fixtures/probe-dos-resident-child).
+    /// resident programs, or into a free block below them, which the
+    /// program that started one of them has left. DOS gives a program the
+    /// largest free block, and an EXE file whose header asks for less the
+    /// first that has it (fixtures/probe-dos-resident-child).
     fn load_low(&mut self, filename: &str, bytes: &[u8]) -> bool {
         let above = crate::mcb::low_end(&self.bus).saturating_sub(self.transient_segment());
         let end = self.resident_end;
-        let below = crate::mcb::walk(&mut self.bus)
-            .into_iter()
-            .filter(|(seg, block)| *seg < end && block.is_free())
-            .max_by_key(|(_, block)| block.size);
-        match below {
-            Some((mcb_seg, block)) if block.size > above => {
-                self.load_into_block(filename, bytes, mcb_seg)
-            }
-            _ => self.load_program_bytes(filename, bytes, Placement::Shell),
+        let chain = crate::mcb::walk(&mut self.bus);
+        let below: Vec<_> =
+            chain.into_iter().filter(|(seg, block)| *seg < end && block.is_free()).collect();
+        let largest = below.iter().map(|(_, block)| block.size).fold(above, u16::max);
+        let paras = exec_block_paras(bytes).map_or(largest, |wanted| wanted.min(largest));
+        match below.into_iter().find(|(_, block)| block.size >= paras) {
+            Some((mcb_seg, _)) => self.load_into_block(filename, bytes, mcb_seg),
+            None => self.load_program_bytes(filename, bytes, Placement::Shell),
         }
     }
 

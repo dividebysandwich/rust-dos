@@ -379,6 +379,50 @@ fn a_program_goes_into_the_larger_free_memory_below_a_driver() {
     assert_eq!(ivt(&cpu, 0x60), unhooked);
 }
 
+/// An EXE file whose header asks for little memory: DOS gives it the first
+/// block that has it, below the driver, though there is more above
+/// (fixtures/probe-dos-resident-child, "SMALL.EXE after pu3s4h"). What
+/// EXEC makes goes by the program's strategy, here the last fit.
+#[test]
+fn a_small_exe_goes_into_the_first_block_that_has_room() {
+    let mut small = mz_exe();
+    small[10..12].copy_from_slice(&0x40u16.to_le_bytes());
+    small[12..14].copy_from_slice(&0x40u16.to_le_bytes());
+    let files: &[(&str, &[u8])] = &[
+        ("LOADER.COM", &[0xEB, 0xFE]),
+        ("DRIVER.COM", &[0xEB, 0xFE]),
+        ("SMALL.EXE", &small),
+    ];
+    let mut cpu = machine("small_below", files, false);
+    assert!(cpu.load_executable("LOADER.COM", None));
+    let loader = cpu.current_psp;
+    cpu.set_es(loader);
+    cpu.set_bx(0x1000);
+    assert!(int21(&mut cpu, 0x4A00));
+    assert!(exec(&mut cpu, b"DRIVER.COM\0"));
+    let driver = cpu.current_psp;
+    cpu.set_dx(0x20);
+    assert!(int21(&mut cpu, 0x3100));
+    int21(&mut cpu, 0x4C00);
+    cpu.load_shell();
+
+    assert!(cpu.load_executable("SMALL.EXE", None));
+    assert_eq!(cpu.current_psp, loader);
+    int21(&mut cpu, 0x4C00);
+    cpu.load_shell();
+
+    assert!(cpu.load_executable("LOADER.COM", None));
+    let loader = cpu.current_psp;
+    assert!(loader > driver);
+    cpu.set_es(loader);
+    cpu.set_bx(0x1000);
+    assert!(int21(&mut cpu, 0x4A00));
+    cpu.set_bx(2);
+    assert!(int21(&mut cpu, 0x5801));
+    assert!(exec(&mut cpu, b"SMALL.EXE\0"));
+    assert!(cpu.current_psp > 0x9000, "at the end of conventional memory");
+}
+
 /// A TSR in conventional memory with a block in upper memory, as HDPMI32
 /// has one, holds upper memory until it is unloaded.
 #[test]

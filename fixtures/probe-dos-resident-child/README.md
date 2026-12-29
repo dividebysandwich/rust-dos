@@ -9,8 +9,8 @@ rust-dos loaded the next program over the driver.
 resident by INT 21h AH=31h or INT 27h, and RC writes the chain of memory
 blocks with their owners to the log, before and after. Its comment gives the
 letters that `R.BAT` passes, which are the names of the cases in the log.
-KIDX.EXE is the same child as an .EXE file, and BIGX.EXE one that needs
-more memory than upper memory has.
+KIDX.EXE is the same child as an .EXE file, BIGX.EXE one that needs more
+memory than upper memory has, and SMALL.EXE one that takes little.
 
 ## Results
 
@@ -25,32 +25,49 @@ here:
 - The parent's own blocks are free again, also below the child's. The next
   program from the prompt gets the largest free block. That is the one above
   the child, or the parent's, below the child, where the parent had more
-  memory than there is above (`pu3s4g`).
+  memory than there is above (`pu3s4g`). An .EXE that asks for little gets
+  the first block that has it, below the child (`SMALL.EXE after pu3s4h`).
 - LOADHIGH runs its program with upper memory linked and the strategy 0080h
   (upper memory first), also a program that is too big for upper memory and
-  runs low. Both are back as they were after it.
+  runs low. Where a program before had set a fit, it is 0081h, with that
+  fit (`LH from 1` to `LH from 8`). Both are back as they were after it,
+  also where its program changes them (`LH p13s4`).
 - With upper memory linked and strategy 0080h, a child goes to upper memory
   if what it needs fits there, though conventional memory has a larger block
   free, both as a .COM and as an .EXE that asks for all there is. If it
   doesn't fit, it goes low. With 0040h (upper memory only) EXEC then fails
-  with error 8.
+  with error 8. A .COM fits where there is room for it, its PSP and 256
+  bytes more (`pl3s40` to `pl3s49`).
+- With upper memory unlinked and 0080h, both go low (`p83s4`).
 - The environment that EXEC makes for a child goes by the strategy too. With
   0080h it is in upper memory also for a program that goes low, as KIDX.EXE's
-  in `pl3s4B` and BIGX.EXE's from LOADHIGH.
+  in `pl3s4B` and BIGX.EXE's from LOADHIGH. With 0002h (last fit) and
+  upper memory linked it is at the end of upper memory (`p23s4`).
 - A program that makes a PSP (AH=26h), switches to it (AH=50h) and ends
-  with AH=4Ch gives nothing back: DOS frees what the made PSP owns, and the
-  program's blocks stay in use ("made PSP").
+  with AH=4Ch gives nothing back: DOS frees what the made PSP owns, a block
+  it allocated, and the program's own blocks stay in use ("made PSP"). A
+  child that does this ends at its parent (`pups4`).
 - A program that is started without LOADHIGH and sets the link and the
   strategy leaves both set for the next program from the prompt.
 
 ## What rust-dos does
 
-With #5647's fix, rust-dos does all but the last of these, with one limit: a
-child with a block at the end of conventional memory doesn't stay, as a
-program from the prompt that keeps such a block doesn't.
+With #5647's fix, rust-dos does all of this but:
 
-The last one stays different: rust-dos's prompt unlinks upper memory and
-sets strategy 0 after each program (#5654).
+- The prompt unlinks upper memory and sets strategy 0 after each program
+  (#5654), so LOADHIGH always starts from there too.
+- A program from the prompt has no block for its environment (#1441).
+- A child with a block at the end of conventional memory doesn't stay
+  (`pu3e4`), as a program from the prompt that keeps such a block doesn't
+  (#5665).
+- A child that ends as a PSP it made ends at the prompt (#5662).
+- What a program that ends had hooked into its own memory is put back.
+  That is rust-dos's own choice, and not from the probe.
+
+Not tried: strategies 0041h and 0042h (Windows 98 SE restarted after the
+first in an earlier run), a made PSP that ends in another way or comes from
+AH=55h (#412 is about one that stays), and a child that stays after it moved
+itself or gave its PSP's block back.
 
 ## Files
 
@@ -67,6 +84,8 @@ sets strategy 0 after each program (#5654).
 
 The first two ran with HIMEM.SYS, EMM386.EXE NOEMS, DOS=HIGH,UMB and
 FILES=30 in CONFIG.SYS, and no resident programs of the systems' own.
+WIN.COM in their lists is the probe `fixtures/probe-dos-int21-interrupts`,
+which ran before.
 
 `build.cmd` builds the programs with FASM. The run, from the repository's
 root, with that CONFIG.SYS (and on Windows 98 its MSDOS.SYS) given by `--put`
@@ -77,6 +96,7 @@ P=fixtures/probe-dos-resident-child
 python tools/guest_probe.py --kind dos --image <system>.img \
   --put $P/RC.COM=C:\\RC\\RC.COM --put $P/RC.COM=C:\\RC\\PAR.COM \
   --put $P/RC.COM=C:\\RC\\KID.COM --put $P/KIDX.EXE=C:\\RC\\KIDX.EXE \
+  --put $P/SMALL.EXE=C:\\RC\\SMALL.EXE \
   --put $P/BIGX.EXE=C:\\RC\\BIGX.EXE --put $P/R.BAT=C:\\RC\\R.BAT \
   --run 'CALL C:\RC\R.BAT' --log C:\\RC.TXT --done done --out results.txt
 ```

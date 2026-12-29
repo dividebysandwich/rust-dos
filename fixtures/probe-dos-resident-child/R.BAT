@@ -91,26 +91,42 @@ C:\RC\RC r
 C:\RC\PAR p13s4
 C:\RC\RC c p13s4
 C:\RC\RC r
-C:\RC\PAR p23s4
-C:\RC\RC c p23s4
-C:\RC\RC r
-C:\RC\PAR p33s4
-C:\RC\RC c p33s4
-C:\RC\RC r
-C:\RC\PAR p43s4
-C:\RC\RC c p43s4
-C:\RC\RC r
 C:\RC\PAR p53s4
 C:\RC\RC c p53s4
-C:\RC\RC r
-C:\RC\PAR p63s4
-C:\RC\RC c p63s4
 C:\RC\RC r
 C:\RC\PAR p73s4
 C:\RC\RC c p73s4
 C:\RC\RC r
 C:\RC\PAR p83s4
 C:\RC\RC c p83s4
+C:\RC\RC r
+C:\RC\PAR pups4
+C:\RC\RC c pups4
+C:\RC\RC r
+C:\RC\RC s 1
+LH C:\RC\RC c LH from 1
+C:\RC\RC c after LH from 1
+C:\RC\RC r
+C:\RC\RC s l
+LH C:\RC\RC c LH from l
+C:\RC\RC c after LH from l
+C:\RC\RC r
+C:\RC\RC s 5
+LH C:\RC\RC c LH from 5
+C:\RC\RC c after LH from 5
+C:\RC\RC r
+C:\RC\RC s 8
+LH C:\RC\RC c LH from 8
+C:\RC\RC c after LH from 8
+C:\RC\RC r
+LH C:\RC\PAR p13s4
+C:\RC\RC c LH p13s4
+C:\RC\RC r
+C:\RC\PAR pu3s4h
+C:\RC\SMALL c SMALL.EXE after pu3s4h
+C:\RC\RC r
+C:\RC\RC m
+C:\RC\RC c made PSP
 C:\RC\RC r
 C:\RC\PAR pl3s40
 C:\RC\RC c pl3s40
@@ -142,34 +158,13 @@ C:\RC\RC r
 C:\RC\PAR pl3s49
 C:\RC\RC c pl3s49
 C:\RC\RC r
-C:\RC\PAR pups4
-C:\RC\RC c pups4
-C:\RC\RC r
 C:\RC\PAR pu3e4
 C:\RC\RC c pu3e4
 C:\RC\RC r
-C:\RC\RC s 1
-LH C:\RC\RC c LH from 1
-C:\RC\RC c after LH from 1
+C:\RC\PAR p63s4
+C:\RC\RC c p63s4
 C:\RC\RC r
-C:\RC\RC s l
-LH C:\RC\RC c LH from l
-C:\RC\RC c after LH from l
+C:\RC\PAR p23s4
+C:\RC\RC c p23s4
 C:\RC\RC r
-C:\RC\RC s 5
-LH C:\RC\RC c LH from 5
-C:\RC\RC c after LH from 5
-C:\RC\RC r
-C:\RC\RC s 8
-LH C:\RC\RC c LH from 8
-C:\RC\RC c after LH from 8
-C:\RC\RC r
-LH C:\RC\PAR p23s4
-C:\RC\RC c LH p23s4
-C:\RC\RC r
-C:\RC\PAR pu3s4h
-C:\RC\SMALL c SMALL.EXE after pu3s4h
-C:\RC\RC r
-C:\RC\RC m
-C:\RC\RC c made PSP
 C:\RC\RC e

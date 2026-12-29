@@ -368,17 +368,15 @@ fn country_info(cpu: &mut Cpu) -> [u8; 34] {
 }
 
 /// The allocation strategy for what EXEC allocates, the child's environment
-/// and its program: the running program's (AH=58h) where it asks for upper
-/// memory and has that linked, else the first fit in conventional memory.
-/// On MS-DOS 6.22 and Windows 98 SE the environment goes to upper memory so
-/// even when the program is too big for it
-/// (fixtures/probe-dos-resident-child).
+/// and its program: the running program's (AH=58h), but upper memory first
+/// or only where that is linked. On MS-DOS 6.22 and Windows 98 SE the
+/// environment goes to upper memory so even when the program is too big
+/// for it (fixtures/probe-dos-resident-child).
 fn exec_strategy(cpu: &Cpu) -> u16 {
-    let linked = cpu.bus.umb.is_some_and(|u| u.linked);
-    if linked && cpu.alloc_strategy & 0xC0 != 0 {
+    if cpu.bus.umb.is_some_and(|u| u.linked) {
         cpu.alloc_strategy
     } else {
-        0
+        cpu.alloc_strategy & 0x3F
     }
 }
 
@@ -408,12 +406,8 @@ fn find_child_load_segment(cpu: &mut Cpu, wanted: Option<u16>, needed: u16) -> O
     }
     // Walk the chain to find the largest free block.
     let chain = crate::mcb::walk(&mut cpu.bus);
-    let largest = chain
-        .iter()
-        .filter(|(s, m)| m.is_free() && *s < crate::mcb::umb_cover_seg(&cpu.bus))
-        .map(|(_, m)| m.size)
-        .max()
-        .unwrap_or(0);
+    let free = chain.iter().filter(|(_, m)| m.is_free());
+    let largest = free.map(|(_, m)| m.size).max().unwrap_or(0);
 
     if largest == 0 {
         return None;
@@ -424,7 +418,8 @@ fn find_child_load_segment(cpu: &mut Cpu, wanted: Option<u16>, needed: u16) -> O
     // program that counts on that (Millennia's ECGAME.EXE asks for one)
     // never shrinks its block before starting its own children.
     let paras = wanted.map_or(largest, |wanted| wanted.min(largest));
-    crate::mcb::alloc(&mut cpu.bus, 0xFFFF, paras).ok()
+    let fit = crate::mcb::Fit::from_strategy(strategy);
+    crate::mcb::alloc_fit(&mut cpu.bus, 0xFFFF, paras, fit).ok()
 }
 
 /// 0-based drive for a DOS drive code where 0 = default, 1 = A:, ...

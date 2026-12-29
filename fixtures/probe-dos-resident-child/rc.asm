@@ -7,7 +7,8 @@
 ;            to upper memory first (l) or only (o), or leave both (u),
 ;            or set the strategy of `strategies` with the link on (1 to 7)
 ;            or off (8);
-;            with C, take all of upper memory but 2Fh paragraphs (b), or
+;            with C, take all of upper memory but blocks of 2Fh
+;            paragraphs and smaller (b), or
 ;            start KIDX.EXE instead (x), or both (B); start KID.COM, which
 ;            stays by H (3: INT 21h AH=31h, 7: INT 27h), and which holds
 ;            a block of its own besides with X (m; e: at the end of
@@ -17,8 +18,8 @@
 ;            resident by AH=31h)
 ;            with C a g, keep 384 KB, more than is free above the child,
 ;            with an h, 64 KB;
-;            with C a digit N, take all of upper memory but as much as
-;            KID.COM's file and PSP and 4N paragraphs more
+;            with C a digit N, take all of upper memory but blocks of
+;            KID.COM's file and PSP and 4N paragraphs more, and smaller
 ;   k HX     be that child
 ;   m        make a PSP in a block of its own (AH=26h), switch to it
 ;            (AH=50h), allocate a block and end (AH=4Ch)
@@ -166,7 +167,15 @@ parent:	mov sp,stack_end	; a program that starts another shrinks
 	dec bx
 	mov ah,48h
 	int 21h
-	pop bx
+.more:	mov bx,0FFFFh		; and what else has more than that
+	mov ah,48h
+	int 21h
+	cmp bx,[leave_]
+	jbe @f
+	mov ah,48h
+	int 21h
+	jmp .more
+@@:	pop bx
 	mov ax,5801h
 	int 21h
 .none:	call log_open
@@ -270,9 +279,9 @@ kid:	cmp byte [arg],'p'
 @@:	mov ax,2560h
 	mov dx,handler
 	int 21h
-	mov sp,stack_end
-	cmp byte [arg+1],'s'
+	cmp byte [arg+1],'s'	; its block may be small: DOS's stack
 	je single
+	mov sp,stack_end
 	mov bx,(stack_end+15)/16	; room for the block besides
 	mov ah,4Ah
 	int 21h
