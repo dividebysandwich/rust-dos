@@ -135,10 +135,9 @@ struct StreamBytes {
 }
 
 impl StreamBytes {
-    /// The bytes of the vertex `k` from the offset `at` on.
-    fn vertex(&self, k: u32, at: u32) -> &[u8] {
-        let v = vertex_bytes(&self.bytes, self.stride, k, self.len);
-        v.get(at as usize..).unwrap_or(&[])
+    /// The bytes of the vertex `k`.
+    fn vertex(&self, k: u32) -> &[u8] {
+        vertex_bytes(&self.bytes, self.stride, k, self.len)
     }
 }
 
@@ -174,13 +173,22 @@ fn decl_streams(
 }
 
 /// The registers of `count` vertices, as a declaration loads them from
-/// its streams, for a function's program.
+/// its streams, for a function's program. All of a stream's elements are
+/// loaded into one vertex before the next: each pass over the vertices
+/// goes through all their registers' memory.
 fn registers(decl: &Decl, streams: &[StreamBytes], count: u32) -> Vec<[[f32; 4]; REGISTERS]> {
     let mut out = vec![[[0.0, 0.0, 0.0, 1.0]; REGISTERS]; count as usize];
     for s in streams {
-        for i in decl.inputs.iter().filter(|i| i.stream == s.stream) {
-            for (k, regs) in out.iter_mut().enumerate() {
-                regs[i.reg as usize] = shader::fetch(i.kind, s.vertex(k as u32, i.offset));
+        let inputs: Vec<_> = decl
+            .inputs
+            .iter()
+            .filter(|i| i.stream == s.stream)
+            .collect();
+        for (k, regs) in out.iter_mut().enumerate() {
+            let v = s.vertex(k as u32);
+            for i in &inputs {
+                let at = i.offset as usize;
+                regs[i.reg as usize] = shader::fetch(i.kind, v.get(at..).unwrap_or(&[]));
             }
         }
     }
@@ -216,6 +224,9 @@ fn decl_layout(decl: &Decl) -> Layout {
     layout
 }
 
+/// How many vertices `decl_vertices` fills at a time: 14 KB of them.
+const BLOCK: usize = 64;
+
 /// `count` vertices of a fixed-function declaration, and their layout.
 /// Each has what the declaration's registers would hold (0, 0, 0 and 1
 /// in one it doesn't load), read straight from the streams: the
@@ -238,60 +249,71 @@ fn decl_vertices(decl: &Decl, streams: &[StreamBytes], count: u32) -> (Layout, V
     };
     let mut out = vec![blank; count as usize];
     let xyz = |v: [f32; 4]| [v[0], v[1], v[2]];
-    for s in streams {
-        for i in decl.inputs.iter().filter(|i| i.stream == s.stream) {
-            let out = &mut out[..];
-            match i.reg {
-                REG_POSITION => load(s, i, out, |v, r| v.position = [r[0], r[1], r[2], 1.0]),
-                REG_BLENDWEIGHT => load(s, i, out, |v, r| v.weights = r),
-                // The indices as D3DVSDT_UBYTE4, which the documentation
-                // asks for, loads them: each byte's value.
-                REG_BLENDINDICES => load(s, i, out, |v, r| {
-                    v.indices = r.map(|x| x.clamp(0.0, 255.0) as u8);
-                }),
-                REG_NORMAL => load(s, i, out, |v, r| v.normal = xyz(r)),
-                REG_DIFFUSE => load(s, i, out, |v, r| v.diffuse = Some(pipeline::color(r))),
-                REG_SPECULAR => load(s, i, out, |v, r| v.specular = Some(pipeline::color(r))),
-                REG_POSITION2 => load(s, i, out, |v, r| v.position2 = Some(xyz(r))),
-                REG_NORMAL2 => load(s, i, out, |v, r| v.normal2 = Some(xyz(r))),
-                r if (REG_TEXCOORD0..REG_TEXCOORD0 + 8).contains(&r) => {
-                    let t = (r - REG_TEXCOORD0) as usize;
-                    load(s, i, out, |v, r| v.tex[t] = r);
+    // One element after the other, in blocks that stay in the cache.
+    for (first, block) in (0..).step_by(BLOCK).zip(out.chunks_mut(BLOCK)) {
+        for s in streams {
+            for i in decl.inputs.iter().filter(|i| i.stream == s.stream) {
+                match i.reg {
+                    REG_POSITION => load(s, i, first, block, |v, r| {
+                        v.position = [r[0], r[1], r[2], 1.0]
+                    }),
+                    REG_BLENDWEIGHT => load(s, i, first, block, |v, r| v.weights = r),
+                    // The indices as D3DVSDT_UBYTE4, which the documentation
+                    // asks for, loads them: each byte's value.
+                    REG_BLENDINDICES => load(s, i, first, block, |v, r| {
+                        v.indices = r.map(|x| x.clamp(0.0, 255.0) as u8);
+                    }),
+                    REG_NORMAL => load(s, i, first, block, |v, r| v.normal = xyz(r)),
+                    REG_DIFFUSE => load(s, i, first, block, |v, r| {
+                        v.diffuse = Some(pipeline::color(r))
+                    }),
+                    REG_SPECULAR => load(s, i, first, block, |v, r| {
+                        v.specular = Some(pipeline::color(r))
+                    }),
+                    REG_POSITION2 => load(s, i, first, block, |v, r| v.position2 = Some(xyz(r))),
+                    REG_NORMAL2 => load(s, i, first, block, |v, r| v.normal2 = Some(xyz(r))),
+                    r if (REG_TEXCOORD0..REG_TEXCOORD0 + 8).contains(&r) => {
+                        let t = (r - REG_TEXCOORD0) as usize;
+                        load(s, i, first, block, |v, r| v.tex[t] = r);
+                    }
+                    _ => {}
                 }
-                _ => {}
             }
         }
     }
     (layout, out)
 }
 
-/// Give `set` each vertex with the value of its input `i`: two to four
-/// floats and colors, which most vertices are made of, in loops of their
-/// own.
+/// Give `set` each vertex of `out`, the first of which is the vertex
+/// `first`, with the value of its input `i`: two to four floats and
+/// colors, which most vertices are made of, in loops of their own.
 fn load(
     s: &StreamBytes,
     i: &shader::Input,
+    first: u32,
     out: &mut [Vertex],
     set: impl Fn(&mut Vertex, [f32; 4]),
 ) {
     match i.kind {
-        1 => fill(s, i, out, set, |b| shader::fetch(1, b)),
-        2 => fill(s, i, out, set, |b| shader::fetch(2, b)),
-        3 => fill(s, i, out, set, |b| shader::fetch(3, b)),
-        4 => fill(s, i, out, set, |b| shader::fetch(4, b)),
-        kind => fill(s, i, out, set, |b| shader::fetch(kind, b)),
+        1 => fill(s, i, first, out, set, |b| shader::fetch(1, b)),
+        2 => fill(s, i, first, out, set, |b| shader::fetch(2, b)),
+        3 => fill(s, i, first, out, set, |b| shader::fetch(3, b)),
+        4 => fill(s, i, first, out, set, |b| shader::fetch(4, b)),
+        kind => fill(s, i, first, out, set, |b| shader::fetch(kind, b)),
     }
 }
 
 fn fill(
     s: &StreamBytes,
     i: &shader::Input,
+    first: u32,
     out: &mut [Vertex],
     set: impl Fn(&mut Vertex, [f32; 4]),
     fetch: impl Fn(&[u8]) -> [f32; 4],
 ) {
-    for (k, v) in (0..).zip(out) {
-        set(v, fetch(s.vertex(k, i.offset)));
+    let at = i.offset as usize;
+    for (k, v) in (first..).zip(out) {
+        set(v, fetch(s.vertex(k).get(at..).unwrap_or(&[])));
     }
 }
 
@@ -1289,7 +1311,7 @@ mod tests {
                 inputs,
                 ..Decl::default()
             };
-            let count = below(20);
+            let count = below(150);
             let mut numbers: Vec<u32> = decl.inputs.iter().map(|i| i.stream).collect();
             numbers.sort();
             numbers.dedup();
