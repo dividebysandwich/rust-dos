@@ -1,0 +1,426 @@
+GetVersion C0000A04
+waveOutGetNumDevs 1, midiOutGetNumDevs 1
+sequencer
+  flags 2202, element "": 0, id 1
+    status mode: 0, 20D
+    status ready: 0, 1
+    status media present: 0, 1
+    status length: 0, 0
+    status position: 0, 0
+    status time format: 0, 0
+    status 4003: 0, FFFF
+    play notify: 0
+    MM_MCINOTIFY 1, at once
+    status mode: 0, 20D
+    seek to start: 0
+    pause: 0
+    resume: 0
+    stop notify: 0
+    MM_MCINOTIFY 1, at once
+    close: 0
+  flags 2200, element "": 0, id 1
+    status mode: 0, 20D
+    status ready: 0, 1
+    status media present: 0, 1
+    status length: 0, 0
+    status position: 0, 0
+    status time format: 0, 0
+    status 4003: 0, FFFF
+    play notify: 0
+    MM_MCINOTIFY 1, at once
+    status mode: 0, 20D
+    seek to start: 0
+    pause: 0
+    resume: 0
+    stop notify: 0
+    MM_MCINOTIFY 1, at once
+    close: 0
+  flags 2201, element "": 0, id 1
+    status mode: 0, 20D
+    status ready: 0, 1
+    status media present: 0, 1
+    status length: 0, 0
+    status position: 0, 0
+    status time format: 0, 0
+    status 4003: 0, FFFF
+    play notify: 0
+    MM_MCINOTIFY 1, at once
+    MM_MCINOTIFY 1, at once
+    status mode: 0, 20D
+    seek to start: 0
+    pause: 0
+    resume: 0
+    stop notify: 0
+    MM_MCINOTIFY 1, at once
+    close: 0
+    no MM_MCINOTIFY
+  flags 2202, element  : 275, id 30583
+  flags 2202, element C:\MCIEMPTY\NOFILE.MID: 275, id 30583
+  flags 2202, element C:\MCIEMPTY: 275, id 30583
+  flags 2202, element C:\MCIEMPTY\: 275, id 30583
+  flags 2202, element C:\MCIEMPTY\ZERO.MID: 296, id 30583
+  flags 2002, element none: 0, id 1
+    status mode: 0, 20D
+    status ready: 0, 1
+    status media present: 0, 1
+    status length: 0, 0
+    status position: 0, 0
+    status time format: 0, 0
+    status 4003: 0, FFFF
+    play notify: 0
+    MM_MCINOTIFY 1, at once
+    status mode: 0, 20D
+    seek to start: 0
+    pause: 0
+    resume: 0
+    stop notify: 0
+    MM_MCINOTIFY 1, at once
+    close: 0
+waveaudio
+  flags 2202, element "": 0, id 1
+    status mode: 0, 20D
+    status ready: 0, 1
+    status media present: 0, 1
+    status length: 0, 0
+    status position: 0, 0
+    status time format: 0, 0
+    status 4003: 0, 2B11
+    play notify: 0
+    MM_MCINOTIFY 1, at once
+    status mode: 0, 20D
+    seek to start: 0
+    pause: 302
+    resume: 302
+    stop notify: 0
+    MM_MCINOTIFY 1, at once
+    close: 0
+  flags 2200, element "": 0, id 1
+    status mode: 0, 20D
+    status ready: 0, 1
+    status media present: 0, 1
+    status length: 0, 0
+    status position: 0, 0
+    status time format: 0, 0
+    status 4003: 0, 2B11
+    play notify: 0
+    MM_MCINOTIFY 1, at once
+    status mode: 0, 20D
+    seek to start: 0
+    pause: 302
+    resume: 302
+    stop notify: 0
+    MM_MCINOTIFY 1, at once
+    close: 0
+  flags 2201, element "": 0, id 1
+    status mode: 0, 20D
+    status ready: 0, 1
+    status media present: 0, 1
+    status length: 0, 0
+    status position: 0, 0
+    status time format: 0, 0
+    status 4003: 0, 2B11
+    play notify: 0
+    MM_MCINOTIFY 1, at once
+    MM_MCINOTIFY 1, at once
+    status mode: 0, 20D
+    seek to start: 0
+    pause: 302
+    resume: 302
+    stop notify: 0
+    MM_MCINOTIFY 1, at once
+    close: 0
+    no MM_MCINOTIFY
+  flags 2202, element  : 275, id 30583
+  flags 2202, element C:\MCIEMPTY\NOFILE.MID: 275, id 30583
+  flags 2202, element C:\MCIEMPTY: 275, id 30583
+  flags 2202, element C:\MCIEMPTY\: 275, id 30583
+  flags 2202, element C:\MCIEMPTY\ZERO.MID: 296, id 30583
+  flags 2002, element none: 0, id 1
+    status mode: 0, 20D
+    status ready: 0, 1
+    status media present: 0, 1
+    status length: 0, 0
+    status position: 0, 0
+    status time format: 0, 0
+    status 4003: 0, 2B11
+    play notify: 0
+    MM_MCINOTIFY 1, at once
+    status mode: 0, 20D
+    seek to start: 0
+    pause: 302
+    resume: 302
+    stop notify: 0
+    MM_MCINOTIFY 1, at once
+    close: 0
+avivideo
+  flags 2202, element "": 0, id 1
+    status mode: 0, 20D
+    status ready: 0, 1
+    status media present: 0, 1
+    status length: 0, 0
+    status position: 0, 0
+    status time format: 0, 3
+    status 4003: 274, 55555555
+    play notify: 302
+    no MM_MCINOTIFY
+    status mode: 0, 20D
+    seek to start: 0
+    pause: 0
+    resume: 0
+    stop notify: 0
+    MM_MCINOTIFY 1, at once
+    close: 0
+  flags 2200, element "": 0, id 1
+    status mode: 0, 20D
+    status ready: 0, 1
+    status media present: 0, 1
+    status length: 0, 0
+    status position: 0, 0
+    status time format: 0, 3
+    status 4003: 274, 55555555
+    play notify: 302
+    no MM_MCINOTIFY
+    status mode: 0, 20D
+    seek to start: 0
+    pause: 0
+    resume: 0
+    stop notify: 0
+    MM_MCINOTIFY 1, at once
+    close: 0
+  flags 2201, element "": 0, id 1
+    status mode: 0, 20D
+    status ready: 0, 1
+    status media present: 0, 1
+    status length: 0, 0
+    status position: 0, 0
+    status time format: 0, 3
+    status 4003: 274, 55555555
+    play notify: 302
+    MM_MCINOTIFY 1, at once
+    status mode: 0, 20D
+    seek to start: 0
+    pause: 0
+    resume: 0
+    stop notify: 0
+    MM_MCINOTIFY 1, at once
+    close: 0
+    no MM_MCINOTIFY
+  flags 2202, element  : 275, id 30583
+  flags 2202, element C:\MCIEMPTY\NOFILE.MID: 275, id 30583
+  flags 2202, element C:\MCIEMPTY: 275, id 30583
+  flags 2202, element C:\MCIEMPTY\: 275, id 30583
+  flags 2202, element C:\MCIEMPTY\ZERO.MID: 296, id 30583
+  flags 2002, element none: 0, id 1
+    status mode: 0, 20D
+    status ready: 0, 1
+    status media present: 0, 1
+    status length: 0, 0
+    status position: 0, 0
+    status time format: 0, 3
+    status 4003: 274, 55555555
+    play notify: 302
+    no MM_MCINOTIFY
+    status mode: 0, 20D
+    seek to start: 0
+    pause: 0
+    resume: 0
+    stop notify: 0
+    MM_MCINOTIFY 1, at once
+    close: 0
+mpegvideo
+  flags 2202, element "": 0, id 1
+    status mode: 0, 20D
+    status ready: 0, 1
+    status media present: 0, 1
+    status length: 0, 0
+    status position: 0, 0
+    status time format: 0, 0
+    status 4003: 274, 55555555
+    play notify: 302
+    no MM_MCINOTIFY
+    status mode: 0, 20D
+    seek to start: 0
+    pause: 0
+    resume: 0
+    stop notify: 0
+    MM_MCINOTIFY 1, at once
+    close: 0
+  flags 2200, element "": 0, id 1
+    status mode: 0, 20D
+    status ready: 0, 1
+    status media present: 0, 1
+    status length: 0, 0
+    status position: 0, 0
+    status time format: 0, 0
+    status 4003: 274, 55555555
+    play notify: 302
+    no MM_MCINOTIFY
+    status mode: 0, 20D
+    seek to start: 0
+    pause: 0
+    resume: 0
+    stop notify: 0
+    MM_MCINOTIFY 1, at once
+    close: 0
+  flags 2201, element "": 0, id 1
+    status mode: 0, 20D
+    status ready: 0, 1
+    status media present: 0, 1
+    status length: 0, 0
+    status position: 0, 0
+    status time format: 0, 0
+    status 4003: 274, 55555555
+    play notify: 302
+    MM_MCINOTIFY 1, at once
+    status mode: 0, 20D
+    seek to start: 0
+    pause: 0
+    resume: 0
+    stop notify: 0
+    MM_MCINOTIFY 1, at once
+    close: 0
+    no MM_MCINOTIFY
+  flags 2202, element  : 275, id 30583
+  flags 2202, element C:\MCIEMPTY\NOFILE.MID: 275, id 30583
+  flags 2202, element C:\MCIEMPTY: 275, id 30583
+  flags 2202, element C:\MCIEMPTY\: 275, id 30583
+  flags 2202, element C:\MCIEMPTY\ZERO.MID: 296, id 30583
+  flags 2002, element none: 0, id 1
+    status mode: 0, 20D
+    status ready: 0, 1
+    status media present: 0, 1
+    status length: 0, 0
+    status position: 0, 0
+    status time format: 0, 0
+    status 4003: 274, 55555555
+    play notify: 302
+    no MM_MCINOTIFY
+    status mode: 0, 20D
+    seek to start: 0
+    pause: 0
+    resume: 0
+    stop notify: 0
+    MM_MCINOTIFY 1, at once
+    close: 0
+sequencer, a song without notes
+  flags 2202, element C:\MCIEMPTY\EMPTY.MID: 0, id 1
+    status mode: 0, 20D
+    status ready: 0, 1
+    status media present: 0, 1
+    status length: 0, 0
+    status position: 0, 0
+    status time format: 0, 0
+    status 4003: 0, FFFF
+    play notify: 0
+    MM_MCINOTIFY 1, at once
+    status mode: 0, 20D
+    seek to start: 0
+    pause: 0
+    resume: 0
+    stop notify: 0
+    MM_MCINOTIFY 1, at once
+    close: 0
+waveaudio, a short file
+  flags 2202, element C:\MCIEMPTY\TONE.WAV: 0, id 1
+    status mode: 0, 20D
+    status ready: 0, 1
+    status media present: 0, 1
+    status length: 0, 24
+    status position: 0, 0
+    status time format: 0, 0
+    status 4003: 0, 2B11
+    play notify: 0
+    MM_MCINOTIFY 1, at once
+    status mode: 0, 20D
+    seek to start: 0
+    pause: 302
+    resume: 302
+    stop notify: 0
+    MM_MCINOTIFY 1, at once
+    close: 0
+no type
+  flags 0202, element "": 273, id 30583
+  flags 0202, element sequencer: 0, id 1
+    status mode: 0, 20D
+    status ready: 0, 1
+    status media present: 0, 1
+    status length: 0, 0
+    status position: 0, 0
+    status time format: 0, 0
+    status 4003: 0, FFFF
+    play notify: 0
+    MM_MCINOTIFY 1, at once
+    status mode: 0, 20D
+    seek to start: 0
+    pause: 0
+    resume: 0
+    stop notify: 0
+    MM_MCINOTIFY 1, at once
+    close: 0
+  flags 0202, element sequencer!: 0, id 1
+    status mode: 0, 20D
+    status ready: 0, 1
+    status media present: 0, 1
+    status length: 0, 0
+    status position: 0, 0
+    status time format: 0, 0
+    status 4003: 0, FFFF
+    play notify: 0
+    MM_MCINOTIFY 1, at once
+    status mode: 0, 20D
+    seek to start: 0
+    pause: 0
+    resume: 0
+    stop notify: 0
+    MM_MCINOTIFY 1, at once
+    close: 0
+command strings
+  open "" type sequencer alias a wait: 0, "1"
+  status a mode: 0, "stopped"
+  play a: 0, ""
+  close a: 0, ""
+  open new type sequencer alias a wait: 0, "1"
+  status a mode: 0, "stopped"
+  play a: 0, ""
+  close a: 0, ""
+  open sequencer alias a wait: 0, "1"
+  status a mode: 0, "stopped"
+  play a: 0, ""
+  close a: 0, ""
+  open "" type waveaudio alias a wait: 0, "1"
+  status a mode: 0, "stopped"
+  play a: 0, ""
+  close a: 0, ""
+  open new type waveaudio alias a wait: 0, "1"
+  status a mode: 0, "stopped"
+  play a: 0, ""
+  close a: 0, ""
+  open waveaudio alias a wait: 0, "1"
+  status a mode: 0, "stopped"
+  play a: 0, ""
+  close a: 0, ""
+  open "" type avivideo alias a wait: 0, "1"
+  status a mode: 0, "stopped"
+  play a: 302, ""
+  close a: 0, ""
+  open new type avivideo alias a wait: 0, "1"
+  status a mode: 0, "stopped"
+  play a: 302, ""
+  close a: 0, ""
+  open avivideo alias a wait: 0, "1"
+  status a mode: 0, "stopped"
+  play a: 302, ""
+  close a: 0, ""
+  open "" type mpegvideo alias a wait: 0, "1"
+  status a mode: 0, "stopped"
+  play a: 302, ""
+  close a: 0, ""
+  open new type mpegvideo alias a wait: 0, "1"
+  status a mode: 0, "stopped"
+  play a: 302, ""
+  close a: 0, ""
+  open mpegvideo alias a wait: 0, "1"
+  status a mode: 0, "stopped"
+  play a: 302, ""
+  close a: 0, ""
+done
