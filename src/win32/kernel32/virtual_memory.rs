@@ -657,7 +657,7 @@ mod tests {
             pse: false,
         });
         cpu.bus.win32.processes.push(process);
-        let after = tib + PAGE;
+        let after = tib + GRANULARITY; // `reserve` takes whole 64 KB.
         let buffer = tib + 0x800;
         for (at, begin, end) in [
             (0, 0, PRIVATE),
