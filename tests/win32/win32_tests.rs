@@ -1425,6 +1425,138 @@ fn janes_fa18_s_hat_works_as_it_shipped_with_a_joystick() {
     }
 }
 
+/// What the campaign map's call 8 of MechWarrior 4: Vengeance (00578568)
+/// leaves, in a program made of the `mechwarrior-4-mechlab-after-load`
+/// fix's pieces at their RVAs in a file of the size the fix wants, with
+/// the MechLab's view open or not: bit 0 says the view is closed (83CCE8
+/// is 0), bit 1 that the menus' function draws again (792614), bit 2 that
+/// the call's own work got the object it needs in ECX, and bit 3 that the
+/// view was destroyed. The functions that the pieces call are stand-ins.
+fn mw4_after_campaign_map(fixes: bool, open: bool, shipped: bool) -> u8 {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32ProgramAfterDecrypt {
+        program,
+        size,
+        code,
+    } = by_name("mechwarrior-4-mechlab-after-load").unwrap().kind
+    else {
+        panic!("the fix patches decrypted code");
+    };
+    const TEXT: u32 = 0x1000;
+    const DESTROY: u32 = 0x64_D0A0;
+    const OBJECT: u32 = 0x1234_5678;
+    // Zeroed memory for the game's table of objects.
+    const TABLE: u32 = 0x83_0000;
+    let text_len = DESTROY + 0x20 - BASE - TEXT;
+    let imports: &[(&str, &[Imp])] = &[("KERNEL32.dll", &[Imp::Name("GetVersion")])];
+    let sections = |text: &[u8]| {
+        let mut b = Builder::exe(BASE);
+        b.subsystem(pe::SUBSYSTEM_CONSOLE);
+        let flags = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE;
+        assert_eq!(b.section(".text", text, flags), TEXT);
+        let iat = b.imports(imports)[0][0];
+        // The game's variables, to past 83CCE8h.
+        let rva = b.next_rva();
+        b.section_sized(
+            ".bss",
+            &[],
+            0x44_0000 - rva,
+            pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+        );
+        (b, iat)
+    };
+    let (_, slot) = sections(&vec![0; text_len as usize]);
+
+    let var = |va: u32| dword_ptr(u64::from(va));
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.call(var(slot)).unwrap();
+    a.mov(var(0x81_A328), OBJECT).unwrap();
+    a.mov(var(0x79_2614), 0x65_0140).unwrap();
+    a.mov(var(0x83_CCE8), if open { TABLE + 0x100 } else { 0 })
+        .unwrap();
+    // The table of objects, whose pointers the game keeps XORed: no
+    // network game at +14h, and an object of zeros at +0Ch.
+    a.mov(var(0x81_7C0C), TABLE).unwrap();
+    a.mov(var(TABLE), TABLE + 0x20).unwrap();
+    a.mov(var(TABLE + 0x34), 0x8573_9531u32).unwrap();
+    a.mov(var(TABLE + 0x2C), (TABLE + 0x80) ^ 0x8573_9531)
+        .unwrap();
+    // The scripts' three arguments, which the call takes off the stack.
+    for _ in 0..3 {
+        a.push(0).unwrap();
+    }
+    a.call(u64::from(0x57_8568u32)).unwrap();
+    a.xor(ebx, ebx).unwrap();
+    a.cmp(eax, OBJECT).unwrap();
+    a.sete(bl).unwrap();
+    a.shl(ebx, 2).unwrap();
+    a.xor(eax, eax).unwrap();
+    a.cmp(var(0x83_CCE8), 0).unwrap();
+    a.sete(al).unwrap();
+    a.or(ebx, eax).unwrap();
+    a.xor(eax, eax).unwrap();
+    a.cmp(var(0x79_2614), 0x59_4E10).unwrap();
+    a.sete(al).unwrap();
+    a.lea(eax, dword_ptr(ebx + eax * 2)).unwrap();
+    a.or(eax, var(TABLE + 0x200)).unwrap();
+    a.ret().unwrap();
+    let main = a.assemble(u64::from(BASE + TEXT)).unwrap();
+
+    let mut text = vec![0u8; text_len as usize];
+    let at = |va: u32| (va - BASE - TEXT) as usize;
+    text[..main.len()].copy_from_slice(&main);
+    let pieces = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    for b in pieces {
+        text[b.at - TEXT as usize..][..b.bytes.len()].copy_from_slice(b.bytes);
+    }
+    // What call 8's function calls first, and the freeing of a block: ret.
+    text[at(0x57_DEA0)] = 0xC3;
+    text[at(0x46_D280)] = 0xC3;
+    // The rest of call 8's function: mov eax,esi / pop esi / ret.
+    text[at(0x57_9A78)..][..4].copy_from_slice(&[0x8B, 0xC6, 0x5E, 0xC3]);
+    let mut a = CodeAssembler::new(32).unwrap();
+    a.mov(var(TABLE + 0x200), 8).unwrap();
+    a.ret().unwrap();
+    let destroy = a.assemble(u64::from(DESTROY)).unwrap();
+    text[at(DESTROY)..][..destroy.len()].copy_from_slice(&destroy);
+    if !shipped {
+        // The first of the bytes the program has as padding.
+        text[at(0x57_9D35)] = 0xCC;
+    }
+
+    let (mut b, iat) = sections(&text);
+    assert_eq!(iat, slot);
+    b.entry(TEXT);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("mw4_campaign_map_{fixes}_{open}_{shipped}");
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 200), "{:?}", printed(&cpu));
+    cpu.errorlevel
+}
+
+#[test]
+fn mechwarrior_4_s_campaign_map_closes_the_mechlab_view_load_left_open() {
+    // As it shipped, the view stays open and the MechLab's function draws.
+    assert_eq!(mw4_after_campaign_map(false, true, true), 0b0100);
+    assert_eq!(mw4_after_campaign_map(true, true, true), 0b1111);
+    // Without an open view the call does what it did.
+    assert_eq!(mw4_after_campaign_map(false, false, true), 0b0101);
+    assert_eq!(mw4_after_campaign_map(true, false, true), 0b0101);
+    // Code that differs from the game's isn't patched.
+    assert_eq!(mw4_after_campaign_map(true, true, false), 0b0100);
+}
+
 /// What `mc2_card_flags` reads of the game.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Mc2Reads {

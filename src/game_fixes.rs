@@ -1624,6 +1624,101 @@ const JANES_FA18_HAT_WITHOUT_JOYSTICK: CodePatch = CodePatch {
     data: &[],
 };
 
+/// MechWarrior 4: Vengeance's MechLab view that the campaign map's LOAD
+/// button leaves open, with Patch 3 (version 1.30.4.1908): MW4.ICD, which
+/// SafeDisc's loader MW4.EXE starts and whose code SafeDisc decrypts in
+/// memory, so the fix is of [`Kind::Win32ProgramAfterDecrypt`].
+///
+/// The menus are scripts that call the program by number (00578510). On
+/// the campaign map the MECHLAB button's script makes call 12 (00579BE0),
+/// which opens the MechLab's 3D view: its object goes to 83CCE8 and the
+/// function that draws each frame, at 792614, becomes the MechLab's
+/// (00650140). The LOAD button's script makes the same call, and no
+/// script on the way back from the list of saved games makes call 3
+/// (00579C80), which closes the view. A campaign mission's start closes it
+/// (0057DCAD), Instant Action's doesn't: the mission runs, the MechLab's
+/// function still draws, and it has no scene, so it neither draws nor
+/// clears anything. The picture of the loading screen stays for good.
+/// Every step is the scripts' and the program's own.
+///
+/// The campaign map's script makes call 8 as the map opens, also when it
+/// opens again after the list of saved games. The fix closes a view that
+/// is still open there. The MechLab is a screen of its own, and its view
+/// opens on the way from the map to it, after call 8. The 14 bytes of
+/// call 8 at 00578568 become:
+///
+/// ```text
+/// call 00579C80             ; close the view, if one is open
+/// call 00579D35             ; mov ecx,[81A328] / jmp 00579A70
+/// ret 0Ch
+/// nop
+/// ```
+///
+/// 00579D35 holds the 11 bytes of padding after 00579C80. 00579C80 returns
+/// at once while 83CCE8 is 0; it doesn't read ECX, and keeps EBX, ESI, EDI
+/// and EBP. 00579A70, which the game's own code called here, gets the same
+/// ECX as before.
+///
+/// Offsets are RVAs: the program loads at 400000h. MW4.ICD of 3698804
+/// bytes, time stamp 3CD594A8h, whose .text (RVA 1000h) SafeDisc decrypts
+/// before it jumps to the program's entry point. The pieces are all in
+/// .text, apart from SafeDisc's code and data.
+const MW4_MECHLAB_AFTER_LOAD: CodePatch = CodePatch {
+    checks: &[
+        // The start of what call 8 does.
+        Bytes {
+            at: 0x179A70,
+            bytes: &[0x56, 0x8B, 0xF1, 0xE8, 0x28, 0x44, 0x00, 0x00],
+        },
+        // All of the function that closes the view.
+        Bytes {
+            at: 0x179C80,
+            bytes: &[
+                0xA1, 0xE8, 0xCC, 0x83, 0x00, 0x85, 0xC0, 0x0F, 0x84, 0xA2, 0x00, 0x00, 0x00, 0xA1,
+                0x0C, 0x7C, 0x81, 0x00, 0x8B, 0x00, 0x56, 0x33, 0x05, 0x08, 0x7C, 0x81, 0x00, 0x8B,
+                0x48, 0x14, 0x81, 0xF1, 0x31, 0x95, 0x73, 0x85, 0x74, 0x2C, 0x8B, 0x50, 0x0C, 0x81,
+                0xF2, 0x31, 0x95, 0x73, 0x85, 0x8A, 0x4A, 0x17, 0x84, 0xC9, 0x75, 0x1C, 0x8B, 0x40,
+                0x14, 0x35, 0x31, 0x95, 0x73, 0x85, 0x74, 0x08, 0x8B, 0x10, 0x6A, 0x01, 0x8B, 0xC8,
+                0xFF, 0x12, 0x6A, 0x05, 0xE8, 0x41, 0x3F, 0xFB, 0xFF, 0x83, 0xC4, 0x04, 0xA1, 0x0C,
+                0x7C, 0x81, 0x00, 0x8B, 0x08, 0x33, 0x0D, 0x08, 0x7C, 0x81, 0x00, 0x8B, 0x51, 0x0C,
+                0x81, 0xF2, 0x31, 0x95, 0x73, 0x85, 0x8A, 0x42, 0x17, 0x84, 0xC0, 0x74, 0x0B, 0x8B,
+                0x0D, 0x58, 0x81, 0x81, 0x00, 0xE8, 0x76, 0x9B, 0xFB, 0xFF, 0x8B, 0x35, 0xE8, 0xCC,
+                0x83, 0x00, 0x85, 0xF6, 0x74, 0x10, 0x8B, 0xCE, 0xE8, 0x95, 0x33, 0x0D, 0x00, 0x56,
+                0xE8, 0x6F, 0x35, 0xEF, 0xFF, 0x83, 0xC4, 0x04, 0xC7, 0x05, 0xE8, 0xCC, 0x83, 0x00,
+                0x00, 0x00, 0x00, 0x00, 0xC7, 0x05, 0x14, 0x26, 0x79, 0x00, 0x10, 0x4E, 0x59, 0x00,
+                0xB8, 0x01, 0x00, 0x00, 0x00, 0x5E, 0xC3, 0xB8, 0x01, 0x00, 0x00, 0x00, 0xC3,
+            ],
+        },
+    ],
+    irq_handler: None,
+    patches: &[
+        // mov ecx,[81A328] / call 00579A70 / ret 0Ch
+        (
+            Bytes {
+                at: 0x178568,
+                bytes: &[
+                    0x8B, 0x0D, 0x28, 0xA3, 0x81, 0x00, 0xE8, 0xFD, 0x14, 0x00, 0x00, 0xC2, 0x0C,
+                    0x00,
+                ],
+            },
+            &[
+                0xE8, 0x13, 0x17, 0x00, 0x00, 0xE8, 0xC3, 0x17, 0x00, 0x00, 0xC2, 0x0C, 0x00, 0x90,
+            ],
+        ),
+        // Padding.
+        (
+            Bytes {
+                at: 0x179D35,
+                bytes: &[0x90; 11],
+            },
+            &[
+                0x8B, 0x0D, 0x28, 0xA3, 0x81, 0x00, 0xE9, 0x30, 0xFD, 0xFF, 0xFF,
+            ],
+        ),
+    ],
+    data: &[],
+};
+
 /// MechCommander 2's flags for a card that isn't in its list, in
 /// MC2REL.EXE (version 00,1,6,2522).
 ///
@@ -3060,6 +3155,17 @@ pub const FIXES: &[Fix] = &[
             program: "MC2REL.EXE",
             size: 4_381_195,
             code: &MC2_UNLISTED_CARD,
+        },
+    },
+    Fix {
+        name: "mechwarrior-4-mechlab-after-load",
+        game: "MechWarrior 4: Vengeance with Patch 3",
+        reason: "after LOAD on the campaign map, Instant Action stays on its loading \
+                 picture: LOAD opens the MechLab's 3D view and nothing closes it",
+        kind: Kind::Win32ProgramAfterDecrypt {
+            program: "MW4.ICD",
+            size: 3_698_804,
+            code: &MW4_MECHLAB_AFTER_LOAD,
         },
     },
     // Cyberflix's engine of 1994 was made for Win32s. Its wrappers of
