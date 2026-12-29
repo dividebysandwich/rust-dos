@@ -411,6 +411,8 @@ impl Win32Fonts {
             Some(Self::Liberation)
         } else if s.is_empty() {
             None
+        } else if crate::frontend_dirs::split(s).is_some() {
+            Some(Self::Folder(expand_host_path(s, base_dir, home)))
         } else {
             Some(Self::Folder(match (s.strip_prefix("~/"), home) {
                 (Some(rest), Some(h)) => crate::mount::home_join(h, rest),
@@ -544,7 +546,7 @@ impl Win32Trace {
 }
 
 /// A yes/no setting: true, on, yes or 1, or false, off, no or 0.
-pub(crate) fn parse_bool(value: &str) -> Option<bool> {
+pub fn parse_bool(value: &str) -> Option<bool> {
     match value.to_ascii_lowercase().as_str() {
         "true" | "on" | "yes" | "1" => Some(true),
         "false" | "off" | "no" | "0" => Some(false),

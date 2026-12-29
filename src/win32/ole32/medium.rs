@@ -144,10 +144,17 @@ pub fn ole_duplicate_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Another GDI object with what the palette or metafile `handle` has, or
 /// 0 for any other object.
-fn copy_object(cpu: &mut Cpu, handle: u32) -> u32 {
+pub(crate) fn copy_object(cpu: &mut Cpu, handle: u32) -> u32 {
     use gdi32::Kind;
     let kind = match gdi32::gdi(cpu).get(handle).map(|o| &o.kind) {
-        Some(kind @ (Kind::Palette { .. } | Kind::MetaFile { .. })) => kind.clone(),
+        // The copy wasn't realized.
+        Some(Kind::Palette { palette }) => Kind::Palette {
+            palette: gdi32::Palette {
+                entries: palette.entries.clone(),
+                ..Default::default()
+            },
+        },
+        Some(kind @ Kind::MetaFile { .. }) => kind.clone(),
         // The copy is in memory, whatever file the metafile is from.
         Some(Kind::EnhMetaFile { data, .. }) => Kind::EnhMetaFile {
             data: data.clone(),

@@ -1,0 +1,19 @@
+{
+  "args": {
+    "game": {
+      "REGISTRY.REG": "7965e107190f2f4e1f8eb4703dca987a",
+      "Program Files/Mindscape/Team Apache/LAUNCHER.EXE": "c2cb6d33f273de297027c0493e322016",
+      "Program Files/Mindscape/Team Apache/MPROFILE.EXE": "070527ec5e23949b2bee6e2277f96e96",
+      "Program Files/Mindscape/Team Apache/APACHE.exe": "4f0d169e4cf15b46752b0cc128f994c3",
+      "Program Files/Mindscape/Team Apache/apachefx.exe": "97d83167a0aae0c9bb0d36997f4f9256",
+      "Program Files/Mindscape/Team Apache/DEFAULT.IOM": "2e7259b835e9b8c701cdbbfdb8f220d0",
+      "Program Files/Mindscape/Team Apache/DATA/fastfile.dat": "3fd1b1db9e7720a08419990d5b2dbebd",
+      "Program Files/Mindscape/Team Apache/SHAPES/fastfile.dat": "0898480fd427fe911bee22ffd3c66bd0",
+      "Program Files/Mindscape/Team Apache/ANIM2D/fastfile.dat": "3f13dbc851eba59ff597656b58c55691",
+      "Program Files/Mindscape/Team Apache/apexe.dat": null
+    },
+    "disc": {
+      ".": "a48f284ab2cf93e6f2e77017b359a286"
+    }
+  }
+}

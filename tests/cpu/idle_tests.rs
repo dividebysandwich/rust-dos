@@ -166,6 +166,267 @@ fn a_dos_input_status_poll_is_skipped() {
     assert!(stats.proofs > 0 && stats.skipped > 0, "{:?}", stats);
 }
 
+/// How the program of `a_handler_runs_translated` waits.
+#[derive(Clone, Copy, PartialEq)]
+enum Waits {
+    /// In a loop that reads the count.
+    Plain,
+    /// The loop's first block is left at its first jump in every pass, for
+    /// the block that reads the count.
+    Left,
+    /// The loop calls a function in another segment that reads the count.
+    Far,
+}
+
+/// A program waits for the ticks its timer interrupt's handler counts, a
+/// handler that runs some 6000 instructions each time, as one that plays
+/// music does. The idle skip waits from the event for the CPU to come back
+/// to the loop: the handler runs in translated code meanwhile. With
+/// `apart`, the handler runs in another segment than the loop. Returns the
+/// part of the time that was skipped, with the handler's loop run `passes`
+/// times each `ticks` of the timer (0: 65536).
+fn a_handler_runs_translated(
+    test: &str,
+    apart: bool,
+    passes: u32,
+    ticks: u32,
+    waits: Waits,
+) -> f64 {
+    let left = waits == Waits::Left;
+    let code = assemble(|a| {
+        let [mut start, mut work, mut wait, mut check, mut done, mut far] =
+            std::array::from_fn(|_| a.create_label());
+        // The call's return address is the handler's, which follows it.
+        a.call(start)?;
+        a.push(ax)?;
+        a.push(cx)?;
+        a.push(ds)?;
+        a.mov(cx, 0)?;
+        a.mov(ds, cx)?;
+        a.mov(cx, passes)?;
+        a.set_label(&mut work)?;
+        a.add(ax, cx)?;
+        a.rol(ax, 1)?;
+        a.loop_(work)?;
+        a.pop(ds)?;
+        a.inc(word_ptr(DATA))?;
+        // Schedules the timer events anew, as reads of a sound card do.
+        a.in_(al, 0)?;
+        a.mov(al, 0x20)?;
+        a.out(0x20, al)?;
+        a.pop(cx)?;
+        a.pop(ax)?;
+        a.iret()?;
+        a.set_label(&mut start)?;
+        a.pop(dx)?;
+        a.mov(ax, cs)?;
+        if apart {
+            // One paragraph up, for the same bytes.
+            a.sub(dx, 0x10)?;
+            a.inc(ax)?;
+        }
+        a.cli()?;
+        a.xor(bx, bx)?;
+        a.mov(es, bx)?;
+        a.mov(word_ptr(0x20).es(), dx)?;
+        a.mov(word_ptr(0x22).es(), ax)?;
+        a.mov(al, 0x34)?;
+        a.out(0x43, al)?;
+        a.mov(al, ticks & 0xFF)?;
+        a.out(0x40, al)?;
+        a.mov(al, ticks >> 8)?;
+        a.out(0x40, al)?;
+        if waits == Waits::Far {
+            // The call's return address is the function's. It is called
+            // one paragraph up, for the same bytes.
+            a.call(far)?;
+            a.cmp(word_ptr(DATA), 0xF000)?;
+            a.retf()?;
+            a.set_label(&mut far)?;
+            a.pop(dx)?;
+            a.sub(dx, 0x10)?;
+            a.mov(word_ptr(DATA + 2), dx)?;
+            a.mov(ax, cs)?;
+            a.inc(ax)?;
+            a.mov(word_ptr(DATA + 4), ax)?;
+        }
+        a.sti()?;
+        if left {
+            a.jmp(wait)?;
+        }
+        a.set_label(&mut check)?;
+        if waits == Waits::Far {
+            // CALL FAR [DATA + 2].
+            let [low, high] = ((DATA + 2) as u16).to_le_bytes();
+            a.db(&[0xFF, 0x1E, low, high])?;
+        } else {
+            a.cmp(word_ptr(DATA), 0xF000)?;
+        }
+        a.je(done)?;
+        a.set_label(&mut wait)?;
+        if left {
+            // (BX is 0.)
+            a.or(bx, bx)?;
+            a.je(check)?;
+            for _ in 0..12 {
+                a.inc(dx)?;
+            }
+        }
+        a.jmp(check)?;
+        a.set_label(&mut done)?;
+        a.mov(ax, 0x4C00)?;
+        a.int(0x21)
+    });
+    let mut a = machine(test, "a", &code, CoreMode::Normal, false);
+    let mut b = machine(test, "b", &code, CoreMode::Dynamic, true);
+    for cpu in [&mut a, &mut b] {
+        cpu.bus.clock.set_cycles_per_ms(3000);
+    }
+    lockstep(&mut a, &mut b, BATCHES, 100_000, |_, _| {}).unwrap_or_else(|e| panic!("{e}"));
+    let stats = b.bus.observe.stats;
+    assert!(stats.skipped > a.executed / 2, "the wait is skipped: {stats:?}");
+    let skipped = stats.skipped as f64 / a.executed as f64;
+    if rust_dos::dynrec::AVAILABLE && passes > 1000 {
+        let of = b.executed - stats.skipped;
+        let interpreted = of - b.dynrec.stats().executed;
+        assert!(interpreted < of / 4, "{interpreted} of {of} interpreted: {stats:?}");
+    }
+    skipped
+}
+
+#[test]
+fn an_interrupt_handler_runs_translated_on_the_way_to_the_loop() {
+    a_handler_runs_translated("handler", false, 2000, 0, Waits::Plain);
+}
+
+#[test]
+fn an_interrupt_handler_in_another_segment_runs_translated_on_the_way_to_the_loop() {
+    a_handler_runs_translated("handler_apart", true, 2000, 0, Waits::Plain);
+}
+
+/// With a timer event every 600 instructions, a handler that returned into
+/// the loop unseen would leave the loop running for a good part of each,
+/// and so would a loop whose blocks could run past its head, or one that
+/// comes back to it with a far return.
+#[test]
+fn a_loop_is_met_as_soon_as_a_short_handler_returns_to_it() {
+    for (test, apart, waits) in [
+        ("short", false, Waits::Plain),
+        ("short_apart", true, Waits::Plain),
+        ("short_left", false, Waits::Left),
+        ("short_far", false, Waits::Far),
+    ] {
+        let skipped = a_handler_runs_translated(test, apart, 20, 239, waits);
+        assert!(skipped > 0.7, "{skipped} skipped in {test}");
+    }
+}
+
+/// A stop for translated code stays where it is while the events are
+/// scheduled anew or brought forward, and leaves the deadline they
+/// have by then.
+#[test]
+fn a_stop_outlasts_the_events_scheduled_under_it() {
+    use rust_dos::timer::{Clock, PIT_HZ};
+
+    let mut clock = Clock::new(1000);
+    clock.icount = 500;
+    clock.schedule(Some(2 * PIT_HZ / 1000));
+    assert_eq!(clock.deadline, clock.icount_at(2 * PIT_HZ / 1000));
+    for ms in [1, 3] {
+        clock.stop_here();
+        clock.schedule(Some(ms * PIT_HZ / 1000));
+        let due = clock.icount_at(ms * PIT_HZ / 1000);
+        assert_eq!((clock.deadline, clock.due(), clock.stops()), (500, due, true));
+        clock.release_stop();
+        assert_eq!((clock.deadline, clock.due(), clock.stops()), (due, due, false));
+    }
+    clock.stop_here();
+    clock.due_by(700);
+    assert_eq!((clock.deadline, clock.due()), (500, 700));
+    clock.release_stop();
+    assert_eq!(clock.deadline, 700);
+}
+
+/// A timer interrupt's handler swaps a Voodoo's buffers, a write to memory
+/// that schedules the timer events anew and doesn't end its block. The
+/// handler returns into the loop that waits for its count, which is met
+/// there all the same.
+#[test]
+fn a_loop_is_met_after_a_handler_that_writes_to_a_card() {
+    const SWAPBUFFER_CMD: u32 = rust_dos::voodoo::INITIAL_BASE + 0x128;
+    /// A GDT with a data segment of 4 GB at 8, and its pointer.
+    const GDT: u64 = DATA + 0x10;
+    const GDTR: u64 = DATA + 0x20;
+    let code = assemble(|a| {
+        let [mut start, mut wait, mut done] = std::array::from_fn(|_| a.create_label());
+        // The call's return address is the handler's, which follows it.
+        a.call(start)?;
+        a.push(ax)?;
+        a.mov(dword_ptr(ebx).fs(), 1u32)?;
+        a.inc(word_ptr(DATA))?;
+        a.mov(al, 0x20)?;
+        a.out(0x20, al)?;
+        a.pop(ax)?;
+        a.iret()?;
+        a.set_label(&mut start)?;
+        a.pop(dx)?;
+        a.cli()?;
+        a.xor(si, si)?;
+        a.mov(es, si)?;
+        a.mov(word_ptr(0x20).es(), dx)?;
+        a.mov(word_ptr(0x22).es(), cs)?;
+        // FS gets a limit of 4 GB in protected mode, and keeps it.
+        a.mov(dword_ptr(GDT + 8), 0x0000_FFFFu32)?;
+        a.mov(dword_ptr(GDT + 12), 0x00CF_9200u32)?;
+        a.xor(eax, eax)?;
+        a.mov(ax, cs)?;
+        a.shl(eax, 4)?;
+        a.add(eax, GDT as i32)?;
+        a.mov(word_ptr(GDTR), 15u32)?;
+        a.mov(dword_ptr(GDTR + 2), eax)?;
+        a.lgdt(ptr(GDTR))?;
+        a.mov(eax, cr0)?;
+        a.or(al, 1)?;
+        a.mov(cr0, eax)?;
+        a.mov(cx, 8)?;
+        a.mov(fs, cx)?;
+        a.and(al, 0xFE)?;
+        a.mov(cr0, eax)?;
+        a.mov(fs, si)?;
+        a.mov(ebx, SWAPBUFFER_CMD)?;
+        // 24 ms, longer than the frame the swap waits for.
+        a.mov(al, 0x34)?;
+        a.out(0x43, al)?;
+        a.mov(al, 0)?;
+        a.out(0x40, al)?;
+        a.mov(al, 0x70)?;
+        a.out(0x40, al)?;
+        a.sti()?;
+        a.set_label(&mut wait)?;
+        a.cmp(word_ptr(DATA), 0xF000)?;
+        a.je(done)?;
+        a.jmp(wait)?;
+        a.set_label(&mut done)?;
+        a.mov(ax, 0x4C00)?;
+        a.int(0x21)
+    });
+    let mut a = machine("card", "a", &code, CoreMode::Normal, false);
+    let mut b = machine("card", "b", &code, CoreMode::Dynamic, true);
+    for cpu in [&mut a, &mut b] {
+        cpu.bus.configure_voodoo(Some(rust_dos::voodoo::Board::Max));
+        cpu.bus.clock.set_cycles_per_ms(3000);
+    }
+    let mut swaps = 0;
+    lockstep(&mut a, &mut b, BATCHES, 100_000, |_, cpu| {
+        swaps += cpu.bus.voodoo.as_ref().unwrap().next_event().is_some() as u32;
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
+    let stats = b.bus.observe.stats;
+    let skipped = stats.skipped as f64 / a.executed as f64;
+    assert!(swaps > 0, "no swap waited for its retrace");
+    assert!(skipped > 0.9, "{skipped} skipped: {stats:?}");
+}
+
 #[test]
 fn a_load_ends_what_was_armed_before_it() {
     // A head armed or a proof running when an older state is loaded
@@ -2202,6 +2463,46 @@ fn a_windows_3_1_peek_message_loop_is_skipped() {
     // A skip ends at the next millisecond, where GetCurrentTime gives
     // another value, and at the default speed a millisecond holds only a
     // few passes, so less is skipped than in the frame limiters.
+    assert!(stats.proofs >= 10 && stats.skipped > 200_000, "{:?}", stats);
+}
+
+#[test]
+fn a_win16_loop_that_asks_after_a_port_it_has_not_opened_is_skipped() {
+    // As Battle Chess waits for a move: PeekMessage that finds nothing and
+    // GetCommError of a port that isn't open. It answers -1 and changes
+    // nothing. Until 300 ms passed, then the exit code 1.
+    use win16::{CODE, Code, program};
+    let mut code = Code::new();
+    code.call("USER", 15).emit(&[0x8B, 0xF0]); // GetCurrentTime; mov si,ax
+    let top = code.here();
+    code.emit(&[0x1E]) // push ds
+        .push(0x10) // the MSG at DS:10h
+        .push(0)
+        .push(0)
+        .push(0)
+        .push(0) // PM_NOREMOVE
+        .call("USER", 109) // PeekMessage
+        .push(u16::MAX)
+        .push(0)
+        .push(0)
+        .call("USER", 203) // GetCommError
+        .call("USER", 15)
+        .emit(&[0x2B, 0xC6]) // sub ax,si
+        .emit(&[0x3D, 0x2C, 0x01]); // cmp ax,300
+    let back = top as i32 - (code.here() as i32 + 2);
+    code.emit(&[0x72, back as i8 as u8]) // jb top
+        .emit(&[0xB0, 0x01])
+        .exit_al();
+    let program = program(&code, CODE);
+    let test = "win16_comm_error";
+    let mut a = win16_machine(test, "a", &program, CoreMode::Normal, false);
+    let mut b = win16_machine(test, "b", &program, CoreMode::Dynamic, true);
+    if let Err(e) = lockstep(&mut a, &mut b, 600, 100_000, |_, _| {}) {
+        panic!("{}: {}\n  {:?}", test, e, b.bus.observe.stats);
+    }
+    let stats = b.bus.observe.stats;
+    println!("{}: {:?}", test, stats);
+    assert_eq!((a.errorlevel, b.errorlevel), (1, 1), "the loop ended");
     assert!(stats.proofs >= 10 && stats.skipped > 200_000, "{:?}", stats);
 }
 

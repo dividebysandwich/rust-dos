@@ -98,7 +98,9 @@ impl DiskController {
     /// probe for files by opening them read/write. The host's time in it
     /// counts as blocked (`hostio`).
     pub(super) fn open_or_create(&mut self, filename: &str, mode: u8, owner: u16, create: bool) -> Result<u16, u8> {
-        crate::hostio::timed(|| self.open_or_create_untimed(filename, mode, owner, create))
+        crate::hostio::timed(|| {
+            self.one_look(|disk| disk.open_or_create_untimed(filename, mode, owner, create))
+        })
     }
 
     fn open_or_create_untimed(
@@ -202,7 +204,7 @@ impl DiskController {
         // its folder's entries lack names nothing there (`locate_found`):
         // programs poll for files that aren't there, and a stat or an
         // open of a missing name costs the host more than the lookup.
-        let existing = if missing { None } else { hostfs::metadata(&path).ok() };
+        let existing = if missing { None } else { self.look_at(&path) };
         if existing.as_ref().is_some_and(|m| m.is_dir) {
             return Err(0x05);
         }
@@ -460,6 +462,25 @@ impl DiskController {
     /// replacing a file that is there, dated `stamp` (the packed DOS time
     /// and date) or now.
     pub fn write_whole_file(&mut self, dos_path: &str, data: &[u8], stamp: Option<(u16, u16)>) -> Result<(), u8> {
+        self.write_whole(dos_path, data, stamp, false)
+    }
+
+    /// `write_whole_file` for a file whose old contents mustn't be lost to
+    /// a kill in the middle, as the registry's: the new one is written
+    /// beside it and takes its name (`hostfs::replace`). A file that is
+    /// open is written in place, so its handles see the change, and so is
+    /// one in a disk image.
+    pub fn replace_whole_file(&mut self, dos_path: &str, data: &[u8]) -> Result<(), u8> {
+        self.write_whole(dos_path, data, None, true)
+    }
+
+    fn write_whole(
+        &mut self,
+        dos_path: &str,
+        data: &[u8],
+        stamp: Option<(u16, u16)>,
+        replace: bool,
+    ) -> Result<(), u8> {
         // As to a create: COMMAND's `ECHO X > C:\NEW\` makes nothing.
         if ends_in_separator(dos_path) {
             return Err(0x03);
@@ -512,22 +533,74 @@ impl DiskController {
         let when = stamp.map_or(Some(now), |(time, date)| dos_to_system_time(time, date));
         let was = existing.as_ref().map(Size::of);
         self.host_dirs.before_change(&path, || was);
-        let written = hostfs::File::create(&path).and_then(|mut file| {
+        let replace = replace && {
+            let id = self.file_id(dos_path);
+            !self.open_files.values().any(|open| open.id == id)
+        };
+        // A file that replaces another keeps when that was made.
+        let made = match existing {
+            None => Some(now),
+            Some(_) if replace => {
+                hostfs::File::open(&path).ok().and_then(|file| file.stamp(Stamp::Created))
+            }
+            Some(_) => None,
+        };
+        let mut fill = |mut file: &hostfs::File| {
             file.write_all(data)?;
             file.flush()?;
-            if existing.is_none() {
-                let _ = file.set_stamp(Stamp::Created, now);
+            if let Some(made) = made {
+                let _ = file.set_stamp(Stamp::Created, made);
             }
             if let Some(when) = when {
                 let _ = file.set_modified(when);
             }
             Ok(())
-        });
+        };
+        let replaced = if replace { hostfs::replace(&path, &mut fill) } else { None };
+        let written =
+            replaced.unwrap_or_else(|| hostfs::File::create(&path).and_then(|file| fill(&file)));
         self.host_dirs.changed();
         self.host_dirs.touched(&path);
         self.host_aliases.touched(&path);
         written.map_err(|_| 0x05)?;
         Ok(())
+    }
+
+    /// Add `data` to the end of the file `dos_path`, which is there, in
+    /// place of a ^Z (1Ah) it ends with, as COMMAND's >> does. What the
+    /// file has is never written again, so an error leaves it.
+    pub fn append_to_file(&mut self, dos_path: &str, data: &[u8]) -> Result<(), u8> {
+        if data.is_empty() {
+            return Ok(());
+        }
+        let file = self.open_file(dos_path, 2, 0)?;
+        let added = self.append_to(file, data);
+        self.close_file(file);
+        added
+    }
+
+    fn append_to(&mut self, file: u16, data: &[u8]) -> Result<(), u8> {
+        let seek = |disk: &mut Self, offset| {
+            disk.seek_file(file, offset, 2).map_err(|e| e as u8)
+        };
+        if seek(self, 0)? > 0 {
+            seek(self, -1)?;
+            if self.read_file(file, 1).map_err(|e| e as u8)? == [0x1A] {
+                seek(self, -1)?;
+            }
+        }
+        for part in data.chunks(0x8000) {
+            // Fewer bytes than asked for: the disk is full.
+            if usize::from(self.write_file(file, part)?) < part.len() {
+                return Err(0x05);
+            }
+        }
+        // A libretro frontend keeps its files as C streams, which can take
+        // the text and fail to write it only now.
+        match self.open_files.get_mut(&file).map(|open| &mut open.data) {
+            Some(OpenData::Host(host, _)) => host.flush().map_err(|_| 0x05),
+            _ => Ok(()),
+        }
     }
 
     /// INT 21h, AH=41h: delete a file.

@@ -34,6 +34,44 @@ pub enum StopReason {
     Exit,
 }
 
+/// A set of offsets in a page, one bit each. Paging and the A20 gate leave
+/// an address's low 12 bits alone, so an instruction has the same one in
+/// linear and in physical memory, and wherever its page is mapped.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct PageOffsets([u64; 64]);
+
+impl PageOffsets {
+    pub const NONE: PageOffsets = PageOffsets([0; 64]);
+
+    /// Add the offset of address `at`.
+    pub fn insert(&mut self, at: usize) {
+        let at = at & 0xFFF;
+        self.0[at / 64] |= 1 << (at % 64);
+    }
+
+    /// Whether it has the offset of address `at`.
+    #[inline(always)]
+    pub fn has(&self, at: usize) -> bool {
+        let at = at & 0xFFF;
+        self.0[at / 64] & (1 << (at % 64)) != 0
+    }
+
+    pub fn is_empty(&self) -> bool {
+        *self == PageOffsets::NONE
+    }
+
+    /// Those of its offsets that `other` doesn't have.
+    pub fn without(&self, other: &PageOffsets) -> PageOffsets {
+        PageOffsets(std::array::from_fn(|i| self.0[i] & !other.0[i]))
+    }
+}
+
+impl Default for PageOffsets {
+    fn default() -> PageOffsets {
+        PageOffsets::NONE
+    }
+}
+
 /// Observer of the execution loop, such as the debugger.
 pub trait ExecHook {
     /// Called before each instruction while `run_batch`'s `hot` is set,
@@ -47,6 +85,20 @@ pub trait ExecHook {
     /// and the instructions the interpreter runs, which include every HLT.
     fn per_instruction(&self) -> bool {
         true
+    }
+
+    /// Called while `run_batch`'s `hot` is set and the processor is halted,
+    /// before an interrupt can wake it. Returns true to stop: a HLT may
+    /// wait forever, and no instruction follows it until then.
+    fn while_halted(&mut self, _cpu: &Cpu) -> bool {
+        false
+    }
+
+    /// Where in a page an instruction can be that `before_exec` has to see
+    /// although `per_instruction` is false: no block holds one there. It
+    /// is asked as `run_batch` starts, and holds for the batch.
+    fn stop_offsets(&self) -> PageOffsets {
+        PageOffsets::NONE
     }
 
     /// Called while `run_batch`'s `hot` is set, before the shell runs its
@@ -199,11 +251,17 @@ pub fn run_batch(cpu: &mut Cpu, hook: &mut dyn ExecHook, hot: bool) -> StopReaso
     let mut fetch = Fetch::new(cpu);
     // Copies of the loop: the one without the per-instruction hook doesn't
     // test for it on every instruction, and the interpreter's doesn't look
-    // for translated code. A program that switches to protected mode
-    // during the batch (`core=auto`) goes on the recompiler in the next.
-    // The copies for a running profile note each interpreted instruction
-    // (`profile::WORD`); the others have no trace of the profiler.
+    // for translated code. The copies for a running profile note each
+    // interpreted instruction (`profile::WORD`); the others have no trace
+    // of the profiler.
     let dynamic = cpu.dynamic_active() && !(hot && hook.per_instruction());
+    if dynamic {
+        fetch.dynrec.stop_at(if hot {
+            hook.stop_offsets()
+        } else {
+            PageOffsets::NONE
+        });
+    }
     let reason = match (hot, dynamic, cpu.bus.profile.is_some()) {
         (false, false, false) => run::<false, false, false>(cpu, &mut fetch, hook),
         (false, true, false) => run::<false, true, false>(cpu, &mut fetch, hook),
@@ -250,6 +308,10 @@ fn run<const HOT: bool, const DYN: bool, const PROF: bool>(cpu: &mut Cpu, fetch:
         if cpu.bus.audio_feed.looks.wanted() {
             crate::soundwatch::look(cpu);
             continue;
+        }
+
+        if HOT && cpu.state == CpuState::Halted && hook.while_halted(cpu) {
+            return StopReason::Paused;
         }
 
         if deliver_interrupts(cpu) {
@@ -312,7 +374,15 @@ fn run<const HOT: bool, const DYN: bool, const PROF: bool>(cpu: &mut Cpu, fetch:
         // interpreter, which raises their debug exceptions. (IRET,
         // which can set TF, ends translated blocks, and POPF stops one
         // where it sets TF.)
-        let watching = !HOT && cpu.bus.observe.watching();
+        let mut watching = !HOT && cpu.bus.observe.watching();
+        // On the way to the head of a loop to look at, an interrupt's
+        // handler for one, the program runs translated.
+        let ahead = if DYN && watching && translates(cpu) {
+            cpu.bus.observe.head_ahead((cpu.cs(), cpu.eip(), cpu.pe()), cpu.bus.clock.icount)
+        } else {
+            None
+        };
+        watching &= ahead.is_none();
         if !HOT && watching != cpu.bus.observe.in_watch() {
             // The host time this takes is kept apart (`Observe::watch_from`).
             let run = cpu.bus.clock.run_count();
@@ -335,13 +405,8 @@ fn run<const HOT: bool, const DYN: bool, const PROF: bool>(cpu: &mut Cpu, fetch:
                 continue;
             }
             instruction::<false, false, PROF>(cpu, fetch, hook)
-        } else if DYN
-            && !cpu.irq_shadow
-            && !cpu.get_cpu_flag(CpuFlags::TF)
-            && !cpu.code_breakpoints()
-            && cpu.dynamic_active()
-        {
-            dynamic::<HOT, PROF>(cpu, fetch, hook, false)
+        } else if DYN && (ahead.is_some() || translates(cpu)) {
+            dynamic::<HOT, PROF>(cpu, fetch, hook, Blocks { single: false, ahead })
         } else if !HOT && !DYN {
             instruction::<HOT, true, PROF>(cpu, fetch, hook)
         } else {
@@ -417,8 +482,8 @@ impl Cpu {
             && !self.get_cpu_flag(CpuFlags::TF)
             && !self.code_breakpoints();
         match (translated, self.bus.profile.is_some()) {
-            (true, false) => dynamic::<false, false>(self, &mut fetch, &mut NoHook, true),
-            (true, true) => dynamic::<false, true>(self, &mut fetch, &mut NoHook, true),
+            (true, false) => dynamic::<false, false>(self, &mut fetch, &mut NoHook, Blocks::SINGLE),
+            (true, true) => dynamic::<false, true>(self, &mut fetch, &mut NoHook, Blocks::SINGLE),
             (false, false) => instruction::<false, false, false>(self, &mut fetch, &mut NoHook),
             (false, true) => instruction::<false, false, true>(self, &mut fetch, &mut NoHook),
         };
@@ -518,8 +583,13 @@ fn deliver_pending(cpu: &mut Cpu) -> bool {
     // mode (reflected there for a DPMI client in protected mode). The
     // built-in driver calls it in place of the handler of the IRQ a real
     // driver unmasks for the mouse, so a call ends a HLT, whatever the
-    // PICs' masks (#4025).
-    let called = crate::mouse::deliver_callback(cpu);
+    // PICs' masks (#4025). Neither it nor the ReelMagic's is called where
+    // INT 21h let another interrupt in, with one in service that outranks
+    // the mouse's (`interrupts::let_interrupts_in`).
+    let held = (cpu.cs(), cpu.ip()) == (0xF000, crate::bios::DOS_ENTRY)
+        && !cpu.bus.pic.outranks_service(12);
+    let called = !held
+        && (crate::mouse::deliver_callback(cpu) || crate::reelmagic::deliver(cpu));
     if called {
         cpu.interrupts_taken += 1;
         if cpu.state == CpuState::Halted {
@@ -744,7 +814,7 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
         return;
     }
 
-    // With `almanac`, the program waits for its settings first.
+    // With `almanac_auto_lookup`, the program waits for its settings first.
     let plain = redirect.input.is_none() && redirect.output.is_none();
     if plain && crate::almanac::ask_first(cpu, &cmd, command) {
         return;
@@ -953,20 +1023,18 @@ fn write_redirected(cpu: &mut Cpu, redirect: &Redirections, captured: &[u8]) {
         }
         None => {}
     }
-    let mut data = Vec::new();
+    let disk = &mut cpu.bus.disk;
     // A file another program made since a read that lacked it keeps what
     // it has (`look_again`).
     if *append {
-        cpu.bus.disk.look_again();
+        disk.look_again();
     }
-    if *append && let Some(file) = cpu.bus.disk.file_data(path) {
-        data.extend(file.read().map(|b| b.to_vec()).unwrap_or_default());
-        if data.last() == Some(&0x1A) {
-            data.pop();
-        }
-    }
-    data.extend_from_slice(captured);
-    if cpu.bus.disk.write_whole_file(path, &data, None).is_err() {
+    let written = if *append && disk.exists(path) {
+        disk.append_to_file(path, captured)
+    } else {
+        disk.write_whole_file(path, captured, None)
+    };
+    if written.is_err() {
         crate::video::print_string(cpu, "File creation error\r\n");
     }
 }
@@ -1232,10 +1300,16 @@ fn instruction<const HOT: bool, const CHAIN: bool, const PROF: bool>(
     fetch: &mut Fetch,
     hook: &mut dyn ExecHook,
 ) -> Option<StopReason> {
-    // This instruction ends the interrupt shadow of the previous one.
-    cpu.irq_shadow = false;
+    // This instruction ends the interrupt shadow of the previous one,
+    // unless the hook stops the machine before it runs.
+    let shadow = std::mem::take(&mut cpu.irq_shadow);
     let at = fetch_location(cpu, fetch)?;
-    execute_at::<HOT, CHAIN, PROF>(cpu, fetch, hook, at)
+    let before = cpu.executed;
+    let stop = execute_at::<HOT, CHAIN, PROF>(cpu, fetch, hook, at);
+    if HOT && shadow && stop == Some(StopReason::Paused) && cpu.executed == before {
+        cpu.irq_shadow = true;
+    }
+    stop
 }
 
 /// Run translated code from CS:EIP, or the instruction there through the
@@ -1249,7 +1323,7 @@ fn dynamic<const HOT: bool, const PROF: bool>(
     cpu: &mut Cpu,
     fetch: &mut Fetch,
     hook: &mut dyn ExecHook,
-    single: bool,
+    Blocks { single, ahead }: Blocks,
 ) -> Option<StopReason> {
     let at = fetch_location(cpu, fetch)?;
     if HOT && hook.before_exec(cpu, at.phys_ip, fetch.ram) {
@@ -1264,17 +1338,26 @@ fn dynamic<const HOT: bool, const PROF: bool>(
         || crate::dynrec::TAIL_STARTS && in_tail(cpu, &at, fetch.ram.len()))
         && at.phys_ip >> 12 != crate::mouse::CALLBACK_STUB >> 12
         && !cpu.in_shell_code()
-        && !is_service_trap(fetch.ram, at.phys_ip);
+        && !crate::dynrec::trap_for_interpreter(cpu, at.phys_ip, at.code32);
     if !translatable {
         return execute_at::<false, false, PROF>(cpu, fetch, hook, at);
     }
     // What the code window depends on, before the blocks run.
     let window = (cpu.tlb.epoch, cpu.cpl, cpu.bus.a20_mask());
-    match fetch.dynrec.run(cpu, &at, single) {
+    let run = match ahead {
+        Some(head) => fetch.dynrec.run_ahead(cpu, &at, head),
+        None => fetch.dynrec.run(cpu, &at, single),
+    };
+    match run {
         // No block runs here (or none fits before the timer event, which
         // the interpreter then runs up to): the interpreter goes on through
-        // the simple instructions after this one, as on its own.
-        Run::Interpret if !single => execute_at::<false, true, PROF>(cpu, fetch, hook, at),
+        // the simple instructions after this one, as on its own, unless
+        // a hook has to see one of them, or the HLT that ends them. (On
+        // the way to a loop's head the loop looks before each
+        // instruction.)
+        Run::Interpret if !single && !HOT && ahead.is_none() => {
+            execute_at::<false, true, PROF>(cpu, fetch, hook, at)
+        }
         Run::Interpret => execute_at::<false, false, PROF>(cpu, fetch, hook, at),
         Run::Ran { page } => {
             fetch.window.moved(page, window);
@@ -1290,6 +1373,28 @@ fn dynamic<const HOT: bool, const PROF: bool>(
         }
         Run::Panic(payload) => std::panic::resume_unwind(payload),
     }
+}
+
+/// Whether the next instruction can run in translated code, as far as the
+/// CPU's state goes. (Whether translated code runs at all is the loop's
+/// `DYN`, which `run_batch` works out once a batch.)
+#[inline(always)]
+fn translates(cpu: &Cpu) -> bool {
+    !cpu.irq_shadow && !cpu.get_cpu_flag(CpuFlags::TF) && !cpu.code_breakpoints()
+}
+
+/// How `dynamic` runs translated blocks.
+#[derive(Clone, Copy)]
+struct Blocks {
+    /// One instruction each.
+    single: bool,
+    /// On the way to a loop's head (`Observe::head_ahead`): one block at a
+    /// time, none with the head in it.
+    ahead: Option<Option<u32>>,
+}
+
+impl Blocks {
+    const SINGLE: Self = Self { single: true, ahead: None };
 }
 
 /// Whether the instruction `locate` found at `at` is in the last 15 bytes
@@ -1712,8 +1817,10 @@ fn locate(cpu: &mut Cpu, fetch: &mut Fetch, eip: u32, lin_ip: u32, cs_limit: u32
 }
 
 /// Whether the bytes at `phys_ip` are those of an emulator service trap
-/// (FE /7 with a register operand), which no block starts with: programs
-/// that poll the keyboard through the BIOS get here millions of times.
+/// (FE /7 with a register operand): programs that poll the keyboard
+/// through the BIOS get here millions of times. No block starts with one,
+/// but for the built-in Windows's in a 32-bit program's code
+/// (`dynrec::trap_for_interpreter`).
 #[inline(always)]
 pub(crate) fn is_service_trap(ram: &[u8], phys_ip: usize) -> bool {
     matches!(ram.get(phys_ip..phys_ip + 2), Some(&[0xFE, 0x38..=0x3B | crate::win32::TRAP]))
@@ -1840,6 +1947,12 @@ fn bop(cpu: &mut Cpu, kind: u8, vector: u8) {
         cpu.bus.guest_paging = Some(cpu.guest_paging(cpu.cpl == 3));
         (cpu.snapshot(), cpu.bus.port_accesses.len())
     });
+    if kind == 0x38 && vector == 0x21 && crate::interrupts::let_interrupts_in(cpu) {
+        // The function runs after them, from the trap at `DOS_ENTRY`.
+        cpu.bus.guest_paging = None;
+        cpu.bus.refresh_irq();
+        return;
+    }
     match kind {
         0x38 => {
             cpu.bus.clear_disk_time();
@@ -1988,7 +2101,7 @@ fn trap_bytes<const N: usize>(
 }
 
 /// The trap of the built-in Windows with id `id` (`service_trap`).
-fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
+pub(crate) fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
     if !crate::win32::accepts(cpu, phys_ip, id) {
         return false;
     }
@@ -2068,9 +2181,15 @@ fn win32_trap(cpu: &mut Cpu, phys_ip: usize, id: u32) -> bool {
         crate::idle::service_polled(cpu, trap.0, trap.1);
     }
     if cpu.idle {
-        // No thread can run: time passes to the next timer event.
+        // No thread can run: time passes to the next timer event, which
+        // is the drive's time while a thread is held for the CD.
         cpu.idle = false;
-        cpu.bus.clock.skip_to_deadline();
+        let bus = &mut cpu.bus;
+        let held = bus.clock.now_micros() < bus.disk_io.cd_held_until;
+        let skipped = bus.clock.skip_to_deadline();
+        if held {
+            bus.clock.disk_wait += skipped;
+        }
     }
     cpu.bus.refresh_irq();
     true

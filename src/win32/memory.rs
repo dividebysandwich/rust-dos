@@ -6,7 +6,8 @@
 //! same pages in every process. A program reads and writes it from
 //! `FIRST_USER_PAGE` on, as on Windows 98 SE, and the Dark engine's
 //! games (Thief) clear the monochrome adapter's text buffer at B0000 when
-//! they start. Below that the pages are the system's only.
+//! they start. Below that the pages are the system's only. The high memory
+//! area follows the megabyte, as it does there (`HIGH_AREA`).
 //!
 //! The memory a program commits for itself (VirtualAlloc, heaps) is
 //! backed by the page file (`PageFile`), as on Windows 98: a page
@@ -39,6 +40,22 @@ pub const USER: u32 = 0x004;
 /// table, the BIOS's data and DOS's below A000, and reads and writes
 /// every page from there to the end of the megabyte.
 pub const FIRST_USER_PAGE: u32 = 0xA;
+
+/// The high memory area's first page and its number of pages. A probe on
+/// Windows 98 SE (`fixtures/probe-win32-first-megabytes`) reads and writes
+/// it at its own address, the same memory in every process and in a DOS
+/// program, and again right after it, while the A20 line is open, as it is
+/// here. Hidden & Dangerous reads a dword at a random place of the BIOS,
+/// sometimes across its end.
+const HIGH_AREA: u32 = 0x100;
+const HIGH_PAGES: u32 = 0x10;
+
+/// The pages after the high memory area's second place, and a block
+/// further on, that a program reads and writes there too. On Windows, the
+/// ones that the probe tried are memory of their own that processes share.
+/// Here all of them are one page of the process's, zeros at first, so a
+/// write to one shows in the others and in no other process.
+const SYSTEM_DATA: [std::ops::Range<u32>; 2] = [0x120..0x125, 0x1A0..0x1C0];
 
 /// Windows 95's arenas: the private one of each process from 4 MB to
 /// 2 GB, the shared one (system DLLs, memory-mapped files) to 3 GB, the
@@ -492,19 +509,38 @@ pub struct Memory {
 impl Memory {
     /// An empty page directory, its pages from the pool, with the first
     /// megabyte mapped as it is in physical memory: for the system only
-    /// below `FIRST_USER_PAGE`, for the program too from there on.
+    /// below `FIRST_USER_PAGE`, for the program too from there on. The high
+    /// memory area (`HIGH_AREA`) and `SYSTEM_DATA` follow it.
     pub fn new(bus: &mut Bus) -> Option<Memory> {
         let mut memory = Memory::default();
         memory.cr3 = memory.page(bus)?;
+        if memory.map_low(bus).is_none() {
+            memory.release(bus);
+            return None;
+        }
+        Some(memory)
+    }
+
+    /// `new`'s pages below `PRIVATE`. None if the pool has too few left.
+    fn map_low(&mut self, bus: &mut Bus) -> Option<()> {
         for page in 0..0x100 {
             let flags = if page < FIRST_USER_PAGE {
                 WRITABLE
             } else {
                 WRITABLE | USER
             };
-            memory.map(bus, page * PAGE, page * PAGE, flags)?;
+            self.map(bus, page * PAGE, page * PAGE, flags)?;
         }
-        Some(memory)
+        for page in 0..2 * HIGH_PAGES {
+            let phys = HIGH_AREA + page % HIGH_PAGES;
+            let lin = HIGH_AREA + page;
+            self.map(bus, lin * PAGE, phys * PAGE, WRITABLE | USER)?;
+        }
+        let data = self.page(bus)?;
+        for page in SYSTEM_DATA.into_iter().flatten() {
+            self.map(bus, page * PAGE, data, WRITABLE | USER)?;
+        }
+        Some(())
     }
 
     /// The page tables at `cr3` alone, without the reserved ranges: for
@@ -2211,6 +2247,69 @@ mod tests {
         assert_eq!(bytes(&cpu, &memory, page(0) + 5, data.len()), data);
     }
 
+    /// A service gets the places of a range's pages in RAM only where all
+    /// of them are there at the same time: bringing one in may send
+    /// another out, whose place then has other bytes.
+    #[test]
+    fn a_service_gets_the_places_of_pages_that_are_all_there() {
+        let (mut cpu, mut memory) = machine(3, 32);
+        memory
+            .commit_paged(&mut cpu.bus, page(0), 6 * PAGE, PAGE_READWRITE)
+            .expect("room");
+        let data: Vec<u8> = (0..6 * PAGE - 10).map(|i| (i / PAGE + 1) as u8).collect();
+        cpu.bus.set_a20(true);
+        cpu.bus.guest_paging = Some(GuestPaging {
+            cr3: memory.cr3,
+            user: true,
+            write_protect: false,
+            pse: false,
+        });
+        cpu.bus.guest_write_bytes(page(0) + 5, &data);
+        assert!(cpu.bus.guest_ram_pages(page(0) + 5, data.len()).is_none());
+        assert!(!cpu.bus.guest_faulted());
+        // One page is there again once it was read, and stays there.
+        let at = PAGE as usize + 100;
+        let mut read = [0; 200];
+        cpu.bus.guest_read_bytes(page(0) + 5 + at as u32, &mut read);
+        let pages = cpu.bus.guest_ram_pages(page(0) + 5 + at as u32, read.len());
+        let pages = pages.expect("a page that is there");
+        assert_eq!(pages.run(cpu.bus.ram(), 0), &data[at..at + read.len()]);
+        assert_eq!(read, data[at..at + read.len()]);
+        // Without paging, plain RAM only: not up to the video memory.
+        cpu.bus.guest_paging = None;
+        assert!(cpu.bus.guest_ram_pages(0x9_E800, 0x1000).is_some());
+        assert!(cpu.bus.guest_ram_pages(0x9_F800, 0x1000).is_none());
+    }
+
+    /// The pages of a range are found where they are, in whatever order,
+    /// and the range starts and ends within them.
+    #[test]
+    fn a_service_finds_a_ranges_pages_out_of_order() {
+        let (mut cpu, mut memory) = machine(8, 32);
+        memory
+            .commit_paged(&mut cpu.bus, page(0), 3 * PAGE, PAGE_READWRITE)
+            .expect("room");
+        // The first page touched gets the first of the pool.
+        for n in [2, 0, 1] {
+            touch(&mut cpu, &memory, page(n), 0x5A);
+        }
+        cpu.bus.set_a20(true);
+        cpu.bus.guest_paging = Some(GuestPaging {
+            cr3: memory.cr3,
+            user: true,
+            write_protect: false,
+            pse: false,
+        });
+        let data: Vec<u8> = (0..3 * PAGE - 300).map(|i| (i % 251) as u8).collect();
+        cpu.bus.guest_write_bytes(page(0) + 100, &data);
+        let pages = cpu.bus.guest_ram_pages(page(0) + 100, data.len());
+        let pages = pages.expect("pages that are there");
+        assert!(!pages.pages.is_sorted(), "{:X?}", pages.pages);
+        let mut read = vec![0; data.len()];
+        pages.read(cpu.bus.ram(), 0, &mut read);
+        assert_eq!(read, data);
+    }
+
     /// An image of more pages than the pool has, mapped page by page as
     /// the loader maps one and then written whole: its pages go out to
     /// the page file to make room for the next, every byte reads back,
@@ -2760,10 +2859,57 @@ mod tests {
                 assert_eq!(walked.map(|w| w.page), Ok(page), "{lin:05X}, write {write}");
             }
         }
-        // Above the megabyte nothing is mapped.
-        assert_eq!(
-            walk_tables(&mut cpu.bus, as_program, 0x10_0000, false).map(|w| w.page),
-            Err(0x04)
-        );
+        // The high memory area at its own address and once more, then the
+        // two blocks of the system's data: a page of the process's own, all
+        // zeros. Nothing is between them and after them.
+        let mut at = |lin| walk_tables(&mut cpu.bus, as_program, lin, true).map(|w| w.page);
+        for lin in [0x10_0000, 0x10_F000] {
+            assert_eq!(at(lin), Ok(lin), "{lin:X}");
+            assert_eq!(at(lin + 0x1_0000), Ok(lin), "{lin:X}'s second place");
+        }
+        for lin in [0x12_5000, 0x19_F000, 0x1C_0000] {
+            assert_eq!(at(lin), Err(0x06), "{lin:X}");
+        }
+        let data = [0x12_0000, 0x12_4000, 0x1A_0000, 0x1B_F000];
+        for page in data.map(|lin| at(lin).expect("a page") as usize) {
+            assert!(page >= 0x11_0000, "{page:X}");
+            assert!(cpu.bus.ram()[page..page + 0x1000].iter().all(|&b| b == 0));
+        }
+    }
+
+    /// A process that starts while the pool has too few pages for its
+    /// tables takes none of them.
+    #[test]
+    fn a_process_without_room_for_its_tables_leaves_the_pool_as_it_was() {
+        let available = |cpu: &Cpu| cpu.bus.win32.pool.as_ref().map(|p| p.available());
+        for pages in 0..3 {
+            let (mut cpu, _memory) = machine(pages, 0);
+            let before = available(&cpu);
+            assert!(Memory::new(&mut cpu.bus).is_none(), "{pages} pages");
+            assert_eq!(available(&cpu), before, "{pages} pages");
+        }
+    }
+
+    /// A dword read across the end of the first megabyte, as Hidden &
+    /// Dangerous makes them at random places of the BIOS, takes its upper
+    /// bytes from the high memory area, which two processes share.
+    #[test]
+    fn a_read_across_the_first_megabyte_reaches_the_high_memory_area() {
+        let (mut cpu, first) = machine(16, 32);
+        cpu.bus.set_a20(true);
+        let second = Memory::new(&mut cpu.bus).expect("a page directory");
+        let paging = |memory: &Memory| GuestPaging {
+            cr3: memory.cr3,
+            user: true,
+            write_protect: false,
+            pse: false,
+        };
+        cpu.bus.guest_paging = Some(paging(&first));
+        cpu.bus.guest_write_16(0x10_0000, 0xBEEF);
+        cpu.bus.guest_paging = Some(paging(&second));
+        let last = cpu.bus.guest_read_16(0xF_FFFE);
+        let read = cpu.bus.guest_read_32(0xF_FFFE);
+        assert!(!cpu.bus.guest_faulted());
+        assert_eq!(read, 0xBEEF_0000 | last as u32);
     }
 }

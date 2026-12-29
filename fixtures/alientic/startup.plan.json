@@ -1,0 +1,29 @@
+{
+  "cycles": 30000,
+  "start_time": "1998-06-25 12:00:00",
+  "drives": { "C": { "arg": "installed", "how": "overlay" } },
+  "setups": {
+    "win98se": {
+      "window": "none", "renderer": ["video.adapter", "svga_s3"],
+      "answers": {
+        "/api/status": ["program", "shell_idle", "video.width", "video.height"]
+      }
+    }
+  },
+  "stops": [
+    { "ms": 4000, "shot": "startup" },
+    { "ms": 8000, "shot": "after-startup",
+      "input": [{ "type": "mouse", "action": "click", "x": 317, "y": 399 }] },
+    { "ms": 11000, "shot": "board",
+      "input": [{ "type": "mouse", "action": "click", "x": 213, "y": 111 }] },
+    { "ms": 12000,
+      "input": [{ "type": "mouse", "action": "click", "x": 213, "y": 214 }] },
+    { "ms": 13000,
+      "input": [{ "type": "mouse", "action": "click", "x": 309, "y": 111 }] },
+    { "ms": 14000,
+      "input": [{ "type": "mouse", "action": "click", "x": 309, "y": 214 }] },
+    { "ms": 15000,
+      "input": [{ "type": "mouse", "action": "click", "x": 405, "y": 111 }] },
+    { "ms": 16800, "shot": "after-five-moves" }
+  ]
+}

@@ -184,6 +184,7 @@ pub const MCIERR_INVALID_FILE: u32 = 296;
 pub const MCIERR_NULL_PARAMETER_BLOCK: u32 = 297;
 pub const MCIERR_NEW_REQUIRES_ALIAS: u32 = 299;
 pub const MCIERR_NOTIFY_ON_AUTO_OPEN: u32 = 300;
+pub const MCIERR_FILENAME_REQUIRED: u32 = 304;
 pub const MCIERR_EXTRA_CHARACTERS: u32 = 305;
 pub const MCIERR_NO_IDENTITY: u32 = 350;
 
@@ -478,7 +479,7 @@ pub fn type_of_name(name: &str) -> Option<u32> {
         .map(|(t, _)| t)
 }
 
-fn type_of_file(element: &str) -> Option<u32> {
+pub fn type_of_file(element: &str) -> Option<u32> {
     let ext = element.rsplit_once('.')?.1.to_ascii_lowercase();
     match ext.as_str() {
         "mid" | "rmi" => Some(MCI_DEVTYPE_SEQUENCER),
@@ -680,6 +681,40 @@ pub fn close_device(cpu: &mut Cpu, i: usize) {
     super::schedule(cpu);
 }
 
+/// Put what `name` names in a command string into `p`, and give `flags`
+/// with it: a device, "device!file", or a file. mciSendCommand takes the
+/// first two for its element only as a type (`open`). The answers are
+/// Windows 98 SE's (fixtures/probe-mci-empty-element).
+pub fn open_by_name(name: &str, flags: u32, p: &mut Parms) -> Result<u32, u32> {
+    let mut element = name;
+    let mut flags = flags;
+    if flags & MCI_OPEN_TYPE == 0 {
+        if type_of_name(name).is_some() {
+            p.open_type = name.to_string();
+            return Ok(flags | MCI_OPEN_TYPE);
+        }
+        if let Some((device, file)) = device_and_file(name) {
+            if file.is_empty() || type_of_name(device).is_none() {
+                return Err(MCIERR_INVALID_DEVICE_NAME);
+            }
+            p.open_type = device.to_string();
+            flags |= MCI_OPEN_TYPE;
+            element = file;
+        } else if !name.contains('.') {
+            return Err(MCIERR_INVALID_DEVICE_NAME);
+        }
+    }
+    p.element = element.to_string();
+    Ok(flags | MCI_OPEN_ELEMENT)
+}
+
+/// The two parts of "device!file", whether MCI has that device or not. A
+/// "!" after a part of a path is the file name's own.
+pub fn device_and_file(name: &str) -> Option<(&str, &str)> {
+    name.split_once('!')
+        .filter(|(device, _)| !device.contains([':', '\\', '/']))
+}
+
 /// MCI_OPEN: open a device of the running process. `auto` for one a
 /// command string opens for itself. Its id is in `p.ret`.
 pub fn open(cpu: &mut Cpu, flags: u32, p: &mut Parms, auto: bool) -> u32 {
@@ -690,11 +725,6 @@ pub fn open(cpu: &mut Cpu, flags: u32, p: &mut Parms, auto: bool) -> u32 {
         p.element.clone()
     } else {
         String::new()
-    };
-    // "type!element" names both.
-    let (type_name_given, element) = match element.split_once('!') {
-        Some((t, e)) if flags & MCI_OPEN_TYPE == 0 => (Some(t.to_string()), e.to_string()),
-        _ => (None, element),
     };
     let kind = if flags & MCI_OPEN_TYPE != 0 {
         if flags & MCI_OPEN_TYPE_ID != 0 {
@@ -709,28 +739,33 @@ pub fn open(cpu: &mut Cpu, flags: u32, p: &mut Parms, auto: bool) -> u32 {
                 None => return MCIERR_INVALID_DEVICE_NAME,
             }
         }
-    } else if let Some(t) = type_name_given {
-        match type_of_name(&t) {
-            Some(t) => t,
-            None => return MCIERR_INVALID_DEVICE_NAME,
-        }
-    } else if !element.is_empty() {
-        // A device's name as the element, or a file with an extension
-        // that names its device.
-        match type_of_name(&element).or_else(|| type_of_file(&element)) {
-            Some(t) => {
-                if type_of_name(&element).is_some() {
-                    return open_kind(cpu, flags, p, t, String::new(), auto);
-                }
-                t
-            }
-            None if element.contains('.') => return MCIERR_EXTENSION_NOT_FOUND,
-            None => return MCIERR_INVALID_DEVICE_NAME,
+    } else if flags & MCI_OPEN_ELEMENT != 0 {
+        // Only a file's extension names its device here
+        // (fixtures/probe-mci-empty-element).
+        match type_of_file(&element) {
+            Some(t) if device_and_file(&element).is_none() => t,
+            _ => return MCIERR_EXTENSION_NOT_FOUND,
         }
     } else {
         return MCIERR_MISSING_PARAMETER;
     };
     open_kind(cpu, flags, p, kind, element, auto)
+}
+
+/// What Windows 98 SE's device of `kind` answers to an MCI_OPEN whose
+/// element is "" (fixtures/probe-mci-empty-element), 0 for one that opens:
+/// waveaudio with a new, empty file. cdaudio without a drive has its own
+/// error (`cdaudio::open`). JumpStart Typing opens the sequencer like that
+/// where a screen has no music, and plays it again at each MM_MCINOTIFY if
+/// it opens.
+fn empty_element_error(cpu: &Cpu, kind: u32) -> u32 {
+    match kind {
+        MCI_DEVTYPE_CD_AUDIO if cdaudio::has_drive(cpu) => MCIERR_INVALID_FILE,
+        MCI_DEVTYPE_SEQUENCER => MCIERR_FILENAME_REQUIRED,
+        video::AVI_VIDEO => MCIERR_UNSUPPORTED_FUNCTION,
+        video::MCI_DEVTYPE_DIGITAL_VIDEO => MCIERR_INTERNAL,
+        _ => 0,
+    }
 }
 
 fn open_kind(
@@ -746,7 +781,8 @@ fn open_kind(
     }
     let name = if flags & MCI_OPEN_ALIAS != 0 {
         p.alias.clone()
-    } else if !element.is_empty() {
+    } else if flags & MCI_OPEN_ELEMENT != 0 {
+        // "" too, which no command string can name.
         element.clone()
     } else {
         type_name(kind).to_string()
@@ -757,6 +793,17 @@ fn open_kind(
         } else {
             MCIERR_DEVICE_OPEN
         };
+    }
+    // A device that refuses its element leaves its ID in the program's
+    // wDeviceID, and one whose driver doesn't load leaves none
+    // (fixtures/probe-mci-empty-element).
+    let id = free_id(cpu);
+    p.ret = id;
+    if flags & MCI_OPEN_ELEMENT != 0 && element.is_empty() {
+        let error = empty_element_error(cpu, kind);
+        if error != 0 {
+            return error;
+        }
     }
     // MCIWAVE, MCISEQ and MCIAVI open their element with mmioOpen, so a
     // procedure of the program's reads it. MPEGVideo is ActiveMovie's
@@ -772,7 +819,6 @@ fn open_kind(
         },
     };
     let pid = crate::win32::user32::current_pid(cpu);
-    let id = free_id(cpu);
     let time_format = match kind {
         MCI_DEVTYPE_CD_AUDIO => MCI_FORMAT_MSF,
         video::AVI_VIDEO => video::MCI_FORMAT_FRAMES,
@@ -803,13 +849,16 @@ fn open_kind(
     };
     if error != 0 {
         mci(cpu).devices.remove(i);
+        if error == MCIERR_CANNOT_LOAD_DRIVER {
+            p.ret = 0;
+        }
         return error;
     }
     if callback::ensure_thread(cpu).is_none() {
         mci(cpu).devices.remove(i);
+        p.ret = 0;
         return MCIERR_OUT_OF_MEMORY;
     }
-    p.ret = id;
     p.ret_kind = Ret::Int;
     if flags & MCI_NOTIFY != 0 {
         post(cpu, p.callback, MCI_NOTIFY_SUCCESSFUL, id);
@@ -1044,7 +1093,7 @@ fn send_command(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 p.parent = r(cpu, 24);
             }
             let error = open(cpu, flags, &mut p, false);
-            if error == 0 {
+            if p.ret != 0 && error != video::NEEDS_CALL {
                 cpu.bus.guest_write_32(at + 4, p.ret);
             }
             return Some(error);

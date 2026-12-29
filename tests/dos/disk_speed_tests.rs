@@ -165,6 +165,35 @@ fn opening_and_reading_a_file_only_makes_noise_with_disk_sound_enabled() {
     }
 }
 
+/// An interrupt's handler that comes while a DOS call waits for the disk
+/// finds DOS busy, as on MS-DOS, so that a resident program doesn't call
+/// it (fixtures/probe-dos-int21-interrupts, "long read").
+#[test]
+fn dos_is_busy_while_a_call_waits_for_its_disk() {
+    let dir = fatimage::scratch("in_dos");
+    let mut cpu = machine(&dir, DiskSettings::default());
+    let in_dos = rust_dos::dos_data::address(rust_dos::dos_data::INDOS);
+    cpu.set_cs(0x2000);
+    cpu.set_ip(0x0100);
+    cpu.set_ss(0x3000);
+    cpu.set_sp(0x0400);
+    // The caller's frame, as its INT 21h left it, with interrupts off.
+    for word in [0x0002, 0x2000, 0x0100] {
+        cpu.push(word);
+    }
+    rust_dos::diskio::begin_wait(&mut cpu, 0x21, 1_000_000);
+    assert_eq!(cpu.bus.read_8(in_dos), 1, "while it waits");
+    for _ in 0..10_000 {
+        if cpu.cs() == 0x2000 {
+            break;
+        }
+        cpu.step();
+    }
+    assert_eq!((cpu.cs(), cpu.ip(), cpu.sp()), (0x2000, 0x0100, 0x0400));
+    assert!(!cpu.get_cpu_flag(CpuFlags::IF), "off again after it");
+    assert_eq!(cpu.bus.read_8(in_dos), 0, "after the call");
+}
+
 #[test]
 fn a_program_waiting_for_its_disk_is_running() {
     let dir = fatimage::scratch("waiting");

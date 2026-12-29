@@ -3325,7 +3325,7 @@ fn gdi_delete(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if handle == 0 {
         return Some(0);
     }
-    super::gdi32::delete_object(cpu, &[handle])
+    super::gdi32::record::delete(cpu, &[handle])
 }
 // A CDC can measure with a different context from the one it draws
 // into. Both get the new attribute. The old value comes from the

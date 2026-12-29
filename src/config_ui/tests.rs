@@ -41,6 +41,7 @@ struct FakeHost {
     allowed: usize,
     /// The answers to the question about the almanac's settings.
     almanac_answers: Vec<AlmanacAnswer>,
+    consents: Vec<Option<crate::consent::Answer>>,
     /// Whether a game's profile keeps the choice.
     keeps_glide_file: bool,
     drives: Vec<DriveInfo>,
@@ -63,6 +64,8 @@ struct FakeHost {
     chosen: Vec<crate::config::SettingKey>,
     /// What the next save names in the game's profile.
     to_name: Vec<crate::config::SettingKey>,
+    /// The speed ranges fetched from the almanac.
+    fetched_ranges: Vec<crate::speedrange::SpeedRange>,
     /// The drives `choose_image` was asked for.
     images: Vec<Option<u8>>,
     /// Whether CRT shaders are refused, as without OpenGL 3.
@@ -103,6 +106,11 @@ struct FakeHost {
     reinserted: Vec<u8>,
     /// The program the almanac is asked about.
     almanac: Option<crate::almanac::Program>,
+    /// The profile's mapping is the almanac's, and those it was given.
+    pad_is_almanacs: bool,
+    almanac_pads: Vec<Vec<(String, String)>>,
+    /// The almanac's touch settings that wait for a touchscreen.
+    almanac_touches: Vec<crate::touch::Touch>,
     /// The almanac's launches the game's profile was given.
     launches: Vec<crate::launch::Launch>,
     /// The note `apply` returns, as the real host's while a program runs.
@@ -155,6 +163,7 @@ impl FakeHost {
             outside: None,
             allowed: 0,
             almanac_answers: Vec::new(),
+            consents: Vec::new(),
             keeps_glide_file: false,
             drives: vec![drive_info(&c), z],
             applied: vec![],
@@ -169,6 +178,7 @@ impl FakeHost {
             layer: None,
             chosen: vec![],
             to_name: vec![],
+            fetched_ranges: vec![],
             images: vec![],
             no_shaders: false,
             games: vec![],
@@ -215,6 +225,9 @@ impl FakeHost {
             finished: vec![],
             pad: vec![],
             pad_saves: vec![],
+            pad_is_almanacs: false,
+            almanac_pads: vec![],
+            almanac_touches: vec![],
             states_take_time: false,
             inserted: vec![],
         }
@@ -243,6 +256,10 @@ impl Host for FakeHost {
 
     fn almanac_answer(&mut self, answer: AlmanacAnswer) {
         self.almanac_answers.push(answer);
+    }
+
+    fn consent_answer(&mut self, answer: Option<crate::consent::Answer>) {
+        self.consents.push(answer);
     }
 
     fn glide_answer(&mut self, file: crate::voodoo::overlay::GlideFile) -> Result<bool, String> {
@@ -446,7 +463,11 @@ impl Host for FakeHost {
         self.to_name.extend_from_slice(keys);
     }
 
-    fn settings_chosen(&mut self, keys: &[crate::config::SettingKey]) {
+    fn range_fetched(&mut self, range: crate::speedrange::SpeedRange) {
+        self.fetched_ranges.push(range);
+    }
+
+    fn settings_chosen(&mut self, keys: &[crate::config::SettingKey], _settings: &Settings) {
         self.chosen.extend_from_slice(keys);
     }
 
@@ -613,8 +634,20 @@ impl Host for FakeHost {
         Ok(self.autoexec.clone())
     }
 
-    fn game_pad(&self, _id: &str) -> Result<Vec<(String, String)>, String> {
-        Ok(self.pad.clone())
+    fn game_pad(&self, _id: &str) -> Result<crate::almanac_note::GamePad, String> {
+        Ok(crate::almanac_note::GamePad {
+            lines: self.pad.clone(),
+            almanac: self.pad_is_almanacs,
+        })
+    }
+
+    fn almanac_has_touch(&mut self, touch: crate::touch::Touch) {
+        self.almanac_touches.push(touch);
+    }
+
+    fn almanac_save_pad(&mut self, lines: &[(String, String)]) -> Result<Option<String>, String> {
+        self.almanac_pads.push(lines.to_vec());
+        Ok(Some("the gamepad plays with its mapping".to_string()))
     }
 
     fn save_game_pad(&mut self, id: &str, lines: &[(String, String)]) -> Result<PathBuf, String> {
@@ -2427,6 +2460,9 @@ fn fetched_settings_put_the_default_machine_into_a_games_profile() {
             }],
             notes: Vec::new(),
             launch: None,
+            gamepad: None,
+            speed_range: None,
+            touch: Default::default(),
         }),
     };
     let needs_nothing = Candidate {
@@ -2908,6 +2944,25 @@ fn the_mixer_page_sets_the_sound_buffer() {
     ui.open(&Settings::default(), Some("rust-dos.conf".into()), &host);
     ui.show_page(Page::Mixer);
     assert!(!ui.items().contains(&Item::AudioBlocksize) && !ui.items().contains(&Item::AudioPrebuffer));
+}
+
+/// The libretro core's first port plays as `pad` says, which its window hid.
+/// It has a core option for the right stick, and the browser plays gamepads
+/// as joysticks.
+#[test]
+fn the_gamepad_s_row_is_where_pad_counts() {
+    let host = FakeHost::new();
+    let core = Frontend { window: false, host_files: true, osk: true };
+    let browser = Frontend { window: false, host_files: false, osk: false };
+    for (frontend, rows) in
+        [(Frontend::DESKTOP, [true, true]), (core, [true, false]), (browser, [false, false])]
+    {
+        let mut ui = ConfigUi::for_frontend(frontend);
+        ui.open(&Settings::default(), Some("rust-dos.conf".into()), &host);
+        ui.show_page(Page::Emulator);
+        let shown = [Item::PadMode, Item::PadMouse].map(|item| ui.items().contains(&item));
+        assert_eq!(shown, rows, "{frontend:?}");
+    }
 }
 
 #[test]
@@ -3920,6 +3975,59 @@ fn the_help_covers_the_pictures_and_graphs_drawn_in_pixels() {
     assert!(frame.rgba.as_chunks::<4>().0.iter().skip(white).any(|px| px[..3] == [0xFF; 3]));
 }
 
+/// An MT-32 that can't play says so on its ROMs' row and in a line that
+/// isn't cut, though the host only notes that the change waits for the
+/// program running. With an empty folder no computer plays, whether it has
+/// munt or not.
+#[test]
+fn an_mt32_that_cant_play_says_why() {
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    if !values::mt32(ui.frontend) {
+        return;
+    }
+    let empty = crate::test_dir::path("config-ui-no-mt32-roms");
+    std::fs::create_dir_all(&empty).unwrap();
+    ui.settings.sound.mt32roms = Some(empty);
+    ui.settings.sound.midisynth = MidiSynth::Gus;
+    ui.show_page(Page::Sound);
+    ui.changed(Item::Midi, &mut host);
+    let told = ui.status.as_ref().is_some_and(|s| s.text.contains("MT-32"));
+    assert!(!told, "another synthesizer plays");
+
+    ui.settings.sound.midisynth = MidiSynth::Mt32;
+    ui.changed(Item::Midi, &mut host);
+    let status = ui.status.as_ref().unwrap();
+    assert!(status.error);
+    let munt = !status.text.contains("munt's library");
+    assert!(
+        !munt || status.text.contains("No MT-32 ROMs"),
+        "{}",
+        status.text
+    );
+    assert_eq!(fit(&status.text, 72), status.text, "the line shows whole");
+    let row = Item::Mt32Roms.value(&ui.settings, None);
+    let state = if munt {
+        "(none found)"
+    } else {
+        "(no munt library)"
+    };
+    assert!(row.ends_with(state), "{row}");
+
+    // The Sound Canvas alike. Its line goes once it isn't true any more.
+    let empty = ui.settings.sound.mt32roms.clone();
+    ui.settings.sound.sc55roms = empty;
+    ui.settings.sound.midisynth = MidiSynth::Sc55;
+    ui.changed(Item::Midi, &mut host);
+    let status = ui.status.as_ref().unwrap();
+    assert!(status.error && status.text.contains("Sound Canvas ROMs"));
+    ui.poll(&mut host);
+    assert!(ui.status.is_some(), "still missing");
+    ui.settings.sound.midisynth = MidiSynth::None;
+    ui.poll(&mut host);
+    assert!(ui.status.is_none());
+}
+
 #[test]
 fn the_sound_canvas_download_asks_first() {
     let mut host = FakeHost::new();
@@ -4019,6 +4127,8 @@ fn the_almanacs_settings_are_asked_about() {
         game: "Commander Keen 4".to_string(),
         source: "the choice of 4 reports".to_string(),
         changes: (0..changes).map(change).collect(),
+        pad: Some("2 buttons (B Fire, START Menu)".to_string()),
+        touch: None,
         profile: false,
     };
     let mut host = FakeHost::new();
@@ -4047,6 +4157,46 @@ fn the_almanacs_settings_are_asked_about() {
         for row in 0..4 {
             let shows = |hit: &Hit| matches!(hit.target, Target::Row(r) if r == row);
             assert!(ui.hits.iter().any(shows), "{width}x{height}: answer {row}");
+        }
+    }
+}
+
+/// The question before the first request: Enter on a line switches it, "Go
+/// on" gives the answer, and Esc none. Only the lines asked for show, in a
+/// small picture too, and an answer covers no other.
+#[test]
+fn what_goes_online_is_asked_about() {
+    use crate::consent::{Answer, Question};
+    let (down, enter, esc) = (UiKey::Down, UiKey::Enter, UiKey::Esc);
+    let answer = |versions, lookups| Some(Answer { versions, lookups });
+    let (on, off) = (Some(true), Some(false));
+    let mut host = FakeHost::new();
+    for (versions, lookups, pressed, said) in [
+        (true, true, &[down, down, enter][..], answer(on, on)),
+        (true, true, &[enter, down, down, enter], answer(off, on)),
+        (true, true, &[down, enter, down, enter], answer(on, off)),
+        (true, true, &[enter, esc], None),
+        (true, false, &[down, enter], answer(on, None)),
+        (false, true, &[enter, down, enter], answer(None, off)),
+    ] {
+        let mut ui = opened(&host);
+        ui.show_consent(Question { versions, lookups });
+        assert!(ui.pauses_machine());
+        keys(&mut ui, &mut host, pressed);
+        assert_eq!(host.consents, [said], "{pressed:?}");
+        assert!(!ui.asks_consent() && !ui.is_open());
+        host.consents.clear();
+    }
+    for (width, height) in [(320, 200), (640, 400), (640, 480)] {
+        for lookups in [true, false] {
+            let mut ui = opened(&host);
+            ui.show_consent(Question { versions: true, lookups });
+            ui.draw(&mut Frame::new(width, height));
+            let rows = ui.hits.iter().filter(|hit| matches!(hit.target, Target::Row(_)));
+            let rows: std::collections::BTreeSet<_> = rows.map(|hit| hit.row).collect();
+            assert!(rows.len() >= 2 + lookups as usize, "{width}x{height}");
+            let leaves = |hit: &Hit| matches!(hit.target, Target::Key(UiKey::Esc));
+            assert!(ui.hits.iter().any(leaves), "{width}x{height}");
         }
     }
 }
@@ -4510,6 +4660,9 @@ fn the_almanac_report_says_what_the_profile_says_of_the_game() {
             publisher: Some("Apogee".into()),
             notes: None,
             key: Some(key.clone()),
+            gamepad: Vec::new(),
+            speed_range: None,
+            touch: Default::default(),
         }),
         ..Program::default()
     });
@@ -4527,6 +4680,9 @@ fn the_almanac_report_says_what_the_profile_says_of_the_game() {
         publisher: Some("Apogee".into()),
         notes: Some("Needs EMS".into()),
         key: Some(key),
+        gamepad: Vec::new(),
+        speed_range: None,
+        touch: Default::default(),
     };
     assert_eq!(about, Ok(expected));
     // Enter goes on to the next field.
@@ -4542,6 +4698,175 @@ fn the_almanac_report_says_what_the_profile_says_of_the_game() {
     );
     ui.text("93", &mut host);
     assert!(ui.almanac.as_ref().unwrap().about().is_err());
+}
+
+/// The report's window says before the report goes whether the game's
+/// gamepad mapping goes with it, and shows its lines: the player's own is
+/// sent, one that may have come with the game isn't, and one the almanac
+/// would refuse can't be.
+#[test]
+fn the_almanac_report_shows_the_gamepad_mapping_it_sends() {
+    use crate::almanac::{OwnPad, Program};
+    use UiKey::*;
+    let mapping = vec!["b=space Fire".to_string(), "start=escape Menu".to_string()];
+    let open = |lines: Result<Vec<String>, String>, imported: bool| {
+        let mut host = FakeHost::new();
+        let pad = Some(OwnPad { lines, imported });
+        host.almanac = Some(Program {
+            pad,
+            ..Program::default()
+        });
+        let mut ui = opened(&host);
+        ui.open_almanac(true, &mut host);
+        // Search, Rating, Year, Publisher, Notes, Gamepad.
+        keys(&mut ui, &mut host, &[Down; 5]);
+        (ui, host)
+    };
+    let sent = |ui: &ConfigUi| ui.almanac.as_ref().unwrap().pad_to_send();
+    let lines = |ui: &ConfigUi| ConfigUi::almanac_lines(ui.almanac.as_ref().unwrap()).len();
+    let (mut ui, mut host) = open(Ok(mapping.clone()), false);
+    assert_eq!(sent(&ui), mapping);
+    let closed = lines(&ui);
+    keys(&mut ui, &mut host, &[Enter]);
+    assert_eq!(lines(&ui), closed + 2, "Enter shows the lines");
+    ui.draw(&mut Frame::new(640, 400));
+    keys(&mut ui, &mut host, &[Right]);
+    assert!(sent(&ui).is_empty());
+    let (mut ui, mut host) = open(Ok(mapping.clone()), true);
+    assert!(sent(&ui).is_empty(), "it came with the game");
+    keys(&mut ui, &mut host, &[Left]);
+    assert_eq!(sent(&ui), mapping);
+    let (mut ui, mut host) = open(Err("its line 1: it is too long".to_string()), false);
+    keys(&mut ui, &mut host, &[Right]);
+    assert!(sent(&ui).is_empty());
+    ui.draw(&mut Frame::new(320, 200));
+}
+
+/// The report's row for a speed range sends it only once the player has
+/// said so, and there is none for the almanac's own.
+#[test]
+fn a_speed_range_is_sent_once_the_player_says_so() {
+    use crate::almanac::{Program, range_of};
+    use UiKey::*;
+    let set = crate::timer::CpuSpeed::parse("auto 10000-60000").unwrap();
+    let range = range_of(set);
+    for (cycles, taken, offered) in [
+        (set, None, true),
+        (set, range, false),
+        (crate::timer::CpuSpeed::default(), None, false),
+    ] {
+        let mut host = FakeHost::new();
+        host.almanac = Some(Program {
+            touch: None,
+            taken_ranges: taken.into_iter().collect(),
+            ..Program::default()
+        });
+        let mut ui = opened(&host);
+        ui.settings.cycles = cycles;
+        ui.open_almanac(true, &mut host);
+        // Search, Rating, Year, Publisher, Notes, Speeds.
+        keys(&mut ui, &mut host, &[Down; 5]);
+        let sent = |ui: &ConfigUi| ui.almanac.as_ref().unwrap().range_to_send();
+        assert_eq!(sent(&ui), None);
+        keys(&mut ui, &mut host, &[Right]);
+        assert_eq!(sent(&ui), range.filter(|_| offered));
+        ui.draw(&mut Frame::new(320, 200));
+    }
+}
+
+/// The report window has a row for the profile's touch settings, which are
+/// sent unless the player says otherwise, or they came with the game.
+#[test]
+fn touch_settings_are_sent_unless_they_came_with_the_game() {
+    use crate::almanac::Program;
+    use crate::touch::{Direct, Touch};
+    use UiKey::*;
+    let own = Touch { direct: Some(Direct::On), hold: None };
+    for imported in [false, true] {
+        let mut host = FakeHost::new();
+        host.almanac = Some(Program { touch: Some((own, imported)), ..Program::default() });
+        let mut ui = opened(&host);
+        ui.open_almanac(true, &mut host);
+        // Search, Rating, Year, Publisher, Notes, Touch.
+        keys(&mut ui, &mut host, &[Down; 5]);
+        let sent = |ui: &ConfigUi| !ui.almanac.as_ref().unwrap().touch_to_send().is_empty();
+        assert_eq!(sent(&ui), !imported);
+        ui.draw(&mut Frame::new(320, 200));
+        keys(&mut ui, &mut host, &[Right]);
+        assert_eq!(sent(&ui), imported);
+    }
+}
+
+/// A game's touch settings wait for a device that has a touchscreen, if a
+/// start there finds the game again: by its file.
+#[test]
+fn a_fetched_game_s_touch_settings_wait_for_a_touchscreen() {
+    use crate::almanac::{Candidate, Ratings, Recommendation, Source};
+    use crate::touch::{Direct, Touch};
+    let touch = Touch { direct: Some(Direct::On), hold: None };
+    for hash_match in [true, false] {
+        let candidate = Candidate {
+            slug: "game".into(),
+            name: "Game".into(),
+            version: None,
+            hash_match,
+            ratings: Ratings::default(),
+            recommendation: Some(Recommendation {
+                source: Source::Consensus { reports: 1 },
+                rating: Ratings::default(),
+                settings: Vec::new(),
+                notes: Vec::new(),
+                launch: None,
+                gamepad: None,
+                speed_range: None,
+                touch,
+            }),
+        };
+        let mut host = FakeHost::new();
+        let mut ui = opened(&host);
+        ui.open_almanac(false, &mut host);
+        ui.almanac.as_mut().unwrap().found(vec![candidate]);
+        ui.key(UiKey::Enter, &mut host);
+        assert_eq!(host.almanac_touches, Vec::from_iter(hash_match.then_some(touch)));
+    }
+}
+
+/// A speed range that the player fetches is the almanac's, unless they had
+/// set the same one before.
+#[test]
+fn a_fetched_speed_range_is_the_almanacs() {
+    use crate::almanac::{Candidate, Ratings, Recommendation, Setting, Source, range_of};
+    use crate::timer::CpuSpeed;
+    let candidate = Candidate {
+        slug: "keen-4".into(),
+        name: "Keen 4".into(),
+        version: None,
+        hash_match: true,
+        ratings: Ratings::default(),
+        recommendation: Some(Recommendation {
+            source: Source::Consensus { reports: 2 },
+            rating: Ratings::default(),
+            settings: vec![Setting {
+                section: "emulator".into(),
+                key: "cycles".into(),
+                value: "auto 10000-60000".into(),
+            }],
+            notes: Vec::new(),
+            launch: None,
+            gamepad: None,
+            speed_range: None,
+            touch: Default::default(),
+        }),
+    };
+    let set = CpuSpeed::parse("auto 10000-60000").unwrap();
+    for (before, fetched) in [(CpuSpeed::default(), range_of(set)), (set, None)] {
+        let mut host = FakeHost::new();
+        let mut ui = opened(&host);
+        ui.settings.cycles = before;
+        ui.apply_almanac(&candidate, &mut host);
+        assert_eq!(ui.settings.cycles, set);
+        assert_eq!(host.fetched_ranges, Vec::from_iter(fetched));
+    }
 }
 
 /// Enter on a game in *Fetch settings from Almanac* gives the profile
@@ -4564,6 +4889,9 @@ fn fetching_a_game_gives_its_profile_the_almanac_s_launch() {
             settings,
             notes: Vec::new(),
             launch: Some(launch),
+            gamepad: Some(vec!["b=space Fire".to_string()]),
+            speed_range: None,
+            touch: Default::default(),
         }),
     };
     let memsize =
@@ -4586,12 +4914,15 @@ fn fetching_a_game_gives_its_profile_the_almanac_s_launch() {
     ui.almanac.as_mut().unwrap().found(vec![candidate(memsize(), structured.clone())]);
     ui.key(UiKey::Enter, &mut host);
     assert_eq!(host.launches, std::slice::from_ref(&expected));
+    assert_eq!(host.almanac_pads, [[("b".to_string(), "space Fire".to_string())]]);
     assert_eq!(ui.settings.memsize, Some(64), "the settings are applied too");
     // Saving leaves out the almanac's settings a program started with, but
     // not those the player fetched to keep.
     assert_eq!(host.chosen, [("emulator", "memsize")]);
     let (text, error) = status(&ui);
     assert!(!error && text.contains("its profile starts EI.EXE"), "{text}");
+    let both = "Applied 1 settings and the gamepad mapping for Enemy Infestation";
+    assert!(text.starts_with(both), "{text}");
 
     // A custom launch says what the game needs, and gives no section.
     let custom = StoredLaunch {
@@ -4613,6 +4944,22 @@ fn fetching_a_game_gives_its_profile_the_almanac_s_launch() {
     ui.almanac.as_mut().unwrap().found(vec![candidate(Vec::new(), structured)]);
     ui.key(UiKey::Enter, &mut host);
     assert_eq!(host.launches, [expected]);
+
+    // Nor a report of its settings, but a player's gamepad mapping.
+    let mut mapped = candidate(Vec::new(), StoredLaunch::default());
+    mapped.recommendation.as_mut().unwrap().source = Source::None;
+    let mut host = FakeHost::new();
+    let mut ui = opened(&host);
+    ui.open_almanac(false, &mut host);
+    ui.almanac.as_mut().unwrap().found(vec![mapped]);
+    ui.key(UiKey::Enter, &mut host);
+    assert_eq!(host.almanac_pads.len(), 1);
+    let lines = ConfigUi::almanac_lines(ui.almanac.as_ref().unwrap());
+    let saved = "Enemy Infestation: the gamepad plays with its mapping".to_string();
+    assert!(
+        lines.contains(&super::almanac::Line::Note(saved)),
+        "{lines:?}"
+    );
 }
 
 /// The window on its Hotkeys page, with custom profiles kept in a folder
@@ -5932,6 +6279,32 @@ fn pad_row(ui: &mut ConfigUi, host: &mut FakeHost, key: &str) {
 fn press_pc_key(ui: &mut ConfigUi, name: &str) {
     let key = crate::keyboard::lookup(name).unwrap();
     ui.pad_key_pressed(key.scan, key.extended);
+}
+
+/// The editor opens on the almanac's mapping where the game has no other,
+/// and F2 writes the whole of it as the player's.
+#[test]
+fn the_pad_editor_makes_the_almanacs_mapping_the_players() {
+    let (mut ui, mut host) = pad_game(&[("b", "space Fire"), ("x", "a")]);
+    host.pad_is_almanacs = true;
+    use UiKey::*;
+    keys(&mut ui, &mut host, &[Char('p')]);
+    pad_row(&mut ui, &mut host, "x");
+    keys(&mut ui, &mut host, &[Delete, Save]);
+    let kept = vec![("b".to_string(), "space Fire".to_string())];
+    assert_eq!(host.pad_saves, vec![("keen".to_string(), kept)]);
+
+    // Every row cleared, nothing of it stays, a speed that has no row
+    // included. The player's own speed does.
+    for (almanac, left) in [(true, 0), (false, 1)] {
+        let (mut ui, mut host) = pad_game(&[("b", "space Fire"), ("mousespeed", "150")]);
+        host.pad_is_almanacs = almanac;
+        keys(&mut ui, &mut host, &[Char('p')]);
+        pad_row(&mut ui, &mut host, "b");
+        keys(&mut ui, &mut host, &[Delete, Save]);
+        let (_, lines) = host.pad_saves.pop().unwrap();
+        assert_eq!(lines.len(), left, "{lines:?}");
+    }
 }
 
 #[test]

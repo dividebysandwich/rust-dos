@@ -15,6 +15,7 @@ use crate::win32::ddraw::{
     self,
     surface::{self, Surface},
 };
+use crate::win32::kernel32;
 use crate::win32::stubs;
 use crate::win32::task::{self, Next, Task};
 
@@ -30,6 +31,12 @@ const MATERIAL_VIEWS: usize = 4;
 /// A mesh builder's: its three versions, Object2's and IUnknown's.
 const BUILDER: usize = 39;
 const BUILDER_VIEWS: usize = 5;
+/// A user visual's: its own, Object2's and IUnknown's.
+const USER: usize = BUILDER + BUILDER_VIEWS;
+const USER_VIEWS: usize = 3;
+/// A face's: its two versions, Object2's and IUnknown's.
+const FACE: usize = USER + USER_VIEWS;
+const FACE_VIEWS: usize = 4;
 
 /// The interfaces of an object of the class with that first vtable.
 const fn views_of(first: usize) -> usize {
@@ -37,6 +44,8 @@ const fn views_of(first: usize) -> usize {
         MESH => MESH_VIEWS,
         TEXTURE => TEXTURE_VIEWS,
         BUILDER => BUILDER_VIEWS,
+        USER => USER_VIEWS,
+        FACE => FACE_VIEWS,
         _ => MATERIAL_VIEWS,
     }
 }
@@ -58,6 +67,19 @@ const IID_TEXTURE3: Guid = versioned(
     0xa40e,
     0x11d1,
     [0x91, 0xf9, 0, 0, 0xf8, 0x75, 0x8e, 0x66],
+);
+const IID_FACE: Guid = versioned(0xeb16_cb07, 0xd271, 0x11ce, V1);
+const IID_FACE2: Guid = versioned(
+    0x4516_ec81,
+    0x8f20,
+    0x11d0,
+    [0x9b, 0x6d, 0, 0, 0xc0, 0x78, 0x1b, 0xc3],
+);
+const IID_USER_VISUAL: Guid = versioned(
+    0x5916_3de0,
+    0x6d43,
+    0x11cf,
+    [0xac, 0x4a, 0, 0, 0xc0, 0x38, 0x25, 0xa1],
 );
 const IID_MESH: Guid = versioned(
     0xa3a8_0d01,
@@ -310,12 +332,13 @@ fn of_class(
     (own && scene::state(cpu, |s| s.objects.contains_key(&base))).then_some((index, base))
 }
 
-/// The block of the mesh, texture or mesh builder `this` is an interface
-/// of. Render asks this for each visual, so its vtable is looked up once.
+/// The block of the mesh, texture, mesh builder or user visual `this` is an
+/// interface of. Render asks this for each visual, so its vtable is looked
+/// up once.
 pub(super) fn object(cpu: &mut Cpu, this: u32) -> Option<u32> {
     let (table, base) = com::interface_of(cpu, dll_index(), this)?;
     let of = |&first: &usize| (first..first + views_of(first)).contains(&table);
-    let first = [MESH, TEXTURE, BUILDER].into_iter().find(of)?;
+    let first = [MESH, TEXTURE, BUILDER, USER].into_iter().find(of)?;
     of_class(cpu, first, table, base, this).map(|(_, base)| base)
 }
 
@@ -331,6 +354,12 @@ fn counted(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
     if let Some(base) = builder(cpu, this) {
         return Some((BUILDER, base));
     }
+    if let Some((_, base)) = view::<USER>(cpu, this) {
+        return Some((USER, base));
+    }
+    if let Some((_, base)) = face(cpu, this) {
+        return Some((FACE, base));
+    }
     material(cpu, this).map(|base| (MATERIAL, base))
 }
 
@@ -344,6 +373,15 @@ pub(super) fn unknown(cpu: &mut Cpu, base: u32) -> Option<u32> {
 
 pub(super) fn builder(cpu: &mut Cpu, this: u32) -> Option<u32> {
     view::<BUILDER>(cpu, this).map(|(_, base)| base)
+}
+
+/// A face's: which of its interfaces `this` is, and its block.
+pub(super) fn face(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
+    view::<FACE>(cpu, this)
+}
+
+pub(super) fn new_face(cpu: &mut Cpu, root: u32) -> Option<u32> {
+    new::<FACE>(cpu, root)
 }
 
 pub(super) fn new_builder(cpu: &mut Cpu, root: u32) -> Option<u32> {
@@ -452,7 +490,9 @@ pub(super) fn reach(cpu: &mut Cpu, base: u32) {
         let groups = groups.into_iter().flatten();
         let builder = s.builders.get(&base);
         let held = builder.into_iter().flat_map(|b| b.held());
-        held.chain(groups.flat_map(Group::held))
+        let face = s.faces.get(&base).into_iter().flat_map(|f| f.held());
+        held.chain(face)
+            .chain(groups.flat_map(Group::held))
             .collect::<Vec<u32>>()
     });
     for at in std::iter::once(base).chain(held) {
@@ -504,13 +544,21 @@ pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next 
             super::render::forget(cpu, &texture);
         }
         let mesh = scene::state(cpu, |s| s.meshes.remove(&base));
-        scene::state(cpu, |s| s.materials.remove(&base));
+        scene::state(cpu, |s| (s.materials.remove(&base), s.users.remove(&base)));
+        if let Some((block, _)) = scene::state(cpu, |s| s.loaded.remove(&base)) {
+            kernel32::global_free(cpu, block);
+        }
         // The groups that draw a builder hold nothing (`builder::draw_as`).
         let held = match scene::state(cpu, |s| s.builders.remove(&base)) {
-            Some(builder) => builder.held(),
+            Some(builder) => {
+                super::builder::face::leave(cpu, base, &builder);
+                builder.held()
+            }
             None => {
+                let face = scene::state(cpu, |s| s.faces.remove(&base));
                 let groups = mesh.unwrap_or_default().groups;
-                groups.iter().flat_map(Group::held).collect()
+                let groups = groups.iter().flat_map(Group::held);
+                groups.chain(face.unwrap_or_default().held()).collect()
             }
         };
         for held in held {
@@ -552,8 +600,11 @@ pub(super) fn query(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let last = views_of(class) as u32 - 1;
     let index = match iid {
         super::OBJECT => 0,
-        IID_VISUAL if class != MATERIAL => 0,
+        IID_VISUAL if class != MATERIAL && class != FACE => 0,
         IID_MESH if class == MESH => 0,
+        IID_USER_VISUAL if class == USER => 0,
+        IID_FACE if class == FACE => 0,
+        IID_FACE2 if class == FACE => 1,
         IID_TEXTURE if class == TEXTURE => 0,
         IID_TEXTURE2 if class == TEXTURE => 1,
         IID_TEXTURE3 if class == TEXTURE => 2,
@@ -618,6 +669,8 @@ pub(super) fn class_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         MESH => b"Mesh\0",
         TEXTURE => b"Texture\0",
         BUILDER => b"Builder\0",
+        USER => b"UserVisual\0",
+        FACE => b"Face\0",
         _ => b"Material\0",
     };
     give_text(cpu, size, name, class)
@@ -657,7 +710,11 @@ pub(super) fn name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !cpu.bus.guest_probe(args[1], 4, true) {
         return Some(BAD_VALUE);
     }
-    let own = builder(cpu, args[0]).map(|base| super::builder::name(cpu, base));
+    let own = match builder(cpu, args[0]) {
+        Some(base) => Some(super::builder::name(cpu, base)),
+        None => object(cpu, args[0])
+            .and_then(|base| scene::state(cpu, |s| Some(s.loaded.get(&base)?.1.clone()))),
+    };
     if let Some(mut own) = own.filter(|own| !own.is_empty()) {
         own.push(0);
         return give_text(cpu, args[1], args[2], &own);
@@ -670,6 +727,27 @@ pub(super) fn name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         cpu.bus.guest_write_8(args[2], 0);
     }
     cpu.bus.guest_write_32(args[1], 0);
+    Some(0)
+}
+
+// User visuals.
+
+/// CreateUserVisual(function, argument, out).
+pub(super) fn create_user(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [this, function, context, out] = args[..] else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    let Some(root) = super::root(cpu, this) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if !com::write_out(cpu, out, 0) || function == 0 {
+        return Some(BAD_VALUE);
+    }
+    let Some(base) = new::<USER>(cpu, root) else {
+        return Some(E_OUTOFMEMORY);
+    };
+    scene::state(cpu, |s| s.users.insert(base, (function, context)));
+    com::write_out(cpu, out, base);
     Some(0)
 }
 
@@ -817,11 +895,12 @@ impl Mesh {
     }
 }
 
-/// Whether the meshes and mesh builders can take that many words more.
+/// Whether the meshes, mesh builders and faces can take that many words more.
 pub(super) fn room(cpu: &mut Cpu, words: usize) -> bool {
     let used: usize = scene::state(cpu, |s| {
         let meshes: usize = s.meshes.values().map(Mesh::words).sum();
-        meshes + s.builders.values().map(|b| b.words()).sum::<usize>()
+        let faces: usize = s.faces.values().map(|f| f.words()).sum();
+        meshes + faces + s.builders.values().map(|b| b.words()).sum::<usize>()
     });
     used + words <= MOST_IN_ALL
 }
@@ -1200,7 +1279,7 @@ pub(super) fn given_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Make the texture of an image or of a surface.
-fn make_texture(
+pub(super) fn make_texture(
     cpu: &mut Cpu,
     maker: u32,
     root: u32,

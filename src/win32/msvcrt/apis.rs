@@ -782,4 +782,10 @@ pub static APIS: &[Api] = &[
     cdecl("_wgetdcwd", 521, 3, io::wgetdcwd),
     cdecl("_wgetenv", 522, 1, startup::wgetenv),
     cdecl("_wputenv", 533, 1, startup::wputenv),
+    cdecl("_except_handler2", 202, 4, startup::except_handler2),
+    // CRTDLL.DLL's own functions, for its forwarders alone
+    // (forwarders.rs).
+    cdecl("__GetMainArgs", 824, 4, startup::crtdll_get_main_args),
+    cdecl("_stat_crtdll", 825, 2, io::crtdll_stat),
+    cdecl("_fstat_crtdll", 826, 2, io::crtdll_fstat),
 ];

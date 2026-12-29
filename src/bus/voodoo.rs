@@ -541,7 +541,7 @@ impl Bus {
         if let Some(to) = effect.hold_to {
             self.hold = Some(Hold { until: to, at: None });
             // Out of the code running, to the loop that holds it.
-            self.clock.deadline = self.clock.icount;
+            self.clock.due_by(self.clock.icount);
         }
         if effect.reschedule || effect.stall_to.is_some() {
             self.clock.schedule(self.next_event());

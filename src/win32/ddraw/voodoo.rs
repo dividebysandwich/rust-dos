@@ -260,6 +260,8 @@ pub fn set_mode(cpu: &mut Cpu, owner: u32, w: u32, h: u32, bpp: u32, refresh: u3
         api::ORIGIN_UPPER_LEFT,
         2,
         aux as u32,
+        // The room of a spare buffer is a Banshee's.
+        false,
     );
     let card = &mut state(cpu).card;
     if !ok {

@@ -426,6 +426,9 @@ pub struct Prepared {
     pub input: Option<String>,
     /// Its gamepad mapping's lines (`[gamepad]`, padmap.rs).
     pub pad: Vec<(String, String)>,
+    /// How it is played on a touchscreen (`[touch]`, touch.rs), its own
+    /// settings over the almanac's.
+    pub touch: crate::touch::Touch,
     /// Whether its package has launch configurations to choose from
     /// (`variants=`).
     pub variants: bool,
@@ -547,8 +550,7 @@ pub fn prepare_with_launcher(
         warnings.push(warning.to_string());
     }
     let boot_images = boots_of(&own);
-    let imported = own.game_source.is_some() || own.game_checked.is_some();
-    let came_with = imported || kept_profiles(dir).is_some();
+    let came_with = came_with(&own, dir);
     let boots = own.autoexec.iter().any(|line| starts_with_word(line, "BOOT"));
     match own.game_windows.as_deref() {
         // Its .exe runs in the built-in Windows, unless the profile's own
@@ -574,6 +576,16 @@ pub fn prepare_with_launcher(
     }
     let own_win32_depth =
         own.win32_depth.is_some() || own.says_default("emulator", "windows_color_depth");
+    // The player's own mapping, with one line even, goes before the
+    // almanac's, which they said yes to.
+    let mut pad = own.game_pad;
+    if pad.is_empty() {
+        match crate::almanac_note::Note::pad_of(text) {
+            Ok(almanac) => pad = almanac,
+            Err(problem) => warnings.push(problem),
+        }
+    }
+    let touch = own.game_touch.over(crate::almanac_note::Note::of_profile(text).touch);
     let (install, install_warnings) = crate::install::parse(&own.game_install);
     warnings.extend(install_warnings);
     let reg = dir.join(format!("{}.reg", id));
@@ -591,7 +603,8 @@ pub fn prepare_with_launcher(
         achievements: own.game_achievements,
         overlay: own.game_overlay,
         input: own.game_input,
-        pad: own.game_pad,
+        pad,
+        touch,
         variants: own.game_variants,
         install,
         registry,
@@ -710,6 +723,13 @@ fn kept_profiles(dir: &Path) -> Option<(PathBuf, Vec<MountSpec>)> {
     let kept = KEPT.lock().unwrap_or_else(|e| e.into_inner());
     let kept = kept.as_ref().filter(|kept| kept.are_in(dir))?;
     Some((kept.root.clone(), kept.allowed.clone()))
+}
+
+/// Whether the profile read as `own`, in the folder `dir`, came with a
+/// game: it was made from a package or another configuration, or is beside
+/// a configuration that isn't the user's own (`keep_profiles_to`).
+pub(crate) fn came_with(own: &config::Config, dir: &Path) -> bool {
+    own.game_source.is_some() || own.game_checked.is_some() || kept_profiles(dir).is_some()
 }
 
 /// The drives of the profile `text`, and the images it boots.
@@ -1948,6 +1968,11 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
         text.push_str(&format!("input={}\n", input));
     }
     for value in &conf.game_manuals {
+        // Its folder's name stays: that folder can move.
+        if crate::frontend_dirs::named(value) {
+            text.push_str(&format!("manual={value}\n"));
+            continue;
+        }
         let manual = crate::manuals::Manual::parse(value, &package, None);
         text.push_str(&format!("manual={}|{}\n", manual.path.display(), manual.title));
     }
@@ -1956,9 +1981,9 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
         // A [launch] that reads is written after the commands, below. One
         // with a mistake is copied, so that the profile reports it.
         None if conf.launch.is_some() => {
-            without_sections(&own, &["game", "gamepad", "drives", "autoexec", "launch"])
+            without_sections(&own, &["game", "gamepad", "touch", "drives", "autoexec", "launch"])
         }
-        None => without_sections(&own, &["game", "gamepad", "drives", "autoexec"]),
+        None => without_sections(&own, &["game", "gamepad", "touch", "drives", "autoexec"]),
     };
     let settings = config::keep_package_almanac(&settings);
     // A path among them is from the package's root too.
@@ -1981,6 +2006,12 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
         text.push_str("\n[gamepad]\n");
         for (key, value) in &pad {
             text.push_str(&format!("{}={}\n", key, value));
+        }
+    }
+    if !conf.game_touch.is_empty() {
+        text.push_str("\n[touch]\n");
+        for (key, value) in conf.game_touch.lines() {
+            text.push_str(&format!("{key}={value}\n"));
         }
     }
     text.push_str("\n[drives]\n");
@@ -2699,8 +2730,15 @@ mod tests {
                     [autoexec]\nC:\nA\n";
         let whole = text.replace("C=../DOS", "C=../../outside");
         assert_eq!(start(text).unwrap().drives.len(), 2, "the user's own");
+        // Whose gamepad mapping goes with a report, unlike a download's.
+        let imported = || {
+            let pad = crate::almanac::OwnPad::of_profile("[gamepad]\nx=space\n", &games);
+            pad.unwrap().imported
+        };
+        assert!(!imported());
 
         keep_profiles_to(Some((root.clone(), games.clone())));
+        assert!(imported());
         let kept = start(text).unwrap();
         assert_eq!(kept.drives.len(), 1, "{:?}", kept.drives);
         let told = |w: &String| w.contains("drive E") && w.contains("--config rust-dos.conf");
@@ -3702,6 +3740,49 @@ mod tests {
         assert_eq!(machine(&tandy), (Tandy, None, Some(8), false));
     }
 
+    /// Each of the profile's own `[touch]` settings goes before the
+    /// almanac's, and one that isn't known is a message.
+    #[test]
+    fn a_game_s_own_touch_settings_go_before_the_almanacs() {
+        let touch = |sections: &str| {
+            let text = format!("[game]\nname=Doom\n{sections}[autoexec]\nDOOM\n");
+            let base = Settings::default();
+            let made = prepare("doom", &base, &text, Path::new("/cfg/games"), None).unwrap();
+            (made.touch.lines(), made.warnings.len())
+        };
+        let almanacs = "[almanac]\nentry=doom\ntouch.direct_touch=on\ntouch.touch_hold=right\n";
+        let taken = vec![("direct_touch", "on"), ("touch_hold", "right")];
+        assert_eq!(touch(almanacs), (taken.clone(), 0));
+        let mixed = vec![("direct_touch", "hidden"), ("touch_hold", "right")];
+        let own = format!("{almanacs}[touch]\ndirect_touch=hidden\n");
+        assert_eq!(touch(&own), (mixed, 0));
+        let newer = format!("{almanacs}[touch]\nscroll=two\ntouch_hold=middle\n");
+        assert_eq!(touch(&newer), (taken, 2));
+        assert_eq!(touch(""), (vec![], 0));
+    }
+
+    /// The gamepad plays what the profile's own `[gamepad]` says, else the
+    /// almanac's mapping that the player took, never a mix of the two.
+    #[test]
+    fn a_game_s_own_gamepad_mapping_goes_before_the_almanacs() {
+        let pad = |sections: &str| {
+            let text = format!("[game]\nname=Doom\n{sections}[autoexec]\nDOOM\n");
+            let base = Settings::default();
+            let made = prepare("doom", &base, &text, Path::new("/cfg/games"), None).unwrap();
+            (made.pad, made.warnings.len())
+        };
+        let line = |key: &str, value: &str| vec![(key.to_string(), value.to_string())];
+        let note = "[almanac]\nentry=doom\ngamepad.b=ctrl Fire\n";
+        assert_eq!(pad(note), (line("b", "ctrl Fire"), 0));
+        assert_eq!(
+            pad(&format!("[gamepad]\nx=space\n{note}")),
+            (line("x", "space"), 0)
+        );
+        // Somebody edited it into something the almanac never sends.
+        let (lines, warnings) = pad(&note.replace("ctrl", "quit"));
+        assert_eq!((lines.len(), warnings), (0, 1));
+    }
+
     /// The upscaler is a setting of its own, however the configuration
     /// spells it: a profile's look goes with it, before and after the
     /// settings window has rewritten an old `shader=xbrz` line.
@@ -4095,6 +4176,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let conf = "[game]\nname=Pool of Radiance\nmanual=DOCS/Rules.pdf|Rule book\n\n[emulator]\ncycles=8000\n\n\
+                    [touch]\ndirect_touch=on\ntouch_hold=right\n\n\
                     [drives]\nD=CD cdrom\n\n[autoexec]\nC:\nSTART\n";
         let data = crate::archive::zip::tests::zip(&[
             ("POOL/rust-dos.conf", conf.as_bytes(), false),
@@ -4118,6 +4200,9 @@ mod tests {
         assert_eq!(prepared.drives[1].opts.kind, crate::disk::DriveKind::CdRom);
         assert_eq!(prepared.settings.cycles, crate::config::Settings::from_config(&config::parse("[emulator]\ncycles=8000\n", &dir, None)).cycles);
         assert_eq!(prepared.autoexec, ["C:", "START"]);
+        assert_eq!(prepared.touch.lines(), [("direct_touch", "on"), ("touch_hold", "right")]);
+        let (_, imported) = crate::almanac::touch_to_report(&text, &games).unwrap();
+        assert!(imported, "they came with the game");
         assert!(prepared.overlay);
         let shown: Vec<(String, PathBuf)> = manuals(&games, &id, &text, None).into_iter().map(|m| (m.title, m.path)).collect();
         assert_eq!(

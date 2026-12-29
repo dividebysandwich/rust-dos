@@ -529,6 +529,23 @@ pub fn flags(cpu: &Cpu, handle: u16) -> u16 {
     flags
 }
 
+/// What KERNEL's functions for loaders leave in CX for an empty block:
+/// the high byte of its flags as GlobalFlags gives them on Windows 98 SE,
+/// where a discardable code segment has 0800h too
+/// (fixtures/probe-win16-loader-registers). None for a block that has
+/// memory, and for none.
+pub fn empty_flags(cpu: &Cpu, handle: u16) -> Option<u16> {
+    let a = arena(&cpu.bus.win32.win16, handle).filter(|a| a.base == 0)?;
+    let mut flags = GMEM_DISCARDED;
+    if a.flags & GA_DISCARDABLE != 0 {
+        flags |= GMEM_DISCARDABLE;
+        if a.flags & GA_DGROUP == 0 {
+            flags |= 0x0800;
+        }
+    }
+    Some(flags >> 8)
+}
+
 /// GlobalHandle: the handle of the block whose selector is `sel`, or 0.
 pub fn handle_of(cpu: &Cpu, sel: u16) -> u16 {
     arena(&cpu.bus.win32.win16, sel).map_or(0, |a| a.handle)
@@ -590,6 +607,12 @@ fn free_where(cpu: &mut Cpu, which: impl Fn(&State, &Arena) -> bool) {
     for h in handles {
         free(cpu, h);
     }
+}
+
+/// Whether an ordinary clipboard block was given to the system.
+pub(super) fn clipboard_owned(cpu: &Cpu, handle: u16) -> bool {
+    arena(&cpu.bus.win32.win16, handle)
+        .is_some_and(|block| block.owner == 0 && *block.owner_given && block.size != 0)
 }
 
 /// FarSetOwner(handle, owner).

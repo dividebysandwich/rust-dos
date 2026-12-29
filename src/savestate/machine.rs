@@ -16,6 +16,7 @@ const SSE_VERSION: u16 = 1;
 const K6_VERSION: u16 = 1;
 const IDLE_VERSION: u16 = 1;
 const RC_VERSION: u16 = 1;
+const PROG_VERSION: u16 = 1;
 const CRLF_VERSION: u16 = crate::batch::TRANSIENT_SAVED;
 /// The CRLF versions this rust-dos loads: its own, and 1, without
 /// COMMAND.COM's transient part (`batch::CrLf::reloaded`).
@@ -62,6 +63,7 @@ fn write(cpu: &Cpu, w: &mut Writer, to_file: bool) {
     w.section(b"K6  ", K6_VERSION, |w| cpu.k6.save(w));
     w.section(b"IDLE", IDLE_VERSION, |w| cpu.os_idles.save(w));
     w.section(b"RC  ", RC_VERSION, |w| cpu.rc_resume.save(w));
+    w.section(b"PROG", PROG_VERSION, |w| cpu.shell_program.save(w));
     w.section(b"CRLF", CRLF_VERSION, |w| cpu.batch.crlf.save(w));
     w.section(b"ANSI", ANSI_VERSION, |w| cpu.ansi.save(w));
     owners::save(cpu, w, to_file);
@@ -184,6 +186,13 @@ fn load_sections(cpu: &mut Cpu, data: &[u8]) -> Result<Vec<String>> {
         cpu.rc_resume.load(&mut r.section(b"RC  ", RC_VERSION)?)?;
     } else {
         cpu.rc_resume = None;
+    }
+    // A state from before the shell noted its program has none noted.
+    if r.next_is(b"PROG") {
+        cpu.shell_program
+            .load(&mut r.section(b"PROG", PROG_VERSION)?)?;
+    } else {
+        cpu.shell_program = 0;
     }
     // A state from before the shell's CR LFs followed COMMAND.COM's prints
     // none before the next prompt.
@@ -871,6 +880,20 @@ mod tests {
         let rc = parts.iter().find(|(name, _)| name == "RC").expect("the section").1.clone();
         load(&mut cpu, &state[..rc.start]).unwrap();
         assert!(cpu.rc_resume.is_none());
+    }
+
+    #[test]
+    fn a_state_keeps_the_program_the_shell_started() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.shell_program = 0x1234;
+        let (state, parts) = save_parts(&cpu);
+        cpu.shell_program = 0;
+        load(&mut cpu, &state).unwrap();
+        assert_eq!(cpu.shell_program, 0x1234);
+        let found = parts.iter().find(|(name, _)| name == "PROG");
+        let program = found.expect("the section").1.clone();
+        load(&mut cpu, &state[..program.start]).unwrap();
+        assert_eq!(cpu.shell_program, 0);
     }
 
     #[test]

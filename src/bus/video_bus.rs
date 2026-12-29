@@ -351,7 +351,7 @@ impl Bus {
         if each == 0 {
             return None;
         }
-        let left = self.clock.deadline.saturating_sub(self.clock.icount).min(u64::MAX >> 17) << 16;
+        let left = self.clock.due().saturating_sub(self.clock.icount).min(u64::MAX >> 17) << 16;
         let charged = self.clock.video_frac as u64 + self.video_cost.reads.get();
         let n = left.saturating_sub(charged).div_ceil(each);
         Some(n.clamp(1, u32::MAX as u64) as u32)

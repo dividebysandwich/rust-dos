@@ -189,6 +189,16 @@ impl Pic {
             && self.slave.highest(1 << (irq - 8)) == Some(irq - 8)
     }
 
+    /// Whether no line of the same or a higher priority than `irq` is in
+    /// service, as `would_take` asks, whether or not `irq` is masked.
+    pub fn outranks_service(&self, irq: u8) -> bool {
+        let first = |isr: u8| isr.trailing_zeros() as u8;
+        if irq < 8 {
+            return first(self.master.isr) > irq;
+        }
+        first(self.master.isr) > CASCADE && first(self.slave.isr) > irq - 8
+    }
+
     /// Withdraw a request for `irq` that hasn't been delivered.
     pub fn lower(&mut self, irq: u8) {
         if irq < 8 {
@@ -275,6 +285,7 @@ mod tests {
         pic.master.imr &= !(1 << 2);
         pic.master.isr = 1 << 1;
         assert!(!pic.would_take(12), "IRQ 1 in service on the master");
+        assert!(!pic.outranks_service(12));
         pic.master.isr = 0;
         pic.slave.isr = 1 << 3;
         assert!(!pic.would_take(12), "IRQ 11 in service on the slave");

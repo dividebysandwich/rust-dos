@@ -1104,6 +1104,7 @@ fn settings(dir: &Path) -> rust_dos::config::Settings {
     // the two runs compare.
     s.fps_cap = rust_dos::frame_cap::DEFAULT;
     s.powervr = Some(rust_dos::powervr::Chip::Pcx2);
+    s.reelmagic = true;
     s.capture_dir = dir.join("capture");
     // The CD drive reads at 4x (`cd_speed`), so the read of the image's
     // sector 16 waits for the drive and its head is in the state (`CDTM`).
@@ -1298,6 +1299,8 @@ enum Extra {
     /// end. While it waits, the debugger's hook looks at every
     /// instruction, which runs the machine on the interpreter.
     Wait,
+    /// Stop once more before the display latches a register change.
+    PendingMode,
 }
 
 /// Run the script in `frames`, as the main loop runs the machine in
@@ -1365,7 +1368,7 @@ fn run(name: &str, mut frames: Frames, leak: Leak, extra: Extra) -> Vec<Snapshot
             cpu.bus.sync_display();
             let (width, height) = rust_dos::video::frame_size(&cpu.bus);
             if picture.resize(width, height) {
-                cpu.bus.vga.mark_dirty_full();
+                cpu.bus.vga.request_repaint();
             }
             if cpu.bus.vga.dirty {
                 rust_dos::video::render_screen(&mut picture, &cpu.bus);
@@ -1406,6 +1409,17 @@ fn run(name: &str, mut frames: Frames, leak: Leak, extra: Extra) -> Vec<Snapshot
         );
         let stop = super::profile::Control { enabled: Some(false), ..Default::default() };
         reply(&mut cpu, &mut hub, Cmd::ProfileControl(stop));
+    }
+    if extra == Extra::PendingMode {
+        // The regular stops are after the display has settled. Toggle
+        // 256 colours through Graphics Mode and save before retrace.
+        assert!(snapshots.last().unwrap().part("VMSW").is_none());
+        cpu.bus.io_write(0x3CE, 5);
+        let graphics = cpu.bus.io_read(0x3CF);
+        cpu.bus.io_write(0x3CF, graphics ^ 0x40);
+        let pending = Snapshot::of(&cpu, &picture, &sound);
+        assert!(pending.part("VMSW").is_some());
+        snapshots.push(pending);
     }
     snapshots
 }
@@ -1589,6 +1603,7 @@ const ABSENT_SECTIONS: &[(&str, &str)] = &[
     ("CMS", "the CMS chips are a Game Blaster's or an SB 2.0's: the machine's card is an AWE32"),
     ("VFX1", "the VFX1 headset is a VR headset's: its tracking is the host's, as the VR pads are"),
     ("W32", "the built-in Windows runs Win32 programs, which the run doesn't start"),
+    ("CDKP", "the built-in Windows keeps CD file sectors: the run uses DOS"),
     ("RTCA", "the clock's alarm, which the run's program never enables"),
     ("LOCK", "file region locks (INT 21h AH=5Ch), which the run's program never takes"),
     ("LABL", "labels SetVolumeLabelA gave drives: the run starts no Win32 program"),
@@ -1634,6 +1649,7 @@ const STILL: &[(&str, &str)] = &[
     ("ANSI", "the console's ANSI.SYS state: the run's program writes no escape sequences"),
     ("KEYQ", "queued keys INT 09h hasn't taken yet, none left at the stops"),
     ("GFIX", "the game fixes that applied: no fix is for the run's program"),
+    ("RMGC", "the ReelMagic card's films: the run's program plays none"),
 ];
 
 /// The `Bus` fields saved as a section of their own (or in one with the
@@ -1659,6 +1675,7 @@ const SECTION_FIELDS: &[(&str, &str)] = &[
     ("isapnp", "PNP"),
     ("adlib_gold", "AGLD"),
     ("adlib_gold_line", "AGLD"),
+    ("reelmagic", "RMGC"),
     ("cms", "CMS"),
     ("vfx1", "VFX1"),
     ("win32", "W32"),
@@ -1694,7 +1711,12 @@ fn saved_bus_fields() -> Vec<String> {
 /// run fails here.
 #[test]
 fn the_run_reaches_every_part_of_the_machine() {
-    let snapshots = run("coverage", Frames::new(16, 25, 0xC0FE), Leak::None, Extra::None);
+    let snapshots = run(
+        "coverage",
+        Frames::new(16, 25, 0xC0FE),
+        Leak::None,
+        Extra::PendingMode,
+    );
     let (prompt, during) = snapshots.split_first().unwrap();
     let parts: BTreeSet<&str> = snapshots.iter().flat_map(|s| s.parts.iter().map(|(n, _)| n.as_str())).collect();
     let sections: BTreeSet<&str> = parts.iter().map(|p| p.split('.').next().unwrap()).collect();

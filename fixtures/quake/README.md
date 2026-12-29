@@ -25,8 +25,8 @@ disc image.
 - **What it reaches:** the software renderer's x87 code, on the
   recompiler. From 8 to 10 s the control word was 0C7Fh in 123 of 154
   looks 13 ms apart: sums chopped to 24 bits, which the recompiler has
-  inline on x86-64. It was 037Fh in most of the others: sums at 64 bits,
-  which it hands to its routine.
+  inline. It was 037Fh in most of the others: sums at 64 bits, which it
+  hands to its routine.
 - **Limits:** the stops are at fixed emulated times, with no waits.
   `-nocdaudio` keeps the game from stopping at a "Press a key" notice
   without a CD.

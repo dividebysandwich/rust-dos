@@ -82,6 +82,13 @@ fn push_mem(code: &mut Code, mem: u16) {
     code.emit(&[0xFF, 0x36, lo(mem), hi(mem)]);
 }
 
+/// Check how many items the frame's menu bar has.
+fn expect_items(code: &mut Code, count: u16, fail: u8) {
+    push_mem(code, MAIN_MENU);
+    code.call("USER", 263); // GetMenuItemCount
+    expect_ax(code, count, fail);
+}
+
 /// Check recorded activation record `idx` (0-based):
 /// (expected_hwnd_mem, expected_wp, expected_lo_mem, expected_hi_mem_or_zero).
 fn check_act(
@@ -242,6 +249,8 @@ fn win16_mdi_activate_getactive_and_setmenu_translate() {
         .call("USER", 111);
     expect_ax_mem(&mut code, C1, 11);
     expect_dx(&mut code, 1, 12);
+    // The child's icon and its three buttons are on the bar with "Window".
+    expect_items(&mut code, 5, 70);
 
     // Restore C1 -> WM_MDIGETACTIVE returns AX=C1, DX=0.
     push_mem(&mut code, CLIENT);
@@ -256,6 +265,9 @@ fn win16_mdi_activate_getactive_and_setmenu_translate() {
         .call("USER", 111);
     expect_ax_mem(&mut code, C1, 13);
     expect_dx(&mut code, 0, 14);
+    // They went, as on Windows 98 SE (fixtures/probe-menu-bar-rows): the
+    // buttons stayed.
+    expect_items(&mut code, 1, 71);
 
     // Create C2 -> C1 gets (wp=0, lo=C2, hi=C1), C2 gets (wp=1, lo=C2, hi=C1).
     push_mem(&mut code, CLIENT);

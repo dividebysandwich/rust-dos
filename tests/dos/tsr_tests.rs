@@ -360,6 +360,9 @@ fn tsr_loaded_by_a_program_gives_back_the_rest_of_its_memory() {
     cpu.set_dx(0x200);
     cpu.set_es(parent);
     cpu.set_bx(0x220);
+    // As the INT 21h leaves it, with its frame on the stack: DOS goes back
+    // to the parent through that, and it is inside the parent's block.
+    cpu.set_sp(cpu.sp() - 6);
     cpu.set_ax(0x4B00);
     int21::handle(&mut cpu);
     let driver = cpu.current_psp;
@@ -376,6 +379,78 @@ fn tsr_loaded_by_a_program_gives_back_the_rest_of_its_memory() {
     cpu.set_bx(0x1000);
     int21(&mut cpu, 0x48);
     assert!(!cpu.get_cpu_flag(CpuFlags::CF), "allocation failed, max free {:04X}", cpu.bx());
+
+    // The parent ends, and the driver stays: its memory isn't given to the
+    // next program, and what it hooked is still its own. What the parent
+    // hooked itself is put back, rust-dos's own choice
+    // (`bios::restore_ivt`).
+    let unhooked = ivt(&cpu, 0x81);
+    set_ivt(&mut cpu, 0x80, driver, 0x0180);
+    set_ivt(&mut cpu, 0x81, parent, 0x0180);
+    int21(&mut cpu, 0x4C);
+    cpu.load_shell();
+    assert_eq!(ivt(&cpu, 0x80), (driver, 0x0180));
+    assert_eq!(ivt(&cpu, 0x81), unhooked);
+    let chain = walk(&mut cpu.bus);
+    assert!(chain[0].1.is_free(), "the parent's memory is free");
+    let environment = cpu.bus.read_16(driver as usize * 16 + 0x2C);
+    let kept: Vec<u16> = chain
+        .iter()
+        .filter(|(_, m)| m.owner == driver)
+        .map(|(seg, _)| seg + 1)
+        .collect();
+    assert_eq!(kept, [environment, driver], "it didn't free its environment");
+    assert_eq!(cpu.transient_segment(), driver + 0x21);
+
+    // What the next program allocates goes into the free memory below the
+    // driver. When the program is stopped, it is free again, and no vector
+    // leads there.
+    assert!(cpu.load_executable("PARENT.COM", None));
+    cpu.set_bx(0x10);
+    int21(&mut cpu, 0x48);
+    assert!(!cpu.get_cpu_flag(CpuFlags::CF));
+    let block = cpu.ax();
+    assert!(block < driver, "below the driver");
+    set_ivt(&mut cpu, 0x81, block, 0);
+    cpu.close_program();
+    cpu.load_shell();
+    assert_eq!(walk(&mut cpu.bus), chain);
+    assert_eq!(ivt(&cpu, 0x81), unhooked);
+}
+
+#[test]
+fn a_program_that_ends_as_a_psp_it_made_leaves_its_memory_in_use() {
+    // A program that moves itself: a PSP elsewhere (AH=26h), made current
+    // (AH=50h), that ends with AH=4Ch. Its terminate address is the
+    // shell's, so the program ends with it. The program's own
+    // memory stays in use (fixtures/probe-dos-resident-child, "made PSP").
+    let mut cpu = Cpu::new(scratch("made_psp_ends", &[("APP.COM", &[0xEB, 0xFE])]));
+    cpu.load_shell();
+    assert!(cpu.load_executable("APP.COM", None));
+    let app = cpu.current_psp;
+    cpu.set_es(app);
+    cpu.set_bx(0x1000);
+    int21(&mut cpu, 0x4A);
+    cpu.set_bx(0x100);
+    int21(&mut cpu, 0x48);
+    assert!(!cpu.get_cpu_flag(CpuFlags::CF));
+    let made = cpu.ax();
+    cpu.set_dx(made);
+    int21(&mut cpu, 0x26);
+    cpu.set_bx(made);
+    int21(&mut cpu, 0x50);
+    assert_eq!(cpu.current_psp, made);
+
+    int21(&mut cpu, 0x4C);
+    assert_eq!(cpu.state, CpuState::RebootShell);
+    cpu.load_shell();
+    let kept: Vec<(u16, u16)> = walk(&mut cpu.bus)
+        .iter()
+        .filter(|(_, m)| m.owner == app)
+        .map(|(seg, m)| (seg + 1, m.size))
+        .collect();
+    assert_eq!(kept, [(app, 0x1000), (made, 0x100)]);
+    assert_eq!(cpu.transient_segment(), made + 0x101);
 }
 
 #[test]

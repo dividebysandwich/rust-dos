@@ -624,17 +624,13 @@ fn rounded(cpu: &mut Cpu, order: Option<std::cmp::Ordering>) {
 
 // FABS: Absolute Value
 pub fn fabs(cpu: &mut Cpu) {
-    let mut st0 = cpu.fpu_get(0);
-    st0.set_sign(false);
-    cpu.fpu_set(0, st0);
+    cpu.fpu_abs();
     cpu.set_fpu_flag(FpuFlags::C1, false);
 }
 
 // FCHS: Change Sign
 pub fn fchs(cpu: &mut Cpu) {
-    let mut st0 = cpu.fpu_get(0);
-    st0.neg();
-    cpu.fpu_set(0, st0);
+    cpu.fpu_neg();
     cpu.set_fpu_flag(FpuFlags::C1, false);
 }
 
@@ -699,8 +695,8 @@ pub fn fscale(cpu: &mut Cpu) {
     }
     // ST(1) truncated toward 0 from all 64 bits of its significand: as a
     // double, 4 - 2^-62 would round to 4 first. `round_int` gives nothing
-    // for a denormal or a zero (a power of 0) or from 2^63 up. A power
-    // past the 80 bits' range either way gives what one just past it does.
+    // for a zero (a power of 0) or from 2^63 up. A power past the 80 bits'
+    // range either way gives what one just past it does.
     let power = match st1.round_int(3) {
         Some(n) => n.clamp(-70000, 70000) as i32,
         None if st1.is_denormal() => 0,

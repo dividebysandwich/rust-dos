@@ -451,7 +451,7 @@ pub fn times(cpu: &mut Cpu) -> Vec<(u32, u64, u64)> {
 }
 
 /// The running thread, if one runs.
-fn current(win32: &Win32) -> Option<At> {
+pub(crate) fn current(win32: &Win32) -> Option<At> {
     let process = win32.processes.get(win32.running)?;
     Some((win32.running, process.current?))
 }
@@ -654,6 +654,18 @@ fn next_ready(win32: &Win32, after: Option<At>) -> Option<At> {
     next_where(win32, after, |at| can_run(win32, at))
 }
 
+/// The thread that runs after the idle loop: of those that can, the first
+/// in order of the highest priority, as Microsoft's "Scheduling
+/// Priorities" says ("the system assigns time slices in a round-robin
+/// fashion to all threads with the highest priority"). So the multimedia
+/// thread makes a timer's call before a thread that the same moment woke
+/// takes its WM_TIMER.
+fn first_ready(win32: &Win32) -> Option<At> {
+    let first = next_ready(win32, None)?;
+    let mine = win32.processes[first.0].threads[first.1].priority;
+    higher(win32, mine).or(Some(first))
+}
+
 /// Whether the thread `at` can run: it is ready, and the Win16 lock lets
 /// it.
 fn can_run(win32: &Win32, (p, t): At) -> bool {
@@ -845,7 +857,7 @@ fn idle(cpu: &mut Cpu) {
 /// next interrupt.
 pub fn idle_trap(cpu: &mut Cpu) {
     wake(cpu);
-    match next_ready(&cpu.bus.win32, None) {
+    match first_ready(&cpu.bus.win32) {
         Some(at) => enter(cpu, at),
         None if super::dosvm::resume_idle(cpu) => {}
         None if super::dosvm::start_idle(cpu) => {}
@@ -868,7 +880,7 @@ pub fn after_interrupt(cpu: &mut Cpu, ctx: Context) {
     let now = cpu.bus.clock.now_micros();
     let win32 = &mut cpu.bus.win32;
     match current(win32) {
-        None => match next_ready(win32, None) {
+        None => match first_ready(win32) {
             Some(at) => enter(cpu, at),
             None => super::system::enter_user(cpu, &ctx),
         },
@@ -1158,6 +1170,8 @@ pub fn hold_for_cd(cpu: &mut Cpu, caller: Option<(usize, usize)>) {
     }
     let ns = cpu.bus.disk_io.take_cd_pending();
     let deadline = cpu.bus.clock.now_micros() + ns.div_ceil(1000);
+    let held_until = &mut cpu.bus.disk_io.cd_held_until;
+    *held_until = (*held_until).max(deadline);
     let tid = process(cpu).current_thread().map_or(0, |t| t.id);
     if crate::win16::current_task(cpu).is_some() {
         let now = cpu.bus.clock.now_micros();

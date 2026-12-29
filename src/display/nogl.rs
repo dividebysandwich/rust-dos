@@ -94,6 +94,10 @@ impl GlScreen {
         match *self {}
     }
 
+    pub fn share(&self) -> Result<(), String> {
+        match *self {}
+    }
+
     pub fn cards(&mut self) -> &mut NoCards {
         match *self {}
     }
@@ -135,6 +139,14 @@ impl GlScreen {
 pub enum NoCards {}
 
 impl NoCards {
+    pub fn wants_compiler(&self, _bus: &Bus, _renderer: Renderer) -> bool {
+        match *self {}
+    }
+
+    pub fn set_compiler(&mut self, _bus: &mut Bus, _shared: Result<(), String>) {
+        match *self {}
+    }
+
     pub fn run_voodoo(
         &mut self,
         _bus: &mut Bus,

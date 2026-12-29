@@ -291,6 +291,78 @@ fn a_periodic_timer_fires_once_a_period_of_emulated_time() {
     }
 }
 
+const PLACE_START: u32 = 0x00;
+const PLACE_CALLED: u32 = 0x08;
+const PLACE_NOW: u32 = 0x10;
+
+/// A one-shot timer of 10 ms set half a millisecond after timeGetTime
+/// moved on. The exit code is the time from there to its call, in units
+/// of 119 counts of QueryPerformanceCounter's 1193180 a second, 0.1 ms.
+fn timer_place_program() -> Vec<u8> {
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["QueryPerformanceCounter", "Sleep", "ExitProcess"]),
+        ("WINMM.dll", &["timeSetEvent", "timeGetTime"]),
+    ];
+    program(imports, &[0; 0x20], |a, l| {
+        // The callback's address in EBP, which the CALL over it pushes.
+        let mut start = a.create_label();
+        a.call(start)?;
+        a.push(l.at(PLACE_CALLED) as i32)?;
+        a.call(l.import(0))?;
+        a.ret_1(20)?;
+        a.set_label(&mut start)?;
+        a.pop(ebp)?;
+        a.call(l.import(4))?;
+        a.mov(esi, eax)?;
+        let mut same = a.create_label();
+        a.set_label(&mut same)?;
+        a.call(l.import(4))?;
+        a.cmp(eax, esi)?;
+        a.je(same)?;
+        a.push(l.at(PLACE_START) as i32)?;
+        a.call(l.import(0))?;
+        let mut early = a.create_label();
+        a.set_label(&mut early)?;
+        a.push(l.at(PLACE_NOW) as i32)?;
+        a.call(l.import(0))?;
+        a.mov(eax, dword_ptr(l.at(PLACE_NOW)))?;
+        a.sub(eax, dword_ptr(l.at(PLACE_START)))?;
+        a.cmp(eax, 597)?;
+        a.jb(early)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(ebp)?;
+        a.push(1)?;
+        a.push(10)?;
+        a.call(l.import(3))?;
+        call(a, l.import(1), &[50])?;
+        a.mov(eax, dword_ptr(l.at(PLACE_CALLED)))?;
+        a.sub(eax, dword_ptr(l.at(PLACE_START)))?;
+        a.xor(edx, edx)?;
+        a.mov(ecx, 119)?;
+        a.div(ecx)?;
+        a.push(eax)?;
+        a.call(l.import(2))?;
+        a.int3()
+    })
+}
+
+/// timeSetEvent's first call comes just before timeGetTime's step that
+/// ends the delay, as on Windows 98 SE after timeBeginPeriod(1)
+/// (fixtures/probe-timer-phase), and not the delay after the moment the
+/// timer was set, which is 10.5 ms here.
+#[test]
+fn a_multimedia_timer_comes_as_a_millisecond_ends() {
+    for core in CORES {
+        let mut cpu = machine("timer_place", core, &[("T.EXE", timer_place_program())], |_| {});
+        run_to_exit(&mut cpu, 20_000, |_| {});
+        // The spin that sees the first millisecond start and the switch to
+        // the timer's thread take some of the time: 0.2 ms at most.
+        let code = cpu.errorlevel;
+        assert!((107..=110).contains(&code), "{core:?}: {code} tenths of a millisecond");
+    }
+}
+
 const SPIN_FLAG: u32 = 0x00;
 const SPIN_START: u32 = 0x04;
 const SPIN_TICKS: u32 = 0x08;
@@ -876,6 +948,87 @@ fn calls_return_after_the_function_got_their_messages() {
             let got = cpu.errorlevel & count;
             assert_eq!(got, bits, "{core:?} {function:?} {critical}: {log:?}");
         }
+    }
+}
+
+/// A block written after waveOutPause and waveOutReset plays (bit 0), and
+/// one written after waveOutReset and waveOutPause doesn't (bit 1), by
+/// waveOutGetPosition 100 ms later.
+fn reset_paused_program() -> Vec<u8> {
+    const HANDLE: u32 = 0x00;
+    const TIME: u32 = 0x04;
+    const FORMAT: u32 = 0x10;
+    const HEADER: u32 = 0x40;
+    const SAMPLES: u32 = 0x100;
+    let mut data = vec![0u8; SAMPLES as usize + 44100];
+    for (i, w) in PCM.iter().enumerate() {
+        put(&mut data, FORMAT as usize + 4 * i, &w.to_le_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["Sleep", "ExitProcess"]),
+        (
+            "WINMM.dll",
+            &[
+                "waveOutOpen",
+                "waveOutPrepareHeader",
+                "waveOutWrite",
+                "waveOutPause",
+                "waveOutReset",
+                "waveOutGetPosition",
+            ],
+        ),
+    ];
+    program(imports, &data, |a, l| {
+        let handle = dword_ptr(l.at(HANDLE));
+        a.xor(ebx, ebx)?;
+        let open = [l.at(HANDLE) as i32, -1, l.at(FORMAT) as i32, 0, 0, 0];
+        call(a, l.import(2), &open)?;
+        a.mov(dword_ptr(l.at(HEADER)), l.at(SAMPLES) as i32)?;
+        a.mov(dword_ptr(l.at(HEADER + 4)), 44100)?;
+        a.push(32)?;
+        a.push(l.at(HEADER) as i32)?;
+        a.push(handle)?;
+        a.call(l.import(3))?;
+        for (bit, calls) in [[5, 6], [6, 5]].into_iter().enumerate() {
+            for import in calls {
+                a.push(handle)?;
+                a.call(l.import(import))?;
+            }
+            a.push(32)?;
+            a.push(l.at(HEADER) as i32)?;
+            a.push(handle)?;
+            a.call(l.import(4))?;
+            a.mov(esi, eax)?;
+            call(a, l.import(0), &[100])?;
+            // An MMTIME in bytes.
+            a.mov(dword_ptr(l.at(TIME)), 4)?;
+            a.push(12)?;
+            a.push(l.at(TIME) as i32)?;
+            a.push(handle)?;
+            a.call(l.import(7))?;
+            // Whether it is past the start. A failed write is neither.
+            a.xor(eax, eax)?;
+            a.cmp(dword_ptr(l.at(TIME + 4)), 0)?;
+            a.setne(al)?;
+            a.or(eax, esi)?;
+            check_eax(a, 1 - bit as i32, bit as u32)?;
+        }
+        a.push(ebx)?;
+        a.call(l.import(1))?;
+        a.int3()
+    })
+}
+
+/// waveOutReset ends a pause, as on Windows 98 SE
+/// (fixtures/probe-waveout-reset). Betrayal in Antara pauses its device,
+/// resets it and writes; its films stood still when the pause went on.
+#[test]
+fn a_wave_device_plays_after_a_reset_while_paused() {
+    for core in CORES {
+        let files = [("T.EXE", reset_paused_program())];
+        let mut cpu = machine("resetpaused", core, &files, |_| {});
+        run_to_exit(&mut cpu, 20_000, |_| {});
+        assert_eq!(cpu.errorlevel, 0b11, "{core:?}: {:?}", printed(&cpu));
     }
 }
 
@@ -2672,6 +2825,116 @@ fn the_sequencer_takes_win32s_midi_mapper_as_its_port() {
     }
 }
 
+/// MCI_OPEN with an empty element, as JumpStart Typing opens the sequencer
+/// on a screen without music, gives each device's answer on Windows 98 SE
+/// (fixtures/probe-mci-empty-element). When the sequencer opened, that
+/// game played nothing over and over and took no input.
+#[test]
+fn mci_open_answers_an_empty_element_as_windows_98s() {
+    const MCI_OPEN: i32 = 0x803;
+    const MCI_WAIT: i32 = 2;
+    const MCI_OPEN_ELEMENT: i32 = 0x200;
+    const MCI_OPEN_TYPE: i32 = 0x2000;
+    const NOT_WRITTEN: i32 = 0x7777;
+    // The device type, the element, the error and the ID left in
+    // wDeviceID.
+    const OPENS: [(&str, &str, i32, i32); 13] = [
+        ("sequencer", "", 304, 1),
+        ("avivideo", "", 274, 1),
+        ("mpegvideo", "", 277, 1),
+        ("cdaudio", "", 266, NOT_WRITTEN),
+        ("cdaudio", "C:\\X.MID", 266, NOT_WRITTEN),
+        ("sequencer", "NOFILE.MID", 275, 1),
+        ("", "", 281, NOT_WRITTEN),
+        ("", "sequencer", 281, NOT_WRITTEN),
+        ("", "sequencer!", 281, NOT_WRITTEN),
+        ("", "waveaudio!TONE.WAV", 281, NOT_WRITTEN),
+        ("", "TO!NE.WAV", 281, NOT_WRITTEN),
+        ("", "nodevice!TONE.WAV", 281, NOT_WRITTEN),
+        // The last, as it stays open.
+        ("waveaudio", "", 0, 1),
+    ];
+    const STRINGS: [(&str, i32); 18] = [
+        // Its name is "", so its type doesn't name it.
+        ("close waveaudio", 263),
+        ("status \"\" ready", 292),
+        ("sound \"\"", 0),
+        ("close all", 0),
+        ("open \"\" type sequencer alias a", 292),
+        ("open \"\" type waveaudio alias a", 292),
+        ("open new type sequencer alias a", 304),
+        ("open new type avivideo alias a", 274),
+        ("open new type mpegvideo alias a", 277),
+        ("open new type waveaudio alias a", 0),
+        ("close a", 0),
+        ("open sequencer! alias a", 263),
+        ("open TO!NE.WAV alias a", 263),
+        ("open waveaudio!TO!NE.WAV alias a", 0),
+        ("close a", 0),
+        ("open C:\\TO!NE.WAV alias a", 0),
+        // Without an element, each device opens.
+        ("open sequencer alias b", 0),
+        ("open avivideo alias c", 0),
+    ];
+    const PARMS: u32 = 0x00;
+    const TYPES: u32 = 0x20;
+    const ELEMENTS: u32 = 0x100;
+    const COMMANDS: u32 = 0x300;
+    let mut data = vec![0u8; 0x800];
+    for (i, (name, element, _, _)) in OPENS.iter().enumerate() {
+        put(&mut data, TYPES as usize + i * 16, name.as_bytes());
+        put(&mut data, ELEMENTS as usize + i * 32, element.as_bytes());
+    }
+    for (i, (command, _)) in STRINGS.iter().enumerate() {
+        put(&mut data, COMMANDS as usize + i * 0x40, command.as_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("WINMM.dll", &["mciSendCommandA", "mciSendStringA"]),
+    ];
+    // EBX, the exit code, gets the number of the first wrong answer: two
+    // for each of OPENS, its error and its ID, then one for each of
+    // STRINGS.
+    let expect = |a: &mut CodeAssembler, value: i32, number: usize| {
+        let mut right = a.create_label();
+        a.cmp(eax, value)?;
+        a.je(right)?;
+        a.test(ebx, ebx)?;
+        a.jne(right)?;
+        a.mov(ebx, number as i32)?;
+        a.set_label(&mut right)?;
+        a.nop()
+    };
+    let exe = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        for (i, &(name, _, error, id)) in OPENS.iter().enumerate() {
+            // MCI_OPEN_PARMSA's dwCallback, wDeviceID, lpstrDeviceType,
+            // lpstrElementName and lpstrAlias.
+            a.mov(dword_ptr(l.at(PARMS + 4)), NOT_WRITTEN)?;
+            a.mov(dword_ptr(l.at(PARMS + 8)), l.at(TYPES + i as u32 * 16) as i32)?;
+            a.mov(dword_ptr(l.at(PARMS + 12)), l.at(ELEMENTS + i as u32 * 32) as i32)?;
+            let kind = if name.is_empty() { 0 } else { MCI_OPEN_TYPE };
+            let flags = MCI_OPEN_ELEMENT | MCI_WAIT | kind;
+            call(a, l.import(1), &[0, MCI_OPEN, flags, l.at(PARMS) as i32])?;
+            expect(a, error, 2 * i + 1)?;
+            a.mov(eax, dword_ptr(l.at(PARMS + 4)))?;
+            expect(a, id, 2 * i + 2)?;
+        }
+        for (i, &(_, error)) in STRINGS.iter().enumerate() {
+            let command = l.at(COMMANDS + i as u32 * 0x40) as i32;
+            call(a, l.import(2), &[command, 0, 0, 0])?;
+            expect(a, error, 2 * OPENS.len() + i + 1)?;
+        }
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let files = [("T.EXE", exe), ("TO!NE.WAV", short_wav())];
+    let mut cpu = machine("mciempty", CoreMode::Normal, &files, |_| {});
+    run_to_exit(&mut cpu, 20_000, |_| {});
+    assert_eq!(cpu.errorlevel, 0, "the first wrong answer's number");
+}
+
 const AUX_CAPS: u32 = 0x00;
 const AUX_VOLUME: u32 = 0x40;
 
@@ -2770,12 +3033,10 @@ pub(super) fn clip() -> Vec<u8> {
     let frames: Vec<FrameBuffer> = (0..12)
         .map(|n| frame(if n < 6 { (81, 90, 240) } else { (41, 240, 110) }))
         .collect();
-    let seq = Mpeg1SequenceParams {
-        horizontal_size: 32,
-        vertical_size: 32,
-        picture_rate_code: 3,
-        ..Default::default()
-    };
+    let seq = Mpeg1SequenceParams::default()
+        .with_horizontal_size(32)
+        .with_vertical_size(32)
+        .with_picture_rate_code(3);
     encode_mpeg1_display_order_sequence(&frames, 2, 2, &seq, 4, 1, 1).unwrap()
 }
 
@@ -4656,6 +4917,319 @@ fn mciwnd_plays_an_avi_file_in_a_child_window() {
         run_to_exit(&mut cpu, 20_000, |_| {});
         assert_eq!(cpu.errorlevel, 0x7F, "{core:?}: {:?}", printed(&cpu));
     }
+}
+
+/// MCIWnd's palette messages on a desktop of 256 colours, with a movie
+/// that has a palette, as Windows 98 SE answers them
+/// (fixtures/probe-mciwnd-palette). The program has its own palette in
+/// front first. It exits with a bit for each check: MCIWNDM_REALIZE of 1
+/// leaves the system palette to the program (bit 0) and MCIWNDM_REALIZE of
+/// 0 takes it for the movie (bit 1), which leaves the window to paint (bit
+/// 2). MCIWNDM_SETPALETTE returns 0 (bit 3), and MCIWNDM_GETPALETTE gives
+/// another palette (bit 4) until MCI_PLAY, and then the program's (bit 5).
+/// A number that is no handle gives MCIAVI's error 620 with the device's
+/// id, 1, in the high word (bit 6). MCIWNDM_SETPALETTE of 0 and a seek give
+/// the movie its own palette again (bit 7): the seek is to the last frame,
+/// which is shown already, and draws it again with that palette.
+#[test]
+fn mciwnd_gives_and_realizes_a_palette() {
+    const WS_POPUP_VISIBLE: i32 = 0x9000_0000_u32 as i32;
+    const STYLE: i32 = 0xC00A;
+    const MCI_PLAY: i32 = 0x806;
+    const MCI_SEEK: i32 = 0x807;
+    const MCIWND_END: i32 = -2;
+    const MCIWNDM_REALIZE: i32 = 0x476;
+    const MCIWNDM_GETPALETTE: i32 = 0x47E;
+    const MCIWNDM_SETPALETTE: i32 = 0x47F;
+    const ENTRY: u32 = 0x30;
+    const LOGPALETTE: u32 = 0x40;
+    let own = [[50, 100, 200], [90, 160, 30]];
+    let movie = 200 | 100 << 8 | 50 << 16;
+    let mut data = vec![0u8; LOGPALETTE as usize + 4 + 236 * 4];
+    put(&mut data, MCIWND_CLIP as usize, b"C:\\CLIP.AVI\0");
+    put(&mut data, MCIWND_STATIC as usize, b"Static\0");
+    put(&mut data, LOGPALETTE as usize, &[0, 3, 236, 0]);
+    for i in 0..236 {
+        let at = LOGPALETTE as usize + 4 + i * 4;
+        put(&mut data, at, &[1, 2, i as u8, 0]);
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("MSVFW32.dll", &["MCIWndCreateA"]),
+        (
+            "USER32.dll",
+            &[
+                "CreateWindowExA",
+                "GetDC",
+                "SendMessageA",
+                "GetUpdateRect",
+                "ValidateRect",
+            ],
+        ),
+        (
+            "GDI32.dll",
+            &[
+                "CreatePalette",
+                "SelectPalette",
+                "RealizePalette",
+                "GetSystemPaletteEntries",
+            ],
+        ),
+        ("KERNEL32.DLL", &["Sleep"]),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        let name = l.at(MCIWND_STATIC) as i32;
+        let args = [0, name, 0, WS_POPUP_VISIBLE, 0, 0, 100, 100, 0, 0, 0, 0];
+        call(a, l.import(2), &args)?;
+        a.mov(esi, eax)?;
+        a.push(l.at(MCIWND_CLIP) as i32)?;
+        a.push(STYLE)?;
+        a.push(0)?;
+        a.push(esi)?;
+        a.call(l.import(1))?;
+        a.add(esp, 16)?;
+        a.mov(edi, eax)?;
+        // The program's palette in front, in its own window.
+        call(a, l.import(7), &[l.at(LOGPALETTE) as i32])?;
+        a.mov(ebp, eax)?;
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        a.mov(esi, eax)?;
+        a.push(0)?;
+        a.push(ebp)?;
+        a.push(esi)?;
+        a.call(l.import(8))?;
+        a.push(esi)?;
+        a.call(l.import(9))?;
+        a.push(0)?;
+        a.push(edi)?;
+        a.call(l.import(6))?;
+        let send = |a: &mut CodeAssembler, msg: i32, wparam: Option<i32>| {
+            a.push(0)?;
+            match wparam {
+                Some(v) => a.push(v)?,
+                None => a.push(ebp)?,
+            }
+            a.push(msg)?;
+            a.push(edi)?;
+            a.call(l.import(4))
+        };
+        for (background, entry, bit) in [(1, 0x0201, 0), (0, movie, 1)] {
+            send(a, MCIWNDM_REALIZE, Some(background))?;
+            a.push(l.at(ENTRY) as i32)?;
+            a.push(1)?;
+            a.push(10)?;
+            a.push(esi)?;
+            a.call(l.import(10))?;
+            a.mov(eax, dword_ptr(l.at(ENTRY)))?;
+            check_eax(a, entry, bit)?;
+        }
+        a.push(0)?;
+        a.push(0)?;
+        a.push(edi)?;
+        a.call(l.import(5))?;
+        check_eax(a, 1, 2)?;
+        send(a, MCIWNDM_SETPALETTE, None)?;
+        check_eax(a, 0, 3)?;
+        // Whether the device's palette is the program's: 0 or 1.
+        let is_own = |a: &mut CodeAssembler| {
+            send(a, MCIWNDM_GETPALETTE, Some(0))?;
+            a.xor(ecx, ecx)?;
+            a.cmp(eax, ebp)?;
+            a.sete(cl)?;
+            a.mov(eax, ecx)
+        };
+        is_own(a)?;
+        check_eax(a, 0, 4)?;
+        send(a, MCI_PLAY, Some(0))?;
+        is_own(a)?;
+        check_eax(a, 1, 5)?;
+        send(a, MCIWNDM_SETPALETTE, Some(0x1234))?;
+        check_eax(a, 1 << 16 | 620, 6)?;
+        // The whole movie plays with the program's palette in front.
+        call(a, l.import(11), &[1000])?;
+        let entry = |a: &mut CodeAssembler| {
+            a.push(l.at(ENTRY) as i32)?;
+            a.push(1)?;
+            a.push(10)?;
+            a.push(esi)?;
+            a.call(l.import(10))?;
+            a.mov(eax, dword_ptr(l.at(ENTRY)))
+        };
+        entry(a)?;
+        a.push(eax)?;
+        send(a, MCIWNDM_SETPALETTE, Some(0))?;
+        a.push(MCIWND_END)?;
+        a.push(0)?;
+        a.push(MCI_SEEK)?;
+        a.push(edi)?;
+        a.call(l.import(4))?;
+        is_own(a)?;
+        a.mov(ebp, eax)?;
+        entry(a)?;
+        a.pop(ecx)?;
+        // Zero if the entry was the program's, and is the movie's, and the
+        // device's palette isn't the program's.
+        a.xor(ecx, 0x0201)?;
+        a.xor(eax, movie)?;
+        a.or(eax, ecx)?;
+        a.or(eax, ebp)?;
+        check_eax(a, 0, 7)?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let files = [
+        ("T.EXE", exe),
+        ("CLIP.AVI", avi_clip_of(&[[0; 3]; 2], &own)),
+    ];
+    let mut cpu = machine("mciwnd_palette", CoreMode::Normal, &files, |cpu| {
+        cpu.bus.win32.depth = rust_dos::config::DesktopDepth::Palette;
+    });
+    run_to_exit(&mut cpu, 20_000, |_| {});
+    assert_eq!(cpu.errorlevel, 0xFF, "{:?}", printed(&cpu));
+}
+
+/// MCIWnd's palette messages where the window has no palette to give, and
+/// the two that windows send, as Windows 98 SE answers them
+/// (fixtures/probe-mciwnd-palette). The exit code has a bit for each check:
+/// with no device MCI_PLAY (bit 0) and MCIWNDM_SETPALETTE (bit 1) return 0.
+/// With a sound MCIWNDM_SETPALETTE is MCIERR_UNRECOGNIZED_COMMAND (bit 2)
+/// and MCIWNDM_GETPALETTE 0 (bit 3). With a movie WM_PALETTECHANGED from
+/// the window itself leaves nothing to paint (bit 4), one from another
+/// window does (bit 5), and WM_QUERYNEWPALETTE takes the system palette for
+/// a movie that MCIWNDM_REALIZE of 1 had put behind the program's (bit 6).
+#[test]
+fn mciwnd_answers_palette_messages_without_a_palette() {
+    const WS_POPUP_VISIBLE: i32 = 0x9000_0000_u32 as i32;
+    const STYLE: i32 = 0xC00A;
+    const MCI_PLAY: i32 = 0x806;
+    const WM_QUERYNEWPALETTE: i32 = 0x30F;
+    const WM_PALETTECHANGED: i32 = 0x311;
+    const MCIWNDM_REALIZE: i32 = 0x476;
+    const MCIWNDM_GETPALETTE: i32 = 0x47E;
+    const MCIWNDM_SETPALETTE: i32 = 0x47F;
+    const SOUND: u32 = 0x10;
+    const ENTRY: u32 = 0x30;
+    const LOGPALETTE: u32 = 0x40;
+    let own = [[50, 100, 200], [90, 160, 30]];
+    let movie = 200 | 100 << 8 | 50 << 16;
+    let mut data = vec![0u8; LOGPALETTE as usize + 4 + 236 * 4];
+    put(&mut data, MCIWND_CLIP as usize, b"C:\\CLIP.AVI\0");
+    put(&mut data, SOUND as usize, b"C:\\S.WAV\0");
+    put(&mut data, MCIWND_STATIC as usize, b"Static\0");
+    put(&mut data, LOGPALETTE as usize, &[0, 3, 236, 0]);
+    for i in 0..236 {
+        let at = LOGPALETTE as usize + 4 + i * 4;
+        put(&mut data, at, &[1, 2, i as u8, 0]);
+    }
+    let user = [
+        "CreateWindowExA",
+        "GetDC",
+        "SendMessageA",
+        "GetUpdateRect",
+        "UpdateWindow",
+    ];
+    let gdi = [
+        "CreatePalette",
+        "SelectPalette",
+        "RealizePalette",
+        "GetSystemPaletteEntries",
+    ];
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        ("MSVFW32.dll", &["MCIWndCreateA"]),
+        ("USER32.dll", &user),
+        ("GDI32.dll", &gdi),
+    ];
+    let exe = program(imports, &data, |a, l| {
+        // MCIWndCreateA(esi, 0, STYLE, file), into edi.
+        let create = |a: &mut CodeAssembler, file: i32| {
+            a.push(file)?;
+            a.push(STYLE)?;
+            a.push(0)?;
+            a.push(esi)?;
+            a.call(l.import(1))?;
+            a.add(esp, 16)?;
+            a.mov(edi, eax)
+        };
+        let send = |a: &mut CodeAssembler, msg: i32, wparam: i32| {
+            a.push(0)?;
+            a.push(wparam)?;
+            a.push(msg)?;
+            a.push(edi)?;
+            a.call(l.import(4))
+        };
+        // Whether the window is to paint, after it was painted, frame too.
+        let changed = |a: &mut CodeAssembler, own: bool, answer: i32, bit: u32| {
+            a.push(edi)?;
+            a.call(l.import(6))?;
+            a.push(0)?;
+            a.push(if own { edi } else { esi })?;
+            a.push(WM_PALETTECHANGED)?;
+            a.push(edi)?;
+            a.call(l.import(4))?;
+            a.push(0)?;
+            a.push(0)?;
+            a.push(edi)?;
+            a.call(l.import(5))?;
+            check_eax(a, answer, bit)
+        };
+        a.xor(ebx, ebx)?;
+        let name = l.at(MCIWND_STATIC) as i32;
+        let args = [0, name, 0, WS_POPUP_VISIBLE, 0, 0, 100, 100, 0, 0, 0, 0];
+        call(a, l.import(2), &args)?;
+        a.mov(esi, eax)?;
+        call(a, l.import(7), &[l.at(LOGPALETTE) as i32])?;
+        a.mov(ebp, eax)?;
+        create(a, 0)?;
+        send(a, MCI_PLAY, 0)?;
+        check_eax(a, 0, 0)?;
+        send(a, MCIWNDM_SETPALETTE, 0)?;
+        check_eax(a, 0, 1)?;
+        create(a, l.at(SOUND) as i32)?;
+        send(a, MCIWNDM_SETPALETTE, 0)?;
+        check_eax(a, 261, 2)?;
+        send(a, MCIWNDM_GETPALETTE, 0)?;
+        check_eax(a, 0, 3)?;
+        create(a, l.at(MCIWND_CLIP) as i32)?;
+        send(a, MCIWNDM_REALIZE, 1)?;
+        // The program's palette in front, in its own window.
+        a.push(esi)?;
+        a.call(l.import(3))?;
+        a.mov(esi, eax)?;
+        a.push(0)?;
+        a.push(ebp)?;
+        a.push(esi)?;
+        a.call(l.import(8))?;
+        a.push(esi)?;
+        a.call(l.import(9))?;
+        send(a, WM_QUERYNEWPALETTE, 0)?;
+        a.push(l.at(ENTRY) as i32)?;
+        a.push(1)?;
+        a.push(10)?;
+        a.push(esi)?;
+        a.call(l.import(10))?;
+        a.mov(eax, dword_ptr(l.at(ENTRY)))?;
+        check_eax(a, movie, 6)?;
+        // Another window is any value but this one's handle: the DC's here.
+        changed(a, true, 0, 4)?;
+        changed(a, false, 1, 5)?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let files = [
+        ("T.EXE", exe),
+        ("CLIP.AVI", avi_clip_of(&[[0; 3]; 2], &own)),
+        ("S.WAV", riff_in()),
+    ];
+    let mut cpu = machine("mciwnd_no_palette", CoreMode::Normal, &files, |cpu| {
+        cpu.bus.win32.depth = rust_dos::config::DesktopDepth::Palette;
+    });
+    run_to_exit(&mut cpu, 20_000, |_| {});
+    assert_eq!(cpu.errorlevel, 0x7F, "{:?}", printed(&cpu));
 }
 
 /// Direct CreateWindowExA("MCIWndClass", ..., lpParam = filename) opens the

@@ -24,11 +24,16 @@ use super::raster::RasterState;
 use super::tracker::{PAGE, Tracker};
 use super::workers::{Buffer, Job, Word};
 use super::{NONE, Voodoo};
+use std::cell::Cell;
 
 /// The bytes of the memory a job left to the renderer draws into, a range
 /// for each buffer (`gpu_job_bytes`): the colour buffers and the auxiliary
 /// buffer.
 pub(crate) type JobBytes = [Option<(u32, u32)>; SLOTS];
+
+/// The same for a triangle or a fastfill, which draws into one colour
+/// buffer and the auxiliary buffer at most (`drawn_bytes`).
+type DrawnBytes = [Option<(u32, u32)>; 2];
 
 /// The buffers `ReadRows` and `JobBytes` keep apart: the colour buffers,
 /// then the auxiliary buffer in slot `AUX_SLOT`.
@@ -129,6 +134,9 @@ pub trait GpuLink {
     /// Do `commands`, the recording so far, now.
     fn run(&mut self, commands: Vec<Command>);
 
+    /// Have the GPU start on what `run` gave it, without waiting for more.
+    fn start(&mut self) {}
+
     /// Bytes of the renderer's copy of the card's memory from byte `at`
     /// on, into `out`. False, with `out` as it was, if the renderer has
     /// no copy to read them from (it went).
@@ -142,6 +150,13 @@ pub trait GpuLink {
     fn read_buffer(&mut self, _dest: Option<u32>, _rows: (u32, u32), _out: &mut [u16]) -> bool {
         false
     }
+
+    /// The renderer's shader programs made for the registers of a draw:
+    /// those there are, those being compiled, and how many were. None
+    /// where it has only the common one.
+    fn programs(&self) -> Option<[u64; 5]> {
+        None
+    }
 }
 
 /// The renderer's copy of the memory, as the card keeps track of it.
@@ -151,6 +166,11 @@ pub struct Gpu {
     /// The program's waits for the GPU's 3D (`Voodoo::gpu_wait`).
     waits: Waits,
     link: Option<Box<dyn GpuLink>>,
+    /// Why the front end gives the card no link (`set_gpu_link_problem`).
+    link_problem: Option<String>,
+    /// Host time the card stood still for what the renderer read back,
+    /// its drawing before that included.
+    read_time: std::time::Duration,
     /// Pages read back from the GPU, for `/api/status`.
     read_back: u64,
     /// 2D operations done on the GPU.
@@ -169,6 +189,22 @@ pub struct Gpu {
     period: Option<u64>,
     /// Pages only the GPU had were lost, which the log said.
     lost: bool,
+    /// Batches of jobs handed over as the program built a frame
+    /// (`Voodoo::gpu_batch`).
+    batches: u64,
+}
+
+/// What needs rows of the 3D buffers back from the GPU
+/// (`Voodoo::gpu_catch_up_rows`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Reader {
+    /// The program, with its processor.
+    Program,
+    /// The program's writes, and what the card's 2D engine reads and
+    /// writes.
+    Other,
+    /// The emulator itself.
+    Host,
 }
 
 /// The program's waits for the GPU to give back rows of the colour
@@ -196,16 +232,31 @@ struct Waits {
     left: u32,
     /// The same from the next time they turn hot.
     hold: u32,
+    /// Frames, this one included, that the program is taken to read whole,
+    /// as it did one lately (`WHOLE_FRAMES`).
+    whole: u32,
+    /// The jobs left to the GPU since the last batch (`BATCH`).
+    jobs: u32,
 }
 
-/// Reads back of a buffer with nothing drawn in between that make it hot
-/// (`Voodoo::gpu_wait`): more than the source and the destination of a
-/// copy.
+/// Reads back of a buffer with nothing drawn in between after which all of
+/// it comes back (`Voodoo::gpu_wait`): more than the source and the
+/// destination of a copy.
 const MANY_READS: u32 = 3;
 
-/// The most rows a program reads in a frame that stays with the GPU: two
-/// bands of tiles.
+/// The most rows a program reads in a frame before the whole buffer comes
+/// back: two bands of tiles.
 const FEW_ROWS: u32 = 64;
+
+/// Frames that go to the GPU in batches once a program read a whole
+/// buffer, the one it read included. In the first half of them, the first
+/// read of a buffer brings back all of it. In the second half its reads
+/// are counted again, and a frame it still reads whole starts them anew.
+pub(crate) const WHOLE_FRAMES: u32 = 30;
+
+/// The jobs of a batch (`Voodoo::gpu_batch`): MechWarrior 3's frames in a
+/// fight have about 1500.
+pub(crate) const BATCH: u32 = 200;
 
 /// The most periods `Waits::hold` counts.
 const HOLD: u32 = 7;
@@ -218,10 +269,13 @@ impl Waits {
         self.buffer = None;
         self.rows = 0;
         self.flushed = self.flushed.saturating_sub(1);
+        self.whole = self.whole.saturating_sub(1);
+        self.jobs = 0;
     }
 
     /// Colour buffers turn hot.
     fn turn_hot(&mut self) {
+        self.whole = 0;
         if !std::mem::replace(&mut self.turned, true) {
             self.left = self.hold;
             self.hold = (self.hold * 2 + 1).min(HOLD);
@@ -266,7 +320,58 @@ pub(crate) const HOT_FRAMES: u32 = 60;
 /// (`gpu_tick`).
 const HOT_MS: u64 = 1000;
 
+/// The jobs drawn here as well as by the renderer, by why
+/// (`Voodoo::gpu_drawn_too`).
+#[derive(Default)]
+pub(crate) struct DrawnToo([Cell<u64>; TOO.len()]);
+
+/// Why, in the order the card asks: there is no link to the renderer
+/// (`gpu_link_problem` has the reason, if it is one that lasts), reads get
+/// the software rasterizer's pixels (`voodoo_readback=exact`), the
+/// renderer lacks alpha planes a triangle read, the display wants the
+/// picture from the card's memory, the program read the pixel counters
+/// (`Voodoo::deferring`), it reads the buffer often (`gpu_wait`), or the
+/// job may draw outside the renderer's buffers or stipples from pixel to
+/// pixel.
+const TOO: [&str; 7] = [
+    "no_link", "exact", "alpha", "picture", "counters", "read", "place",
+];
+
+impl DrawnToo {
+    pub fn describe(&self) -> serde_json::Value {
+        let counts = TOO.iter().zip(&self.0);
+        counts
+            .map(|(why, count)| (why.to_string(), count.get().into()))
+            .collect::<serde_json::Map<_, _>>()
+            .into()
+    }
+}
+
 impl Gpu {
+    /// Why the card has no link, if the front end can't give it one.
+    pub fn link_problem(&self) -> Option<&str> {
+        self.link_problem.as_deref()
+    }
+
+    /// `GpuLink::programs`, for `/api/status`.
+    pub fn programs(&self) -> serde_json::Value {
+        match self.link.as_ref().and_then(|link| link.programs()) {
+            Some([there, compiling, compiled, loaded, waited]) => serde_json::json!({
+                "there": there,
+                "compiling": compiling,
+                "compiled": compiled,
+                "loaded": loaded,
+                "waited_ms": waited,
+            }),
+            None => serde_json::Value::Null,
+        }
+    }
+
+    /// Host milliseconds spent waiting for the renderer's reads.
+    pub fn read_ms(&self) -> u64 {
+        self.read_time.as_millis() as u64
+    }
+
     pub fn new(bytes: usize) -> Self {
         Self {
             tracker: Tracker::new(bytes),
@@ -279,7 +384,8 @@ impl Voodoo {
     /// Give the card the renderer to do its 2D operations with, or take
     /// it away (the renderer stops): what only the GPU had is read back
     /// first. Taking it away logs how many pages that read back, once
-    /// for each time the renderer goes.
+    /// for each time the renderer goes. Either way the reason there was no
+    /// link goes, until the front end says it again.
     pub fn set_gpu_link(&mut self, link: Option<Box<dyn GpuLink>>) {
         let before = self.gpu.get_mut().read_back;
         self.gpu_sync_all();
@@ -289,6 +395,39 @@ impl Voodoo {
             eprintln!("[3DFX] the OpenGL renderer let go of the card: {pages} pages read back");
         }
         gpu.link = link;
+        gpu.link_problem = None;
+    }
+
+    /// Why the front end gives the card no link to the renderer while
+    /// that draws, or None: for `/api/status`.
+    pub fn set_gpu_link_problem(&mut self, problem: Option<String>) {
+        self.gpu.get_mut().link_problem = problem;
+    }
+
+    /// A job is drawn here while the renderer draws it too: count why.
+    /// `placed` says that the backlog could place it in its tiles, `hot`
+    /// that it draws where the program reads (`gpu_job_hot`).
+    pub(crate) fn gpu_drawn_too(&self, placed: bool, hot: bool) {
+        if !self.recording() {
+            return;
+        }
+        let why = if self.gpu.borrow().link.is_none() {
+            0
+        } else if !self.gpu_reads {
+            1
+        } else if self.gpu_alpha() {
+            2
+        } else if self.banshee.is_some() && self.software_picture {
+            3
+        } else if self.counters_read.get() {
+            4
+        } else if placed && hot {
+            5
+        } else {
+            6
+        };
+        let count = &self.gpu_too.0[why];
+        count.set(count.get() + 1);
     }
 
     /// Whether the card has a link to the renderer (`set_gpu_link`).
@@ -323,25 +462,53 @@ impl Voodoo {
     /// The bytes the job draws into (`gpu_job_bytes`) if it is, for
     /// `gpu_left`.
     pub(crate) fn gpu_takes(&self, job: &Job, access: &Access) -> Option<JobBytes> {
-        self.gpu_takes_held(job, access.pinned, access.kept)
-    }
-
-    /// `gpu_takes` of only the two flags of the job's `Access` it reads,
-    /// for a triangle whose tiles aren't counted yet (`Spot`).
-    pub(crate) fn gpu_takes_held(&self, job: &Job, pinned: bool, kept: bool) -> Option<JobBytes> {
         // A job the backlog can't place in its tiles may still lie within
         // the recording's buffers, which is all the renderer needs.
-        let takes = self.gpu_reads
-            && !self.gpu_alpha()
-            && !kept
-            && self.gpu.borrow().link.is_some()
-            && !(self.banshee.is_some() && self.software_picture)
-            && (!pinned || self.gpu_fill_inside(job));
+        let takes =
+            !access.kept && self.gpu_takes_jobs() && (!access.pinned || self.gpu_fill_inside(job));
         if !takes {
             return None;
         }
         let bytes = self.gpu_job_bytes(job)?;
-        (!self.gpu_bytes_hot(job, &bytes)).then_some(bytes)
+        (!self.gpu_bytes_hot(job_state(job), &bytes)).then_some(bytes)
+    }
+
+    /// `gpu_takes` for a triangle drawn with `st` from `verts` that the
+    /// backlog can place in its tiles, before there is a job for it: a
+    /// triangle the renderer takes needs none. If it takes it, the
+    /// triangle is left to it (`gpu_left`).
+    pub(crate) fn gpu_takes_triangle(&self, st: &RasterState, verts: &[(f32, f32); 3]) -> bool {
+        if !self.gpu_takes_jobs() {
+            return false;
+        }
+        let bytes = {
+            let mirror = self.mirror.borrow();
+            let Some(key) = mirror.as_ref().and_then(|m| m.layout()) else {
+                return false;
+            };
+            let rows = clamp_rows(backlog::triangle_rows(st, verts), key.height);
+            let Some(bytes) = drawn_bytes(key, st, backlog::USES_AUX, rows) else {
+                return false;
+            };
+            bytes
+        };
+        if self.gpu_bytes_hot(Some(st), &bytes) {
+            return false;
+        }
+        if self.gpu_rows.borrow().armed() {
+            self.gpu_mark_triangle(st, verts);
+        }
+        self.gpu_left_bytes(&bytes);
+        true
+    }
+
+    /// Whether the renderer takes jobs at all, by what `gpu_takes` asks of
+    /// the card rather than of the job.
+    fn gpu_takes_jobs(&self) -> bool {
+        self.gpu_reads
+            && !self.gpu_alpha()
+            && self.gpu.borrow().link.is_some()
+            && !(self.banshee.is_some() && self.software_picture)
     }
 
     /// Whether `job` is drawn in software because it draws into memory
@@ -350,15 +517,15 @@ impl Voodoo {
         self.gpu.borrow().tracker.any_hot()
             && self
                 .gpu_job_bytes(job)
-                .is_some_and(|bytes| self.gpu_bytes_hot(job, &bytes))
+                .is_some_and(|bytes| self.gpu_bytes_hot(job_state(job), &bytes))
     }
 
-    /// Whether `bytes`, what `job` draws into (`gpu_job_bytes`), or the
-    /// colour buffer it draws into hold hot rows. A depth clear goes with
-    /// the colour buffer it clears for: one drawn in software has its
-    /// depth in the memory too, rather than read back before its first
-    /// triangle every frame.
-    fn gpu_bytes_hot(&self, job: &Job, bytes: &JobBytes) -> bool {
+    /// Whether `bytes`, what a job drawn with `st` (`job_state`) draws
+    /// into (`gpu_job_bytes`), or the colour buffer it draws into hold hot
+    /// rows. A depth clear goes with the colour buffer it clears for: one
+    /// drawn in software has its depth in the memory too, rather than read
+    /// back before its first triangle every frame.
+    fn gpu_bytes_hot(&self, st: Option<&RasterState>, bytes: &[Option<(u32, u32)>]) -> bool {
         {
             let gpu = self.gpu.borrow();
             if !gpu.tracker.any_hot() {
@@ -372,21 +539,21 @@ impl Voodoo {
                 return true;
             }
         }
-        self.gpu_buffer_hot(job)
+        self.gpu_buffer_hot(st)
     }
 
-    /// Whether the colour buffer `job` draws into holds hot rows, in any
-    /// of its rows: every job into it is drawn in software until they
-    /// cool, not only those over the rows read (`gpu_bytes_hot`). That is
-    /// the buffer fbzMode selects (`color_buffer`: colBufferAddr's on a
-    /// Banshee), which a fill of the depth alone goes with too, though
-    /// its dest is 0. A job of another kind (a Voodoo2's SGRAM fill) has
-    /// no colour buffer it goes with.
-    fn gpu_buffer_hot(&self, job: &Job) -> bool {
+    /// Whether the colour buffer a job drawn with `st` (`job_state`) draws
+    /// into holds hot rows, in any of its rows: every job into it is drawn
+    /// in software until they cool, not only those over the rows read
+    /// (`gpu_bytes_hot`). That is the buffer fbzMode selects
+    /// (`color_buffer`: colBufferAddr's on a Banshee), which a fill of the
+    /// depth alone goes with too, though its dest is 0. A job of another
+    /// kind (a Voodoo2's SGRAM fill) has no colour buffer it goes with.
+    fn gpu_buffer_hot(&self, st: Option<&RasterState>) -> bool {
         if !self.gpu.borrow().tracker.any_hot() {
             return false;
         }
-        let (Job::Triangle { st, .. } | Job::Fastfill { st, .. }) = job else {
+        let Some(st) = st else {
             return false;
         };
         let Some(at) = self.color_buffer((st.fbz_mode >> 14) & 3) else {
@@ -480,11 +647,12 @@ impl Voodoo {
     /// rows read in a buffer that isn't hot itself get their rows only,
     /// as the jobs after them go back to the GPU.
     pub(crate) fn gpu_draws_here(&self, job: &Job) {
+        self.replay_lose("software");
         let Some(bytes) = self.gpu_job_bytes(job) else {
             self.gpu_catch_up();
             return;
         };
-        let stays = self.gpu_alpha() || self.gpu_buffer_hot(job);
+        let stays = self.gpu_alpha() || self.gpu_buffer_hot(job_state(job));
         let whole = stays
             .then(|| self.gpu_job_buffers(job))
             .flatten()
@@ -543,7 +711,8 @@ impl Voodoo {
     /// that come here are recorded after `mirror_sync`, which records the
     /// registers' layout (`mirror_key`) when it changed.
     fn job_bytes(&self, job: &Job, whole: bool) -> Option<JobBytes> {
-        let key = self.mirror_layout()?;
+        let mirror = self.mirror.borrow();
+        let key = mirror.as_ref()?.layout()?;
         let mut bytes = [None; SLOTS];
         let mut n = 0;
         let mut mark = |b: &BufferKey, rows: (u32, u32)| {
@@ -560,19 +729,8 @@ impl Voodoo {
                 } else {
                     job_rows(job, key.height)
                 };
-                // The colour buffer, if the job writes colours: a fill of
-                // the depth alone has dest 0 (`fastfill`).
-                if st.fbz_mode & (1 << 9) != 0 {
-                    mark(key.color_at(st.dest as u32 * 2)?, rows);
-                }
-                // The auxiliary buffer, if a triangle tests or writes
-                // depth, or uses alpha planes there (whose alpha it may
-                // blend with without writing it), or a fastfill writes it
-                // (`fastfill_row`, which tests nothing): a job that
-                // doesn't leaves it to whatever reads it (`aux_bits`).
-                if st.fbz_mode & backlog::aux_bits(job) != 0 {
-                    mark(&key.aux, rows);
-                }
+                let drawn = drawn_bytes(key, st, backlog::aux_bits(job), rows)?;
+                bytes[..drawn.len()].copy_from_slice(&drawn);
             }
             // A Voodoo2's SGRAM fill of a buffer's rows (`sgram_fill_rows`).
             Job::Rows { base, rows, .. } => {
@@ -595,16 +753,69 @@ impl Voodoo {
     /// in memory: `bytes`, the rows of its colour buffer and the
     /// auxiliary buffer that `gpu_takes` gave, in the tracker.
     pub(crate) fn gpu_left(&self, job: &Job, bytes: JobBytes) {
-        self.gpu_behind.set(true);
-        self.gpu_only.set(self.gpu_only.get() + 1);
         if self.gpu_rows.borrow().armed() {
             self.gpu_mark_drawn(job);
         }
+        match job {
+            Job::Fastfill {
+                st,
+                dither,
+                x0,
+                x1,
+                y0,
+                y1,
+            } => self.replay_keep(true, || Job::Fastfill {
+                st: st.clone(),
+                dither: *dither,
+                x0: *x0,
+                x1: *x1,
+                y0: *y0,
+                y1: *y1,
+            }),
+            _ => self.replay_lose("other"),
+        }
+        self.gpu_left_bytes(&bytes);
+    }
+
+    /// `gpu_left`, but for the rows `ReadRows` keeps.
+    fn gpu_left_bytes(&self, bytes: &[Option<(u32, u32)>]) {
+        self.gpu_behind.set(true);
+        self.gpu_only.set(self.gpu_only.get() + 1);
         let mut gpu = self.gpu.borrow_mut();
         gpu.waits.drawn = true;
-        for (start, end) in bytes.into_iter().flatten() {
+        for &(start, end) in bytes.iter().flatten() {
             gpu.tracker.drawn_in_buffer(start, end);
         }
+        if gpu.waits.whole > 0 {
+            gpu.waits.jobs += 1;
+            if gpu.waits.jobs >= BATCH {
+                gpu.waits.jobs = 0;
+                drop(gpu);
+                self.gpu_batch();
+            }
+        }
+    }
+
+    /// Hand the renderer what is recorded so far and have the GPU start on
+    /// it, for a program that reads its frames whole (`gpu_wait`): the GPU
+    /// draws a frame while the program builds it, so that the read waits
+    /// for the last jobs alone. The renderer gets the same commands in the
+    /// same order as at the read or the frame's end.
+    fn gpu_batch(&self) {
+        let Some(commands) = self.mirror.borrow_mut().as_mut().map(|m| m.take_commands()) else {
+            return;
+        };
+        let gpu = &mut *self.gpu.borrow_mut();
+        if let Some(link) = gpu.link.as_mut() {
+            link.run(commands);
+            link.start();
+            gpu.batches += 1;
+        }
+    }
+
+    /// For `/api/status`: the batches so far (`gpu_batch`).
+    pub(crate) fn gpu_batches(&self) -> u64 {
+        self.gpu.borrow().batches
     }
 
     /// A Banshee's triangle draws with texels from memory that is or was
@@ -618,9 +829,14 @@ impl Voodoo {
     /// pages a 2D operation drew in the renderer's copy of the memory
     /// (`gpu_blit`): a 2D engine's copy of a buffer into a texture.
     pub(crate) fn gpu_texels(&mut self, st: &RasterState, texcount: usize) {
-        let Some(key) = self.mirror_layout() else {
+        let mirror = self.mirror.get_mut().as_ref();
+        if mirror.is_none_or(|m| m.layout().is_none()) {
             return;
-        };
+        }
+        // The layout the queued writes go by, from before a unit's read back
+        // can end the recording.
+        let queued = !self.words.get_mut().is_empty();
+        let layout = if queued { self.mirror_layout() } else { None };
         for t in st.tmu.iter().take(texcount.min(self.tmu.len())) {
             // A unit whose lodmin is 8 or more reads no texels (`raster`),
             // as Glide leaves one it doesn't use: its stale base address
@@ -665,7 +881,8 @@ impl Voodoo {
             // writes queued for the layout before). What is queued is
             // drawn first, and the recording decodes it again.
             let changed = self.gpu.get_mut().tracker.take_changed(start, end);
-            let words = !self.words.get_mut().is_empty() && key.overlaps(start, end);
+            let words = !self.words.get_mut().is_empty()
+                && layout.as_ref().is_some_and(|key| key.overlaps(start, end));
             if changed || words || drawn_2d {
                 if words || self.outstanding.get() || !self.backlog.get_mut().is_empty() {
                     self.catch_up_workers();
@@ -694,33 +911,14 @@ impl Voodoo {
     fn gpu_mark_drawn(&self, job: &Job) {
         let height = self.fbi.height;
         let mut reads = self.gpu_rows.borrow_mut();
-        // Rows y0..y1 as the card counts them, as rows of the buffer.
-        let rows = |st: &super::raster::RasterState, y0: i32, y1: i32| {
-            let (y0, y1) = if st.fbz_mode & (1 << 17) != 0 {
-                (st.yorigin as i32 - y1 + 1, st.yorigin as i32 - y0 + 1)
-            } else {
-                (y0, y1)
-            };
-            let clamp = |y: i32| y.clamp(0, height as i32) as u32;
-            (clamp(y0), clamp(y1))
-        };
         match job {
             Job::Triangle { st, verts, .. } => {
-                let ys = verts.iter().map(|v| v.1);
-                let low = ys.clone().fold(f32::INFINITY, f32::min);
-                let high = ys.fold(f32::NEG_INFINITY, f32::max);
-                let r = if low.is_finite() && high.is_finite() {
-                    rows(st, low.floor() as i32, high.ceil() as i32 + 1)
-                } else {
-                    (0, height)
-                };
-                reads.mark(self.gpu_rows_slot(Some(st.dest as u32)), r);
-                reads.mark(AUX_SLOT, r);
+                drop(reads);
+                self.gpu_mark_triangle(st, verts);
             }
             Job::Fastfill { st, y0, y1, .. } => {
-                let r = rows(st, *y0, *y1);
-                reads.mark(self.gpu_rows_slot(Some(st.dest as u32)), r);
-                reads.mark(AUX_SLOT, r);
+                drop(reads);
+                self.gpu_mark_rows(st, Some((*y0, *y1)));
             }
             Job::Rows { base, rows, .. } => {
                 let aux = self.fbi.auxoffs != super::NONE && *base == self.fbi.auxoffs as usize / 2;
@@ -739,6 +937,36 @@ impl Voodoo {
         }
     }
 
+    /// `gpu_mark_drawn` for a triangle drawn with `st` from `verts`.
+    fn gpu_mark_triangle(&self, st: &RasterState, verts: &[(f32, f32); 3]) {
+        let ys = verts.iter().map(|v| v.1);
+        let low = ys.clone().fold(f32::INFINITY, f32::min);
+        let high = ys.fold(f32::NEG_INFINITY, f32::max);
+        let known = low.is_finite() && high.is_finite();
+        let rows = known.then(|| (low.floor() as i32, high.ceil() as i32 + 1));
+        self.gpu_mark_rows(st, rows);
+    }
+
+    /// Mark rows `y0..y1`, as the card counts them, of the buffers `st`
+    /// draws into, or all their rows.
+    fn gpu_mark_rows(&self, st: &RasterState, rows: Option<(i32, i32)>) {
+        let height = self.fbi.height;
+        let r = rows.map_or((0, height), |(y0, y1)| {
+            // As rows of the buffer.
+            let (y0, y1) = if st.fbz_mode & (1 << 17) != 0 {
+                (st.yorigin as i32 - y1 + 1, st.yorigin as i32 - y0 + 1)
+            } else {
+                (y0, y1)
+            };
+            let clamp = |y: i32| y.clamp(0, height as i32) as u32;
+            (clamp(y0), clamp(y1))
+        });
+        let slot = self.gpu_rows_slot(Some(st.dest as u32));
+        let mut reads = self.gpu_rows.borrow_mut();
+        reads.mark(slot, r);
+        reads.mark(AUX_SLOT, r);
+    }
+
     /// Bring the buffers in memory up to the renderer's pictures of them,
     /// if jobs were left to it: what it has recorded goes to it first,
     /// and it reads the buffers back.
@@ -753,7 +981,13 @@ impl Voodoo {
     /// anything there is behind or not.
     pub(crate) fn gpu_catch_up_hot(&self, start: u32, end: u32) {
         self.gpu.borrow_mut().tracker.touch(start, end);
-        self.gpu_catch_up_rows(Some((start, end)), true);
+        self.gpu_catch_up_rows(Some((start, end)), Reader::Other);
+    }
+
+    /// `gpu_catch_up_hot` for a read by the program.
+    pub(crate) fn gpu_catch_up_read(&self, start: u32, end: u32) {
+        self.gpu.borrow_mut().tracker.touch(start, end);
+        self.gpu_catch_up_rows(Some((start, end)), Reader::Program);
     }
 
     /// The same for the rows of the buffers that bytes `start..end` of
@@ -765,7 +999,7 @@ impl Voodoo {
     /// the memory first, and the rows read back go over them, not the
     /// other way round.
     pub(crate) fn gpu_catch_up_in(&self, range: Option<(u32, u32)>) {
-        self.gpu_catch_up_rows(range, false);
+        self.gpu_catch_up_rows(range, Reader::Host);
     }
 
     /// What the program's read or write of bytes `start..end`, some of
@@ -783,18 +1017,25 @@ impl Voodoo {
     /// and shows none, so the buffer it reads every frame turns hot.
     ///
     /// A program that reads more of its frames (`MANY_READS`, `FEW_ROWS`)
-    /// turns the buffer hot at once. MechWarrior 3 reads every row, to
-    /// blend its cockpit in: the emulated CPU would stand still while the
-    /// GPU gets the frame, draws it and sends it back, some 4 ms, where
-    /// the workers draw it beside the CPU. The whole buffer comes back
-    /// then, as each row would be a trip to the GPU otherwise.
+    /// gets the whole buffer back, as each row would be a trip to the GPU
+    /// otherwise. MechWarrior 3 reads every row once a frame, to blend its
+    /// cockpit in. That leaves the frames to the GPU too, but the emulated
+    /// CPU would stand still while the GPU gets the frame, draws it and
+    /// sends it back. So the next frames go to the GPU in batches as the
+    /// program builds them (`gpu_batch`), as the workers would get them,
+    /// and the first read of one brings back the whole buffer, for one
+    /// trip to the GPU a frame (`WHOLE_FRAMES`).
     ///
     /// What the program reads stays hot, which would leave its frames to
     /// software for good after two waits in one of them. So the colour
     /// buffers go back to the GPU on trial (`Waits::cool`). The auxiliary
     /// buffer turns hot at the first wait and stays so while it is read,
     /// and the colour buffers the program reads stay hot with it.
-    fn gpu_wait(&self, start: u32, end: u32) -> ((u32, u32), bool) {
+    ///
+    /// Only the program's reads leave whole frames to the GPU. A program
+    /// that writes or blits as much into each frame turns the buffer hot,
+    /// and its next frames don't wait at all.
+    fn gpu_wait(&self, start: u32, end: u32, reader: Reader) -> ((u32, u32), bool) {
         let asked = (start, end);
         let Some(key) = self.mirror_layout() else {
             return (asked, true);
@@ -805,6 +1046,7 @@ impl Voodoo {
         if key.aux_overlaps() {
             return (asked, true);
         }
+        let soon = self.replay.borrow().soon();
         let gpu = &mut *self.gpu.borrow_mut();
         let waits = &mut gpu.waits;
         let rows = key.rows_in(start, end);
@@ -823,34 +1065,49 @@ impl Voodoo {
         let more = !waits.drawn && waits.buffer == Some(at);
         waits.reads = if more { waits.reads + 1 } else { 1 };
         waits.rows += bottom - top;
-        let many = waits.reads >= MANY_READS || waits.rows > FEW_ROWS;
+        // A list that failed once serves the reads again in a frame or two.
+        // Until then, two of them come to more than `FEW_ROWS`: each one
+        // brings back a band of rows.
+        let let_off = reader == Reader::Program && soon;
+        let counted = waits.reads >= MANY_READS || waits.rows > FEW_ROWS && !let_off;
+        // Only counted reads start `whole` again: a program that goes over
+        // to a few rows a frame gets those alone after a while.
+        let read = reader == Reader::Program;
+        let many = counted || read && waits.whole > WHOLE_FRAMES / 2;
         waits.buffer = Some(at);
         let drawn = std::mem::take(&mut waits.drawn);
-        let again = std::mem::replace(&mut waits.waited, true) && drawn;
+        let again = std::mem::replace(&mut waits.waited, true) && drawn && !let_off;
         // Every job that tests depth in hot rows is drawn here, over the
         // colours of the jobs before it.
         let depth = gpu.tracker.aux_hot(&key);
-        if many || again || depth || waits.flushed > 0 {
+        let often = again || depth || waits.flushed > 0 || counted && !read;
+        if often {
             waits.turn_hot();
+        } else if counted {
+            waits.whole = WHOLE_FRAMES;
         }
+        let hot = often || gpu.tracker.hot_in(first, last);
         if many {
-            return ((start.min(first), end.max(last)), true);
+            return ((start.min(first), end.max(last)), hot);
         }
-        let hot = again || depth || waits.flushed > 0 || gpu.tracker.hot_in(first, last);
         (asked, hot)
     }
 
-    /// `gpu_catch_up_in`, for the program if `program` (`gpu_wait`).
-    fn gpu_catch_up_rows(&self, range: Option<(u32, u32)>, program: bool) {
+    /// `gpu_catch_up_in`, for `reader`: the program's count as waits
+    /// (`gpu_wait`).
+    fn gpu_catch_up_rows(&self, range: Option<(u32, u32)>, reader: Reader) {
         if !self.gpu_behind.get() {
             return;
         }
         let (range, hot) = match range {
-            Some((start, end)) if program => {
+            Some((start, end)) if reader != Reader::Host => {
                 if !self.gpu.borrow().tracker.buffers_in(start, end) {
                     return;
                 }
-                let (rows, hot) = self.gpu_wait(start, end);
+                if reader == Reader::Program && self.replay_read(start, end) {
+                    return;
+                }
+                let (rows, hot) = self.gpu_wait(start, end, reader);
                 (Some(rows), hot)
             }
             _ => (range, false),
@@ -883,6 +1140,7 @@ impl Voodoo {
             return;
         };
         let _zone = crate::profile::zone(crate::profile::Zone::VoodooReadBack);
+        let started = web_time::Instant::now();
         link.run(commands);
         let height = key.height;
         // The rows asked for, buffer by buffer: the buffer's key in the
@@ -929,7 +1187,7 @@ impl Voodoo {
                             }
                         }
                     }
-                } else if program {
+                } else if reader != Reader::Host {
                     // The memory keeps the pixels it had. Drawn here, the
                     // next frames are right.
                     gpu.tracker.heat(bytes.0, bytes.1);
@@ -937,6 +1195,7 @@ impl Voodoo {
                 }
             }
         }
+        gpu.read_time += started.elapsed();
         // Read back whole, the memory has what the renderer can give: the
         // rest is in no buffer it has.
         if range.is_none() {
@@ -946,6 +1205,11 @@ impl Voodoo {
             self.gpu_read_backs.set(self.gpu_read_backs.get() + 1);
         }
         self.gpu_behind.set(gpu.tracker.any_in_buffers());
+    }
+
+    /// Whether the program reads its frames whole (`gpu_wait`).
+    pub(crate) fn gpu_reads_whole(&self) -> bool {
+        self.gpu.borrow().waits.whole > 0
     }
 
     /// Whether 2D operations may go to the GPU: the renderer draws the
@@ -1230,6 +1494,7 @@ impl Voodoo {
                 let (start, end) = key.bytes(b);
                 gpu.tracker.cool_in(start, end);
             }
+            self.replay_listen();
         }
     }
 
@@ -1237,6 +1502,7 @@ impl Voodoo {
     /// the program's waits (`gpu_wait`) are counted from there.
     pub(crate) fn gpu_shown(&mut self) {
         self.gpu.get_mut().waits.frame();
+        self.replay_shown();
     }
 
     /// `flush` for a job or a write drawn here at once, which reads or
@@ -1270,6 +1536,8 @@ impl Voodoo {
         gpu.tracker.cool_all();
         gpu.waits = Waits::default();
         gpu.period = None;
+        self.replay = Default::default();
+        self.replaying.set(false);
     }
 
     /// 16-bit pixels written into buffers of the 3D engine's: each one's
@@ -1351,6 +1619,14 @@ impl Voodoo {
         self.gpu_sync_cooling(start, end);
     }
 
+    /// `gpu_sync` for a read by the program: one that reads its frames
+    /// whole leaves them to the GPU all the same (`gpu_wait`).
+    #[inline]
+    pub(crate) fn gpu_sync_read(&self, start: u32, end: u32) {
+        self.gpu.borrow_mut().tracker.touch(start, end);
+        self.gpu_sync_rows(start, end, Reader::Program);
+    }
+
     /// `gpu_sync` without keeping the hot bytes there hot: what only the
     /// GPU has is read back as there, and what was hot already cools
     /// at the end of the period unless the program reads it. For a 2D
@@ -1359,7 +1635,13 @@ impl Voodoo {
     /// buffers again (`mirror_sync`).
     #[inline]
     pub(crate) fn gpu_sync_cooling(&self, start: u32, end: u32) {
-        self.gpu_sync_buffers(start, end);
+        self.gpu_sync_rows(start, end, Reader::Other);
+    }
+
+    /// What `gpu_sync` reads back, for `reader`.
+    #[inline]
+    fn gpu_sync_rows(&self, start: u32, end: u32, reader: Reader) {
+        self.gpu_sync_buffers(start, end, reader);
         if self.gpu.borrow().tracker.any_gpu() {
             self.read_back(start, end, true);
         }
@@ -1368,9 +1650,9 @@ impl Voodoo {
     /// The rows of the 3D buffers within bytes `start..end` that are
     /// behind the renderer, read back (`gpu_sync`).
     #[inline]
-    fn gpu_sync_buffers(&self, start: u32, end: u32) {
+    fn gpu_sync_buffers(&self, start: u32, end: u32, reader: Reader) {
         if self.gpu_behind.get() && self.gpu.borrow().tracker.buffers_in(start, end) {
-            self.gpu_catch_up_rows(Some((start, end)), true);
+            self.gpu_catch_up_rows(Some((start, end)), reader);
         }
     }
 
@@ -1401,16 +1683,19 @@ impl Voodoo {
                 return false;
             }
         }
-        let mirror = self.mirror.borrow();
-        let Some(key) = mirror.as_ref().and_then(|m| m.layout()) else {
+        let mut mirror = self.mirror.borrow_mut();
+        let Some(mirror) = mirror.as_mut() else {
             return false;
         };
-        let colour = |word| key.locate(word).is_some_and(|(dest, ..)| dest.is_some());
-        let ahead = (start / 2..end / 2).all(colour);
-        if ahead {
-            self.gpu_writes_ahead.set(self.gpu_writes_ahead.get() + 1);
+        let mut word = start / 2;
+        while word < end / 2 {
+            let Some((Some(_), _, _, run)) = mirror.row_at(word) else {
+                return false;
+            };
+            word += run;
         }
-        ahead
+        self.gpu_writes_ahead.set(self.gpu_writes_ahead.get() + 1);
+        true
     }
 
     /// Bytes `start..end` of the card's memory are about to be written
@@ -1470,14 +1755,28 @@ impl Voodoo {
         let end = u64::from(start) + u64::from(rows - 1) * u64::from(pitch) + u64::from(len);
         let end = end.min(self.fbi.ram.bytes() as u64) as u32;
         if start < end {
-            self.gpu_sync_buffers(start, end);
+            self.gpu_sync_buffers(start, end, Reader::Other);
         }
+    }
+
+    /// `len` bytes from byte `addr` on (which wrap at the memory's end)
+    /// are about to be read here for the program (`gpu_sync_read`).
+    #[inline]
+    pub(crate) fn gpu_sync_bytes_read(&self, addr: u32, len: usize) {
+        self.gpu_sync_run(addr, len, Self::gpu_sync_read);
     }
 
     /// `len` bytes from byte `addr` on (which wrap at the memory's end)
     /// are about to be read or written here (`gpu_sync`).
     #[inline]
     pub(crate) fn gpu_sync_bytes(&self, addr: u32, len: usize) {
+        self.gpu_sync_run(addr, len, Self::gpu_sync);
+    }
+
+    /// `sync` for `len` bytes from byte `addr` on, which wrap at the
+    /// memory's end, if anything there can be newer on the GPU or hot.
+    #[inline]
+    fn gpu_sync_run(&self, addr: u32, len: usize, sync: impl Fn(&Self, u32, u32)) {
         let quiet = {
             let tracker = &self.gpu.borrow().tracker;
             !tracker.any_gpu() && !tracker.any_hot()
@@ -1488,9 +1787,9 @@ impl Voodoo {
         let start = addr & *self.fbi.mask;
         let end = start as u64 + len as u64;
         if end > *self.fbi.mask as u64 + 1 {
-            self.gpu_sync(0, self.fbi.ram.bytes() as u32);
+            sync(self, 0, self.fbi.ram.bytes() as u32);
         } else {
-            self.gpu_sync(start, end as u32);
+            sync(self, start, end as u32);
         }
     }
 
@@ -1520,6 +1819,7 @@ impl Voodoo {
         let mut gpu = self.gpu.borrow_mut();
         let gpu = &mut *gpu;
         let runs = gpu.tracker.take_gpu(start, end, hot);
+        let started = web_time::Instant::now();
         let _zone = crate::profile::zone(crate::profile::Zone::VoodooReadBack);
         let mut bytes = Vec::new();
         for (a, b) in runs {
@@ -1537,6 +1837,7 @@ impl Voodoo {
                 eprintln!("[3DFX] the OpenGL renderer went with pages only it had");
             }
         }
+        gpu.read_time += started.elapsed();
     }
 
     /// For `/api/status`: the 2D operations done on the GPU, and the
@@ -1816,6 +2117,51 @@ fn job_rows(job: &Job, height: u32) -> (u32, u32) {
         Job::Fastfill { st, y0, y1, .. } => backlog::fill_rows(st, *y0, *y1),
         _ => None,
     };
+    clamp_rows(rows, height)
+}
+
+/// What a triangle or a fastfill is drawn with; None for another job.
+fn job_state(job: &Job) -> Option<&RasterState> {
+    match job {
+        Job::Triangle { st, .. } | Job::Fastfill { st, .. } => Some(st),
+        _ => None,
+    }
+}
+
+/// The bytes a triangle or a fastfill drawn with `st` draws into, `rows`
+/// of the buffers of `key`: None if it draws colours into a buffer `key`
+/// doesn't have. `aux_bits` are the fbzMode bits with which it touches the
+/// auxiliary buffer (`backlog::aux_bits`).
+fn drawn_bytes(
+    key: &LayoutKey,
+    st: &RasterState,
+    aux_bits: u32,
+    rows: (u32, u32),
+) -> Option<DrawnBytes> {
+    let bytes = |b: &BufferKey| {
+        (b.is_some() && rows.0 < rows.1).then(|| row_bytes(b.at / 2, b.stride, rows))
+    };
+    // The colour buffer, if the job writes colours: a fill of the depth
+    // alone has dest 0 (`fastfill`).
+    let color = if st.fbz_mode & (1 << 9) != 0 {
+        bytes(key.color_at(st.dest as u32 * 2)?)
+    } else {
+        None
+    };
+    // The auxiliary buffer, if a triangle tests or writes depth, or uses
+    // alpha planes there (whose alpha it may blend with without writing
+    // it), or a fastfill writes it (`fastfill_row`, which tests nothing):
+    // a job that doesn't leaves it to whatever reads it.
+    let aux = if st.fbz_mode & aux_bits != 0 {
+        bytes(&key.aux)
+    } else {
+        None
+    };
+    Some([color, aux])
+}
+
+/// Rows of a buffer of `height` rows, all of them if they aren't known.
+fn clamp_rows(rows: Option<(i32, i32)>, height: u32) -> (u32, u32) {
     let Some((r0, r1)) = rows else {
         return (0, height);
     };
@@ -1888,6 +2234,10 @@ impl GpuLink for TestRenderer {
 
     fn run(&mut self, commands: Vec<Command>) {
         self.0.borrow_mut().push(format!("run {}", commands.len()));
+    }
+
+    fn start(&mut self) {
+        self.0.borrow_mut().push("start".to_string());
     }
 
     fn read(&mut self, _at: u32, _out: &mut [u8]) -> bool {

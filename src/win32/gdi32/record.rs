@@ -739,6 +739,12 @@ pub fn delete(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             m.objects[i] = 0;
         }
     }
+    // Windows 98 SE keeps a palette that a DC has, also once no DC has it,
+    // until another DeleteObject (fixtures/probe-background-palette, "a
+    // memory DC has it, then DeleteDC").
+    if gdi(cpu).palette(handle).is_some() && dc::selected_anywhere(gdi(cpu), handle) {
+        return Some(super::TRUE);
+    }
     delete_object(cpu, args)
 }
 
@@ -748,8 +754,21 @@ fn play_into(cpu: &mut Cpu, hdc: u32, handle: u32) -> Option<u32> {
     let Some(data) = metafile::metafile(cpu, handle) else {
         return Some(FALSE);
     };
+    play_data_into(cpu, hdc, &data)
+}
+
+/// Play a Win16 metafile in a DC the caller has validated.
+pub(crate) fn play_meta_file_data(cpu: &mut Cpu, hdc: u32, data: &[u8]) -> Option<u32> {
+    if recording(cpu, hdc) {
+        play_data_into(cpu, hdc, data)
+    } else {
+        metafile::play_meta_file_data(cpu, hdc, data)
+    }
+}
+
+fn play_data_into(cpu: &mut Cpu, hdc: u32, data: &[u8]) -> Option<u32> {
     let mut places: Vec<Option<u16>> = Vec::new();
-    for (function, mut params) in metafile::records(&data) {
+    for (function, mut params) in metafile::records(data) {
         let indices = match function {
             // The records that make an object.
             0x02FA | 0x02FB | 0x02FC | 0x00F7 | 0x01F9 | 0x0142 | CREATE_REGION => {

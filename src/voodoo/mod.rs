@@ -82,6 +82,7 @@ pub mod overlay;
 pub mod raster;
 pub mod register;
 pub mod regs;
+mod replay;
 pub mod setup;
 pub mod tables;
 pub mod texture;
@@ -269,10 +270,11 @@ impl Board {
 pub const SETUP_MARK: &str = "voodoo-opengl-setup";
 
 /// Why OpenGL doesn't draw the 3dfx card after the last run on this
-/// graphics driver crashed while it set the renderer up.
+/// graphics driver crashed while it set the renderer up. The screen shows it
+/// up to the bracket (`render::host::draws_in_software`).
 pub const SETUP_CRASHED: &str = "rust-dos ended while it set up the 3dfx card's OpenGL \
-    renderer on this graphics driver last time (a new graphics driver or a new rust-dos \
-    tries OpenGL again, as does a start with renderer=opengl)";
+    renderer on this graphics driver last time. A start with renderer=opengl tries it again \
+    (as does a new graphics driver or a new rust-dos)";
 
 pub use crate::render::Renderer;
 
@@ -669,6 +671,9 @@ pub struct Voodoo {
     /// debugger.
     kept_raster: Option<setup::KeptRaster>,
     raster_states: u64,
+    /// Counts `raster_changed`: a triangle takes `kept_raster` out while
+    /// it draws, and puts it back if this is the same.
+    raster_changes: u64,
     /// The video timing the card's registers describe, and whether the
     /// DAC's video clock gave its rate (`retime`).
     timing: CrtTiming,
@@ -765,7 +770,15 @@ pub struct Voodoo {
     /// What the reads back covered (`gpu::ReadRows`).
     gpu_rows: RefCell<gpu::ReadRows>,
     gpu_only: Cell<u64>,
+    /// The jobs drawn here while the renderer draws them too, by why, for
+    /// the debugger.
+    gpu_too: gpu::DrawnToo,
     gpu_writes_ahead: Cell<u64>,
+    /// The triangles and fills left to the renderer, kept for a program
+    /// that reads a few pixels in the middle of its frames (`replay`), and
+    /// whether any are.
+    replay: RefCell<replay::Replay>,
+    replaying: Cell<bool>,
     /// What the renderer has of the card's memory (`tracker`): which
     /// pages of a Banshee's memory it lacks (`banshee_scanout`), and which
     /// bytes only it has, in its copy of the memory or in its 3D buffers.
@@ -861,6 +874,7 @@ impl Voodoo {
             fastfills: 0,
             kept_raster: None,
             raster_states: 0,
+            raster_changes: 0,
             timing: CrtTiming::VESA_480,
             timing_clocked: false,
             palette: vec![[0; 3]; 65536],
@@ -899,7 +913,10 @@ impl Voodoo {
             gpu_read_backs: Cell::new(0),
             gpu_rows: RefCell::default(),
             gpu_only: Cell::new(0),
+            gpu_too: gpu::DrawnToo::default(),
             gpu_writes_ahead: Cell::new(0),
+            replay: RefCell::default(),
+            replaying: Cell::new(false),
             gpu: watch::WatchedRefCell::new(gpu::Gpu::new(board.frame_buffer())),
             scanout_dirty: false,
             logged: 0,
@@ -1232,7 +1249,7 @@ impl Voodoo {
     /// renderer (`gpu_behind`), only the rows there are read back.
     pub(crate) fn catch_up_in(&self, range: Option<(u32, u32)>) {
         match range {
-            Some((start, end)) => self.gpu_catch_up_hot(start, end),
+            Some((start, end)) => self.gpu_catch_up_read(start, end),
             None => self.gpu_catch_up(),
         }
         self.catch_up_workers();
@@ -1329,7 +1346,9 @@ impl Voodoo {
         // to the workers at once, after those held: the read comes before
         // the frame ends, and would otherwise wait on this thread for the
         // whole frame's jobs to be drawn then, instead of the last few.
-        if access.is_some() && self.gpu_job_hot(&job) {
+        let hot = access.is_some() && self.gpu_job_hot(&job);
+        self.gpu_drawn_too(access.is_some(), hot);
+        if hot {
             self.submit_words();
             self.release_backlog();
             self.hand_over([job]);
@@ -2422,6 +2441,12 @@ impl Voodoo {
         self.timing.status(now.ns) & 0x08 != 0
     }
 
+    /// When, in nanoseconds, the vertical retrace next begins or ends after
+    /// `now`: until then `in_vretrace` stays as it is.
+    pub fn next_vretrace_change(&self, now: Now) -> u64 {
+        self.timing.next_status_change(now.ns, 0x08)
+    }
+
     /// The status register (`register_r`'s status case). Bit 6 is set
     /// outside the vertical retrace and clear during it, as the Voodoo
     /// and Voodoo2 specifications say. 3dfx's drivers read it that way:
@@ -2499,6 +2524,8 @@ impl Voodoo {
                 self.set_gpu_link(None);
             }
             *self.mirror.get_mut() = on.then(|| Box::new(mirror::Mirror::new()));
+            // `Mirror::others`, which the list goes by, starts over.
+            self.replay_lose("other");
             self.release_backlog();
             self.update_tiles();
             // A renderer starting over has none of the picture.
@@ -2545,8 +2572,16 @@ impl Voodoo {
     /// Take the buffers' pixels for the recording if their layout changed
     /// since it last did, or it wants them.
     pub(crate) fn mirror_sync(&mut self) {
-        let Some(old) = self.mirror.get_mut().as_ref().map(|m| m.layout().copied()) else {
-            return;
+        let old = {
+            let mirror = self.mirror.borrow();
+            let Some(mirror) = mirror.as_ref() else {
+                return;
+            };
+            let layout = mirror.layout();
+            if self.banshee.is_some() && layout.is_some_and(|old| self.banshee_layout_is(old)) {
+                return;
+            }
+            layout.copied()
         };
         let key = self.mirror_key(old.as_ref());
         if !self
@@ -2677,22 +2712,31 @@ impl Voodoo {
             tmu.note_written(start, end);
         }
         // With no layout yet, the next snapshot reads the memory.
-        let Some(key) = mirror.layout().copied() else {
+        let Some(pixels_wide) = mirror.layout().map(|key| key.width) else {
             return;
         };
         let ram = &self.fbi.ram;
         let word = |at: usize| if at < ram.len() { ram.get(at) } else { 0 };
         let by_word = |mirror: &mut mirror::Mirror| {
-            for at in start / 2..end.div_ceil(2) {
-                if let Some((dest, x, y)) = key.locate(at) {
-                    mirror.pixel(dest, x, y, word(at as usize), key.width);
-                }
+            let (mut at, end) = (start / 2, end.div_ceil(2));
+            while at < end {
+                let Some((dest, x, y, run)) = mirror.row_at(at) else {
+                    at += 1;
+                    continue;
+                };
+                let words = at..(at + run).min(end);
+                at = words.end;
+                let values = words.map(|at| word(at as usize));
+                mirror.pixel_run(dest, (x, y), values, pixels_wide);
             }
         };
         if end.saturating_sub(start) <= 16 {
             by_word(mirror);
             return;
         }
+        let Some(key) = mirror.layout().copied() else {
+            return;
+        };
         // The rows the bytes may touch, or the words themselves if they
         // are fewer: a tiled buffer's rows come in bands of 32, which a
         // burst into one tile would push whole.
@@ -2824,6 +2868,7 @@ impl Voodoo {
         // What draws the card's 3D now (`renderer`), as the ToadForce's
         // status names its own.
         v["renderer"] = self.renderer().name().into();
+        v["gpu_batches"] = self.gpu_batches().into();
         v["held_copies"] = self.held_copies.into();
         v["held_keeps"] = self.held_keeps.into();
         v["held_conversions"] = self.held_conversions.get().into();
@@ -2834,7 +2879,14 @@ impl Voodoo {
         v["raster_states"] = self.raster_states.into();
         v["run_writes"] = self.run_writes.into();
         v["whole_triangles"] = self.whole_triangles.into();
+        // Why jobs the renderer drew were drawn here too, and why it can't
+        // have them alone, if it can't.
+        v["software_jobs"] = self.gpu_too.describe();
+        v["gpu_link_problem"] = self.gpu.borrow().link_problem().into();
+        v["gpu_read_ms"] = self.gpu.borrow().read_ms().into();
+        v["gpu_programs"] = self.gpu.borrow().programs();
         v["gpu_writes_ahead"] = self.gpu_writes_ahead.get().into();
+        v["pixel_reads"] = self.replay.borrow().describe();
         v
     }
 }

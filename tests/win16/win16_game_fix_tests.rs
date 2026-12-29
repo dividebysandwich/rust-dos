@@ -362,3 +362,89 @@ fn nfl_exe_with_other_timer_code_isnt_clipped() {
     assert!(!log.contains("general protection fault"), "{log}");
     assert!(log.contains("segment 2's code isn't the game's"), "{log}");
 }
+
+/// Match the pieces of BUSTER.EXE that the fix checks. Supply the return
+/// from PeekMessage and record whether the loop returns, dispatches,
+/// or skips a message, without loading the game.
+fn brickbuster(after_peek: Option<u16>) -> Vec<u8> {
+    const SIZE: usize = 79_872;
+    let mut b = ne::Builder::new("BUSTER", ne::MULTIPLEDATA);
+    b.segment(ne::SegmentSpec {
+        data: vec![0x90],
+        flags: CODE,
+        alloc: 0,
+        relocations: Vec::new(),
+    });
+
+    let mut text = vec![0x90; 0x0933];
+    let [lo, hi] = after_peek.unwrap_or(0x0012).to_le_bytes();
+    put(
+        &mut text,
+        0,
+        &[
+            0x8B, 0xEC, // mov bp,sp
+            0x83, 0xEC, 0x18, // sub sp,18h: room for the MSG
+            0xC7, 0x46, 0xEA, lo, hi, // mov word [bp-16h],message
+            0xC7, 0x46, 0xEC, 0x25, 0, // mov word [bp-14h],25h: quit code
+            0xB8, u8::from(after_peek.is_some()), 0, // mov ax,peek result
+            0xE9, 0x4A, 0x08, // jmp 085Fh
+        ],
+    );
+    put(&mut text, 0x0806, &[0xB4, 0x4C, 0xCD, 0x21]); // exit with AL
+    put(&mut text, 0x085F, &[0x0B, 0xC0, 0x74, 0x1B]); // or ax,ax / je 087Eh
+    put(&mut text, 0x0863, &[0x81, 0x7E, 0xEA, 0x00, 0x02]); // cmp with WM_MOUSEMOVE
+    put(&mut text, 0x0868, &[0x74, 0x14]); // je 087Eh
+    put(&mut text, 0x086A, &[0xB8, 0x31, 0x4C, 0xCD, 0x21]); // dispatch path
+    put(&mut text, 0x087E, &[0xB8, 0x32, 0x4C, 0xCD, 0x21]); // skip path
+    put(&mut text, 0x08EF, &[0x8B, 0x46, 0xEC, 0xE9, 0x11, 0xFF]); // return path
+    let text = b.segment(ne::SegmentSpec {
+        data: text,
+        flags: CODE,
+        alloc: 0,
+        relocations: Vec::new(),
+    });
+    let data = b.segment(ne::SegmentSpec {
+        data: vec![0; 16],
+        flags: ne::SEG_DATA | 0x0C00,
+        alloc: 0,
+        relocations: Vec::new(),
+    });
+    b.auto_data(data, 0x400, 0x800);
+    b.entry_point(text, 0);
+    b.initial_stack(data, 0);
+    let mut file = b.build();
+    assert!(file.len() <= SIZE);
+    file.resize(SIZE, 0);
+    file
+}
+
+fn run_brickbuster(test: &str, message: Option<u16>, fixes: bool) -> (u8, String) {
+    let file = brickbuster(message);
+    run_command(test, file.clone(), "BUSTER.EXE", "", |cpu, base| {
+        cpu.bus.game_fixes = fixes;
+        fs::write(base.join("BUSTER.EXE"), file).unwrap();
+    })
+}
+
+#[test]
+fn brickbuster_returns_the_quit_code_when_peek_message_finds_wm_quit() {
+    let (code, log) = run_brickbuster("brickbuster_quit", Some(0x0012), true);
+    assert_eq!(code, 0x25, "{log}");
+    assert!(log.contains("[game fix] brickbuster-quit"), "{log}");
+
+    let (code, log) = run_brickbuster("brickbuster_quit_off", Some(0x0012), false);
+    assert_eq!(code, 0x31, "{log}");
+}
+
+#[test]
+fn brickbuster_keeps_the_empty_mouse_move_and_dispatch_paths() {
+    for (name, message, want) in [
+        ("brickbuster_empty", None, 0x32),
+        ("brickbuster_mouse_move", Some(0x0200), 0x32),
+        ("brickbuster_command", Some(0x0111), 0x31),
+    ] {
+        let (code, log) = run_brickbuster(name, message, true);
+        assert_eq!(code, want, "{log}");
+        assert!(log.contains("[game fix] brickbuster-quit"), "{log}");
+    }
+}

@@ -65,7 +65,9 @@ pub enum Precise {
     /// To a double, where the control word rounds other than to nearest.
     Directed,
     /// To an integer, where the double in x is one or halfway between two
-    /// (or is 2^52 or more, or not finite).
+    /// (or is 2^52 or more, or not finite). A double of 0 needs no handler:
+    /// rounding to nearest or chopping makes 0 of the 80 bits too, and
+    /// `Uop::FToInt` calls the handlers' code for the other roundings.
     Int(X),
 }
 
@@ -90,6 +92,27 @@ pub enum VSrc {
     /// The `size` bytes (8 or 16) at handle m, which is RAM's
     /// (`BailUnlessRam`).
     Mem { m: T, size: u8 },
+}
+
+/// Whether the code generators have inline code for sums under a control
+/// word with the upper byte `rounding`: 24 or 53 bits, to nearest or toward
+/// zero (their `fpu_sum`).
+pub fn has_inline_sums(rounding: u8) -> bool {
+    matches!(rounding & 0xF, 0 | 2 | 0xC | 0xE)
+}
+
+/// Whether what `uop` does depends on the FPU's precision or rounding, so
+/// that a block's code is shorter where it knows them
+/// (`BlockData::fpu_rounding`).
+pub fn rounds(uop: &Uop) -> bool {
+    matches!(
+        uop,
+        Uop::FAddSt { .. }
+            | Uop::FAddValue { .. }
+            | Uop::FToSingle { .. }
+            | Uop::FToInt { .. }
+            | Uop::FBailPrecise { when: Precise::Directed, .. }
+    )
 }
 
 /// The FPU registers known to hold a double and no more after `uop` ran in
@@ -120,7 +143,9 @@ pub fn known_doubles(known: u8, uop: &Uop) -> u8 {
         // (0 / 0 gives the 80 bits' real indefinite.)
         Uop::FDiv { i, .. } => known & !(1 << i),
         Uop::FAddSt { dst, .. } => known & !(1 << dst),
-        Uop::FAddValue { .. } | Uop::FChs | Uop::FAbs | Uop::FSqrt | Uop::FRndint => known & !1,
+        Uop::FAddValue { .. } | Uop::FSqrt | Uop::FRndint => known & !1,
+        // (`FpuRegs::neg` and `abs`: a double stays one.)
+        Uop::FChs | Uop::FAbs => known,
         // (They push or pop, some only for some operands.)
         Uop::FTrig { .. } | Uop::FYl2x | Uop::FHandler { .. } => 0,
         // An MMX instruction makes the registers' 80 bits, and with
@@ -618,6 +643,10 @@ pub enum Uop {
     /// a 32-bit destination (`wide`) or a 16-bit one, or stays as it is
     /// where the selector isn't valid; `zf` gets ZF in its place.
     Lar { sel: T, val: T, zf: T, wide: bool },
+    /// The time stamp counter into `lo` and `hi`, with the instruction
+    /// count up to date (`helpers::jit_tsc`). The handler runs the
+    /// instruction where CR4.TSD keeps it to level 0.
+    Tsc { lo: T, hi: T },
     /// IN of `size` bytes from the port into t, or OUT of t, with the
     /// instruction count up to date: the I/O permission may fault, and the
     /// block stops after the instruction where the port access changed what
@@ -707,8 +736,10 @@ pub enum Uop {
     /// t = dword `part` (0 or 1) of ST(0)'s 80 bits, or (2) its sign and
     /// exponent, as `FpuRegs::get` makes them.
     FToX80 { t: T, part: u8 },
-    /// t = x as a word or dword (`size` 2 or 4), rounded as the control
-    /// word says (`fpu::data::to_int`).
+    /// t = the word or dword (`size` 2 or 4) FIST stores of ST(0), whose
+    /// double x holds (`data::st0_int_bits`): x converted where the
+    /// control word rounds to nearest or chops and the value fits, else
+    /// through the handlers' code.
     FToInt { t: T, x: X, size: u8 },
     /// lo and hi = the low and high dwords of the qword FISTP stores of
     /// ST(0), whose double x holds (`data::st0_int_bits`): x converted
@@ -789,10 +820,9 @@ pub enum Uop {
     /// change anything.
     BailMisaligned { t: T, seg: Seg },
     /// The handler runs the instruction instead unless handle t is one
-    /// `VStore` takes: RAM of a block without code (not one in
-    /// `Bus::code_blocks`), or an operand within one page that isn't
-    /// plain RAM (`DEV_BIT`), such as the linear frame buffer. Nothing
-    /// before it may change anything.
+    /// `VStore` takes: an operand within one page, in plain RAM or not
+    /// (`DEV_BIT`), such as in the linear frame buffer. Nothing before it
+    /// may change anything.
     BailUnlessStorable { t: T },
     /// x = the source, zero-extended to 128 bits.
     VLoad { x: X, src: VSrc },
@@ -811,12 +841,13 @@ pub enum Uop {
     /// `mmx::set_mm` sets it.
     VSet { dst: Vr, x: X },
     /// Store x's low `size` bytes (8 or 16) at handle m, which
-    /// `BailUnlessStorable` let through: into RAM as they are, or with
-    /// `DEV_BIT` a dword at a time from the lowest, as the handlers write
-    /// them (`Cpu::mem_write` or `Cpu::lin_write_32` each), through
-    /// `jit_dev_write`. Where they all go into the VESA linear frame
-    /// buffer or a 3dfx card's memory, they go in one call that writes what
-    /// those dwords would (`jit_dev_write_run`).
+    /// `BailUnlessStorable` let through: into RAM as they are, or into
+    /// RAM of a block with code (`Bus::code_blocks`) and with `DEV_BIT` a
+    /// dword at a time from the lowest, as the handlers write them
+    /// (`Cpu::mem_write` or `Cpu::lin_write_32` each), through
+    /// `Thunk::Store4`. Where they all go into the VESA linear frame buffer
+    /// or a 3dfx card's memory, they go in one call that writes what those
+    /// dwords would (`jit_dev_write_run`).
     VStore { m: T, x: X, size: u8 },
     /// What every MMX instruction but EMMS does to the FPU: the stack top
     /// 0, all registers valid (`mmx::enter_mmx`).

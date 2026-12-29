@@ -1,0 +1,14 @@
+{
+ "args": {
+  "game": {
+   "GAMES/SYNWARS/SYNWARSW.EXE": "e241ffce784e93a84fa1487db594dd3a"
+  },
+  "disc": {
+   ".": "8a1abdc1039da7f8b9eebf2b31ce0806",
+   "Track 01.bin": "c03e0a86b8a793d40a0ba5e45b6e6d61",
+   "Track 02.bin": "be625f50b9dfb7d758fe62916eba470c",
+   "Track 03.bin": "60f1c7069162b32f1ff3af11528343b8",
+   "Track 04.bin": "95e2449d0859cfa1d62afa78bf4d28d3"
+  }
+ }
+}

@@ -80,7 +80,7 @@ fn unknown_fixes<'a>(
 /// Parse config text. Relative drive paths resolve against `base_dir`.
 pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
     let host_path = |value: &str| {
-        if crate::hostdirs::portable().is_some() {
+        if crate::hostdirs::portable().is_some() || crate::frontend_dirs::split(value).is_some() {
             return crate::mount::expand_host_path(value, base_dir, home);
         }
         match (value.strip_prefix("~/"), home) {
@@ -154,6 +154,7 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
             | Section::Hotkeys
             | Section::Game
             | Section::Gamepad
+            | Section::Touch
             | Section::Install
             | Section::Launch => {
                 let Some((key, value)) = line.split_once('=') else {
@@ -161,6 +162,22 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                     continue;
                 };
                 let (key, value) = (key.trim(), value.trim());
+                let is_path = || {
+                    let lower = key.to_ascii_lowercase();
+                    let key = super::current_name(section, &lower);
+                    section == Section::Drives || super::portable::is_host_path(section, key, value)
+                };
+                if crate::frontend_dirs::named(value) && is_path() {
+                    let quotes = !matches!(section, Section::Sound | Section::Game);
+                    if let Some(problem) = crate::frontend_dirs::problem(value, quotes) {
+                        warn(format!("{key}: {problem}"));
+                        // `[game]`'s lines stay for the profile that is made
+                        // of them, where the folder can be there later.
+                        if section != Section::Game {
+                            continue;
+                        }
+                    }
+                }
 
                 if section == Section::Emulator {
                     // A line under an old name (`OLD_NAMES`) sets the
@@ -248,6 +265,12 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                         "voodoo" => match parse_bool(value) {
                             Some(on) => config.voodoo = Some(on),
                             None => warn(format!("invalid voodoo '{}' (true or false)", value)),
+                        },
+                        "reelmagic" => match parse_bool(value) {
+                            Some(on) => config.reelmagic = Some(on),
+                            None => {
+                                warn(format!("invalid reelmagic '{}' (true or false)", value))
+                            }
                         },
                         "powervr" => match crate::powervr::Chip::parse(value) {
                             Some(chip) => config.powervr = Some(chip),
@@ -603,6 +626,12 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                 value
                             )),
                         },
+                        "priority" => match crate::priority::Priority::parse(value) {
+                            Some(priority) => config.priority = Some(priority),
+                            None => {
+                                warn(format!("invalid priority '{}' (auto, normal or above)", value))
+                            }
+                        },
                         "version_check" => match parse_version_check(value) {
                             Some(setting) => config.version_check = Some(setting),
                             None => warn(format!(
@@ -621,10 +650,11 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             Ok(setting) => config.run_lock = setting,
                             Err(e) => warn(e),
                         },
-                        "almanac" => match crate::almanac_note::Setting::parse(value) {
+                        "almanac_auto_lookup" => match crate::almanac_note::Setting::parse(value) {
                             Some(setting) => config.almanac = Some(setting),
                             None => warn(format!(
-                                "invalid almanac '{}' (ask, apply, off or never)",
+                                "invalid {} '{}' (ask, apply, off or never)",
+                                key.to_ascii_lowercase(),
                                 value
                             )),
                         },
@@ -804,6 +834,13 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
 
                 if section == Section::Gamepad {
                     config.game_pad.push((key.to_ascii_lowercase(), value.to_string()));
+                    continue;
+                }
+
+                if section == Section::Touch {
+                    if let Err(problem) = config.game_touch.set(key, value) {
+                        warn(problem);
+                    }
                     continue;
                 }
 

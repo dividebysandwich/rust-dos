@@ -3,8 +3,9 @@
 
 use super::Frontend;
 use super::values::{
-    DEADZONE_UNIT, SCREEN_GLOW_UNIT, awe32, bar, describe_blocksize, host_midi, memsize_bar, mt32, on_off, percent_bar,
-    add_on_overlay, ram_size, sc55_found, soundfonts, toadforce_opengl, voodoo_add_on,
+    DEADZONE_UNIT, SCREEN_GLOW_UNIT, awe32, bar, describe_blocksize, host_midi, memsize_bar,
+    mt32, mt32_found, on_off, percent_bar, add_on_overlay, ram_size, sc55_found, soundfonts,
+    toadforce_opengl, voodoo_add_on,
     voodoo_opengl,
 };
 use crate::config::{MidiSynth, Settings};
@@ -160,6 +161,7 @@ pub(super) enum Item {
     VoodooOverlay,
     PowerVr,
     PowerVrFilter,
+    ReelMagic,
     /// The Rendition Vérité's RISC: emulated or its commands carried out.
     VeriteRisc,
     VeriteMhz,
@@ -219,6 +221,8 @@ pub(super) enum Item {
     PadKeyboardHold,
     /// The machine waiting while the settings window is open.
     PauseInSettings,
+    /// The emulator above normal priority on a Windows host.
+    Priority,
     ShellSuggestions,
     ShellColors,
     SaveShellHistory,
@@ -506,6 +510,7 @@ impl Item {
             VoodooOverlay => "  Download Glide's DOS overlay...",
             PowerVr => "PowerVR card",
             PowerVrFilter => "PowerVR filtering",
+            ReelMagic => "ReelMagic MPEG card",
             VeriteRisc => "Vérité RISC",
             VeriteMhz => "  RISC speed",
             VeriteRom => "  Board ROM",
@@ -538,12 +543,13 @@ impl Item {
             PadMenuHold => "Hold Select+Start for settings",
             PadKeyboardHold => "Hold Select+R for keyboard",
             PauseInSettings => "Pause in settings window",
+            Priority => "Priority on a busy PC",
             ShellSuggestions => "Shell suggestions",
             ShellColors => "Shell colors",
             SaveShellHistory => "Save shell history",
             PortableMode => "Portable mode",
             VersionCheck => "Check for updates",
-            Almanac => "Almanac lookups",
+            Almanac => "Automatic almanac lookup",
             GameFixes => "Game fixes",
             KnownGoodNotice => "Known-good notice",
             AlmanacFetch => "Fetch settings from Almanac...",
@@ -639,8 +645,10 @@ impl Item {
     pub(super) fn available(self, frontend: Frontend) -> bool {
         match self {
             Item::Scale | Item::Fullscreen | Item::Vrr => frontend.window,
-            // The libretro core's ports have their own devices.
-            Item::PadMode | Item::PadMouse => frontend.window,
+            // The browser's gamepads are joysticks only.
+            Item::PadMode => frontend.osk,
+            // The libretro core has an option for it.
+            Item::PadMouse => frontend.window,
             // The window's OpenGL draws the scene.
             Item::VrMode
             | Item::VrScene
@@ -693,6 +701,8 @@ impl Item {
             | Item::ToadForceScale => frontend.window,
             // Only the window plays the monitor's effects.
             Item::MonitorEffects | Item::Post => frontend.window,
+            // Only Windows lets a player's program raise its priority.
+            Item::Priority => frontend.window && cfg!(windows),
             // A thread of its own packs rewind's states.
             Item::Rewind | Item::RewindMemory | Item::RewindInterval => frontend.window,
             // Only the program reads Select and Start held: the libretro
@@ -832,7 +842,7 @@ impl Item {
         match self {
             Scale | Fullscreen | Aspect | Vrr | UiScale | FpsCap | Filter | Upscaler | Shader
             | CrtCurvature | CrtGlow | Composite | CompositeEra => Applies::Now,
-            Cycles | AutoFps | AutoBusyOs | Core | Fpu | Dpmi | DosVersion | AnsiSys | IdeHardDisks | BootCdrom | FloppyController | KeyboardLayout | HotkeyProfile | MouseAutocapture | MouseCaptureMessages | MouseMenuHold | PadMenuHold | PadKeyboardHold | PauseInSettings | ShellSuggestions | ShellColors | SaveShellHistory | Rewind | RewindMemory | RewindInterval
+            Cycles | AutoFps | AutoBusyOs | Core | Fpu | Dpmi | DosVersion | AnsiSys | IdeHardDisks | BootCdrom | FloppyController | KeyboardLayout | HotkeyProfile | MouseAutocapture | MouseCaptureMessages | MouseMenuHold | PadMenuHold | PadKeyboardHold | PauseInSettings | Priority | ShellSuggestions | ShellColors | SaveShellHistory | Rewind | RewindMemory | RewindInterval
             | Renderer
             | Win32SetupList
             | ToadForceGamma
@@ -990,6 +1000,7 @@ impl Item {
                 CpuSpeed::Fixed(n) => format!("{} per ms", n),
                 CpuSpeed::Auto(n) if n == CpuSpeed::default().initial_cycles() => "auto".to_string(),
                 CpuSpeed::Auto(n) => format!("auto (at least {})", n),
+                CpuSpeed::Range(r) => format!("auto ({} to {})", r.minimum(), r.ideal()),
             },
             AutoFps => match s.auto_fps {
                 None => "auto (display refresh)".to_string(),
@@ -997,7 +1008,7 @@ impl Item {
             },
             AutoBusyOs => if s.auto_busy_os { "on" } else { "off" }.to_string(),
             Core => match s.core {
-                CoreMode::Auto => "auto (recomp. in prot. mode)",
+                CoreMode::Auto => "auto (recompiler)",
                 CoreMode::Dynamic => "dynamic recompiler",
                 CoreMode::Normal => "normal (interpreter)",
             }
@@ -1044,6 +1055,7 @@ impl Item {
                 None => "Off".to_string(),
                 Some(g) => format!("{}", g),
             },
+            ReelMagic => on_off(s.reelmagic),
             PowerVr => match s.powervr {
                 None => "Off",
                 Some(crate::powervr::Chip::Pcx1) => "PCX1 (Apocalypse 3D)",
@@ -1129,6 +1141,7 @@ impl Item {
                 crate::config::PauseInSettings::Never => "off",
             }
             .to_string(),
+            Priority => s.priority.describe().to_string(),
             ShellSuggestions => on_off(s.shell.autosuggest),
             ShellColors => on_off(s.shell.colors),
             SaveShellHistory => on_off(s.shell.save_history),
@@ -1216,7 +1229,19 @@ impl Item {
             }
             .to_string(),
             SoundFont => s.sound.soundfont.as_deref().map_or("none".to_string(), |p| contract_home(p, home)),
-            Mt32Roms => s.sound.mt32roms.as_deref().map_or("default".to_string(), |p| contract_home(p, home)),
+            Mt32Roms => {
+                let place = match &s.sound.mt32roms {
+                    Some(dir) => contract_home(dir, home),
+                    None => "default".to_string(),
+                };
+                // munt's library knows the ROMs, and is loaded only for
+                // one who wants the MT-32.
+                if s.sound.midisynth != MidiSynth::Mt32 {
+                    return place;
+                }
+                let found = mt32_found(s).unwrap_or_else(|(state, _)| state);
+                format!("{} ({})", place, found)
+            }
             Mt32Model => s.sound.mt32model.describe().to_string(),
             Sc55Roms => {
                 let found = sc55_found(s).map_or("none found".to_string(), |f| f.romset.display_name());

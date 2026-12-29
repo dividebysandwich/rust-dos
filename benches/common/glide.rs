@@ -171,12 +171,12 @@ pub fn slice(cpu: &mut Cpu) {
     black_box(cpu.eip());
 }
 
-fn paged(cpu: &Cpu) -> bool {
+pub fn paged(cpu: &Cpu) -> bool {
     cpu.cr0 & 0x8000_0001 == 0x8000_0001
 }
 
 /// The program's dword at `lin`, through its page tables.
-fn peek(cpu: &Cpu, lin: u32) -> u32 {
+pub fn peek(cpu: &Cpu, lin: u32) -> u32 {
     let table = |base: u32, index: u32| {
         cpu.bus
             .read_32((base & !0xFFF) as usize + 4 * index as usize)

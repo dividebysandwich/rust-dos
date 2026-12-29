@@ -2,6 +2,7 @@
 //! drive (floppy or CD), opening the drive and putting another in, and
 //! adding disks to the list. Ctrl+F4 and the settings window change the
 //! same drive, so the frontend always sees it as it is.
+//! `Core::disk_drive` says which drive that is.
 
 use std::ffi::{CStr, c_char, c_void};
 use std::path::{Path, PathBuf};
@@ -41,13 +42,10 @@ unsafe extern "C" fn set_eject_state(ejected: bool) -> bool {
         }
         core.disk.ejected = ejected;
         if ejected {
+            core.disk.open = core.disk_drive();
             return true;
         }
-        // Closed with another disk picked: that disk is in.
-        let (Some(drive), Some(index)) = (core.disk_drive(), core.disk.pending.take()) else {
-            return true;
-        };
-        match core.m.cpu.bus.select_image(drive, index) {
+        match core.close_disk_drive() {
             Ok(Some(message)) => {
                 core.m.notices.push(message);
                 true
@@ -67,7 +65,11 @@ unsafe extern "C" fn get_eject_state() -> bool {
 }
 
 unsafe extern "C" fn get_image_index() -> u32 {
-    with_core(|core| core.disk.pending.unwrap_or_else(|| core.disk_images().1) as u32).unwrap_or(0)
+    with_core(|core| {
+        let picked = core.disk.pending.as_ref().map(|&(index, _)| index);
+        picked.unwrap_or_else(|| core.disk_images().1) as u32
+    })
+    .unwrap_or(0)
 }
 
 unsafe extern "C" fn set_image_index(index: u32) -> bool {
@@ -75,7 +77,7 @@ unsafe extern "C" fn set_image_index(index: u32) -> bool {
         if !core.disk.ejected {
             return false;
         }
-        core.disk.pending = Some(index as usize);
+        core.pick_disk(index as usize);
         true
     })
     .unwrap_or(false)
@@ -97,17 +99,13 @@ unsafe extern "C" fn replace_image_index(index: u32, info: *const retro_game_inf
         let index = index as usize;
         let count = core.disk_images().0.len();
         let result = match (path, index < count) {
-            (None, true) => {
-                let Some(drive) = core.disk_drive() else { return false };
-                core.m.cpu.bus.disk.remove_image(drive, index)
-            }
-            (None, false) => {
+            (None, _) => core.remove_disk_image(index),
+            (Some(path), false) => {
+                // The place goes too if the image is none: RetroArch leaves
+                // it, and would count it before the next image.
                 core.disk.placeholders = core.disk.placeholders.saturating_sub(1);
-                Ok(())
+                core.add_disk_image(&path)
             }
-            (Some(path), false) => core.add_disk_image(&path).map(|()| {
-                core.disk.placeholders = core.disk.placeholders.saturating_sub(1);
-            }),
             // An image in the list can't change places.
             (Some(path), true) => {
                 let same = core.disk_images().0.get(index).cloned() == rust_dos::hostfs::canonicalize(&path).ok();

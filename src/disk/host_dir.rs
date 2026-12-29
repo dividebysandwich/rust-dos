@@ -1,5 +1,6 @@
 //! The cache of host folder entries and FindNext listings.
 
+use super::look::Look;
 use super::*;
 use std::collections::HashSet;
 use std::ffi::{OsStr, OsString};
@@ -104,6 +105,8 @@ pub(super) struct HostDirCache {
     /// The host handles of files the guest wrote and closed, kept for an
     /// open that follows (`ClosedFiles`).
     pub(super) closed: ClosedFiles,
+    /// What the call running now found of its paths (`Look`).
+    pub(super) look: Look,
     /// The time `TRUST` is measured by in tests: it stands still from the
     /// first look and moves on only by `expire`, so how long a test takes
     /// doesn't change what it sees.
@@ -471,6 +474,7 @@ impl HostDirCache {
     /// drive: every folder is read again, and the lengths open host files
     /// keep are asked of the host again (`HostFile::len`).
     pub(super) fn changed(&self) {
+        self.look.forget();
         self.changes.set(self.changes.get().wrapping_add(1));
         host_file_written();
     }
@@ -507,6 +511,7 @@ impl HostDirCache {
     /// the counts of `path` and the folders under it, as folders, are
     /// dropped, so a folder renamed or removed leaves no counts behind.
     pub(super) fn touched(&self, path: &Path) {
+        self.look.forget();
         let parent = path.parent();
         let name = path.file_name();
         self.usage.borrow_mut().retain(|(dir, ..), kept| {
@@ -903,6 +908,7 @@ impl HostDirCache {
     /// second time beside it (in another case, on a host that tells cases
     /// apart), and a program copied in just before starts.
     pub(super) fn look_again(&self) {
+        self.look.forget();
         for kept in self.dirs.borrow_mut().values_mut() {
             kept.misses_hold = false;
         }

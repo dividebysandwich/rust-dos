@@ -72,8 +72,9 @@ const PREFERENCES: &[(&str, &str)] = &[
     ("emulator", "record_shader"),
     ("emulator", "windows_call_log"),
     ("emulator", "pause_in_settings"),
+    ("emulator", "priority"),
     ("emulator", "version_check"),
-    ("emulator", "almanac"),
+    ("emulator", "almanac_auto_lookup"),
     ("emulator", "rewind"),
     ("emulator", "rewind_memory"),
     ("emulator", "rewind_interval"),
@@ -395,6 +396,12 @@ pub fn check_file(conf: &Path) -> Option<(Metadata, Check)> {
     let text = read_text(conf).ok()?;
     let check = check(&meta, &text, conf.parent().unwrap_or(Path::new(".")));
     Some((meta, check))
+}
+
+/// Whether somebody validated the configuration file `conf`, and it still
+/// has the settings it had then.
+pub fn validated(conf: &Path) -> bool {
+    check_file(conf).is_some_and(|(meta, check)| meta.known_good && check == Check::Matches)
 }
 
 fn read_text(path: &Path) -> Result<String, String> {

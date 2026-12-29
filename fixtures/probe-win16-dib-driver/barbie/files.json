@@ -1,0 +1,11 @@
+{
+  "args": {
+    "game": {
+      "WINDOWS/DIRDIB.DRV": "5cdd7b701a12046db99bb0ff72ba0108"
+    },
+    "disc": {
+      ".": "c00f232dccef65deaa96ef0b253a2f59"
+    }
+  },
+  "glide": {}
+}

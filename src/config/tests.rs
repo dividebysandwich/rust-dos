@@ -776,6 +776,28 @@ fn pause_in_settings_is_all_by_default_and_for_true() {
     assert!(invalid.warnings.iter().any(warned));
 }
 
+/// `priority` reads what it writes, and names its values for one it
+/// doesn't know.
+#[test]
+fn priority_reads_back_each_value_and_warns_of_others() {
+    use crate::priority::Priority;
+    assert_eq!(Settings::default().priority, Priority::Auto);
+    for (value, priority) in
+        [("auto", Priority::Auto), ("Normal", Priority::Normal), ("above", Priority::Above)]
+    {
+        let config = parse(&format!("[emulator]\npriority={value}\n"), Path::new("/cfg"), None);
+        assert_eq!(config.priority, Some(priority), "{value}");
+        assert!(config.warnings.is_empty());
+        let settings = Settings::from_config(&config);
+        let written = update_text("", &Settings::default(), &settings, &[], None);
+        let again = Settings::from_config(&parse(&written, Path::new("/cfg"), None));
+        assert_eq!(again.priority, priority, "{value} written as {written:?}");
+    }
+    let invalid = parse("[emulator]\npriority=high\n", Path::new("/cfg"), None);
+    let warned = |w: &String| w.contains("invalid priority 'high'") && w.contains("above");
+    assert!(invalid.warnings.iter().any(warned));
+}
+
 #[test]
 fn vr_settings_saved_before_auto_are_auto() {
     let old = parse("[vr]\nquality=high\nresolution=100\n", Path::new("/cfg"), None);
@@ -1572,7 +1594,7 @@ fn mixer_effects_keep_their_configuration_names() {
 fn mixer_keys_control_distinct_channels() {
     let text = "[mixer]\nmaster=1\nspeaker=2\nsb=3\nfm=4\ngus=5\nmidi=6\ncdaudio=7\n\
                 disknoise=8\nlptdac=9\ntandy=10\nawe32=11\nmonitor=12\nmodem=13\n\
-                windows=14\nadlibgold=15\ncms=16\n";
+                windows=14\nadlibgold=15\ncms=16\nreelmagic=17\n";
     let config = parse(text, Path::new("."), None);
     assert!(config.warnings.is_empty(), "{:?}", config.warnings);
     let settings = Settings::from_config(&config);
@@ -1600,6 +1622,7 @@ fn mixer_keys_control_distinct_channels() {
         (Channel::Windows, 14),
         (Channel::AdlibGold, 15),
         (Channel::Cms, 16),
+        (Channel::ReelMagic, 17),
     ] {
         assert_eq!(settings.mixer.level(channel), level, "{channel:?}");
     }
@@ -1614,7 +1637,7 @@ fn mixer_settings() {
     assert!(config.warnings[1].starts_with("line 6: unknown setting 'bass'"), "{:?}", config.warnings);
     let mixer = Settings::from_config(&config).mixer;
     let levels = Channel::ALL.map(|channel| mixer.level(channel));
-    assert_eq!(levels, [80, 100, 100, 150, 100, 100, 0, 100, 100, 100, 100, 100, 100, 100, 100, 100]);
+    assert_eq!(levels, [80, 100, 100, 150, 100, 100, 0, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]);
     assert!(mixer.speaker_filter && mixer.sb_coupling);
     assert_eq!((mixer.sb_filter, mixer.reverb, mixer.chorus), (SbFilter::Auto, ReverbPreset::Off, ChorusPreset::Off));
 
@@ -1810,6 +1833,7 @@ fn changed_settings() -> Settings {
             gpu_reads: false,
         },
         powervr: Some(crate::powervr::Chip::Pcx2),
+        reelmagic: true,
         powervr_filter: crate::powervr::tsp::Filter::Point,
         verite: crate::verite::VeriteSettings {
             risc: crate::verite::Risc::Hle,
@@ -1860,6 +1884,7 @@ fn changed_settings() -> Settings {
         pad_menu_hold: false,
         pad_keyboard_hold: false,
         pause_in_settings: crate::config::PauseInSettings::Never,
+        priority: crate::priority::Priority::Normal,
         win32_setup_list: false,
         version_check: crate::version_check::Setting::Off,
         almanac: crate::almanac_note::Setting::Apply,
@@ -3079,14 +3104,17 @@ fn a_configuration_in_the_current_folder_keeps_to_it() {
     let drive = found.left_out.iter().find(|note| note.contains("drive E")).unwrap();
     assert!(drive.contains("--config rust-dos.conf"), "{drive}");
     assert_eq!(told(&found), 1, "{:?}", found.warnings);
+    assert!(found.foreign);
 
     let cli = Some(Path::new(FILE_NAME));
     let named = load(cli, &game, None, default.clone(), None).unwrap();
+    assert!(named.foreign && named.kept_to.is_none());
     assert_eq!(named.drives.len(), 2);
     assert_eq!(named.left_out.len(), 1, "{:?}", named.left_out);
     assert_eq!(told(&named), 1, "{:?}", named.warnings);
 
     let own = load(None, &game, Some(&game), default, None).unwrap();
+    assert!(!own.foreign);
     assert_eq!(own.drives.len(), 2);
     assert!(own.left_out.is_empty(), "{:?}", own.left_out);
     assert_eq!(told(&own), 0, "{:?}", own.warnings);
