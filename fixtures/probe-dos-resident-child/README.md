@@ -21,8 +21,9 @@ here:
   after its parent has ended, by INT 21h AH=4Ch, AH=00h, INT 20h or AH=31h.
   The vector it hooked still leads to it, and it is whole.
 - The parent's own blocks are free again, also below the child's. The next
-  program from the prompt gets the largest free block, which is the one
-  above the child.
+  program from the prompt gets the largest free block. That is the one above
+  the child, or the parent's, below the child, where the parent had more
+  memory than there is above (`pu3s4g`).
 - LOADHIGH runs its program with upper memory linked and the strategy 0080h
   (upper memory first), also a program that is too big for upper memory and
   runs low. Both are back as they were after it.
@@ -34,6 +35,9 @@ here:
 - The environment that EXEC makes for a child goes by the strategy too. With
   0080h it is in upper memory also for a program that goes low, as KIDX.EXE's
   in `pl3s4B` and BIGX.EXE's from LOADHIGH.
+- A program that makes a PSP (AH=26h), switches to it (AH=50h) and ends
+  with AH=4Ch gives nothing back: DOS frees what the made PSP owns, and the
+  program's blocks stay in use ("made PSP").
 - A program that is started without LOADHIGH and sets the link and the
   strategy leaves both set for the next program from the prompt.
 

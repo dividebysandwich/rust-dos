@@ -415,11 +415,12 @@ fn tsr_loaded_by_a_program_gives_back_the_rest_of_its_memory() {
 }
 
 #[test]
-fn a_program_that_ends_as_a_psp_it_made_does_not_stay_resident() {
+fn a_program_that_ends_as_a_psp_it_made_leaves_its_memory_in_use() {
     // A program that moves itself: a PSP elsewhere (AH=26h), made current
     // (AH=50h), that ends with AH=4Ch. Its terminate address is the
-    // shell's, so the program ends with it. Its first PSP is still there
-    // with its memory, but it never stayed resident.
+    // shell's, so the program ends with it. DOS frees only what the made
+    // PSP owns, so the program's own memory stays in use
+    // (fixtures/probe-dos-resident-child, "made PSP").
     let mut cpu = Cpu::new(scratch("made_psp_ends", &[("APP.COM", &[0xEB, 0xFE])]));
     cpu.load_shell();
     assert!(cpu.load_executable("APP.COM", None));
@@ -440,8 +441,13 @@ fn a_program_that_ends_as_a_psp_it_made_does_not_stay_resident() {
     int21(&mut cpu, 0x4C);
     assert_eq!(cpu.state, CpuState::RebootShell);
     cpu.load_shell();
-    assert_eq!(cpu.transient_segment(), app);
-    assert_eq!(walk(&mut cpu.bus).len(), 1);
+    let kept: Vec<(u16, u16)> = walk(&mut cpu.bus)
+        .iter()
+        .filter(|(_, m)| m.owner == app)
+        .map(|(seg, m)| (seg + 1, m.size))
+        .collect();
+    assert_eq!(kept, [(app, 0x1000), (made, 0x100)]);
+    assert_eq!(cpu.transient_segment(), made + 0x101);
 }
 
 #[test]

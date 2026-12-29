@@ -1254,23 +1254,18 @@ impl Cpu {
     /// FMPLOAD.COM starts a driver that stays, and ends. One with a block
     /// up to the end of conventional memory goes whole, as in
     /// `keep_resident`: the next program's memory reaches that end, and
-    /// the driver would go on using it.
+    /// the driver would go on using it. A program that ended as a PSP it
+    /// made (AH=26h, AH=50h) keeps its memory too, as on DOS.
     fn keep_resident_children(&mut self) {
         let cover = crate::mcb::umb_cover_seg(&self.bus);
         let low_end = crate::mcb::low_end(&self.bus);
         let chain = crate::mcb::walk_all(&mut self.bus);
-        // Where a PSP that a program made ended for it, at the shell
-        // (`ends_in_its_maker`), the program ends too.
-        let makers = self.makers(self.current_psp);
         let before = self.resident_end;
         let mut found = false;
         for &(first, m) in &chain {
             // A program's own block, with its PSP.
             let psp = first + 1;
-            if m.owner != psp
-                || makers.contains(&psp)
-                || self.bus.guest_read_16(psp as u32 * 16) != 0x20CD
-            {
+            if m.owner != psp || self.bus.guest_read_16(psp as u32 * 16) != 0x20CD {
                 continue;
             }
             let blocks = chain.iter().filter(|(_, block)| block.owner == psp);
@@ -1390,18 +1385,6 @@ impl Cpu {
     fn started_by_shell(&mut self, psp: u16) -> bool {
         let parent = self.bus.guest_read_16(psp as u32 * 16 + 0x16);
         psp == 0 || parent == 0 || parent == psp
-    }
-
-    /// The processes that started or made the process `psp`, by the parent
-    /// each PSP names (16h), up to the one the shell started. The walk
-    /// stops after 64, as a program can leave a loop of parents.
-    fn makers(&mut self, mut psp: u16) -> Vec<u16> {
-        let mut makers = Vec::new();
-        while makers.len() < 64 && !self.started_by_shell(psp) {
-            psp = self.bus.guest_read_16(psp as u32 * 16 + 0x16);
-            makers.push(psp);
-        }
-        makers
     }
 
     /// Whether the process `psp` is a PSP a program made that has a
