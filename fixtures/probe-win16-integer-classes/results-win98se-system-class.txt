@@ -1,0 +1,11 @@
+menu class window exists=1
+menu class info=1
+unregister menu class=0
+menu class retained=1
+dialog class window exists=0
+dialog class info=1
+unregister dialog class=0
+dialog class retained=1
+message=CC50 registration=0000
+clipboard=CC58 registration=0000
+done

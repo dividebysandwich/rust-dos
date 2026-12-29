@@ -916,14 +916,27 @@ pub struct DebugHub {
     step_budget: Option<u64>,
     breakpoints: HashSet<Spot>,
     temp_breakpoint: Option<Spot>,
-    /// Skip the breakpoint check for the first instruction after resuming,
-    /// so continuing from a breakpoint doesn't immediately re-trigger it.
-    skip_bp_once: bool,
+    /// Where the machine resumed and hasn't run the instruction yet, the
+    /// last one last: it runs without a stop at its breakpoint, so that
+    /// going on from one doesn't stop there again. More than one when an
+    /// interrupt came first and the machine stopped in its handler.
+    resumed: Vec<run::Resumed>,
+    /// The one of them that the last instruction the hook saw was, and
+    /// `Cpu::exceptions` then.
+    went_on: Option<(run::Resumed, u64)>,
     /// Whether a breakpoint, the run-to target, an override or a call
     /// back is set, as `begin_batch` found them: the per-instruction hook
     /// looks for none of them otherwise. Only requests, which come between
     /// batches, set them.
     stops_armed: bool,
+    /// Whether the hook has to see every instruction of the batch, not
+    /// only those the stops can be at, as `begin_batch` found it.
+    every_instruction: bool,
+    /// Where in a page the breakpoints, the run-to target and the
+    /// overrides are, as `begin_batch` found them. (A call back's return
+    /// is looked for by itself, before this.) A stop that goes during a
+    /// batch leaves its bit set, which only costs a look.
+    stop_offsets: crate::exec::PageOffsets,
     pause_hit: Option<PauseReason>,
     /// The pause request that stopped the machine (reason `request`).
     pause_by: Option<u64>,
@@ -1123,8 +1136,11 @@ impl DebugHub {
             step_budget: None,
             breakpoints: HashSet::new(),
             temp_breakpoint: None,
-            skip_bp_once: false,
+            resumed: Vec::new(),
+            went_on: None,
             stops_armed: false,
+            every_instruction: false,
+            stop_offsets: crate::exec::PageOffsets::NONE,
             pause_hit: None,
             pause_by: None,
             breakpoint_hit: None,

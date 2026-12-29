@@ -14,7 +14,7 @@
 #[cfg(dynrec)]
 use crate::cpu::CpuModel;
 use crate::cpu::{Cpu, Fault};
-use crate::exec::At;
+use crate::exec::{At, PageOffsets};
 
 #[cfg(dynrec)]
 mod block;
@@ -358,9 +358,26 @@ pub struct DynState {
     #[cfg(dynrec)]
     check_values: Option<bool>,
     stats: DynStats,
+    /// Where in a page no block may hold an instruction (`stop_at`).
+    stop_offsets: PageOffsets,
 }
 
 impl DynState {
+    /// Leave the instructions at these offsets of any page to the
+    /// interpreter, for a hook that has to see them
+    /// (`ExecHook::stop_offsets`). The blocks that hold one at an offset
+    /// that wasn't there before go.
+    pub fn stop_at(&mut self, offsets: PageOffsets) {
+        if offsets == self.stop_offsets {
+            return;
+        }
+        #[cfg(dynrec)]
+        if let Some(engine) = &mut self.engine {
+            engine.stop_at(offsets, &mut self.stats);
+        }
+        self.stop_offsets = offsets;
+    }
+
     /// Forget all translated code.
     pub fn flush(&mut self) {
         #[cfg(dynrec)]
@@ -446,6 +463,7 @@ impl DynState {
                     engine.check_values = self.check_values.unwrap_or_else(|| {
                         std::env::var_os("RUST_DOS_CHECK_FPU_VALUES").is_some_and(|v| v != "0")
                     });
+                    engine.stop_at(self.stop_offsets, &mut self.stats);
                     self.engine = Some(Box::new(engine));
                 }
                 Err(e) => {
@@ -683,6 +701,9 @@ mod engine {
         /// runs the instructions up to it, and translating a block at each
         /// would fill the memory with blocks that start anywhere.
         stepping_to: Option<u64>,
+        /// Where in a page no block holds an instruction
+        /// (`DynState::stop_at`).
+        stop_offsets: PageOffsets,
         /// The CPU model the blocks' handlers were chosen for, and the size
         /// of the RAM their code was translated for.
         model: CpuModel,
@@ -725,6 +746,7 @@ mod engine {
                 any_top: Default::default(),
                 starts: HashMap::new(),
                 stepping_to: None,
+                stop_offsets: PageOffsets::NONE,
                 model,
                 ram_len,
                 perf_map: std::env::var_os("RUST_DOS_PERF_MAP").and_then(|_| {
@@ -748,6 +770,26 @@ mod engine {
             stats.flushes += 1;
             stats.live_blocks = 0;
             stats.code_bytes = 0;
+        }
+
+        /// Hold no instruction at `offsets` in a block from now on: the
+        /// blocks that do go, unless the offset was there before.
+        pub fn stop_at(&mut self, offsets: PageOffsets, stats: &mut DynStats) {
+            let new = offsets.without(&self.stop_offsets);
+            self.stop_offsets = offsets;
+            if new.is_empty() {
+                return;
+            }
+            for index in 0..self.blocks.len() {
+                let holds = self.blocks[index].as_ref().is_some_and(|block| {
+                    // SAFETY: owned by the block, and not in use.
+                    let data = unsafe { block.data.as_ref() };
+                    (0..data.count()).any(|ix| new.has(data.phys_of(ix)))
+                });
+                if holds {
+                    self.retire(index as u32, stats);
+                }
+            }
         }
 
         /// Calls of Rust from translated code.
@@ -780,7 +822,9 @@ mod engine {
             if let Some(found) = self.lookup(key) {
                 return Some(found);
             }
-            if self.stepping_to == Some(cpu.bus.clock.deadline) {
+            if self.stepping_to == Some(cpu.bus.clock.deadline)
+                || self.stop_offsets.has(key.phys as usize)
+            {
                 return None;
             }
             // Writes to the instruction's blocks must bump their generations
@@ -852,6 +896,7 @@ mod engine {
                 next,
                 stop,
                 holds_traps(key.mode),
+                &self.stop_offsets,
                 side,
                 decoded,
             )?;
@@ -1139,8 +1184,8 @@ mod engine {
                 // `retire` clears only the entry under the block's own EIP.
                 debug_assert_eq!(target.key.eip, at.eip);
                 target.returned_to = true;
-                let i = at.eip as usize & ((1 << RETURN_BITS) - 1);
-                self.returns[i] = Return { guard, mode: p.mode, code: target.code as usize };
+                let i = Return::index(at.eip);
+                self.returns[i] = Return::new(&guard, p.mode, target.code as usize);
             }
         }
 
@@ -1219,7 +1264,7 @@ mod engine {
                 // The table keeps a place under its EIP's low bits, and
                 // the block for it starts there: only that entry can lead
                 // here.
-                let i = block.key.eip as usize & ((1 << RETURN_BITS) - 1);
+                let i = Return::index(block.key.eip);
                 if self.returns[i].code == block.code as usize {
                     self.returns[i] = Return::NONE;
                 }

@@ -5918,3 +5918,90 @@ fn immediate_calls_from_translated_code_do_what_they_do_from_the_interpreter() {
     assert!(declined > 8 * rounds, "{declined}");
     assert_eq!(a.dynrec.calls().map_or(0, |c| c.win32_direct), 0);
 }
+
+/// Rounds of `triangles_one_by_one`'s loop, and the triangles of a round
+/// that follow one with their state.
+const SINGLE_ROUNDS: i32 = 60;
+const SINGLES: u32 = 12;
+
+/// Triangles that each have a glBegin and glEnd of their own, as Oni draws
+/// them: most join the draws that wait. Others come after a change of the
+/// state or with lines before them, and a glEnd has no glBegin.
+fn triangles_one_by_one() -> (Vec<u8>, u32) {
+    const GL_LINES: u32 = 1;
+    program(&data(), |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c)?;
+        a.mov(esi, SINGLE_ROUNDS)?;
+        let mut round = a.create_label();
+        a.set_label(&mut round)?;
+        let triangle = |a: &mut CodeAssembler, k: u32| -> Result<(), IcedError> {
+            let (x, green) = (k as f32 / 8.0 - 1.0, k as f32 / SINGLES as f32);
+            gl(a, l, BEGIN, &[Arg::I(GL_TRIANGLES)])?;
+            gl(a, l, COLOR3F, &[Arg::F(1.0), Arg::F(green), Arg::F(0.25)])?;
+            gl(a, l, VERTEX2F, &[Arg::F(x), Arg::F(-1.0)])?;
+            gl(a, l, VERTEX2F, &[Arg::F(x + 0.5), Arg::F(-1.0)])?;
+            gl(a, l, VERTEX2F, &[Arg::F(x), Arg::F(1.0)])?;
+            gl(a, l, END, &[])
+        };
+        for k in 0..=SINGLES {
+            triangle(a, k)?;
+        }
+        // Lines and an empty draw between them.
+        gl(a, l, BEGIN, &[Arg::I(GL_LINES)])?;
+        gl(a, l, VERTEX2F, &[Arg::F(-1.0), Arg::F(-1.0)])?;
+        gl(a, l, VERTEX2F, &[Arg::F(1.0), Arg::F(1.0)])?;
+        gl(a, l, END, &[])?;
+        gl(a, l, BEGIN, &[Arg::I(GL_TRIANGLES)])?;
+        gl(a, l, END, &[])?;
+        // Another state, and the first one again.
+        gl(a, l, ENABLE, &[Arg::I(GL_BLEND)])?;
+        triangle(a, 3)?;
+        gl(a, l, DISABLE, &[Arg::I(GL_BLEND)])?;
+        triangle(a, 5)?;
+        // No glBegin before it.
+        gl(a, l, END, &[])?;
+        gl(a, l, GET_ERROR, &[])?;
+        a.add(dword_ptr(l.at(RESULTS + 0x100)), eax)?;
+        a.dec(esi)?;
+        a.jnz(round)?;
+        read_back(a, l, &mut c)?;
+        finish(a, l)
+    })
+}
+
+/// glEnd done straight from translated code, where its draw joins those
+/// that wait, leaves what the interpreter's does, at the end of every
+/// batch, on a card that transforms the vertices and on one that doesn't.
+#[test]
+fn single_triangles_from_translated_code_draw_as_from_the_interpreter() {
+    let noon = chrono::NaiveDate::from_ymd_opt(1999, 4, 11).and_then(|d| d.and_hms_opt(12, 0, 0));
+    rust_dos::hosttime::fix(noon);
+    let (exe, data) = triangles_one_by_one();
+    for card in [Draws::ToadForce, Draws::Voodoo3] {
+        let on = |core| {
+            let mut cpu = machine_on(&format!("singles-{core:?}"), card, exe.clone());
+            cpu.core = core;
+            cpu
+        };
+        let (mut a, mut b) = (on(CoreMode::Normal), on(CoreMode::Dynamic));
+        let mut done = false;
+        for n in 0..3000 {
+            let len = if n < 1000 { 1_237 } else { 50_021 };
+            dyndiff::lockstep(&mut a, &mut b, 1, len, |_, _| {}).unwrap_or_else(|e| panic!("{e}"));
+            done = a.cr0 & 0x8000_0001 == 0x8000_0001 && peek(&a, data + DONE) == 1;
+            if done {
+                break;
+            }
+        }
+        assert!(done, "the program didn't finish: {:?}", printed(&a));
+        let rounds = SINGLE_ROUNDS as u32;
+        assert_eq!(peek(&a, data + RESULTS + 0x100), 0x502 * rounds);
+        assert_ne!(pixel(&a, data, 1, 2), [0, 0, 0], "nothing was drawn");
+        let calls = b.dynrec.calls().expect("translated code ran").clone();
+        // A round has 18 glEnds. Those after glEnable and glDisable and the
+        // one without a glBegin go the usual way, as those two and
+        // glGetError do. Without glEnd's short way it would be 21 calls.
+        assert!(calls.win32 < 10 * rounds as u64, "{calls:?}");
+    }
+}

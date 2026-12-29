@@ -818,6 +818,10 @@ fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder
     b
 }
 
+/// How many words of the stack `call` reads at once: the return address and
+/// the arguments of nearly every function.
+const STACK_WORDS: usize = 8;
+
 /// Run the function the trap with id `id` is the stub of, on the
 /// program's stack: its return address, then its arguments.
 pub fn call(cpu: &mut Cpu, id: u32) {
@@ -881,7 +885,19 @@ pub fn call(cpu: &mut Cpu, id: u32) {
             &mut more
         }
     };
-    cpu.bus.guest_read_bytes(esp.wrapping_add(first as u32), raw);
+    // The program pushed the arguments a moment ago, so the TLB nearly
+    // always has their page. The copy has a fixed length, as a call of the
+    // C library's copy for a few words costs more than the words.
+    match cpu.program_bytes::<{ 4 * STACK_WORDS }>(esp) {
+        Some(stack) if first + len <= stack.len() => {
+            let stack = stack.as_chunks::<4>().0;
+            let words = raw.as_chunks_mut::<4>().0;
+            for (word, &at) in words.iter_mut().zip(&stack[first / 4..]) {
+                *word = at;
+            }
+        }
+        _ => cpu.bus.guest_read_bytes(esp.wrapping_add(first as u32), raw),
+    }
     crate::idle::arguments_at(cpu, esp, api.args as u32);
     let (caller, raw) = match with_caller {
         true => raw.split_at(4),
@@ -950,7 +966,9 @@ pub fn call(cpu: &mut Cpu, id: u32) {
         module,
         name: api.name,
     };
-    if traced && super::trace::admit(cpu, call) {
+    // Nearly every call of a busy program is one of a site that has had its
+    // lines, which `count` takes.
+    if traced && !super::trace::count(cpu, caller, id) && super::trace::admit(cpu, call) {
         let args: Vec<String> = args.iter().map(|a| format!("{:08X}", a)).collect();
         let result = result.map_or("(no return)".to_string(), |r| format!("{:08X}", r));
         cpu.bus.log_string(&format!(
