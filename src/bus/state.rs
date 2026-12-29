@@ -1523,8 +1523,7 @@ impl Bus {
         self.sda_written = None;
         // The shell's code, which older builds cleared as an .EXE started.
         crate::shell::repair_code(self);
-        // DOS's Ctrl+C code in the ROM, which a state of an older build
-        // lacks.
+        // DOS's code in the ROM, which a state of an older build lacks.
         crate::bios::write_dos_code(self);
         // The DPMI host's entry points there, of which it may lack some.
         crate::dpmi::install_rom(self);

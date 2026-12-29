@@ -3,7 +3,8 @@
 //! (fixtures/probe-dos-int21-interrupts).
 
 use rust_dos::cpu::{Cpu, CpuFlags, CpuState};
-use rust_dos::exec::{self, NoHook};
+use rust_dos::dos_data;
+use rust_dos::exec::{self, NoHook, StopReason};
 use std::fs;
 use std::path::PathBuf;
 
@@ -108,6 +109,86 @@ fn a_waiting_interrupt_comes_during_a_call_made_with_interrupts_off() {
         assert_eq!(seen.in_dos, 1, "InDOS in the handler");
         assert_eq!(seen.after, 0, "InDOS after the call");
     }
+}
+
+/// A program that sets its INT 1Ch handler with interrupts off while the
+/// timer's waits gets that interrupt in the handler from before, as DOS
+/// turns interrupts on before it runs the function: its own handler would
+/// otherwise run before the program is done setting it up.
+#[test]
+fn a_waiting_interrupt_comes_before_the_function_runs() {
+    const DONE: u16 = 0x011F;
+    const COUNT: u16 = 0x0120;
+    let base = PathBuf::from("target/test_int21_interrupts/vector");
+    let _ = fs::remove_dir_all(&base);
+    fs::create_dir_all(&base).unwrap();
+    #[rustfmt::skip]
+    let code = [
+        0xFA, // CLI
+        0xB0, 0x0A, // MOV AL, 0Ah
+        0xE6, 0x20, // OUT 20h, AL: read the requests
+        0xE4, 0x20, // wait: IN AL, 20h
+        0xA8, 0x01, // TEST AL, 1: the timer's
+        0x74, 0xFA, // JZ wait
+        0xBA, 0x19, 0x01, // MOV DX, handler
+        0xB8, 0x1C, 0x25, // MOV AX, 251Ch
+        0xCD, 0x21, // INT 21h
+        0xFE, 0x06, 0x1F, 0x01, // INC BYTE [DONE]
+        0xEB, 0xFE, // JMP $
+        0x2E, 0xFE, 0x06, 0x20, 0x01, // handler: INC BYTE CS:[COUNT]
+        0xCF, // IRET
+        0x00, 0x00, // DONE, COUNT
+    ];
+    fs::write(base.join("VECTOR.COM"), code).unwrap();
+    let mut cpu = Cpu::new(base);
+    cpu.load_shell();
+    assert!(cpu.load_executable("VECTOR.COM", None));
+    let psp = cpu.current_psp;
+    let byte = |cpu: &Cpu, at| cpu.bus.read_8(cpu.get_physical_addr(psp, at));
+    let first = cpu.bus.read_32(0x46C);
+    let end = cpu.bus.clock.now_micros() + 500_000;
+    while byte(&cpu, DONE) == 0 && cpu.bus.clock.now_micros() < end {
+        let batch = cpu.bus.clock.icount + 1000;
+        cpu.bus.start_batch(batch);
+        exec::run_batch(&mut cpu, &mut NoHook, false);
+    }
+    assert_eq!(byte(&cpu, DONE), 1, "the call returned");
+    assert!(cpu.bus.read_32(0x46C) > first, "the interrupt came");
+    assert_eq!(byte(&cpu, COUNT), 0, "not in the new handler");
+}
+
+/// A program that ends with interrupts off while the timer's waits leaves
+/// DOS: the next program would otherwise find InDOS at 1 for as long as it
+/// runs, and one that calls DOS from an interrupt's handler never would.
+#[test]
+fn a_program_that_ends_with_an_interrupt_waiting_leaves_dos() {
+    let base = PathBuf::from("target/test_int21_interrupts/ends");
+    let _ = fs::remove_dir_all(&base);
+    fs::create_dir_all(&base).unwrap();
+    #[rustfmt::skip]
+    let code = [
+        0xFA, // CLI
+        0xB0, 0x0A, // MOV AL, 0Ah
+        0xE6, 0x20, // OUT 20h, AL: read the requests
+        0xE4, 0x20, // wait: IN AL, 20h
+        0xA8, 0x01, // TEST AL, 1: the timer's
+        0x74, 0xFA, // JZ wait
+        0xB8, 0x00, 0x4C, // MOV AX, 4C00h
+        0xCD, 0x21, // INT 21h
+    ];
+    fs::write(base.join("ENDS.COM"), code).unwrap();
+    let mut cpu = Cpu::new(base);
+    cpu.load_shell();
+    assert!(cpu.load_executable("ENDS.COM", None));
+    let end = cpu.bus.clock.now_micros() + 500_000;
+    let mut stop = StopReason::BatchEnd;
+    while stop != StopReason::ShellReloaded && cpu.bus.clock.now_micros() < end {
+        let batch = cpu.bus.clock.icount + 1000;
+        cpu.bus.start_batch(batch);
+        stop = exec::run_batch(&mut cpu, &mut NoHook, false);
+    }
+    assert_eq!(stop, StopReason::ShellReloaded, "the program ended");
+    assert_eq!(cpu.bus.read_8(dos_data::address(dos_data::INDOS)), 0);
 }
 
 /// DOS answers AH=51h before it turns interrupts on.

@@ -302,8 +302,23 @@ f11:	mov byte [nest],1
  cli
 	ret
 g11	db 'in handler   ? ? ?',13,10
+; Which handler gets the tick that waits while AH=25h hooks INT 08h: the
+; new one marks it "N", and passes it on.
+h0:	mov ax,2508h
+	mov dx,newint
+	int 21h
+	ret
+j0	db '21h 25 hook ? ? ?',13,10
+; And with the old handler put back while a tick waits.
+h1:	mov ax,2508h
+	mov dx,timer
+	int 21h
+	ret
+j1	db '21h 25 undo ? ? ?',13,10
+newint:	mov byte [cs:seen],'N'
+	jmp dword [cs:old]
 nofile	db 'C:\NOFILE.XYZ',0
-calls	dw d0,e0,d1,e1,d2,e2,d3,e3,d4,e4,d5,e5,d6,e6,c0,s0,c1,s1,c2,s2,c3,s3,c4,s4,c5,s5,c6,s6,c7,s7,c8,s8,c9,s9,c10,s10,c11,s11,c12,s12,c13,s13,c14,s14,c15,s15,c16,s16,c17,s17,c18,s18,c19,s19,c20,s20,c21,s21,f0,g0,f1,g1,f2,g2,f3,g3,f4,g4,f5,g5,f6,g6,f7,g7,f8,g8,f9,g9,f10,g10,f11,g11,0
+calls	dw d0,e0,d1,e1,d2,e2,d3,e3,d4,e4,d5,e5,d6,e6,c0,s0,c1,s1,c2,s2,c3,s3,c4,s4,c5,s5,c6,s6,c7,s7,c8,s8,c9,s9,c10,s10,c11,s11,c12,s12,c13,s13,c14,s14,c15,s15,c16,s16,c17,s17,c18,s18,c19,s19,c20,s20,c21,s21,f0,g0,f1,g1,f2,g2,f3,g3,f4,g4,f5,g5,f6,g6,f7,g7,f8,g8,f9,g9,f10,g10,f11,g11,h0,j0,h1,j1,0
 log	dw ?
 tick	dw ?
 indos	dw ?,?

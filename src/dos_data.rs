@@ -499,7 +499,8 @@ pub fn leave_dos(cpu: &mut Cpu) {
 
 /// Add `calls` to the InDOS flag, which counts the DOS calls under way: a
 /// call runs in one step here, so it only counts those that let an
-/// interrupt through (`interrupts::return_from_int21`).
+/// interrupt in before it (`interrupts::let_interrupts_in`) and those that
+/// wait for their disk (`diskio::begin_wait`).
 pub fn count_in_dos(bus: &mut Bus, calls: i8) {
     let at = address(INDOS) as u32;
     let count = bus.guest_read_8(at).saturating_add_signed(calls);

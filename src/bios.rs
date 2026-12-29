@@ -62,9 +62,9 @@ pub const SERVICE_MOUSE_IRQ: u8 = 0x26;
 /// DOS back from the Ctrl+C handler (INT 23h) it called
 /// (`int21::break_return`).
 pub const SERVICE_BREAK_RETURN: u8 = 0x27;
-/// The end of an INT 21h call that let interrupts through
-/// (`interrupts::return_from_int21`).
-pub const SERVICE_DOS_RETURN: u8 = 0x28;
+/// INT 21h after the interrupts it let in, before its function runs
+/// (`interrupts::let_interrupts_in`).
+pub const SERVICE_DOS_ENTRY: u8 = 0x28;
 pub const SERVICE_POST: u8 = 0xF0;
 
 /// Far-call services (`FE 3A nn`, then RETF) at the ROM's entry points for
@@ -126,9 +126,6 @@ pub const IO_WAIT: u16 = 0x1190;
 const BREAK_HANDLER: u16 = 0x1194;
 /// Where DOS's INT 23h call returns to (`int21::break_return`).
 pub const BREAK_RETURN: u16 = 0x1198;
-/// Where an INT 21h call ends that lets waiting interrupts through first:
-/// it leaves DOS, and returns to the caller.
-pub const DOS_RETURN: u16 = 0x119C;
 /// The PS/2 mouse's IRQ 12 handler (INT 74h), and where it finds the far
 /// address of the program's handler (INT 15h AX=C207h).
 pub const PS2_HANDLER: u16 = 0x11A0;
@@ -146,6 +143,11 @@ const PORT_ACCESSES_MORE: u16 = 0x1500;
 pub const MOUSE_IRQ: u16 = 0x1600;
 /// The real-time clock's interrupt (IRQ 8, INT 70h).
 const RTC_HANDLER: u16 = 0x1640;
+/// Where an INT 21h call goes on that lets waiting interrupts in first
+/// (`interrupts::let_interrupts_in`), and the trap there that runs its
+/// function.
+pub const DOS_ENTRY: u16 = 0x1660;
+pub const DOS_ENTRY_TRAP: u16 = DOS_ENTRY + 3;
 /// The keyboard interrupt (IRQ 1) of a booted system, which keeps the
 /// keystrokes in the BIOS data area as a PC's BIOS does.
 const KBD_HANDLER: u16 = 0x1230;
@@ -391,13 +393,14 @@ pub fn hle_trap(vector: u8) -> u16 {
 }
 
 /// Write DOS's code in the ROM: COMMAND.COM's INT 23h handler, where
-/// DOS's INT 23h call returns to, and the end of a call that lets
-/// interrupts through. Also after a save state of an
-/// older build is loaded, whose ROM lacks them.
+/// DOS's INT 23h call returns to, and where a call goes on that lets
+/// interrupts in. Also after a save state of an older build is loaded,
+/// whose ROM lacks them.
 pub fn write_dos_code(bus: &mut Bus) {
     write_rom(bus, BREAK_HANDLER, &[0xF9, 0xCB]);
     write_rom(bus, BREAK_RETURN, &[0xFE, 0x39, SERVICE_BREAK_RETURN]);
-    write_rom(bus, DOS_RETURN, &[0xFE, 0x39, SERVICE_DOS_RETURN, 0xCF]);
+    write_rom(bus, DOS_ENTRY, &[0xFE, 0x39, SERVICE_DOS_ENTRY]);
+    write_rom(bus, DOS_ENTRY_TRAP, &[0xFE, 0x38, 0x21, 0xCF]);
 }
 
 /// Write the ROM code and data, and the default vector table.

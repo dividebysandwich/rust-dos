@@ -71,7 +71,18 @@ pub fn return_from_hle(cpu: &mut Cpu, vector: u8) {
             return;
         }
         if !(0x08..=0x0F).contains(&vector) {
-            stack_results(cpu);
+            let at = cpu.sp().wrapping_add(4) as u32;
+            if let Ok(stacked) = cpu.read_u16(crate::cpu::Seg::SS, at) {
+                let results = (CpuFlags::CF | CpuFlags::ZF | CpuFlags::DF).bits() as u16;
+                let mut flags = stacked & !results;
+                if hle_cf {
+                    flags |= CpuFlags::CF.bits() as u16;
+                }
+                if hle_zf {
+                    flags |= CpuFlags::ZF.bits() as u16;
+                }
+                let _ = cpu.write_u16(crate::cpu::Seg::SS, at, flags);
+            }
         }
         cpu.set_cs(0xF000);
         cpu.set_ip(if !cpu.bus.port_accesses.is_empty() {
@@ -105,47 +116,48 @@ pub fn return_from_hle(cpu: &mut Cpu, vector: u8) {
     }
 }
 
-/// Put a service's results, CF and ZF, in the flags its IRET will pop, and
-/// clear DF there.
-fn stack_results(cpu: &mut Cpu) {
+/// Before INT 21h's function runs: let the interrupts through that came
+/// while the caller had them off. True if one waits: the call then goes on
+/// from `bios::DOS_ENTRY`, once they are taken.
+///
+/// MS-DOS turns interrupts on once it is on its own stack, before it calls
+/// the function, so an interrupt that waits is taken there, and the call's
+/// IRET gives the caller its flags back, interrupts off again. The
+/// interrupt's handler finds DOS busy (InDOS 1), so that a resident program
+/// doesn't call it (fixtures/probe-dos-int21-interrupts). A program can
+/// rely on that: Crime Patrol's menu waits for the mouse with interrupts
+/// off, calling AH=0Bh.
+///
+/// The order matters for AH=25h: the interrupt that waits goes to the
+/// handler from before, and none comes to the new one from this call while
+/// the program, with interrupts off, may still be setting it up.
+pub fn let_interrupts_in(cpu: &mut Cpu) -> bool {
+    if !cpu.bus.interrupt_requested()
+        || !cpu.dos_mode()
+        || (cpu.cs(), cpu.ip()) == (0xF000, crate::bios::DOS_ENTRY_TRAP)
+        || !int21::runs_with_interrupts_on(cpu.get_ah())
+    {
+        return false;
+    }
     let at = cpu.sp().wrapping_add(4) as u32;
-    let Ok(stacked) = cpu.read_u16(crate::cpu::Seg::SS, at) else {
-        return;
-    };
-    let results = CpuFlags::CF | CpuFlags::ZF;
-    let given = (cpu.get_cpu_flags() & results).bits() as u16;
-    let kept = stacked & !((results | CpuFlags::DF).bits() as u16);
-    let _ = cpu.write_u16(crate::cpu::Seg::SS, at, kept | given);
+    let off = cpu
+        .read_u16(crate::cpu::Seg::SS, at)
+        .is_ok_and(|flags| !CpuFlags::from_bits_truncate(flags as u32).contains(CpuFlags::IF));
+    if off {
+        cpu.set_cs(0xF000);
+        cpu.set_ip(crate::bios::DOS_ENTRY);
+        cpu.set_cpu_flag(CpuFlags::IF, true);
+        crate::dos_data::count_in_dos(&mut cpu.bus, 1);
+    }
+    off
 }
 
-/// Return from INT 21h's function `ah`, letting the interrupts through
-/// that came while the caller had them off.
-///
-/// MS-DOS turns interrupts on once it is on its own stack, so an interrupt
-/// that waits is taken inside the call, and its IRET then gives the caller
-/// its flags back, interrupts off again. The interrupt's handler finds DOS
-/// busy (InDOS 1), so that a resident program doesn't call it
-/// (fixtures/probe-dos-int21-interrupts). A program can rely on that:
-/// Crime Patrol's menu waits for the mouse with interrupts off, calling
-/// AH=0Bh. Here the call has done its work by now, so the interrupt is
-/// taken before the call's last instructions (`bios::DOS_RETURN`), with
-/// the caller's frame still on the stack.
-pub fn return_from_int21(cpu: &mut Cpu, ah: u8) {
-    if int21::runs_with_interrupts_on(ah) && cpu.dos_mode() && cpu.bus.interrupt_requested() {
-        let at = cpu.sp().wrapping_add(4) as u32;
-        let off = cpu
-            .read_u16(crate::cpu::Seg::SS, at)
-            .is_ok_and(|flags| !CpuFlags::from_bits_truncate(flags as u32).contains(CpuFlags::IF));
-        if off {
-            stack_results(cpu);
-            cpu.set_cs(0xF000);
-            cpu.set_ip(crate::bios::DOS_RETURN);
-            cpu.set_cpu_flag(CpuFlags::IF, true);
-            crate::dos_data::count_in_dos(&mut cpu.bus, 1);
-            return;
-        }
-    }
-    return_from_hle(cpu, 0x21);
+/// The interrupts INT 21h let in are taken (`let_interrupts_in`), and its
+/// function runs next. It runs in one step, which no interrupt sees, so
+/// InDOS doesn't count it any more.
+fn interrupts_let_in(cpu: &mut Cpu) {
+    cpu.set_cpu_flag(CpuFlags::IF, false);
+    crate::dos_data::count_in_dos(&mut cpu.bus, -1);
 }
 
 /// Inline emulator services (`FE 39 vv`), which ROM code calls in the middle
@@ -174,7 +186,7 @@ pub fn handle_inline_bop(cpu: &mut Cpu, service: u8) {
         crate::bios::SERVICE_IPX => crate::net::ipx::api(cpu),
         crate::bios::SERVICE_IPX_ESR => crate::net::ipx::esr(cpu),
         crate::bios::SERVICE_BREAK_RETURN => int21::break_return(cpu),
-        crate::bios::SERVICE_DOS_RETURN => crate::dos_data::count_in_dos(&mut cpu.bus, -1),
+        crate::bios::SERVICE_DOS_ENTRY => interrupts_let_in(cpu),
         _ => cpu.bus.log_string(&format!(
             "[CPU] Unknown inline emulator service {:02X}",
             service

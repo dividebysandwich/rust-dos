@@ -1942,6 +1942,12 @@ fn bop(cpu: &mut Cpu, kind: u8, vector: u8) {
         cpu.bus.guest_paging = Some(cpu.guest_paging(cpu.cpl == 3));
         (cpu.snapshot(), cpu.bus.port_accesses.len())
     });
+    if kind == 0x38 && vector == 0x21 && crate::interrupts::let_interrupts_in(cpu) {
+        // The function runs after them, from the trap at `DOS_ENTRY`.
+        cpu.bus.guest_paging = None;
+        cpu.bus.refresh_irq();
+        return;
+    }
     match kind {
         0x38 => {
             cpu.bus.clear_disk_time();
@@ -1990,11 +1996,7 @@ fn bop(cpu: &mut Cpu, kind: u8, vector: u8) {
                 // Slow disk access: the service returns once it's done.
                 crate::diskio::begin_wait(cpu, vector, disk_time);
             } else {
-                if vector == 0x21 {
-                    crate::interrupts::return_from_int21(cpu, (ax >> 8) as u8);
-                } else {
-                    crate::interrupts::return_from_hle(cpu, vector);
-                }
+                crate::interrupts::return_from_hle(cpu, vector);
                 if mouse_poll && cpu.dos_mode() && !cpu.get_cpu_flag(CpuFlags::IF) {
                     // A synchronous driver call, not a PIC IRQ: no EOI. With
                     // IF set the usual path delivers it. The trampoline

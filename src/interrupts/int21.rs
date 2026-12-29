@@ -1605,6 +1605,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             let return_code = cpu.get_al();
             let paras_to_keep = cpu.get_reg16(Register::DX);
             let tsr_psp = cpu.current_psp;
+            dos_data::clear_in_dos(&mut cpu.bus);
 
             cpu.bus.log_string(&format!(
                 "[DOS] TSR Terminate (AH=31h) Code={:02X} Paras={:04X} PSP={:04X}",
@@ -2543,7 +2544,8 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
 
         // AH = 34h: Address of the InDOS flag. DOS services run in one step
         // here, so it's only set for an interrupt's handler, when the call
-        // lets the interrupt through (`interrupts::return_from_int21`).
+        // lets the interrupt in (`interrupts::let_interrupts_in`) or waits
+        // for its disk (`diskio::begin_wait`).
         0x34 => {
             cpu.set_es(dos_data::SEGMENT);
             cpu.set_bx(dos_data::INDOS);
