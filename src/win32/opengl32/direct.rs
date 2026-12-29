@@ -182,8 +182,8 @@ fn counted(cpu: &mut Cpu, ready: &Ready, caller: u32, id: u32) -> bool {
 }
 
 /// `call` for a function that sets an attribute or gives a vertex. It is
-/// compiled for each function that games draw much with (`made`), where
-/// nothing is left to find out about `spec`, and once for the others.
+/// compiled for each of some common functions (`made`), where nothing is
+/// left to find out about `spec`, and once for the others.
 #[inline(always)]
 fn attribute(cpu: &mut Cpu, ready: &Ready, spec: &Spec, id: u32, eip: u32) -> bool {
     let words = spec.words();
@@ -225,7 +225,7 @@ fn attribute(cpu: &mut Cpu, ready: &Ready, spec: &Spec, id: u32, eip: u32) -> bo
 }
 
 /// `attribute` compiled for `spec` alone: for the functions that give
-/// floats, and colours in bytes, which are those games draw much with.
+/// floats, and for colours in bytes.
 fn made(spec: Spec) -> Option<Made> {
     macro_rules! made {
         ($(($kind:ident, $n:literal, $t:ident)),* $(,)?) => {
@@ -233,8 +233,8 @@ fn made(spec: Spec) -> Option<Made> {
                 {
                     const VALUES: Spec = Spec::new(Kind::$kind, $n, Type::$t, false);
                     const ARRAY: Spec = Spec::new(Kind::$kind, $n, Type::$t, true);
-                    let values: Made = |cpu, ready, id, eip| attribute(cpu, ready, &VALUES, id, eip);
-                    let array: Made = |cpu, ready, id, eip| attribute(cpu, ready, &ARRAY, id, eip);
+                    let values: Made = |cpu, r, id, eip| attribute(cpu, r, &VALUES, id, eip);
+                    let array: Made = |cpu, r, id, eip| attribute(cpu, r, &ARRAY, id, eip);
                     [(VALUES, values), (ARRAY, array)]
                 }
             ),*]
@@ -254,7 +254,10 @@ fn made(spec: Spec) -> Option<Made> {
         (MultiTexCoord, 2, F),
         (MultiTexCoord, 4, F),
     );
-    all.as_flattened().iter().find(|(of, _)| *of == spec).map(|&(_, made)| made)
+    all.as_flattened()
+        .iter()
+        .find(|(of, _)| *of == spec)
+        .map(|&(_, made)| made)
 }
 
 /// `call` for glBegin.
