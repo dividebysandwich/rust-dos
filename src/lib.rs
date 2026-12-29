@@ -138,6 +138,7 @@ pub mod post;
 pub mod profile;
 pub mod powervr;
 pub mod printer;
+pub mod priority;
 pub mod rc_command;
 pub mod recorder;
 pub mod render;

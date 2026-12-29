@@ -776,6 +776,28 @@ fn pause_in_settings_is_all_by_default_and_for_true() {
     assert!(invalid.warnings.iter().any(warned));
 }
 
+/// `priority` reads what it writes, and names its values for one it
+/// doesn't know.
+#[test]
+fn priority_reads_back_each_value_and_warns_of_others() {
+    use crate::priority::Priority;
+    assert_eq!(Settings::default().priority, Priority::Auto);
+    for (value, priority) in
+        [("auto", Priority::Auto), ("Normal", Priority::Normal), ("above", Priority::Above)]
+    {
+        let config = parse(&format!("[emulator]\npriority={value}\n"), Path::new("/cfg"), None);
+        assert_eq!(config.priority, Some(priority), "{value}");
+        assert!(config.warnings.is_empty());
+        let settings = Settings::from_config(&config);
+        let written = update_text("", &Settings::default(), &settings, &[], None);
+        let again = Settings::from_config(&parse(&written, Path::new("/cfg"), None));
+        assert_eq!(again.priority, priority, "{value} written as {written:?}");
+    }
+    let invalid = parse("[emulator]\npriority=high\n", Path::new("/cfg"), None);
+    let warned = |w: &String| w.contains("invalid priority 'high'") && w.contains("above");
+    assert!(invalid.warnings.iter().any(warned));
+}
+
 #[test]
 fn vr_settings_saved_before_auto_are_auto() {
     let old = parse("[vr]\nquality=high\nresolution=100\n", Path::new("/cfg"), None);
@@ -1862,6 +1884,7 @@ fn changed_settings() -> Settings {
         pad_menu_hold: false,
         pad_keyboard_hold: false,
         pause_in_settings: crate::config::PauseInSettings::Never,
+        priority: crate::priority::Priority::Normal,
         win32_setup_list: false,
         version_check: crate::version_check::Setting::Off,
         almanac: crate::almanac_note::Setting::Apply,

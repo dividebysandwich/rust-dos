@@ -411,6 +411,9 @@ pub struct Config {
     /// The machine pausing while the settings window is open
     /// (`pause_in_settings`).
     pub pause_in_settings: Option<PauseInSettings>,
+    /// When the emulator runs above normal priority on Windows
+    /// (`priority`).
+    pub priority: Option<crate::priority::Priority>,
     /// Whether the settings window opens at what a setup typed at the
     /// prompt installed in the built-in Windows (`open_games_after_setup`).
     pub win32_setup_list: Option<bool>,

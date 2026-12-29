@@ -742,6 +742,19 @@ Start, or the RetroPad's Y) runs a paused program, and pauses a running
 one. In a LAN room it always runs on,
 whatever this says, as the other players' games would wait for it.
 
+# Priority on a busy PC {#priority}
+
+How Rust-DOS shares a busy Windows computer with other programs. **Auto**
+(the default) gives it a higher priority while a program runs and this
+window is in front, so that a download, a virus scan or a compiler in
+the background doesn't make the game stutter or its sound break up.
+Paused, minimised or in the background, it goes back to normal.
+
+**Normal** never raises it: choose this if other programs, such as one
+that records or streams the game, get too little time. **Higher whenever
+a program runs** raises it in the background too, which can help with a
+VR headset while another window is in front on the desktop.
+
 # Rewind {#rewind}
 
 When **on**, Rust-DOS keeps the last minutes of play: hold **Alt+F11**

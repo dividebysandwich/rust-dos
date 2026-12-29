@@ -105,6 +105,7 @@ impl Item {
             PadMenuHold => ("emulator", &["pad_menu_hold"]),
             PadKeyboardHold => ("emulator", &["pad_keyboard_hold"]),
             PauseInSettings => ("emulator", &["pause_in_settings"]),
+            Priority => ("emulator", &["priority"]),
             VersionCheck => ("emulator", &["version_check"]),
             Almanac => ("emulator", &["almanac_auto_lookup"]),
             GameFixes => ("emulator", &["game_fixes"]),
