@@ -98,7 +98,7 @@ through OpenGL, so their hashes can differ on another GPU or driver:
   presses OK, and waits for the menu again (`menu-again`), where it starts a
   new game. A click ends the briefing 55 s later, the mission's film plays,
   and the mission is on the screen from 95 to 130 s after `menu-again`. At
-  120 s the view turns.
+  120 s the view moves back, to the trees south of the bridge.
 - **Setup:** `voodoo3.conf`: the built-in Windows 98 SE with its desktop of
   800x600, `pentium_ii`, 128 MB, a Voodoo 3 drawn by the CPU, with the game
   fix `myth-tfl-15-3dfx`. The log says whether the fix patched the program
@@ -113,3 +113,26 @@ through OpenGL, so their hashes can differ on another GPU or driver:
   game does the same with 3dfx's own driver 4.11.01.1151 on Windows 98 SE
   with a Voodoo 3 in 86Box.
 - **Limits:** the units take no orders.
+
+Results with this fix's commit 3460e7d90. The CPU draws the pictures, so
+they repeat on other hosts:
+
+| Stop (ms) | Instructions | Picture | Audio peak |
+|---|---|---|---|
+| 30000 | 3257664526 | `7ce69342b3ea1f6d395e62b6a3140765` | 24671 |
+| 60000 | 6540318746 | `b062cc866a3b3e70eac0acde89a2ebdc` | 19685 |
+| menu+2000 | 6774902076 | `277007255c8d6464f10a5ad8e0f6e0c3` | 14950 |
+| preferences+1000 | 6915664760 | `fe7f80b2682c17442fa8ee27067a1de3` | 19505 |
+| preferences+2000 | 7023824852 | `a98c711bbca6f1c281cc9e6b5aacbe1f` | 16588 |
+| menu-again+2000 | 7305773954 | `6420d2009a378b53ffa65e4050635cf8` | 14528 |
+| menu-again+55000 | 12244937278 | `6fc8a01b6cba6b1f6bd1a0932e380b47` | 24613 |
+| menu-again+95000 | 16383497129 | `f834e2a203492204583b16ea58be7294` | 19277 |
+| menu-again+110000 | 17752361963 | `d79a977892812ad182df762ef4695dda` | 4458 |
+| menu-again+120000 | 18675415827 | `bd617073b16f6b152a3ddfe8d7185d63` | 4304 |
+| menu-again+130000 | 19608468033 | `cfdf439d0ccb6e9d47389f727ff82025` | 3617 |
+
+| Wait | Emulated time (ns) | Instructions |
+|---|---|---|
+| menu | 60149622616 | 6552173162 |
+| preferences | 62612984598 | 6803287787 |
+| menu-again | 65330992510 | 7080909963 |
