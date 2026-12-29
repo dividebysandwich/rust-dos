@@ -215,6 +215,11 @@ fn ole_get_clipboard_provides_an_empty_data_object() {
     push_ds(&mut code, FORMAT);
     clipboard_method(&mut code, OUT, 4, 4); // GetDataHere(CF_TEXT)
     expect_dx_ax(&mut code, 0x8004_006A, 17);
+    set(&mut code, MEDIUM, 0); // TYMED_NULL
+    push_ds(&mut code, MEDIUM);
+    push_ds(&mut code, FORMAT);
+    clipboard_method(&mut code, OUT, 4, 4);
+    expect_dx_ax(&mut code, 0x8004_0064, 18);
 
     for (word, value) in [12, 0, 0, 0, 0, 0].into_iter().enumerate() {
         set(&mut code, TARGET + 2 * word as u16, value);

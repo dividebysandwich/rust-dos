@@ -262,13 +262,17 @@ pub(in crate::win16) fn get_data_here(cpu: &mut Cpu, args: &[u32]) -> Option<u32
     if clipboard_is_open(cpu) {
         return Some(CLIPBRD_E_CANT_OPEN);
     }
-    let Some(medium) = output_address(cpu, args[2], 12) else {
+    let medium = output_address(cpu, args[2], 12);
+    let Some(bytes) = input::clipboard_bytes(cpu, format.into()) else {
+        let missing_handle = medium.is_some_and(|at| {
+            read_32(cpu, at) == TYMED_HGLOBAL && read_16(cpu, at + 4) == 0
+        });
+        return Some(if missing_handle { DV_E_CLIPFORMAT } else { DV_E_FORMATETC });
+    };
+    let Some(medium) = medium else {
         return Some(E_INVALIDARG);
     };
     let handle = read_16(cpu, medium + 4);
-    let Some(bytes) = input::clipboard_bytes(cpu, format.into()) else {
-        return Some(if handle == 0 { DV_E_CLIPFORMAT } else { DV_E_FORMATETC });
-    };
     if read_32(cpu, medium) != TYMED_HGLOBAL {
         return Some(DV_E_TYMED);
     }

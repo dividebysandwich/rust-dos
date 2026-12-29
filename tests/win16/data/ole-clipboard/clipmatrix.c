@@ -167,6 +167,10 @@ static void inspect_data_object(HFILE log, DataObject value)
     io_case(log, obj, "GetData synthesized locale", &fmt, TYMED_HGLOBAL, 64, GMEM_MOVEABLE, TRUE);
     fmt.cfFormat = CF_DIB;
     io_case(log, obj, "GetData absent DIB", &fmt, TYMED_HGLOBAL, 64, GMEM_MOVEABLE, TRUE);
+    io_case(log, obj, "GetData absent DIB null destination", &fmt, TYMED_HGLOBAL,
+            0, GMEM_MOVEABLE, FALSE);
+    io_case(log, obj, "GetData absent DIB wrong medium", &fmt, TYMED_NULL,
+            0, GMEM_MOVEABLE, FALSE);
     fmt.cfFormat = CF_TEXT;
 
     memset(&medium, 0, sizeof(medium));
@@ -293,6 +297,13 @@ int PASCAL WinMain(HINSTANCE instance, HINSTANCE previous, LPSTR cmd, int show)
         if (get(&value) == 0 && value) {
             LPDATAOBJECT object = (LPDATAOBJECT)value;
             io_case(log, object, "GetData empty text", &fmt, TYMED_HGLOBAL,
+                    0, GMEM_MOVEABLE, FALSE);
+            io_case(log, object, "GetData empty text wrong medium", &fmt, TYMED_NULL,
+                    0, GMEM_MOVEABLE, FALSE);
+            fmt.cfFormat = CF_DIB;
+            io_case(log, object, "GetData empty DIB null destination", &fmt, TYMED_HGLOBAL,
+                    0, GMEM_MOVEABLE, FALSE);
+            io_case(log, object, "GetData empty DIB wrong medium", &fmt, TYMED_NULL,
                     0, GMEM_MOVEABLE, FALSE);
             object->lpVtbl->Release(object);
         }
