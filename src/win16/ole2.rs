@@ -140,6 +140,8 @@ pub struct OleTask {
     /// CoFreeUnusedLibraries frees those whose DllCanUnloadNow says so,
     /// and the last CoUninitialize all of them.
     pub libraries: Since<SERVERS_SAVED, Vec<u16>>,
+    /// Whether COM was initialized at least once in this task.
+    pub co_initialized: Since<COM_HISTORY_SAVED, bool>,
 }
 
 crate::state_fields!(OleTask {
@@ -149,12 +151,16 @@ crate::state_fields!(OleTask {
     app_malloc,
     message_filter,
     error_info,
-    libraries
+    libraries,
+    co_initialized
 });
 
 /// The W32 state version that first saves the in-process servers a
 /// task loaded (`OleTask::libraries`).
 pub const SERVERS_SAVED: u16 = 119;
+
+/// The W32 version that records COM initialization for ReadClassStm.
+pub(super) const COM_HISTORY_SAVED: u16 = 259;
 
 /// A class object CoRegisterClassObject registered.
 #[derive(Clone, Debug, Default)]
@@ -383,7 +389,7 @@ pub static OLE2: Def = Def {
         missing("OleLockRunning", 17),
         missing("ReadClassStg", 18),
         missing("WriteClassStg", 19),
-        missing("ReadClassStm", 20),
+        rust("ReadClassStm", 20, "SS", read_class_stm),
         missing("WriteClassStm", 21),
         missing("BindMoniker", 22),
         missing("MkParseDisplayName", 23),
@@ -616,6 +622,7 @@ fn co_initialize(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// which has nothing to set up here.
 fn initialize(cpu: &mut Cpu, malloc: u32, ole_too: bool) -> Option<u32> {
     let t = this_task_or_new(cpu);
+    *t.co_initialized = true;
     t.co_inits += 1;
     let first = t.co_inits == 1;
     let mut result = if first { S_OK } else { S_FALSE };
@@ -636,6 +643,9 @@ fn co_uninitialize(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let Some(t) = this_task(cpu) else {
         return Some(0);
     };
+    if t.co_inits != 0 {
+        *t.co_initialized = true;
+    }
     t.co_inits = t.co_inits.saturating_sub(1);
     if t.co_inits == 0 {
         // CoFreeAllLibraries: the in-process servers loaded for the
@@ -928,6 +938,97 @@ fn malloc_did_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0xFFFF);
     }
     Some(place(cpu, args[1]).is_some() as u32)
+}
+
+/// ReadClassStm reads a GUID through IStream::Read into a temporary
+/// buffer. Windows 98 SE leaves the caller's GUID null if a read
+/// fails or reports fewer than sixteen bytes.
+fn read_class_stm(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let [stream, destination] = args[..] else {
+        unreachable!()
+    };
+    if !this_task(cpu).is_some_and(|task| *task.co_initialized || task.co_inits != 0) {
+        return Some(CO_E_NOTINITIALIZED);
+    }
+    let out = super::linear(cpu, destination);
+    if super::kernel::bad_range(cpu, destination, 16) || super::peek(cpu, out, 16).is_none() {
+        return Some(0x8000_0003);
+    }
+    let target = method_address(cpu, stream, 3);
+    if target == 0 || method_address(cpu, stream, 0) == 0 {
+        super::poke(cpu, out, &[0; 16]);
+        return Some(0x8000_0003);
+    }
+
+    let resume = Context::of(cpu);
+    let (ss, sp) = thunk::stack16_for(cpu, &resume);
+    // A GUID and a count above eight argument words and a far return.
+    let Some(frame) = sp.checked_sub(40) else {
+        return Some(0x8000_0002);
+    };
+    let base = u32::from(ss) << 16;
+    let sp = frame + 20;
+    let scratch = base | u32::from(sp);
+    let at = super::linear(cpu, scratch);
+    if super::kernel::bad_range(cpu, base | u32::from(frame), 40)
+        || !super::poke(cpu, at, &[0; 20])
+    {
+        return Some(0x8000_0002);
+    }
+
+    let words = cdecl_words(stream, &[scratch, 16, scratch + 16], "lll");
+    thunk::call16_at(
+        cpu,
+        target,
+        &words,
+        0,
+        resume,
+        thunk::THEN_OLE_READ_CLASS,
+        vec![out, at],
+        (ss, sp),
+    );
+    None
+}
+
+pub(super) fn then_read_class(
+    cpu: &mut Cpu,
+    value: u32,
+    data: &[u32],
+    ctx: &mut Context,
+) -> Option<u32> {
+    let out = data[0];
+    let at = data[1];
+    if value as i32 >= 0
+        && super::read_32(cpu, at + 16) == 16
+        && let Some(bytes) = super::peek(cpu, at, 16)
+    {
+        let result = if super::poke(cpu, out, &bytes) {
+            S_OK
+        } else {
+            0x8000_0003
+        };
+        return dx_ax(ctx, result);
+    }
+
+    super::poke(cpu, out, &[0; 16]);
+    let result = if value as i32 >= 0 {
+        0x8003_001E // STG_E_READFAULT
+    } else {
+        // Win16 callers get the OLE 2 values for these Win32 errors.
+        match value {
+            E_NOTIMPL => 0x8000_0001,
+            E_OUTOFMEMORY => 0x8000_0002,
+            E_INVALIDARG => 0x8000_0003,
+            E_NOINTERFACE => 0x8000_0004,
+            0x8000_4003 => 0x8000_0005, // E_POINTER
+            0x8007_0006 => 0x8000_0006, // E_HANDLE
+            0x8000_4004 => 0x8000_0007, // E_ABORT
+            0x8000_4005 => 0x8000_0008, // E_FAIL
+            0x8007_0005 => 0x8000_0009, // E_ACCESSDENIED
+            _ => value,
+        }
+    };
+    dx_ax(ctx, result)
 }
 
 // Calling the program's objects.
