@@ -206,6 +206,7 @@ impl Bus {
         self.audio_catch_up();
         if let Some(card) = &mut self.reelmagic {
             card.driver.program_ended();
+            card.unloads = false;
             card.files.clear();
             card.owner = 0;
             self.refresh_irq();
@@ -404,6 +405,9 @@ fn load(cpu: &mut Cpu) {
     let free = |cpu: &mut Cpu| (0x80..=0xFFu32).find(|v| cpu.bus.guest_read_32(v * 4) == 0);
     let (message, code, stay) = match (there, unload) {
         (Some(at), true) => {
+            if let Some(card) = &mut cpu.bus.reelmagic {
+                card.unloads = false;
+            }
             cpu.bus
                 .with_reelmagic(|driver, _, _| driver.program_ended());
             take_out(&mut cpu.bus, at);

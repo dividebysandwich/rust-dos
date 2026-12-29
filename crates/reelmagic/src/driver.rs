@@ -369,7 +369,10 @@ impl Driver {
                     h.film.feed(&host.buffer(buffer, offset, size));
                 }
                 let looks = !h.film.look() && h.film.wants() < LOOKS;
-                self.send(event::READ_AHEAD, id, 0);
+                // A film that closes since then has had its last event.
+                if !h.closing {
+                    self.send(event::READ_AHEAD, id, 0);
+                }
                 if self.opening == Some(id) && looks {
                     self.ask(id);
                 }

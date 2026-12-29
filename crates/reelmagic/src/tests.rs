@@ -675,6 +675,21 @@ fn reading_ahead_comes_with_each_buffer() {
     }
 }
 
+/// A film that is closed while its routine is about to be asked for bytes
+/// tells nothing more after it closed.
+#[test]
+fn a_closed_film_tells_nothing_more() {
+    let mut p = Program::new(sample::film(100));
+    p.call(0x0B, 0, 0x2000, 0x1000_0000);
+    let h = p.call(1, 0, 2, 0) as u8;
+    p.call(3, h, 1, 0);
+    p.events.clear();
+    p.now += at(0.9);
+    p.call(2, h, 0, 0);
+    let codes: Vec<u8> = p.events.iter().map(|e| e.code).collect();
+    assert_eq!(codes, [event::DATA, event::STOPPED, event::CLOSING]);
+}
+
 /// A seek on a playing film is a pause and a play that goes back to the
 /// state before: a film that was to stop at its end now pauses there.
 #[test]
