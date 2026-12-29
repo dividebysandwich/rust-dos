@@ -2092,6 +2092,34 @@ and a real PCX2 differ, the measurements z2k-retro made on a Matrox m3D
 for their PCX2 in 86Box: where a texture's mip map levels lie, and how
 each BILINEAR setting filters.
 
+### ReelMagic
+
+`reelmagic=true` in `[emulator]` puts Sigma Designs' ReelMagic in the
+machine, the MPEG-1 card of 1993. It plays films with their sound over the
+VGA's picture. DOS games that came in a ReelMagic version show their films
+with it, such as Return to Zork, The Horde, Lord of the Rings, Dragon's
+Lair, Crime Patrol, Drug Wars, Flash Traffic and Entity.
+
+```ini
+[emulator]
+reelmagic=true
+```
+
+The card is off by default, and the usual versions of these games don't
+use it.
+
+* No driver from the game's disc is needed. The games ask for the driver
+  FMPDRV.EXE, and rust-dos has its own on Z:, which is on the PATH. It also
+  runs when a game starts an FMPDRV.EXE of its own. A game whose batch file
+  doesn't load the driver needs `FMPDRV` typed before it.
+* The card works with any `machine`. The film shows where the game lets it,
+  by the palette index or the colour of the pixels it drew, and screenshots
+  and recordings have it. It doesn't show over a 3D card's picture.
+* The films' sound has the volume `reelmagic` in [`[mixer]`](#mixer).
+* Save states keep a film where it is.
+* Only the driver's calls are there. A program that drives the card's ports
+  itself, such as Windows 3.1's driver for it, finds no card.
+
 ### Tseng ET4000
 
 With `machine=svga_et4000` programs find a Tseng ET4000AX on the ISA bus, as
@@ -2561,6 +2589,9 @@ order.
   It takes effect at the DOS prompt. `powervr_filter` is how it filters
   textures: `auto` (the default, as the game sets the card), `point` or
   `bilinear`; it changes at once.
+* `reelmagic=true` adds a ReelMagic MPEG-1 card, for the DOS games that
+  came in a version for it (see [ReelMagic](#reelmagic)). `false` is the
+  default. It takes effect at the DOS prompt.
 * `toadforce_memory`, `toadforce_renderer`, `toadforce_scale`,
   `toadforce_gamma` and `toadforce_identity` set up the
   [ToadForce](#toadforce), and `verite_risc`, `verite_mhz`, `verite_rom`
@@ -3118,6 +3149,18 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   the window. Space on the Mixer and Stats pages runs a paused
   program there, and pauses a running one. In a LAN room it always runs
   on.
+* `priority` is how rust-dos shares a busy Windows computer with other
+  programs. `auto` (the default) runs it above normal priority while a
+  program runs and the window is in front, so that a download, a virus
+  scan or a compiler in the background doesn't make the game stutter or
+  its sound break up. Paused, in the background or minimised, with
+  `--deterministic` and with a debug server, it runs at normal priority.
+  `normal` always does, and `above` raises it whenever a program runs, in
+  the background too. The window on the desktop decides with a VR headset
+  as well, so `above` can be the better choice there. A priority that
+  rust-dos gets from outside, as with `start /low` or in the Task Manager,
+  stays. Other systems don't let a player's program raise its priority, so
+  there the setting does nothing.
 * `version_check` asks rust-dos.com at startup whether a newer version
   is out (`https://rust-dos.com/version.json`), once you have
   [agreed](#what-rust-dos-sends). The request has Rust-DOS's name
@@ -3424,10 +3467,10 @@ PCjr's sound chip), `cms` (the Game Blaster's SAA1099s), `awe32` (the
 AWE32's wavetable synthesizer), `monitor` (the [monitor's
 effects](#the-window-and-the-picture)), `modem` (the [modem's
 speaker](#serial-and-modem-games)), `windows` (the built-in Windows's
-sound: DirectSound and WinMM's wave audio), and `master` for all of them
-together. At 100, the default, a source plays as loud as its card makes
-it. The volumes apply on top of the Sound Blaster's own mixer, which
-programs set.
+sound: DirectSound and WinMM's wave audio), `reelmagic` (the [ReelMagic
+card's](#reelmagic) films), and `master` for all of them together. At 100,
+the default, a source plays as loud as its card makes it. The volumes
+apply on top of the Sound Blaster's own mixer, which programs set.
 
 While a game runs, Ctrl+Shift+F7 and Ctrl+Shift+F8 turn `master` down and
 up in steps of 5%, and show the new level (`volume_down` and `volume_up`
@@ -5149,6 +5192,7 @@ don't change.
 | `carma2-sw-watch-toggle` | Carmageddon II, the retail release with SCi's Super Patch V2.0 installed ("Carmageddon II Carpocalypse Now - Patch 2.0 (English blood)"; the menu shows V1.02R), software (Direct Draw) version, on the built-in Windows | In a race, T, which shows an opponent's view, stops the game with a page fault when no car is near, such as at the start of Boulder Dash, which has no opponents, once an opponent has been shown, in that race or an earlier one, or picked with Y: the key checks one pointer, to the opponent shown last, which stays set after that car is out of range and from race to race, and then reads the car through another, which is 0; a real PC does the same | Patches CARMA2_SW.ICD in memory, once SafeDisc has decrypted its code, so that T, as it turns watching on, also checks the pointer it reads: with no car near it gives the game's message that there is no car to watch, and watching stays off. Everything else T does is unchanged. The fix needs the Super Patch V2.0: without it the game's programs differ, the fix doesn't apply, and no `[game fix]` line appears in the log |
 | `janes-fa18-hat-without-joystick` | Jane's F/A-18 Simulator, the CD release updated to 1.01F with Jane's official patch (F18UPD01.EXE), on the built-in Windows | Without a joystick, the virtual cockpit (F1) turns its view up by itself as soon as it shows, until it looks up through the canopy: the screen is a blue haze, with only a faint reflection of the panels, and the chase view (F8) shows only sky. The game reads a joystick it hasn't found as having its hat pushed forward, which the default keymap binds to turning the view up; a real PC without a joystick does the same | Patches F18.ICD in memory, once SafeDisc has decrypted its code, so that the hat counts as centred while no joystick was found. With a joystick the hat works as before. The fix needs version 1.01F: without the patch the game's program differs, the fix doesn't apply, and no `[game fix]` line appears in the log |
 | `mechcommander-2-unlisted-card` | MechCommander 2, version 00.01.06.2522 (the CD's; no patch by Microsoft was found), on the built-in Windows | With a 3D card that isn't in the game's list of cards, VIDCARD.CSV, which has nVidia's cards up to the GeForce 3, such as the ToadForce, the game draws everything itself after the intro, at a few pictures a second: the terrain is made of blocks, and a mission has no panels. For a card that isn't in the list, the game takes what the card can't do from the memory in front of the list, and Windows 98 has the size of the list's memory block there, which reads as a card too slow for 3D | Patches MC2REL.EXE in memory, once SafeDisc has decrypted its code, so that a card that isn't in the list counts as one without limits, as cards do whose line in the list says None. Cards in the list keep theirs |
+| `mechwarrior-4-mechlab-after-load` | MechWarrior 4: Vengeance with Microsoft's Patch 3 (version 1.30.4.1908), on the built-in Windows | After LOAD on the campaign map, even with CANCEL in the list of saved games, a mission started from Instant Action stays on its loading picture for good, though it runs behind it. The LOAD button opens the MechLab's 3D view as the MECHLAB button does, the game doesn't close it, and it goes on drawing nothing in place of the mission | Patches MW4.ICD in memory, once SafeDisc has decrypted its code, so that the campaign map closes a MechLab view that is still open when the map opens. The fix needs Patch 3: without it the game's program differs, the fix doesn't apply, and no `[game fix]` line appears in the log |
 | `lunicus-win32s` | Lunicus (the CD's version, on the built-in Windows) | The game stops at once with "bad lock use count", on Windows 98 too, which lists it as incompatible | Runs LUNICUS.EXE with Win32s's behaviours: GlobalFlags without the lock count, Windows 3.1's GDI heap, where its LUNIFX.DLL finds the bitmap it draws its frames with, and UTLinearToSelectorOffset's tiled selectors, without which the last rows of the 3D view are noise |
 | `cyberflix-demo-win32s` | Lunicus's CD: the demo player of Cyberflix's games | The demos stop with "bad lock use count" in the same way | The same for PREVIEWS\JDEMO.EXE |
 | `chip-esd-win31` | CHIP CD-ROM (its shop, on the built-in Windows) | The shop, SYSTEM\ESD.EXE, stops with "Das Programm läuft nur unter WINDOWS 3.1x im erweiterten Modus": it takes only Windows 3.1x, and the built-in Windows gives 16-bit programs Windows 95's 3.95. It also needs Windows 3.1's enhanced-mode VMM | Gives the shop's task Windows 3.1's version, 3.10, from GetVersion and INT 2Fh AX=1600h, and the 16-bit programs Windows 3.1's VMM (as the `windows_shims` setting's `win31` does) until none of them runs. Other programs keep Windows 95's version, and without the shop the 16-bit programs keep Windows 98's VMM |

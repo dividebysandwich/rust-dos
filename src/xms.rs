@@ -141,6 +141,18 @@ impl Xms {
         self.hma_allocated
     }
 
+    /// Where `len` bytes of `handle` from `offset` on are in the RAM, as far
+    /// as the block has them.
+    pub fn memory(&self, handle: u16, offset: u32, len: usize) -> std::ops::Range<usize> {
+        let Some(block) = self.block(handle) else {
+            return 0..0;
+        };
+        let size = (block.size_kb * KB) as usize;
+        let at = (offset as usize).min(size);
+        let base = block.base as usize;
+        base + at..base + at.saturating_add(len).min(size)
+    }
+
     fn block(&self, handle: u16) -> Option<&Block> {
         self.blocks.get((handle as usize).wrapping_sub(1))?.as_ref()
     }

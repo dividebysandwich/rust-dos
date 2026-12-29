@@ -270,6 +270,7 @@ impl Page {
                 VoodooOverlay,
                 PowerVr,
                 PowerVrFilter,
+                ReelMagic,
                 VeriteRisc,
                 VeriteMhz,
                 VeriteRom,
@@ -307,6 +308,7 @@ impl Page {
                 FloppyController,
                 // How the window and the shell behave, set once.
                 PauseInSettings,
+                Priority,
                 MouseMenuHold,
                 PadMenuHold,
                 PadKeyboardHold,
@@ -343,6 +345,7 @@ impl Page {
                 Volume(Channel::Windows),
                 Volume(Channel::AdlibGold),
                 Volume(Channel::Cms),
+                Volume(Channel::ReelMagic),
                 SpeakerFilter,
                 SbFilter,
                 SbCoupling,

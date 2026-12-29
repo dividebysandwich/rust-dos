@@ -1,0 +1,23 @@
+[package]
+name = "rust-dos-reelmagic"
+description = "Sigma's ReelMagic MPEG-1 card for DOS and its driver's calls, as rust-dos emulates them"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+repository.workspace = true
+license.workspace = true
+
+[dependencies]
+rust-dos-savestate = { path = "../savestate" }
+rust-dos-mpeg1 = { path = "../mpeg1" }
+# Code the films that the tests play. Pinned as in ../mpeg1.
+oxideav-mpeg12video = { version = "=0.0.15", optional = true }
+oxideav-mp2 = { version = "=0.0.10", optional = true }
+oxideav-core = { version = "=0.1.43", optional = true }
+
+[features]
+# `sample`, which makes films for the tests, also other crates'.
+test-util = ["dep:oxideav-mpeg12video", "dep:oxideav-mp2", "dep:oxideav-core"]
+
+[dev-dependencies]
+rust-dos-reelmagic = { path = ".", features = ["test-util"] }

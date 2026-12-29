@@ -939,7 +939,9 @@ impl Level1 {
             Command::Draw(_) | Command::Clear { .. } => {}
             Command::RenderState(pairs) => {
                 for pair in pairs.as_chunks::<2>().0 {
-                    self.render[pair[0] as usize] = pair[1];
+                    let state = &mut self.render[pair[0] as usize];
+                    self.lowered.changing(None, pair[0], *state, pair[1]);
+                    *state = pair[1];
                     if pair[0] == states::RS_AMBIENT {
                         let [r, g, b, _] = super::raster::geometry::colour(pair[1]);
                         self.ambient = [r, g, b];
@@ -948,7 +950,9 @@ impl Level1 {
             }
             Command::StageState { stage, pairs } => {
                 for pair in pairs.as_chunks::<2>().0 {
-                    self.stages[stage][pair[0] as usize] = pair[1];
+                    let state = &mut self.stages[stage][pair[0] as usize];
+                    self.lowered.changing(Some(stage), pair[0], *state, pair[1]);
+                    *state = pair[1];
                 }
             }
             Command::Transform { which, matrix } => self.transforms[which] = matrix,

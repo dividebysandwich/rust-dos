@@ -1173,6 +1173,8 @@ pub struct State {
     pub hal_software: d3d::hal::software::Hal,
     /// What Direct3D reads the vertices of draws into.
     pub draw_room: d3d::draw::Room,
+    /// The pipeline's setup of the last draw.
+    pub kept_setup: Option<d3d::draw::KeptSetup>,
     /// Windows whose procedure the program set in front of DirectDraw's
     /// before the object that put DirectDraw's there went: (process,
     /// window, the procedure DirectDraw's passes the messages on to).
@@ -1682,4 +1684,4 @@ crate::state_fields!(State {
     hal_toadforce,
     chained,
     system_lock
-} skip { hal_software, draw_room, load_logged });
+} skip { hal_software, draw_room, kept_setup, load_logged });

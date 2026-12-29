@@ -66,3 +66,8 @@ A Win32 reader receives separate copies after the Win16 writer closes
 its clipboard. The child writes its completion footer before returning.
 Win32 can free a copy, and CloseClipboard retires remaining copies. The earlier cases in the log describe raw Win32-to-Win32
 clipboard calls as additional reference evidence.
+
+Build clip-owner.c as CLIPOBJ.EXE with Open Watcom. The probe
+publishes an application IDataObject with one ANSI text format.
+It records the format enumeration, object identity, visible
+reference counts, and delayed rendering before and after Flush.

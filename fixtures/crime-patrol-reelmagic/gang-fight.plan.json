@@ -1,0 +1,158 @@
+{
+ "cycles": 20000,
+ "start_time": "1995-04-11 12:34:56",
+ "drives": {
+  "C": {
+   "arg": "folder",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "s3": {
+   "window": "none",
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "cpu_mode",
+     "video.mode"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 10000,
+   "shot": "attract-10"
+  },
+  {
+   "ms": 30000,
+   "shot": "attract-30",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 66,
+     "y": 390
+    }
+   ]
+  },
+  {
+   "ms": 32000,
+   "shot": "menu-32",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 60,
+     "y": 60
+    }
+   ]
+  },
+  {
+   "ms": 36000,
+   "shot": "rookie-36",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 192,
+     "y": 205
+    }
+   ]
+  },
+  {
+   "ms": 40500,
+   "shot": "street-40",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 42,
+     "y": 60
+    }
+   ]
+  },
+  {
+   "ms": 41500,
+   "shot": "hit-1"
+  },
+  {
+   "ms": 42600,
+   "shot": "car-42",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 223,
+     "y": 138
+    }
+   ]
+  },
+  {
+   "ms": 43500,
+   "shot": "hit-2"
+  },
+  {
+   "ms": 44700,
+   "shot": "car-44",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 35,
+     "y": 127
+    }
+   ]
+  },
+  {
+   "ms": 45500,
+   "shot": "hit-3"
+  },
+  {
+   "ms": 47150,
+   "shot": "car-47",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 188,
+     "y": 83
+    }
+   ]
+  },
+  {
+   "ms": 48000,
+   "shot": "hit-4"
+  },
+  {
+   "ms": 48900,
+   "shot": "car-48",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 213,
+     "y": 207
+    }
+   ]
+  },
+  {
+   "ms": 49800,
+   "shot": "hit-5"
+  },
+  {
+   "ms": 52000,
+   "shot": "garage-52"
+  }
+ ]
+}

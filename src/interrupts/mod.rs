@@ -116,6 +116,51 @@ pub fn return_from_hle(cpu: &mut Cpu, vector: u8) {
     }
 }
 
+/// Before INT 21h's function runs: let the interrupts through that wait,
+/// most often as the caller has them off. True if one does: the call then
+/// goes on from `bios::DOS_ENTRY`, once they are taken.
+///
+/// MS-DOS turns interrupts on before it runs the function, so an interrupt
+/// that waits is taken there, and the call's IRET gives the caller its
+/// flags back. The interrupt's handler finds DOS busy (InDOS 1), so that a
+/// resident program doesn't call it (fixtures/probe-dos-int21-interrupts).
+/// A program can rely on that: Crime Patrol's menu waits for the mouse
+/// with interrupts off, calling AH=0Bh.
+///
+/// The order matters for AH=25h: the interrupt that waits goes to the
+/// handler from before, and none comes to the new one from this call while
+/// the program, with interrupts off, may still be setting it up.
+///
+/// The mouse's events wait until the handler of an interrupt that outranks
+/// the mouse's IRQ 12 has acknowledged it, as a PIC holds back all
+/// requests of the same or a lower priority than one in service (Intel's
+/// 8259A data sheet, "Fully Nested Mode"): a timer's handler that calls
+/// DOS before that isn't interrupted by them.
+pub fn let_interrupts_in(cpu: &mut Cpu) -> bool {
+    let bus = &cpu.bus;
+    if !bus.interrupt_requested()
+        || (bus.pic.pending().is_none() && !bus.pic.outranks_service(12))
+        || !cpu.dos_mode()
+        || (cpu.cs(), cpu.ip()) == (0xF000, crate::bios::DOS_ENTRY_TRAP)
+        || !int21::runs_with_interrupts_on(cpu.get_ah(), cpu.bus.dos_version)
+    {
+        return false;
+    }
+    cpu.set_cs(0xF000);
+    cpu.set_ip(crate::bios::DOS_ENTRY);
+    cpu.set_cpu_flag(CpuFlags::IF, true);
+    crate::dos_data::count_in_dos(&mut cpu.bus, 1);
+    true
+}
+
+/// The interrupts INT 21h let in are taken (`let_interrupts_in`), and its
+/// function runs next. It runs in one step, which no interrupt sees, so
+/// InDOS doesn't count it any more.
+fn interrupts_let_in(cpu: &mut Cpu) {
+    cpu.set_cpu_flag(CpuFlags::IF, false);
+    crate::dos_data::count_in_dos(&mut cpu.bus, -1);
+}
+
 /// Inline emulator services (`FE 39 vv`), which ROM code calls in the middle
 /// of a routine and which return by continuing with the next instruction.
 pub fn handle_inline_bop(cpu: &mut Cpu, service: u8) {
@@ -142,6 +187,10 @@ pub fn handle_inline_bop(cpu: &mut Cpu, service: u8) {
         crate::bios::SERVICE_IPX => crate::net::ipx::api(cpu),
         crate::bios::SERVICE_IPX_ESR => crate::net::ipx::esr(cpu),
         crate::bios::SERVICE_BREAK_RETURN => int21::break_return(cpu),
+        crate::bios::SERVICE_DOS_ENTRY => interrupts_let_in(cpu),
+        crate::bios::SERVICE_REELMAGIC_LOAD..=crate::bios::SERVICE_REELMAGIC_ANSWER => {
+            crate::reelmagic::service(cpu, service)
+        }
         _ => cpu.bus.log_string(&format!(
             "[CPU] Unknown inline emulator service {:02X}",
             service

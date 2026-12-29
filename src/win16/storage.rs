@@ -29,12 +29,11 @@
 //! A target that a program implements itself, an IStorage of CopyTo and
 //! MoveElementTo, is refused as OLE32 refuses one
 //! (STG_E_INVALIDFUNCTION). IStream::CopyTo into a stream the program
-//! implements fails with E_NOTIMPL, said in the log. The ILockBytes
-//! functions and StgSetTimes, which OLE32 doesn't have either, fail with
-//! E_NOTIMPL.
+//! implements fails with E_NOTIMPL, said in the log. Memory-backed
+//! storage uses the built-in Win16 OLE2 lock-bytes objects.
 
 use super::builtin::{Def, cdecl, rust};
-use super::ole2::{self, no_storage, not_implemented};
+use super::ole2::{self, not_implemented};
 use crate::cpu::Cpu;
 use crate::win32::com::{E_INVALIDARG, E_NOTIMPL, E_OUTOFMEMORY, S_OK};
 use crate::win32::ole32::storage as stg;
@@ -45,11 +44,11 @@ pub static STORAGE: Def = Def {
     file: "STORAGE.DLL",
     apis: &[
         rust("StgCreateDocfile", 1, "lllp", stg_create_docfile),
-        rust("StgCreateDocfileOnILockBytes", 2, "lllp", no_storage),
+        rust("StgCreateDocfileOnILockBytes", 2, "llll", stg_create_lock_bytes),
         rust("StgOpenStorage", 3, "lllllp", stg_open_storage),
-        rust("StgOpenStorageOnILockBytes", 4, "lllllp", no_storage),
+        rust("StgOpenStorageOnILockBytes", 4, "llllll", stg_open_lock_bytes),
         rust("StgIsStorageFile", 5, "l", stg_is_storage_file),
-        rust("StgIsStorageILockBytes", 6, "l", not_implemented),
+        rust("StgIsStorageILockBytes", 6, "l", stg_is_lock_bytes),
         rust("StgSetTimes", 7, "pppp", not_implemented),
         // The methods of the objects, which aren't exported.
         cdecl(
@@ -495,6 +494,44 @@ fn stg_open_storage(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// StgIsStorageFile(name): S_OK for a compound file, S_FALSE for another.
 fn stg_is_storage_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     with_names(cpu, &[(0, args[0])], vec![0], stg::stg_is_storage_file)
+}
+
+fn storage_on_lock_bytes(cpu: &mut Cpu, backing: u32, mode: u32, out: u32, create: bool) -> u32 {
+    if super::kernel::bad_range(cpu, out, 4) {
+        return stg::STG_E_INVALIDPOINTER;
+    }
+    let at = super::linear(cpu, out);
+    clear_out(cpu, at);
+    let root = match stg::open_win16_memory(cpu, backing, mode, create) {
+        Ok(root) => root,
+        Err(error) => return error,
+    };
+    let object = match wrap(cpu, root, Kind::Storage) {
+        Ok(object) => object,
+        Err(error) => {
+            Kind::Storage.release32(cpu, root);
+            return error;
+        }
+    };
+    if super::kernel::bad_range(cpu, out, 4) {
+        release(cpu, &[object], Kind::Storage);
+        return stg::STG_E_INVALIDPOINTER;
+    }
+    let at = super::linear(cpu, out);
+    super::write_32(cpu, at, object);
+    S_OK
+}
+
+fn stg_create_lock_bytes(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(storage_on_lock_bytes(cpu, args[0], args[1], args[3], true))
+}
+
+fn stg_open_lock_bytes(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(storage_on_lock_bytes(cpu, args[0], args[2], args[5], false))
+}
+
+fn stg_is_lock_bytes(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(stg::is_win16_memory_storage(cpu, args[0]))
 }
 
 // IStorage.

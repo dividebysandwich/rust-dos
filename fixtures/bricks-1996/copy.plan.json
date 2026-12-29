@@ -1,0 +1,269 @@
+{
+  "cycles": 30000,
+  "start_time": "1998-06-25 12:00:00",
+  "drives": {
+    "C": {
+      "arg": "installed",
+      "how": "overlay"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "win98": {
+      "window": "none",
+      "renderer": [
+        "video.adapter",
+        "svga_s3"
+      ],
+      "answers": {
+        "/api/status": [
+          "program",
+          "shell_idle"
+        ],
+        "/api/frame/hash": [
+          "hash"
+        ]
+      }
+    }
+  },
+  "stops": [
+    {
+      "ms": 750,
+      "shot": "dos",
+      "input": [
+        {
+          "type": "type",
+          "text": "cd \\BRICKS\nBRICKS.EXE\n"
+        }
+      ]
+    },
+    {
+      "ms": 6500,
+      "shot": "after-launch",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 26,
+          "y": 67
+        }
+      ]
+    },
+    {
+      "ms": 8250,
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 319,
+          "y": 263
+        }
+      ]
+    },
+    {
+      "ms": 9000,
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 297,
+          "y": 284
+        }
+      ]
+    },
+    {
+      "ms": 9600,
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 650,
+          "y": 370
+        },
+        {
+          "type": "wait_frame",
+          "hash": "22780a4e8139a32c77b950f1",
+          "label": "two-bricks",
+          "timeout_ms": 5000
+        }
+      ]
+    },
+    {
+      "shot": "two-blocks",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 24,
+          "y": 38
+        }
+      ],
+      "after": {
+        "wait": "two-bricks",
+        "ms": 500,
+        "limit_ms": 11500
+      }
+    },
+    {
+      "ms": 11800,
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 325,
+          "y": 258
+        }
+      ]
+    },
+    {
+      "ms": 12800,
+      "shot": "selected",
+      "input": [
+        {
+          "type": "key",
+          "key": "c",
+          "mods": [
+            "ctrl"
+          ]
+        }
+      ]
+    },
+    {
+      "ms": 13900,
+      "shot": "after-copy",
+      "input": [
+        {
+          "type": "key",
+          "key": "n",
+          "mods": [
+            "ctrl"
+          ]
+        }
+      ]
+    },
+    {
+      "ms": 15000,
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 475,
+          "y": 103
+        }
+      ]
+    },
+    {
+      "ms": 15650,
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 310,
+          "y": 281
+        }
+      ]
+    },
+    {
+      "ms": 16000,
+      "shot": "empty-document",
+      "input": [
+        {
+          "type": "wait_frame",
+          "hash": "7b20198321e2c69d13800dba",
+          "label": "empty-document",
+          "timeout_ms": 850
+        },
+        {
+          "type": "key",
+          "key": "v",
+          "mods": [
+            "ctrl"
+          ]
+        }
+      ]
+    },
+    {
+      "ms": 16660,
+      "shot": "paste-preview",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 310,
+          "y": 281
+        }
+      ]
+    },
+    {
+      "ms": 16900,
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "x": 650,
+          "y": 370
+        }
+      ]
+    },
+    {
+      "ms": 17800,
+      "shot": "pasted-brick",
+      "input": [
+        {
+          "type": "wait_frame",
+          "hash": "1b29f39c4c47698a311c6c54",
+          "label": "pasted-brick",
+          "timeout_ms": 850
+        },
+        {
+          "type": "key",
+          "key": "f4",
+          "mods": [
+            "alt"
+          ]
+        }
+      ]
+    },
+    {
+      "ms": 19000,
+      "shot": "discard-destination",
+      "input": [
+        {
+          "type": "key",
+          "key": "n"
+        }
+      ]
+    },
+    {
+      "ms": 20100,
+      "shot": "discard-source",
+      "input": [
+        {
+          "type": "key",
+          "key": "n"
+        }
+      ]
+    },
+    {
+      "ms": 21800,
+      "shot": "dos-return",
+      "input": [
+        {
+          "type": "wait_frame",
+          "hash": "5a3d4705ae84ecb8d0a3e5ab",
+          "label": "dos-return",
+          "timeout_ms": 850
+        }
+      ]
+    },
+    {
+      "ms": 22050,
+      "shot": "after-dos-return"
+    }
+  ],
+  "click_settle_ms": 150
+}

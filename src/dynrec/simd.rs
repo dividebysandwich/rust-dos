@@ -23,6 +23,9 @@ use crate::cpu::alu::{AF, CF, OF, PF, SF, ZF};
 /// The `simd` bits of `translate::translate`: the CPU has MMX, or SSE.
 pub const MMX: u8 = 1;
 pub const SSE: u8 = 2;
+/// The bits for what ARM64's code has too: the CPU has RDTSC, or SFENCE.
+pub const TSC: u8 = 4;
+pub const FENCE: u8 = 8;
 
 /// The operations of MMX or SSE instruction `instr`, or false, with `u`
 /// as it was, if its handler runs it. `simd` says which the CPU has.

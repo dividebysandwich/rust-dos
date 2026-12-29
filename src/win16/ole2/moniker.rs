@@ -5,12 +5,12 @@ use super::object::{
 };
 use super::{CO_E_NOTINITIALIZED, ole_guid, read_guid, task_block, task_initialized_com};
 use crate::cpu::Cpu;
-use crate::win16::{peek, read_32, selector_base, win16_ref};
+use crate::win16::{builtin, peek, read_32, selector_base, win16_ref};
 use crate::win32::com::{S_FALSE, S_OK};
 use crate::win32::kernel32::path::current_directory;
 use crate::win32::nls;
 
-const CLASS_FILE_MONIKER: u32 = 0x303;
+pub(super) const CLASS_FILE_MONIKER: u32 = 0x303;
 const MKSYS_FILEMONIKER: u32 = 2;
 const NAME_LENGTH: u32 = 8;
 const NAME: u32 = 12;
@@ -24,7 +24,7 @@ const METHODS: &[&str] = &[
     "FileMonikerGetClassID",
     "FileMonikerIsDirty",
     UNSUPPORTED, // Load
-    UNSUPPORTED, // Save
+    "FileMonikerSave",
     "FileMonikerGetSizeMax",
     UNSUPPORTED, // BindToObject
     UNSUPPORTED, // BindToStorage
@@ -80,7 +80,7 @@ fn normalize(cpu: &Cpu, name: &str) -> String {
     format!("{}{}", prefix, parts.join(r"\"))
 }
 
-fn path_bytes(cpu: &Cpu, ptr: u32) -> Option<Vec<u8>> {
+pub(super) fn path_bytes(cpu: &Cpu, ptr: u32) -> Option<Vec<u8>> {
     let (base, limit, _) = selector_base(cpu, (ptr >> 16) as u16)?;
     let offset = ptr & 0xFFFF;
     let available = limit.min(0xFFFF).checked_sub(offset)? as usize + 1;
@@ -119,6 +119,20 @@ pub(super) fn return_file(cpu: &mut Cpu, out: u32, name: &[u8]) -> u32 {
         state.push(u32::from_le_bytes(bytes));
     }
     return_object(cpu, out, METHODS, &state)
+}
+
+/// Objects restored from before Save was implemented still have the
+/// original unsupported thunk in their guest vtable.
+pub(super) fn save_entry(cpu: &mut Cpu, object: u32, entry: u32) -> u32 {
+    let Some(kernel) = builtin::find("KERNEL") else {
+        return entry;
+    };
+    if builtin::stub_address(cpu, kernel, UNSUPPORTED) == Some(entry)
+        && super::object::storage(cpu, object, METHODS[0]).is_some()
+    {
+        return builtin::stub_address(cpu, kernel, METHODS[6]).unwrap_or(entry);
+    }
+    entry
 }
 
 pub(super) fn read_name(cpu: &mut Cpu, object: u32) -> Option<Vec<u8>> {
@@ -174,13 +188,42 @@ fn parent_prefix(mut name: &[u8]) -> (u32, &[u8]) {
     (levels, name)
 }
 
+/// The Windows 98 SE file moniker stream carries its parent count,
+/// an ANSI name, and the marker and reserved bytes after that name.
+pub(super) fn persisted_file(name: &[u8]) -> Option<Vec<u8>> {
+    let (parents, name) = parent_prefix(name);
+    let parents = u16::try_from(parents).ok()?;
+    let count = u32::try_from(name.len()).ok()?.checked_add(1)?;
+    let mut bytes = Vec::new();
+    bytes.extend(parents.to_le_bytes());
+    bytes.extend(count.to_le_bytes());
+    bytes.extend_from_slice(name);
+    bytes.push(0);
+    bytes.extend([0xFF, 0xFF, 0xAD, 0xDE]);
+    bytes.extend([0; 24]);
+    Some(bytes)
+}
+
+pub(in crate::win16) fn save(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(name) = read_name(cpu, args[0]) else {
+        return Some(E_INVALIDARG);
+    };
+    let Some(bytes) = persisted_file(&name) else {
+        return Some(E_INVALIDARG);
+    };
+    super::persist_stream::write_bytes(cpu, args[1], &bytes)
+}
+
 pub(in crate::win16) fn get_size_max(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(name) = read_name(cpu, args[0]) else {
         return Some(E_INVALIDARG);
     };
-    let (_, name) = parent_prefix(&name);
-    let size = 56 + 4 * name.len() as u64;
-    Some(write_value(cpu, args[1], &size.to_le_bytes()))
+    Some(write_value(cpu, args[1], &u64::from(file_size_max(&name)).to_le_bytes()))
+}
+
+pub(super) fn file_size_max(name: &[u8]) -> u32 {
+    let (_, name) = parent_prefix(name);
+    56 + 4 * name.len() as u32
 }
 
 fn upper_name(cpu: &Cpu, bytes: &[u8]) -> Vec<u16> {

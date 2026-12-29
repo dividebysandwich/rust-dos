@@ -15,6 +15,7 @@
 use crate::fixed_vec::FixedVec;
 use crate::toadforce::level1 as card;
 use crate::toadforce::raster::light as card_light;
+use std::sync::Arc;
 
 /// A 4x4 matrix, row by row (D3DMATRIX's _11 to _44).
 pub type Matrix = [f32; 16];
@@ -271,8 +272,17 @@ pub fn rgba(c: u32) -> [f32; 4] {
 
 /// Red, green, blue and alpha as a D3DCOLOR, clamped.
 pub fn color(c: [f32; 4]) -> u32 {
-    let b = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
-    b(c[3]) << 24 | b(c[0]) << 16 | b(c[1]) << 8 | b(c[2])
+    alpha(c[3]) | channel(c[0]) << 16 | channel(c[1]) << 8 | channel(c[2])
+}
+
+/// The alpha of `color` alone, in its place.
+pub fn alpha(a: f32) -> u32 {
+    channel(a) << 24
+}
+
+/// A color's channel as a byte.
+fn channel(v: f32) -> u32 {
+    (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u32
 }
 
 // What the device sets up.
@@ -665,9 +675,9 @@ pub struct Setup {
 impl Setup {
     /// The measured texture and viewport rules are for solid triangles.
     /// Keep other batches on their original path.
-    pub(super) fn restrict_affine(&mut self, prims: &[Prim]) {
+    pub(super) fn restrict_affine(self: &mut Arc<Self>, prims: &[Prim]) {
         if self.affine.is_some() && !prims.iter().all(|p| matches!(p, Prim::Triangle(..))) {
-            self.affine = None;
+            Arc::make_mut(self).affine = None;
         }
     }
 }
@@ -2581,6 +2591,45 @@ mod tests {
 
     fn near(a: f32, b: f32) -> bool {
         (a - b).abs() < 1e-4
+    }
+
+    /// The alpha converted alone is the one in the whole color, at each
+    /// byte, halfway between two and next to it, and outside 0 to 1.
+    #[test]
+    fn the_alpha_alone_is_the_alpha_of_the_color() {
+        let halves = (0..=510).map(|i| i as f32 / 510.0);
+        let near = halves.flat_map(|v| [v.next_down(), v, v.next_up()]);
+        let outside = [-1.0, -0.0, 1.5, f32::INFINITY, f32::NEG_INFINITY, f32::NAN];
+        for a in near.chain(outside) {
+            let whole = color([0.25, 0.5, 0.75, a]);
+            assert_eq!(alpha(a), whole & 0xFF00_0000, "{a}");
+        }
+        assert_eq!(alpha(0.5), 0x8000_0000);
+        assert_eq!(alpha(1.5), 0xFF00_0000);
+        assert_eq!(alpha(f32::NAN), 0);
+    }
+
+    /// A vertex 8 behind the eye, with linear fog from 2 to 12, isn't
+    /// fogged by its depth as it is, and is by that depth's size
+    /// (fixtures/probe-d3d7-process-vertices).
+    #[test]
+    fn fog_by_the_signed_depth_has_none_behind_the_eye() {
+        let layout = Layout::of(FVF_XYZ).unwrap();
+        let factor = |by: FogBy| {
+            let setup = Setup {
+                fog: Some(Fog {
+                    mode: FOG_LINEAR,
+                    start: 2.0,
+                    end: 12.0,
+                    by,
+                    ..Fog::default()
+                }),
+                ..Setup::default()
+            };
+            process(&setup, &[vertex(0.0, 0.0, -8.0)], &layout)[0].specular[3]
+        };
+        assert!(near(factor(FogBy::Depth), 0.4));
+        assert_eq!(factor(FogBy::SignedDepth), 1.0);
     }
 
     #[test]

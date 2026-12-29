@@ -1225,6 +1225,35 @@ impl FileData {
         }
     }
 
+    /// Fill `data` with the file's bytes from `at` on, as far as it goes.
+    /// Returns how many there were.
+    pub fn read_at(&self, at: u64, data: &mut [u8]) -> std::io::Result<usize> {
+        use std::io::{Read, Seek};
+        let size = self.size()?;
+        let len = (data.len() as u64).min(size.saturating_sub(at)) as usize;
+        let data = &mut data[..len];
+        if len == 0 {
+            return Ok(0);
+        }
+        match self {
+            FileData::Host(path) => {
+                let mut file = hostfs::File::open(path)?;
+                file.seek(std::io::SeekFrom::Start(at))?;
+                file.read_exact(data)?;
+            }
+            FileData::Memory(bytes) => data.copy_from_slice(&bytes[at as usize..at as usize + len]),
+            FileData::Image(image, extent) => {
+                image.read_extent(extent, at, data)?;
+            }
+            FileData::Fat(volume, entry) => {
+                return volume
+                    .read(entry, at, data)
+                    .map_err(|_| std::io::ErrorKind::InvalidData.into());
+            }
+        }
+        Ok(len)
+    }
+
     /// The file's size in bytes, without reading it.
     pub fn size(&self) -> std::io::Result<u64> {
         match self {

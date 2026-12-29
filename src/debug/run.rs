@@ -617,6 +617,7 @@ impl DebugHub {
                 "port": c.port,
                 "load_seg": c.load_seg,
                 "lar": c.lar,
+                "tsc": c.tsc,
                 "smc_check": c.smc_check,
                 "win32": c.win32,
                 "win32_left": c.win32_left,

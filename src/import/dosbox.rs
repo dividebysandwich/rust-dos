@@ -647,6 +647,15 @@ fn setting(imported: &mut Imported, section: &str, key: &str, value: &str) {
                 None => unknown(imported),
             }
         }
+        // DOSBox Staging's ReelMagic card, which it can have without the
+        // driver, and the `enabled` of the DOSBox built for the card.
+        ("reelmagic", "reelmagic") if first == "cardonly" => {
+            imported.set("emulator", "reelmagic", "true");
+        }
+        ("reelmagic", "reelmagic" | "enabled") => match bool_value() {
+            Some(on) => imported.set("emulator", "reelmagic", on),
+            None => unknown(imported),
+        },
         ("cpu", "core") => match first {
             "auto" | "dynamic" => imported.set("emulator", "core", first),
             "normal" | "simple" | "full" => imported.set("emulator", "core", "normal"),
@@ -1756,6 +1765,20 @@ mod tests {
 
     /// `oplmode=opl3gold` is DOSBox's AdLib Gold: the card, with its
     /// OPL3.
+    #[test]
+    fn a_reelmagic_card_is_imported() {
+        for (line, card) in [
+            ("reelmagic=on", Some("true")),
+            ("reelmagic=cardonly", Some("true")),
+            ("enabled=true", Some("true")),
+            ("reelmagic=off", Some("false")),
+        ] {
+            let text = format!("[reelmagic]\n{line}\n");
+            let imported = import(&[&text], &[PathBuf::from("/")], "x", None);
+            assert_eq!(get(&imported, "reelmagic").as_deref(), card, "{line}");
+        }
+    }
+
     #[test]
     fn opl3gold_installs_the_adlib_gold() {
         let imported = import(&["[sblaster]

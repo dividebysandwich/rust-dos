@@ -3431,7 +3431,12 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                             })
                         })
                     {
-                        let erase = super::paint::RDW_ERASENOW | super::paint::RDW_ALLCHILDREN;
+                        // An affected child erases now. Its descendants
+                        // wait for BeginPaint at each parent that does
+                        // not clip its children, as on Windows 98 SE
+                        // (probe-child-zorder's Win16 restack cases).
+                        let erase =
+                            super::paint::RDW_ERASENOW | super::paint::RDW_CLIPPED_CHILDREN;
                         return Next::call(
                             address_of(cpu, "RedrawWindow"),
                             &[target, 0, 0, erase],

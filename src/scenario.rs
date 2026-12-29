@@ -63,6 +63,9 @@ pub fn frame(bus: &mut Bus) -> Frame {
     bus.vga.set_blink(true);
     bus.vga.mark_dirty_full();
     video::render_screen(&mut frame, bus);
+    if bus.sync_film().is_some() {
+        video::film::draw(&mut frame, bus);
+    }
     bus.vga.set_blink(blink);
     bus.vga.mark_dirty_full();
     bus.vga.drawn = drawn;
