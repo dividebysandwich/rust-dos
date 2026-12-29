@@ -100,6 +100,8 @@ pub struct Calls {
     pub load_seg: u64,
     /// `jit_lar`.
     pub lar: u64,
+    /// `jit_tsc`.
+    pub tsc: u64,
     /// `jit_fetch`.
     pub fetch: u64,
     /// `jit_smc_check`: translated stores into the running block's later
@@ -864,6 +866,11 @@ mod engine {
             } else {
                 0
             };
+            let tsc = cpu.model >= CpuModel::Pentium;
+            let fence = cpu.model.has_sse();
+            let simd = simd
+                | if tsc { super::simd::TSC } else { 0 }
+                | if fence { super::simd::FENCE } else { 0 };
             let (system, segments, fpu) = (backend::SYSTEM, backend::SEGMENTS, backend::FPU);
             // An instruction's operations, as `translate::translate` gives
             // them.

@@ -1791,8 +1791,10 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
             }
             Some(uops) => {
                 let port = uops.iter().any(|u| matches!(u, Uop::In { .. } | Uop::Out { .. }));
-                if port && ix as i32 > synced {
-                    // Devices read the time from the instruction count.
+                let timed = port || uops.iter().any(|u| matches!(u, Uop::Tsc { .. }));
+                if timed && ix as i32 > synced {
+                    // Devices and RDTSC read the time from the instruction
+                    // count.
                     g.add_field64(layout::ICOUNT, (ix as i32 - synced) as u32);
                     synced = ix as i32;
                 }
@@ -4069,6 +4071,32 @@ impl Gen<'_> {
                     ; mov W(r(val)), w0
                     ; lsr x9, x0, LAR_ZF_SHIFT
                     ; mov W(r(zf)), w9
+                );
+            }
+            Uop::Tsc { lo, hi } => {
+                // As x86-64's: `jit_tsc`.
+                let at = self.ops.new_dynamic_label();
+                self.field(Access::Ldr32, 0, layout::CR4);
+                dynasm!(self.ops
+                    ; .arch aarch64
+                    ; tst w0, crate::cpu::CR4_TSD
+                    ; b.ne =>at
+                );
+                let end = self.end();
+                self.slow.push(Slow::Bail { at, end, ix: self.ix, dirty: self.dirty, leave: false });
+                dynasm!(self.ops
+                    ; .arch aarch64
+                    ; mov x0, x19
+                    ; mov x1, x20
+                    ; ldr x16, [x20, CTX_TSC as u32]
+                    ; blr x16
+                );
+                self.called();
+                dynasm!(self.ops
+                    ; .arch aarch64
+                    ; lsr x9, x0, 32
+                    ; mov W(r(lo)), w0
+                    ; mov W(r(hi)), w9
                 );
             }
             Uop::In { size, port, t } => self.port_io(false, size, port, t),

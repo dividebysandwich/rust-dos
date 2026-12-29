@@ -643,6 +643,10 @@ pub enum Uop {
     /// a 32-bit destination (`wide`) or a 16-bit one, or stays as it is
     /// where the selector isn't valid; `zf` gets ZF in its place.
     Lar { sel: T, val: T, zf: T, wide: bool },
+    /// The time stamp counter into `lo` and `hi`, with the instruction
+    /// count up to date (`helpers::jit_tsc`). The handler runs the
+    /// instruction where CR4.TSD keeps it to level 0.
+    Tsc { lo: T, hi: T },
     /// IN of `size` bytes from the port into t, or OUT of t, with the
     /// instruction count up to date: the I/O permission may fault, and the
     /// block stops after the instruction where the port access changed what
@@ -816,10 +820,9 @@ pub enum Uop {
     /// change anything.
     BailMisaligned { t: T, seg: Seg },
     /// The handler runs the instruction instead unless handle t is one
-    /// `VStore` takes: RAM of a block without code (not one in
-    /// `Bus::code_blocks`), or an operand within one page that isn't
-    /// plain RAM (`DEV_BIT`), such as the linear frame buffer. Nothing
-    /// before it may change anything.
+    /// `VStore` takes: an operand within one page, in plain RAM or not
+    /// (`DEV_BIT`), such as in the linear frame buffer. Nothing before it
+    /// may change anything.
     BailUnlessStorable { t: T },
     /// x = the source, zero-extended to 128 bits.
     VLoad { x: X, src: VSrc },
@@ -838,12 +841,13 @@ pub enum Uop {
     /// `mmx::set_mm` sets it.
     VSet { dst: Vr, x: X },
     /// Store x's low `size` bytes (8 or 16) at handle m, which
-    /// `BailUnlessStorable` let through: into RAM as they are, or with
-    /// `DEV_BIT` a dword at a time from the lowest, as the handlers write
-    /// them (`Cpu::mem_write` or `Cpu::lin_write_32` each), through
-    /// `jit_dev_write`. Where they all go into the VESA linear frame
-    /// buffer or a 3dfx card's memory, they go in one call that writes what
-    /// those dwords would (`jit_dev_write_run`).
+    /// `BailUnlessStorable` let through: into RAM as they are, or into
+    /// RAM of a block with code (`Bus::code_blocks`) and with `DEV_BIT` a
+    /// dword at a time from the lowest, as the handlers write them
+    /// (`Cpu::mem_write` or `Cpu::lin_write_32` each), through
+    /// `Thunk::Store4`. Where they all go into the VESA linear frame buffer
+    /// or a 3dfx card's memory, they go in one call that writes what those
+    /// dwords would (`jit_dev_write_run`).
     VStore { m: T, x: X, size: u8 },
     /// What every MMX instruction but EMMS does to the FPU: the stack top
     /// 0, all registers valid (`mmx::enter_mmx`).

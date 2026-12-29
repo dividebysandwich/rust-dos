@@ -288,6 +288,7 @@ pub fn live_before(after: u8, uop: &Uop) -> u8 {
         | Uop::LoadSeg { .. }
         | Uop::SsLoaded { .. }
         | Uop::Lar { .. }
+        | Uop::Tsc { .. }
         | Uop::In { .. }
         | Uop::Out { .. }
         | Uop::LoadFlags { .. }

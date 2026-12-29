@@ -938,6 +938,82 @@ fn lar_runs_in_translated_code() {
 }
 
 #[test]
+fn rdtsc_and_sfence_run_in_translated_code() {
+    // RDTSC at several places of a block, with registers and flags before
+    // and after it that it must keep, while the timer interrupts: at a
+    // fixed speed, where it counts instructions, and at one that changes,
+    // where it counts at the model's clock rate. With CR4.TSD its handler
+    // runs it, which level 0 may.
+    use rust_dos::timer::CpuSpeed;
+    for (speed, tsd) in [
+        (CpuSpeed::Fixed(3000), false),
+        (CpuSpeed::Max, false),
+        (CpuSpeed::Fixed(3000), true),
+        (CpuSpeed::Max, true),
+    ] {
+        let (mut a, mut b) = twins(|rig| {
+            rig.cpu.model = rust_dos::cpu::CpuModel::PentiumIII;
+            rig.cpu.cr4 = if tsd { rust_dos::cpu::CR4_TSD } else { 0 };
+            rig.cpu.set_tsc_speed(speed);
+            // Past 32 bits soon, so EDX changes.
+            rig.cpu.set_tsc(0xFFFF_FFFF - 5_000);
+            with_timer(rig, |a| {
+                a.rdtsc()?;
+                a.add(esi, eax)?;
+                a.adc(esi, edx)?;
+                a.mov(ebx, eax)?;
+                a.sfence()?;
+                a.stc()?;
+                a.rdtsc()?;
+                // CF is still the STC's.
+                a.adc(esi, edx)?;
+                a.sub(eax, ebx)?;
+                a.rol(esi, 3)?;
+                a.xor(esi, eax)
+            });
+        });
+        run_both(&mut a, &mut b);
+        assert!(b.cpu.edi() > 10, "IRQ 0 came {} times", b.cpu.edi());
+        assert!(b.cpu.tsc() > 0xFFFF_FFFF, "{speed:?}: {:X}", b.cpu.tsc());
+        if AVAILABLE {
+            assert_eq!(handled(&b, iced_x86::Mnemonic::Sfence), 0);
+            assert_eq!(handled(&b, iced_x86::Mnemonic::Rdtsc) > 0, tsd, "{speed:?}");
+        }
+    }
+}
+
+#[test]
+fn rdtsc_and_sfence_fault_in_a_block_as_in_their_handlers() {
+    // RDTSC at level 3 with CR4.TSD raises #GP(0) with the registers as
+    // they were. A Pentium II has no SFENCE: #UD.
+    use rust_dos::cpu::CpuModel;
+    for (model, vector) in [(CpuModel::PentiumIII, GP), (CpuModel::PentiumII, UD)] {
+        let (mut a, mut b) = twins(|rig| {
+            rig.cpu.model = model;
+            rig.record(vector);
+            rig.cpu.cr4 = rust_dos::cpu::CR4_TSD;
+            rig.ring3(|a| {
+                a.mov(eax, 0x1111u32)?;
+                a.mov(edx, 0x2222u32)?;
+                a.inc(ebx)?;
+                if model == CpuModel::PentiumIII {
+                    a.sfence()?;
+                    a.rdtsc()?;
+                } else {
+                    a.sfence()?;
+                }
+                a.mov(eax, 0x3333u32)?;
+                a.hlt()
+            });
+            rig.load(CODE, &asm32(CODE, to_ring3));
+        });
+        run_both(&mut a, &mut b);
+        assert_eq!(b.recorded().0, vector as u32);
+        assert_eq!(b.recorded(), a.recorded());
+    }
+}
+
+#[test]
 fn xlat_runs_in_translated_code() {
     // XLAT through a table of 256 bytes at DATA with 32-bit addresses, and
     // with a 16-bit address size (67 D7), where BX + AL wraps at 64K and
@@ -12797,9 +12873,9 @@ fn sse_misaligned_operands_fault_as_the_handlers_fault() {
 }
 
 #[test]
-fn sse_stores_to_video_memory_and_code_pages_are_the_handlers() {
-    // Video memory through `jit_dev_write`, the code's block through the
-    // handlers.
+fn sse_stores_to_video_memory_and_code_pages_are_translated() {
+    // Video memory through `jit_dev_write`, the code's block of RAM a dword
+    // at a time as `Uop::Store` writes there.
     let b = sse_fault_loop(
         UD,
         |rig| {
@@ -12821,6 +12897,67 @@ fn sse_stores_to_video_memory_and_code_pages_are_the_handlers() {
     );
     assert_eq!(b.cpu.ebx(), 100);
     assert_eq!(b.read32(CODE + 0x20), 0x0101_0101u32.wrapping_mul(396));
+    if AVAILABLE && cfg!(target_arch = "x86_64") {
+        assert_eq!(handled(&b, Mnemonic::Movups), 0);
+        assert_eq!(handled(&b, Mnemonic::Movq), 0);
+    }
+}
+
+#[test]
+fn an_sse_store_into_the_rest_of_its_block_is_seen() {
+    // MOVAPS and MOVQ write the 16 and 8 bytes after them in their own
+    // block, with the count as the immediate of an ADD there: EAX and EDX
+    // sum 100..1.
+    let (lp, copy) = (CODE + 0x100, DATA);
+    let adds = |a: &mut CodeAssembler| {
+        a.db(&[0x05, 0, 0, 0, 0])?; // ADD EAX, 0
+        a.db(&[0x90; 11])
+    };
+    let last = |a: &mut CodeAssembler| {
+        a.db(&[0x81, 0xC2, 0, 0, 0, 0])?; // ADD EDX, 0
+        a.db(&[0x90; 2])
+    };
+    let (mut a, mut b) = twins(|rig| {
+        rig.cpu.model = rust_dos::cpu::CpuModel::PentiumIII;
+        rig.cpu.cr4 |= 0x200;
+        rig.load(copy, &asm32(copy, adds));
+        rig.load(copy + 16, &asm32(copy, last));
+        rig.load(CODE, &asm32(CODE, |a| {
+            a.xor(eax, eax)?;
+            a.xor(edx, edx)?;
+            a.mov(ecx, 100u32)?;
+            a.jmp(lp as u64)
+        }));
+        let start = |a: &mut CodeAssembler| {
+            a.mov(byte_ptr(copy + 1), cl)?;
+            a.mov(byte_ptr(copy + 18), cl)?;
+            a.movaps(xmm0, xmmword_ptr(copy))?;
+            a.movq(mm0, qword_ptr(copy + 16))?;
+            a.movaps(xmmword_ptr(lp + 0x30), xmm0)?;
+            a.movq(qword_ptr(lp + 0x40), mm0)
+        };
+        let len = asm32(lp, start).len();
+        rig.load(lp, &asm32(lp, |a| {
+            start(a)?;
+            for _ in len..0x30 {
+                a.nop()?;
+            }
+            adds(a)?;
+            last(a)?;
+            a.dec(ecx)?;
+            a.jnz(lp as u64)?;
+            a.hlt()
+        }));
+    });
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!((b.cpu.eax(), b.cpu.edx()), (5050, 5050));
+    if AVAILABLE {
+        assert!(stats.smc > 0, "{stats:?}");
+    }
+    if AVAILABLE && cfg!(target_arch = "x86_64") {
+        assert_eq!(handled(&b, Mnemonic::Movaps), 0);
+        assert_eq!(handled(&b, Mnemonic::Movq), 0);
+    }
 }
 
 #[test]

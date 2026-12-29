@@ -368,6 +368,10 @@ Each instruction becomes one of two things:
     the handler's `system::descriptor_word`): DOS/4GW's thunks into its
     16-bit code check the stack's width with it on every interrupt they
     pass on;
+  - RDTSC (through `jit_tsc`, with the instruction count up to date),
+    but where CR4.TSD is set, which the handler looks at, and SFENCE,
+    which does nothing: Unreal Engine 2 times its own parts with the
+    first, thousands of times a frame;
   - near JMP and CALL (of a register or memory too), RET, Jcc, LOOPcc and
     JCXZ;
   - BT, BTS, BTR and BTC of a register, or of memory with an immediate bit
@@ -787,9 +791,9 @@ does. Each instruction starts with a `SimdGuard`, which leaves CR0's EM
 and TS, CR4's OSFXSR clear and an MMX register whose 80 bits the FPU left
 to be made from its double (`f80::FpuRegs`) to the handler. A memory
 operand of 8 or 16 bytes is read and written by the code where it is
-plain RAM within a page (written, without code in its block of RAM),
-else by the handler; a 16-byte operand that must be aligned and isn't
-goes to the handler, which raises #GP(0).
+plain RAM within a page (written a dword at a time where its block of RAM
+has code), else by the handler; a 16-byte operand that must be aligned
+and isn't goes to the handler, which raises #GP(0).
 
 The lockstep tests compare the XMM registers, MXCSR and the FPU
 registers' doubles too.

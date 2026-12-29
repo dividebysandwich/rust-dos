@@ -152,8 +152,9 @@ pub struct JitCtx {
     /// `jit_far_ret` and `jit_far_call`.
     pub far_ret: usize,
     pub far_call: usize,
-    /// `jit_lar`.
+    /// `jit_lar` and `jit_tsc`.
     pub lar: usize,
+    pub tsc: usize,
     /// A far CALL's target and its code segment's descriptor, between
     /// `jit_far_call`'s checks and its load of CS.
     pub far_target: (u16, u32, u64),
@@ -687,6 +688,7 @@ pub const CTX_PORT: i32 = offset_of!(JitCtx, port) as i32;
 pub const CTX_FAR_RET: i32 = offset_of!(JitCtx, far_ret) as i32;
 pub const CTX_FAR_CALL: i32 = offset_of!(JitCtx, far_call) as i32;
 pub const CTX_LAR: i32 = offset_of!(JitCtx, lar) as i32;
+pub const CTX_TSC: i32 = offset_of!(JitCtx, tsc) as i32;
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 pub const CTX_AFTER: i32 = offset_of!(JitCtx, after) as i32;
 #[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
@@ -784,6 +786,7 @@ impl JitCtx {
             far_ret: jit_far_ret as *const () as usize,
             far_call: jit_far_call as *const () as usize,
             lar: jit_lar as *const () as usize,
+            tsc: jit_tsc as *const () as usize,
             far_target: (0, 0, 0),
             after: 0,
             ram_len: 0,
@@ -1251,6 +1254,17 @@ jit_fn! {
                 (EXIT_PANIC as u64) << LAR_EXIT_SHIFT
             }
         }
+    }
+}
+
+jit_fn! {
+    /// `Uop::Tsc`: the time stamp counter, as `system::rdtsc` reads it once
+    /// it may.
+    fn jit_tsc(cpu: *mut Cpu, ctx: *mut JitCtx) -> u64 {
+        // SAFETY: as in `jit_fallback`.
+        let (cpu, ctx) = unsafe { (&mut *cpu, &mut *ctx) };
+        ctx.calls.tsc += 1;
+        crate::instructions::system::read_tsc(cpu)
     }
 }
 
