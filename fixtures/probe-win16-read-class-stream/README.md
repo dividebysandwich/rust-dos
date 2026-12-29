@@ -27,3 +27,19 @@ The message-filter result is a separate control before initialization.
 Define CUSTOM_ONLY with -dCUSTOM_ONLY to exercise the custom stream
 without depending on CreateStreamOnHGlobal. The corresponding
 native cases are the same in both variants.
+
+The two-task history probe uses the same Watcom and linker
+options with class-history.c. Build CLSINIT.EXE and give its
+identical copy the name CLSCHILD.EXE. Put both on a private
+CD mounted at D: and launch D:\CLSINIT.EXE. Read C:\CLSHIST.TXT
+after the child writes its last line.
+
+This probe ran in Microsoft's Windows 98 SE booted in rust-dos
+with a disposable disk overlay. It provides all streams,
+arguments and output buffers itself. The recorded values come
+from Windows OLE's task history and stream callback handling.
+It checks that a second task starts uninitialized, that an
+OleInitialize/OleUninitialize pair leaves only that task able
+to read, and that the caller's full CLSID stays unchanged after
+the callback writes and before it returns. The paired build's
+output matched every line.
