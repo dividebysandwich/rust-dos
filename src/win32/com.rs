@@ -147,10 +147,20 @@ pub fn interface_of(cpu: &mut Cpu, dll: usize, this: u32) -> Option<(usize, u32)
     if this == 0 {
         return None;
     }
-    // Every method call comes here, so the header is read in one access,
-    // which looks its page up once.
-    let mut header = [0; HEADER as usize];
-    cpu.bus.guest_read_bytes(this, &mut header);
+    // Every method call comes here, so the header is read in one access. The
+    // program read the vtable's address from it to make the call, so the
+    // TLB nearly always has its page. Deep in a function the processor may
+    // be with another process by now: the TLB is that one's then.
+    let ours = (cpu.bus.guest_paging.as_ref()).is_some_and(|p| p.user && p.cr3 == cpu.cr3);
+    let known = match cpu.program_bytes::<{ HEADER as usize }>(this) {
+        Some(&header) if ours && !cpu.bus.guest_faulted() => Some(header),
+        _ => None,
+    };
+    let header = known.unwrap_or_else(|| {
+        let mut header = [0; HEADER as usize];
+        cpu.bus.guest_read_bytes(this, &mut header);
+        header
+    });
     if cpu.bus.guest_faulted() {
         return None;
     }
