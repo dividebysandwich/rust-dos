@@ -16,12 +16,17 @@
 //! - It starts in the middle of the mode and follows neither the mouse
 //!   nor USER32's SetCursorPos.
 //! - Only pixels of alpha 255 show, with nothing mixed.
-//! - Windows' own cursor goes on as USER32's calls have it.
+//! - ShowCursor and SetCursorProperties set Windows' own cursor to none,
+//!   ShowCursor only once there is an image. One that the program sets
+//!   later is there beside the device's. (This is DirectX 9.0c, which the
+//!   built-in Windows 98 has. ShowCursor of 8.0a leaves Windows' cursor.)
 //!
 //! In a window the cursor is Windows' own: SetCursorProperties makes one
-//! of 32x32 of the image, ShowCursor sets it or none, as SetCursor does,
-//! and SetCursorPosition is SetCursorPos, in the screen's pixels and at
-//! once, or nothing before there is an image.
+//! of 32x32 of the image, ShowCursor sets it, and none in its place, as
+//! SetCursor does, and the cursor counts as shown while it is the one set.
+//! SetCursorPosition is SetCursorPos, in the screen's pixels and at once,
+//! or nothing before there is an image and where the mouse is there
+//! already.
 //!
 //! The front ends draw it over each frame, as they do Windows' cursor
 //! (`video::overlay`), so that no picture is read back from a renderer on
@@ -40,7 +45,8 @@ pub const CURSORS_SAVED: u16 = 258;
 /// D3DCURSOR_IMMEDIATE_UPDATE.
 const IMMEDIATE_UPDATE: u32 = 1;
 
-/// A device's cursor. Whether it is shown is the device's `cursor_shown`.
+/// A device's cursor. Whether a full-screen one is shown is the device's
+/// `cursor_shown`.
 #[derive(Clone, Debug, Default)]
 pub struct DeviceCursor {
     /// The device's id.
@@ -99,10 +105,10 @@ fn of(cpu: &mut Cpu, id: u32, size: (i32, i32)) -> &mut DeviceCursor {
 }
 
 /// SetCursorProperties(this, x, y, surface): the cursor's image and hot
-/// spot. The image is A8R8G8B8, its sides powers of two and smaller than
-/// the mode's, with the hot spot in it; another one is refused and the
-/// cursor stays as it was. The pixels are copied: what is drawn into the
-/// surface later doesn't show.
+/// spot. The image is A8R8G8B8, its sides powers of two and no larger
+/// than the mode's, with the hot spot in it; another one is refused and
+/// the cursor stays as it was. The pixels are copied: what is drawn into
+/// the surface later doesn't show.
 pub fn set_cursor_properties(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, x, y, surface] = args[..] else {
         return Some(D3DERR_INVALIDCALL);
@@ -110,7 +116,7 @@ pub fn set_cursor_properties(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = hr!(device::this_id(cpu, this));
     let (surface, s) = hr!(resource::surface_of(cpu, surface));
     let (size, windowed) = mode(cpu, id);
-    let fits = |side: u32, most: i32| side.is_power_of_two() && side < most as u32;
+    let fits = |side: u32, most: i32| side.is_power_of_two() && side <= most as u32;
     if s.format != resource::FMT_A8R8G8B8
         || !fits(s.width, size.0)
         || !fits(s.height, size.1)
@@ -154,14 +160,16 @@ pub fn set_cursor_properties(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     c.image = image;
     c.at = c.next;
     let old = std::mem::replace(&mut c.handle, handle);
-    let shown = device::get(cpu, id).is_some_and(|d| {
+    if let Some(d) = device::get(cpu, id) {
         d.cursor_set = true;
-        d.cursor_shown
-    });
-    if windowed && shown {
-        cursor::set(cpu, handle);
+    }
+    if !windowed {
+        cursor::set(cpu, 0);
     }
     if old != 0 {
+        if cpu.bus.win32.user.input.cursor_handle == old {
+            cursor::set(cpu, handle);
+        }
         shapes::destroy_icon(cpu, &[old]);
     }
     Some(D3D_OK)
@@ -193,11 +201,9 @@ pub fn set_cursor_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Ok(id) = device::this_id(cpu, this) {
         let (size, windowed) = mode(cpu, id);
         if windowed {
-            // To where the mouse is, nothing: a program that answers each
-            // WM_MOUSEMOVE with the mouse's place, as the DirectX SDK's
-            // samples do, would get the next one from SetCursorPos at
-            // once and never draw. Whether Windows posts one there wasn't
-            // probed.
+            // To where the mouse is, nothing, not even the WM_MOUSEMOVE
+            // that SetCursorPos gives there: a program that answers each
+            // of them with the mouse's place would never draw.
             let there = cpu.bus.win32.user.input.cursor == (x as i32, y as i32);
             if !there && device::get(cpu, id).is_some_and(|d| d.cursor_set) {
                 input::set_cursor_pos(cpu, &[x, y]);
@@ -220,8 +226,9 @@ pub fn set_cursor_position(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
-/// ShowCursor(this, show): whether it was shown. It is only with an
-/// image.
+/// ShowCursor(this, show): whether it was shown. Without an image it does
+/// nothing. Else Windows' cursor is the device's or none, whatever the
+/// program had set.
 pub fn show_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Ok(id) = device::this_id(cpu, args[0]) else {
         return Some(0);
@@ -229,20 +236,23 @@ pub fn show_cursor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(d) = device::get(cpu, id) else {
         return Some(0);
     };
-    let was = d.cursor_shown;
-    let show = args[1] != 0;
-    d.cursor_shown = show && d.cursor_set;
-    if show && !was {
-        presented(cpu, id);
+    if !d.cursor_set {
+        return Some(0);
     }
-    if let Some(c) = state(cpu)
+    let mut was = d.cursor_shown;
+    let show = args[1] != 0;
+    d.cursor_shown = show;
+    let handle = state(cpu)
         .cursors
         .iter()
-        .find(|c| c.device == id && c.handle != 0)
-    {
-        let handle = c.handle;
-        cursor::set(cpu, if show { handle } else { 0 });
+        .find(|c| c.device == id)
+        .map_or(0, |c| c.handle);
+    if handle != 0 {
+        was = cpu.bus.win32.user.input.cursor_handle == handle;
+    } else if show && !was {
+        presented(cpu, id);
     }
+    cursor::set(cpu, if show { handle } else { 0 });
     Some(was as u32)
 }
 

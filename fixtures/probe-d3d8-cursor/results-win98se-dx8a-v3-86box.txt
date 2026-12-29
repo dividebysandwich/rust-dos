@@ -1,16 +1,20 @@
 16 bits a pixel
 adapter 3dfx Voodoo3, desktop 640x480 format 23
 == window
-  before the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, GetCursor set, at 200,160
+  before the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor another and another, at 200,160
   CreateDevice 00000000
   CursorCaps 0
-  with the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, GetCursor null, at 200,160
+  with the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 200,160
   client 400x300
  before an image
   ShowCursor(1) 0
   ShowCursor(1) 0
   ShowCursor(0) 0
   ShowCursor(0) 0
+  ShowCursor(1) 0
+  SetCursor(arrow), ShowCursor(1): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
+  ShowCursor(0) 0
+  SetCursor(arrow), ShowCursor(0): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
   shown, Present
     front buffer: 0,0 to 639,479, 186249 pixels; 0000FF 0000FF 007D7B 007D7B
     GDI: 0,0 to 639,479, 186249 pixels; 0000FF 0000FF 007F7F 007F7F
@@ -30,7 +34,7 @@ adapter 3dfx Voodoo3, desktop 640x480 format 23
  showing
   ShowCursor(1) 0
   ShowCursor(1) 1
-  shown: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, GetCursor set, at 220,170
+  shown: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor another and another, at 220,170
   no Present since
     front buffer: 0,0 to 639,479, 186761 pixels; 0000FF 0000FF 007D7B 007D7B
     GDI: 0,0 to 639,479, 186249 pixels; 0000FF 0000FF 007F7F 007F7F
@@ -47,7 +51,7 @@ adapter 3dfx Voodoo3, desktop 640x480 format 23
   Present
     front buffer: 0,0 to 639,479, 186700 pixels; 0000FF 0000FF 007D7B 007D7B
     GDI: 0,0 to 639,479, 186249 pixels; 0000FF 0000FF 007F7F 007F7F
-  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, GetCursor set, at 100,100
+  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor another and another, at 100,100
   back buffer after Present: 0 pixels aren't the background
   SetCursorPosition(200, 150, 1), at once
     front buffer: 0,0 to 639,479, 186761 pixels; 0000FF 0000FF 007D7B 007D7B
@@ -68,7 +72,7 @@ adapter 3dfx Voodoo3, desktop 640x480 format 23
   mouse_event(40, 20), 100 ms later
     front buffer: 0,0 to 639,479, 186585 pixels; 0000FF 0000FF 007D7B 007D7B
     GDI: 0,0 to 639,479, 186249 pixels; 0000FF 0000FF 007F7F 007F7F
-  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, GetCursor set, at 480,340
+  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor another and another, at 480,340
   Present
     front buffer: 0,0 to 639,479, 186585 pixels; 0000FF 0000FF 007D7B 007D7B
     GDI: 0,0 to 639,479, 186249 pixels; 0000FF 0000FF 007F7F 007F7F
@@ -126,7 +130,7 @@ adapter 3dfx Voodoo3, desktop 640x480 format 23
     front buffer: 0,0 to 639,479, 186700 pixels; 0000FF 0000FF 007D7B 007D7B
     GDI: 0,0 to 639,479, 186249 pixels; 0000FF 0000FF 007F7F 007F7F
  Windows' own cursor beside it
-  SetCursor(arrow): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, GetCursor set, at 100,100
+  SetCursor(arrow): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 100,100
   Present
     front buffer: 0,0 to 639,479, 186249 pixels; 0000FF 0000FF 007D7B 007D7B
     GDI: 0,0 to 639,479, 186249 pixels; 0000FF 0000FF 007F7F 007F7F
@@ -174,18 +178,51 @@ adapter 3dfx Voodoo3, desktop 640x480 format 23
   Present
     front buffer: 0,0 to 639,479, 186761 pixels; 0000FF 0000FF 007D7B 007D7B
     GDI: 0,0 to 639,479, 186249 pixels; 0000FF 0000FF 007F7F 007F7F
-  after the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, GetCursor null, at 250,160
+ places outside, and repeated calls
+  SetCursorPosition(700, 100, 1): 0 pixels of the cursor, 0,0 to -1,-1
+  SetCursorPosition(100, 500, 1): 0 pixels of the cursor, 0,0 to -1,-1
+  SetCursorPosition(200, -20, 1): 0 pixels of the cursor, 0,0 to -1,-1
+  SetCursorPosition(200, 120, 1): 512 pixels of the cursor, 196,114 to 227,145
+  ShowCursor(1) 1
+  SetCursorPosition(220, 140, 0), ShowCursor(1) again: 512 pixels of the cursor, 216,134 to 247,165
+  USER32's ShowCursor(0) -1
+  then: 0 pixels of the cursor, 0,0 to -1,-1
+  USER32's ShowCursor(1) 0
+  then: 512 pixels of the cursor, 216,134 to 247,165
+  before: 12 WM_MOUSEMOVE
+  SetCursorPosition(230, 150, 1): 1 WM_MOUSEMOVE
+  the same again: 0 WM_MOUSEMOVE
+  SetCursorPos(240, 160): 1 WM_MOUSEMOVE
+  the same again: 1 WM_MOUSEMOVE
+  ShowCursor(0) 1
+  hidden, then SetCursor(arrow): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 240,160
+  ShowCursor(0) 0
+  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 240,160
+  ShowCursor(1) 0
+  SetCursor(arrow), ShowCursor(1): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor another and another, at 240,160
+  then: 512 pixels of the cursor, 236,154 to 267,185
+  ShowCursor(1) 0
+  SetCursor(arrow), ShowCursor(1) again: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor another and another, at 240,160
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  SetCursor(arrow), SetCursorProperties: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 240,160
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  hidden, SetCursor(arrow), SetCursorProperties: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 240,160
+  after the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
 == full screen, copy
-  before the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, GetCursor null, at 200,160
+  before the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 200,160
   CreateDevice 00000000
   CursorCaps 0
-  with the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, GetCursor null, at 200,160
+  with the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 200,160
   client 640x480
  before an image
   ShowCursor(1) 0
   ShowCursor(1) 0
   ShowCursor(0) 0
   ShowCursor(0) 0
+  ShowCursor(1) 0
+  SetCursor(arrow), ShowCursor(1): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
+  ShowCursor(0) 0
+  SetCursor(arrow), ShowCursor(0): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
   shown, Present
     front buffer: nothing but the background (0000FF)
     GDI: 0,0 to 639,479, 138966 pixels; 0000FF 0000FF 007F7F 007F7F
@@ -205,7 +242,7 @@ adapter 3dfx Voodoo3, desktop 640x480 format 23
  showing
   ShowCursor(1) 0
   ShowCursor(1) 1
-  shown: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, GetCursor null, at 220,170
+  shown: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 220,170
   no Present since
     front buffer: 316,234 to 347,265, 512 pixels; FF0000 0000FF 0000FF FFFFFF
     GDI: 0,0 to 639,479, 138966 pixels; 0000FF 0000FF 007F7F 007F7F
@@ -222,7 +259,7 @@ adapter 3dfx Voodoo3, desktop 640x480 format 23
   Present
     front buffer: 96,94 to 127,125, 512 pixels; FF0000 0000FF 0000FF FFFFFF
     GDI: nothing but the background (0000FF)
-  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, GetCursor null, at 220,170
+  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 220,170
   back buffer after Present: 0 pixels aren't the background
   SetCursorPosition(200, 150, 1), at once
     front buffer: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
@@ -243,7 +280,7 @@ adapter 3dfx Voodoo3, desktop 640x480 format 23
   mouse_event(40, 20), 100 ms later
     front buffer: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
     GDI: nothing but the background (0000FF)
-  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, GetCursor null, at 480,340
+  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 480,340
   Present
     front buffer: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
     GDI: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
@@ -301,7 +338,7 @@ adapter 3dfx Voodoo3, desktop 640x480 format 23
     front buffer: 96,94 to 127,125, 512 pixels; FF0000 0000FF 0000FF FFFFFF
     GDI: 96,94 to 127,125, 512 pixels; FF0000 0000FF 0000FF FFFFFF
  Windows' own cursor beside it
-  SetCursor(arrow): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, GetCursor set, at 480,340
+  SetCursor(arrow): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 480,340
   Present
     front buffer: 96,94 to 127,125, 512 pixels; FF0000 0000FF 0000FF FFFFFF
     GDI: nothing but the background (0000FF)
@@ -349,18 +386,51 @@ adapter 3dfx Voodoo3, desktop 640x480 format 23
   Present
     front buffer: 56,64 to 87,95, 512 pixels; FF0000 0000FF 0000FF FFFFFF
     GDI: nothing but the background (0000FF)
-  after the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, GetCursor null, at 480,340
+ places outside, and repeated calls
+  SetCursorPosition(700, 100, 1): 80 pixels of the cursor, 635,94 to 639,109
+  SetCursorPosition(100, 500, 1): 112 pixels of the cursor, 96,473 to 111,479
+  SetCursorPosition(200, -20, 1): 112 pixels of the cursor, 196,473 to 211,479
+  SetCursorPosition(200, 120, 1): 512 pixels of the cursor, 196,114 to 227,145
+  ShowCursor(1) 1
+  SetCursorPosition(220, 140, 0), ShowCursor(1) again: 512 pixels of the cursor, 196,114 to 227,145
+  USER32's ShowCursor(0) -1
+  then: 512 pixels of the cursor, 216,134 to 247,165
+  USER32's ShowCursor(1) 0
+  then: 512 pixels of the cursor, 216,134 to 247,165
+  before: 4 WM_MOUSEMOVE
+  SetCursorPosition(230, 150, 1): 0 WM_MOUSEMOVE
+  the same again: 0 WM_MOUSEMOVE
+  SetCursorPos(240, 160): 1 WM_MOUSEMOVE
+  the same again: 1 WM_MOUSEMOVE
+  ShowCursor(0) 1
+  hidden, then SetCursor(arrow): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 240,160
+  ShowCursor(0) 0
+  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 240,160
+  ShowCursor(1) 0
+  SetCursor(arrow), ShowCursor(1): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 240,160
+  then: 512 pixels of the cursor, 226,144 to 257,175
+  ShowCursor(1) 1
+  SetCursor(arrow), ShowCursor(1) again: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 240,160
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  SetCursor(arrow), SetCursorProperties: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  hidden, SetCursor(arrow), SetCursorProperties: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  after the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
 == full screen, flip
-  before the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, GetCursor null, at 200,160
+  before the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 200,160
   CreateDevice 00000000
   CursorCaps 0
-  with the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, GetCursor null, at 200,160
+  with the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 200,160
   client 640x480
  before an image
   ShowCursor(1) 0
   ShowCursor(1) 0
   ShowCursor(0) 0
   ShowCursor(0) 0
+  ShowCursor(1) 0
+  SetCursor(arrow), ShowCursor(1): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
+  ShowCursor(0) 0
+  SetCursor(arrow), ShowCursor(0): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 200,160
   shown, Present
     front buffer: nothing but the background (0000FF)
     GDI: nothing but the background (0000FF)
@@ -380,7 +450,7 @@ adapter 3dfx Voodoo3, desktop 640x480 format 23
  showing
   ShowCursor(1) 0
   ShowCursor(1) 1
-  shown: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, GetCursor null, at 220,170
+  shown: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 220,170
   no Present since
     front buffer: 316,234 to 347,265, 512 pixels; FF0000 0000FF 0000FF FFFFFF
     GDI: nothing but the background (0000FF)
@@ -397,7 +467,7 @@ adapter 3dfx Voodoo3, desktop 640x480 format 23
   Present
     front buffer: 96,94 to 127,125, 512 pixels; FF0000 0000FF 0000FF FFFFFF
     GDI: nothing but the background (0000FF)
-  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, GetCursor null, at 220,170
+  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 220,170
   back buffer after Present: LockRect 8876086C
   SetCursorPosition(200, 150, 1), at once
     front buffer: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
@@ -418,7 +488,7 @@ adapter 3dfx Voodoo3, desktop 640x480 format 23
   mouse_event(40, 20), 100 ms later
     front buffer: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
     GDI: nothing but the background (0000FF)
-  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, GetCursor null, at 480,340
+  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 480,340
   Present
     front buffer: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
     GDI: 196,144 to 227,175, 512 pixels; FF0000 0000FF 0000FF FFFFFF
@@ -476,7 +546,7 @@ adapter 3dfx Voodoo3, desktop 640x480 format 23
     front buffer: 96,94 to 127,125, 512 pixels; FF0000 0000FF 0000FF FFFFFF
     GDI: 96,94 to 127,125, 512 pixels; FF0000 0000FF 0000FF FFFFFF
  Windows' own cursor beside it
-  SetCursor(arrow): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, GetCursor set, at 480,340
+  SetCursor(arrow): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 480,340
   Present
     front buffer: 96,94 to 127,125, 512 pixels; FF0000 0000FF 0000FF FFFFFF
     GDI: nothing but the background (0000FF)
@@ -524,5 +594,40 @@ adapter 3dfx Voodoo3, desktop 640x480 format 23
   Present
     front buffer: 56,64 to 87,95, 512 pixels; FF0000 0000FF 0000FF FFFFFF
     GDI: nothing but the background (0000FF)
-  after the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, GetCursor null, at 480,340
+ places outside, and repeated calls
+  SetCursorPosition(700, 100, 1): 80 pixels of the cursor, 635,94 to 639,109
+  SetCursorPosition(100, 500, 1): 112 pixels of the cursor, 96,473 to 111,479
+  SetCursorPosition(200, -20, 1): 112 pixels of the cursor, 196,473 to 211,479
+  SetCursorPosition(200, 120, 1): 512 pixels of the cursor, 196,114 to 227,145
+  ShowCursor(1) 1
+  SetCursorPosition(220, 140, 0), ShowCursor(1) again: 512 pixels of the cursor, 196,114 to 227,145
+  USER32's ShowCursor(0) -1
+  then: 512 pixels of the cursor, 216,134 to 247,165
+  USER32's ShowCursor(1) 0
+  then: 512 pixels of the cursor, 216,134 to 247,165
+  before: 5 WM_MOUSEMOVE
+  SetCursorPosition(230, 150, 1): 0 WM_MOUSEMOVE
+  the same again: 0 WM_MOUSEMOVE
+  SetCursorPos(240, 160): 1 WM_MOUSEMOVE
+  the same again: 1 WM_MOUSEMOVE
+  ShowCursor(0) 1
+  hidden, then SetCursor(arrow): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 240,160
+  ShowCursor(0) 0
+  after it: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 240,160
+  ShowCursor(1) 0
+  SetCursor(arrow), ShowCursor(1): ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 240,160
+  then: 512 pixels of the cursor, 226,144 to 257,175
+  ShowCursor(1) 1
+  SetCursor(arrow), ShowCursor(1) again: ShowCursor(TRUE) 1, (FALSE) 0, flags 1, cursor arrow and arrow, at 240,160
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  SetCursor(arrow), SetCursorProperties: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  SetCursorProperties(4, 6, 32x32 format 21) 00000000
+  hidden, SetCursor(arrow), SetCursorProperties: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+  after the device: ShowCursor(TRUE) 1, (FALSE) 0, flags 0, cursor null and null, at 240,160
+== full screen, 512x384
+  CreateDevice 00000000
+  SetCursorProperties(0, 0, 256x256 format 21) 00000000
+  SetCursorProperties(0, 0, 512x32 format 21) 00000000
+  SetCursorProperties(0, 0, 512x256 format 21) 00000000
+  SetCursorProperties(0, 0, 32x512 format 21) 8876086C
 done

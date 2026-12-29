@@ -25,6 +25,7 @@ static IDirect3DSurface8 *front; /* a copy of the front buffer */
 static HDC mem;                  /* a copy of the screen, by GDI */
 static DWORD *bits;
 static D3DFORMAT format;
+static int moves; /* the WM_MOUSEMOVEs the window got */
 
 void *memset(void *d, int c, unsigned n)
 {
@@ -202,7 +203,13 @@ static void properties(int w, int h, D3DFORMAT f, UINT x, UINT y)
     IDirect3DSurface8_Release(s);
 }
 
-/* Windows' own cursor: its count, whether one is set, and its place. */
+static const char *name(HCURSOR c)
+{
+    return !c ? "null" : c == LoadCursorA(NULL, IDC_ARROW) ? "arrow" : "another";
+}
+
+/* Windows' own cursor: its count, whether none, the arrow or another one
+ * is set, and its place. */
 static void system_cursor(const char *when)
 {
     CURSORINFO ci;
@@ -213,8 +220,10 @@ static void system_cursor(const char *when)
     ci.cbSize = sizeof ci;
     GetCursorInfo(&ci);
     GetCursorPos(&p);
-    say("  %s: ShowCursor(TRUE) %d, (FALSE) %d, flags %lX, GetCursor %s, at %ld,%ld",
-        when, up, down, ci.flags, GetCursor() ? "set" : "null", p.x, p.y);
+    say("  %s: ShowCursor(TRUE) %d, (FALSE) %d, flags %lX, cursor %s and %s, "
+        "at %ld,%ld",
+        when, up, down, ci.flags, name(ci.hCursor), name(GetCursor()), p.x,
+        p.y);
 }
 
 /* Which alphas show, and how: 32 columns of light red, alpha 0, 8, 16
@@ -257,6 +266,98 @@ static int show(int on)
 static void place(int x, int y, DWORD flags)
 {
     IDirect3DDevice8_SetCursorPosition(dev, x, y, flags);
+}
+
+/* The cursor's box alone: GetFrontBuffer's picture less the one it has
+ * with the cursor hidden, which a desktop beside a window needs. */
+static void alone(const char *when)
+{
+    static DWORD first[W * H];
+    D3DLOCKED_RECT lr;
+    int x, y, l = W, t = H, r = -1, b = -1, n = 0, pass;
+
+    for (pass = 0; pass < 2; pass++) {
+        if (FAILED(IDirect3DDevice8_GetFrontBuffer(dev, front)) ||
+            FAILED(IDirect3DSurface8_LockRect(front, &lr, NULL, 0)))
+            return;
+        for (y = 0; y < H; y++)
+            for (x = 0; x < W; x++) {
+                DWORD p = ((DWORD *)((char *)lr.pBits + y * lr.Pitch))[x];
+                if (pass == 0) {
+                    first[y * W + x] = p;
+                } else if (first[y * W + x] != p) {
+                    n++;
+                    if (x < l) l = x;
+                    if (x > r) r = x;
+                    if (y < t) t = y;
+                    if (y > b) b = y;
+                }
+            }
+        IDirect3DSurface8_UnlockRect(front);
+        if (pass == 0)
+            show(0);
+    }
+    show(1);
+    say("  %s: %d pixels of the cursor, %d,%d to %d,%d", when, n, n ? l : 0,
+        n ? t : 0, r, b);
+}
+
+static void moved(const char *when)
+{
+    pump(100);
+    say("  %s: %d WM_MOUSEMOVE", when, moves);
+    moves = 0;
+}
+
+static void more(void)
+{
+    say(" places outside, and repeated calls");
+    show(1);
+    place(700, 100, 1);
+    alone("SetCursorPosition(700, 100, 1)");
+    place(100, 500, 1);
+    alone("SetCursorPosition(100, 500, 1)");
+    place(200, -20, 1);
+    alone("SetCursorPosition(200, -20, 1)");
+    place(200, 120, 1);
+    alone("SetCursorPosition(200, 120, 1)");
+    place(220, 140, 0);
+    say("  ShowCursor(1) %d", show(1));
+    alone("SetCursorPosition(220, 140, 0), ShowCursor(1) again");
+    say("  USER32's ShowCursor(0) %d", ShowCursor(FALSE));
+    alone("then");
+    say("  USER32's ShowCursor(1) %d", ShowCursor(TRUE));
+    alone("then");
+    moved("before");
+    place(230, 150, 1);
+    moved("SetCursorPosition(230, 150, 1)");
+    place(230, 150, 1);
+    moved("the same again");
+    SetCursorPos(240, 160);
+    moved("SetCursorPos(240, 160)");
+    SetCursorPos(240, 160);
+    moved("the same again");
+    say("  ShowCursor(0) %d", show(0));
+    SetCursor(LoadCursorA(NULL, IDC_ARROW));
+    system_cursor("hidden, then SetCursor(arrow)");
+    say("  ShowCursor(0) %d", show(0));
+    system_cursor("after it");
+    SetCursor(LoadCursorA(NULL, IDC_ARROW));
+    say("  ShowCursor(1) %d", show(1));
+    system_cursor("SetCursor(arrow), ShowCursor(1)");
+    alone("then");
+    SetCursor(LoadCursorA(NULL, IDC_ARROW));
+    say("  ShowCursor(1) %d", show(1));
+    system_cursor("SetCursor(arrow), ShowCursor(1) again");
+    SetCursor(LoadCursorA(NULL, IDC_ARROW));
+    properties(32, 32, D3DFMT_A8R8G8B8, 4, 6);
+    system_cursor("SetCursor(arrow), SetCursorProperties");
+    show(0);
+    SetCursor(LoadCursorA(NULL, IDC_ARROW));
+    properties(32, 32, D3DFMT_A8R8G8B8, 4, 6);
+    system_cursor("hidden, SetCursor(arrow), SetCursorProperties");
+    SetCursor(NULL);
+    show(1);
 }
 
 static void parameters(D3DPRESENT_PARAMETERS *pp, int windowed,
@@ -320,6 +421,13 @@ static void session(const char *name, int windowed, D3DSWAPEFFECT effect)
     say("  ShowCursor(1) %d", show(1));
     say("  ShowCursor(0) %d", show(0));
     say("  ShowCursor(0) %d", show(0));
+    SetCursor(LoadCursorA(NULL, IDC_ARROW));
+    say("  ShowCursor(1) %d", show(1));
+    system_cursor("SetCursor(arrow), ShowCursor(1)");
+    SetCursor(LoadCursorA(NULL, IDC_ARROW));
+    say("  ShowCursor(0) %d", show(0));
+    system_cursor("SetCursor(arrow), ShowCursor(0)");
+    SetCursor(NULL);
     show(1);
     draw();
     present();
@@ -509,14 +617,41 @@ static void session(const char *name, int windowed, D3DSWAPEFFECT effect)
     draw();
     present();
     look("Present");
+    more();
     IDirect3DSurface8_Release(front);
     IDirect3DDevice8_Release(dev);
     pump(200);
     system_cursor("after the device");
 }
 
+/* An image as wide as the mode: 512x384, whose width is a power of
+ * two. */
+static void sizes(void)
+{
+    D3DPRESENT_PARAMETERS pp;
+    HRESULT hr;
+
+    say("== full screen, 512x384");
+    parameters(&pp, 0, D3DSWAPEFFECT_COPY);
+    pp.BackBufferWidth = 512;
+    pp.BackBufferHeight = 384;
+    hr = IDirect3D8_CreateDevice(d3d, 0, D3DDEVTYPE_HAL, win,
+                                 D3DCREATE_SOFTWARE_VERTEXPROCESSING, &pp,
+                                 &dev);
+    say("  CreateDevice %08lX", (DWORD)hr);
+    if (FAILED(hr))
+        return;
+    properties(256, 256, D3DFMT_A8R8G8B8, 0, 0);
+    properties(512, 32, D3DFMT_A8R8G8B8, 0, 0);
+    properties(512, 256, D3DFMT_A8R8G8B8, 0, 0);
+    properties(32, 512, D3DFMT_A8R8G8B8, 0, 0);
+    IDirect3DDevice8_Release(dev);
+}
+
 static LRESULT CALLBACK proc(HWND h, UINT m, WPARAM w, LPARAM l)
 {
+    if (m == WM_MOUSEMOVE)
+        moves++;
     if (m == WM_SETCURSOR)
         return TRUE;
     return DefWindowProcA(h, m, w, l);
@@ -598,6 +733,7 @@ void start(void)
     format = D3DFMT_R5G6B5;
     session("full screen, copy", 0, D3DSWAPEFFECT_COPY);
     session("full screen, flip", 0, D3DSWAPEFFECT_FLIP);
+    sizes();
     IDirect3D8_Release(d3d);
     say("done");
     CloseHandle(out);

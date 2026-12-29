@@ -2821,7 +2821,7 @@ fn cursor_program() -> (Vec<u8>, u32) {
 fn a_full_screen_device_shows_its_own_cursor() {
     let (exe, data) = cursor_program();
     let mut cpu = machine_toadforce("d3d8_cursor", exe.clone());
-    // The box of the frame's red pixels; Windows' arrow shows too.
+    // The box of the frame's red pixels.
     let red = |cpu: &mut rust_dos::cpu::Cpu| {
         cpu.bus.sync_display();
         let (w, h) = rust_dos::video::frame_size(&cpu.bus);
@@ -2848,6 +2848,8 @@ fn a_full_screen_device_shows_its_own_cursor() {
         }
         assert_eq!(peek(&cpu, data + STAGE), stage);
         boxes.push(red(&mut cpu));
+        // The arrow was set, and SetCursorProperties took it away.
+        assert_eq!(cpu.bus.win32.user.input.cursor_handle, 0);
         if stage == 5 {
             // Another machine has the cursor from the state alone.
             let state = rust_dos::savestate::machine::save(&cpu);
