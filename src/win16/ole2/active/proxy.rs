@@ -3,7 +3,7 @@
 use super::{call_method, current, linear, method_address, ole, read_guid, thunk, write_32};
 use crate::cpu::Cpu;
 use crate::dpmi::Context;
-use crate::win16::{builtin, live_task, module_index};
+use crate::win16::{builtin, live_task};
 use crate::win32::com::{E_NOINTERFACE, E_OUTOFMEMORY, S_OK};
 use crate::win32::user32::{self, message, window};
 
@@ -112,7 +112,7 @@ pub(super) fn lookup(cpu: &mut Cpu, owner: u16, object: u32, out: u32) -> Option
         write_32(cpu, out, pointer);
         return Some(S_OK);
     }
-    let Some(module) = module_index(cpu, super::super::compobj_handle(cpu)) else {
+    let Some(module) = builtin::find("COMPOBJ") else {
         return Some(MK_E_UNAVAILABLE);
     };
     let hwnd = owner_window(cpu, owner, module);

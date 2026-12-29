@@ -8968,6 +8968,10 @@ IMalloc_Free
 IMalloc_GetSize
 IMalloc_DidAlloc
 IMalloc_HeapMinimize
+ActiveQueryInterface
+ActiveAddRef
+ActiveRelease
+ActiveObjectWindow
 
 MODULE STORAGE
 StgCreateDocfile
