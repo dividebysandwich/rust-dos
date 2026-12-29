@@ -32,6 +32,15 @@ them:
   emulated time: with `--deterministic --unpaced`, from `frames_drawn`
   and `emulated_ns` in the `activity` object of `/api/status`. A busy
   host then makes the run longer and leaves the count as it is.
+- For a game that reads the processor's time stamp counter (RDTSC, on a
+  Pentium or later), pin a range to one speed, `cycles=auto N-N`, in place
+  of the fixed speed. At a fixed speed the counter counts the
+  instructions, and in a range it runs at the clock rate of the `cpu`
+  model, as it does for players. A game that measured the counter before
+  the state was saved otherwise runs too slow or too fast, and shows more
+  or fewer pictures than players get. The Art of Magic ran five times too
+  slow this way at 90000. Search the program and its DLLs for the
+  instruction (0F 31), or pin every game with such a `cpu`.
 - Sound, films and input need runs in real time. There, `fps` in the
   `frame` object of `/api/stats` counts per second of the host's time, so
   it is good only while `emulated_speed` beside it stays near 1. Write
