@@ -44,6 +44,7 @@ use crate::win32::com::{
 };
 
 pub(super) mod active;
+mod medium;
 
 const K: &str = "KERNEL32.DLL";
 
@@ -415,7 +416,7 @@ pub static OLE2: Def = Def {
         missing("CreateGenericComposite", 29),
         missing("GetRunningObjectTable", 30),
         missing("OleGetMalloc", 31),
-        missing("ReleaseStgMedium", 32),
+        rust("ReleaseStgMedium", 32, "S", medium::release),
         missing("ReadStringStream", 33),
         missing("WriteStringStream", 34),
         rust("RegisterDragDrop", 35, "wl", register_drag_drop),

@@ -1,5 +1,6 @@
 """Compare the original AFL disc with its subchannel data intact."""
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -12,9 +13,18 @@ sys.path.insert(0, str(Path.cwd() / "fixtures"))
 import run
 
 scene = Path(__file__).resolve().parent
-output_dir, installed, disc = (Path(arg).resolve() for arg in sys.argv[1:4])
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("output_dir", type=Path)
+parser.add_argument("installed", type=Path)
+parser.add_argument("disc", type=Path)
+parser.add_argument("builds", nargs="+", type=Path, help="baseline first")
+parser.add_argument("--plan", type=Path, default=scene / "teams.plan.json")
+args = parser.parse_args()
+output_dir, installed, disc = (
+    path.resolve() for path in (args.output_dir, args.installed, args.disc)
+)
 output_dir.mkdir(parents=True, exist_ok=True)
-builds = [Path(exe).resolve() for exe in sys.argv[4:]]
+builds = [exe.resolve() for exe in args.builds]
 subchannel = disc.with_suffix(".sub")
 files = json.loads((scene / "files.json").read_text())
 for name, expected in files["args"]["installed"].items():
@@ -28,7 +38,7 @@ if not subchannel.is_file():
     raise RuntimeError("The original AFL disc subchannel is missing")
 print("Disc subchannel XXH3:", run.hash_file(subchannel), flush=True)
 
-plan = json.loads((scene / "teams.plan.json").read_text())
+plan = json.loads(args.plan.read_text())
 configuration = (scene / "afl.conf").read_text()
 
 quiet = os.environ.get("RUST_DOS_QUIET_FLAG")
