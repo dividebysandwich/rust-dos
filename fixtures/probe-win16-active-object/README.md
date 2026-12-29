@@ -32,5 +32,28 @@ The owner pumps messages while the child looks up the owner's
 object and attempts to revoke its cookie. A successful child
 lookup yields a different pointer. The child cannot revoke the
 owner's cookie, and registering its own object for the same
-class reports a duplicate. Lookup still selects the first
-registration across tasks.
+class reports a duplicate. The two-task transcript records
+lookup success and pointer equality against the caller's
+expected object address.
+
+The retained-proxy variant uses active-retained.c and the same
+compiler and linker options. Place ACTLIFE.EXE and its identical
+copy ACTCHILD.EXE on a private CD mounted at D:. Run ACTLIFE.EXE
+and read C:\ACTLIFE.TXT after its last line. The child checks
+for a nonnull pointer, reuse on repeated lookup, and the same
+proxy from QueryInterface for IUnknown. It keeps one reference
+until CoUninitialize. The owner checks that teardown returns
+its reference count to the level held by its own registration.
+
+The retained-proxy reference ran in an existing Windows 98 SE
+installation booted from C: in rust-dos b38f7938d with a new
+overlay and game fixes disabled. Its boot configuration matches
+the one in fixtures/probe-win16-read-class-stream/README.md.
+The log reported "[BOOT] Booting from drive C: at startup".
+The FAT reader extracted only the probe's output file from the
+overlay. The probe supplies the objects, identifiers and
+messages. The results concern Windows' object identity and
+reference counts.
+
+Build with -dFILTER_OWNER_QUEUE to exercise the emulator's
+asynchronous cleanup while the owner filters posted messages.
