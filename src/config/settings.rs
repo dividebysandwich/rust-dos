@@ -55,6 +55,8 @@ pub struct Settings {
     pub voodoo: crate::voodoo::VoodooSettings,
     /// The PowerVR card, if there is one, and how it filters textures.
     pub powervr: Option<crate::powervr::Chip>,
+    /// The ReelMagic MPEG-1 card (`reelmagic`).
+    pub reelmagic: bool,
     pub powervr_filter: crate::powervr::tsp::Filter,
     /// The Rendition Vérité's RISC, its speed, board ROM and interrupt.
     pub verite: crate::verite::VeriteSettings,
@@ -245,6 +247,7 @@ impl Default for Settings {
             renderer: Default::default(),
             voodoo: Default::default(),
             powervr: None,
+            reelmagic: false,
             powervr_filter: Default::default(),
             verite: Default::default(),
             toadforce_memory: crate::toadforce::regs::DEFAULT_MEMORY >> 20,
@@ -426,6 +429,7 @@ impl Settings {
                 glide_file: config.voodoo_glide_file.unwrap_or(default.voodoo.glide_file),
             },
             powervr: config.powervr.unwrap_or(default.powervr),
+            reelmagic: config.reelmagic.unwrap_or(default.reelmagic),
             powervr_filter: config.powervr_filter.unwrap_or(default.powervr_filter),
             verite: crate::verite::VeriteSettings {
                 risc: config.verite_risc.unwrap_or(default.verite.risc),
@@ -704,6 +708,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
             n => n.to_string(),
         })),
         (Emulator, "voodoo_gamma", Some(settings.voodoo.gamma.map_or("off".to_string(), |g| g.to_string()))),
+        (Emulator, "reelmagic", yes_no(settings.reelmagic)),
         (Emulator, "powervr", Some(settings.powervr.map_or("off", |chip| chip.name()).to_string())),
         (Emulator, "powervr_filter", Some(settings.powervr_filter.name().to_string())),
         (Emulator, "verite_risc", Some(settings.verite.risc.name().to_string())),

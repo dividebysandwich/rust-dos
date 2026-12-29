@@ -339,6 +339,8 @@ const SERIAL_VERSION: u16 = 2;
 const VFX1_VERSION: u16 = 1;
 const AWE_VERSION: u16 = 1;
 const ADLIB_GOLD_VERSION: u16 = 1;
+/// The ReelMagic card: its films with their unread bytes and pictures.
+const REELMAGIC_VERSION: u16 = 1;
 const CMS_VERSION: u16 = 2;
 const VIRGE_VERSION: u16 = 1;
 const VERITE_VERSION: u16 = 3;
@@ -470,6 +472,7 @@ impl Bus {
             gus_line,
             adlib_gold,
             adlib_gold_line,
+            reelmagic,
             awe,
             awe_rom: _,
             awe_ram_kb: _,
@@ -789,6 +792,10 @@ impl Bus {
                 adlib_gold_line.save(w);
             });
         }
+        // The ReelMagic card, likewise.
+        if let Some(card) = reelmagic {
+            w.section(b"RMGC", REELMAGIC_VERSION, |w| card.save(w));
+        }
         // The CMS chips, likewise.
         if let Some(cms) = cms {
             w.section(b"CMS ", CMS_VERSION, |w| cms.save(w));
@@ -961,6 +968,7 @@ impl Bus {
             gus_line,
             adlib_gold,
             adlib_gold_line,
+            reelmagic,
             awe,
             awe_rom: _,
             awe_ram_kb: _,
@@ -1341,6 +1349,16 @@ impl Bus {
             (false, None) => {}
             (true, None) => return Err(StateError::Mismatch("it has an AdLib Gold and this machine hasn't".into())),
             (false, Some(_)) => return Err(StateError::Mismatch("this machine has an AdLib Gold and it hasn't".into())),
+        }
+        match (r.next_is(b"RMGC"), reelmagic) {
+            (true, Some(card)) => card.load(&mut r.section(b"RMGC", REELMAGIC_VERSION)?)?,
+            (false, None) => {}
+            (true, None) => {
+                return Err(StateError::Mismatch("it has a ReelMagic card and this machine hasn't".into()));
+            }
+            (false, Some(_)) => {
+                return Err(StateError::Mismatch("this machine has a ReelMagic card and it hasn't".into()));
+            }
         }
         match (r.next_is(b"CMS "), cms) {
             (true, Some(cms)) => cms.load(&mut r.section(b"CMS ", CMS_VERSION)?)?,

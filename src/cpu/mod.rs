@@ -1243,6 +1243,7 @@ impl Cpu {
         crate::win32::process_ended(self, psp);
         crate::voodoo::overlay::program_ended(&mut self.bus, psp, code);
         crate::ultrasnd::program_ended(&mut self.bus, psp);
+        self.bus.reelmagic_program_ended(psp);
         crate::file_trouble::ended(self, crate::file_trouble::Program::Dos(psp));
         if let Some(ipx) = &mut self.bus.net.ipx {
             ipx.program_ended(psp);
@@ -2348,6 +2349,8 @@ impl Cpu {
     /// be passed over after a look at its headers: its caller charges
     /// what it read (`charge_program_read`).
     pub(crate) fn peek_program_file(&mut self, filename: &str) -> Option<crate::memfs::Bytes> {
+        let ours = crate::reelmagic::program_to_load(&self.bus, filename);
+        let filename = ours.as_deref().unwrap_or(filename);
         self.bus.disk.program_data(filename)?.read().ok()
     }
 

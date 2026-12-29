@@ -314,6 +314,8 @@ fixes](CONFIGURATION.md#game-fixes).
   for DOS games' PowerVR and Vérité versions and the 3D Blaster PCI's games.
   [docs/3dfx.md](docs/3dfx.md) says which 3dfx card a game needs and how to
   set it up
+* **Films:** the [ReelMagic](CONFIGURATION.md#reelmagic) MPEG-1 card, for
+  the DOS games that came in a version for it
 * **Sound:** Sound Blaster 16, Pro 2 and 2.0 with OPL3 FM music, Gravis
   Ultrasound with a built-in patch set, General MIDI through a SoundFont,
   the Ultrasound patches, a Roland MT-32 (via munt), a Roland Sound Canvas

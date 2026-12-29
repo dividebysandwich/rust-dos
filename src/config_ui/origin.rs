@@ -71,6 +71,7 @@ impl Item {
             VoodooTextureSampling => ("emulator", &["voodoo_texture_sampling"]),
             VoodooGamma => ("emulator", &["voodoo_gamma"]),
             PowerVr => ("emulator", &["powervr"]),
+            ReelMagic => ("emulator", &["reelmagic"]),
             PowerVrFilter => ("emulator", &["powervr_filter"]),
             VeriteRisc => ("emulator", &["verite_risc"]),
             VeriteMhz => ("emulator", &["verite_mhz"]),

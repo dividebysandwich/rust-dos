@@ -303,6 +303,7 @@ pub struct Config {
     /// The PowerVR card (`powervr`): its chip, or None for no card; and
     /// its texture filtering (`powervr_filter`).
     pub powervr: Option<Option<crate::powervr::Chip>>,
+    pub reelmagic: Option<bool>,
     pub powervr_filter: Option<crate::powervr::tsp::Filter>,
     /// The Vérité's RISC (`verite_risc`), its speed (`verite_mhz`), the
     /// dump of a board's ROM it sees (`verite_rom`) and its interrupt line

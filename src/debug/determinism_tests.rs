@@ -1104,6 +1104,7 @@ fn settings(dir: &Path) -> rust_dos::config::Settings {
     // the two runs compare.
     s.fps_cap = rust_dos::frame_cap::DEFAULT;
     s.powervr = Some(rust_dos::powervr::Chip::Pcx2);
+    s.reelmagic = true;
     s.capture_dir = dir.join("capture");
     // The CD drive reads at 4x (`cd_speed`), so the read of the image's
     // sector 16 waits for the drive and its head is in the state (`CDTM`).
@@ -1648,6 +1649,7 @@ const STILL: &[(&str, &str)] = &[
     ("ANSI", "the console's ANSI.SYS state: the run's program writes no escape sequences"),
     ("KEYQ", "queued keys INT 09h hasn't taken yet, none left at the stops"),
     ("GFIX", "the game fixes that applied: no fix is for the run's program"),
+    ("RMGC", "the ReelMagic card's films: the run's program plays none"),
 ];
 
 /// The `Bus` fields saved as a section of their own (or in one with the
@@ -1673,6 +1675,7 @@ const SECTION_FIELDS: &[(&str, &str)] = &[
     ("isapnp", "PNP"),
     ("adlib_gold", "AGLD"),
     ("adlib_gold_line", "AGLD"),
+    ("reelmagic", "RMGC"),
     ("cms", "CMS"),
     ("vfx1", "VFX1"),
     ("win32", "W32"),

@@ -276,6 +276,17 @@ BIOS.
 Set *Processor* to **Pentium** and *Memory* to **32 MB**: Tomb Raider's
 PowerVR version wants 20 MB free. Takes effect at the DOS prompt.
 
+# ReelMagic MPEG card {#reelmagic}
+
+Adds Sigma Designs' ReelMagic, the card that plays MPEG films over the
+game's picture, for the DOS games that came in a ReelMagic version:
+Return to Zork, The Horde, Lord of the Rings, Dragon's Lair and others.
+Their usual versions don't use it.
+
+The games look for the card's driver, which rust-dos brings along: it is
+**FMPDRV.EXE** on **Z:**. No driver from the disc is needed. Takes effect
+at the DOS prompt.
+
 # PowerVR filtering {#powervr-filter}
 
 How the PowerVR card smooths textures:

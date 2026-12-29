@@ -1,45 +1,23 @@
 //! MPEG-1 files, as the MPEGVideo device (video.rs) plays them: a system
 //! stream (ISO/IEC 11172-1) of packs with a video and an audio stream, or
-//! a video or audio elementary stream alone. The `oxideav-mpeg12video`
-//! crate decodes the pictures and `oxideav-mp2` the Layer II audio.
+//! a video or audio elementary stream alone. `crates/mpeg1` takes them
+//! apart and decodes them.
 //!
 //! The audio is decoded whole when the file opens, to be played as one
 //! sound. The pictures are decoded as they are shown: a decoder goes on
 //! from the picture it showed last, and a seek starts it again at the
 //! group of pictures before the one the frame is in, since the first B
 //! pictures of an open group predict from the group before.
-//!
-//! The crate's own sequence driver decodes a whole stream at once and
-//! refuses a B picture that comes before two anchors, which a closed
-//! group's first ones do: they predict backward only. So this drives its
-//! per-picture functions itself, with the one anchor in the place of
-//! both for those.
 
 use super::media::{Kind, Media};
 use crate::win32::dsound::device::Format;
-use oxideav_core::{CodecId, CodecParameters, Frame, Packet, TimeBase};
-use oxideav_mpeg12video::frame_assembly::FrameBuffer;
-use oxideav_mpeg12video::inter_reconstruction::ReferenceFrames;
-use oxideav_mpeg12video::mpeg1_picture::{
-    Mpeg1InterParams, Mpeg1PictureParams, decode_mpeg1_inter_picture, decode_mpeg1_intra_picture,
+use rust_dos_mpeg1::picture::{self, Decoder, Sequence};
+use rust_dos_mpeg1::sound::{Decoded, LayerII};
+use rust_dos_mpeg1::system::{Part, Streams};
+use rust_dos_mpeg1::{
+    EXTENSION, FrameBuffer, GROUP, PACK, PICTURE, SEQUENCE_HEADER, code_at, next_boundary,
+    next_code,
 };
-use oxideav_mpeg12video::picture_header::{Mpeg2PictureHeader, PictureCodingType};
-use oxideav_mpeg12video::quant_matrix_extension::QuantiserMatrixPayload;
-use oxideav_mpeg12video::sequence_header::Mpeg2SequenceHeader;
-
-/// The start codes.
-const PICTURE: u8 = 0x00;
-const SEQUENCE_HEADER: u8 = 0xB3;
-const EXTENSION: u8 = 0xB5;
-const SEQUENCE_END: u8 = 0xB7;
-const GROUP: u8 = 0xB8;
-const PACK: u8 = 0xBA;
-const SYSTEM_HEADER: u8 = 0xBB;
-const END: u8 = 0xB9;
-
-/// The largest picture decoded: MPEG-1's constrained parameters are
-/// 768 by 576, and nothing bigger is wanted of a 1990s file.
-const MAX_SIZE: u32 = 1024;
 
 /// A file's video elementary stream, and where its groups of pictures
 /// start in it, with the display index of each one's first frame.
@@ -61,108 +39,21 @@ impl Video {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Invalid;
 
-/// Whether `d` has a start code at `i`.
-fn code_at(d: &[u8], i: usize) -> Option<u8> {
-    match *d.get(i..i + 4)? {
-        [0, 0, 1, code] => Some(code),
-        _ => None,
-    }
-}
-
-/// The next start code from `i`, and where it is.
-fn next_code(d: &[u8], i: usize) -> Option<(usize, u8)> {
-    let at = d.get(i..)?.windows(3).position(|w| w == [0, 0, 1])? + i;
-    Some((at, *d.get(at + 3)?))
-}
-
 /// The video and audio elementary streams of a system stream: the
 /// payloads of its first video (0xE0..0xEF) and audio (0xC0..0xDF)
 /// streams' packets, in order.
 fn demux(d: &[u8]) -> (Vec<u8>, Vec<u8>) {
     let (mut video, mut audio) = (Vec::new(), Vec::new());
-    let (mut video_id, mut audio_id) = (None, None);
-    let mut i = 0;
-    while let Some((at, code)) = next_code(d, i) {
-        match code {
-            PACK => {
-                // MPEG-1's pack header is 12 bytes; MPEG-2's has '01'
-                // first and stuffing.
-                i = match d.get(at + 4) {
-                    Some(b) if b >> 6 == 1 => {
-                        at + 14 + d.get(at + 13).map_or(0, |b| b & 7) as usize
-                    }
-                    _ => at + 12,
-                };
-            }
-            END => i = at + 4,
-            SYSTEM_HEADER.. => {
-                let Some(len) = d.get(at + 4..at + 6) else {
-                    break;
-                };
-                let start = at + 6;
-                let end = (start + u16::from_be_bytes([len[0], len[1]]) as usize).min(d.len());
-                let wanted = match code {
-                    0xE0..=0xEF => *video_id.get_or_insert(code) == code,
-                    0xC0..=0xDF => *audio_id.get_or_insert(code) == code,
-                    _ => false,
-                };
-                if wanted && let Some(payload) = payload(&d[start..end]) {
-                    if code >= 0xE0 {
-                        video.extend_from_slice(payload);
-                    } else {
-                        audio.extend_from_slice(payload);
-                    }
-                }
-                i = end;
-            }
-            _ => i = at + 3,
+    let (mut streams, mut i) = (Streams::default(), 0);
+    while let Some((part, taken)) = streams.next(&d[i..], true) {
+        match part {
+            Part::Video(_, data) => video.extend_from_slice(data),
+            Part::Audio(_, data) => audio.extend_from_slice(data),
+            Part::Pack(_) | Part::End | Part::Other => {}
         }
+        i += taken;
     }
     (video, audio)
-}
-
-/// The data of an MPEG-1 packet, after its stuffing, its buffer size
-/// and its time stamps.
-fn payload(p: &[u8]) -> Option<&[u8]> {
-    let mut j = p.iter().position(|&b| b != 0xFF)?;
-    if p[j] >> 6 == 1 {
-        j += 2;
-    }
-    j += match p.get(j)? >> 4 {
-        2 => 5,
-        3 => 10,
-        _ => 1,
-    };
-    p.get(j..)
-}
-
-/// The rates of frame_rate_code 1 to 8, in frames a second.
-const RATES: [(u32, u32); 8] = [
-    (24000, 1001),
-    (24, 1),
-    (25, 1),
-    (30000, 1001),
-    (30, 1),
-    (50, 1),
-    (60000, 1001),
-    (60, 1),
-];
-
-/// The geometry and quantiser matrices of the sequence header at the
-/// start of `region`.
-fn sequence(region: &[u8]) -> Option<(Mpeg1PictureParams, u8)> {
-    let h = Mpeg2SequenceHeader::parse(region).ok()?;
-    let raster = |zz: [u8; 64]| QuantiserMatrixPayload { bytes: zz }.to_matrix();
-    let intra = h
-        .intra_quant
-        .map(raster)
-        .unwrap_or(oxideav_mpeg12video::dequantize::DEFAULT_INTRA_QUANT);
-    let params = Mpeg1PictureParams::default()
-        .with_width(h.width as usize)
-        .with_height(h.height as usize)
-        .with_intra_quant(intra)
-        .with_non_intra_quant(h.non_intra_quant.map(raster).unwrap_or([[16; 8]; 8]));
-    Some((params, h.frame_rate_code))
 }
 
 /// Reads the file `d`.
@@ -192,12 +83,9 @@ fn index(media: &mut Media, data: Vec<u8>) -> Result<(), Invalid> {
     if code_at(&data, at) != Some(SEQUENCE_HEADER) {
         return Err(Invalid);
     }
-    let (params, rate) = sequence(&data[at..]).ok_or(Invalid)?;
-    let (width, height) = (params.width as u32, params.height as u32);
-    if !(1..=MAX_SIZE).contains(&width) || !(1..=MAX_SIZE).contains(&height) {
-        return Err(Invalid);
-    }
-    let rate = *RATES.get((rate as usize).wrapping_sub(1)).ok_or(Invalid)?;
+    let sequence = Sequence::parse(&data[at..]).ok_or(Invalid)?;
+    let (width, height) = sequence.size().ok_or(Invalid)?;
+    let rate = picture::rate(sequence.frame_rate_code).ok_or(Invalid)?;
     let mut groups = Vec::new();
     let mut pictures = 0;
     let mut i = at + 4;
@@ -230,60 +118,14 @@ fn index(media: &mut Media, data: Vec<u8>) -> Result<(), Invalid> {
 /// carries: none for audio of another layer, or with no frame. An AVI
 /// file's MPEG-1 sound is such frames too (avi.rs).
 pub(super) fn decode_audio(a: &[u8]) -> Option<(Format, Vec<u8>)> {
-    const KBPS: [u32; 16] = [
-        0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384, 0,
-    ];
-    const RATES: [u32; 4] = [44100, 48000, 32000, 0];
-    let mut decoder = None;
-    let mut format = None;
-    let mut pcm = Vec::new();
-    let mut i = 0;
-    while i + 4 <= a.len() {
-        // A frame header: the sync word, MPEG-1, Layer II.
-        if a[i] != 0xFF || a[i + 1] & 0xFE != 0xFC {
-            i += 1;
-            continue;
-        }
-        let kbps = KBPS[(a[i + 2] >> 4) as usize];
-        let rate = RATES[((a[i + 2] >> 2) & 3) as usize];
-        if kbps == 0 || rate == 0 {
-            i += 1;
-            continue;
-        }
-        let len = (144 * kbps * 1000 / rate) as usize + ((a[i + 2] >> 1) & 1) as usize;
-        if i + len > a.len() {
-            break;
-        }
-        let channels = if a[i + 3] >> 6 == 3 { 1 } else { 2 };
-        let f = *format.get_or_insert(Format::pcm(rate, 16, channels));
-        if f.rate != rate || f.channels != channels {
-            // The stream changed; what came first is what plays.
-            break;
-        }
-        let d = decoder.get_or_insert_with(|| {
-            let mut params = CodecParameters::audio(CodecId::new(oxideav_mp2::CODEC_ID_STR));
-            params.channels = Some(channels);
-            params.sample_rate = Some(rate);
-            oxideav_mp2::make_decoder(&params).ok()
-        });
-        let Some(d) = d else {
-            return None;
-        };
-        let packet = Packet::new(0, TimeBase::new(1, rate as i64), a[i..i + len].to_vec());
-        if d.send_packet(&packet).is_ok() {
-            while let Ok(Frame::Audio(frame)) = d.receive_frame() {
-                for s in 0..frame.samples as usize {
-                    for c in 0..channels as usize {
-                        let plane = frame.data.get(c).or(frame.data.first());
-                        let sample = plane.and_then(|p| p.get(s * 2..s * 2 + 2));
-                        pcm.extend_from_slice(sample.unwrap_or(&[0, 0]));
-                    }
-                }
-            }
-        }
-        i += len;
+    let (mut decoder, mut pcm) = (LayerII::default(), Vec::new());
+    // Where the stream changes to another format, what came first is what
+    // plays.
+    if decoder.decode(a, &mut pcm) == Decoded::Unsupported {
+        return None;
     }
-    Some((format?, pcm))
+    let (rate, channels) = decoder.format()?;
+    Some((Format::pcm(rate, 16, channels), pcm))
 }
 
 /// A picture decoder, which goes on from where it got to. A copy is
@@ -295,12 +137,8 @@ pub struct Pictures {
     /// display index of the current group's first frame.
     at: usize,
     base: u32,
-    params: Option<Mpeg1PictureParams>,
-    /// The older and the newer anchor, and the newer one's display
-    /// index while it waits to be shown after the B pictures before it.
-    past: Option<FrameBuffer>,
-    future: Option<FrameBuffer>,
-    held: Option<u32>,
+    /// The pictures the next ones are predicted from, by display index.
+    decoder: Decoder<u32>,
     /// The last frame shown, and its index.
     shown: Option<(u32, FrameBuffer)>,
     /// Whether the decoder has started.
@@ -351,7 +189,10 @@ impl Pictures {
             started: true,
             // The sequence header before the group, which every group
             // in the files MCIQTZ plays has; the first one otherwise.
-            params: sequence_before(&video.data, at),
+            decoder: Decoder {
+                sequence: sequence_before(&video.data, at),
+                ..Decoder::default()
+            },
             ..Pictures::default()
         };
     }
@@ -362,17 +203,16 @@ impl Pictures {
         loop {
             let Some((at, code)) = next_code(v, self.at) else {
                 // The last anchor shows at the end.
-                if let (Some(n), Some(f)) = (self.held.take(), self.future.clone()) {
-                    self.shown = Some((n, f));
-                    return true;
-                }
-                return false;
+                let last = self.decoder.take_held();
+                let shows = last.is_some();
+                self.shown = last.or(self.shown.take());
+                return shows;
             };
             self.at = at + 4;
             match code {
                 SEQUENCE_HEADER => {
-                    if let Some((params, _)) = sequence(&v[at..]) {
-                        self.params = Some(params);
+                    if let Some(sequence) = Sequence::parse(&v[at..]) {
+                        self.decoder.sequence = Some(sequence);
                     }
                 }
                 GROUP => {
@@ -398,87 +238,23 @@ impl Pictures {
 
     /// Decodes the picture `region`. True when a frame is shown.
     fn picture(&mut self, region: &[u8]) -> bool {
-        let Some(params) = self.params else {
+        let Some(n) = picture::temporal_reference(region) else {
             return false;
         };
-        let Ok(header) = Mpeg2PictureHeader::parse(region) else {
-            return false;
-        };
-        let index = self.base + header.temporal_reference as u32;
-        let inter = Mpeg1InterParams {
-            base: params,
-            picture_coding_type: header.picture_coding_type,
-            forward_f_code: header.fwd_f_code.unwrap_or(1),
-            full_pel_forward_vector: header.full_pel_forward_vector.unwrap_or(false),
-            backward_f_code: header.bwd_f_code.unwrap_or(1),
-            full_pel_backward_vector: header.full_pel_backward_vector.unwrap_or(false),
-        };
-        match header.picture_coding_type {
-            PictureCodingType::Intra | PictureCodingType::Predictive => {
-                let frame = if header.picture_coding_type == PictureCodingType::Intra {
-                    decode_mpeg1_intra_picture(region, &params).map(|r| r.0)
-                } else if let Some(f) = &self.future {
-                    decode_mpeg1_inter_picture(region, &inter, ReferenceFrames::forward_only(f))
-                        .map(|r| r.0)
-                } else {
-                    return false;
-                };
-                let Ok(frame) = frame else {
-                    return false;
-                };
-                let shows = match (self.held.take(), self.future.take()) {
-                    (Some(n), Some(f)) => {
-                        self.shown = Some((n, f.clone()));
-                        self.past = Some(f);
-                        true
-                    }
-                    (_, f) => {
-                        self.past = f;
-                        false
-                    }
-                };
-                self.future = Some(frame);
-                self.held = Some(index);
-                shows
-            }
-            PictureCodingType::Bidirectional => {
-                let Some(future) = &self.future else {
-                    return false;
-                };
-                let past = self.past.as_ref().unwrap_or(future);
-                let refs = ReferenceFrames::bidirectional(past, future);
-                match decode_mpeg1_inter_picture(region, &inter, refs) {
-                    Ok((f, _)) => {
-                        self.shown = Some((index, f));
-                        true
-                    }
-                    Err(_) => false,
-                }
-            }
-            _ => false,
-        }
+        let index = self.base + n as u32;
+        let next = self.decoder.picture(region, index, picture::standard);
+        let shows = next.is_some();
+        self.shown = next.or(self.shown.take());
+        shows
     }
 }
 
 /// The sequence header nearest before `at` in the video.
-fn sequence_before(v: &[u8], at: usize) -> Option<Mpeg1PictureParams> {
+fn sequence_before(v: &[u8], at: usize) -> Option<Sequence> {
     let start = v[..at.min(v.len())]
         .windows(4)
         .rposition(|w| w == [0, 0, 1, SEQUENCE_HEADER])?;
-    sequence(&v[start..]).map(|s| s.0)
-}
-
-/// The next picture's boundary: a picture, group, sequence header or
-/// sequence end start code.
-fn next_boundary(v: &[u8], i: usize) -> Option<usize> {
-    let mut i = i;
-    while let Some((at, code)) = next_code(v, i) {
-        if matches!(code, PICTURE | GROUP | SEQUENCE_HEADER | SEQUENCE_END) {
-            return Some(at);
-        }
-        i = at + 3;
-    }
-    None
+    Sequence::parse(&v[start..])
 }
 
 /// A frame as the `h` rows of `w` 24-bit pixels of its film from the top,
@@ -503,7 +279,8 @@ pub fn bgr_rows(frame: &FrameBuffer, (w, h): (usize, usize), stride: usize) -> V
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
-    use oxideav_core::AudioFrame;
+    use oxideav_core::{AudioFrame, CodecId, CodecParameters, Frame};
+    use rust_dos_mpeg1::{END, SEQUENCE_END};
     use oxideav_mpeg12video::mpeg1_encoder::encode_mpeg1_display_order_sequence;
     use oxideav_mpeg12video::mpeg1_stream_writer::Mpeg1SequenceParams;
     use oxideav_mpeg12video::sequence_extension::ChromaFormat;
