@@ -578,7 +578,8 @@ fn a_step_takes_the_screen_back() {
 }
 
 /// Where the last play was to stop is no bound for a film that then goes
-/// to a place past it and is stepped on there.
+/// to a place past it and is stepped on there. That is a choice of ours:
+/// the driver keeps the stop.
 #[test]
 fn a_seek_leaves_the_end_of_the_last_play_behind() {
     let mut p = Program::new(sample::film(100));
@@ -656,35 +657,37 @@ fn a_seek_tells_of_a_pause() {
     assert_eq!(p.get(h, 0x204), PLAYING);
 }
 
-/// Item 302h says how much of the buffer is used before the program is
-/// told to read ahead.
+/// Each buffer the film takes is followed by "read ahead", also with item
+/// 302h set, as Return to Zork does.
 #[test]
-fn reading_ahead_waits_for_its_place() {
-    let open = |place: u32| {
-        let mut p = Program::new(sample::film(100));
-        p.brings = 40 << 10;
-        p.call(0x0B, 0, 0x2000, 0x1000_0000);
-        p.call(9, 0, 0x302, place);
-        let h = p.call(1, 0, 2, 0) as u8;
-        let codes: Vec<u8> = p.events.iter().map(|e| e.code).collect();
-        p.events.clear();
-        (p, h, codes)
-    };
-    let first = [event::OPENING, event::MOVED, event::READ_AHEAD, event::DATA];
-    let (_, _, codes) = open(0);
-    assert_eq!(codes, [&first[..], &[event::READ_AHEAD]].concat());
-    let (mut p, h, codes) = open(20 << 10);
-    assert_eq!(codes, first);
+fn reading_ahead_comes_with_each_buffer() {
+    let mut p = Program::new(sample::film(100));
+    p.call(0x0B, 0, 0x2000, 0x1000_0000);
+    let h = p.call(1, 0, 2, 0) as u8;
+    p.call(9, h, 0x302, 1);
     p.call(3, h, 1, 0);
-    // Playing starts at the beginning once more.
     p.events.clear();
-    while p.events.is_empty() {
-        p.wait(0.01);
-        assert!(p.now < at(2.0));
+    p.wait(2.0);
+    let codes: Vec<u8> = p.events.iter().map(|e| e.code).collect();
+    assert!(codes.len() >= 4, "{codes:?}");
+    for pair in codes.chunks(2) {
+        assert_eq!(pair, [event::DATA, event::READ_AHEAD]);
     }
-    assert_eq!(p.events[0].code, event::READ_AHEAD);
-    let place = p.get(h, 0x206);
-    assert!((20 << 10..24 << 10).contains(&place), "{place}");
+}
+
+/// A seek on a playing film is a pause and a play that goes back to the
+/// state before: a film that was to stop at its end now pauses there.
+#[test]
+fn a_seek_makes_a_stop_at_the_end_a_pause() {
+    let state = |function: u16| {
+        let mut p = Program::new(sample::film(10));
+        let h = p.call(1, 0, 1, 0) as u8;
+        p.call(3, h, function, 0);
+        p.call(6, h, 0x201, 0);
+        p.wait(1.0);
+        p.get(h, 0x204)
+    };
+    assert_eq!([0, 1, 2, 5].map(state), [PAUSED, PAUSED, PAUSED, STOPPED]);
 }
 
 /// Whoever draws the films tells a picture from the one before by its
@@ -719,6 +722,8 @@ fn items_answer_as_the_driver_does() {
     );
     assert_eq!(p.call(9, 0, 0x240D, 6), 5);
     assert_eq!(p.get(h, 0x40D), 6);
+    p.call(9, h, 0x40E, 0x1234_0004);
+    assert_eq!(p.get(h, 0x40E), 4, "the order is a byte");
     let mut error = |command, handle, function| {
         let call = Call {
             command,
@@ -735,6 +740,7 @@ fn items_answer_as_the_driver_does() {
     assert_eq!(error(0x0A, h, 0x7FF), 0x800);
     assert_eq!(error(0x0A, h, 0x304), 0x800, "it is in a file");
     assert_eq!(error(0x0A, 0, 0x40D), 0x700, "handle 0's are only set");
+    assert_eq!(error(0x09, 0, 0x302), 0x700, "a buffer is one film's");
     assert_eq!(error(0x0B, 9, 0), 0x300);
     assert_eq!(error(0x01, 0, 2), 0xD00);
     assert_eq!(error(0x09, h, 0x204), 0x900);

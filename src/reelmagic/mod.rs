@@ -35,6 +35,8 @@ pub struct ReelMagic {
     /// Where the driver's code is that sends the events, and which of a
     /// program's calls it is in: the stack there, to go back to.
     stack: u16,
+    /// A call unloads the driver, once its events are sent.
+    unloads: bool,
     /// The open films' files, by name.
     files: HashMap<String, FileData>,
     /// The film as it shows now (`video::film`).
@@ -66,13 +68,15 @@ impl State for ReelMagic {
         self.driver.save(w);
         self.owner.save(w);
         self.stack.save(w);
+        self.unloads.save(w);
     }
 
     fn load(&mut self, r: &mut Reader) -> Result<()> {
         *self = ReelMagic::default();
         self.driver.load(r)?;
         self.owner.load(r)?;
-        self.stack.load(r)
+        self.stack.load(r)?;
+        self.unloads.load(r)
     }
 }
 
@@ -219,6 +223,8 @@ pub fn multiplex(cpu: &mut Cpu) {
                 // The mark that the card is there.
                 0 => 0x524D,
                 1 => VERSION,
+                // It plays films.
+                4 => 1,
                 // Its port, its DMA channel and interrupt line (Sigma's
                 // defaults), and its loudness settings.
                 2 => 0x260,
@@ -293,17 +299,13 @@ pub fn service(cpu: &mut Cpu, service: u8) {
             {
                 card.owner = cpu.current_psp;
             }
-            let next = cpu
-                .bus
-                .with_reelmagic(|driver, now, machine| driver.call(now, call, machine));
-            // Unload. The code that runs has its memory until the call is
-            // over: nothing else is loaded before.
             if call.command == 0x0D
-                && let Some(at) = resident(&mut cpu.bus)
+                && let Some(card) = &mut cpu.bus.reelmagic
             {
-                take_out(&mut cpu.bus, at);
+                card.unloads = true;
             }
-            next
+            cpu.bus
+                .with_reelmagic(|driver, now, machine| driver.call(now, call, machine))
         }
         crate::bios::SERVICE_REELMAGIC_EVENTS => {
             cpu.bus.with_reelmagic(|driver, _, _| driver.send_events())
@@ -324,6 +326,7 @@ pub fn service(cpu: &mut Cpu, service: u8) {
             cpu.set_dx((result >> 16) as u16);
             cpu.set_bx(error);
             cpu.set_cpu_flag(CpuFlags::CF, false);
+            unload(cpu);
         }
         None => cpu.set_cpu_flag(CpuFlags::CF, false),
     }
@@ -366,6 +369,20 @@ fn send(cpu: &mut Cpu, event: Event) {
     let at = cpu.get_physical_addr(cpu.cs(), driver::ROUTINE) as u32;
     cpu.bus.guest_write_32(at, routine.address);
     cpu.set_cpu_flag(CpuFlags::CF, true);
+}
+
+/// Take the driver out if the call that ends here asked for it. The
+/// routine may still have called it until now.
+fn unload(cpu: &mut Cpu) {
+    if let Some(card) = &mut cpu.bus.reelmagic
+        && card.unloads
+        && !card.driver.busy()
+    {
+        card.unloads = false;
+        if let Some(at) = resident(&mut cpu.bus) {
+            take_out(&mut cpu.bus, at);
+        }
+    }
 }
 
 /// Give back the interrupt and the memory of the resident driver.
@@ -525,15 +542,17 @@ mod tests {
         let mut cpu = machine();
         cpu.set_bx(0x0D00);
         service(&mut cpu, crate::bios::SERVICE_REELMAGIC_CALL);
-        assert_eq!(cpu.bus.read_32(0x80 * 4), 0);
         let mut events = 0;
         while cpu.get_cpu_flag(CpuFlags::CF) {
             events += 1;
             assert!(events < 9);
+            let vector = cpu.bus.read_32(0x80 * 4);
+            assert_ne!(vector, 0, "the routine may call the driver");
             cpu.set_ax(0);
             service(&mut cpu, crate::bios::SERVICE_REELMAGIC_ANSWER);
         }
         assert!(events > 1);
+        assert_eq!(cpu.bus.read_32(0x80 * 4), 0);
         let card = cpu.bus.reelmagic.as_ref().unwrap();
         assert!(!card.wants_program() && !card.driver.busy());
     }

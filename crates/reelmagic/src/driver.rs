@@ -19,8 +19,9 @@ pub const PLAYING: u32 = 4;
 
 /// The events, and what each one's value is.
 pub mod event {
-    /// Read ahead: the film has gone on to another place, or has used the
-    /// bytes of the program's buffer up to item 302h. No value.
+    /// Read ahead: the film has gone on to another place, or has taken the
+    /// program's buffer. No value. Item 302h, which Return to Zork sets,
+    /// has no part in it.
     pub const READ_AHEAD: u8 = 1;
     /// The film's bytes from here on are wanted: the routine sets the
     /// items 303h, 304h and 307h.
@@ -40,7 +41,6 @@ mod item {
     pub const STATE: u16 = 0x204;
     pub const POSITION: u16 = 0x206;
     pub const KEY: u16 = 0x210;
-    pub const READ_AHEAD_AT: u16 = 0x302;
     pub const BUFFER_OFFSET: u16 = 0x303;
     pub const BUFFER_SIZE: u16 = 0x304;
     pub const BUFFER: u16 = 0x307;
@@ -178,8 +178,6 @@ struct Handle {
     steps: u32,
     /// The program has been asked for bytes.
     asked: bool,
-    /// The place in the film at which it is told to read ahead.
-    ahead_at: Option<u64>,
     closing: bool,
 }
 state_fields!(Handle {
@@ -192,7 +190,6 @@ state_fields!(Handle {
     before,
     steps,
     asked,
-    ahead_at,
     closing
 });
 
@@ -371,12 +368,8 @@ impl Driver {
                     let (buffer, offset) = (h.item(item::BUFFER), h.item(item::BUFFER_OFFSET));
                     h.film.feed(&host.buffer(buffer, offset, size));
                 }
-                h.ahead_at = Some(match h.item(item::READ_AHEAD_AT) {
-                    0 => 0,
-                    used => event.value as u64 + used as u64,
-                });
                 let looks = !h.film.look() && h.film.wants() < LOOKS;
-                self.read_ahead(id, false);
+                self.send(event::READ_AHEAD, id, 0);
                 if self.opening == Some(id) && looks {
                     self.ask(id);
                 }
@@ -389,23 +382,8 @@ impl Driver {
         }
     }
 
-    /// Tell the program to read ahead where the film has come to the place
-    /// for it, or in any case with `now`.
-    fn read_ahead(&mut self, id: u8, now: bool) {
-        if let Some(h) = self.handles.get_mut(&id)
-            && let Some(at) = h.ahead_at
-            && (now || h.film.position() >= at)
-        {
-            h.ahead_at = None;
-            self.send(event::READ_AHEAD, id, 0);
-        }
-    }
-
     /// Ask the program for the film's next bytes.
     fn ask(&mut self, id: u8) {
-        if self.handles.get(&id).is_some_and(|h| !h.asked) {
-            self.read_ahead(id, true);
-        }
         let Some(h) = self.handles.get_mut(&id) else {
             return;
         };
@@ -467,7 +445,6 @@ impl Driver {
             low |= h.film.ahead() < LOW;
             let ended = h.state == PLAYING && h.film.ends_at().is_some_and(|end| end <= now);
             let asks = low && h.file.is_none() && !h.film.fed();
-            self.read_ahead(id, false);
             if asks {
                 self.ask(id);
             }
@@ -548,9 +525,8 @@ impl Driver {
         h.film.jump(at as u64);
         h.film.run(now, h.state == PLAYING);
         if h.file.is_none() {
-            h.ahead_at = Some(0);
             self.send(event::MOVED, id, at);
-            self.read_ahead(id, true);
+            self.send(event::READ_AHEAD, id, 0);
         }
     }
 
@@ -646,14 +622,19 @@ impl Driver {
             0x05 => self.stop(now, id),
             0x06 => {
                 if state == PLAYING {
-                    // As if paused and played again, which can't close it.
-                    if h.end == at_end::CLOSE {
-                        h.end = 0;
-                    }
+                    // As if paused and played again: a close at the end
+                    // is a stop now, and a stop the state before, paused.
+                    h.end = match h.end {
+                        at_end::CLOSE => 0,
+                        at_end::REPEAT => at_end::REPEAT,
+                        at_end::KEEP if h.before != STOPPED => at_end::KEEP,
+                        _ => at_end::PAUSE,
+                    };
                     self.send(event::STOPPED, id, state);
                 } else {
                     h.state = PAUSED;
-                    // Where the last play was to stop is no bound here.
+                    // The driver keeps the byte at which the last play was
+                    // to stop. Here a step past it shows its picture.
                     h.film.stop_at(None);
                 }
                 self.jump(now, id, place);
@@ -747,6 +728,7 @@ impl Driver {
         };
         match item >> 8 {
             3 if file => error::ITEMS,
+            3 if id == 0 => error::ITEM,
             2..=5 => match (item, default(item)) {
                 (item::KIND | item::STATE | item::POSITION | item::SIZE, _) => 0,
                 (_, Some(_)) => 0,
@@ -781,6 +763,11 @@ impl Driver {
     /// for the ones that belong to it, which nothing here needs.
     fn set(&mut self, id: u8, function: u16, value: u32) -> (u32, u16) {
         let item = function & 0xFFF;
+        let value = match item {
+            item::ORDER | 0x507..=0x509 => value & 0xFF,
+            item::INDEX_IGNORED | item::INDEX | 0x510 => value & 0xFFFF,
+            _ => value,
+        };
         if matches!(item, item::KIND | item::STATE | item::POSITION) {
             return (0, error::READ_ONLY);
         }
