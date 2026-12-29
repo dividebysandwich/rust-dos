@@ -50,7 +50,7 @@ child with a block at the end of conventional memory doesn't stay, as a
 program from the prompt that keeps such a block doesn't.
 
 The last one stays different: rust-dos's prompt unlinks upper memory and
-sets strategy 0 after each program.
+sets strategy 0 after each program (#5654).
 
 ## Files
 
@@ -61,6 +61,9 @@ sets strategy 0 after each program.
 - `results-rust-dos-main.txt`: rust-dos before #5647's fix. The child is
   gone, and the next program has its memory, in every case but `pu3s3` and
   `pl3s3`, where the parent stays resident in conventional memory itself.
+- `results-rust-dos.txt`: rust-dos with the fix. It differs from both systems
+  only in the lines that show the link and the strategy after a program that
+  set them (#5654), and in where the program after it goes.
 
 The first two ran with HIMEM.SYS, EMM386.EXE NOEMS, DOS=HIGH,UMB and
 FILES=30 in CONFIG.SYS, and no resident programs of the systems' own.
