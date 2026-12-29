@@ -1365,25 +1365,39 @@ pub fn send_notify_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if tid == current_tid(cpu) || hwnd == DESKTOP || tid == 0 {
         return send(cpu, hwnd, msg, wp, lp, None).map(|_| TRUE);
     }
+    queue_notify(
+        cpu,
+        tid,
+        Msg {
+            hwnd,
+            message: msg,
+            wparam: wp,
+            lparam: lp,
+            ..Msg::default()
+        },
+    );
+    Some(TRUE)
+}
+
+/// Queue an asynchronous sent message. It is handled before a window
+/// or message-range filter is applied to the posted-message queue.
+pub(crate) fn queue_notify(cpu: &mut Cpu, tid: u32, msg: Msg) {
+    let from = current_tid(cpu);
     let state = user(cpu);
     state.last_sent += 1;
     let id = state.last_sent;
-    let from = current_tid(cpu);
-    let state = user(cpu);
     state.queue_mut(tid).sent.push_back(Sent {
         id,
         from,
-        hwnd,
-        message: msg,
-        wparam: wp,
-        lparam: lp,
+        hwnd: msg.hwnd,
+        message: msg.message,
+        wparam: msg.wparam,
+        lparam: msg.lparam,
         kind: 1,
-        callback: (0, 0),
         ..Sent::default()
     });
     state.queue_mut(tid).changed |= QS_SENDMESSAGE;
     thread::wake(cpu);
-    Some(TRUE)
 }
 
 /// SendMessageCallbackA(hwnd, message, wParam, lParam, callback, data):
