@@ -919,41 +919,45 @@ pub fn delete_patch(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3DERR_INVALIDCALL)
 }
 
-/// 4,096 vertices of a fixed-function declaration in three buffers, as
-/// Devastation's levels have them: a position and a normal, a color, and
-/// a set of texture coordinates. For the instruction-count benchmark of
-/// reading them for a draw (`benches/icount.rs`).
+/// The vertices of a fixed-function declaration in buffers of their own,
+/// for the instruction-count benchmark of reading them for a draw
+/// (`benches/icount.rs`).
 #[doc(hidden)]
 pub struct DeclVerticesBench {
     cpu: Box<Cpu>,
     decl: Decl,
     sources: Vec<Option<Source>>,
+    /// The vertices of a draw, and the draws.
+    count: u32,
+    draws: u32,
 }
 
-/// A `DeclVerticesBench` on a machine with `root` as its C:.
+/// A `DeclVerticesBench` on a machine with `root` as its C:, of `draws`
+/// draws of `count` vertices. `streams` gives the elements of each
+/// stream, one after the other: a type and a register each.
 #[doc(hidden)]
-pub fn decl_vertices_bench(root: std::path::PathBuf) -> DeclVerticesBench {
+pub fn decl_vertices_bench(
+    root: std::path::PathBuf,
+    streams: &[&[(u32, u32)]],
+    count: u32,
+    draws: u32,
+) -> DeclVerticesBench {
     let mut cpu = Cpu::new(root);
-    let input = |stream, offset, kind, reg| shader::Input {
-        stream,
-        offset,
-        kind,
-        reg,
-    };
-    // FLOAT3, FLOAT3, D3DCOLOR and FLOAT2.
-    let decl = Decl {
-        inputs: vec![
-            input(0, 0, 2, REG_POSITION),
-            input(0, 12, 2, REG_NORMAL),
-            input(1, 0, 4, REG_DIFFUSE),
-            input(2, 0, 1, REG_TEXCOORD0),
-        ],
-        ..Decl::default()
-    };
-    let mut at = 0x20_0000;
+    let mut decl = Decl::default();
     let mut sources = Vec::new();
-    for stride in [24, 4, 8] {
-        for i in 0..4096 * stride / 4 {
+    for (stream, elements) in (0..).zip(streams) {
+        let mut stride = 0;
+        for &(kind, reg) in *elements {
+            decl.inputs.push(shader::Input {
+                stream,
+                offset: stride,
+                kind,
+                reg,
+            });
+            stride += shader::input_size(kind).expect("a type");
+        }
+        let at = 0x20_0000 + stream * 0x8_0000;
+        for i in 0..count * stride / 4 {
             cpu.bus.guest_write_32(at + 4 * i, (i as f32).to_bits());
         }
         sources.push(Some(Source {
@@ -961,17 +965,26 @@ pub fn decl_vertices_bench(root: std::path::PathBuf) -> DeclVerticesBench {
             stride,
             buffer: 0,
         }));
-        at += 0x4_0000;
     }
-    DeclVerticesBench { cpu, decl, sources }
+    DeclVerticesBench {
+        cpu,
+        decl,
+        sources,
+        count,
+        draws,
+    }
 }
 
-/// Read `b`'s vertices as a draw does. Gives the sum of their x.
+/// Read `b`'s vertices as its draws do. Gives the sum of their x.
 #[doc(hidden)]
 pub fn decl_vertices_bench_run(b: &mut DeclVerticesBench) -> f32 {
-    let regs = registers(&mut b.cpu, &b.decl, &b.sources, 0, 4096).expect("the vertices");
-    let (_, vertices) = decl_vertices(&b.decl, &regs);
-    vertices.iter().map(|v| v.position[0]).sum()
+    let mut sum = 0.0;
+    for _ in 0..b.draws {
+        let regs = registers(&mut b.cpu, &b.decl, &b.sources, 0, b.count).expect("the vertices");
+        let (_, vertices) = decl_vertices(&b.decl, &regs);
+        sum += vertices.iter().map(|v| v.position[0]).sum::<f32>();
+    }
+    sum
 }
 
 #[cfg(test)]

@@ -109,9 +109,10 @@ takes. It covers:
 - `direct3d/texture_levels`: a 256x256 texture's eight mipmap levels
   walked 64 times, as the HALs walk a texture's levels for each draw
   (`ddraw::d3d::texture::next_level`);
-- `direct3d/decl_vertices`: 4,096 vertices of a Direct3D 8 declaration
-  read from three buffers for a draw, as Devastation draws its levels
-  (`d3d8::draw::decl_vertices`);
+- `direct3d/decl_vertices`: the vertices of a Direct3D 8 declaration
+  without a vertex program read for a draw (`d3d8::draw::decl_vertices`):
+  4,096 of four elements in three buffers, 4,096 of ten elements in one
+  buffer, and 200 draws of 12 vertices;
 - `win32/heap_churn`: 4,000 blocks allocated and 4,000 freed in turn
   in a Win32 heap of thousands of small blocks with holes among them,
   as MSVCRT's malloc and free use the process heap (`heap::Heap`): in
