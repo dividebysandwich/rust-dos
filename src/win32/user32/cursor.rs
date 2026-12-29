@@ -207,6 +207,13 @@ pub fn shown(win32: &crate::win32::Win32, now: u64) -> Option<(&CursorImage, (i3
     .then(|| (input.cursor_image.at(since), input.cursor))
 }
 
+/// The cursor of a full-screen Direct3D 8 or 9 device, if one shows
+/// (`d3d8::cursor`): its picture and where its hot spot is, in the
+/// screen's pixels. It shows beside Windows' own.
+pub fn device_shown(win32: &crate::win32::Win32) -> Option<(&CursorImage, (i32, i32))> {
+    crate::win32::d3d8::cursor::shown(win32).filter(|_| has_screen(win32))
+}
+
 /// Whether Windows hides the cursor for a Win32 program while the
 /// desktop, a DirectDraw mode or Glide is on the screen: the program
 /// brought ShowCursor's count below 0, or DirectInput has the mouse

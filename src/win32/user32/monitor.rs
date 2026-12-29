@@ -318,7 +318,9 @@ pub fn change_display_settings_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// GetCursorInfo(info): CURSORINFO, whether the cursor shows, its
-/// handle and its place.
+/// handle and its place. While no cursor is set, as after
+/// SetCursor(NULL), none shows (Windows 98 SE,
+/// fixtures/probe-d3d8-cursor).
 pub fn get_cursor_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     const CURSORINFO: u32 = 20;
     const CURSOR_SHOWING: u32 = 1;
@@ -329,7 +331,8 @@ pub fn get_cursor_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     super::init(cpu);
     let input = &cpu.bus.win32.user.input;
-    let showing = if super::input::display_cursor_count(&cpu.bus.win32) >= 0 {
+    let counted = super::input::display_cursor_count(&cpu.bus.win32) >= 0;
+    let showing = if counted && input.cursor_handle != 0 {
         CURSOR_SHOWING
     } else {
         0
