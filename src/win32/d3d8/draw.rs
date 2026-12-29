@@ -658,7 +658,7 @@ pub fn process_vertices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         .collect();
     // The vertices written keep their sets, as Direct3D 7's do.
     let Some(mut setup) = inner_draw::setup(cpu, Pass::Process, inner, 8, &layout, 0)
-        .map(pipeline::Setup::for_sets)
+        .map(|setup| Arc::unwrap_or_clone(setup).for_sets())
     else {
         return Some(D3DERR_INVALIDCALL);
     };

@@ -28,8 +28,10 @@ use super::{
 };
 use crate::bus::guest::GuestPages;
 use crate::cpu::Cpu;
+use crate::win32::ddraw::stamp::Stamped;
 use crate::win32::trace3d::Pass;
 use std::borrow::Cow;
+use std::sync::Arc;
 
 // DrawPrimitive's flags.
 pub const D3DDP_DONOTCLIP: u32 = 0x4;
@@ -187,7 +189,7 @@ pub fn setup(
     version: u32,
     layout: &Layout,
     flags: u32,
-) -> Option<Setup> {
+) -> Option<Arc<Setup>> {
     let viewport = get(cpu, id)?.current.0;
     setup_in(cpu, pass, id, version, layout, flags, viewport)
 }
@@ -202,7 +204,7 @@ pub fn setup_in(
     layout: &Layout,
     flags: u32,
     viewport: u32,
-) -> Option<Setup> {
+) -> Option<Arc<Setup>> {
     super::device::lend(cpu, id, |cpu, d| {
         if crate::win32::trace3d::on(cpu) {
             let textures: Vec<bool> = d.textures.iter().map(|&t| t != 0).collect();
@@ -212,8 +214,93 @@ pub fn setup_in(
                 cpu, pass, version, layout.fvf, render, stages, &textures, lights,
             );
         }
-        setup_of(cpu, d, pass, version, layout, flags, viewport)
+        kept_setup(cpu, d, id, pass, version, layout, flags, viewport)
     })
+}
+
+/// A setup and all it was made from. Many games draw one or two
+/// triangles a call, with the same states for several calls in a row,
+/// and making the setup is then a large part of a draw.
+#[derive(Clone, Debug)]
+pub struct KeptSetup {
+    from: MadeFrom,
+    setup: Arc<Setup>,
+}
+
+/// What `setup_of` makes a setup from.
+#[derive(Clone, Debug, PartialEq)]
+struct MadeFrom {
+    id: u32,
+    pass: Pass,
+    version: u32,
+    layout: Layout,
+    flags: u32,
+    /// The stamps of the device's states (`Device::stamp`) and of the
+    /// surfaces, whose formats `edge_bias` goes by.
+    device: u64,
+    objects: u64,
+    /// A viewport before Direct3D 7 has no stamp, so what comes from it
+    /// is here by value.
+    view_map: ViewMap,
+    kind: super::hal::Kind,
+}
+
+/// Whether a kept setup is checked by making it again, as `CHECK_KEPT`
+/// in `hal::toadforce` does for a bind.
+const CHECK_KEPT: bool = cfg!(debug_assertions);
+
+/// `setup_of`, or what it gave last if this draw's would be made from
+/// the same.
+#[allow(clippy::too_many_arguments)]
+fn kept_setup(
+    cpu: &mut Cpu,
+    d: &Device,
+    id: u32,
+    pass: Pass,
+    version: u32,
+    layout: &Layout,
+    flags: u32,
+    viewport: u32,
+) -> Arc<Setup> {
+    let view_map = view_map(cpu, d, version, viewport);
+    let kind = super::hal::kind_of(cpu, d);
+    let from = MadeFrom {
+        id,
+        pass,
+        version,
+        layout: *layout,
+        flags,
+        device: d.stamp(),
+        objects: Stamped::stamp(&state(cpu).objects),
+        view_map,
+        kind,
+    };
+    let kept = state(cpu).kept_setup.as_ref();
+    let kept = kept.filter(|k| k.from == from).map(|k| k.setup.clone());
+    if !CHECK_KEPT && let Some(setup) = kept {
+        return setup;
+    }
+    let setup = setup_of(
+        cpu, d, pass, version, layout, flags, viewport, view_map, kind,
+    );
+    if let Some(kept) = kept {
+        // Compared as text too, in which a NaN equals itself.
+        assert!(
+            *kept == setup || format!("{kept:?}") == format!("{setup:?}"),
+            "a setup's input changed without its stamp: {kept:?} kept, {setup:?} made"
+        );
+        return kept;
+    }
+    let setup = Arc::new(setup);
+    // The lights and materials before Direct3D 7 are objects without a
+    // stamp.
+    if version >= 7 || setup.lighting.is_none() {
+        state(cpu).kept_setup = Some(KeptSetup {
+            from,
+            setup: setup.clone(),
+        });
+    }
+    setup
 }
 
 /// Whether a draw of a device of `version` lights its vertices, with
@@ -315,7 +402,10 @@ fn on_card(fog: Fog, projection: &pipeline::Matrix) -> Fog {
     }
 }
 
-/// The pipeline's setup for the device `d`, as `setup_in` says.
+/// The pipeline's setup for the device `d`, as `setup_in` says, with
+/// the view's mapping and the card that draws. All it reads besides is
+/// in `MadeFrom`, or keeps the setup from being kept.
+#[allow(clippy::too_many_arguments)]
 fn setup_of(
     cpu: &mut Cpu,
     d: &Device,
@@ -324,9 +414,9 @@ fn setup_of(
     layout: &Layout,
     flags: u32,
     viewport: u32,
+    view_map: ViewMap,
+    kind: super::hal::Kind,
 ) -> Setup {
-    let view_map = view_map(cpu, d, version, viewport);
-    let kind = super::hal::kind_of(cpu, d);
     let guard_band = super::hal::vertex_band(kind);
     let s = |r: u32| d.state(r);
     let mut planes = Vec::new();
@@ -816,7 +906,7 @@ fn draw_range(
         return Err(DDERR_INVALIDPARAMS);
     };
     if blend.is_some() {
-        setup.blend = blend;
+        Arc::make_mut(&mut setup).blend = blend;
     }
     // A card that transforms blends between its world matrices too,
     // and leaves the pipeline the blending it doesn't have.
@@ -874,7 +964,7 @@ fn draw_from(
         return Err(DDERR_INVALIDPARAMS);
     };
     if buffered && setup.affine.is_some() {
-        setup.affine = Some(pipeline::Affine::Buffered);
+        Arc::make_mut(&mut setup).affine = Some(pipeline::Affine::Buffered);
     }
     let drawn = {
         let _profile = crate::profile::zone(crate::profile::Zone::D3dDraw);
@@ -967,7 +1057,7 @@ impl Room {
 fn draw_in_place(
     cpu: &mut Cpu,
     id: u32,
-    setup: &mut Setup,
+    setup: &mut Arc<Setup>,
     layout: &Layout,
     from: &Source,
     prims: &[Prim],
@@ -1154,10 +1244,10 @@ fn draw_clipped(
         return Err(DDERR_INVALIDPARAMS);
     };
     if blend.is_some() {
-        setup.blend = blend;
+        Arc::make_mut(&mut setup).blend = blend;
     }
     if clip.is_some() && setup.affine.is_some() {
-        setup.affine = Some(pipeline::Affine::Buffered);
+        Arc::make_mut(&mut setup).affine = Some(pipeline::Affine::Buffered);
     }
     let sparse = clip
         .is_none()
@@ -1184,7 +1274,7 @@ enum Clip<'a> {
 fn draw_set_up(
     cpu: &mut Cpu,
     id: u32,
-    setup: &mut Setup,
+    setup: &mut Arc<Setup>,
     layout: &Layout,
     range: Range,
     clip: Option<Clip<'_>>,
@@ -1800,8 +1890,9 @@ pub fn device_setup(
 ) -> Result<(u32, Setup), u32> {
     let (vtable, id) = device_of(cpu, device_iface).map_err(|_| DDERR_INVALIDPARAMS)?;
     let flags = if lit { 0 } else { D3DDP_DONOTLIGHT };
-    let mut setup = setup(cpu, Pass::Process, id, version(vtable), layout, flags)
+    let setup = setup(cpu, Pass::Process, id, version(vtable), layout, flags)
         .ok_or(DDERR_INVALIDPARAMS)?;
+    let mut setup = Arc::unwrap_or_clone(setup);
     if !lit {
         setup.lighting = None;
     }
@@ -1813,6 +1904,52 @@ mod tests {
     use super::super::device::{RS_WRAP0, RS_WRAPU, RS_WRAPV};
     use super::*;
     use crate::savestate::{Reader, State, Writer};
+
+    /// Draws made from the same share one setup, and any change of what it
+    /// is made from makes another. The lights and materials before
+    /// Direct3D 7 change unseen, so a lit draw there keeps none.
+    #[test]
+    fn a_setup_is_kept_until_what_it_is_made_from_changes() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let screen = Layout::of(pipeline::FVF_TLVERTEX).unwrap();
+        let lit = Layout::of(pipeline::FVF_VERTEX).unwrap();
+        let mut d = Device::new(3, 0, 0, 0, 2);
+        let draw = |cpu: &mut Cpu, d: &Device, layout: &Layout, flags: u32| {
+            kept_setup(cpu, d, 1, Pass::Draw, 3, layout, flags, 0)
+        };
+        let first = draw(&mut cpu, &d, &screen, 0);
+        assert!(Arc::ptr_eq(&first, &draw(&mut cpu, &d, &screen, 0)));
+        assert!(!Arc::ptr_eq(&first, &draw(&mut cpu, &d, &screen, D3DDP_DONOTCLIP)));
+
+        let before = draw(&mut cpu, &d, &screen, 0);
+        d.set_state(RS_CULLMODE, pipeline::CULL_CW);
+        let after = draw(&mut cpu, &d, &screen, 0);
+        assert_ne!(before.cull, after.cull);
+        assert_eq!(after.cull, pipeline::CULL_CW);
+        // A surface changed: another format, another depth buffer, gone.
+        let _ = &mut *state(&mut cpu).objects;
+        assert!(!Arc::ptr_eq(&after, &draw(&mut cpu, &d, &screen, 0)));
+        // Another device with the same states, another version of the
+        // interface, ProcessVertices.
+        let mut makes = |id, pass, version| {
+            let made = kept_setup(&mut cpu, &d, id, pass, version, &screen, 0, 0);
+            let first = kept_setup(&mut cpu, &d, 1, Pass::Draw, 3, &screen, 0, 0);
+            !Arc::ptr_eq(&made, &first)
+        };
+        assert!(makes(2, Pass::Draw, 3) && makes(1, Pass::Draw, 2));
+        assert!(makes(1, Pass::Process, 3) && !makes(1, Pass::Draw, 3));
+        // The same device loaded from a saved state.
+        let mut w = Writer::new();
+        d.save(&mut w);
+        let kept = draw(&mut cpu, &d, &screen, 0);
+        d.load(&mut Reader::new(&w.buf)).unwrap();
+        assert!(!Arc::ptr_eq(&kept, &draw(&mut cpu, &d, &screen, 0)));
+
+        d.light_states[LIGHTSTATE_MATERIAL] = 1;
+        let first = draw(&mut cpu, &d, &lit, 0);
+        assert!(first.lighting.is_some());
+        assert!(!Arc::ptr_eq(&first, &draw(&mut cpu, &d, &lit, 0)));
+    }
 
     /// D3DRENDERSTATE_WRAPU and WRAPV are the first set's u and v
     /// bits before Direct3D 7, and no state of Direct3D 7's.
@@ -1890,7 +2027,7 @@ mod tests {
             d.set_state(RS_FOGVERTEXMODE, pipeline::FOG_EXP);
             d.set_state(RS_FOGSTART, 100f32.to_bits());
             *d.view_set = set;
-            let setup = setup_of(&mut cpu, &d, Pass::Draw, version, &layout, 0, 0);
+            let setup = kept_setup(&mut cpu, &d, 0, Pass::Draw, version, &layout, 0, 0);
             setup.fog.map(|f| (f.by, f.start, f.end))
         };
         assert_eq!(fog(3, false), Some((FogBy::Zero, 0.0, 0.0)));
@@ -1928,8 +2065,8 @@ mod tests {
             }
             (d.transforms[3][11], d.transforms[3][15]) = (z, camera);
             *d.view_set = true;
-            let setup = setup_of(&mut cpu, &d, pass, version, &layout, 0, 0);
-            let f = setup.fog.unwrap();
+            let setup = kept_setup(&mut cpu, &d, 0, pass, version, &layout, 0, 0);
+            let f = setup.fog.as_ref().unwrap();
             (f.by, f.start, f.end)
         };
         let (draw, process) = (Pass::Draw, Pass::Process);

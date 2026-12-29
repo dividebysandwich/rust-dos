@@ -15,6 +15,7 @@
 use crate::fixed_vec::FixedVec;
 use crate::toadforce::level1 as card;
 use crate::toadforce::raster::light as card_light;
+use std::sync::Arc;
 
 /// A 4x4 matrix, row by row (D3DMATRIX's _11 to _44).
 pub type Matrix = [f32; 16];
@@ -665,9 +666,9 @@ pub struct Setup {
 impl Setup {
     /// The measured texture and viewport rules are for solid triangles.
     /// Keep other batches on their original path.
-    pub(super) fn restrict_affine(&mut self, prims: &[Prim]) {
+    pub(super) fn restrict_affine(self: &mut Arc<Self>, prims: &[Prim]) {
         if self.affine.is_some() && !prims.iter().all(|p| matches!(p, Prim::Triangle(..))) {
-            self.affine = None;
+            Arc::make_mut(self).affine = None;
         }
     }
 }
