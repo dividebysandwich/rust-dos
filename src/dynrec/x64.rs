@@ -1538,9 +1538,10 @@ enum Slow {
         values: u32,
     },
     /// `Uop::VStore` of XMM`x`'s low `size` bytes at a handle with
-    /// `DEV_BIT`: into the VESA linear frame buffer or a 3dfx card's
-    /// memory in one call where they all go there (`Thunk::StoreRun8`),
-    /// else through `Thunk::Store4` a dword at a time, as `Store`.
+    /// `DEV_BIT`, or into a block of RAM with code: into the VESA linear
+    /// frame buffer or a 3dfx card's memory in one call where they all go
+    /// there (`Thunk::StoreRun8`), else through `Thunk::Store4` a dword at
+    /// a time, as `Store`.
     VStore {
         at: DynamicLabel,
         back: DynamicLabel,
@@ -2667,6 +2668,9 @@ impl Gen<'_> {
                         ; =>at
                         ; sub rsp, 16
                         ; movups [rsp], Rx(x)
+                        // (RAM's handles don't have `DEV_BIT`.)
+                        ; bt Rq(r(m)), DEV_BIT as i8
+                        ; jnc >dwords
                         ; cmp Rd(r(m)), EXTENDED as i32
                         ; jb >dwords
                         ; mov rdx, Rq(r(m))
@@ -4094,13 +4098,7 @@ impl Gen<'_> {
                 dynasm!(self.ops
                     ; .arch x64
                     ; cmp Rq(t_), RAM_HANDLES
-                    ; ja >dev
-                    ; mov ecx, Rd(t_)
-                    ; shr ecx, crate::bus::GEN_SHIFT as i8
-                    ; cmp BYTE [r14 + rcx], 0
-                    ; jne =>at
-                    ; jmp >ok
-                    ; dev:
+                    ; jbe >ok
                     ; bt Rq(t_), DEV_BIT as i8
                     ; jnc =>at
                     ; ok:
@@ -4132,7 +4130,16 @@ impl Gen<'_> {
             Uop::VStore { m, x, size } => {
                 let (at, back) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
                 let (m_, x) = (r(m), x.0);
-                dynasm!(self.ops ; .arch x64 ; cmp Rq(m_), RAM_HANDLES ; ja =>at);
+                // RAM of a block with code goes the slow way, as `Store`'s.
+                dynasm!(self.ops
+                    ; .arch x64
+                    ; cmp Rq(m_), RAM_HANDLES
+                    ; ja =>at
+                    ; mov ecx, Rd(m_)
+                    ; shr ecx, crate::bus::GEN_SHIFT as i8
+                    ; cmp BYTE [r14 + rcx], 0
+                    ; jne =>at
+                );
                 if size == 8 {
                     dynasm!(self.ops ; .arch x64 ; movq QWORD [r13 + Rq(m_)], Rx(x));
                 } else {
