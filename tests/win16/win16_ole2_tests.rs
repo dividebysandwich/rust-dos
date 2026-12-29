@@ -155,37 +155,94 @@ fn ole_flush_clipboard_checks_com_initialization_history() {
     assert_eq!(exit, 0, "check {exit} failed\n{log}");
 }
 
-/// In Windows 98 SE, an initialized task's failed flush leaves the
-/// ordinary Win16 CF_TEXT entry in place.
+/// Windows 98 SE leaves the output untouched before COM starts.
+/// An initialized task gets an empty IDataObject and an enumerator.
 #[test]
-fn ole_flush_clipboard_keeps_plain_text_format() {
-    const CF_TEXT: u32 = 1;
-    const COUNT_CLIPBOARD_FORMATS: u16 = 143;
-    const OLE_FLUSH_CLIPBOARD: u16 = 76;
+fn ole_get_clipboard_provides_an_empty_data_object() {
+    const OLE_GET_CLIPBOARD: u16 = 50;
+    const FORMAT: u16 = 0x80;
+    const MEDIUM: u16 = 0x98;
+    const ENUMERATOR: u16 = 0xA8;
+    const FETCHED: u16 = 0xB0;
+    const CLONE: u16 = 0xB8;
+    const CANONICAL: u16 = 0xC0;
+
+    // The test pushes any arguments first, in reverse order, then
+    // the object's far pointer. Its methods are far cdecl calls.
+    fn method(code: &mut Code, object: u16, index: u8, words: u8) {
+        push_word(code, object + 2);
+        push_word(code, object);
+        les_bx(code, object);
+        code.emit(&[0x26, 0xC4, 0x1F]) // les bx, es:[bx]
+            .emit(&[0x26, 0xFF, 0x5F, 4 * index])
+            .emit(&[0x83, 0xC4, 2 * (words + 2)]);
+    }
+
     let mut code = Code::new();
+    set(&mut code, OUT, 0x1111);
+    set(&mut code, OUT + 2, 0x2222);
+    push_ds(&mut code, OUT);
+    code.call("OLE2", OLE_GET_CLIPBOARD);
+    expect_dx_ax(&mut code, 0x8004_01F0, 1);
+    expect(&mut code, OUT, 0x1111, 2);
+    expect(&mut code, OUT + 2, 0x2222, 2);
+
     code.push(0).push(0).call("OLE2", OLE_INITIALIZE);
-    expect_dx_ax(&mut code, 0, 1);
-    code.call("USER", COUNT_CLIPBOARD_FORMATS);
-    store_dx_ax(&mut code, OUT);
-    expect(&mut code, OUT, 1, 2);
-    code.call("OLE2", OLE_FLUSH_CLIPBOARD);
-    expect_dx_ax(&mut code, 0x8000_0008, 3);
-    code.call("USER", COUNT_CLIPBOARD_FORMATS);
-    store_dx_ax(&mut code, OUT);
-    expect(&mut code, OUT, 1, 4);
+    expect_dx_ax(&mut code, 0, 3);
+    push_ds(&mut code, OUT);
+    code.call("OLE2", OLE_GET_CLIPBOARD);
+    expect_dx_ax(&mut code, 0, 4);
+
+    for (i, word) in [1, 0, 0, 1, 0, 0xFFFF, 0xFFFF, 1, 0].into_iter().enumerate() {
+        set(&mut code, FORMAT + 2 * i as u16, word);
+    }
+    push_ds(&mut code, FORMAT);
+    method(&mut code, OUT, 5, 2); // QueryGetData(CF_TEXT)
+    expect_dx_ax(&mut code, 0x8004_006A, 5);
+    set(&mut code, MEDIUM, 0x1111);
+    set(&mut code, MEDIUM + 2, 0x2222);
+    push_ds(&mut code, MEDIUM);
+    push_ds(&mut code, FORMAT);
+    method(&mut code, OUT, 3, 4); // GetData(CF_TEXT)
+    expect_dx_ax(&mut code, 0x8004_0064, 6);
+    expect(&mut code, MEDIUM, 0, 7);
+    expect(&mut code, MEDIUM + 2, 0, 7);
+
+    set(&mut code, FORMAT + 2, 0x1111);
+    set(&mut code, FORMAT + 4, 0x2222);
+    push_ds(&mut code, CANONICAL);
+    push_ds(&mut code, FORMAT);
+    method(&mut code, OUT, 6, 4); // GetCanonicalFormatEtc
+    expect_dx_ax(&mut code, 0, 8);
+    expect(&mut code, CANONICAL, 1, 9);
+    expect(&mut code, CANONICAL + 2, 0, 9);
+    expect(&mut code, CANONICAL + 4, 0, 9);
+    expect(&mut code, CANONICAL + 14, 1, 9);
+
+    push_ds(&mut code, ENUMERATOR);
+    code.push(0).push(1); // DATADIR_GET
+    method(&mut code, OUT, 8, 4);
+    expect_dx_ax(&mut code, 0, 10);
+    set(&mut code, FORMAT, 0x1111);
+    set(&mut code, FETCHED, 99);
+    push_ds(&mut code, FETCHED);
+    push_ds(&mut code, FORMAT);
+    code.push(0).push(1);
+    method(&mut code, ENUMERATOR, 3, 6); // Next(1, &format, &fetched)
+    expect_dx_ax(&mut code, 1, 11);
+    expect(&mut code, FETCHED, 0, 12);
+    expect(&mut code, FORMAT, 0x1111, 13);
+    push_ds(&mut code, CLONE);
+    method(&mut code, ENUMERATOR, 6, 2);
+    expect_dx_ax(&mut code, 0x8000_0002, 14);
+    method(&mut code, ENUMERATOR, 2, 0);
+    expect_dx_ax(&mut code, 0, 15);
+    method(&mut code, OUT, 2, 0);
+    expect_dx_ax(&mut code, 0, 16);
     code.call("OLE2", OLE_UNINITIALIZE);
     code.emit(&[0xB0, 0]).exit_al();
 
-    let (exit, log) = win16::run_with(
-        "ole2_flush_clipboard_plain_text",
-        program(&code, CODE),
-        |cpu, _| {
-            rust_dos::win32::user32::user(cpu)
-                .clipboard
-                .formats
-                .push((CF_TEXT, 0x1234));
-        },
-    );
+    let (exit, log) = run("ole2_empty_clipboard_object", program(&code, CODE));
     assert_eq!(exit, 0, "check {exit} failed\n{log}");
 }
 

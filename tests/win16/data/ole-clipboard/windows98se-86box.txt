@@ -1,10 +1,124 @@
 uninitialized empty 800401F0
+GetClipboard before initialization 800401F0 0
 CoInitialize 00000000
 COM only empty 80000008
+GetClipboard COM only empty 00000000 2
+  QueryGetData(CF_TEXT) 8004006A
+  QueryGetData(CF_DIB) 8004006A
+  GetData(CF_TEXT) 80040064 tymed 00000000
+  QueryGetData(CF_TEXT, file) 8004006A
+  QueryGetData(CF_TEXT, icon) 8004006A
+  QueryGetData(CF_TEXT, index 0) 8004006A
+  GetCanonicalFormatEtc(CF_TEXT) 00000000
+  canonical fields 1 0 1 -1 1
+  GetDataHere(CF_TEXT) 80040064
+  GetDataHere copies marker 00000000
+  SetData(CF_TEXT) 80000008
+  DAdvise(null) 80040003
+  DUnadvise(1) 80040003
+  EnumDAdvise 80040003
+  EnumFormatEtc(GET) 00000000
+  Next 00000001 fetched 0 format 4369
+  Clone at cursor 80000002
+  Reset 00000000
+  Skip 1 00000001
+  Skip 100 00000001
+  List Next 00000001 fetched 0 format 4369
+  EnumFormatEtc(SET) 80000001
+  release 00000000
 after CoUninitialize 80000008
 initialize 00000000
 initialized empty 80000008
+GetClipboard initialized empty 00000000 2
+  QueryGetData(CF_TEXT) 8004006A
+  QueryGetData(CF_DIB) 8004006A
+  GetData(CF_TEXT) 80040064 tymed 00000000
+  QueryGetData(CF_TEXT, file) 8004006A
+  QueryGetData(CF_TEXT, icon) 8004006A
+  QueryGetData(CF_TEXT, index 0) 8004006A
+  GetCanonicalFormatEtc(CF_TEXT) 00000000
+  canonical fields 1 0 1 -1 1
+  GetDataHere(CF_TEXT) 80040064
+  GetDataHere copies marker 00000000
+  SetData(CF_TEXT) 80000008
+  DAdvise(null) 80040003
+  DUnadvise(1) 80040003
+  EnumDAdvise 80040003
+  EnumFormatEtc(GET) 00000000
+  Next 00000001 fetched 0 format 4369
+  Clone at cursor 80000002
+  Reset 00000000
+  Skip 1 00000001
+  Skip 100 00000001
+  List Next 00000001 fetched 0 format 4369
+  EnumFormatEtc(SET) 80000001
+  release 00000000
 initialized CF_TEXT 80000008
+GetClipboard initialized CF_TEXT 00000000 2
+  QueryGetData(CF_TEXT) 00000000
+  QueryGetData(CF_DIB) 8004006A
+  GetData(CF_TEXT) 00000000 tymed 00000001
+  GetData retrieves marker 00000001
+  QueryGetData(CF_TEXT, file) 00000000
+  QueryGetData(CF_TEXT, icon) 00000000
+  QueryGetData(CF_TEXT, index 0) 00000000
+  GetCanonicalFormatEtc(CF_TEXT) 00000000
+  canonical fields 1 0 1 -1 1
+  GetDataHere(CF_TEXT) 00000000
+  GetDataHere copies marker 00000001
+  SetData(CF_TEXT) 80000008
+  DAdvise(null) 80040003
+  DUnadvise(1) 80040003
+  EnumDAdvise 80040003
+  EnumFormatEtc(GET) 00000000
+  Next 00000000 fetched 1 format 1
+  Clone at cursor 00000000
+  Clone Next 00000000 fetched 1 format 16
+  Reset 00000000
+  Skip 1 00000000
+  Skip 100 00000001
+  List Next 00000000 fetched 1 format 1
+  List Next 00000000 fetched 1 format 16
+  List Next 00000000 fetched 1 format 7
+  List Next 00000001 fetched 0 format 4369
+  EnumFormatEtc(SET) 80000001
+  release 00000000
+child sees CF_TEXT 00000001
+child before initialization 800401F0
+child GetClipboard before initialization 800401F0 0
+child OleInitialize 00000000
+child after OleInitialize 80000008
+child GetClipboard after OleInitialize 00000000 2
+  QueryGetData(CF_TEXT) 00000000
+  QueryGetData(CF_DIB) 8004006A
+  GetData(CF_TEXT) 00000000 tymed 00000001
+  GetData retrieves marker 00000001
+  QueryGetData(CF_TEXT, file) 00000000
+  QueryGetData(CF_TEXT, icon) 00000000
+  QueryGetData(CF_TEXT, index 0) 00000000
+  GetCanonicalFormatEtc(CF_TEXT) 00000000
+  canonical fields 1 0 1 -1 1
+  GetDataHere(CF_TEXT) 00000000
+  GetDataHere copies marker 00000001
+  SetData(CF_TEXT) 80000008
+  DAdvise(null) 80040003
+  DUnadvise(1) 80040003
+  EnumDAdvise 80040003
+  EnumFormatEtc(GET) 00000000
+  Next 00000000 fetched 1 format 1
+  Clone at cursor 00000000
+  Clone Next 00000000 fetched 1 format 16
+  Reset 00000000
+  Skip 1 00000000
+  Skip 100 00000001
+  List Next 00000000 fetched 1 format 1
+  List Next 00000000 fetched 1 format 16
+  List Next 00000000 fetched 1 format 7
+  List Next 00000001 fetched 0 format 4369
+  EnumFormatEtc(SET) 80000001
+  release 00000000
+child after OleUninitialize 80000008
+child done
 CF_TEXT preserved 00000001
 while open 80000008
 uninitialized CF_TEXT 80000008

@@ -44,6 +44,7 @@ use crate::win32::com::{
 };
 
 pub(super) mod active;
+mod clipboard;
 mod medium;
 
 const K: &str = "KERNEL32.DLL";
@@ -434,7 +435,7 @@ pub static OLE2: Def = Def {
         missing("MonikerCommonPrefixWith", 47),
         missing("IsAccelerator", 48),
         missing("OleSetClipboard", 49),
-        missing("OleGetClipboard", 50),
+        rust("OleGetClipboard", 50, "l", clipboard::get),
         missing("OleDuplicateData", 51),
         missing("OleGetIconOfFile", 52),
         missing("OleGetIconOfClass", 53),
@@ -518,6 +519,23 @@ pub static OLE2: Def = Def {
         variable("_IID_IOleCache2", 159, &ole_guid(0x128)),
         variable("_IID_IOleCacheControl", 160, &ole_guid(0x129)),
         variable("_IID_IRunnableObject", 161, &ole_guid(0x126)),
+        cdecl("ClipboardObjectQueryInterface", 0, "lll", clipboard::query_interface),
+        cdecl("ClipboardEnumQueryInterface", 0, "lll", clipboard::enum_query_interface),
+        cdecl("ClipboardAddRef", 0, "l", clipboard::add_ref),
+        cdecl("ClipboardRelease", 0, "l", clipboard::release),
+        cdecl("ClipboardGetData", 0, "lll", clipboard::get_data),
+        cdecl("ClipboardGetDataHere", 0, "lll", clipboard::get_data_here),
+        cdecl("ClipboardQueryGetData", 0, "ll", clipboard::query_get_data),
+        cdecl("ClipboardGetCanonicalFormat", 0, "lll", clipboard::canonical_format),
+        cdecl("ClipboardSetData", 0, "lllw", clipboard::set_data),
+        cdecl("ClipboardEnumFormats", 0, "lll", clipboard::enum_formats),
+        cdecl("ClipboardDAdvise", 0, "lllll", clipboard::advise_not_supported),
+        cdecl("ClipboardDUnadvise", 0, "ll", clipboard::advise_not_supported),
+        cdecl("ClipboardEnumDAdvise", 0, "ll", clipboard::advise_not_supported),
+        cdecl("ClipboardEnumNext", 0, "llll", clipboard::enum_next),
+        cdecl("ClipboardEnumSkip", 0, "ll", clipboard::enum_skip),
+        cdecl("ClipboardEnumReset", 0, "l", clipboard::enum_reset),
+        cdecl("ClipboardEnumClone", 0, "ll", clipboard::enum_clone),
     ],
     library: true,
 };
@@ -696,16 +714,20 @@ fn ole_uninitialize(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     co_uninitialize(cpu, &[])
 }
 
-/// Win16 OLE2 has no OleSetClipboard, so there's no OLE data object
-/// to render. Windows 98 SE returns the 16-bit E_FAIL once this task
-/// has initialized COM, even after uninitialization, and leaves
-/// ordinary clipboard data alone.
+/// The built-in Win16 OLE2 doesn't implement OleSetClipboard, so
+/// there's no OLE data object to render. Windows 98 SE returns the
+/// 16-bit E_FAIL once this task has initialized COM, even after
+/// uninitialization, and leaves ordinary clipboard data alone.
 fn ole_flush_clipboard(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
-    Some(if this_task(cpu).is_some_and(|task| *task.co_initialized || task.co_inits != 0) {
+    Some(if task_initialized_com(cpu) {
         0x8000_0008 // Win16 E_FAIL
     } else {
         CO_E_NOTINITIALIZED
     })
+}
+
+fn task_initialized_com(cpu: &mut Cpu) -> bool {
+    this_task(cpu).is_some_and(|task| *task.co_initialized || task.co_inits != 0)
 }
 
 // The task allocator.
