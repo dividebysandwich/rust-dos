@@ -138,6 +138,12 @@ pub fn texture(format: u32) -> TmuRaster {
     texture.expect("the triangle has a texture")
 }
 
+/// What tells the OpenGL renderer whether it has `texture` already, when
+/// its memory was written.
+pub fn texture_hash(texture: &TmuRaster) -> u64 {
+    mirror::hash_texels(black_box(texture), 0, 8)
+}
+
 /// The bytes that OpenGL uploads for each level of `texture`.
 pub fn texture_bytes(texture: &TmuRaster) -> Vec<Vec<u8>> {
     let levels = mirror::decode(black_box(texture), 0, 8);
