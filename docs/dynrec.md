@@ -243,10 +243,14 @@ Each block's prologue checks three things:
    block's data, as on the other hosts: ARM64's two instructions are made
    to load it, and on x86-64 the block is translated again without the
    constant (`BlockData::worn`). So a program that keeps writing beside
-   its code doesn't make the host fetch changed code each time. On x86-64
-   a block of 16-bit code that counts as 386 code (`BlockData::sized386`)
-   never has the constant, as translating it again would count it once
-   more in `Cpu::code386`.
+   its code doesn't make the host fetch changed code each time. The block
+   translated again ends where it did, whatever blocks have started inside
+   it since, until its bytes change (`Several::end`). On x86-64 two kinds
+   of block never have the constant. One of 16-bit code that counts as 386
+   code (`BlockData::sized386`) would be counted once more in
+   `Cpu::code386` when translated again. One with watched bytes, translated
+   again while a RET is poked over one of its instructions, would stop
+   before that from then on.
 
 A block translated for one stack top of the FPU checks that as well (see
 [The FPU](#the-fpu)). If any check fails, the block stops before

@@ -149,6 +149,120 @@ fn a_block_that_writes_over_itself_what_is_there_is_translated_once_more() {
 }
 
 #[test]
+fn a_block_translated_again_for_its_many_sums_ends_where_it_did() {
+    // A function of 30 INC EBX and a RET is called at its start, 10 bytes
+    // in and 20 bytes in: the second block starts inside the first and runs
+    // to the RET, and the third starts inside both. Then a byte beside the
+    // function is written before each call 10 bytes in, until x86-64
+    // translates that block again (`BlockData::worn`). It has its 21
+    // instructions again: stopped where the third block starts, as a new
+    // block there would be, it would leave for that one in every call.
+    let f = CODE + 0x1000;
+    let program = |third: u32| {
+        move |rig: &mut Rig| {
+            let mut code = vec![0x43u8; 30]; // inc ebx
+            code.push(0xC3); // ret
+            rig.load(f, &code);
+            rig.load(
+                CODE,
+                &asm32(CODE, |a| {
+                    let mut top = a.create_label();
+                    a.xor(ebx, ebx)?;
+                    for at in [f, f + 10, third] {
+                        a.call(at as u64)?;
+                    }
+                    a.mov(ecx, 10u32)?;
+                    a.set_label(&mut top)?;
+                    a.mov(byte_ptr(f + 40), cl)?;
+                    a.call(f as u64 + 10)?;
+                    a.dec(ecx)?;
+                    a.jnz(top)?;
+                    a.hlt()
+                }),
+            );
+        }
+    };
+    let (mut a, mut b) = twins(program(f + 20));
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.ebx(), 30 + 20 + 10 + 10 * 20);
+    if AVAILABLE {
+        let calls = b.cpu.dynrec.calls().unwrap();
+        assert!(calls.sums_left > 0, "{calls:?}");
+    }
+    // The same without a block 20 bytes in.
+    let (mut a, mut b) = twins(program(f + 10));
+    let base = run_both(&mut a, &mut b);
+    if AVAILABLE {
+        // The third block alone.
+        let ours = (
+            stats.blocks as i64 - base.blocks as i64,
+            stats.instructions as i64 - base.instructions as i64,
+        );
+        assert_eq!(ours, (1, 11), "{stats:?} {base:?}");
+    }
+}
+
+#[test]
+fn a_block_that_wrote_new_code_over_itself_isnt_cut_where_the_old_code_ended() {
+    // f: MOV [f+9], DL / 3 INC EBX / f+9: RET / 10 INC EBX / RET. Its block
+    // ends at the first RET, which 12 calls write as it is, until x86-64
+    // translates the block again to end there (`BlockData::worn`). Then the
+    // RET becomes an INC EBX, and the block stops after the MOV. In the
+    // next call the block from f runs to the second RET: stopped where the
+    // old code ended, it would run as two.
+    let f = CODE + 0x1000;
+    let program = |last: u32| {
+        move |rig: &mut Rig| {
+            rig.load(
+                f,
+                &asm32(f, |a| {
+                    a.mov(byte_ptr(f + 9), dl)?; // 6 bytes
+                    a.db(&[0x43, 0x43, 0x43, 0xC3])?; // inc ebx, 3 times; ret
+                    a.db(&[0x43; 10])?;
+                    a.ret()
+                }),
+            );
+            rig.load(
+                CODE,
+                &asm32(CODE, |a| {
+                    let mut top = a.create_label();
+                    a.xor(ebx, ebx)?;
+                    a.mov(edx, 0xC3u32)?;
+                    a.mov(ecx, 12u32)?;
+                    a.set_label(&mut top)?;
+                    a.call(f as u64)?;
+                    a.dec(ecx)?;
+                    a.jnz(top)?;
+                    a.mov(edx, last)?;
+                    a.call(f as u64)?;
+                    a.call(f as u64)?;
+                    a.hlt()
+                }),
+            );
+        }
+    };
+    let (mut a, mut b) = twins(program(0x43));
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.ebx(), 12 * 3 + 2 * 14);
+    if AVAILABLE {
+        let calls = b.cpu.dynrec.calls().unwrap();
+        assert!(calls.sums_left > 0 && stats.smc == 1, "{stats:?} {calls:?}");
+    }
+    // The same with the RET left as it is.
+    let (mut a, mut b) = twins(program(0xC3));
+    let base = run_both(&mut a, &mut b);
+    if AVAILABLE {
+        // The rest of the function after the MOV, 15 instructions, and all
+        // 16 from f.
+        let ours = (
+            stats.blocks as i64 - base.blocks as i64,
+            stats.instructions as i64 - base.instructions as i64,
+        );
+        assert_eq!(ours, (2, 31), "{stats:?} {base:?}");
+    }
+}
+
+#[test]
 fn a_store_into_the_rest_of_its_block_is_seen() {
     // The loop patches the immediate of the ADD after it, in the same
     // block, with the count: EAX sums 100..1.
