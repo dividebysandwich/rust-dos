@@ -489,9 +489,12 @@ pub fn button_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         WM_ENABLE => repaint(cpu, hwnd, ODA_DRAWENTIRE, 0),
         WM_CREATE => {
             set_state(cpu, hwnd, 0);
-            // The button of Windows 2.x is a push button
-            // (fixtures/probe-button-settext).
+            // The button of Windows 2.x is a push button, but for a
+            // program made for a version before 3.10, which draws it on
+            // BN_PAINT (fixtures/probe-button-settext).
+            let tid = user(cpu).window(hwnd).map_or(0, |w| w.tid);
             if kind == BS_USERBUTTON
+                && !crate::win16::task_expects_win30(cpu, tid)
                 && let Some(w) = user(cpu).window_mut(hwnd)
             {
                 w.style = style & !0x0F | BS_PUSHBUTTON;
@@ -796,6 +799,22 @@ fn up_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
+/// The message that asks the parent of the button `hwnd`, which has the
+/// style `style`, for its colors: WM_CTLCOLORBTN for each kind that is a
+/// push button or drawn by its parent, and for every kind in a program made
+/// for a version of Windows before 4.0 (fixtures/probe-button-settext).
+fn color_message(cpu: &mut Cpu, hwnd: u32, style: u32) -> u32 {
+    let kind = style & 0x0F;
+    let push = kind <= BS_DEFPUSHBUTTON || style & BS_PUSHLIKE != 0;
+    let button =
+        kind != BS_GROUPBOX && (push || kind == BS_USERBUTTON || kind == BS_OWNERDRAW);
+    if button || window::thread_expects_win3(cpu, hwnd) {
+        WM_CTLCOLORBTN
+    } else {
+        WM_CTLCOLORSTATIC
+    }
+}
+
 /// WM_SETTEXT: DefWindowProcA sets the text, and the button is painted at
 /// once, all of it. Only a group box, whose painting leaves its inside
 /// alone, clears its old label before that, and is painted once more
@@ -814,13 +833,14 @@ fn settext_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if hdc == 0 {
                 return Next::call(0, &[], 2);
             }
-            let font = user(cpu).window(hwnd).map_or(0, |w| w.control.button.font);
+            let font = button(cpu, hwnd).font;
             if font != 0 {
                 let old = gdi32::dc::select_object(cpu, &[hdc, font]).unwrap_or(0);
                 t.set(P_FONT, old);
             }
             let parent = parent_of(cpu, hwnd);
-            window::send(cpu, parent, WM_CTLCOLORSTATIC, hdc, hwnd, 1)
+            let msg = color_message(cpu, hwnd, BS_GROUPBOX);
+            window::send(cpu, parent, msg, hdc, hwnd, 1)
         }
         1 => {
             let hdc = t.var(P_HDC);
@@ -828,8 +848,12 @@ fn settext_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 value
             } else {
                 let parent = parent_of(cpu, hwnd);
-                default_color(cpu, parent, hdc, WM_CTLCOLORSTATIC)
+                let msg = color_message(cpu, hwnd, BS_GROUPBOX);
+                default_color(cpu, parent, hdc, msg)
             };
+            // The DC reaches over the parent (CS_PARENTDC), and nothing
+            // clips a label longer than its box to the box: Windows clears
+            // the parent beside it too, and leaves it so.
             if let Some((_, _, back)) = group_label(cpu, hwnd, hdc) {
                 paint::fill(cpu, hdc, back, brush);
                 paint::erase_area(cpu, hwnd, back);
@@ -933,11 +957,7 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let old = gdi32::dc::set_bk_mode(cpu, &[hdc, OPAQUE]).unwrap_or(0);
                 t.set(P_MODE, old);
             }
-            let msg = match kind {
-                BS_GROUPBOX => WM_CTLCOLORSTATIC,
-                _ if push || kind == BS_USERBUTTON || kind == BS_OWNERDRAW => WM_CTLCOLORBTN,
-                _ => WM_CTLCOLORSTATIC,
-            };
+            let msg = color_message(cpu, hwnd, style);
             let parent = parent_of(cpu, hwnd);
             window::send(cpu, parent, msg, hdc, hwnd, STEP_PAINT + 2)
         }
@@ -947,11 +967,7 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let brush = if value != 0 {
                 value
             } else {
-                let msg = if push {
-                    WM_CTLCOLORBTN
-                } else {
-                    WM_CTLCOLORSTATIC
-                };
+                let msg = color_message(cpu, hwnd, style);
                 let parent = parent_of(cpu, hwnd);
                 default_color(cpu, parent, hdc, msg)
             };

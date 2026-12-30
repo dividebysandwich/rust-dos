@@ -20,7 +20,9 @@ const USER32: &[&str] = &[
     "DefWindowProcA",
     "SetWindowTextA",
     "GetWindowLongA",
+    "GetDC",
 ];
+const GDI32: &[&str] = &["GetPixel"];
 
 const WM_DRAWITEM: i32 = 0x002B;
 const WM_CTLCOLORBTN: i32 = 0x0135;
@@ -43,23 +45,35 @@ const OLD: u32 = 0x18;
 const NEW: u32 = 0x24;
 const WNDCLASS: u32 = 0x30;
 const COUNT: u32 = 0x60;
+const PIXEL: u32 = 0x64;
+const LONG: u32 = 0x70;
 
-/// Makes a button of the style `style`, sets its text, and ends with what
-/// the parent got meanwhile: 1 for each WM_CTLCOLORSTATIC, 4 for each
-/// WM_CTLCOLORBTN and 16 for each WM_DRAWITEM; and 64 if it is a push
-/// button by its style then.
-fn program(style: u32) -> Vec<u8> {
+/// A place on the parent, right of the button and as high as a group
+/// box's label.
+const BESIDE: (i32, i32) = (100, 15);
+
+/// Makes a button of the style `style` with the label at `label`, sets its
+/// text, and ends with what the parent got meanwhile: 1 for each
+/// WM_CTLCOLORSTATIC, 4 for each WM_CTLCOLORBTN and 16 for each
+/// WM_DRAWITEM; 64 if it is a push button by its style then; and 128 if
+/// the parent's pixel `BESIDE` the button changed.
+fn program(style: u32, label: u32) -> Vec<u8> {
     let mut data = vec![0u8; 0x100];
     data[PARENT_CLS as usize..][..10].copy_from_slice(b"BtnParent\0");
     data[BTN_CLS as usize..][..7].copy_from_slice(b"Button\0");
     data[OLD as usize..][..10].copy_from_slice(b"Old label\0");
     data[NEW as usize..][..4].copy_from_slice(b"New\0");
+    data[LONG as usize..][..36].copy_from_slice(b"A label that is longer than its box\0");
 
     let mut b = Builder::exe(BASE);
     let list = |names: &[&'static str]| names.iter().map(|n| Imp::Name(n)).collect::<Vec<_>>();
-    let (k32, u32_imps) = (list(KERNEL32), list(USER32));
+    let (k32, u32_imps, gdi) = (list(KERNEL32), list(USER32), list(GDI32));
     let iat = b
-        .imports(&[("KERNEL32.DLL", &k32), ("USER32.DLL", &u32_imps)])
+        .imports(&[
+            ("KERNEL32.DLL", &k32),
+            ("USER32.DLL", &u32_imps),
+            ("GDI32.DLL", &gdi),
+        ])
         .concat();
     let at = BASE
         + b.section(
@@ -68,7 +82,7 @@ fn program(style: u32) -> Vec<u8> {
             pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
         );
     let imp = |name: &str| {
-        let names = [KERNEL32, USER32].concat();
+        let names = [KERNEL32, USER32, GDI32].concat();
         let i = names.iter().position(|n| *n == name).unwrap();
         dword_ptr(iat[i] as u64)
     };
@@ -114,7 +128,7 @@ fn program(style: u32) -> Vec<u8> {
         10,
         10,
         child,
-        at + OLD,
+        at + label,
         at + BTN_CLS,
         0,
     ] {
@@ -123,6 +137,19 @@ fn program(style: u32) -> Vec<u8> {
     m.mov(dword_ptr(esp + 32), esi).unwrap();
     m.call(imp("CreateWindowExA")).unwrap();
     m.mov(edi, eax).unwrap();
+
+    // The parent's DC, and its pixel beside the button before.
+    m.push(esi).unwrap();
+    m.call(imp("GetDC")).unwrap();
+    m.mov(ebp, eax).unwrap();
+    let pixel = |m: &mut CodeAssembler| {
+        m.push(BESIDE.1).unwrap();
+        m.push(BESIDE.0).unwrap();
+        m.push(ebp).unwrap();
+        m.call(imp("GetPixel")).unwrap();
+    };
+    pixel(&mut m);
+    m.mov(var(PIXEL), eax).unwrap();
 
     m.mov(var(COUNT), 0).unwrap();
     m.push((at + NEW) as i32).unwrap();
@@ -137,6 +164,12 @@ fn program(style: u32) -> Vec<u8> {
     m.jne(other).unwrap();
     m.add(ebx, 64).unwrap();
     m.set_label(&mut other).unwrap();
+    pixel(&mut m);
+    let mut same = m.create_label();
+    m.cmp(eax, var(PIXEL)).unwrap();
+    m.je(same).unwrap();
+    m.add(ebx, 128).unwrap();
+    m.set_label(&mut same).unwrap();
     m.push(ebx).unwrap();
     m.call(imp("ExitProcess")).unwrap();
 
@@ -150,11 +183,11 @@ fn program(style: u32) -> Vec<u8> {
     b.build()
 }
 
-fn asked(name: &str, style: u32) -> u8 {
+fn asked(name: &str, exe: Vec<u8>) -> u8 {
     let dir = PathBuf::from("target/test_win32_button_settext").join(name);
     let _ = fs::remove_dir_all(&dir);
     fs::create_dir_all(&dir).unwrap();
-    fs::write(dir.join("T.EXE"), program(style)).unwrap();
+    fs::write(dir.join("T.EXE"), exe).unwrap();
 
     let mut cpu = Cpu::new(dir);
     cpu.bus.win32.enabled = true;
@@ -190,4 +223,26 @@ fn a_hidden_button_asks_for_nothing() {
     assert_eq!(asked("hidden-check", BS_CHECKBOX), 0);
     assert_eq!(asked("hidden-group", BS_GROUPBOX), 0);
     assert_eq!(asked("hidden-owner", BS_OWNERDRAW), 0);
+}
+
+/// A button draws with its parent's DC (CS_PARENTDC), and nothing clips a
+/// label that is longer than its group box: setting a shorter one clears
+/// the parent beside the box too.
+#[test]
+fn a_long_old_label_is_cleared_beside_its_group_box_too() {
+    let exe = program(WS_VISIBLE | BS_GROUPBOX, LONG);
+    assert_eq!(asked("long", exe), 2 + 128);
+}
+
+/// A program made for Windows 3.10 is asked with WM_CTLCOLORBTN for each
+/// kind of button.
+#[test]
+fn an_older_program_is_asked_for_a_buttons_colors() {
+    for (name, kind, answer) in [("check", BS_CHECKBOX, 4), ("group", BS_GROUPBOX, 8)] {
+        let mut exe = program(WS_VISIBLE | kind, OLD);
+        let pe = u32::from_le_bytes(exe[0x3C..0x40].try_into().unwrap()) as usize;
+        // The optional header's subsystem version.
+        exe[pe + 0x48..][..4].copy_from_slice(&[3, 0, 10, 0]);
+        assert_eq!(asked(&format!("old-{name}"), exe), answer, "{name}");
+    }
 }
