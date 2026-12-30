@@ -1712,7 +1712,8 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     let fail_tail = labels();
     let next_page_exits = data.next_page_exits(env.bits & super::ENV_PAGING != 0);
     let targets = data.targets();
-    let plan = super::flags::plan(items, &targets, &next_page_exits);
+    let exits = data.exits_before(&next_page_exits);
+    let plan = super::flags::plan(items, &targets, &exits);
     let values_live = super::values::live_after(items, |ix| targets[ix]);
     let runs = runs(data, items, &env);
     let mut g = Gen {

@@ -332,6 +332,19 @@ impl BlockData {
             .collect()
     }
 
+    /// Per instruction, whether the code may leave the block before it, for
+    /// the interpreter to run whatever is there now: where its pages have to
+    /// be looked up (`next_page_exits`, as `next_page` has them), and where
+    /// its watched bytes are checked, as those that changed can be another
+    /// instruction (a RET poked into an unrolled loop).
+    pub fn exits_before(&self, next_page: &[bool]) -> Vec<bool> {
+        (0..self.count())
+            .map(|ix| {
+                next_page[ix] || (!self.live_imm(ix) && self.watched_in(ix).next().is_some())
+            })
+            .collect()
+    }
+
     /// Where conditional jump `ix` goes in the block, if it isn't its last
     /// instruction and its target is the start of a later one: the code
     /// jumps there, without the instructions in between.
