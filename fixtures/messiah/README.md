@@ -50,10 +50,10 @@ files that the scene plays.
 
 ### Results
 
-Build: b1b56a5e4 (#5716), whose `toadforce-shipped` is as main's program
-without the fix. From power-on, and a second run of `toadforce` gave the
-same instructions, pictures and audio peaks. Both setups draw the same
-pictures.
+Builds: 9255c7102 (#5725) for `toadforce`, and b1b56a5e4 (#5716) for
+`toadforce-shipped`, which turns every fix off. From power-on. b1b56a5e4,
+whose one fix did what the two do, gave the same results as 9255c7102.
+Both setups draw the same pictures.
 
 `toadforce`: at the last stop the CD plays track 1, at 00:10:40.
 
