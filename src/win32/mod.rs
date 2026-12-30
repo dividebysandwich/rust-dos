@@ -2771,6 +2771,7 @@ pub fn waiting_child(cpu: &Cpu) -> Option<(u32, &str)> {
         || !w.keeps_desktop(p)
         || boot::starts_command(cpu)
         || dosvm::has_program(w)
+        || w.glide_open()
         || w.ddraw.display.mode.0 != 0
     {
         return None;
@@ -3765,6 +3766,9 @@ mod session_tests {
         assert_eq!(waiting_child(&cpu), None, "DOS started it directly");
         cpu.bus.win32.root = 8;
         assert_eq!(waiting_child(&cpu), Some((12, "HELPER.EXE")));
+        cpu.bus.win32.glide.owner = 12;
+        assert_eq!(waiting_child(&cpu), None, "Glide owns the display");
+        cpu.bus.win32.glide.owner = 0;
 
         let t = &mut cpu.bus.win32.processes[0].threads[0];
         t.wait.as_mut().unwrap().deadline = Some(cpu.bus.clock.now_micros() + 500_000);

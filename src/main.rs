@@ -1063,7 +1063,12 @@ fn main() -> Result<ExitCode, String> {
         // the user's hotkeys first choice of the keys.
         let mut stop_child = None;
         osd.set_hint(lacks.map(hint_text).or(file).or_else(|| {
-            if ui.is_open() || paused || hotkey_help.is_some() {
+            if ui.is_open()
+                || paused
+                || hotkey_help.is_some()
+                || rewinding.holding()
+                || rewinding.paused()
+            {
                 return None;
             }
             let (pid, name) = rust_dos::win32::waiting_child(&cpu)?;
@@ -1331,6 +1336,8 @@ fn main() -> Result<ExitCode, String> {
                         && action.is_none()
                         && !ui.is_open()
                         && !paused
+                        && !rewinding.holding()
+                        && !rewinding.paused()
                         && sdl_keys::hotkey(keycode, scancode) == Some(key)
                     {
                         rust_dos::win32::stop_waiting_child(&mut cpu, pid);
