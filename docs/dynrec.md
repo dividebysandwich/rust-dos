@@ -1120,9 +1120,10 @@ FPU_SEQUENCES=100000 FPU_SEQUENCES_FROM=100000 cargo test --release --test cpu f
 It takes two to four hours on a handheld. The code also checks itself in the
 tests: before each instruction, every host register it keeps has to hold the
 double the `Cpu` has, and what the code knows about the values (that one is
-a single's, or that its 80 bits are stale) has to be true.
-`RUST_DOS_CHECK_FPU_VALUES=1` turns that on for any program, which then
-stops at the first difference and names the instruction.
+a single's, or that its 80 bits are stale) and about the MMX state
+(`x64::MmxKnown`) has to be true. `RUST_DOS_CHECK_FPU_VALUES=1` turns that
+on for any program, which then stops at the first difference and names the
+instruction.
 
 **ARM64 on an x86-64 machine.** The tests run under qemu's user-mode
 emulation, with an aarch64 cross linker (Arch: `qemu-user` and

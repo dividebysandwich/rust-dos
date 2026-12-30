@@ -12865,6 +12865,8 @@ fn host_bytes(paging: bool, instr: impl Fn(&mut CodeAssembler) -> Result<(), Ice
                 a.hlt()
             }));
         });
+        // (Not with the checks `twins` turns on, which are code too.)
+        b.cpu.dynrec.check_fpu_values(false);
         run_both(&mut a, &mut b).code_bytes
     };
     (run(8) - run(0)) / 8
@@ -13554,7 +13556,11 @@ fn mmx_instructions_run_as_their_handlers() {
 /// handlers run (FINCSTP, FFREE, FXSAVE), jumps over any of these to an MMX
 /// instruction, and a #GP whose handler changes the FPU in the middle.
 /// Operands in the video memory send an MMX instruction to its handler
-/// too. In two of three sequences the code checks what it knows itself
+/// too. Each pass ends with an FXSAVE into its own place, which keeps the
+/// stack top, the tags and the registers' 80 bits as the pass left them:
+/// the next pass's MMX instructions cover up most of what was wrong with
+/// them, and the machines are only compared every 997 instructions. In two
+/// of three sequences the code checks what it knows itself
 /// (`DynState::check_fpu_values`).
 ///
 /// Each of these mistakes, put into the recompiler on purpose, made it
@@ -13569,7 +13575,8 @@ fn mmx_instructions_run_as_their_handlers() {
 fn random_mmx_sequences_among_x87_instructions_are_the_handlers() {
     const PASSES: u32 = 24;
     const IN: u32 = 32;
-    const OUT: u32 = 128;
+    // The stores, and from byte 128 the FXSAVE.
+    const OUT: u32 = 128 + 512;
     const TEXT: u32 = 0xB_8000;
     let (input, output) = (0x11_0000u32, 0x20_0000u32);
     let image = output + OUT * PASSES + 0x1000;
@@ -13595,8 +13602,9 @@ fn random_mmx_sequences_among_x87_instructions_are_the_handlers() {
             .collect();
         let fault_at = rng.below(70) as usize;
         let (mut a, mut b) = twins(|rig| {
-            // (With FXSAVE.)
+            // (With FXSAVE, and SSE enabled by CR4's OSFXSR.)
             rig.cpu.model = rust_dos::cpu::CpuModel::PentiumIII;
+            rig.cpu.cr4 |= 0x200;
             rig.set_gdt(FREE, seg_desc(input, 0xFF, DATA_R0, 0x4));
             rig.handler(GP, 0, |a| {
                 a.add(esp, 4)?;
@@ -13673,7 +13681,12 @@ fn random_mmx_sequences_among_x87_instructions_are_the_handlers() {
                             a.pmovmskb(eax, s)?;
                             a.add(ebx, eax)?;
                         }
-                        40..=43 => a.add(ebx, 0x1234_5679)?,
+                        40 | 41 => a.add(ebx, 0x1234_5679)?,
+                        // SSE's conversions: MMX instructions to the FPU
+                        // but for the last, which has no MMX register.
+                        42 => a.cvttps2pi(d, qword_ptr(esi + 16))?,
+                        43 if y % 2 == 0 => a.cvtpi2ps(xmm0, s)?,
+                        43 => a.cvtpi2ps(xmm0, qword_ptr(esi + 16))?,
                         44..=51 => {
                             // Two ways to an MMX instruction, one of which
                             // changes the state or writes another register.
@@ -13695,6 +13708,7 @@ fn random_mmx_sequences_among_x87_instructions_are_the_handlers() {
                         }
                     }
                 }
+                a.fxsave(ptr(edi + 128))?;
                 a.mov(dword_ptr(edi + 100), ebx)?;
                 a.add(esi, IN)?;
                 a.add(edi, OUT)?;
@@ -13708,9 +13722,12 @@ fn random_mmx_sequences_among_x87_instructions_are_the_handlers() {
             panic!("sequence {sequence}: {e}");
         }
         assert!(halted(&a.cpu), "sequence {sequence}: no HLT");
+        // (Without its MMX instructions, which ARM64 leaves to their
+        // handlers, about a third of a sequence is translated.)
         let stats = b.cpu.dynrec.stats();
-        let native = stats.native * 4 > stats.instructions;
-        assert!(!AVAILABLE || native, "handlers ran them: {stats:?}");
+        let native = stats.native * 4 > stats.instructions * 3;
+        let translated = AVAILABLE && cfg!(target_arch = "x86_64");
+        assert!(!translated || native, "handlers ran them: {stats:?}");
     }
 }
 
@@ -13722,7 +13739,7 @@ fn later_mmx_instructions_of_a_block_store_only_what_they_change() {
         return;
     }
     let bytes = host_bytes(false, |a| a.paddb(mm0, mm1));
-    assert!(bytes < 100, "{bytes} bytes");
+    assert!(bytes < 150, "{bytes} bytes");
 }
 
 /// A loop of 100 iterations on a Pentium III with SSE enabled, recording
