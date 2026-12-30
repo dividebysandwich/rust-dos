@@ -116,7 +116,7 @@ there is none to compare with this scene's.
 
 ### Results
 
-Build: this scene's pull request at ad37ac10b. One run, from power-on.
+Build: ad37ac10b (#5709). One run, from power-on.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|
