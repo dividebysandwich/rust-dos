@@ -1674,7 +1674,9 @@ fn a_texture_written_again_unchanged_is_not_decoded_again() {
     textured_square(&mut bus, 10, false, |_, _| 0xFFFF);
     assert_eq!(decoded_and_drawn(&mut bus), (vec![], white));
     // The last texel alone changes: it is another texture.
-    textured_square(&mut bus, 10, false, |x, y| if (x, y) == (7, 7) { 0 } else { 0xFFFF });
+    textured_square(&mut bus, 10, false, |x, y| {
+        if (x, y) == (7, 7) { 0 } else { 0xFFFF }
+    });
     let (decoded, drawn) = decoded_and_drawn(&mut bus);
     assert_eq!(decoded, [(drawn, WHITE)]);
 }
@@ -1703,6 +1705,21 @@ fn textures_that_take_turns_in_one_place_are_decoded_until_they_are_known() {
     assert_eq!(decoded, [(red, 0xFFFF_0000)]);
     assert!(![first, white].contains(&red));
     assert_eq!(draw(0), (vec![], first));
+}
+
+#[test]
+fn a_texture_that_changes_by_way_of_a_known_one_takes_two_numbers() {
+    // As a light that flickers and is off between two flickers.
+    let mut bus = recording();
+    let mut draw = |texel: u32| {
+        textured_square(&mut bus, 10, false, |_, _| texel);
+        decoded_and_drawn(&mut bus).1
+    };
+    let mut numbers = std::collections::BTreeSet::new();
+    for texel in 1..20 {
+        numbers.extend([draw(0), draw(texel)]);
+    }
+    assert_eq!(numbers.len(), 2);
 }
 
 #[test]

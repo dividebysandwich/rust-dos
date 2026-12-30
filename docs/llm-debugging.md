@@ -2318,6 +2318,12 @@ detects no card usually left `fbiInit` at their power-on values (`00000410
   each write that the machine has to act on first, such as one that
   waits for a full FIFO. The bus reads the held swap and the emulated
   time once for a run.
+- **Textures:** `textures` is about the recording for the OpenGL
+  renderer, and null without one. `hashed` counts the textures looked at
+  because they were new in their place or their memory was written,
+  `decoded` those of them that the renderer didn't have (`texels` in
+  all), `no_room` those given up for want of room, and `most_bytes` is
+  the most that they took.
 - **Triangle state:** `raster_states` counts the triangles that made
   what they draw with (the modes, colours, clip rectangle, fog table
   and texture units) anew, from the card's creation. The others drew

@@ -12,7 +12,7 @@
 use super::NONE;
 use super::raster::{RasterState, Stride, TmuRaster, TriParams, fetch_texel_in};
 use super::texture::{PAGE_SHIFT, Tmu};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 /// A vertex: where it is in the buffer in pixels, rows counted from the
@@ -703,9 +703,8 @@ pub struct Scanout {
 
 /// Frames a texture stays decoded without being drawn with.
 const UNUSED_FRAMES: u64 = 600;
-/// The bytes of decoded textures that the renderer keeps, about twice
-/// what 16 MB of 16-bit texels take. Those of the frame being recorded
-/// stay, however many they are.
+/// The bytes of decoded textures over which those that lie nowhere in
+/// texture RAM any more go: about twice what 16 MB of 16-bit texels take.
 const DECODED_BYTES: usize = 64 << 20;
 /// Commands that pile up without a front end taking them are dropped for
 /// the buffers' pixels.
@@ -741,14 +740,19 @@ struct Place {
     /// The unit's write count it was last known good at.
     good_at: u32,
     used: u64,
+    /// The texture that wasn't to be kept (`Decoded::keep`) when one known
+    /// already took its place: the next new one here takes its number.
+    lost: Option<Texels>,
 }
 
-/// What a texture was decoded from, wherever it lies: a program with more
+/// What a texture was decoded from, wherever it lies in its unit's RAM: a program with more
 /// textures than the card has room for writes the same ones to the same
 /// places again and again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct Texels {
-    /// The key of a place, without where the place is.
+    /// The key of a place, without where the place is. The unit stays in
+    /// it: the renderer sets a texture's filter and wrapping with it, and a
+    /// triangle can have the same texels with others in both units.
     shape: TexKey,
     /// The bytes of its levels, hashed (`hash_texels`).
     hash: u64,
@@ -876,6 +880,20 @@ struct Row {
     y: u32,
 }
 
+/// How often textures were looked at and decoded.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct TextureCounts {
+    /// Textures new in their place or written, whose bytes were hashed.
+    pub(crate) hashed: u64,
+    /// Those that the renderer didn't have, and their texels.
+    pub(crate) decoded: u64,
+    pub(crate) texels: u64,
+    /// Those given up for want of room.
+    pub(crate) no_room: u64,
+    /// The most bytes that the decoded ones took at once.
+    pub(crate) most_bytes: usize,
+}
+
 /// The recording.
 pub struct Mirror {
     /// Commands were dropped since the card last asked (`take_dropped`),
@@ -887,6 +905,9 @@ pub struct Mirror {
     /// The textures that the renderer has, and the bytes they take.
     decoded: HashMap<Texels, Decoded>,
     decoded_bytes: usize,
+    /// The bytes at which `make_room` runs next.
+    room: usize,
+    counts: TextureCounts,
     /// Textures that gave their number to the next one in their place, and
     /// the frame it was in. One that comes back is decoded to be kept.
     replaced: HashMap<Texels, u64>,
@@ -932,6 +953,8 @@ impl Mirror {
             places: HashMap::new(),
             decoded: HashMap::new(),
             decoded_bytes: 0,
+            room: DECODED_BYTES,
+            counts: TextureCounts::default(),
             replaced: HashMap::new(),
             next_id: 1,
             frame: 0,
@@ -1047,8 +1070,9 @@ impl Mirror {
     fn push_command(&mut self, command: Command) {
         if self.commands.len() >= MAX_COMMANDS {
             // Nobody draws them: start over from the pixels when someone
-            // does.
-            self.commands.clear();
+            // does. The textures given up are still the renderer's to free.
+            self.commands
+                .retain(|c| matches!(c, Command::FreeTexture(_)));
             self.open.clear();
             self.forget_textures();
             self.layout = None;
@@ -1299,8 +1323,8 @@ impl Mirror {
         }
     }
 
-    /// The texture unit `unit` draws with, decoded if it isn't yet or its
-    /// RAM or colours changed since.
+    /// The texture unit `unit` draws with, decoded if the renderer hasn't
+    /// one with the same texels and colours yet.
     fn texture(&mut self, unit: usize, t: &TmuRaster, tmu: &Tmu) -> TexUnit {
         let (first, last) = t.levels();
         let key = TexKey {
@@ -1360,7 +1384,12 @@ impl Mirror {
             _ => None,
         };
         let id = id.unwrap_or_else(|| self.written_texture(key, t, tmu));
-        self.last_texture[unit] = Some(LastTexture { key, writes: tmu.writes, id, frame });
+        self.last_texture[unit] = Some(LastTexture {
+            key,
+            writes: tmu.writes,
+            id,
+            frame,
+        });
         unit_info(id)
     }
 
@@ -1377,32 +1406,39 @@ impl Mirror {
             hash: hash_texels(t, key.first, key.last),
         };
         let (start, end) = t.texel_span();
-        let place = |id| Place {
+        let place = |id, lost| Place {
             holds,
             id,
+            lost,
             start: start as u32,
             end: end.saturating_sub(1) as u32,
             good_at: tmu.writes,
             used: frame,
         };
-        let held = self.places.get(&key).map(|place| place.holds);
+        self.counts.hashed += 1;
+        // The textures whose number a new one here can take: the renderer
+        // writes over them, as a program does that changes a texture.
+        let old = self
+            .places
+            .get(&key)
+            .map_or([None; 2], |place| [Some(place.holds), place.lost]);
+        let held = old[0];
+        let lost = old.into_iter().flatten().find(|texels| {
+            let old = self.decoded.get(texels);
+            *texels != holds && old.is_some_and(|old| !old.keep)
+        });
         if let Some(decoded) = self.decoded.get_mut(&holds) {
             decoded.used = frame;
             decoded.keep |= held != Some(holds);
-            self.places.insert(key, place(decoded.id));
+            self.places.insert(key, place(decoded.id, lost));
             return decoded.id;
         }
         let keep = self.replaced.remove(&holds).is_some();
-        // A texture that a program changes takes the number of the one it
-        // was, and the renderer writes over that.
-        let replaced = held.filter(|held| {
-            let old = self.decoded.get(held);
-            !keep && old.is_some_and(|old| !old.keep)
-        });
-        let id = match replaced.and_then(|held| self.decoded.remove(&held).map(|old| (held, old))) {
-            Some((held, old)) => {
+        let old = lost.filter(|_| !keep);
+        let id = match old.and_then(|old| Some((old, self.decoded.remove(&old)?))) {
+            Some((texels, old)) => {
                 self.decoded_bytes -= old.bytes;
-                self.replaced.insert(held, frame);
+                self.replaced.insert(texels, frame);
                 old.id
             }
             None => {
@@ -1412,7 +1448,12 @@ impl Mirror {
         };
         let levels = decode(t, key.first, key.last);
         let bytes = levels.iter().map(|level| level.rgba.len()).sum();
+        // Before it is known here: this can forget all the textures known.
+        self.push(Command::Texture(Box::new(Texture { id, levels })));
         self.decoded_bytes += bytes;
+        self.counts.decoded += 1;
+        self.counts.texels += bytes as u64 / 4;
+        self.counts.most_bytes = self.counts.most_bytes.max(self.decoded_bytes);
         let decoded = Decoded {
             id,
             bytes,
@@ -1420,44 +1461,47 @@ impl Mirror {
             keep,
         };
         self.decoded.insert(holds, decoded);
-        self.places.insert(key, place(id));
-        if self.decoded_bytes > DECODED_BYTES {
+        self.places.insert(key, place(id, lost.filter(|_| keep)));
+        if self.decoded_bytes > self.room {
             self.make_room();
         }
-        self.push(Command::Texture(Box::new(Texture { id, levels })));
         id
     }
 
-    /// Give up the textures drawn with longest ago, but for those of this
-    /// frame, until the rest takes three quarters of `DECODED_BYTES`: more
-    /// than is needed, so that this runs seldom.
+    /// Give up the textures drawn with longest ago that lie nowhere in
+    /// texture RAM, until the rest takes three quarters of `DECODED_BYTES`:
+    /// more than is needed, so that this runs seldom. Those in their places
+    /// stay, however many they are, since nothing says that they are to be
+    /// decoded again.
     fn make_room(&mut self) {
-        let old = self.decoded.iter().filter(|(_, d)| d.used < self.frame);
-        let mut old: Vec<_> = old.map(|(texels, d)| (d.used, d.id, d.bytes, *texels)).collect();
-        old.sort_unstable_by_key(|&(used, id, ..)| (used, id));
-        let mut left = self.decoded_bytes;
-        let more = |&(.., bytes, _): &(u64, u32, usize, Texels)| {
-            let more = left > DECODED_BYTES / 4 * 3;
-            left -= bytes;
-            more
-        };
-        let gone: Vec<_> = old.into_iter().take_while(more).map(|(.., texels)| texels).collect();
-        self.give_up(&gone);
+        let placed: HashSet<u32> = self.places.values().map(|place| place.id).collect();
+        let old = self.decoded.iter().filter(|(_, d)| !placed.contains(&d.id));
+        let mut old: Vec<_> = old.map(|(texels, d)| (d.used, d.id, *texels)).collect();
+        old.sort_unstable_by_key(|&(used, id, _)| (used, id));
+        for (.., texels) in old {
+            if self.decoded_bytes <= DECODED_BYTES / 4 * 3 {
+                break;
+            }
+            self.give_up(&texels);
+            self.counts.no_room += 1;
+            // It may well come back.
+            self.replaced.insert(texels, self.frame);
+        }
+        self.room = DECODED_BYTES.max(self.decoded_bytes + DECODED_BYTES / 4);
     }
 
-    /// The renderer needs `gone` no more, nor does anything here know the
-    /// places that hold them.
-    fn give_up(&mut self, gone: &[Texels]) {
-        for texels in gone {
-            if let Some(decoded) = self.decoded.remove(texels) {
-                self.decoded_bytes -= decoded.bytes;
-                self.push_command(Command::FreeTexture(decoded.id));
-            }
+    /// The renderer needs `texels`, which no place holds, no more. The
+    /// command doesn't count for `MAX_COMMANDS`: without it, the renderer
+    /// would keep the texture for good.
+    fn give_up(&mut self, texels: &Texels) {
+        if let Some(decoded) = self.decoded.remove(texels) {
+            self.decoded_bytes -= decoded.bytes;
+            self.commands.push(Command::FreeTexture(decoded.id));
         }
-        self.places.retain(|_, place| self.decoded.contains_key(&place.holds));
-        for last in &mut self.last_texture {
-            last.take_if(|last| !self.places.contains_key(&last.key));
-        }
+    }
+
+    pub(crate) fn texture_counts(&self) -> TextureCounts {
+        self.counts
     }
 
     /// The colours unit `unit`'s look-up table gives the texture `t`, as a
@@ -1490,16 +1534,26 @@ impl Mirror {
         let frame = self.frame;
         self.close_rows();
         let places = self.places.len();
-        self.places.retain(|_, place| frame - place.used < UNUSED_FRAMES);
-        let unused = self.decoded.iter().filter(|(_, d)| frame - d.used >= UNUSED_FRAMES);
+        self.places
+            .retain(|_, place| frame - place.used < UNUSED_FRAMES);
+        if self.places.len() < places {
+            for last in &mut self.last_texture {
+                last.take_if(|last| !self.places.contains_key(&last.key));
+            }
+        }
+        // A place holds none of these: it would have been drawn with too.
+        let unused = self
+            .decoded
+            .iter()
+            .filter(|(_, d)| frame - d.used >= UNUSED_FRAMES);
         let mut unused: Vec<_> = unused.map(|(texels, d)| (d.id, *texels)).collect();
         unused.sort_unstable_by_key(|&(id, _)| id);
-        let unused: Vec<_> = unused.into_iter().map(|(_, texels)| texels).collect();
-        if !unused.is_empty() || self.places.len() < places {
-            self.give_up(&unused);
+        for (_, texels) in unused {
+            self.give_up(&texels);
         }
         if frame.is_multiple_of(UNUSED_FRAMES / 10) {
-            self.replaced.retain(|_, replaced| frame - *replaced < UNUSED_FRAMES);
+            self.replaced
+                .retain(|_, replaced| frame - *replaced < UNUSED_FRAMES);
         }
         std::mem::take(&mut self.commands)
     }
@@ -1938,27 +1992,29 @@ mod tests {
         (brought, gone)
     }
 
-    /// 256 textures of 256 KB are all that the renderer keeps: the ones
-    /// drawn with longest ago go for the next, and are decoded when they
-    /// are drawn with again.
+    /// 256 textures of 256 KB are all that the renderer keeps besides those
+    /// in their places: the ones drawn with longest ago go for the next, and
+    /// are decoded when they are drawn with again.
     #[test]
     fn the_textures_drawn_with_longest_ago_make_room() {
         let mut tmu = Tmu::new(0x4_0000, 0);
         let mut mirror = Mirror::new();
         let mut draw = |mirror: &mut Mirror, texel: u16| {
-            // Two places by turns: a texture whose place is written with
-            // the next one gives up its number the first time around.
             let t = whole(&mut tmu, (texel as u32 & 1) << 17, texel);
             let id = mirror.texture(0, &t, &tmu).texture;
             (id, brought_and_gone(&mirror.take()))
         };
-        // Twice around, so that all of them are known and kept.
+        // Twice around, so that all of them are known and kept: the first
+        // time, each takes the number of the one before in its place.
         for texel in (0..250).chain(0..250) {
             draw(&mut mirror, texel);
         }
-        let (ids, brought): (Vec<_>, Vec<_>) =
-            (0..250).map(|texel| draw(&mut mirror, texel)).unzip();
-        assert!(brought.iter().all(|b| *b == (vec![], vec![])), "{brought:?}");
+        let mut ids = Vec::new();
+        for texel in 0..250 {
+            let (id, commands) = draw(&mut mirror, texel);
+            assert_eq!(commands, (vec![], vec![]), "{texel}");
+            ids.push(id);
+        }
         // The 257th takes the room of a quarter, the oldest.
         let mut gone = Vec::new();
         for texel in (1000..1014).chain(1000..1014) {
@@ -1967,11 +2023,84 @@ mod tests {
         assert!(mirror.decoded_bytes <= DECODED_BYTES);
         let bytes: usize = mirror.decoded.values().map(|d| d.bytes).sum();
         assert_eq!(mirror.decoded_bytes, bytes);
-        assert!(gone.len() < 70, "{}", gone.len());
-        assert!(gone.contains(&ids[0]) && !gone.contains(&ids[249]));
+        assert_eq!(gone, ids[..gone.len()]);
+        assert!((60..70).contains(&gone.len()), "{}", gone.len());
         assert_eq!(draw(&mut mirror, 249), (ids[249], (vec![], vec![])));
+        // One that went and comes back is kept from then on.
         let (again, (brought, _)) = draw(&mut mirror, 0);
         assert_eq!(brought, [again]);
+        draw(&mut mirror, 2000);
+        assert_eq!(draw(&mut mirror, 0), (again, (vec![], vec![])));
+    }
+
+    /// Textures that stay in their places aren't given up, however many
+    /// bytes they take: they would be decoded again for nothing.
+    #[test]
+    fn textures_in_their_places_all_stay() {
+        let mut tmu = Tmu::new(0x400_0000, 0);
+        let mut mirror = Mirror::new();
+        let mut textures = Vec::new();
+        for i in 0..300 {
+            textures.push(whole(&mut tmu, i << 17, i as u16));
+        }
+        let mut frame = || {
+            let ids: Vec<_> = textures
+                .iter()
+                .map(|t| mirror.texture(0, t, &tmu).texture)
+                .collect();
+            (ids, brought_and_gone(&mirror.take()))
+        };
+        let (ids, (brought, gone)) = frame();
+        assert_eq!((&brought, gone.len()), (&ids, 0));
+        assert_eq!(frame(), (ids, (vec![], vec![])));
+    }
+
+    /// When the commands become too many and are dropped, each texture that
+    /// the renderer may have is still freed, and the next one is drawn with
+    /// what it was decoded from.
+    #[test]
+    fn dropped_commands_leave_no_texture_behind() {
+        let mut tmu = Tmu::new(0x4_0000, 0);
+        let mut mirror = Mirror::new();
+        let mut there = std::collections::BTreeSet::new();
+        let mut run = |commands: Vec<Command>| {
+            for command in &commands {
+                match command {
+                    Command::Texture(t) => _ = there.insert(t.id),
+                    Command::FreeTexture(id) => _ = there.remove(id),
+                    _ => {}
+                }
+            }
+            there.clone()
+        };
+        let t = whole(&mut tmu, 0, 1);
+        let first = mirror.texture(0, &t, &tmu).texture;
+        let holds = mirror.places.values().next().unwrap().holds;
+        assert_eq!(run(mirror.take()).into_iter().collect::<Vec<_>>(), [first]);
+        // Given up in a frame whose commands nobody takes.
+        mirror.places.clear();
+        mirror.last_texture = [None; 2];
+        mirror.give_up(&holds);
+        let filled = |mirror: &mut Mirror| {
+            while mirror.commands.len() < MAX_COMMANDS {
+                mirror.commands.push(Command::Pixels(Pixels {
+                    dest: None,
+                    x: 0,
+                    y: 0,
+                    values: Vec::new(),
+                }));
+            }
+        };
+        filled(&mut mirror);
+        let t = whole(&mut tmu, 0, 2);
+        let second = mirror.texture(0, &t, &tmu).texture;
+        assert!(mirror.take_dropped());
+        assert_eq!(mirror.texture(0, &t, &tmu).texture, second);
+        assert_eq!(run(mirror.take()).into_iter().collect::<Vec<_>>(), [second]);
+        // It is known here, and goes with the others.
+        assert_eq!(mirror.decoded.len(), 1);
+        mirror.forget_textures();
+        assert!(run(mirror.take()).is_empty());
     }
 
     /// A texture not drawn with for `UNUSED_FRAMES` goes, and its place
@@ -2022,7 +2151,10 @@ mod tests {
                 bilinear_mask: 0xFF,
             };
             let texels = |t: &TmuRaster| -> Vec<Vec<u8>> {
-                decode(t, 0, 1).into_iter().map(|level| level.rgba).collect()
+                decode(t, 0, 1)
+                    .into_iter()
+                    .map(|level| level.rgba)
+                    .collect()
             };
             let (hash, before) = (hash_texels(&t, 0, 1), texels(&t));
             let mut read = 0;

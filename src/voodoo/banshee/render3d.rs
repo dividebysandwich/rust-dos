@@ -3059,9 +3059,10 @@ pub(crate) mod tests {
         );
         let held = v.describe(Now::default())["held_jobs"].as_u64().unwrap();
         assert!(held > 0);
-        let catch_ups = v.catch_ups.get();
+        let (catch_ups, hashed) = (v.catch_ups.get(), textures_hashed(&v));
         textured(&mut v);
         assert_eq!(v.catch_ups.get(), catch_ups, "the jobs stay held");
+        assert_eq!(textures_hashed(&v), hashed);
         assert_eq!(decoded(&v.take_mirror().unwrap()), 0);
     }
 
@@ -3179,6 +3180,11 @@ pub(crate) mod tests {
         );
     }
 
+    /// How many textures the recording has looked at the texels of.
+    fn textures_hashed(v: &Voodoo) -> u64 {
+        v.mirror.borrow().as_ref().unwrap().texture_counts().hashed
+    }
+
     #[test]
     fn a_write_below_a_textures_levels_doesnt_decode_it_again() {
         // The recording decodes a texture again when the memory its
@@ -3199,10 +3205,14 @@ pub(crate) mod tests {
         assert!(decoded(&textured_above_depth(&mut v)) > 0);
         assert_eq!(decoded(&textured_above_depth(&mut v)), 0);
         let now = Now::default();
+        // Nor does it look at the texels, which it would find unchanged.
+        let hashed = textures_hashed(&v);
         v.write(LINEAR + 0x41_3000, 0xF800, 0xFFFF, now);
         assert_eq!(decoded(&textured_above_depth(&mut v)), 0);
+        assert_eq!(textures_hashed(&v), hashed);
         v.write(LINEAR + 0x41_4000, 0xF800, 0xFFFF, now);
         assert!(decoded(&textured_above_depth(&mut v)) > 0);
+        assert!(textures_hashed(&v) > hashed);
     }
 
     /// Where `blit_2d` copies to: a linear surface of 16-bit pixels,
