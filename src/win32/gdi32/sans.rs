@@ -172,6 +172,19 @@ fn double_column(rows: &mut [u64], x: i32) {
     }
 }
 
+/// Whether the longest run of pixels in the column `x` goes on in the
+/// column `next` past both of its ends, as the side of a "0" does.
+fn curves(rows: &[u64], x: i32, next: i32) -> bool {
+    let lit = |y: usize, x: i32| rows[y] >> x & 1 != 0;
+    let length = run(rows, x) as usize;
+    let whole = |&y: &usize| (y..y + length).all(|y| lit(y, x));
+    let Some(top) = (0..=rows.len() - length).find(whole) else {
+        return false;
+    };
+    let end = top + length;
+    top > 0 && end < rows.len() && lit(top - 1, next) && lit(end, next)
+}
+
 /// Make each stem in the `lit` columns of `rows` `stem` columns wide: the
 /// outlines' instructions round some letters' stems up and others' down at
 /// a size between the two. How many columns wider the glyph is then.
@@ -190,7 +203,9 @@ fn even_stems(rows: &mut [u64], lit: i32, stem: i32) -> i32 {
     let (mut x, mut end) = (0, lit);
     while x < end {
         let mut wide = (x..end).take_while(|&x| thirds(rows, x) >= 2).count() as i32;
-        let round = x > 0 && thirds(rows, x - 1) > 0 || thirds(rows, x + wide) > 0;
+        let side = wide > 0
+            && (curves(rows, x, x + wide) || x > 0 && curves(rows, x + wide - 1, x - 1));
+        let round = side || x > 0 && thirds(rows, x - 1) > 0 || thirds(rows, x + wide) > 0;
         while wide > stem {
             drop_column(rows, x);
             (wide, end) = (wide - 1, end - 1);
@@ -216,4 +231,30 @@ fn plainest(rows: &[u64], lit: i32, longest: u32) -> i32 {
             (run(rows, x) > longest, differ, count(&|r| r >> x), middle)
         })
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rows(picture: &[&str]) -> Vec<u64> {
+        let row = |r: &&str| r.bytes().rev().fold(0, |a, b| a << 1 | u64::from(b == b'#'));
+        picture.iter().map(row).collect()
+    }
+
+    /// A stem gets two columns, and the side of a "0" keeps its one, though
+    /// it is as long.
+    #[test]
+    fn only_stems_are_made_wider() {
+        let mut one = rows(&[".#", "##", ".#", ".#", ".#", ".#", ".#", ".#", ".#"]);
+        assert_eq!(even_stems(&mut one, 2, 2), 1);
+        assert!(one.iter().all(|r| r & 0b110 == 0b110));
+        let side = ".#..#.";
+        let end = "..##..";
+        let picture = [end, side, side, side, side, side, side, side, end];
+        let mut zero = rows(&picture.map(|r| &r[1..5]));
+        let drawn = zero.clone();
+        assert_eq!(even_stems(&mut zero, 4, 2), 0);
+        assert_eq!(zero, drawn);
+    }
 }
