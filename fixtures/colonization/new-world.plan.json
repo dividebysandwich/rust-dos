@@ -57,7 +57,7 @@
    "input": [
     {
      "type": "wait_frame",
-     "hash": "3cf9c05579668f3921221d8f",
+     "hash": "eeef9d63ceb9dded01706313",
      "label": "menu",
      "timeout_ms": 2000
     },
@@ -73,7 +73,7 @@
    "input": [
     {
      "type": "wait_frame",
-     "hash": "990e514a30d0bb9d67853cb4",
+     "hash": "6666a81e37fc667514760a0a",
      "label": "difficulty",
      "timeout_ms": 2000
     },
@@ -93,7 +93,7 @@
    "input": [
     {
      "type": "wait_frame",
-     "hash": "e417f03668aa7d61f8300b31",
+     "hash": "857ff369ccf27b628c1b67cc",
      "label": "nation",
      "timeout_ms": 2000
     },
@@ -113,7 +113,7 @@
    "input": [
     {
      "type": "wait_frame",
-     "hash": "7568a032a23ea4b80ef5f84e",
+     "hash": "f10aa9c40be75f61489d2e8f",
      "label": "name",
      "timeout_ms": 2000
     },
@@ -149,7 +149,7 @@
    "input": [
     {
      "type": "wait_frame",
-     "hash": "09d00edae7109fe312db500d",
+     "hash": "69f3db55da0a594900a4ffe1",
      "label": "king",
      "timeout_ms": 2000
     },
@@ -175,7 +175,7 @@
    "input": [
     {
      "type": "wait_frame",
-     "hash": "00f73624cd86217f6f39c9d7",
+     "hash": "e046b12af3bfe6c133f05a3d",
      "label": "captain",
      "timeout_ms": 2000
     },

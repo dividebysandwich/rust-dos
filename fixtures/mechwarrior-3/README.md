@@ -48,9 +48,8 @@ setups. The built-in Windows 98 SE at 800x600 in 16 bits, `pentium_ii`,
   change draw nearly the whole fight in software too.
 - **Limits:** the game acts on the pixels it reads, so where those come from
   OpenGL the instructions can differ from the software setups' and between
-  two GPUs, as `voodoo3-opengl`'s do in the fight. The menus' small text
-  lacks its thin strokes (#4956). From the map on, the input comes at fixed
-  times, since the pictures move.
+  two GPUs, as `voodoo3-opengl`'s do in the fight. From the map on, the
+  input comes at fixed times, since the pictures move.
 - **The film:** the game opens `intro.avi` on the disc twice at once, for
   its sound and for its pictures. Builds before #5175 refused the second
   open and went straight to the menu. Windows 98 SE doesn't check a CD's

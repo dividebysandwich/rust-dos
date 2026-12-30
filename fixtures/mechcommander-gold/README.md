@@ -71,8 +71,8 @@ MS Sans Serif in its own shape, and for `editor-start` from main at
 
 | Wait | `wait_frame` hash | Met at (ns) | Waited (ms) | Timeout (ms) |
 |---|---|---|---|---|
-| `editor-start` | `f2b3ec16ae090160a3728bda` | 3030000010 | 2020 | 15000 |
-| `solo-menu` | `a2e31e5fadb3de291dd29c95` | 3350000010 | 10 | 15000 |
+| `editor-start` | `fb5990b5edcf7d4fe59e637a` | 3030000010 | 2020 | 15000 |
+| `solo-menu` | `d6d2edbad9e0c7a16f9213b9` | 3350000010 | 10 | 15000 |
 | `new-mission-dialog` | `3acab0d91e7ef2267a6b4854` | 3670000010 | 10 | 15000 |
 
 Executable XXH3-128 hashes: `main` (`45658eb32`): `26b87a5ec98c731a9f90f30960054891`;

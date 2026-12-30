@@ -96,7 +96,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "41d6ce4e13c7d5ce460d7b24",
+          "hash": "dccb93bb6454c3181f96be3c",
           "label": "bulb",
           "timeout_ms": 18000
         }
@@ -140,7 +140,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "d7e471dff39b44f7f340a70c",
+          "hash": "cb9e706c43c2c96dbe634e8f",
           "label": "circuits",
           "timeout_ms": 15000
         }
@@ -184,7 +184,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "e778158ecc27bf72f0dab0d9",
+          "hash": "cc9404e033f92ea829b05670",
           "label": "resistance",
           "timeout_ms": 15000
         }
@@ -250,7 +250,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "41d6ce4e13c7d5ce460d7b24",
+          "hash": "dccb93bb6454c3181f96be3c",
           "label": "bulb-2",
           "timeout_ms": 18000
         }
@@ -316,7 +316,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "d7e471dff39b44f7f340a70c",
+          "hash": "cb9e706c43c2c96dbe634e8f",
           "label": "circuits-2",
           "timeout_ms": 15000
         }

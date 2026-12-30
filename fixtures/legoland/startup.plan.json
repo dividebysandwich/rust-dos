@@ -37,7 +37,7 @@
       "input": [
         {
           "type": "wait_frame",
-          "hash": "3edad8daf3c2b6d34e83c0a0",
+          "hash": "eba2b7343e654ce6c0328581",
           "label": "player-details",
           "timeout_ms": 400000
         }

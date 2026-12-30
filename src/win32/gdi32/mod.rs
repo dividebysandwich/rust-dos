@@ -49,6 +49,8 @@ pub mod region;
 pub mod rgn;
 mod sans;
 mod sans8;
+mod scan;
+mod scan_control;
 mod small;
 mod system16;
 mod truetype;

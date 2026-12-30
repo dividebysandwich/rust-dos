@@ -61,7 +61,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "5bcdb263b57a3a71ff910f71",
+     "hash": "90de9c843f2a3f078f867682",
      "label": "menu",
      "timeout_ms": 60000
     }
@@ -99,7 +99,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "93055cc30089d7743ddc96ab",
+     "hash": "2f07ddcfeb2a13485ad0c6fb",
      "label": "pilot",
      "timeout_ms": 60000
     }
@@ -121,7 +121,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "5ab28e1e2a78c323bbc6cbdd",
+     "hash": "03528502d41930f4d53c0386",
      "label": "pilot-name",
      "timeout_ms": 60000
     }
@@ -158,7 +158,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "77403bd0839322a696a1995e",
+     "hash": "55edc15072ce7755eb000346",
      "label": "instant-action",
      "timeout_ms": 60000
     }
@@ -327,7 +327,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "e879bc4dbaf4f36854ddefe5",
+     "hash": "2411885a219f362e85cbc233",
      "label": "mechs",
      "timeout_ms": 60000
     }
@@ -365,7 +365,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "41c517630b6a248a5680aaed",
+     "hash": "79c625f1e038e19558b9d6f0",
      "label": "map",
      "timeout_ms": 60000
     }

@@ -756,16 +756,19 @@ All output goes through the emulated video hardware (`screen.rs`):
   from `gdi32/truetype.txt`) and are drawn from the outlines of Windows' own
   font files where the machine has them (the `windows_fonts` setting,
   `gdi32/outlines.rs`), else of the Liberation fonts, which have the same
-  advances (`gdi32/liberation/`). `AddFontResourceA` reads the FNT resources
-  of a program's .FON file, or a bare .FNT (`gdi32/fnt.rs`): their faces are
-  listed with the built-in ones, a font that names one is drawn with its
-  glyphs at the nearest size, and a save state keeps their bytes. With
-  `windows_color_depth=8` the desktop has 8 bits a pixel, and GDI keeps a
-  system palette in the DAC as Windows does on a 256-colour display:
-  palettes realized in the foreground or the background, `PC_RESERVED`
-  entries for `AnimatePalette`, `SetSystemPaletteUse`, and
-  `WM_PALETTECHANGED` and `WM_QUERYNEWPALETTE` for the windows
-  (`gdi32/palette.rs`).
+  advances (`gdi32/liberation/`). An outline is hinted and filled as
+  Windows 98's rasterizer does it, with the dropout control for thin strokes
+  that the font's programs ask for (`gdi32/scan.rs`,
+  `gdi32/scan_control.rs`, `fixtures/probe-truetype-dropout`).
+  `AddFontResourceA` reads the FNT resources of a program's .FON file, or a
+  bare .FNT (`gdi32/fnt.rs`): their faces are listed with the built-in ones,
+  a font that names one is drawn with its glyphs at the nearest size, and a
+  save state keeps their bytes. With `windows_color_depth=8` the desktop has
+  8 bits a pixel, and GDI keeps a system palette in the DAC as Windows does
+  on a 256-colour display: palettes realized in the foreground or the
+  background, `PC_RESERVED` entries for `AnimatePalette`,
+  `SetSystemPaletteUse`, and `WM_PALETTECHANGED` and `WM_QUERYNEWPALETTE`
+  for the windows (`gdi32/palette.rs`).
 - **When the desktop is there**: Windows has it from its start. Here a
   session starts on the DOS screen, and setting the desktop's mode clears
   that text and the video memory. The first window that shows brings the

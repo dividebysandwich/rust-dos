@@ -35,7 +35,7 @@
    "input": [
     {
      "type": "wait_frame",
-     "hash": "f2b3ec16ae090160a3728bda",
+     "hash": "fb5990b5edcf7d4fe59e637a",
      "label": "editor-start",
      "timeout_ms": 15000
     }
@@ -57,7 +57,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "a2e31e5fadb3de291dd29c95",
+     "hash": "d6d2edbad9e0c7a16f9213b9",
      "label": "solo-menu",
      "timeout_ms": 15000
     }

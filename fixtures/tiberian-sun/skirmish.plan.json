@@ -82,7 +82,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "3d605219c9a5ccdc39e23fbb",
+     "hash": "1abbf77f2183bd110f8590e4",
      "label": "skirmish",
      "timeout_ms": 30000
     }

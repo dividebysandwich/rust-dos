@@ -80,7 +80,7 @@
     {
      "type": "wait_frame",
      "label": "menu",
-     "hash": "13f7ba66bd1affdbb2f63af1",
+     "hash": "f0875b2e09571db2d32762c3",
      "timeout_ms": 60000
     }
    ]
@@ -130,7 +130,7 @@
     {
      "type": "wait_frame",
      "label": "pilots",
-     "hash": "2ed275e4cab5ed485276c45a",
+     "hash": "0a6fd7e63deb04aa935b8da2",
      "timeout_ms": 60000
     }
    ]
@@ -283,7 +283,7 @@
     {
      "type": "wait_frame",
      "label": "briefing",
-     "hash": "47ef2228439ef7cd57cd99f1",
+     "hash": "9f01b414259fe518e0e5491f",
      "timeout_ms": 60000
     }
    ]
