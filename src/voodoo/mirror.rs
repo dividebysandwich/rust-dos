@@ -5,11 +5,12 @@
 //! to do again with OpenGL, at a higher resolution, for the window:
 //! triangles as vertices carrying the values the card iterates, fastfills,
 //! the pixels frame buffer writes left, the textures the triangles use
-//! decoded to ARGB as the card reads them, and the buffers' pixels whenever
-//! their layout changes or a state loads.
+//! decoded as the card reads them into the RGBA bytes OpenGL uploads
+//! (`Level`), and the buffers' pixels whenever their layout changes or a
+//! state loads.
 
 use super::NONE;
-use super::raster::{RasterState, Stride, TmuRaster, TriParams, fetch_texel};
+use super::raster::{RasterState, Stride, TmuRaster, TriParams, fetch_texel_in};
 use super::texture::{PAGE_SHIFT, Tmu};
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -377,12 +378,48 @@ pub struct Snapshot {
     pub aux: Option<Vec<u16>>,
 }
 
-/// A mipmap level: its size and ARGB texels, row by row.
+/// A mipmap level: its size and texels, row by row, four bytes each in
+/// the order OpenGL's `RGBA` and `UNSIGNED_BYTE` read (red first), so the
+/// renderer uploads them as they are (#3148).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Level {
     pub width: u32,
     pub height: u32,
-    pub argb: Vec<u32>,
+    pub rgba: Vec<u8>,
+}
+
+impl Level {
+    /// A level of `width` by `height` texels of the ARGB colour `argb`.
+    #[cfg(test)]
+    pub fn solid(width: u32, height: u32, argb: u32) -> Level {
+        Level::of(width, height, |_| argb)
+    }
+
+    /// A level of `width` by `height` texels, texel `i` of the ARGB colour
+    /// `argb(i)`.
+    #[cfg(test)]
+    pub fn of(width: u32, height: u32, mut argb: impl FnMut(u32) -> u32) -> Level {
+        let rgba = (0..width * height).flat_map(|i| rgba_bytes(argb(i))).collect();
+        Level {
+            width,
+            height,
+            rgba,
+        }
+    }
+
+    /// Texel `i` as an ARGB colour.
+    pub fn argb(&self, i: usize) -> u32 {
+        let (texels, _) = self.rgba.as_chunks::<4>();
+        let [r, g, b, a] = texels[i];
+        u32::from_be_bytes([a, r, g, b])
+    }
+}
+
+/// The ARGB colour `argb` as OpenGL's `RGBA` bytes.
+#[inline(always)]
+fn rgba_bytes(argb: u32) -> [u8; 4] {
+    let [a, r, g, b] = argb.to_be_bytes();
+    [r, g, b, a]
 }
 
 /// A texture, new or in place of the one with its number.
@@ -1389,21 +1426,47 @@ pub fn decode(t: &TmuRaster, first: i32, last: i32) -> Vec<Level> {
             let (width, height) = ((t.wmask >> level) + 1, (t.hmask >> level) + 1);
             let source = t.level_read(level);
             let shift = source - level;
-            let (smax, tmax) = (t.wmask >> source, t.hmask >> source);
             let texbase = t.lodoffset[source as usize];
-            let mut argb = Vec::with_capacity((width * height) as usize);
-            for tc in 0..height {
-                for s in 0..width {
-                    argb.push(fetch_texel(t, texbase, smax, (s >> shift) & smax, (tc >> shift) & tmax));
-                }
+            let size = (width as usize, height as usize);
+            // Each kind of format has a loop of its own, so that no texel
+            // looks at the format again.
+            let read = |mode| move |i: u32| fetch_texel_in(t, mode, texbase, 0, i as i32, 0);
+            let rgba = match (t.mode >> 8) & 0xF {
+                0..=7 => texels(size, shift, read(0)),
+                10..=12 => texels(size, shift, read(10 << 8)),
+                _ => texels(size, shift, read(8 << 8)),
+            };
+            Level {
+                width: width as u32,
+                height: height as u32,
+                rgba,
             }
-            Level { width: width as u32, height: height as u32, argb }
         })
         .collect()
 }
 
+/// The texels of a level of `width` by `height`, as `Level::rgba` has them.
+/// `read` gives texel `i` of the level that is read, in ARGB, whose sides
+/// are the level's shifted right by `shift`.
+#[inline(always)]
+fn texels((width, height): (usize, usize), shift: i32, read: impl Fn(u32) -> u32) -> Vec<u8> {
+    let mut rgba = vec![0; width * height * 4];
+    let across = ((width - 1) >> shift) + 1;
+    for (tc, row) in rgba.chunks_exact_mut(width * 4).enumerate() {
+        let start = ((tc >> shift) * across) as u32;
+        let row = row.as_chunks_mut::<4>().0.iter_mut().enumerate();
+        if shift == 0 {
+            row.for_each(|(s, texel)| *texel = rgba_bytes(read(start + s as u32)));
+        } else {
+            row.for_each(|(s, texel)| *texel = rgba_bytes(read(start + (s >> shift) as u32)));
+        }
+    }
+    rgba
+}
+
 #[cfg(test)]
 mod tests {
+    use super::super::mem::Vram;
     use super::*;
 
     /// A colour buffer at 64 KB, in linear rows of 100 pixels or in tiles
@@ -1420,6 +1483,75 @@ mod tests {
         let mut color = [BufferKey::NONE; COLOR_BUFFERS];
         color[0] = BufferKey::new(0x1_0000, stride, 96);
         LayoutKey::new(40, color, BufferKey::new(0x4_0000, Stride::linear(64), 64))
+    }
+
+    #[test]
+    fn a_level_holds_its_texels_in_opengls_rgba_byte_order() {
+        let level = Level::solid(2, 1, 0x8011_2233);
+        assert_eq!(level.rgba, [0x11, 0x22, 0x33, 0x80, 0x11, 0x22, 0x33, 0x80]);
+        assert_eq!(level.argb(1), 0x8011_2233);
+    }
+
+    /// Each format's loop reads the texels that a pixel's fetch does, also
+    /// in a level the LOD split leaves out, a level one texel high, and one
+    /// that wraps at the end of the memory.
+    #[test]
+    fn a_decoded_texture_has_the_texels_a_pixel_gets() {
+        let mask = 0xFFF;
+        let ram = Vram::new(mask as usize + 1);
+        for i in 0..ram.len() {
+            ram.set(
+                i,
+                (i as u32).wrapping_mul(0x9E37_79B1).rotate_left(16) as u16,
+            );
+        }
+        let colour = |i: u32| i.wrapping_mul(0x85EB_CA77) ^ (i << 3);
+        let mut lodoffset = [0; 9];
+        lodoffset[1] = 0xFF1;
+        lodoffset[2] = 0x7F0;
+        lodoffset[4] = 0x100;
+        for format in 0..16 {
+            let words = if (10..=12).contains(&format) {
+                0x10000
+            } else {
+                256
+            };
+            let t = TmuRaster {
+                ram: ram.clone(),
+                mask,
+                mode: format << 8,
+                unfiltered: false,
+                lodmin: 0,
+                lodmax: 3 << 8,
+                lodbias: 0,
+                lodmask: 0b1_1111_0110,
+                lodoffset,
+                detailmax: 0,
+                detailbias: 0,
+                detailscale: 0,
+                wmask: 31,
+                hmask: 3,
+                lookup: (0..words).map(colour).collect(),
+                bilinear_mask: 0xFF,
+            };
+            let levels = decode(&t, 0, 3);
+            let sizes: Vec<_> = levels.iter().map(|l| (l.width, l.height)).collect();
+            assert_eq!(sizes, [(32, 4), (16, 2), (8, 1), (4, 1)]);
+            for (level, decoded) in levels.iter().enumerate() {
+                // Levels 0 and 3 aren't there: the next one is read.
+                let source = [1, 1, 2, 4][level];
+                let shift = source - level as i32;
+                let (smax, tmax) = (31 >> source, 3 >> source);
+                for i in 0..decoded.width * decoded.height {
+                    let (s, tc) = ((i % decoded.width) as i32, (i / decoded.width) as i32);
+                    let (s, tc) = ((s >> shift) & smax, (tc >> shift) & tmax);
+                    let base = lodoffset[source as usize];
+                    let texel = fetch_texel_in(&t, t.mode, base, smax, s, tc);
+                    let what = format!("format {format}, level {level}, texel {i}");
+                    assert_eq!(decoded.argb(i as usize), texel, "{what}");
+                }
+            }
+        }
     }
 
     #[test]

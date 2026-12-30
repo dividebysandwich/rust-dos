@@ -733,15 +733,16 @@ impl<'a> Row<'a> {
 }
 
 /// The ARGB colour of texel `s`, `tc` of the level at `texbase`, which is
-/// `smax + 1` texels wide.
+/// `smax + 1` texels wide, with the textureMode `mode` (see `Modes`).
 #[inline(always)]
-pub(crate) fn fetch_texel(t: &TmuRaster, texbase: u32, smax: i32, s: i32, tc: i32) -> u32 {
-    fetch_texel_in(t, t.mode, texbase, smax, s, tc)
-}
-
-/// `fetch_texel` with the textureMode `mode` (see `Modes`).
-#[inline(always)]
-fn fetch_texel_in(t: &TmuRaster, mode: u32, texbase: u32, smax: i32, s: i32, tc: i32) -> u32 {
+pub(crate) fn fetch_texel_in(
+    t: &TmuRaster,
+    mode: u32,
+    texbase: u32,
+    smax: i32,
+    s: i32,
+    tc: i32,
+) -> u32 {
     let format = (mode >> 8) & 0xF;
     let index = (tc as u32).wrapping_mul(smax as u32 + 1).wrapping_add(s as u32);
     // The addresses are masked to the memory's size (a power of two), and

@@ -4,13 +4,14 @@
 //! frame of the AWE32's 32 voices, a sprite drawn and rendered in three VGA
 //! modes, a VESA page flip rendered, the Voodoo 3's desktop drawn,
 //! triangles drawn through the built-in Glide on a Voodoo3, a triangle's
-//! scanlines through the Voodoo software rasterizer, a skinned mesh run
-//! through a vertex shader on the processor, a long range of vertices
-//! counted in Direct3D's clip status, the 3D cards' raster threads handing
-//! out a frame's rows, the band of rows the window draws over their
-//! picture, the lookup of a COM interface's vtable, the Win32 heap's
-//! allocations and frees among thousands of blocks, and sprites and a
-//! film's picture drawn through GDI's blits.
+//! scanlines through the Voodoo software rasterizer, a texture's levels
+//! made into the bytes OpenGL uploads, a skinned mesh run through a vertex
+//! shader on the processor, a long range of vertices counted in Direct3D's
+//! clip status, the 3D cards' raster threads handing out a frame's rows,
+//! the band of rows the window draws over their picture, the lookup of a
+//! COM interface's vtable, the Win32 heap's allocations and frees among
+//! thousands of blocks, and sprites and a film's picture drawn through
+//! GDI's blits.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
 //! the instructions the host executes in it, without its setup. The count
@@ -35,7 +36,7 @@ mod counted {
     use rust_dos::video::Frame;
     use rust_dos::voodoo::banshee::Banshee;
     use rust_dos::voodoo::mem::Vram;
-    use rust_dos::voodoo::raster::{RasterState, TriParams};
+    use rust_dos::voodoo::raster::{RasterState, TmuRaster, TriParams};
     use rust_dos::voodoo::workers::Pool as VoodooPool;
     use std::hint::black_box;
 
@@ -192,7 +193,23 @@ mod counted {
         triangle
     }
 
-    library_benchmark_group!(name = voodoo; benchmarks = glide_triangles, voodoo_scanlines);
+    // A 256x256 texture's nine levels made into the bytes OpenGL uploads,
+    // as each texture a game changes is for the OpenGL renderer: texels of
+    // 8 bits with a palette, of 16 bits, and of 8 bits of alpha and 8 with a
+    // palette.
+    #[library_benchmark]
+    #[bench::palette(raster::texture(5))]
+    #[bench::rgb565(raster::texture(10))]
+    #[bench::alpha_palette(raster::texture(14))]
+    fn voodoo_texture(texture: TmuRaster) -> TmuRaster {
+        black_box(raster::texture_bytes(&texture));
+        texture
+    }
+
+    library_benchmark_group!(
+        name = voodoo;
+        benchmarks = glide_triangles, voodoo_scanlines, voodoo_texture
+    );
 
     // The raster threads handing out a 640x480 frame's rows and the
     // wait for them, on the 3dfx cards' pool and on the ToadForce's
