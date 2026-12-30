@@ -169,7 +169,7 @@ static void long_label(HINSTANCE inst)
     dc = GetDC(p);
     FillRect(dc, &all, green);
     for (stage = 0; stage < 2; stage++) {
-        int beside = 0, inside = 0, brush = 0;
+        int beside = 0, inside = 0, brush = 0, other = 0;
         RECT o = { 999, 999, -1, -1 };
         if (stage)
             pump();
@@ -183,6 +183,7 @@ static void long_label(HINSTANCE inst)
                     else {
                         beside++;
                         brush += GetPixel(dc, x, y) == RED;
+                        other += GetPixel(dc, x, y) == BLUE;
                         if (x < o.left) o.left = x;
                         if (x > o.right) o.right = x;
                         if (y < o.top) o.top = y;
@@ -191,7 +192,7 @@ static void long_label(HINSTANCE inst)
                 }
         put("groupbox with a long label, %s: %d pixels in it, %d outside",
             stage ? "paint" : "set", inside, beside);
-        put(" (%d red), %d,%d to %d,%d\r\n", brush, o.left, o.top, o.right, o.bottom);
+        put(" (%d red, %d blue), %d,%d to %d,%d\r\n", brush, other, o.left, o.top, o.right, o.bottom);
     }
     ReleaseDC(p, dc);
     DestroyWindow(p);

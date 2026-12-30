@@ -3032,26 +3032,29 @@ fn set_window_word_replaces_the_style_for_a_program_for_windows_4() {
 
 /// A BS_USERBUTTON of a program for Windows 3.10 or later has the style
 /// BS_PUSHBUTTON once it is made. One of an older program stays a user
-/// button, which its parent draws on BN_PAINT
-/// (fixtures/probe-button-settext).
+/// button, which its parent draws on BN_PAINT, and so does one with BS_ICON
+/// before 4.0 (fixtures/probe-button-settext).
 #[test]
 fn a_user_button_is_a_push_button_for_a_program_for_windows_3_10() {
     const GET_WINDOW_LONG: u16 = 135;
     const GWL_STYLE: u16 = 0xFFF0;
     const BS_USERBUTTON: u32 = 0x0008;
-    let mut p = Program::default();
-    p.create_window(b"BUTTON\0", POPUP | BS_USERBUTTON, [0, 0, 50, 20], false, 0);
-    p.code
-        .emit(&[0x50]) // push ax
-        .push(GWL_STYLE)
-        .call("USER", GET_WINDOW_LONG)
-        .emit(&[0x24, 0x0F]) // and al,0Fh
-        .exit_al();
-    let mut exe = p.build();
-    let ne = u32::from_le_bytes(exe[0x3C..0x40].try_into().unwrap()) as usize;
-    for (version, kind) in [(0x0300u16, 8), (0x030A, 0), (0x0400, 0)] {
-        exe[ne + 0x3E..ne + 0x40].copy_from_slice(&version.to_le_bytes());
-        let (exit, log) = run(&format!("user_button_{version:x}"), exe.clone());
-        assert_eq!(exit, kind, "version {version:x}: {log}");
+    const BS_ICON: u32 = 0x0040;
+    for (style, kinds) in [(0, [8, 0, 0]), (BS_ICON, [8, 8, 0])] {
+        let mut p = Program::default();
+        p.create_window(b"BUTTON\0", POPUP | BS_USERBUTTON | style, [0, 0, 50, 20], false, 0);
+        p.code
+            .emit(&[0x50]) // push ax
+            .push(GWL_STYLE)
+            .call("USER", GET_WINDOW_LONG)
+            .emit(&[0x24, 0x0F]) // and al,0Fh
+            .exit_al();
+        let mut exe = p.build();
+        let ne = u32::from_le_bytes(exe[0x3C..0x40].try_into().unwrap()) as usize;
+        for (version, kind) in [0x0300u16, 0x030A, 0x0400].into_iter().zip(kinds) {
+            exe[ne + 0x3E..ne + 0x40].copy_from_slice(&version.to_le_bytes());
+            let (exit, log) = run(&format!("user_button_{version:x}_{style:x}"), exe.clone());
+            assert_eq!(exit, kind, "version {version:x}, style {style:x}: {log}");
+        }
     }
 }

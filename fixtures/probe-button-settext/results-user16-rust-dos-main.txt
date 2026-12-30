@@ -9,6 +9,17 @@ press
 let go
   parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
   parent gets 0111, high word 3
+set text
+  parent gets 0019, high word 6, background FFFFFF, brush FFFFFF
+  parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
+  parent gets 0111, high word 1
+then
+focus
+  parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
+  parent gets 0111, high word 6
+unfocus
+  parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
+  parent gets 0111, high word 7
 button face C0C0C0, window FFFFFF
 kind 0
   parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
@@ -36,6 +47,17 @@ press
 let go
   parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
   parent gets 0111, high word 3
+set text
+  parent gets 0019, high word 6, background FFFFFF, brush FFFFFF
+  parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
+  parent gets 0111, high word 1
+then
+focus
+  parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
+  parent gets 0111, high word 6
+unfocus
+  parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
+  parent gets 0111, high word 7
 button face C0C0C0, window FFFFFF
 kind 0
   parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
@@ -63,6 +85,17 @@ press
 let go
   parent gets 0019, high word 3, background C0C0C0, brush C0C0C0
   parent gets 0111, high word 3
+set text
+  parent gets 0019, high word 6, background C0C0C0, brush C0C0C0
+  parent gets 0019, high word 3, background C0C0C0, brush C0C0C0
+  parent gets 0111, high word 1
+then
+focus
+  parent gets 0019, high word 3, background C0C0C0, brush C0C0C0
+  parent gets 0111, high word 6
+unfocus
+  parent gets 0019, high word 3, background C0C0C0, brush C0C0C0
+  parent gets 0111, high word 7
 button face C0C0C0, window FFFFFF
 kind 0
   parent gets 0019, high word 3, background C0C0C0, brush C0C0C0

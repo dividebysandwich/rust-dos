@@ -689,6 +689,6 @@ groupbox centered, "Old label" to "New"
   set: 0,0 to 89,25, red 0 blue 649 other 487; b000C p0135 p0135
     label 25,3 to 64,12
   style 50000307
-groupbox with a long label, set: 1728 pixels in it, 2412 outside
-groupbox with a long label, paint: 1728 pixels in it, 2412 outside
+groupbox with a long label, set: 1728 pixels in it, 2412 outside (0 red, 2412 blue), 100,10 to 233,27
+groupbox with a long label, paint: 1728 pixels in it, 2412 outside (0 red, 2412 blue), 100,10 to 233,27
 done

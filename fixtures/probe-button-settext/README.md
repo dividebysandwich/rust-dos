@@ -31,17 +31,38 @@ for the group boxes. `results-rust-dos-main.txt` and
 of the 315 stages, the messages differed from Windows' in 133 before and
 differ in none after it.
 
-`BTNTEXT3.EXE` is the same program marked as made for Windows 3.10. Its
-log is `results-310-win98se-86box.txt`, without the rows. There the
-messages differed in 208 stages before and differ in none after.
+`btncases.c` (`BTNCASES.EXE`) has what the first program leaves out: a text
+that doesn't change, an empty and a NULL one, a hidden parent, labels
+longer than the button with a check box beside it, `WS_CLIPSIBLINGS` and
+`WS_CLIPCHILDREN`, fonts, images, `BS_USERBUTTON` and `BS_PUSHBOX` with
+other style bits, pressed, disabled and focused, and buttons made with
+another instance. It logs the messages with the height of the font in the
+DC, the update rectangles, and the pixels in the button and outside it.
+
+`build.sh` marks both programs as made for older versions too, by their
+subsystem version: `BTNTEXT3.EXE` for 3.10, and `BTNCAS30.EXE`,
+`BTNCAS31.EXE` and `BTNCAS35.EXE` for 3.0, 3.10 and 3.51.
 
 `user16.c` is a 16-bit program, marked as made for Windows 3.0, 3.10 and
 4.0 in turn (`USER1630.EXE`, `USER1631.EXE`, `USER1640.EXE`). It makes a
-`BS_USERBUTTON`, presses it and lets it go, and then paints one button of
-each other kind. It logs what the parent is told, and what `DefWindowProc`
-answers to `WM_CTLCOLOR`. `results-user16-win98se-86box.txt` has the three
-logs. rust-dos's are the same but for the last word of `WM_DRAWITEM`, an
-address.
+`BS_USERBUTTON`, presses it and lets it go, sets its text, gives it the
+focus and takes it away, and then paints one button of each other kind. It
+logs what the parent is told, and what `DefWindowProc` answers to
+`WM_CTLCOLOR`.
+
+| Program | Windows 98 SE | rust-dos |
+|---|---|---|
+| `BTNTEXT.EXE` | `results-win98se-86box.txt` | `results-rust-dos-main.txt`, `results-rust-dos-branch.txt` |
+| `BTNTEXT3.EXE` | `results-310-win98se-86box.txt` | |
+| `BTNCASES.EXE` | `results-cases-win98se-86box.txt` | `results-cases-rust-dos-branch.txt` |
+| `BTNCAS31.EXE` | `results-cases-310-win98se-86box.txt` | |
+| `BTNCAS30.EXE` | `results-cases-300-win98se-86box.txt` | |
+| `USER16*.EXE` | `results-user16-win98se-86box.txt` | `results-user16-rust-dos-main.txt` |
+
+`BTNCAS35.EXE`'s messages and styles are `BTNCAS31.EXE`'s. The messages of
+`BTNTEXT.EXE` and `BTNTEXT3.EXE` differed from Windows' in 133 and 208 of
+315 stages before the change. After it, no message and no style of any of
+these programs differs, but for the style in the note on 3.0 below.
 
 ## Results
 
@@ -49,25 +70,43 @@ address.
   one painting: `WM_CTLCOLORBTN` for push buttons and those with
   `BS_PUSHLIKE`, `WM_CTLCOLORSTATIC` for check boxes and radio buttons,
   and `WM_CTLCOLORBTN` and `WM_DRAWITEM` (`ODA_DRAWENTIRE`) for an
-  owner-drawn button. Nothing else is cleared, so an owner-drawn button
-  keeps what its parent drew there.
+  owner-drawn button. It does so for the text that the button has already,
+  too. Nothing else is cleared, so an owner-drawn button keeps what its
+  parent drew there.
 - A group box, whose painting leaves its inside alone, first asks for the
-  `WM_CTLCOLORSTATIC` brush once more and clears the old label with it. It
-  is painted at once, and if it had a label, gets a `WM_PAINT` later.
-- A hidden button's parent gets no message.
+  brush once more and clears the old label with it, by the size of its text
+  even if it shows an image. It is painted at once, and the place of the
+  old label is invalidated, so that a `WM_PAINT` follows if it had one.
+- That place isn't clipped to the box: 134x18 pixels of the parent get the
+  brush beside a label of 217 pixels, and a check box there is painted
+  over. Neither is invalidated. `WS_CLIPSIBLINGS` keeps siblings out of it.
+  The new label isn't clipped either.
+- A group box paints nothing when it is pressed or gets the focus.
+- A button that is hidden, or whose parent is, sends no message.
+- The parent is asked for the colors with the DC's default font. The
+  button's own font is selected after that, also over one that the parent
+  selected. `WM_DRAWITEM` comes with the button's font.
 - A `BS_USERBUTTON` has the style `BS_PUSHBUTTON` once it is made, and
-  looks like one, in a program marked 3.10 or 4.0. In one marked 3.0 it
-  keeps its style, and its parent gets `BN_PAINT`, `BN_HILITE` and
-  `BN_UNHILITE`.
-- In a program marked 3.10 or 3.0, the parent gets `WM_CTLCOLORBTN` for
-  every kind of button, where one marked 4.0 gets `WM_CTLCOLORSTATIC`. A
-  16-bit program sees the same as `CTLCOLOR_BTN` and `CTLCOLOR_STATIC`.
-- A label longer than its group box isn't clipped to the box when it is
-  cleared: 134x18 pixels of the parent beside the box get the brush too,
-  and the `WM_PAINT` after leaves them so. rust-dos clears 132x17: its
-  place for a label is a pixel or two smaller (#5710).
-- A `BS_PUSHBOX` is filled with the `WM_CTLCOLORSTATIC` brush and shows
-  its label, at the left and in the middle of its height, without a box.
+  looks like one, if its instance's module is marked 3.10 or later. With
+  `BS_ICON` or `BS_BITMAP` that takes 4.0. Else it keeps its style: Windows
+  paints the background of the whole and the focus rectangle, and the
+  parent gets `BN_PAINT`, `BN_HILITE`, `BN_UNHILITE` and `BN_DISABLE`.
+- The parent gets `WM_CTLCOLORBTN` for every kind of button whose
+  instance's module is marked for a version before 4.0, and a 16-bit
+  program `CTLCOLOR_BTN` in the same way. A button made with USER32's
+  instance in a program marked 3.10 is one of version 4.0, and one made
+  with no instance has the program's version.
+- A `BS_PUSHBOX` is filled with the brush and shows its label, at the left
+  and in the middle of its height, without a box. With `BS_PUSHLIKE` it
+  isn't filled. Pressed and let go, it is drawn as a push button.
 
-The log also has where the labels are for each alignment, which
-rust-dos places a pixel or two differently (#5710).
+## What still differs
+
+- rust-dos's place for a label is a pixel or two smaller, which the
+  pixel counts and the update rectangles show (#5710).
+- On Windows a `WM_PAINT` draws a group box's long label beside the box
+  too. rust-dos clips it there (#5710).
+- The icon is Windows' own, with other pixels than rust-dos's.
+- In a program marked 3.0, `CreateWindowEx` drops `WS_CLIPSIBLINGS`, and
+  the pixels beside a long label follow from that. There are no 32-bit
+  programs for 3.0, and this wasn't looked into.

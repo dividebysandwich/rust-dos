@@ -774,18 +774,23 @@ pub fn module_index(cpu: &Cpu, handle: u16) -> Option<usize> {
 /// expect 4.0.
 pub fn expects_win3(cpu: &Cpu, pid: u32, instance: u32) -> bool {
     let win16 = &cpu.bus.win32.win16;
-    if pid == 0 || pid != win16.pid {
-        return false;
-    }
+    pid != 0
+        && pid == win16.pid
+        && expected_version(cpu, instance).is_some_and(|version| version < 0x0400)
+}
+
+/// The version of Windows that the header of the Win16 module with the
+/// instance `instance` expects, such as 030Ah for 3.10. None for no such
+/// module, and for the system's.
+pub fn expected_version(cpu: &Cpu, instance: u32) -> Option<u16> {
+    let win16 = &cpu.bus.win32.win16;
     let index = if instance < 0x1_0000 {
         module_index(cpu, instance as u16)
     } else {
         win16.modules.iter().position(|m| m.resources32 == instance)
     };
-    index.is_some_and(|i| {
-        let m = &win16.modules[i];
-        m.builtin.is_none() && m.expected_version < 0x0400
-    })
+    let m = &win16.modules[index?];
+    m.builtin.is_none().then_some(m.expected_version)
 }
 
 /// Whether the Win16 task whose thread is `tid` runs a Windows 3.x
@@ -801,6 +806,13 @@ pub fn task_expects_win3(cpu: &Cpu, tid: u32) -> Option<bool> {
 /// Whether that task's program expects a version of Windows before 3.10.
 pub fn task_expects_win30(cpu: &Cpu, tid: u32) -> bool {
     task_module(cpu, tid).is_some_and(|m| m.builtin.is_none() && m.expected_version < 0x030A)
+}
+
+/// The version of Windows that the header of that task's program expects,
+/// as `expected_version` gives it.
+pub fn task_version(cpu: &Cpu, tid: u32) -> Option<u16> {
+    let m = task_module(cpu, tid)?;
+    m.builtin.is_none().then_some(m.expected_version)
 }
 
 fn task_module(cpu: &Cpu, tid: u32) -> Option<&Module16> {

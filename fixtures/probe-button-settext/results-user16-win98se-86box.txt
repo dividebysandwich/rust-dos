@@ -9,6 +9,14 @@ press
 let go
   parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
   parent gets 0111, high word 3
+set text
+  parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
+  parent gets 0111, high word 1
+then
+focus
+  parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
+unfocus
+  parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
 button face C0C0C0, window FFFFFF
 kind 0
   parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
@@ -23,7 +31,7 @@ kind 7
 kind 11
   parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
   parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
-  parent gets 002B, high word 10039
+  parent gets 002B, high word 9983
 done
 == marked 3.10
 style 50000000
@@ -33,6 +41,13 @@ press
   parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
 let go
   parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
+set text
+  parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
+then
+focus
+  parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
+unfocus
+  parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
 button face C0C0C0, window FFFFFF
 kind 0
   parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
@@ -47,7 +62,7 @@ kind 7
 kind 11
   parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
   parent gets 0019, high word 3, background FFFFFF, brush FFFFFF
-  parent gets 002B, high word 10039
+  parent gets 002B, high word 9959
 done
 == marked 4.0
 style 50000000
@@ -57,6 +72,13 @@ press
   parent gets 0019, high word 3, background C0C0C0, brush C0C0C0
 let go
   parent gets 0019, high word 3, background C0C0C0, brush C0C0C0
+set text
+  parent gets 0019, high word 3, background C0C0C0, brush C0C0C0
+then
+focus
+  parent gets 0019, high word 3, background C0C0C0, brush C0C0C0
+unfocus
+  parent gets 0019, high word 3, background C0C0C0, brush C0C0C0
 button face C0C0C0, window FFFFFF
 kind 0
   parent gets 0019, high word 3, background C0C0C0, brush C0C0C0
@@ -71,5 +93,5 @@ kind 7
 kind 11
   parent gets 0019, high word 3, background C0C0C0, brush C0C0C0
   parent gets 0019, high word 3, background C0C0C0, brush C0C0C0
-  parent gets 002B, high word 9983
+  parent gets 002B, high word 9959
 done

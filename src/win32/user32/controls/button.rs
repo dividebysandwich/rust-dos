@@ -104,6 +104,7 @@ const BN_CLICKED: u32 = 0;
 const BN_PAINT: u32 = 1;
 const BN_HILITE: u32 = 2;
 const BN_UNHILITE: u32 = 3;
+const BN_DISABLE: u32 = 4;
 const BN_DOUBLECLICKED: u32 = 5;
 const BN_SETFOCUS: u32 = 6;
 const BN_KILLFOCUS: u32 = 7;
@@ -365,6 +366,7 @@ const K_SETFOCUS: u32 = 7;
 const K_KILLFOCUS: u32 = 8;
 const K_CLICK: u32 = 9;
 const K_SETCHECK: u32 = 10;
+const K_DISABLE: u32 = 11;
 
 /// The steps painting starts at, in every kind of the button's task.
 const STEP_PAINT: u16 = 20;
@@ -486,15 +488,21 @@ pub fn button_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             BS_GROUPBOX => DLGC_STATIC,
             _ => DLGC_BUTTON,
         }),
+        WM_ENABLE if kind == BS_USERBUTTON && wp == 0 => begin(cpu, hwnd, K_DISABLE, &[]),
         WM_ENABLE => repaint(cpu, hwnd, ODA_DRAWENTIRE, 0),
         WM_CREATE => {
             set_state(cpu, hwnd, 0);
             // The button of Windows 2.x is a push button, but for a
             // program made for a version before 3.10, which draws it on
-            // BN_PAINT (fixtures/probe-button-settext).
-            let tid = user(cpu).window(hwnd).map_or(0, |w| w.tid);
+            // BN_PAINT, and before 4.0 where it has the later BS_ICON or
+            // BS_BITMAP (fixtures/probe-button-settext).
+            let since = if style & (BS_ICON | BS_BITMAP) == 0 {
+                0x3_000A
+            } else {
+                0x4_0000
+            };
             if kind == BS_USERBUTTON
-                && !crate::win16::task_expects_win30(cpu, tid)
+                && window::instance_version(cpu, hwnd) >= since
                 && let Some(w) = user(cpu).window_mut(hwnd)
             {
                 w.style = style & !0x0F | BS_PUSHBUTTON;
@@ -675,6 +683,11 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 Next::Done(0)
             }
         },
+        K_DISABLE => match t.step {
+            0 => repaint_then(cpu, t, ODA_DRAWENTIRE, 0, 1),
+            1 => notify_from(cpu, t, BN_DISABLE, 2),
+            _ => Next::Done(0),
+        },
         K_CLICK => match t.step {
             0 => window::send(cpu, hwnd, WM_LBUTTONDOWN, 0, 0, 1),
             1 => window::send(cpu, hwnd, WM_LBUTTONUP, 0, 0, 2),
@@ -799,16 +812,30 @@ fn up_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
+/// Select the button's font, if it has one, into the DC of its painting:
+/// after its parent was asked for the colors
+/// (fixtures/probe-button-settext).
+fn select_font(cpu: &mut Cpu, t: &mut Task) {
+    let (hwnd, hdc) = (t.var(P_HWND), t.var(P_HDC));
+    let font = button(cpu, hwnd).font;
+    // A save state can have it selected before.
+    if font != 0 && t.var(P_FONT) == 0 {
+        let old = gdi32::dc::select_object(cpu, &[hdc, font]).unwrap_or(0);
+        t.set(P_FONT, old);
+    }
+}
+
 /// The message that asks the parent of the button `hwnd`, which has the
 /// style `style`, for its colors: WM_CTLCOLORBTN for each kind that is a
-/// push button or drawn by its parent, and for every kind in a program made
-/// for a version of Windows before 4.0 (fixtures/probe-button-settext).
+/// push button or drawn by its parent, and for every kind made with the
+/// instance of a program for a version of Windows before 4.0
+/// (fixtures/probe-button-settext).
 fn color_message(cpu: &mut Cpu, hwnd: u32, style: u32) -> u32 {
     let kind = style & 0x0F;
     let push = kind <= BS_DEFPUSHBUTTON || style & BS_PUSHLIKE != 0;
     let button =
         kind != BS_GROUPBOX && (push || kind == BS_USERBUTTON || kind == BS_OWNERDRAW);
-    if button || window::thread_expects_win3(cpu, hwnd) {
+    if button || window::instance_version(cpu, hwnd) < 0x4_0000 {
         WM_CTLCOLORBTN
     } else {
         WM_CTLCOLORSTATIC
@@ -833,11 +860,6 @@ fn settext_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if hdc == 0 {
                 return Next::call(0, &[], 2);
             }
-            let font = button(cpu, hwnd).font;
-            if font != 0 {
-                let old = gdi32::dc::select_object(cpu, &[hdc, font]).unwrap_or(0);
-                t.set(P_FONT, old);
-            }
             let parent = parent_of(cpu, hwnd);
             let msg = color_message(cpu, hwnd, BS_GROUPBOX);
             window::send(cpu, parent, msg, hdc, hwnd, 1)
@@ -853,8 +875,11 @@ fn settext_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             };
             // The DC reaches over the parent (CS_PARENTDC), and nothing
             // clips a label longer than its box to the box: Windows clears
-            // the parent beside it too, and leaves it so.
-            if let Some((_, _, back)) = group_label(cpu, hwnd, hdc) {
+            // the parent beside it too, and leaves it so. The place is the
+            // text's for a box that shows an image as well.
+            select_font(cpu, t);
+            let style = style_of(cpu, hwnd) & !(BS_ICON | BS_BITMAP);
+            if let Some((_, _, back)) = group_label(cpu, hwnd, hdc, style) {
                 paint::fill(cpu, hdc, back, brush);
                 paint::erase_area(cpu, hwnd, back);
             }
@@ -949,7 +974,12 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     match t.step - STEP_PAINT {
         0 => open(cpu, t, STEP_PAINT + 1),
         1 => {
-            let hdc = prepare(cpu, t, value, b.font);
+            let hdc = prepare(cpu, t, value, 0);
+            if kind == BS_GROUPBOX && hdc != 0 {
+                // A label longer than its box goes past it.
+                unclip(cpu, hdc, t.var(P_CLIP));
+                t.set(P_CLIP, 0);
+            }
             if hdc == 0 {
                 return close(cpu, t, STEP_PAINT + 4);
             }
@@ -971,6 +1001,7 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let parent = parent_of(cpu, hwnd);
                 default_color(cpu, parent, hdc, msg)
             };
+            select_font(cpu, t);
             match kind {
                 BS_OWNERDRAW => {
                     let dis = t.scratch + DRAWITEM;
@@ -980,21 +1011,36 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     return window::send(cpu, parent, WM_DRAWITEM, id, dis, STEP_PAINT + 3);
                 }
                 BS_USERBUTTON => {
+                    // Its parent draws it, but for the background of the
+                    // whole and the rectangle of the focus.
                     let rc = client_rect(cpu, hwnd);
-                    paint::fill(cpu, hdc, rc, brush);
-                    if action == ODA_FOCUS || b.state & HASFOCUS != 0 {
+                    let whole = action == ODA_DRAWENTIRE;
+                    if whole && style & BS_PUSHLIKE == 0 {
+                        paint::fill(cpu, hdc, rc, brush);
+                    }
+                    let shown = style & (BS_ICON | BS_BITMAP) == 0
+                        || label_rect(cpu, hwnd, hdc, rc, style).is_some();
+                    if shown && (action == ODA_FOCUS || whole && b.state & HASFOCUS != 0) {
                         focus_rect(cpu, hdc, rc);
                     }
                     let code = match action {
-                        ODA_FOCUS if b.state & HASFOCUS != 0 => BN_SETFOCUS,
-                        ODA_FOCUS => BN_KILLFOCUS,
+                        // WM_SETFOCUS and WM_KILLFOCUS tell of the focus,
+                        // for a button with BS_NOTIFY.
+                        ODA_FOCUS => return close(cpu, t, STEP_PAINT + 4),
                         ODA_SELECT if b.state & HIGHLIGHTED != 0 => BN_HILITE,
                         ODA_SELECT => BN_UNHILITE,
                         _ => BN_PAINT,
                     };
                     return notify_from(cpu, t, code, STEP_PAINT + 3);
                 }
+                // Pressed, or as it gets the focus, it stays as it is.
+                BS_GROUPBOX if action != ODA_DRAWENTIRE => {}
                 BS_GROUPBOX => paint_group(cpu, hwnd, hdc, brush, style),
+                // Pressed and let go, it is drawn as a push button.
+                BS_PUSHBOX if action == ODA_SELECT => {
+                    paint_push(cpu, hwnd, hdc, action, style, b.state)
+                }
+                BS_PUSHBOX => paint_check(cpu, hwnd, hdc, action, brush, style, b.state),
                 _ if push => paint_push(cpu, hwnd, hdc, action, style, b.state),
                 _ => paint_check(cpu, hwnd, hdc, action, brush, style, b.state),
             }
@@ -1082,11 +1128,18 @@ fn text_flags(style: u32, ex: u32) -> u32 {
     flags
 }
 
-/// The label's rectangle in `rc` and its DrawText flags
-/// (BUTTON_CalcLabelRect), or None when there is no label.
-fn label_rect(cpu: &mut Cpu, hwnd: u32, hdc: u32, rc: Rect) -> Option<(u32, Rect)> {
+/// The rectangle in `rc` of the label that a button of the style `style`
+/// shows, and its DrawText flags (BUTTON_CalcLabelRect), or None when there
+/// is no label.
+fn label_rect(
+    cpu: &mut Cpu,
+    hwnd: u32,
+    hdc: u32,
+    rc: Rect,
+    style: u32,
+) -> Option<(u32, Rect)> {
     let w = user(cpu).window(hwnd)?;
-    let (style, ex) = (w.style, w.ex_style);
+    let ex = w.ex_style;
     let label = w.text.clone();
     let image = w.control.button.image;
     let flags = text_flags(style, ex);
@@ -1233,7 +1286,7 @@ fn paint_push(cpu: &mut Cpu, hwnd: u32, hdc: u32, action: u32, style: u32, state
             flags |= DFCS_CHECKED;
         }
         paint::frame_control(cpu, hdc, rc, DFC_BUTTON, flags);
-        match label_rect(cpu, hwnd, hdc, rc) {
+        match label_rect(cpu, hwnd, hdc, rc, style) {
             Some((flags, r)) => {
                 let r = if pushed { r.offset(1, 1) } else { r };
                 let text = user(cpu).color(COLOR_BTNTEXT);
@@ -1243,6 +1296,8 @@ fn paint_push(cpu: &mut Cpu, hwnd: u32, hdc: u32, action: u32, style: u32, state
             }
             None => focus = false,
         }
+    } else if style & (BS_ICON | BS_BITMAP) != 0 {
+        focus = label_rect(cpu, hwnd, hdc, rc, style).is_some();
     }
     if focus && (action == ODA_FOCUS || state & HASFOCUS != 0) {
         let r = Rect::new(rc.left + 2, rc.top + 2, rc.right - 2, rc.bottom - 2);
@@ -1254,7 +1309,8 @@ fn paint_push(cpu: &mut Cpu, hwnd: u32, hdc: u32, action: u32, style: u32, state
 }
 
 /// A check box or a radio button (CB_Paint), or a BS_PUSHBOX, which is a
-/// label alone (fixtures/probe-button-settext).
+/// label alone, and with BS_PUSHLIKE has no background
+/// (fixtures/probe-button-settext).
 fn paint_check(
     cpu: &mut Cpu,
     hwnd: u32,
@@ -1276,14 +1332,14 @@ fn paint_check(
         rtext.left += CHECK_SIZE + 4;
         rbox.right = CHECK_SIZE;
     }
-    if action == ODA_SELECT && boxed {
+    if action == ODA_SELECT {
         paint::fill(cpu, hdc, rbox, brush);
     }
-    if action == ODA_DRAWENTIRE {
+    if action == ODA_DRAWENTIRE && (boxed || style & BS_PUSHLIKE == 0) {
         paint::fill(cpu, hdc, client, brush);
     }
     let area = rtext;
-    let label = label_rect(cpu, hwnd, hdc, rtext);
+    let label = label_rect(cpu, hwnd, hdc, rtext, style);
     if let Some((_, r)) = label {
         rtext = r;
         rbox.top = r.top;
@@ -1355,19 +1411,20 @@ fn paint_group(cpu: &mut Cpu, hwnd: u32, hdc: u32, brush: u32, style: u32) {
     frame.top += height / 2 - 1;
     let flat = if style & BS_FLAT != 0 { BF_FLAT } else { 0 };
     paint::edge(cpu, hdc, frame, EDGE_ETCHED, BF_RECT | flat);
-    let Some((flags, r, back)) = group_label(cpu, hwnd, hdc) else {
+    let Some((flags, r, back)) = group_label(cpu, hwnd, hdc, style) else {
         return;
     };
     paint::fill(cpu, hdc, back, brush);
     draw_label(cpu, hwnd, hdc, flags, r);
 }
 
-/// A group box's label: its DrawText flags, its place and the part of the
-/// frame that is cleared for it. None for an empty one.
-fn group_label(cpu: &mut Cpu, hwnd: u32, hdc: u32) -> Option<(u32, Rect, Rect)> {
+/// The label of a group box of the style `style`: its DrawText flags, its
+/// place and the part of the frame that is cleared for it. None for an
+/// empty one.
+fn group_label(cpu: &mut Cpu, hwnd: u32, hdc: u32, style: u32) -> Option<(u32, Rect, Rect)> {
     let rc = client_rect(cpu, hwnd);
     let inner = Rect::new(rc.left + 7, rc.top - 1, rc.right - 7, rc.bottom + 1);
-    let (flags, r) = label_rect(cpu, hwnd, hdc, inner)?;
+    let (flags, r) = label_rect(cpu, hwnd, hdc, inner, style)?;
     let back = Rect::new(r.left - 1, r.top, r.right + 1, r.bottom + 1);
     Some((flags, r, back))
 }

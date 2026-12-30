@@ -867,6 +867,6 @@ groupbox centered, "Old label" to "New"
     label 25,3 to 64,12
     other 0,3 to 89,25, rows 0=22-66:45 1=22-66:45 2=22-66:45 3=22-66:41 4=22-66:40 5=22-66:39 6=22-66:23 7=22-66:22 8=22-66:19 9=22-66:27 10=22-66:25 11=22-66:26 12=22-66:27 13=22-66:45 14=22-66:45 15=22-66:45 16=22-66:45 17=22-66:45
   style 50000307
-groupbox with a long label, set: 1728 pixels in it, 2412 outside (2412 red), 100,10 to 233,27
-groupbox with a long label, paint: 1728 pixels in it, 2412 outside (2412 red), 100,10 to 233,27
+groupbox with a long label, set: 1728 pixels in it, 2412 outside (2412 red, 0 blue), 100,10 to 233,27
+groupbox with a long label, paint: 1728 pixels in it, 2412 outside (2412 red, 0 blue), 100,10 to 233,27
 done

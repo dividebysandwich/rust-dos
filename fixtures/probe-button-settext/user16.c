@@ -1,5 +1,6 @@
 /* USER16.EXE: what a BS_USERBUTTON of a 16-bit program is once it is made,
-   and what its parent is told when it is painted, pressed and let go. Then
+   and what its parent is told when it is painted, pressed and let go, when
+   its text is set and when it gets and loses the focus. Then
    which WM_CTLCOLOR the parent gets as each other kind of button is painted
    (3 is CTLCOLOR_BTN, 6 is CTLCOLOR_STATIC), and the colors that
    DefWindowProc answers with: the DC's background and the brush's. The
@@ -73,6 +74,15 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     SendMessage(b, BM_SETSTATE, 1, 0);
     say("let go\r\n");
     SendMessage(b, BM_SETSTATE, 0, 0);
+    say("set text\r\n");
+    SetWindowText(b, "New");
+    say("then\r\n");
+    while (PeekMessage(&msg, 0, 0, 0, PM_REMOVE))
+        DispatchMessage(&msg);
+    say("focus\r\n");
+    SetFocus(b);
+    say("unfocus\r\n");
+    SetFocus(p);
     DestroyWindow(b);
     wsprintf(line, "button face %06lX, window %06lX\r\n",
              GetSysColor(COLOR_BTNFACE), GetSysColor(COLOR_WINDOW));
