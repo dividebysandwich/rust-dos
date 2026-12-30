@@ -138,11 +138,7 @@ fn loaded(
     fs::write(dir.join("GAME").join(name), &dll).unwrap();
     fs::write(dir.join("GAME/T.EXE"), program(load)).unwrap();
     // Another file of the name on the list stands for an unknown one.
-    let known = if listed {
-        dll
-    } else {
-        library("OTHER.DLL")
-    };
+    let known = if listed { dll } else { library("OTHER.DLL") };
     let (mut cpu, lines) = machine(&dir, &[entry(name, &known, false)]);
     cpu.bus.bypass_wrappers = bypass;
     let code = run(&mut cpu, "C:\\GAME\\T.EXE");
