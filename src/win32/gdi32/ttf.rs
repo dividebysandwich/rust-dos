@@ -1,10 +1,11 @@
 //! TrueType fonts from files, as AddFontResourceA adds them: a program's
 //! own .TTF (or each font of a .TTC). GDI draws them as Windows 98 does
 //! without font smoothing: the outlines hinted by the font's own
-//! instructions where it has them, at the size the logical font asks
-//! for, and filled one bit a pixel. Each character moves on by its width
-//! in the font's `hdmx` table at that size, else by its hinted advance,
-//! else by its advance scaled.
+//! instructions where it has them and its `gasp` table doesn't leave the
+//! size out, at the size the logical font asks for, and filled one bit a
+//! pixel with the dropout control that the font asks for (`scan`). Each
+//! character moves on by its width in the font's `hdmx` table at that
+//! size, else by its hinted advance, else by its advance scaled.
 //!
 //! The metrics are the file's as Windows 98 scales them: usWinAscent and
 //! usWinDescent make the cell, the em is the cell less the internal
@@ -17,10 +18,15 @@ use std::rc::Rc;
 use ab_glyph_rasterizer::{Point, Rasterizer, point};
 use skrifa::outline::{DrawSettings, Engine, HintingInstance, HintingOptions, OutlinePen, Target};
 use skrifa::raw::TableProvider;
+use skrifa::raw::tables::glyf::{Glyf, Glyph};
+use skrifa::raw::tables::loca::Loca;
 use skrifa::raw::tables::os2::SelectionFlags;
 use skrifa::raw::types::Tag;
 use skrifa::string::StringId;
 use skrifa::{FontRef, GlyphId, MetadataProvider, instance::LocationRef, instance::Size};
+
+use super::scan;
+use super::scan_control::{Dropout, ScanControl};
 
 /// The fonts of a collection read at most.
 const MOST_FONTS: u32 = 16;
@@ -297,7 +303,7 @@ impl Ttf {
         let own = scale(self.average, ppem, upem);
         let (x_ppem, average) = if device_width > 0 && own > 0 {
             let w = device_width.min(1024);
-            ((ppem * w / own).clamp(1, MOST_PPEM), w)
+            (stretched(ppem, w, own).clamp(1, MOST_PPEM), w)
         } else {
             (ppem, own)
         };
@@ -372,15 +378,33 @@ impl Ttf {
         let size = Size::new(ppem as f32);
         let outlines = font.outline_glyphs();
         let charmap = font.charmap();
-        let hinting = ((x_ppem == ppem || condensed) && outlines.prefer_interpreter())
-            .then(|| {
-                let options = HintingOptions {
-                    engine: Engine::Interpreter,
-                    target: Target::Mono,
-                };
-                HintingInstance::new(&outlines, size, LocationRef::default(), options).ok()
-            })
+        let table = |tag: &[u8; 4]| match font.table_data(Tag::new(tag)) {
+            Some(data) => data.as_bytes(),
+            None => &[],
+        };
+        let (fpgm, prep, cvt) = (table(b"fpgm"), table(b"prep"), table(b"cvt "));
+        let sizes = (if condensed { ppem } else { x_ppem }, ppem);
+        let mut scan = ScanControl::new(fpgm, prep, cvt, self.units_per_em, sizes);
+        // Whether the glyphs' instructions move their points at this size:
+        // its `gasp` table can leave a small one as it is, and so can `prep`.
+        let fitted = outlines.prefer_interpreter()
+            && (condensed || grid_fitted(&font, ppem) && !scan.glyphs_off());
+        let hinted = |size: Size| {
+            let options = HintingOptions {
+                engine: Engine::Interpreter,
+                target: Target::Mono,
+            };
+            let hinting = HintingInstance::new(&outlines, size, LocationRef::default(), options);
+            hinting.ok().filter(|_| fitted)
+        };
+        let hinting = hinted(size);
+        // The size across of a stretched font, which is hinted at each of
+        // its two sizes (`Path::with_columns_of`).
+        let across = Size::new(x_ppem as f32);
+        let wide = (x_ppem != ppem && !condensed && hinting.is_some())
+            .then(|| hinted(across))
             .flatten();
+        let glyphs = Glyphs::of(&font);
         let metrics = font.glyph_metrics(size, LocationRef::default());
         let hdmx = (x_ppem == ppem)
             .then(|| font.hdmx().ok()?.record_for_size(ppem as u8))
@@ -401,14 +425,26 @@ impl Ttf {
                     };
                     g.draw(settings, &mut pen).ok()
                 });
+                let (mut adjusted, mut stretch) = (adjusted, stretch);
+                if let Some(h) = &wide
+                    && let Some(g) = outlines.get(id)
+                {
+                    let mut columns = Path::default();
+                    let settings = DrawSettings::hinted(h, false);
+                    if let Ok(a) = g.draw(settings, &mut columns)
+                        && pen.with_columns_of(&columns)
+                    {
+                        adjusted = Some(a);
+                        stretch = 1.0;
+                    }
+                }
                 let advance = hdmx
                     .as_ref()
                     .and_then(|r| r.widths().get(id.to_u32() as usize).map(|&w| w as i32))
                     .or_else(|| {
                         adjusted
                             .and_then(|a| a.advance_width)
-                            .map(|w| if condensed { w * stretch } else { w })
-                            .map(|w| w.round() as i32)
+                            .map(|w| (w * stretch).round() as i32)
                     })
                     .unwrap_or_else(|| {
                         (metrics.advance_width(id).unwrap_or(0.0) * stretch).round() as i32
@@ -430,8 +466,13 @@ impl Ttf {
                     let low = (ascent as f32 - pen.lowest()).ceil() as i32;
                     ascent -= (low - m.height).max(0);
                 }
-                let (mut rows, stride, mut offset, clipped) =
-                    pen.fill(stretch, ascent, m.height, thin);
+                let (mut rows, stride, mut offset, clipped) = match thin {
+                    Some(cell) => pen.fill_condensed(stretch, ascent, m.height, cell),
+                    None => {
+                        let dropout = scan.of_glyph(glyphs.instructions(id));
+                        pen.fill(stretch, dropout, ascent, m.height)
+                    }
+                };
                 if let Some(cell) = cell
                     && !within
                 {
@@ -574,6 +615,56 @@ fn family_of(panose: &[u8], fixed: bool) -> u8 {
     }
 }
 
+/// The pixels to the em across of a font `ppem` pixels to the em, whose own
+/// average width is `own` there, with the average width `width` asked for:
+/// the scale is a fixed point number with 16 bits for the fraction, and
+/// what is left of a pixel is dropped, so that 6 / 5 of 10 pixels are 11
+/// (fixtures/probe-truetype-dropout).
+pub(super) fn stretched(ppem: i32, width: i32, own: i32) -> i32 {
+    let (width, own) = (width as i64, own as i64);
+    let factor = (width * 65536 * 2 + own) / (2 * own);
+    ((ppem as i64 * factor) >> 16) as i32
+}
+
+/// Whether a font without smoothing is hinted at `ppem` pixels to the em:
+/// unless its `gasp` table says that this size isn't.
+fn grid_fitted(font: &FontRef, ppem: i32) -> bool {
+    const GRIDFIT: u16 = 1;
+    let Ok(gasp) = font.gasp() else {
+        return true;
+    };
+    let ranges = gasp.gasp_ranges();
+    let range = ranges.iter().find(|r| ppem <= i32::from(r.range_max_ppem()));
+    range.is_none_or(|r| r.range_gasp_behavior().bits() & GRIDFIT != 0)
+}
+
+/// The glyphs of a font as its tables have them.
+struct Glyphs<'a> {
+    tables: Option<(Loca<'a>, Glyf<'a>)>,
+}
+
+impl<'a> Glyphs<'a> {
+    fn of(font: &FontRef<'a>) -> Glyphs<'a> {
+        let tables = font.loca(None).ok().zip(font.glyf().ok());
+        Glyphs { tables }
+    }
+
+    /// The glyph `id`. None for an empty one, or in a font whose outlines
+    /// aren't TrueType's.
+    fn glyph(&self, id: GlyphId) -> Option<Glyph<'a>> {
+        let (loca, glyf) = self.tables.as_ref()?;
+        loca.get_glyf(id, glyf).ok()?
+    }
+
+    fn instructions(&self, id: GlyphId) -> &'a [u8] {
+        match self.glyph(id) {
+            Some(Glyph::Simple(g)) => g.instructions(),
+            Some(Glyph::Composite(g)) => g.instructions().unwrap_or_default(),
+            None => &[],
+        }
+    }
+}
+
 /// An outline's segments in pixels, y up from the baseline.
 #[derive(Default)]
 struct Path {
@@ -590,6 +681,14 @@ enum Segment {
 
 impl Segment {
     fn points(&self) -> &[(f32, f32)] {
+        match self {
+            Segment::Line(p) => p,
+            Segment::Quad(p) => p,
+            Segment::Cubic(p) => p,
+        }
+    }
+
+    fn points_mut(&mut self) -> &mut [(f32, f32)] {
         match self {
             Segment::Line(p) => p,
             Segment::Quad(p) => p,
@@ -675,16 +774,39 @@ impl OutlinePen for Path {
     }
 
     fn close(&mut self) {
-        if self.last != self.first {
-            self.segments.push(Segment::Line([self.last, self.first]));
-        }
+        // Also where the last point is on the first, which one size of a
+        // glyph can have and another not (`Path::with_columns_of`).
+        self.segments.push(Segment::Line([self.last, self.first]));
         self.last = self.first;
     }
 }
 
-/// Where `Path::fill` puts a narrowed glyph: a cell `width` columns wide,
-/// for a glyph whose own advance is `advance`. One that `joins` the next in
-/// a line takes the whole cell.
+/// Round up the points of `outline` that are halfway between the control
+/// points of two curves, which a font leaves out: skrifa rounds them down.
+fn round_joints_up(outline: &mut [scan::Segment]) {
+    use scan::Segment::Curve;
+    for i in 1..outline.len() {
+        let (Curve(_, before, joint), Curve(start, after, _)) = (outline[i - 1], outline[i])
+        else {
+            continue;
+        };
+        let sum = (before.0 + after.0, before.1 + after.1);
+        if joint != start || joint != (sum.0 >> 1, sum.1 >> 1) {
+            continue;
+        }
+        let up = ((sum.0 + 1) >> 1, (sum.1 + 1) >> 1);
+        if let Curve(.., end) = &mut outline[i - 1] {
+            *end = up;
+        }
+        if let Curve(start, ..) = &mut outline[i] {
+            *start = up;
+        }
+    }
+}
+
+/// Where `Path::fill_condensed` puts a narrowed glyph: a cell `width`
+/// columns wide, for a glyph whose own advance is `advance`. One that
+/// `joins` the next in a line takes the whole cell.
 struct Cell {
     width: i32,
     advance: f32,
@@ -699,28 +821,77 @@ impl Path {
         points.map(|p| p.1).reduce(f32::min).unwrap_or(0.0)
     }
 
-    /// The outline filled one bit a pixel, stretched across by
-    /// `stretch`, in a cell `height` rows high whose baseline is `ascent`
-    /// rows down: each row's lit pixels from the column `offset` (the
-    /// return's third), lit where the outline covers at least half of
-    /// the pixel. A row is the return's second number of words, with a
-    /// column to spare right of the glyph for a bold font's smear. A
-    /// glyph wider than `MOST_WIDTH` loses its right part, which the
-    /// return's fourth tells.
-    ///
-    /// With `thin`, the glyph is put in the middle of that cell and leaves
-    /// its last column free, unless it joins the next one. Its left and
-    /// right edges are on whole columns, where a "0" with one of them
-    /// between two columns looked like a "D".
-    /// A part of it that crosses the middle of a row without lighting a
-    /// pixel there lights the one at its middle, and a stem half in each of
-    /// two columns doesn't light both.
+    /// Take each point's place across from `columns`, the same glyph's
+    /// outline at another size: the outline that a size with more pixels to
+    /// the em one way than the other gets. Instructions move points across
+    /// by the one size and up by the other. False, with nothing changed,
+    /// if the outlines don't have the same segments.
+    fn with_columns_of(&mut self, columns: &Path) -> bool {
+        let same = |(a, b): (&Segment, &Segment)| a.points().len() == b.points().len();
+        if self.segments.len() != columns.segments.len()
+            || !self.segments.iter().zip(&columns.segments).all(same)
+        {
+            return false;
+        }
+        for (s, c) in self.segments.iter_mut().zip(&columns.segments) {
+            for (to, from) in s.points_mut().iter_mut().zip(c.points()) {
+                to.0 = from.0;
+            }
+        }
+        true
+    }
+
+    /// The outline filled one bit a pixel as Windows 98 fills it (`scan`),
+    /// stretched across by `stretch`, in a cell `height` rows high whose
+    /// baseline is `ascent` rows down: each row's lit pixels from the
+    /// column `offset` (the return's third). A row is the return's second
+    /// number of words, with a column to spare right of the glyph for a
+    /// bold font's smear. A glyph wider than `MOST_WIDTH` loses its right
+    /// part, which the return's fourth tells.
     fn fill(
+        &self,
+        stretch: f32,
+        dropout: Dropout,
+        ascent: i32,
+        height: i32,
+    ) -> (Vec<u64>, usize, i32, bool) {
+        // The rasterizer's units, far more of them than a glyph has.
+        const MOST: f32 = (1 << 24) as f32;
+        let unit = |v: f32| (v * 64.0).round().clamp(-MOST, MOST) as i32;
+        let at = |(x, y): (f32, f32)| (unit(x * stretch), unit(y));
+        let mut outline = Vec::with_capacity(self.segments.len());
+        for s in &self.segments {
+            match s {
+                Segment::Line([a, b]) => outline.push(scan::Segment::Line(at(*a), at(*b))),
+                Segment::Quad([a, b, c]) => {
+                    outline.push(scan::Segment::Curve(at(*a), at(*b), at(*c)));
+                }
+                Segment::Cubic(_) => {
+                    let lines = s.lines();
+                    let line = |l: &[(f32, f32); 2]| scan::Segment::Line(at(l[0]), at(l[1]));
+                    outline.extend(lines.iter().map(line));
+                }
+            }
+        }
+        round_joints_up(&mut outline);
+        let p = scan::fill(&outline, dropout, ascent, height, MOST_WIDTH);
+        (p.rows, p.stride, p.left, p.clipped)
+    }
+
+    /// `fill` for a glyph made narrower than its font's (`draw_condensed`),
+    /// put in the middle of the cell `cell`, whose last column it leaves
+    /// free, unless it joins the next one. Its left and right edges are on
+    /// whole columns, where a "0" with one of them between two columns
+    /// looked like a "D". A pixel is lit where the outline covers more than
+    /// half of it, by a bit, so that a stem half in each of two columns
+    /// doesn't light both. A part of it that crosses the middle of a row
+    /// without lighting a pixel there lights the one at its middle.
+    fn fill_condensed(
         &self,
         stretch: f32,
         ascent: i32,
         height: i32,
-        thin: Option<Cell>,
+        cell: Cell,
     ) -> (Vec<u64>, usize, i32, bool) {
         let height = height.max(0) as usize;
         let all = self.segments.iter().flat_map(|s| s.points());
@@ -734,23 +905,17 @@ impl Path {
         }
         // Where a point comes across: from its place in the outline.
         let (from, wide) = (x0, x1 - x0);
-        if let Some(cell) = &thin {
-            let room = (cell.width - 1).max(1) as f32;
-            let columns = wide.round().clamp(1.0, room);
-            let middle = (cell.width as f32 - cell.advance) / 2.0;
-            let edge = (x0 + middle).round().clamp(0.0, room - columns);
-            (x0, x1) = if cell.joins {
-                (0.0, cell.width.max(1) as f32)
-            } else {
-                (edge, edge + columns)
-            };
-        }
-        let (edge, columns) = (x0, x1 - x0);
-        let across = |x: f32| match thin {
-            Some(_) => edge + (x * stretch - from) * columns / wide,
-            None => x * stretch,
+        let room = (cell.width - 1).max(1) as f32;
+        let columns = wide.round().clamp(1.0, room);
+        let middle = (cell.width as f32 - cell.advance) / 2.0;
+        let edge = (x0 + middle).round().clamp(0.0, room - columns);
+        (x0, x1) = if cell.joins {
+            (0.0, cell.width.max(1) as f32)
+        } else {
+            (edge, edge + columns)
         };
-        let least = if thin.is_some() { 0.56 } else { 0.5 };
+        let (edge, columns) = (x0, x1 - x0);
+        let across = |x: f32| edge + (x * stretch - from) * columns / wide;
         let (left, top) = (x0.floor(), y0.floor());
         let full = (x1.ceil() - left) as i32;
         let stride = (full.min(MOST_WIDTH) as usize + 1).div_ceil(64);
@@ -783,7 +948,7 @@ impl Path {
         let top = top as i32;
         r.for_each_pixel_2d(|x, y, coverage| {
             let row = top + y as i32;
-            if coverage >= least
+            if coverage >= 0.56
                 && let Some(x) = x.checked_sub(1)
                 && x < MOST_WIDTH as u32
                 && let Ok(row) = usize::try_from(row)
@@ -793,18 +958,16 @@ impl Path {
                 rows[row * stride + x / 64] |= 1 << (x % 64);
             }
         });
-        if thin.is_some() {
-            let place = |(x, y): (f32, f32)| (across(x) - left, ascent as f32 - y);
-            let lines: Vec<_> = self.segments.iter().flat_map(|s| s.lines()).collect();
-            for (y, row) in rows.chunks_mut(stride).enumerate() {
-                for (from, to) in spans(&lines, y as f32 + 0.5, place) {
-                    let lit = |x: i32| row[x as usize / 64] >> (x % 64) & 1 != 0;
-                    let last = 64 * stride as i32 - 1;
-                    let (first, end) = (from.floor() as i32, to.floor() as i32);
-                    if !(first.clamp(0, last)..=end.clamp(0, last)).any(lit) {
-                        let x = (((from + to) / 2.0).floor() as i32).clamp(0, last);
-                        row[x as usize / 64] |= 1 << (x % 64);
-                    }
+        let place = |(x, y): (f32, f32)| (across(x) - left, ascent as f32 - y);
+        let lines: Vec<_> = self.segments.iter().flat_map(|s| s.lines()).collect();
+        for (y, row) in rows.chunks_mut(stride).enumerate() {
+            for (from, to) in spans(&lines, y as f32 + 0.5, place) {
+                let lit = |x: i32| row[x as usize / 64] >> (x % 64) & 1 != 0;
+                let last = 64 * stride as i32 - 1;
+                let (first, end) = (from.floor() as i32, to.floor() as i32);
+                if !(first.clamp(0, last)..=end.clamp(0, last)).any(lit) {
+                    let x = (((from + to) / 2.0).floor() as i32).clamp(0, last);
+                    row[x as usize / 64] |= 1 << (x % 64);
                 }
             }
         }
@@ -1008,12 +1171,81 @@ pub(super) mod tests {
         path.line_to(0.5, 0.0);
         path.close();
         let cell = Cell { width: 7, advance: 6.0, joins: false };
-        let (thin, stride, ..) = path.fill(0.8, 10, 10, Some(cell));
+        let (thin, stride, ..) = path.fill_condensed(0.8, 10, 10, cell);
         assert_eq!(stride, 1);
         let lit: Vec<u32> = thin.iter().map(|r| r.count_ones()).collect();
         assert_eq!(lit, [1; 10]);
-        let (plain, ..) = path.fill(0.8, 10, 10, None);
+        let (plain, ..) = path.fill(0.8, Dropout::Off, 10, 10);
         assert!(plain.contains(&0));
+    }
+
+    /// The characters "!" to "~" of the built-in fonts, as Windows 98 SE
+    /// draws them from the same files: its hash of each one's pixels, at the
+    /// sizes and widths that the probe's list has hashes for. The few that
+    /// differ do by a pixel or two. The advances are in the hash of each
+    /// size, with accents, whose places differ more often.
+    #[test]
+    fn small_text_is_windows_98s() {
+        const LOG: &str =
+            include_str!("../../../fixtures/probe-truetype-dropout/results-win98se-86box.txt");
+        const FILES: [&str; 12] = [
+            "SANS", "SANSB", "SANSI", "SANSZ", "SERF", "SERFB", "SERFI", "SERFZ", "MONO", "MONOB",
+            "MONOI", "MONOZ",
+        ];
+        let hash = |bytes: &[u8]| {
+            let one = |h: u32, b: &u8| (h ^ *b as u32).wrapping_mul(16777619);
+            let h = bytes.iter().fold(2166136261u32, one);
+            (h >> 16 ^ h) as u16
+        };
+        let mut lines = LOG.lines().peekable();
+        let (mut same, mut all) = (0, 0);
+        while let Some(line) = lines.next() {
+            let Some(hashes) = lines.next_if(|l| l.starts_with(' ')) else {
+                continue;
+            };
+            let (name, rest) = line.split_once(".TTF ").unwrap();
+            let Some(style) = FILES.iter().position(|f| *f == name) else {
+                continue;
+            };
+            let (size, _) = rest.split_once(':').unwrap();
+            let (height, width) = size.split_once(" x ").unwrap();
+            let font = Ttf::parse(super::super::truetype::outlines(style).to_vec(), 0).unwrap();
+            let m = font.metrics(height.parse().unwrap(), width.parse().unwrap(), false);
+            let drawn = font.draw(&m, |b| Some(b as u32));
+            let mut here = 0;
+            for (c, theirs) in (0x21..0x7F).zip(hashes.split_whitespace()) {
+                let g = &drawn[c];
+                let lit = |x: usize, y: usize| g.rows[y * g.stride + x / 64] >> (x % 64) & 1 != 0;
+                let rows = g.rows.len() / g.stride;
+                let pixels = (0..rows).flat_map(|y| (0..64 * g.stride).map(move |x| (x, y)));
+                let pixels: Vec<_> = pixels.filter(|&(x, y)| lit(x, y)).collect();
+                let columns = pixels.iter().map(|p| p.0);
+                let (left, right) = (columns.clone().min().unwrap(), columns.max().unwrap());
+                let (top, bottom) = (pixels[0].1, pixels[pixels.len() - 1].1);
+                let size = [
+                    left as i32 + g.offset,
+                    top as i32 - m.ascent,
+                    (right - left) as i32 + 1,
+                    (bottom - top) as i32 + 1,
+                ];
+                let mut bytes: Vec<u8> =
+                    size.iter().flat_map(|v| (*v as i16).to_le_bytes()).collect();
+                for y in top..=bottom {
+                    let row = bytes.len();
+                    bytes.resize(row + (right - left) / 8 + 1, 0);
+                    for x in (left..=right).filter(|&x| lit(x, y)) {
+                        bytes[row + (x - left) / 8] |= 0x80 >> ((x - left) % 8);
+                    }
+                }
+                here += (hash(&bytes) == u16::from_str_radix(theirs, 16).unwrap()) as i32;
+            }
+            println!("{name} {size}: {here}");
+            same += here;
+            all += 94;
+        }
+        println!("{same} of {all}");
+        assert_eq!(all, 12 * 5 * 94);
+        assert!(same * 100 >= all * 95, "{same} of {all} characters");
     }
 
     /// Liberation Sans's `kern` table gives pairs of the bytes, scaled to
@@ -1177,7 +1409,7 @@ pub(super) mod tests {
             p.quad_to(c[0].0, c[0].1, c[1].0, c[1].1);
         }
         p.close();
-        let (rows, stride, offset, _) = p.fill(1.0, 14, 18, None);
+        let (rows, stride, offset, _) = p.fill(1.0, Dropout::Off, 14, 18);
         assert_eq!(stride, 1);
         let drawn: Vec<String> = rows[4..14]
             .iter()
@@ -1211,7 +1443,7 @@ pub(super) mod tests {
             p.line_to(x, 10.0);
             p.close();
         }
-        let (rows, stride, offset, clipped) = p.fill(1.0, 12, 14, None);
+        let (rows, stride, offset, clipped) = p.fill(1.0, Dropout::Off, 12, 14);
         assert_eq!((stride, offset, clipped), (2, 0, false));
         let row = |r: usize| &rows[r * stride..][..stride];
         assert!((0..2).chain(12..14).all(|r| row(r) == [0, 0]));
@@ -1230,7 +1462,7 @@ pub(super) mod tests {
         p.line_to(1500.0, 10.0);
         p.line_to(0.0, 10.0);
         p.close();
-        let (rows, stride, offset, clipped) = p.fill(1.0, 12, 14, None);
+        let (rows, stride, offset, clipped) = p.fill(1.0, Dropout::Off, 12, 14);
         assert_eq!((offset, clipped), (0, false));
         let lit: Vec<u32> = rows
             .chunks(stride)

@@ -242,7 +242,7 @@ pub fn size(style: usize, device_height: i32, device_width: i32) -> Size {
         let w = device_width.min(1024);
         let (em, own64) = (f.units_per_em as i64, own as i64);
         let max = (f.box_width as i64 * (ppem * w) as i64 * 2 + em * own64) / (2 * em * own64);
-        ((ppem * w / own).max(1), w, max as i32)
+        (super::ttf::stretched(ppem, w, own).max(1), w, max as i32)
     } else {
         (ppem, own, scale(f, f.box_width, ppem))
     };

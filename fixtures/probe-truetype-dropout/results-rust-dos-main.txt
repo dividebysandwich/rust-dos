@@ -1,0 +1,591 @@
+NONE.TTF -16 x 0: Scan NONE, height 16 ascent 13 average 12, 540 lit, 006ED81D
+NONE.TTF -13 x 0: Scan NONE, height 13 ascent 10 average 10, 301 lit, F1ABBA94
+NONE.TTF -21 x 0: Scan NONE, height 21 ascent 17 average 16, 1014 lit, 2D5FEC2B
+NONE.TTF -16 x 20: Scan NONE, height 16 ascent 13 average 20, 719 lit, F4F171D9
+NONE.TTF -13 x 6: Scan NONE, height 13 ascent 10 average 6, 110 lit, 64EB9149
+OFF.TTF -16 x 0: Scan OFF, height 16 ascent 13 average 12, 540 lit, 006ED81D
+OFF.TTF -13 x 0: Scan OFF, height 13 ascent 10 average 10, 301 lit, F1ABBA94
+OFF.TTF -21 x 0: Scan OFF, height 21 ascent 17 average 16, 1014 lit, 2D5FEC2B
+OFF.TTF -16 x 20: Scan OFF, height 16 ascent 13 average 20, 719 lit, F4F171D9
+OFF.TTF -13 x 6: Scan OFF, height 13 ascent 10 average 6, 110 lit, 64EB9149
+T0.TTF -16 x 0: Scan T0, height 16 ascent 13 average 12, 540 lit, 006ED81D
+T0.TTF -13 x 0: Scan T0, height 13 ascent 10 average 10, 301 lit, F1ABBA94
+T0.TTF -21 x 0: Scan T0, height 21 ascent 17 average 16, 1014 lit, 2D5FEC2B
+T0.TTF -16 x 20: Scan T0, height 16 ascent 13 average 20, 719 lit, F4F171D9
+T0.TTF -13 x 6: Scan T0, height 13 ascent 10 average 6, 110 lit, 64EB9149
+T1.TTF -16 x 0: Scan T1, height 16 ascent 13 average 12, 540 lit, 006ED81D
+T1.TTF -13 x 0: Scan T1, height 13 ascent 10 average 10, 301 lit, F1ABBA94
+T1.TTF -21 x 0: Scan T1, height 21 ascent 17 average 16, 1014 lit, 2D5FEC2B
+T1.TTF -16 x 20: Scan T1, height 16 ascent 13 average 20, 719 lit, F4F171D9
+T1.TTF -13 x 6: Scan T1, height 13 ascent 10 average 6, 110 lit, 64EB9149
+T2.TTF -16 x 0: Scan T2, height 16 ascent 13 average 12, 540 lit, 006ED81D
+T2.TTF -13 x 0: Scan T2, height 13 ascent 10 average 10, 301 lit, F1ABBA94
+T2.TTF -21 x 0: Scan T2, height 21 ascent 17 average 16, 1014 lit, 2D5FEC2B
+T2.TTF -16 x 20: Scan T2, height 16 ascent 13 average 20, 719 lit, F4F171D9
+T2.TTF -13 x 6: Scan T2, height 13 ascent 10 average 6, 110 lit, 64EB9149
+T3.TTF -16 x 0: Scan T3, height 16 ascent 13 average 12, 540 lit, 006ED81D
+T3.TTF -13 x 0: Scan T3, height 13 ascent 10 average 10, 301 lit, F1ABBA94
+T3.TTF -21 x 0: Scan T3, height 21 ascent 17 average 16, 1014 lit, 2D5FEC2B
+T3.TTF -16 x 20: Scan T3, height 16 ascent 13 average 20, 719 lit, F4F171D9
+T3.TTF -13 x 6: Scan T3, height 13 ascent 10 average 6, 110 lit, 64EB9149
+T4.TTF -16 x 0: Scan T4, height 16 ascent 13 average 12, 540 lit, 006ED81D
+T4.TTF -13 x 0: Scan T4, height 13 ascent 10 average 10, 301 lit, F1ABBA94
+T4.TTF -21 x 0: Scan T4, height 21 ascent 17 average 16, 1014 lit, 2D5FEC2B
+T4.TTF -16 x 20: Scan T4, height 16 ascent 13 average 20, 719 lit, F4F171D9
+T4.TTF -13 x 6: Scan T4, height 13 ascent 10 average 6, 110 lit, 64EB9149
+T5.TTF -16 x 0: Scan T5, height 16 ascent 13 average 12, 540 lit, 006ED81D
+T5.TTF -13 x 0: Scan T5, height 13 ascent 10 average 10, 301 lit, F1ABBA94
+T5.TTF -21 x 0: Scan T5, height 21 ascent 17 average 16, 1014 lit, 2D5FEC2B
+T5.TTF -16 x 20: Scan T5, height 16 ascent 13 average 20, 719 lit, F4F171D9
+T5.TTF -13 x 6: Scan T5, height 13 ascent 10 average 6, 110 lit, 64EB9149
+T6.TTF -16 x 0: Scan T6, height 16 ascent 13 average 12, 540 lit, 006ED81D
+T6.TTF -13 x 0: Scan T6, height 13 ascent 10 average 10, 301 lit, F1ABBA94
+T6.TTF -21 x 0: Scan T6, height 21 ascent 17 average 16, 1014 lit, 2D5FEC2B
+T6.TTF -16 x 20: Scan T6, height 16 ascent 13 average 20, 719 lit, F4F171D9
+T6.TTF -13 x 6: Scan T6, height 13 ascent 10 average 6, 110 lit, 64EB9149
+T14.TTF -16 x 0: Scan T14, height 16 ascent 13 average 12, 540 lit, 006ED81D
+T14.TTF -13 x 0: Scan T14, height 13 ascent 10 average 10, 301 lit, F1ABBA94
+T14.TTF -21 x 0: Scan T14, height 21 ascent 17 average 16, 1014 lit, 2D5FEC2B
+T14.TTF -16 x 20: Scan T14, height 16 ascent 13 average 20, 719 lit, F4F171D9
+T14.TTF -13 x 6: Scan T14, height 13 ascent 10 average 6, 110 lit, 64EB9149
+DEFTYPE.TTF -16 x 0: Scan DEFTYPE, height 16 ascent 13 average 12, 540 lit, 006ED81D
+DEFTYPE.TTF -13 x 0: Scan DEFTYPE, height 13 ascent 10 average 10, 301 lit, F1ABBA94
+DEFTYPE.TTF -21 x 0: Scan DEFTYPE, height 21 ascent 17 average 16, 1014 lit, 2D5FEC2B
+DEFTYPE.TTF -16 x 20: Scan DEFTYPE, height 16 ascent 13 average 20, 719 lit, F4F171D9
+DEFTYPE.TTF -13 x 6: Scan DEFTYPE, height 13 ascent 10 average 6, 110 lit, 64EB9149
+ATX.TTF -12 x 0: Scan ATX, height 12 ascent 10 average 9, 228 lit, 80B6FA73
+ATX.TTF -14 x 0: Scan ATX, height 14 ascent 11 average 11, 367 lit, 24BB341A
+ATX.TTF -15 x 0: Scan ATX, height 15 ascent 12 average 11, 419 lit, 1B796B13
+ATX.TTF -16 x 0: Scan ATX, height 16 ascent 13 average 12, 540 lit, 006ED81D
+ATX.TTF -12 x 20: Scan ATX, height 12 ascent 10 average 20, 343 lit, 94C08865
+ATX.TTF -16 x 5: Scan ATX, height 16 ascent 13 average 5, 106 lit, A88EEA38
+ATX.TTF -20 x 9: Scan ATX, height 20 ascent 16 average 9, 451 lit, B762DC7F
+ATY.TTF -12 x 0: Scan ATY, height 12 ascent 10 average 9, 228 lit, 80B6FA73
+ATY.TTF -14 x 0: Scan ATY, height 14 ascent 11 average 11, 367 lit, 24BB341A
+ATY.TTF -15 x 0: Scan ATY, height 15 ascent 12 average 11, 419 lit, 1B796B13
+ATY.TTF -16 x 0: Scan ATY, height 16 ascent 13 average 12, 540 lit, 006ED81D
+ATY.TTF -12 x 20: Scan ATY, height 12 ascent 10 average 20, 343 lit, 94C08865
+ATY.TTF -16 x 5: Scan ATY, height 16 ascent 13 average 5, 106 lit, A88EEA38
+ATY.TTF -20 x 9: Scan ATY, height 20 ascent 16 average 9, 451 lit, B762DC7F
+WIDE.TTF -12 x 0: Scan WIDE, height 12 ascent 10 average 9, 228 lit, 80B6FA73
+WIDE.TTF -14 x 0: Scan WIDE, height 14 ascent 11 average 11, 367 lit, 24BB341A
+WIDE.TTF -15 x 0: Scan WIDE, height 15 ascent 12 average 11, 419 lit, 1B796B13
+WIDE.TTF -16 x 0: Scan WIDE, height 16 ascent 13 average 12, 540 lit, 006ED81D
+WIDE.TTF -12 x 20: Scan WIDE, height 12 ascent 10 average 20, 343 lit, 94C08865
+WIDE.TTF -16 x 5: Scan WIDE, height 16 ascent 13 average 5, 106 lit, A88EEA38
+WIDE.TTF -20 x 9: Scan WIDE, height 20 ascent 16 average 9, 451 lit, B762DC7F
+NOTWIDE.TTF -12 x 0: Scan NOTWIDE, height 12 ascent 10 average 9, 228 lit, 80B6FA73
+NOTWIDE.TTF -14 x 0: Scan NOTWIDE, height 14 ascent 11 average 11, 367 lit, 24BB341A
+NOTWIDE.TTF -15 x 0: Scan NOTWIDE, height 15 ascent 12 average 11, 419 lit, 1B796B13
+NOTWIDE.TTF -16 x 0: Scan NOTWIDE, height 16 ascent 13 average 12, 540 lit, 006ED81D
+NOTWIDE.TTF -12 x 20: Scan NOTWIDE, height 12 ascent 10 average 20, 343 lit, 94C08865
+NOTWIDE.TTF -16 x 5: Scan NOTWIDE, height 16 ascent 13 average 5, 106 lit, A88EEA38
+NOTWIDE.TTF -20 x 9: Scan NOTWIDE, height 20 ascent 16 average 9, 451 lit, B762DC7F
+VERSION.TTF -31 x 0: Scan VERSION, height 31 ascent 25 average 23, 2459 lit, 4BB88A67
+VERSION.TTF -32 x 0: Scan VERSION, height 32 ascent 26 average 24, 2600 lit, 3A9E125E
+VERSION.TTF -33 x 0: Scan VERSION, height 33 ascent 26 average 25, 2773 lit, 4DC1E28A
+VERSION.TTF -34 x 0: Scan VERSION, height 34 ascent 27 average 26, 2976 lit, FFBEB7B8
+VERSION.TTF -35 x 0: Scan VERSION, height 35 ascent 28 average 26, 3174 lit, F4E408B9
+VERSION.TTF -36 x 0: Scan VERSION, height 36 ascent 29 average 27, 3375 lit, FF629CAC
+VERSION.TTF -37 x 0: Scan VERSION, height 37 ascent 30 average 28, 3484 lit, B883B3D9
+VERSION.TTF -38 x 0: Scan VERSION, height 38 ascent 30 average 29, 3704 lit, DF283ACC
+VERSION.TTF -39 x 0: Scan VERSION, height 39 ascent 31 average 29, 3967 lit, 1443A947
+VERSION.TTF -40 x 0: Scan VERSION, height 40 ascent 32 average 30, 4129 lit, E7BE1710
+VERSION.TTF -41 x 0: Scan VERSION, height 41 ascent 33 average 31, 4361 lit, 563021BC
+VERSION.TTF -42 x 0: Scan VERSION, height 42 ascent 34 average 32, 4618 lit, 2ECAF8BD
+VERSION.TTF -43 x 0: Scan VERSION, height 43 ascent 34 average 32, 4850 lit, 16113D9C
+VERSION.TTF -44 x 0: Scan VERSION, height 44 ascent 35 average 33, 5166 lit, 313CD7C7
+GLYPHS.TTF -12 x 0: Scan GLYPHS, height 12 ascent 10 average 9, 228 lit, 80B6FA73
+GLYPHS.TTF -14 x 0: Scan GLYPHS, height 14 ascent 11 average 11, 367 lit, 24BB341A
+GLYPHS.TTF -15 x 0: Scan GLYPHS, height 15 ascent 12 average 11, 419 lit, 1B796B13
+GLYPHS.TTF -16 x 0: Scan GLYPHS, height 16 ascent 13 average 12, 540 lit, 006ED81D
+GLYPHS.TTF -12 x 20: Scan GLYPHS, height 12 ascent 10 average 20, 343 lit, 94C08865
+GLYPHS.TTF -16 x 5: Scan GLYPHS, height 16 ascent 13 average 5, 106 lit, A88EEA38
+GLYPHS.TTF -20 x 9: Scan GLYPHS, height 20 ascent 16 average 9, 451 lit, B762DC7F
+SANS.TTF -7 x 0: Liberation Sans, height 7 ascent 6 average 4, 1252 lit, 9087D92B
+SANS.TTF -8 x 0: Liberation Sans, height 9 ascent 7 average 5, 1442 lit, 22E64DFD
+SANS.TTF -9 x 0: Liberation Sans, height 10 ascent 8 average 5, 2048 lit, 5C7009E6
+SANS.TTF -10 x 0: Liberation Sans, height 11 ascent 9 average 6, 2434 lit, CAF5DFDC
+SANS.TTF -11 x 0: Liberation Sans, height 12 ascent 10 average 6, 2849 lit, 87E51AC1
+SANS.TTF -12 x 0: Liberation Sans, height 14 ascent 11 average 7, 3325 lit, 589B4C26
+SANS.TTF -13 x 0: Liberation Sans, height 15 ascent 12 average 8, 3675 lit, 91F37D7D
+SANS.TTF -14 x 0: Liberation Sans, height 16 ascent 13 average 8, 4181 lit, D3D97035
+SANS.TTF -15 x 0: Liberation Sans, height 17 ascent 14 average 9, 4801 lit, D283BAC3
+SANS.TTF -16 x 0: Liberation Sans, height 17 ascent 14 average 9, 5545 lit, 840E45A5
+SANS.TTF -17 x 0: Liberation Sans, height 19 ascent 15 average 10, 6178 lit, 1BC120B5
+SANS.TTF -18 x 0: Liberation Sans, height 20 ascent 16 average 10, 7163 lit, 1C0BD0D1
+SANS.TTF -19 x 0: Liberation Sans, height 21 ascent 17 average 11, 7657 lit, 9FAB7F12
+SANS.TTF -20 x 0: Liberation Sans, height 22 ascent 18 average 12, 8293 lit, B9E2F7DE
+SANS.TTF -21 x 0: Liberation Sans, height 23 ascent 19 average 12, 8710 lit, 268D2909
+SANS.TTF -22 x 0: Liberation Sans, height 25 ascent 20 average 13, 9653 lit, 63ABE2B6
+SANS.TTF -23 x 0: Liberation Sans, height 26 ascent 21 average 13, 12377 lit, BFDCE86E
+SANS.TTF -24 x 0: Liberation Sans, height 27 ascent 22 average 14, 13125 lit, B01D7E6B
+SANS.TTF -28 x 0: Liberation Sans, height 31 ascent 25 average 16, 16994 lit, 662A3A4A
+SANS.TTF -32 x 0: Liberation Sans, height 36 ascent 29 average 19, 21781 lit, 1A029915
+SANS.TTF -40 x 0: Liberation Sans, height 44 ascent 36 average 23, 35775 lit, A159846A
+SANS.TTF -10 x 6: Liberation Sans, height 11 ascent 9 average 6, 2434 lit, CAF5DFDC
+SANS.TTF -13 x 12: Liberation Sans, height 15 ascent 12 average 12, 3865 lit, 616FD85F
+SANS.TTF -16 x 5: Liberation Sans, height 17 ascent 14 average 5, 2399 lit, EF4F9022
+SANS.TTF -12 x 4: Liberation Sans, height 14 ascent 11 average 4, 1532 lit, 34BA6EE2
+SANS.TTF -20 x 14: Liberation Sans, height 22 ascent 18 average 14, 9597 lit, 0CF17BED
+SANS.TTF -24 x 8: Liberation Sans, height 27 ascent 22 average 8, 6681 lit, 43DABDAB
+SANSB.TTF -7 x 0: Liberation Sans, height 7 ascent 6 average 4, 1786 lit, 032FB064
+SANSB.TTF -8 x 0: Liberation Sans, height 9 ascent 7 average 5, 2265 lit, 0F4074D2
+SANSB.TTF -9 x 0: Liberation Sans, height 10 ascent 8 average 5, 2652 lit, 262818D3
+SANSB.TTF -10 x 0: Liberation Sans, height 11 ascent 9 average 6, 2982 lit, 6E1FC5F8
+SANSB.TTF -11 x 0: Liberation Sans, height 12 ascent 10 average 7, 3466 lit, 2941BE44
+SANSB.TTF -12 x 0: Liberation Sans, height 14 ascent 11 average 7, 4232 lit, 0D898397
+SANSB.TTF -13 x 0: Liberation Sans, height 15 ascent 12 average 8, 5281 lit, A93C86FF
+SANSB.TTF -14 x 0: Liberation Sans, height 16 ascent 13 average 9, 6597 lit, B278BF86
+SANSB.TTF -15 x 0: Liberation Sans, height 17 ascent 14 average 9, 7425 lit, 859E51D2
+SANSB.TTF -16 x 0: Liberation Sans, height 17 ascent 14 average 10, 8419 lit, A612F336
+SANSB.TTF -17 x 0: Liberation Sans, height 19 ascent 15 average 10, 9019 lit, 06022A4C
+SANSB.TTF -18 x 0: Liberation Sans, height 20 ascent 16 average 11, 10561 lit, D63A0259
+SANSB.TTF -19 x 0: Liberation Sans, height 21 ascent 17 average 12, 11665 lit, 1590C1CC
+SANSB.TTF -20 x 0: Liberation Sans, height 22 ascent 18 average 12, 12798 lit, 4B029845
+SANSB.TTF -21 x 0: Liberation Sans, height 23 ascent 19 average 13, 13376 lit, E1EC9496
+SANSB.TTF -22 x 0: Liberation Sans, height 25 ascent 20 average 13, 15038 lit, 49D9C4E7
+SANSB.TTF -23 x 0: Liberation Sans, height 26 ascent 21 average 14, 16283 lit, 0940B9AE
+SANSB.TTF -24 x 0: Liberation Sans, height 27 ascent 22 average 15, 17269 lit, CA68F1A4
+SANSB.TTF -28 x 0: Liberation Sans, height 31 ascent 25 average 17, 24227 lit, 85A849FA
+SANSB.TTF -32 x 0: Liberation Sans, height 36 ascent 29 average 20, 31494 lit, EBF6E21B
+SANSB.TTF -40 x 0: Liberation Sans, height 44 ascent 36 average 24, 49103 lit, B882C030
+SANSB.TTF -10 x 6: Liberation Sans, height 11 ascent 9 average 6, 2982 lit, 6E1FC5F8
+SANSB.TTF -13 x 12: Liberation Sans, height 15 ascent 12 average 12, 5679 lit, F38BEE2A
+SANSB.TTF -16 x 5: Liberation Sans, height 17 ascent 14 average 5, 3902 lit, 2EB46345
+SANSB.TTF -12 x 4: Liberation Sans, height 14 ascent 11 average 4, 2262 lit, 2993B1FE
+SANSB.TTF -20 x 14: Liberation Sans, height 22 ascent 18 average 14, 13524 lit, C58615D8
+SANSB.TTF -24 x 8: Liberation Sans, height 27 ascent 22 average 8, 8791 lit, 3063C7A0
+SANSI.TTF -7 x 0: Liberation Sans, height 7 ascent 6 average 4, 1287 lit, 76B8AE7C
+SANSI.TTF -8 x 0: Liberation Sans, height 9 ascent 7 average 5, 1598 lit, 5138EE80
+SANSI.TTF -9 x 0: Liberation Sans, height 10 ascent 8 average 5, 2105 lit, C2B9E8E9
+SANSI.TTF -10 x 0: Liberation Sans, height 11 ascent 9 average 6, 2388 lit, 052FFF97
+SANSI.TTF -11 x 0: Liberation Sans, height 12 ascent 10 average 6, 2877 lit, 60495DD0
+SANSI.TTF -12 x 0: Liberation Sans, height 14 ascent 11 average 7, 3484 lit, 8BF710CB
+SANSI.TTF -13 x 0: Liberation Sans, height 15 ascent 12 average 8, 3960 lit, 8D665D70
+SANSI.TTF -14 x 0: Liberation Sans, height 16 ascent 13 average 8, 4197 lit, 9C92E9A0
+SANSI.TTF -15 x 0: Liberation Sans, height 17 ascent 14 average 9, 4835 lit, 6F668B3D
+SANSI.TTF -16 x 0: Liberation Sans, height 17 ascent 14 average 9, 5525 lit, 4CFBBA97
+SANSI.TTF -17 x 0: Liberation Sans, height 19 ascent 15 average 10, 5944 lit, BA761152
+SANSI.TTF -18 x 0: Liberation Sans, height 20 ascent 16 average 10, 6650 lit, A224A7C3
+SANSI.TTF -19 x 0: Liberation Sans, height 21 ascent 17 average 11, 7434 lit, 344AB827
+SANSI.TTF -20 x 0: Liberation Sans, height 22 ascent 18 average 12, 8185 lit, 4E324D7C
+SANSI.TTF -21 x 0: Liberation Sans, height 23 ascent 19 average 12, 8724 lit, 0B5EB6CA
+SANSI.TTF -22 x 0: Liberation Sans, height 25 ascent 20 average 13, 9616 lit, EDFF7831
+SANSI.TTF -23 x 0: Liberation Sans, height 26 ascent 21 average 13, 12152 lit, 8B4B3389
+SANSI.TTF -24 x 0: Liberation Sans, height 27 ascent 22 average 14, 12935 lit, EFB5F5B4
+SANSI.TTF -28 x 0: Liberation Sans, height 31 ascent 25 average 16, 16845 lit, 9EED2660
+SANSI.TTF -32 x 0: Liberation Sans, height 36 ascent 29 average 19, 21525 lit, 341FF9BB
+SANSI.TTF -40 x 0: Liberation Sans, height 44 ascent 36 average 23, 35317 lit, 3FEB9139
+SANSI.TTF -10 x 6: Liberation Sans, height 11 ascent 9 average 6, 2388 lit, 052FFF97
+SANSI.TTF -13 x 12: Liberation Sans, height 15 ascent 12 average 12, 3657 lit, 48403E44
+SANSI.TTF -16 x 5: Liberation Sans, height 17 ascent 14 average 5, 2678 lit, 513ED248
+SANSI.TTF -12 x 4: Liberation Sans, height 14 ascent 11 average 4, 1349 lit, 8B6C3DAF
+SANSI.TTF -20 x 14: Liberation Sans, height 22 ascent 18 average 14, 9377 lit, 0B8FB6AE
+SANSI.TTF -24 x 8: Liberation Sans, height 27 ascent 22 average 8, 6772 lit, C04A4860
+SANSZ.TTF -7 x 0: Liberation Sans, height 7 ascent 6 average 4, 1654 lit, E7F127CA
+SANSZ.TTF -8 x 0: Liberation Sans, height 9 ascent 7 average 5, 2129 lit, 2E418D68
+SANSZ.TTF -9 x 0: Liberation Sans, height 10 ascent 8 average 5, 2840 lit, B8E1F716
+SANSZ.TTF -10 x 0: Liberation Sans, height 11 ascent 9 average 6, 3141 lit, EAB89726
+SANSZ.TTF -11 x 0: Liberation Sans, height 12 ascent 10 average 7, 3799 lit, 2B97572D
+SANSZ.TTF -12 x 0: Liberation Sans, height 14 ascent 11 average 7, 4492 lit, 97429FA2
+SANSZ.TTF -13 x 0: Liberation Sans, height 15 ascent 12 average 8, 5247 lit, 1FF58C16
+SANSZ.TTF -14 x 0: Liberation Sans, height 16 ascent 13 average 9, 6395 lit, 7176AE99
+SANSZ.TTF -15 x 0: Liberation Sans, height 17 ascent 14 average 9, 7351 lit, 969F419B
+SANSZ.TTF -16 x 0: Liberation Sans, height 17 ascent 14 average 10, 8482 lit, 6BC57DE8
+SANSZ.TTF -17 x 0: Liberation Sans, height 19 ascent 15 average 10, 9015 lit, 730709F9
+SANSZ.TTF -18 x 0: Liberation Sans, height 20 ascent 16 average 11, 10118 lit, 8E2971A2
+SANSZ.TTF -19 x 0: Liberation Sans, height 21 ascent 17 average 12, 11228 lit, 95995F2A
+SANSZ.TTF -20 x 0: Liberation Sans, height 22 ascent 18 average 12, 12454 lit, 9081077C
+SANSZ.TTF -21 x 0: Liberation Sans, height 23 ascent 19 average 13, 13251 lit, E214BEEA
+SANSZ.TTF -22 x 0: Liberation Sans, height 25 ascent 20 average 13, 14550 lit, B934057C
+SANSZ.TTF -23 x 0: Liberation Sans, height 26 ascent 21 average 14, 16142 lit, D56794E5
+SANSZ.TTF -24 x 0: Liberation Sans, height 27 ascent 22 average 15, 17139 lit, 3B27AB38
+SANSZ.TTF -28 x 0: Liberation Sans, height 31 ascent 25 average 17, 24073 lit, 3283D82E
+SANSZ.TTF -32 x 0: Liberation Sans, height 36 ascent 29 average 20, 31038 lit, A6FF7B4E
+SANSZ.TTF -40 x 0: Liberation Sans, height 44 ascent 36 average 24, 49191 lit, 20FA7CF9
+SANSZ.TTF -10 x 6: Liberation Sans, height 11 ascent 9 average 6, 3141 lit, EAB89726
+SANSZ.TTF -13 x 12: Liberation Sans, height 15 ascent 12 average 12, 5245 lit, 7402B459
+SANSZ.TTF -16 x 5: Liberation Sans, height 17 ascent 14 average 5, 4006 lit, 5D724CB5
+SANSZ.TTF -12 x 4: Liberation Sans, height 14 ascent 11 average 4, 2054 lit, E8FF84CF
+SANSZ.TTF -20 x 14: Liberation Sans, height 22 ascent 18 average 14, 13119 lit, 4C9C4D71
+SANSZ.TTF -24 x 8: Liberation Sans, height 27 ascent 22 average 8, 8993 lit, 691ADAD9
+SERF.TTF -7 x 0: Liberation Serif, height 8 ascent 6 average 4, 470 lit, B445F7E2
+SERF.TTF -8 x 0: Liberation Serif, height 9 ascent 7 average 4, 1553 lit, F5E962D1
+SERF.TTF -9 x 0: Liberation Serif, height 10 ascent 8 average 5, 1936 lit, C16D848F
+SERF.TTF -10 x 0: Liberation Serif, height 11 ascent 9 average 5, 2287 lit, 72121D0E
+SERF.TTF -11 x 0: Liberation Serif, height 12 ascent 10 average 6, 2720 lit, 256BEABA
+SERF.TTF -12 x 0: Liberation Serif, height 14 ascent 11 average 7, 3245 lit, 50EF0EA7
+SERF.TTF -13 x 0: Liberation Serif, height 15 ascent 12 average 7, 3605 lit, DF1E7DBC
+SERF.TTF -14 x 0: Liberation Serif, height 15 ascent 12 average 8, 3897 lit, D844ED4C
+SERF.TTF -15 x 0: Liberation Serif, height 16 ascent 13 average 8, 4162 lit, F3B68AC5
+SERF.TTF -16 x 0: Liberation Serif, height 17 ascent 14 average 9, 4777 lit, 9B978617
+SERF.TTF -17 x 0: Liberation Serif, height 19 ascent 15 average 9, 5391 lit, A1E199B0
+SERF.TTF -18 x 0: Liberation Serif, height 20 ascent 16 average 10, 6197 lit, 138EEAD8
+SERF.TTF -19 x 0: Liberation Serif, height 21 ascent 17 average 10, 6966 lit, 4EBA1FE6
+SERF.TTF -20 x 0: Liberation Serif, height 22 ascent 18 average 11, 7295 lit, F62467F8
+SERF.TTF -21 x 0: Liberation Serif, height 24 ascent 19 average 12, 7977 lit, A3F06ADE
+SERF.TTF -22 x 0: Liberation Serif, height 25 ascent 20 average 12, 8410 lit, 99BAD965
+SERF.TTF -23 x 0: Liberation Serif, height 25 ascent 20 average 13, 9418 lit, EF4880F9
+SERF.TTF -24 x 0: Liberation Serif, height 26 ascent 21 average 13, 10116 lit, 76B23053
+SERF.TTF -28 x 0: Liberation Serif, height 31 ascent 25 average 15, 13156 lit, 71B465A1
+SERF.TTF -32 x 0: Liberation Serif, height 36 ascent 29 average 18, 17732 lit, C2AD7E0C
+SERF.TTF -40 x 0: Liberation Serif, height 45 ascent 36 average 22, 26097 lit, F3CF5931
+SERF.TTF -10 x 6: Liberation Serif, height 11 ascent 9 average 6, 1620 lit, EDB5B734
+SERF.TTF -13 x 12: Liberation Serif, height 15 ascent 12 average 12, 3227 lit, EA3EF8EF
+SERF.TTF -16 x 5: Liberation Serif, height 17 ascent 14 average 5, 1685 lit, 306E6184
+SERF.TTF -12 x 4: Liberation Serif, height 14 ascent 11 average 4, 770 lit, 79B3F52B
+SERF.TTF -20 x 14: Liberation Serif, height 22 ascent 18 average 14, 7486 lit, 19D461DA
+SERF.TTF -24 x 8: Liberation Serif, height 26 ascent 21 average 8, 5760 lit, 052A9B33
+SERFB.TTF -7 x 0: Liberation Serif, height 8 ascent 6 average 4, 1551 lit, F7B2F413
+SERFB.TTF -8 x 0: Liberation Serif, height 9 ascent 7 average 5, 2136 lit, D4180AE7
+SERFB.TTF -9 x 0: Liberation Serif, height 10 ascent 8 average 5, 2567 lit, 07A9A6A7
+SERFB.TTF -10 x 0: Liberation Serif, height 11 ascent 9 average 6, 2929 lit, 566842AB
+SERFB.TTF -11 x 0: Liberation Serif, height 12 ascent 10 average 6, 3567 lit, 4A2CB886
+SERFB.TTF -12 x 0: Liberation Serif, height 14 ascent 11 average 7, 4166 lit, D736D14E
+SERFB.TTF -13 x 0: Liberation Serif, height 15 ascent 12 average 7, 4626 lit, 4694E11E
+SERFB.TTF -14 x 0: Liberation Serif, height 15 ascent 12 average 8, 5425 lit, 0EE4F348
+SERFB.TTF -15 x 0: Liberation Serif, height 16 ascent 13 average 9, 5835 lit, 9CD55CFD
+SERFB.TTF -16 x 0: Liberation Serif, height 17 ascent 14 average 9, 6548 lit, 5D1B5B26
+SERFB.TTF -17 x 0: Liberation Serif, height 19 ascent 15 average 10, 7199 lit, 49946705
+SERFB.TTF -18 x 0: Liberation Serif, height 20 ascent 16 average 10, 8297 lit, 7B38D60B
+SERFB.TTF -19 x 0: Liberation Serif, height 21 ascent 17 average 11, 9390 lit, 6CADA33F
+SERFB.TTF -20 x 0: Liberation Serif, height 22 ascent 18 average 12, 9876 lit, 6378FF83
+SERFB.TTF -21 x 0: Liberation Serif, height 24 ascent 19 average 12, 11105 lit, 4B4971D2
+SERFB.TTF -22 x 0: Liberation Serif, height 25 ascent 20 average 13, 12106 lit, 46D00086
+SERFB.TTF -23 x 0: Liberation Serif, height 25 ascent 20 average 13, 13428 lit, 7B5062D5
+SERFB.TTF -24 x 0: Liberation Serif, height 26 ascent 21 average 14, 14386 lit, 117DE924
+SERFB.TTF -28 x 0: Liberation Serif, height 31 ascent 25 average 16, 18632 lit, EC72656A
+SERFB.TTF -32 x 0: Liberation Serif, height 36 ascent 29 average 18, 26645 lit, 86B238F8
+SERFB.TTF -40 x 0: Liberation Serif, height 45 ascent 36 average 23, 40273 lit, A3521BDD
+SERFB.TTF -10 x 6: Liberation Serif, height 11 ascent 9 average 6, 2929 lit, 566842AB
+SERFB.TTF -13 x 12: Liberation Serif, height 15 ascent 12 average 12, 4771 lit, 65C54263
+SERFB.TTF -16 x 5: Liberation Serif, height 17 ascent 14 average 5, 2973 lit, 65A541E0
+SERFB.TTF -12 x 4: Liberation Serif, height 14 ascent 11 average 4, 1706 lit, D927FA40
+SERFB.TTF -20 x 14: Liberation Serif, height 22 ascent 18 average 14, 11098 lit, 02BA0D30
+SERFB.TTF -24 x 8: Liberation Serif, height 26 ascent 21 average 8, 7815 lit, D1798858
+SERFI.TTF -7 x 0: Liberation Serif, height 8 ascent 6 average 4, 508 lit, 7F687884
+SERFI.TTF -8 x 0: Liberation Serif, height 9 ascent 7 average 4, 706 lit, 3AEA5066
+SERFI.TTF -9 x 0: Liberation Serif, height 10 ascent 8 average 5, 1857 lit, 50C9C5D2
+SERFI.TTF -10 x 0: Liberation Serif, height 11 ascent 9 average 5, 2059 lit, 2B9B7976
+SERFI.TTF -11 x 0: Liberation Serif, height 12 ascent 10 average 6, 2573 lit, C4767FF9
+SERFI.TTF -12 x 0: Liberation Serif, height 14 ascent 11 average 6, 3028 lit, 3B9D8383
+SERFI.TTF -13 x 0: Liberation Serif, height 15 ascent 12 average 7, 3451 lit, AEEFD597
+SERFI.TTF -14 x 0: Liberation Serif, height 15 ascent 12 average 8, 3939 lit, CA0BA7EC
+SERFI.TTF -15 x 0: Liberation Serif, height 16 ascent 13 average 8, 4236 lit, 3F1B62AB
+SERFI.TTF -16 x 0: Liberation Serif, height 17 ascent 14 average 9, 4811 lit, 4361BD7F
+SERFI.TTF -17 x 0: Liberation Serif, height 19 ascent 15 average 9, 5236 lit, 92947283
+SERFI.TTF -18 x 0: Liberation Serif, height 20 ascent 16 average 10, 5807 lit, 995CF0CF
+SERFI.TTF -19 x 0: Liberation Serif, height 21 ascent 17 average 10, 6588 lit, B588C6E5
+SERFI.TTF -20 x 0: Liberation Serif, height 22 ascent 18 average 11, 6931 lit, 930BA17F
+SERFI.TTF -21 x 0: Liberation Serif, height 24 ascent 19 average 11, 7814 lit, 1E2E0E5E
+SERFI.TTF -22 x 0: Liberation Serif, height 25 ascent 20 average 12, 8206 lit, 1477BA6B
+SERFI.TTF -23 x 0: Liberation Serif, height 25 ascent 20 average 12, 9165 lit, DCAD5543
+SERFI.TTF -24 x 0: Liberation Serif, height 26 ascent 21 average 13, 9996 lit, 2B9C2C32
+SERFI.TTF -28 x 0: Liberation Serif, height 31 ascent 25 average 15, 12841 lit, 1A9A086F
+SERFI.TTF -32 x 0: Liberation Serif, height 36 ascent 29 average 17, 16700 lit, 431B1B77
+SERFI.TTF -40 x 0: Liberation Serif, height 45 ascent 36 average 21, 25335 lit, B119A189
+SERFI.TTF -10 x 6: Liberation Serif, height 11 ascent 9 average 6, 1499 lit, FF6F1BC1
+SERFI.TTF -13 x 12: Liberation Serif, height 15 ascent 12 average 12, 2933 lit, 0320A8A7
+SERFI.TTF -16 x 5: Liberation Serif, height 17 ascent 14 average 5, 1832 lit, AB428EC6
+SERFI.TTF -12 x 4: Liberation Serif, height 14 ascent 11 average 4, 1384 lit, C0E54779
+SERFI.TTF -20 x 14: Liberation Serif, height 22 ascent 18 average 14, 7094 lit, 2C9D80E3
+SERFI.TTF -24 x 8: Liberation Serif, height 26 ascent 21 average 8, 5821 lit, ED189551
+SERFZ.TTF -7 x 0: Liberation Serif, height 8 ascent 6 average 4, 1456 lit, FDE046D7
+SERFZ.TTF -8 x 0: Liberation Serif, height 9 ascent 7 average 4, 1813 lit, FCEAFC25
+SERFZ.TTF -9 x 0: Liberation Serif, height 10 ascent 8 average 5, 2482 lit, 36624D02
+SERFZ.TTF -10 x 0: Liberation Serif, height 11 ascent 9 average 6, 2743 lit, C1AC8A34
+SERFZ.TTF -11 x 0: Liberation Serif, height 12 ascent 10 average 6, 3268 lit, DD77215C
+SERFZ.TTF -12 x 0: Liberation Serif, height 14 ascent 11 average 7, 3933 lit, B00E7BFA
+SERFZ.TTF -13 x 0: Liberation Serif, height 15 ascent 12 average 7, 4302 lit, F5C3BE33
+SERFZ.TTF -14 x 0: Liberation Serif, height 15 ascent 12 average 8, 5055 lit, 58AC790C
+SERFZ.TTF -15 x 0: Liberation Serif, height 16 ascent 13 average 8, 5620 lit, 5A70C16F
+SERFZ.TTF -16 x 0: Liberation Serif, height 17 ascent 14 average 9, 6382 lit, E8FCECB6
+SERFZ.TTF -17 x 0: Liberation Serif, height 19 ascent 15 average 9, 6908 lit, 4AC931DD
+SERFZ.TTF -18 x 0: Liberation Serif, height 20 ascent 16 average 10, 7699 lit, 8321CFFC
+SERFZ.TTF -19 x 0: Liberation Serif, height 21 ascent 17 average 11, 8862 lit, A3F92ACB
+SERFZ.TTF -20 x 0: Liberation Serif, height 22 ascent 18 average 11, 9296 lit, 45A5D8F5
+SERFZ.TTF -21 x 0: Liberation Serif, height 24 ascent 19 average 12, 10490 lit, AA13BD27
+SERFZ.TTF -22 x 0: Liberation Serif, height 25 ascent 20 average 12, 11239 lit, ABB8D4A8
+SERFZ.TTF -23 x 0: Liberation Serif, height 25 ascent 20 average 13, 12405 lit, BC0BCF3A
+SERFZ.TTF -24 x 0: Liberation Serif, height 26 ascent 21 average 13, 13520 lit, FF88DF27
+SERFZ.TTF -28 x 0: Liberation Serif, height 31 ascent 25 average 16, 17751 lit, 0FDA06CB
+SERFZ.TTF -32 x 0: Liberation Serif, height 36 ascent 29 average 18, 24789 lit, 57268397
+SERFZ.TTF -40 x 0: Liberation Serif, height 45 ascent 36 average 22, 38058 lit, F813F575
+SERFZ.TTF -10 x 6: Liberation Serif, height 11 ascent 9 average 6, 2743 lit, C1AC8A34
+SERFZ.TTF -13 x 12: Liberation Serif, height 15 ascent 12 average 12, 4395 lit, 64E8DCA9
+SERFZ.TTF -16 x 5: Liberation Serif, height 17 ascent 14 average 5, 2824 lit, 38B60567
+SERFZ.TTF -12 x 4: Liberation Serif, height 14 ascent 11 average 4, 1516 lit, 7C77BD43
+SERFZ.TTF -20 x 14: Liberation Serif, height 22 ascent 18 average 14, 10251 lit, C47DB757
+SERFZ.TTF -24 x 8: Liberation Serif, height 26 ascent 21 average 8, 7990 lit, E99664E3
+MONO.TTF -7 x 0: Liberation Mono, height 8 ascent 6 average 4, 823 lit, 2A16B685
+MONO.TTF -8 x 0: Liberation Mono, height 9 ascent 7 average 5, 1117 lit, 4F209CEF
+MONO.TTF -9 x 0: Liberation Mono, height 10 ascent 7 average 5, 1905 lit, DDAD08CA
+MONO.TTF -10 x 0: Liberation Mono, height 11 ascent 8 average 6, 2219 lit, D3853D4E
+MONO.TTF -11 x 0: Liberation Mono, height 12 ascent 9 average 7, 2767 lit, 94194F7F
+MONO.TTF -12 x 0: Liberation Mono, height 14 ascent 10 average 7, 3150 lit, 5C3E6EFB
+MONO.TTF -13 x 0: Liberation Mono, height 15 ascent 11 average 8, 3860 lit, D9471F43
+MONO.TTF -14 x 0: Liberation Mono, height 16 ascent 12 average 8, 4087 lit, BAD248E5
+MONO.TTF -15 x 0: Liberation Mono, height 17 ascent 12 average 9, 4736 lit, 920E04E7
+MONO.TTF -16 x 0: Liberation Mono, height 18 ascent 13 average 10, 5891 lit, 9DCA17D3
+MONO.TTF -17 x 0: Liberation Mono, height 19 ascent 14 average 10, 6225 lit, 34987ADD
+MONO.TTF -18 x 0: Liberation Mono, height 20 ascent 15 average 11, 6735 lit, 4BDB04B8
+MONO.TTF -19 x 0: Liberation Mono, height 22 ascent 16 average 11, 7175 lit, 1411A7D2
+MONO.TTF -20 x 0: Liberation Mono, height 23 ascent 17 average 12, 7969 lit, BE2FE49B
+MONO.TTF -21 x 0: Liberation Mono, height 23 ascent 17 average 13, 8644 lit, F57590B5
+MONO.TTF -22 x 0: Liberation Mono, height 25 ascent 18 average 13, 9409 lit, 87F18922
+MONO.TTF -23 x 0: Liberation Mono, height 26 ascent 19 average 14, 11818 lit, 8C7154DA
+MONO.TTF -24 x 0: Liberation Mono, height 27 ascent 20 average 14, 12473 lit, EED7F569
+MONO.TTF -28 x 0: Liberation Mono, height 31 ascent 23 average 17, 16546 lit, 02D58649
+MONO.TTF -32 x 0: Liberation Mono, height 37 ascent 27 average 19, 21122 lit, ED169D4E
+MONO.TTF -40 x 0: Liberation Mono, height 45 ascent 33 average 24, 34363 lit, 8A30017F
+MONO.TTF -10 x 6: Liberation Mono, height 11 ascent 8 average 6, 2219 lit, D3853D4E
+MONO.TTF -13 x 12: Liberation Mono, height 15 ascent 11 average 12, 3952 lit, 7C3B43D1
+MONO.TTF -16 x 5: Liberation Mono, height 18 ascent 13 average 5, 2355 lit, B60CE0E4
+MONO.TTF -12 x 4: Liberation Mono, height 14 ascent 10 average 4, 1244 lit, 5FC0982F
+MONO.TTF -20 x 14: Liberation Mono, height 23 ascent 17 average 14, 9536 lit, 3D1F2A03
+MONO.TTF -24 x 8: Liberation Mono, height 27 ascent 20 average 8, 6703 lit, 0BCB6EAA
+MONOB.TTF -7 x 0: Liberation Mono, height 8 ascent 6 average 4, 1524 lit, FE552A3C
+MONOB.TTF -8 x 0: Liberation Mono, height 9 ascent 7 average 5, 1834 lit, ED4BDE56
+MONOB.TTF -9 x 0: Liberation Mono, height 10 ascent 7 average 5, 2517 lit, F2BA57D1
+MONOB.TTF -10 x 0: Liberation Mono, height 11 ascent 8 average 6, 2912 lit, EC20BBC7
+MONOB.TTF -11 x 0: Liberation Mono, height 12 ascent 9 average 7, 3428 lit, C3731D55
+MONOB.TTF -12 x 0: Liberation Mono, height 14 ascent 10 average 7, 4082 lit, B4A635D6
+MONOB.TTF -13 x 0: Liberation Mono, height 15 ascent 11 average 8, 5116 lit, FD0BAC71
+MONOB.TTF -14 x 0: Liberation Mono, height 16 ascent 12 average 8, 5381 lit, 26113C2F
+MONOB.TTF -15 x 0: Liberation Mono, height 17 ascent 12 average 9, 6310 lit, 4644D491
+MONOB.TTF -16 x 0: Liberation Mono, height 18 ascent 13 average 10, 8087 lit, 2E9BED68
+MONOB.TTF -17 x 0: Liberation Mono, height 19 ascent 14 average 10, 8662 lit, 3DD70B05
+MONOB.TTF -18 x 0: Liberation Mono, height 20 ascent 15 average 11, 10433 lit, F22D3970
+MONOB.TTF -19 x 0: Liberation Mono, height 22 ascent 16 average 11, 11178 lit, 7D4E5109
+MONOB.TTF -20 x 0: Liberation Mono, height 23 ascent 17 average 12, 12094 lit, DFD8D840
+MONOB.TTF -21 x 0: Liberation Mono, height 23 ascent 17 average 13, 13121 lit, E39DA8C8
+MONOB.TTF -22 x 0: Liberation Mono, height 25 ascent 18 average 13, 14198 lit, 4FAF283F
+MONOB.TTF -23 x 0: Liberation Mono, height 26 ascent 19 average 14, 15719 lit, 736C44D4
+MONOB.TTF -24 x 0: Liberation Mono, height 27 ascent 20 average 14, 16654 lit, 48821B7B
+MONOB.TTF -28 x 0: Liberation Mono, height 31 ascent 23 average 17, 23662 lit, F439F57C
+MONOB.TTF -32 x 0: Liberation Mono, height 37 ascent 27 average 19, 31044 lit, 796756A5
+MONOB.TTF -40 x 0: Liberation Mono, height 45 ascent 33 average 24, 47283 lit, EAAE681E
+MONOB.TTF -10 x 6: Liberation Mono, height 11 ascent 8 average 6, 2912 lit, EC20BBC7
+MONOB.TTF -13 x 12: Liberation Mono, height 15 ascent 11 average 12, 5788 lit, 49497795
+MONOB.TTF -16 x 5: Liberation Mono, height 18 ascent 13 average 5, 3703 lit, 8254CC11
+MONOB.TTF -12 x 4: Liberation Mono, height 14 ascent 10 average 4, 2169 lit, CF4DDBE0
+MONOB.TTF -20 x 14: Liberation Mono, height 23 ascent 17 average 14, 13305 lit, 01919F59
+MONOB.TTF -24 x 8: Liberation Mono, height 27 ascent 20 average 8, 9468 lit, 923FB7D8
+MONOI.TTF -7 x 0: Liberation Mono, height 8 ascent 6 average 4, 916 lit, 3633D5FC
+MONOI.TTF -8 x 0: Liberation Mono, height 9 ascent 7 average 5, 1198 lit, 04837400
+MONOI.TTF -9 x 0: Liberation Mono, height 10 ascent 7 average 5, 2063 lit, 54FD9217
+MONOI.TTF -10 x 0: Liberation Mono, height 11 ascent 8 average 6, 2348 lit, 9F426950
+MONOI.TTF -11 x 0: Liberation Mono, height 12 ascent 9 average 7, 2751 lit, 11B965C9
+MONOI.TTF -12 x 0: Liberation Mono, height 14 ascent 10 average 7, 3300 lit, 97FA355B
+MONOI.TTF -13 x 0: Liberation Mono, height 15 ascent 11 average 8, 3725 lit, C3459E69
+MONOI.TTF -14 x 0: Liberation Mono, height 16 ascent 12 average 8, 4065 lit, F4BE8F77
+MONOI.TTF -15 x 0: Liberation Mono, height 17 ascent 12 average 9, 4764 lit, 84677FE7
+MONOI.TTF -16 x 0: Liberation Mono, height 18 ascent 13 average 10, 5468 lit, 7499756C
+MONOI.TTF -17 x 0: Liberation Mono, height 19 ascent 14 average 10, 5974 lit, 50DE84E1
+MONOI.TTF -18 x 0: Liberation Mono, height 20 ascent 15 average 11, 6723 lit, EDE7225E
+MONOI.TTF -19 x 0: Liberation Mono, height 22 ascent 16 average 11, 7342 lit, EA615C18
+MONOI.TTF -20 x 0: Liberation Mono, height 23 ascent 17 average 12, 8094 lit, EEC42105
+MONOI.TTF -21 x 0: Liberation Mono, height 23 ascent 17 average 13, 8693 lit, F63F5D2B
+MONOI.TTF -22 x 0: Liberation Mono, height 25 ascent 18 average 13, 9344 lit, AAD18E67
+MONOI.TTF -23 x 0: Liberation Mono, height 26 ascent 19 average 14, 11809 lit, 4737A99C
+MONOI.TTF -24 x 0: Liberation Mono, height 27 ascent 20 average 14, 12795 lit, 4B484C5D
+MONOI.TTF -28 x 0: Liberation Mono, height 31 ascent 23 average 17, 16429 lit, 7211C644
+MONOI.TTF -32 x 0: Liberation Mono, height 37 ascent 27 average 19, 21206 lit, E6B3945A
+MONOI.TTF -40 x 0: Liberation Mono, height 45 ascent 33 average 24, 34578 lit, A1970AD1
+MONOI.TTF -10 x 6: Liberation Mono, height 11 ascent 8 average 6, 2348 lit, 9F426950
+MONOI.TTF -13 x 12: Liberation Mono, height 15 ascent 11 average 12, 3879 lit, 2FB96E9F
+MONOI.TTF -16 x 5: Liberation Mono, height 18 ascent 13 average 5, 2539 lit, C7F49735
+MONOI.TTF -12 x 4: Liberation Mono, height 14 ascent 10 average 4, 1233 lit, F25CE18B
+MONOI.TTF -20 x 14: Liberation Mono, height 23 ascent 17 average 14, 9317 lit, 153CDC5B
+MONOI.TTF -24 x 8: Liberation Mono, height 27 ascent 20 average 8, 6673 lit, 9A01EBDF
+MONOZ.TTF -7 x 0: Liberation Mono, height 8 ascent 6 average 4, 1449 lit, 8E471F7C
+MONOZ.TTF -8 x 0: Liberation Mono, height 9 ascent 7 average 5, 1875 lit, A91BA8DF
+MONOZ.TTF -9 x 0: Liberation Mono, height 10 ascent 7 average 5, 2649 lit, 496F00D9
+MONOZ.TTF -10 x 0: Liberation Mono, height 11 ascent 8 average 6, 2993 lit, EAB465AD
+MONOZ.TTF -11 x 0: Liberation Mono, height 12 ascent 9 average 7, 3504 lit, C1EE784E
+MONOZ.TTF -12 x 0: Liberation Mono, height 14 ascent 10 average 7, 4236 lit, 3E05C048
+MONOZ.TTF -13 x 0: Liberation Mono, height 15 ascent 11 average 8, 4897 lit, 5D2417A3
+MONOZ.TTF -14 x 0: Liberation Mono, height 16 ascent 12 average 8, 5420 lit, ED3BD9C4
+MONOZ.TTF -15 x 0: Liberation Mono, height 17 ascent 12 average 9, 6250 lit, 9C86FCD2
+MONOZ.TTF -16 x 0: Liberation Mono, height 18 ascent 13 average 10, 8097 lit, 4092F9B9
+MONOZ.TTF -17 x 0: Liberation Mono, height 19 ascent 14 average 10, 8712 lit, A4FEBFBA
+MONOZ.TTF -18 x 0: Liberation Mono, height 20 ascent 15 average 11, 9992 lit, E885E6A1
+MONOZ.TTF -19 x 0: Liberation Mono, height 22 ascent 16 average 11, 10995 lit, AFAD7DC8
+MONOZ.TTF -20 x 0: Liberation Mono, height 23 ascent 17 average 12, 11913 lit, 98237F99
+MONOZ.TTF -21 x 0: Liberation Mono, height 23 ascent 17 average 13, 12962 lit, 7131331B
+MONOZ.TTF -22 x 0: Liberation Mono, height 25 ascent 18 average 13, 14027 lit, 16930544
+MONOZ.TTF -23 x 0: Liberation Mono, height 26 ascent 19 average 14, 15614 lit, 9C2861E1
+MONOZ.TTF -24 x 0: Liberation Mono, height 27 ascent 20 average 14, 16749 lit, 5237E3F3
+MONOZ.TTF -28 x 0: Liberation Mono, height 31 ascent 23 average 17, 23383 lit, B4E2B3E8
+MONOZ.TTF -32 x 0: Liberation Mono, height 37 ascent 27 average 19, 30826 lit, 9769366A
+MONOZ.TTF -40 x 0: Liberation Mono, height 45 ascent 33 average 24, 47464 lit, A0A5F8FA
+MONOZ.TTF -10 x 6: Liberation Mono, height 11 ascent 8 average 6, 2993 lit, EAB465AD
+MONOZ.TTF -13 x 12: Liberation Mono, height 15 ascent 11 average 12, 5505 lit, 7C63A06E
+MONOZ.TTF -16 x 5: Liberation Mono, height 18 ascent 13 average 5, 3817 lit, A9ED18BF
+MONOZ.TTF -12 x 4: Liberation Mono, height 14 ascent 10 average 4, 2008 lit, 89DD1073
+MONOZ.TTF -20 x 14: Liberation Mono, height 23 ascent 17 average 14, 12915 lit, 55E9095F
+MONOZ.TTF -24 x 8: Liberation Mono, height 27 ascent 20 average 8, 9361 lit, 44EED99C
+Arial -7 x 0: Arial, height 7 ascent 6 average 3, 1787 lit, 13AABE70
+Arial -8 x 0: Arial, height 10 ascent 8 average 4, 2159 lit, 02B3FADF
+Arial -9 x 0: Arial, height 12 ascent 9 average 4, 2385 lit, 2B75249E
+Arial -10 x 0: Arial, height 13 ascent 10 average 4, 2465 lit, 10E4D8CD
+Arial -11 x 0: Arial, height 14 ascent 11 average 5, 2883 lit, AC45A3A7
+Arial -12 x 0: Arial, height 15 ascent 12 average 5, 3240 lit, 900B8320
+Arial -13 x 0: Arial, height 16 ascent 13 average 6, 3580 lit, C1514BBC
+Arial -14 x 0: Arial, height 16 ascent 13 average 6, 3782 lit, 08CFACA5
+Arial -15 x 0: Arial, height 17 ascent 14 average 7, 4109 lit, 586DD58F
+Arial -16 x 0: Arial, height 18 ascent 15 average 7, 4424 lit, 67E28EEF
+Arial -17 x 0: Arial, height 19 ascent 15 average 8, 4477 lit, 3B725ADF
+Arial -18 x 0: Arial, height 21 ascent 17 average 8, 9336 lit, 916C95A7
+Arial -19 x 0: Arial, height 22 ascent 18 average 8, 10011 lit, 197F3D8D
+Arial -20 x 0: Arial, height 23 ascent 19 average 9, 10606 lit, B3670F0F
+Arial -21 x 0: Arial, height 24 ascent 19 average 9, 10960 lit, 101E844A
+Arial -22 x 0: Arial, height 25 ascent 20 average 10, 11730 lit, F499E9D3
+Arial -23 x 0: Arial, height 26 ascent 21 average 10, 12804 lit, 6D409145
+Arial -24 x 0: Arial, height 27 ascent 21 average 11, 13026 lit, EE0DFE8F
+Arial -28 x 0: Arial, height 32 ascent 26 average 12, 15944 lit, A00A8CB5
+Arial -32 x 0: Arial, height 36 ascent 29 average 14, 25236 lit, 7AC131E1
+Arial -40 x 0: Arial, height 45 ascent 36 average 18, 40100 lit, 8C24F2BE
+Arial -10 x 6: Arial, height 11 ascent 9 average 6, 3530 lit, EF1CFBF0
+Arial -13 x 12: Arial, height 15 ascent 12 average 12, 7817 lit, 64A7846E
+Arial -16 x 5: Arial, height 17 ascent 14 average 5, 3891 lit, B6368637
+Arial -12 x 4: Arial, height 14 ascent 11 average 4, 2269 lit, DB19FA5E
+Arial -20 x 14: Arial, height 22 ascent 18 average 14, 14191 lit, 55E2C4BF
+Arial -24 x 8: Arial, height 27 ascent 22 average 8, 9465 lit, 7FFF5E8A
+Arial -7 x 0: Arial, height 7 ascent 6 average 3, 1778 lit, 48EBEF38
+Arial -8 x 0: Arial, height 10 ascent 8 average 4, 2237 lit, 59430171
+Arial -9 x 0: Arial, height 11 ascent 9 average 4, 2511 lit, 61F379D8
+Arial -10 x 0: Arial, height 12 ascent 10 average 5, 2666 lit, E5B49C32
+Arial -11 x 0: Arial, height 14 ascent 11 average 5, 4399 lit, D61115B7
+Arial -12 x 0: Arial, height 15 ascent 12 average 6, 5092 lit, AFDF1D4D
+Arial -13 x 0: Arial, height 16 ascent 13 average 6, 5515 lit, 73C7936F
+Arial -14 x 0: Arial, height 16 ascent 13 average 7, 6631 lit, C977B3F4
+Arial -15 x 0: Arial, height 18 ascent 14 average 7, 7527 lit, 06D94578
+Arial -16 x 0: Arial, height 19 ascent 15 average 8, 8502 lit, 9D12701F
+Arial -17 x 0: Arial, height 19 ascent 15 average 8, 8626 lit, F8CAFD3D
+Arial -18 x 0: Arial, height 21 ascent 17 average 9, 12085 lit, 71ED06B7
+Arial -19 x 0: Arial, height 22 ascent 18 average 9, 13312 lit, 9202002C
+Arial -20 x 0: Arial, height 24 ascent 19 average 10, 14019 lit, 127E4875
+Arial -21 x 0: Arial, height 24 ascent 19 average 10, 14525 lit, 994A294C
+Arial -22 x 0: Arial, height 26 ascent 21 average 11, 15683 lit, 1DA1866E
+Arial -23 x 0: Arial, height 27 ascent 22 average 11, 16751 lit, F8AB22E0
+Arial -24 x 0: Arial, height 29 ascent 23 average 11, 18340 lit, FF4AEA23
+Arial -28 x 0: Arial, height 33 ascent 26 average 13, 26499 lit, 1DBC7530
+Arial -32 x 0: Arial, height 37 ascent 30 average 15, 31460 lit, A6777BDF
+Arial -40 x 0: Arial, height 46 ascent 37 average 19, 53471 lit, 9C95DE95
+Arial -10 x 6: Arial, height 11 ascent 9 average 6, 3741 lit, F5EB473E
+Arial -13 x 12: Arial, height 15 ascent 12 average 12, 10958 lit, 9B99C166
+Arial -16 x 5: Arial, height 17 ascent 14 average 5, 4838 lit, 94978B8E
+Arial -12 x 4: Arial, height 14 ascent 11 average 4, 3088 lit, 27059D1E
+Arial -20 x 14: Arial, height 22 ascent 18 average 14, 18234 lit, CB8E7DD3
+Arial -24 x 8: Arial, height 27 ascent 22 average 8, 13471 lit, 0C8AEC70
+Times New Roman -7 x 0: Times New Roman, height 8 ascent 6 average 3, 441 lit, C8102F8B
+Times New Roman -8 x 0: Times New Roman, height 10 ascent 8 average 3, 2155 lit, 2ACD1DF3
+Times New Roman -9 x 0: Times New Roman, height 12 ascent 10 average 4, 2467 lit, EFB2492B
+Times New Roman -10 x 0: Times New Roman, height 12 ascent 10 average 4, 2603 lit, C3BF2367
+Times New Roman -11 x 0: Times New Roman, height 14 ascent 11 average 4, 2873 lit, AA02B15D
+Times New Roman -12 x 0: Times New Roman, height 15 ascent 12 average 5, 3252 lit, 7910B363
+Times New Roman -13 x 0: Times New Roman, height 15 ascent 12 average 5, 3366 lit, 0A31E5CC
+Times New Roman -14 x 0: Times New Roman, height 16 ascent 13 average 6, 3720 lit, E80FF8DA
+Times New Roman -15 x 0: Times New Roman, height 17 ascent 13 average 6, 3828 lit, 46241CC7
+Times New Roman -16 x 0: Times New Roman, height 19 ascent 15 average 6, 4174 lit, 6B472FF4
+Times New Roman -17 x 0: Times New Roman, height 19 ascent 15 average 7, 4553 lit, BF24A9A6
+Times New Roman -18 x 0: Times New Roman, height 20 ascent 16 average 7, 6839 lit, A5B1919F
+Times New Roman -19 x 0: Times New Roman, height 21 ascent 16 average 8, 7197 lit, 9C409DB4
+Times New Roman -20 x 0: Times New Roman, height 22 ascent 17 average 8, 7624 lit, 8A1B98F7
+Times New Roman -21 x 0: Times New Roman, height 23 ascent 18 average 8, 8302 lit, 010A6CED
+Times New Roman -22 x 0: Times New Roman, height 25 ascent 20 average 9, 8871 lit, BB4BB38D
+Times New Roman -23 x 0: Times New Roman, height 26 ascent 20 average 9, 9116 lit, 2A71ECCD
+Times New Roman -24 x 0: Times New Roman, height 27 ascent 21 average 10, 9573 lit, 92319190
+Times New Roman -28 x 0: Times New Roman, height 33 ascent 26 average 11, 12186 lit, 5D8958DF
+Times New Roman -32 x 0: Times New Roman, height 36 ascent 28 average 13, 16611 lit, 717DADC5
+Times New Roman -40 x 0: Times New Roman, height 46 ascent 36 average 16, 24042 lit, 5A5E129F
+Times New Roman -10 x 6: Times New Roman, height 11 ascent 9 average 6, 1996 lit, 4515A947
+Times New Roman -13 x 12: Times New Roman, height 15 ascent 12 average 12, 6468 lit, D78BAE51
+Times New Roman -16 x 5: Times New Roman, height 17 ascent 14 average 5, 3422 lit, 730CBD20
+Times New Roman -12 x 4: Times New Roman, height 14 ascent 11 average 4, 1367 lit, 2A9AB2EE
+Times New Roman -20 x 14: Times New Roman, height 22 ascent 18 average 14, 11291 lit, DBD55AB9
+Times New Roman -24 x 8: Times New Roman, height 26 ascent 21 average 8, 7691 lit, 5D45AB27
+Times New Roman -7 x 0: Times New Roman, height 8 ascent 6 average 3, 909 lit, BB545B11
+Times New Roman -8 x 0: Times New Roman, height 11 ascent 9 average 3, 2153 lit, 5316815C
+Times New Roman -9 x 0: Times New Roman, height 12 ascent 10 average 4, 3261 lit, 897906C1
+Times New Roman -10 x 0: Times New Roman, height 12 ascent 10 average 4, 3460 lit, AFCF3324
+Times New Roman -11 x 0: Times New Roman, height 13 ascent 11 average 5, 4141 lit, FD5E4FB2
+Times New Roman -12 x 0: Times New Roman, height 15 ascent 12 average 5, 4722 lit, 1A7F2CCB
+Times New Roman -13 x 0: Times New Roman, height 15 ascent 12 average 6, 4857 lit, BB35197A
+Times New Roman -14 x 0: Times New Roman, height 17 ascent 14 average 6, 5558 lit, 54229687
+Times New Roman -15 x 0: Times New Roman, height 17 ascent 14 average 6, 5712 lit, B69D161F
+Times New Roman -16 x 0: Times New Roman, height 19 ascent 15 average 7, 6252 lit, 21D2B038
+Times New Roman -17 x 0: Times New Roman, height 19 ascent 15 average 7, 6695 lit, C40E2ACC
+Times New Roman -18 x 0: Times New Roman, height 20 ascent 16 average 8, 8572 lit, 28AB586A
+Times New Roman -19 x 0: Times New Roman, height 22 ascent 17 average 8, 9062 lit, 9FAD9432
+Times New Roman -20 x 0: Times New Roman, height 23 ascent 18 average 9, 9651 lit, 58121D10
+Times New Roman -21 x 0: Times New Roman, height 24 ascent 19 average 9, 10486 lit, 20C0C14F
+Times New Roman -22 x 0: Times New Roman, height 25 ascent 20 average 9, 11415 lit, A713EB6F
+Times New Roman -23 x 0: Times New Roman, height 25 ascent 20 average 10, 11801 lit, 53058AB1
+Times New Roman -24 x 0: Times New Roman, height 26 ascent 21 average 10, 13055 lit, F4885014
+Times New Roman -28 x 0: Times New Roman, height 32 ascent 26 average 12, 19032 lit, 6A970F8B
+Times New Roman -32 x 0: Times New Roman, height 36 ascent 29 average 14, 24920 lit, 64BF7D80
+Times New Roman -40 x 0: Times New Roman, height 45 ascent 36 average 17, 39456 lit, 07F62021
+Times New Roman -10 x 6: Times New Roman, height 11 ascent 9 average 6, 3296 lit, 9EE43667
+Times New Roman -13 x 12: Times New Roman, height 15 ascent 12 average 12, 8082 lit, 74315329
+Times New Roman -16 x 5: Times New Roman, height 17 ascent 14 average 5, 3939 lit, 7C9EDAAE
+Times New Roman -12 x 4: Times New Roman, height 14 ascent 11 average 4, 2271 lit, 38BA6A97
+Times New Roman -20 x 14: Times New Roman, height 22 ascent 18 average 14, 14626 lit, 9A318C68
+Times New Roman -24 x 8: Times New Roman, height 26 ascent 21 average 8, 10966 lit, 7DB7410C
+Courier New -7 x 0: Courier New, height 8 ascent 6 average 4, 20 lit, E8A9B1FF
+Courier New -8 x 0: Courier New, height 8 ascent 6 average 5, 150 lit, 9FEA9EAD
+Courier New -9 x 0: Courier New, height 12 ascent 9 average 5, 2125 lit, 390B6E0B
+Courier New -10 x 0: Courier New, height 12 ascent 9 average 6, 2317 lit, 9712EFE0
+Courier New -11 x 0: Courier New, height 14 ascent 11 average 7, 2782 lit, 547A584B
+Courier New -12 x 0: Courier New, height 15 ascent 12 average 7, 3102 lit, D9458CE8
+Courier New -13 x 0: Courier New, height 16 ascent 12 average 8, 3268 lit, 81C2D029
+Courier New -14 x 0: Courier New, height 17 ascent 13 average 8, 3442 lit, 55AEAD75
+Courier New -15 x 0: Courier New, height 17 ascent 13 average 9, 3698 lit, 3C822482
+Courier New -16 x 0: Courier New, height 18 ascent 14 average 10, 4105 lit, C4C3E59A
+Courier New -17 x 0: Courier New, height 20 ascent 15 average 10, 4421 lit, 2AD63DF0
+Courier New -18 x 0: Courier New, height 20 ascent 15 average 11, 4615 lit, 2BC9D09E
+Courier New -19 x 0: Courier New, height 21 ascent 16 average 11, 4964 lit, A51B1C96
+Courier New -20 x 0: Courier New, height 22 ascent 17 average 12, 5296 lit, 9E8B8CDD
+Courier New -21 x 0: Courier New, height 23 ascent 17 average 13, 5704 lit, 2AA0746F
+Courier New -22 x 0: Courier New, height 24 ascent 18 average 13, 5988 lit, DC80274C
+Courier New -23 x 0: Courier New, height 25 ascent 19 average 14, 6207 lit, 1A3820F0
+Courier New -24 x 0: Courier New, height 27 ascent 20 average 14, 6602 lit, 25123AD5
+Courier New -28 x 0: Courier New, height 31 ascent 23 average 17, 7881 lit, 164B8E34
+Courier New -32 x 0: Courier New, height 36 ascent 27 average 19, 9074 lit, AFDAF2D5
+Courier New -40 x 0: Courier New, height 42 ascent 31 average 24, 21300 lit, 142ACBFC
+Courier New -10 x 6: Courier New, height 12 ascent 9 average 6, 2317 lit, 9712EFE0
+Courier New -13 x 12: Courier New, height 15 ascent 11 average 12, 2640 lit, ADDC0983
+Courier New -16 x 5: Courier New, height 18 ascent 13 average 5, 864 lit, 9ED347CB
+Courier New -12 x 4: Courier New, height 14 ascent 10 average 4, 270 lit, 0E7BC5FD
+Courier New -20 x 14: Courier New, height 23 ascent 17 average 14, 4944 lit, B6B11A08
+Courier New -24 x 8: Courier New, height 27 ascent 20 average 8, 3235 lit, 647DD8DA
+Courier New -7 x 0: Courier New, height 8 ascent 6 average 4, 1117 lit, CFED57F1
+Courier New -8 x 0: Courier New, height 11 ascent 8 average 5, 1619 lit, 656B38A0
+Courier New -9 x 0: Courier New, height 12 ascent 9 average 5, 2260 lit, C4E667E2
+Courier New -10 x 0: Courier New, height 13 ascent 10 average 6, 2449 lit, BAA5289F
+Courier New -11 x 0: Courier New, height 14 ascent 11 average 7, 4067 lit, DB260446
+Courier New -12 x 0: Courier New, height 16 ascent 12 average 7, 4596 lit, 9E4643B2
+Courier New -13 x 0: Courier New, height 16 ascent 12 average 8, 4866 lit, AD2C5383
+Courier New -14 x 0: Courier New, height 16 ascent 12 average 8, 5010 lit, EF67F9C5
+Courier New -15 x 0: Courier New, height 17 ascent 12 average 9, 5275 lit, FD34A5B9
+Courier New -16 x 0: Courier New, height 18 ascent 13 average 10, 6037 lit, 466B01DC
+Courier New -17 x 0: Courier New, height 20 ascent 15 average 10, 8152 lit, 4F186C7A
+Courier New -18 x 0: Courier New, height 21 ascent 16 average 11, 8791 lit, EF88C44F
+Courier New -19 x 0: Courier New, height 22 ascent 16 average 11, 9111 lit, 10C721E3
+Courier New -20 x 0: Courier New, height 23 ascent 17 average 12, 9815 lit, 0C0B637F
+Courier New -21 x 0: Courier New, height 23 ascent 17 average 13, 10308 lit, 929EEA8F
+Courier New -22 x 0: Courier New, height 25 ascent 18 average 13, 10990 lit, D0C77D64
+Courier New -23 x 0: Courier New, height 27 ascent 20 average 14, 11991 lit, EE607DD3
+Courier New -24 x 0: Courier New, height 27 ascent 20 average 14, 12925 lit, 55521826
+Courier New -28 x 0: Courier New, height 31 ascent 23 average 17, 20589 lit, A58A51E4
+Courier New -32 x 0: Courier New, height 36 ascent 26 average 19, 24232 lit, 251BDC7B
+Courier New -40 x 0: Courier New, height 46 ascent 34 average 24, 40495 lit, E61CD76D
+Courier New -10 x 6: Courier New, height 13 ascent 10 average 6, 2449 lit, BAA5289F
+Courier New -13 x 12: Courier New, height 15 ascent 11 average 12, 6421 lit, 76B0EF4C
+Courier New -16 x 5: Courier New, height 18 ascent 13 average 5, 3132 lit, 2F09D099
+Courier New -12 x 4: Courier New, height 14 ascent 10 average 4, 1633 lit, 3002DCBC
+Courier New -20 x 14: Courier New, height 23 ascent 17 average 14, 11817 lit, 276B0950
+Courier New -24 x 8: Courier New, height 27 ascent 20 average 8, 8020 lit, EC9DD0C9
+done
