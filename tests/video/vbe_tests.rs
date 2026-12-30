@@ -719,7 +719,8 @@ fn modes_of_other_memory_sizes_keep_what_is_there() {
     let mut cpu = machine_with(Adapter::Svga, "auto", "auto");
     let marks = [0, 4 * MB - 1, 8 * MB - 1, 16 * MB - 1];
     let mark = |cpu: &mut Cpu, from: usize| {
-        for &at in marks.iter().filter(|&&at| at >= from && at < cpu.bus.vbe.memory) {
+        let memory = cpu.bus.vbe.memory;
+        for &at in marks.iter().filter(|&&at| at >= from && at < memory) {
             cpu.bus.write_8(LFB_BASE + at, 0x5A);
         }
     };
@@ -907,10 +908,10 @@ fn every_bank_is_reached_in_protected_mode() {
         assert_eq!(int10(cpu, 0x4F05, 0, 0, banks), 0x014F);
         assert_eq!(int10(cpu, 0x4F0A, 0, 0, 0), 0x004F);
         let table = pm_table(cpu);
-        call_pm(&mut rig, table, 0, 0, bank);
-        assert_eq!(rig.cpu.bus.vbe.bank, bank, "{adapter:?}, {memory} MB");
         // Line 600 of mode 101h: 375 KB, or 96000 times 4 bytes.
-        call_pm(&mut rig, table + 2, 0, 96000 & 0xFFFF, (96000 >> 16) as u16);
+        let start = (SET_DISPLAY_START, 96000 & 0xFFFF, 96000 >> 16);
+        call_pm(&mut rig, table, &[(SET_WINDOW, 0, bank), start]);
+        assert_eq!(rig.cpu.bus.vbe.bank, bank, "{adapter:?}, {memory} MB");
         next_picture(&mut rig.cpu);
         assert_eq!(rig.cpu.bus.vbe.start, 384_000, "{adapter:?}, {memory} MB");
     }
@@ -921,18 +922,24 @@ fn pm_table(cpu: &Cpu) -> u32 {
     (cpu.es() as u32) << 4 | cpu.di() as u32
 }
 
-/// Call the protected-mode routine whose offset is at `entry` of the
-/// table with BL, CX and DX.
-fn call_pm(rig: &mut pmrig::Rig, entry: u32, bl_value: u32, cx_value: u32, dx_value: u16) {
+/// Where the offsets of two of its routines are in it.
+const SET_WINDOW: u32 = 0;
+const SET_DISPLAY_START: u32 = 2;
+
+/// Go into protected mode and call routines of the `table`: each by where
+/// its offset is, with BL=0, CX and DX.
+fn call_pm(rig: &mut pmrig::Rig, table: u32, calls: &[(u32, u32, u32)]) {
     use iced_x86::code_asm::{bl, dx, eax, ecx};
-    let table = pm_table(&rig.cpu);
-    let routine = table + rig.cpu.bus.read_16(entry as usize) as u32;
+    let offset = |entry: u32| rig.cpu.bus.read_16((table + entry) as usize) as u32;
+    let routines: Vec<u32> = calls.iter().map(|call| table + offset(call.0)).collect();
     rig.run(|a| {
-        a.mov(bl, bl_value)?;
-        a.mov(ecx, cx_value)?;
-        a.mov(dx, dx_value as u32)?;
-        a.mov(eax, routine)?;
-        a.call(eax)?;
+        for (routine, call) in routines.iter().zip(calls) {
+            a.mov(bl, 0)?;
+            a.mov(ecx, call.1)?;
+            a.mov(dx, call.2)?;
+            a.mov(eax, *routine)?;
+            a.call(eax)?;
+        }
         a.hlt()?;
         Ok(())
     });
@@ -955,7 +962,7 @@ fn protected_mode_routines_from_before_the_mode_reach_its_banks() {
     let table = pm_table(cpu);
     set_mode(cpu, 0x11F);
     assert_eq!((cpu.bus.vbe.total, cpu.bus.vbe.memory), (16 << 20, 32 << 20));
-    call_pm(&mut rig, table, 0, 0, 300);
+    call_pm(&mut rig, table, &[(SET_WINDOW, 0, 300)]);
     assert_eq!(rig.cpu.bus.vbe.bank, 300);
 }
 
