@@ -62,9 +62,10 @@ pub const EXIT_FAR_ENV: u32 = 15;
 /// block was translated for (`BlockData::fpu_top`, `fpu_rounding`):
 /// nothing ran.
 pub const EXIT_TOP: u32 = 16;
-/// With EXIT_FAULT, EXIT_GP0, EXIT_DE, EXIT_SMC and EXIT_WATCHED: the
-/// guest's arithmetic flags are in the context's `flags`, not yet in the
-/// CPU.
+/// The guest's arithmetic flags are in the context's `flags`, not yet in
+/// the CPU: with the exits before a block's first instruction and those of
+/// its links always, with those of an instruction that stops the block
+/// where they were in the register there.
 pub const EXIT_FLAGS: u32 = 1 << 16;
 /// How far from the timer deadline the instruction count may be after a
 /// store the bus charged time for (video memory's, `bus::video_bus`)
@@ -174,8 +175,8 @@ pub struct JitCtx {
     pub smc_hi: u32,
     /// The fault an instruction raised, for EXIT_FAULT.
     pub fault: Fault,
-    /// The register the code keeps the guest's arithmetic flags in where
-    /// it changes them, as it left (for EXIT_FLAGS).
+    /// The register the code keeps the guest's arithmetic flags in, as it
+    /// left (for EXIT_FLAGS).
     pub flags: u32,
     /// A panic in Rust called from translated code, to resume in the
     /// execution loop.
