@@ -122,16 +122,16 @@ impl CrtTiming {
     }
 
     /// The timing that VESA's Coordinated Video Timings standard (version
-    /// 1.1, the formula for CRT blanking) gives a picture of `width` by
+    /// 1.2, 5.2 and 5.3, the formula for CRT blanking) gives a picture of `width` by
     /// `height` at 60 Hz.
     pub fn cvt(width: u32, height: u32) -> Self {
-        // The sync's lines tell a monitor the picture's shape.
+        // The sync's lines tell a monitor the picture's shape (table 3-2).
         let shape = |w: u32, h: u32| height.is_multiple_of(h) && height / h * w == width;
         let sync = match () {
             _ if shape(4, 3) => 4,
             _ if shape(16, 9) => 5,
             _ if shape(16, 10) => 6,
-            _ if shape(5, 4) || shape(15, 9) => 7,
+            _ if matches!((width, height), (1280, 1024 | 768)) => 7,
             _ => 10,
         };
         // At least 550 us of sync and back porch, after a front porch of 3
@@ -141,7 +141,7 @@ impl CrtTiming {
         // The part of a line that is blank, in percent, and its dots in
         // steps of two characters.
         let blank = (30.0 - 0.3 * line_us).max(20.0);
-        let active = width.next_multiple_of(8);
+        let active = width / 8 * 8;
         let dots = active + (active as f64 * blank / (100.0 - blank)) as u32 / 16 * 16;
         // The pixel clock in steps of 0.25 MHz.
         let mhz = (dots as f64 / line_us * 4.0).floor() / 4.0;
@@ -440,6 +440,8 @@ mod tests {
             (1280, 800, 83.5, 1680.0, 831, 803..809),
             (1920, 1200, 193.25, 2592.0, 1245, 1203..1209),
             (2560, 1440, 312.25, 3488.0, 1493, 1443..1448),
+            // A width is rounded down to whole characters.
+            (1366, 768, 84.75, 1776.0, 798, 771..781),
         ] {
             let timing = CrtTiming::for_size(width, height);
             assert_eq!(timing.line_ns, (dots * 1000.0_f64 / mhz).round() as u32, "{width}");

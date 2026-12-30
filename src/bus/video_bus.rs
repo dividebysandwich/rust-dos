@@ -139,10 +139,9 @@ const GD54XX_ISA: [[u8; 3]; 2] = [[3, 3, 6], [8, 8, 12]];
 const GD54XX_LOCAL: [[u8; 3]; 2] = [[4, 4, 8], [10, 10, 20]];
 
 /// 86Box's `timing_banshee_agp`: the Voodoo3's, and the Super VGA's in the
-/// VESA modes a GD54xx has no counterpart of (`Bus::in_large_vesa_mode`).
-/// No card of the GD54xx's time showed them. At its 240 ns a dword a
-/// picture of 1920x1080 at 32 bits would take half a second to write, so
-/// they have the time of a card that could show such a picture.
+/// modes of `Bus::in_large_vesa_mode`. That is rust-dos's own choice: at a
+/// GD54xx's 240 ns a dword a picture of 1920x1080 at 32 bits would take
+/// half a second to write.
 const BANSHEE_AGP: Timings = timings(CardBus::Agp, [2, 2, 1], [20, 20, 21]);
 
 impl Timings {
@@ -307,8 +306,8 @@ impl Bus {
         self.set_video_timings(Timings::of(*self.vga.adapter, model));
     }
 
-    /// Whether the Super VGA is in one of the VESA modes that a GD54xx has
-    /// none like: 1280x1024, 1600x1200 or one of the user's
+    /// Whether the Super VGA is in one of the VESA modes that have a later
+    /// card's bus time: 1280x1024, 1600x1200 or one of the user's
     /// (`vbe::is_large`), which a DOS program sets, one that a Windows
     /// program started included. The built-in Windows' own modes have other
     /// numbers (`win32::screen`) and stay at the card's own time.
@@ -592,8 +591,8 @@ mod tests {
         }
     }
 
-    /// The Super VGA's writes in a VESA mode larger than its real card
-    /// had take a Voodoo3's time, and its own again in the others, the
+    /// The Super VGA's writes in the larger VESA modes and the user's own
+    /// take a Voodoo3's time, and its own again in the others, the
     /// built-in Windows' included.
     #[test]
     fn a_large_vesa_mode_is_written_in_a_later_cards_time() {

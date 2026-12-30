@@ -176,8 +176,7 @@ impl Adapter {
     /// Whether the BIOS lists the VESA modes a user adds
     /// (`vesa_setup::VesaSetup`): on the Super VGA, and on the cards that
     /// show its modes from its memory beside their own. The others are
-    /// copies of chips with 1 or 4 MB, whose BIOSes had lists of their own
-    /// and whose registers describe the modes.
+    /// copies of chips with 1 or 4 MB, whose registers describe the modes.
     pub fn takes_vesa_modes(self) -> bool {
         self == Adapter::Svga || self.is_banshee() || self.is_toadforce()
     }

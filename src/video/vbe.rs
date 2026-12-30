@@ -92,7 +92,8 @@ pub static OEM_MODES: [VbeMode; 1] = [mode(0x213, 640, 400, 32, CrtTiming::VGA_4
 /// plain Super VGA's BIOS lists where they fit in its memory, and the
 /// other cards' where the user sets them (`vesa_setup`). VBE 2.0 defines
 /// the numbers of 1280x1024. It has none for 1600x1200, which gets the
-/// four after its last one: rust-dos's own choice.
+/// four after its last one, where the standard has a BIOS put modes of
+/// its own (VBE 3.0, function 02h).
 pub static HIGHER_MODES: [VbeMode; 8] = [
     mode(0x107, 1280, 1024, 8, CrtTiming::VESA_1024),
     mode(0x119, 1280, 1024, 15, CrtTiming::VESA_1024),
@@ -105,9 +106,8 @@ pub static HIGHER_MODES: [VbeMode; 8] = [
 ];
 
 /// The first of the numbers of the user's modes, which VESA has none for,
-/// up to `USER_NUMBERS_END`. They are in the 9 bits of VESA's numbers, as
-/// some programs look at no more, and end before the numbers of
-/// DirectDraw's own modes (1F0h).
+/// up to `USER_NUMBERS_END`. They are in the 9 bits of VESA's numbers, and
+/// end before the numbers of DirectDraw's own modes (1F0h).
 pub const USER_NUMBERS: u16 = 0x140;
 pub const USER_NUMBERS_END: u16 = 0x180;
 

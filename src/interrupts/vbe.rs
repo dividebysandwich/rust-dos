@@ -60,7 +60,7 @@ pub fn install_rom(bus: &mut Bus) {
         bus.write_rom(rom(offset), text);
     }
     bus.write_rom(rom(WINDOW_FUNCTION), &[0xFE, 0x39, crate::bios::SERVICE_VBE_WINDOW, 0xCB]);
-    bus.write_rom(rom(PM_TABLE), &pm_table(bus.vbe.memory));
+    bus.write_rom(rom(PM_TABLE), &pm_table(bus.most_mode_memory()));
     super::vbe_tseng::install_rom(bus);
 }
 
@@ -170,7 +170,9 @@ const PM_PORTS: &[u8] = &[0xD4, 0x03, 0xD5, 0x03, 0xDA, 0x03, 0xC8, 0x03, 0xC9, 
 
 /// The table function 0Ah returns: the offsets of the three routines and
 /// of the port list, then the list and the 32-bit code, each routine
-/// ending in a near RET. `memory` is the bytes of video memory banks reach.
+/// ending in a near RET. `memory` is the most bytes of video memory that
+/// banks reach in any mode: a program may ask for the routines before it
+/// sets one, and keep a copy of them.
 fn pm_table(memory: usize) -> Vec<u8> {
     let set_window = if memory / WINDOW_SIZE > 0x100 {
         PM_SET_WIDE_WINDOW
@@ -239,7 +241,7 @@ pub fn handle(cpu: &mut Cpu) {
             let table = if cpu.bus.mach64() {
                 crate::mach64::bios::pm_table(cpu.bus.mach64.io_base())
             } else {
-                pm_table(cpu.bus.vbe.memory)
+                pm_table(cpu.bus.most_mode_memory())
             };
             cpu.bus.write_rom(rom(PM_TABLE), &table);
             cpu.set_es(ROM_SEGMENT);
@@ -448,10 +450,15 @@ fn set_mode(cpu: &mut Cpu, bx: u16) -> u16 {
     }
     enter_mode(&mut cpu.bus, mode, bx & 0x4000 != 0, keep);
     cpu.bus.banshee_mode_set();
-    // BIOS data area: the mode byte S3 BIOSes use (68h-80h for the modes
-    // up to 118h, and counted on for the ones after it), and the text grid
-    // of 8x16 characters.
-    cpu.bus.guest_write_8(0x0449, (mode.number - 0x98) as u8);
+    // BIOS data area: a mode byte of 68h-80h for the modes up to 118h, and
+    // the text grid of 8x16 characters. The modes from 119h on share 7Fh,
+    // which is rust-dos's own choice: counted on, their bytes would have
+    // bit 7 set, and be those of the text modes without it.
+    let mode_byte = match mode.number {
+        0x119..0x180 => 0x7F,
+        number => (number - 0x98) as u8,
+    };
+    cpu.bus.guest_write_8(0x0449, mode_byte);
     cpu.bus.guest_write_16(0x044A, mode.width / 8);
     cpu.bus.guest_write_8(0x0484, (mode.height / 16 - 1) as u8);
     cpu.bus.guest_write_16(0x0485, 16);

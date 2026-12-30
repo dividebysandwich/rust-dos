@@ -707,13 +707,16 @@ extra_vesa_modes=1920x1080
 - With `auto`, 1280x1024 and 1600x1200 have 8, 15 and 16 bits a pixel, as
   far as one picture fits in 4 MB. Put them into `extra_vesa_modes` for 32
   bits. With `vesa_memory=auto` each has room for three pictures to flip
-  between, although games are told of 4 MB in all.
+  between, although games are told of 4 MB in all. A program that uses no
+  more than it is told of can stop when it draws the second or third: try
+  `none` or a `vesa_memory` of 16 then.
 - A program can have a limit of its own below the mode's size. The engine of
   Duke Nukem 3D ends at 1600 columns: at 1920x1080 it leaves stray pixels at
   the right and stands still. Give it 1600x900 on a wide screen.
 - They work with `machine=svga`, `svga_toadforce`, `svga_voodoo3` and
-  `svga_banshee`. The other SVGA cards are copies of real chips with 1 or
-  4 MB and their own lists of modes, and don't take more: a warning says so.
+  `svga_banshee`. The other SVGA cards are copies of chips with 1 or 4 MB
+  and don't take more modes: a warning says so. A 3dfx card can have more
+  memory this way than the 16 MB the real one takes.
 - The modes that programs on the built-in Windows find don't change. With
   `machine=svga` the video memory that DirectDraw gives them does: it is the
   same memory, so more `vesa_memory`, or an added size that `auto` makes

@@ -32,7 +32,8 @@ impl Bus {
     /// `VesaSetup::memory_bytes` says why, also where function 00h
     /// reports less: the total stays what it always was for the programs
     /// that use the other modes, and function 01h tells the pages of each
-    /// mode.
+    /// mode. That is rust-dos's own choice: VBE 2.0 (4.3) has the total be
+    /// all the memory there is.
     pub fn mode_memory(&self, mode: &VbeMode) -> usize {
         let auto = *self.vga.adapter == Adapter::Svga && self.vesa.memory.is_none();
         if auto && is_large(mode.number) {
@@ -40,6 +41,13 @@ impl Bus {
         } else {
             self.vbe.total
         }
+    }
+
+    /// The most video memory that any mode of the BIOS's list has.
+    pub(crate) fn most_mode_memory(&self) -> usize {
+        let listed = self.vbe.listed(*self.vga.adapter);
+        let most = listed.map(|mode| self.mode_memory(&mode)).max();
+        most.unwrap_or(0).max(self.vbe.total)
     }
 
     /// Give the VESA BIOS `memory` bytes, for the mode set or left.
@@ -66,7 +74,8 @@ impl Bus {
 
     /// What CRTC registers 69h to 6Bh read as: the high bits of the
     /// display start and the window's bank, which the VBE protected-mode
-    /// interface writes there.
+    /// interface writes there. On a 3dfx card they are rust-dos's own:
+    /// the Voodoo3's documented CRTC registers end at 26h.
     pub(super) fn vesa_crtc_read(&self, index: u8) -> u8 {
         match index {
             0x69 => self.vbe.start_high,

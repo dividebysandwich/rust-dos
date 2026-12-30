@@ -691,9 +691,11 @@ fn a_larger_mode_has_three_pictures_and_the_others_4_mb() {
     // The third picture can be written and shown.
     let last = 3 * 1600 * 1200 - 1;
     cpu.bus.write_8(LFB_BASE + last, 0x5A);
+    assert_eq!(int10(&mut cpu, 0x4F07, 0x0000, 0, 2400), 0x004F);
+    // The same mode with banks, its memory kept.
+    set_mode(&mut cpu, 0x811C);
     assert_eq!(int10(&mut cpu, 0x4F05, 0, 0, (last >> 16) as u16), 0x004F);
     assert_eq!(cpu.bus.read_8(0xA0000 + (last & 0xFFFF)), 0x5A);
-    assert_eq!(int10(&mut cpu, 0x4F07, 0x0000, 0, 2400), 0x004F);
     assert_eq!(total(&mut cpu), 64);
     // Another mode has 4 MB again, whether a VESA mode or not.
     for next in [0x4101, 0x0003] {
@@ -707,9 +709,10 @@ fn a_larger_mode_has_three_pictures_and_the_others_4_mb() {
     assert_eq!(pages(&mut fixed, 0x11C), 2);
 }
 
-/// Bit 15 of the mode number keeps the video memory (VBE 2.0, function
-/// 02h), also where the next mode has another size of it: what fits
-/// stays, what is new is black, and nothing is reached past its end.
+/// Bit 15 of the mode number has a mode set not clear the video memory,
+/// also where the next mode has another size of it: what fits stays, what
+/// is new is black, and nothing is reached past its end. VBE 2.0 (4.5)
+/// leaves the contents undefined, so this is rust-dos's own choice.
 #[test]
 fn modes_of_other_memory_sizes_keep_what_is_there() {
     const MB: usize = 1 << 20;
@@ -734,6 +737,7 @@ fn modes_of_other_memory_sizes_keep_what_is_there() {
     mark(&mut cpu, 8 * MB);
     // The last page of the 16 MB is shown, and its last bank set, when
     // the next mode has less.
+    set_mode(&mut cpu, 0x811E);
     let last = 3 * 1200;
     assert_eq!(int10(&mut cpu, 0x4F07, 0x0000, 0, last), 0x004F);
     assert_eq!(int10(&mut cpu, 0x4F05, 0, 0, 255), 0x004F);
@@ -877,11 +881,10 @@ fn the_added_modes_are_on_the_cards_that_take_them() {
 
 /// With 64 MB there are 1024 banks, more than the 8 bits of the bank's
 /// first register count: the protected-mode interface and the window
-/// function reach them all. On a 3dfx card, whose own registers end
-/// before the bank's, the interface switches banks too.
+/// function reach them all, and the display start's high bits arrive. On
+/// a 3dfx card, whose own registers end before these, too.
 #[test]
 fn every_bank_is_reached_in_protected_mode() {
-    use iced_x86::code_asm::{bl, dx, eax};
     for (adapter, memory, bank) in [
         (Adapter::Svga, 64, 0x2A5),
         (Adapter::Voodoo3, 64, 0x2A5),
@@ -903,16 +906,69 @@ fn every_bank_is_reached_in_protected_mode() {
         assert_eq!(int10(cpu, 0x4F05, 0, 0, banks - 1), 0x004F);
         assert_eq!(int10(cpu, 0x4F05, 0, 0, banks), 0x014F);
         assert_eq!(int10(cpu, 0x4F0A, 0, 0, 0), 0x004F);
-        let table = (cpu.es() as u32) << 4 | cpu.di() as u32;
-        let set_window = table + cpu.bus.read_16(table as usize) as u32;
-        rig.run(|a| {
-            a.mov(bl, 0)?;
-            a.mov(dx, bank)?;
-            a.mov(eax, set_window)?;
-            a.call(eax)?;
-            a.hlt()?;
-            Ok(())
-        });
+        let table = pm_table(cpu);
+        call_pm(&mut rig, table, 0, 0, bank);
         assert_eq!(rig.cpu.bus.vbe.bank, bank, "{adapter:?}, {memory} MB");
+        // Line 600 of mode 101h: 375 KB, or 96000 times 4 bytes.
+        call_pm(&mut rig, table + 2, 0, 96000 & 0xFFFF, (96000 >> 16) as u16);
+        next_picture(&mut rig.cpu);
+        assert_eq!(rig.cpu.bus.vbe.start, 384_000, "{adapter:?}, {memory} MB");
+    }
+}
+
+/// Where function 0Ah said the table of the routines is.
+fn pm_table(cpu: &Cpu) -> u32 {
+    (cpu.es() as u32) << 4 | cpu.di() as u32
+}
+
+/// Call the protected-mode routine whose offset is at `entry` of the
+/// table with BL, CX and DX.
+fn call_pm(rig: &mut pmrig::Rig, entry: u32, bl_value: u32, cx_value: u32, dx_value: u16) {
+    use iced_x86::code_asm::{bl, dx, eax, ecx};
+    let table = pm_table(&rig.cpu);
+    let routine = table + rig.cpu.bus.read_16(entry as usize) as u32;
+    rig.run(|a| {
+        a.mov(bl, bl_value)?;
+        a.mov(ecx, cx_value)?;
+        a.mov(dx, dx_value as u32)?;
+        a.mov(eax, routine)?;
+        a.call(eax)?;
+        a.hlt()?;
+        Ok(())
+    });
+}
+
+/// A program may ask for the protected-mode routines before it sets its
+/// mode, and keep them: they reach the banks of the mode with the most
+/// memory, also where the total is less.
+#[test]
+fn protected_mode_routines_from_before_the_mode_reach_its_banks() {
+    let mut rig = pmrig::Rig::new();
+    let cpu = &mut rig.cpu;
+    cpu.bus.vesa.modes = VesaSetup::parse_modes("1280x1024").unwrap();
+    let setup = VideoSetup {
+        adapter: Adapter::Svga,
+        ..Default::default()
+    };
+    bios::install(&mut cpu.bus, setup);
+    assert_eq!(int10(cpu, 0x4F0A, 0, 0, 0), 0x004F);
+    let table = pm_table(cpu);
+    set_mode(cpu, 0x11F);
+    assert_eq!((cpu.bus.vbe.total, cpu.bus.vbe.memory), (16 << 20, 32 << 20));
+    call_pm(&mut rig, table, 0, 0, 300);
+    assert_eq!(rig.cpu.bus.vbe.bank, 300);
+}
+
+/// The BIOS's mode byte (40:49h) of a larger mode has bit 7 clear, which
+/// says that memory was kept, and isn't that of a standard mode.
+#[test]
+fn a_larger_modes_byte_is_no_standard_modes() {
+    let mut cpu = machine_with(Adapter::Svga, "640x360", "16");
+    for number in [0x107, 0x119, 0x11A, 0x11B, 0x11C, 0x11F, 0x140] {
+        set_mode(&mut cpu, number);
+        let byte = cpu.bus.read_8(0x449);
+        assert!((0x68..0x80).contains(&byte), "{number:X}: {byte:X}");
+        int10(&mut cpu, 0x4F03, 0, 0, 0);
+        assert_eq!(cpu.bx(), number);
     }
 }

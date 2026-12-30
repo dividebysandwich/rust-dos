@@ -234,8 +234,8 @@ impl VesaSetup {
     /// The modes that `adapter`'s BIOS lists after `vbe::modes`, those that
     /// a picture of fits in `memory` bytes: on the plain Super VGA
     /// `vbe::HIGHER_MODES`, unless `none` is set, and then the sizes set,
-    /// with VESA's number for a mode that has one. The other cards copy
-    /// real ones, and list more than those only where the user asks for it.
+    /// with VESA's number for a mode that has one. The other cards
+    /// list more than their own only where the user asks for it.
     pub fn modes_for(&self, adapter: Adapter, memory: usize) -> Vec<VbeMode> {
         let mut out: Vec<VbeMode> = Vec::new();
         if !adapter.takes_vesa_modes() {
