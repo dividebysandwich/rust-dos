@@ -12,6 +12,7 @@
 use crate::bus::Bus;
 use crate::config::Settings;
 use crate::hardware::Hardware;
+use crate::hostfs;
 use crate::timer::{CpuSpeed, MAX_CYCLES, MIN_CYCLES, Pacer};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -234,7 +235,7 @@ impl HeldSpeeds {
             text.push_str(&format!("{game}={value}\n"));
         }
         if let Some(dir) = file.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
+            hostfs::create_dir_all(dir).map_err(|e| format!("{}: {}", dir.display(), e))?;
         }
         crate::config::replace_file(file, text.as_bytes())
     }
@@ -245,7 +246,7 @@ impl HeldSpeeds {
 /// the top is told by having none. Bytes that aren't UTF-8, as an editor may
 /// leave, cost only the line they are in.
 fn read(file: &Path) -> std::io::Result<Vec<(String, String)>> {
-    let bytes = std::fs::read(file)?;
+    let bytes = hostfs::read(file)?;
     let games = String::from_utf8_lossy(&bytes)
         .lines()
         .filter_map(|line| line.rsplit_once('='))
@@ -254,13 +255,89 @@ fn read(file: &Path) -> std::io::Result<Vec<(String, String)>> {
     Ok(games)
 }
 
-/// What is told once when the host can't hold the minimum: it held `held`
-/// of the `minimum`.
-pub fn too_slow(held: u32, minimum: u32) -> String {
-    format!(
-        "This computer is too slow for this game: it holds {held} of the {minimum} it needs.\n\
-         Lower details in the game may help."
-    )
+/// A game that runs badly on this host, which can't hold the range's minimum.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct RunsBadly {
+    /// The speed that the host ran, and the minimum.
+    pub held: u32,
+    pub minimum: u32,
+    /// Whether plain `auto` goes under the minimum in this game.
+    pub auto_helps: bool,
+    /// How much of its speed the game reaches.
+    pub pace: f64,
+    /// The pictures a second, as the statistics on the screen count them, if
+    /// there were enough to count.
+    pub pictures: Option<f64>,
+}
+
+/// Where a player reports a game.
+const REPORT_TO: &str = "github.com/dividebysandwich/rust-dos/issues";
+
+impl RunsBadly {
+    /// What the player is told, a title and the text. `reports` is false
+    /// where they should ask the game's seller instead (`asks_for_reports`).
+    pub fn told(&self, reports: bool) -> (String, String) {
+        let speed = format!("{:.0}% of its speed", self.pace * 100.0);
+        let reaches = match self.shown() {
+            Some(pictures) => format!("{pictures} ({speed})"),
+            None => speed,
+        };
+        let mut text = format!(
+            "This computer is too slow for it, or busy with other programs: it only reaches \
+             {reaches}."
+        );
+        if self.auto_helps {
+            text.push_str(
+                " If you type auto as its CPU speed (cycles) in the settings window, it may keep \
+                 its pace, with fewer pictures.",
+            );
+        }
+        if reports {
+            text.push_str(&format!(
+                " If other games of its time run well here, please report it: {REPORT_TO}"
+            ));
+        }
+        ("This game will probably not run well".to_string(), text)
+    }
+
+    /// The pictures a second in words.
+    fn shown(&self) -> Option<String> {
+        let pictures = self.pictures?.round();
+        if pictures < 1.0 {
+            return None;
+        }
+        let s = if pictures == 1.0 { "" } else { "s" };
+        Some(format!("{pictures:.0} picture{s} a second"))
+    }
+
+    /// The line for the log, with what a report needs.
+    fn logged(&self, game: Option<&str>, setup: &Setup) -> String {
+        format!(
+            "[SPEED] {} runs badly: this computer runs {} of the {} cycles it needs, at {:.0}% \
+             of its speed{}. Range {}, processor {}, core {}, card {}, renderer {}, Rust-DOS {} \
+             ({})",
+            game.unwrap_or("A program without a profile"),
+            self.held,
+            self.minimum,
+            self.pace * 100.0,
+            self.shown()
+                .map_or(String::new(), |shown| format!(" and {shown}")),
+            setup.range,
+            setup.cpu,
+            setup.core,
+            setup.card,
+            setup.renderer,
+            setup.version,
+            setup.front.name(),
+        )
+    }
+}
+
+/// Whether a player may be asked to report a game: not in a copy sold with
+/// it, whose settings end the questions to other sites for good.
+fn asks_for_reports(settings: &Settings) -> bool {
+    settings.version_check != crate::version_check::Setting::Never
+        && settings.almanac != crate::almanac_note::Setting::Never
 }
 
 /// How often the speed is looked at, and how often it is written at most:
@@ -299,7 +376,8 @@ impl GameSpeed {
     }
 
     /// Before each frame's `Pacer::end_cpu_frame`: `game` is the id of the
-    /// game that plays from its profile. Returns what to tell the player.
+    /// game that plays from its profile. Returns what to tell the player, a
+    /// title and the text.
     pub fn frame(
         &mut self,
         game: Option<&str>,
@@ -308,11 +386,16 @@ impl GameSpeed {
         pacer: &mut Pacer,
         bus: &mut Bus,
         now: Instant,
-    ) -> Option<String> {
-        let told = pacer.take_too_slow().map(|(held, minimum)| {
-            let text = too_slow(held, minimum);
-            bus.log_string(&format!("[SPEED] {}", text.replace('\n', " ")));
-            text
+    ) -> Option<(String, String)> {
+        if self.playing.is_none() && !matches!(settings.cycles, CpuSpeed::Range(_)) {
+            return None;
+        }
+        let told = pacer.take_runs_badly().map(|badly| {
+            if let CpuSpeed::Range(range) = settings.cycles {
+                let setup = Setup::of(self.front, settings, hardware, range);
+                bus.log_string(&badly.logged(game, &setup));
+            }
+            badly.told(asks_for_reports(settings))
         });
         let looked = |p: &Playing| now.saturating_duration_since(p.looked) < LOOK;
         if self
@@ -360,6 +443,15 @@ impl GameSpeed {
         told
     }
 
+    /// The game ends with the machine, which `pacer` paced: write the speed
+    /// held until now, and not only until the last look.
+    pub fn end(&mut self, pacer: &Pacer, bus: &mut Bus) {
+        if let Some(p) = &mut self.playing {
+            p.held = pacer.held_speed().or(p.held);
+        }
+        self.write(bus);
+    }
+
     /// Write the speed held, if the file has another. Where that fails, the
     /// next write tries again.
     pub fn write(&mut self, bus: &mut Bus) {
@@ -383,6 +475,81 @@ impl GameSpeed {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_game_that_runs_badly_is_told_of_by_what_the_player_sees() {
+        let late = RunsBadly {
+            held: 31_000,
+            minimum: 45_000,
+            auto_helps: false,
+            pace: 0.7,
+            pictures: Some(9.2),
+        };
+        let (title, text) = late.told(true);
+        assert_eq!(title, "This game will probably not run well");
+        assert_eq!(
+            text,
+            "This computer is too slow for it, or busy with other programs: it only reaches 9 \
+             pictures a second (70% of its speed). If other games of its time run well here, \
+             please report it: github.com/dividebysandwich/rust-dos/issues"
+        );
+        // Where plain `auto` goes slower, what to do.
+        let helped = RunsBadly {
+            auto_helps: true,
+            ..late
+        };
+        assert_eq!(
+            helped.told(false).1,
+            "This computer is too slow for it, or busy with other programs: it only reaches 9 \
+             pictures a second (70% of its speed). If you type auto as its CPU speed (cycles) in \
+             the settings window, it may keep its pace, with fewer pictures."
+        );
+        // Without pictures to count, the speed alone.
+        let uncounted = RunsBadly {
+            pictures: None,
+            ..late
+        };
+        assert_eq!(
+            uncounted.told(false).1,
+            "This computer is too slow for it, or busy with other programs: it only reaches 70% \
+             of its speed."
+        );
+        let one = RunsBadly {
+            pictures: Some(0.9),
+            ..late
+        };
+        assert!(
+            one.told(false)
+                .1
+                .ends_with("reaches 1 picture a second (70% of its speed).")
+        );
+        let none = RunsBadly {
+            pictures: Some(0.4),
+            ..late
+        };
+        assert!(none.told(false).1.ends_with("reaches 70% of its speed."));
+        assert_eq!(
+            late.logged(Some("quake2"), &setup()),
+            "[SPEED] quake2 runs badly: this computer runs 31000 of the 45000 cycles it needs, at \
+             70% of its speed and 9 pictures a second. Range 10000-60000, processor Pentium, \
+             core auto, card svga true voodoo1 off, renderer opengl, Rust-DOS 1.2.3 (program)"
+        );
+    }
+
+    /// A copy sold with its game doesn't send its players to other sites.
+    #[test]
+    fn a_copy_sold_with_a_game_does_not_ask_for_reports() {
+        let no_almanac = Settings {
+            almanac: crate::almanac_note::Setting::Never,
+            ..Settings::default()
+        };
+        let no_updates = Settings {
+            version_check: crate::version_check::Setting::Never,
+            ..Settings::default()
+        };
+        assert!(asks_for_reports(&Settings::default()));
+        assert!(!asks_for_reports(&no_almanac) && !asks_for_reports(&no_updates));
+    }
 
     fn range() -> SpeedRange {
         SpeedRange::parse("10000-60000").unwrap()
@@ -502,6 +669,52 @@ mod tests {
         std::fs::create_dir(dir.join(FILE)).unwrap();
         assert!(kept.keep("two", &setup(), 32_000).is_err());
         assert_eq!(kept.of("one", &setup()), Some(26_000));
+    }
+
+    /// The libretro core's folder can be the frontend's, at a path that
+    /// `std::fs` can't open: Android's `saf://`.
+    #[test]
+    fn speeds_are_kept_in_a_folder_of_the_frontends() {
+        let dir = hostfs::tests::mapped("held-speeds");
+        let ours = Path::new("mem://saves/rust-dos");
+        for (game, speed) in [("one", 26_000), ("two", 31_000)] {
+            let mut kept = HeldSpeeds::open(Some(ours));
+            kept.keep(game, &setup(), speed).unwrap();
+        }
+        let kept = HeldSpeeds::open(Some(ours));
+        hostfs::set_backend(None);
+        assert!(dir.join("saves/rust-dos").join(FILE).is_file());
+        assert_eq!(kept.of("one", &setup()), Some(26_000));
+        assert_eq!(kept.of("two", &setup()), Some(31_000));
+    }
+
+    /// A game that ends within a second of the last look keeps what it
+    /// held until then.
+    #[test]
+    fn a_game_that_ends_keeps_the_speed_held_since_the_last_look() {
+        let dir = crate::test_dir::path("game-speed-end");
+        let _ = std::fs::remove_file(dir.join(FILE));
+        let settings = Settings {
+            cycles: CpuSpeed::Range(range()),
+            ..Settings::default()
+        };
+        let hardware = Hardware::of(&settings);
+        let start = Instant::now();
+        let mut bus = Bus::new(".".into());
+        let mut pacer = Pacer::for_settings(&settings, start);
+        let mut speed = GameSpeed::new(Front::Libretro, Some(&dir));
+        speed.frame(
+            Some("doom"),
+            &settings,
+            &hardware,
+            &mut pacer,
+            &mut bus,
+            start,
+        );
+        pacer.played().add(26_000, ENOUGH);
+        speed.end(&pacer, &mut bus);
+        let on = Setup::of(Front::Libretro, &settings, &hardware, range());
+        assert_eq!(HeldSpeeds::open(Some(&dir)).of("doom", &on), Some(26_000));
     }
 
     /// The disk is full, or another program has the file: the speed is

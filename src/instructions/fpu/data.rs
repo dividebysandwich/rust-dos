@@ -77,14 +77,6 @@ pub fn fbld(cpu: &mut Cpu, instr: &Instruction) {
     cpu.fpu_push(f);
 }
 
-/// A double as the word or dword (`size` 2 or 4) FIST and FISTP store,
-/// rounded as the control word says. The dynamic recompiler's code calls
-/// it for what its own conversion doesn't cover.
-pub fn to_int(cpu: &mut Cpu, value: f64, size: u8) -> u32 {
-    let n = int_of_double(value, cpu.fpu_control);
-    int_or_indefinite(cpu, n, size) as u32
-}
-
 /// A double rounded to an integer as the control word says; None for a NaN.
 /// (Past i128's range it saturates, which no integer store holds either.)
 fn int_of_double(value: f64, control: u16) -> Option<i128> {
@@ -156,8 +148,8 @@ fn int_of_80_bits(value: F80, control: u16) -> Option<i128> {
 /// value whatever its tag: from its 80 bits where they hold more than its
 /// double (`FpuRegs::beyond_double`), else from the double, rounded as the
 /// control word says, and the integer indefinite (IE set) for what doesn't
-/// fit. The recompiler's code calls it for what its own conversion of a
-/// qword doesn't cover (`Uop::FToInt64`).
+/// fit. The recompiler's code calls it for what its own conversions don't
+/// cover (`Uop::FToInt`, for FIST too, and `Uop::FToInt64`).
 pub fn st0_int_bits(cpu: &mut Cpu, size: u8) -> u64 {
     let top = cpu.fpu_top;
     let precise = cpu.fpu_reg_beyond_double(top).then(|| cpu.fpu_reg(top));
@@ -237,11 +229,11 @@ pub fn st0_single_bits(cpu: &Cpu) -> u32 {
 
 /// The double FST and FSTP store, as `single_bits` has it. The register's
 /// double is its 80 bits rounded to nearest: under another rounding they
-/// are rounded again, as the control word says.
+/// are rounded, as the control word says.
 fn double_bits(precise: Option<F80>, double: f64, control: u16) -> u64 {
     let rc = (control >> 10) & 0x03;
-    match precise.filter(|_| rc != 0).and_then(|f| f.round_to(53, rc)) {
-        Some(value) => value.to_bits(),
+    match precise.filter(|_| rc != 0).and_then(|f| f.double_bits(rc)) {
+        Some(bits) => bits,
         None => double.to_bits(),
     }
 }

@@ -18,6 +18,7 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::win32::gdi32::{Rect, Region};
+use crate::win32::shims::Shim;
 use crate::win32::task::{self, Next, Task};
 
 pub const WS_OVERLAPPED: u32 = 0x0000_0000;
@@ -927,6 +928,14 @@ pub(super) fn owner_of(cpu: &Cpu, hwnd: u32) -> u32 {
 /// CreateWindowExA(ex_style, class, name, style, x, y, width, height,
 /// parent, menu, instance, param).
 pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    create_window_with_class_name(cpu, args, false)
+}
+
+pub(super) fn create_window_ex16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    create_window_with_class_name(cpu, args, true)
+}
+
+fn create_window_with_class_name(cpu: &mut Cpu, args: &[u32], win16_name: bool) -> Option<u32> {
     let &[
         ex,
         class,
@@ -946,7 +955,7 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     super::init(cpu);
     let parent = owner_of(cpu, parent);
-    let class_name = Name::read(cpu, class)?;
+    let class_name = super::class::read_name(cpu, class, win16_name)?;
     let pid = current_pid(cpu);
     // Windows 98 SE puts the EXE in both GWL_HINSTANCE and CREATESTRUCT
     // for a null instance (fixtures/probe-window-instance). F1 World
@@ -960,7 +969,12 @@ pub fn create_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // The same probe shows that Windows 98 SE refuses a local class
     // of another module and leaves the last error alone on a miss.
     let legacy = win16 || !crate::win32::version::is_98(cpu);
-    let Some(class_index) = super::class::find(user(cpu), &class_name, instance, pid, legacy) else {
+    // A numeric local class belongs to the module that registered it.
+    let numeric_class16 = win16_name && matches!(class_name, Name::Id(1..=0xBFFF));
+    let other_local = legacy && !numeric_class16;
+    let Some(class_index) =
+        super::class::find(user(cpu), &class_name, instance, pid, other_local)
+    else {
         if legacy {
             set_error(cpu, super::ERROR_CLASS_DOES_NOT_EXIST);
         }
@@ -1831,6 +1845,17 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // the owner of a popup hidden so and destroyed is active.
                 t.step = 9;
                 if user(cpu).is_active(hwnd) {
+                    // Windows 3.1 first makes the default palette the
+                    // foreground one, also when the next window has a
+                    // palette (`palette`).
+                    let state = user(cpu);
+                    if state.foreground_window() == hwnd
+                        && super::palette::destroy_restores(state, hwnd)
+                        && crate::win16::has_task_shim(cpu, Shim::Win31PaletteAtDestroy)
+                    {
+                        let args = [DESKTOP, hwnd];
+                        return Next::call(address_of(cpu, "RestoreDefaultPalette"), &args, 12);
+                    }
                     let how = super::input::DESTROYED;
                     let first = super::input::first_active(user(cpu), hwnd, how);
                     t.set(D_FIRST, first as u32);
@@ -1851,6 +1876,17 @@ pub fn destroy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 t.step = 11;
                 let args = [t.var(D_NEXT), hwnd];
                 return Next::call(address_of(cpu, "RestoreDefaultPalette"), &args, 11);
+            }
+            12 => {
+                // With Windows 3.1's palette: the next window is activated
+                // after it, unless a window's WM_PALETTECHANGED did that.
+                t.step = 9;
+                if user(cpu).is_active(hwnd) {
+                    let how = super::input::DESTROYED;
+                    let first = super::input::first_active(user(cpu), hwnd, how);
+                    t.set(D_FIRST, first as u32);
+                    return Next::call(address_of(cpu, "ActivateOtherWindow"), &[hwnd, how], 11);
+                }
             }
             11 => {
                 // The capture ends as it does when the window hides
@@ -3395,7 +3431,12 @@ pub fn set_pos_step(cpu: &mut Cpu, t: &mut Task, _value: u32) -> Next {
                             })
                         })
                     {
-                        let erase = super::paint::RDW_ERASENOW | super::paint::RDW_ALLCHILDREN;
+                        // An affected child erases now. Its descendants
+                        // wait for BeginPaint at each parent that does
+                        // not clip its children, as on Windows 98 SE
+                        // (probe-child-zorder's Win16 restack cases).
+                        let erase =
+                            super::paint::RDW_ERASENOW | super::paint::RDW_CLIPPED_CHILDREN;
                         return Next::call(
                             address_of(cpu, "RedrawWindow"),
                             &[target, 0, 0, erase],
@@ -4292,6 +4333,10 @@ pub fn find_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     find_window_ex(cpu, &[0, 0, args[0], args[1]])
 }
 
+pub(super) fn find_window16(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    find_window_by_class_name(cpu, &[0, 0, args[0], args[1]], true)
+}
+
 /// FindWindowExA(parent, after, class, title).
 ///
 /// It reads the window list and the windows' classes and titles, which
@@ -4302,13 +4347,17 @@ pub fn find_window(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Truck Madness's 16-bit setup waits for its 32-bit ACMSETUP.EXE in a
 /// loop of FindWindow and PeekMessage (#3197).
 pub fn find_window_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    find_window_by_class_name(cpu, args, false)
+}
+
+fn find_window_by_class_name(cpu: &mut Cpu, args: &[u32], win16_name: bool) -> Option<u32> {
     let (parent, after, class, title) = (args[0], args[1], args[2], args[3]);
     let mut made = user(cpu).windows.is_empty();
     super::init(cpu);
     let class = if class == 0 {
         None
     } else {
-        Some(Name::read(cpu, class)?)
+        Some(super::class::read_name(cpu, class, win16_name)?)
     };
     let title = if title == 0 {
         None

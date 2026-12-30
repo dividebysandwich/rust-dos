@@ -778,6 +778,133 @@ fn process_vertices_transforms_and_lights_into_screen_vertices() {
     }
 }
 
+/// Direct3D 7's ProcessVertices writes the vertex fog's factor as the
+/// specular color's alpha, which a draw with fog on takes: vertices 5, 15
+/// and 25 deep, through fog from 10 to 20. It does so without lighting and
+/// with D3DPV_DONOTCOPYDATA too, and D3DVOP_LIGHT lights with
+/// D3DRENDERSTATE_LIGHTING off. The colors are those of Windows 98 SE
+/// (fixtures/probe-d3d7-process-vertices, from 1D2), with table fog on
+/// too. Flying Heroes' chests and trees were flat shapes in the fog's color
+/// without it.
+#[test]
+fn process_vertices_writes_the_vertex_fog_and_the_lit_specular() {
+    const D3DFVF_SPECULAR: u32 = 0x80;
+    const FOGENABLE: u32 = 28;
+    const SPECULARENABLE: u32 = 29;
+    const FOGTABLEMODE: u32 = 35;
+    const FOGVERTEXMODE: u32 = 140;
+    const LIGHTING: u32 = 137;
+    let mut d = data();
+    target_desc(&mut d, DESC, 124, 64, 64);
+    put32(&mut d, VB_DESC, 16);
+    let colors = D3DFVF_DIFFUSE | D3DFVF_SPECULAR;
+    put32(&mut d, VB_DESC + 8, D3DFVF_XYZ | D3DFVF_NORMAL | colors);
+    put32(&mut d, VB_DESC + 12, 3);
+    put32(&mut d, VB_DESC + 16, 16);
+    put32(&mut d, VB_DESC + 24, D3DFVF_XYZRHW | colors);
+    put32(&mut d, VB_DESC + 28, 18);
+    put32(&mut d, VIEW + 8, 64);
+    put32(&mut d, VIEW + 12, 64);
+    put_f32s(&mut d, VIEW + 16, &[0.0, 1.0]);
+    // A directional light along +z, its diffuse and specular white.
+    put32(&mut d, LIGHT, 3);
+    put_f32s(&mut d, LIGHT + 4, &[1.0; 8]);
+    put_f32s(&mut d, LIGHT + 64, &[0.0, 0.0, 1.0]);
+    // The material's power. Its colors are the vertices'.
+    put_f32s(&mut d, MATERIAL + 64, &[1.0]);
+    for (i, deep) in [5.0, 15.0, 25.0].into_iter().enumerate() {
+        let at = VERTICES + 32 * i as u32;
+        put_f32s(&mut d, at, &[0.0, 0.0, deep, 0.0, 0.0, -1.0]);
+        put32(&mut d, at + 24, 0x8040_6020);
+        put32(&mut d, at + 28, 0x4010_2030);
+    }
+    let light = D3DVOP_TRANSFORM | D3DVOP_LIGHT;
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, true, false)?;
+        let args = [Arg::At(IID_D3D7), Arg::At(D3D)];
+        c.com(a, l, DD, QUERY_INTERFACE, &args)?;
+        let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+        c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+        let args = [Arg::At(IID_HAL), Arg::Val(TARGET), Arg::At(DEVICE)];
+        c.com(a, l, D3D, D3D7_CREATE_DEVICE, &args)?;
+        let args = [Arg::At(VB_DESC), Arg::At(SOURCE), Arg::I(0)];
+        c.com(a, l, D3D, D3D7_CREATE_VERTEX_BUFFER, &args)?;
+        let args = [Arg::At(VB_DESC + 16), Arg::At(DEST), Arg::I(0)];
+        c.com(a, l, D3D, D3D7_CREATE_VERTEX_BUFFER, &args)?;
+        let args = [Arg::I(0), Arg::At(LOCKED), Arg::I(0)];
+        c.com(a, l, SOURCE, VB_LOCK, &args)?;
+        copy(a, l, VERTICES, LOCKED, 96)?;
+        c.com(a, l, SOURCE, VB_UNLOCK, &[])?;
+        c.com(a, l, DEVICE, DEV7_SET_VIEWPORT, &[Arg::At(VIEW)])?;
+        c.com(a, l, DEVICE, DEV7_SET_LIGHT, &[Arg::I(0), Arg::At(LIGHT)])?;
+        c.com(a, l, DEVICE, DEV7_LIGHT_ENABLE, &[Arg::I(0), Arg::I(1)])?;
+        c.com(a, l, DEVICE, DEV7_SET_MATERIAL, &[Arg::At(MATERIAL)])?;
+        // FOGSTART and FOGEND, D3DFOG_LINEAR.
+        let states = [(36, 10f32.to_bits()), (37, 20f32.to_bits())];
+        for (s, v) in states.into_iter().chain([(FOGVERTEXMODE, 3), (LIGHTING, 0)]) {
+            c.com(a, l, DEVICE, DEV7_SET_RENDER_STATE, &[Arg::I(s), Arg::I(v)])?;
+        }
+        // The fog, the table fog's mode, the operations and
+        // D3DPV_DONOTCOPYDATA of each three.
+        let cases = [
+            (1, 0, D3DVOP_TRANSFORM, 0),
+            (1, 0, D3DVOP_TRANSFORM, 1),
+            (0, 0, D3DVOP_TRANSFORM, 0),
+            (0, 0, light, 1),
+            (1, 3, D3DVOP_TRANSFORM, 0),
+            (1, 0, 0, 0),
+        ];
+        for (i, (fog, table, op, flags)) in cases.into_iter().enumerate() {
+            let states = [
+                (FOGENABLE, fog),
+                (FOGTABLEMODE, table),
+                (SPECULARENABLE, 1 - fog),
+            ];
+            for (s, v) in states {
+                c.com(a, l, DEVICE, DEV7_SET_RENDER_STATE, &[Arg::I(s), Arg::I(v)])?;
+            }
+            let args = [
+                Arg::I(op),
+                Arg::I(3 * i as u32),
+                Arg::I(3),
+                Arg::Val(SOURCE),
+                Arg::I(0),
+                Arg::Val(DEVICE),
+                Arg::I(flags),
+            ];
+            c.com(a, l, DEST, VB_PROCESS_VERTICES, &args)?;
+        }
+        let args = [Arg::I(0), Arg::At(LOCKED), Arg::I(0)];
+        c.com(a, l, DEST, VB_LOCK, &args)?;
+        a.mov(dword_ptr(l.at(CALLS)), c.next)?;
+        finish(a, l)
+    });
+    let mut cpu = machine("process_fog", exe);
+    run_until_done(&mut cpu, data);
+    let n = peek(&cpu, data + CALLS);
+    let r = results(&cpu, data, n);
+    assert!(r[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
+    let at = peek(&cpu, data + LOCKED);
+    let colors = |case: u32| {
+        [0, 1, 2].map(|i| {
+            let v = at + 24 * (3 * case + i);
+            (peek(&cpu, v + 16), peek(&cpu, v + 20))
+        })
+    };
+    let fogged = [0xFF10_2030, 0x8010_2030, 0x0010_2030];
+    assert_eq!(colors(0), fogged.map(|s| (0x8040_6020, s)), "fog");
+    assert_eq!(colors(1), fogged.map(|s| (0, s)), "fog, no copy");
+    assert_eq!(colors(2), [(0x8040_6020, 0x4010_2030); 3], "no fog");
+    assert_eq!(colors(3), [(0x8040_6020, 0x4010_2030); 3], "lit, no copy");
+    assert_eq!(colors(4), colors(0), "table fog on too");
+    // Without D3DVOP_TRANSFORM the vertices are transformed all the same.
+    let words = |case: u32| -> Vec<u32> {
+        (0..18).map(|i| peek(&cpu, at + 72 * case + 4 * i)).collect()
+    };
+    assert_eq!(words(5), words(0), "no operation");
+}
+
 /// D3DVBCAPS_DONOTCLIP.
 const D3DVBCAPS_DONOTCLIP: u32 = 0x1;
 const D3DVOP_CLIP: u32 = 0x4;
@@ -1251,6 +1378,10 @@ enum Filled {
     Video,
     /// In system memory: the card samples the HAL's copy.
     System,
+    /// In system memory with red in the low bits and blue in the high
+    /// ones, which the card has no format for: the HAL's copy is
+    /// converted.
+    Converted,
     /// In system memory, then loaded into one in video memory
     /// (IDirect3DDevice7::Load), which the card samples.
     Loaded,
@@ -1310,6 +1441,7 @@ const DEV7_CLEAR: u32 = 10;
 const DEV7_SET_RENDER_STATE: u32 = 20;
 const DEV7_GET_RENDER_STATE: u32 = 21;
 const DEV7_DRAW_PRIMITIVE: u32 = 25;
+const DEV7_DRAW_INDEXED_PRIMITIVE: u32 = 26;
 const DEV7_SET_TEXTURE: u32 = 35;
 const DEV7_SET_TEXTURE_STAGE_STATE: u32 = 37;
 const DDCKEY_SRCBLT: u32 = 8;
@@ -1408,6 +1540,9 @@ enum Step {
     Draw(Vec<Tl>),
     /// DrawPrimitive of another D3DPT_ type, such as a point or line list.
     Prims(u32, Vec<Tl>),
+    /// DrawIndexedPrimitive of a triangle list (Direct3D 7): the
+    /// vertices of its range, and the indices.
+    Indexed(Vec<Tl>, Vec<u16>),
     /// A method of the device, by its place in the interface that the
     /// scene draws through, with numbers for arguments and, after them,
     /// a pointer to words if there are any: SetTransform, SetLight,
@@ -1417,6 +1552,9 @@ enum Step {
     /// transformed, laid out as the FVF: the words of all of them, and
     /// how many they are.
     World(u32, Vec<u32>, u32),
+    /// DrawIndexedPrimitive of such a triangle list (Direct3D 7), with
+    /// its indices.
+    IndexedWorld(u32, Vec<u32>, u32, Vec<u16>),
     /// 256x256 textures made in video memory until there is no more
     /// room (Direct3D 7), as Unreal does.
     Fill,
@@ -1680,8 +1818,12 @@ fn scene_program_with(
             put32(&mut d, at + 0x0C, 4);
             let memory = match filled {
                 Filled::Video => 0,
-                Filled::System | Filled::Loaded => DDSCAPS_SYSTEMMEMORY,
+                Filled::System | Filled::Converted | Filled::Loaded => DDSCAPS_SYSTEMMEMORY,
             };
+            if *filled == Filled::Converted {
+                put32(&mut d, at + 0x58, 0x001F);
+                put32(&mut d, at + 0x60, 0xF800);
+            }
             put32(
                 &mut d,
                 at + 0x68,
@@ -1706,7 +1848,19 @@ fn scene_program_with(
                 at += 4;
             }
         }
-        if let Step::Draw(verts) | Step::Prims(_, verts) = step {
+        if let Step::IndexedWorld(_, words, _, indices) = step {
+            draws.push(at);
+            for word in words {
+                put32(&mut d, at, *word);
+                at += 4;
+            }
+            for index in indices {
+                put(&mut d, at, &index.to_le_bytes());
+                at += 2;
+            }
+            at = at.next_multiple_of(4);
+        }
+        if let Step::Draw(verts) | Step::Prims(_, verts) | Step::Indexed(verts, _) = step {
             draws.push(at);
             for v in verts {
                 put_f32s(&mut d, at, &[v.x, v.y, v.z, v.rhw]);
@@ -1715,6 +1869,13 @@ fn scene_program_with(
                 put_f32s(&mut d, at + 24, &[v.u, v.v]);
                 at += 32;
             }
+        }
+        if let Step::Indexed(_, indices) = step {
+            assert!(scene.api.seven(), "a Direct3D 7 step");
+            for (i, index) in indices.iter().enumerate() {
+                put(&mut d, at + 2 * i as u32, &index.to_le_bytes());
+            }
+            at += (2 * indices.len() as u32).next_multiple_of(4);
         }
     }
     assert!(at <= RESULTS, "too many vertices");
@@ -2016,6 +2177,33 @@ fn scene_program_with(
                     ];
                     c.com(a, l, DEVICE, draw, &args)?;
                 }
+                Step::IndexedWorld(fvf, words, count, indices) => {
+                    let at = *draws.next().unwrap();
+                    let args = [
+                        Arg::I(D3DPT_TRIANGLELIST),
+                        Arg::I(*fvf),
+                        Arg::At(at),
+                        Arg::I(*count),
+                        Arg::At(at + 4 * words.len() as u32),
+                        Arg::I(indices.len() as u32),
+                        Arg::I(0),
+                    ];
+                    c.com(a, l, DEVICE, DEV7_DRAW_INDEXED_PRIMITIVE, &args)?;
+                }
+                Step::Indexed(verts, indices) => {
+                    let at = *draws.next().unwrap();
+                    let count = verts.len() as u32;
+                    let args = [
+                        Arg::I(D3DPT_TRIANGLELIST),
+                        Arg::I(TL_FVF),
+                        Arg::At(at),
+                        Arg::I(count),
+                        Arg::At(at + 32 * count),
+                        Arg::I(indices.len() as u32),
+                        Arg::I(0),
+                    ];
+                    c.com(a, l, DEVICE, DEV7_DRAW_INDEXED_PRIMITIVE, &args)?;
+                }
                 Step::Draw(verts) | Step::Prims(_, verts) => {
                     let at = *draws.next().unwrap();
                     let kind = match step {
@@ -2130,12 +2318,24 @@ fn drew_on_the_card(cpu: &Cpu, scene: &Scene) {
     let draws = scene
         .steps
         .iter()
-        .filter(|step| matches!(step, Step::Draw(_) | Step::Prims(..) | Step::World(..)))
+        .filter(|step| {
+            matches!(
+                step,
+                Step::Draw(_)
+                    | Step::Prims(..)
+                    | Step::World(..)
+                    | Step::Indexed(..)
+                    | Step::IndexedWorld(..)
+            )
+        })
         .count() as u64;
     let transformed = scene
         .steps
         .iter()
-        .filter(|step| matches!(step, Step::World(fvf, ..) if fvf & 0xE != D3DFVF_XYZRHW))
+        .filter(|step| match step {
+            Step::World(fvf, ..) | Step::IndexedWorld(fvf, ..) => fvf & 0xE != D3DFVF_XYZRHW,
+            _ => false,
+        })
         .count() as u64;
     // The card transforms the vertices that aren't transformed.
     assert_eq!(counts.transformed, transformed, "{counts:?}");
@@ -5696,6 +5896,40 @@ fn four_texture_scene(transformed: bool, sets: [[f32; 2]; 4]) -> Scene {
     }
 }
 
+/// Two indexed draws of vertices the device transforms: the window's
+/// quarters at the left in red, from eight vertices, and then the one at
+/// the top right in green, from four, which have the memory of the first
+/// draw's. Each has a vertex in the middle that no index names. The card
+/// that transforms them draws what the pipeline does for a Voodoo3.
+#[test]
+fn an_indexed_draw_of_vertices_to_transform_draws_its_own_triangles() {
+    let quarter = |[x, y]: [f32; 2], color: u32| -> Vec<u32> {
+        [[x, y], [x + 1.0, y], [x, y - 1.0], [x + 1.0, y - 1.0]]
+            .iter()
+            .flat_map(|&[x, y]| [&bits(&[x, y, 0.5])[..], &[color]].concat())
+            .collect()
+    };
+    let fvf = D3DFVF_XYZ | D3DFVF_DIFFUSE;
+    let unused = [&bits(&[0.0, 0.0, 0.5])[..], &[BLUE]].concat();
+    let left = [quarter([-1.0, 1.0], RED), unused.clone(), quarter([-1.0, 0.0], RED)].concat();
+    let right = [unused, quarter([0.0, 1.0], GREEN)].concat();
+    let scene = toadforce_scene(vec![
+        Step::State(RS_LIGHTING, 0),
+        Step::State(RS_CULLMODE, 1),
+        Step::IndexedWorld(fvf, left, 9, vec![0, 1, 2, 1, 3, 2, 5, 6, 7, 6, 8, 7]),
+        Step::IndexedWorld(fvf, right, 5, vec![1, 2, 3, 2, 4, 3]),
+    ]);
+    for p in [
+        draw_scene_toadforce("toadforce_indexed", &scene),
+        draw_scene("voodoo3_indexed", &scene),
+    ] {
+        assert_rgb(&p, 16, 16, [255, 0, 0], 8);
+        assert_rgb(&p, 16, 48, [255, 0, 0], 8);
+        assert_rgb(&p, 48, 16, [0, 255, 0], 8);
+        assert_rgb(&p, 48, 48, [0, 0, 0], 0);
+    }
+}
+
 #[test]
 fn a_toadforce_draws_with_four_textures_each_at_its_own_coordinates() {
     // The quarters' centres: red, green and blue add up to white, and
@@ -5793,6 +6027,17 @@ fn a_toadforce_samples_a_cube_map_from_system_memory_and_one_loaded_from_it() {
             let p = draw_scene_toadforce("toadforce_cube_copied", &scene);
             assert_rgb(&p, 16, 16, rgb, 8);
         }
+    }
+}
+
+#[test]
+fn a_toadforce_samples_a_cube_map_in_a_format_it_has_not() {
+    // The converted copy has all six faces of each level.
+    for (direction, (_, [red, green, blue])) in CUBE_DIRECTIONS.into_iter().zip(CUBE_COLOURS) {
+        let scene = cube_scene(true, direction, Filled::Converted);
+        let p = draw_scene_toadforce("toadforce_cube_converted", &scene);
+        // The same texels with their red and blue the other way round.
+        assert_rgb(&p, 16, 16, [blue, green, red], 8);
     }
 }
 
@@ -6729,6 +6974,57 @@ fn a_draw_grows_the_extents_whatever_the_flags_of_the_clip_status() {
             assert_eq!(w[0], 3, "{test}: {w:X?}");
             let extents = [f(2), f(3), f(4), f(5)];
             assert_eq!(extents, [8.0, 24.0, 16.0, 40.0], "{test}: {w:X?}");
+        }
+    }
+}
+
+/// An indexed draw that uses few of its range's transformed vertices, as
+/// Project IGI's do, draws those, and all of the range counts in the
+/// clip status's extents. On the RGB device and on the Voodoo3's HAL,
+/// with the clip status read before the draw and without.
+#[test]
+fn a_draw_of_a_few_vertices_counts_its_whole_range_in_the_extents() {
+    let read = || Step::Call(DEV7_GET_CLIP_STATUS, vec![], vec![0; 8]);
+    // The quad's six vertices are the 10th to the 15th of 24, and each
+    // triangle starts at its second. The others are further out, and
+    // green, so a mix-up shows.
+    let mut range = quad(2.0, 3.0, 60.0, 61.0, 0.5, GREEN).repeat(4);
+    range.splice(9..15, quad(8.0, 16.0, 24.0, 40.0, 0.5, RED));
+    let indices = vec![10u16, 11, 9, 13, 14, 12];
+    let draw = || Step::Indexed(range.clone(), indices.clone());
+    for (device, scene) in [
+        ("rgb", rgb_scene as fn(Vec<Step>) -> Scene),
+        ("hal", toadforce_scene),
+    ] {
+        for (name, steps) in [
+            ("kept", vec![read(), draw(), read()]),
+            ("not_kept", vec![draw()]),
+        ] {
+            let test = format!("sparse_draw_{device}_{name}");
+            let kept = steps.len() > 1;
+            let (exe, data) = scene_program(&scene(steps));
+            let mut cpu = machine_with(&test, None, exe);
+            run_until_done(&mut cpu, data);
+            let n = peek(&cpu, data + CALLS);
+            let r = results(&cpu, data, n);
+            assert!(r[1..].iter().all(|&hr| hr == 0), "{test}: results: {r:X?}");
+            let p: Vec<u16> = (0..64 * 64)
+                .map(|i| {
+                    let at = data + PIXELS + 2 * i;
+                    (peek(&cpu, at & !3) >> (8 * (at & 2))) as u16
+                })
+                .collect();
+            assert_rgb(&p, 16, 30, [255, 0, 0], 0);
+            for (x, y) in [(4, 30), (30, 30), (16, 10), (16, 50)] {
+                assert_rgb(&p, x, y, [0, 0, 0], 0);
+            }
+            if kept {
+                // The last read's structure is after the first's, the 24
+                // vertices and the six indices.
+                let at = data + SCENE + 32 + 24 * 32 + 12;
+                let f = |i: u32| f32::from_bits(peek(&cpu, at + 4 * i));
+                assert_eq!([f(2), f(3), f(4), f(5)], [2.0, 60.0, 3.0, 61.0], "{test}");
+            }
         }
     }
 }

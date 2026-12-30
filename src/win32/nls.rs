@@ -441,6 +441,18 @@ pub fn by_lcid(lcid: u32) -> Option<&'static Locale> {
     LOCALES.iter().find(|l| l.lcid == lcid)
 }
 
+/// The capital of the UTF-16 unit `c`, where it has one of one unit.
+pub(crate) fn uppercase_unit(c: u16) -> u16 {
+    let Some(ch) = char::from_u32(c as u32) else {
+        return c;
+    };
+    let mut up = ch.to_uppercase();
+    match (up.next(), up.next()) {
+        (Some(u), None) if (u as u32) < 0x1_0000 => u as u16,
+        _ => c,
+    }
+}
+
 /// The system locale the running programs see.
 pub fn current(cpu: &Cpu) -> &'static Locale {
     of(cpu.bus.win32.os_locale)

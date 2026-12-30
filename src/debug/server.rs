@@ -2870,8 +2870,9 @@ REQUESTS AND THE JOURNAL
   GET  /api/version                        name, version, build, api_version, instance, features
                    build: {"commit","commit_short","dirty"}, the git commit the
                    program was built from and whether a tracked file differed
-                   from it; all null when the build had no git checkout. The
-                   journal's "started" entry has it too.
+                   from it. A build from a source archive has the archive's
+                   commit, and "dirty" is null. All null when neither names
+                   one. The journal's "started" entry has it too.
   GET  /api/journal?after=S[&type=paused,resumed&op=N&cause=N&limit=200&wait=MS&allow_gap=true]
                    the entries after S, oldest first: {"instance","first","last",
                    "state_seq","stop_seq","entries","next","timed_out"}. With

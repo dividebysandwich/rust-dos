@@ -16,7 +16,7 @@
 
 use std::cell::Cell;
 
-use crate::mouse::{BUTTON_LEFT, BUTTON_RIGHT, MouseState};
+use crate::mouse::{BUTTON_LEFT, BUTTON_RIGHT};
 
 /// What the game port has plugged in (`joysticktype`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -240,6 +240,18 @@ fn apart(mut trips: [Option<u32>; 4]) -> [Option<u32>; 4] {
     trips
 }
 
+/// The mouse as joystick A (`Bus::mouse_stick`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MouseStick {
+    /// Where it is on the screen the program shows.
+    pub at: (i32, i32),
+    /// The first and the last place it can be at, across and down: the
+    /// ends of the stick's travel.
+    pub travel: [(i32, i32); 2],
+    /// The buttons held, `BUTTON_*` bits.
+    pub buttons: u8,
+}
+
 /// What the game port answers from, `JoystickType::Auto` resolved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Layout {
@@ -294,6 +306,13 @@ impl GamePort {
         self.looked.take() && self.settings.kind != JoystickType::Mouse
     }
 
+    /// Whether a button of a controller is held, or a stick pushed at least
+    /// halfway. A worn stick doesn't rest in its middle.
+    pub fn held(&self) -> bool {
+        let held = |pad: &PadState| pad.buttons != 0 || pad.axes.iter().any(|a| a.abs() >= 0.5);
+        self.pads.iter().flatten().any(held)
+    }
+
     /// The built-in Windows starts: with `Auto`, the controllers there
     /// are now are the joysticks it has set up.
     pub fn windows_starts(&mut self) {
@@ -335,7 +354,7 @@ impl GamePort {
     /// The reads until each axis trips (A x, A y, B x, B y), None for a
     /// stick that isn't there, and the buttons held: bit n for button n+1
     /// (A's two, then B's).
-    fn state(&self, mouse: &MouseState) -> ([Option<u32>; 4], u8) {
+    fn state(&self, mouse: &MouseStick) -> ([Option<u32>; 4], u8) {
         self.looked.set(true);
         let deadzone = self.settings.deadzone.min(MAX_DEADZONE) as f32 / 100.0;
         // In Auto, the controllers there are, in order.
@@ -353,11 +372,16 @@ impl GamePort {
             (Some(trip(x)), Some(trip(y)))
         };
         match self.layout() {
-            // The mouse on a 640x200 screen, as Carrier Command reads it.
+            // The whole screen is the stick's travel: 640x200 of the
+            // mouse driver's units in Carrier Command.
             Layout::Mouse => {
-                let mx = mouse.x.clamp(0, 639) as u32;
-                let my = mouse.y.clamp(0, 199) as u32;
-                let trips = [Some(TRIP_MIN + TRIP_RANGE * mx / 639), Some(TRIP_MIN + TRIP_RANGE * my / 199), None, None];
+                let axis = |at: i32, (first, last): (i32, i32)| {
+                    let travel = (last - first).max(1);
+                    let along = (at - first).clamp(0, travel);
+                    Some(TRIP_MIN + TRIP_RANGE * along as u32 / travel as u32)
+                };
+                let [across, down] = mouse.travel;
+                let trips = [axis(mouse.at.0, across), axis(mouse.at.1, down), None, None];
                 let mut buttons = 0;
                 if mouse.buttons & BUTTON_LEFT != 0 {
                     buttons |= 1;
@@ -407,7 +431,7 @@ impl GamePort {
 
     /// A read of 201h: an axis bit is high until its one-shot trips, and
     /// one that isn't there has tripped; a button bit is low while pressed.
-    pub fn read(&mut self, mouse: &MouseState, now_ns: u64) -> u8 {
+    pub fn read(&mut self, mouse: &MouseStick, now_ns: u64) -> u8 {
         // (With nothing plugged in the one-shots never trip.)
         if !self.present() || self.layout() == Layout::None {
             return 0xFF;
@@ -430,14 +454,14 @@ impl GamePort {
     }
 
     /// INT 15h AH=84h DX=0: the buttons as the port has them, in bits 4-7.
-    pub fn bios_switches(&self, mouse: &MouseState) -> u8 {
+    pub fn bios_switches(&self, mouse: &MouseStick) -> u8 {
         let (_, buttons) = self.state(mouse);
         0xF0 & !(buttons << 4)
     }
 
     /// INT 15h AH=84h DX=1: the axes (A x, A y, B x, B y) as counts, 0
     /// for a stick that isn't there.
-    pub fn bios_axes(&self, mouse: &MouseState) -> [u16; 4] {
+    pub fn bios_axes(&self, mouse: &MouseStick) -> [u16; 4] {
         let (trips, _) = self.state(mouse);
         trips.map(|t| t.unwrap_or(0) as u16)
     }
@@ -453,7 +477,7 @@ impl GamePort {
     /// counts of its axes and its buttons held (bit n for button n + 1),
     /// or None when it isn't plugged in. Each joystick takes the port's
     /// axes and buttons that follow the ones before it.
-    pub fn joystick(&self, mouse: &MouseState, index: usize) -> Option<(Vec<u32>, u32)> {
+    pub fn joystick(&self, mouse: &MouseStick, index: usize) -> Option<(Vec<u32>, u32)> {
         let sticks = self.joysticks();
         let &(axes, buttons) = sticks.get(index)?;
         let (first_axis, first_button) = sticks[..index]

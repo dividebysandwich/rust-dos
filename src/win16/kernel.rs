@@ -3,6 +3,7 @@
 //! string functions, which go on to KERNEL32's.
 
 use super::builtin::{Api16, Def, cdecl, register, rust, value, variable, win32};
+use super::ole2::{clipboard, link_moniker, lock_bytes, memory_stream, moniker, rot};
 use super::thunk::{self, EBP, EDI, ESI, ESP};
 use super::{
     Frame, MSDOS_MODULE_SENTINEL, dos, dpmi, global, ldt, local, module, resource, shapes, task,
@@ -335,6 +336,71 @@ static APIS: &[Api16] = &[
     register("MsDosExtensions", 0, dos::ms_dos_extensions),
     register("BootTask", 0, boot_task),
     variable("THHOOK", 332, &[0; super::thhook::SIZE]),
+    // The table of a self-loading module's loader has it, no ordinal.
+    rust("LoaderSetOwner", 0, "ww", loader_set_owner),
+    // Use KERNEL's reserved slots in states with an older OLE2 image.
+    cdecl("ClipboardObjectQueryInterface", 0, "lll", clipboard::query_interface),
+    cdecl("ClipboardEnumQueryInterface", 0, "lll", clipboard::enum_query_interface),
+    cdecl("ClipboardAddRef", 0, "l", clipboard::add_ref),
+    cdecl("ClipboardRelease", 0, "l", clipboard::release),
+    cdecl("ClipboardGetData", 0, "lll", clipboard::get_data),
+    cdecl("ClipboardGetDataHere", 0, "lll", clipboard::get_data_here),
+    cdecl("ClipboardQueryGetData", 0, "ll", clipboard::query_get_data),
+    cdecl("ClipboardGetCanonicalFormat", 0, "lll", clipboard::canonical_format),
+    cdecl("ClipboardSetData", 0, "lllw", clipboard::set_data),
+    cdecl("ClipboardEnumFormats", 0, "lll", clipboard::enum_formats),
+    cdecl("ClipboardDAdvise", 0, "lllll", clipboard::advise),
+    cdecl("ClipboardDUnadvise", 0, "ll", clipboard::advise_not_supported),
+    cdecl("ClipboardEnumDAdvise", 0, "ll", clipboard::enum_advise),
+    cdecl("ClipboardEnumNext", 0, "llll", clipboard::enum_next),
+    cdecl("ClipboardEnumSkip", 0, "ll", clipboard::enum_skip),
+    cdecl("ClipboardEnumReset", 0, "l", clipboard::enum_reset),
+    cdecl("ClipboardEnumClone", 0, "ll", clipboard::enum_clone),
+    cdecl("FileMonikerQueryInterface", 0, "lll", moniker::query_interface),
+    cdecl("FileMonikerGetClassID", 0, "ll", moniker::get_class_id),
+    cdecl("FileMonikerIsDirty", 0, "l", moniker::is_dirty),
+    cdecl("FileMonikerGetSizeMax", 0, "ll", moniker::get_size_max),
+    cdecl("FileMonikerIsEqual", 0, "ll", moniker::is_equal),
+    cdecl("FileMonikerHash", 0, "ll", moniker::hash),
+    cdecl("FileMonikerGetDisplayName", 0, "llll", moniker::get_display_name),
+    cdecl("FileMonikerIsSystemMoniker", 0, "ll", moniker::is_system_moniker),
+    cdecl("FileMonikerUnsupported", 0, "l", moniker::unsupported),
+    cdecl("RunningObjectsQueryInterface", 0, "lll", rot::query_interface),
+    cdecl("RunningObjectsRegister", 0, "lllll", rot::register),
+    cdecl("RunningObjectsRevoke", 0, "ll", rot::revoke),
+    cdecl("RunningObjectsIsRunning", 0, "ll", rot::is_running),
+    cdecl("RunningObjectsGetObject", 0, "lll", rot::get_object),
+    cdecl("LockBytesQueryInterface", 0, "lll", lock_bytes::query_interface),
+    cdecl("LockBytesRelease", 0, "l", lock_bytes::release),
+    cdecl("LockBytesReadAt", 0, "llllll", lock_bytes::read_at),
+    cdecl("LockBytesWriteAt", 0, "llllll", lock_bytes::write_at),
+    cdecl("LockBytesFlush", 0, "l", lock_bytes::no_action),
+    cdecl("LockBytesSetSize", 0, "lll", lock_bytes::set_size),
+    cdecl("LockBytesLockRegion", 0, "llllll", lock_bytes::no_action),
+    cdecl("LockBytesUnlockRegion", 0, "llllll", lock_bytes::no_action),
+    cdecl("LockBytesStat", 0, "lll", lock_bytes::stat),
+    cdecl("MemoryStreamQueryInterface", 0, "lll", memory_stream::query_interface),
+    cdecl("MemoryStreamRelease", 0, "l", memory_stream::release),
+    cdecl("MemoryStreamRead", 0, "llll", memory_stream::read),
+    cdecl("MemoryStreamWrite", 0, "llll", memory_stream::write),
+    cdecl("MemoryStreamSeek", 0, "lllll", memory_stream::seek),
+    cdecl("MemoryStreamSetSize", 0, "lll", memory_stream::set_size),
+    cdecl("MemoryStreamCopyTo", 0, "llllll", memory_stream::copy_to),
+    cdecl("MemoryStreamCommit", 0, "ll", memory_stream::no_action),
+    cdecl("MemoryStreamRevert", 0, "l", memory_stream::no_action),
+    cdecl("MemoryStreamLockRegion", 0, "llllll", memory_stream::lock_region),
+    cdecl("MemoryStreamUnlockRegion", 0, "llllll", memory_stream::lock_region),
+    cdecl("MemoryStreamStat", 0, "lll", memory_stream::stat),
+    cdecl("MemoryStreamClone", 0, "ll", memory_stream::clone_stream),
+    cdecl("FileMonikerSave", 0, "lll", moniker::save),
+    cdecl("LinkMonikerQueryInterface", 0, "lll", link_moniker::query_moniker),
+    cdecl("LinkMonikerGetClassID", 0, "ll", link_moniker::class_id),
+    cdecl("LinkMonikerSave", 0, "lll", link_moniker::save),
+    cdecl("LinkMonikerGetSizeMax", 0, "ll", link_moniker::size_max),
+    cdecl("LinkMonikerGetDisplayName", 0, "llll", link_moniker::display_name),
+    cdecl("LinkMonikerIsSystemMoniker", 0, "ll", link_moniker::system_kind),
+    cdecl("BindContextQueryInterface", 0, "lll", link_moniker::query_bind_ctx),
+    cdecl("BindContextGetRunningObjectTable", 0, "ll", link_moniker::get_running_table),
 ];
 
 /// GetWinFlags': protected mode, 386 enhanced mode, a 486 with a
@@ -1393,10 +1459,14 @@ fn throw(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         let inner = frames.iter().position(|f| match f {
             Frame::To32 { ctx, .. } => (ctx.gpr[ESP] as u16) < target,
             // A call of 16-bit code for 16-bit code, as a WEP's.
-            Frame::To16 { ctx, .. } => {
+            Frame::To16 { ctx, then, .. } => {
+                let resume_sp = ctx.gpr[ESP] as u16;
+                // CallWindowProc saves the caller's post-call SP. A
+                // Catch immediately before its arguments has that SP.
                 ctx.seg[Seg::CS as usize] != crate::win32::system::CODE3
                     && ctx.seg[Seg::SS as usize] == words[8]
-                    && (ctx.gpr[ESP] as u16) < target
+                    && (resume_sp < target
+                        || (*then == thunk::THEN_CALL_WINDOW_PROC && resume_sp == target))
             }
         });
         if let Some(i) = inner {
@@ -1631,22 +1701,46 @@ fn switch_stack_back(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// FarSetOwner(block, owner): the block's owner is the word `owner`, a
 /// PDB, a task's database or a module. It goes with a PDB's task or a
 /// module, and stays when a task ends whose database it was given to
-/// (fixtures/probe-win16-task-psp).
+/// (fixtures/probe-win16-task-psp). It leaves the registers as they are,
+/// and ZF and CF clear (fixtures/probe-win16-loader-registers).
 fn far_set_owner(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     global::give(cpu, args[0] as u16, args[1] as u16);
-    Some(0)
+    set_zf(cpu, false);
+    None
+}
+
+/// The FarSetOwner that the loader of a self-loading module finds in its
+/// table: AX the block's handle and DX its selector, 0 for an empty
+/// block, whose flags CX gets (`global::empty_flags`). ZF and CF are
+/// clear.
+fn loader_set_owner(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    far_set_owner(cpu, args);
+    let handle = global::handle_of(cpu, args[0] as u16);
+    if let Some(flags) = global::empty_flags(cpu, handle) {
+        cpu.set_cx(flags);
+    }
+    Some((selector_with_memory(cpu, handle) as u32) << 16 | handle as u32)
+}
+
+/// The selector of the block `handle`, or 0 for an empty block or none.
+pub(super) fn selector_with_memory(cpu: &Cpu, handle: u16) -> u16 {
+    match global::get(cpu, handle) {
+        Some(a) if a.base != 0 => global::handle_to_sel(handle),
+        _ => 0,
+    }
 }
 
 /// MyAlloc(segment flags, size, shift), which a self-loading module's
-/// loader allocates its segments with, as Wine's: a block of `size <<
-/// shift` bytes, moveable and discardable as the segment's flags say, a
-/// code segment unless the flags say data. DX:AX the selector and the
-/// handle, or for an empty block 0 and its handle.
+/// loader allocates its segments with: a block of `size << shift` bytes,
+/// moveable and discardable as the segment's flags say, a code segment
+/// unless the flags say data. AX the selector, or 0 for an empty block,
+/// and DX and CX the handle, all 0 without a block. For an empty block CX
+/// has its flags (`global::empty_flags`). ZF and CF are clear. A block can
+/// be larger than 64 KB (fixtures/probe-win16-loader-registers).
 fn my_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (flags, size, shift) = (args[0] as u16, args[1], args[2]);
-    let bytes = (size << shift.min(16)).min(0x1_0000);
-    let moveable = flags & ne::SEG_MOVEABLE != 0
-        || flags & (ne::SEG_DATA | module::SEG_LOADED | module::SEG_ALLOCATED) == 0;
+    let bytes = size << shift.min(16);
+    let moveable = flags & ne::SEG_MOVEABLE != 0;
     let mut mem = global::GMEM_ZEROINIT;
     if flags & ne::SEG_DISCARDABLE != 0 {
         mem |= global::GMEM_DISCARDABLE;
@@ -1655,23 +1749,35 @@ fn my_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         mem |= global::GMEM_MOVEABLE;
     }
     let code = !matches!(flags & 7, 1 | 7);
-    let handle = if size != 0 || flags & ne::SEG_MOVEABLE != 0 {
+    let handle = if size != 0 || moveable {
         global::alloc(cpu, mem, bytes, current_handle(cpu), code)
     } else {
         0
     };
-    Some(if bytes != 0 {
-        (global::handle_to_sel(handle) as u32) << 16 | handle as u32
-    } else {
-        (handle as u32) << 16
-    })
+    let selector = selector_with_memory(cpu, handle);
+    let cx = global::empty_flags(cpu, handle).unwrap_or(handle);
+    cpu.set_cx(cx);
+    set_zf(cpu, false);
+    Some((handle as u32) << 16 | selector as u32)
 }
 
 /// EntryAddrProc(module, ordinal): the 16:16 address of the module's
 /// entry point, which a self-loading module's loader relocates with
-/// (`module::loader_entry_point`).
+/// (`module::loader_entry_point`). CX is AX OR DX, so 0 only without an
+/// address, and ZF is set then and clear otherwise, as after an OR
+/// (fixtures/probe-win16-loader-registers): the loader of Blinker's
+/// compressed programs tests CX, and gives up on 0.
 fn entry_addr_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(module::loader_entry_point(cpu, args[0] as u16, args[1] as u16))
+    let a = module::loader_entry_point(cpu, args[0] as u16, args[1] as u16);
+    cpu.set_cx(a as u16 | (a >> 16) as u16);
+    set_zf(cpu, a == 0);
+    Some(a)
+}
+
+/// ZF as `zero` says, and CF clear.
+pub(super) fn set_zf(cpu: &mut Cpu, zero: bool) {
+    cpu.set_cpu_flag(crate::cpu::CpuFlags::ZF, zero);
+    cpu.set_cpu_flag(crate::cpu::CpuFlags::CF, false);
 }
 
 /// Where the task of a program that loads its own segments starts: its
@@ -1855,6 +1961,8 @@ fn ordinal_in_name(name: &str) -> Option<u16> {
 
 /// GetProcAddress(module, name or ordinal): the entry point's 16:16
 /// address, or 0. A name can give the ordinal too (`ordinal_in_name`).
+/// CX and ZF are as after EntryAddrProc, and CF is set after a constant
+/// (fixtures/probe-win16-loader-registers).
 fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let module = if args[0] == 0 {
         super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].module)
@@ -1867,7 +1975,12 @@ fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let name = super::string(cpu, args[1]);
         ordinal_in_name(&name).or_else(|| module::ordinal_of(cpu, module, &name))
     };
-    Some(ordinal.map_or(0, |o| module::entry_point(cpu, module, o)))
+    let a = ordinal.map_or(0, |o| module::entry_point(cpu, module, o));
+    cpu.set_cx(a as u16 | (a >> 16) as u16);
+    set_zf(cpu, a == 0);
+    let constant = a >> 16 == module::CONSTANT_SEL as u32;
+    cpu.set_cpu_flag(crate::cpu::CpuFlags::CF, constant);
+    Some(a)
 }
 
 /// GetExePtr(handle): the module of an instance, a task or a module.

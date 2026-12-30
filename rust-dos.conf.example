@@ -216,6 +216,9 @@
 # game sets it), point or bilinear.
 #powervr=off
 #powervr_filter=auto
+# A ReelMagic MPEG-1 card (true or false), for the DOS games that came in
+# a ReelMagic version. Changes take effect at the DOS prompt.
+#reelmagic=false
 # With machine=svga_verite, how the Rendition Vérité runs the microcode
 # programs load into it: lle (its RISC emulated, for every Vérité game,
 # the 3D Blaster PCI's CGL games among them) or hle (Speedy3D's and the
@@ -346,6 +349,11 @@
 # room): all (the default) or true on every page, not_mixer_stats on all
 # but the Mixer and Stats pages, where Space pauses it, or false.
 #pause_in_settings=all
+# Run above normal priority on a busy Windows computer: auto (the
+# default) while a program runs and the window is in front, normal (never)
+# or above (whenever a program runs, in the background too). Other
+# systems ignore it.
+#priority=auto
 # Ask rust-dos.com at startup whether a newer version is out, and say so
 # over the picture and under the box above the first prompt. Rust-DOS asks
 # you once before it does. true (the default), false (the default in a Linux distribution's package), or
@@ -357,7 +365,7 @@
 # best. Rust-DOS asks you once before it does. ask (the default), apply (programs from the prompt get them
 # without a question), off (the default in a Linux distribution's
 # package), or never (off, and left out of the settings window).
-#almanac=ask
+#almanac_auto_lookup=ask
 # What batch files and programs can mount: inside (the default), only what
 # is in the folders you mounted, or anywhere (CONFIGURATION.md, "What
 # programs can mount"). Read from your own configuration file only.
@@ -464,7 +472,7 @@
 # The MT-32's ROMs for midisynth=mt32: a directory with a control ROM and a
 # PCM ROM of the same model, whatever the files are called. Without it
 # rust-dos looks in mt32-roms beside this file's default location, in
-# DOSBox's mt32-roms and in /usr/share/mt32-rom-data. munt's library
+# DOSBox Staging's mt32-roms and in /usr/share/mt32-rom-data. munt's library
 # (libmt32emu) must be installed; mt32lib gives its path if the system
 # doesn't find it.
 #mt32roms=~/mt32-roms

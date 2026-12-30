@@ -49,6 +49,8 @@ enum Load {
     Columns,
     /// Those columns, unread where reading waits (`Canvas::open_to_write`).
     Unread,
+    /// The rows, for a function that stores none (`Surface::area_to_read`).
+    ReadOnly,
 }
 
 /// A function draws within `bounds`, in the DC's device coordinates, whose
@@ -99,6 +101,13 @@ impl Canvas {
         Canvas::open_place(cpu, hdc, bounds, Load::Rows, place)
     }
 
+    /// `open_to_read` for a function that puts no pixel at all, and
+    /// doesn't `close` the canvas.
+    fn open_read_only(cpu: &mut Cpu, hdc: u32, bounds: Rect) -> Option<Canvas> {
+        let place = dc::place(cpu, hdc)?;
+        Canvas::open_place(cpu, hdc, bounds, Load::ReadOnly, place)
+    }
+
     fn open_area(cpu: &mut Cpu, hdc: u32, bounds: Rect, load: Load) -> Option<Canvas> {
         let place = dc::place(cpu, hdc)?;
         drew(cpu, hdc, place.origin, bounds);
@@ -132,6 +141,10 @@ impl Canvas {
             Load::Rows => Surface::load(cpu, place.target, area.top, area.bottom)?,
             Load::Columns => Surface::load_area(cpu, place.target, area)?,
             Load::Unread => Surface::area_to_write(cpu, place.target, area)?,
+            Load::ReadOnly => {
+                let rows = Rect::new(0, area.top, i32::MAX, area.bottom);
+                Surface::area_to_read(cpu, place.target, rows)?
+            }
         };
         let rects = rects
             .into_iter()
@@ -2434,7 +2447,7 @@ pub fn blit(
             let (left, right) = span(sx0, sx1);
             let (left, right) = (left.min(sx0), right.max(sx0 + 1));
             let area = Rect::new(left + ox, top + oy, right + ox, bottom + oy);
-            let Some(surface) = Surface::load_area(cpu, place.target, area) else {
+            let Some(surface) = Surface::area_to_read(cpu, place.target, area) else {
                 return false;
             };
             let (bk_color, bk_through) = source_background(cpu, &sdc, &surface);
@@ -3441,6 +3454,8 @@ pub fn blit_with(
     // The source pixels each column of a clip rectangle shows.
     let mut columns: Vec<((i32, i32), bool)> = Vec::new();
     let mut dst_values = Vec::new();
+    // The part of a source's row that a stretched copy shows.
+    let mut line = Vec::new();
     for clip in &rects {
         let area = clip.intersect(&dst_rect);
         if let (Some((src, _)), Some((dx, dy)), Some(t)) = (&source, shift, &mut xlat) {
@@ -3638,9 +3653,54 @@ pub fn blit_with(
         }));
         let down = (loaded.top - src.origin.1, loaded.bottom - src.origin.1);
         let rare = xlat.as_ref().is_some_and(Translate::is_rare);
+        // A stretched copy whose columns each show one pixel of the source,
+        // such as a film's picture, goes a row at a time: the source's row
+        // is translated once, for all the rows that show it.
+        let by_rows = rop3 == 0xCC
+            && !rare
+            && src.drawn.is_none()
+            && !columns.is_empty()
+            && columns
+                .iter()
+                .all(|&((l, r), past)| l == r && l != SKIP.0 && !past);
+        let shown = columns
+            .iter()
+            .fold((i32::MAX, i32::MIN), |(lo, hi), &((l, _), _)| {
+                (lo.min(l), hi.max(l))
+            });
+        let mut row_of = None;
         for y in area.top..area.bottom {
             let ((top, bottom), past_y) = pick(y - oy, (y0, y1), (*sy0, *sy1), true, down);
             let (top, bottom) = (top + src.origin.1, bottom + src.origin.1);
+            if by_rows
+                && top == bottom
+                && !past_y
+                && let Some(t) = &mut xlat
+            {
+                if row_of != Some(top) {
+                    row_of = Some(top);
+                    let count = (shown.1 - shown.0 + 1) as usize;
+                    values.clear();
+                    if count <= columns.len() {
+                        line.resize(count, 0);
+                        src.surface.get_row(shown.0 + src.origin.0, top, &mut line);
+                        t.row(&src.surface, &mut line, &c.surface);
+                        let of = |&((l, _), _): &((i32, i32), bool)| line[(l - shown.0) as usize];
+                        values.extend(columns.iter().map(of));
+                    } else {
+                        // Of a row that shrinks, only the pixels shown are
+                        // read.
+                        let of = |&((l, _), _): &((i32, i32), bool)| {
+                            src.surface.get(l + src.origin.0, top)
+                        };
+                        values.extend(columns.iter().map(of));
+                        t.row(&src.surface, &mut values, &c.surface);
+                    }
+                    values.iter_mut().for_each(|v| *v &= mask);
+                }
+                c.surface.put_row(area.left, y, &values);
+                continue;
+            }
             for (x, &((left, right), past_x)) in (area.left..area.right).zip(&columns) {
                 if (left, right) == SKIP {
                     continue;
@@ -4171,7 +4231,7 @@ pub fn get_pixel(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(super::CLR_INVALID);
     };
     let (x, y) = dc.to_device(args[1] as i32, args[2] as i32);
-    let Some(c) = Canvas::open_to_read(cpu, hdc, Rect::new(x, y, x + 1, y + 1)) else {
+    let Some(c) = Canvas::open_read_only(cpu, hdc, Rect::new(x, y, x + 1, y + 1)) else {
         return Some(super::CLR_INVALID);
     };
     let (sx, sy) = c.at(x, y);
@@ -4946,6 +5006,53 @@ pub fn sprite_blit_bench_run(b: &mut SpriteBlitBench) -> u32 {
         }
     }
     done
+}
+
+/// A film's picture and the desktop it is drawn on, for the benchmark of a
+/// film shown full screen.
+#[doc(hidden)]
+pub struct FilmBlitBench {
+    cpu: Box<Cpu>,
+    screen: u32,
+    picture: Vec<u8>,
+}
+
+/// A `FilmBlitBench` with a picture of 320 by 240 pixels of 24 bits, on a
+/// desktop of 640 by 480 with 16 bits, its machine's folder `root`.
+#[doc(hidden)]
+pub fn film_blit_bench(root: std::path::PathBuf) -> FilmBlitBench {
+    use crate::win32::user32::paint;
+    let mut cpu = Cpu::new(root);
+    cpu.bus.win32.processes.push(Default::default());
+    cpu.bus.win32.desktop_depth = crate::config::DesktopDepth::HighColor;
+    cpu.bus
+        .configure_voodoo(Some(crate::voodoo::Board::Voodoo3));
+    paint::ensure_desktop(&mut cpu);
+    let screen = paint::get_dc(&mut cpu, &[0]).expect("the screen's DC");
+    FilmBlitBench {
+        cpu,
+        screen,
+        picture: (0..320 * 240 * 3u32).map(|i| ((i * 7) >> 3) as u8).collect(),
+    }
+}
+
+/// Draw the picture over the whole desktop, as the MCI drivers draw a
+/// film's. Gives whether it was drawn.
+#[doc(hidden)]
+pub fn film_blit_bench_run(b: &mut FilmBlitBench) -> bool {
+    let mut surface = Surface::memory(320, 240, 24, Vec::new(), default_masks(24));
+    surface.data = b.picture.clone();
+    let source = Source {
+        surface,
+        bk_color: 0xFF_FFFF,
+        bk_through: None,
+        origin: (0, 0),
+        drawn: None,
+    };
+    let from = Some((source, (0, 0, 320, 240)));
+    let to = (0, 0, 640, 480);
+    const SRCCOPY: u32 = 0x00CC_0020;
+    blit_from(&mut b.cpu, b.screen, to, from, SRCCOPY)
 }
 
 #[cfg(test)]

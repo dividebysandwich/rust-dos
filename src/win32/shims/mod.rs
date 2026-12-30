@@ -9,10 +9,10 @@
 //! a game fix's shims, only those checked on the task change what a Win16
 //! program finds: [`Shim::Win31Version`], [`Shim::Win31Ticks`],
 //! [`Shim::Win31FileDialog`], [`Shim::Win31DibCosts`],
-//! [`Shim::Win31ResourceCosts`], [`Shim::FastWindowTimers`], which is
-//! checked on a Win32 process too, and [`Shim::Win31Vmm`], which a task
-//! starting with it gives the whole Win16 process until it ends, as it is
-//! the machine's on Windows 3.1.
+//! [`Shim::Win31ResourceCosts`], [`Shim::Win31PaletteAtDestroy`],
+//! [`Shim::FastWindowTimers`], which is checked on a Win32 process too,
+//! and [`Shim::Win31Vmm`], which a task starting with it gives the whole
+//! Win16 process until it ends, as it is the machine's on Windows 3.1.
 //!
 //! A shim is checked at the functions whose behaviour it changes, where
 //! a comment points back here. The sets of the systems the shims come
@@ -96,6 +96,12 @@ pub enum Shim {
     /// (`win32::has_fast_window_timers`). A Win16 task with
     /// [`Shim::Win31Ticks`] keeps Windows 3.1's.
     FastWindowTimers = 9,
+    /// When a Win16 task destroys the foreground window, not a popup
+    /// with an owner, and that window has a palette, DEFAULT_PALETTE
+    /// becomes the foreground palette also when the next window has a
+    /// palette, as on Windows 3.1 ([`win31`], `user32::palette`). Windows
+    /// 98 leaves the destroyed window's palette in front then.
+    Win31PaletteAtDestroy = 10,
 }
 
 impl Shim {
@@ -111,6 +117,7 @@ impl Shim {
         Shim::Win31DibCosts,
         Shim::Win31ResourceCosts,
         Shim::FastWindowTimers,
+        Shim::Win31PaletteAtDestroy,
     ];
 
     /// What the shim does, in a few words, for the log.
@@ -130,6 +137,7 @@ impl Shim {
             Shim::Win31DibCosts => "Windows 3.1's time for SetDIBits and its family",
             Shim::Win31ResourceCosts => "Windows 3.1's time for KERNEL's resource functions",
             Shim::FastWindowTimers => "window timers at their own periods, from 10 ms",
+            Shim::Win31PaletteAtDestroy => "Windows 3.1's palette once a window is destroyed",
         }
     }
 
@@ -145,6 +153,7 @@ impl Shim {
                 | Shim::Win31FileDialog
                 | Shim::Win31DibCosts
                 | Shim::Win31ResourceCosts
+                | Shim::Win31PaletteAtDestroy
         )
     }
 

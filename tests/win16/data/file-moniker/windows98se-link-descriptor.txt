@@ -1,0 +1,106 @@
+bind before OleInitialize 800401F0
+OleInitialize 00000000
+get task allocator 00000000
+create normal bind context 00000000
+create context with reserved 1 80000003
+create absolute file 00000000
+create relative file 00000000
+create parent-relative file 00000000
+create accented file 00000000
+create backslash item 00000000
+create empty-delimiter item 00000000
+create file/item composite 00000000
+create file-only composite 00000000
+file-only returns original 00000001
+absolute file 00000001
+GetClassID 00000000
+class first field 00000303
+GetSizeMax 00000000
+size maximum 00000088
+GetDisplayName with no context 80000003
+GetDisplayName with context 00000000
+name <C:\BRICKS\BLOCKS.BRK>
+create backing stream 00000000
+OleSaveToStream 00000000
+read serialized bytes 00000000
+byte count 00000047
+03 03 00 00 00 00 00 00 C0 00 00 00 00 00 00 46 00 00 15 00 00 00 43 3A 5C 42 52 49 43 4B 53 5C 42 4C 4F 43 4B 53 2E 42 52 4B 00 FF FF AD DE 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+relative file 00000001
+GetClassID 00000000
+class first field 00000303
+GetSizeMax 00000000
+size maximum 00000060
+GetDisplayName with no context 80000003
+GetDisplayName with context 00000000
+name <BLOCKS.BRK>
+create backing stream 00000000
+OleSaveToStream 00000000
+read serialized bytes 00000000
+byte count 0000003D
+03 03 00 00 00 00 00 00 C0 00 00 00 00 00 00 46 00 00 0B 00 00 00 42 4C 4F 43 4B 53 2E 42 52 4B 00 FF FF AD DE 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+parent-relative file 00000001
+GetClassID 00000000
+class first field 00000303
+GetSizeMax 00000000
+size maximum 00000060
+GetDisplayName with no context 80000003
+GetDisplayName with context 00000000
+name <..\BLOCKS.BRK>
+create backing stream 00000000
+OleSaveToStream 00000000
+read serialized bytes 00000000
+byte count 0000003D
+03 03 00 00 00 00 00 00 C0 00 00 00 00 00 00 46 01 00 0B 00 00 00 42 4C 4F 43 4B 53 2E 42 52 4B 00 FF FF AD DE 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+accented file 00000001
+GetClassID 00000000
+class first field 00000303
+GetSizeMax 00000000
+size maximum 00000080
+GetDisplayName with no context 80000003
+GetDisplayName with context 00000000
+name <C:\BRICKS\CAFÉ.BRK>
+create backing stream 00000000
+OleSaveToStream 00000000
+read serialized bytes 00000000
+byte count 00000045
+03 03 00 00 00 00 00 00 C0 00 00 00 00 00 00 46 00 00 13 00 00 00 43 3A 5C 42 52 49 43 4B 53 5C 43 41 46 C9 2E 42 52 4B 00 FF FF AD DE 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+backslash item 00000001
+GetClassID 00000000
+class first field 00000304
+GetSizeMax 00000000
+size maximum 00000042
+GetDisplayName with no context 80000003
+GetDisplayName with context 00000000
+name <\Brick 1>
+create backing stream 00000000
+OleSaveToStream 00000000
+read serialized bytes 00000000
+byte count 00000022
+04 03 00 00 00 00 00 00 C0 00 00 00 00 00 00 46 02 00 00 00 5C 00 08 00 00 00 42 72 69 63 6B 20 31 00
+empty-delimiter item 00000001
+GetClassID 00000000
+class first field 00000304
+GetSizeMax 00000000
+size maximum 0000003E
+GetDisplayName with no context 80000003
+GetDisplayName with context 00000000
+name <Brick 1>
+create backing stream 00000000
+OleSaveToStream 00000000
+read serialized bytes 00000000
+byte count 00000021
+04 03 00 00 00 00 00 00 C0 00 00 00 00 00 00 46 01 00 00 00 00 08 00 00 00 42 72 69 63 6B 20 31 00
+file/item composite 00000001
+GetClassID 00000000
+class first field 00000309
+GetSizeMax 00000000
+size maximum 000000EB
+GetDisplayName with no context 80000003
+GetDisplayName with context 00000000
+name <C:\BRICKS\BLOCKS.BRK\Brick 1>
+create backing stream 00000000
+OleSaveToStream 00000000
+read serialized bytes 00000000
+byte count 0000007D
+09 03 00 00 00 00 00 00 C0 00 00 00 00 00 00 46 02 00 00 00 03 03 00 00 00 00 00 00 C0 00 00 00 00 00 00 46 00 00 15 00 00 00 43 3A 5C 42 52 49 43 4B 53 5C 42 4C 4F 43 4B 53 2E 42 52 4B 00 FF FF AD DE 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 04 03 00 00 00 00 00 00 C0 00 00 00 00 00 00 46 02 00 00 00 5C 00 08 00 00 00 42 72 69 63 6B 20 31 00
+done 00000000

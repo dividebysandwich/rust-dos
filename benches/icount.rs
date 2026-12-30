@@ -10,7 +10,8 @@
 //! clip status, the 3D cards' raster threads handing out a frame's rows,
 //! the band of rows the window draws over their picture, the lookup of a
 //! COM interface's vtable, the Win32 heap's allocations and frees among
-//! thousands of blocks, and sprites drawn through GDI's blits.
+//! thousands of blocks, and sprites and a film's picture drawn through
+//! GDI's blits.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
 //! the instructions the host executes in it, without its setup. The count
@@ -25,7 +26,8 @@ mod common;
 #[cfg(target_os = "linux")]
 mod counted {
     use crate::common::{
-        awe32, banshee, glide, guest, memory as mem, overlay, pool, raster, scratch, vga, vshader,
+        awe32, banshee, glide, guest, memory as mem, opengl, overlay, pool, raster, scratch, vga,
+        vshader,
     };
     use gungraun::prelude::*;
     use rust_dos::awe32::Emu8000;
@@ -193,10 +195,12 @@ mod counted {
 
     // A 256x256 texture's nine levels made into the bytes OpenGL uploads,
     // as each texture a game changes is for the OpenGL renderer: texels of
-    // 8 bits with a palette and of 16 bits.
+    // 8 bits with a palette, of 16 bits, and of 8 bits of alpha and 8 with a
+    // palette.
     #[library_benchmark]
     #[bench::palette(raster::texture(5))]
     #[bench::rgb565(raster::texture(10))]
+    #[bench::alpha_palette(raster::texture(14))]
     fn voodoo_texture(texture: TmuRaster) -> TmuRaster {
         black_box(raster::texture_bytes(&texture));
         texture
@@ -297,7 +301,7 @@ mod counted {
 
     // The extents of a draw's 4096 transformed vertices, of which it
     // uses 64, for the clip status, as Project IGI's draws have them
-    // counted (`ddraw::d3d::draw::clip_codes`).
+    // counted (`ddraw::d3d::draw::clip_codes_in_place`).
     #[library_benchmark]
     #[bench::range_4096(rust_dos::win32::clip_status_bench(4096))]
     fn clip_status(b: rust_dos::win32::ClipStatusBench) -> rust_dos::win32::ClipStatusBench {
@@ -330,10 +334,41 @@ mod counted {
         b
     }
 
+    // The vertices of a fixed-function declaration read for a draw
+    // (`d3d8::draw::decl_vertices`), each element a type and a register:
+    // 4,096 of a position, a normal, a color and texture coordinates in
+    // three buffers, 4,096 of ten elements in one buffer, and 200 draws
+    // of 12 vertices.
+    #[library_benchmark]
+    #[bench::streams_3(rust_dos::win32::decl_vertices_bench(
+        scratch("icount_decl_vertices"),
+        &[&[(2, 0), (2, 3)], &[(4, 5)], &[(1, 7)]],
+        4096,
+        1,
+    ))]
+    #[bench::elements_10(rust_dos::win32::decl_vertices_bench(
+        scratch("icount_decl_vertices10"),
+        &[&[(2, 0), (2, 3), (4, 5), (4, 6), (1, 7), (1, 8), (1, 9), (1, 10), (1, 11), (1, 12)]],
+        4096,
+        1,
+    ))]
+    #[bench::small_draws(rust_dos::win32::decl_vertices_bench(
+        scratch("icount_decl_vertices_small"),
+        &[&[(2, 0), (2, 3), (4, 5), (1, 7)]],
+        12,
+        200,
+    ))]
+    fn decl_vertices(
+        mut b: rust_dos::win32::DeclVerticesBench,
+    ) -> rust_dos::win32::DeclVerticesBench {
+        assert!(black_box(rust_dos::win32::decl_vertices_bench_run(&mut b)) > 0.0);
+        b
+    }
+
     library_benchmark_group!(
         name = direct3d;
         benchmarks = vertex_shader, pipeline_draw, pipeline_execute, clip_status, com_lookup,
-            texture_levels
+            texture_levels, decl_vertices
     );
 
     // 4,000 blocks allocated and 4,000 freed, one of each in turn, in a
@@ -373,7 +408,30 @@ mod counted {
         b
     }
 
-    library_benchmark_group!(name = win32; benchmarks = heap_churn, sprite_blit, dynamic_cast);
+    // One picture of a film, 320x240 with 24 bits a pixel, drawn over a
+    // screen of 640x480 with 16 bits (`gdi32::draw::blit_with`).
+    #[library_benchmark]
+    #[bench::to_640x480(rust_dos::win32::film_blit_bench(scratch("icount_film_blit")))]
+    fn film_blit(mut b: rust_dos::win32::FilmBlitBench) -> rust_dos::win32::FilmBlitBench {
+        assert!(black_box(rust_dos::win32::film_blit_bench_run(&mut b)));
+        b
+    }
+
+    // A slice of a Win32 program that draws small triangles through the
+    // built-in OpenGL on a ToadForce drawing on this thread, each with a
+    // glBegin and a glEnd of its own and 32 between changes of the state:
+    // the way from translated code into each call, and the draws joined.
+    #[library_benchmark]
+    #[bench::single(opengl::drawing("icount_opengl_triangles"))]
+    fn opengl_triangles(mut cpu: Box<Cpu>) -> Box<Cpu> {
+        glide::slice(&mut cpu);
+        cpu
+    }
+
+    library_benchmark_group!(
+        name = win32;
+        benchmarks = heap_churn, sprite_blit, film_blit, dynamic_cast, opengl_triangles
+    );
 }
 
 #[cfg(target_os = "linux")]

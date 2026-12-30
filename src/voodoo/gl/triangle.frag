@@ -367,8 +367,9 @@ ivec4 fetch(sampler2D tex, vec3 stw, float lodbase, vec3 dx, vec3 dy, int mode, 
         // scaled to the card's level, less half a level, as OpenGL rounds
         // to the nearest level where the card takes the one below. They are
         // the triangle's gradients of S and T: the strips of the outermost
-        // pixels (`fill_outer_pixels` in src/voodoo/gl.rs) hold S and T
-        // still across them, so dFdx or dFdy would be 0 there.
+        // pixels and the squares of points (`fill_outer_pixels` and
+        // `fill_points` in src/voodoo/gl.rs) hold S and T still across them,
+        // so dFdx or dFdy would be 0 there.
         bool perspective = bit(mode, 0);
         vec2 across = perspective ? (dx.xy - st * dx.z) / stw.z : dx.xy;
         vec2 down = perspective ? (dy.xy - st * dy.z) / stw.z : dy.xy;

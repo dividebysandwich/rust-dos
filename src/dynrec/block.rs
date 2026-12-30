@@ -23,7 +23,7 @@ use iced_x86::{
 };
 
 use crate::bus::GEN_SHIFT;
-use crate::exec::At;
+use crate::exec::{At, PageOffsets};
 use crate::instructions::{Handler, handler};
 
 /// Bytes of a page from the last place an instruction may start in the
@@ -92,28 +92,56 @@ pub const RETURN_BITS: u32 = 14;
 /// lead elsewhere (a function called from many places in turn) goes there
 /// without the execution loop where its guard holds as a link's would,
 /// in the same mode (`Key::mode`, which no block has where `mode` is
-/// `u32::MAX`). The ARM64 code looks here before its own links.
-#[repr(C)]
+/// `u32::MAX`). The ARM64 code looks here before its own links, and a call
+/// has the host fetch the entry its return will look at
+/// (`a64::Gen::return_ahead`).
+///
+/// A place is on one of the host's cache lines. The table takes 512 KB,
+/// which compete with the program for a small host's second-level cache,
+/// so a look may wait for memory. It has what a link's guard has but for
+/// the A20 gate and paging, which the mode covers.
+#[repr(C, align(32))]
 #[derive(Clone, Copy, Debug)]
 pub struct Return {
-    pub guard: Guard,
+    pub eip: u32,
+    pub cs_base: u32,
+    pub page: u32,
+    pub phys: u32,
     pub mode: u32,
     pub code: usize,
 }
 
+const _: () = assert!(std::mem::size_of::<Return>() == 32);
+
 impl Return {
     pub const NONE: Return = Return {
-        guard: Guard { eip: 0, cs_base: 0, a20: 0, paging: 0, page: 0, phys: 0, mode: u32::MAX },
+        eip: 0,
+        cs_base: 0,
+        page: 0,
+        phys: 0,
         mode: u32::MAX,
         code: 0,
     };
+
+    /// The place in the table for a return to `eip`, as the translated
+    /// code's own look works it out.
+    #[inline(always)]
+    pub const fn index(eip: u32) -> usize {
+        eip as usize & ((1 << RETURN_BITS) - 1)
+    }
+
+    /// The place `guard` is for, in mode `mode`, whose block has its code
+    /// at `code`.
+    pub fn new(guard: &Guard, mode: u32, code: usize) -> Return {
+        let Guard { eip, cs_base, page, phys, .. } = *guard;
+        Return { eip, cs_base, page, phys, mode, code }
+    }
 }
 
-/// How often the instructions that have the sum in a block's code are
-/// changed (`BlockData::sum_at`): the last time they become the loads of
-/// `gen_sum`. Writing code makes the host fetch it again, which costs more
-/// than the loads it saves where a program keeps writing beside its code or
-/// into it.
+/// The change of the sum in a block's code (`BlockData::sum_at`) that makes
+/// the code use `gen_sum` instead. Writing code makes the host fetch it
+/// again, which costs more than the loads it saves where a program keeps
+/// writing beside its code or into it.
 pub const SUM_PATCHES: u32 = 8;
 
 /// A block of guest code. The translated code reads `gen_sum` and passes
@@ -144,12 +172,13 @@ pub struct BlockData {
     pub next_len: u32,
     pub next_gen: u32,
     /// Where the block's code compares with a copy of `gen_sum` of its own,
-    /// the address of the two instructions that have it, else 0. Whenever
-    /// `gen_sum` changes, `note_gens` changes them too (`sum_patches` counts
-    /// that), so the code never has an old sum. The `SUM_PATCHES`th time it
-    /// makes them load `gen_sum`, through the data's address at `sum_lit` in
-    /// the code, and they stay so.
-    #[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
+    /// the address of the two instructions that have it (ARM64) or of the
+    /// constant (x86-64), else 0. Whenever `gen_sum` changes, `note_gens`
+    /// changes the copy too (`sum_patches` counts that), so the code never
+    /// has an old sum. The `SUM_PATCHES`th time ARM64's two instructions
+    /// are made to load `gen_sum`, through the data's address at `sum_lit`
+    /// in the code, and they stay so. On x86-64 the block is translated
+    /// again then, without the constant (`worn`).
     pub sum_at: usize,
     #[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
     pub sum_lit: usize,
@@ -193,13 +222,18 @@ pub struct BlockData {
     /// (`cpu::program_386_code`): its translation counts them in
     /// `Cpu::code386`, and so does `jit_revalidate`.
     pub sized386: u32,
-    /// The FPU's stack top the block was translated for (ARM64): with
-    /// another one, its code leaves before it runs anything (`EXIT_TOP`),
-    /// and the engine translates it for every stack top.
+    /// The FPU's stack top the block was translated for: with another one,
+    /// its code leaves before it runs anything (`EXIT_TOP`), and the engine
+    /// translates it for every stack top.
     pub fpu_top: Option<u8>,
     /// With `fpu_top`, the upper byte of the FPU's control word it was
     /// translated for, which it checks too.
     pub fpu_rounding: Option<u8>,
+    /// The loop filling memory that the block is, if it is one, whose code
+    /// asks for its iterations to be done at once (`fill::run`), and how
+    /// many it runs before it asks again.
+    pub fill: Option<super::fill::FillLoop>,
+    pub fill_skip: u8,
 }
 
 impl BlockData {
@@ -213,6 +247,8 @@ impl BlockData {
     /// up to `SIDE_EXITS` of them that leave it, and stops before the
     /// instruction at the physical address `stop`, where another block
     /// starts, unless it is a loop that goes back to its first instruction.
+    /// It always stops before an instruction at one of the page's offsets
+    /// `never`, which its first isn't at.
     /// None if no block can start there: the interpreter runs that
     /// instruction itself. With `traps`, a block may hold the built-in
     /// Windows's traps (`win32_trap`). `decoded` counts the instructions
@@ -228,6 +264,7 @@ impl BlockData {
         next: Option<u32>,
         stop: Option<u32>,
         traps: bool,
+        never: &PageOffsets,
         side: impl Fn(&Instruction) -> bool,
         decoded: &mut u64,
     ) -> Option<BlockData> {
@@ -257,6 +294,9 @@ impl BlockData {
             {
                 n = code.within(at_stop);
             }
+        }
+        if let Some(at_stop) = (1..n).find(|&ix| never.has(code.offs[ix] as usize)) {
+            n = code.within(at_stop);
         }
         Some(code.block(at, ram, page_gen, next, watch, n))
     }
@@ -294,6 +334,19 @@ impl BlockData {
     pub fn next_page_exits(&self, paging: bool) -> Vec<bool> {
         (0..self.count())
             .map(|ix| self.in_tail(ix) && (paging || self.next_written(ix)))
+            .collect()
+    }
+
+    /// Per instruction, whether the code may leave the block before it, for
+    /// the interpreter to run whatever is there now: where its pages have to
+    /// be looked up (`next_page_exits`, as `next_page` has them), and where
+    /// its watched bytes are checked, as those that changed can be another
+    /// instruction (a RET poked into an unrolled loop).
+    pub fn exits_before(&self, next_page: &[bool]) -> Vec<bool> {
+        (0..self.count())
+            .map(|ix| {
+                next_page[ix] || (!self.live_imm(ix) && self.watched_in(ix).next().is_some())
+            })
             .collect()
     }
 
@@ -335,17 +388,37 @@ impl BlockData {
         if self.next_len == 0 { 0 } else { page_gen[(self.next >> GEN_SHIFT) as usize] }
     }
 
-    /// Note the generations now, the bytes being as translated.
-    pub fn note_gens(&mut self, page_gen: &[u32]) {
-        self.next_gen = self.next_gen_now(page_gen);
+    /// Whether the constant in the block's code (x86-64) has been changed
+    /// as often as it is: at the next change the block is translated again,
+    /// to compare with `gen_sum`.
+    pub fn worn(&self) -> bool {
+        cfg!(target_arch = "x86_64") && self.sum_at != 0 && self.sum_patches + 1 >= SUM_PATCHES
+    }
+
+    /// Note the generations now, the bytes being as translated. False if
+    /// they changed and the block is `worn`: they aren't noted then, so the
+    /// block's next run finds them changed again.
+    pub fn note_gens(&mut self, page_gen: &[u32]) -> bool {
         let sum = self.gens_now(page_gen);
+        if sum != self.gen_sum && self.worn() {
+            return false;
+        }
+        self.next_gen = self.next_gen_now(page_gen);
         if sum == self.gen_sum {
             // Nothing was written: `jit_smc_check` also asks after a store
             // that took bus time near the timer deadline. The code's copy
             // stays as it is, and doesn't use up one of its changes.
-            return;
+            return true;
         }
         self.gen_sum = sum;
+        #[cfg(target_arch = "x86_64")]
+        if self.sum_at != 0 {
+            self.sum_patches += 1;
+            // SAFETY: the constant in the block's prologue, in code memory
+            // that is `patchable`. A helper called from behind the prologue
+            // is running.
+            unsafe { super::x64::patch_sum(self.sum_at, self.gen_sum) };
+        }
         #[cfg(target_arch = "aarch64")]
         if self.sum_at != 0 {
             self.sum_patches += 1;
@@ -361,6 +434,7 @@ impl BlockData {
                 }
             }
         }
+        true
     }
 
     /// Where instruction `ix` starts in the block's bytes.
@@ -720,6 +794,8 @@ impl Decoded {
             sized386: 0,
             fpu_top: None,
             fpu_rounding: None,
+            fill: None,
+            fill_skip: 0,
         };
         data.note_gens(page_gen);
         data

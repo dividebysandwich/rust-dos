@@ -80,6 +80,8 @@ impl Call {
 #[derive(Clone, Copy, Debug)]
 struct Site {
     call: Call,
+    /// `call`'s key.
+    key: u64,
     /// When its window started, and when it was last called.
     start: u64,
     last: u64,
@@ -96,6 +98,7 @@ impl Site {
     fn new(call: Call, now: u64, lines: u32) -> Self {
         Site {
             call,
+            key: call.key(),
             start: now,
             last: now,
             written: 1,
@@ -238,25 +241,29 @@ impl Trace {
     /// `record` has to look at it.
     #[inline]
     fn count(&mut self, key: u64, now: u64) -> bool {
+        let Some(place) = self.counted_at(key, now) else {
+            return false;
+        };
+        let site = &mut self.sites[place];
+        site.last = now;
+        site.skipped += 1;
+        true
+    }
+
+    /// The place of the site `count` counts the call at, if it does.
+    #[inline]
+    fn counted_at(&self, key: u64, now: u64) -> Option<usize> {
         if self.level != Win32Trace::Collapsed
             || now >= self.next_sweep
             || now + WINDOW < self.next_sweep
             || !self.due.is_empty()
         {
-            return false;
+            return None;
         }
-        let Some(&place) = self.recent.get(recent_slot(key)) else {
-            return false;
-        };
-        let Some(site) = self.sites.get_mut(place as usize) else {
-            return false;
-        };
-        if site.call.key() != key || site.ended(now) || site.written < site.lines {
-            return false;
-        }
-        site.last = now;
-        site.skipped += 1;
-        true
+        let place = *self.recent.get(recent_slot(key))? as usize;
+        let site = self.sites.get(place)?;
+        let counts = site.key == key && !site.ended(now) && site.written >= site.lines;
+        counts.then_some(place)
     }
 
     /// Queue the summaries of the windows that have ended, and forget
@@ -322,6 +329,13 @@ pub fn count(cpu: &mut Cpu, caller: u32, id: u32) -> bool {
     let now = cpu.bus.clock.now_ns();
     let key = (caller as u64) << 32 | id as u64;
     cpu.bus.win32.trace.count(key, now)
+}
+
+/// Whether `count` would count that call.
+pub fn counts(cpu: &Cpu, caller: u32, id: u32) -> bool {
+    let key = (caller as u64) << 32 | id as u64;
+    let now = cpu.bus.clock.now_ns();
+    cpu.bus.win32.trace.counted_at(key, now).is_some()
 }
 
 /// Set the trace's level, writing the summaries of the calls so far.

@@ -58,7 +58,7 @@ pub fn handle(cpu: &mut Cpu) {
         // The BIOS's joystick: DX=0 reads the buttons into bits 4-7 of AL,
         // DX=1 the axes of joysticks A and B into AX, BX, CX and DX.
         0x84 if cpu.bus.joystick.present() && cpu.dx() <= 1 => {
-            let mouse = &cpu.bus.mouse;
+            let mouse = &cpu.bus.mouse_stick();
             if cpu.dx() == 0 {
                 let switches = cpu.bus.joystick.bios_switches(mouse);
                 cpu.set_reg8(Register::AL, switches);
@@ -95,7 +95,7 @@ pub fn handle(cpu: &mut Cpu) {
             } else {
                 cpu.hle_wait();
                 let clock = &mut cpu.bus.clock;
-                clock.deadline = clock.deadline.min(clock.icount_at(until));
+                clock.due_by(clock.icount_at(until));
             }
         }
         0xC0 => {

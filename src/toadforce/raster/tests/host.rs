@@ -33,6 +33,8 @@ struct Log {
     batches: u32,
     triangles: u32,
     read_backs: u32,
+    /// For each read of some rows, whether more were likely.
+    more: Vec<bool>,
     /// Reads of some rows of a surface (`read_back_rows`), and of how
     /// many rows in all.
     row_reads: u32,
@@ -521,7 +523,13 @@ impl Host for TestHost {
         }
     }
 
-    fn read_back_rows(&mut self, surface: &Surface, rows: (u32, u32), memory: &mut [u8]) -> bool {
+    fn read_back_rows(
+        &mut self,
+        surface: &Surface,
+        rows: (u32, u32),
+        memory: &mut [u8],
+        more: bool,
+    ) -> bool {
         let found = self
             .copies
             .iter()
@@ -531,6 +539,7 @@ impl Host for TestHost {
         };
         let mut log = self.log.borrow_mut();
         log.row_reads += 1;
+        log.more.push(more);
         log.rows_read += rows.1 - rows.0;
         let view = pixels(&packed_view(surface, &copy.surface), &copy.pixels);
         let len = (surface.width * surface.format.bytes()) as usize;
@@ -723,7 +732,15 @@ fn the_host_transforms_only_what_its_vertex_shader_does_as_the_card() {
             true,
         ),
         coords("texture matrix", &[(TSS_TEXTURETRANSFORMFLAGS, 2)], true),
-        draw("flat", &[(RS_SHADEMODE, 1)], 4, XYZ, &[], false),
+        draw("lit flat", &[(RS_SHADEMODE, 1)], 4, XYZ, &[], false),
+        draw(
+            "flat of one colour",
+            &[(RS_LIGHTING, 0), (RS_SHADEMODE, 1)],
+            4,
+            XYZ,
+            &[],
+            true,
+        ),
         draw("wireframe", &[(RS_FILLMODE, 2)], 4, XYZ, &[], false),
         draw("corners", &[(RS_FILLMODE, 1)], 4, XYZ, &[], false),
         draw("lines", unlit, 2, XYZ, &[], false),
@@ -757,6 +774,66 @@ fn the_host_transforms_only_what_its_vertex_shader_does_as_the_card() {
         let host = rig.card.describe(Rig::live());
         assert_eq!(host["host"]["declined_draws"], 0, "{}", d.name);
         assert_eq!(log.batches, 1, "{}", d.name);
+    }
+}
+
+/// The host transforms a flat draw whose triangles each have one
+/// colour, and only that: it would shade the others smoothly.
+#[test]
+fn the_host_transforms_flat_triangles_of_one_colour() {
+    const FVF: u32 = 0x002 | 0x040 | 0x080;
+    let [red, blue] = [0xFFFF_0000u32, 0xFF00_00FF];
+    // The primitive, each vertex's two colours, and whether the host
+    // transforms it.
+    type Case = (&'static str, u32, Vec<[u32; 2]>, bool);
+    let cases: [Case; 6] = [
+        ("one colour", 4, vec![[red, 0]; 6], true),
+        (
+            "a colour for each triangle",
+            4,
+            [[[red, 0]; 3], [[blue, 9]; 3]].concat(),
+            true,
+        ),
+        (
+            "a corner of another colour",
+            4,
+            vec![[red, 0], [red, 0], [red, 0], [red, 0], [red, 0], [blue, 0]],
+            false,
+        ),
+        (
+            "a corner of another specular colour",
+            4,
+            vec![[red, 0], [red, 7], [red, 0]],
+            false,
+        ),
+        // The specular colour's alpha is the fog.
+        (
+            "a corner with more fog",
+            4,
+            vec![[red, 0], [red, 0x8000_0000], [red, 0]],
+            true,
+        ),
+        (
+            "a strip whose end is of another colour",
+            5,
+            vec![[red, 0], [red, 0], [red, 0], [blue, 0]],
+            false,
+        ),
+    ];
+    let corners = [[-1.0f32, 1.0, 0.5], [1.0, 1.0, 0.5], [-1.0, -1.0, 0.5]];
+    for (name, primitive, colours, host) in cases {
+        let (mut rig, log) = transforming();
+        rig.states(&[(RS_LIGHTING, 0), (RS_SHADEMODE, 1)]);
+        let count = colours.len() as u32;
+        let vertices: Vec<u32> = colours
+            .iter()
+            .enumerate()
+            .flat_map(|(i, &c)| corners[i % 3].map(f32::to_bits).into_iter().chain(c))
+            .collect();
+        let error = rig.run(|w| encode::draw(w, primitive, FVF, count, &vertices));
+        assert_eq!(error, 0, "{name}");
+        rig.card.settle(&mut rig.memory, None);
+        assert_eq!(log.borrow().transformed_runs > 0, host, "{name}");
     }
 }
 
@@ -1416,6 +1493,30 @@ fn colour_ahead(rig: &Rig, log: &Rc<RefCell<Log>>) -> bool {
     ahead
 }
 
+/// The host is told that more reads of rows are likely with the first of a
+/// series, where the last series had two or more: that hangs on the
+/// program's reads and draws alone, and one read a picture never does it.
+#[test]
+fn the_first_read_of_a_series_says_whether_more_are_likely() {
+    let (mut rig, log) = hosted(takes_all);
+    let mut series = |reads: u32| {
+        triangles(&mut rig);
+        for i in 0..reads {
+            let read = band(&rig, 0, 4, 2 * i, 2 * i + 1);
+            rig.card.settle_rows(&mut rig.memory, read, Cause::Driver);
+        }
+        std::mem::take(&mut log.borrow_mut().more)
+    };
+    assert_eq!(series(1), [false]);
+    assert_eq!(series(1), [false]);
+    assert_eq!(series(3), [false; 3]);
+    assert_eq!(series(2), [true, false]);
+    // A picture without a read says nothing about the next one.
+    assert!(series(0).is_empty());
+    assert_eq!(series(1), [true]);
+    assert_eq!(series(1), [false]);
+}
+
 #[test]
 fn rows_read_back_are_read_again_after_the_host_changes_its_copy() {
     // A FILL, a BLT within the target and a CLEAR of a part of it, each
@@ -1500,6 +1601,255 @@ fn bands_that_share_rows_read_each_row_once_and_most_rows_read_it_whole() {
     assert_eq!(host_reads(&log), (1, 4));
     assert!(!colour_ahead(&rig, &log));
     assert_eq!(rows_in(&rig, 0, SIZE), rows_in(&software, 0, SIZE));
+}
+
+/// The rows `first` to before `end` of the rig's target, every byte of
+/// them, as a program reads them through the bus.
+fn seen(rig: &Rig, first: u32, end: u32) -> Vec<u8> {
+    let colour = rig.colour();
+    let at = |y| colour.at(0, y);
+    (at(first)..at(end))
+        .step_by(4)
+        .flat_map(|at| peek(rig, at).to_le_bytes())
+        .collect()
+}
+
+#[test]
+fn a_service_that_says_what_it_reads_gets_those_rows_alone() {
+    let mut software = Rig::new(FORMAT, Some(DEPTH_FORMAT));
+    triangles(&mut software);
+    let (mut rig, log) = hosted(takes_all);
+    triangles(&mut rig);
+    let read = band(&rig, 2, 10, 30, 38);
+    rig.card.fetch_rows(&mut rig.memory, read);
+    assert_eq!(host_reads(&log), (0, 1));
+    // The reads that follow find them in card memory, as does a second
+    // service that reads some of them.
+    assert_eq!(seen(&rig, 30, 38), rows_in(&software, 30, 38));
+    let again = band(&rig, 0, SIZE, 31, 33);
+    rig.card.fetch_rows(&mut rig.memory, again);
+    assert_eq!(host_reads(&log), (0, 1));
+    // The other rows are the host's still: card memory hasn't them, and
+    // a read of one fetches the surface.
+    assert_ne!(rows_in(&rig, 38, 40), rows_in(&software, 38, 40));
+    assert_eq!(seen(&rig, 0, SIZE), rows_in(&software, 0, SIZE));
+    assert_eq!(host_reads(&log), (1, 1));
+    // With the whole surface fetched, no rows are read.
+    let other = band(&rig, 0, SIZE, 50, 54);
+    rig.card.fetch_rows(&mut rig.memory, other);
+    assert_eq!(host_reads(&log), (1, 1));
+    // Past the most reads of rows, and for every row at once, the reads
+    // fetch the surface once as they do without the call.
+    let (mut rig, log) = hosted(takes_all);
+    triangles(&mut rig);
+    let all = band(&rig, 0, SIZE, 0, SIZE);
+    rig.card.fetch_rows(&mut rig.memory, all);
+    assert_eq!(host_reads(&log), (0, 0));
+    for y in 0..20 {
+        let row = band(&rig, 0, SIZE, y, y + 1);
+        rig.card.fetch_rows(&mut rig.memory, row);
+        assert_eq!(seen(&rig, y, y + 1), rows_in(&software, y, y + 1));
+    }
+    assert_eq!(host_reads(&log), (1, 8));
+}
+
+/// Reads of rows are for nothing in a picture that needs the whole
+/// surface as well: past the most reads of rows, as for a program that
+/// looks up a column of pixels, and where the program reads other rows
+/// without saying so, as a lock or GDI's drawing does. That costs the
+/// reads once, and then the surface is fetched in one read for eight
+/// pictures for each of them, after which reads of rows are tried again.
+#[test]
+fn reads_of_rows_for_nothing_have_the_next_pictures_fetched_in_one() {
+    let mut software = Rig::new(FORMAT, Some(DEPTH_FORMAT));
+    let (mut rig, log) = hosted(takes_all);
+    // The whole reads and those of rows for `rows` pixels of a column,
+    // and for a row further down read without a word before if `more`.
+    let mut picture = |rows: u32, more: bool| {
+        triangles(&mut software);
+        triangles(&mut rig);
+        let before = host_reads(&log);
+        for y in 0..rows {
+            let pixel = band(&rig, 4, 5, y, y + 1);
+            rig.card.fetch_rows(&mut rig.memory, pixel);
+            assert_eq!(seen(&rig, y, y + 1), rows_in(&software, y, y + 1));
+        }
+        if more {
+            assert_eq!(seen(&rig, 40, 41), rows_in(&software, 40, 41));
+        }
+        let after = host_reads(&log);
+        (after.0 - before.0, after.1 - before.1)
+    };
+    assert_eq!(picture(20, false), (1, 8));
+    for _ in 0..64 {
+        assert_eq!(picture(20, false), (1, 0));
+    }
+    for _ in 0..2 {
+        assert_eq!(picture(3, false), (0, 3));
+    }
+    assert_eq!(picture(1, true), (1, 1));
+    for _ in 0..8 {
+        assert_eq!(picture(1, true), (1, 0));
+    }
+    assert_eq!(picture(1, true), (1, 1));
+}
+
+/// A program that blends into rows a service had read back finds their
+/// pixels in card memory, so nothing was fetched for its reads. The parts
+/// of pixels it writes go to the host with the pixels around them from
+/// card memory: the surface isn't read back whole and copied again.
+#[test]
+fn parts_of_pixels_in_rows_read_alone_go_to_the_host() {
+    let mut software = Rig::new(FORMAT, Some(DEPTH_FORMAT));
+    triangles(&mut software);
+    let (mut rig, log) = hosted(takes_all);
+    triangles(&mut rig);
+    let read = band(&rig, 2, 10, 30, 38);
+    rig.card.fetch_rows(&mut rig.memory, read);
+    let uploads = log.borrow().uploads;
+    for rig in [&mut software, &mut rig] {
+        for (x, y) in [(12, 31), (40, 31), (9, 32)] {
+            let at = rig.colour().at(x, y);
+            let old = peek(rig, at).to_le_bytes();
+            poke(rig, at + 1, &[old[1] ^ 0x55, old[2] ^ 0x55]);
+        }
+        assert_eq!(rig.draw(4, &corner(20.0, 20.0, 30.0, 0.0, 0xFF00_00FF)), 0);
+    }
+    assert_eq!(host_reads(&log), (0, 1));
+    assert_eq!((log.borrow().writes, log.borrow().uploads), (1, uploads));
+    rig.card.settle(&mut rig.memory, None);
+    assert!(rig.memory == software.memory);
+}
+
+/// Every read a program can make of a surface that is ahead, of 1, 2 or
+/// 4 bytes from any of them on, gives the bytes a saved state has: the
+/// host's, or card memory's where the processor wrote or no pixel is, with
+/// some rows read back and with none.
+#[test]
+fn a_read_of_any_bytes_gives_the_newest_of_each() {
+    for rows in [None, Some((30, 38))] {
+        let (mut rig, _) = hosted(takes_all);
+        triangles(&mut rig);
+        if let Some((first, end)) = rows {
+            let read = band(&rig, 0, SIZE, first, end);
+            rig.card.fetch_rows(&mut rig.memory, read);
+        }
+        let colour = rig.colour();
+        for (x, y, bytes) in [(3, 20, 1), (9, 21, 3), (15, 21, 9), (15, 33, 6), (50, 38, 70)] {
+            poke(&mut rig, colour.at(x, y) + 1, &vec![0x5A; bytes]);
+        }
+        let saved = rig.card.settled(&rig.memory).unwrap();
+        for at in colour.at(0, 0)..colour.at(0, SIZE - 1) {
+            for len in [1, 2, 4] {
+                let ahead = rig.card.read_ahead(at as u32, len as u32, &rig.memory);
+                let word = |memory: &[u8]| {
+                    let mut bytes = [0; 4];
+                    bytes[..len].copy_from_slice(&memory[at..at + len]);
+                    u32::from_le_bytes(bytes)
+                };
+                let got = ahead.unwrap_or_else(|| word(&rig.memory));
+                assert_eq!(got, word(&saved), "{len} at {at:#x}, {rows:?}");
+            }
+        }
+    }
+}
+
+/// Something done to the rig after some of its target's rows were read.
+type Work = (&'static str, fn(&mut Rig));
+
+#[test]
+fn rows_read_alone_leave_every_later_read_and_write_right() {
+    // The rows read are 30 to 37. Each step is done on the card's own
+    // renderer too, whose card memory always has the picture. A row taken
+    // for up to date that isn't, or card memory's old pixels put over the
+    // host's, differ from it.
+    fn draw(rig: &mut Rig) {
+        assert_eq!(rig.draw(4, &corner(20.0, 20.0, 30.0, 0.0, 0xFF00_00FF)), 0);
+    }
+    let steps: [Work; 9] = [
+        ("nothing", |_| {}),
+        ("a draw", draw),
+        ("a write into the rows", |rig| {
+            let at = rig.colour().at(4, 33);
+            poke(rig, at, &[1, 2, 3, 4]);
+        }),
+        ("a write beside the rows", |rig| {
+            let at = rig.colour().at(4, 50);
+            poke(rig, at, &[1, 2, 3, 4]);
+        }),
+        ("a write into both, and a draw", |rig| {
+            for y in [29, 30, 37, 38] {
+                let at = rig.colour().at(12, y);
+                poke(rig, at, &[9; 40]);
+            }
+            draw(rig);
+        }),
+        ("parts of pixels, and a draw", |rig| {
+            for y in [31, 50] {
+                let at = rig.colour().at(12, y) + 1;
+                poke(rig, at, &[7, 8]);
+            }
+            draw(rig);
+        }),
+        ("scattered pixels, and a draw", |rig| {
+            for y in 20..60 {
+                for x in (y % 2..SIZE).step_by(2) {
+                    let at = rig.colour().at(x, y);
+                    poke(rig, at, &[x as u8, y as u8, 0, 0]);
+                }
+            }
+            draw(rig);
+        }),
+        ("a draw, and a write", |rig| {
+            draw(rig);
+            let at = rig.colour().at(4, 33);
+            poke(rig, at, &[1, 2, 3, 4]);
+        }),
+        ("a fill over part of the rows", |rig| {
+            let colour = rig.colour();
+            let part = rect(8, 34, 20, 10);
+            let error = rig.run(|w| command::encode::fill(w, &colour, &part, 0x12_3456));
+            assert_eq!(error, 0);
+        }),
+    ];
+    for (name, step) in steps {
+        let mut software = Rig::new(FORMAT, Some(DEPTH_FORMAT));
+        triangles(&mut software);
+        step(&mut software);
+        let after = || {
+            let (mut rig, log) = hosted(takes_all);
+            triangles(&mut rig);
+            let read = band(&rig, 2, 10, 30, 38);
+            rig.card.fetch_rows(&mut rig.memory, read);
+            assert_eq!(host_reads(&log), (0, 1), "{name}");
+            step(&mut rig);
+            rig
+        };
+        // The same rows again and others, read by a service.
+        let mut rig = after();
+        for (first, end) in [(30, 38), (34, 42), (0, 4)] {
+            let read = band(&rig, 2, 10, first, end);
+            rig.card.fetch_rows(&mut rig.memory, read);
+            let want = rows_in(&software, first, end);
+            assert_eq!(seen(&rig, first, end), want, "{name}: {first}..{end}");
+        }
+        // The whole surface, read by the program (a lock).
+        let want = rows_in(&software, 0, SIZE);
+        assert_eq!(seen(&rig, 0, SIZE), want, "{name}: read");
+        assert_eq!(seen(&after(), 0, SIZE), want, "{name}: read at once");
+        // Read back whole, as the screen or the card's own work does,
+        // and all of card memory with it.
+        for mut rig in [rig, after()] {
+            rig.card.settle(&mut rig.memory, None);
+            assert!(!rig.card.ahead(), "{name}");
+            assert!(rig.memory == software.memory, "{name}: read back");
+        }
+        // A saved state.
+        let rig = after();
+        if let Some(saved) = rig.card.settled(&rig.memory) {
+            assert!(saved == software.memory, "{name}: saved");
+        }
+    }
 }
 
 #[test]

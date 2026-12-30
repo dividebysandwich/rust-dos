@@ -132,13 +132,14 @@ pub struct DiskSettings {
     pub cd_speed: CdSpeed,
 }
 
-/// How fast the CD-ROM drives read (`cd_speed`): at once, as they always
-/// have, or as a drive of a rated speed from 1x to 72x does
+/// How fast the CD-ROM drives read (`cd_speed`): almost at once, or as a
+/// drive of a rated speed from 1x to 72x does
 /// (`cdrom::timing::Drive::rated`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CdSpeed {
-    /// DOS's and Windows' reads take no time, and the emulated IDE drive
-    /// is the 40x drive it always was (`timing::Drive::default`).
+    /// DOS's and Windows' reads from the disc take 1 ms each, whatever
+    /// their length (`timing::Head::read_at_max`), and the emulated IDE
+    /// drive is the 40x drive it always was (`timing::Drive::default`).
     #[default]
     Maximum,
     /// A drive of this speed, 1 to `timing::MAX_RATED`.
@@ -174,7 +175,7 @@ impl CdSpeed {
     /// The setting as the settings window shows it.
     pub fn describe(self) -> String {
         match self {
-            CdSpeed::Maximum => "max (at once)".to_string(),
+            CdSpeed::Maximum => "max (1 ms a read)".to_string(),
             CdSpeed::Rated(n) => format!("{n}x ({} KB/s)", 150 * n as u32),
         }
     }
@@ -243,6 +244,12 @@ pub struct DiskIo {
     /// a whole media file for its player, which charges what a player
     /// reads itself (`media::open_file`).
     pub cd_quiet: bool,
+    /// Until when, by the clock's microseconds, a thread of the built-in
+    /// Windows is held for the CD (`thread::hold_for_cd`): the time that
+    /// passes with no thread to run is the drive's
+    /// (`Clock::disk_wait`). Only the measurement of `cycles=auto` uses
+    /// it, so a state doesn't keep it, and loading one sets it to 0.
+    pub cd_held_until: u64,
 }
 
 impl DiskIo {
@@ -300,14 +307,30 @@ impl DiskIo {
     }
 }
 
+/// With the vector in a wait's frame: a DOS call that InDOS counts until
+/// the wait is over. A state of an older build has waits without it.
+const IN_DOS: u16 = 0x0100;
+
 /// Instead of returning from the HLE service `vector`, wait `ns` of emulated
 /// time first with interrupts on, in the ROM's wait loop (`wait`). The
 /// service's return frame stays on the stack under the deadline and the
 /// vector, so a disk service that an interrupt handler calls meanwhile
-/// waits on its own.
+/// waits on its own. While an INT 21h call waits, the handler finds DOS
+/// busy (InDOS 1), as on MS-DOS (fixtures/probe-dos-int21-interrupts).
 pub fn begin_wait(cpu: &mut Cpu, vector: u8, ns: u64) {
+    let mut service = vector as u16;
+    if vector == 0x21 && cpu.dos_mode() {
+        crate::dos_data::count_in_dos(&mut cpu.bus, 1);
+        service |= IN_DOS;
+    }
+    enter_wait(cpu, service, ns);
+}
+
+/// Enter the wait loop for `ns` of emulated time, with `service`, the
+/// vector to return from and `IN_DOS`, under the deadline on the stack.
+fn enter_wait(cpu: &mut Cpu, service: u16, ns: u64) {
     let until = cpu.bus.clock.now_ticks() + ns * PIT_HZ / 1_000_000_000;
-    cpu.push(vector as u16);
+    cpu.push(service);
     for shift in [48, 32, 16, 0] {
         cpu.push((until >> shift) as u16);
     }
@@ -323,7 +346,7 @@ pub fn wait_before(cpu: &mut Cpu, ns: u64) {
     cpu.push(flags);
     cpu.push(cpu.cs());
     cpu.push(cpu.ip());
-    begin_wait(cpu, 0x21, ns);
+    enter_wait(cpu, 0x21, ns);
 }
 
 /// The ROM wait loop (`FE 39 SERVICE_IO_WAIT`), entered with IP past it:
@@ -341,11 +364,14 @@ pub fn wait(cpu: &mut Cpu) {
         // Time passes to the deadline or the next timer event, counted
         // apart from the halts a program asks for (`Clock::disk_wait`).
         let clock = &mut cpu.bus.clock;
-        clock.deadline = clock.deadline.min(clock.icount_at(until));
+        clock.due_by(clock.icount_at(until));
         clock.disk_wait += clock.skip_to_deadline();
     } else {
-        let vector = cpu.pop() as u8;
-        crate::interrupts::return_from_hle(cpu, vector);
+        let service = cpu.pop();
+        if service & IN_DOS != 0 {
+            crate::dos_data::count_in_dos(&mut cpu.bus, -1);
+        }
+        crate::interrupts::return_from_hle(cpu, service as u8);
     }
 }
 
@@ -447,7 +473,7 @@ pub fn headers_len(file: &[u8]) -> usize {
     file.len().min(new_header.saturating_add(0x40).max(0x40))
 }
 
-crate::state_fields!(DiskIo { pending_ns } skip { settings, cd_pending_ns, cd_heads, cd_quiet });
+crate::state_fields!(DiskIo { pending_ns } skip { settings, cd_pending_ns, cd_heads, cd_quiet, cd_held_until });
 
 
 #[cfg(test)]

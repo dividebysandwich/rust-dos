@@ -7,6 +7,9 @@ sound, gamepads, save states and RetroAchievements. It is also how Rust-DOS
 runs on Android phones and tablets: in RetroArch for Android, with the core
 from the `-libretro-android-` zip (see [Installing](#installing)).
 
+For a handheld, [handhelds.md](../docs/handhelds.md) says which file to take,
+which games suit the device, and which settings to change.
+
 ## Installing
 
 Take the `rust-dos-<version>-libretro-<system>.zip` for your system from the
@@ -65,7 +68,7 @@ starts.
 | floppy image (`.img`, `.ima`, `.vfd`, `.86f`, …) | A:, with the prompt at A: |
 | CD image (`.iso`, `.cue`, `.chd`) | D:, with the prompt at D: |
 | hard disk image (`.img`, `.vhd`, `.hdd`) | C:. The image is left as it is: its changes go to a delta file in `saves/rust-dos/saves/<name>`, so one Windows install can be the base of many games (see [`-overlay`](../CONFIGURATION.md#mounting-drives)) |
-| `.m3u` | a list of disk images for one drive: the first goes in, the frontend's *Disc Control* changes them |
+| `.m3u` | a list of disk images for one drive: the first goes in, the frontend's *Disc Control* changes them (see [Changing discs](#changing-discs)) |
 
 `saves/rust-dos` is the core's folder in the frontend's save directory.
 With RetroArch's *Sort Saves into Folders by Core Name*, the directory it
@@ -131,6 +134,36 @@ image means installing the system on it first, as
 
 At the prompt, `REMOUNT WIN98SE C` (or `IMGMOUNT C WIN98SE`) mounts an
 image from that folder by its name.
+
+### Changing discs
+
+RetroArch's *Disc Control* (in the Quick Menu while a game runs) changes
+the disc without a keyboard: *Eject Disc*, pick the number under *Current
+Disc Index*, *Insert Disc*. It has the images of
+
+* an `.m3u`, or the floppy or CD image that you loaded as content,
+* or else of a drive with a list of images, such as one that the game's
+  profile mounts:
+
+  ```ini
+  [drives]
+  D="Game (Disc 1).cue" "Game (Disc 2).cue"
+  ```
+
+  With several such drives, it is the one that was mounted, read or
+  changed last.
+
+A list that you change while the game runs, in the settings window or with
+`MOUNT`, shows up there too. *Load New Disc* puts another image in the
+drive, and adds it to the drive's list: a CD in the CD-ROM drive, a floppy
+in the floppy drive. It stays there until you close the content.
+
+RetroArch remembers the disc that was in, and the core puts it in again as
+the game starts the next time. If the game needs disc 1 to start, put that
+in before you quit, or use *Restart*, which starts with disc 1. Only the
+discs of the `.m3u` and of the profile's `[drives]` are put in again: not
+one from *Load New Disc*, nor those of a list that a command mounts later
+or of a game that asks how to start it.
 
 ## Windows games
 
@@ -203,11 +236,14 @@ defaults. The core also gives `rust-dos.conf` and the profiles the new
 names of the settings, as
 [CONFIGURATION.md](../CONFIGURATION.md#the-built-in-windows) says.
 
-A SoundFont (`soundfont=`) and MT-32 ROMs (`mt32roms=`) are set in
-`rust-dos.conf`; relative paths are relative to its folder, so they can be put
-beside it, and a path can start with one of
-[RetroArch's folders](#the-same-configuration-on-windows-and-android). The
-MT-32 also needs munt's library (`libmt32emu`) on the system.
+A SoundFont (`soundfont=`) is set in `rust-dos.conf`; a relative path is
+relative to its folder, so the file can be put beside it, and a path can start
+with one of
+[RetroArch's folders](#the-same-configuration-on-windows-and-android).
+The Roland MT-32 (`midisynth=mt32`) finds its ROMs in a `mt32-roms` folder of
+the system directory or of its `rust-dos` folder, by their contents, or in
+the folder that `mt32roms=` names. It also needs munt's library
+(`libmt32emu`) on the system.
 The Roland Sound Canvas (`midisynth=sc55`) finds its ROMs in a `sc55-roms`
 folder of the system directory or of its `rust-dos` folder, by their contents
 (zip archives too); the core doesn't download them. An `ultrasnd` folder in
@@ -224,12 +260,13 @@ again.
 
 The core can look a game up in the [Rust-DOS
 Almanac](https://almanac.rust-dos.com), as the program does, and offer the
-settings and the gamepad mapping that players reported for it. It asks
-once whether it may: the first game that would be looked up waits with a
-window, which has what is sent. Nothing is sent before you go on from it.
-Your answer goes into `rust-dos.conf` as `almanac`, or without that file
-into the file `asked` in the core's folder in the save directory. The core
-option *Almanac lookups* changes it, and goes before the file. With Esc (B
+settings, the gamepad mapping and, on a device with a touchscreen, the touch
+settings that players reported for it. It asks once whether it may: the
+first game that would be looked up waits with a window, which has what is
+sent. Nothing is sent before you go on from it. Your answer goes into
+`rust-dos.conf` as `almanac_auto_lookup`, or without that file into the file
+`asked` in the core's folder in the save directory. The core option
+*Automatic almanac lookup* changes it, and goes before the file. With Esc (B
 on the gamepad) you are asked again after the frontend was restarted.
 
 When the almanac has something for a game, a window shows what would
@@ -239,10 +276,12 @@ change:
   with a profile they go into the profile, and for a program loaded by
   itself (`.exe` or `.com`) into the file `almanac-answers` in the core's
   folder in the save directory. The next start has them and sends nothing.
-  Your own gamepad mapping always goes before the almanac's.
+  Your own gamepad mapping and touch settings always go before the
+  almanac's.
 * **Not now** asks again after the frontend was restarted.
-* **Never for this game** is kept for this game, and **Turn off Almanac
-  lookups** for all of them, in the core option too if you had set it.
+* **Never for this game** is kept for this game, and **Turn off automatic
+  almanac lookup** for all of them, in the core option too if you had set
+  it.
 
 The game waits at most three seconds for the almanac, and any key, button,
 click or touch ends the wait. Without a connection it starts with your
@@ -254,7 +293,8 @@ Not looked up are:
   settings](../CONFIGURATION.md#known-good-settings) that still match;
 * a copy [sold with
   Rust-DOS](../CONFIGURATION.md#shipping-rust-dos-with-a-game), whose
-  configuration says `version_check=never` or `almanac=never`;
+  configuration says `version_check=never` or
+  `almanac_auto_lookup=never`;
 * disk images and batch files (`.bat`);
 * a game whose commands don't name its program, at its first start only:
   the core notes in the profile which program ran.
@@ -291,8 +331,9 @@ system. Take these folders, the same on both devices:
 system/                    RetroArch's System/BIOS folder
     awe32.raw
     FatBoy-v0.790.sf2
-    MT32_CONTROL.ROM
-    MT32_PCM.ROM
+    mt32-roms/             the MT-32's ROMs
+        MT32_CONTROL.ROM
+        MT32_PCM.ROM
     sc55-roms/             the Sound Canvas's ROMs
     rust-dos/
         rust-dos.conf      your settings for every game
@@ -311,12 +352,13 @@ The games' own configurations then don't have to:
 [sound]
 awe32rom=${RETROARCH_SYSTEM}/awe32.raw
 soundfont=${RETROARCH_SYSTEM}/FatBoy-v0.790.sf2
-mt32roms=${RETROARCH_SYSTEM}
+mt32roms=${RETROARCH_SYSTEM}/mt32-roms
 sc55roms=${RETROARCH_SYSTEM}/sc55-roms
 ```
 
-`awe32rom` and `sc55roms` can be left out here: the core looks for
-`awe32.raw` and a `sc55-roms` folder in the system folder by itself.
+`awe32rom`, `mt32roms` and `sc55roms` can be left out here: the core looks for
+`awe32.raw` and the folders `mt32-roms` and `sc55-roms` in the system folder by
+itself.
 
 **For one game**, a [game profile](../CONFIGURATION.md#game-profiles) such as
 `roms/dos/Monkey Island.conf`, which you load as the content, can pick
@@ -370,18 +412,25 @@ program's window does: at **3dfx OpenGL scale** times its resolution
 (`voodoo_scale`), with **3dfx OpenGL antialiasing** (`voodoo_msaa`) and
 **3dfx OpenGL dithering** (`voodoo_dither`, the card's dither pattern, on by
 default). That needs RetroArch's `glcore` or `gl` video driver: OpenGL 3, or
-OpenGL ES 3 as RetroArch has on Android. The renderer is picked when content
-is loaded; without such a driver, or with **3D renderer** set to Software,
-the software renderer draws the card. A message says so where **3D
-renderer** is OpenGL and there is no such driver. With OpenGL ES,
-antialiasing takes the pixels' resolved colours where a draw blends, as on a
-desktop driver without `GL_ARB_sample_shading`. A Voodoo3 or Banshee
-(`machine=svga_voodoo3` or `svga_banshee`) is drawn the same way, the core
-option **3dfx Voodoo** aside: the renderer composes its whole desktop, with
-the video overlay and the hardware cursor, and does the card's 2D operations
-on the GPU, as in the program's window. Save states and the settings window
-work as with the software renderer; while the settings window or the
-performance overlay is open, the card's picture is the software one.
+OpenGL ES 3 as RetroArch has on Android. With another driver, such as
+`vulkan`, RetroArch switches to one of them for the core where **Allow Cores
+to Switch the Video Driver** is on, under **Settings > Core**. The renderer
+is picked when content is loaded; without such a driver, or with **3D
+renderer** set to Software, the software renderer draws the card. Where
+there is no such driver, a message says so: at each start with **3D
+renderer** on OpenGL, and with Auto once, until OpenGL has drawn again. It
+names that setting where RetroArch answers that it can't switch. RetroArch
+gives a core OpenGL only as content is loaded: after turning that setting
+on, or changing **3D renderer** from Software, load the content again, as a
+restart of the game isn't enough. With OpenGL ES, antialiasing takes the
+pixels' resolved colours where a draw blends, as on a desktop driver without
+`GL_ARB_sample_shading`. A Voodoo3 or Banshee (`machine=svga_voodoo3` or
+`svga_banshee`) is drawn the same way, the core option **3dfx Voodoo**
+aside: the renderer composes its whole desktop, with the video overlay and
+the hardware cursor, and does the card's 2D operations on the GPU, as in the
+program's window. Save states and the settings window work as with the
+software renderer; while the settings window or the performance overlay is
+open, the card's picture is the software one.
 
 Each mode of the card that a game draws with gets a shader of its own,
 which a slow graphics chip draws faster. The game can pause for a moment
@@ -394,19 +443,19 @@ folder can be deleted, and the core then tries again.
 
 ## The ToadForce with OpenGL
 
-With `machine=svga_toadforce`, the frontend's OpenGL draws the
-ToadForce's triangles, as the program's window does, unless `renderer` is
-`software` (the core option **3D renderer** set to Software). That
-needs RetroArch's `glcore` or `gl` video driver with desktop OpenGL 3.2 or
-OpenGL ES 3.0, as RetroArch has on Android; the core asks for it when
-content with a ToadForce is loaded. Without it the card draws on the
-processor, which a 3D game at a high resolution doesn't keep up with, and a
-message says so where **3D renderer** is OpenGL. A 16- or 32-bit picture is
-shown from the GPU's copy when that has all of it, and is read back into the
-card's memory while the settings window, the performance overlay, the action
-wheel or a monochrome monitor needs it. Other pictures, save states and the
-program's own reads of card memory are read back too, as is everything the
-GPU has before the frontend takes its OpenGL context away.
+With `machine=svga_toadforce`, the frontend's OpenGL draws the ToadForce's
+triangles, as the program's window does, unless `renderer` is `software`
+(the core option **3D renderer** set to Software). That needs desktop OpenGL
+3.2 or OpenGL ES 3.0, as RetroArch has on Android, through the same video
+drivers; the core asks for it when content with a ToadForce is loaded.
+Without it the card draws on the processor, which a 3D game at a high
+resolution doesn't keep up with, and a message says so where **3D renderer**
+is OpenGL. A 16- or 32-bit picture is shown from the GPU's copy when that
+has all of it, and is read back into the card's memory while the settings
+window, the performance overlay, the action wheel or a monochrome monitor
+needs it. Other pictures, save states and the program's own reads of card
+memory are read back too, as is everything the GPU has before the frontend
+takes its OpenGL context away.
 
 The core options **ToadForce memory**, **ToadForce OpenGL scale**,
 **ToadForce gamma** and **ToadForce identity** (*Advanced*) set
@@ -430,19 +479,32 @@ no program runs.
 * **Mouse**: RetroArch's mouse is the DOS mouse (*Mouse speed* scales it).
   With *Right stick moves the mouse*, the gamepad's right stick moves it and
   R2 and L2 are its buttons.
-* **Direct touch** (off by default): tap to left-click instead of using
-  the frontend's relative mouse. Put a second finger down within 100 ms
-  to right-click at the first finger's position. The right button stays
-  down until both fingers lift. Otherwise a long press holds the left
-  button. Moving a finger does not drag. A second tap close to the first
-  and within 300 ms of it clicks in the same place, for a double-click.
-  While Direct touch is on, *Right stick moves the mouse* does nothing.
-  Choose *On, hide pointer* to hide the pointer the core draws, not a
-  game's own pointer. It is for programs that ask the mouse driver or the
-  built-in Windows where the pointer is. Leave it off for a system started
-  from a disk image, such as Windows 98, and for games that steer by the
-  mouse's motion: they only see how far the mouse moved, so their pointer
-  doesn't land under the finger.
+* **Direct touch** (*Automatic* by default): for a touchscreen and games in
+  which you point at things, such as adventures, strategy and management
+  games. Tap to left-click instead of using the frontend's relative mouse.
+  Move the finger to drag, for a selection box, a slider or an item: the
+  left button goes down where the finger first touched, and comes up where
+  it lifts. A drag that leaves the picture goes on at its edge. A finger
+  that moves less than a fortieth of the picture still taps. Put a second
+  finger down within 100 ms to right-click at the first finger's position.
+  The right button stays down until both fingers lift. Otherwise a long
+  press holds the left button. With *Direct touch: long press* on *Right
+  click*, it right-clicks after half a second instead, and the second finger
+  has that long too. A second tap close to the first and within 300 ms of it
+  clicks in the same place, for a double-click. While the option is *On*,
+  *Right stick moves the mouse* does nothing. *Automatic* is off unless the
+  device has a touchscreen and the game's profile has
+  [`[touch]`](../CONFIGURATION.md#touchscreens) settings, or you took them
+  from the almanac. The long press has an *Automatic* of its own. To have it
+  in one game without a profile, choose *Manage Core Options → Save Game
+  Options* in RetroArch's core options before you turn it on. Choose *On,
+  hide pointer* to hide the pointer the core draws, which includes one that
+  a game gives its Direct3D 8 or 9 device, but not one the game draws
+  itself. It is for programs that ask the mouse driver or the built-in
+  Windows where the pointer is. Leave it off for a system started from a
+  disk image, such as Windows 98, and for games that steer by the mouse's
+  motion: they only see how far the mouse moved, so their pointer doesn't
+  land under the finger.
 * **Gamepads**: the gamepad in port 1 is what *Quick Menu → Controls →
   Port 1 Controls → Device Type* says:
   * *Automatic* (the default) plays with the game's [gamepad

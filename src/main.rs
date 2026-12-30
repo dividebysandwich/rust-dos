@@ -592,7 +592,7 @@ fn main() -> Result<ExitCode, String> {
     }
     // The game launched from its profile and not ended yet.
     let mut game: Option<ActiveGame> = None;
-    // Games looked up in the almanac as they start (`almanac`).
+    // Games looked up in the almanac as they start (`almanac_auto_lookup`).
     let mut lookups = main_almanac::AutoApply::new();
     let mut look_up: Option<main_almanac::Launch> = None;
     let mut almanac_said: Option<config_ui::AlmanacAnswer> = None;
@@ -624,6 +624,7 @@ fn main() -> Result<ExitCode, String> {
     // window and let go where the program's cursor leaves the screen.
     let mut auto_capture = rust_dos::mouse_capture::AutoCapture::default();
     let mut focused = true;
+    let mut priority = rust_dos::priority::HostPriority::default();
     // The button whose click captured the mouse, whose release the program
     // doesn't see either.
     let mut capturing_click: Option<MouseButton> = None;
@@ -684,6 +685,8 @@ fn main() -> Result<ExitCode, String> {
     // save is being written, which the message stays up for.
     let mut slot_job: Option<SlotJob> = None;
     let mut slot_writing = false;
+    // Whether the settings window was open in the last frame.
+    let mut window_was_open = false;
     macro_rules! capture_mouse {
         ($on:expr) => {{
             let on = $on;
@@ -1035,7 +1038,9 @@ fn main() -> Result<ExitCode, String> {
             osd.show(note);
         }
         // And the machine.
-        for (title, detail) in rust_dos::sound::take_notices(&mut cpu, &settings.sound) {
+        for (title, detail) in
+            rust_dos::sound::take_notices(&mut cpu, &mut machine.sound, &settings.sound)
+        {
             osd.notify(title, detail, true);
         }
         // While a program's message box says it lacks memory, and for a
@@ -2509,6 +2514,14 @@ fn main() -> Result<ExitCode, String> {
             || rewinding.holding()
             || rewinding.paused()
             || slot_job.is_some();
+        // Above normal priority on a busy Windows host while somebody
+        // plays (`priority`).
+        priority.set(settings.priority.above(rust_dos::priority::Run {
+            waiting,
+            in_front: display.window().has_input_focus(),
+            real_time: det.is_none() && !pacer.fast_forward(),
+            remote: args.debug_server.is_some(),
+        }));
         // The Mixer page plays the sources' last seconds again while the
         // window pauses the program, from their start each time it does.
         cpu.bus.mixer.set_play_preview(ui_pauses && ui.previews_mixer());
@@ -3214,6 +3227,12 @@ fn main() -> Result<ExitCode, String> {
             }
         }
 
+        // A MIDI module's ROMs, put in place while the window named their
+        // folder.
+        if std::mem::replace(&mut window_was_open, ui.is_open()) && !ui.is_open() {
+            rust_dos::sound::look_for_module(&mut cpu, &mut machine.sound, &settings.sound);
+        }
+
         // Update Audio
         cpu.bus.host_frames.lap(Phase::Other);
         profile::set_host(Zone::AudioPump);
@@ -3323,14 +3342,14 @@ fn main() -> Result<ExitCode, String> {
         let (width, height) = video::frame_size(&cpu.bus);
         let resized = cached_frame.resize(width, height);
         if resized {
-            cpu.bus.vga.mark_dirty_full();
+            cpu.bus.vga.request_repaint();
             display.set_frame_size(width, height)?;
         }
         profile::set_host(Zone::VgaRender);
         let render_start = std::time::Instant::now();
         // The first frame drawn from card memory again draws all of it.
         if !toadforce_gl && std::mem::take(&mut toadforce_blank) {
-            cpu.bus.vga.mark_dirty_full();
+            cpu.bus.vga.request_repaint();
         }
         let rendered = cpu.bus.vga.dirty;
         let changed = if toadforce_gl {
@@ -3354,6 +3373,8 @@ fn main() -> Result<ExitCode, String> {
         } else {
             0..0
         };
+        // A ReelMagic card's film, which goes over the machine's picture.
+        let film = cpu.bus.sync_film().filter(|_| !voodoo_gl && !toadforce_gl);
         let render_time = render_start.elapsed();
         profile::set_host(Zone::FrameCompose);
         // Each eye's picture, for the VFX1 worn in the headset.
@@ -3391,6 +3412,7 @@ fn main() -> Result<ExitCode, String> {
             wheel_view.is_some(),
             osk.is_open(),
             hotkey_help.is_some(),
+            film,
         );
         // The monitor follows the machine: a reset is a power on, another
         // frequency a resync.
@@ -3442,6 +3464,7 @@ fn main() -> Result<ExitCode, String> {
             // monitor shows the cursors in its phosphor's colour, but not
             // the settings window.
             let overlay = if clipboard.draws(&cpu.bus)
+                || film.is_some()
                 || ui.is_open()
                 || ui.overlay_shown()
                 || ui.sound_viz_shown()
@@ -3481,6 +3504,9 @@ fn main() -> Result<ExitCode, String> {
                 && !recorder.is_active()
                 && sound_recording.is_none()
                 && video_recording.is_none();
+            if film.is_some() {
+                video::film::draw(&mut screen, &cpu.bus);
+            }
             video::overlay::draw_cursors(&mut screen, &cpu.bus, cursor_visible);
             video::mono::apply_rows(&mut screen, settings.monochrome, composed_rows.clone());
             if let Some(look) = &power_look {
@@ -3696,8 +3722,8 @@ fn main() -> Result<ExitCode, String> {
         let plays = game.as_ref().map(|game| game.id.as_str());
         let now = std::time::Instant::now();
         let told = game_speed.frame(plays, &settings, &machine, &mut pacer, &mut cpu.bus, now);
-        if let Some(text) = told {
-            osd.remark(text);
+        if let Some((title, text)) = told {
+            osd.notify(title, text, true);
         }
         if let Some(cycles) = pacer.end_cpu_frame(&mut cpu, executed, exec_time, overhead) {
             cpu.bus.set_cycles_per_ms(cycles);
@@ -3724,6 +3750,9 @@ fn main() -> Result<ExitCode, String> {
         pacer.wait_for_next_frame(waiting, |frame| dbg.wait_for_request(frame));
         cpu.bus.host_frames.lap(Phase::Wait);
     }
+    // Nobody plays any more, and finishing a recording or a print job can
+    // take long enough for the player to be in another program.
+    priority.set(false);
     game_speed.write(&mut cpu.bus);
     // A game that still plays ends with the window.
     lookups.game_left(&mut host!());

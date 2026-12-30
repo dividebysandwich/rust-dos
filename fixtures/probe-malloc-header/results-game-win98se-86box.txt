@@ -1,0 +1,4 @@
+VIDCARD.CSV as shipped:
+130 s: card 121A:0005 place 5, list 00CE11EC of 161, before it A0001A14, flags 08080200, Direct3D device 86EBD080, low-end check 00000001
+without the Voodoo 3's line:
+130 s: card 121A:0005 place -1, list 00CE11EC of 160, before it A00019E4, flags 00000000, Direct3D device 02F74244, low-end check 00000001

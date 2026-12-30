@@ -1,0 +1,83 @@
+{
+  "cycles": 25000,
+  "start_time": "1998-06-25 12:00:00",
+  "drives": {
+    "C": {
+      "arg": "installed",
+      "how": "overlay"
+    }
+  },
+  "setups": {
+    "beat": {
+      "window": "none",
+      "renderer": [
+        "video.adapter",
+        "svga_s3"
+      ],
+      "answers": {
+        "/api/status": [
+          "program",
+          "shell_idle",
+          "process_depth"
+        ],
+        "/api/frame/hash": [
+          "hash"
+        ]
+      }
+    }
+  },
+  "click_settle_ms": 100,
+  "stops": [
+    {
+      "ms": 750,
+      "shot": "dos",
+      "input": [
+        {
+          "type": "type",
+          "text": "CD \\CD\nBTH\n"
+        }
+      ]
+    },
+    {
+      "ms": 9500,
+      "shot": "opening",
+      "input": [
+        {
+          "type": "key",
+          "key": "g",
+          "mods": [
+            "alt"
+          ]
+        },
+        {
+          "type": "wait",
+          "ms": 100
+        },
+        {
+          "type": "key",
+          "key": "b"
+        }
+      ]
+    },
+    {
+      "ms": 12500,
+      "shot": "blackjack-request",
+      "input": [
+        {
+          "hash": "5502e1bde30294c82abca210",
+          "label": "blackjack-result",
+          "timeout_ms": 1500,
+          "type": "wait_frame"
+        }
+      ]
+    },
+    {
+      "shot": "checked-result",
+      "after": {
+        "ms": 0,
+        "limit_ms": 16000,
+        "wait": "blackjack-result"
+      }
+    }
+  ]
+}

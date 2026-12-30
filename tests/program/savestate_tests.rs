@@ -11,6 +11,7 @@ use pmrig::*;
 use rust_dos::cpu::Cpu;
 use rust_dos::exec::{self, NoHook};
 use rust_dos::interrupts::int10;
+use rust_dos::joystick::{JoystickSettings, JoystickType};
 use rust_dos::savestate::{StateError, machine};
 use rust_dos::video::adapter::{Adapter, VideoSetup};
 use rust_dos::video::{self, Frame, bios};
@@ -225,6 +226,35 @@ fn a_state_brings_its_memory_size() {
     machine::load(&mut small, &own).unwrap();
     assert_eq!(small.bus.ram().len(), 4 << 20);
     assert!(machine::save(&small) == own, "and goes back to 4 MB");
+}
+
+/// The mouse as a joystick keeps its place through a state while a program
+/// steers with it, though the program has the cursor back in the middle.
+#[test]
+fn a_state_keeps_the_mouse_joystick_that_a_program_steers() {
+    fix_time();
+    let dir = scratch("mouse_joystick", &[]);
+    let mouse_machine = || {
+        let mut cpu = machine_in(&dir);
+        cpu.bus.set_joystick(JoystickSettings {
+            kind: JoystickType::Mouse,
+            ..Default::default()
+        });
+        cpu
+    };
+    let mut a = mouse_machine();
+    let now = a.bus.clock.now_ns();
+    a.bus.mouse.note_steering(now);
+    a.bus.mouse.set_position(639, 0);
+    a.bus.mouse.warp(320, 100);
+    let stick = a.bus.mouse_stick();
+    assert_eq!(stick.at, (639, 0));
+
+    let state = machine::save(&a);
+    let mut b = mouse_machine();
+    machine::load(&mut b, &state).unwrap();
+    assert_eq!(b.bus.mouse_stick(), stick);
+    assert_eq!((b.bus.mouse.x, b.bus.mouse.y), (320, 100));
 }
 
 /// A machine with `adapter`, at the prompt.

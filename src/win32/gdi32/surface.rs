@@ -169,6 +169,17 @@ pub fn ddb_masks(cpu: &Cpu, bpp: u32) -> [u32; 3] {
     }
 }
 
+/// What a function does with the pixels it loads.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Purpose {
+    /// Reads them only.
+    Read,
+    /// Reads them and stores some changed.
+    Change,
+    /// Puts pixels without reading those there.
+    Put,
+}
+
 impl Surface {
     /// A surface of pixels in memory, its rows the top first.
     pub fn memory(width: i32, height: i32, bpp: u32, colors: Vec<u32>, masks: [u32; 3]) -> Surface {
@@ -208,7 +219,19 @@ impl Surface {
     /// needs, but whole rows at fewer than 8 bits a pixel, where columns
     /// share bytes. None as `load` gives.
     pub fn load_area(cpu: &mut Cpu, target: Target, area: Rect) -> Option<Surface> {
-        Surface::load_area_as(cpu, target, area, true)
+        Surface::load_area_as(cpu, target, area, Purpose::Change)
+    }
+
+    /// `load_area` for a function that only reads the pixels, and stores
+    /// none (a blit's source, GetPixel). Of a DIB section in a
+    /// ToadForce's memory (the DC of a surface that the host renderer
+    /// draws into), only the rows of `area` are read back from the
+    /// host's GPU. A function that puts pixels too has the whole surface
+    /// fetched, unless card memory has the rows it reads already, as the
+    /// pixels around those put may be needed when they go to the GPU
+    /// (`Gpu::push`).
+    pub fn area_to_read(cpu: &mut Cpu, target: Target, area: Rect) -> Option<Surface> {
+        Surface::load_area_as(cpu, target, area, Purpose::Read)
     }
 
     /// `load_area` for a function that puts pixels without reading the
@@ -221,10 +244,15 @@ impl Surface {
     /// as the card's do. Elsewhere reading costs less than keeping track
     /// of the pixels put, and the pixels are read.
     pub fn area_to_write(cpu: &mut Cpu, target: Target, area: Rect) -> Option<Surface> {
-        Surface::load_area_as(cpu, target, area, false)
+        Surface::load_area_as(cpu, target, area, Purpose::Put)
     }
 
-    fn load_area_as(cpu: &mut Cpu, target: Target, area: Rect, read: bool) -> Option<Surface> {
+    fn load_area_as(
+        cpu: &mut Cpu,
+        target: Target,
+        area: Rect,
+        purpose: Purpose,
+    ) -> Option<Surface> {
         if let Target::Bitmap(handle) = target {
             gdi_heap::refresh(cpu, handle);
         }
@@ -314,17 +342,24 @@ impl Surface {
                 let device = dib.is_none() && bpp == 8;
                 let stride = if cols == width { pitch } else { span };
                 let mut data = vec![0u8; stride * rows as usize];
-                let unread = match dib {
-                    Some((bits, top_down)) if !read && bpp >= 8 && rows > 0 => {
-                        // The rows' bytes, from the first in memory.
-                        let (first, last) = if top_down {
-                            (y0, y1 - 1)
-                        } else {
-                            (height - y1, height - 1 - y0)
-                        };
-                        let at = bits.wrapping_add((first as usize * pitch + skip) as u32);
-                        let len = (last - first) as usize * pitch + span;
-                        cpu.bus.guest_in_card_memory(at, len)
+                // The rows' bytes in a DIB section, from the first in
+                // memory. A blit whose source is beside the surface has
+                // rows and no columns, and reads none.
+                let bytes = dib.filter(|_| bpp >= 8 && rows > 0 && cols > 0);
+                let bytes = bytes.map(|(bits, top_down)| {
+                    let (first, last) = if top_down {
+                        (y0, y1 - 1)
+                    } else {
+                        (height - y1, height - 1 - y0)
+                    };
+                    let at = bits.wrapping_add((first as usize * pitch + skip) as u32);
+                    (at, (last - first) as usize * pitch + span)
+                });
+                let unread = match (bytes, purpose) {
+                    (Some((at, len)), Purpose::Put) => cpu.bus.guest_in_card_memory(at, len),
+                    (Some((at, len)), Purpose::Read) => {
+                        cpu.bus.toadforce_will_read(at, len);
+                        false
                     }
                     _ => false,
                 };

@@ -3,6 +3,8 @@
 //! and how long one takes. And blits onto a DIB section in a Voodoo3's
 //! memory, as Adrenix draws its HUD through its back buffer's DC.
 
+use super::draw::{Source, Stretch};
+use super::surface::{Surface, default_masks};
 use super::*;
 use crate::config::DesktopDepth;
 use crate::video::adapter::Adapter;
@@ -2257,4 +2259,173 @@ fn failed_uploads_take_the_time_windows_took_to_refuse_them() {
             "{bpp} bits, compression {compression}, {bitmap_width} wide, from {start}, {lines} lines: {ns} ns, measured {measured}"
         );
     }
+}
+
+/// A stretched SRCCOPY goes a row at a time where it can, and leaves the
+/// pixels that the loop for single pixels does. MERGECOPY with a white
+/// brush goes through that one, and gives the source's pixels too.
+#[test]
+fn a_stretched_copy_by_rows_leaves_the_same_pixels() {
+    const MERGECOPY: u32 = 0x00C0_00CA;
+    let (w, h) = (37, 23);
+    let source = |bpp: u32, origin: (i32, i32)| {
+        let mut s = Surface::memory(w, h, bpp, Vec::new(), default_masks(bpp));
+        if bpp <= 8 {
+            s.colors = game_colors();
+            s.colors.truncate(1 << bpp);
+        }
+        // Without a 32-bit pixel's top byte, which the brush hasn't.
+        let mask = s.value_mask() & 0xFF_FFFF;
+        for y in 0..h {
+            for x in 0..w {
+                let v = ((x + y * w) as u32).wrapping_mul(0x9E37_79B1) >> 7;
+                s.put(x, y, v & mask);
+            }
+        }
+        Source {
+            surface: s,
+            bk_color: 0xFF_FFFF,
+            bk_through: None,
+            origin,
+            drawn: None,
+        }
+    };
+    // Larger, as a film full screen, smaller, one way each, mirrored, part
+    // of the source, past its edges and past the screen's.
+    let all = (0, 0, w, h);
+    let rects = [
+        ((0, 0, 640, 480), all),
+        ((10, 20, 10 + 2 * w, 20 + 2 * h), all),
+        ((100, 50, 115, 60), all),
+        ((200, 30, 300, 41), all),
+        ((300, 200, 311, 390), all),
+        ((420, 300, 320, 210), all),
+        ((500, 100, 400, 200), all),
+        ((450, 300, 550, 350), (5, 3, 20, 15)),
+        ((30, 300, 130, 360), (-6, -4, w + 9, h + 7)),
+        ((600, 440, 700, 520), all),
+        ((-50, -40, 60, 70), all),
+        ((560, 10, 564, 15), all),
+    ];
+    // The same source from its corner on, and with its first pixels before
+    // the DC's origin.
+    let origins = [(0, 0), (4, 3)];
+    for depth in [
+        DesktopDepth::Palette,
+        DesktopDepth::HighColor,
+        DesktopDepth::TrueColor32,
+    ] {
+        for (bpp, origin) in [4, 8, 16, 24, 32]
+            .into_iter()
+            .flat_map(|b| origins.map(|o| (b, o)))
+        {
+            for how in [Stretch::Plain, Stretch::Gdi, Stretch::DrawDib] {
+                let pixels = [SRCCOPY, MERGECOPY].map(|rop| {
+                    let (mut cpu, screen) = machine(depth, &game_colors());
+                    // COLORONCOLOR, which merges no pixels.
+                    dc::set_stretch_blt_mode(&mut cpu, &[screen, 3]);
+                    dc::exclude_clip_rect(&mut cpu, &[screen, 220, 220, 240, 240]);
+                    for (to, from) in rects {
+                        let from = Some((source(bpp, origin), from));
+                        assert!(draw::blit_with(&mut cpu, screen, to, from, rop, how));
+                    }
+                    screen_pixels(&mut cpu)
+                });
+                assert!(pixels[0].iter().any(|&b| b != pixels[0][0]));
+                assert!(pixels[0] == pixels[1], "{depth:?}, {bpp} bits, {origin:?}");
+            }
+        }
+    }
+}
+
+/// GDI's functions that only read a surface the ToadForce's host draws
+/// into (its DC's DIB section is in card memory) have the rows they read
+/// brought back, and no others: a whole picture for each read of a few
+/// pixels is slow. What they read is what the host has.
+#[test]
+fn reads_of_a_toadforce_surface_bring_back_the_rows_they_read() {
+    use crate::toadforce::format::{Format, Surface as CardSurface};
+
+    const SIZE: i32 = 64;
+    let (mut cpu, _) = machine_on(Adapter::ToadForce, DesktopDepth::TrueColor32, &[0]);
+    let cpu = &mut *cpu;
+    let colour = CardSurface {
+        offset: 0x40_0000,
+        pitch: SIZE as u32 * 4,
+        width: SIZE as u32,
+        height: SIZE as u32,
+        format: Format::X8R8G8B8,
+    };
+    let bits = crate::video::vbe::LFB_BASE as u32 + colour.offset;
+    let section_dc = |cpu: &mut Cpu, bits: u32| {
+        let mut header = vec![0; 40];
+        header[0] = 40;
+        header[14] = 32;
+        let bitmap = Bitmap {
+            width: SIZE,
+            height: SIZE,
+            bpp: 32,
+            planes: 1,
+            stride: SIZE as u32 * 4,
+            dib: Some(Dib {
+                bits,
+                header,
+                colors: Vec::new(),
+                masks: [0; 3],
+                top_down: true,
+                compression: 0,
+                section: 0,
+                offset: 0,
+            }),
+            ..Bitmap::default()
+        };
+        let dib = add(cpu, Kind::Bitmap { bitmap });
+        let mem = dc::create_compatible_dc(cpu, &[0]).unwrap();
+        dc::select_object(cpu, &[mem, dib]);
+        (mem, dib)
+    };
+    let (source, section) = section_dc(cpu, bits);
+    let (target, _) = section_dc(cpu, BITS);
+    let (whole, rows, pixel) = crate::bus::toadforce::tests::host_ahead(&mut cpu.bus, colour);
+    let copied = |cpu: &mut Cpu, x: u32, y: u32| {
+        cpu.bus.guest_read_32(BITS + (y * SIZE as u32 + x) * 4) & 0xFF_FFFF
+    };
+
+    bit_blt(cpu, target, (0, 0, 8, 8), source, 3, 16);
+    assert_eq!(rows.borrow_mut().split_off(0), [(16, 24)]);
+    assert_eq!(copied(cpu, 0, 0), pixel(3, 16));
+    assert_eq!(copied(cpu, 7, 7), pixel(10, 23));
+
+    // Two of the rows are there from the blit before.
+    let args = [target, 0, 0, 16, 16, source, 0, 22, 8, 8, SRCCOPY];
+    draw::stretch_blt(cpu, &args).unwrap();
+    assert_eq!(rows.borrow_mut().split_off(0), [(24, 30)]);
+    assert_eq!(copied(cpu, 15, 15), pixel(7, 29));
+
+    let color = draw::get_pixel(cpu, &[source, 5, 40]).unwrap();
+    assert_eq!(rows.borrow_mut().split_off(0), [(40, 41)]);
+    assert_eq!(color.swap_bytes() >> 8, pixel(5, 40));
+
+    // From beside the surface, where the blit reads nothing.
+    bit_blt(cpu, target, (0, 0, 8, 8), source, SIZE, 48);
+    assert_eq!((whole.get(), rows.borrow().len()), (0, 0));
+
+    // Scan lines 4 and 5 from the bottom.
+    for i in 0..10 {
+        cpu.bus.guest_write_32(SCRATCH + 4 * i, 0);
+    }
+    cpu.bus.guest_write_32(SCRATCH, 40);
+    cpu.bus.guest_write_32(SCRATCH + 4, SIZE as u32);
+    cpu.bus.guest_write_32(SCRATCH + 8, SIZE as u32);
+    cpu.bus.guest_write_32(SCRATCH + 12, 1 | 32 << 16);
+    let args = [target, section, 4, 2, BITS, SCRATCH, 0];
+    assert_eq!(bitmap::get_di_bits(cpu, &args), Some(2));
+    assert_eq!(rows.borrow_mut().split_off(0), [(58, 60)]);
+    assert_eq!(copied(cpu, 9, 0), pixel(9, 59));
+    assert_eq!(copied(cpu, 9, 1), pixel(9, 58));
+    assert_eq!(whole.get(), 0);
+
+    // The picture is still the host's: a row not read yet.
+    let color = draw::get_pixel(cpu, &[source, 1, 1]).unwrap();
+    assert_eq!(color.swap_bytes() >> 8, pixel(1, 1));
 }

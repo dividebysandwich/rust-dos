@@ -217,9 +217,10 @@ pub enum Kind {
     /// shims don't touch its code. A Win16 program's shims are its task's,
     /// and only those checked on the task ([`Shim::Win31Version`],
     /// [`Shim::Win31Ticks`], [`Shim::Win31Vmm`], [`Shim::Win31FileDialog`],
-    /// [`Shim::Win31DibCosts`], [`Shim::Win31ResourceCosts`]) change what
-    /// it finds: the others are checked on the process, which the 16-bit
-    /// programs share (`win32::shims`).
+    /// [`Shim::Win31DibCosts`], [`Shim::Win31ResourceCosts`],
+    /// [`Shim::Win31PaletteAtDestroy`]) change what it finds: the others are
+    /// checked on the process, which the 16-bit programs share
+    /// (`win32::shims`).
     Shims {
         program: &'static str,
         size: usize,
@@ -830,6 +831,199 @@ const CYBERSWINE_TEXTURE_LEAK: CodePatch = CodePatch {
     data: &[],
 };
 
+/// Myth: The Fallen Lords 1.5, Project Magma's unofficial patch (build 264),
+/// in its 3Dfx mode, which Bungie's 1.3 draws right. The patch brought an
+/// OpenGL mode and changed code that both modes use, and four things in the
+/// Glide mode no longer fit together:
+///
+/// - The table of the Glide mode's textures (004B0F70) has a record of 32
+///   maps of 64x64 for the ground's light and one of a single map of 256x256
+///   for a unit's shadow. 1.3 uses record 2 for the light (00460139) and 3
+///   for the shadow (00461020), and 1.5 has the two swapped, so the ground
+///   is multiplied by a map that is nearly all black.
+/// - The panel at the top is 640x64 pixels, for ten textures of 64x64
+///   (record 0). 1.3 cuts it into ten tiles (004273EE), and 1.5 into 32 of
+///   20 pixels, which also overwrite the next record's textures.
+/// - 1.5's ground covers the whole screen, where 1.3's starts below the
+///   panel. Its OpenGL mode draws the panel last, if there is one
+///   (00419984), but the Glide mode still draws it first, as 1.3 does, and
+///   the ground hides it.
+/// - 1.5 lays its picture out for the desktop's size, or for the size in its
+///   file `resolution`, but opens Glide with 640x480 whatever that size is
+///   (0048DA94). On a larger desktop the right and lower parts of the
+///   picture, with the map, are off the screen.
+///
+/// The fix gives the light and the shadow their records back, cuts the panel
+/// into ten tiles, draws it after the scene, and limits the size to 640x480
+/// when the mode is for Glide. The other modes keep theirs. The new code is
+/// in the padding behind the code section's end, in its last page.
+///
+/// Offsets are RVAs: the program loads at 400000h. MYTH_TFL.EXE of 745472
+/// bytes, SHA-256
+/// e1f88ebba7721f9debdb086156b28359618614b8a953fbe68af45eb06f918da6.
+const MYTH_TFL_15_3DFX: CodePatch = CodePatch {
+    checks: &[
+        // grSstWinOpen's resolution: 7, 640x480.
+        Bytes {
+            at: 0x8DA94,
+            bytes: &[0x6A, 0x07],
+        },
+        // The start of the texture table's records 0, 2 and 3: how many
+        // textures, and their width and height.
+        Bytes {
+            at: 0xB0F70,
+            bytes: &[0x0A, 0x00, 0x40, 0x00, 0x40, 0x00],
+        },
+        Bytes {
+            at: 0xB0FC0,
+            bytes: &[0x20, 0x00, 0x40, 0x00, 0x40, 0x00],
+        },
+        Bytes {
+            at: 0xB0FE8,
+            bytes: &[0x01, 0x00, 0x00, 0x01, 0x00, 0x01],
+        },
+    ],
+    irq_handler: None,
+    patches: &[
+        // push 10 / pop ecx / cdq / idiv ecx / mov edi,eax / add esp,8 /
+        // nops: a tile takes a tenth of the row's bytes.
+        (
+            Bytes {
+                at: 0x178F3,
+                bytes: &[
+                    0x99, 0x83, 0xE2, 0x1F, 0x03, 0xC2, 0x8B, 0xF8, 0x83, 0xC4, 0x08, 0xC1, 0xFF,
+                    0x05,
+                ],
+            },
+            &[
+                0x6A, 0x0A, 0x59, 0x99, 0xF7, 0xF9, 0x8B, 0xF8, 0x83, 0xC4, 0x08, 0x90, 0x90, 0x90,
+            ],
+        ),
+        // And there are ten.
+        (
+            Bytes {
+                at: 0x17907,
+                bytes: &[0x20, 0x00, 0x00, 0x00],
+            },
+            &[0x0A, 0x00, 0x00, 0x00],
+        ),
+        // The scene is drawn through the padding's code below.
+        (
+            Bytes {
+                at: 0x17D1D,
+                bytes: &[0xE8, 0x7E, 0x87, 0x05, 0x00],
+            },
+            &[0xE8, 0xAE, 0x53, 0x08, 0x00],
+        ),
+        // The shadow map's first use of a record: the Glide mode's set-up
+        // loads it empty. 1.3 does so at 0045FC91.
+        (
+            Bytes {
+                at: 0x6EEAC,
+                bytes: &[0x6A, 0x02],
+            },
+            &[0x6A, 0x03],
+        ),
+        // The light map's four.
+        (
+            Bytes {
+                at: 0x6F270,
+                bytes: &[0x6A, 0x03],
+            },
+            &[0x6A, 0x02],
+        ),
+        (
+            Bytes {
+                at: 0x6F27F,
+                bytes: &[0x6A, 0x03],
+            },
+            &[0x6A, 0x02],
+        ),
+        (
+            Bytes {
+                at: 0x6F29F,
+                bytes: &[0x6A, 0x03],
+            },
+            &[0x6A, 0x02],
+        ),
+        (
+            Bytes {
+                at: 0x6F2AA,
+                bytes: &[0x6A, 0x03],
+            },
+            &[0x6A, 0x02],
+        ),
+        // The shadow map's other two.
+        (
+            Bytes {
+                at: 0x703EA,
+                bytes: &[0x6A, 0x02],
+            },
+            &[0x6A, 0x03],
+        ),
+        (
+            Bytes {
+                at: 0x703F6,
+                bytes: &[0x6A, 0x02],
+            },
+            &[0x6A, 0x03],
+        ),
+        // The record whose slots are free again with each picture.
+        (
+            Bytes {
+                at: 0x704F8,
+                bytes: &[0x6A, 0x03],
+            },
+            &[0x6A, 0x02],
+        ),
+        // The scene no longer draws the panel first.
+        (
+            Bytes {
+                at: 0x70502,
+                bytes: &[0xE8, 0x19, 0xEA, 0xFF, 0xFF],
+            },
+            &[0x90; 5],
+        ),
+        // The largest size goes through the padding's code below.
+        (
+            Bytes {
+                at: 0x7AB4E,
+                bytes: &[0x8B, 0x54, 0x24, 0x14, 0x8B, 0x44, 0x24, 0x18],
+            },
+            &[0xE9, 0x4D, 0x25, 0x02, 0x00, 0x90, 0x90, 0x90],
+        ),
+        // Padding: cmp word [ebp+20h],1 / jne over / mov [esp+14h],480 / mov
+        // [esp+18h],640 / over: mov edx,[esp+14h] / mov eax,[esp+18h] / jmp
+        // back.
+        (
+            Bytes {
+                at: 0x9D0A0,
+                bytes: &[0x00; 36],
+            },
+            &[
+                0x66, 0x83, 0x7D, 0x20, 0x01, 0x75, 0x10, 0xC7, 0x44, 0x24, 0x14, 0xE0, 0x01, 0x00,
+                0x00, 0xC7, 0x44, 0x24, 0x18, 0x80, 0x02, 0x00, 0x00, 0x8B, 0x54, 0x24, 0x14, 0x8B,
+                0x44, 0x24, 0x18, 0xE9, 0x92, 0xDA, 0xFD, 0xFF,
+            ],
+        ),
+        // Padding: push the scene's two arguments again / call the scene / add
+        // esp,8 / push 0 / call 4871C0h / pop ecx / test eax,eax / je over /
+        // call the panel's drawing (46EF20h) / over: ret.
+        (
+            Bytes {
+                at: 0x9D0D0,
+                bytes: &[0x00; 34],
+            },
+            &[
+                0xFF, 0x74, 0x24, 0x08, 0xFF, 0x74, 0x24, 0x08, 0xE8, 0xC3, 0x33, 0xFD, 0xFF, 0x83,
+                0xC4, 0x08, 0x6A, 0x00, 0xE8, 0xD9, 0xA0, 0xFE, 0xFF, 0x59, 0x85, 0xC0, 0x74, 0x05,
+                0xE8, 0x2F, 0x1E, 0xFD, 0xFF, 0xC3,
+            ],
+        ),
+    ],
+    data: &[],
+};
+
 /// Hardcore 4x4's palette fade (4X4.EXE, 00420CE0), which takes the
 /// colours down a step a frame towards black: ECX is the frame's length
 /// times 4, EDX the time now and EBX the time the fade ends. Each frame
@@ -1430,6 +1624,325 @@ const JANES_FA18_HAT_WITHOUT_JOYSTICK: CodePatch = CodePatch {
     data: &[],
 };
 
+/// Jane's F-15's stick without a joystick. The game takes its stick from
+/// a state of its own (00A21160, through the pointer at 00585D9C): the
+/// axes, where 8000h is the middle, the hat, where FFFFh is centred, and
+/// the buttons. The setup at 00410D50 asks joyGetPos for each of
+/// joyGetNumDevs' ids and centres the state only where one answers.
+/// Without a joystick the state stays zero: the stick held all the way
+/// forward and to the left, and the hat pushed forward. The plane rolls
+/// over by itself as soon as a flight starts, and only the autopilot
+/// stops it (#5678). joyGetPosEx, which the game calls for each picture,
+/// fails without a joystick and leaves the state alone. Windows 98 SE on
+/// an emulated PC without a joystick shows the same: joyGetPos gives
+/// JOYERR_PARMS for every id (`fixtures/probe-joystick-none`), the state
+/// holds zeros in flight and the plane rolls over.
+///
+/// The hat doesn't turn the camera, as it does in F/A-18. The game's key
+/// files bind JOY1_HATUP to VIEW_PILOT_FWD, the view ahead that F1 picks.
+/// The test of the bindings (00410370) runs a command once when its hat
+/// or button is pressed, and takes a binding without a modifier as let go
+/// while Shift, Ctrl or Alt is down. So a hat stuck forward runs
+/// VIEW_PILOT_FWD each time one of those keys comes up, and Shift+F8's
+/// view, for one, goes back to the cockpit's.
+///
+/// The fix centres the state without a joystick too. The setup's two
+/// ways out without one (joyGetNumDevs gives 0, and no id answers) go to
+/// the padding after the function, at 00410E86:
+///
+/// ```text
+/// mov esi,8000h             ; the middle, as the setup has it there
+/// jmp 00410DBB              ; where it centres the state
+/// ```
+///
+/// From there on it is the game's own code, which ends by returning
+/// whether it found a joystick (005E17D8), still 0. The throttle and the
+/// rudder stay the keys': the game takes them from the state only for a
+/// joystick whose caps, which it asks for only with one, have a Z or R
+/// axis. With a joystick the code runs as the game shipped it.
+///
+/// Offsets are RVAs: the program loads at 400000h. F15.EXE of 2011136
+/// bytes, time stamp 36559CA8h, as Jane's patch 1.17F leaves it.
+const JANES_F15_STICK_WITHOUT_JOYSTICK: CodePatch = CodePatch {
+    checks: &[
+        // The setup, from its start: no joystick yet (5E17D8), and
+        // joyGetNumDevs.
+        Bytes {
+            at: 0x1_0D50,
+            bytes: &[
+                0x83, 0xEC, 0x10, 0x53, 0x56, 0x57, 0x33, 0xFF, 0x89, 0x3D, 0xD8, 0x17, 0x5E, 0x00,
+                0x89, 0x3D, 0xD4, 0x17, 0x5E, 0x00, 0xFF, 0x15, 0xF8, 0x77, 0xC5, 0x00, 0x8B, 0xF0,
+                0x85, 0xF6,
+            ],
+        },
+        // joyGetPos for each id.
+        Bytes {
+            at: 0x1_0D74,
+            bytes: &[
+                0x8B, 0x1D, 0xFC, 0x77, 0xC5, 0x00, 0x8D, 0x44, 0x24, 0x0C, 0x50, 0x57, 0xFF, 0xD3,
+                0x85, 0xC0, 0x74, 0x0A, 0x47, 0x3B, 0xFE, 0x7C, 0xEF,
+            ],
+        },
+        // A joystick: its caps, then the state centred from 00410DBB on,
+        // the deadzones, and the end.
+        Bytes {
+            at: 0x1_0D90,
+            bytes: &[
+                0x68, 0x94, 0x01, 0x00, 0x00, 0x01, 0x3D, 0xD4, 0x17, 0x5E, 0x00, 0x68, 0x48, 0x63,
+                0x9B, 0x00, 0xA1, 0xD4, 0x17, 0x5E, 0x00, 0x50, 0xBE, 0x00, 0x80, 0x00, 0x00, 0xC7,
+                0x05, 0xD8, 0x17, 0x5E, 0x00, 0x01, 0x00, 0x00, 0x00, 0xFF, 0x15, 0x00, 0x78, 0xC5,
+                0x00, 0x8B, 0x15, 0x9C, 0x5D, 0x58, 0x00, 0xB8, 0xFF, 0xFF, 0x00, 0x00, 0x89, 0x72,
+                0x08, 0x33, 0xC9, 0x89, 0x72, 0x0C, 0x89, 0x72, 0x10, 0x89, 0x72, 0x14, 0x89, 0x72,
+                0x18, 0x89, 0x72, 0x1C, 0x89, 0x42, 0x28, 0x89, 0x4A, 0x20, 0x89, 0x4A, 0x24, 0x89,
+                0x35, 0xE8, 0x17, 0x5E, 0x00, 0x89, 0x35, 0xEC, 0x17, 0x5E, 0x00, 0x89, 0x35, 0xF0,
+                0x17, 0x5E, 0x00, 0x89, 0x35, 0xF4, 0x17, 0x5E, 0x00, 0x89, 0x35, 0xF8, 0x17, 0x5E,
+                0x00, 0x89, 0x35, 0xFC, 0x17, 0x5E, 0x00, 0xA3, 0x08, 0x18, 0x5E, 0x00, 0x89, 0x0D,
+                0x00, 0x18, 0x5E, 0x00, 0x89, 0x0D, 0x04, 0x18, 0x5E, 0x00, 0x89, 0x35, 0xA8, 0x17,
+                0x5E, 0x00, 0x89, 0x35, 0xAC, 0x17, 0x5E, 0x00, 0x89, 0x35, 0xB0, 0x17, 0x5E, 0x00,
+                0x89, 0x35, 0xB4, 0x17, 0x5E, 0x00, 0x89, 0x35, 0xB8, 0x17, 0x5E, 0x00, 0x89, 0x35,
+                0xBC, 0x17, 0x5E, 0x00, 0xA3, 0xC8, 0x17, 0x5E, 0x00, 0x33, 0xC0, 0x89, 0x0D, 0xC0,
+                0x17, 0x5E, 0x00, 0xA0, 0x29, 0x64, 0x9A, 0x00, 0x89, 0x0D, 0xC4, 0x17, 0x5E, 0x00,
+                0xC1, 0xE0, 0x07, 0xA3, 0x18, 0x18, 0x5E, 0x00, 0x33, 0xC0, 0xA0, 0x38, 0x64, 0x9A,
+                0x00, 0xC1, 0xE0, 0x07, 0xA3, 0x14, 0x18, 0x5E, 0x00, 0x33, 0xC0, 0xA0, 0x47, 0x64,
+                0x9A, 0x00, 0xC1, 0xE0, 0x07, 0xA3, 0x1C, 0x18, 0x5E, 0x00, 0xA1, 0xD8, 0x17, 0x5E,
+                0x00, 0x5F, 0x5E, 0x5B, 0x83, 0xC4, 0x10, 0xC3,
+            ],
+        },
+    ],
+    irq_handler: None,
+    patches: &[
+        // No joystick ids: jle 00410E7A becomes jle 00410E86.
+        (
+            Bytes {
+                at: 0x1_0D6E,
+                bytes: &[0x0F, 0x8E, 0x06, 0x01, 0x00, 0x00],
+            },
+            &[0x0F, 0x8E, 0x12, 0x01, 0x00, 0x00],
+        ),
+        // No id answered: jmp 00410E7A becomes jmp 00410E86.
+        (
+            Bytes {
+                at: 0x1_0D8B,
+                bytes: &[0xE9, 0xEA, 0x00, 0x00, 0x00],
+            },
+            &[0xE9, 0xF6, 0x00, 0x00, 0x00],
+        ),
+        // The padding.
+        (
+            Bytes {
+                at: 0x1_0E86,
+                bytes: &[0xCC; 10],
+            },
+            &[0xBE, 0x00, 0x80, 0x00, 0x00, 0xE9, 0x2B, 0xFF, 0xFF, 0xFF],
+        ),
+    ],
+    data: &[],
+};
+
+/// MechWarrior 4: Vengeance's MechLab view that the campaign map's LOAD
+/// button leaves open, with Patch 3 (version 1.30.4.1908): MW4.ICD, which
+/// SafeDisc's loader MW4.EXE starts and whose code SafeDisc decrypts in
+/// memory, so the fix is of [`Kind::Win32ProgramAfterDecrypt`].
+///
+/// The menus are scripts that call the program by number (00578510). On
+/// the campaign map the MECHLAB button's script makes call 12 (00579BE0),
+/// which opens the MechLab's 3D view: its object goes to 83CCE8 and the
+/// function that draws each frame, at 792614, becomes the MechLab's
+/// (00650140). The LOAD button's script makes the same call, and no
+/// script on the way back from the list of saved games makes call 3
+/// (00579C80), which closes the view. A campaign mission's start closes it
+/// (0057DCAD), Instant Action's doesn't: the mission runs, the MechLab's
+/// function still draws, and it has no scene, so it neither draws nor
+/// clears anything. The picture of the loading screen stays for good.
+/// Every step is the scripts' and the program's own.
+///
+/// The campaign map's script makes call 8 as the map opens, also when it
+/// opens again after the list of saved games. The fix closes a view that
+/// is still open there. The MechLab is a screen of its own, and its view
+/// opens on the way from the map to it, after call 8. The 14 bytes of
+/// call 8 at 00578568 become:
+///
+/// ```text
+/// call 00579C80             ; close the view, if one is open
+/// call 00579D35             ; mov ecx,[81A328] / jmp 00579A70
+/// ret 0Ch
+/// nop
+/// ```
+///
+/// 00579D35 holds the 11 bytes of padding after 00579C80. 00579C80 returns
+/// at once while 83CCE8 is 0; it doesn't read ECX, and keeps EBX, ESI, EDI
+/// and EBP. 00579A70, which the game's own code called here, gets the same
+/// ECX as before.
+///
+/// Offsets are RVAs: the program loads at 400000h. MW4.ICD of 3698804
+/// bytes, time stamp 3CD594A8h, whose .text (RVA 1000h) SafeDisc decrypts
+/// before it jumps to the program's entry point. The pieces are all in
+/// .text, apart from SafeDisc's code and data.
+const MW4_MECHLAB_AFTER_LOAD: CodePatch = CodePatch {
+    checks: &[
+        // The start of what call 8 does.
+        Bytes {
+            at: 0x179A70,
+            bytes: &[0x56, 0x8B, 0xF1, 0xE8, 0x28, 0x44, 0x00, 0x00],
+        },
+        // All of the function that closes the view.
+        Bytes {
+            at: 0x179C80,
+            bytes: &[
+                0xA1, 0xE8, 0xCC, 0x83, 0x00, 0x85, 0xC0, 0x0F, 0x84, 0xA2, 0x00, 0x00, 0x00, 0xA1,
+                0x0C, 0x7C, 0x81, 0x00, 0x8B, 0x00, 0x56, 0x33, 0x05, 0x08, 0x7C, 0x81, 0x00, 0x8B,
+                0x48, 0x14, 0x81, 0xF1, 0x31, 0x95, 0x73, 0x85, 0x74, 0x2C, 0x8B, 0x50, 0x0C, 0x81,
+                0xF2, 0x31, 0x95, 0x73, 0x85, 0x8A, 0x4A, 0x17, 0x84, 0xC9, 0x75, 0x1C, 0x8B, 0x40,
+                0x14, 0x35, 0x31, 0x95, 0x73, 0x85, 0x74, 0x08, 0x8B, 0x10, 0x6A, 0x01, 0x8B, 0xC8,
+                0xFF, 0x12, 0x6A, 0x05, 0xE8, 0x41, 0x3F, 0xFB, 0xFF, 0x83, 0xC4, 0x04, 0xA1, 0x0C,
+                0x7C, 0x81, 0x00, 0x8B, 0x08, 0x33, 0x0D, 0x08, 0x7C, 0x81, 0x00, 0x8B, 0x51, 0x0C,
+                0x81, 0xF2, 0x31, 0x95, 0x73, 0x85, 0x8A, 0x42, 0x17, 0x84, 0xC0, 0x74, 0x0B, 0x8B,
+                0x0D, 0x58, 0x81, 0x81, 0x00, 0xE8, 0x76, 0x9B, 0xFB, 0xFF, 0x8B, 0x35, 0xE8, 0xCC,
+                0x83, 0x00, 0x85, 0xF6, 0x74, 0x10, 0x8B, 0xCE, 0xE8, 0x95, 0x33, 0x0D, 0x00, 0x56,
+                0xE8, 0x6F, 0x35, 0xEF, 0xFF, 0x83, 0xC4, 0x04, 0xC7, 0x05, 0xE8, 0xCC, 0x83, 0x00,
+                0x00, 0x00, 0x00, 0x00, 0xC7, 0x05, 0x14, 0x26, 0x79, 0x00, 0x10, 0x4E, 0x59, 0x00,
+                0xB8, 0x01, 0x00, 0x00, 0x00, 0x5E, 0xC3, 0xB8, 0x01, 0x00, 0x00, 0x00, 0xC3,
+            ],
+        },
+    ],
+    irq_handler: None,
+    patches: &[
+        // mov ecx,[81A328] / call 00579A70 / ret 0Ch
+        (
+            Bytes {
+                at: 0x178568,
+                bytes: &[
+                    0x8B, 0x0D, 0x28, 0xA3, 0x81, 0x00, 0xE8, 0xFD, 0x14, 0x00, 0x00, 0xC2, 0x0C,
+                    0x00,
+                ],
+            },
+            &[
+                0xE8, 0x13, 0x17, 0x00, 0x00, 0xE8, 0xC3, 0x17, 0x00, 0x00, 0xC2, 0x0C, 0x00, 0x90,
+            ],
+        ),
+        // Padding.
+        (
+            Bytes {
+                at: 0x179D35,
+                bytes: &[0x90; 11],
+            },
+            &[
+                0x8B, 0x0D, 0x28, 0xA3, 0x81, 0x00, 0xE9, 0x30, 0xFD, 0xFF, 0xFF,
+            ],
+        ),
+    ],
+    data: &[],
+};
+
+/// MechCommander 2's flags for a card that isn't in its list, in
+/// MC2REL.EXE (version 00,1,6,2522).
+///
+/// VIDCARD.CSV lists the cards that the game's makers knew, up to the
+/// GeForce 3, with flags for what each can't do. The game reads it into a
+/// table of 24h bytes a card (its address at 76191C, the flags at +20h), and
+/// keeps the card's place in the table at +BCCh of what it knows of the
+/// card: -1 when no line has the card's vendor and device IDs. As it sets
+/// up a full-screen mode (00599A00) it takes the flags from that place
+/// without a look at the -1, so from the four bytes in front of the table,
+/// which it has from malloc. On Windows 98 SE those are the heap's header of
+/// the block, its size, A0001A14h or A0001A16h for the list on the disc
+/// (`fixtures/probe-malloc-header`), and 800h in them is the flag
+/// LowEndCard, for which the game drops the Direct3D device and draws
+/// everything itself, the mission without its panels among it.
+///
+/// With the fix a card at -1 has no flags, as where the game first looks at
+/// the card (005B5159), and as a card has whose line says None. The flags
+/// of a card in the list stay what they are.
+///
+/// One read at -1 stays: with the switch `/gosconfig "A B"` on its command
+/// line, which clears the bits A of a card's flags and sets the bits B
+/// (the numbers count only in quotes), the game takes them in code of its
+/// own (00599A75), which the fix doesn't patch.
+const MC2_UNLISTED_CARD: CodePatch = CodePatch {
+    checks: &[
+        // Before the list is searched for the card: its place is -1,
+        // and its name from the list none.
+        Bytes {
+            at: 0x1B4979,
+            bytes: &[
+                0xB8, 0x14, 0xC5, 0x75, 0x00, 0x89, 0x44, 0x24, 0x14, 0xC7, 0x00, 0xFF, 0xFF, 0xFF,
+                0xFF, 0x89, 0x78, 0x0C,
+            ],
+        },
+        // After the flags are read: a card of one vendor and device ID
+        // that loses one flag, and at 00599AE9 the flags of a
+        // windowed mode, xor eax,eax / mov [761828],eax.
+        Bytes {
+            at: 0x199AD1,
+            bytes: &[
+                0x75, 0x1D, 0x81, 0x79, 0x04, 0x42, 0x47, 0x00, 0x00, 0x75, 0x14, 0x38, 0x1D, 0x64,
+                0x56, 0x77, 0x00, 0x74, 0x0C, 0x83, 0xE0, 0xBF, 0xEB, 0x02, 0x33, 0xC0, 0xA3, 0x28,
+                0x18, 0x76, 0x00,
+            ],
+        },
+        // The end of gos_GetMachineInformation: inc eax between
+        // the pops, and ret 14h.
+        Bytes {
+            at: 0x1956F9,
+            bytes: &[0x5F, 0x5E, 0x5B, 0x40, 0x8B, 0xE5, 0x5D, 0xC2, 0x14, 0x00],
+        },
+    ],
+    irq_handler: None,
+    patches: &[
+        // mov eax,[ecx+0BCCh] / mov edi,[76191C] / lea eax,[eax+eax*8]
+        // / mov eax,[edi+eax*4+20h] / mov [761828],eax /
+        // mov ecx,[ecx+0BCCh] / lea ecx,[ecx+ecx*8] /
+        // mov esi,[edi+ecx*4] / cmp esi,1002h / lea ecx,[edi+ecx*4]
+        // becomes
+        // mov ecx,[ecx+0BCCh] / mov edi,[76191C] / test ecx,ecx /
+        // js 00599AE9 / lea ecx,[ecx+ecx*8] / lea ecx,[edi+ecx*4] /
+        // mov eax,[ecx+20h] / mov [761828],eax / mov esi,[ecx] /
+        // cmp esi,1002h.
+        (
+            Bytes {
+                at: 0x199AA4,
+                bytes: &[
+                    0x8B, 0x81, 0xCC, 0x0B, 0x00, 0x00, 0x8B, 0x3D, 0x1C, 0x19, 0x76, 0x00, 0x8D,
+                    0x04, 0xC0, 0x8B, 0x44, 0x87, 0x20, 0xA3, 0x28, 0x18, 0x76, 0x00, 0x8B, 0x89,
+                    0xCC, 0x0B, 0x00, 0x00, 0x8D, 0x0C, 0xC9, 0x8B, 0x34, 0x8F, 0x81, 0xFE, 0x02,
+                    0x10, 0x00, 0x00, 0x8D, 0x0C, 0x8F,
+                ],
+            },
+            &[
+                0x8B, 0x89, 0xCC, 0x0B, 0x00, 0x00, 0x8B, 0x3D, 0x1C, 0x19, 0x76, 0x00, 0x85, 0xC9,
+                0x78, 0x35, 0x8D, 0x0C, 0xC9, 0x8D, 0x0C, 0x8F, 0x8B, 0x41, 0x20, 0xA3, 0x28, 0x18,
+                0x76, 0x00, 0x8B, 0x31, 0x81, 0xFE, 0x02, 0x10, 0x00, 0x00, 0x90, 0x90, 0x90, 0x90,
+                0x90, 0x90, 0x90,
+            ],
+        ),
+        // gos_GetMachineInformation, which says 2 for a card with the
+        // flag RenderEqualZ (100h) and 1 for one without:
+        // mov edx,[edx+75C514] / mov ecx,[76191C] /
+        // lea eax,[edx+edx*8] / mov edx,[ecx+eax*4+20h] / test dh,1 /
+        // mov eax,0 / setne al
+        // becomes
+        // mov edx,[edx+75C514] / xor eax,eax / inc edx / je 005956F9 /
+        // lea edx,[edx+edx*8] / mov ecx,[76191C] /
+        // test byte [ecx+edx*4-3],1 / setne al.
+        (
+            Bytes {
+                at: 0x1956DB,
+                bytes: &[
+                    0x8B, 0x92, 0x14, 0xC5, 0x75, 0x00, 0x8B, 0x0D, 0x1C, 0x19, 0x76, 0x00, 0x8D,
+                    0x04, 0xD2, 0x8B, 0x54, 0x81, 0x20, 0xF6, 0xC6, 0x01, 0xB8, 0x00, 0x00, 0x00,
+                    0x00, 0x0F, 0x95, 0xC0,
+                ],
+            },
+            &[
+                0x8B, 0x92, 0x14, 0xC5, 0x75, 0x00, 0x31, 0xC0, 0x42, 0x74, 0x13, 0x8D, 0x14, 0xD2,
+                0x8B, 0x0D, 0x1C, 0x19, 0x76, 0x00, 0xF6, 0x44, 0x91, 0xFD, 0x01, 0x0F, 0x95, 0xC0,
+                0x90, 0x90,
+            ],
+        ),
+    ],
+    data: &[],
+};
+
 /// One of the seven calls of Rebel Assault II's launcher that set or clear
 /// a bit of the Gravis UltraSound's mix control register (base + 0), at
 /// `at` in the file: xor eax,eax / push `bit` / mov al,[port] / push eax /
@@ -1905,6 +2418,90 @@ const LEGO_ISLAND_READ_TWICE: CodePatch = CodePatch {
     data: &[],
 };
 
+/// The decoder of Apple Video films ("Road Pizza", `rpza`) of QuickTime
+/// 2.1.1 and 2.1.2 for Windows, RPZA32.QTC, on a desktop of 16-bit color
+/// with 6 bits of green (565). It decodes a film 4 rows at a time. After
+/// each run of blocks of 4x4 pixels, six of its loops move their pointer on
+/// with `lea di,[edi+eax*8]`, which changes only the pointer's low 16 bits.
+/// In a row of blocks whose first row of pixels crosses a multiple of 64
+/// KB, the blocks after it are written 64 KB too low: over the film's own
+/// rows, or before the film over other memory of the program's heap. A bar
+/// of the film 4 pixels high stays black or keeps older blocks. Where the
+/// film's memory lies decides whether there is one: QuickTime takes it from
+/// the heap with GlobalAlloc, and it lies at any address there, on Windows
+/// 98 SE too. Where the display driver has DCI, QuickTime draws on the
+/// screen itself, whose lines can all lie clear of it.
+///
+/// The fix makes the six copies of the instruction change the whole
+/// pointer, as the decoder's loops for other pictures do: a NOP takes the
+/// place of the operand size prefix.
+///
+/// Offsets are RVAs. RPZA32.QTC of 229376 bytes in both versions, which
+/// have the same code: 2.1.1.57, from the CD of Over the Reich, SHA-256
+/// 2e03e7affdd62d1d0b0992c3460f6c335f675a9a5cb7cb7befef82b99cdf1b61, and
+/// 2.1.2.59, from Great Adventures: Pirate Ship's,
+/// 5cd43f0ff9b81a892b1f013ec7b9dbfe7adc67bd147b60c96667320a327502b2.
+const QUICKTIME_RPZA_BARS: CodePatch = CodePatch {
+    // The first copy's bytes from one row of pixels to the next, 2 a pixel
+    // and a multiple of 2, and from one row of blocks to the next.
+    checks: &[Bytes {
+        at: 0x2_1039,
+        bytes: &[
+            0x03, 0xC0, 0x40, 0x24, 0xFE, 0x89, 0x45, 0xD4, 0xC1, 0xE0, 0x02, 0x89, 0x45, 0xCC,
+        ],
+    }],
+    irq_handler: None,
+    // pop edi / lea di,[edi+eax*8] / pop ecx / sub ecx,eax: the lea's 66h.
+    patches: &[
+        (
+            Bytes {
+                at: 0x2_1760,
+                bytes: &RPZA_NEXT_BLOCKS,
+            },
+            &RPZA_NEXT_BLOCKS_32,
+        ),
+        (
+            Bytes {
+                at: 0x2_2BB0,
+                bytes: &RPZA_NEXT_BLOCKS,
+            },
+            &RPZA_NEXT_BLOCKS_32,
+        ),
+        (
+            Bytes {
+                at: 0x2_35D0,
+                bytes: &RPZA_NEXT_BLOCKS,
+            },
+            &RPZA_NEXT_BLOCKS_32,
+        ),
+        (
+            Bytes {
+                at: 0x2_3DF0,
+                bytes: &RPZA_NEXT_BLOCKS,
+            },
+            &RPZA_NEXT_BLOCKS_32,
+        ),
+        (
+            Bytes {
+                at: 0x2_4600,
+                bytes: &RPZA_NEXT_BLOCKS,
+            },
+            &RPZA_NEXT_BLOCKS_32,
+        ),
+        (
+            Bytes {
+                at: 0x2_4DB0,
+                bytes: &RPZA_NEXT_BLOCKS,
+            },
+            &RPZA_NEXT_BLOCKS_32,
+        ),
+    ],
+    data: &[],
+};
+
+const RPZA_NEXT_BLOCKS: [u8; 8] = [0x5F, 0x66, 0x8D, 0x3C, 0xC7, 0x59, 0x2B, 0xC8];
+const RPZA_NEXT_BLOCKS_32: [u8; 8] = [0x5F, 0x90, 0x8D, 0x3C, 0xC7, 0x59, 0x2B, 0xC8];
+
 /// The start of a sound that Hugo: Wild River streams from its data file
 /// (SFX32DIRX.DLL, 34601830), for a slot of 50h bytes: EDI is the slot's
 /// offset, and [ESI+478h] the slots. The buffer holds two seconds, and a
@@ -2244,6 +2841,50 @@ const ISHAR3_DISK_SPEED_DIV_ZERO: CodePatch = CodePatch {
     data: &[],
 };
 
+// Brickbuster's BUSTER.EXE (79,872 bytes), segment 2. A successful
+// PeekMessage reaches the comparison with WM_MOUSEMOVE. Check for WM_QUIT
+// there as well, so the existing return at 08EFh uses MSG.wParam and the
+// game returns before drawing in the WM_QUIT iteration.
+const BRICKBUSTER_QUIT: CodePatch = CodePatch {
+    checks: &[
+        // or ax,ax / je 087Eh: an empty peek still goes around the patch.
+        Bytes {
+            at: 0x085F,
+            bytes: &[0x0B, 0xC0, 0x74, 0x1B],
+        },
+        // je 087Eh, the original skip for WM_MOUSEMOVE.
+        Bytes {
+            at: 0x0868,
+            bytes: &[0x74, 0x14],
+        },
+        // mov ax,[bp-14h] / jmp 0806h, the return with MSG.wParam.
+        Bytes {
+            at: 0x08EF,
+            bytes: &[0x8B, 0x46, 0xEC, 0xE9, 0x11, 0xFF],
+        },
+    ],
+    irq_handler: None,
+    patches: &[(
+        // cmp word [bp-16h],0200h, to jmp 0933h / nop / nop.
+        Bytes {
+            at: 0x0863,
+            bytes: &[0x81, 0x7E, 0xEA, 0x00, 0x02],
+        },
+        &[0xE9, 0xCD, 0x00, 0x90, 0x90],
+    )],
+    data: &[],
+};
+
+// At 0933h, preserve the original comparison for every other message.
+// The jump back to 0868h preserves its flags for the original branch.
+const BRICKBUSTER_QUIT_ADDED: &[u8] = &[
+    0x83, 0x7E, 0xEA, 0x12, // cmp word [bp-16h],WM_QUIT
+    0x74, 0x08, // je 0941h
+    0x81, 0x7E, 0xEA, 0x00, 0x02, // cmp word [bp-16h],WM_MOUSEMOVE
+    0xE9, 0x27, 0xFF, // jmp 0868h
+    0xE9, 0xAB, 0xFF, // jmp 08EFh
+];
+
 /// NFL Football's NFL.EXE (295,040 bytes), segment 1: the routine that
 /// changes the screen (02EEh). As it leaves the coin toss (state 3), it
 /// destroys the main window's children in a loop and deletes a bitmap, but
@@ -2472,6 +3113,16 @@ pub const FIXES: &[Fix] = &[
         },
     },
     Fix {
+        name: "myth-tfl-15-3dfx",
+        game: "Myth: The Fallen Lords 1.5",
+        reason: "in the 3Dfx mode the ground is black, and the panel and the map are missing",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "MYTH_TFL.EXE",
+            size: 745_472,
+            code: &MYTH_TFL_15_3DFX,
+        },
+    },
+    Fix {
         name: "hardcore-4x4-quit-fade",
         game: "Hardcore 4x4",
         reason: "quitting a race can stop the game with a divide error after a frame \
@@ -2511,6 +3162,17 @@ pub const FIXES: &[Fix] = &[
             program: "SFX32DIRX.DLL",
             size: 53_248,
             code: &HUGO_STREAM_LOOP,
+        },
+    },
+    Fix {
+        name: "quicktime-rpza-bars",
+        game: "QuickTime 2.1 (Over the Reich)",
+        reason: "a film can have black bars 4 pixels high, where its memory crosses a multiple \
+                 of 64 KB",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "RPZA32.QTC",
+            size: 229_376,
+            code: &QUICKTIME_RPZA_BARS,
         },
     },
     Fix {
@@ -2599,6 +3261,39 @@ pub const FIXES: &[Fix] = &[
             code: &JANES_FA18_HAT_WITHOUT_JOYSTICK,
         },
     },
+    Fix {
+        name: "janes-f15-stick-without-joystick",
+        game: "Jane's F-15 1.17F",
+        reason: "without a joystick the plane rolls over by itself as soon as a flight \
+                 starts: the stick reads as held forward and to the left",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "F15.EXE",
+            size: 2_011_136,
+            code: &JANES_F15_STICK_WITHOUT_JOYSTICK,
+        },
+    },
+    Fix {
+        name: "mechcommander-2-unlisted-card",
+        game: "MechCommander 2",
+        reason: "with a 3D card that isn't in its VIDCARD.CSV, such as the ToadForce, it \
+                 draws everything itself, at a few pictures a second",
+        kind: Kind::Win32ProgramAfterDecrypt {
+            program: "MC2REL.EXE",
+            size: 4_381_195,
+            code: &MC2_UNLISTED_CARD,
+        },
+    },
+    Fix {
+        name: "mechwarrior-4-mechlab-after-load",
+        game: "MechWarrior 4: Vengeance with Patch 3",
+        reason: "after LOAD on the campaign map, Instant Action stays on its loading \
+                 picture: LOAD opens the MechLab's 3D view and nothing closes it",
+        kind: Kind::Win32ProgramAfterDecrypt {
+            program: "MW4.ICD",
+            size: 3_698_804,
+            code: &MW4_MECHLAB_AFTER_LOAD,
+        },
+    },
     // Cyberflix's engine of 1994 was made for Win32s. Its wrappers of
     // GlobalLock (LUNICUS.EXE 414A39 and 414A85, JDEMO.EXE 4066D6 and
     // 40672B) stop the program when GlobalFlags says a block is locked,
@@ -2675,6 +3370,25 @@ pub const FIXES: &[Fix] = &[
             program: "PAJAMA.HE1",
             size: 124_416_431,
             code: &PAJAMA_SAM_BRANCH_SOCK,
+        },
+    },
+    Fix {
+        name: "brickbuster-quit",
+        game: "Brickbuster (1995)",
+        reason: "closing the game destroys its window but leaves its message loop running",
+        kind: Kind::Win16ProgramAtLoad {
+            program: "BUSTER.EXE",
+            size: 79_872,
+            patches: &[Win16Patch {
+                segment: 2,
+                code: &BRICKBUSTER_QUIT,
+                added: Some(Bytes {
+                    at: 0x0933,
+                    bytes: BRICKBUSTER_QUIT_ADDED,
+                }),
+                selectors: &[],
+                imports: &[],
+            }],
         },
     },
     Fix {
@@ -2779,6 +3493,19 @@ pub const FIXES: &[Fix] = &[
             program: "VAMPIRE.EXE",
             size: 370_837,
             shims: Shims::of(&[Shim::Win31Ticks]),
+        },
+    },
+    Fix {
+        name: "hell-cab-win31-palette",
+        game: "Hell Cab",
+        reason: "the airport hall after the intro is black and white on a desktop of 256 colours, \
+                 on Windows 98 SE too: its film player closes a window whose palette holds \
+                 254 entries, which Windows 98 leaves on the screen since the game's own \
+                 window has a palette, where Windows 3.1 lets the game's palette have them",
+        kind: Kind::Shims {
+            program: "HELLCAB.EXE",
+            size: 375_246,
+            shims: Shims::of(&[Shim::Win31PaletteAtDestroy]),
         },
     },
     Fix {

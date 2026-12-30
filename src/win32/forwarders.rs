@@ -16,24 +16,23 @@
 //! heap and its files, which a program only notices when it hands a FILE
 //! or a block from one runtime to the other and expects it refused.
 //!
-//! They export what MSVCRT.DLL exports by name, but for the functions whose
-//! arguments the older runtime lays out otherwise (`except`): CRTDLL's
-//! `struct _stat` is 32 bytes, with a 16-bit st_dev and st_rdev, where
-//! MSVCRT's is 36, so MSVCRT's `_stat` and `_fstat` would write past a
-//! CRTDLL program's buffer and put st_rdev where it reads st_size.
-//! MSVCRT20.DLL also has Visual C++ 2's iostream classes, which the
-//! built-in MSVCRT.DLL carries for it and MSVCIRT.DLL (msvcrt/iostream.rs);
-//! CRTDLL and MSVCRT40 leave them out. MSVCIRT.DLL, the iostream library of
-//! Visual C++ 4.2 and later, forwards those classes and its own copy of the
-//! C++ `exception` class, a small part of the names of Windows 98 SE's
-//! file, under the ordinals that file gives them. A program that imports
-//! one of the functions left out, or one MSVCRT.DLL doesn't have, such as
-//! the iostream classes Visual C++ 4.0 put in MSVCRT40.DLL, or the
-//! `logic_error` class and the iostream members MSVCIRT.DLL has and the
-//! built-in classes don't, or CRTDLL's own names for its variables
-//! (`_environ_dll`), gets a stub for it that ends the program when called
-//! and names the function, as an import of a built-in DLL's missing
-//! function does (`loader::bind_imports`).
+//! They export what MSVCRT.DLL exports by name. CRTDLL.DLL also has names
+//! of its own (`own`): `__GetMainArgs`, the runtime's variables, such as
+//! `_environ_dll`, and `_stat` and `_fstat`, whose `struct _stat` is 32
+//! bytes with a 16-bit st_dev and st_rdev, where MSVCRT's is 36. The
+//! built-in MSVCRT.DLL has these functions, and the variables it lacks
+//! itself, for CRTDLL.DLL alone. MSVCRT20.DLL also has Visual C++ 2's
+//! iostream classes, which the built-in MSVCRT.DLL carries for it and
+//! MSVCIRT.DLL (msvcrt/iostream.rs); CRTDLL and MSVCRT40 leave them out.
+//! MSVCIRT.DLL, the iostream library of Visual C++ 4.2 and later, forwards
+//! those classes and its own copy of the C++ `exception` class, a small
+//! part of the names of Windows 98 SE's file, under the ordinals that file
+//! gives them. A program that imports one of the functions left out, or one
+//! MSVCRT.DLL doesn't have, such as the iostream classes Visual C++ 4.0 put
+//! in MSVCRT40.DLL, or the `logic_error` class and the iostream members
+//! MSVCIRT.DLL has and the built-in classes don't, gets a stub for it that
+//! ends the program when called and names the function, as an import of a
+//! built-in DLL's missing function does (`loader::bind_imports`).
 
 use super::loader::SYSTEM_DIR;
 use super::stubs::{DLLS, find_dll};
@@ -49,9 +48,9 @@ pub struct Forwarder {
     pub base: u32,
     /// The built-in DLL its exports go to.
     pub to: &'static str,
-    /// Functions of `to` it leaves out, because its own function of the
-    /// same name lays out its arguments otherwise.
-    pub except: &'static [&'static str],
+    /// Exports of its own names, each with the name in `to` it goes to.
+    /// One of them also wins over an export of `to` with its name.
+    pub own: &'static [(&'static str, &'static str)],
     /// Whether it has the old iostream classes.
     pub iostream: Iostream,
     /// Its export list, `ordinals/<dll>.txt`, as Windows has the DLL:
@@ -69,6 +68,14 @@ pub struct Forwarder {
     /// all. The files of CRTDLL.DLL, MSVCRT20.DLL and MSVCRT40.DLL show
     /// even where the folder has a DLL of their name.
     pub folder_first: bool,
+}
+
+impl Forwarder {
+    /// The export of `to` that its export `name` goes to.
+    fn target(&self, name: &'static str) -> &'static str {
+        let own = self.own.iter().find(|(own, _)| *own == name);
+        own.map_or(name, |(_, target)| target)
+    }
 }
 
 /// Which of the old iostream library's exports of the built-in MSVCRT.DLL
@@ -91,12 +98,50 @@ pub enum Iostream {
     Only,
 }
 
+/// CRTDLL.DLL's `_stat` and `_fstat`, its startup function and its names
+/// for the runtime's variables. The built-in MSVCRT.DLL shares its
+/// variables with it, so `__argc_dll`, `__argv_dll` and `_pgmptr_dll` have
+/// their values before `__GetMainArgs`, which fills them in on Windows.
+static CRTDLL_OWN: &[(&str, &str)] = &[
+    ("_HUGE_dll", "_HUGE"),
+    ("__GetMainArgs", "__GetMainArgs"),
+    ("__argc_dll", "__argc"),
+    ("__argv_dll", "__argv"),
+    ("__mb_cur_max_dll", "__mb_cur_max"),
+    ("_acmdln_dll", "_acmdln"),
+    ("_aexit_rtn_dll", "_aexit_rtn"),
+    ("_basemajor_dll", "_basemajor_dll"),
+    ("_baseminor_dll", "_baseminor_dll"),
+    ("_baseversion_dll", "_baseversion_dll"),
+    ("_commode_dll", "_commode"),
+    ("_cpumode_dll", "_cpumode_dll"),
+    ("_daylight_dll", "_daylight"),
+    ("_environ_dll", "_environ"),
+    ("_fileinfo_dll", "_fileinfo"),
+    ("_fmode_dll", "_fmode"),
+    ("_fstat", "_fstat_crtdll"),
+    ("_osmajor_dll", "_osmajor_dll"),
+    ("_osminor_dll", "_osminor_dll"),
+    ("_osmode_dll", "_osmode_dll"),
+    ("_osver_dll", "_osver"),
+    ("_osversion_dll", "_osversion_dll"),
+    ("_pctype_dll", "_pctype"),
+    ("_pgmptr_dll", "_pgmptr"),
+    ("_pwctype_dll", "_pwctype"),
+    ("_stat", "_stat_crtdll"),
+    ("_sys_nerr_dll", "_sys_nerr"),
+    ("_timezone_dll", "_timezone"),
+    ("_winmajor_dll", "_winmajor"),
+    ("_winminor_dll", "_winminor"),
+    ("_winver_dll", "_winver"),
+];
+
 pub static FORWARDERS: &[Forwarder] = &[
     Forwarder {
         name: "CRTDLL.DLL",
         base: 0xBF4C_0000,
         to: "MSVCRT.DLL",
-        except: &["_fstat", "_stat"],
+        own: CRTDLL_OWN,
         iostream: Iostream::Without,
         ordinals: None,
         windows_98: false,
@@ -106,7 +151,7 @@ pub static FORWARDERS: &[Forwarder] = &[
         name: "MSVCRT20.DLL",
         base: 0xBF54_0000,
         to: "MSVCRT.DLL",
-        except: &[],
+        own: &[],
         iostream: Iostream::With,
         ordinals: None,
         windows_98: false,
@@ -116,7 +161,7 @@ pub static FORWARDERS: &[Forwarder] = &[
         name: "MSVCRT40.DLL",
         base: 0xBF56_0000,
         to: "MSVCRT.DLL",
-        except: &[],
+        own: &[],
         iostream: Iostream::Without,
         ordinals: None,
         windows_98: false,
@@ -130,7 +175,7 @@ pub static FORWARDERS: &[Forwarder] = &[
         name: "MSVCIRT.DLL",
         base: 0xBF2C_0000,
         to: "MSVCRT.DLL",
-        except: &[],
+        own: &[],
         iostream: Iostream::Only,
         ordinals: Some(include_str!("ordinals/msvcirt_dll.txt")),
         windows_98: true,
@@ -164,9 +209,9 @@ const LANG_ENGLISH_US: u16 = 0x0409;
 
 /// The file of the forwarder `f` as `version` of Windows has it: every
 /// function and variable the built-in DLL it forwards to exports by name
-/// under that version, but for those of `f.except` and, unless `f` has
-/// them, the iostream classes, numbered from 1 in the order of their
-/// names, and its version resource.
+/// under that version, but for CRTDLL's own and, unless `f` has them, the
+/// iostream classes, with `f.own`'s in the place of those of their names,
+/// numbered from 1 in the order of their names, and its version resource.
 pub fn file(f: &Forwarder, version: WindowsVersion) -> Vec<u8> {
     let target = DLLS[find_dll(f.to).expect("a forwarder's DLL is built in")];
     let module = f.to.strip_suffix(".DLL").unwrap_or(f.to);
@@ -182,7 +227,7 @@ pub fn file(f: &Forwarder, version: WindowsVersion) -> Vec<u8> {
         .map(|v| v.name);
     let mut names: Vec<&str> = apis
         .chain(vars)
-        .filter(|name| !f.except.contains(name))
+        .filter(|name| !super::msvcrt::is_crtdlls(name))
         .filter(|name| match f.iostream {
             Iostream::Without => !super::msvcrt::is_iostream(name),
             Iostream::With => !name.contains("_withassign@@"),
@@ -191,6 +236,7 @@ pub fn file(f: &Forwarder, version: WindowsVersion) -> Vec<u8> {
                     || super::msvcrt::class_of(name) == Some("exception")
             }
         })
+        .chain(f.own.iter().map(|(name, _)| *name))
         .collect();
     names.sort_unstable();
     names.dedup();
@@ -204,7 +250,8 @@ pub fn file(f: &Forwarder, version: WindowsVersion) -> Vec<u8> {
     let mut b = pe::Builder::dll(f.base, f.name);
     b.time_stamp(super::stubs::time_stamp(f.name));
     for (ordinal, name) in numbered {
-        b.export_forward(Some(name), ordinal, &format!("{module}.{name}"));
+        let to = f.target(name);
+        b.export_forward(Some(name), ordinal, &format!("{module}.{to}"));
     }
     let resource = super::verdll::builtin_version(f.name, version);
     b.resource(RT_VERSION, VS_VERSION_INFO, LANG_ENGLISH_US, &resource);
@@ -237,7 +284,8 @@ mod tests {
     }
 
     /// Every export of a forwarder is a forwarder to MSVCRT's function
-    /// of the same name, and MSVCRT exports each.
+    /// of the same name, or the one `own` gives, and MSVCRT exports each.
+    /// CRTDLL's own names are in no other forwarder.
     #[test]
     fn every_export_forwards_to_msvcrt() {
         let msvcrt =
@@ -250,8 +298,14 @@ mod tests {
             assert_eq!(exports.name, f.name);
             let c_runtime = f.iostream != Iostream::Only;
             assert_eq!(exports.by_name("malloc").is_some(), c_runtime, "{}", f.name);
+            for own in ["__GetMainArgs", "_osmajor_dll", "_stat_crtdll"] {
+                let there = f.name == "CRTDLL.DLL" && own != "_stat_crtdll";
+                assert_eq!(exports.by_name(own).is_some(), there, "{} {own}", f.name);
+            }
             for e in &exports.exports {
                 let name = e.name.as_deref().unwrap();
+                let own = f.own.iter().find(|(own, _)| *own == name);
+                let name = own.map_or(name, |(_, target)| target);
                 assert_eq!(
                     e.target,
                     pe::ExportTarget::Forwarder(format!("MSVCRT.{name}")),
@@ -264,8 +318,8 @@ mod tests {
     }
 
     /// CRTDLL.DLL forwards each of the twenty functions Diablo's
-    /// STORM.DLL imports from it, under Windows 95 and 98, and leaves out
-    /// the functions whose arguments it lays out otherwise.
+    /// STORM.DLL imports from it, under Windows 95 and 98, and those
+    /// DirectX 1's DXSETUP.EXE does.
     #[test]
     fn crtdll_has_storms_imports() {
         const STORM: [&str; 20] = [
@@ -290,15 +344,25 @@ mod tests {
             "setlocale",
             "vsprintf",
         ];
+        const DXSETUP: [&str; 11] = [
+            "_acmdln_dll",
+            "_XcptFilter",
+            "_amsg_exit",
+            "_except_handler2",
+            "_exit",
+            "_initterm",
+            "__GetMainArgs",
+            "exit",
+            "_commode_dll",
+            "_fmode_dll",
+            "_aexit_rtn_dll",
+        ];
         let crtdll = FORWARDERS.iter().find(|f| f.name == "CRTDLL.DLL").unwrap();
         for version in [WindowsVersion::Win95, WindowsVersion::Win98Se] {
             let image = pe::Image::load(&file(crtdll, version)).unwrap();
             let exports = image.exports().unwrap().unwrap();
-            for name in STORM {
+            for name in STORM.iter().chain(&DXSETUP) {
                 assert!(exports.by_name(name).is_some(), "{name}, {version:?}");
-            }
-            for name in crtdll.except {
-                assert!(exports.by_name(name).is_none(), "{name}, {version:?}");
             }
         }
     }

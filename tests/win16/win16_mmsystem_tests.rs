@@ -2273,7 +2273,7 @@ fn an_element_opens_through_the_installable_driver_its_extension_names() {
 /// "type!element" opens the type's driver for an element whose
 /// extension has none, the device is named by the element alone, and
 /// the driver gets the element alone (it refuses one that doesn't start
-/// with 'C'), as WINMM does for its own types (`mci::open`).
+/// with 'C'), as a command string does for WINMM's own types.
 #[test]
 fn a_type_before_the_element_opens_its_installable_driver() {
     let (exit, log) = open_through_driver("mci_driver16_bang", b"TestAnim!CLIP.XYZ");
@@ -2388,15 +2388,15 @@ const COMMAND: u16 = 0xC0;
 
 #[test]
 fn mci_setvideo_gives_an_avi_device_the_programs_palette() {
-    // The Magic School Bus Explores the Solar System draws its scenes
-    // and its movies through one identity palette: it sends
-    // `setvideo <alias> palette handle to <hpal> wait`, made with
-    // wsprintf, and `setaudio <alias> off wait`. MCIAVI then draws with
-    // that palette, so `status palette handle` gives it, and closing the
-    // device leaves it to the program. The built-in Windows didn't know
-    // the commands (MCIERR_UNRECOGNIZED_COMMAND) and realized a palette
-    // of its own in the program's window, which sent the program's to
-    // the background. Exit code 1, or the check that failed.
+    // The Magic School Bus Explores the Solar System draws its scenes and
+    // its movies through one identity palette: it sends `setvideo <alias>
+    // palette handle to <hpal> wait`, made with wsprintf, and `setaudio
+    // <alias> off wait`. MCIAVI draws the next play with that palette
+    // (fixtures/probe-mciwnd-palette), so `status palette handle` gives it
+    // then, and closing the device leaves it to the program. The built-in
+    // Windows didn't know the commands (MCIERR_UNRECOGNIZED_COMMAND) and
+    // realized a palette of its own in the program's window, which sent the
+    // program's to the background. Exit code 1, or the check that failed.
     let mut code = Code::new();
     let open = mci_string(&mut code, 2);
     code.emit(&[0x0E]); // push cs
@@ -2425,11 +2425,18 @@ fn mci_setvideo_gives_an_avi_device_the_programs_palette() {
     code.emit(&[0x1E]).push(BUFFER).push(32).push(0); // push ds
     code.call("MMSYSTEM", MCI_SEND_STRING);
     expect_ax(&mut code, 0, 5);
-    // MCI_STATUS of MCI_DGV_STATUS_HPAL gives the program's palette.
+    // MCI_STATUS of MCI_DGV_STATUS_HPAL gives the device's own palette
+    // until the play, and then the program's.
     set(&mut code, STATUS, 0);
     set(&mut code, STATUS + 2, 0);
     set(&mut code, STATUS + 8, MCI_DGV_STATUS_HPAL);
     set(&mut code, STATUS + 10, 0);
+    mci(&mut code, MCI_STATUS, MCI_STATUS_ITEM, STATUS, 0, 6);
+    code.emit(&[0xA1, lo(HPAL), hi(HPAL)]);
+    code.emit(&[0x3B, 0x06, lo(STATUS + 4), hi(STATUS + 4)]);
+    code.emit(&[0x75, 0x06]) // jne over the next
+        .emit(&[0xB0, 20, 0xB4, 0x4C, 0xCD, 0x21]);
+    mci(&mut code, MCI_PLAY, 0, 0, 0, 5);
     mci(&mut code, MCI_STATUS, MCI_STATUS_ITEM, STATUS, 0, 6);
     // mov ax,[HPAL]; cmp ax,[STATUS+4]
     code.emit(&[0xA1, lo(HPAL), hi(HPAL)]);
@@ -2451,6 +2458,7 @@ fn mci_setvideo_gives_an_avi_device_the_programs_palette() {
         }
         let flags = MCI_DGV_SETVIDEO_ITEM | MCI_DGV_SETVIDEO_VALUE;
         mci(&mut code, MCI_SETVIDEO, flags, SETVIDEO, 0, fail);
+        mci(&mut code, MCI_PLAY, 0, 0, 0, fail);
         mci(&mut code, MCI_STATUS, MCI_STATUS_ITEM, STATUS, 0, fail + 1);
         // mov ax,[HPAL]; cmp ax,[STATUS+4]
         code.emit(&[0xA1, lo(HPAL), hi(HPAL)]);

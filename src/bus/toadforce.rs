@@ -387,6 +387,38 @@ impl Bus {
         }
     }
 
+    /// Before a service reads the `len` bytes at the linear address
+    /// `lin` of the running program, a few at a time, and writes none of
+    /// them: of a surface the host renderer has newer pixels of, a
+    /// ToadForce reads back the rows these bytes are in and no more.
+    /// Without the call the first of the reads fetches the whole surface
+    /// (`toadforce_reads`), as it can't know what follows. Memory that
+    /// isn't the card's, or isn't there, is left to the reads: they may
+    /// leave out bytes between the first and the last, such as those
+    /// beside a rectangle, and only what they read may fault.
+    pub fn toadforce_will_read(&mut self, lin: u32, len: usize) {
+        if !self.toadforce_ahead() {
+            return;
+        }
+        let mut runs: Vec<(usize, usize)> = Vec::new();
+        for (at, run) in Self::page_runs(lin, len) {
+            let addr = self.guest_mapped(lin.wrapping_add(at as u32));
+            let Some(offset) = addr.and_then(|addr| self.vbe.lfb_offset(addr, run)) else {
+                return;
+            };
+            match runs.last_mut() {
+                Some((first, len)) if *first + *len == offset => *len += run,
+                _ => runs.push((offset, run)),
+            }
+        }
+        for (first, len) in runs {
+            if let Some(card) = &mut self.toadforce {
+                let end = (first + len).min(u32::MAX as usize) as u32;
+                card.fetch_rows(&mut self.vbe.vram, (first as u32, end));
+            }
+        }
+    }
+
     /// Read back what the host renderer drew into the surfaces that
     /// share a byte with `range` of card memory (all for None).
     #[cold]
@@ -776,7 +808,7 @@ impl Bus {
             return;
         };
         if card.set_screen_gamma(gamma) && card.display.direct_colour() {
-            self.vga.mark_dirty_full();
+            self.vga.request_repaint();
         }
     }
 
@@ -909,7 +941,7 @@ impl Bus {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use crate::cpu::Cpu;
     use crate::deterministic::{Deterministic, default_start};
     use crate::exec::NoHook;
@@ -920,7 +952,8 @@ mod tests {
     use crate::toadforce::raster::pipeline::DrawState;
     use crate::toadforce::regs;
     use crate::video::adapter::{Adapter, VideoSetup};
-    use std::cell::Cell;
+    use crate::video::vbe::LFB_BASE;
+    use std::cell::{Cell, RefCell};
     use std::rc::Rc;
 
     const BACK: u32 = 2 << 20;
@@ -1039,6 +1072,198 @@ mod tests {
     /// the surfaces read back, whose first pixel it gives as green.
     struct ClearsOnly(Rc<Cell<u32>>);
 
+    /// The rows that `Rows` read, first to after last, each read's.
+    pub(crate) type RowsRead = Rc<RefCell<Vec<(u32, u32)>>>;
+
+    /// What `host_ahead` gives.
+    pub(crate) type HostAhead = (Rc<Cell<u32>>, RowsRead, fn(u32, u32) -> u32);
+
+    /// `ClearsOnly` for a surface of 32 bits a pixel that reads rows
+    /// too: the pixel (x, y) is `Rows::pixel(x, y)`.
+    struct Rows(ClearsOnly, RowsRead);
+
+    impl Rows {
+        fn pixel(x: u32, y: u32) -> u32 {
+            0x0040_0000 | y << 8 | x
+        }
+    }
+
+    /// Give the card a host renderer that has newer pixels of `colour`
+    /// (32 bits a pixel) than card memory. What the host is asked for
+    /// comes in the counter (whole surfaces) and the list (rows), and
+    /// the function gives the pixels it has.
+    pub(crate) fn host_ahead(bus: &mut crate::bus::Bus, colour: Surface) -> HostAhead {
+        let (whole, rows) = (Rc::new(Cell::new(0)), RowsRead::default());
+        let host = Rows(ClearsOnly(Rc::clone(&whole)), Rc::clone(&rows));
+        bus.toadforce_set_host(Some(Box::new(host)));
+        // The level that has `CLEAR`.
+        bus.toadforce_register_write(regs::LEVEL, 1);
+        let target = Target {
+            colour,
+            depth: None,
+        };
+        let mut words = Vec::new();
+        level1::encode::render_target(&mut words, Some(&target));
+        level1::encode::clear(&mut words, level1::CLEAR_COLOUR, 0, 0.0, 0, &[]);
+        bus.toadforce_submit(&words);
+        bus.toadforce_flush();
+        assert!(bus.toadforce_ahead());
+        (whole, rows, Rows::pixel)
+    }
+
+    impl Host for Rows {
+        fn screen(&mut self, _size: Option<(u32, u32)>) {}
+
+        fn name(&self) -> &str {
+            "rows"
+        }
+
+        fn declines(&self, state: &DrawState) -> Option<Decline> {
+            self.0.declines(state)
+        }
+
+        fn draw(&mut self, _: &Batch, _: &[u8], _: &Pages) -> Vec<Surface> {
+            Vec::new()
+        }
+
+        fn clear(&mut self, clear: &Clear, _: &[u8], _: &Pages) -> Option<Surface> {
+            Some(clear.surface)
+        }
+
+        fn fill(&mut self, _: &Surface, _: &Rect, _: u32, _: &[u8], _: &Pages) -> Option<Surface> {
+            None
+        }
+
+        fn blt(
+            &mut self,
+            _: &Surface,
+            _: &Rect,
+            _: &Surface,
+            _: &Rect,
+            _: Option<u32>,
+            _: &[u8],
+            _: &Pages,
+        ) -> Option<Surface> {
+            None
+        }
+
+        fn write(&mut self, _: &Surface, _: &[Rect], _: &[u8]) -> bool {
+            false
+        }
+
+        fn read_back(&mut self, surface: &Surface, memory: &mut [u8], _: Option<&Pages>) -> bool {
+            let whole = (0, surface.height);
+            self.read_back_rows(surface, whole, memory, false);
+            self.1.borrow_mut().pop();
+            self.0.0.set(self.0.0.get() + 1);
+            true
+        }
+
+        fn read_back_rows(
+            &mut self,
+            s: &Surface,
+            rows: (u32, u32),
+            memory: &mut [u8],
+            _: bool,
+        ) -> bool {
+            self.1.borrow_mut().push(rows);
+            for y in rows.0..rows.1 {
+                for x in 0..s.width {
+                    let pixel = Rows::pixel(x, y).to_le_bytes();
+                    memory[s.at(x, y)..][..4].copy_from_slice(&pixel);
+                }
+            }
+            true
+        }
+
+        fn submit(&mut self) {}
+
+        fn forget(&mut self) {}
+    }
+
+    #[test]
+    fn a_service_reading_part_of_a_surface_has_its_rows_read_back_alone() {
+        let mut cpu = machine();
+        let bus = &mut cpu.bus;
+        // Open, as it is while Windows runs.
+        bus.set_a20(true);
+        let colour = Surface {
+            offset: BACK,
+            pitch: 640 * 4,
+            width: 640,
+            height: 480,
+            format: Format::X8R8G8B8,
+        };
+        let (whole, rows, pixel) = host_ahead(bus, colour);
+        let at = |x, y| (LFB_BASE + colour.at(x, y)) as u32;
+        let read = |bus: &mut crate::bus::Bus, x, y| {
+            let mut bytes = [0; 4];
+            bus.guest_read_bytes(at(x, y), &mut bytes);
+            u32::from_le_bytes(bytes)
+        };
+        // 64 pixels of 64 rows, over many pages: one read of the GPU.
+        let len = (at(63, 163) + 4 - at(0, 100)) as usize;
+        bus.toadforce_will_read(at(0, 100), len);
+        assert_eq!(*rows.borrow(), [(100, 164)]);
+        for (x, y) in [(0, 100), (63, 100), (5, 130), (63, 163)] {
+            assert_eq!(read(bus, x, y), pixel(x, y));
+        }
+        assert_eq!((whole.get(), rows.borrow().len()), (0, 1));
+        // The host's pixels still are the newer ones of the other rows.
+        for (x, y) in [(0, 99), (639, 164), (3, 479)] {
+            assert_eq!(read(bus, x, y), pixel(x, y));
+        }
+        assert_eq!((whole.get(), rows.borrow().len()), (1, 1));
+        // Other memory asks for nothing.
+        bus.toadforce_will_read(0x1_0000, 0x4000);
+        assert_eq!((whole.get(), rows.borrow().len()), (1, 1));
+    }
+
+    /// A page that isn't there may be one the reads leave out, beside
+    /// the rectangle: looking ahead over it is no fault, and the reads
+    /// go on as without the look.
+    #[test]
+    fn looking_ahead_over_a_missing_page_is_no_fault() {
+        let mut cpu = machine();
+        let bus = &mut cpu.bus;
+        let colour = Surface {
+            offset: BACK,
+            pitch: 640 * 4,
+            width: 640,
+            height: 480,
+            format: Format::X8R8G8B8,
+        };
+        let (whole, rows, pixel) = host_ahead(bus, colour);
+        let (directory, table, lin) = (0x2_0000u32, 0x2_1000u32, 0x40_0000u32);
+        bus.write_32(directory as usize + 4, table | 7);
+        for page in 0..32u32 {
+            let present = if page == 3 { 0 } else { 7 };
+            let to = (LFB_BASE + BACK as usize) as u32 + page * 0x1000;
+            bus.write_32((table + page * 4) as usize, to | present);
+        }
+        bus.guest_paging = Some(crate::cpu::paging::GuestPaging {
+            cr3: directory,
+            user: true,
+            write_protect: true,
+            pse: false,
+        });
+        bus.toadforce_will_read(lin, 0x8000);
+        assert!(!bus.guest_faulted());
+        assert_eq!((whole.get(), rows.borrow().len()), (0, 0));
+        let mut bytes = [0; 4];
+        bus.guest_read_bytes(lin + 2560 * 2, &mut bytes);
+        assert_eq!(u32::from_le_bytes(bytes), pixel(0, 2));
+        assert!(!bus.guest_faulted());
+        // With all its pages there, the rows are read back alone.
+        bus.write_32(
+            (table + 12) as usize,
+            ((LFB_BASE + BACK as usize) as u32 + 0x3000) | 7,
+        );
+        let (whole, rows, _) = host_ahead(bus, colour);
+        bus.toadforce_will_read(lin, 0x8000);
+        assert_eq!((whole.get(), rows.borrow().clone()), (0, vec![(0, 13)]));
+    }
+
     impl Host for ClearsOnly {
         fn screen(&mut self, _size: Option<(u32, u32)>) {}
 
@@ -1086,7 +1311,13 @@ mod tests {
             true
         }
 
-        fn read_back_rows(&mut self, _: &Surface, _: (u32, u32), _: &mut [u8]) -> bool {
+        fn read_back_rows(
+            &mut self,
+            _: &Surface,
+            _: (u32, u32),
+            _: &mut [u8],
+            _: bool,
+        ) -> bool {
             false
         }
 

@@ -595,6 +595,13 @@ impl Machine {
         if let Some(notice) = self.ui.take_notice() {
             self.osd.show(notice);
         }
+        // What the machine has to say, such as of MIDI that nothing plays.
+        let sound = &mut self.hardware.sound;
+        for (title, detail) in
+            rust_dos::sound::take_notices(&mut self.cpu, sound, &self.settings.sound)
+        {
+            self.osd.notify(title, detail, true);
+        }
         // Processor and sound changes wait for the running program to end.
         if !self.ui.is_open() && self.cpu.shell_idle() && self.hardware.differs(&self.settings) {
             for warning in self.hardware.apply(&mut self.cpu, &self.settings) {
@@ -1890,7 +1897,7 @@ impl Machine {
         bus.sync_display();
         let (width, height) = video::frame_size(bus);
         if self.picture.resize(width, height) {
-            bus.vga.mark_dirty_full();
+            bus.vga.request_repaint();
         }
         let base_rows = if bus.vga.dirty {
             let rows = video::render_screen_rows(&mut self.picture, bus);
@@ -1900,7 +1907,13 @@ impl Machine {
             0..0
         };
         self.screen.track_overlays(upscales);
-        let overlay_rows = if self.ui.is_open() || self.ui.overlay_shown() || !self.osd.is_empty() {
+        // A ReelMagic card's film.
+        let film = bus.sync_film().is_some();
+        let overlay_rows = if film
+            || self.ui.is_open()
+            || self.ui.overlay_shown()
+            || !self.osd.is_empty()
+        {
             0..height as usize
         } else {
             video::overlay::cursor_rows(&self.picture, bus, self.cursor_visible)
@@ -1912,6 +1925,9 @@ impl Machine {
             overlay_rows,
             self.settings.monochrome,
         );
+        if film {
+            video::film::draw(&mut self.screen, bus);
+        }
         video::overlay::draw_cursors(&mut self.screen, bus, self.cursor_visible);
         video::mono::apply_rows(
             &mut self.screen,

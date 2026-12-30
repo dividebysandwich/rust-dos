@@ -144,9 +144,8 @@ at the same steps. What differs:
   the desktop's depth.
 - The colours and the counts of some realizations in the game that has the
   colours already, as the built-in Windows maps palettes by other rules
-  there (#5315). Where it maps from scratch and Windows 98 SE doesn't, after
-  SetSystemPaletteUse, it also writes the DAC. What RealizePalette returns
-  in the fourth game differs for the same reason.
+  there (#5315). What RealizePalette returns in the fourth game differs for
+  the same reason.
 - The first game's mode has the static colours and black in the system
   palette, with the rest of it free: the built-in Windows' desktop has 32
   bits a pixel, and no program has realized a palette. In 86Box the

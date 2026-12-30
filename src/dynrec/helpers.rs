@@ -5,7 +5,7 @@ use std::any::Any;
 use std::mem::offset_of;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use super::block::{BlockData, Guard, LINKS, RETURN_BITS, RETURN_LINK, RETURN_MISS, Return};
+use super::block::{BlockData, Guard, LINKS, RETURN_LINK, RETURN_MISS, Return};
 use crate::cpu::{Access, Cpu, Fault, MemRef, Seg};
 use crate::bus::lfb::{LfbDirect, NOTES};
 use crate::voodoo::banshee::direct::Direct;
@@ -62,15 +62,23 @@ pub const EXIT_FAR_ENV: u32 = 15;
 /// block was translated for (`BlockData::fpu_top`, `fpu_rounding`):
 /// nothing ran.
 pub const EXIT_TOP: u32 = 16;
-/// With EXIT_FAULT, EXIT_GP0, EXIT_DE, EXIT_SMC and EXIT_WATCHED: the
-/// guest's arithmetic flags are in the context's `flags`, not yet in the
-/// CPU.
+/// The guest's arithmetic flags are in the context's `flags`, not yet in
+/// the CPU: with the exits before a block's first instruction and those of
+/// its links always, with those of an instruction that stops the block
+/// where they were in the register there.
 pub const EXIT_FLAGS: u32 = 1 << 16;
 /// How far from the timer deadline the instruction count may be after a
 /// store the bus charged time for (video memory's, `bus::video_bus`)
 /// before the code asks `jit_smc_check` whether the rest of the block
 /// still fits: a block's most instructions.
 pub const NEAR_DEADLINE: u64 = super::MAX_BLOCK as u64;
+
+/// What `Gen::check_values` found wrong (`value_differs`).
+pub const DIFFERS: u32 = 0;
+pub const NOT_A_SINGLE: u32 = 1;
+pub const NOT_STALE: u32 = 2;
+/// Of physical register `i`, and of the stack top and the tags.
+pub const NOT_MMX: u32 = 3;
 
 /// A memory operand handle at or above this is `SLOW + slot`: the operand
 /// isn't plain RAM in one page, and loads and stores go through
@@ -79,6 +87,9 @@ pub const NEAR_DEADLINE: u64 = super::MAX_BLOCK as u64;
 pub const SLOW: u32 = 0xFFFF_FF00;
 /// `jit_memref`'s result for a fault.
 pub const MEMREF_FAULT: u64 = u64::MAX;
+/// The groups of memory operands (`group::Plan`) that can be open at one
+/// place of a block.
+pub const GROUPS: usize = 6;
 
 /// The context translated code runs in. Its first fields are read by the
 /// code, which keeps a pointer to it in a register.
@@ -144,8 +155,9 @@ pub struct JitCtx {
     /// `jit_far_ret` and `jit_far_call`.
     pub far_ret: usize,
     pub far_call: usize,
-    /// `jit_lar`.
+    /// `jit_lar` and `jit_tsc`.
     pub lar: usize,
+    pub tsc: usize,
     /// A far CALL's target and its code segment's descriptor, between
     /// `jit_far_call`'s checks and its load of CS.
     pub far_target: (u16, u32, u64),
@@ -165,8 +177,8 @@ pub struct JitCtx {
     pub smc_hi: u32,
     /// The fault an instruction raised, for EXIT_FAULT.
     pub fault: Fault,
-    /// The register the code keeps the guest's arithmetic flags in where
-    /// it changes them, as it left (for EXIT_FLAGS).
+    /// The register the code keeps the guest's arithmetic flags in, as it
+    /// left (for EXIT_FLAGS).
     pub flags: u32,
     /// A panic in Rust called from translated code, to resume in the
     /// execution loop.
@@ -189,6 +201,13 @@ pub struct JitCtx {
     pub fetch: usize,
     /// `jit_return`, for ARM64 code.
     pub returned: usize,
+    /// Per group of memory operands (x86-64, `group::Plan`), whether the
+    /// TLB holds the page its first operand looked up, and what that
+    /// adds to a linear address.
+    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
+    pub marks: [u8; 8],
+    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
+    pub deltas: [u32; GROUPS],
     /// `jit_smc_check`.
     pub smc_check: usize,
     /// `jit_lazy_flags`, and the operation it works the flags out from (see
@@ -200,6 +219,8 @@ pub struct JitCtx {
     pub lazy_code: u32,
     /// Where ARM64's `operand_routine` keeps its return address.
     pub link: u64,
+    /// `jit_fill`.
+    pub fill: usize,
     /// Calls of the functions above, for the statistics.
     pub calls: super::Calls,
     /// Whether writes to the VGA's graphics window are plain ones into its
@@ -672,6 +693,7 @@ pub const CTX_PORT: i32 = offset_of!(JitCtx, port) as i32;
 pub const CTX_FAR_RET: i32 = offset_of!(JitCtx, far_ret) as i32;
 pub const CTX_FAR_CALL: i32 = offset_of!(JitCtx, far_call) as i32;
 pub const CTX_LAR: i32 = offset_of!(JitCtx, lar) as i32;
+pub const CTX_TSC: i32 = offset_of!(JitCtx, tsc) as i32;
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 pub const CTX_AFTER: i32 = offset_of!(JitCtx, after) as i32;
 #[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
@@ -694,6 +716,11 @@ pub const CTX_DEV: i32 = offset_of!(JitCtx, dev) as i32;
 pub const CTX_FETCH: i32 = offset_of!(JitCtx, fetch) as i32;
 #[cfg_attr(target_arch = "x86_64", allow(dead_code))]
 pub const CTX_RETURN: i32 = offset_of!(JitCtx, returned) as i32;
+#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
+pub const CTX_MARKS: i32 = offset_of!(JitCtx, marks) as i32;
+#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
+pub const CTX_DELTAS: i32 = offset_of!(JitCtx, deltas) as i32;
+const _: () = assert!(GROUPS <= 8);
 pub const CTX_SMC_CHECK: i32 = offset_of!(JitCtx, smc_check) as i32;
 /// On x86-64, a memory operand handle with this bit set is the physical
 /// address (its low dword) of an operand within one page that isn't plain
@@ -707,21 +734,36 @@ pub const DATA_LINKS: i32 = offset_of!(BlockData, links) as i32;
 pub const DATA_STUBS: i32 = offset_of!(BlockData, stubs) as i32;
 pub const DATA_GUARDS: i32 = offset_of!(BlockData, guards) as i32;
 pub const GUARD_SIZE: i32 = std::mem::size_of::<Guard>() as i32;
+#[cfg(target_arch = "x86_64")]
 pub const GUARD_EIP: i32 = offset_of!(Guard, eip) as i32;
 pub const GUARD_CS_BASE: i32 = offset_of!(Guard, cs_base) as i32;
 pub const GUARD_PAGE: i32 = offset_of!(Guard, page) as i32;
 pub const GUARD_PHYS: i32 = offset_of!(Guard, phys) as i32;
 #[cfg(target_arch = "x86_64")]
 pub const GUARD_MODE: i32 = offset_of!(Guard, mode) as i32;
+pub const CTX_FILL: i32 = offset_of!(JitCtx, fill) as i32;
+pub const DATA_FILL_SKIP: i32 = offset_of!(BlockData, fill_skip) as i32;
 pub const CTX_MODE: i32 = offset_of!(JitCtx, mode) as i32;
 pub const CTX_RETURNS: i32 = offset_of!(JitCtx, returns) as i32;
-pub const RETURN_GUARD: i32 = offset_of!(Return, guard) as i32;
+pub const RETURN_SHIFT: i32 = std::mem::size_of::<Return>().trailing_zeros() as i32;
+pub const RETURN_EIP: i32 = offset_of!(Return, eip) as i32;
+pub const RETURN_CS_BASE: i32 = offset_of!(Return, cs_base) as i32;
+pub const RETURN_PAGE: i32 = offset_of!(Return, page) as i32;
+pub const RETURN_PHYS: i32 = offset_of!(Return, phys) as i32;
 pub const RETURN_MODE: i32 = offset_of!(Return, mode) as i32;
 pub const RETURN_CODE: i32 = offset_of!(Return, code) as i32;
-/// (The code indexes the table with a scale of 5, then 8.)
-const _: () = assert!(std::mem::size_of::<Return>() == 40);
+/// (The code shifts an entry's index by `RETURN_SHIFT`.)
+const _: () = assert!(std::mem::size_of::<Return>() == 1 << RETURN_SHIFT);
 
 impl JitCtx {
+    /// The groups of memory operands look their pages up again: for each
+    /// function that may walk the page tables and return into the block,
+    /// as the walk may have pushed their pages out of the TLB.
+    #[inline(always)]
+    fn forget_pages(&mut self) {
+        self.marks = [0; 8];
+    }
+
     pub fn new(exit: usize) -> Self {
         JitCtx {
             fallback: jit_fallback as *const () as usize,
@@ -751,6 +793,7 @@ impl JitCtx {
             far_ret: jit_far_ret as *const () as usize,
             far_call: jit_far_call as *const () as usize,
             lar: jit_lar as *const () as usize,
+            tsc: jit_tsc as *const () as usize,
             far_target: (0, 0, 0),
             after: 0,
             ram_len: 0,
@@ -785,11 +828,14 @@ impl JitCtx {
             ],
             fetch: jit_fetch as *const () as usize,
             returned: jit_return as *const () as usize,
+            marks: [0; 8],
+            deltas: [0; GROUPS],
             smc_check: jit_smc_check as *const () as usize,
             lazy_fn: jit_lazy_flags as *const () as usize,
             lazy: [0; 3],
             lazy_code: 0,
             link: 0,
+            fill: jit_fill as *const () as usize,
             calls: super::Calls { fallback: vec![0; iced_x86::Mnemonic::values().len()], ..super::Calls::default() },
             vga_ok: 0,
             vga_wrote: 0,
@@ -853,6 +899,30 @@ macro_rules! jit_fn {
 }
 
 jit_fn! {
+    /// `Gen::check_values`: before the instruction at `eip`, `what` is
+    /// wrong for ST(`i`), whose host register holds `host` (`NOT_MMX`: for
+    /// MM`i`). The panic goes on where the code returns to Rust, as a
+    /// handler's does.
+    fn value_differs(ctx: *mut JitCtx, eip: u32, i: u32, what: u32, host: u64, cpu: u64) -> () {
+        // SAFETY: as in `jit_fallback`.
+        let ctx = unsafe { &mut *ctx };
+        if ctx.panic.is_some() {
+            return;
+        }
+        ctx.panic = catch_unwind(|| {
+            let what = match what {
+                DIFFERS => format!("is {cpu:016X}, its host register {host:016X}"),
+                NOT_A_SINGLE => format!("is marked as a single's value, but holds {host:016X}"),
+                NOT_MMX => panic!("MMX: before {eip:08X}, MM{i}, the tags or the top aren't as known"),
+                _ => "is known to be a double, but has 80 bits of its own".to_string(),
+            };
+            panic!("x87 values: before {eip:08X}, ST({i}) {what}")
+        })
+        .err();
+    }
+}
+
+jit_fn! {
     /// Run instruction `ix` of a block through its interpreter handler, as
     /// the interpreter's `execute_at` does: EIP on the next instruction
     /// while it runs, and back on this one with ESP as it was if it faults
@@ -867,6 +937,7 @@ jit_fn! {
         if super::block::win32_trap(&data.instrs[ix]) {
             return win32_call(cpu, ctx, data, ix);
         }
+        ctx.forget_pages();
         let _profile = crate::profile::zone(crate::profile::Zone::JitFallback);
         let instr = &data.instrs[ix];
         let handler = data.handlers[ix];
@@ -1011,6 +1082,7 @@ jit_fn! {
 /// a function reaches has the engine (`exec::Fetch` holds it).
 #[inline(never)]
 fn win32_call(cpu: &mut Cpu, ctx: &mut JitCtx, data: &mut BlockData, ix: usize) -> u32 {
+    ctx.forget_pages();
     ctx.calls.win32 += 1;
     ctx.ready = Default::default();
     let phys = data.phys_of(ix);
@@ -1092,6 +1164,7 @@ jit_fn! {
     fn jit_far_ret(cpu: *mut Cpu, ctx: *mut JitCtx, offset: u32, selector: u32) -> u32 {
         // SAFETY: as in `jit_fallback`.
         let (cpu, ctx) = unsafe { (&mut *cpu, &mut *ctx) };
+        ctx.forget_pages();
         if !cpu.pm() {
             return FAR_BAIL;
         }
@@ -1124,6 +1197,7 @@ jit_fn! {
     fn jit_far_call(cpu: *mut Cpu, ctx: *mut JitCtx, offset: u32, selector: u32, load: u32) -> u32 {
         // SAFETY: as in `jit_fallback`.
         let (cpu, ctx) = unsafe { (&mut *cpu, &mut *ctx) };
+        ctx.forget_pages();
         let result = catch_unwind(AssertUnwindSafe(|| -> crate::cpu::fault::CpuResult<bool> {
             if load == 0 {
                 if !cpu.pm() {
@@ -1171,6 +1245,7 @@ jit_fn! {
     fn jit_lar(cpu: *mut Cpu, ctx: *mut JitCtx, selector: u32, old: u32, wide: u32) -> u64 {
         // SAFETY: as in `jit_fallback`.
         let (cpu, ctx) = unsafe { (&mut *cpu, &mut *ctx) };
+        ctx.forget_pages();
         ctx.calls.lar += 1;
         let run = || {
             use crate::instructions::system::{descriptor_word, require_pm};
@@ -1193,6 +1268,17 @@ jit_fn! {
 }
 
 jit_fn! {
+    /// `Uop::Tsc`: the time stamp counter, as `system::rdtsc` reads it once
+    /// it may.
+    fn jit_tsc(cpu: *mut Cpu, ctx: *mut JitCtx) -> u64 {
+        // SAFETY: as in `jit_fallback`.
+        let (cpu, ctx) = unsafe { (&mut *cpu, &mut *ctx) };
+        ctx.calls.tsc += 1;
+        crate::instructions::system::read_tsc(cpu)
+    }
+}
+
+jit_fn! {
     /// Load segment register `seg` (a `Seg`) with `selector` for a
     /// translated MOV or POP, noting which segments are flat after it (see
     /// `JitCtx::flat`). Returns 0, or EXIT_FAULT with the fault in the
@@ -1200,6 +1286,7 @@ jit_fn! {
     fn jit_load_seg(cpu: *mut Cpu, ctx: *mut JitCtx, seg: u32, selector: u32) -> u32 {
         // SAFETY: as in `jit_fallback`.
         let (cpu, ctx) = unsafe { (&mut *cpu, &mut *ctx) };
+        ctx.forget_pages();
         ctx.calls.load_seg += 1;
         let seg = Seg::ALL[seg as usize];
         match catch_unwind(AssertUnwindSafe(|| cpu.load_segment(seg, selector as u16))) {
@@ -1231,6 +1318,7 @@ jit_fn! {
     fn jit_port(cpu: *mut Cpu, ctx: *mut JitCtx, data: *mut BlockData, desc: u32, port: u32, value: u32) -> u64 {
         // SAFETY: as in `jit_fallback`.
         let (cpu, ctx, data) = unsafe { (&mut *cpu, &mut *ctx, &mut *data) };
+        ctx.forget_pages();
         ctx.calls.port += 1;
         let (out, size, ix) = (desc & 1 != 0, (desc >> 1 & 7) as u8, (desc >> 8 & 0xFF) as usize);
         let port = port as u16;
@@ -1365,6 +1453,7 @@ jit_fn! {
     fn jit_fetch(cpu: *mut Cpu, ctx: *mut JitCtx, data: *const BlockData, slot: u32) -> u32 {
         // SAFETY: as in `jit_fallback`.
         let (cpu, ctx, data) = unsafe { (&mut *cpu, &mut *ctx, &*data) };
+        ctx.forget_pages();
         ctx.calls.fetch += 1;
         let guard = &data.guards[slot as usize];
         // (The block's environment has both, so its code doesn't check them.)
@@ -1412,10 +1501,10 @@ jit_fn! {
     fn jit_return(cpu: *mut Cpu, ctx: *mut JitCtx, data: *const BlockData, eip: u32) -> u64 {
         let exit = |slot: usize| (EXIT_UNLINKED | (slot as u32) << 8) as u64;
         let found = |guard: Guard, code: usize| {
-            let at = eip as usize & ((1 << RETURN_BITS) - 1);
+            let at = Return::index(eip);
             // SAFETY: the engine's table, with an entry for every value of
             // the low bits. Nothing else uses it while code runs.
-            unsafe { *(*ctx).returns.add(at) = Return { guard, mode: guard.mode, code } };
+            unsafe { *(*ctx).returns.add(at) = Return::new(&guard, guard.mode, code) };
             code as u64
         };
         for slot in RETURN_LINK..LINKS {
@@ -1453,25 +1542,29 @@ jit_fn! {
 /// execution loop checks before the next instruction: an interrupt to
 /// deliver, the next timer event (the block checked it would end before the
 /// old one, but a port access or a string's elements take time: the `left`
-/// instructions of the block from this one on must still fit), the A20 gate (the code window), a reset, or a CPU no longer
-/// running. `time` is the timer deadline and A20 mask before it.
+/// instructions of the block from this one on must still fit), the A20 gate
+/// (the code window), a reset, or a CPU no longer running. `time` is the
+/// timer deadline and A20 mask before it. (A block goes on past a stop of
+/// `Clock::stop_here`, which is for the blocks after it.)
 fn loop_would_act(cpu: &Cpu, time: (u64, u32), left: u64) -> bool {
     (cpu.bus.irq_ready && cpu.get_cpu_flag(crate::cpu::CpuFlags::IF))
         || (cpu.bus.clock.deadline, cpu.bus.a20_mask()) != time
-        || cpu.bus.clock.icount + left > cpu.bus.clock.deadline
+        || cpu.bus.clock.icount + left > cpu.bus.clock.due()
         || cpu.bus.reset_requested
         || cpu.state != crate::cpu::CpuState::Running
 }
 
 /// The block's bytes are unchanged: note their chunks' generations, and
-/// count what that wrote into its code.
-fn note_gens(cpu: &Cpu, calls: &mut super::Calls, data: &mut BlockData) {
+/// count what that wrote into its code. False if they aren't noted, for the
+/// block to be translated again (`BlockData::worn`).
+fn note_gens(cpu: &Cpu, calls: &mut super::Calls, data: &mut BlockData) -> bool {
     let before = data.sum_patches;
-    data.note_gens(&cpu.bus.page_gen);
+    let noted = data.note_gens(&cpu.bus.page_gen);
     if data.sum_patches != before {
         calls.sum_patches += 1;
         calls.sums_left += (data.sum_patches == super::block::SUM_PATCHES) as u64;
     }
+    noted
 }
 
 /// Instruction `ix` wrote into the chunks of the block's bytes. If the
@@ -1482,6 +1575,7 @@ fn note_gens(cpu: &Cpu, calls: &mut super::Calls, data: &mut BlockData) {
 fn written(cpu: &Cpu, calls: &mut super::Calls, data: &mut BlockData, ix: usize) -> u32 {
     let ram = cpu.bus.ram();
     if data.unchanged_from(ram, 0) {
+        // (A `worn` block runs on, and its next run asks `jit_revalidate`.)
         note_gens(cpu, calls, data);
         0
     } else if data.unchanged_from(ram, ix + 1) {
@@ -1512,14 +1606,16 @@ jit_fn! {
         }
         // The count is `lag` behind while the instruction runs.
         let left = (data.count() - ix) as u64 + data.lag.get(ix).copied().unwrap_or(0) as u64;
-        if cpu.bus.clock.icount + left > cpu.bus.clock.deadline { EXIT_AFTER } else { 0 }
+        if cpu.bus.clock.icount + left > cpu.bus.clock.due() { EXIT_AFTER } else { 0 }
     }
 }
 
 jit_fn! {
     /// The generations of the block's chunks changed: if its bytes are
     /// still as translated (something else in the chunks was written),
-    /// note the new generations and return 0 to run it, else 1. A block
+    /// note the new generations and return 0 to run it, else 1. It is also
+    /// 1 where the constant in the code has been changed often enough
+    /// (`BlockData::worn`). Either way the block is translated again. A block
     /// of 386 code (`BlockData::sized386`) counts it again for the
     /// program that runs it: one that EXEC started again over the same
     /// bytes begins at 0 (`Cpu::code386`).
@@ -1528,11 +1624,41 @@ jit_fn! {
         let (cpu, ctx, data) = unsafe { (&mut *cpu, &mut *ctx, &mut *data) };
         ctx.calls.revalidate += 1;
         if data.unchanged_from(cpu.bus.ram(), 0) {
-            note_gens(cpu, &mut ctx.calls, data);
+            if !note_gens(cpu, &mut ctx.calls, data) {
+                ctx.calls.sums_left += 1;
+                return 1;
+            }
             cpu.code386 = cpu.code386.saturating_add(data.sized386);
             0
         } else {
             1
+        }
+    }
+}
+
+jit_fn! {
+    /// Do iterations of the loop that the block is at once (`fill::run`),
+    /// at its start with the arithmetic flags in `flags`. Returns the
+    /// flags they leave; the rest of the state is as at the loop's start
+    /// again.
+    fn jit_fill(cpu: *mut Cpu, ctx: *mut JitCtx, data: *mut BlockData, flags: u32) -> u32 {
+        // SAFETY: as in `jit_fallback`.
+        let (cpu, ctx, data) = unsafe { (&mut *cpu, &mut *ctx, &mut *data) };
+        let done = catch_unwind(AssertUnwindSafe(|| super::fill::run(cpu, ctx, data, flags)));
+        match done {
+            Ok((flags, wrote)) => {
+                // Into the frame buffer, as in `jit_dev_write`.
+                if let Some(phys) = wrote
+                    && (ctx.card_retry || card_page(ctx, phys) & PAGE_RETRY != 0)
+                {
+                    card_state(cpu, ctx);
+                }
+                flags
+            }
+            Err(payload) => {
+                ctx.panic.get_or_insert(payload);
+                flags
+            }
         }
     }
 }
@@ -1599,6 +1725,7 @@ jit_fn! {
     fn jit_memref(cpu: *mut Cpu, ctx: *mut JitCtx, off: u32, desc: u32) -> u64 {
         // SAFETY: as in `jit_fallback`.
         let (cpu, ctx) = unsafe { (&mut *cpu, &mut *ctx) };
+        ctx.forget_pages();
         ctx.calls.memref += 1;
         let _profile = crate::profile::zone(crate::profile::Zone::JitSlowMem);
         let seg = Seg::ALL[(desc & 7) as usize];
@@ -1691,11 +1818,10 @@ fn fpu_helper<R: Default>(cpu: *mut Cpu, ctx: *mut JitCtx, f: impl FnOnce(&mut C
 
 jit_fn! {
     /// The register operations `desc >> 13` says: `Uop::FAddSt` (0, `desc`
-    /// is dst, a << 4, b << 8 and sub << 12), `Uop::FChs` (1),
-    /// `Uop::FLoad80` (2, from RAM at `arg`), `Uop::FToX80` (3, `desc`'s
-    /// low bits the part, which it returns), `Uop::FSqrt` (4),
-    /// `Uop::FToSingle` (5, which returns the single), `Uop::FRndint` (6),
-    /// `Uop::FAbs` (7), `Uop::FTrig` (8 to 11, `FTrigOp::reg_op`),
+    /// is dst, a << 4, b << 8 and sub << 12), `Uop::FLoad80` (2, from RAM
+    /// at `arg`), `Uop::FToX80` (3, `desc`'s low bits the part, which it
+    /// returns), `Uop::FSqrt` (4), `Uop::FToSingle` (5, which returns the
+    /// single), `Uop::FRndint` (6), `Uop::FTrig` (8 to 11, `FTrigOp::reg_op`),
     /// `Uop::FYl2x` (12, `FYL2X_REG_OP`), `Uop::FLoadConst` (13 to 17,
     /// `FConst::reg_op`) and `Uop::FHandler` (18 to 20,
     /// `FHandlerOp::reg_op`).
@@ -1705,10 +1831,6 @@ jit_fn! {
         fpu_helper(cpu, ctx, |cpu| match desc >> 13 {
             0 => {
                 arithmetic::addsub_st(cpu, dst, a, b, desc >> 12 & 1 != 0);
-                0
-            }
-            1 => {
-                arithmetic::fchs(cpu);
                 0
             }
             2 => {
@@ -1726,10 +1848,6 @@ jit_fn! {
             5 => crate::instructions::fpu::data::st0_single_bits(cpu),
             6 => {
                 arithmetic::frndint(cpu);
-                0
-            }
-            7 => {
-                arithmetic::fabs(cpu);
                 0
             }
             8..=11 => {
@@ -1790,9 +1908,12 @@ jit_fn! {
 
 jit_fn! {
     /// `Uop::FToInt`, for what the code's own conversion doesn't cover:
-    /// rounding up or down, and values that don't fit.
-    fn jit_fpu_to_int(cpu: *mut Cpu, ctx: *mut JitCtx, size: u32, value: f64) -> u32 {
-        fpu_helper(cpu, ctx, |cpu| crate::instructions::fpu::data::to_int(cpu, value, size as u8))
+    /// rounding up or down (which makes 1 or -1 of a number so small that
+    /// its double is 0), and values that don't fit.
+    fn jit_fpu_to_int(cpu: *mut Cpu, ctx: *mut JitCtx, size: u32) -> u32 {
+        fpu_helper(cpu, ctx, |cpu| {
+            crate::instructions::fpu::data::st0_int_bits(cpu, size as u8) as u32
+        })
     }
 }
 
@@ -1905,7 +2026,7 @@ fn dev_write_any(cpu: &mut Cpu, ctx: &mut JitCtx, phys: u32, value: u32, size: u
 #[inline]
 fn charged_near_deadline(cpu: &Cpu, stalled: u64) -> bool {
     let clock = &cpu.bus.clock;
-    clock.stalled != stalled && clock.icount + NEAR_DEADLINE > clock.deadline
+    clock.stalled != stalled && clock.icount + NEAR_DEADLINE > clock.due()
 }
 
 jit_fn! {

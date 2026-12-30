@@ -915,6 +915,16 @@ curl -s -XPOST $H/api/control/resume
   "The journal" below.
 - **A breakpoint for one stop:** `{"addr":"1000:010B","once":true}` goes
   once it stops the machine. The stop has `"breakpoint"` and `"once":true`.
+- **What a breakpoint costs:** where the recompiler runs the program, it
+  stays on, and leaves the instructions at the breakpoint's offset in their
+  4 KB page to the interpreter. A program that doesn't come to one runs at
+  nearly its usual speed; a busy loop with an instruction at that offset, in
+  any page, runs slower. The same goes for a run to an address and for
+  overrides. Stepping, the trace, watchpoints, breaks on exceptions or
+  program starts and the like still run everything on the interpreter.
+  Where the interpreter runs the program (`core=normal`, or a host without
+  the recompiler), a breakpoint slows every instruction down, about twofold
+  in a tight loop.
 - **Run to an address:** `POST /api/control/resume {"until":"1000:0120"}`
   runs to that address once, without adding a permanent breakpoint.
 - **Step over:** `POST /api/control/step_over` runs a `CALL`, `INT`, `LOOP`
@@ -1013,9 +1023,11 @@ curl -s "$H/api/journal?after=$S&type=paused&wait=30000"   # long poll for the n
   `build: {"commit", "commit_short", "dirty"}`: the git commit the program
   was built from, and `dirty: true` when a tracked file differed from it.
   `version` stays the same between releases, so record `build` to tell
-  which source a session ran. All three are null when the program was
-  built outside a git checkout (a crate tarball, a copied tree, no git).
-  `rust-dos --version` prints the same commit.
+  which source a session ran. A build from a source archive (`git
+  archive`, GitHub's source downloads) has the commit the archive was
+  made from, and `dirty` is null, since nothing shows whether a file was
+  changed. All three are null when the program was built from a copied
+  tree or without git. `rust-dos --version` prints the same commit.
 - **Quit:** `POST /api/control/quit` turns the emulator off. The journal
   ends with `shutdown`, which long polls and streams get before the
   connection closes, and the process exits with code 0.
@@ -1208,12 +1220,13 @@ curl -s $J -XPOST -d '{"addr":"1A2B:0006","ret":"far","code":"B8 FD 43","name":"
   during the function's time is taken at the return address, before its
   first instruction, as one that comes due during a stop. The answer
   doesn't change the instruction count (`icount`).
-- **Cost.** While an override is armed or a call back is under way the
-  machine runs on the interpreter with the per-instruction hook, as with
-  a breakpoint set. With none, nothing is looked at. A paused machine
-  takes requests once a frame, so each request of a handler costs about
-  a frame of wall time (about 20 ms on Windows): a function called
-  thousands of times a second is slow to run this way.
+- **Cost.** While a call back is under way the machine runs on the
+  interpreter with the per-instruction hook. An armed override costs what a
+  breakpoint does (see [Stop a program at a specific
+  point](#stop-a-program-at-a-specific-point)). With none, nothing is
+  looked at. A paused machine takes requests once a frame, so each request
+  of a handler costs about a frame of wall time (about 20 ms on Windows): a
+  function called thousands of times a second is slow to run this way.
 
 A handler is a loop over the stops. This one, in Python, answers
 Microsoft C's `rand()` (seed in DS:5C38, `seed = seed * 343FDh +
@@ -1357,8 +1370,8 @@ curl -s -XDELETE $H/api/capture
   written) and each entry's `hits`. `GET` after the end has the last
   capture's status in `last`.
 - While a capture is armed, the machine runs every instruction on the
-  interpreter, as it does with a breakpoint set, which is slower than the
-  recompiler. Nothing changes when none is armed.
+  interpreter, which is slower than the recompiler. Nothing changes when
+  none is armed.
 - In deterministic mode it is armed and disarmed only while the machine
   is paused (409 otherwise), so that two runs of the same plan write the
   same bytes. A save state's load ends the recording (`state_loaded`):
@@ -2176,23 +2189,28 @@ costs and misses:
   drawn), `overlay_rows` (the rows of those frames given to compare
   with the machine's picture for what is drawn over it, of which the
   comparison stops at the first and last that differ), the shader
-  `programs` compiled and `failed_programs`,
+  `programs` compiled, `failed_programs` and `compile_ms` (the host time
+  they took, while the program stood still),
   `program_lookups` (program keys made and looked up: one for each
   state the card lowers, unless it is declined for another reason
   than `program failed`, and one more for each run that tests depth
-  and has a vertex outside the depth range) and `texture_lookups`
-  (one for each stage that samples a texture, in each run), the
-  `surfaces` and `textures` it holds, the `framebuffers` it keeps for
-  its draws, clears and read-backs, `framebuffers_made` (each asked
-  once whether it is complete), `flushes` (runs of the card's
-  commands whose work went to the GPU at the run's end),
-  `target_changes` (a GPU that draws in tiles stores and loads the
-  whole picture at each) and `reads` (of the GPU's pixels).
+  and has a vertex outside the depth range), `texture_lookups` (one
+  for each stage that samples a texture, in each run) and
+  `texture_scans` (times it went through all its textures for those
+  over a surface the GPU drew into), the `surfaces` and `textures` it
+  holds, the `framebuffers` it keeps for its draws, clears and
+  read-backs, `framebuffers_made` (each asked once whether it is
+  complete), `flushes` (runs of the card's commands whose work went to
+  the GPU at the run's end), `target_changes` (a GPU that draws in tiles
+  stores and loads the whole picture at each) and `reads` (of the GPU's
+  pixels).
 - `counts`' `gles`: null on desktop OpenGL. On OpenGL ES, whether the
   driver has depth clamp and clip distances (`clamp_and_clip`), border
   colours (`border`) and anisotropic filtering (`anisotropic`), and what
   their absence and OpenGL ES's cost: `depth_reads` (depth buffers drawn
-  into a colour buffer to be read), `copies_within` (copies in one
+  into a colour buffer to be read, a part or `whole_depth_reads` all of
+  it), `kept_depth_reads` (reads that found a whole one still there and
+  drew nothing), `copies_within` (copies in one
   surface, which go through a second texture), `checked_runs` (runs
   whose vertices the processor compared with the ends of the depth
   range) and `edge_runs` (runs with triangles whose shader writes the
@@ -2508,11 +2526,23 @@ prompt doesn't start the count over.
 A measurement that fell behind sets a limit on the speed, and the limit
 is tried once the host has kept up for a while: after 2 s of emulated
 time at it at first, and after 4, 8 and then 15 s for each trial that
-failed by falling behind again within 15 s. A trial that holds for 15 s
-halves the wait. When the game drew frames at a speed it kept up at, a
-trial after the shortest wait ends the limit and goes back to that
-speed. Otherwise the limit rises halfway to the speed that fell, and
-ends once it reaches the top of the search.
+failed by falling behind again within 15 s. In a speed range, the wait
+goes on to 30 and 60 s. A trial that holds for 15 s halves the wait. When
+the game drew frames at a speed it kept up at, a trial after the shortest
+wait ends the limit and goes back to that speed. Otherwise the limit rises
+halfway to the speed that fell, and ends once it reaches the top of the
+search.
+
+Under the CPU model's least speed, on a host that has less than that,
+the speed goes up with the limit, to the speed the host kept up at
+before first. A trial that holds for 2 s is followed by one that goes
+the whole way back. After a trial that failed, the next goes halfway to
+the speed that failed, and if that holds, to the failed speed again. A
+trial waits while the host loses time, and while more speed would draw
+no more frames. The limit comes down to a speed that fell under it, and
+a loss of 1% to 5% that goes on sets one. With 100 ms lost in backlogs
+less than half a second apart, the limit is set before the measurement
+ends (`ms lost in` in the trace).
 
 `/api/stats` → `auto.limits` counts the limits set where none was,
 `auto.limit_lifts` the limits that a trial ended, and `auto.limit_fails`

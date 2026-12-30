@@ -521,19 +521,42 @@ pub fn vtable_address(dll: usize, vtable: usize) -> u32 {
 /// (`com::interface_of`), thousands of times a frame in No One Lives
 /// Forever, so the addresses are worked out once.
 pub fn vtable_at(dll: usize, address: u32) -> Option<usize> {
-    // The first of the vtables at it: one with no methods shares its
-    // address with the next.
-    let by_address = &vtables()[dll].by_address;
-    let i = by_address.partition_point(|&(a, _)| a < address);
-    by_address.get(i).filter(|&&(a, _)| a == address).map(|&(_, v)| v)
+    let tables = &vtables()[dll];
+    let offset = address.wrapping_sub(tables.first);
+    let place = *tables.places.get(offset as usize / 4)?;
+    (offset.is_multiple_of(4) && place != NO_VTABLE).then_some(place as usize)
 }
+
+/// What `VtableAddresses::places` has where no vtable starts.
+const NO_VTABLE: u16 = u16::MAX;
 
 /// The vtables' addresses of one built-in DLL.
 struct VtableAddresses {
     /// By their place in the DLL's list.
     addresses: Vec<u32>,
-    /// Each address with its place, in the order of the addresses.
-    by_address: Vec<(u32, usize)>,
+    /// The lowest of the addresses.
+    first: u32,
+    /// The place of the vtable at each DWORD from there on, or
+    /// `NO_VTABLE`.
+    places: Vec<u16>,
+}
+
+impl VtableAddresses {
+    fn new(addresses: Vec<u32>) -> VtableAddresses {
+        let first = addresses.iter().copied().min().unwrap_or(0);
+        let last = addresses.iter().copied().max().unwrap_or(0);
+        let mut places = vec![NO_VTABLE; ((last - first) / 4) as usize + 1];
+        // From the last: one with no methods shares its address with the
+        // next, and the first of the two is the one there.
+        for (place, &address) in addresses.iter().enumerate().rev() {
+            places[((address - first) / 4) as usize] = place as u16;
+        }
+        VtableAddresses {
+            addresses,
+            first,
+            places,
+        }
+    }
 }
 
 /// The vtables' addresses of every built-in DLL, in `DLLS`' order,
@@ -543,16 +566,8 @@ fn vtables() -> &'static [VtableAddresses] {
     TABLE.get_or_init(|| {
         DLLS.iter()
             .map(|d| {
-                let addresses: Vec<u32> = (0..d.vtables.len())
-                    .map(|v| d.base + CODE_RVA + vtable_offset(d, v))
-                    .collect();
-                let mut by_address: Vec<(u32, usize)> =
-                    addresses.iter().enumerate().map(|(i, &a)| (a, i)).collect();
-                by_address.sort_unstable();
-                VtableAddresses {
-                    addresses,
-                    by_address,
-                }
+                let offsets = (0..d.vtables.len()).map(|v| vtable_offset(d, v));
+                VtableAddresses::new(offsets.map(|at| d.base + CODE_RVA + at).collect())
             })
             .collect()
     })
@@ -818,6 +833,10 @@ fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder
     b
 }
 
+/// How many words of the stack `call` reads at once: the return address and
+/// the arguments of nearly every function.
+const STACK_WORDS: usize = 8;
+
 /// Run the function the trap with id `id` is the stub of, on the
 /// program's stack: its return address, then its arguments.
 pub fn call(cpu: &mut Cpu, id: u32) {
@@ -881,7 +900,19 @@ pub fn call(cpu: &mut Cpu, id: u32) {
             &mut more
         }
     };
-    cpu.bus.guest_read_bytes(esp.wrapping_add(first as u32), raw);
+    // The program pushed the arguments a moment ago, so the TLB nearly
+    // always has their page. The copy has a fixed length, as a call of the
+    // C library's copy for a few words costs more than the words.
+    match cpu.program_bytes::<{ 4 * STACK_WORDS }>(esp) {
+        Some(stack) if first + len <= stack.len() => {
+            let stack = stack.as_chunks::<4>().0;
+            let words = raw.as_chunks_mut::<4>().0;
+            for (word, &at) in words.iter_mut().zip(&stack[first / 4..]) {
+                *word = at;
+            }
+        }
+        _ => cpu.bus.guest_read_bytes(esp.wrapping_add(first as u32), raw),
+    }
     crate::idle::arguments_at(cpu, esp, api.args as u32);
     let (caller, raw) = match with_caller {
         true => raw.split_at(4),
@@ -950,7 +981,9 @@ pub fn call(cpu: &mut Cpu, id: u32) {
         module,
         name: api.name,
     };
-    if traced && super::trace::admit(cpu, call) {
+    // Nearly every call of a busy program is one of a site that has had its
+    // lines, which `count` takes.
+    if traced && !super::trace::count(cpu, caller, id) && super::trace::admit(cpu, call) {
         let args: Vec<String> = args.iter().map(|a| format!("{:08X}", a)).collect();
         let result = result.map_or("(no return)".to_string(), |r| format!("{:08X}", r));
         cpu.bus.log_string(&format!(

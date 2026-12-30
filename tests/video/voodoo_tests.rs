@@ -1092,6 +1092,26 @@ fn a_full_fifo_waits_for_the_swap() {
 }
 
 #[test]
+fn a_load_keeps_whether_the_program_has_drawn() {
+    use rust_dos::savestate::machine;
+    use rust_dos::voodoo::banshee::{VGA_INIT0, VID_PROC_CFG};
+    let mut cpu = rust_dos::cpu::Cpu::new(PathBuf::from("."));
+    cpu.bus = bus(Board::Voodoo3);
+    // The desktop of a Voodoo3's own modes, which a load works out again.
+    for (reg, value) in [(VGA_INIT0, 0x0000_1140), (VID_PROC_CFG, 0x0904_0081)] {
+        cpu.bus.write_32(BASE + reg as usize, value);
+    }
+    for drawn in [false, true] {
+        cpu.bus.vga.drawn = drawn;
+        let saved = machine::save(&cpu);
+        cpu.bus.vga.drawn = !drawn;
+        machine::load(&mut cpu, &saved).unwrap();
+        assert_eq!(cpu.bus.vga.drawn, drawn);
+        assert!(cpu.bus.vga.dirty, "the whole picture is shown again");
+    }
+}
+
+#[test]
 fn a_saved_card_comes_back() {
     let mut bus = bus(Board::Standard);
     init(&mut bus);

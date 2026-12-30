@@ -46,10 +46,11 @@ of the files that the game writes there on its first start: `LOCAL.GOR`,
   110 to 150 s after the map, show that battle starting. No orders are
   given.
 - **Setup:** `toadforce.conf`: the built-in Windows 98 SE, `pentium_ii`,
-  128 MB, a ToadForce drawn with OpenGL (checked at every stop). 112500
-  cycles, from 1995-04-11 12:34:56. The named answers are
-  `video.toadforce.commands`, `activity.flips` and `activity.presents`;
-  each stop also saves the sound's peak.
+  128 MB, a ToadForce drawn with OpenGL (checked at every stop). It takes
+  none of the game's fixes (`game_fixes=none`). 112500 cycles, from
+  1995-04-11 12:34:56. The named answers are `video.toadforce.commands`,
+  `activity.flips` and `activity.presents`; each stop also saves the
+  sound's peak.
 - **What it reaches:** the game draws through the built-in OPENGL32,
   which the ToadForce takes as transformed draws: 472,027 draws and
   1,008 presents in the 40 s from 110 to 150 s after the map (about
@@ -86,3 +87,52 @@ through OpenGL, so their hashes can differ on another GPU or driver:
 |---|---|---|
 | menu | 60120000003 | 6756318922 |
 | map | 64340000003 | 7227250633 |
+
+## Scene: crows-bridge-3dfx
+
+    python fixtures/run.py fixtures/myth-the-fallen-lords/crows-bridge-3dfx.plan.json --setup voodoo3 --exe RUST-DOS --work WORK --name NAME --arg game=DIR --arg disc=FILE
+
+- **What it runs:** the same mission in the 3Dfx mode. From power-on, a
+  click at 60 s ends the intro film, and the plan waits for the main menu's
+  picture. It opens Preferences, picks 3Dfx in the list of renderers,
+  presses OK, and waits for the menu again (`menu-again`), where it starts a
+  new game. A click ends the briefing 55 s later, the mission's film plays,
+  and the mission is on the screen from 95 to 130 s after `menu-again`. At
+  120 s the view moves back, to the trees south of the bridge.
+- **Setup:** `voodoo3.conf`: the built-in Windows 98 SE with its desktop of
+  800x600, `pentium_ii`, 128 MB, a Voodoo 3 drawn by the CPU, with the game
+  fix `myth-tfl-15-3dfx`. The log says whether the fix patched the program
+  or isn't for this file. A build from before the fix refuses the setup's
+  `game_fixes` line, so run it from a copy without that line. 112500
+  cycles, from 1995-04-11 12:34:56.
+- **What it shows:** what the fix does. With it the mission has its ground
+  with light and shadows, the panel at the top and the map, as 1.3 has them
+  (`fixtures/myth-the-fallen-lords-1.3`). Without it (a copy of the setup
+  with `game_fixes=none`) the ground is black, the panel and the map are
+  missing, and the picture is cut off on the right and at the bottom. The
+  game does the same with 3dfx's own driver 4.11.01.1151 on Windows 98 SE
+  with a Voodoo 3 in 86Box.
+- **Limits:** the units take no orders.
+
+Results with this fix's commit 3460e7d90. The CPU draws the pictures, so
+they repeat on other hosts:
+
+| Stop (ms) | Instructions | Picture | Audio peak |
+|---|---|---|---|
+| 30000 | 3257664526 | `7ce69342b3ea1f6d395e62b6a3140765` | 24671 |
+| 60000 | 6540318746 | `b062cc866a3b3e70eac0acde89a2ebdc` | 19685 |
+| menu+2000 | 6774902076 | `277007255c8d6464f10a5ad8e0f6e0c3` | 14950 |
+| preferences+1000 | 6915664760 | `fe7f80b2682c17442fa8ee27067a1de3` | 19505 |
+| preferences+2000 | 7023824852 | `a98c711bbca6f1c281cc9e6b5aacbe1f` | 16588 |
+| menu-again+2000 | 7305773954 | `6420d2009a378b53ffa65e4050635cf8` | 14528 |
+| menu-again+55000 | 12244937278 | `6fc8a01b6cba6b1f6bd1a0932e380b47` | 24613 |
+| menu-again+95000 | 16383497129 | `f834e2a203492204583b16ea58be7294` | 19277 |
+| menu-again+110000 | 17752361963 | `d79a977892812ad182df762ef4695dda` | 4458 |
+| menu-again+120000 | 18675415827 | `bd617073b16f6b152a3ddfe8d7185d63` | 4304 |
+| menu-again+130000 | 19608468033 | `cfdf439d0ccb6e9d47389f727ff82025` | 3617 |
+
+| Wait | Emulated time (ns) | Instructions |
+|---|---|---|
+| menu | 60149622616 | 6552173162 |
+| preferences | 62612984598 | 6803287787 |
+| menu-again | 65330992510 | 7080909963 |

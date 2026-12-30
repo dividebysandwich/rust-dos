@@ -1,0 +1,13 @@
+{
+ "args": {
+  "game": {
+   "EVIL/game.exe": "691e2275447e400ea09c33a89407c025",
+   "EVIL/2dintmmx.dll": "3c6690199c27b909dd2f1cd9d10d9a14",
+   "EVIL/3dfpfpu.dll": "352046155186bc62a3ab29515d57df39",
+   "EVIL/mss32.dll": "857aee49832e8c42ff1ac1e153c0bc6e",
+   "EVIL/binkw32.dll": "12a4f7877935e891cb51d7b96b415fa3",
+   "EVIL/config/movie.ini": "dc2d7c01e4a946cfb3add1c45eb49ec3",
+   "EVIL/config/lightsgipat.ini": "9b269b4da856628187ba123051bd1686"
+  }
+ }
+}

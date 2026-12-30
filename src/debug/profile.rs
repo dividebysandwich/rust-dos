@@ -549,6 +549,7 @@ fn dynrec_json(a: &Totals, b: &Totals, c: &rust_dos::profile::Counters, top: usi
                 "port": d(p.port, q.port),
                 "load_seg": d(p.load_seg, q.load_seg),
                 "lar": d(p.lar, q.lar),
+                "tsc": d(p.tsc, q.tsc),
                 "fetch": d(p.fetch, q.fetch),
                 "sum_patches": d(p.sum_patches, q.sum_patches),
                 "sums_left": d(p.sums_left, q.sums_left),
@@ -558,6 +559,8 @@ fn dynrec_json(a: &Totals, b: &Totals, c: &rust_dos::profile::Counters, top: usi
                 "win32_direct": d(p.win32_direct, q.win32_direct),
                 "win32_declined": d(p.win32_declined, q.win32_declined),
                 "fpu": d(p.fpu, q.fpu),
+                "fills": d(p.fills, q.fills),
+                "filled": d(p.filled, q.filled),
             })
         }
         // (Started before the recompiler made its first block.)

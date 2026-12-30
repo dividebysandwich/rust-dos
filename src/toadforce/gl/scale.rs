@@ -36,6 +36,7 @@
 //!   without it.
 
 use super::*;
+use crate::voodoo::tracker::Ranges;
 
 /// The most host pixels a scaled copy has: 1600x1200 at 2 and 1024x768
 /// at 4 are within it. At 32 bits a pixel such a copy has 64 MB, and a
@@ -48,18 +49,20 @@ const MOST_PIXELS: u64 = 16 << 20;
 #[derive(Default)]
 pub(super) struct Held {
     pixels: Vec<u8>,
-    /// The rows of `pixels` that are the copy's, first to after last.
-    rows: (u32, u32),
+    /// The rows of `pixels` that are the copy's. Reads of rows
+    /// (`Host::read_back_rows`) can bring several bands with others
+    /// between them, and a write into any of these compares with it.
+    rows: Ranges,
 }
 
 impl Held {
     /// The copy has pixels that `pixels` hasn't.
     pub(super) fn forget(&mut self) {
-        self.rows = (0, 0);
+        self.rows.clear();
     }
 
     fn has(&self, rows: (u32, u32)) -> bool {
-        self.rows.0 <= rows.0 && rows.1 <= self.rows.1
+        self.rows.holds(rows.0, rows.1)
     }
 }
 
@@ -641,7 +644,8 @@ impl ToadForceGl {
             }
             return;
         }
-        if !self.read_rows(from.0, from.1, &surface, (src.1, src.1 + size.1)) {
+        let rows = (src.1, src.1 + size.1);
+        if !self.read_rows(from.0, from.1, &surface, rows, false) {
             return;
         }
         let bytes = surface.format.bytes() as usize;
@@ -851,12 +855,7 @@ impl ToadForceGl {
         held.pixels.resize(row * copy.surface.height as usize, 0);
         let (from, to) = (rows.0 as usize * row, rows.1 as usize * row);
         held.pixels[from..to].copy_from_slice(&self.read_bytes);
-        // One band: another one that touches it makes it larger.
-        let touch = held.rows.0 <= rows.1 && rows.0 <= held.rows.1;
-        held.rows = match touch && held.rows.0 < held.rows.1 {
-            true => (held.rows.0.min(rows.0), held.rows.1.max(rows.1)),
-            false => rows,
-        };
+        held.rows.add(rows.0, rows.1);
     }
 
     /// Put `rect` of card memory into the scaled copy `at`: only the
@@ -931,7 +930,7 @@ impl ToadForceGl {
     /// `held` has of them.
     pub(super) fn hold_all(&mut self, at: usize) {
         let height = self.copies[at].surface.height;
-        self.copies[at].held.rows = (0, height);
+        self.copies[at].held.rows.add(0, height);
     }
 
     /// Fill the scaled copy `at` from card memory for the screen

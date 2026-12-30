@@ -3,7 +3,8 @@
     "game": {
       "WINDOWS/xobglu16.dll": "3c07a980069aa7c78061cd8661591f74",
       "WINDOWS/xobglu32.dll": "768f03b5265e9905e81b907b21cd8ef9",
-      "Program Files/The Learning Company/Great Adventure Pirate Ship/Start32.exe": "d727cdb3f97dc0de0bb38fe71b263739"
+      "Program Files/The Learning Company/Great Adventure Pirate Ship/Start32.exe": "d727cdb3f97dc0de0bb38fe71b263739",
+      "WINDOWS/SYSTEM/RPZA32.QTC": "0689c7ad63e238a437e76cf25163e23d"
     },
     "disc": {
       ".": "0c442997ecca663acd1c86e2f7b55801"

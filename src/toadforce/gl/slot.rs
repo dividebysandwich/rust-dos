@@ -138,6 +138,11 @@ impl Host for HostLink {
         }
     }
 
+    fn draws(&self, state: &DrawState) -> bool {
+        let host = self.0.borrow();
+        host.as_ref().is_some_and(|host| host.draws(state))
+    }
+
     fn transforms(&self, state: &DrawState) -> bool {
         let host = self.0.borrow();
         host.as_ref().is_some_and(|host| host.transforms(state))
@@ -196,9 +201,15 @@ impl Host for HostLink {
         host.as_mut().is_some_and(|h| h.read_back(surface, memory, pages))
     }
 
-    fn read_back_rows(&mut self, surface: &Surface, rows: (u32, u32), memory: &mut [u8]) -> bool {
+    fn read_back_rows(
+        &mut self,
+        surface: &Surface,
+        rows: (u32, u32),
+        memory: &mut [u8],
+        more: bool,
+    ) -> bool {
         let mut host = self.0.borrow_mut();
-        host.as_mut().is_some_and(|h| h.read_back_rows(surface, rows, memory))
+        host.as_mut().is_some_and(|h| h.read_back_rows(surface, rows, memory, more))
     }
 
     fn submit(&mut self) {

@@ -270,6 +270,7 @@ impl Page {
                 VoodooOverlay,
                 PowerVr,
                 PowerVrFilter,
+                ReelMagic,
                 VeriteRisc,
                 VeriteMhz,
                 VeriteRom,
@@ -307,6 +308,7 @@ impl Page {
                 FloppyController,
                 // How the window and the shell behave, set once.
                 PauseInSettings,
+                Priority,
                 MouseMenuHold,
                 PadMenuHold,
                 PadKeyboardHold,
@@ -343,6 +345,7 @@ impl Page {
                 Volume(Channel::Windows),
                 Volume(Channel::AdlibGold),
                 Volume(Channel::Cms),
+                Volume(Channel::ReelMagic),
                 SpeakerFilter,
                 SbFilter,
                 SbCoupling,
@@ -530,6 +533,9 @@ pub struct ConfigUi {
     /// The Sound Canvas ROMs' download: the set asked about, and the
     /// download once the user agreed to it.
     confirm_sc55: Option<&'static crate::sc55::rom::Romset>,
+    /// The status line's text while it says that a MIDI module can't play,
+    /// which ROMs put in their folder make untrue.
+    module_line: Option<String>,
     sc55_download: Option<std::sync::mpsc::Receiver<Result<PathBuf, String>>>,
     /// The question before a board's Glide DOS overlay is downloaded,
     /// and the download going on.
@@ -799,6 +805,7 @@ impl ConfigUi {
             help: None,
             awe32_download: None,
             confirm_sc55: None,
+            module_line: None,
             sc55_download: None,
             confirm_glide: None,
             glide_box: None,
@@ -872,6 +879,20 @@ impl ConfigUi {
             && self.consent_box.is_none()
     }
 
+    /// Take the line about a MIDI module's ROMs away once they are there.
+    fn poll_module_line(&mut self) {
+        let Some(line) = &self.module_line else {
+            return;
+        };
+        let shows = self.status.as_ref().is_some_and(|s| s.text == *line);
+        if !shows {
+            self.module_line = None;
+        } else if values::module_found(&self.settings) {
+            self.module_line = None;
+            self.status = None;
+        }
+    }
+
     /// What the window keeps up to date while it is open, for the frontend
     /// to call every frame: the room browser and the Achievements page.
     pub fn poll(&mut self, host: &mut dyn Host) {
@@ -883,6 +904,7 @@ impl ConfigUi {
         if open && !self.open {
             return;
         }
+        self.poll_module_line();
         self.poll_rooms(host);
         self.poll_achievements(host);
         self.poll_awe32_download(host);

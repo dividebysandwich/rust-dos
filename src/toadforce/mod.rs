@@ -378,6 +378,13 @@ impl ToadForce {
         self.gpu.settle_rows(memory, range, why);
     }
 
+    /// Before `read_ahead`s of all the bytes `range` of `memory`, card
+    /// memory: the rows they are in are read back, where that is less
+    /// than the surface (`gpu::Gpu::fetch_rows`).
+    pub fn fetch_rows(&mut self, memory: &mut [u8], range: (u32, u32)) {
+        self.gpu.fetch_rows(memory, range);
+    }
+
     /// The processor wrote `len` bytes of card memory at `offset`: the
     /// host renderer's copies of them are stale.
     #[inline]
@@ -941,12 +948,19 @@ impl ToadForce {
                 // what the host drew in them is read back: the depth
                 // buffer is read where a part of its bits is written.
                 let (rects, buffers) = self.level1.clear(flags, colour, z, stencil, rects)?;
+                let target = self.level1.target;
                 for (surface, value, mask) in buffers {
+                    let other = target.map(|t| (t.colour, t.depth_surface()));
+                    let beside = other.and_then(|(colour, depth)| match depth {
+                        Some(depth) if depth == surface => Some(colour),
+                        depth => depth,
+                    });
                     let clear = gpu::Clear {
                         surface,
                         rects: &rects,
                         value,
                         mask,
+                        beside,
                     };
                     let spans = rects.iter().map(|rect| surface.span(rect));
                     if !self.gpu.clear(&clear, memory) {

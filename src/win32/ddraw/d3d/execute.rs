@@ -25,6 +25,7 @@ use super::{
 use crate::cpu::Cpu;
 use crate::win32::trace3d::Pass;
 use crate::win32::{com, kernel32};
+use std::sync::Arc;
 
 /// An execute buffer.
 #[derive(Clone, Debug, Default)]
@@ -522,8 +523,8 @@ impl Run {
         else {
             return;
         };
-        if !lit {
-            setup.lighting = None;
+        if !lit && setup.lighting.is_some() {
+            Arc::make_mut(&mut setup).lighting = None;
         }
         let first = self.data[0] as usize + start as usize * layout.size as usize;
         let mut input = Vec::new();

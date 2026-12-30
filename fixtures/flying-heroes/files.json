@@ -1,0 +1,18 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Take2/Flying Heroes/FH.EXE": "4de512d492f2e6f737eb511ad1f11ab0",
+   "Program Files/Take2/Flying Heroes/FH.ICD": "6d76069c2efb8ec0ba43f33eb3c51add",
+   "Program Files/Take2/Flying Heroes/fh_dat.cbf": "478e0bed2d73a6745a9d9ea2db70661f",
+   "Program Files/Take2/Flying Heroes/fh_gfx.cbf": "a9fa9d2fd019b1530b9efcd193520050",
+   "Program Files/Take2/Flying Heroes/fh_patch.cbf": "a06de29c4fefac10186092b1fd472530",
+   "Program Files/Take2/Flying Heroes/fh.cfg": "5c1f71ea4ce6652c9d56c82c1d8e0703",
+   "REGISTRY.REG": "81ab86aa20708b718988b15634cb2342",
+   "Program Files/Take2/Flying Heroes/gamesave/pilots.dat": null
+  },
+  "disc": {
+   ".": "e37ecbfd7167c5e2f6385e15df1d464d",
+   "flying-heroes.img": "e608c3ca70b38a424f4075f1d24a5de3"
+  }
+ }
+}

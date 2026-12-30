@@ -162,8 +162,6 @@ with the fix. What still differs:
   the release of the graph (A to I).
 - The video window keeps the extended style 100h (WS_EX_WINDOWEDGE),
   where Windows shows 0 while it is a child or full-screen.
-- With the pointer hidden, GetCursorInfo gives no cursor in both, and
-  flags of 0 on Windows but CURSOR_SHOWING in rust-dos.
 - The style of a video window without an owner is 14CF0000h, where
   Windows has WS_CLIPCHILDREN too, 16CF0000h (D to G).
 - With the video window in the program's (J), a WM_MOUSEACTIVATE posted

@@ -28,7 +28,8 @@ const DF: u32 = 0x0400;
 /// (`Cpu::fpu_fast`) if set. `i486`: the CPU is a 486 or later, which
 /// has BSWAP and XADD (a 386 faults on them). `p6`: the CPU is a P6,
 /// which has CMOVcc. `simd`: MMX and SSE instructions the CPU has
-/// (`simd::MMX`, `simd::SSE`) are translated.
+/// (`simd::MMX`, `simd::SSE`) are translated, and whether RDTSC and SFENCE
+/// are (`simd::TSC`, `simd::FENCE`).
 #[allow(clippy::too_many_arguments)]
 pub fn translate(
     instr: &Instruction,
@@ -125,6 +126,14 @@ pub fn translate(
         Nop => instr.op_count() == 0 || p6,
         Reservednop | Prefetchnta | Prefetcht0 | Prefetcht1 | Prefetcht2 | Cldemote | Endbr32
         | Endbr64 | Rdsspd => p6,
+        // Stores are done in order already.
+        Sfence => simd & super::simd::FENCE != 0,
+        Rdtsc if simd & super::simd::TSC != 0 => {
+            u.push(Uop::Tsc { lo: T0, hi: T1 });
+            u.push(Uop::Set { r: Gpr { index: 0, high: false, size: 4 }, t: T0 });
+            u.push(Uop::Set { r: Gpr { index: 2, high: false, size: 4 }, t: T1 });
+            true
+        }
         Imul => imul(instr, &mut u),
         Mul => mul_wide(instr, false, &mut u),
         Div => div_wide(instr, false, &mut u),

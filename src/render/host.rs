@@ -53,6 +53,19 @@ pub fn draws_in_software(
     problem: &str,
     shown: bool,
 ) {
+    tell(bus, card, renderer, problem, None, shown);
+}
+
+/// `draws_in_software`, whose screen message ends with `way_out` in place
+/// of the problem if there is one.
+fn tell(
+    bus: &mut Bus,
+    card: Card,
+    renderer: Renderer,
+    problem: &str,
+    way_out: Option<&str>,
+    shown: bool,
+) {
     let told = &mut bus.cpu_draws_told[card as usize];
     if *told == Some(true) || *told == Some(shown) {
         return;
@@ -67,10 +80,13 @@ pub fn draws_in_software(
         renderer.name()
     ));
     if shown {
-        let short = in_short(problem);
+        let detail = match way_out {
+            Some(way_out) => way_out.to_string(),
+            None => format!("OpenGL can't draw it: {}", in_short(problem)),
+        };
         bus.notices.push((
             format!("The CPU draws the {name}'s 3D"),
-            format!("Games run slower that way. OpenGL can't draw it: {short}"),
+            format!("Games run slower that way. {detail}"),
         ));
     }
 }
@@ -86,15 +102,24 @@ fn in_short(problem: &str) -> &str {
 
 /// `draws_in_software` for a frontend that has no OpenGL 3, where the
 /// machine has `card` and the setting `renderer` has OpenGL draw it. `auto`
-/// settles for the CPU there, and only the log says so. Called every frame.
-pub fn no_opengl(bus: &mut Bus, card: Card, renderer: Renderer) {
+/// settles for the CPU there, and only the log says so, unless the frontend
+/// wants it `shown_at_auto` too. `way_out` is what the player can do about
+/// it, a sentence for the screen, if the frontend knows of something.
+/// Called every frame.
+pub fn no_opengl(
+    bus: &mut Bus,
+    card: Card,
+    renderer: Renderer,
+    way_out: Option<&str>,
+    shown_at_auto: bool,
+) {
     let wanted = match card {
         Card::Voodoo => bus.voodoo.is_some() && voodoo_on_gl(renderer),
         Card::ToadForce => bus.toadforce() && toadforce_on_gl(renderer),
     };
     if wanted {
-        let shown = renderer == Renderer::OpenGl;
-        draws_in_software(bus, card, renderer, "there is no OpenGL 3 here", shown);
+        let shown = renderer == Renderer::OpenGl || shown_at_auto;
+        tell(bus, card, renderer, "there is no OpenGL 3 here", way_out, shown);
     }
 }
 
@@ -127,6 +152,7 @@ pub struct ToadForcePicture {
 mod tests {
     use super::*;
     use crate::video::adapter::Adapter;
+    use crate::voodoo::{Board, Voodoo};
 
     /// A card that the CPU has to draw is told once for each machine, on
     /// the screen in a few words where `shown` says so. A card told in the
@@ -139,7 +165,7 @@ mod tests {
                 let problem = "no depth (error 5)\nline 2";
                 draws_in_software(&mut cpu.bus, card, renderer, problem, shown);
             }
-            crate::sound::take_notices(&mut cpu, &Default::default())
+            std::mem::take(&mut cpu.bus.notices)
         };
         assert!(told(Card::Voodoo, Renderer::Auto, false).is_empty());
         for (card, name) in [(Card::ToadForce, "ToadForce"), (Card::Voodoo, "3dfx")] {
@@ -152,6 +178,24 @@ mod tests {
             assert!(told(card, Renderer::Auto, false).is_empty());
             assert!(told(card, Renderer::OpenGl, true).is_empty());
         }
+    }
+
+    /// A frontend that refused its OpenGL has the player told the way out,
+    /// and not that there is no OpenGL, which it can't know.
+    #[test]
+    fn a_frontend_s_way_out_is_told_in_place_of_the_problem() {
+        let told = |way_out| {
+            let mut cpu = crate::cpu::Cpu::new(std::path::PathBuf::from("."));
+            cpu.bus.voodoo = Some(Voodoo::with_workers(Board::Voodoo2, 0));
+            no_opengl(&mut cpu.bus, Card::Voodoo, Renderer::OpenGl, way_out, false);
+            let mut notices = std::mem::take(&mut cpu.bus.notices);
+            assert_eq!(notices.len(), 1, "{notices:?}");
+            notices.remove(0).1
+        };
+        let way_out = told(Some("Turn it on: in the menu"));
+        assert!(way_out.ends_with(". Turn it on: in the menu"), "{way_out}");
+        assert!(!way_out.contains("no OpenGL"), "{way_out}");
+        assert!(told(None).ends_with(": there is no OpenGL 3 here"));
     }
 
     /// The screen has none of a driver's own words: a shader's errors can be

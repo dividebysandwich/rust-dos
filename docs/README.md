@@ -18,6 +18,7 @@ fits what you want to play.
 | [3dfx.md](3dfx.md) | Which 3dfx card a game needs, and how to set it up |
 | [builtin-windows.md](builtin-windows.md) | Using the built-in Windows: turning it on, installing games, and how it differs from Windows 98 |
 | [GAME-PACKAGES.md](../GAME-PACKAGES.md) | Adding manuals to a game, and putting a game, its CD, settings and manuals in one zip |
+| [handhelds.md](handhelds.md) | Rust-DOS on a handheld: which file to take, which games suit which device, the settings that matter, and playing with buttons or a touchscreen |
 | [compatibility.md](compatibility.md) | What particular games need: settings, files, drivers and known limits |
 | [copy-protection.md](copy-protection.md) | Which copy protections run, and which image of a protected disc they need |
 | [vr.md](vr.md) | Building a room in Blender for the 3D scene and VR headsets |
@@ -49,6 +50,7 @@ fits what you want to play.
 | [test-resources.md](test-resources.md) | What to commit so that a check can be repeated, what never to commit, which screenshots may illustrate the documentation, and how save states are cached |
 | [regression-programs.md](regression-programs.md) | Which programs and fixture scenes reach each area of the emulator, for a pull request's regression check |
 | [comparing-builds.md](comparing-builds.md) | How to compare two builds' pictures and speed, when a lower count of work is enough, and how to choose a regression check's tier and programs |
+| [speed-ranges.md](speed-ranges.md) | How to measure a game's speed range (`cycles=auto MIN-IDEAL`) for the almanac: what the two speeds have to meet, and the check that the game keeps its pace |
 | [timing-tool.md](timing-tool.md) | `tools/timing.py`, which times main against a branch on Windows: its folders, a scene's files, its steps and the checks of each run |
 | [86box-games.md](86box-games.md) | Running a DOS or Windows game in 86Box to compare it with rust-dos: the machine presets of `tools/game_86box.py`, the disk images, and DOS start files with EMS, XMS and upper memory |
 | [cpu-tests.md](cpu-tests.md) | The CPU conformance suites against real hardware |

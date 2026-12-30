@@ -451,7 +451,7 @@ pub fn times(cpu: &mut Cpu) -> Vec<(u32, u64, u64)> {
 }
 
 /// The running thread, if one runs.
-fn current(win32: &Win32) -> Option<At> {
+pub(crate) fn current(win32: &Win32) -> Option<At> {
     let process = win32.processes.get(win32.running)?;
     Some((win32.running, process.current?))
 }
@@ -1170,6 +1170,8 @@ pub fn hold_for_cd(cpu: &mut Cpu, caller: Option<(usize, usize)>) {
     }
     let ns = cpu.bus.disk_io.take_cd_pending();
     let deadline = cpu.bus.clock.now_micros() + ns.div_ceil(1000);
+    let held_until = &mut cpu.bus.disk_io.cd_held_until;
+    *held_until = (*held_until).max(deadline);
     let tid = process(cpu).current_thread().map_or(0, |t| t.id);
     if crate::win16::current_task(cpu).is_some() {
         let now = cpu.bus.clock.now_micros();

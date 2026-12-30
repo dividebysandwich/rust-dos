@@ -334,7 +334,9 @@ fn images(images: Vec<PathBuf>, boot: bool, dirs: &Dirs, plan: &mut Plan) -> Res
     });
     plan.mounts.push(MountSpec { drive, path: first, opts: MountOptions { kind, more_images, overlay, ..MountOptions::default() } });
     plan.commands.push(command);
-    plan.disk_drive = Some(drive);
+    // A hard disk stays in: the disk control has the drives beside it.
+    let changes = kind != DriveKind::HardDisk || images.len() > 1;
+    plan.disk_drive = changes.then_some(drive);
     Ok(())
 }
 
@@ -532,6 +534,7 @@ mod tests {
         let plan = plan(Some(&dir.join("Win95.img")), &dirs, true, None).unwrap();
         let slug = games::slug("Win95", &[]);
         assert_eq!(plan.mounts[0].opts.overlay, Some(dirs.saves().join(slug).join("2")));
+        assert_eq!(plan.disk_drive, None, "the frontend's disk control has the drives beside it");
     }
 
     #[test]

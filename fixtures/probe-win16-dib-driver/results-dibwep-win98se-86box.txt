@@ -1,0 +1,5 @@
+two contexts result=1 refs=1 wep=0 arg=0
+observe result=1 refs=1 wep=0 arg=0
+delete first result=1 refs=1 wep=0 arg=0
+delete object result=1 refs=0 wep=1 arg=0
+done

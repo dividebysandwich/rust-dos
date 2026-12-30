@@ -4,7 +4,7 @@
 
 #![allow(non_camel_case_types, dead_code)]
 
-use std::ffi::{c_char, c_void};
+use std::ffi::{c_char, c_uint, c_void};
 
 pub const RETRO_API_VERSION: u32 = 1;
 
@@ -21,6 +21,7 @@ pub type retro_keyboard_event_t = unsafe extern "C" fn(down: bool, keycode: u32,
 pub const RETRO_ENVIRONMENT_EXPERIMENTAL: u32 = 0x10000;
 pub const RETRO_ENVIRONMENT_SET_MESSAGE: u32 = 6;
 pub const RETRO_ENVIRONMENT_SHUTDOWN: u32 = 7;
+pub const RETRO_ENVIRONMENT_GET_CAN_DUPE: u32 = 3;
 pub const RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY: u32 = 9;
 pub const RETRO_ENVIRONMENT_SET_PIXEL_FORMAT: u32 = 10;
 pub const RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS: u32 = 11;
@@ -39,7 +40,9 @@ pub const RETRO_ENVIRONMENT_SET_MEMORY_MAPS: u32 = 36 | RETRO_ENVIRONMENT_EXPERI
 pub const RETRO_ENVIRONMENT_SET_GEOMETRY: u32 = 37;
 pub const RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS: u32 = 42 | RETRO_ENVIRONMENT_EXPERIMENTAL;
 pub const RETRO_ENVIRONMENT_GET_VFS_INTERFACE: u32 = 45 | RETRO_ENVIRONMENT_EXPERIMENTAL;
+pub const RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE: u32 = 47 | RETRO_ENVIRONMENT_EXPERIMENTAL;
 pub const RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION: u32 = 52;
+pub const RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER: u32 = 56;
 pub const RETRO_ENVIRONMENT_GET_DISK_CONTROL_INTERFACE_VERSION: u32 = 57;
 pub const RETRO_ENVIRONMENT_SET_DISK_CONTROL_EXT_INTERFACE: u32 = 58;
 pub const RETRO_ENVIRONMENT_GET_MESSAGE_INTERFACE_VERSION: u32 = 59;
@@ -49,6 +52,7 @@ pub const RETRO_ENVIRONMENT_SET_CORE_OPTIONS_DISPLAY: u32 = 55;
 pub const RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2: u32 = 67;
 pub const RETRO_ENVIRONMENT_SET_CORE_OPTIONS_UPDATE_DISPLAY_CALLBACK: u32 = 69;
 pub const RETRO_ENVIRONMENT_SET_VARIABLE: u32 = 70;
+pub const RETRO_ENVIRONMENT_GET_THROTTLE_STATE: u32 = 71 | RETRO_ENVIRONMENT_EXPERIMENTAL;
 pub const RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT: u32 = 72 | RETRO_ENVIRONMENT_EXPERIMENTAL;
 
 // What a state is for (GET_SAVESTATE_CONTEXT).
@@ -57,13 +61,29 @@ pub const RETRO_SAVESTATE_CONTEXT_RUNAHEAD_SAME_INSTANCE: i32 = 1;
 pub const RETRO_SAVESTATE_CONTEXT_RUNAHEAD_SAME_BINARY: i32 = 2;
 pub const RETRO_SAVESTATE_CONTEXT_ROLLBACK_NETPLAY: i32 = 3;
 
+pub const RETRO_ENVIRONMENT_SET_AUDIO_BUFFER_STATUS_CALLBACK: u32 = 62;
+
+/// Whether the frontend's sound buffer is in use, how full it is in
+/// percent, and whether it is about to run dry. Called before each frame.
+pub type retro_audio_buffer_status_callback_t =
+    unsafe extern "C" fn(active: bool, occupancy: std::ffi::c_uint, underrun_likely: bool);
+
+#[repr(C)]
+pub struct retro_audio_buffer_status_callback {
+    pub callback: Option<retro_audio_buffer_status_callback_t>,
+}
+
 pub const RETRO_PIXEL_FORMAT_XRGB8888: u32 = 1;
 
 // Hardware rendering: the context types, and the data `video_refresh`
 // takes for a picture drawn into the frontend's framebuffer.
+pub const RETRO_HW_CONTEXT_NONE: u32 = 0;
 pub const RETRO_HW_CONTEXT_OPENGL: u32 = 1;
+pub const RETRO_HW_CONTEXT_OPENGLES2: u32 = 2;
 pub const RETRO_HW_CONTEXT_OPENGL_CORE: u32 = 3;
 pub const RETRO_HW_CONTEXT_OPENGLES3: u32 = 4;
+pub const RETRO_HW_CONTEXT_OPENGLES_VERSION: u32 = 5;
+pub const RETRO_HW_CONTEXT_VULKAN: u32 = 6;
 pub const RETRO_HW_FRAME_BUFFER_VALID: *const c_void = usize::MAX as *const c_void;
 
 pub type retro_hw_context_reset_t = unsafe extern "C" fn();
@@ -450,3 +470,18 @@ pub struct retro_vfs_interface_info {
     pub required_interface_version: u32,
     pub iface: *mut retro_vfs_interface,
 }
+
+/// How the frontend paces the frames (`RETRO_ENVIRONMENT_GET_THROTTLE_STATE`).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct retro_throttle_state {
+    pub mode: c_uint,
+    pub rate: f32,
+}
+
+pub const RETRO_THROTTLE_FRAME_STEPPING: c_uint = 1;
+pub const RETRO_THROTTLE_FAST_FORWARD: c_uint = 2;
+pub const RETRO_THROTTLE_SLOW_MOTION: c_uint = 3;
+pub const RETRO_THROTTLE_REWINDING: c_uint = 4;
+pub const RETRO_THROTTLE_VSYNC: c_uint = 5;
+pub const RETRO_THROTTLE_UNBLOCKED: c_uint = 6;

@@ -3,6 +3,7 @@
 
 use super::dialog::{Field, TextField};
 use super::item::{Applies, Input, Item};
+use super::values::module_problem;
 use super::{ConfigUi, Host, PAGES, Page, Pick, Popup, Target, UiKey};
 use crate::mount::contract_home;
 
@@ -674,6 +675,18 @@ impl ConfigUi {
             }
             (Ok(None), Some(memory)) => self.info(format!("The {}", memory)),
             (Ok(None), None) => {}
+        }
+        // A MIDI module that can't play, in a line that fits, also while a
+        // program runs and the host has yet to try it. The log has the
+        // folders looked in.
+        self.module_line = None;
+        let of_modules = matches!(
+            item,
+            Item::Midi | Item::Mt32Roms | Item::Mt32Model | Item::Sc55Roms | Item::Sc55Model
+        );
+        if of_modules && let Some(problem) = module_problem(&self.settings) {
+            self.module_line = Some(problem.clone());
+            self.error(problem);
         }
         // Conflicts between the cards, as the configuration file reports them.
         if self.page == Page::Sound

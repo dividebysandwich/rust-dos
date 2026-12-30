@@ -215,8 +215,10 @@ pub struct Input {
     pub attached: Since<ATTACHED_SAVED, Vec<(u32, u32, u32)>>,
     /// SetCursorPos's last call made while the calling queue hid the
     /// cursor, if the last call was such a one (`Recentring`). Only the
-    /// host's capture of the mouse looks at it, so it isn't saved, and
-    /// the program's next calls after a load note it again.
+    /// host's capture of the mouse and the mouse as a joystick look at
+    /// it, so it isn't saved, and the program's next calls after a load
+    /// note it again, within the second that the joystick keeps its place
+    /// (`MouseState::stick_position`).
     pub recentred: Option<Recentring>,
 }
 
@@ -364,6 +366,20 @@ pub struct Clipboard {
     pub owner: u32,
     /// The formats and their data's handles, in the order they came.
     pub formats: Vec<(u32, u32)>,
+    text: crate::savestate::Since<CLIPBOARD_TEXT_SAVED, Vec<ClipboardText>>,
+    text_copies: crate::savestate::Since<CLIPBOARD_TEXT_SAVED, Vec<(u32, u32)>>,
+}
+
+/// The W32 version that keeps text and its clipboard-owned handles.
+const CLIPBOARD_TEXT_SAVED: u16 = 262;
+
+#[derive(Clone, Debug, Default)]
+struct ClipboardText {
+    format: u32,
+    bytes: Vec<u8>,
+    convert_win32: bool,
+    win16: u16,
+    derived_from_text: bool,
 }
 
 /// The desktop came on the screen: the cursor is where the mouse is now.
@@ -536,6 +552,13 @@ pub fn poll(cpu: &mut Cpu) {
     if steers_with_mouse(cpu, acquired) {
         let now = cpu.bus.clock.now_ns();
         cpu.bus.mouse.note_steering(now);
+    } else if cpu.bus.mouse.steered.is_some() && display_cursor_count(&cpu.bus.win32) >= 0 {
+        // The cursor shows again, where the program left it, and the mouse
+        // as a joystick is at once where the player sees it. Without this
+        // the stick would stay pushed for the rest of the note's second,
+        // then jump there though nobody moved the mouse: Jane's F-15
+        // leaves its mouse view with the cursor in the middle.
+        cpu.bus.mouse.steered = None;
     }
     if super::hook::playing(cpu) {
         absorb_devices(cpu, desktop);
@@ -619,9 +642,11 @@ pub fn play_event(cpu: &mut Cpu, message: u32, param_l: u32, param_h: u32) {
 ///
 /// A program steering with the mouse doesn't count: the read notes it
 /// (`MouseState::note_steering`), but only for the host's capture of the
-/// mouse, which the program never sees, and the reads at every interrupt
-/// (`thread::wake`) note it again after the passes skipped, which end by
-/// the next timer event, long before the note's second runs out.
+/// mouse, which the program never sees, and for the mouse as a joystick
+/// (`MouseState::stick_position`), which a note leaves where it is. The
+/// reads at every interrupt (`thread::wake`) note it again after the
+/// passes skipped, which end by the next timer event, long before the
+/// note's second runs out.
 #[derive(PartialEq)]
 pub struct Seen {
     cursor: (i32, i32),
@@ -4262,8 +4287,10 @@ fn read_quiet(cpu: &mut Cpu, read: impl FnOnce(&mut Cpu) -> bool) {
 /// has shown no window yet, would poll at every read once the mouse
 /// moved. When none has, a `poll` finds the devices as the last one left
 /// them and changes nothing but the note that the program steers with
-/// the mouse (`MouseState::note_steering`), which only the host's capture
-/// of the mouse looks at and the reads at every wake of the threads keep.
+/// the mouse (`MouseState::note_steering`), or drops the joystick's place
+/// once the cursor shows. Only the host's capture of the mouse and the
+/// mouse as a joystick look at these, and the reads at every wake of the
+/// threads keep them up to date.
 /// So the asynchronous reads (GetAsyncKeyState, GetCursorPos) poll only
 /// when this holds, and find what the system already has, as on Windows
 /// 98, where they read the state that the keyboard's and the mouse's
@@ -5099,9 +5126,11 @@ pub fn close_clipboard(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_CLIPBOARD_NOT_OPEN);
         return Some(FALSE);
     }
+    finish_clipboard_text(cpu);
     let clip = &mut user(cpu).clipboard;
     clip.open_tid = 0;
     clip.open_hwnd = 0;
+    drop_clipboard_text_copies(cpu);
     Some(TRUE)
 }
 
@@ -5112,18 +5141,24 @@ pub fn empty_clipboard(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         return Some(FALSE);
     }
     let clip = &mut user(cpu).clipboard;
-    let mut gone: Vec<u32> = clip
-        .formats
-        .drain(..)
+    let formats = std::mem::take(&mut clip.formats);
+    let text = std::mem::take(&mut *clip.text);
+    clip.owner = clip.open_hwnd;
+    for entry in text {
+        crate::win16::clipboard::free_owned_text(cpu, entry.win16);
+    }
+    drop_clipboard_text_copies(cpu);
+    let mut gone: Vec<u32> = formats
+        .iter()
         .filter(|f| ENH_META_FILES.contains(&f.0))
         .map(|f| f.1)
         .collect();
     // Both formats may hold the same metafile.
     gone.dedup();
-    clip.owner = clip.open_hwnd;
     for h in gone {
         free_enh_meta_file(cpu, h);
     }
+    crate::win16::ole_clipboard_replaced(cpu);
     Some(TRUE)
 }
 
@@ -5140,6 +5175,104 @@ fn free_enh_meta_file(cpu: &mut Cpu, handle: u32) {
     }
 }
 
+const CF_TEXT: u32 = crate::win16::clipboard::CF_TEXT;
+const CF_OEMTEXT: u32 = 7;
+const CF_LOCALE: u32 = 16;
+
+fn clipboard_text_format(format: u32) -> bool {
+    matches!(format, CF_TEXT | CF_OEMTEXT | CF_LOCALE)
+}
+
+/// Windows 98 SE makes the keyboard-layout handle and OEM text
+/// available when the clipboard is closed after publishing ANSI text.
+fn finish_clipboard_text(cpu: &mut Cpu) {
+    let Some(i) = clipboard_text_index(cpu, CF_TEXT) else {
+        return;
+    };
+    if is_clipboard_format_available(cpu, &[CF_LOCALE]) == Some(FALSE) {
+        let handle = get_keyboard_layout(cpu, &[]).unwrap_or(0);
+        add_derived_text(cpu, CF_LOCALE, handle.to_le_bytes().to_vec());
+    }
+    if is_clipboard_format_available(cpu, &[CF_OEMTEXT]) == Some(FALSE) {
+        let bytes = &user(cpu).clipboard.text[i].bytes;
+        let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
+        let ansi = bytes[..end].to_vec();
+        let units = crate::win32::nls::ansi(cpu).decode(&ansi);
+        let mut oem = crate::win32::nls::oem(cpu).encode(&units);
+        oem.push(0);
+        add_derived_text(cpu, CF_OEMTEXT, oem);
+    }
+}
+
+fn add_derived_text(cpu: &mut Cpu, format: u32, bytes: Vec<u8>) {
+    let text = ClipboardText {
+        format,
+        bytes,
+        convert_win32: true,
+        win16: 0,
+        derived_from_text: true,
+    };
+    publish_clipboard_data(cpu, format, 0, Some(text));
+}
+
+fn drop_clipboard_text_copies(cpu: &mut Cpu) {
+    for (pid, handle) in std::mem::take(&mut *user(cpu).clipboard.text_copies) {
+        crate::win32::kernel32::free_clipboard_copy(cpu, pid, handle);
+    }
+}
+
+pub(crate) fn forget_clipboard_text_copy(cpu: &mut Cpu, handle: u32) {
+    let pid = super::current_pid(cpu);
+    user(cpu).clipboard.text_copies.retain(|copy| *copy != (pid, handle));
+}
+
+fn publish_clipboard_data(
+    cpu: &mut Cpu,
+    format: u32,
+    data: u32,
+    text: Option<ClipboardText>,
+) -> u32 {
+    if format == CF_TEXT {
+        for derived in [CF_LOCALE, CF_OEMTEXT] {
+            let clip = &mut user(cpu).clipboard;
+            if let Some(i) = clip.text.iter().position(|entry| {
+                entry.format == derived && entry.derived_from_text
+            }) {
+                let previous = clip.text.remove(i);
+                clip.formats.retain(|entry| entry.0 != derived);
+                crate::win16::clipboard::free_owned_text(cpu, previous.win16);
+            }
+        }
+    }
+    let clip = &mut user(cpu).clipboard;
+    let old_data = match clip.formats.iter_mut().find(|f| f.0 == format) {
+        Some(f) => std::mem::replace(&mut f.1, data),
+        None => {
+            clip.formats.push((format, data));
+            0
+        }
+    };
+    let old_text = clip.text.iter().position(|entry| entry.format == format)
+        .map(|index| clip.text.remove(index));
+    let keep_win16 = text.as_ref().map_or(0, |entry| entry.win16);
+    if let Some(old_text) = old_text
+        && old_text.win16 != keep_win16
+    {
+        crate::win16::clipboard::free_owned_text(cpu, old_text.win16);
+    }
+    if let Some(text) = text {
+        user(cpu).clipboard.text.push(text);
+    }
+    if ENH_META_FILES.contains(&format) && old_data != data {
+        crate::win32::gdi32::emf::give_to_system(cpu, data);
+        // The old one goes even where the other format holds it too, as
+        // on Windows 98 SE (fixtures/probe-enh-metafile, "one in both",
+        // "the first replaced").
+        free_enh_meta_file(cpu, old_data);
+    }
+    if data == 0 { format } else { data }
+}
+
 /// SetClipboardData(format, data).
 pub fn set_clipboard_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (format, data) = (args[0], args[1]);
@@ -5147,37 +5280,105 @@ pub fn set_clipboard_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_CLIPBOARD_NOT_OPEN);
         return Some(0);
     }
-    let clip = &mut user(cpu).clipboard;
-    let old = match clip.formats.iter_mut().find(|f| f.0 == format) {
-        Some(f) => std::mem::replace(&mut f.1, data),
-        None => {
-            clip.formats.push((format, data));
-            0
-        }
+    let text = if clipboard_text_format(format) && data != 0 {
+        forget_clipboard_text_copy(cpu, data);
+        crate::win32::kernel32::global_bytes(cpu, data).map(|bytes| ClipboardText {
+            format,
+            bytes,
+            convert_win32: false,
+            win16: 0,
+            derived_from_text: false,
+        })
+    } else {
+        None
     };
-    if ENH_META_FILES.contains(&format) && old != data {
-        crate::win32::gdi32::emf::give_to_system(cpu, data);
-        // The old one goes even where the other format holds it too, as
-        // on Windows 98 SE (fixtures/probe-enh-metafile, "one in both
-        // formats, the first replaced").
-        free_enh_meta_file(cpu, old);
-    }
-    Some(if data == 0 { format } else { data })
+    Some(publish_clipboard_data(cpu, format, data, text))
 }
 
-/// GetClipboardData(format).
-pub fn get_clipboard_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(crate) fn set_win16_clipboard_text(cpu: &mut Cpu, handle: u16, bytes: Vec<u8>) -> u32 {
+    set_win16_clipboard_block(cpu, CF_TEXT, handle, bytes)
+}
+
+pub(crate) fn set_win16_clipboard_block(
+    cpu: &mut Cpu,
+    format: u32,
+    handle: u16,
+    bytes: Vec<u8>,
+) -> u32 {
     if !open_by_me(cpu) {
         set_error(cpu, ERROR_CLIPBOARD_NOT_OPEN);
-        return Some(0);
+        return 0;
     }
-    let clip = &user(cpu).clipboard;
-    Some(
-        clip.formats
-            .iter()
-            .find(|f| f.0 == args[0])
-            .map_or(0, |f| f.1),
-    )
+    let text = ClipboardText {
+        format,
+        bytes,
+        convert_win32: true,
+        win16: handle,
+        derived_from_text: false,
+    };
+    publish_clipboard_data(cpu, format, u32::from(handle), Some(text))
+}
+
+/// The native handle in the system clipboard, when this task opened it.
+fn clipboard_handle(cpu: &mut Cpu, format: u32) -> Option<u32> {
+    if !open_by_me(cpu) {
+        set_error(cpu, ERROR_CLIPBOARD_NOT_OPEN);
+        return None;
+    }
+    user(cpu).clipboard.formats.iter().find(|f| f.0 == format).map(|f| f.1)
+}
+
+// Older saves contain untyped handles. Only new publications can be
+// copied between tasks because they record the data and its source.
+fn clipboard_text_index(cpu: &mut Cpu, format: u32) -> Option<usize> {
+    user(cpu).clipboard.text.iter().position(|entry| entry.format == format)
+}
+
+/// GetClipboardData(format). Copies of Win16 text in a Win32 heap
+/// remain live while the clipboard is open.
+pub fn get_clipboard_data(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(handle) = clipboard_handle(cpu, args[0]) else {
+        return Some(0);
+    };
+    let Some(i) = clipboard_text_index(cpu, args[0]) else {
+        return Some(handle);
+    };
+    let pid = super::current_pid(cpu);
+    let entry = &user(cpu).clipboard.text[i];
+    if !entry.convert_win32 {
+        return Some(handle);
+    }
+    let bytes = entry.bytes.clone();
+    let Some(copy) = crate::win32::kernel32::global_moveable_of(cpu, &bytes) else {
+        return Some(0);
+    };
+    user(cpu).clipboard.text_copies.push((pid, copy));
+    Some(copy)
+}
+
+/// The Win16 caller's clipboard handle, making a single system-owned
+/// Win16 block on the first read of text supplied by a Win32 program.
+pub(crate) fn get_win16_clipboard_text(cpu: &mut Cpu, format: u32) -> Option<u16> {
+    clipboard_handle(cpu, format)?;
+    let i = clipboard_text_index(cpu, format)?;
+    let entry = &user(cpu).clipboard.text[i];
+    if entry.win16 != 0 {
+        return Some(entry.win16);
+    }
+    let bytes = entry.bytes.clone();
+    let handle = crate::win16::clipboard::copy_owned_text(cpu, &bytes)?;
+    user(cpu).clipboard.text[i].win16 = handle;
+    Some(handle)
+}
+
+pub(crate) fn clipboard_has_global_data(cpu: &mut Cpu, format: u32) -> bool {
+    clipboard_text_index(cpu, format).is_some()
+}
+
+/// Clipboard-owned text used by the Win16 OLE data object.
+pub(crate) fn clipboard_bytes(cpu: &mut Cpu, format: u32) -> Option<Vec<u8>> {
+    let i = clipboard_text_index(cpu, format)?;
+    Some(user(cpu).clipboard.text[i].bytes.clone())
 }
 
 /// IsClipboardFormatAvailable(format).
@@ -5323,8 +5524,11 @@ crate::state_fields!(Clipboard {
     open_tid,
     open_hwnd,
     owner,
-    formats
+    formats,
+    text,
+    text_copies
 });
+crate::state_fields!(ClipboardText { format, bytes, convert_win32, win16, derived_from_text });
 
 #[cfg(test)]
 mod tests {
@@ -5817,6 +6021,52 @@ mod tests {
             !steers_with_mouse(&mut cpu, None),
             "hidden again, not put back"
         );
+    }
+
+    /// With the mouse as the joystick, a program that keeps putting the
+    /// hidden cursor back in the middle (Jane's F-15, #5677) doesn't put
+    /// the stick back: it stays where the mouse went, by the host's
+    /// pointer or by motion, until the program shows the cursor again. The
+    /// stick is then at the cursor at once.
+    #[test]
+    fn a_cursor_put_back_leaves_the_mouse_joystick_where_it_is() {
+        use crate::joystick::{JoystickSettings, JoystickType, TRIP_MIN, TRIP_RANGE};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_joystick(JoystickSettings {
+            kind: JoystickType::Mouse,
+            ..Default::default()
+        });
+        crate::win32::winmm::joy::tests::windows_screen(&mut cpu, 640, 480);
+        let thread = current_own_queue(&cpu);
+        let queue = current_queue(&cpu);
+        user(&mut cpu).input.foreground = queue;
+        let stick = |cpu: &mut Cpu| {
+            set_cursor_pos(cpu, &[320, 240]);
+            let (axes, _) = cpu.bus.joystick.joystick(&cpu.bus.mouse_stick(), 0).unwrap();
+            (axes[0], axes[1])
+        };
+        let end = TRIP_MIN + TRIP_RANGE;
+        let middle = (
+            TRIP_MIN + TRIP_RANGE * 320 / 639,
+            TRIP_MIN + TRIP_RANGE * 240 / 479,
+        );
+        cpu.bus.mouse.set_position(0, 479);
+        assert_eq!(stick(&mut cpu), middle, "the cursor shows");
+        user(&mut cpu).input.set_cursor_count(thread, -1);
+        assert_eq!(stick(&mut cpu), middle);
+        assert_eq!(stick(&mut cpu), middle);
+        poll(&mut cpu);
+        cpu.bus.mouse.set_position(639, 0);
+        for _ in 0..3 {
+            assert_eq!(stick(&mut cpu), (end, TRIP_MIN), "the pointer's place");
+        }
+        cpu.bus.mouse.move_by(-1000.0, 1000.0);
+        assert_eq!(stick(&mut cpu), (TRIP_MIN, end), "the motion, to the edges");
+        cpu.bus.mouse.move_by(320.0, -239.0);
+        assert_eq!(stick(&mut cpu), middle);
+        cpu.bus.mouse.move_by(1000.0, 0.0);
+        user(&mut cpu).input.set_cursor_count(thread, 0);
+        assert_eq!(stick(&mut cpu), middle, "the cursor is the stick again");
     }
 
     /// A program that hides the cursor and reads the mouse through
@@ -6529,6 +6779,30 @@ mod tests {
         assert_eq!(priority_clipboard_format(&mut cpu, &wanted), 1);
         assert_eq!(priority_clipboard_format(&mut cpu, &[CF_BITMAP]), -1);
         assert_eq!(priority_clipboard_format(&mut cpu, &[]), -1);
+    }
+
+    #[test]
+    fn clipboard_text_survives_the_publisher_and_is_retired_on_replacement() {
+        const CF_TEXT: u32 = crate::win16::clipboard::CF_TEXT;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let handle = 0x1234;
+        let text = ClipboardText {
+            format: CF_TEXT,
+            bytes: b"Clipboard check\0".to_vec(),
+            convert_win32: false,
+            win16: 0,
+            derived_from_text: false,
+        };
+
+        // This publisher has exited. Its window and heap are gone.
+        publish_clipboard_data(&mut cpu, CF_TEXT, handle, Some(text));
+        assert_eq!(
+            clipboard_bytes(&mut cpu, CF_TEXT).as_deref(),
+            Some(b"Clipboard check\0".as_slice())
+        );
+        // A delayed-rendering replacement must not expose the old bytes.
+        publish_clipboard_data(&mut cpu, CF_TEXT, 0, None);
+        assert!(clipboard_bytes(&mut cpu, CF_TEXT).is_none());
     }
 
     /// A held at a read, then let go, pressed and let go again before the

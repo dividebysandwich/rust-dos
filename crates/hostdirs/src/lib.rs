@@ -169,6 +169,21 @@ pub fn config_dir() -> Option<PathBuf> {
     return dirs::config_dir();
 }
 
+/// Where DOSBox Staging keeps its configuration, its `mt32-roms` and its
+/// `soundcanvas-roms`: `~/.config/dosbox` on Linux,
+/// `~/Library/Preferences/DOSBox` on macOS, `%LOCALAPPDATA%\DOSBox` on
+/// Windows.
+pub fn dosbox_staging_dir() -> Option<PathBuf> {
+    #[cfg(windows)]
+    return std::env::var_os("LOCALAPPDATA")
+        .filter(|dir| !dir.is_empty())
+        .map(|dir| PathBuf::from(dir).join("DOSBox"));
+    #[cfg(target_os = "macos")]
+    return home_dir().map(|home| home.join("Library/Preferences/DOSBox"));
+    #[cfg(not(any(windows, target_os = "macos")))]
+    return config_dir().map(|dir| dir.join("dosbox"));
+}
+
 /// rust-dos's own directory, for its log, shell history, downloaded ROMs
 /// and the like: the executable's directory in a portable install (one with
 /// a `rust-dos.conf` beside the executable), else the per-user one, e.g.

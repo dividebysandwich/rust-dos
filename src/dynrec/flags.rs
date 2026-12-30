@@ -1,9 +1,9 @@
 //! Which arithmetic flags translated code must compute. A flag an operation
 //! sets is dead if a later one in the block sets it again before anything
 //! reads it: a condition, a carry in, or anything outside the block, which
-//! sees all of them wherever the block may leave (its exits, a fault, a
-//! handler's call, a store into the block's later bytes). The code
-//! generators skip computing dead flags.
+//! sees all of them wherever the block may leave (its exits, those before
+//! an instruction included, a fault, a handler's call, a store into the
+//! block's later bytes). The code generators skip computing dead flags.
 
 use super::uop::*;
 use crate::cpu::alu::{ARITH, CF, OF, PF, SF, ShiftOp, ZF};
@@ -84,6 +84,7 @@ impl Uop {
             Uop::MemRef { .. }
             | Uop::LoadSeg { .. }
             | Uop::Lar { .. }
+            | Uop::Tsc { .. }
             | Uop::SsLoaded { .. }
             | Uop::In { .. }
             | Uop::Out { .. }

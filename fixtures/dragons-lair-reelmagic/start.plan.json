@@ -1,0 +1,78 @@
+{
+ "cycles": 20000,
+ "start_time": "1995-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "folder",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "s3": {
+   "window": "none",
+   "renderer": [
+    "video.adapter",
+    "svga_s3"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "cpu_mode",
+     "video.mode"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 4000,
+   "shot": "question",
+   "input": [
+    {
+     "type": "type",
+     "text": "k"
+    }
+   ]
+  },
+  {
+   "ms": 8000,
+   "shot": "film-08"
+  },
+  {
+   "ms": 14000,
+   "shot": "film-14"
+  },
+  {
+   "ms": 20000,
+   "shot": "film-20",
+   "input": [
+    {
+     "type": "type",
+     "text": " "
+    }
+   ]
+  },
+  {
+   "ms": 24000,
+   "shot": "game-24"
+  },
+  {
+   "ms": 30000,
+   "shot": "game-30"
+  },
+  {
+   "ms": 36000,
+   "shot": "game-36"
+  },
+  {
+   "ms": 42000,
+   "shot": "game-42"
+  }
+ ]
+}

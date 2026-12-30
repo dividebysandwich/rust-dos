@@ -16,14 +16,16 @@ How fast the emulated processor runs, in instructions per millisecond.
 - **auto 10000-60000**, typed: a range, for a game whose speeds you
   know. It runs at the higher speed, or at the most your computer holds
   under it, and never below the lower one. DOS games that need no DOS
-  extender get no more than 200000 of it.
+  extender get no more than 200000 of it. If your computer is too slow
+  for the lower speed, the game runs in slow motion: type **auto**
+  instead, and it may keep its pace, with fewer pictures.
 - **max**: as fast as your computer allows. DOS games that need no DOS
   extender get no more than 200000, unless **CPU core** is **dynamic**:
   faster, some of them stop with "Runtime error 200". If **auto** was
   too slow for a game, a range is usually better: it starts at the lower
-  speed at once, and tells you if your computer can't hold that. With a
-  high second number, such as **auto 50000-1000000**, it works much like
-  **max** with a least speed.
+  speed at once, and warns you if the game runs badly on your computer.
+  With a high second number, such as **auto 50000-1000000**, it works much
+  like **max** with a least speed.
 - A number: a fixed speed. **3000** is about a 286, **10000** a fast
   386, **50000** a fast 486.
 
@@ -275,6 +277,17 @@ BIOS.
 
 Set *Processor* to **Pentium** and *Memory* to **32 MB**: Tomb Raider's
 PowerVR version wants 20 MB free. Takes effect at the DOS prompt.
+
+# ReelMagic MPEG card {#reelmagic}
+
+Adds Sigma Designs' ReelMagic, the card that plays MPEG films over the
+game's picture, for the DOS games that came in a ReelMagic version:
+Return to Zork, The Horde, Lord of the Rings, Dragon's Lair and others.
+Their usual versions don't use it.
+
+The games look for the card's driver, which rust-dos brings along: it is
+**FMPDRV.EXE** on **Z:**. No driver from the disc is needed. Takes effect
+at the DOS prompt.
 
 # PowerVR filtering {#powervr-filter}
 
@@ -532,7 +545,7 @@ loads instantly. Slower speeds are for the feel of it, with the
 # CD-ROM speed {#cd-speed}
 
 Slows CD-ROM drives down to a real drive's speed, from **1x** (150 KB a
-second) to **72x**. **max**, the default, reads at once.
+second) to **72x**. **max**, the default, takes 1 ms a read.
 
 A game made for a slow drive can play its videos, sounds or opening too
 fast with **max**: give it the drive it was made for, such as **2x** for
@@ -731,6 +744,19 @@ Start, or the RetroPad's Y) runs a paused program, and pauses a running
 one. In a LAN room it always runs on,
 whatever this says, as the other players' games would wait for it.
 
+# Priority on a busy PC {#priority}
+
+How Rust-DOS shares a busy Windows computer with other programs. **Auto**
+(the default) gives it a higher priority while a program runs and this
+window is in front, so that a download, a virus scan or a compiler in
+the background doesn't make the game stutter or its sound break up.
+Paused, minimised or in the background, it goes back to normal.
+
+**Normal** never raises it: choose this if other programs, such as one
+that records or streams the game, get too little time. **Higher whenever
+a program runs** raises it in the background too, which can help with a
+VR headset while another window is in front on the desktop.
+
 # Rewind {#rewind}
 
 When **on**, Rust-DOS keeps the last minutes of play: hold **Alt+F11**
@@ -830,7 +856,7 @@ out before you have agreed once: Rust-DOS asks at its first start. **Off**
 skips the check. Press **F2** to save in the base configuration before starting a
 game profile. The change takes effect at the next start.
 
-# Almanac lookups {#almanac-setting}
+# Automatic almanac lookup {#almanac-setting}
 
 As a game starts, Rust-DOS looks it up in almanac.rust-dos.com, which has
 the settings players found best. It sends the program file's name, size and
@@ -841,7 +867,7 @@ yours, Rust-DOS asks whether to use them.
 **ask before using its settings** is the default. **use its settings
 without asking** does so for programs started from the DOS prompt; a game
 on the Games page keeps its own. **off** sends nothing. *Fetch settings
-from Almanac* still works then.
+from Almanac* works either way.
 
 A game on the Games page keeps the settings you accept in its profile. A
 program from the prompt plays with them, and your own come back once it has
@@ -860,7 +886,8 @@ such as the memory size, take effect the next time Rust-DOS starts. Press
 **F2** to save this setting.
 
 The question can offer a player's gamepad mapping too. A game with a
-mapping of your own keeps yours.
+mapping of your own keeps yours. In the libretro core, on a device with a
+touchscreen, it can offer how players use that in the game as well.
 
 # The Almanac {#almanac}
 
@@ -891,8 +918,8 @@ almanac doesn't know of the game, and the notes show with your report.
 If you mapped the gamepad's buttons for the game, the *Gamepad* row says
 whether the mapping is sent. **Left** and **Right** change that, and
 **Enter** shows its lines. The almanac shows them, with your words, to
-everybody. A mapping that may have come with the game isn't sent unless you
-turn it on.
+everybody. The *Touch* row sends the profile's `[touch]` settings or not.
+What may have come with the game isn't sent unless you turn it on.
 
 If you set a speed range (**auto 10000-60000**), the *Speeds* row can send
 it. Turn it on only if you played the game at both speeds.

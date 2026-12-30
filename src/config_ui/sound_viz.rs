@@ -18,7 +18,7 @@ use crate::video::Frame;
 pub struct SoundView {
     /// The sources heard lately, with their last frames, oldest first.
     scopes: Vec<(Channel, Vec<f32>)>,
-    silenced: u16,
+    silenced: u32,
     opl: Option<([ChannelView; 18], crate::opl::Chip, u32)>,
     gus: Option<(Vec<VoiceView>, u32)>,
     midi: Option<(Box<[[u8; 128]; 16]>, u16)>,
@@ -80,9 +80,9 @@ impl VizAction {
     pub fn apply(self, bus: &mut Bus) {
         match self {
             VizAction::Source(channel, solo) => {
-                let bit = 1u16 << channel.index();
-                let all = ((1u32 << CHANNELS) - 1) as u16;
-                let master = 1u16 << Channel::Master.index();
+                let bit = 1u32 << channel.index();
+                let all = (1u32 << CHANNELS) - 1;
+                let master = 1u32 << Channel::Master.index();
                 let mixer = &mut bus.mixer;
                 mixer.silenced = if !solo {
                     mixer.silenced ^ bit
@@ -190,6 +190,7 @@ fn source_label(channel: Channel) -> &'static str {
         Channel::Windows => "Windows",
         Channel::AdlibGold => "AdLib Gold",
         Channel::Cms => "CMS",
+        Channel::ReelMagic => "ReelMagic",
     }
 }
 

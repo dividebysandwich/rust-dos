@@ -1,0 +1,46 @@
+CreateFileMoniker before OLE init 800401F0
+OleInitialize 00000000
+CreateBindCtx 00000000
+CoGetMalloc 00000000
+relative 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <BLOCKS.BRK>
+dotted alternate 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <Blocks.Brk>
+relative equals dotted alternate 00000000
+absolute 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <C:\BRICKS\BLOCKS.BRK>
+missing drive 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <Z:\BRICKS\MISSING.BRK>
+empty 00000000
+  output kind (0 unchanged, 1 null, 2 object) 00000002
+  IsSystemMoniker 00000000
+  kind 00000002
+  GetClassID 00000000
+  class first field 00000303
+  GetDisplayName 00000000
+  name <>
+done

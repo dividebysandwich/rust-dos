@@ -14,7 +14,7 @@ use crate::cpu::Cpu;
 
 /// What a function sets.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Kind {
+pub(super) enum Kind {
     Vertex,
     Color,
     TexCoord,
@@ -27,7 +27,7 @@ enum Kind {
 /// The types of the values: signed and unsigned bytes, shorts and
 /// ints, floats and doubles.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Type {
+pub(super) enum Type {
     B,
     UB,
     S,
@@ -40,7 +40,7 @@ enum Type {
 
 impl Type {
     /// The bytes of a value in memory.
-    fn size(self) -> u32 {
+    const fn size(self) -> u32 {
         match self {
             Type::B | Type::UB => 1,
             Type::S | Type::US => 2,
@@ -93,12 +93,21 @@ fn values(
     }
     let at = *args.get(skip)?;
     let len = n * t.size() as usize;
-    if at == 0 || !cpu.bus.guest_probe(at, len, false) {
+    if at == 0 {
         return None;
     }
-    let mut b = vec![0u8; len];
-    cpu.bus.guest_read_bytes(at, &mut b);
-    decode(args, skip, n, t, Some(&b), kind)
+    // Four doubles at most.
+    let mut b = [0u8; 32];
+    let b = &mut b[..len];
+    // Nearly always plain memory, which one walk of the page tables
+    // finds and reads.
+    if !cpu.bus.guest_read_ram(at, b) {
+        if !cpu.bus.guest_probe(at, len, false) {
+            return None;
+        }
+        cpu.bus.guest_read_bytes(at, b);
+    }
+    decode(args, skip, n, t, Some(b), kind)
 }
 
 /// The `n` values of a call from the bytes of its array, or without
@@ -119,11 +128,14 @@ fn decode(
         }
         for (i, o) in out.iter_mut().enumerate().take(n) {
             let p = &b[i * size as usize..];
-            let word = |k: usize| {
-                let mut w = [0u8; 4];
-                let have = (size as usize).saturating_sub(4 * k).min(4);
-                w[..have].copy_from_slice(&p[4 * k..4 * k + have]);
-                u32::from_le_bytes(w)
+            // Each size by itself, for the same reason as in `floats`.
+            let word = |k: usize| match size {
+                1 => p[0] as u32,
+                2 => u16::from_le_bytes([p[0], p[1]]) as u32,
+                _ => {
+                    let w = &p[4 * k..4 * k + 4];
+                    u32::from_le_bytes([w[0], w[1], w[2], w[3]])
+                }
             };
             *o = t.value(word(0), if t == Type::D { word(1) } else { 0 }, kind);
         }
@@ -220,7 +232,7 @@ fn unit(kind: Kind, args: &[u32]) -> Option<usize> {
 
 /// One of the functions here: what it sets, from how many values of
 /// which type, and whether it takes them in an array.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Spec {
     kind: Kind,
     n: usize,
@@ -229,22 +241,26 @@ pub struct Spec {
 }
 
 impl Spec {
+    pub(super) const fn new(kind: Kind, n: usize, t: Type, array: bool) -> Self {
+        Spec { kind, n, t, array }
+    }
+
     /// The place of the argument that points at the values, for a
     /// function that takes an array.
-    #[inline]
+    #[inline(always)]
     pub fn pointer(&self) -> Option<usize> {
         self.array
             .then_some((self.kind == Kind::MultiTexCoord) as usize)
     }
 
     /// The bytes its values take in memory.
-    #[inline]
+    #[inline(always)]
     pub fn bytes(&self) -> usize {
         self.n * self.t.size() as usize
     }
 
     /// How many argument words the function has.
-    #[inline]
+    #[inline(always)]
     pub fn words(&self) -> usize {
         let values = match (self.array, self.t) {
             (true, _) => 1,
@@ -303,10 +319,35 @@ pub enum Given {
     TexCoord(usize, [f32; 4]),
 }
 
+/// Put the first `n` of `from` in `v`, each as `value` makes it. None
+/// when there are fewer.
+///
+/// A call has 1 to 4 values, and each count is copied by itself: a loop
+/// over `n` of them is compiled to a call of the C library's memcpy, for
+/// each of the hundreds of thousands of calls a second.
+#[inline(always)]
+fn floats<T>(v: &mut [f32; 4], n: usize, from: &[T], value: impl Fn(&T) -> f32) -> Option<()> {
+    match n {
+        1 => v[0] = value(from.first()?),
+        2 => {
+            let from = from.first_chunk::<2>()?;
+            (v[0], v[1]) = (value(&from[0]), value(&from[1]));
+        }
+        3 => {
+            let from = from.first_chunk::<3>()?;
+            (v[0], v[1], v[2]) = (value(&from[0]), value(&from[1]), value(&from[2]));
+        }
+        _ => *v = from.first_chunk::<4>()?.each_ref().map(value),
+    }
+    Some(())
+}
+
 /// What the call of `spec`'s function with the arguments `args` gives,
 /// `array` being the bytes its pointer points at. None when there are
 /// too few of them, and for a texture unit there isn't.
-#[inline]
+///
+/// Inlined, as `direct::attribute` is compiled for some specs alone.
+#[inline(always)]
 pub fn given(spec: &Spec, args: &[u32], array: Option<&[u8]>) -> Option<Given> {
     let Spec { kind, n, t, .. } = *spec;
     if spec.array != array.is_some() {
@@ -317,15 +358,11 @@ pub fn given(spec: &Spec, args: &[u32], array: Option<&[u8]>) -> Option<Given> {
     let mut v = [0.0; 4];
     match (t, array) {
         (Type::F, Some(bytes)) => {
-            let bytes = bytes.get(..spec.bytes())?;
-            for (v, b) in v[..n].iter_mut().zip(bytes.as_chunks::<4>().0) {
-                *v = f32::from_le_bytes(*b);
-            }
+            let bytes = bytes.get(..spec.bytes())?.as_chunks::<4>().0;
+            floats(&mut v, n, bytes, |b| f32::from_le_bytes(*b));
         }
         (Type::F, None) => {
-            for (v, &bits) in v[..n].iter_mut().zip(args.get(skip..skip + n)?) {
-                *v = f32::from_bits(bits);
-            }
+            floats(&mut v, n, args.get(skip..)?, |&bits| f32::from_bits(bits))?;
         }
         _ => v = decode(args, skip, n, t, array, kind)?,
     }

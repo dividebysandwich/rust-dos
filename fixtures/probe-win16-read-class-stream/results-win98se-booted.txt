@@ -1,0 +1,10 @@
+owner before initialization hr=800401F0 data=0 unchanged_after_write=0
+owner null output before initialization hr=800401F0 data=0 unchanged_after_write=0
+owner OleInitialize hr=00000000 data=0 unchanged_after_write=0
+owner after OleInitialize hr=00000000 data=1 unchanged_after_write=1
+owner after OleUninitialize hr=00000000 data=1 unchanged_after_write=1
+child before initialization hr=800401F0 data=0 unchanged_after_write=0
+child OleInitialize hr=00000000 data=0 unchanged_after_write=0
+child null stream hr=80000003 data=1 unchanged_after_write=0
+child after OleUninitialize hr=00000000 data=1 unchanged_after_write=1
+done hr=00000000 data=0 unchanged_after_write=1

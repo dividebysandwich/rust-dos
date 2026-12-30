@@ -39,7 +39,7 @@ impl Cpu {
     /// Whether the current privilege level is 3, whose accesses the page
     /// tables' user/supervisor bits restrict.
     #[inline(always)]
-    fn user(&self) -> bool {
+    pub(crate) fn user(&self) -> bool {
         self.cpl == 3
     }
 

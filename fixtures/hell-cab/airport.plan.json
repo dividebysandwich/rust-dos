@@ -1,0 +1,237 @@
+{
+ "cycles": 60000,
+ "start_time": "1993-12-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "color256": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 15000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 335,
+     "y": 336
+    }
+   ]
+  },
+  {
+   "ms": 25000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 325,
+     "y": 432
+    }
+   ]
+  },
+  {
+   "ms": 48000,
+   "shot": "title",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 432,
+     "y": 415
+    }
+   ]
+  },
+  {
+   "ms": 60000,
+   "shot": "hall"
+  },
+  {
+   "ms": 78000,
+   "shot": "driver"
+  },
+  {
+   "ms": 90000,
+   "shot": "driver-hat"
+  },
+  {
+   "ms": 102000,
+   "shot": "cash-machine",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 400
+    }
+   ]
+  },
+  {
+   "ms": 110000,
+   "shot": "hall-back",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 430,
+     "y": 250
+    }
+   ]
+  },
+  {
+   "ms": 130000,
+   "shot": "exit",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 220
+    }
+   ]
+  },
+  {
+   "ms": 140000,
+   "shot": "cab",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 585,
+     "y": 455
+    }
+   ]
+  },
+  {
+   "ms": 146000,
+   "shot": "meter",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 585,
+     "y": 455
+    }
+   ]
+  },
+  {
+   "ms": 151000,
+   "shot": "meter-gone",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 240
+    }
+   ]
+  },
+  {
+   "ms": 163000,
+   "shot": "cab-near",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 220,
+     "y": 319
+    }
+   ]
+  },
+  {
+   "ms": 171000,
+   "shot": "cab-door",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 35,
+     "y": 455
+    }
+   ]
+  },
+  {
+   "ms": 177000,
+   "shot": "inventory",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 236,
+     "y": 141
+    },
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 236,
+     "y": 141
+    }
+   ]
+  },
+  {
+   "ms": 182000,
+   "shot": "inventory-gone",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 225,
+     "y": 360
+    }
+   ]
+  },
+  {
+   "ms": 194000,
+   "shot": "back-seat",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 620,
+     "y": 250
+    }
+   ]
+  },
+  {
+   "ms": 203000,
+   "shot": "front",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 620,
+     "y": 250
+    }
+   ]
+  },
+  {
+   "ms": 216000,
+   "shot": "side-window"
+  }
+ ],
+ "click_settle_ms": 100
+}

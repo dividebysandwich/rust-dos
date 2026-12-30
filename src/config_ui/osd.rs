@@ -20,6 +20,10 @@ const SHOWN: Duration = Duration::from_millis(2000);
 /// How long a notification shows, and a big one.
 const NOTIFIED: Duration = Duration::from_millis(3500);
 const NOTIFIED_BIG: Duration = Duration::from_millis(6000);
+/// The longest that a notification shows, however long its text is.
+const NOTIFIED_MOST: Duration = Duration::from_millis(20_000);
+/// The most lines of a notification's details.
+const NOTICE_LINES: usize = 12;
 /// How long a remark shows, not counting the time something covers it.
 const REMARKED: Duration = Duration::from_millis(10_000);
 
@@ -208,7 +212,11 @@ impl Osd {
         if self.notice.is_none()
             && let Some((title, detail, big)) = self.queued.pop_front()
         {
-            self.notice = Some((title, detail, now + if big { NOTIFIED_BIG } else { NOTIFIED }));
+            // Long enough to be read.
+            let letters = title.chars().count() + detail.chars().count();
+            let read = Duration::from_millis(50 * letters as u64).min(NOTIFIED_MOST);
+            let shown = if big { NOTIFIED_BIG } else { NOTIFIED };
+            self.notice = Some((title, detail, now + shown.max(read)));
         }
         self.notice.as_ref().map(|(t, d, _)| (t.as_str(), d.as_str()))
     }
@@ -301,8 +309,9 @@ impl Osd {
         // A line too long for the picture goes on under itself.
         let mut lines = Vec::new();
         // The details may name a folder of the host's, and what to do with
-        // it after that: six lines in a picture 320 pixels wide.
-        for (text, color, most) in [(title, draw::KEY, 3), (detail, draw::TEXT, 6)] {
+        // it after that, or where to report a game that runs badly: up to
+        // twelve lines in a picture 320 pixels wide.
+        for (text, color, most) in [(title, draw::KEY, 3), (detail, draw::TEXT, NOTICE_LINES)] {
             let parts = wrap(text, width / 8 - 4, most);
             lines.extend(parts.into_iter().map(|part| (part, color)));
         }
@@ -358,6 +367,30 @@ mod tests {
         osd.set_hint(None);
         assert_eq!(osd.text_at(start + SHOWN), None);
         assert!(osd.is_empty());
+    }
+
+    /// The longest notice: in full, the address too, in a picture of 320 by
+    /// 200, and for long enough to be read.
+    #[test]
+    fn the_warning_of_a_game_that_runs_badly_fits_a_small_picture() {
+        let badly = crate::speedrange::RunsBadly {
+            held: 100_000,
+            minimum: 200_000,
+            auto_helps: true,
+            pace: 0.89,
+            pictures: Some(59.0),
+        };
+        let (title, detail) = badly.told(true);
+        let lines = wrap(&detail, 320 / 8 - 4, NOTICE_LINES);
+        let letters = |text: &str| text.replace(char::is_whitespace, "");
+        assert_eq!(letters(&lines.concat()), letters(&detail), "{lines:?}");
+        let mut osd = Osd::new();
+        let start = Instant::now();
+        osd.notify(title, detail, true);
+        assert!(osd.notice_at(start).is_some());
+        // Long enough to read all of it.
+        assert!(osd.notice_at(start + Duration::from_secs(18)).is_some());
+        assert!(osd.notice_at(start + Duration::from_secs(21)).is_none());
     }
 
     /// A remark's time stops while another message shows or it is held

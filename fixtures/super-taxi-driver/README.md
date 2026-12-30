@@ -26,7 +26,11 @@ name for each run. From the repository root in PowerShell:
 rust-dos-lock shared --name taxi -- python fixtures/run.py fixtures/super-taxi-driver/drive.plan.json --setup game-voodoo3 --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name drive --no-state-cache
 ```
 
-`game-toadforce` plays the same on the ToadForce. Look at these:
+`game-toadforce` plays the same on the ToadForce, and `toadforce-gl` on
+the ToadForce with OpenGL. In its menus the game looks up a colour on its
+back buffer again and again, with `GetPixel`, `SetPixel` and a lock: by
+76 s, 1,233 reads by `GetPixel` are of a surface that the host's GPU has
+(`video.toadforce.host.read_back_rows` in `/api/status`). Look at these:
 
 - `title`: the three cars turn, and their paint has a shine.
 - `taxi`: the wheels and the driver are inside the body, and the sky is

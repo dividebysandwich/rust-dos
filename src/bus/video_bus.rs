@@ -313,6 +313,16 @@ impl Bus {
         self.charge_video(fp + self.video_cost.reads.take());
     }
 
+    /// What the next write into the linear frame buffer is charged before
+    /// its own time, and that of each write of `size` bytes, in
+    /// instruction counts with 16 bits of fraction
+    /// (`charge_video_writes`).
+    #[cfg_attr(not(dynrec), allow(dead_code))]
+    pub(crate) fn lfb_write_time(&self, size: usize) -> (u64, u64) {
+        let pending = self.clock.video_frac as u64 + self.video_cost.reads.get();
+        (pending, self.video_cost.fp[slot(Path::Packed, true, size)])
+    }
+
     /// Note `count` reads of `size` bytes on `path`, charged with the next
     /// write, port access or batch (`charge_video_reads`).
     #[inline]
@@ -351,7 +361,7 @@ impl Bus {
         if each == 0 {
             return None;
         }
-        let left = self.clock.deadline.saturating_sub(self.clock.icount).min(u64::MAX >> 17) << 16;
+        let left = self.clock.due().saturating_sub(self.clock.icount).min(u64::MAX >> 17) << 16;
         let charged = self.clock.video_frac as u64 + self.video_cost.reads.get();
         let n = left.saturating_sub(charged).div_ceil(each);
         Some(n.clamp(1, u32::MAX as u64) as u32)

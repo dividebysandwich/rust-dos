@@ -1553,6 +1553,10 @@ _wfullpath
 _wgetdcwd
 _wgetenv
 _wputenv
+_except_handler2
+__GetMainArgs
+_stat_crtdll
+_fstat_crtdll
 
 DLL USER32.DLL
 RegisterClassA
@@ -2126,6 +2130,11 @@ MessageBoxDlgProc
 WINNLSEnableIME
 WINNLSGetEnableStatus
 WINNLSGetIMEHotkey
+RegisterClass16
+UnregisterClass16
+GetClassInfo16
+CreateWindowEx16
+FindWindow16
 
 DLL GDI32.DLL
 GetStockObject
@@ -8036,6 +8045,69 @@ VddPmApi
 MsDosExtensions
 BootTask
 THHOOK
+LoaderSetOwner
+ClipboardObjectQueryInterface
+ClipboardEnumQueryInterface
+ClipboardAddRef
+ClipboardRelease
+ClipboardGetData
+ClipboardGetDataHere
+ClipboardQueryGetData
+ClipboardGetCanonicalFormat
+ClipboardSetData
+ClipboardEnumFormats
+ClipboardDAdvise
+ClipboardDUnadvise
+ClipboardEnumDAdvise
+ClipboardEnumNext
+ClipboardEnumSkip
+ClipboardEnumReset
+ClipboardEnumClone
+FileMonikerQueryInterface
+FileMonikerGetClassID
+FileMonikerIsDirty
+FileMonikerGetSizeMax
+FileMonikerIsEqual
+FileMonikerHash
+FileMonikerGetDisplayName
+FileMonikerIsSystemMoniker
+FileMonikerUnsupported
+RunningObjectsQueryInterface
+RunningObjectsRegister
+RunningObjectsRevoke
+RunningObjectsIsRunning
+RunningObjectsGetObject
+LockBytesQueryInterface
+LockBytesRelease
+LockBytesReadAt
+LockBytesWriteAt
+LockBytesFlush
+LockBytesSetSize
+LockBytesLockRegion
+LockBytesUnlockRegion
+LockBytesStat
+MemoryStreamQueryInterface
+MemoryStreamRelease
+MemoryStreamRead
+MemoryStreamWrite
+MemoryStreamSeek
+MemoryStreamSetSize
+MemoryStreamCopyTo
+MemoryStreamCommit
+MemoryStreamRevert
+MemoryStreamLockRegion
+MemoryStreamUnlockRegion
+MemoryStreamStat
+MemoryStreamClone
+FileMonikerSave
+LinkMonikerQueryInterface
+LinkMonikerGetClassID
+LinkMonikerSave
+LinkMonikerGetSizeMax
+LinkMonikerGetDisplayName
+LinkMonikerIsSystemMoniker
+BindContextQueryInterface
+BindContextGetRunningObjectTable
 
 MODULE USER
 MessageBox
@@ -8360,6 +8432,7 @@ DlgDirSelectEx
 DlgDirSelectComboBoxEx
 keybd_event
 mouse_event
+ActiveObjectWindow
 
 MODULE GDI
 SetBkColor
@@ -8583,6 +8656,7 @@ GetGlyphOutline
 GetKerningPairs
 CreateHalftonePalette
 FastWindowFrame
+SetMetaFileBitsBetter
 
 MODULE KEYBOARD
 ToAscii
@@ -8963,6 +9037,9 @@ IMalloc_Free
 IMalloc_GetSize
 IMalloc_DidAlloc
 IMalloc_HeapMinimize
+ActiveQueryInterface
+ActiveAddRef
+ActiveRelease
 
 MODULE STORAGE
 StgCreateDocfile
@@ -9574,6 +9651,16 @@ ctype_locale 514
 ??_7istream_withassign@@6B@ 4
 ??_7ostream_withassign@@6B@ 4
 standard_filebufs 352
+_fileinfo 4
+_aexit_rtn 4
+_basemajor_dll 4
+_baseminor_dll 4
+_baseversion_dll 4
+_cpumode_dll 4
+_osmajor_dll 4
+_osminor_dll 4
+_osmode_dll 4
+_osversion_dll 4
 
 VARS DDRAW.DLL
 IsLostCache 4096
