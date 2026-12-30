@@ -6909,8 +6909,8 @@ fn find_device_gives_the_rgb_device_for_any_software_device() {
     put32(&mut d, SEARCH_MONO, 92);
     put32(&mut d, SEARCH_MONO + 4, D3DFDS_COLORMODEL);
     put32(&mut d, SEARCH_MONO + 12, D3DCOLOR_MONO);
-    // The results' dwSize: IDirect3D3's twice, then IDirect3D2's.
-    for (i, size) in [524, 524, 428, 428].into_iter().enumerate() {
+    // Ask for a shorter and a longer result than the interface's.
+    for (i, size) in [364, 524, 524, 428].into_iter().enumerate() {
         put32(&mut d, FOUND + FOUND_SIZE * i as u32, size);
     }
     let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
@@ -6944,6 +6944,11 @@ fn find_device_gives_the_rgb_device_for_any_software_device() {
     // The first word of each device's GUID.
     let found = |i: u32| peek(&cpu, data + FOUND + FOUND_SIZE * i + 4);
     assert_eq!([found(0), found(2), found(3)], [RGB, RGB, RAMP]);
+    for (index, spacing, reported) in [(0, 172, 252), (2, 252, 204), (3, 204, 204)] {
+        let hw = data + FOUND + FOUND_SIZE * index + 20;
+        assert_eq!(peek(&cpu, hw), reported);
+        assert_eq!(peek(&cpu, hw + spacing), reported);
+    }
 }
 
 /// The Voodoo3's HAL description, as Direct3D 5's device list gives it,

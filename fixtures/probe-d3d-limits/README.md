@@ -21,20 +21,27 @@ CreateDevice.
 
 In `results.txt`, the device is the first DWORD of its GUID. For both
 descriptors, the fields are dwSize, dwFlags masked to 0x600 (hex), then
-dwMaxBufferSize and dwMaxVertexCount. Each series of GetCaps calls uses
-172, 204 and 252 bytes, in that order. Each shorter input has a marker
-just beyond its declared end. It stays at abcdef even though GetCaps
-returns 252 in dwSize. The enumeration and search use each interface's
-own descriptor size.
+dwMaxBufferSize and dwMaxVertexCount. For FindDevice and GetCaps, the
+suffix 0 means both limit flags start clear and 1 means both start set.
+Each call seeds the hardware and software counts and buffer sizes with
+distinct nonzero values outside the observed range.
 
-For FindDevice and GetCaps, the suffix 0 means both limit flags start
-clear and 1 means both start set. Each call seeds the hardware and
-software counts and buffer sizes with distinct nonzero values outside
-the observed range. In each pair both calls returned the same limits.
+FindDevice gets room for two 172, 204 or 252 byte descriptors on each
+interface. Both nested sizes start with invalid values to distinguish
+a returned size from an unchanged field. GetCaps gets every pair of
+these sizes. Each DWORD after the requested ends through byte 252 has
+its own marker. The changed count reports how many markers the call
+overwrote.
+
+Each successful search spaces the descriptors according to the outer
+size. Their own sizes match the interface (172, 204 and 252 bytes).
+GetCaps returns 252 in both headers for all nine size combinations
+and leaves every marker intact.
 
 - The HAL (84e63de0) has both flags clear and values 0 and 1024 in both
-  descriptors. The emulator uses this Voodoo3 result for its common HAL
-  profile, including the synthetic ToadForce.
+  descriptors. The synthetic ToadForce uses the Voodoo3 profile.
+  Banshee and add-on 3dfx boards retain their previous HAL limits
+  until their own drivers can be measured.
 - RGB (a4665c60) and Ramp (f2086b20) have both flags set and values 0 and
   2021 in their software descriptor. Their hardware limits are zero.
   IDirect3D3 neither lists nor creates Ramp. IDirect3D2 also lists MMX
