@@ -40,8 +40,8 @@
       "shot": "boot",
       "input": [
         {
-          "type": "wait_frame",
-          "hash": "9ce43e5c23568d67de1ea358",
+          "type": "wait_address",
+          "lin": "0040719D",
           "label": "config",
           "timeout_ms": 60000
         }
