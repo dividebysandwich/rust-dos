@@ -1082,7 +1082,8 @@ impl Mirror {
     #[cold]
     #[inline(never)]
     fn drop_commands(&mut self) {
-        self.commands.retain(|c| matches!(c, Command::FreeTexture(_)));
+        self.commands
+            .retain(|c| matches!(c, Command::FreeTexture(_)));
         self.open.clear();
         self.forget_textures();
         self.layout = None;
