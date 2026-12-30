@@ -12834,6 +12834,7 @@ fn xlat_among_a_run_of_accesses_adds_al_alone() {
 fn host_bytes(paging: bool, instr: impl Fn(&mut CodeAssembler) -> Result<(), IcedError> + Copy) -> u64 {
     let run = |copies: usize| {
         let (mut a, mut b) = twins(|rig| {
+            rig.cpu.model = rust_dos::cpu::CpuModel::PentiumMmx;
             let (dir, table) = (0x80000u32, 0x81000u32);
             rig.write32(dir, table | 3);
             for i in 0..1024u32 {
@@ -13557,8 +13558,7 @@ fn mmx_instructions_run_as_their_handlers() {
 /// (`DynState::check_fpu_values`).
 ///
 /// Each of these mistakes, put into the recompiler on purpose, made it
-/// fail, also without the code's own check. After a change to the test, try
-/// them again:
+/// fail. After a change to the test, try them again:
 /// - What is known isn't forgotten at an x87 instruction (`fpu_guard`), at
 ///   EMMS, or at an instruction that a handler runs.
 /// - A jump's target keeps what is known on the way that doesn't jump
