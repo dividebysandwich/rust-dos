@@ -226,10 +226,10 @@ impl Surface {
     /// none (a blit's source, GetPixel). Of a DIB section in a
     /// ToadForce's memory (the DC of a surface that the host renderer
     /// draws into), only the rows of `area` are read back from the
-    /// host's GPU. A function that puts pixels too has the whole surface
-    /// fetched, unless card memory has the rows it reads already, as the
-    /// pixels around those put may be needed when they go to the GPU
-    /// (`Gpu::push`).
+    /// host's GPU. A function that reads pixels and puts others has the
+    /// whole surface fetched, unless card memory has the rows it reads
+    /// already, as the pixels around those put may be needed when they go
+    /// to the GPU (`Gpu::push`).
     pub fn area_to_read(cpu: &mut Cpu, target: Target, area: Rect) -> Option<Surface> {
         Surface::load_area_as(cpu, target, area, Purpose::Read)
     }
@@ -241,10 +241,26 @@ impl Surface {
     /// Banshee's or Voodoo3's memory (a DirectDraw surface's DC), whose
     /// reads wait for the 3D drawing queued before them, and whose
     /// writes then take their turn behind it (`Bus::guest_write_runs`),
-    /// as the card's do. Elsewhere reading costs less than keeping track
-    /// of the pixels put, and the pixels are read.
+    /// as the card's do; or one in a ToadForce's memory whose pixels the
+    /// host's GPU has, where a read fetches the whole surface and the
+    /// writes go to the GPU by themselves. Elsewhere reading costs less
+    /// than keeping track of the pixels put, and the pixels are read.
     pub fn area_to_write(cpu: &mut Cpu, target: Target, area: Rect) -> Option<Surface> {
         Surface::load_area_as(cpu, target, area, Purpose::Put)
+    }
+
+    /// `area_to_write` for a function that puts single pixels, lines or
+    /// text: on a DIB section with a ToadForce as the display adapter.
+    /// Elsewhere it loads the whole rows of `area`, as `load` does.
+    pub fn rows_to_write(cpu: &mut Cpu, target: Target, area: Rect) -> Option<Surface> {
+        let section = match target {
+            Target::Bitmap(handle) => gdi(cpu).bitmap(handle).is_some_and(|b| b.dib.is_some()),
+            _ => false,
+        };
+        if section && cpu.bus.toadforce() {
+            return Surface::area_to_write(cpu, target, area);
+        }
+        Surface::load(cpu, target, area.top, area.bottom)
     }
 
     fn load_area_as(
@@ -356,7 +372,7 @@ impl Surface {
                     (at, (last - first) as usize * pitch + span)
                 });
                 let unread = match (bytes, purpose) {
-                    (Some((at, len)), Purpose::Put) => cpu.bus.guest_in_card_memory(at, len),
+                    (Some((at, len)), Purpose::Put) => cpu.bus.guest_read_waits(at, len),
                     (Some((at, len)), Purpose::Read) => {
                         cpu.bus.toadforce_will_read(at, len);
                         false

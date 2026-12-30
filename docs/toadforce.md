@@ -1347,12 +1347,12 @@ has an OpenGL 3.2 or an OpenGL ES 3.0 context, unless
   to write a picture into it, as Nocturne does with its backgrounds,
   so costs one copy of that picture to the GPU. A surface written in
   parts of pixels, or in more than 1024 rectangles, goes in a few
-  larger rectangles when the program read it first: the pixels fetched
-  for the read (below) fill them around the written ones. MechWarrior 3
-  does this with the compass and crosshair it blends into every frame.
-  Where the rectangles' rows were read back alone (above), card memory
-  has the pixels around the written ones already. Otherwise the surface
-  is read back around what was written and copied to the host again.
+  larger rectangles, with the pixels fetched for the program's reads
+  (below) around the written ones. MechWarrior 3 does this with the
+  compass and crosshair it blends into every frame. Where the
+  rectangles' rows were read back alone (above), card memory has the
+  pixels around the written ones already. With neither, the surface is
+  fetched for them then.
 - **What the program reads.** Handing out a surface's address, at a
   lock, reads nothing back either (`win32::screen::expose` only runs the
   queue). A read of the frame buffer has the bus shared (`Bus::read_8`),
@@ -1369,10 +1369,17 @@ has an OpenGL 3.2 or an OpenGL ES 3.0 context, unless
   `Bus::toadforce_will_read`, `Gpu::fetch_rows`), as a driver's read
   does, within the same limits, and the bus then finds them there.
   Jane's F/A-18 copies 64 rows of its 640x480 back buffer this way in
-  every picture: 81,920 bytes, where the whole buffer has 614,400. A
-  function that changes pixels it reads has the whole surface fetched,
-  unless card memory has the rows it reads already, as the pixels around
-  the ones it wrote may be needed when they go to the host. A picture
+  every picture: 81,920 bytes, where the whole buffer has 614,400. One
+  that puts pixels without reading any (lines, shapes and text in the
+  pen's, brush's or text's own color, `SetPixel`, and a blit whose
+  raster operation leaves out the destination) reads nothing and writes
+  the pixels it puts, each run of them on its own
+  (`Surface::area_to_write`, `Bus::guest_read_waits`). Super Taxi Driver
+  2000 draws the needle of its speedometer this way, one `LineTo` in
+  every picture. A function that changes pixels it reads has the whole
+  surface fetched, unless card memory has the rows it reads already, as
+  the pixels around the ones it wrote may be needed when they go to the
+  host. A picture
   that needs the whole surface after reads of rows, for such a function,
   for a lock or past the limits, had those reads for nothing, and each
   waited for the GPU. For each of them, GDI's reads in the next eight

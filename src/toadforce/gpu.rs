@@ -44,8 +44,8 @@
 //!   goes in a few larger ones, with the fetched pixels between the
 //!   written ones, as a game needs that blends its own display into
 //!   each frame. Card memory has those pixels itself in rows that were
-//!   read back (below). With neither, the surface is read back around
-//!   what was written. So a program that locks its back buffer and
+//!   read back (below). With neither, the surface is fetched for them
+//!   then. So a program that locks its back buffer and
 //!   writes all of it, as one with drawn backgrounds does every frame,
 //!   costs one upload, and one that only reads costs the read-back a
 //!   lock used to.
@@ -1290,6 +1290,19 @@ impl Gpu {
             .any(|a| overlap((offset, end), range(&a.surface)))
     }
 
+    /// Whether a read of the bytes `bytes` would wait for the host: a
+    /// surface that is ahead has all of them, its pixels aren't fetched,
+    /// and card memory hasn't the rows they are in (`fetch_rows`).
+    pub fn unfetched(&self, bytes: (u32, u32)) -> bool {
+        let of = &self.fetched.borrow().of;
+        let inside = |s: &Surface| range(s).0 <= bytes.0 && bytes.1 <= range(s).1;
+        let Some(a) = self.ahead.iter().find(|a| inside(&a.surface)) else {
+            return false;
+        };
+        let rows = rows_of(&a.surface, bytes).unwrap_or((0, a.surface.height));
+        !of.contains(&a.surface) && !a.back.holds(rows.0, rows.1)
+    }
+
     /// The surfaces that are ahead, as translated code notes its writes
     /// into them itself (`Bus::lfb_direct`, the first `lfb::NOTES` of
     /// them), in the order `writing` goes through them.
@@ -1729,8 +1742,10 @@ impl Gpu {
     }
 
     /// Before the host uses its copies: what the processor wrote of
-    /// the surfaces that are ahead goes to them (`Host::write`). One
-    /// the host doesn't write is read back around what was written. The
+    /// the surfaces that are ahead goes to them (`Host::write`). Where
+    /// that needs the pixels around the written ones and nothing fetched
+    /// them, they are fetched here, and the surface stays ahead. One the
+    /// host doesn't write is read back around what was written. The
     /// host then changes the bytes `changed`: pixels fetched of them for
     /// the program's reads go.
     #[inline]
@@ -1749,6 +1764,8 @@ impl Gpu {
             ahead,
             fetched,
             writes,
+            read_backs,
+            by_cause,
             ..
         } = self;
         let Fetched { bytes: pixels, of } = fetched.get_mut();
@@ -1767,20 +1784,32 @@ impl Gpu {
             }
             // Too many rectangles, or parts of pixels: a few larger
             // rectangles have the pixels around the written ones too,
-            // from the host's pixels fetched for the program's reads, or
-            // where card memory has them, in rows read back.
+            // where card memory has them, in rows read back, or from the
+            // host's pixels: those fetched for the program's reads, or
+            // fetched now, where nothing read them before the write (GDI's
+            // lines and text, `Bus::guest_read_waits`).
             let rects = rects.or_else(|| {
-                let fetched = of.contains(&a.surface);
-                if !fetched && a.back.is_empty() {
-                    return None;
-                }
                 let rects = a.written.around(&a.surface);
-                if fetched {
-                    a.written.fill(&a.surface, &rects, pixels, memory);
-                    return Some(rects);
+                if !of.contains(&a.surface) {
+                    let there = |r: &Rect| a.back.holds(r.top, r.top + r.height);
+                    if rects.iter().all(there) {
+                        return Some(rects);
+                    }
+                    if pixels.len() != memory.len() {
+                        *pixels = vec![0; memory.len()];
+                    }
+                    let host = host.get_mut().as_mut()?;
+                    if !host.read_back(&a.surface, pixels, None) {
+                        return None;
+                    }
+                    let s = &a.surface;
+                    read_backs.surfaces += 1;
+                    read_backs.bytes += u64::from(s.width * s.height * s.format.bytes());
+                    by_cause[Cause::Program as usize] += 1;
+                    of.push(*s);
                 }
-                let there = |r: &Rect| a.back.holds(r.top, r.top + r.height);
-                rects.iter().all(there).then_some(rects)
+                a.written.fill(&a.surface, &rects, pixels, memory);
+                Some(rects)
             });
             let wrote = match (&rects, host.get_mut().as_mut()) {
                 (Some(rects), Some(host)) => host.write(&a.surface, rects, memory),

@@ -49,6 +49,9 @@ enum Load {
     Columns,
     /// Those columns, unread where reading waits (`Canvas::open_to_write`).
     Unread,
+    /// The rows, or on a ToadForce's surface those columns, unread where
+    /// reading waits (`Canvas::open_to_put`).
+    Put,
     /// The rows, for a function that stores none (`Surface::area_to_read`).
     ReadOnly,
 }
@@ -91,14 +94,29 @@ impl Canvas {
         Canvas::open_area(cpu, hdc, bounds, Load::Unread)
     }
 
+    /// `open` for a function that puts each pixel it draws without reading
+    /// it first: lines, shapes and text. Of a surface that a ToadForce's
+    /// host renderer draws into, it loads only the columns within
+    /// `bounds`, and doesn't read them where that would wait for the
+    /// host's GPU (`Surface::rows_to_write`).
+    pub fn open_to_put(cpu: &mut Cpu, hdc: u32, bounds: Rect) -> Option<Canvas> {
+        Canvas::open_area(cpu, hdc, bounds, Load::Put)
+    }
+
     /// `open` for a function that only reads the pixels within `bounds`,
     /// or that finds out from them where it draws, which is no further
-    /// than the DC shows. SetPixel opens it so too: a menu or a dialog
-    /// over the pixel doesn't hear of it on Windows 98 SE
-    /// (fixtures/probe-savebits-drawing).
+    /// than the DC shows.
     pub fn open_to_read(cpu: &mut Cpu, hdc: u32, bounds: Rect) -> Option<Canvas> {
         let place = dc::place(cpu, hdc)?;
         Canvas::open_place(cpu, hdc, bounds, Load::Rows, place)
+    }
+
+    /// `open_to_put` for SetPixel: a menu or a dialog over the pixel
+    /// doesn't hear of it on Windows 98 SE
+    /// (fixtures/probe-savebits-drawing).
+    fn open_pixel(cpu: &mut Cpu, hdc: u32, bounds: Rect) -> Option<Canvas> {
+        let place = dc::place(cpu, hdc)?;
+        Canvas::open_place(cpu, hdc, bounds, Load::Put, place)
     }
 
     /// `open_to_read` for a function that puts no pixel at all, and
@@ -141,6 +159,7 @@ impl Canvas {
             Load::Rows => Surface::load(cpu, place.target, area.top, area.bottom)?,
             Load::Columns => Surface::load_area(cpu, place.target, area)?,
             Load::Unread => Surface::area_to_write(cpu, place.target, area)?,
+            Load::Put => Surface::rows_to_write(cpu, place.target, area)?,
             Load::ReadOnly => {
                 let rows = Rect::new(0, area.top, i32::MAX, area.bottom);
                 Surface::area_to_read(cpu, place.target, rows)?
@@ -933,6 +952,16 @@ fn bounds_of(points: &[(i32, i32)], extra: i32) -> Rect {
     r.inflate(extra, extra)
 }
 
+/// Which `Canvas::open` a function takes that draws with `rop2`: one that
+/// puts the pen's or brush's color itself (R2_COPYPEN) reads no pixel.
+fn open_with(rop2: u32) -> fn(&mut Cpu, u32, Rect) -> Option<Canvas> {
+    if rop2 == dc::R2_COPYPEN {
+        Canvas::open_to_put
+    } else {
+        Canvas::open
+    }
+}
+
 /// Draw outlines and fills: `figures` are device points; closed figures
 /// are filled with the brush, if `fill` says so, and all are stroked
 /// with the pen.
@@ -952,7 +981,7 @@ fn draw_figures(
         .map_or(1, |p| dc.width_to_device(p.width));
     // Only a wide pen draws beside the points (`paint::drew_under`).
     let bounds = bounds_of(&all, if pen_width > 1 { pen_width } else { 0 });
-    let Some(mut c) = Canvas::open(cpu, hdc, bounds) else {
+    let Some(mut c) = open_with(dc.attrs.rop2)(cpu, hdc, bounds) else {
         return true;
     };
     let (ox, oy) = c.origin;
@@ -1202,7 +1231,7 @@ pub(super) fn rectangle_in(cpu: &mut Cpu, hdc: u32, dc: &Dc, r: Rect) -> Option<
         .pen(dc.attrs.pen)
         .map_or(1, |p| dc.width_to_device(p.width));
     let extra = if pen_width > 1 { pen_width.min(16) } else { 0 };
-    let Some(mut c) = Canvas::open(cpu, hdc, r.inflate(extra, extra)) else {
+    let Some(mut c) = open_with(dc.attrs.rop2)(cpu, hdc, r.inflate(extra, extra)) else {
         return Some(TRUE);
     };
     let rop2 = dc.attrs.rop2;
@@ -4203,7 +4232,7 @@ pub fn set_pixel(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(super::CLR_INVALID);
     };
     let (x, y) = dc.to_device(args[1] as i32, args[2] as i32);
-    let Some(mut c) = Canvas::open_to_read(cpu, hdc, Rect::new(x, y, x + 1, y + 1)) else {
+    let Some(mut c) = Canvas::open_pixel(cpu, hdc, Rect::new(x, y, x + 1, y + 1)) else {
         return Some(super::CLR_INVALID);
     };
     let v = value_for(cpu, &dc, &c.surface, args[3]);
@@ -4308,7 +4337,7 @@ pub fn ext_flood_fill(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Fill the region `region` (device coordinates of `hdc`) with the brush
 /// `brush` through `rop2`.
 fn fill_region(cpu: &mut Cpu, hdc: u32, region: &Region, brush: u32, rop2: u32) -> bool {
-    let Some(mut c) = Canvas::open(cpu, hdc, region.bounds()) else {
+    let Some(mut c) = open_with(rop2)(cpu, hdc, region.bounds()) else {
         return gdi(cpu).dc(hdc).is_some();
     };
     let f = brush_fill(cpu, &c, brush);
@@ -4523,7 +4552,7 @@ fn fill_figures(cpu: &mut Cpu, hdc: u32, figures: &[Vec<(i32, i32)>]) {
         return;
     };
     let all: Vec<(i32, i32)> = figures.iter().flatten().copied().collect();
-    let Some(mut c) = Canvas::open(cpu, hdc, bounds_of(&all, 0)) else {
+    let Some(mut c) = open_with(dc.attrs.rop2)(cpu, hdc, bounds_of(&all, 0)) else {
         return;
     };
     let (ox, oy) = c.origin;
@@ -4927,7 +4956,7 @@ pub fn device_line(cpu: &mut Cpu, hdc: u32, a: (i32, i32), b: (i32, i32), color:
         a.0.max(b.0) + 1,
         a.1.max(b.1) + 1,
     );
-    let Some(mut c) = Canvas::open(cpu, hdc, bounds) else {
+    let Some(mut c) = Canvas::open_to_put(cpu, hdc, bounds) else {
         return;
     };
     let dc = c.dc.clone();

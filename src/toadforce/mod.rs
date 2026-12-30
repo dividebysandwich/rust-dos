@@ -341,6 +341,12 @@ impl ToadForce {
         self.gpu.ahead_over(offset, len)
     }
 
+    /// Whether a read of the bytes `range` of card memory would wait for
+    /// the host renderer (`gpu::Gpu::unfetched`).
+    pub fn unfetched(&self, range: (u32, u32)) -> bool {
+        self.gpu.unfetched(range)
+    }
+
     /// What translated code needs to write card memory by itself as
     /// `writing` and `wrote` see the writes (`Bus::lfb_direct`): where
     /// the host's copies count the writes to each page
