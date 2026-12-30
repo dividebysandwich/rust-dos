@@ -439,27 +439,35 @@ fn advance(cpu: &mut Cpu, a: &[u32], skip: bool) -> Option<u32> {
     let count = a[1].min(n.saturating_sub(e.index));
     if !skip {
         if (a[3] == 0 && a[1] != 1)
-            || (a[3] != 0 && put32(cpu, a[3], count).is_err())
+            || (a[3] != 0 && put32(cpu, a[3], 0).is_err())
             || a[2] == 0
             || !cpu.bus.guest_probe(a[2], count as usize * 4, true)
         {
             return Some(E_POINTER);
         }
+        // Prepare both blocks before taking references or publishing
+        // either pointer. The filter owns the cached blocks.
+        let mut blocks = [0; 2];
         for i in 0..count {
-            let at = a[2] + 4 * i;
-            if let Some(t) = &t {
-                let p = filter::new_media_type(cpu, t);
-                if p == 0 {
-                    return Some(E_OUTOFMEMORY);
-                }
-                cpu.bus.guest_write_32(at, p);
+            let at = if let Some(t) = &t {
+                filter::new_media_type(cpu, t)
             } else {
                 let v = if i + e.index == 0 { INPUT } else { OUTPUT };
-                let hr = pin(cpu, e.owner, v, at);
-                if hr != S_OK {
-                    return Some(hr);
-                }
+                block(cpu, e.owner, v).unwrap_or(0)
+            };
+            if at == 0 {
+                return Some(E_OUTOFMEMORY);
             }
+            blocks[i as usize] = at;
+        }
+        for i in 0..count {
+            if e.pins {
+                hold(cpu, e.owner);
+            }
+            cpu.bus.guest_write_32(a[2] + 4 * i, blocks[i as usize]);
+        }
+        if a[3] != 0 {
+            cpu.bus.guest_write_32(a[3], count);
         }
     }
     e.index += count;
@@ -496,7 +504,7 @@ fn start(cpu: &mut Cpu, job: u32, id: u32, args: &[u32]) -> Option<u32> {
     reserve(cpu)?;
     if job == RECEIVE {
         let d = decoder(cpu, id)?;
-        if d.receiving {
+        if d.receiving || d.transitioning {
             return Some(VFW_E_WRONG_STATE);
         }
         d.receiving = true;
@@ -1019,9 +1027,40 @@ fn frame(h: &[u8]) -> Option<(usize, u32, u16)> {
 }
 
 impl Stream {
-    // A few preceding frames restore the bit reservoir and synthesis
-    // filter after a save/load. Keep compressed data only. Replaying
-    // this bounded prefix avoids serializing a host decoder.
+    // Rebuild the reservoir before the frames that warm up the hybrid
+    // and synthesis filters. MPEG-1's main_data_begin has nine bits,
+    // MPEG-2's eight. At 8 kb/s a stereo frame may contribute just one
+    // byte after the four-byte header, CRC and side information.
+    #[cfg(feature = "cdaudio")]
+    fn remember(&mut self, frame: Vec<u8>, rate: u32, channels: u16) {
+        const WARMUP: usize = 4;
+        self.history.push(frame);
+        let Some(before) = self.history.len().checked_sub(WARMUP) else {
+            return;
+        };
+        let (limit, side) = match (rate >= 32000, channels) {
+            (true, 1) => (511, 17),
+            (true, _) => (511, 32),
+            (false, 1) => (255, 9),
+            (false, _) => (255, 17),
+        };
+        let mut bytes = 0;
+        for i in (0..before).rev() {
+            let b = &self.history[i];
+            let crc = if b.get(1).is_some_and(|x| x & 1 == 0) {
+                2
+            } else {
+                0
+            };
+            bytes += b.len().saturating_sub(4 + crc + side);
+            if bytes >= limit || before - i == 255 {
+                self.history.drain(..i);
+                break;
+            }
+        }
+    }
+
+    // Replaying the compressed prefix avoids serializing a host decoder.
     #[cfg(feature = "cdaudio")]
     fn decode(&mut self, bytes: &[u8], rate: u32, channels: u16) {
         use symphonia::core::{
@@ -1066,10 +1105,7 @@ impl Stream {
                         .extend(samples.iter().flat_map(|x| x.to_le_bytes()));
                 }
             }
-            self.history.push(b.to_vec());
-            if self.history.len() > 16 {
-                self.history.remove(0);
-            }
+            self.remember(b.to_vec(), rate, channels);
             offset += n;
         }
         self.partial.drain(..offset);
@@ -1342,6 +1378,23 @@ mod tests {
         all.decode(&long, 44100, 2);
         assert_eq!(split.pcm.len(), 56 * 4608);
         assert!(split.pcm == all.pcm);
+    }
+
+    #[test]
+    fn small_main_data_frames_need_more_than_sixteen_frames_of_history() {
+        // The probe README describes how to encode this test tone.
+        let tone = include_bytes!("../../../tests/common/cdimage/audio/low-rate.mp3");
+        let mut split = Stream::default();
+        for part in tone.chunks(509) {
+            split.decode(part, 24000, 2);
+        }
+        // Each 24-byte frame contributes only three main-data bytes.
+        // The last four frames also prime the synthesis filter.
+        assert_eq!(split.history.len(), 255 / 3 + 4);
+        let mut whole = Stream::default();
+        whole.decode(tone, 24000, 2);
+        assert!(whole.pcm.iter().any(|&b| b != 0));
+        assert!(split.pcm == whole.pcm);
     }
 
     #[test]

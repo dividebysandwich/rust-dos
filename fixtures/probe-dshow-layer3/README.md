@@ -56,3 +56,16 @@ When In disconnects first, Out keeps the renderer and the original
 After a 22,050 Hz source connects, Out enumerates 22,050 Hz but still
 reports 44,100 Hz for its connection. Windows allows pause, run and
 stop in this state. The probe sends no samples with mismatched types.
+
+The Rust split-frame regression also uses `low-rate.mp3`, ten repeats
+of the repository's 440 Hz and 660 Hz test tone. This MPEG-2 stereo
+stream has just three bytes of main data in each 24-byte frame. Some
+frames refer back 155 bytes. Reproduce the input from the repository
+root with FFmpeg and the LAME encoder.
+
+```sh
+rust-dos-lock shared --name low-rate -- ffmpeg -stream_loop 9 \
+    -i tests/common/cdimage/audio/tone.wav -map_metadata -1 \
+    -ar 24000 -ac 2 -codec libmp3lame -ab 8k -write_xing 0 \
+    -id3v2_version 0 -f mp3 low-rate.mp3
+```
