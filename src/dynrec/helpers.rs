@@ -77,6 +77,8 @@ pub const NEAR_DEADLINE: u64 = super::MAX_BLOCK as u64;
 pub const DIFFERS: u32 = 0;
 pub const NOT_A_SINGLE: u32 = 1;
 pub const NOT_STALE: u32 = 2;
+/// Of physical register `i`, and of the stack top and the tags.
+pub const NOT_MMX: u32 = 3;
 
 /// A memory operand handle at or above this is `SLOW + slot`: the operand
 /// isn't plain RAM in one page, and loads and stores go through
@@ -893,8 +895,9 @@ macro_rules! jit_fn {
 
 jit_fn! {
     /// `Gen::check_values`: before the instruction at `eip`, `what` is
-    /// wrong for ST(`i`), whose host register holds `host`. The panic goes
-    /// on where the code returns to Rust, as a handler's does.
+    /// wrong for ST(`i`), whose host register holds `host` (`NOT_MMX`: for
+    /// MM`i`). The panic goes on where the code returns to Rust, as a
+    /// handler's does.
     fn value_differs(ctx: *mut JitCtx, eip: u32, i: u32, what: u32, host: u64, cpu: u64) -> () {
         // SAFETY: as in `jit_fallback`.
         let ctx = unsafe { &mut *ctx };
@@ -905,6 +908,7 @@ jit_fn! {
             let what = match what {
                 DIFFERS => format!("is {cpu:016X}, its host register {host:016X}"),
                 NOT_A_SINGLE => format!("is marked as a single's value, but holds {host:016X}"),
+                NOT_MMX => panic!("MMX: before {eip:08X}, MM{i}, the tags or the top aren't as known"),
                 _ => "is known to be a double, but has 80 bits of its own".to_string(),
             };
             panic!("x87 values: before {eip:08X}, ST({i}) {what}")

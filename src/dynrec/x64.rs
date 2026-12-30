@@ -1649,9 +1649,36 @@ struct Merge {
     fpu_top: Option<u8>,
     fpu_rounding: Option<u8>,
     osfxsr_checked: bool,
+    mmx: MmxKnown,
     /// Set where `to` is translated: where its code starts, and the
     /// counts, cached registers and flags there.
     entry: Option<(DynamicLabel, i32, Cache, bool)>,
+}
+
+/// What the code being generated knows the `Cpu` to hold after the MMX
+/// instructions of the block, which then don't check or store it again.
+/// Each keeps it so: a handler that runs one after all (`Gen::bail`)
+/// leaves what its operations would. An x87 instruction, EMMS and a
+/// handler's instruction may change it, and forget it.
+#[derive(Clone, Copy, Default)]
+struct MmxKnown {
+    /// The stack top is 0 and all registers are tagged valid.
+    entered: bool,
+    /// The MMn (bit n) that aren't stale (`f80::FpuRegs`), and of those
+    /// the ones whose sign and exponent are all ones.
+    fresh: u8,
+    ones: u8,
+}
+
+impl MmxKnown {
+    /// What holds in both.
+    fn and(self, other: MmxKnown) -> MmxKnown {
+        MmxKnown {
+            entered: self.entered && other.entered,
+            fresh: self.fresh & other.fresh,
+            ones: self.ones & other.ones,
+        }
+    }
 }
 
 struct Gen<'a> {
@@ -1759,6 +1786,7 @@ struct Gen<'a> {
     /// Whether an SSE instruction of the block has checked CR4's OSFXSR,
     /// which doesn't change within it.
     osfxsr_checked: bool,
+    mmx: MmxKnown,
     /// The host registers that hold FPU registers' doubles, per instruction
     /// those as it ends, and per operation the registers read after it.
     values: Values,
@@ -1911,6 +1939,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         fpu_top: data.fpu_top,
         fpu_rounding: data.fpu_rounding,
         osfxsr_checked: false,
+        mmx: MmxKnown::default(),
         values: Values::default(),
         values_end: if values_live.is_empty() { Vec::new() } else { vec![(Values::default(), None); n] },
         values_live,
@@ -1947,6 +1976,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                 g.fpu_top = None;
                 g.fpu_rounding = None;
                 g.values.forget();
+                g.mmx = MmxKnown::default();
                 g.cache.loaded = 0;
                 if let Some(seg) = super::block::loaded_segment(&data.instrs[ix]) {
                     g.loaded_segs |= 1 << seg as u8;
@@ -4184,12 +4214,15 @@ impl Gen<'_> {
                 });
             }
             Uop::EnterMmx => {
-                // (FPU_TAG_VALID is 0.)
-                dynasm!(self.ops
-                    ; .arch x64
-                    ; mov QWORD [rbx + FPU_TOP], 0
-                    ; mov QWORD [rbx + FPU_TAGS], 0
-                );
+                if !self.mmx.entered {
+                    // (FPU_TAG_VALID is 0.)
+                    dynasm!(self.ops
+                        ; .arch x64
+                        ; mov QWORD [rbx + FPU_TOP], 0
+                        ; mov QWORD [rbx + FPU_TAGS], 0
+                    );
+                    self.mmx.entered = true;
+                }
                 self.fpu_known = 0xFF;
                 self.fpu_top = Some(0);
                 self.values.forget();
@@ -4202,6 +4235,7 @@ impl Gen<'_> {
                     ; mov QWORD [rbx + FPU_TAGS], rax
                 );
                 self.fpu_known = 0;
+                self.mmx = MmxKnown::default();
             }
             Uop::LoadFlags { t, size } => {
                 let at = self.ops.new_dynamic_label();
@@ -4386,6 +4420,28 @@ impl Gen<'_> {
             dynasm!(self.ops ; .arch x64 ; cmp BYTE [rbx + rax + FPU_STALE], 1);
             self.value_check(i, NOT_STALE);
         }
+        self.check_mmx();
+    }
+
+    /// Check that the `Cpu` holds what is known of the MMX state.
+    fn check_mmx(&mut self) {
+        if self.mmx.entered {
+            dynasm!(self.ops
+                ; .arch x64
+                ; mov rcx, QWORD [rbx + FPU_TOP]
+                ; or rcx, QWORD [rbx + FPU_TAGS]
+            );
+            self.value_check(0, NOT_MMX);
+        }
+        for n in (0..8).filter(|n| self.mmx.fresh >> n & 1 != 0).collect::<Vec<u8>>() {
+            dynasm!(self.ops ; .arch x64 ; cmp BYTE [rbx + FPU_STALE + n as i32], 0);
+            self.value_check(n, NOT_MMX);
+            if self.mmx.ones >> n & 1 != 0 {
+                let at = FPU_X80 + 16 * n as i32 + 8;
+                dynasm!(self.ops ; .arch x64 ; cmp QWORD [rbx + at], 0xFFFF);
+                self.value_check(n, NOT_MMX);
+            }
+        }
     }
 
     /// Report `what` for ST(i) (`value_differs`, with RCX and RDX) unless
@@ -4444,6 +4500,8 @@ impl Gen<'_> {
     /// CR0 has EM or TS set, or one of the registers in `valid` is empty.
     fn fpu_guard(&mut self, valid: u8) {
         const EM_TS: i8 = 0x0C;
+        // (Every x87 instruction's operations start with it.)
+        self.mmx = MmxKnown::default();
         // CR0 doesn't change within a block, and the registers the block
         // found or made valid stay so (`fpu_known`): checked once.
         let tags = valid & !self.fpu_known;
@@ -4500,6 +4558,7 @@ impl Gen<'_> {
         // CR0 and CR4 don't change within a block (writes to them end it):
         // each is checked once.
         let osfxsr = xmm && !self.osfxsr_checked;
+        let mm = mm & !self.mmx.fresh;
         if self.fpu_cr0_checked && !osfxsr && mm == 0 {
             return;
         }
@@ -4516,6 +4575,7 @@ impl Gen<'_> {
         }
         self.fpu_cr0_checked = true;
         self.osfxsr_checked |= xmm;
+        self.mmx.fresh |= mm;
         // As after an `FpuGuard`'s handler call, the block stops after it.
         self.bail(at, true);
     }
@@ -4551,19 +4611,28 @@ impl Gen<'_> {
                 dynasm!(self.ops ; .arch x64 ; movups [rbx + at], Rx(x));
             }
             Vr::Mm(n) => {
-                let (at, n) = (FPU_X80 + 16 * n as i32, n as i32);
+                let (at, bit, n) = (FPU_X80 + 16 * n as i32, 1u8 << n, n as i32);
                 dynasm!(self.ops
                     ; .arch x64
                     ; movq rax, Rx(x)
                     ; mov QWORD [rbx + at], rax
-                    ; mov QWORD [rbx + at + 8], 0xFFFF
-                    ; mov BYTE [rbx + FPU_STALE + n], 0
-                    ; btr rax, 63
+                );
+                if self.mmx.ones & bit == 0 {
+                    dynasm!(self.ops ; .arch x64 ; mov QWORD [rbx + at + 8], 0xFFFF);
+                }
+                if self.mmx.fresh & bit == 0 {
+                    dynasm!(self.ops ; .arch x64 ; mov BYTE [rbx + FPU_STALE + n], 0);
+                }
+                self.mmx.fresh |= bit;
+                self.mmx.ones |= bit;
+                // (The integer bit goes out at the top.)
+                dynasm!(self.ops
+                    ; .arch x64
+                    ; add rax, rax
                     ; mov rcx, QWORD 0xFFF0_0000_0000_0000u64 as i64
                     ; mov rdx, QWORD 0xFFF8_0000_0000_0000u64 as i64
-                    ; test rax, rax
                     ; cmovnz rcx, rdx
-                    ; shr rax, 11
+                    ; shr rax, 12
                     ; or rax, rcx
                     ; mov QWORD [rbx + FPU_F64 + 8 * n], rax
                 );
@@ -6707,6 +6776,7 @@ impl Gen<'_> {
                 fpu_top: self.fpu_top,
                 fpu_rounding: self.fpu_rounding,
                 osfxsr_checked: self.osfxsr_checked,
+                mmx: self.mmx,
                 entry: None,
             });
         } else if side {
@@ -6773,6 +6843,7 @@ impl Gen<'_> {
                 self.fpu_rounding = None;
             }
             self.osfxsr_checked &= m.osfxsr_checked;
+            self.mmx = self.mmx.and(m.mmx);
         }
     }
 

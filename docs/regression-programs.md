@@ -171,7 +171,7 @@ record one before using it. Omikron's is
 | DPMI host: interrupts and callbacks from real mode while the locked stack is in use (nested, DPMI 1.0 section 4.3) | Rebel Assault II `fixtures/rebel-assault-2/pause.plan.json`, 100000 (#3595) | its timer handler is a thread scheduler that loads another thread's SS:ESP, and the thread calls real mode, so IRQs come in real mode with the handler off the locked stack; main shows `#GP(3070)` from 96 s | `/api/exceptions` `total` (0 is right); a probe build's log line in `push_entry` (none in main) | yes |
 | | Alien Legacy `fixtures/alien-legacy/install-solar.plan.json`, 60000 (#3595) | DOS/4GW 1.97: 4,982 of 32,768 entries from real mode on the client's own stack by 246 s; the run drifts in step from 80 s, so the solar system's moving bodies differ at 236 and 246 s | as above | yes |
 | Recompiler, poked code (watched bytes) | Witchaven `EGWH1.EXE`, level 1 (#2248) | 27 shift translations read their count from RAM, `watched` 143,059 on main | `/api/stats` `dynrec.watched` | yes |
-| | Delta Force (built-in Windows, Voodoo3) (#847) | MMX shifts by a poked constant; no plan yet | as above | yes |
+| | Delta Force `fixtures/delta-force/mission1-walk.plan.json` (#847) | MMX shifts by a poked constant | as above | yes |
 | FPU (x87) | Every 3D program; lead with Project IGI, Soldier of Fortune II, Giants | their transforms and lighting run on the FPU | no counter: equal icount and frames; a probe build's log line for the changed case | yes |
 | | Beetle Crazy Cup `urock-race` (#2170) | takes denormal doubles | as above | yes |
 | | Quake (#2101) | sets the control word's precision | as above | yes |
@@ -190,7 +190,8 @@ record one before using it. Omikron's is
 | | IGI 2 `walk.plan.json`, 200000 (#5410) | sums chopped at 53 bits (control word 0E3F): about 14 million a second outdoors, and 4.2% fewer host instructions than with the routine, without the ToadForce's drawing | the control word in the walk; a probe build's `sum_inline`; `tools/icount.py`'s count from 104 s | yes |
 | | DOS Quake `timedemo.plan.json`, 100000 (#4118, #5410) | sums chopped at 24 bits: control word 0C7F in 123 of 154 looks from 8 to 10 s, and 037F, which keeps the routine, in most others. None of its 88 million sums by 110 s is in a block translated under a word that rounds to nearest at 24 or 53 bits | the control word from 8 to 10 s; a probe build's `sum_inline`; `tools/icount.py`'s count from 8 s, 5.4% lower than with the routine | yes |
 | MMX, SSE, 3DNow! | Nocturne `volume1-hq` (#2346) | the MMX lighting loops at 0x464CF0 and 0x465002 | `/api/profile`'s hottest guest places, `dynrec.calls.fallback_top` | yes |
-| | Delta Force, `cpu=pentium_ii` (#847) | MMX shifts; no plan yet | as above | yes |
+| | Delta Force `fixtures/delta-force/mission1-walk.plan.json` (#847) | its terrain, drawn in software with MMX, at 0x0045752D and 0x0045753B | as above | yes |
+| | Zanzarah `first-room-play.plan.json`, 20 to 40 s | the Bink film's MMX loops at 0x30028D40 to 0x30028E87 | as above | yes |
 | Translated code's writes to a frame buffer | Nocturne `volume1-hq`, ToadForce with surfaces ahead on the OpenGL host (#2346) | the lighting pass's `movq` stores into the locked back buffer: 121 million device calls in 20 s on main | `/api/stats` `dynrec.calls.dev`; `/api/profile` `mapped_memory.device` and `video` | GL env for the surfaces ahead |
 | | Quake's software renderer, E4M1 at 1024x768, and Terminator: SkyNET, a start at 640x480, 150000, 5 s (#2346) | VESA linear frame buffer: Quake 168 million writes in 5 s | as above | yes |
 | | Enemy Infestation `fixtures/enemy-infestation/prologue-credits.plan.json`, 150000 (#2620) | a DirectDraw surface that the game locks in the Voodoo3's memory, 800x600 with 8 bits; light on main (f4c8e5f1): 2.2 million device calls in the credits from 106 to 130 s, 1.1 million in the prologue from 50 to 80 s, where the credits made 345 million on a main of #1278's time | as above | yes |
@@ -1136,11 +1137,10 @@ Areas with one or two programs, where a new scene adds most: PowerVR
 (Tomb Raider's two builds, no fixture folder); Voodoo texture setup
 (Leadfoot's Glide race alone); the Voodoo2 2D blitter (Prince of Persia
 3D); the Banshee and Voodoo3 2D engine (Glover and Moto Racer on booted
-images); 32-bit Voodoo3 scanout; MMX (Nocturne; Delta Force has no plan
-yet), with no 3DNow! program; ACM (Demolition Racer); Video 1 (Biosys);
-clipped blits (Stratosphere); a windowed primary's palette (Bedlam);
-COMCTL32 property sheets (Outlaw Racers); TLS (Rage Rally, Demolition
-Racer).
+images); 32-bit Voodoo3 scanout; 3DNow!, with no program; ACM
+(Demolition Racer); Video 1 (Biosys); clipped blits (Stratosphere); a
+windowed primary's palette (Bedlam); COMCTL32 property sheets (Outlaw
+Racers); TLS (Rage Rally, Demolition Racer).
 
 Heavy programs with no plan yet: Soldier of Fortune, Unreal Gold.
 Soldier of Fortune II's plan plays its opening cut scenes and doesn't
@@ -1193,6 +1193,7 @@ the fixture README describes; "built-in 98 SE" is `builtin_windows=true`,
 | Chaos Overlords (1996) | 1.1, GOG, unwrapped | Voodoo3 | the title, the map on turn 1; no plan yet | 200000 |
 | Civilization II (1996) | CD, installed with its setup (Video for Windows 1.1e too) | built-in 98 SE, `svga`, `pentium`, 32 MB (`fixtures/civilization-2/game.conf`) | `fixtures/civilization-2/civilopedia.plan.json`: the intro film, a new game, the Civilopedia's Archers, the dialog that names a city | 150000, 1996-06-01 12:00:00 |
 | CyberStorm 2 (1998) | installed | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 64 MB | the preferences, the start of mission 1; no plan yet | |
+| Delta Force (1998) | installed | built-in 98 SE, Voodoo3 (software), `pentium_ii`, 128 MB (`fixtures/delta-force/voodoo3.conf`) | `fixtures/delta-force/mission1-walk.plan.json`: through the menus into the first mission, on screen by 100 s, and a walk to 110 s | 150000, 1999-06-01 12:00:00 |
 | Demolition Racer (1999) | European CD, `installed-wma` (WMA runtime copied in, 800x600, fog, one player) | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 128 MB (`fixtures/demolition-racer/voodoo3.conf`) | `fixtures/demolition-racer/race-a68d9c59.plan.json` (the race from 135 s) | 60000, 1999-11-01 12:00:00 |
 | Dominant Species (1998) | CD, installed with its setup | built-in 98 SE, `svga_voodoo3` drawn in software, `pentium_ii`, 128 MB (`fixtures/dominant-species/voodoo3.conf`), C: under an overlay | `mission.plan.json`: the menu, a new campaign and the first mission, where the hive makes a creature | 200000, 1998-12-01 12:00:00 |
 | Earthworm Jim 3D (2000) | GOG, unwrapped | built-in 98 SE, `svga_voodoo3` or ToadForce, `pentium_ii`, 128 MB (`fixtures/earthworm-jim-3d/voodoo3.conf`) | `fixtures/earthworm-jim-3d/dialogue.plan.json`: waits for the main menu, the opening, Pick a Game and Jim's brain, then Peter Puppy's first line from `dialogue`+30 s to +120 s | 150000, 2000-11-01 12:00:00 |
@@ -1333,6 +1334,7 @@ totals.
 | Crystals of Arborea (1990, GOG) | [README](../fixtures/crystals-of-arborea/README.md) | [`start.plan.json`](../fixtures/crystals-of-arborea/start.plan.json) | [`dos.conf`](../fixtures/crystals-of-arborea/dos.conf) | [`files.json`](../fixtures/crystals-of-arborea/files.json) |
 | Cyberswine | [README](../fixtures/cyberswine/README.md) | [`intro.plan.json`](../fixtures/cyberswine/intro.plan.json) | [`voodoo3.conf`](../fixtures/cyberswine/voodoo3.conf) | [`files.json`](../fixtures/cyberswine/files.json) |
 | Deadlock II: Shrine Wars 1.0 (CD) | [README](../fixtures/deadlock-2/README.md) | [`tutorial-chat.plan.json`](../fixtures/deadlock-2/tutorial-chat.plan.json), [`install-patched.plan.json`](../fixtures/deadlock-2/install-patched.plan.json) | [`voodoo3.conf`](../fixtures/deadlock-2/voodoo3.conf), [`launch.conf`](../fixtures/deadlock-2/launch.conf) | [`files.json`](../fixtures/deadlock-2/files.json), [`install-patched.files.json`](../fixtures/deadlock-2/install-patched.files.json) |
+| Delta Force (US CD) | [README](../fixtures/delta-force/README.md) | [`mission1-walk.plan.json`](../fixtures/delta-force/mission1-walk.plan.json) | [`voodoo3.conf`](../fixtures/delta-force/voodoo3.conf) | [`files.json`](../fixtures/delta-force/files.json) |
 | Demolition Racer (European CD) | [README](../fixtures/demolition-racer/README.md) | [`race-a68d9c59.plan.json`](../fixtures/demolition-racer/race-a68d9c59.plan.json) | [`voodoo3.conf`](../fixtures/demolition-racer/voodoo3.conf) | [`files.json`](../fixtures/demolition-racer/files.json) |
 | Diablo (CD, 2000 rerelease) | [README](../fixtures/diablo/README.md) | [`tristram.plan.json`](../fixtures/diablo/tristram.plan.json) | [`voodoo3.conf`](../fixtures/diablo/voodoo3.conf) | [`files.json`](../fixtures/diablo/files.json) |
 | Dominant Species (CD) | [README](../fixtures/dominant-species/README.md) | [`mission.plan.json`](../fixtures/dominant-species/mission.plan.json) | [`voodoo3.conf`](../fixtures/dominant-species/voodoo3.conf) | [`files.json`](../fixtures/dominant-species/files.json) |

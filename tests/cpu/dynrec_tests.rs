@@ -12834,6 +12834,7 @@ fn xlat_among_a_run_of_accesses_adds_al_alone() {
 fn host_bytes(paging: bool, instr: impl Fn(&mut CodeAssembler) -> Result<(), IcedError> + Copy) -> u64 {
     let run = |copies: usize| {
         let (mut a, mut b) = twins(|rig| {
+            rig.cpu.model = rust_dos::cpu::CpuModel::PentiumMmx;
             let (dir, table) = (0x80000u32, 0x81000u32);
             rig.write32(dir, table | 3);
             for i in 0..1024u32 {
@@ -12864,6 +12865,8 @@ fn host_bytes(paging: bool, instr: impl Fn(&mut CodeAssembler) -> Result<(), Ice
                 a.hlt()
             }));
         });
+        // (Not with the checks `twins` turns on, which are code too.)
+        b.cpu.dynrec.check_fpu_values(false);
         run_both(&mut a, &mut b).code_bytes
     };
     (run(8) - run(0)) / 8
@@ -13544,6 +13547,199 @@ fn mmx_instructions_run_as_their_handlers() {
     let reads = SSE_COUNT as u64;
     let expected = [(iced_x86::Mnemonic::Movq, reads), (iced_x86::Mnemonic::Movd, reads)];
     assert_handled_only(&b, &expected);
+}
+
+/// Random sequences of MMX instructions on both cores, among everything
+/// that ends what the recompiler knows of the MMX state in a block
+/// (`x64::MmxKnown`): EMMS, x87 instructions that change the stack top,
+/// the tags, or a register's exponent or leave it stale, instructions that
+/// handlers run (FINCSTP, FFREE, FXSAVE), jumps over any of these to an MMX
+/// instruction, and a #GP whose handler changes the FPU in the middle.
+/// Operands in the video memory send an MMX instruction to its handler
+/// too. Each pass ends with an FXSAVE into its own place, which keeps the
+/// stack top, the tags and the registers' 80 bits as the pass left them:
+/// the next pass's MMX instructions cover up most of what was wrong with
+/// them, and the machines are only compared every 997 instructions. In two
+/// of three sequences the code checks what it knows itself
+/// (`DynState::check_fpu_values`).
+///
+/// Each of these mistakes, put into the recompiler on purpose, made it
+/// fail. After a change to the test, try them again:
+/// - What is known isn't forgotten at an x87 instruction (`fpu_guard`), at
+///   EMMS, or at an instruction that a handler runs.
+/// - A jump's target keeps what is known on the way that doesn't jump
+///   (`Gen::merge_here`).
+/// - A register that is known not to be stale also counts as one whose
+///   exponent is all ones.
+#[test]
+fn random_mmx_sequences_among_x87_instructions_are_the_handlers() {
+    const PASSES: u32 = 24;
+    const IN: u32 = 32;
+    // The stores, and from byte 128 the FXSAVE.
+    const OUT: u32 = 128 + 512;
+    const TEXT: u32 = 0xB_8000;
+    let (input, output) = (0x11_0000u32, 0x20_0000u32);
+    let image = output + OUT * PASSES + 0x1000;
+    let body = CODE + 0x200;
+    let mms = [mm0, mm1, mm2, mm3, mm4, mm5, mm6, mm7];
+    let sts = [st0, st1, st2, st3, st4, st5, st6, st7];
+    for sequence in 0..200u64 {
+        let mut rng = SplitMix(0x33A8_0000 ^ sequence);
+        // Two quadwords (half of the first ones 0 but for the integer bit,
+        // whose double is an infinity), and two singles.
+        let operands: Vec<u8> = (0..PASSES)
+            .flat_map(|_| {
+                let x = if rng.below(2) == 0 { rng.next() } else { rng.below(2) << 63 };
+                let singles = [rng.below(2000) as f32 / 8.0 - 100.0, rng.below(9) as f32];
+                let mut bytes = [x.to_le_bytes(), rng.next().to_le_bytes()].concat();
+                bytes.extend(singles.iter().flat_map(|s| s.to_le_bytes()));
+                bytes.extend(rng.next().to_le_bytes());
+                bytes
+            })
+            .collect();
+        let choices: Vec<[u64; 4]> = (0..70)
+            .map(|_| [rng.below(64), rng.next(), rng.next(), rng.next()])
+            .collect();
+        let fault_at = rng.below(70) as usize;
+        let (mut a, mut b) = twins(|rig| {
+            // (With FXSAVE, and SSE enabled by CR4's OSFXSR.)
+            rig.cpu.model = rust_dos::cpu::CpuModel::PentiumIII;
+            rig.cpu.cr4 |= 0x200;
+            rig.set_gdt(FREE, seg_desc(input, 0xFF, DATA_R0, 0x4));
+            rig.handler(GP, 0, |a| {
+                a.add(esp, 4)?;
+                a.push(eax)?;
+                a.fincstp()?;
+                a.fld(dword_ptr(input + 16))?;
+                a.mov(ax, DATA32 as u32)?;
+                a.mov(fs, ax)?;
+                a.pop(eax)?;
+                a.iretd()
+            });
+            rig.load(input, &operands);
+            rig.load(CODE, &asm32(CODE, |a| {
+                a.fninit()?;
+                a.mov(esi, input)?;
+                a.mov(edi, output)?;
+                a.mov(ecx, PASSES)?;
+                a.xor(ebx, ebx)?;
+                a.jmp(body as u64)
+            }));
+            rig.load(body, &asm32(body, |a| {
+                let mut again = a.create_label();
+                a.set_label(&mut again)?;
+                a.mov(ax, FREE as u32)?;
+                a.mov(fs, ax)?;
+                // What changes the FPU's state, one of ten.
+                let changes = |a: &mut CodeAssembler, n: u64, m: u64| match n % 10 {
+                    0 => a.emms(),
+                    1 => a.fld(dword_ptr(esi + 16)),
+                    2 => a.fstp(dword_ptr(edi + 64)),
+                    3 => a.fincstp(),
+                    4 => a.ffree(sts[(m % 8) as usize]),
+                    5 => a.fchs(),
+                    6 => a.fld(tword_ptr(esi + 8)),
+                    7 => a.fxsave(ptr(image)),
+                    8 => a.fxch(st0, sts[(m % 8) as usize]),
+                    _ => {
+                        a.emms()?;
+                        a.fld(dword_ptr(esi + 16))?;
+                        a.fld(dword_ptr(esi + 20))
+                    }
+                };
+                for (k, &[op, x, y, more]) in choices.iter().enumerate() {
+                    if k == fault_at {
+                        a.mov(eax, dword_ptr(0x1000).fs())?;
+                    }
+                    let (d, s) = (mms[(x % 8) as usize], mms[(x / 8 % 8) as usize]);
+                    let load = if more % 8 == 0 {
+                        qword_ptr(TEXT + 8 * (y % 16) as u32)
+                    } else {
+                        qword_ptr(esi + 8 * (y % 2) as i32)
+                    };
+                    let store = if more / 8 % 8 == 0 {
+                        qword_ptr(TEXT + 8 * (y % 16) as u32)
+                    } else {
+                        qword_ptr(edi + 8 * (y % 8) as i32)
+                    };
+                    match op {
+                        0..=3 => a.paddb(d, s)?,
+                        4..=6 => a.movq(d, s)?,
+                        7..=9 => a.pxor(d, s)?,
+                        10..=12 => a.punpcklbw(d, s)?,
+                        13..=15 => a.pmullw(d, s)?,
+                        16..=18 => a.psrlq(d, (y % 70) as u32)?,
+                        19..=21 => a.movd(d, ebx)?,
+                        22..=27 => a.movq(d, load)?,
+                        28..=31 => a.paddw(d, load)?,
+                        32..=36 => a.movq(store, s)?,
+                        37 | 38 => {
+                            a.movd(eax, s)?;
+                            a.add(ebx, eax)?;
+                        }
+                        39 => {
+                            a.pmovmskb(eax, s)?;
+                            a.add(ebx, eax)?;
+                        }
+                        40 | 41 => a.add(ebx, 0x1234_5679)?,
+                        // SSE's conversions: MMX instructions to the FPU
+                        // but for the last, which has no MMX register.
+                        42 => a.cvttps2pi(d, qword_ptr(esi + 16))?,
+                        43 if y % 2 == 0 => a.cvtpi2ps(xmm0, s)?,
+                        43 => a.cvtpi2ps(xmm0, qword_ptr(esi + 16))?,
+                        44..=51 => {
+                            // Two ways to an MMX instruction, one of which
+                            // changes the state or writes another register.
+                            let mut skip = a.create_label();
+                            a.test(ecx, 1 << (y % 3) as i32)?;
+                            a.jnz(skip)?;
+                            if op < 48 {
+                                changes(a, more / 64, y / 8)?;
+                            } else {
+                                a.movq(d, load)?;
+                            }
+                            a.set_label(&mut skip)?;
+                            a.paddb(s, d)?;
+                        }
+                        52..=57 => changes(a, y / 16, more / 64)?,
+                        _ => {
+                            a.movq(d, s)?;
+                            a.paddd(d, load)?;
+                        }
+                    }
+                }
+                a.fxsave(ptr(edi + 128))?;
+                a.mov(dword_ptr(edi + 100), ebx)?;
+                a.add(esi, IN)?;
+                a.add(edi, OUT)?;
+                a.dec(ecx)?;
+                a.jnz(again)?;
+                a.hlt()
+            }));
+        });
+        b.cpu.dynrec.check_fpu_values(sequence % 3 != 0);
+        if let Err(e) = lockstep_with(&mut a.cpu, &mut b.cpu, 2000, 997, true, |_, _| {}) {
+            panic!("sequence {sequence}: {e}");
+        }
+        assert!(halted(&a.cpu), "sequence {sequence}: no HLT");
+        // (Without its MMX instructions, which ARM64 leaves to their
+        // handlers, about a third of a sequence is translated.)
+        let stats = b.cpu.dynrec.stats();
+        let native = stats.native * 4 > stats.instructions * 3;
+        let translated = AVAILABLE && cfg!(target_arch = "x86_64");
+        assert!(!translated || native, "handlers ran them: {stats:?}");
+    }
+}
+
+#[test]
+fn later_mmx_instructions_of_a_block_store_only_what_they_change() {
+    // The significand and the double: the stack top, the tags, the stale
+    // byte and the exponent are as the first instruction left them.
+    if !AVAILABLE || !cfg!(target_arch = "x86_64") {
+        return;
+    }
+    let bytes = host_bytes(false, |a| a.paddb(mm0, mm1));
+    assert!(bytes < 150, "{bytes} bytes");
 }
 
 /// A loop of 100 iterations on a Pentium III with SSE enabled, recording
