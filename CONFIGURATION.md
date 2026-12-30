@@ -714,6 +714,10 @@ vesa_modes=1920x1080
   of `toadforce_memory`.
 - Leave [`aspect`](#the-window-and-the-picture) at `none` for a wide size.
   Another shape, such as `4:3`, stretches these modes too.
+- The emulated card takes time for each pixel written, as real ones did.
+  On `machine=svga`, 1280x1024, 1600x1200 and the sizes you add are 16
+  times as fast in this as its other modes, or a picture of 1920x1080 in
+  32 bits would take half a second.
 - 1920x1080 has almost seven times the pixels of 640x480, and a program
   that draws them on the processor needs about as much more of it. Raise
   `cycles`, or pick a smaller size, if a game is slow.

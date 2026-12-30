@@ -104,6 +104,18 @@ pub static HIGHER_MODES: [VbeMode; 8] = [
     mode(0x11F, 1600, 1200, 32, CrtTiming::VESA_1200),
 ];
 
+/// The first of the numbers of the user's modes, which VESA has none for,
+/// up to `USER_NUMBERS_END`. They are in the 9 bits of VESA's numbers, as
+/// some programs look at no more, and end before the numbers of
+/// DirectDraw's own modes (1F0h).
+pub const USER_NUMBERS: u16 = 0x140;
+pub const USER_NUMBERS_END: u16 = 0x180;
+
+/// Whether `number` is one of `HIGHER_MODES` or of the user's modes.
+pub fn is_large(number: u16) -> bool {
+    matches!(number, 0x107 | 0x119..=0x11F) || (USER_NUMBERS..USER_NUMBERS_END).contains(&number)
+}
+
 /// The bits of a VBE mode number that name the mode: 0-8 for the
 /// standard modes, and 9 and 10 for OEM modes such as S3's 2xxh. Bit 11
 /// asks for a CRTC table, 14 for the linear frame buffer, 15 keeps video

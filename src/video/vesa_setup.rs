@@ -18,12 +18,8 @@ pub const MOST_MEMORY: u32 = 64;
 /// The values of `vesa_memory`, in megabytes.
 pub const MEMORY_SIZES: [u32; 5] = [4, 8, 16, 32, MOST_MEMORY];
 /// The most sizes `vesa_modes` takes: 16 have four numbers each from
-/// `FIRST_NUMBER` on, which end before the numbers of DirectDraw's own
-/// modes (1F0h).
-pub const MOST_SIZES: usize = 16;
-/// The first of the numbers of modes VESA has no number for. They are in
-/// the 9 bits of VESA's numbers, as some programs look at no more.
-const FIRST_NUMBER: u16 = 0x140;
+/// `vbe::USER_NUMBERS` on.
+pub const MOST_SIZES: usize = ((vbe::USER_NUMBERS_END - vbe::USER_NUMBERS) / 4) as usize;
 /// The depths a size has where none is given.
 const DEPTHS: [u8; 4] = [8, 15, 16, 32];
 
@@ -210,7 +206,7 @@ impl VesaSetup {
                 let own = vbe::HIGHER_MODES.iter().find(|m| same(m, size, bpp));
                 let depth = DEPTHS.iter().position(|&d| d == bpp).unwrap_or(0) as u16;
                 out.push(own.copied().unwrap_or_else(|| VbeMode {
-                    number: FIRST_NUMBER + 4 * index as u16 + depth,
+                    number: vbe::USER_NUMBERS + 4 * index as u16 + depth,
                     width: size.width,
                     height: size.height,
                     bpp,
