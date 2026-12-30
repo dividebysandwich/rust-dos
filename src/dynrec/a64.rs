@@ -3162,8 +3162,12 @@ impl Gen<'_> {
             ; cmp w0, w1
             ; b.lo >few
             ; ldr x2, =>lit
-            ; ldrb w0, [x2, DATA_FILL_OFF as u32]
-            ; cbnz w0, >few
+            ; ldrb w0, [x2, DATA_FILL_SKIP as u32]
+            ; cbz w0, >ask
+            ; sub w0, w0, 1
+            ; strb w0, [x2, DATA_FILL_SKIP as u32]
+            ; b >few
+            ; ask:
             ; mov x0, x19
             ; mov x1, x20
             ; mov w3, w28

@@ -611,7 +611,7 @@ fn compare_fills(len: u64, paging: bool) -> u64 {
                 let table = TABLES + 0x1000 * (k as u32 + 1);
                 rig.write32(TABLES + (base >> 22) * 4, table | 7);
                 for page in 0..1024 {
-                    rig.write32(table + page * 4, base + page * 0x1000 | 7);
+                    rig.write32(table + page * 4, (base + page * 0x1000) | 7);
                 }
             }
             rig.cpu.cr3 = TABLES;

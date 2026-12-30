@@ -30,9 +30,10 @@ const MIN_RUN: u32 = 8;
 /// or two, a comparison and the jump, with some room.
 const MAX_LEN: usize = 8;
 
-/// The runs in a row that found memory `run` doesn't write, after which
-/// the block's code no longer asks (`BlockData::fill_off`).
-const MISSES: u8 = 8;
+/// The iterations the code runs without asking again after `run` found
+/// memory it doesn't write (`BlockData::fill_skip`): a loop may fill other
+/// memory next, or be past the code in this one.
+const SKIP: u8 = 64;
 
 /// A register's number or a constant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,9 +77,9 @@ pub struct FillLoop {
     size: u8,
     /// What the store writes, unless `load` has it.
     value: Value,
-    /// A register loaded with the value in each iteration, from an address
-    /// that stays the same.
-    load: Option<(u8, Address, u8)>,
+    /// A register loaded with the value, a dword, in each iteration, from an
+    /// address that stays the same.
+    load: Option<(u8, Address)>,
     /// What each iteration adds to the registers, and to the address.
     steps: [u32; 8],
     down: bool,
@@ -100,7 +101,13 @@ fn address(instr: &Instruction, flat: &impl Fn(Seg) -> bool) -> Option<Address> 
     if !flat(Seg::from_register(instr.memory_segment())?) {
         return None;
     }
-    let reg = |r| if r == Register::None { Some(None) } else { dword(r).map(Some) };
+    let reg = |r| {
+        if r == Register::None {
+            Some(None)
+        } else {
+            dword(r).map(Some)
+        }
+    };
     let (base, index) = (reg(instr.memory_base())?, reg(instr.memory_index())?);
     if base.is_none() && index.is_none() && instr.memory_displ_size() != 4 {
         return None;
@@ -169,7 +176,7 @@ impl FillLoop {
         // The store: its address less what the registers were stepped by
         // before it, its size and its source.
         let mut store: Option<(Address, u8, Value)> = None;
-        let mut load: Option<(u8, Address, u8)> = None;
+        let mut load: Option<(u8, Address)> = None;
         // What the last instruction that set the flags compared, and with
         // what.
         let mut compared = None;
@@ -210,7 +217,7 @@ impl FillLoop {
                     if load.is_some() || store.is_some() {
                         return None;
                     }
-                    load = Some((reg, address(instr, &flat)?, 4));
+                    load = Some((reg, address(instr, &flat)?));
                     continue;
                 }
                 Mnemonic::Cmp => {
@@ -267,9 +274,7 @@ impl FillLoop {
         let (to, size, value) = store?;
         let (counter, limit) = compared?;
         let stays = |v: Value| match v {
-            Value::Reg(r) => {
-                steps[r as usize] == 0 && load.is_none_or(|(loaded, ..)| loaded != r)
-            }
+            Value::Reg(r) => steps[r as usize] == 0 && load.is_none_or(|(loaded, _)| loaded != r),
             Value::Imm(_) => true,
         };
         // Every comparison is of a register that stepped, before it, with a
@@ -299,7 +304,7 @@ impl FillLoop {
         }
         // The value: a register that stays, or the one loaded.
         let loaded = match (load, value) {
-            (Some((reg, from, _)), Value::Reg(r)) if reg == r => {
+            (Some((reg, from)), Value::Reg(r)) if reg == r => {
                 // An address that stays, and a register for nothing else.
                 let stays = |r: Option<u8>| r.is_none_or(|r| steps[r as usize] == 0 && r != reg);
                 if steps[reg as usize] != 0
@@ -326,7 +331,18 @@ impl FillLoop {
         if !down && moves != size as u32 {
             return None;
         }
-        Some(FillLoop { to, size, value, load, steps, down, flags, counter, limit, goes_on })
+        Some(FillLoop {
+            to,
+            size,
+            value,
+            load,
+            steps,
+            down,
+            flags,
+            counter,
+            limit,
+            goes_on,
+        })
     }
 
     /// Whether the counter goes up, and how far it is from its limit at
@@ -343,8 +359,11 @@ impl FillLoop {
     fn left(&self, counter: u32, limit: u32) -> u32 {
         let by = self.steps[self.counter as usize] as i32;
         let each = by.unsigned_abs();
-        let away =
-            if by > 0 { limit.wrapping_sub(counter) } else { counter.wrapping_sub(limit) };
+        let away = if by > 0 {
+            limit.wrapping_sub(counter)
+        } else {
+            counter.wrapping_sub(limit)
+        };
         let left = match self.goes_on {
             While::Not => away.is_multiple_of(each).then_some(away / each),
             While::Below => (counter < limit).then(|| away.div_ceil(each)),
@@ -353,10 +372,9 @@ impl FillLoop {
         left.unwrap_or(1).max(1)
     }
 
-    /// Do as many of the iterations as go at once, at the loop's start with
-    /// the arithmetic flags in `flags`, for a block of `count`
-    /// instructions. Returns what they leave the flags as (None if it did
-    /// none), and whether the memory is one it doesn't write.
+    /// Do as many of the iterations as go at once, of `count` instructions
+    /// each, at the loop's start: all but what they do to the flags, which
+    /// it returns.
     fn run(&self, cpu: &mut Cpu, count: u32) -> Done {
         let reg = |cpu: &Cpu, r: u8| cpu.gpr[r as usize];
         let of = |cpu: &Cpu, v: Value| match v {
@@ -388,15 +406,15 @@ impl FillLoop {
         };
         let (value, from) = match self.load {
             None => (of(cpu, self.value), None),
-            Some((_, from, size)) => {
+            Some((_, from)) => {
                 let lin = from.at(|r| reg(cpu, r));
-                if lin & 0xFFF > 0x1000 - size as u32 {
+                if lin & 0xFFF > 0x1000 - 4 {
                     return Done::None;
                 }
                 let Some(from) = cpu.translated(lin, user) else {
                     return Done::None;
                 };
-                if !cpu.bus.is_plain_ram(from as usize, size as usize) {
+                if !cpu.bus.is_plain_ram(from as usize, 4) {
                     return Done::Miss;
                 }
                 (cpu.bus.ram_read::<4>(from as usize), Some(from as usize))
@@ -424,14 +442,19 @@ impl FillLoop {
             .saturating_sub(clock.icount + count as u64 + NEAR_DEADLINE + 1)
             .min(1 << 32)
             << 16;
-        let (pending, each) = if ram { (0, 0) } else { cpu.bus.lfb_write_time(size as usize) };
+        let (pending, each) = if ram {
+            (0, 0)
+        } else {
+            cpu.bus.lfb_write_time(size as usize)
+        };
         let fit = room.saturating_sub(pending) / (((count as u64) << 16) + each);
         let n = n.min(fit.min(u32::MAX as u64) as u32);
         if n < MIN_RUN {
             return Done::None;
         }
         if ram {
-            cpu.bus.fill_elements(first(n), n as usize, size as usize, value);
+            cpu.bus
+                .fill_elements(first(n), n as usize, size as usize, value);
         } else if !cpu.bus.fill_lfb(first(n), n as usize, size as usize, value) {
             return Done::Miss;
         }
@@ -468,10 +491,15 @@ impl FillLoop {
         for (r, by) in self.steps.iter().enumerate() {
             cpu.gpr[r] = cpu.gpr[r].wrapping_add(by.wrapping_mul(n));
         }
-        if let Some((r, ..)) = self.load {
+        if let Some((r, _)) = self.load {
             cpu.gpr[r as usize] = value;
         }
-        Done::Some { n, phys, flags: set.unwrap_or(Carry::Before), ram }
+        Done::Some {
+            n,
+            phys,
+            flags: set.unwrap_or(Carry::Before),
+            ram,
+        }
     }
 }
 
@@ -490,7 +518,12 @@ enum Done {
     None,
     Miss,
     /// `n` iterations, the first at `phys`.
-    Some { n: u32, phys: u32, flags: Carry, ram: bool },
+    Some {
+        n: u32,
+        phys: u32,
+        flags: Carry,
+        ram: bool,
+    },
 }
 
 /// Do iterations of the loop that `data` is, at its start with the
@@ -509,12 +542,15 @@ pub fn run(
     match fill.run(cpu, count) {
         Done::None => (flags, None),
         Done::Miss => {
-            data.fill_misses += 1;
-            data.fill_off = (data.fill_misses >= MISSES) as u8;
+            data.fill_skip = SKIP;
             (flags, None)
         }
-        Done::Some { n, phys, flags: set, ram } => {
-            data.fill_misses = 0;
+        Done::Some {
+            n,
+            phys,
+            flags: set,
+            ram,
+        } => {
             ctx.calls.fills += 1;
             ctx.calls.filled += n as u64;
             let flags = match set {
@@ -541,14 +577,18 @@ mod tests {
 
     /// MOV EBP,[ESP+14h]; MOV [EAX],EBP; ADD EAX,4; DEC EDX; JNE: No One
     /// Lives Forever's.
-    const NOLF: [u8; 12] =
-        [0x8B, 0x6C, 0x24, 0x14, 0x89, 0x28, 0x83, 0xC0, 0x04, 0x4A, 0x75, 0xF4];
+    const NOLF: [u8; 12] = [
+        0x8B, 0x6C, 0x24, 0x14, 0x89, 0x28, 0x83, 0xC0, 0x04, 0x4A, 0x75, 0xF4,
+    ];
 
     #[test]
     fn a_loop_that_loads_its_value_each_time_is_a_fill() {
         let fill = of(&NOLF).expect("a fill");
         assert_eq!((fill.counter, fill.limit, fill.size), (2, Value::Imm(0), 4));
-        assert_eq!(fill.load.map(|(reg, from, _)| (reg, from.disp)), Some((5, 0x14)));
+        assert_eq!(
+            fill.load.map(|(reg, from)| (reg, from.disp)),
+            Some((5, 0x14))
+        );
         assert_eq!(fill.gate(), (false, MIN_LEFT));
         assert_eq!((fill.left(100, 0), fill.left(1, 0)), (100, 1));
         // A counter of 0 goes round 2^32 times: not worked out.
@@ -559,8 +599,14 @@ mod tests {
     fn a_store_before_its_step_and_after_it_have_their_own_first_address() {
         // MOV [EDI+ECX*2],AX; INC ECX; CMP ECX,ESI; JL.
         let fill = of(&[0x66, 0x89, 0x04, 0x4F, 0x41, 0x3B, 0xCE, 0x7C, 0xF7]).expect("a fill");
-        assert_eq!((fill.to.disp, fill.size, fill.gate()), (0, 2, (true, MIN_LEFT)));
-        assert_eq!((fill.left(2, 10), fill.left(10, 10), fill.left(11, 10)), (8, 1, 1));
+        assert_eq!(
+            (fill.to.disp, fill.size, fill.gate()),
+            (0, 2, (true, MIN_LEFT))
+        );
+        assert_eq!(
+            (fill.left(2, 10), fill.left(10, 10), fill.left(11, 10)),
+            (8, 1, 1)
+        );
         assert_eq!(fill.left(-3i32 as u32, 10), 13);
         // ADD EDI,4; MOV [EDI-4],EAX; CMP EDI,ESI; JB.
         let fill =
@@ -574,17 +620,35 @@ mod tests {
     fn other_loops_are_not_fills() {
         let not = |code: &[u8], why: &str| assert_eq!(of(code), None, "{why}");
         // MOV [EAX],EBP; ADD EAX,8; DEC EDX; JNE.
-        not(&[0x89, 0x28, 0x83, 0xC0, 0x08, 0x4A, 0x75, 0xF8], "leaves gaps");
+        not(
+            &[0x89, 0x28, 0x83, 0xC0, 0x08, 0x4A, 0x75, 0xF8],
+            "leaves gaps",
+        );
         // MOV [EAX],EDX; ADD EAX,4; DEC EDX; JNE.
-        not(&[0x89, 0x10, 0x83, 0xC0, 0x04, 0x4A, 0x75, 0xF8], "stores its counter");
+        not(
+            &[0x89, 0x10, 0x83, 0xC0, 0x04, 0x4A, 0x75, 0xF8],
+            "stores its counter",
+        );
         // MOV EBP,[EAX]; MOV [EAX],EBP; ADD EAX,4; DEC EDX; JNE.
-        not(&[0x8B, 0x28, 0x89, 0x28, 0x83, 0xC0, 0x04, 0x4A, 0x75, 0xF6], "loads others");
+        not(
+            &[0x8B, 0x28, 0x89, 0x28, 0x83, 0xC0, 0x04, 0x4A, 0x75, 0xF6],
+            "loads others",
+        );
         // MOV [EAX],AH; INC EAX; DEC EDX; JNE.
-        not(&[0x88, 0x20, 0x40, 0x4A, 0x75, 0xFA], "stores a part of its address");
+        not(
+            &[0x88, 0x20, 0x40, 0x4A, 0x75, 0xFA],
+            "stores a part of its address",
+        );
         // MOV [EAX],EBP; ADD EAX,4; DEC EDX; JNS.
-        not(&[0x89, 0x28, 0x83, 0xC0, 0x04, 0x4A, 0x79, 0xF8], "ends below 0");
+        not(
+            &[0x89, 0x28, 0x83, 0xC0, 0x04, 0x4A, 0x79, 0xF8],
+            "ends below 0",
+        );
         // MOV [EAX],EBP; ADD EAX,4; CMP EAX,EDX; JNE one instruction in.
-        not(&[0x89, 0x28, 0x83, 0xC0, 0x04, 0x3B, 0xC2, 0x75, 0xF9], "starts elsewhere");
+        not(
+            &[0x89, 0x28, 0x83, 0xC0, 0x04, 0x3B, 0xC2, 0x75, 0xF9],
+            "starts elsewhere",
+        );
         // DEC EDX; ADD EAX,4; MOV [EAX],EBP; JNE: the flags are ADD's.
         let fill = of(&[0x4A, 0x83, 0xC0, 0x04, 0x89, 0x28, 0x75, 0xF8]).expect("a fill");
         assert_eq!((fill.counter, fill.gate()), (0, (true, 4 * MIN_LEFT)));

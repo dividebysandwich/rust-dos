@@ -233,12 +233,12 @@ code runs an iteration as ever:
 - where the TLB doesn't hold the page written or read, or a segment
   isn't flat;
 - into RAM with code in it, or over the value it loads;
-- into other memory than RAM and the linear frame buffer. After eight
-  such answers in a row the block no longer asks;
+- into other memory than RAM and the linear frame buffer;
 - so near the timer deadline that a store or a check would come close to
   it.
 
-`/api/stats` counts the runs (`dynrec.calls.fills`) and their iterations
+After an answer about the memory (the second and third) the code runs 64
+iterations before it asks again. `/api/stats` counts the runs (`dynrec.calls.fills`) and their iterations
 (`filled`).
 
 ### Exactness at run time

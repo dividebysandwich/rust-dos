@@ -230,11 +230,10 @@ pub struct BlockData {
     /// translated for, which it checks too.
     pub fpu_rounding: Option<u8>,
     /// The loop filling memory that the block is, if it is one, whose code
-    /// asks for its iterations to be done at once (`fill::run`), unless
-    /// `fill_off`: the runs in a row it found memory it doesn't write.
+    /// asks for its iterations to be done at once (`fill::run`), and how
+    /// many it runs before it asks again.
     pub fill: Option<super::fill::FillLoop>,
-    pub fill_misses: u8,
-    pub fill_off: u8,
+    pub fill_skip: u8,
 }
 
 impl BlockData {
@@ -796,8 +795,7 @@ impl Decoded {
             fpu_top: None,
             fpu_rounding: None,
             fill: None,
-            fill_misses: 0,
-            fill_off: 0,
+            fill_skip: 0,
         };
         data.note_gens(page_gen);
         data

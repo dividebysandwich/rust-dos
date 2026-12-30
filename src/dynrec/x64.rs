@@ -2352,8 +2352,11 @@ impl Gen<'_> {
             ; cmp eax, least as i32
             ; jb >few
             ; mov rdx, QWORD data_ptr
-            ; cmp BYTE [rdx + DATA_FILL_OFF], 0
-            ; jne >few
+            ; cmp BYTE [rdx + DATA_FILL_SKIP], 0
+            ; je >ask
+            ; dec BYTE [rdx + DATA_FILL_SKIP]
+            ; jmp >few
+            ; ask:
             ; mov rdi, rbx
             ; mov rsi, r12
             ; mov ecx, ebp
