@@ -1500,7 +1500,10 @@ mod tests {
         let mask = 0xFFF;
         let ram = Vram::new(mask as usize + 1);
         for i in 0..ram.len() {
-            ram.set(i, (i as u32).wrapping_mul(0x9E37_79B1).rotate_left(16) as u16);
+            ram.set(
+                i,
+                (i as u32).wrapping_mul(0x9E37_79B1).rotate_left(16) as u16,
+            );
         }
         let colour = |i: u32| i.wrapping_mul(0x85EB_CA77) ^ (i << 3);
         let mut lodoffset = [0; 9];
@@ -1508,7 +1511,11 @@ mod tests {
         lodoffset[2] = 0x7F0;
         lodoffset[4] = 0x100;
         for format in 0..16 {
-            let words = if (10..=12).contains(&format) { 0x10000 } else { 256 };
+            let words = if (10..=12).contains(&format) {
+                0x10000
+            } else {
+                256
+            };
             let t = TmuRaster {
                 ram: ram.clone(),
                 mask,
