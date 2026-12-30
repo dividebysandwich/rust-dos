@@ -965,7 +965,7 @@ fn in_card(cpu: &mut Cpu, id: u32) -> Option<(u32, u32)> {
 }
 
 /// What `ZBIAS` takes from the depth of a triangle's edges and corners, for
-/// a device that draws into a depth buffer (`Setup::edge_bias`): the steps
+/// a device that draws into a depth buffer (`Setup::vertex_bias`): the steps
 /// of the buffer and the share of the slope that the card takes from a
 /// filled triangle (`DrawState::bias`).
 pub fn edge_bias(cpu: &mut Cpu, d: &Device) -> (f32, f32) {

@@ -1,0 +1,103 @@
+{
+ "cycles": 100000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.voodoo.triangles",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "s020"
+  },
+  {
+   "ms": 60000,
+   "shot": "s060"
+  },
+  {
+   "ms": 75000,
+   "shot": "s075"
+  },
+  {
+   "ms": 90000,
+   "shot": "s090"
+  },
+  {
+   "ms": 95000,
+   "shot": "s095"
+  },
+  {
+   "ms": 100000,
+   "shot": "s100"
+  },
+  {
+   "ms": 105000,
+   "shot": "s105"
+  },
+  {
+   "ms": 110000,
+   "shot": "s110"
+  },
+  {
+   "ms": 115000,
+   "shot": "s115"
+  },
+  {
+   "ms": 120000,
+   "shot": "s120"
+  },
+  {
+   "ms": 125000,
+   "shot": "s125"
+  },
+  {
+   "ms": 130000,
+   "shot": "s130"
+  },
+  {
+   "ms": 135000,
+   "shot": "s135"
+  },
+  {
+   "ms": 140000,
+   "shot": "s140"
+  },
+  {
+   "ms": 145000,
+   "shot": "s145"
+  },
+  {
+   "ms": 150000,
+   "shot": "s150"
+  },
+  {
+   "ms": 155000,
+   "shot": "s155"
+  },
+  {
+   "ms": 160000,
+   "shot": "s160"
+  },
+  {
+   "ms": 165000,
+   "shot": "s165"
+  }
+ ]
+}

@@ -140,6 +140,9 @@ const OPENGL32: &[&str] = &[
     "glTexCoord2fv",
     "glTexCoord4f",
     "glTexCoord4fv",
+    "glPolygonOffset",
+    "glPolygonMode",
+    "glDepthMask",
 ];
 const GLU32: &[&str] = &[
     "gluBuild2DMipmaps",
@@ -265,6 +268,9 @@ const NORMAL3FV: usize = GL + 94;
 const TEX_COORD2FV: usize = GL + 95;
 const TEX_COORD4F: usize = GL + 96;
 const TEX_COORD4FV: usize = GL + 97;
+const POLYGON_OFFSET: usize = GL + 98;
+const POLYGON_MODE: usize = GL + 99;
+const DEPTH_MASK: usize = GL + 100;
 const GLU: usize = GL + OPENGL32.len();
 const BUILD_2D_MIPMAPS: usize = GLU;
 const ORTHO_2D: usize = GLU + 1;
@@ -6214,5 +6220,539 @@ fn single_triangles_from_translated_code_draw_as_from_the_interpreter() {
         // usual way, as the eight calls that change it and glGetError do.
         // Without glEnd's short way it would be 63 calls.
         assert!(calls.win32 < 30 * rounds as u64, "{calls:?}");
+    }
+}
+
+// Polygon offset (OpenGL 1.3, section 3.5.5). A polygon's depth moves
+// by
+//
+//   o = m * factor + r * units
+//
+// where m is its largest change of depth over a pixel: the length of
+// (dz/dx, dz/dy), or the larger of the two. The depth buffers here have
+// 16 bits, so r is a step of 1/65535. A depth past 0 or 1 is limited to
+// it. The offset is for polygons drawn filled, as lines or as points,
+// each with a switch of its own, and never for lines and points.
+//
+// The depths below are in steps. Where a pixel is checked, the depth
+// before the offset is a whole number and a quarter, which rust-dos's
+// 3dfx card cuts and its ToadForce rounds to the same step, and depth
+// changes by whole steps a pixel, which the 12 bits of fraction that
+// the 3dfx card has here hold. What each card's own rounding between
+// the vertices does to other depths, such as one near a half step,
+// isn't checked.
+
+const GL_LINES: u32 = 1;
+const GL_GREATER: u32 = 0x0204;
+const GL_ALWAYS: u32 = 0x0207;
+const GL_FRONT_AND_BACK: u32 = 0x0408;
+const GL_POINT: u32 = 0x1B00;
+const GL_LINE: u32 = 0x1B01;
+const GL_FILL: u32 = 0x1B02;
+const OFFSET_POINT: u32 = 0x2A01;
+const OFFSET_LINE: u32 = 0x2A02;
+const OFFSET_FILL: u32 = 0x8037;
+
+/// A depth in the middle of the range, and the quarter step.
+const MIDDLE: f64 = 32767.25;
+
+/// A shape in a 16x16 cell of the window, from its bottom left corner.
+/// All but the points have their lower edge through the centres of the
+/// pixels of row 8.
+#[derive(Clone, Copy, Debug)]
+struct Shape {
+    kind: u32,
+    /// Its left and right end.
+    x: [f64; 2],
+    /// Its depth at the cell's corner, and the change for a pixel to
+    /// the right and for one up, in steps.
+    depth: [f64; 3],
+    /// The pixel whose depth is looked at.
+    pixel: [u32; 2],
+    /// How many steps the pixel's depth moves, at least and at most.
+    moved: [i32; 2],
+}
+
+impl Shape {
+    /// A flat `kind` in the middle of the range, whose depth at `pixel`
+    /// moves by `moved` steps.
+    fn new(kind: u32, pixel: [u32; 2], moved: i32) -> Shape {
+        Shape {
+            kind,
+            x: [1.5, 14.5],
+            depth: [MIDDLE, 0.0, 0.0],
+            pixel,
+            moved: [moved; 2],
+        }
+    }
+
+    /// A filled quad.
+    fn quad(moved: i32) -> Shape {
+        Shape::new(GL_QUADS, [8, 11], moved)
+    }
+
+    /// It with the depth `depth`.
+    fn at(self, depth: [f64; 3]) -> Shape {
+        Shape { depth, ..self }
+    }
+
+    /// The depth at (`x`, `y`) without an offset.
+    fn depth_at(&self, x: f64, y: f64) -> f64 {
+        self.depth[0] + self.depth[1] * x + self.depth[2] * y
+    }
+
+    fn corners(&self) -> Vec<[f64; 2]> {
+        let [left, right] = self.x;
+        match self.kind {
+            GL_POINTS => vec![[8.5, 8.5]],
+            GL_LINES => vec![[left, 8.5], [right, 8.5]],
+            GL_TRIANGLES => vec![[left, 8.5], [right, 8.5], [8.5, 14.5]],
+            _ => vec![[left, 8.5], [right, 8.5], [right, 14.5], [left, 14.5]],
+        }
+    }
+
+    /// The steps the pixel's depth may be, the lowest and the highest.
+    fn stored(&self) -> [i32; 2] {
+        let [x, y] = self.pixel.map(|p| f64::from(p) + 0.5);
+        let plain = self.depth_at(x, y).floor() as i32;
+        self.moved.map(|m| (plain + m).clamp(0, 65535))
+    }
+}
+
+/// Shapes drawn one after another with nothing set between them, with
+/// the offset's switches `on`, the polygon mode `mode` and glPolygonOffset
+/// of `offset`.
+struct OffsetGroup {
+    on: Vec<u32>,
+    mode: u32,
+    offset: [f32; 2],
+    shapes: Vec<Shape>,
+}
+
+/// A group of filled polygons.
+fn filled(offset: [f32; 2], shapes: &[Shape]) -> OffsetGroup {
+    OffsetGroup {
+        on: vec![OFFSET_FILL],
+        mode: GL_FILL,
+        offset,
+        shapes: shapes.to_vec(),
+    }
+}
+
+/// A vertex at (`x`, `y`) of the window's pixels from its bottom left,
+/// its depth `depth` steps.
+fn window_vertex(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    x: f64,
+    y: f64,
+    depth: f64,
+) -> Result<(), IcedError> {
+    let place = |v: f64| Arg::F((v / 32.0 - 1.0) as f32);
+    let z = Arg::F((2.0 * depth / 65535.0 - 1.0) as f32);
+    gl(a, l, VERTEX3F, &[place(x), place(y), z])
+}
+
+/// A quad over cell `cell`, its depth `depth` steps.
+fn cell_quad(a: &mut CodeAssembler, l: &Layout, cell: usize, depth: f64) -> Result<(), IcedError> {
+    let (x, y) = ((cell % 4 * 16) as f64, (cell / 4 * 16) as f64);
+    gl(a, l, BEGIN, &[Arg::I(GL_QUADS)])?;
+    for (across, up) in [(0.0, 0.0), (16.0, 0.0), (16.0, 16.0), (0.0, 16.0)] {
+        window_vertex(a, l, x + across, y + up, depth)?;
+    }
+    gl(a, l, END, &[])
+}
+
+/// Draw each shape of `groups` in a cell of its own, red and without a
+/// comparison, and check the depth it leaves at its pixel. A blue quad
+/// at the lowest depth it may have covers a pixel that is nearer, and
+/// a yellow one at the highest covers one that is farther. So a pixel
+/// that is blue came out too near. A yellow one came out too far or
+/// wasn't drawn: the cleared depth is the farthest there is. Where that
+/// is also the highest depth the pixel may have, one that wasn't drawn
+/// stays black. With `flat`, flat shading, which has the processor
+/// transform quads on a ToadForce.
+///
+/// The colours are the check. The depth glReadPixels gives for the pixel
+/// is only in the message. It is read last, and the quads that check
+/// don't write depth, so reading it changes nothing that was drawn.
+fn check_offsets(
+    boot: impl FnOnce(Vec<u8>) -> Box<Cpu>,
+    flat: bool,
+    groups: &[OffsetGroup],
+) -> Box<Cpu> {
+    let shapes: Vec<Shape> = groups.iter().flat_map(|g| g.shapes.clone()).collect();
+    assert!(shapes.len() <= 16, "a cell for each shape");
+    let mut error_at = 0;
+    // The depths, 64x64 of 16 bits, follow the data.
+    let depths = DATA_SIZE as u32;
+    let mut bytes = data();
+    bytes.resize(DATA_SIZE + 2 * 64 * 64, 0);
+    let (exe, data) = program(&bytes, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c)?;
+        gl(a, l, DISABLE, &[Arg::I(GL_DITHER)])?;
+        gl(a, l, ENABLE, &[Arg::I(GL_DEPTH_TEST)])?;
+        let both = GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT;
+        gl(a, l, CLEAR, &[Arg::I(both)])?;
+        if flat {
+            gl(a, l, SHADE_MODEL, &[Arg::I(GL_FLAT)])?;
+        }
+        gl(a, l, DEPTH_FUNC, &[Arg::I(GL_ALWAYS)])?;
+        let red = [Arg::F(1.0), Arg::F(0.0), Arg::F(0.0)];
+        gl(a, l, COLOR3F, &red)?;
+        let mode = |a: &mut CodeAssembler, mode: u32| {
+            let args = [Arg::I(GL_FRONT_AND_BACK), Arg::I(mode)];
+            gl(a, l, POLYGON_MODE, &args)
+        };
+        let mut cell = 0;
+        for group in groups {
+            let offset = group.offset.map(Arg::F);
+            gl(a, l, POLYGON_OFFSET, &offset)?;
+            mode(a, group.mode)?;
+            for &cap in &group.on {
+                gl(a, l, ENABLE, &[Arg::I(cap)])?;
+            }
+            for shape in &group.shapes {
+                let (x, y) = ((cell % 4 * 16) as f64, (cell / 4 * 16) as f64);
+                gl(a, l, BEGIN, &[Arg::I(shape.kind)])?;
+                for [across, up] in shape.corners() {
+                    window_vertex(a, l, x + across, y + up, shape.depth_at(across, up))?;
+                }
+                gl(a, l, END, &[])?;
+                cell += 1;
+            }
+            for &cap in &group.on {
+                gl(a, l, DISABLE, &[Arg::I(cap)])?;
+            }
+        }
+        mode(a, GL_FILL)?;
+        gl(a, l, DEPTH_MASK, &[Arg::I(0)])?;
+        // The quarter step keeps a quad's own depth off the half steps.
+        // The last step has none past it.
+        let quad = |steps: i32| (f64::from(steps) + 0.25).min(65535.0);
+        let blue = [Arg::F(0.0), Arg::F(0.0), Arg::F(1.0)];
+        gl(a, l, COLOR3F, &blue)?;
+        gl(a, l, DEPTH_FUNC, &[Arg::I(GL_GREATER)])?;
+        for (cell, shape) in shapes.iter().enumerate() {
+            cell_quad(a, l, cell, quad(shape.stored()[0]))?;
+        }
+        let yellow = [Arg::F(1.0), Arg::F(1.0), Arg::F(0.0)];
+        gl(a, l, COLOR3F, &yellow)?;
+        gl(a, l, DEPTH_FUNC, &[Arg::I(GL_LESS)])?;
+        for (cell, shape) in shapes.iter().enumerate() {
+            cell_quad(a, l, cell, quad(shape.stored()[1]))?;
+        }
+        read_back(a, l, &mut c)?;
+        error_at = c.next - 1;
+        let place = [Arg::I(0), Arg::I(0), Arg::I(64), Arg::I(64)];
+        let into = [
+            Arg::I(GL_DEPTH_COMPONENT),
+            Arg::I(GL_UNSIGNED_SHORT),
+            Arg::At(depths),
+        ];
+        gl(a, l, READ_PIXELS, &[&place[..], &into[..]].concat())?;
+        finish(a, l)
+    });
+    let mut cpu = boot(exe);
+    run_until_done(&mut cpu, data);
+    assert_eq!(peek(&cpu, data + RESULTS + 4 * error_at), 0, "glGetError");
+    let depth = |x: u32, y: u32| {
+        let at = 2 * (y * 64 + x);
+        peek(&cpu, data + depths + (at & !3)) >> (8 * (at & 3)) & 0xFFFF
+    };
+    let mut wrong = Vec::new();
+    let mut cell = 0;
+    for (g, group) in groups.iter().enumerate() {
+        for (s, shape) in group.shapes.iter().enumerate() {
+            let x = cell % 4 * 16 + shape.pixel[0];
+            let y = cell / 4 * 16 + shape.pixel[1];
+            cell += 1;
+            let what = match pixel(&cpu, data, x, y) {
+                [255, 0, 0] => continue,
+                [0, 0, 255] => "too near".to_string(),
+                [255, 255, 0] => "too far, or not drawn".to_string(),
+                [0, 0, 0] => "not drawn".to_string(),
+                other => format!("{other:?}"),
+            };
+            wrong.push(format!(
+                "group {g} ({:X?} on, mode {:X}, offset {:?}), shape {s}: {what}, \
+                 depth {} of {:?}, {shape:?}",
+                group.on,
+                group.mode,
+                group.offset,
+                depth(x, y),
+                shape.stored()
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "\n{}", wrong.join("\n"));
+    cpu
+}
+
+/// `check_offsets` on `card`, in a folder of the name `test`.
+fn offsets_on(test: &str, card: Draws, flat: bool, groups: &[OffsetGroup]) -> Box<Cpu> {
+    let cpu = check_offsets(|exe| machine_on(test, card, exe), flat, groups);
+    card_drew(&cpu, card);
+    cpu
+}
+
+/// Offsets of units alone. With a factor of 0, o is `units` steps.
+fn units() -> Vec<OffsetGroup> {
+    let near = [10.25, 0.0, 0.0];
+    let far = [65530.25, 0.0, 0.0];
+    let mut groups: Vec<OffsetGroup> = [1, -1, 2, -2, 17, -17, 40, -40, 32767, -32767]
+        .map(|units: i32| filled([0.0, units as f32], &[Shape::quad(units)]))
+        .into();
+    // Past an end of the range: 10 - 40 is 0 and 65530 + 40 is 65535,
+    // where the polygon is drawn all the same. The other way from the
+    // end they move by all of it.
+    groups.push(filled(
+        [0.0, -40.0],
+        &[Shape::quad(-40).at(near), Shape::quad(-40).at(far)],
+    ));
+    groups.push(filled(
+        [0.0, 40.0],
+        &[Shape::quad(40).at(near), Shape::quad(40).at(far)],
+    ));
+    groups.push(filled([0.0, 0.0], &[Shape::quad(0)]));
+    groups
+}
+
+#[test]
+fn polygon_offset_units_on_a_voodoo3_move_a_polygon_by_steps() {
+    offsets_on("offset_units", Draws::Voodoo3, false, &units());
+}
+
+/// Offsets with a factor. All but the flat polygons change by 10 steps
+/// a pixel along one axis and not along the other, so m is 10 by both
+/// of its formulas and o is 10 * factor + units.
+fn factors() -> Vec<OffsetGroup> {
+    let right = [MIDDLE, 10.0, 0.0];
+    let left = [MIDDLE, -10.0, 0.0];
+    let up = [MIDDLE, 0.0, 10.0];
+    let sloped = |moved: i32| Shape::quad(moved).at(right);
+    // A whole number of units below; the fraction is up to rounding.
+    let between = |low: i32, high: i32| Shape {
+        moved: [low, high],
+        ..sloped(0)
+    };
+    vec![
+        // m is never negative: the way the depth changes doesn't count.
+        filled(
+            [1.0, 0.0],
+            &[
+                sloped(10),
+                Shape::quad(10).at(left),
+                Shape::quad(10).at(up),
+                // m is 0.
+                Shape::quad(0),
+            ],
+        ),
+        filled([-1.0, 0.0], &[sloped(-10), Shape::quad(0)]),
+        filled([1.0, 1.0], &[sloped(11)]),
+        filled([-1.0, -1.0], &[sloped(-11), Shape::quad(-1)]),
+        // Opposite signs: 10 - 2 and -10 + 2, and where m is 0 the units
+        // alone.
+        filled([1.0, -2.0], &[sloped(8), Shape::quad(-2)]),
+        filled([-1.0, 2.0], &[sloped(-8), Shape::quad(2)]),
+        // 10.4 and -9.6. 0.4 is no whole unit.
+        filled([1.0, 0.4], &[between(10, 11)]),
+        filled([-1.0, 0.4], &[between(-10, -9)]),
+    ]
+}
+
+#[test]
+fn polygon_offset_factors_on_a_voodoo3_move_a_polygon_by_its_slope() {
+    offsets_on("offset_factors", Draws::Voodoo3, false, &factors());
+}
+
+#[test]
+fn polygon_offset_factors_on_a_voodoo2_move_a_polygon_by_its_slope() {
+    let boot = |exe| machine_with("offset_factors_voodoo2", Some(Board::Voodoo2), exe);
+    check_offsets(boot, false, &factors());
+}
+
+/// Offsets of opposite signs on polygons that end at a limit of the
+/// range, a pixel between their ends, and how far it moves.
+///
+/// The first rises by 10 steps a pixel from 65435 at 1.875 to 65535 at
+/// 11.875. At 7.5 it is 65435 + 5.625 * 10 = 65491.25. The factor 1 and
+/// -8 units make o 10 - 8 = 2. Limiting the pixel's depth after the
+/// offset gives 65493.25, 2 steps on. Limiting the vertices', which the
+/// specification allows too, gives 65437 and 65535, so 9.8 a pixel, and
+/// 65437 + 5.625 * 9.8 = 65492.125, 1 step on.
+///
+/// The second falls from 100 at 1.625 to 0 at 11.625, and its o is
+/// -10 + 8 = -2. At 7.5 it is 4.125 * 10 = 41.25, and then 39.25, 2
+/// steps back, or 4.125 * 9.8 = 40.425, 1 step back.
+///
+/// The specification allows both, so 0 to 2 steps are right. The way the
+/// offset doesn't go is wrong for either.
+fn at_the_limits() -> Vec<OffsetGroup> {
+    let shape = |x: [f64; 2], depth: [f64; 3], moved: [i32; 2]| Shape {
+        x,
+        depth,
+        moved,
+        ..Shape::new(GL_QUADS, [7, 11], 0)
+    };
+    let [first, second] = [[0, 2], [-2, 0]];
+    let far = [65435.0 - 18.75, 10.0, 0.0];
+    let near = [116.25, -10.0, 0.0];
+    vec![
+        filled([1.0, -8.0], &[shape([1.875, 11.875], far, first)]),
+        filled([-1.0, 8.0], &[shape([1.625, 11.625], near, second)]),
+    ]
+}
+
+#[test]
+fn polygon_offset_at_the_depth_limits_goes_the_right_way_on_a_voodoo3() {
+    offsets_on("offset_limits", Draws::Voodoo3, false, &at_the_limits());
+}
+
+/// Which primitives the offset moves: polygons, by the switch of the
+/// mode they are drawn in. With 4 units o is 4, and with a factor of 1
+/// and a slope of 10 it is 10.
+fn primitives_and_modes() -> Vec<OffsetGroup> {
+    let group = |on: &[u32], mode, offset, shapes: &[Shape]| OffsetGroup {
+        on: on.to_vec(),
+        mode,
+        offset,
+        shapes: shapes.to_vec(),
+    };
+    let units = [0.0, 4.0];
+    let line = Shape::new(GL_LINES, [8, 8], 0);
+    let point = Shape::new(GL_POINTS, [8, 8], 0);
+    let filled = Shape::quad;
+    // The quad's lower edge, and its lower left corner.
+    let edge = |moved| Shape::new(GL_QUADS, [8, 8], moved);
+    let corner = |moved| Shape::new(GL_QUADS, [1, 8], moved);
+    let right = [MIDDLE, 10.0, 0.0];
+    let triangle = Shape::new(GL_TRIANGLES, [8, 8], 10).at(right);
+    vec![
+        // With nothing set between them, lines and points stay where
+        // they are after a polygon and before one.
+        group(
+            &[OFFSET_FILL, OFFSET_LINE, OFFSET_POINT],
+            GL_FILL,
+            units,
+            &[filled(4), line, point, filled(4)],
+        ),
+        // Each mode has its own switch.
+        group(&[OFFSET_LINE], GL_LINE, units, &[edge(4)]),
+        group(&[OFFSET_POINT], GL_POINT, units, &[corner(4)]),
+        group(&[OFFSET_FILL, OFFSET_POINT], GL_LINE, units, &[edge(0)]),
+        group(&[OFFSET_FILL, OFFSET_LINE], GL_POINT, units, &[corner(0)]),
+        group(&[OFFSET_LINE, OFFSET_POINT], GL_FILL, units, &[filled(0)]),
+        // A polygon drawn as lines or points moves by its own slope.
+        group(
+            &[OFFSET_LINE],
+            GL_LINE,
+            [1.0, 0.0],
+            &[edge(10).at(right), triangle],
+        ),
+        group(
+            &[OFFSET_POINT],
+            GL_POINT,
+            [1.0, 0.0],
+            &[corner(10).at(right)],
+        ),
+    ]
+}
+
+#[test]
+fn polygon_offset_on_a_voodoo3_moves_polygons_by_their_modes_switch() {
+    let groups = primitives_and_modes();
+    offsets_on("offset_modes", Draws::Voodoo3, false, &groups);
+}
+
+/// Line strips and loops are lines: with every switch on, only the
+/// polygon between them moves. Both go along row 8, and round a quad's
+/// place from there.
+#[test]
+fn polygon_offset_leaves_line_strips_and_loops_where_they_are() {
+    const GL_LINE_LOOP: u32 = 2;
+    const GL_LINE_STRIP: u32 = 3;
+    let group = OffsetGroup {
+        on: vec![OFFSET_FILL, OFFSET_LINE, OFFSET_POINT],
+        mode: GL_FILL,
+        offset: [0.0, 4.0],
+        shapes: vec![
+            Shape::new(GL_LINE_STRIP, [8, 8], 0),
+            Shape::quad(4),
+            Shape::new(GL_LINE_LOOP, [8, 8], 0),
+        ],
+    };
+    let groups = [group];
+    offsets_on("offset_strips", Draws::Voodoo3, false, &groups);
+}
+
+/// A sloped quad whose factor's part and units are both past 32767 and
+/// mostly cancel out.
+///
+/// It is drawn at window z 0.5 + 2^-18 + x * 2^-16. The positions are
+/// halves of a pixel, and a float holds these depths exactly, as it does
+/// the z that OpenGL takes, 2^-17 + x * 2^-15. A rounded slope, multiplied
+/// by the factor, could be off by many steps. m is 2^-16 of the range, so
+/// with the factor 39000 and -40000 units
+///
+///   o = 39000 * 65535 / 65536 - 40000 = -1000.595 steps
+///
+/// The fraction is up to rounding, as in `factors`. At 8.5 the depth is
+/// 32767.5 + 65535 / 2^18 + 8.5 * 65535 / 65536 = 32776.25 steps, and
+/// with o 31775.65.
+fn past_the_card() -> Vec<OffsetGroup> {
+    let step = 65535.0 / 65536.0;
+    let start = 32767.5 + step / 4.0;
+    let shape = Shape {
+        moved: [-1001, -1000],
+        ..Shape::quad(0).at([start, step, 0.0])
+    };
+    vec![filled([39000.0, -40000.0], &[shape])]
+}
+
+/// Units at both ends of a 3dfx card's 16-bit bias, and past them. With a
+/// factor of 0, o is `units` steps, and on a slope of 10 it is
+/// 10 * factor + units. Near an end of the range, the polygon stops there.
+fn large_units() -> Vec<OffsetGroup> {
+    let near = [10.25, 0.0, 0.0];
+    let far = [65530.25, 0.0, 0.0];
+    // 95.25 and 65385.25 at the pixel, and inside the range at the edges.
+    let near_slope = [10.25, 10.0, 0.0];
+    let far_slope = [65300.25, 10.0, 0.0];
+    let one = |offset: [f32; 2], moved: i32, depth: [f64; 3]| {
+        filled(offset, &[Shape::quad(moved).at(depth)])
+    };
+    vec![
+        // The last that fits and the first that doesn't, both ways.
+        one([0.0, -32768.0], -32768, far),
+        one([0.0, -32769.0], -32769, far),
+        one([0.0, 32767.0], 32767, near),
+        one([0.0, 32768.0], 32768, near),
+        one([0.0, 32769.0], 32769, near),
+        // Away from both ends, before and after.
+        one([0.0, -40000.0], -40000, [50000.25, 0.0, 0.0]),
+        one([0.0, 40000.0], 40000, [15000.25, 0.0, 0.0]),
+        // From one end to the other.
+        one([0.0, -65535.0], -65535, [65535.0, 0.0, 0.0]),
+        one([0.0, 65535.0], 65535, [0.0, 0.0, 0.0]),
+        // Past an end: the polygon is drawn there.
+        one([0.0, -1e9], -1_000_000_000, far),
+        one([0.0, f32::MAX], i32::MAX - 65535, near),
+        one([0.0, f32::NEG_INFINITY], -1_000_000_000, far),
+        // The slope and the units, of one sign and of opposite ones.
+        one([1.0, 32768.0], 32778, near_slope),
+        one([-1.0, -32769.0], -32779, far_slope),
+        one([1.0, -32769.0], -32759, far_slope),
+        one([-1.0, 32768.0], 32758, near_slope),
+    ]
+}
+
+#[test]
+fn a_polygon_offset_past_the_cards_bias_on_a_voodoo3_moves_a_polygon_by_all_of_it() {
+    let groups = [past_the_card(), large_units()];
+    for (n, groups) in groups.iter().enumerate() {
+        let name = format!("offset_past_{n}");
+        offsets_on(&name, Draws::Voodoo3, false, groups);
     }
 }

@@ -43,12 +43,13 @@
 use super::super::super::surface::{self, DDPF_PALETTEINDEXED8, KEY_SRC_BLT, MEM_CARD, Surface};
 use super::super::super::{Format, current_pid, display, state, voodoo};
 use super::super::device::{
-    Device, RS_FOGENABLE, RS_FOGTABLEMODE, RS_SPECULARENABLE, RS_TEXTUREFACTOR, RS_TEXTUREMAPBLEND,
-    RS_ZENABLE, RS_ZFUNC, RS_ZWRITEENABLE, TA_DIFFUSE, TA_TEXTURE, TA_TFACTOR, TOP_ADD,
-    TOP_BLENDCURRENTALPHA, TOP_BLENDDIFFUSEALPHA, TOP_BLENDTEXTUREALPHA, TOP_DISABLE, TOP_MODULATE,
-    TOP_SELECTARG1, TOP_SELECTARG2, TOP_SUBTRACT, TSS_ADDRESSU, TSS_ADDRESSV, TSS_ALPHAARG1,
-    TSS_ALPHAARG2, TSS_ALPHAOP, TSS_COLORARG1, TSS_COLORARG2, TSS_COLOROP, TSS_MAGFILTER,
-    TSS_MINFILTER, TSS_MIPFILTER, TSS_TEXTURETRANSFORMFLAGS,
+    Device, RS_DEPTHBIAS, RS_FOGENABLE, RS_FOGTABLEMODE, RS_SLOPESCALEDEPTHBIAS, RS_SPECULARENABLE,
+    RS_TEXTUREFACTOR, RS_TEXTUREMAPBLEND, RS_ZENABLE, RS_ZFUNC, RS_ZWRITEENABLE, TA_DIFFUSE,
+    TA_TEXTURE, TA_TFACTOR, TOP_ADD, TOP_BLENDCURRENTALPHA, TOP_BLENDDIFFUSEALPHA,
+    TOP_BLENDTEXTUREALPHA, TOP_DISABLE, TOP_MODULATE, TOP_SELECTARG1, TOP_SELECTARG2, TOP_SUBTRACT,
+    TSS_ADDRESSU, TSS_ADDRESSV, TSS_ALPHAARG1, TSS_ALPHAARG2, TSS_ALPHAOP, TSS_COLORARG1,
+    TSS_COLORARG2, TSS_COLOROP, TSS_MAGFILTER, TSS_MINFILTER, TSS_MIPFILTER,
+    TSS_TEXTURETRANSFORMFLAGS,
 };
 use super::super::pipeline::{self, Rasterizer, ScreenVertex, Setup};
 use super::super::shadow::Unplaced;
@@ -626,6 +627,32 @@ fn local() -> u32 {
 /// whose drivers weren't measured.
 fn bias_level(zbias: u32) -> i16 {
     zbias.wrapping_mul(2).wrapping_neg() as i16
+}
+
+/// The steps of the depth buffer that the card adds to every pixel for
+/// OpenGL's polygon offset of `factor` and `units`: the units, where they
+/// are all of it and the card's 16 bits hold them. It adds nothing for
+/// another offset, which the vertices have whole (`vertex_bias`). Each way
+/// keeps the depth to its range once, at the pixels or at the vertices, as
+/// the OpenGL 1.3 specification allows (section 3.5.5). With a part in
+/// each, a triangle that ends at the far plane could move the wrong way.
+pub fn offset_steps([factor, units]: [f32; 2]) -> i16 {
+    let steps = units as i16;
+    if factor == 0.0 && steps as f32 == units { steps } else { 0 }
+}
+
+/// What the vertices of a triangle that OpenGL draws have of its polygon
+/// offset (`Setup::vertex_bias`): all of it, unless the card adds it
+/// (`offset_steps`). The factor counts the triangle's slopes. Direct3D has
+/// no such offset for these cards.
+pub fn vertex_bias(d: &Device) -> (f32, f32) {
+    if !d.opengl || d.state(RS_ZENABLE) == 0 {
+        return (0.0, 0.0);
+    }
+    let [factor, units] = [RS_SLOPESCALEDEPTHBIAS, RS_DEPTHBIAS].map(|s| d.state_f(s));
+    let rest = units - offset_steps([factor, units]) as f32;
+    // The offset goes away from the eye, and this towards it.
+    (-rest / 65535.0, -factor)
 }
 
 /// D3DCMP_ as Glide's comparisons: one less.
@@ -2383,6 +2410,35 @@ mod tests {
             });
         }
         cpu
+    }
+
+    /// The card adds whole units that its 16 bits hold and that are all of
+    /// OpenGL's polygon offset, and the vertices have any other offset.
+    /// Without a depth test, and for Direct3D, they stay.
+    #[test]
+    fn the_vertices_have_the_polygon_offset_that_the_card_cant_add() {
+        let mut d = Device::new(7, 0, 0, 0, 2);
+        d.set_state(RS_ZENABLE, 1);
+        for (factor, units, steps, rest) in [
+            (0.0f32, 0.0f32, 0i16, 0.0f32),
+            (0.0, -2.0, -2, 0.0),
+            (0.0, 32767.0, 32767, 0.0),
+            (-1.0, -2.0, 0, -2.0),
+            (0.0, 1.75, 0, 1.75),
+            (0.0, 40000.0, 0, 40000.0),
+            (2.0, -40000.0, 0, -40000.0),
+        ] {
+            d.set_state(RS_SLOPESCALEDEPTHBIAS, factor.to_bits());
+            d.set_state(RS_DEPTHBIAS, units.to_bits());
+            assert_eq!(offset_steps([factor, units]), steps, "{units}");
+            d.opengl = true;
+            assert_eq!(vertex_bias(&d), (-rest / 65535.0, -factor), "{units}");
+            d.opengl = false;
+            assert_eq!(vertex_bias(&d), (0.0, 0.0));
+        }
+        d.opengl = true;
+        d.set_state(RS_ZENABLE, 0);
+        assert_eq!(vertex_bias(&d), (0.0, 0.0));
     }
 
     #[test]

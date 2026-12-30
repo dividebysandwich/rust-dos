@@ -96,3 +96,46 @@ there is none to compare with this scene's.
   temporary counters, with a `config.cfg`. Its cause isn't known.
 - These runs don't show which result is closer to a real PC. That a
   result repeats doesn't show that it's right.
+
+## Scene: garden1 on a Voodoo3
+
+    python fixtures/run.py \
+        fixtures/american-mcgees-alice/voodoo3/garden1.plan.json \
+        --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR
+
+- **What it runs:** the same command line as `garden1`, with no input and
+  no disc in the machine. The stops are from 20 to 165 s.
+- **Setup:** `voodoo3/voodoo3.conf`, as `toadforce.conf` but for a Voodoo3
+  drawn in software. 100000 cycles, from 1999-06-01 12:00:00.
+- **What it reaches:** what `garden1` does, through the built-in OPENGL32
+  on a 3dfx card: 3,237,252 triangles by 165 s (`video.voodoo.triangles`).
+  From 95 s on Alice stands in the garden, and the game draws her shadow
+  on the ground with `glPolygonOffset(-1, -2)`.
+- **Limits:** nothing is pressed.
+
+### Results
+
+Build: 4428f545b (#5709). One run, from power-on.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 20000 | 20000000000 | 1936669686 | `37a9d28f4603894e6d11d1fcd8e82916` | `23f6770682fe083f9cefb29bcd54756b` |
+| 60000 | 60000000000 | 4832273644 | `7f98a6b34233cef5bfd0b2f8ee0b75ae` | `142347e3c97ea20a1b7dbd586b137ffb` |
+| 75000 | 75000000000 | 6315957959 | `3c1fcfc7cba981520a688ce9e3dad9e7` | `c33bffd2412a5d02b5ee084825762941` |
+| 90000 | 90000000000 | 7796385717 | `80b27217048ac486363030d7ad48ae9f` | `d0aaf21e1d5e0f540258a881df8ccad7` |
+| 95000 | 95000000000 | 8289813841 | `cf58dee50af8c8ec0c6073c3eb40a234` | `db2c821609b02d9f492d9b61dad89f6f` |
+| 100000 | 100000000000 | 8782717112 | `046ae64ba7b5ee943467292ba102915a` | `1b12f73a2df8b5e882a38ae754cc0172` |
+| 105000 | 105000000000 | 9275035152 | `83e9c7d0f5fa13cac4ff1d1c5a713d9b` | `4522ed0e37435028276169f317f6f227` |
+| 110000 | 110000000000 | 9767304623 | `ced66e3a6286ac648a75eb5c1c10fb16` | `a5e88d4de8733d7893a9e7d28aa89c43` |
+| 115000 | 115000000000 | 10259620177 | `55607514ca12d9c88716d4bebfe8f35e` | `a19346bf8286d775f19565bfacf5bac4` |
+| 120000 | 120000000000 | 10751957250 | `07570561df48c03d9bc284e5378f5dee` | `502bdbe50a201769e30452e9c3052d94` |
+| 125000 | 125000000000 | 11244281521 | `cf9d18ae5010cdc87603c2c2872970e7` | `ad6865ef41106cdaad33ef6093763ac7` |
+| 130000 | 130000000000 | 11736480674 | `a1b1d25787c5e697f75dd8dec1109e4b` | `44d02a9f3e96f087a2975f8abdb5d61b` |
+| 135000 | 135000000000 | 12227994373 | `fb1b3612977d3949ff1c6719a2262221` | `01d9e5c3a0622f820b81fdc31eab298d` |
+| 140000 | 140000000000 | 12719852907 | `944251d354585039ca8fdb3c9c7391e0` | `668b3ace07a4afffab412e18e70743cd` |
+| 145000 | 145000000000 | 13211387546 | `581de500ed47d5c45151456344fcd72e` | `a5e24b42d161ee06d5c69e7e1f74054a` |
+| 150000 | 150000000000 | 13702867257 | `77e07ecb677711bb098beba7eb115ca4` | `d4b337bb11a12d44542100ffeaaf9968` |
+| 155000 | 155000000000 | 14194436416 | `1cd88143e4970e7320ee48c490b7feb0` | `184a4e09f6cfbaf7865b24420bd2ac31` |
+| 160000 | 160000000000 | 14686130971 | `26c7552dc81fbb7038cff388df31ec27` | `d3b43bf8eb565ce15bae0b3cd386aa13` |
+| 165000 | 165000000000 | 15177704159 | `e642a7f1507735fa2431e3511f7aa45e` | `cc51d4273f6830192ee1e6919811df3e` |

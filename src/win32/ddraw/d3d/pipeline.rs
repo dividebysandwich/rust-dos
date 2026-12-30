@@ -628,7 +628,8 @@ pub struct Setup {
     /// and with it off it draws them, as Direct3D's cards were
     /// measured to with a program's own transformed vertices. The
     /// other cards limit a depth to their range, so for them the
-    /// pipeline cuts.
+    /// pipeline cuts, and moves a corner that the cut rounds to just
+    /// past the range from the range's end (`emit_biased`).
     pub tl_depth_cut: bool,
     pub affine: Option<Affine>,
     /// D3DRENDERSTATE_LOCALVIEWER, for the texture coordinates made
@@ -638,13 +639,14 @@ pub struct Setup {
     pub local_viewer: bool,
     pub cull: u32,
     pub fill: u32,
-    /// How far D3DRENDERSTATE_ZBIAS brings a triangle drawn as its edges
-    /// or its corners nearer: a depth, and how many times the triangle's
-    /// slope. The pipeline takes it from those for a ToadForce, which
-    /// draws them as lines and points, and moves neither by the state.
-    /// From a triangle it fills, the card takes the bias itself. 0 and 0
-    /// for the other cards.
-    pub edge_bias: (f32, f32),
+    /// How much nearer the vertices of a triangle are brought, whatever it
+    /// is drawn as: a depth, and how many times the triangle's slope. It is
+    /// what the card can't do by itself. A ToadForce takes a bias from the
+    /// triangles it fills, but not from their edges and corners, which it
+    /// draws as lines and points (`hal::toadforce::edge_bias`). A 3dfx card
+    /// adds only whole steps, so any other polygon offset of OpenGL's is
+    /// here (`hal::voodoo::vertex_bias`). 0 and 0 where there is none.
+    pub vertex_bias: (f32, f32),
     pub shade: u32,
     /// What each of a processed vertex's eight slots of texture
     /// coordinates holds. For a draw, slot n is stage n's coordinates
@@ -699,7 +701,7 @@ impl Default for Setup {
             local_viewer: true,
             cull: CULL_CCW,
             fill: 3,
-            edge_bias: (0.0, 0.0),
+            vertex_bias: (0.0, 0.0),
             shade: 2,
             coords: std::array::from_fn(Coord::set),
             normalize: false,
@@ -2303,22 +2305,63 @@ fn screened(
     if culled(setup.cull, area) {
         return area;
     }
-    let nearer: Vec<ScreenVertex>;
-    let screens = match setup.fill {
-        // Every other value fills the triangle, 0 too, and the card takes
-        // the bias from one it fills.
-        FILL_POINT | FILL_WIREFRAME if setup.edge_bias != (0.0, 0.0) => {
-            let (depth, factor) = setup.edge_bias;
-            let by = depth + factor * slope(screens);
-            let moved = |v: &ScreenVertex| ScreenVertex {
-                z: crate::toadforce::raster::nearer(v.z, by),
-                ..*v
-            };
-            nearer = screens.iter().map(moved).collect();
-            &nearer[..]
-        }
-        _ => screens,
+    if setup.vertex_bias == (0.0, 0.0) {
+        emit(setup, screens, edge, raster, drawn);
+    } else {
+        emit_biased(setup, screens, edge, raster, drawn);
+    }
+    area
+}
+
+/// `emit` with the corners nearer by `Setup::vertex_bias`.
+#[inline(never)]
+fn emit_biased(
+    setup: &Setup,
+    screens: &[ScreenVertex],
+    edge: impl Fn(usize) -> bool,
+    raster: &mut dyn Rasterizer,
+    drawn: &mut Drawn,
+) {
+    let (depth, factor) = setup.vertex_bias;
+    // A slope past `f32`'s range times a factor of 0 would be no number.
+    let by = match factor {
+        0.0 => depth,
+        _ => depth + factor * slope(screens),
     };
+    let nearer = |v: &ScreenVertex| {
+        // The near or far plane's cut can round a corner to just past the
+        // range, where `raster::nearer` leaves it. A card that limits a
+        // depth has that corner at the range's end, so it moves from there.
+        let z = match setup.tl_depth_cut {
+            true => v.z.clamp(0.0, 1.0),
+            false => v.z,
+        };
+        ScreenVertex {
+            z: crate::toadforce::raster::nearer(z, by),
+            ..*v
+        }
+    };
+    if screens.len() > MAX_POLYGON {
+        let moved: Vec<ScreenVertex> = screens.iter().map(nearer).collect();
+        return emit(setup, &moved, edge, raster, drawn);
+    }
+    let mut moved = [ScreenVertex::default(); MAX_POLYGON];
+    for (to, from) in moved.iter_mut().zip(screens) {
+        *to = nearer(from);
+    }
+    emit(setup, &moved[..screens.len()], edge, raster, drawn);
+}
+
+/// Draw the polygon of a triangle whose corners are `screens` as the fill
+/// mode says, with `edge` as `screened` has it.
+#[inline(always)]
+fn emit(
+    setup: &Setup,
+    screens: &[ScreenVertex],
+    edge: impl Fn(usize) -> bool,
+    raster: &mut dyn Rasterizer,
+    drawn: &mut Drawn,
+) {
     match setup.fill {
         FILL_POINT => {
             for v in screens {
@@ -2341,7 +2384,6 @@ fn screened(
             drawn.triangles += 1;
         }
     }
-    area
 }
 
 /// The planes all of `verts` are outside of, and those any is: for the
@@ -2396,11 +2438,11 @@ pub fn extents(setup: &Setup, verts: &[Processed]) -> Option<[f32; 4]> {
 mod tests {
     use super::*;
 
-    /// A triangle drawn as its edges comes nearer by the bias's depth and
-    /// its share of the slope (`fixtures/probe-d3d7-zbias`), where a line of
-    /// the program's own stays.
+    /// A triangle comes nearer by the bias's depth and its share of the
+    /// slope (`fixtures/probe-d3d7-zbias`), drawn as its edges or filled,
+    /// where a line of the program's own stays.
     #[test]
-    fn a_triangles_edges_come_nearer_by_its_slope() {
+    fn a_triangle_comes_nearer_by_its_slope() {
         let at = |x: f32, y: f32| Processed {
             tl: true,
             clip: [x, y, 0.5 + x / 1024.0 - y / 256.0, 1.0],
@@ -2411,7 +2453,7 @@ mod tests {
         let setup = Setup {
             cull: CULL_NONE,
             fill: FILL_WIREFRAME,
-            edge_bias: (0.125, 4.0),
+            vertex_bias: (0.125, 4.0),
             ..Setup::default()
         };
         let mut r = Recorder::default();
@@ -2432,9 +2474,7 @@ mod tests {
             &mut r,
         );
         assert_eq!(r.lines[0].map(|v| v.z), [0.5, 0.5 + 16.0 / 1024.0]);
-        // A fill mode that is none of Direct3D's fills the triangle, and
-        // the card takes the bias from it: here it would come off twice.
-        let filled = Setup { fill: 0, ..setup };
+        let filled = Setup { fill: 3, ..setup };
         let mut r = Recorder::default();
         draw(
             &filled,
@@ -2442,7 +2482,81 @@ mod tests {
             &assemble(TRIANGLELIST, &[0, 1, 2]).unwrap(),
             &mut r,
         );
-        assert_eq!(r.triangles[0].map(|v| v.z), verts.map(|v| v.clip[2]));
+        assert_eq!(r.triangles[0].map(|v| v.z), verts.map(|v| v.clip[2] - nearer));
+    }
+
+    /// A triangle cut at the edge of the guard band has one offset for all
+    /// its pieces, and no part of one goes past the range's ends. One with
+    /// an endless slope and a factor of 0 keeps a depth that is a number.
+    #[test]
+    fn a_cut_triangle_has_one_bias_kept_to_the_range() {
+        let at = |x: f32, y: f32, z: f32| Processed {
+            tl: true,
+            clip: [x, y, z, 1.0],
+            rhw: 1.0,
+            ..Processed::default()
+        };
+        let drawn_with = |vertex_bias, verts: &[Processed; 3]| {
+            let setup = Setup {
+                cull: CULL_NONE,
+                guard_band: [0.0, 0.0, 64.0, 64.0],
+                vertex_bias,
+                ..Setup::default()
+            };
+            let mut r = Recorder::default();
+            let prims = assemble(TRIANGLELIST, &[0, 1, 2]).unwrap();
+            draw(&setup, verts, &prims, &mut r);
+            r.triangles
+        };
+        // The depth is 1/2 + x / 1024 - y / 512.
+        let slanted = [
+            at(-32.0, 0.0, 0.46875),
+            at(96.0, 0.0, 0.59375),
+            at(32.0, 48.0, 0.4375),
+        ];
+        let plain = drawn_with((0.0, 0.0), &slanted);
+        assert!(plain.len() > 1, "it is cut into pieces");
+        for (a, b) in plain.iter().zip(drawn_with((0.0, 8.0), &slanted)) {
+            assert_eq!(a.map(|v| v.z - 8.0 / 512.0), b.map(|v| v.z));
+        }
+        for (bias, end) in [((1.0, 0.0), 0.0), ((-1.0, 0.0), 1.0)] {
+            let moved = drawn_with(bias, &slanted);
+            assert!(moved.iter().flatten().all(|v| v.z == end), "{bias:?}");
+        }
+        let thin = f32::MIN_POSITIVE;
+        let steep = [at(0.0, 0.0, 0.25), at(thin, 0.0, 0.5), at(0.0, 9.0, 0.25)];
+        let moved = drawn_with((0.125, 0.0), &steep);
+        assert!(moved.iter().flatten().all(|v| v.z == 0.125 || v.z == 0.375));
+    }
+
+    /// A corner that the near or far plane's cut rounds to just past the
+    /// range moves with the others on a card that limits a depth to it. A
+    /// ToadForce drops the pixels there by the depth without a bias, so for
+    /// it the corner stays.
+    #[test]
+    fn a_corner_cut_just_past_the_range_has_the_bias_too() {
+        let at = |x: f32, y: f32, z: f32| ScreenVertex {
+            x,
+            y,
+            z,
+            ..ScreenVertex::default()
+        };
+        let past = 1.0 + 1e-6;
+        let corners = [at(0.0, 0.0, -1e-6), at(8.0, 0.0, 0.5), at(0.0, 8.0, past)];
+        let drawn_with = |depth: f32, tl_depth_cut: bool| {
+            let setup = Setup {
+                cull: CULL_NONE,
+                vertex_bias: (depth, 0.0),
+                tl_depth_cut,
+                ..Setup::default()
+            };
+            let mut r = Recorder::default();
+            screened(&setup, &corners, |_| true, &mut r, &mut Drawn::default());
+            r.triangles[0].map(|v| v.z)
+        };
+        assert_eq!(drawn_with(-0.25, true), [0.25, 0.75, 1.0]);
+        assert_eq!(drawn_with(0.25, true), [0.0, 0.25, 0.75]);
+        assert_eq!(drawn_with(0.25, false), [-1e-6, 0.25, past]);
     }
 
     #[derive(Default)]

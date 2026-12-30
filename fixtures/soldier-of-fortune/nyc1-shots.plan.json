@@ -1,0 +1,164 @@
+{
+ "cycles": 200000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.voodoo.triangles",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 35000,
+   "shot": "s035",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 900
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 38000,
+   "shot": "s038",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 1200
+    },
+    {
+     "type": "key",
+     "key": "up",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 41000,
+   "shot": "s041",
+   "input": [
+    {
+     "type": "key",
+     "key": "left",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 350
+    },
+    {
+     "type": "key",
+     "key": "left",
+     "action": "up"
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 900
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 45000,
+   "shot": "s045",
+   "input": [
+    {
+     "type": "key",
+     "key": "left",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 350
+    },
+    {
+     "type": "key",
+     "key": "left",
+     "action": "up"
+    },
+    {
+     "type": "mouse",
+     "action": "down",
+     "button": "left"
+    },
+    {
+     "type": "wait",
+     "ms": 900
+    },
+    {
+     "type": "mouse",
+     "action": "up",
+     "button": "left"
+    }
+   ]
+  },
+  {
+   "ms": 49000,
+   "shot": "s049",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 800
+    },
+    {
+     "type": "key",
+     "key": "up",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 52000,
+   "shot": "s052"
+  },
+  {
+   "ms": 55000,
+   "shot": "s055"
+  }
+ ],
+ "click_settle_ms": 50
+}

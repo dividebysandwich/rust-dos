@@ -205,13 +205,14 @@ pub struct Drawn {
     pub handles: Vec<Handle>,
     /// What OpenGL (`win32::opengl32`) draws with that Direct3D 7
     /// hasn't: the scissor box (left, top, right, bottom on the
-    /// target), the depth bias in steps of the 16-bit depth buffer for a
-    /// 3dfx card (above 0 away from the eye, where RS_ZBIAS goes towards
-    /// it), and whether the color buffer is left as it is (glColorMask),
-    /// for a card that writes all of a color or none of it. A card that
-    /// masks each channel takes OpenGL's mask from RS_COLORWRITEENABLE, and
-    /// a ToadForce its polygon offset from the numbers of Direct3D 9's
-    /// depth biases.
+    /// target), the steps of the 16-bit depth buffer that a 3dfx card adds
+    /// to every depth for the polygon offset (`hal::voodoo::offset_steps`,
+    /// above 0 away from the eye, where RS_ZBIAS goes towards it), and
+    /// whether the color buffer is left as it is (glColorMask), for a card
+    /// that writes all of a color or none of it. A card that masks each
+    /// channel takes OpenGL's mask from RS_COLORWRITEENABLE. A ToadForce,
+    /// and the vertices of a 3dfx card, take the polygon offset from the
+    /// numbers of Direct3D 9's depth biases.
     pub scissor: Option<[u32; 4]>,
     pub depth_bias: i16,
     pub color_off: bool,

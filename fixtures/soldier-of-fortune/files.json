@@ -1,0 +1,11 @@
+{
+ "args": {
+  "game": {
+   "SOF/SoF.exe": "927e3865236e059e7e7bdbabaff0f935",
+   "SOF/ref_gl.dll": "2429b5d6d7d98be72675252343775651",
+   "SOF/base/gamex86.dll": "f3e50394dae59dee51c2cedba3fcaf7a",
+   "SOF/base/player.dll": "b92476531488d8726f23350e454986e2",
+   "SOF/USER/CONFIG.CFG": null
+  }
+ }
+}

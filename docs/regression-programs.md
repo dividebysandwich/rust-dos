@@ -147,8 +147,9 @@ the tables below say which areas each reaches.
 | Redguard (1998) | ship fight 52 to 58 fps at `cycles=max` (#2347), 22 to 40 under `cycles=auto` and 34 at `cycles=max` on a busy host; at a fixed 300000 the emulated processor holds it at about 32 | the CPU and recompiler, its own DOS Glide into the Voodoo Graphics' registers (68 to 86 million `dev` calls in 20 s), the rasterizer's one-unit variants, `cycles=auto` |
 
 Redguard brings its own Glide (`GLIDE2X.OVL` under DOS/4GW) and never
-reaches the built-in GLIDE2X.DLL. Soldier of Fortune has no plan yet:
-record one before using it. Omikron's is
+reaches the built-in GLIDE2X.DLL. Soldier of Fortune's cut scene has no
+plan yet: record one before using it. Its first level's is
+`fixtures/soldier-of-fortune/nyc1-shots.plan.json`, and Omikron's is
 `fixtures/omikron/alley.plan.json`.
 
 ## CPU, timing and memory
@@ -445,6 +446,7 @@ the built-in DLLs.
 | | Quake II 3.20 `fixtures/quake-ii/demo1.plan.json` from #2917 (Voodoo3, software renderer) (#2901) | every `wglSwapBuffers` a window's copy to the desktop in the card's memory: 5,091 by 90 s | `video.voodoo` `card_copies` | yes |
 | | Alice `garden1` with `machine=svga_voodoo3` and the software renderer, 100000 (#2901) | the same copy: 1,619 by 120 s | as above | yes |
 | | GLQuake `fixtures/glquake/timedemo.plan.json` with `machine=svga_voodoo3` and the software renderer, 100000 (#2901) | the same copy: 1,538 by 30 s | as above | yes |
+| OPENGL32's polygon offset on a 3dfx card (#5709) | Alice `fixtures/american-mcgees-alice/voodoo3/garden1.plan.json` (Voodoo3, software renderer) | the shadow on the ground: a factor of -1 and -2 units; bullet holes in Soldier of Fortune `fixtures/soldier-of-fortune/nyc1-shots.plan.json`: -2 and -2 | the log's first `glPolygonOffset` calls | yes |
 | PowerVR PCX1 and PCX2 | Tomb Raider's PCX1 build (`TOMBPCX1.EXE`, `powervr=pcx1`) and Unfinished Business for the PCX2 (`TUBPCX2.EXE`), the same plan to 80 s (#2128) | the only PowerVR programs; no fixture folder | `/api/status` `video.powervr.renders` | yes |
 | Direct3D's device list: IDirect3D's `FindDevice`, IDirect3D3's `EnumZBufferFormats` and `CreateDevice` (`ddraw::d3d::direct3d`) | Beetle Crazy Cup on `svga_voodoo3`, through the intro to the main menu (#2863) | calls `FindDevice`, then IDirect3D3's `EnumZBufferFormats` and `CreateDevice` for the HAL | `--trace-3d` | yes |
 | Direct3D 6 HAL device caps (`ddraw::d3d::caps`) | Beetle Crazy Cup `fixtures/beetle-crazy-cup/urock-race.plan.json`, 150000 (#3582) | 273 successful HAL device `GetCaps` calls by 150 s on main (`f60ed916b`); the caller sets both descriptor sizes to 252 bytes | `--trace-3d` HAL `IDirect3D3_CreateDevice` and `IDirect3DDevice_GetCaps` | yes |

@@ -497,8 +497,9 @@ fn applied_in(
         (RS_COLORWRITEENABLE, color_write(c.color_mask)),
         // D3DBLENDOP_ADD: OpenGL 1.1 has no other.
         (RS_BLENDOP, 1),
-        // A ToadForce takes the polygon offset from the numbers of Direct3D
-        // 9's states, the units as they are.
+        // The polygon offset is in the numbers of Direct3D 9's states, the
+        // units as they are, for a ToadForce and for the vertices of a
+        // 3dfx card (`voodoo::vertex_bias`).
         (RS_SLOPESCALEDEPTHBIAS, offset[0].to_bits()),
         (RS_DEPTHBIAS, offset[1].to_bits()),
     ];
@@ -540,9 +541,6 @@ fn applied_in(
         stages.push((s, TSS_ALPHAOP, TOP_DISABLE));
     }
 
-    // A 3dfx card has one number for the polygon offset: the units, and
-    // the factor as if the slope were one step.
-    let depth_bias = (offset[0] + offset[1]).round().clamp(-32768.0, 32767.0) as i16;
     let projection = c.projection.last().copied().unwrap_or(IDENTITY);
     Applied {
         inner: c.inner,
@@ -553,7 +551,8 @@ fn applied_in(
         projection: mul(&fit, &mul(&DEPTH_HALF, &projection)),
         viewport,
         scissor: on(CAP_SCISSOR_TEST).then(|| scissor_rect(c)),
-        depth_bias,
+        // The part of the offset that a 3dfx card adds by itself.
+        depth_bias: hal::voodoo::offset_steps(offset),
         color_off: !c.color_mask[..3].iter().any(|&m| m),
         planes: Since(planes),
     }
