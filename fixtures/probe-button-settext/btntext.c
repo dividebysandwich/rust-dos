@@ -10,9 +10,13 @@
    Last it gives the button the focus and sets the text again. "other" is
    the box around the pixels that are no brush's, and "rows" has the red
    pixels of each row, as y=first-last:count. The log is
-   C:\PRB\BTNTEXT.TXT, and ends with "done". Built without the C runtime
-   (build.sh). */
+   C:\PRB\BTNTEXT.TXT (or LOG), and ends with "done". Built without the C
+   runtime (build.sh). */
 #include <windows.h>
+
+#ifndef LOG
+#define LOG "BTNTEXT.TXT"
+#endif
 
 #define CW 90
 #define CH 26
@@ -147,6 +151,53 @@ static void look(const char *when)
     messages[0] = 0;
 }
 
+/* A group box with a label longer than itself: which of its parent's
+   pixels change right of it, painted green like the rest before, when the
+   label is set to a short one. */
+static void long_label(HINSTANCE inst)
+{
+    HWND p = CreateWindowExA(WS_EX_TOPMOST, "BtnTextParent", "", WS_POPUP | WS_VISIBLE,
+                             20, 20, 300, 80, 0, 0, inst, 0);
+    RECT all = { 0, 0, 300, 80 };
+    HDC dc;
+    int stage, x, y;
+    button = CreateWindowExA(0, "BUTTON", "A label that is longer than its box",
+                             WS_CHILD | WS_VISIBLE | BS_GROUPBOX, 10, 10, CW, CH, p,
+                             (HMENU)7, inst, 0);
+    UpdateWindow(p);
+    pump();
+    dc = GetDC(p);
+    FillRect(dc, &all, green);
+    for (stage = 0; stage < 2; stage++) {
+        int beside = 0, inside = 0, brush = 0;
+        RECT o = { 999, 999, -1, -1 };
+        if (stage)
+            pump();
+        else
+            SetWindowTextA(button, "New");
+        for (y = 0; y < 80; y++)
+            for (x = 0; x < 300; x++)
+                if (GetPixel(dc, x, y) != GREEN) {
+                    if (x >= 10 && x < 10 + CW && y >= 10 && y < 10 + CH)
+                        inside++;
+                    else {
+                        beside++;
+                        brush += GetPixel(dc, x, y) == RED;
+                        if (x < o.left) o.left = x;
+                        if (x > o.right) o.right = x;
+                        if (y < o.top) o.top = y;
+                        if (y > o.bottom) o.bottom = y;
+                    }
+                }
+        put("groupbox with a long label, %s: %d pixels in it, %d outside",
+            stage ? "paint" : "set", inside, beside);
+        put(" (%d red), %d,%d to %d,%d\r\n", brush, o.left, o.top, o.right, o.bottom);
+    }
+    ReleaseDC(p, dc);
+    DestroyWindow(p);
+    pump();
+}
+
 static void test(HINSTANCE inst, const char *name, DWORD style, DWORD ex,
                  BOOL show, const char *old, const char *text)
 {
@@ -207,7 +258,7 @@ void start(void)
     int i;
     for (i = 0; i < (int)sizeof c; i++)
         z[i] = 0;
-    log_file = CreateFileA("C:\\PRB\\BTNTEXT.TXT", GENERIC_WRITE,
+    log_file = CreateFileA("C:\\PRB\\" LOG, GENERIC_WRITE,
                            FILE_SHARE_READ, 0, CREATE_ALWAYS, 0, 0);
     red = CreateSolidBrush(RED);
     blue = CreateSolidBrush(BLUE);
@@ -245,6 +296,7 @@ void start(void)
     test(inst, "groupbox disabled", BS_GROUPBOX | WS_DISABLED, 0, TRUE, "Old label", "New");
     test(inst, "groupbox right", BS_GROUPBOX | BS_RIGHT, 0, TRUE, "Old label", "New");
     test(inst, "groupbox centered", BS_GROUPBOX | BS_CENTER, 0, TRUE, "Old label", "New");
+    long_label(inst);
     put("done\r\n");
     CloseHandle(log_file);
     ExitProcess(0);

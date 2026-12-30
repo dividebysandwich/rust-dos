@@ -17,7 +17,8 @@ for a longer text on the focused button.
 ## The run
 
 ```
-sh build.sh BTNTEXT.EXE      # MinGW-w64
+sh build.sh                  # MinGW-w64
+WATCOM=... sh build16.sh     # Open Watcom
 python tools/guest_probe.py --kind windows --image w98se.img \
     --put BTNTEXT.EXE='C:\PRB\BTNTEXT.EXE' --run 'C:\PRB\BTNTEXT.EXE' \
     --log 'C:\PRB\BTNTEXT.TXT' --done done
@@ -29,6 +30,16 @@ for the group boxes. `results-rust-dos-main.txt` and
 `results-rust-dos-branch.txt` are rust-dos's, before and after the change:
 of the 315 stages, the messages differed from Windows' in 133 before and
 differ in none after it.
+
+`BTNTEXT3.EXE` is the same program marked as made for Windows 3.10. Its
+log is `results-310-win98se-86box.txt`, without the rows.
+
+`user16.c` is a 16-bit program, marked as made for Windows 3.0, 3.10 and
+4.0 in turn (`USER1630.EXE`, `USER1631.EXE`, `USER1640.EXE`). It makes a
+`BS_USERBUTTON`, presses it and lets it go, and then paints one button of
+each other kind. It logs what the parent is told, and what `DefWindowProc`
+answers to `WM_CTLCOLOR`. `results-user16-win98se-86box.txt` has the three
+logs.
 
 ## Results
 
@@ -43,7 +54,15 @@ differ in none after it.
   is painted at once, and if it had a label, gets a `WM_PAINT` later.
 - A hidden button's parent gets no message.
 - A `BS_USERBUTTON` has the style `BS_PUSHBUTTON` once it is made, and
-  looks like one.
+  looks like one, in a program marked 3.10 or 4.0. In one marked 3.0 it
+  keeps its style, and its parent gets `BN_PAINT`, `BN_HILITE` and
+  `BN_UNHILITE`.
+- In a program marked 3.10 or 3.0, the parent gets `WM_CTLCOLORBTN` for
+  every kind of button, where one marked 4.0 gets `WM_CTLCOLORSTATIC`. A
+  16-bit program sees the same as `CTLCOLOR_BTN` and `CTLCOLOR_STATIC`.
+- A label longer than its group box isn't clipped to the box when it is
+  cleared: 134x18 pixels of the parent beside the box get the brush too,
+  and the `WM_PAINT` after leaves them so.
 - A `BS_PUSHBOX` is filled with the `WM_CTLCOLORSTATIC` brush and shows
   its label, at the left and in the middle of its height, without a box.
 
