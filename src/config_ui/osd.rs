@@ -21,9 +21,9 @@ const SHOWN: Duration = Duration::from_millis(2000);
 const NOTIFIED: Duration = Duration::from_millis(3500);
 const NOTIFIED_BIG: Duration = Duration::from_millis(6000);
 /// The longest that a notification shows, however long its text is.
-const NOTIFIED_MOST: Duration = Duration::from_millis(15_000);
+const NOTIFIED_MOST: Duration = Duration::from_millis(20_000);
 /// The most lines of a notification's details.
-const NOTICE_LINES: usize = 8;
+const NOTICE_LINES: usize = 12;
 /// How long a remark shows, not counting the time something covers it.
 const REMARKED: Duration = Duration::from_millis(10_000);
 
@@ -309,8 +309,8 @@ impl Osd {
         // A line too long for the picture goes on under itself.
         let mut lines = Vec::new();
         // The details may name a folder of the host's, and what to do with
-        // it after that, or where to report a game that runs badly: eight
-        // lines in a picture 320 pixels wide.
+        // it after that, or where to report a game that runs badly: up to
+        // twelve lines in a picture 320 pixels wide.
         for (text, color, most) in [(title, draw::KEY, 3), (detail, draw::TEXT, NOTICE_LINES)] {
             let parts = wrap(text, width / 8 - 4, most);
             lines.extend(parts.into_iter().map(|part| (part, color)));
@@ -376,6 +376,7 @@ mod tests {
         let badly = crate::speedrange::RunsBadly {
             held: 100_000,
             minimum: 200_000,
+            auto_helps: true,
             pace: 0.89,
             pictures: Some(59.0),
         };
@@ -387,8 +388,9 @@ mod tests {
         let start = Instant::now();
         osd.notify(title, detail, true);
         assert!(osd.notice_at(start).is_some());
-        assert!(osd.notice_at(start + Duration::from_secs(10)).is_some());
-        assert!(osd.notice_at(start + Duration::from_secs(20)).is_none());
+        // Long enough to read all of it.
+        assert!(osd.notice_at(start + Duration::from_secs(18)).is_some());
+        assert!(osd.notice_at(start + Duration::from_secs(21)).is_none());
     }
 
     /// A remark's time stops while another message shows or it is held

@@ -306,6 +306,13 @@ impl GamePort {
         self.looked.take() && self.settings.kind != JoystickType::Mouse
     }
 
+    /// Whether a button of a controller is held, or a stick pushed at least
+    /// halfway. A worn stick doesn't rest in its middle.
+    pub fn held(&self) -> bool {
+        let held = |pad: &PadState| pad.buttons != 0 || pad.axes.iter().any(|a| a.abs() >= 0.5);
+        self.pads.iter().flatten().any(held)
+    }
+
     /// The built-in Windows starts: with `Auto`, the controllers there
     /// are now are the joysticks it has set up.
     pub fn windows_starts(&mut self) {

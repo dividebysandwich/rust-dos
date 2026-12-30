@@ -2289,8 +2289,19 @@ order.
   time, as with `auto 10000`. If it stays more than a tenth behind there
   over 10 seconds of play, Rust-DOS warns you, once in each start of the
   game, or again after you change its speed or graphics settings. Loads and
-  films don't count, and nor does play in which the game keeps reading 32 KB
-  a second or more from its drives. The browser version doesn't warn you.
+  films don't count. In a game that keeps reading 32 KB a second or more
+  from its drives, the warning takes longer, up to about a minute, and
+  comes only while you play it: with a key, a button or a stick held or the
+  mouse moved in the last 10 seconds. The browser version doesn't warn you.
+
+  On such a computer, plain `auto` often plays the game better: it goes
+  under the range, so the game keeps its pace and its sound, with fewer
+  pictures. Type `auto` for *CPU speed (cycles)* in the settings window
+  (Ctrl+F12, in RetroArch also L3+R3), which counts at once. For a game
+  with a profile, press F2 to keep it there; a range that the almanac gave
+  the profile doesn't come back. The warning names `auto` where the game
+  draws whole frames, for `auto` to go by, and the range starts above plain
+  `auto`'s own least speed: 20000 for a protected-mode program.
 
   If you see that warning on a computer that runs other games of the same
   age well, please [open an
