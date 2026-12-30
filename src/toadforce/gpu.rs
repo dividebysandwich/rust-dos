@@ -1611,19 +1611,24 @@ impl Gpu {
         // leaves them as card memory has them.
         let s = &a.surface;
         let (pitch, row) = (s.pitch.max(1), s.width * s.format.bytes());
-        // Card memory has the rows that were read back, too.
-        let back = |at: u32| {
-            let y = (at - bytes.0) / pitch;
-            a.back.iter().any(|(first, end)| (first..end).contains(&y))
-        };
         let hosts = |at: u32| {
             at >= bytes.0
                 && at < bytes.1
                 && (at - bytes.0) % pitch < row
                 && !a.written.has(at - bytes.0)
-                && !back(at)
         };
-        if !(offset..end).any(&hosts) {
+        let mut from_host = [false; 4];
+        for (from, at) in from_host.iter_mut().zip(offset..end) {
+            *from = hosts(at);
+        }
+        // Card memory has the rows that were read back, too.
+        if !a.back.is_empty() {
+            for (from, at) in from_host.iter_mut().zip(offset..end) {
+                let y = at.saturating_sub(bytes.0) / pitch;
+                *from &= !a.back.any_in(y, y + 1);
+            }
+        }
+        if from_host == [false; 4] {
             return None;
         }
         let mut fetched = self.fetched.borrow_mut();
@@ -1647,7 +1652,7 @@ impl Gpu {
         }
         let mut value = [0u8; 4];
         for (i, at) in (offset..end).enumerate().take(4) {
-            let from = if hosts(at) { &fetched.bytes } else { memory };
+            let from = if from_host[i] { &fetched.bytes } else { memory };
             value[i] = from.get(at as usize).copied().unwrap_or(0);
         }
         Some(u32::from_le_bytes(value))
