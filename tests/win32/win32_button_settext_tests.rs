@@ -208,7 +208,7 @@ fn asked(name: &str, exe: Vec<u8>) -> u8 {
 /// its old label.
 #[test]
 fn set_window_text_paints_a_button_once() {
-    let shown = |name, style| asked(name, WS_VISIBLE | style);
+    let shown = |name, style| asked(name, program(WS_VISIBLE | style, OLD));
     assert_eq!(shown("push", BS_PUSHBUTTON), 64 + 4);
     assert_eq!(shown("check", BS_CHECKBOX), 1);
     assert_eq!(shown("group", BS_GROUPBOX), 2);
@@ -220,9 +220,10 @@ fn set_window_text_paints_a_button_once() {
 
 #[test]
 fn a_hidden_button_asks_for_nothing() {
-    assert_eq!(asked("hidden-check", BS_CHECKBOX), 0);
-    assert_eq!(asked("hidden-group", BS_GROUPBOX), 0);
-    assert_eq!(asked("hidden-owner", BS_OWNERDRAW), 0);
+    let hidden = |name, style| asked(name, program(style, OLD));
+    assert_eq!(hidden("hidden-check", BS_CHECKBOX), 0);
+    assert_eq!(hidden("hidden-group", BS_GROUPBOX), 0);
+    assert_eq!(hidden("hidden-owner", BS_OWNERDRAW), 0);
 }
 
 /// A button draws with its parent's DC (CS_PARENTDC), and nothing clips a
