@@ -16,6 +16,7 @@ const CORE_VERSION: u16 = 11;
 const CORE_LOADS: [u16; 3] = [9, 10, CORE_VERSION];
 const VIDEO_VERSION: u16 = 2;
 const PANNING_VERSION: u16 = 1;
+const VESA_VERSION: u16 = 1;
 const MODE_SWITCH_VERSION: u16 = 1;
 const SOUND_VERSION: u16 = 5;
 /// The SOUN versions this rust-dos loads: its own, and 4, which has no
@@ -457,6 +458,7 @@ impl Bus {
             toadforce_memory,
             // A setting, which the state's header brings.
             toadforce_identity: _,
+            vesa: _,
             retraces,
             last_flip,
             last_present: _,
@@ -648,6 +650,11 @@ impl Bus {
             }
             save_all!(w; s3_engine, retraces, last_flip, gate_array_shadow, gate_array_shadow_at);
         });
+        // The VESA BIOS's memory and the modes added to its list, where
+        // it has more than 4 MB or any: other states keep their layout.
+        if Bus::vesa_set(vbe) {
+            w.section(b"VESM", VESA_VERSION, |w| vbe.save_modes(w));
+        }
         // The panning the display latched, in a section of its own so
         // states saved before it load.
         w.section(b"PANL", PANNING_VERSION, |w| vga.save_panning(w));
@@ -969,6 +976,7 @@ impl Bus {
             toadforce_memory,
             // A setting, which the state's header brings.
             toadforce_identity: _,
+            vesa: _,
             retraces,
             last_flip,
             last_present,
@@ -1205,6 +1213,14 @@ impl Bus {
         }
         let mut section = r.section(b"VIDE", VIDEO_VERSION)?;
         load_all!(&mut section; video_mode, vga, vbe, s3_engine, retraces, last_flip, gate_array_shadow, gate_array_shadow_at);
+        // Without the section the machine was one with 4 MB and no added
+        // modes.
+        vbe.memory = crate::video::vbe::VRAM_SIZE;
+        vbe.total = vbe.memory;
+        vbe.added.clear();
+        if r.next_is(b"VESM") {
+            vbe.load_modes(&mut r.section(b"VESM", VESA_VERSION)?)?;
+        }
         if r.next_is(b"PANL") {
             vga.load_panning(&mut r.section(b"PANL", PANNING_VERSION)?)?;
         } else {

@@ -5,8 +5,9 @@
 //!
 //! There are three kinds of adapter:
 //!
-//! - Most cards: the VESA BIOS's 4 MB of video memory and its modes, set
-//!   as the BIOS sets them, and the VGA's DAC.
+//! - Most cards: the VESA BIOS's video memory, 4 MB unless the settings
+//!   give the Super VGA more, and its modes, set as the BIOS sets them,
+//!   and the VGA's DAC.
 //! - The 3dfx Banshee and Voodoo3 (`voodoo::banshee`): the card's own
 //!   16 MB, which its 3D engine draws into, in the card's extended modes.
 //!   They are set through its registers as 3dfx's Windows driver set
@@ -163,7 +164,7 @@ pub fn memory_size(cpu: &Cpu) -> u32 {
     if is_card(cpu) {
         card::MEMORY as u32
     } else {
-        // The VESA BIOS's 4 MB, or a ToadForce's own.
+        // The VESA BIOS's, or a ToadForce's own.
         cpu.bus.vbe.vram.len() as u32
     }
 }

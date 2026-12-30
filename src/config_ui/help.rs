@@ -369,6 +369,8 @@ impl Item {
             ToadForceScale => "toadforce-scale",
             ToadForceGamma => "toadforce-gamma",
             ToadForceIdentity => "toadforce-identity",
+            VesaModes => "vesa-modes",
+            VesaMemory => "vesa-memory",
             Memsize => "memsize",
             Ems => "ems",
             Umb => "umb",

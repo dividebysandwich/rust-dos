@@ -13,6 +13,7 @@ use crate::ffi::*;
 use rust_dos::config::Win32Locale;
 use rust_dos::keylayout::LAYOUTS;
 use rust_dos::touch::Touch;
+use rust_dos::video::vesa_setup::COMMON_MODES;
 use rust_dos::win32::identity::ToadForceIdentity;
 
 /// Where an option's value goes.
@@ -112,6 +113,8 @@ fn definitions() -> Vec<Definition> {
         let gamma = format!("{}.{}", tenths / 10, tenths % 10);
         (gamma.clone(), gamma)
     }));
+    let mut extra_vesa_modes = configured(&[]);
+    extra_vesa_modes.extend(COMMON_MODES.map(|v| (v.to_string(), v.replace(',', ", "))));
     let mut toadforce_identities = configured(&[]);
     toadforce_identities.extend(
         ToadForceIdentity::ALL.map(|i| (i.name().to_string(), i.describe().to_string())),
@@ -257,6 +260,35 @@ fn definitions() -> Vec<Definition> {
             category: "advanced",
             target: config("emulator", "toadforce_identity"),
             values: toadforce_identities,
+        },
+        Definition {
+            key: "extra_vesa_modes",
+            desc: "Extra VESA modes",
+            info: "Modes larger than 1024x768 that DOS programs find. Auto gives the SVGA \
+                   1280x1024 and 1600x1200. Try None if a game stops at its start or draws a \
+                   garbled picture. Sizes work with the SVGA, ToadForce, Voodoo3 and Banshee as \
+                   the display adapter. Changes when no program runs.",
+            category: "video",
+            target: config("emulator", "extra_vesa_modes"),
+            values: extra_vesa_modes,
+        },
+        Definition {
+            key: "vesa_memory",
+            desc: "VESA memory",
+            info: "The megabytes of video memory of the VESA modes. With Auto, games are \
+                   told 4 MB, or more where an added mode needs it, and a mode larger than \
+                   1024x768 has room for three pictures while it is set. Changes when no \
+                   program runs.",
+            category: "advanced",
+            target: config("emulator", "vesa_memory"),
+            values: configured(&[
+                ("auto", "Auto"),
+                ("4", "4 MB"),
+                ("8", "8 MB"),
+                ("16", "16 MB"),
+                ("32", "32 MB"),
+                ("64", "64 MB"),
+            ]),
         },
         Definition {
             key: "almanac_auto_lookup",

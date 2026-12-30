@@ -706,6 +706,14 @@ fn setting(imported: &mut Imported, section: &str, key: &str, value: &str) {
             "auto" => {}
             _ => unknown(imported),
         },
+        // The video memory in megabytes, -1 for DOSBox's choice: less than
+        // 4 MB is less than any of this Super VGA's.
+        ("dosbox" | "video", "vmemsize") => match first.parse::<i32>() {
+            Ok(mb @ (8 | 16 | 32 | 64)) => imported.set("emulator", "vesa_memory", mb.to_string()),
+            Ok(_) => {}
+            Err(_) if first == "auto" => {}
+            Err(_) => unknown(imported),
+        },
         ("dosbox", "memsize") => match first.parse::<usize>() {
             Ok(mb) => imported.set("emulator", "memsize", mb.clamp(crate::config::MIN_MEMSIZE, crate::config::MAX_MEMSIZE).to_string()),
             Err(_) => unknown(imported),
@@ -1741,6 +1749,22 @@ mod tests {
         assert_eq!(cycles("[cpu]\ncycles=\ncpu_cycles=5000\ncpu_cycles_protected=auto\n").as_deref(), Some("5000"));
         assert_eq!(cycles("[cpu]\ncycles=fixed 20000\ncpu_cycles=5000\n").as_deref(), Some("20000"));
         assert!(import(&["[cpu]\ncycles=\n"], &[PathBuf::from("/")], "x", None).warnings.is_empty());
+    }
+
+    /// The sizes of `vmemsize` over the 4 MB there always are come over
+    /// as `vesa_memory`.
+    #[test]
+    fn dosbox_s_video_memory_is_the_vesa_bios_s() {
+        let imported = |value: &str| {
+            let conf = format!("[dosbox]\nvmemsize={value}\n");
+            import(&[&conf], &[PathBuf::from("/")], "x", None)
+        };
+        assert_eq!(get(&imported("8"), "vesa_memory").as_deref(), Some("8"));
+        for other in ["-1", "2", "4", "auto"] {
+            let imported = imported(other);
+            assert_eq!(get(&imported, "vesa_memory"), None, "{other}");
+            assert!(imported.warnings.is_empty(), "{:?}", imported.warnings);
+        }
     }
 
     #[test]

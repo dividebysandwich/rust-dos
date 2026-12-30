@@ -23,6 +23,7 @@ mod sound;
 mod adlib_gold;
 mod powervr;
 mod verite;
+mod vesa;
 mod mach64;
 pub(crate) mod toadforce;
 mod banshee;
@@ -385,6 +386,10 @@ pub struct Bus {
     pub toadforce: Option<Box<crate::toadforce::ToadForce>>,
     /// The bytes of card memory a ToadForce has (`toadforce_memory`).
     pub toadforce_memory: u32,
+    /// The modes and the memory the user gives the VESA BIOS
+    /// (`extra_vesa_modes`, `vesa_memory`), put in place by `fit_vesa`.
+    /// Not kept in a save state: what they made is (`Vbe::save_modes`).
+    pub vesa: crate::video::vesa_setup::VesaSetup,
     /// The identity the built-in Windows reports for a ToadForce
     /// (`toadforce_identity`). Not kept in a save state: its header's
     /// settings bring it.
@@ -4101,9 +4106,12 @@ impl Bus {
     /// Write a Super VGA CRTC register (index 19h and up). Like an S3
     /// card, 6Ah is the bank of the window at A0000h and 69h the high
     /// bits of the display start; the VBE protected-mode interface uses
-    /// them.
+    /// them. With more than 16 MB of video memory, 6Bh has the high bits
+    /// of the bank.
     fn ext_crtc_write(&mut self, index: u8, value: u8) {
-        if self.banshee().is_some() {
+        // Rust-dos's own on a 3dfx card (`vesa_crtc_read`): its VESA BIOS's
+        // protected-mode interface writes them.
+        if self.banshee().is_some() && !matches!(index, 0x69..=0x6B) {
             return self.banshee_crtc_write(index, value);
         }
         if self.s3() {
@@ -4118,17 +4126,21 @@ impl Bus {
                 self.update_vbe_start();
             }
             0x6A => {
-                self.vbe.bank = (value & 0x3F) as u32;
+                self.vbe.bank = self.vesa_bank(value as u32);
                 if self.mach64() {
                     self.mach64_set_bank(self.vbe.bank);
                 }
+            }
+            0x6B if self.vbe.memory > 16 << 20 => {
+                let low = self.vbe.bank & 0xFF;
+                self.vbe.bank = self.vesa_bank((value as u32) << 8 | low);
             }
             _ => {}
         }
     }
 
     fn ext_crtc_read(&mut self, index: u8) -> u8 {
-        if self.banshee().is_some() {
+        if self.banshee().is_some() && !matches!(index, 0x69..=0x6B) {
             return self.banshee_crtc_read(index);
         }
         if self.s3() {
@@ -4137,11 +4149,7 @@ impl Bus {
         if self.et4000() {
             return self.et4000_crtc_read(index);
         }
-        match index {
-            0x69 => self.vbe.start_high,
-            0x6A => self.vbe.bank as u8,
-            _ => 0,
-        }
+        self.vesa_crtc_read(index)
     }
 
     /// Whether the generic Super VGA's VESA mode is on the screen, where

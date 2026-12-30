@@ -81,6 +81,8 @@ impl Item {
             ToadForceScale => ("emulator", &["toadforce_scale"]),
             ToadForceGamma => ("emulator", &["toadforce_gamma"]),
             ToadForceIdentity => ("emulator", &["toadforce_identity"]),
+            VesaModes => ("emulator", &["extra_vesa_modes"]),
+            VesaMemory => ("emulator", &["vesa_memory"]),
             Memsize => ("emulator", &["memsize"]),
             Ems => ("emulator", &["ems"]),
             Umb => ("emulator", &["umb"]),

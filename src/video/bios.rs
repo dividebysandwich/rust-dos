@@ -145,7 +145,10 @@ pub fn reset_for_shell(bus: &mut Bus) {
     if gray_summing(bus) {
         bus.vga.sum_to_gray(0..256);
     }
-    bus.vbe.reset();
+    bus.end_vesa_mode();
+    // A state saved before the VESA BIOS had settings left it without the
+    // modes and memory they give it, as its program had found it.
+    bus.fit_vesa();
     // A Banshee's own modes end after the VGA registers are set back, as
     // INT 10h AH=00h ends them, so its timing matches the text mode.
     bus.banshee_mode_set();
@@ -262,6 +265,8 @@ pub fn install(bus: &mut Bus, setup: VideoSetup) {
         }
         bus.write_rom(0xC0000, &[0xFF; 3]);
         bus.load_bytes(0xC001E, &[0xFF; 7]);
+        // Without the modes and memory of a Super VGA that was here.
+        bus.fit_vesa();
         install_fonts(bus);
         return;
     }
@@ -290,6 +295,7 @@ pub fn install(bus: &mut Bus, setup: VideoSetup) {
         bus.write_rom(0xC0000, &[0x55, 0xAA, 0x20]);
         bus.load_bytes(0xC001E, b"IBM EGA");
         install_ril_version(bus);
+        bus.fit_vesa();
         install_fonts(bus);
         return;
     }
@@ -342,7 +348,7 @@ pub fn install(bus: &mut Bus, setup: VideoSetup) {
     // A ToadForce comes and goes with its adapter: its memory is the
     // Super VGA's, and the frame buffer is where its BAR 1 is.
     bus.fit_toadforce();
-    crate::interrupts::vbe::install_mode_list(bus, setup.adapter);
+    bus.fit_vesa();
     // A mach64's BIOS: its data in the ROM, the card as its POST leaves
     // it.
     if setup.adapter.is_mach64() {

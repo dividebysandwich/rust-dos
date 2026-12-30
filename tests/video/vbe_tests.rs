@@ -8,7 +8,8 @@ use rust_dos::cpu::Cpu;
 use rust_dos::interrupts::int10;
 use rust_dos::video::adapter::{Adapter, VideoSetup};
 use rust_dos::video::bios;
-use rust_dos::video::vbe::LFB_BASE;
+use rust_dos::video::vbe::{LFB_BASE, VRAM_SIZE};
+use rust_dos::video::vesa_setup::VesaSetup;
 use rust_dos::video::{self, Frame, VideoMode};
 use std::path::PathBuf;
 
@@ -74,12 +75,12 @@ fn controller_info_in_both_sizes() {
     assert_eq!(cpu.bus.read_16(BUF + 18), 64, "4 MB");
     assert_eq!(cpu.bus.read_8(BUF + 256), 0xAA, "a VBE 1.x block is 256 bytes");
     let modes = mode_list(&cpu);
-    assert_eq!(modes.len(), 17);
+    assert_eq!(modes.len(), 17 + 6);
     assert!(modes.contains(&0x101) && modes.contains(&0x118));
     assert_eq!(
-        modes.last(),
-        Some(&0x213),
-        "the OEM mode after the standard ones"
+        modes[16..18],
+        [0x213, 0x107],
+        "the OEM mode after the standard ones, then the larger ones"
     );
 
     // VBE 2.0: 512 bytes, with the list and strings in the buffer.
@@ -203,7 +204,7 @@ fn the_oem_640x400_truecolour_mode() {
     // Back on the generic Super VGA, the ROM's list has it again.
     bios::install(&mut cpu.bus, VideoSetup::default());
     controller_info(&mut cpu, false);
-    assert_eq!(mode_list(&cpu).last(), Some(&0x213));
+    assert_eq!(mode_list(&cpu)[16], 0x213);
 }
 
 #[test]
@@ -603,4 +604,378 @@ fn the_protected_mode_interface_runs_in_a_32_bit_segment() {
     assert_eq!(cpu.bus.vbe.start, 0x40);
     assert_eq!(cpu.bus.vbe.latched_start, 0x40);
     assert_ne!(cpu.bus.io_read(0x3DA) & 0x08, 0, "in the retrace");
+}
+
+/// A machine whose `extra_vesa_modes` and `vesa_memory` are `modes` and
+/// `memory`.
+fn machine_with(adapter: Adapter, modes: &str, memory: &str) -> Box<Cpu> {
+    let mut cpu = machine();
+    cpu.bus.vesa = VesaSetup {
+        modes: VesaSetup::parse_modes(modes).unwrap(),
+        memory: VesaSetup::parse_memory(memory).unwrap(),
+    };
+    let setup = VideoSetup {
+        adapter,
+        ..Default::default()
+    };
+    cpu.bus.configure_voodoo(adapter.voodoo_board());
+    bios::install(&mut cpu.bus, setup);
+    cpu
+}
+
+/// The mode's number, and pitch and pages, of the listed mode of a size,
+/// as a program looks for it: through the list and each mode's
+/// information (VBE 2.0, functions 00h and 01h).
+fn listed(cpu: &mut Cpu, width: u16, height: u16, bpp: u8) -> Option<(u16, u16, u8)> {
+    controller_info(cpu, false);
+    mode_list(cpu).into_iter().find_map(|number| {
+        assert_eq!(int10(cpu, 0x4F01, 0, number, 0), 0x004F, "{number:X}");
+        let word = |at: usize| cpu.bus.read_16(BUF + at);
+        let size = (word(18), word(20), cpu.bus.read_8(BUF + 25));
+        (size == (width, height, bpp)).then(|| (number, word(16), cpu.bus.read_8(BUF + 29)))
+    })
+}
+
+/// `extra_vesa_modes=none` leaves the BIOS as it was before it had larger
+/// modes: the list has the same bytes in the same place of the ROM, and
+/// no larger mode can be asked for or set.
+#[test]
+fn without_extra_modes_the_list_is_the_one_up_to_1024x768() {
+    const USUAL: [u16; 18] = [
+        0x100, 0x101, 0x103, 0x105, 0x10D, 0x10E, 0x10F, 0x110, 0x111, 0x112, 0x113, 0x114,
+        0x115, 0x116, 0x117, 0x118, 0x213, 0xFFFF,
+    ];
+    let mut cpu = machine_with(Adapter::Svga, "none", "auto");
+    controller_info(&mut cpu, false);
+    assert_eq!(cpu.bus.read_32(BUF + 14), 0xC000_0180);
+    assert_eq!(cpu.bus.read_16(BUF + 18), 64, "4 MB");
+    let bytes = |cpu: &Cpu, at: usize| -> Vec<u8> {
+        (0..2 * USUAL.len()).map(|i| cpu.bus.read_8(at + i)).collect()
+    };
+    let usual: Vec<u8> = USUAL.iter().flat_map(|m| m.to_le_bytes()).collect();
+    assert_eq!(bytes(&cpu, 0xC0180), usual);
+    // VBE 2.0's, in the program's buffer.
+    controller_info(&mut cpu, true);
+    assert_eq!(cpu.bus.read_32(BUF + 14), 0x3000_0022);
+    assert_eq!(bytes(&cpu, BUF + 0x22), usual);
+    for number in [0x107, 0x119, 0x11C, 0x11E, 0x140] {
+        assert_ne!(int10(&mut cpu, 0x4F01, 0, number, 0), 0x004F, "{number:X}");
+        assert_ne!(int10(&mut cpu, 0x4F02, number, 0, 0), 0x004F, "{number:X}");
+    }
+}
+
+/// A larger mode has room for three pictures by itself, as a program that
+/// flips between two without waiting for the retrace shows them half
+/// drawn. The total and the other modes stay at 4 MB, and so does a
+/// `vesa_memory` the user sets.
+#[test]
+fn a_larger_mode_has_three_pictures_and_the_others_4_mb() {
+    let pages = |cpu: &mut Cpu, number: u16| {
+        assert_eq!(int10(cpu, 0x4F01, 0, number, 0), 0x004F);
+        cpu.bus.read_8(BUF + 29) as u32 + 1
+    };
+    let total = |cpu: &mut Cpu| {
+        controller_info(cpu, false);
+        cpu.bus.read_16(BUF + 18)
+    };
+    let mut cpu = machine_with(Adapter::Svga, "auto", "auto");
+    let mut plain = machine_with(Adapter::Svga, "none", "auto");
+    for number in [0x100, 0x101, 0x103, 0x105, 0x111, 0x112, 0x115, 0x117, 0x118, 0x213] {
+        assert_eq!(pages(&mut cpu, number), pages(&mut plain, number), "{number:X}");
+    }
+    for number in [0x107, 0x119, 0x11A, 0x11C, 0x11D, 0x11E] {
+        assert!(pages(&mut cpu, number) >= 3, "{number:X}");
+    }
+    assert_eq!(total(&mut cpu), 64);
+    set_mode(&mut cpu, 0x411C);
+    // The third picture can be written and shown.
+    let last = 3 * 1600 * 1200 - 1;
+    cpu.bus.write_8(LFB_BASE + last, 0x5A);
+    assert_eq!(int10(&mut cpu, 0x4F07, 0x0000, 0, 2400), 0x004F);
+    // The same mode with banks, its memory kept.
+    set_mode(&mut cpu, 0x811C);
+    assert_eq!(int10(&mut cpu, 0x4F05, 0, 0, (last >> 16) as u16), 0x004F);
+    assert_eq!(cpu.bus.read_8(0xA0000 + (last & 0xFFFF)), 0x5A);
+    assert_eq!(total(&mut cpu), 64);
+    // Another mode has 4 MB again, whether a VESA mode or not.
+    for next in [0x4101, 0x0003] {
+        set_mode(&mut cpu, 0x411C);
+        assert_eq!(cpu.bus.vbe.vram.len(), 8 << 20);
+        set_mode(&mut cpu, next);
+        let vbe = &cpu.bus.vbe;
+        assert_eq!((vbe.memory, vbe.vram.len()), (VRAM_SIZE, VRAM_SIZE));
+    }
+    let mut fixed = machine_with(Adapter::Svga, "auto", "4");
+    assert_eq!(pages(&mut fixed, 0x11C), 2);
+}
+
+/// Bit 15 of the mode number has a mode set not clear the video memory,
+/// also where the next mode has another size of it: what fits stays, what
+/// is new is black, and nothing is reached past its end. VBE 2.0 (4.5)
+/// leaves the contents undefined, so this is rust-dos's own choice.
+#[test]
+fn modes_of_other_memory_sizes_keep_what_is_there() {
+    const MB: usize = 1 << 20;
+    let mut cpu = machine_with(Adapter::Svga, "auto", "auto");
+    let marks = [0, 4 * MB - 1, 8 * MB - 1, 16 * MB - 1];
+    let mark = |cpu: &mut Cpu, from: usize| {
+        let memory = cpu.bus.vbe.memory;
+        for &at in marks.iter().filter(|&&at| at >= from && at < memory) {
+            cpu.bus.write_8(LFB_BASE + at, 0x5A);
+        }
+    };
+    let set = |cpu: &Cpu| marks.map(|at| cpu.bus.vbe.vram.get(at).copied());
+    let (there, black) = (Some(0x5A), Some(0));
+    set_mode(&mut cpu, 0x4101);
+    mark(&mut cpu, 0);
+    assert_eq!(set(&cpu), [there, there, None, None]);
+    // To 1600x1200 with 8 bits, and from there to 16 bits.
+    set_mode(&mut cpu, 0xC11C);
+    assert_eq!(set(&cpu), [there, there, black, None]);
+    mark(&mut cpu, 4 * MB);
+    set_mode(&mut cpu, 0xC11E);
+    assert_eq!(set(&cpu), [there, there, there, black]);
+    mark(&mut cpu, 8 * MB);
+    // The last page of the 16 MB is shown, and its last bank set, when
+    // the next mode has less.
+    set_mode(&mut cpu, 0x811E);
+    let last = 3 * 1200;
+    assert_eq!(int10(&mut cpu, 0x4F07, 0x0000, 0, last), 0x004F);
+    assert_eq!(int10(&mut cpu, 0x4F05, 0, 0, 255), 0x004F);
+    set_mode(&mut cpu, 0xC11C);
+    assert_eq!(set(&cpu), [there, there, there, None]);
+    assert_eq!((cpu.bus.vbe.start, cpu.bus.vbe.bank), (0, 0));
+    next_picture(&mut cpu);
+    assert_eq!(pixel(&mut cpu, 0, 0), cpu.bus.vga.get_rgb(0x5A));
+    set_mode(&mut cpu, 0xC101);
+    assert_eq!(set(&cpu), [there, there, None, None]);
+    assert_eq!(pixel(&mut cpu, 0, 0), cpu.bus.vga.get_rgb(0x5A));
+    // Without the bit it is black.
+    set_mode(&mut cpu, 0x411C);
+    assert_eq!(set(&cpu), [black, black, black, None]);
+}
+
+/// Let the time of a picture pass.
+fn next_picture(cpu: &mut Cpu) {
+    let cycles = cpu.bus.vga.timing().frame_ns() * cpu.bus.clock.cycles_per_ms() as u64;
+    cpu.bus.clock.icount += cycles / 1_000_000;
+    cpu.bus.sync_display();
+}
+
+/// A size the user adds is a mode like the others: listed, set, banked and
+/// linear to its last pixel, and shown with a second page to flip to.
+#[test]
+fn a_size_of_the_users_is_a_mode_in_every_depth() {
+    let mut cpu = machine_with(Adapter::Svga, "1366x768, 1920x1080", "auto");
+    controller_info(&mut cpu, false);
+    assert_eq!(cpu.bus.read_16(BUF + 18), 512, "32 MB in 64 KB blocks");
+    // The usual modes, all eight larger ones, and the two sizes'.
+    assert_eq!(mode_list(&cpu).len(), 17 + 8 + 8);
+    for (bpp, bytes, pages) in [(8, 1, 16), (15, 2, 8), (16, 2, 8), (32, 4, 4)] {
+        let (number, pitch, more_pages) = listed(&mut cpu, 1920, 1080, bpp).unwrap();
+        assert_eq!((pitch, more_pages), (1920 * bytes, pages - 1), "{bpp}");
+        set_mode(&mut cpu, 0x4000 | number);
+        assert_eq!(video::frame_size(&cpu.bus), (1920, 1080));
+        assert_eq!(int10(&mut cpu, 0x4F03, 0, 0, 0), 0x004F);
+        assert_eq!(cpu.bx() & 0x1FF, number);
+        // The last pixel of the second page, linear, then the same byte
+        // through the window.
+        let page = pitch as usize * 1080;
+        let last = 2 * page - bytes as usize;
+        for i in 0..bytes as usize {
+            cpu.bus.write_8(LFB_BASE + last + i, 0xFF);
+        }
+        set_mode(&mut cpu, 0x8000 | number);
+        let bank = (last >> 16) as u16;
+        assert_eq!(int10(&mut cpu, 0x4F05, 0, 0, bank), 0x004F);
+        assert_eq!(cpu.bus.read_8(0xA0000 + (last & 0xFFFF)), 0xFF);
+        assert_ne!(pixel(&mut cpu, 1919, 1079), (255, 255, 255));
+        // Flip to it, which shows from the next retrace on.
+        assert_eq!(int10(&mut cpu, 0x4F07, 0x0000, 0, 1080), 0x004F);
+        assert_eq!(cpu.bus.vbe.start as usize, page);
+        next_picture(&mut cpu);
+        if bpp > 8 {
+            assert_eq!(pixel(&mut cpu, 1919, 1079), (255, 255, 255), "{bpp}");
+        }
+        assert_eq!(pixel(&mut cpu, 1918, 1079), pixel(&mut cpu, 0, 0));
+    }
+    // A width that isn't a multiple of 8 pixels has a longer line, which
+    // the line length's register can hold.
+    let (number, pitch, _) = listed(&mut cpu, 1366, 768, 8).unwrap();
+    assert_eq!(pitch, 1368);
+    set_mode(&mut cpu, 0x4000 | number);
+    cpu.bus.io_write(0x3D4, 0x13);
+    assert_eq!(cpu.bus.io_read(0x3D5) as u32, (1368 / 8) & 0xFF);
+    cpu.bus.write_8(LFB_BASE + 1368, 15);
+    assert_eq!(pixel(&mut cpu, 0, 1), cpu.bus.vga.get_rgb(15));
+    // The mouse spans the picture.
+    let (number, ..) = listed(&mut cpu, 1920, 1080, 8).unwrap();
+    set_mode(&mut cpu, number);
+    assert_eq!(cpu.bus.adapter_display_size(), (1920, 1080));
+}
+
+/// Without the settings the plain Super VGA has 1280x1024 and 1600x1200
+/// as far as they fit in its 4 MB, and no other card has more than its
+/// own list; a card with a list of its own takes no more modes; the 3D
+/// cards that show the Super VGA's do.
+#[test]
+fn the_added_modes_are_on_the_cards_that_take_them() {
+    let mut plain = machine();
+    controller_info(&mut plain, false);
+    assert_eq!(plain.bus.read_16(BUF + 18), 64);
+    let higher = [0x107, 0x119, 0x11A, 0x11C, 0x11D, 0x11E];
+    assert_eq!(mode_list(&plain)[17..], higher);
+    let (number, pitch, more_pages) = listed(&mut plain, 1600, 1200, 16).unwrap();
+    assert_eq!((number, pitch, more_pages), (0x11E, 3200, 3));
+    for (number, size) in [(0x107, (1280, 1024)), (0x11E, (1600, 1200))] {
+        set_mode(&mut plain, 0x4000 | number);
+        assert_eq!(video::frame_size(&plain.bus), size);
+    }
+    assert_eq!(int10(&mut plain, 0x4F01, 0, 0x11B, 0), 0x014F);
+    for adapter in [Adapter::Voodoo3, Adapter::ToadForce] {
+        let mut cpu = machine_with(adapter, "none", "auto");
+        assert_eq!(int10(&mut cpu, 0x4F01, 0, 0x107, 0), 0x014F, "{adapter:?}");
+    }
+    for adapter in [Adapter::S3, Adapter::Verite, Adapter::Et4000] {
+        let mut cpu = machine_with(adapter, "none", "auto");
+        let mut set = machine_with(adapter, "1920x1080", "64");
+        controller_info(&mut cpu, false);
+        controller_info(&mut set, false);
+        assert_eq!(mode_list(&cpu), mode_list(&set), "{adapter:?}");
+        assert_eq!(cpu.bus.read_16(BUF + 18), set.bus.read_16(BUF + 18));
+    }
+    // Nor does a card without a VESA BIOS keep those of the Super VGA it
+    // takes the place of.
+    for adapter in [Adapter::Ega, Adapter::Cga, Adapter::Hercules] {
+        let mut cpu = machine_with(Adapter::Svga, "1920x1080", "64");
+        let setup = VideoSetup {
+            adapter,
+            ..Default::default()
+        };
+        bios::install(&mut cpu.bus, setup);
+        let vbe = &cpu.bus.vbe;
+        assert!(vbe.added.is_empty(), "{adapter:?}");
+        let memory = (vbe.memory, vbe.vram.len());
+        assert_eq!(memory, (VRAM_SIZE, VRAM_SIZE), "{adapter:?}");
+    }
+    for adapter in [
+        Adapter::Svga,
+        Adapter::Voodoo3,
+        Adapter::Banshee,
+        Adapter::ToadForce,
+    ] {
+        // Nothing else is where the list goes that has no room in its
+        // usual place.
+        let bare = machine_with(adapter, "none", "auto");
+        assert!((0xC0600..0xC0700).all(|at| bare.bus.read_8(at) == 0));
+        let mut cpu = machine_with(adapter, "1920x1080", "auto");
+        let (number, ..) = listed(&mut cpu, 1920, 1080, 32).unwrap();
+        set_mode(&mut cpu, 0x4000 | number);
+        let base = cpu.bus.vbe.lfb_base.unwrap() as usize;
+        for i in 0..4 {
+            cpu.bus.write_8(base + 1920 * 1080 * 4 - 4 + i, 0xFF);
+        }
+        assert_eq!(pixel(&mut cpu, 1919, 1079), (255, 255, 255), "{adapter:?}");
+        assert_eq!(pixel(&mut cpu, 1918, 1079), (0, 0, 0));
+    }
+}
+
+/// With 64 MB there are 1024 banks, more than the 8 bits of the bank's
+/// first register count: the protected-mode interface and the window
+/// function reach them all, and the display start's high bits arrive. On
+/// a 3dfx card, which has registers of its own, too.
+#[test]
+fn every_bank_is_reached_in_protected_mode() {
+    for (adapter, memory, bank) in [
+        (Adapter::Svga, 64, 0x2A5),
+        (Adapter::Voodoo3, 64, 0x2A5),
+        (Adapter::Voodoo3, 4, 0x25),
+        (Adapter::Banshee, 4, 0x25),
+        (Adapter::ToadForce, 16, 0xA5),
+    ] {
+        let mut rig = pmrig::Rig::new();
+        let cpu = &mut rig.cpu;
+        cpu.bus.vesa.memory = Some(memory);
+        let setup = VideoSetup {
+            adapter,
+            ..Default::default()
+        };
+        cpu.bus.configure_voodoo(adapter.voodoo_board());
+        bios::install(&mut cpu.bus, setup);
+        set_mode(cpu, 0x101);
+        let banks = memory as u16 * 16;
+        assert_eq!(int10(cpu, 0x4F05, 0, 0, banks - 1), 0x004F);
+        assert_eq!(int10(cpu, 0x4F05, 0, 0, banks), 0x014F);
+        assert_eq!(int10(cpu, 0x4F0A, 0, 0, 0), 0x004F);
+        let table = pm_table(cpu);
+        // Line 600 of mode 101h: 375 KB, or 96000 times 4 bytes.
+        let start = (SET_DISPLAY_START, 96000 & 0xFFFF, 96000 >> 16);
+        call_pm(&mut rig, table, &[(SET_WINDOW, 0, bank), start]);
+        assert_eq!(rig.cpu.bus.vbe.bank, bank, "{adapter:?}, {memory} MB");
+        next_picture(&mut rig.cpu);
+        assert_eq!(rig.cpu.bus.vbe.start, 384_000, "{adapter:?}, {memory} MB");
+    }
+}
+
+/// Where function 0Ah said the table of the routines is.
+fn pm_table(cpu: &Cpu) -> u32 {
+    (cpu.es() as u32) << 4 | cpu.di() as u32
+}
+
+/// Where the offsets of two of its routines are in it.
+const SET_WINDOW: u32 = 0;
+const SET_DISPLAY_START: u32 = 2;
+
+/// Go into protected mode and call routines of the `table`: each by where
+/// its offset is, with BL=0, CX and DX.
+fn call_pm(rig: &mut pmrig::Rig, table: u32, calls: &[(u32, u32, u32)]) {
+    use iced_x86::code_asm::{bl, dx, eax, ecx};
+    let offset = |entry: u32| rig.cpu.bus.read_16((table + entry) as usize) as u32;
+    let routines: Vec<u32> = calls.iter().map(|call| table + offset(call.0)).collect();
+    rig.run(|a| {
+        for (routine, call) in routines.iter().zip(calls) {
+            a.mov(bl, 0)?;
+            a.mov(ecx, call.1)?;
+            a.mov(dx, call.2)?;
+            a.mov(eax, *routine)?;
+            a.call(eax)?;
+        }
+        a.hlt()?;
+        Ok(())
+    });
+}
+
+/// A program may ask for the protected-mode routines before it sets its
+/// mode, and keep them: they reach the banks of the mode with the most
+/// memory, also where the total is less.
+#[test]
+fn protected_mode_routines_from_before_the_mode_reach_its_banks() {
+    let mut rig = pmrig::Rig::new();
+    let cpu = &mut rig.cpu;
+    cpu.bus.vesa.modes = VesaSetup::parse_modes("1280x1024").unwrap();
+    let setup = VideoSetup {
+        adapter: Adapter::Svga,
+        ..Default::default()
+    };
+    bios::install(&mut cpu.bus, setup);
+    assert_eq!(int10(cpu, 0x4F0A, 0, 0, 0), 0x004F);
+    let table = pm_table(cpu);
+    set_mode(cpu, 0x11F);
+    assert_eq!((cpu.bus.vbe.total, cpu.bus.vbe.memory), (16 << 20, 32 << 20));
+    call_pm(&mut rig, table, &[(SET_WINDOW, 0, 300)]);
+    assert_eq!(rig.cpu.bus.vbe.bank, 300);
+}
+
+/// The BIOS's mode byte (40:49h) of a larger mode isn't a standard mode's,
+/// also with bit 7 masked off, as other parts of the BIOS read it.
+#[test]
+fn a_larger_modes_byte_is_no_standard_modes() {
+    let mut cpu = machine_with(Adapter::Svga, "640x360", "16");
+    for number in [0x107, 0x119, 0x11A, 0x11B, 0x11C, 0x11F, 0x140] {
+        set_mode(&mut cpu, number);
+        let byte = cpu.bus.read_8(0x449);
+        assert!((0x68..0x80).contains(&byte), "{number:X}: {byte:X}");
+        int10(&mut cpu, 0x4F03, 0, 0, 0);
+        assert_eq!(cpu.bx(), number);
+    }
 }

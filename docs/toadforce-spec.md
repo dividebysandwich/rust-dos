@@ -336,15 +336,18 @@ register or a command names it.
   drawn pixels.
 - A write is seen by every later command and by the screen. No command
   tells the card that memory changed.
-- The first 400000h bytes (4 MB) of card memory are the video BIOS's:
-  the frame buffer of its VBE modes, linear at BAR 1 and banked at
-  A0000h, and what a VBE mode set clears. The BIOS reports 4 MB and
-  gives BAR 1's address as the linear frame buffer's. A guest that uses
-  both keeps its own data clear of them, or doesn't call the BIOS while
-  it has data there. The BIOS never touches the rest, and never shows
-  it: a line length (function 4F06h), a display start (4F07h) or a
-  restored state (4F04h) that would take a VBE mode's picture past the
-  4 MB fails and changes nothing.
+- The first part of card memory is the video BIOS's: the frame buffer
+  of its VBE modes, linear at BAR 1 and banked at A0000h, and what a VBE
+  mode set clears. It is 400000h bytes (4 MB), unless the user gives the
+  VBE modes more (`extra_vesa_modes` and `vesa_memory`): 8, 16, 32 or
+  64 MB, as far as the card has them. The BIOS reports its size (the
+  total memory of function 4F00h) and gives BAR 1's address as the
+  linear frame buffer's. A guest that uses both keeps its own data clear
+  of that part, or doesn't call the BIOS while it has data there. The
+  BIOS never touches the rest, and never shows it: a line length
+  (function 4F06h), a display start (4F07h) or a restored state (4F04h)
+  that would take a VBE mode's picture past the BIOS's part fails and
+  changes nothing.
 - While BAR 1 decodes nothing (chapter 2), the BIOS has no linear frame
   buffer to give. Function 4F01h reports its modes without one (bit 7
   of the mode attributes clear, and 0 for the address), and functions

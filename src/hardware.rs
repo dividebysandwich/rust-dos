@@ -31,6 +31,8 @@ pub struct Hardware {
     pub toadforce_memory: u32,
     /// The identity the built-in Windows reports for a ToadForce.
     pub toadforce_identity: crate::win32::identity::ToadForceIdentity,
+    /// The modes and the memory of the VESA BIOS.
+    pub vesa: crate::video::vesa_setup::VesaSetup,
     /// The IPX driver and the LAN.
     pub network: crate::net::NetSettings,
     /// The serial ports.
@@ -275,6 +277,7 @@ pub fn configure(cpu: &mut Cpu, settings: &Settings, host_layout: &'static crate
     cpu.bus.bypass_wrappers = settings.bypass_wrappers;
     cpu.bus.toadforce_memory = settings.toadforce_memory << 20;
     cpu.bus.toadforce_identity = settings.toadforce_identity;
+    cpu.bus.vesa = settings.vesa.clone();
     crate::video::bios::install(&mut cpu.bus, settings.video_setup());
     cpu.bus.set_video_card(cpu.model);
     cpu.bus.set_toadforce_gamma(settings.toadforce_gamma);
@@ -339,6 +342,7 @@ impl Hardware {
             verite: settings.verite.clone(),
             toadforce_memory: settings.toadforce_memory,
             toadforce_identity: settings.toadforce_identity,
+            vesa: settings.vesa.clone(),
             network: settings.network.clone(),
             serial: settings.serial.clone(),
             printer: (settings.printer.clone(), settings.capture_dir.clone()),
@@ -379,6 +383,7 @@ impl Hardware {
             verite: self.verite.clone(),
             toadforce_memory: self.toadforce_memory,
             toadforce_identity: self.toadforce_identity,
+            vesa: self.vesa.clone(),
             network: self.network.clone(),
             serial: self.serial.clone(),
             printer: self.printer.0.clone(),
@@ -431,6 +436,18 @@ impl Hardware {
             let identity = settings.toadforce_identity.describe();
             cpu.bus.log_string(&format!("[CONFIG] A ToadForce reports itself as {identity}"));
             cpu.bus.toadforce_identity = settings.toadforce_identity;
+        }
+        let vesa = settings.vesa != self.vesa;
+        if vesa {
+            cpu.bus.log_string(&format!(
+                "[CONFIG] The VESA BIOS's extra modes: {}, its memory: {}",
+                settings.vesa.modes_text(),
+                settings.vesa.memory_text()
+            ));
+            cpu.bus.vesa = settings.vesa.clone();
+        }
+        if vesa || settings.toadforce_memory != self.toadforce_memory {
+            cpu.bus.fit_vesa();
         }
         if setup != self.video {
             let monitor = if setup.mono() { "monochrome" } else { "colour" };

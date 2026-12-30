@@ -279,6 +279,8 @@ impl Page {
                 ToadForceMemory,
                 ToadForceGamma,
                 ToadForceIdentity,
+                VesaModes,
+                VesaMemory,
                 Cpu,
                 Core,
                 Fpu,

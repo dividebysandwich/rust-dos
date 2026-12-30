@@ -323,6 +323,11 @@ pub struct Config {
     /// The identity the built-in Windows reports for a ToadForce
     /// (`toadforce_identity`).
     pub toadforce_identity: Option<crate::win32::identity::ToadForceIdentity>,
+    /// The VESA BIOS's modes beside the usual ones.
+    pub extra_vesa_modes: Option<crate::video::vesa_setup::ExtraModes>,
+    /// The megabytes of video memory it has, None for as much as the modes
+    /// need (`vesa_memory`).
+    pub vesa_memory: Option<Option<u32>>,
     /// Where screenshots and recordings go (`capture_dir`), and whether
     /// they show the settings window and the performance overlay
     /// (`record_ui`) and the CRT shader (`record_shader`).

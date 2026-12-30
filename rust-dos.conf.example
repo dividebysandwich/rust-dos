@@ -138,7 +138,7 @@
 #          such as Quake, but results can differ in the last bits
 #fpu=exact
 # The display adapter, which programs look for to pick their graphics:
-#   svga  a VGA with VESA modes up to 1024x768 (the default)
+#   svga  a VGA with VESA modes up to 1600x1200 (the default)
 #   svga_s3  an S3 Trio64 on the PCI bus, for booted systems' drivers
 #   svga_s3virge, svga_s3virgevx  an S3 ViRGE or ViRGE/VX on the PCI bus,
 #         with its 3D engine, for Direct3D in a booted Windows 95
@@ -231,6 +231,20 @@
 #verite_mhz=25
 #verite_rom=
 #verite_irq=10
+# VESA modes larger than 1024x768 for DOS programs that let you pick any
+# the card has: auto (the default), none, or up to 16 sizes with commas
+# between them. With machine=svga, auto is 1280x1024 and 1600x1200, and
+# sizes are added to these. Put none before the sizes to have them alone.
+# Each size has 8, 15, 16 and 32 bits a pixel, or one of them as in
+# 1920x1080x16, with machine=svga, svga_toadforce, svga_voodoo3 or
+# svga_banshee. Try none if a game stops at its start or draws a garbled
+# picture.
+#extra_vesa_modes=auto
+# The megabytes of video memory of the VESA modes: 4, 8, 16, 32, 64 or auto
+# (the default). With auto, games are told 4, or more where an added mode
+# needs it, and with machine=svga a mode larger than 1024x768 has room for
+# three pictures while it is set.
+#vesa_memory=auto
 # The megabytes of video memory machine=svga_toadforce's card has: 32, 64
 # or 128. A change takes effect at the DOS prompt.
 #toadforce_memory=64

@@ -138,6 +138,12 @@ const TOADFORCE: Timings = Timings {
 const GD54XX_ISA: [[u8; 3]; 2] = [[3, 3, 6], [8, 8, 12]];
 const GD54XX_LOCAL: [[u8; 3]; 2] = [[4, 4, 8], [10, 10, 20]];
 
+/// 86Box's `timing_banshee_agp`: the Voodoo3's, and the Super VGA's in the
+/// modes of `Bus::in_large_vesa_mode`. That is rust-dos's own choice: at a
+/// GD54xx's 240 ns a dword a picture of 1920x1080 at 32 bits would take
+/// half a second to write.
+const BANSHEE_AGP: Timings = timings(CardBus::Agp, [2, 2, 1], [20, 20, 21]);
+
 impl Timings {
     /// The card `adapter` is, on the bus a machine with a `model` gives
     /// it, or None for a card in system memory (the Tandy's and PCjr's).
@@ -161,13 +167,13 @@ impl Timings {
             }
             // `timing_et4000_isa`.
             Adapter::Et4000 => timings(Isa, [3, 3, 6], [5, 5, 10]),
-            // `timing_banshee_agp` and `timing_banshee` (PCI).
-            Adapter::Voodoo3 => timings(Agp, [2, 2, 1], [20, 20, 21]),
+            Adapter::Voodoo3 => BANSHEE_AGP,
             // Fast Writes came with the Pentium III (`TOADFORCE`).
             Adapter::ToadForce => Timings {
                 fast_writes: model >= CpuModel::PentiumIII,
                 ..TOADFORCE
             },
+            // `timing_banshee` (PCI).
             Adapter::Banshee => timings(Pci, [2, 2, 1], [20, 20, 21]),
             // `timing_mach64_pci`.
             Adapter::AtiRage | Adapter::AtiRage2 => timings(Pci, [2, 2, 1], [20, 20, 21]),
@@ -227,20 +233,26 @@ pub struct VideoCost {
     /// Whether `fp` is for a linear frame buffer mapped write-combining:
     /// while a program of the built-in Windows runs (`TOADFORCE`).
     write_combined: bool,
+    /// Whether `fp` is for one of the Super VGA's large VESA modes
+    /// (`BANSHEE_AGP`).
+    large: bool,
     /// What reads cost that isn't charged yet, as `fp`.
     pub(crate) reads: std::cell::Cell<u64>,
 }
 
 impl VideoCost {
     /// Work `fp` out for `cycles_per_ms` instructions a millisecond, with
-    /// the linear frame buffer mapped write-combining or not.
-    fn refresh(&mut self, cycles_per_ms: u32, write_combined: bool) {
+    /// the linear frame buffer mapped write-combining or not, and for a
+    /// large VESA mode or not.
+    fn refresh(&mut self, cycles_per_ms: u32, write_combined: bool, large: bool) {
         self.cycles_per_ms = cycles_per_ms;
         self.write_combined = write_combined;
-        let Some(t) = self.timings else {
+        self.large = large;
+        let Some(card) = self.timings else {
             self.fp = [0; 18];
             return;
         };
+        let t = if large { BANSHEE_AGP } else { card };
         let per_ps = |clocks: u64, per_clock: u64| {
             clocks * t.bus.clock_ps() * cycles_per_ms as u64 * 65536 / 1_000_000_000 / per_clock
         };
@@ -284,7 +296,8 @@ impl Bus {
     pub fn set_video_timings(&mut self, timings: Option<Timings>) {
         self.video_cost.timings = timings;
         let (speed, write_combined) = (self.clock.cycles_per_ms(), self.win32.active());
-        self.video_cost.refresh(speed, write_combined);
+        let large = self.in_large_vesa_mode();
+        self.video_cost.refresh(speed, write_combined, large);
     }
 
     /// Charge the bus time of the card installed (`vga.adapter`) on the
@@ -293,16 +306,30 @@ impl Bus {
         self.set_video_timings(Timings::of(*self.vga.adapter, model));
     }
 
-    /// Work the charges out again where the speed changed, or a program
-    /// of the built-in Windows started or the last one ended.
+    /// Whether the Super VGA is in one of the VESA modes that have a later
+    /// card's bus time: 1280x1024, 1600x1200 or one of the user's
+    /// (`vbe::is_large`), which a DOS program sets, one that a Windows
+    /// program started included. The built-in Windows' own modes have other
+    /// numbers (`win32::screen`) and stay at the card's own time.
+    #[inline]
+    fn in_large_vesa_mode(&self) -> bool {
+        let large = |m: crate::video::vbe::VbeMode| crate::video::vbe::is_large(m.number);
+        self.vbe.mode.is_some_and(large) && *self.vga.adapter == Adapter::Svga
+    }
+
+    /// Work the charges out again where the speed changed, a program of
+    /// the built-in Windows started or the last one ended, or a large
+    /// VESA mode was set or left.
     #[inline]
     pub(crate) fn refresh_video_cost(&mut self) {
         let speed = self.clock.cycles_per_ms();
         let write_combined = self.win32.active();
+        let large = self.in_large_vesa_mode();
         if self.video_cost.cycles_per_ms != speed
             || self.video_cost.write_combined != write_combined
+            || self.video_cost.large != large
         {
-            self.video_cost.refresh(speed, write_combined);
+            self.video_cost.refresh(speed, write_combined, large);
         }
     }
 
@@ -562,5 +589,60 @@ mod tests {
                 assert_eq!(toadforce[read], voodoo[read], "{path:?} {size}");
             }
         }
+    }
+
+    /// The Super VGA's writes in the larger VESA modes and the user's own
+    /// take a Voodoo3's time, and its own again in the others, the
+    /// built-in Windows' included.
+    #[test]
+    fn a_large_vesa_mode_is_written_in_a_later_cards_time() {
+        use crate::video::vbe::find_mode;
+        let bus_with = |adapter| {
+            let mut bus = Bus::new(std::path::PathBuf::from("."));
+            bus.set_cycles_per_ms(100_000);
+            bus.set_video_timings(Timings::of(adapter, CpuModel::Pentium));
+            bus
+        };
+        let mut bus = bus_with(Adapter::Svga);
+        let mut charge = |number: Option<u16>, windows: bool| {
+            bus.vbe.mode = number.map(|n| find_mode(n, false).unwrap());
+            bus.win32.processes.clear();
+            if windows {
+                bus.win32.processes.push(Default::default());
+            }
+            bus.refresh_video_cost();
+            bus.video_cost.fp[slot(Path::Packed, true, 4)]
+        };
+        let own = charge(None, false);
+        assert_eq!(charge(Some(0x118), false), own);
+        let large = charge(Some(0x107), false);
+        // 8 PCI clocks of 30 ns against one AGP clock of 15 ns.
+        assert!(own.abs_diff(16 * large) <= 16, "{own} {large}");
+        assert_eq!(charge(Some(0x11E), false), large);
+        assert_eq!(charge(Some(0x118), false), own);
+        // A DOS program that a Windows program started sets them too.
+        assert_eq!(charge(Some(0x107), true), large);
+        assert_eq!(charge(Some(0x118), true), own);
+        assert!(!crate::video::vbe::is_large(0x1F0), "DirectDraw's own");
+        let voodoo = bus_with(Adapter::Voodoo3);
+        assert_eq!(voodoo.video_cost.fp[slot(Path::Packed, true, 4)], large);
+    }
+
+    /// The charge changes with the mode set itself, so what a program's
+    /// writes cost doesn't depend on where the batch around it ends.
+    #[test]
+    fn a_mode_set_changes_the_charge_at_once() {
+        use crate::cpu::Cpu;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.set_cycles_per_ms(100_000);
+        let timings = Timings::of(Adapter::Svga, CpuModel::Pentium);
+        cpu.bus.set_video_timings(timings);
+        let charge = |cpu: &Cpu| cpu.bus.video_cost.fp[slot(Path::Packed, true, 4)];
+        let own = charge(&cpu);
+        let mode = crate::video::vbe::find_mode(0x107, false).unwrap();
+        crate::interrupts::vbe::enter_mode(&mut cpu.bus, &mode, true, false);
+        assert!(charge(&cpu) < own);
+        crate::interrupts::int10::set_mode(&mut cpu, 0x03);
+        assert_eq!(charge(&cpu), own);
     }
 }

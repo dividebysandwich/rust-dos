@@ -5,7 +5,7 @@
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Adapter {
     /// A VGA with the VESA BIOS extensions: Super VGA modes up to
-    /// 1024x768.
+    /// 1600x1200, and the sizes the user adds (`vesa_setup`).
     #[default]
     Svga,
     /// An S3 Trio64 with 4 MB: the Super VGA's modes, and the chip's own
@@ -171,6 +171,14 @@ impl Adapter {
             || self.is_banshee()
             || self.is_mach64()
             || self.is_toadforce()
+    }
+
+    /// Whether the BIOS lists the VESA modes a user adds
+    /// (`vesa_setup::VesaSetup`): on the Super VGA, and on the cards that
+    /// show its modes from its memory beside their own. The others are
+    /// copies of chips with 1 or 4 MB, whose registers describe the modes.
+    pub fn takes_vesa_modes(self) -> bool {
+        self == Adapter::Svga || self.is_banshee() || self.is_toadforce()
     }
 
     /// Whether the adapter is the ToadForce, the card in `toadforce`.
