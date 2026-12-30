@@ -60,7 +60,6 @@ const BS_AUTO3STATE: u32 = 0x6;
 const BS_GROUPBOX: u32 = 0x7;
 const BS_USERBUTTON: u32 = 0x8;
 const BS_AUTORADIOBUTTON: u32 = 0x9;
-#[cfg(test)]
 const BS_PUSHBOX: u32 = 0xA;
 const BS_OWNERDRAW: u32 = 0xB;
 
@@ -415,7 +414,7 @@ fn style_of(cpu: &mut Cpu, hwnd: u32) -> u32 {
 
 /// Whether the kind of button `kind` paints.
 fn paints(kind: u32) -> bool {
-    kind <= BS_AUTORADIOBUTTON || kind == BS_OWNERDRAW
+    kind <= BS_AUTORADIOBUTTON || kind == BS_PUSHBOX || kind == BS_OWNERDRAW
 }
 
 /// Paint the button at once with `action`, if it is visible, and
@@ -490,6 +489,13 @@ pub fn button_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         WM_ENABLE => repaint(cpu, hwnd, ODA_DRAWENTIRE, 0),
         WM_CREATE => {
             set_state(cpu, hwnd, 0);
+            // The button of Windows 2.x is a push button
+            // (fixtures/probe-button-settext).
+            if kind == BS_USERBUTTON
+                && let Some(w) = user(cpu).window_mut(hwnd)
+            {
+                w.style = style & !0x0F | BS_PUSHBUTTON;
+            }
             Some(0)
         }
         WM_ERASEBKGND => {
@@ -790,17 +796,28 @@ fn up_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
-/// WM_SETTEXT: the old label is cleared with the WM_CTLCOLORSTATIC
-/// brush, DefWindowProcA sets the text, and the button is painted (a
-/// group box invalidated).
+/// WM_SETTEXT: DefWindowProcA sets the text, and the button is painted at
+/// once, all of it. Only a group box, whose painting leaves its inside
+/// alone, clears its old label before that, and is painted once more
+/// later for the place it had. A hidden button asks its parent for
+/// nothing (fixtures/probe-button-settext).
 fn settext_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let hwnd = t.var(P_HWND);
     match t.step {
         0 => {
+            let group = style_of(cpu, hwnd) & 0x0F == BS_GROUPBOX;
+            if !group || !user(cpu).is_visible(hwnd) {
+                return Next::call(0, &[], 2);
+            }
             let hdc = paint::get_dc(cpu, &[hwnd]).unwrap_or(0);
             t.set(P_HDC, hdc);
             if hdc == 0 {
                 return Next::call(0, &[], 2);
+            }
+            let font = user(cpu).window(hwnd).map_or(0, |w| w.control.button.font);
+            if font != 0 {
+                let old = gdi32::dc::select_object(cpu, &[hdc, font]).unwrap_or(0);
+                t.set(P_FONT, old);
             }
             let parent = parent_of(cpu, hwnd);
             window::send(cpu, parent, WM_CTLCOLORSTATIC, hdc, hwnd, 1)
@@ -813,15 +830,13 @@ fn settext_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let parent = parent_of(cpu, hwnd);
                 default_color(cpu, parent, hdc, WM_CTLCOLORSTATIC)
             };
-            let client = client_rect(cpu, hwnd);
-            if let Some((_, r)) = label_rect(cpu, hwnd, hdc, client) {
-                let r = Rect::new(
-                    r.left,
-                    r.top,
-                    r.right.min(client.right),
-                    r.bottom.min(client.bottom),
-                );
-                paint::fill(cpu, hdc, r, brush);
+            if let Some((_, _, back)) = group_label(cpu, hwnd, hdc) {
+                paint::fill(cpu, hdc, back, brush);
+                paint::erase_area(cpu, hwnd, back);
+            }
+            if t.var(P_FONT) != 0 {
+                gdi32::dc::select_object(cpu, &[hdc, t.var(P_FONT)]);
+                t.set(P_FONT, 0);
             }
             paint::release_dc(cpu, &[hwnd, hdc]);
             t.set(P_HDC, 0);
@@ -831,13 +846,7 @@ fn settext_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let args = [hwnd, WM_SETTEXT, t.var(V_A), t.var(V_B)];
             Next::call(address_of(cpu, "DefWindowProcA"), &args, 3)
         }
-        _ => {
-            if style_of(cpu, hwnd) & 0x0F == BS_GROUPBOX {
-                paint::invalidate_rect(cpu, &[hwnd, 0, 1]);
-                return Next::Done(1);
-            }
-            repaint_then(cpu, t, ODA_DRAWENTIRE, 1, 0)
-        }
+        _ => repaint_then(cpu, t, ODA_DRAWENTIRE, 1, 0),
     }
 }
 
@@ -1228,7 +1237,8 @@ fn paint_push(cpu: &mut Cpu, hwnd: u32, hdc: u32, action: u32, style: u32, state
     }
 }
 
-/// A check box or a radio button (CB_Paint).
+/// A check box or a radio button (CB_Paint), or a BS_PUSHBOX, which is a
+/// label alone (fixtures/probe-button-settext).
 fn paint_check(
     cpu: &mut Cpu,
     hwnd: u32,
@@ -1240,14 +1250,17 @@ fn paint_check(
 ) {
     let client = client_rect(cpu, hwnd);
     let (mut rbox, mut rtext) = (client, client);
-    if style & BS_LEFTTEXT != 0 {
+    let boxed = style & 0x0F != BS_PUSHBOX;
+    if !boxed {
+        // The label takes the whole client area.
+    } else if style & BS_LEFTTEXT != 0 {
         rtext.right -= CHECK_SIZE + 4;
         rbox.left = rbox.right - CHECK_SIZE;
     } else {
         rtext.left += CHECK_SIZE + 4;
         rbox.right = CHECK_SIZE;
     }
-    if action == ODA_SELECT {
+    if action == ODA_SELECT && boxed {
         paint::fill(cpu, hdc, rbox, brush);
     }
     if action == ODA_DRAWENTIRE {
@@ -1260,7 +1273,7 @@ fn paint_check(
         rbox.top = r.top;
         rbox.bottom = r.bottom;
     }
-    if action == ODA_DRAWENTIRE || action == ODA_SELECT {
+    if boxed && (action == ODA_DRAWENTIRE || action == ODA_SELECT) {
         let kind = style & 0x0F;
         let mut flags = if kind == BS_RADIOBUTTON || kind == BS_AUTORADIOBUTTON {
             DFCS_BUTTONRADIO
@@ -1326,13 +1339,21 @@ fn paint_group(cpu: &mut Cpu, hwnd: u32, hdc: u32, brush: u32, style: u32) {
     frame.top += height / 2 - 1;
     let flat = if style & BS_FLAT != 0 { BF_FLAT } else { 0 };
     paint::edge(cpu, hdc, frame, EDGE_ETCHED, BF_RECT | flat);
-    let inner = Rect::new(rc.left + 7, rc.top - 1, rc.right - 7, rc.bottom + 1);
-    let Some((flags, r)) = label_rect(cpu, hwnd, hdc, inner) else {
+    let Some((flags, r, back)) = group_label(cpu, hwnd, hdc) else {
         return;
     };
-    let back = Rect::new(r.left - 1, r.top, r.right + 1, r.bottom + 1);
     paint::fill(cpu, hdc, back, brush);
     draw_label(cpu, hwnd, hdc, flags, r);
+}
+
+/// A group box's label: its DrawText flags, its place and the part of the
+/// frame that is cleared for it. None for an empty one.
+fn group_label(cpu: &mut Cpu, hwnd: u32, hdc: u32) -> Option<(u32, Rect, Rect)> {
+    let rc = client_rect(cpu, hwnd);
+    let inner = Rect::new(rc.left + 7, rc.top - 1, rc.right - 7, rc.bottom + 1);
+    let (flags, r) = label_rect(cpu, hwnd, hdc, inner)?;
+    let back = Rect::new(r.left - 1, r.top, r.right + 1, r.bottom + 1);
+    Some((flags, r, back))
 }
 
 /// Migrate pre-PR save states that stored button state in `control.button.state`
@@ -1381,8 +1402,9 @@ mod tests {
     }
 
     #[test]
-    fn push_box_does_not_paint() {
-        assert!(!paints(BS_PUSHBOX));
+    fn a_push_box_paints() {
+        assert!(!paints(0xC));
+        assert!(paints(BS_PUSHBOX));
         assert!(paints(BS_OWNERDRAW));
         assert!(paints(BS_AUTORADIOBUTTON));
     }

@@ -1,0 +1,193 @@
+//! What a button asks its parent when its text is set, as on Windows 98 SE
+//! (`fixtures/probe-button-settext`). MechCommander 2's setup sets the
+//! text of its owner-drawn buttons, whose old label was cleared with the
+//! brush for WM_CTLCOLORSTATIC, a gray box over the picture that the
+//! program had drawn there (#4656).
+
+use iced_x86::code_asm::*;
+use rust_dos::cpu::{Cpu, HostConsole};
+use rust_dos::exec::{NoHook, StopReason, run_batch};
+use rust_dos_pe::{self as pe, Builder, Imp};
+use std::fs;
+use std::path::PathBuf;
+
+const BASE: u32 = 0x40_0000;
+
+const KERNEL32: &[&str] = &["ExitProcess"];
+const USER32: &[&str] = &[
+    "RegisterClassA",
+    "CreateWindowExA",
+    "DefWindowProcA",
+    "SetWindowTextA",
+    "GetWindowLongA",
+];
+
+const WM_DRAWITEM: i32 = 0x002B;
+const WM_CTLCOLORBTN: i32 = 0x0135;
+const WM_CTLCOLORSTATIC: i32 = 0x0138;
+const GWL_STYLE: i32 = -16;
+const WS_CHILD: u32 = 0x4000_0000;
+const WS_VISIBLE: u32 = 0x1000_0000;
+const WS_POPUP: u32 = 0x8000_0000;
+
+const BS_PUSHBUTTON: u32 = 0;
+const BS_CHECKBOX: u32 = 2;
+const BS_GROUPBOX: u32 = 7;
+const BS_USERBUTTON: u32 = 8;
+const BS_PUSHBOX: u32 = 10;
+const BS_OWNERDRAW: u32 = 11;
+
+const PARENT_CLS: u32 = 0x00;
+const BTN_CLS: u32 = 0x10;
+const OLD: u32 = 0x18;
+const NEW: u32 = 0x24;
+const WNDCLASS: u32 = 0x30;
+const COUNT: u32 = 0x60;
+
+/// Makes a button of the style `style`, sets its text, and ends with what
+/// the parent got meanwhile: 1 for each WM_CTLCOLORSTATIC, 4 for each
+/// WM_CTLCOLORBTN and 16 for each WM_DRAWITEM; and 64 if it is a push
+/// button by its style then.
+fn program(style: u32) -> Vec<u8> {
+    let mut data = vec![0u8; 0x100];
+    data[PARENT_CLS as usize..][..10].copy_from_slice(b"BtnParent\0");
+    data[BTN_CLS as usize..][..7].copy_from_slice(b"Button\0");
+    data[OLD as usize..][..10].copy_from_slice(b"Old label\0");
+    data[NEW as usize..][..4].copy_from_slice(b"New\0");
+
+    let mut b = Builder::exe(BASE);
+    let list = |names: &[&'static str]| names.iter().map(|n| Imp::Name(n)).collect::<Vec<_>>();
+    let (k32, u32_imps) = (list(KERNEL32), list(USER32));
+    let iat = b
+        .imports(&[("KERNEL32.DLL", &k32), ("USER32.DLL", &u32_imps)])
+        .concat();
+    let at = BASE
+        + b.section(
+            ".data",
+            &data,
+            pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE,
+        );
+    let imp = |name: &str| {
+        let names = [KERNEL32, USER32].concat();
+        let i = names.iter().position(|n| *n == name).unwrap();
+        dword_ptr(iat[i] as u64)
+    };
+    let var = |o: u32| dword_ptr((at + o) as u64);
+    let start = BASE + b.next_rva();
+
+    // The parent's window procedure counts the messages.
+    let mut a = CodeAssembler::new(32).unwrap();
+    for (msg, count) in [
+        (WM_CTLCOLORSTATIC, 1),
+        (WM_CTLCOLORBTN, 4),
+        (WM_DRAWITEM, 16),
+    ] {
+        let mut other = a.create_label();
+        a.cmp(dword_ptr(esp + 8), msg).unwrap();
+        a.jne(other).unwrap();
+        a.add(var(COUNT), count).unwrap();
+        a.set_label(&mut other).unwrap();
+    }
+    a.jmp(imp("DefWindowProcA")).unwrap();
+    let mut code = a.assemble(start as u64).unwrap();
+
+    let main = start + code.len() as u32;
+    let mut m = CodeAssembler::new(32).unwrap();
+    m.mov(var(WNDCLASS + 4), start as i32).unwrap();
+    m.mov(var(WNDCLASS + 36), (at + PARENT_CLS) as i32).unwrap();
+    m.push((at + WNDCLASS) as i32).unwrap();
+    m.call(imp("RegisterClassA")).unwrap();
+    let window = WS_POPUP | WS_VISIBLE;
+    for v in [0, 0, 0, 0, 200, 200, 0, 0, window, 0, at + PARENT_CLS, 0] {
+        m.push(v as i32).unwrap();
+    }
+    m.call(imp("CreateWindowExA")).unwrap();
+    m.mov(esi, eax).unwrap();
+    let child = WS_CHILD | style;
+    for v in [
+        0,
+        0,
+        101,
+        0,
+        30,
+        80,
+        10,
+        10,
+        child,
+        at + OLD,
+        at + BTN_CLS,
+        0,
+    ] {
+        m.push(v as i32).unwrap();
+    }
+    m.mov(dword_ptr(esp + 32), esi).unwrap();
+    m.call(imp("CreateWindowExA")).unwrap();
+    m.mov(edi, eax).unwrap();
+
+    m.mov(var(COUNT), 0).unwrap();
+    m.push((at + NEW) as i32).unwrap();
+    m.push(edi).unwrap();
+    m.call(imp("SetWindowTextA")).unwrap();
+    m.mov(ebx, var(COUNT)).unwrap();
+    m.push(GWL_STYLE).unwrap();
+    m.push(edi).unwrap();
+    m.call(imp("GetWindowLongA")).unwrap();
+    let mut other = m.create_label();
+    m.and(eax, 0x0F).unwrap();
+    m.jne(other).unwrap();
+    m.add(ebx, 64).unwrap();
+    m.set_label(&mut other).unwrap();
+    m.push(ebx).unwrap();
+    m.call(imp("ExitProcess")).unwrap();
+
+    code.extend(m.assemble(main as u64).unwrap());
+    b.section(
+        ".text",
+        &code,
+        pe::SCN_CODE | pe::SCN_READ | pe::SCN_EXECUTE,
+    );
+    b.entry(main - BASE);
+    b.build()
+}
+
+fn asked(name: &str, style: u32) -> u8 {
+    let dir = PathBuf::from("target/test_win32_button_settext").join(name);
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("T.EXE"), program(style)).unwrap();
+
+    let mut cpu = Cpu::new(dir);
+    cpu.bus.win32.enabled = true;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable("T.EXE", None));
+    for _ in 0..400 {
+        cpu.bus.start_batch(cpu.bus.clock.icount + 100_000);
+        if run_batch(&mut cpu, &mut NoHook, false) == StopReason::ShellReloaded {
+            return cpu.errorlevel as u8;
+        }
+    }
+    panic!("the program didn't end");
+}
+
+/// One painting's messages, and for a group box, which clears its old
+/// label, one more. The code before asked every button for the brush of
+/// its old label.
+#[test]
+fn set_window_text_paints_a_button_once() {
+    let shown = |name, style| asked(name, WS_VISIBLE | style);
+    assert_eq!(shown("push", BS_PUSHBUTTON), 64 + 4);
+    assert_eq!(shown("check", BS_CHECKBOX), 1);
+    assert_eq!(shown("group", BS_GROUPBOX), 2);
+    assert_eq!(shown("pushbox", BS_PUSHBOX), 1);
+    assert_eq!(shown("owner", BS_OWNERDRAW), 16 + 4);
+    // Windows 2.x's own-drawn button is a push button.
+    assert_eq!(shown("user", BS_USERBUTTON), 64 + 4);
+}
+
+#[test]
+fn a_hidden_button_asks_for_nothing() {
+    assert_eq!(asked("hidden-check", BS_CHECKBOX), 0);
+    assert_eq!(asked("hidden-group", BS_GROUPBOX), 0);
+    assert_eq!(asked("hidden-owner", BS_OWNERDRAW), 0);
+}

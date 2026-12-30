@@ -1,0 +1,870 @@
+pushbutton, "Old label" to "New"
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 32,7 to 58,16
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+    label 32,7 to 58,16
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340; b000F b0014 p0135
+    label 32,7 to 58,16
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007 p0135
+    label 3,3 to 86,22
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 3,3 to 86,22
+  style 50000000
+pushbutton, "" to "New"
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 32,7 to 58,16
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+    label 32,7 to 58,16
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340; b000F b0014 p0135
+    label 32,7 to 58,16
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007 p0135
+    label 3,3 to 86,22
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 3,3 to 86,22
+  style 50000000
+pushbutton, "Old label" to ""
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340; b000F b0014 p0135
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007 p0135
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 3,3 to 86,22
+  style 50000000
+defpushbutton, "Old label" to "New"
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 32,7 to 58,16
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+    label 32,7 to 58,16
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340; b000F b0014 p0135
+    label 32,7 to 58,16
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007 p0135
+    label 4,4 to 85,21
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 4,4 to 85,21
+  style 50000001
+defpushbutton, "" to "New"
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 32,7 to 58,16
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+    label 32,7 to 58,16
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340; b000F b0014 p0135
+    label 32,7 to 58,16
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007 p0135
+    label 4,4 to 85,21
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 4,4 to 85,21
+  style 50000001
+defpushbutton, "Old label" to ""
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340; b000F b0014 p0135
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007 p0135
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 4,4 to 85,21
+  style 50000001
+checkbox, "Old label" to "New"
+  set: 0,0 to 89,25, red 2053 blue 0 other 287; b000C p0138
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  paint: 0,0 to 89,25, red 2053 blue 0 other 287;
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  repaint: 0,0 to 89,25, red 2053 blue 0 other 287; b000F b0014 p0138
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  focus: 0,0 to 89,25, red 2006 blue 0 other 334; b0007 p0138
+    label 3,7 to 46,16
+    other 0,3 to 47,21
+  set: 0,0 to 89,25, red 1950 blue 0 other 390; b000C p0138
+    label 3,7 to 59,16
+    other 0,3 to 60,21
+  style 50000002
+checkbox, "" to "New"
+  set: 0,0 to 89,25, red 2053 blue 0 other 287; b000C p0138
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  paint: 0,0 to 89,25, red 2053 blue 0 other 287;
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  repaint: 0,0 to 89,25, red 2053 blue 0 other 287; b000F b0014 p0138
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  focus: 0,0 to 89,25, red 2006 blue 0 other 334; b0007 p0138
+    label 3,7 to 46,16
+    other 0,3 to 47,21
+  set: 0,0 to 89,25, red 1950 blue 0 other 390; b000C p0138
+    label 3,7 to 59,16
+    other 0,3 to 60,21
+  style 50000002
+checkbox, "Old label" to ""
+  set: 0,0 to 89,25, red 2171 blue 0 other 169; b000C p0138
+    label 3,7 to 10,7
+    other 0,6 to 12,18
+  paint: 0,0 to 89,25, red 2171 blue 0 other 169;
+    label 3,7 to 10,7
+    other 0,6 to 12,18
+  repaint: 0,0 to 89,25, red 2171 blue 0 other 169; b000F b0014 p0138
+    label 3,7 to 10,7
+    other 0,6 to 12,18
+  focus: 0,0 to 89,25, red 2171 blue 0 other 169; b0007 p0138
+    label 3,7 to 10,7
+    other 0,6 to 12,18
+  set: 0,0 to 89,25, red 1950 blue 0 other 390; b000C p0138
+    label 3,7 to 59,16
+    other 0,3 to 60,21
+  style 50000002
+autocheckbox, "Old label" to "New"
+  set: 0,0 to 89,25, red 2053 blue 0 other 287; b000C p0138
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  paint: 0,0 to 89,25, red 2053 blue 0 other 287;
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  repaint: 0,0 to 89,25, red 2053 blue 0 other 287; b000F b0014 p0138
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  focus: 0,0 to 89,25, red 2006 blue 0 other 334; b0007 p0138
+    label 3,7 to 46,16
+    other 0,3 to 47,21
+  set: 0,0 to 89,25, red 1950 blue 0 other 390; b000C p0138
+    label 3,7 to 59,16
+    other 0,3 to 60,21
+  style 50000003
+autocheckbox, "" to "New"
+  set: 0,0 to 89,25, red 2053 blue 0 other 287; b000C p0138
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  paint: 0,0 to 89,25, red 2053 blue 0 other 287;
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  repaint: 0,0 to 89,25, red 2053 blue 0 other 287; b000F b0014 p0138
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  focus: 0,0 to 89,25, red 2006 blue 0 other 334; b0007 p0138
+    label 3,7 to 46,16
+    other 0,3 to 47,21
+  set: 0,0 to 89,25, red 1950 blue 0 other 390; b000C p0138
+    label 3,7 to 59,16
+    other 0,3 to 60,21
+  style 50000003
+autocheckbox, "Old label" to ""
+  set: 0,0 to 89,25, red 2171 blue 0 other 169; b000C p0138
+    label 3,7 to 10,7
+    other 0,6 to 12,18
+  paint: 0,0 to 89,25, red 2171 blue 0 other 169;
+    label 3,7 to 10,7
+    other 0,6 to 12,18
+  repaint: 0,0 to 89,25, red 2171 blue 0 other 169; b000F b0014 p0138
+    label 3,7 to 10,7
+    other 0,6 to 12,18
+  focus: 0,0 to 89,25, red 2171 blue 0 other 169; b0007 p0138
+    label 3,7 to 10,7
+    other 0,6 to 12,18
+  set: 0,0 to 89,25, red 1950 blue 0 other 390; b000C p0138
+    label 3,7 to 59,16
+    other 0,3 to 60,21
+  style 50000003
+radiobutton, "Old label" to "New"
+  set: 0,0 to 89,25, red 2110 blue 0 other 230; b000C p0138
+    label 3,7 to 46,16
+    other 1,6 to 46,17
+  paint: 0,0 to 89,25, red 2110 blue 0 other 230;
+    label 3,7 to 46,16
+    other 1,6 to 46,17
+  repaint: 0,0 to 89,25, red 2110 blue 0 other 230; b000F b0014 p0138
+    label 3,7 to 46,16
+    other 1,6 to 46,17
+  focus: 0,0 to 89,25, red 2063 blue 0 other 277; b0007 p0138 p0111
+    label 3,7 to 46,16
+    other 1,3 to 47,21
+  set: 0,0 to 89,25, red 2007 blue 0 other 333; b000C p0138
+    label 3,7 to 59,16
+    other 1,3 to 60,21
+  style 50000004
+radiobutton, "" to "New"
+  set: 0,0 to 89,25, red 2110 blue 0 other 230; b000C p0138
+    label 3,7 to 46,16
+    other 1,6 to 46,17
+  paint: 0,0 to 89,25, red 2110 blue 0 other 230;
+    label 3,7 to 46,16
+    other 1,6 to 46,17
+  repaint: 0,0 to 89,25, red 2110 blue 0 other 230; b000F b0014 p0138
+    label 3,7 to 46,16
+    other 1,6 to 46,17
+  focus: 0,0 to 89,25, red 2063 blue 0 other 277; b0007 p0138 p0111
+    label 3,7 to 46,16
+    other 1,3 to 47,21
+  set: 0,0 to 89,25, red 2007 blue 0 other 333; b000C p0138
+    label 3,7 to 59,16
+    other 1,3 to 60,21
+  style 50000004
+radiobutton, "Old label" to ""
+  set: 0,0 to 89,25, red 2228 blue 0 other 112; b000C p0138
+    label 3,7 to 10,14
+    other 1,6 to 12,17
+  paint: 0,0 to 89,25, red 2228 blue 0 other 112;
+    label 3,7 to 10,14
+    other 1,6 to 12,17
+  repaint: 0,0 to 89,25, red 2228 blue 0 other 112; b000F b0014 p0138
+    label 3,7 to 10,14
+    other 1,6 to 12,17
+  focus: 0,0 to 89,25, red 2228 blue 0 other 112; b0007 p0138 p0111
+    label 3,7 to 10,14
+    other 1,6 to 12,17
+  set: 0,0 to 89,25, red 2007 blue 0 other 333; b000C p0138
+    label 3,7 to 59,16
+    other 1,3 to 60,21
+  style 50000004
+3state, "Old label" to "New"
+  set: 0,0 to 89,25, red 2053 blue 0 other 287; b000C p0138
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  paint: 0,0 to 89,25, red 2053 blue 0 other 287;
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  repaint: 0,0 to 89,25, red 2053 blue 0 other 287; b000F b0014 p0138
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  focus: 0,0 to 89,25, red 2006 blue 0 other 334; b0007 p0138
+    label 3,7 to 46,16
+    other 0,3 to 47,21
+  set: 0,0 to 89,25, red 1950 blue 0 other 390; b000C p0138
+    label 3,7 to 59,16
+    other 0,3 to 60,21
+  style 50000005
+3state, "" to "New"
+  set: 0,0 to 89,25, red 2053 blue 0 other 287; b000C p0138
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  paint: 0,0 to 89,25, red 2053 blue 0 other 287;
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  repaint: 0,0 to 89,25, red 2053 blue 0 other 287; b000F b0014 p0138
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  focus: 0,0 to 89,25, red 2006 blue 0 other 334; b0007 p0138
+    label 3,7 to 46,16
+    other 0,3 to 47,21
+  set: 0,0 to 89,25, red 1950 blue 0 other 390; b000C p0138
+    label 3,7 to 59,16
+    other 0,3 to 60,21
+  style 50000005
+3state, "Old label" to ""
+  set: 0,0 to 89,25, red 2171 blue 0 other 169; b000C p0138
+    label 3,7 to 10,7
+    other 0,6 to 12,18
+  paint: 0,0 to 89,25, red 2171 blue 0 other 169;
+    label 3,7 to 10,7
+    other 0,6 to 12,18
+  repaint: 0,0 to 89,25, red 2171 blue 0 other 169; b000F b0014 p0138
+    label 3,7 to 10,7
+    other 0,6 to 12,18
+  focus: 0,0 to 89,25, red 2171 blue 0 other 169; b0007 p0138
+    label 3,7 to 10,7
+    other 0,6 to 12,18
+  set: 0,0 to 89,25, red 1950 blue 0 other 390; b000C p0138
+    label 3,7 to 59,16
+    other 0,3 to 60,21
+  style 50000005
+auto3state, "Old label" to "New"
+  set: 0,0 to 89,25, red 2053 blue 0 other 287; b000C p0138
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  paint: 0,0 to 89,25, red 2053 blue 0 other 287;
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  repaint: 0,0 to 89,25, red 2053 blue 0 other 287; b000F b0014 p0138
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  focus: 0,0 to 89,25, red 2006 blue 0 other 334; b0007 p0138
+    label 3,7 to 46,16
+    other 0,3 to 47,21
+  set: 0,0 to 89,25, red 1950 blue 0 other 390; b000C p0138
+    label 3,7 to 59,16
+    other 0,3 to 60,21
+  style 50000006
+auto3state, "" to "New"
+  set: 0,0 to 89,25, red 2053 blue 0 other 287; b000C p0138
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  paint: 0,0 to 89,25, red 2053 blue 0 other 287;
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  repaint: 0,0 to 89,25, red 2053 blue 0 other 287; b000F b0014 p0138
+    label 3,7 to 46,16
+    other 0,6 to 46,18
+  focus: 0,0 to 89,25, red 2006 blue 0 other 334; b0007 p0138
+    label 3,7 to 46,16
+    other 0,3 to 47,21
+  set: 0,0 to 89,25, red 1950 blue 0 other 390; b000C p0138
+    label 3,7 to 59,16
+    other 0,3 to 60,21
+  style 50000006
+auto3state, "Old label" to ""
+  set: 0,0 to 89,25, red 2171 blue 0 other 169; b000C p0138
+    label 3,7 to 10,7
+    other 0,6 to 12,18
+  paint: 0,0 to 89,25, red 2171 blue 0 other 169;
+    label 3,7 to 10,7
+    other 0,6 to 12,18
+  repaint: 0,0 to 89,25, red 2171 blue 0 other 169; b000F b0014 p0138
+    label 3,7 to 10,7
+    other 0,6 to 12,18
+  focus: 0,0 to 89,25, red 2171 blue 0 other 169; b0007 p0138
+    label 3,7 to 10,7
+    other 0,6 to 12,18
+  set: 0,0 to 89,25, red 1950 blue 0 other 390; b000C p0138
+    label 3,7 to 59,16
+    other 0,3 to 60,21
+  style 50000006
+groupbox, "Old label" to "New"
+  set: 0,0 to 89,25, red 938 blue 0 other 470; b000C p0138 p0138
+    label 10,3 to 36,12
+    other 0,3 to 89,25, rows 0=7-68:62 1=7-68:62 2=7-68:62 3=7-68:58 4=7-68:57 5=7-68:56 6=7-68:48 7=7-68:46 8=7-38:14 9=7-38:18 10=7-68:46 11=7-68:49 12=7-68:50 13=7-68:62 14=7-68:62 15=7-68:62 16=7-68:62 17=7-68:62
+  paint: 0,0 to 89,25, red 938 blue 0 other 470; b000F b0014 p0138
+    label 10,3 to 36,12
+    other 0,3 to 89,25, rows 0=7-68:62 1=7-68:62 2=7-68:62 3=7-68:58 4=7-68:57 5=7-68:56 6=7-68:48 7=7-68:46 8=7-38:14 9=7-38:18 10=7-68:46 11=7-68:49 12=7-68:50 13=7-68:62 14=7-68:62 15=7-68:62 16=7-68:62 17=7-68:62
+  repaint: 0,0 to 89,25, red 458 blue 0 other 470; b000F b0014 p0138
+    label 10,3 to 36,12
+    other 0,3 to 89,25, rows 0=7-38:32 1=7-38:32 2=7-38:32 3=7-38:28 4=7-38:27 5=7-38:26 6=7-38:18 7=7-38:16 8=7-38:14 9=7-38:18 10=7-38:16 11=7-38:19 12=7-38:20 13=7-38:32 14=7-38:32 15=7-38:32 16=7-38:32 17=7-38:32
+  focus: 0,0 to 89,25, red 458 blue 0 other 470; b0007 p0138
+    label 10,3 to 36,12
+    other 0,3 to 89,25, rows 0=7-38:32 1=7-38:32 2=7-38:32 3=7-38:28 4=7-38:27 5=7-38:26 6=7-38:18 7=7-38:16 8=7-38:14 9=7-38:18 10=7-38:16 11=7-38:19 12=7-38:20 13=7-38:32 14=7-38:32 15=7-38:32 16=7-38:32 17=7-38:32
+  set: 0,0 to 89,25, red 649 blue 0 other 487; b000C p0138 p0138
+    label 10,3 to 49,12
+    other 0,3 to 89,25, rows 0=7-51:45 1=7-51:45 2=7-51:45 3=7-51:41 4=7-51:40 5=7-51:39 6=7-51:23 7=7-51:22 8=7-51:19 9=7-51:27 10=7-51:25 11=7-51:26 12=7-51:27 13=7-51:45 14=7-51:45 15=7-51:45 16=7-51:45 17=7-51:45
+  style 50000007
+groupbox, "" to "New"
+  set: 0,0 to 89,25, red 458 blue 0 other 470; b000C p0138 p0138
+    label 10,3 to 36,12
+    other 0,3 to 89,25, rows 0=7-38:32 1=7-38:32 2=7-38:32 3=7-38:28 4=7-38:27 5=7-38:26 6=7-38:18 7=7-38:16 8=7-38:14 9=7-38:18 10=7-38:16 11=7-38:19 12=7-38:20 13=7-38:32 14=7-38:32 15=7-38:32 16=7-38:32 17=7-38:32
+  paint: 0,0 to 89,25, red 458 blue 0 other 470;
+    label 10,3 to 36,12
+    other 0,3 to 89,25, rows 0=7-38:32 1=7-38:32 2=7-38:32 3=7-38:28 4=7-38:27 5=7-38:26 6=7-38:18 7=7-38:16 8=7-38:14 9=7-38:18 10=7-38:16 11=7-38:19 12=7-38:20 13=7-38:32 14=7-38:32 15=7-38:32 16=7-38:32 17=7-38:32
+  repaint: 0,0 to 89,25, red 458 blue 0 other 470; b000F b0014 p0138
+    label 10,3 to 36,12
+    other 0,3 to 89,25, rows 0=7-38:32 1=7-38:32 2=7-38:32 3=7-38:28 4=7-38:27 5=7-38:26 6=7-38:18 7=7-38:16 8=7-38:14 9=7-38:18 10=7-38:16 11=7-38:19 12=7-38:20 13=7-38:32 14=7-38:32 15=7-38:32 16=7-38:32 17=7-38:32
+  focus: 0,0 to 89,25, red 458 blue 0 other 470; b0007 p0138
+    label 10,3 to 36,12
+    other 0,3 to 89,25, rows 0=7-38:32 1=7-38:32 2=7-38:32 3=7-38:28 4=7-38:27 5=7-38:26 6=7-38:18 7=7-38:16 8=7-38:14 9=7-38:18 10=7-38:16 11=7-38:19 12=7-38:20 13=7-38:32 14=7-38:32 15=7-38:32 16=7-38:32 17=7-38:32
+  set: 0,0 to 89,25, red 649 blue 0 other 487; b000C p0138 p0138
+    label 10,3 to 49,12
+    other 0,3 to 89,25, rows 0=7-51:45 1=7-51:45 2=7-51:45 3=7-51:41 4=7-51:40 5=7-51:39 6=7-51:23 7=7-51:22 8=7-51:19 9=7-51:27 10=7-51:25 11=7-51:26 12=7-51:27 13=7-51:45 14=7-51:45 15=7-51:45 16=7-51:45 17=7-51:45
+  style 50000007
+groupbox, "Old label" to ""
+  set: 0,0 to 89,25, red 992 blue 0 other 416; b000C p0138 p0138
+    other 0,8 to 89,25, rows 0=7-68:62 1=7-68:62 2=7-68:62 3=7-68:62 4=7-68:62 5=7-68:62 6=7-68:62 7=7-68:62 10=7-68:62 11=7-68:62 12=7-68:62 13=7-68:62 14=7-68:62 15=7-68:62 16=7-68:62 17=7-68:62
+  paint: 0,0 to 89,25, red 992 blue 0 other 416; b000F b0014 p0138
+    other 0,8 to 89,25, rows 0=7-68:62 1=7-68:62 2=7-68:62 3=7-68:62 4=7-68:62 5=7-68:62 6=7-68:62 7=7-68:62 10=7-68:62 11=7-68:62 12=7-68:62 13=7-68:62 14=7-68:62 15=7-68:62 16=7-68:62 17=7-68:62
+  repaint: 0,8 to 89,25, red 0 blue 0 other 416; b000F b0014 p0138
+  focus: 0,8 to 89,25, red 0 blue 0 other 416; b0007 p0138
+  set: 0,0 to 89,25, red 649 blue 0 other 487; b000C p0138 p0138
+    label 10,3 to 49,12
+    other 0,3 to 89,25, rows 0=7-51:45 1=7-51:45 2=7-51:45 3=7-51:41 4=7-51:40 5=7-51:39 6=7-51:23 7=7-51:22 8=7-51:19 9=7-51:27 10=7-51:25 11=7-51:26 12=7-51:27 13=7-51:45 14=7-51:45 15=7-51:45 16=7-51:45 17=7-51:45
+  style 50000007
+userbutton, "Old label" to "New"
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 32,7 to 58,16
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+    label 32,7 to 58,16
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340; b000F b0014 p0135
+    label 32,7 to 58,16
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007 p0135
+    label 3,3 to 86,22
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 3,3 to 86,22
+  style 50000000
+userbutton, "" to "New"
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 32,7 to 58,16
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+    label 32,7 to 58,16
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340; b000F b0014 p0135
+    label 32,7 to 58,16
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007 p0135
+    label 3,3 to 86,22
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 3,3 to 86,22
+  style 50000000
+userbutton, "Old label" to ""
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340; b000F b0014 p0135
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007 p0135
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 3,3 to 86,22
+  style 50000000
+autoradiobutton, "Old label" to "New"
+  set: 0,0 to 89,25, red 2110 blue 0 other 230; b000C p0138
+    label 3,7 to 46,16
+    other 1,6 to 46,17
+  paint: 0,0 to 89,25, red 2110 blue 0 other 230;
+    label 3,7 to 46,16
+    other 1,6 to 46,17
+  repaint: 0,0 to 89,25, red 2110 blue 0 other 230; b000F b0014 p0138
+    label 3,7 to 46,16
+    other 1,6 to 46,17
+  focus: 0,0 to 89,25, red 2063 blue 0 other 277; b0007 p0138 p0111
+    label 3,7 to 46,16
+    other 1,3 to 47,21
+  set: 0,0 to 89,25, red 2007 blue 0 other 333; b000C p0138
+    label 3,7 to 59,16
+    other 1,3 to 60,21
+  style 50000009
+autoradiobutton, "" to "New"
+  set: 0,0 to 89,25, red 2110 blue 0 other 230; b000C p0138
+    label 3,7 to 46,16
+    other 1,6 to 46,17
+  paint: 0,0 to 89,25, red 2110 blue 0 other 230;
+    label 3,7 to 46,16
+    other 1,6 to 46,17
+  repaint: 0,0 to 89,25, red 2110 blue 0 other 230; b000F b0014 p0138
+    label 3,7 to 46,16
+    other 1,6 to 46,17
+  focus: 0,0 to 89,25, red 2063 blue 0 other 277; b0007 p0138 p0111
+    label 3,7 to 46,16
+    other 1,3 to 47,21
+  set: 0,0 to 89,25, red 2007 blue 0 other 333; b000C p0138
+    label 3,7 to 59,16
+    other 1,3 to 60,21
+  style 50000009
+autoradiobutton, "Old label" to ""
+  set: 0,0 to 89,25, red 2228 blue 0 other 112; b000C p0138
+    label 3,7 to 10,14
+    other 1,6 to 12,17
+  paint: 0,0 to 89,25, red 2228 blue 0 other 112;
+    label 3,7 to 10,14
+    other 1,6 to 12,17
+  repaint: 0,0 to 89,25, red 2228 blue 0 other 112; b000F b0014 p0138
+    label 3,7 to 10,14
+    other 1,6 to 12,17
+  focus: 0,0 to 89,25, red 2228 blue 0 other 112; b0007 p0138 p0111
+    label 3,7 to 10,14
+    other 1,6 to 12,17
+  set: 0,0 to 89,25, red 2007 blue 0 other 333; b000C p0138
+    label 3,7 to 59,16
+    other 1,3 to 60,21
+  style 50000009
+pushbox, "Old label" to "New"
+  set: 0,0 to 89,25, red 2222 blue 0 other 118; b000C p0138
+    label 3,7 to 29,16
+    other 3,7 to 29,16
+  paint: 0,0 to 89,25, red 2222 blue 0 other 118;
+    label 3,7 to 29,16
+    other 3,7 to 29,16
+  repaint: 0,0 to 89,25, red 2222 blue 0 other 118; b000F b0014 p0138
+    label 3,7 to 29,16
+    other 3,7 to 29,16
+  focus: 0,0 to 89,25, red 2175 blue 0 other 165; b0007 p0138
+    label 3,7 to 29,16
+    other 1,3 to 30,21
+  set: 0,0 to 89,25, red 2119 blue 0 other 221; b000C p0138
+    label 3,7 to 42,16
+    other 1,3 to 43,21
+  style 5000000A
+pushbox, "" to "New"
+  set: 0,0 to 89,25, red 2222 blue 0 other 118; b000C p0138
+    label 3,7 to 29,16
+    other 3,7 to 29,16
+  paint: 0,0 to 89,25, red 2222 blue 0 other 118;
+    label 3,7 to 29,16
+    other 3,7 to 29,16
+  repaint: 0,0 to 89,25, red 2222 blue 0 other 118; b000F b0014 p0138
+    label 3,7 to 29,16
+    other 3,7 to 29,16
+  focus: 0,0 to 89,25, red 2175 blue 0 other 165; b0007 p0138
+    label 3,7 to 29,16
+    other 1,3 to 30,21
+  set: 0,0 to 89,25, red 2119 blue 0 other 221; b000C p0138
+    label 3,7 to 42,16
+    other 1,3 to 43,21
+  style 5000000A
+pushbox, "Old label" to ""
+  set: 0,0 to 89,25, red 2340 blue 0 other 0; b000C p0138
+    other 999,999 to -1,-1
+  paint: 0,0 to 89,25, red 2340 blue 0 other 0;
+    other 999,999 to -1,-1
+  repaint: 0,0 to 89,25, red 2340 blue 0 other 0; b000F b0014 p0138
+    other 999,999 to -1,-1
+  focus: 0,0 to 89,25, red 2340 blue 0 other 0; b0007 p0138
+    other 999,999 to -1,-1
+  set: 0,0 to 89,25, red 2119 blue 0 other 221; b000C p0138
+    label 3,7 to 42,16
+    other 1,3 to 43,21
+  style 5000000A
+ownerdraw, "Old label" to "New"
+  set: nothing drawn; b000C p0135 p002B(action 1)
+  paint: nothing drawn;
+  repaint: 0,0 to 89,25, red 0 blue 2340 other 0; b000F b0014 p0135 p0135 p002B(action 1)
+  focus: 0,0 to 89,25, red 0 blue 2340 other 0; b0007 p0135 p002B(action 4)
+  set: 0,0 to 89,25, red 0 blue 2340 other 0; b000C p0135 p002B(action 1)
+  style 5000000B
+ownerdraw, "" to "New"
+  set: nothing drawn; b000C p0135 p002B(action 1)
+  paint: nothing drawn;
+  repaint: 0,0 to 89,25, red 0 blue 2340 other 0; b000F b0014 p0135 p0135 p002B(action 1)
+  focus: 0,0 to 89,25, red 0 blue 2340 other 0; b0007 p0135 p002B(action 4)
+  set: 0,0 to 89,25, red 0 blue 2340 other 0; b000C p0135 p002B(action 1)
+  style 5000000B
+ownerdraw, "Old label" to ""
+  set: nothing drawn; b000C p0135 p002B(action 1)
+  paint: nothing drawn;
+  repaint: 0,0 to 89,25, red 0 blue 2340 other 0; b000F b0014 p0135 p0135 p002B(action 1)
+  focus: 0,0 to 89,25, red 0 blue 2340 other 0; b0007 p0135 p002B(action 4)
+  set: 0,0 to 89,25, red 0 blue 2340 other 0; b000C p0135 p002B(action 1)
+  style 5000000B
+checkbox pushlike, "Old label" to "New"
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 32,7 to 58,16
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+    label 32,7 to 58,16
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340; b000F b0014 p0135
+    label 32,7 to 58,16
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007 p0135
+    label 3,3 to 86,22
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 3,3 to 86,22
+  style 50001002
+autocheckbox pushlike, "Old label" to "New"
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 32,7 to 58,16
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+    label 32,7 to 58,16
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340; b000F b0014 p0135
+    label 32,7 to 58,16
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007 p0135
+    label 3,3 to 86,22
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 3,3 to 86,22
+  style 50001003
+radiobutton pushlike, "Old label" to "New"
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 32,7 to 58,16
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+    label 32,7 to 58,16
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340; b000F b0014 p0135
+    label 32,7 to 58,16
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007 p0135 p0111
+    label 3,3 to 86,22
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 3,3 to 86,22
+  style 50001004
+autoradiobutton pushlike, "Old label" to "New"
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 32,7 to 58,16
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+    label 32,7 to 58,16
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340; b000F b0014 p0135
+    label 32,7 to 58,16
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007 p0135 p0111
+    label 3,3 to 86,22
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 3,3 to 86,22
+  style 50001009
+pushbutton left, "Old label" to "New"
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 5,7 to 31,16
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+    label 5,7 to 31,16
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340; b000F b0014 p0135
+    label 5,7 to 31,16
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007 p0135
+    label 3,3 to 86,22
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 3,3 to 86,22
+  style 50000100
+pushbutton right, "Old label" to "New"
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 59,7 to 85,16
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+    label 59,7 to 85,16
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340; b000F b0014 p0135
+    label 59,7 to 85,16
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007 p0135
+    label 3,3 to 86,22
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 3,3 to 86,22
+  style 50000200
+pushbutton center, "Old label" to "New"
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 32,7 to 58,16
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+    label 32,7 to 58,16
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340; b000F b0014 p0135
+    label 32,7 to 58,16
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007 p0135
+    label 3,3 to 86,22
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 3,3 to 86,22
+  style 50000300
+pushbutton top, "Old label" to "New"
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 32,6 to 58,15
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+    label 32,6 to 58,15
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340; b000F b0014 p0135
+    label 32,6 to 58,15
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007 p0135
+    label 3,3 to 86,22
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 3,3 to 86,22
+  style 50000400
+pushbutton bottom, "Old label" to "New"
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 32,9 to 58,18
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+    label 32,9 to 58,18
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340; b000F b0014 p0135
+    label 32,9 to 58,18
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007 p0135
+    label 3,3 to 86,22
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 3,3 to 86,22
+  style 50000800
+pushbutton multiline, "Old label" to "New"
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 32,7 to 58,16
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+    label 32,7 to 58,16
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340; b000F b0014 p0135
+    label 32,7 to 58,16
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007 p0135
+    label 3,3 to 86,22
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C p0135
+    label 3,3 to 86,22
+  style 50002000
+checkbox left, "Old label" to "New"
+  set: 0,0 to 89,25, red 2053 blue 0 other 287; b000C p0138
+    label 20,7 to 46,16
+    other 0,6 to 46,18
+  paint: 0,0 to 89,25, red 2053 blue 0 other 287;
+    label 20,7 to 46,16
+    other 0,6 to 46,18
+  repaint: 0,0 to 89,25, red 2053 blue 0 other 287; b000F b0014 p0138
+    label 20,7 to 46,16
+    other 0,6 to 46,18
+  focus: 0,0 to 89,25, red 2006 blue 0 other 334; b0007 p0138
+    label 20,7 to 46,16
+    other 0,3 to 47,21
+  set: 0,0 to 89,25, red 1950 blue 0 other 390; b000C p0138
+    label 20,7 to 59,16
+    other 0,3 to 60,21
+  style 50000102
+checkbox right, "Old label" to "New"
+  set: 0,0 to 89,25, red 2053 blue 0 other 287; b000C p0138
+    label 61,7 to 86,16
+    other 0,6 to 87,18
+  paint: 0,0 to 89,25, red 2053 blue 0 other 287;
+    label 61,7 to 86,16
+    other 0,6 to 87,18
+  repaint: 0,0 to 89,25, red 2053 blue 0 other 287; b000F b0014 p0138
+    label 61,7 to 86,16
+    other 0,6 to 87,18
+  focus: 0,0 to 89,25, red 2006 blue 0 other 334; b0007 p0138
+    label 61,7 to 86,16
+    other 0,3 to 88,21
+  set: 0,0 to 89,25, red 1950 blue 0 other 390; b000C p0138
+    label 48,7 to 86,16
+    other 0,3 to 88,21
+  style 50000202
+checkbox center, "Old label" to "New"
+  set: 0,0 to 89,25, red 2053 blue 0 other 287; b000C p0138
+    label 40,7 to 66,16
+    other 0,6 to 66,18
+  paint: 0,0 to 89,25, red 2053 blue 0 other 287;
+    label 40,7 to 66,16
+    other 0,6 to 66,18
+  repaint: 0,0 to 89,25, red 2053 blue 0 other 287; b000F b0014 p0138
+    label 40,7 to 66,16
+    other 0,6 to 66,18
+  focus: 0,0 to 89,25, red 2006 blue 0 other 334; b0007 p0138
+    label 40,7 to 66,16
+    other 0,3 to 67,21
+  set: 0,0 to 89,25, red 1950 blue 0 other 390; b000C p0138
+    label 34,7 to 73,16
+    other 0,3 to 74,21
+  style 50000302
+checkbox top, "Old label" to "New"
+  set: 0,0 to 89,25, red 2053 blue 0 other 287; b000C p0138
+    label 20,4 to 46,13
+    other 0,3 to 46,15
+  paint: 0,0 to 89,25, red 2053 blue 0 other 287;
+    label 20,4 to 46,13
+    other 0,3 to 46,15
+  repaint: 0,0 to 89,25, red 2053 blue 0 other 287; b000F b0014 p0138
+    label 20,4 to 46,13
+    other 0,3 to 46,15
+  focus: 0,0 to 89,25, red 2006 blue 0 other 334; b0007 p0138
+    label 20,4 to 46,13
+    other 0,0 to 47,18
+  set: 0,0 to 89,25, red 1950 blue 0 other 390; b000C p0138
+    label 20,4 to 59,13
+    other 0,0 to 60,18
+  style 50000402
+checkbox bottom, "Old label" to "New"
+  set: 0,0 to 89,25, red 2053 blue 0 other 287; b000C p0138
+    label 20,11 to 46,20
+    other 0,9 to 46,21
+  paint: 0,0 to 89,25, red 2053 blue 0 other 287;
+    label 20,11 to 46,20
+    other 0,9 to 46,21
+  repaint: 0,0 to 89,25, red 2053 blue 0 other 287; b000F b0014 p0138
+    label 20,11 to 46,20
+    other 0,9 to 46,21
+  focus: 0,0 to 89,25, red 2006 blue 0 other 334; b0007 p0138
+    label 20,11 to 46,20
+    other 0,7 to 47,25
+  set: 0,0 to 89,25, red 1950 blue 0 other 390; b000C p0138
+    label 20,11 to 59,20
+    other 0,7 to 60,25
+  style 50000802
+checkbox multiline, "Old label" to "New"
+  set: 0,0 to 89,25, red 2053 blue 0 other 287; b000C p0138
+    label 20,7 to 46,16
+    other 0,6 to 46,18
+  paint: 0,0 to 89,25, red 2053 blue 0 other 287;
+    label 20,7 to 46,16
+    other 0,6 to 46,18
+  repaint: 0,0 to 89,25, red 2053 blue 0 other 287; b000F b0014 p0138
+    label 20,7 to 46,16
+    other 0,6 to 46,18
+  focus: 0,0 to 89,25, red 2006 blue 0 other 334; b0007 p0138
+    label 20,7 to 46,16
+    other 0,3 to 47,21
+  set: 0,0 to 89,25, red 1950 blue 0 other 390; b000C p0138
+    label 20,7 to 59,16
+    other 0,3 to 60,21
+  style 50002002
+radiobutton lefttext, "Old label" to "New"
+  set: 0,0 to 89,25, red 2110 blue 0 other 230; b000C p0138
+    label 14,7 to 86,16
+    other 3,6 to 89,17
+  paint: 0,0 to 89,25, red 2110 blue 0 other 230;
+    label 14,7 to 86,16
+    other 3,6 to 89,17
+  repaint: 0,0 to 89,25, red 2110 blue 0 other 230; b000F b0014 p0138
+    label 14,7 to 86,16
+    other 3,6 to 89,17
+  focus: 0,0 to 89,25, red 2063 blue 0 other 277; b0007 p0138 p0111
+    label 14,7 to 86,16
+    other 1,3 to 89,21
+  set: 0,0 to 89,25, red 2007 blue 0 other 333; b000C p0138
+    label 14,7 to 86,16
+    other 1,3 to 89,21
+  style 50000024
+ownerdraw transparent, "Old label" to "New"
+  set: nothing drawn; b000C p0135 p002B(action 1)
+  paint: nothing drawn;
+  repaint: 0,0 to 89,25, red 0 blue 2340 other 0; b000F b0014 p0135 p0135 p002B(action 1)
+  focus: 0,0 to 89,25, red 0 blue 2340 other 0; b0007 p0135 p002B(action 4)
+  set: 0,0 to 89,25, red 0 blue 2340 other 0; b000C p0135 p002B(action 1)
+  style 5000000B
+ownerdraw disabled, "Old label" to "New"
+  set: nothing drawn; b000C p0135 p002B(action 1)
+  paint: nothing drawn;
+  repaint: 0,0 to 89,25, red 0 blue 2340 other 0; b000F b0014 p0135 p0135 p002B(action 1)
+  focus: 0,0 to 89,25, red 0 blue 2340 other 0;
+  set: 0,0 to 89,25, red 0 blue 2340 other 0; b000C p0135 p002B(action 1)
+  style 5800000B
+checkbox disabled, "Old label" to "New"
+  set: 0,0 to 89,25, red 1997 blue 0 other 343; b000C p0138
+    label 3,7 to 10,7
+    other 0,6 to 47,18
+  paint: 0,0 to 89,25, red 1997 blue 0 other 343;
+    label 3,7 to 10,7
+    other 0,6 to 47,18
+  repaint: 0,0 to 89,25, red 1997 blue 0 other 343; b000F b0014 p0138
+    label 3,7 to 10,7
+    other 0,6 to 47,18
+  focus: 0,0 to 89,25, red 1997 blue 0 other 343;
+    label 3,7 to 10,7
+    other 0,6 to 47,18
+  set: 0,0 to 89,25, red 1928 blue 0 other 412; b000C p0138
+    label 3,7 to 10,7
+    other 0,6 to 60,18
+  style 58000002
+checkbox centered, "Old label" to "New"
+  set: 0,0 to 89,25, red 2053 blue 0 other 287; b000C p0138
+    label 3,7 to 66,16
+    other 0,6 to 66,18
+  paint: 0,0 to 89,25, red 2053 blue 0 other 287;
+    label 3,7 to 66,16
+    other 0,6 to 66,18
+  repaint: 0,0 to 89,25, red 2053 blue 0 other 287; b000F b0014 p0138
+    label 3,7 to 66,16
+    other 0,6 to 66,18
+  focus: 0,0 to 89,25, red 2006 blue 0 other 334; b0007 p0138
+    label 3,7 to 66,16
+    other 0,3 to 67,21
+  set: 0,0 to 89,25, red 1950 blue 0 other 390; b000C p0138
+    label 3,7 to 73,16
+    other 0,3 to 74,21
+  style 50000302
+checkbox hidden, "Old label" to "New"
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340;
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C
+  style 40000002
+ownerdraw hidden, "Old label" to "New"
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340;
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C
+  style 4000000B
+groupbox hidden, "Old label" to "New"
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C
+  paint: 0,0 to 89,25, red 0 blue 0 other 2340;
+  repaint: 0,0 to 89,25, red 0 blue 0 other 2340;
+  focus: 0,0 to 89,25, red 0 blue 0 other 2340; b0007
+  set: 0,0 to 89,25, red 0 blue 0 other 2340; b000C
+  style 40000007
+groupbox disabled, "Old label" to "New"
+  set: 0,0 to 89,25, red 882 blue 0 other 526; b000C p0138 p0138
+    other 0,3 to 89,25, rows 0=7-68:62 1=7-68:62 2=7-68:62 3=7-68:58 4=7-68:56 5=7-68:55 6=7-68:46 7=7-68:40 8=7-38:7 9=7-38:8 10=7-68:42 11=7-68:42 12=7-68:44 13=7-68:50 14=7-68:62 15=7-68:62 16=7-68:62 17=7-68:62
+  paint: 0,0 to 89,25, red 882 blue 0 other 526; b000F b0014 p0138
+    other 0,3 to 89,25, rows 0=7-68:62 1=7-68:62 2=7-68:62 3=7-68:58 4=7-68:56 5=7-68:55 6=7-68:46 7=7-68:40 8=7-38:7 9=7-38:8 10=7-68:42 11=7-68:42 12=7-68:44 13=7-68:50 14=7-68:62 15=7-68:62 16=7-68:62 17=7-68:62
+  repaint: 0,0 to 89,25, red 402 blue 0 other 526; b000F b0014 p0138
+    other 0,3 to 89,25, rows 0=7-38:32 1=7-38:32 2=7-38:32 3=7-38:28 4=7-38:26 5=7-38:25 6=7-38:16 7=7-38:10 8=7-38:7 9=7-38:8 10=7-38:12 11=7-38:12 12=7-38:14 13=7-38:20 14=7-38:32 15=7-38:32 16=7-38:32 17=7-38:32
+  focus: 0,0 to 89,25, red 402 blue 0 other 526;
+    other 0,3 to 89,25, rows 0=7-38:32 1=7-38:32 2=7-38:32 3=7-38:28 4=7-38:26 5=7-38:25 6=7-38:16 7=7-38:10 8=7-38:7 9=7-38:8 10=7-38:12 11=7-38:12 12=7-38:14 13=7-38:20 14=7-38:32 15=7-38:32 16=7-38:32 17=7-38:32
+  set: 0,0 to 89,25, red 567 blue 0 other 569; b000C p0138 p0138
+    other 0,3 to 89,25, rows 0=7-51:45 1=7-51:45 2=7-51:45 3=7-51:41 4=7-51:39 5=7-51:38 6=7-51:21 7=7-51:12 8=7-51:9 9=7-51:11 10=7-51:19 11=7-51:17 12=7-51:18 13=7-51:27 14=7-51:45 15=7-51:45 16=7-51:45 17=7-51:45
+  style 58000007
+groupbox right, "Old label" to "New"
+  set: 0,0 to 89,25, red 938 blue 0 other 470; b000C p0138 p0138
+    label 54,3 to 80,12
+    other 0,3 to 89,25, rows 0=21-82:62 1=21-82:62 2=21-82:62 3=21-82:58 4=21-82:57 5=21-82:56 6=21-82:48 7=21-82:46 8=51-82:14 9=51-82:18 10=21-82:46 11=21-82:49 12=21-82:50 13=21-82:62 14=21-82:62 15=21-82:62 16=21-82:62 17=21-82:62
+  paint: 0,0 to 89,25, red 938 blue 0 other 470; b000F b0014 p0138
+    label 54,3 to 80,12
+    other 0,3 to 89,25, rows 0=21-82:62 1=21-82:62 2=21-82:62 3=21-82:58 4=21-82:57 5=21-82:56 6=21-82:48 7=21-82:46 8=51-82:14 9=51-82:18 10=21-82:46 11=21-82:49 12=21-82:50 13=21-82:62 14=21-82:62 15=21-82:62 16=21-82:62 17=21-82:62
+  repaint: 0,0 to 89,25, red 458 blue 0 other 470; b000F b0014 p0138
+    label 54,3 to 80,12
+    other 0,3 to 89,25, rows 0=51-82:32 1=51-82:32 2=51-82:32 3=51-82:28 4=51-82:27 5=51-82:26 6=51-82:18 7=51-82:16 8=51-82:14 9=51-82:18 10=51-82:16 11=51-82:19 12=51-82:20 13=51-82:32 14=51-82:32 15=51-82:32 16=51-82:32 17=51-82:32
+  focus: 0,0 to 89,25, red 458 blue 0 other 470; b0007 p0138
+    label 54,3 to 80,12
+    other 0,3 to 89,25, rows 0=51-82:32 1=51-82:32 2=51-82:32 3=51-82:28 4=51-82:27 5=51-82:26 6=51-82:18 7=51-82:16 8=51-82:14 9=51-82:18 10=51-82:16 11=51-82:19 12=51-82:20 13=51-82:32 14=51-82:32 15=51-82:32 16=51-82:32 17=51-82:32
+  set: 0,0 to 89,25, red 649 blue 0 other 487; b000C p0138 p0138
+    label 41,3 to 80,12
+    other 0,3 to 89,25, rows 0=38-82:45 1=38-82:45 2=38-82:45 3=38-82:41 4=38-82:40 5=38-82:39 6=38-82:23 7=38-82:22 8=38-82:19 9=38-82:27 10=38-82:25 11=38-82:26 12=38-82:27 13=38-82:45 14=38-82:45 15=38-82:45 16=38-82:45 17=38-82:45
+  style 50000207
+groupbox centered, "Old label" to "New"
+  set: 0,0 to 89,25, red 938 blue 0 other 470; b000C p0138 p0138
+    label 32,3 to 58,12
+    other 0,3 to 89,25, rows 0=14-75:62 1=14-75:62 2=14-75:62 3=14-75:58 4=14-75:57 5=14-75:56 6=14-75:48 7=14-75:46 8=29-60:14 9=29-60:18 10=14-75:46 11=14-75:49 12=14-75:50 13=14-75:62 14=14-75:62 15=14-75:62 16=14-75:62 17=14-75:62
+  paint: 0,0 to 89,25, red 938 blue 0 other 470; b000F b0014 p0138
+    label 32,3 to 58,12
+    other 0,3 to 89,25, rows 0=14-75:62 1=14-75:62 2=14-75:62 3=14-75:58 4=14-75:57 5=14-75:56 6=14-75:48 7=14-75:46 8=29-60:14 9=29-60:18 10=14-75:46 11=14-75:49 12=14-75:50 13=14-75:62 14=14-75:62 15=14-75:62 16=14-75:62 17=14-75:62
+  repaint: 0,0 to 89,25, red 458 blue 0 other 470; b000F b0014 p0138
+    label 32,3 to 58,12
+    other 0,3 to 89,25, rows 0=29-60:32 1=29-60:32 2=29-60:32 3=29-60:28 4=29-60:27 5=29-60:26 6=29-60:18 7=29-60:16 8=29-60:14 9=29-60:18 10=29-60:16 11=29-60:19 12=29-60:20 13=29-60:32 14=29-60:32 15=29-60:32 16=29-60:32 17=29-60:32
+  focus: 0,0 to 89,25, red 458 blue 0 other 470; b0007 p0138
+    label 32,3 to 58,12
+    other 0,3 to 89,25, rows 0=29-60:32 1=29-60:32 2=29-60:32 3=29-60:28 4=29-60:27 5=29-60:26 6=29-60:18 7=29-60:16 8=29-60:14 9=29-60:18 10=29-60:16 11=29-60:19 12=29-60:20 13=29-60:32 14=29-60:32 15=29-60:32 16=29-60:32 17=29-60:32
+  set: 0,0 to 89,25, red 649 blue 0 other 487; b000C p0138 p0138
+    label 25,3 to 64,12
+    other 0,3 to 89,25, rows 0=22-66:45 1=22-66:45 2=22-66:45 3=22-66:41 4=22-66:40 5=22-66:39 6=22-66:23 7=22-66:22 8=22-66:19 9=22-66:27 10=22-66:25 11=22-66:26 12=22-66:27 13=22-66:45 14=22-66:45 15=22-66:45 16=22-66:45 17=22-66:45
+  style 50000307
+done
