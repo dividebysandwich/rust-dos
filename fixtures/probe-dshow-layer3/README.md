@@ -1,0 +1,40 @@
+# MPEG Layer-3 Decoder with two application pins
+
+Kar2ouche connects its own source and renderer to the decoder without
+using a graph. `layer3.c` does the same. It creates the class through
+COM, queries its interfaces and pins, offers compressed audio and logs
+the type and allocator given to the renderer. It sends the repository's
+short generated test tone in 1,000-byte samples that split MP3 frames.
+The log counts the PCM samples received, whether any bytes were nonzero,
+and the sizes, flags and times of the first three samples.
+
+Build from an x86 Visual Studio developer prompt at the repository root.
+Set `OUT` to an existing build folder and use the shared run lock.
+
+```
+rust-dos-lock shared --name layer3-build -- cl /nologo /O1 /Oi- /GS- /arch:IA32 /Fo%OUT%\layer3.obj fixtures\probe-dshow-layer3\layer3.c /link /NODEFAULTLIB /ENTRY:start /SUBSYSTEM:WINDOWS /FIXED /SAFESEH:NO kernel32.lib user32.lib ole32.lib strmiids.lib uuid.lib /OUT:%OUT%\layer3.exe
+python fixtures/probe-kernel32-win98/subsys.py %OUT%\layer3.exe
+```
+
+With the standard Windows 98 SE machine of
+[guest-probes.md](../../docs/guest-probes.md) and 86Box 6.0, use the
+following command in Git Bash. Set `IMAGE` to the installed system image
+and `OUT` to the build folder. Give `--rust-dos` the emulator executable
+to run on the built-in Windows as well.
+
+```sh
+rust-dos-lock shared --name layer3 -- python tools/guest_probe.py \
+    --kind windows --image "$IMAGE" \
+    --put "$OUT/layer3.exe=C:\PRB\LAYER3.EXE" \
+    --put 'tests/common/cdimage/audio/tone.mp3=C:\PRB\TONE.MP3' \
+    --run 'C:\PRB\LAYER3.EXE' --log 'C:\PRB\LAYER3.TXT' --done done \
+    --out fixtures/probe-dshow-layer3/results-win98se-86box.txt
+```
+
+The stock decoder accepts WAVE format tag 0x55 even with the PCM
+subtype. With stereo input at 44,100 Hz it negotiates 16 buffers of
+4,608 bytes for signed 16-bit stereo PCM. With mono input it advertises
+2,304 bytes at 44,100 Hz and 1,152 bytes at 22,050 Hz. Its first three
+stereo samples each span 261,224 units of 100 ns. The six input chunks
+bring the output count to 2, 4, 7, 9, 11 and 14. The probe checks the
+delivery of nonzero samples without comparing decoder rounding.

@@ -1,0 +1,100 @@
+{
+  "cycles": 100000,
+  "start_time": "2003-02-20 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {
+      "arg": "game",
+      "how": "overlay"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "voodoo3": {
+      "window": "hidden",
+      "renderer": [
+        "video.voodoo.renderer",
+        "software"
+      ],
+      "audio_peak": true,
+      "answers": {
+        "/api/status": [
+          "video.name",
+          "activity.flips"
+        ]
+      }
+    }
+  },
+  "stops": [
+    {
+      "ms": 5000,
+      "shot": "launcher",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 400,
+          "y": 464,
+          "button": "left"
+        }
+      ]
+    },
+    {
+      "ms": 12000,
+      "shot": "startup",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 402,
+          "y": 334,
+          "button": "left"
+        }
+      ]
+    },
+    {
+      "ms": 37000,
+      "shot": "module",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 365,
+          "y": 161,
+          "button": "left"
+        },
+        {
+          "type": "wait_frame",
+          "hash": "dda9ba6f03354cf5390f2f30",
+          "label": "quickstart-guide",
+          "timeout_ms": 6500
+        }
+      ]
+    },
+    {
+      "ms": 39500,
+      "shot": "quickstart-guide",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 344,
+          "y": 443,
+          "button": "left"
+        }
+      ]
+    },
+    {
+      "ms": 42500,
+      "shot": "lesson-start"
+    },
+    {
+      "ms": 49000,
+      "shot": "lesson-playing"
+    }
+  ]
+}

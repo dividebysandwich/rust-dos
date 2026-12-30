@@ -1,0 +1,26 @@
+{
+  "args": {
+    "game": {
+      "REGISTRY.REG": "c1aa843a15e38f18a2ffb379c91e7bd7",
+      "Program Files/Immersive Education/Kar2ouche/kar2ouche.exe": "3abdcbdca14fbec8d7c657c2f9d17e64",
+      "WINDOWS/SYSTEM/QuickTime.qts": "88d6ae233d8cc2ee9ea5194edb5f0583",
+      "Program Files/Immersive Education/Kar2ouche/Content Modules/RoyalOperaHouse/Text/text.dat": "30b74a40348d4e6176eeebfa4e7ac6e9",
+      "Program Files/Immersive Education/Kar2ouche/Content Modules/RoyalOperaHouse/Audio/Scales 1.mp3": "49551bcb0dcb9d7e6a2cfd55c16004b2",
+      "Program Files/Immersive Education/Kar2ouche/Content Modules/RoyalOperaHouse/Interface/Interface.dat": "5fe0f5286d165da076549bf4b4e1f9d8",
+      "Program Files/Immersive Education/Kar2ouche/My Storyboards/RoyalOperaHouse/roh_qs1.k2": "eb4b9ab3dd2fd90fa5744f3ec19a5673",
+      "Program Files/Immersive Education/Kar2ouche/Content Modules/RoyalOperaHouse/Audio/rohQS10.mp3": "0fb3671546493d9d370b793995271468",
+      "Program Files/Immersive Education/Kar2ouche/Content Modules/RoyalOperaHouse/Audio/rohQS11.mp3": "32936f56cb617bdcf7c7f4226fc11c99",
+      "Program Files/Immersive Education/Kar2ouche/Content Modules/RoyalOperaHouse/Audio/rohQS12.mp3": "d8bc810748097ee85e37b8884bb647fd",
+      "Program Files/Immersive Education/Kar2ouche/Content Modules/RoyalOperaHouse/Audio/rohQS13.mp3": "239e7429747921f3c7353ce2c4c7637a",
+      "Program Files/Immersive Education/Kar2ouche/Content Modules/RoyalOperaHouse/Audio/rohQS14.mp3": "4380f1f894d81fb0a77144583c2b2531",
+      "Program Files/Immersive Education/Kar2ouche/Content Modules/RoyalOperaHouse/Audio/rohQS15.mp3": "e5257bd0ef233677bd405d76d8cf169c",
+      "Program Files/Immersive Education/Kar2ouche/Content Modules/RoyalOperaHouse/Audio/rohQS16.mp3": "0bd7657029cdca0bd1fb0d6c6bf93242",
+      "Program Files/Immersive Education/Kar2ouche/Content Modules/RoyalOperaHouse/Audio/rohQS17.mp3": "96c4d7e3b517b7df47df23d05a7a5dc6",
+      "Program Files/Immersive Education/Kar2ouche/Content Modules/RoyalOperaHouse/Audio/rohQS18.mp3": "4f3afebad65802898aa64fc5b3f66bf9",
+      "Program Files/Immersive Education/Kar2ouche/Content Modules/RoyalOperaHouse/Audio/rohQS19.mp3": "b2c47b4490a57c47fd5427bb449ca870"
+    },
+    "disc": {
+      ".": "70f18715a6675960e56168674866a28d"
+    }
+  }
+}

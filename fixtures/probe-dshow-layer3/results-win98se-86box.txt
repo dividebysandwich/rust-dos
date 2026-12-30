@@ -1,0 +1,100 @@
+create 00000000
+class 00000000
+matching 1
+filter info 00000000
+name length 0 graph 0
+state 00000000
+initial state 0
+clock 00000000
+clock present 0
+pins 00000000
+skip 00000000
+copy 00000000
+copy next 00000000
+reset 00000000
+id 00000000
+info 00000000
+direction 00000000
+pin 0 same 1 filter 1 name 1
+connection 80040209
+id 00000000
+info 00000000
+direction 00000000
+pin 1 same 1 filter 1 name 1
+connection 80040209
+wrong name 80040216
+lowercase 80040216
+In 00000000
+Out 00000000
+Out memory 80004002
+In memory 00000000
+can block 00000000
+requirements 80004001
+disconnected 00000001
+types 00000000
+end types 00000001
+types 00000000
+end types 00000001
+early connect 80040207
+video 00000001
+PCM subtype 00000000
+MP3 subtype 00000000
+mono 00000000
+three 00000000
+PCM tag 00000001
+reject 8004022A
+short 00000000
+accept 00000000
+again 80040204
+types 00000000
+type 73647561/1/5589f81 1/0/4608 cb 18 rate 44100 ch 2 bits 16
+end types 00000001
+get 00000000
+size 00000000
+notify 00000000
+commit 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+connect 00000000
+again 80040204
+get sample 00000000
+bytes 5894
+stopped 80040227
+pause 00000000
+active disconnect 80040224
+run 00000000
+sink begin
+begin 00000000
+flushing 00000000
+sink end
+end 00000000
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+sample 4608 time 0 1261224 1522448 sync 0 preroll 1 disc 1
+receive 0 count 2
+sample 4608 time 0 1522448 1783672 sync 0 preroll 1 disc 1
+receive 0 count 4
+receive 0 count 7
+receive 0 count 9
+receive 0 count 11
+receive 0 count 14
+multiple 00000000
+processed 1
+sink eos
+eos 00000000
+samples 14 audible 1
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+mono 22 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/1152 cb 18 rate 22050 ch 1 bits 16
+end types 00000001
+mono disconnect 00000000
+mono 44 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/2304 cb 18 rate 44100 ch 1 bits 16
+end types 00000001
+mono disconnect 00000000
+done

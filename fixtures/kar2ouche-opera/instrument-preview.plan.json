@@ -1,0 +1,109 @@
+{
+  "cycles": 100000,
+  "start_time": "2003-02-20 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {
+      "arg": "game",
+      "how": "overlay"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "voodoo3": {
+      "window": "hidden",
+      "renderer": [
+        "video.voodoo.renderer",
+        "software"
+      ],
+      "audio_peak": true,
+      "answers": {
+        "/api/status": [
+          "video.name",
+          "activity.flips"
+        ]
+      }
+    }
+  },
+  "stops": [
+    {
+      "ms": 5000,
+      "shot": "launcher",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 400,
+          "y": 464,
+          "button": "left"
+        }
+      ]
+    },
+    {
+      "ms": 12000,
+      "shot": "startup",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 402,
+          "y": 334,
+          "button": "left"
+        }
+      ]
+    },
+    {
+      "ms": 37000,
+      "shot": "module",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 833,
+          "y": 735,
+          "button": "left"
+        }
+      ]
+    },
+    {
+      "ms": 39500,
+      "shot": "text-audio",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 596,
+          "y": 513,
+          "button": "left"
+        },
+        {
+          "type": "wait_frame",
+          "hash": "76de81c993e3e5e3a14e195d",
+          "label": "instrument-list",
+          "timeout_ms": 6500
+        }
+      ]
+    },
+    {
+      "ms": 42500,
+      "shot": "samples",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 601,
+          "y": 215,
+          "button": "left"
+        }
+      ]
+    },
+    {
+      "ms": 49000,
+      "shot": "preview"
+    }
+  ]
+}
