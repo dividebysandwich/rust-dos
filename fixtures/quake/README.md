@@ -47,6 +47,16 @@ disc image.
   draws. The added ones come after the others, so the numbers of those
   before them stay.
 
+Expected on Windows without a window, as the commit "Evidence pass: the
+protected-mode routines reach every mode's banks" gave it:
+
+| Setup | Stop (ms) | Decoded RGBA XXH3-128 | Guest instructions |
+|---|---|---|---|
+| `vesa-1280x1024` | 12000 | `ff571f069f34589f5be875f52d18bf08` | 2,236,406,832 |
+| `vesa-1280x1024` | 20000 | `261d0dd909a203e4c939d48b5a8627f8` | 3,865,491,861 |
+| `vesa-1280x720` | 12000 | `0bc573772bd3d0e5ed8deadd19a4d96c` | 2,456,226,786 |
+| `vesa-1280x720` | 20000 | `f4914f44d87b0d25d84a0f2fc8c0cf53` | 4,216,213,635 |
+
 ## Scene: timedemo-toadforce
 
     python fixtures/run.py fixtures/quake/timedemo-toadforce.plan.json \

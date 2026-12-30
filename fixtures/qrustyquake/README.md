@@ -27,3 +27,12 @@ and of the Quake files it needs.
 - **What it reaches:** an added mode of 32 bits, whose picture takes 8 MB
   of the video memory, more than the card has by default. The program
   draws in 4:3 and leaves black bars at both sides.
+
+Expected on Windows without a window, as the commit "Evidence pass: the
+protected-mode routines reach every mode's banks" gave it:
+
+| Setup | Stop (ms) | Decoded RGBA XXH3-128 | Guest instructions |
+|---|---|---|---|
+| `vesa-1920x1080` | 20000 | `c3ecd55394ef9926ef76197968cfdc0c` | 7,646,182,697 |
+| `vesa-1920x1080` | 30000 | `7b0833de4c2236e5fee47fee0460fa78` | 11,499,174,165 |
+| `vesa-1920x1080` | 40000 | `541bb22c911a4975638ec75f5c04e18c` | 15,324,776,760 |
