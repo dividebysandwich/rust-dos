@@ -183,7 +183,7 @@ fn has_file(files: &[String], name: &str) -> bool {
 }
 
 /// What an image keeps of the disc.
-pub struct Image {
+pub struct Image<'a> {
     /// The image as the log names it.
     pub shown: String,
     /// It keeps whole 2352-byte sectors of the data track.
@@ -193,6 +193,8 @@ pub struct Image {
     pub subchannel: bool,
     /// It keeps DPM data.
     pub dpm: bool,
+    /// The CUE sheet beside which disc-archiver may have kept the DPM.
+    pub cue: Option<&'a std::path::Path>,
     /// What it keeps of the first track's pregap before sector 0.
     pub pregap: Pregap,
     /// It is a CHD file.
@@ -362,11 +364,28 @@ fn note(image: &Image, disc: &Disc, found: &Found) -> Vec<String> {
                 ),
             };
             if let Some(lacks) = dpm.filter(|_| !image.dpm) {
+                let beside = |ext| image.cue.and_then(|p| super::image::cue_companion(p, ext));
+                let advice = if let Some(file) = beside("mds") {
+                    format!(
+                        "Try mounting {file} instead of the CUE sheet, keeping the original \
+                         .sub file beside it. The .mds may contain the DPM data"
+                    )
+                } else if let Some(file) = beside("dpm.json") {
+                    format!(
+                        "rust-dos found {file} beside the CUE sheet but cannot read DPM data \
+                         from it directly. Use disc-archiver to convert the existing rip with \
+                         those measurements to MDS, keep the original .sub file beside the \
+                         .mds and mount the .mds"
+                    )
+                } else {
+                    "To keep it, dump the disc with disc-archiver on Windows, which measures \
+                     the DPM data by itself on a SecuROM 4.8 disc and writes it into its .mds, \
+                     and mount the .mds"
+                        .to_string()
+                };
                 said.push(format!(
-                    "{} is a {} disc ({}), and the image lacks {}. To keep it, dump the disc \
-                     with disc-archiver on Windows, which measures the DPM data by itself on \
-                     a SecuROM 4.8 disc and writes it into its .mds, and mount the .mds",
-                    shown, named, found.how, lacks
+                    "{} is a {} disc ({}), and the image lacks {}. {}",
+                    shown, named, found.how, lacks, advice
                 ));
             }
             said
@@ -453,13 +472,14 @@ mod tests {
     use super::*;
     use pe::{in_memory, test_program};
 
-    fn image(raw: bool, tracks: usize, subchannel: bool, dpm: bool) -> Image {
+    fn image(raw: bool, tracks: usize, subchannel: bool, dpm: bool) -> Image<'static> {
         Image {
             shown: "disc.cue".into(),
             raw,
             tracks,
             subchannel,
             dpm,
+            cue: None,
             pregap: Pregap::Kept,
             chd: false,
         }

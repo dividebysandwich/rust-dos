@@ -358,6 +358,11 @@ impl CdImage {
             tracks: self.tracks.len(),
             subchannel: own > 0 || self.sub_file.is_some(),
             dpm: self.dpm.is_some(),
+            cue: self
+                .path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("cue"))
+                .then_some(self.path.as_path()),
             pregap,
             chd: self.is_chd(),
         };
@@ -2041,6 +2046,15 @@ fn mds_data_file(path: &Path, name: &str) -> Result<PathBuf, String> {
     find_file(dir_of(path), &mds_data_name(path, name))
 }
 
+/// The name of a file beside the CUE sheet, for the log only.
+pub(super) fn cue_companion(path: &Path, extension: &str) -> Option<String> {
+    let name = path.with_extension(extension);
+    let file = find_in(dir_of(path), &name.file_name()?.to_string_lossy(), |p| {
+        hostfs::is_file(p)
+    })?;
+    Some(file.file_name()?.to_string_lossy().into_owned())
+}
+
 /// The `.bwa` file of DPM data beside the BlindWrite descriptor at `path`,
 /// if there is one.
 fn bwa_file(path: &Path) -> Option<PathBuf> {
@@ -3393,6 +3407,42 @@ mod tests {
             notes
         );
         assert!(notes.contains("lacks the DPM data"), "{}", notes);
+    }
+
+    #[test]
+    fn a_securom_cue_with_measurements_suggests_conversion_instead_of_a_new_dump() {
+        let dir = scratch("securom_cue_dpm_json");
+        let pvd = crate::cdrom::protection::test_late_securom_pvd();
+        let iso = iso_with_root_file(pvd, b"SETUP.EXE");
+        let cue = write_bin(&dir, &iso);
+        let sub = side_file(&CdImage::open(&cue).unwrap(), &[], false);
+        fs::write(dir.join("disc.sub"), sub).unwrap();
+        fs::write(dir.join("other.dpm.json"), b"{}").unwrap();
+        assert!(protection_notes(&cue).contains("dump the disc"));
+
+        fs::write(dir.join("DISC.DPM.JSON"), b"{}").unwrap();
+        let image = CdImage::open(&cue).unwrap();
+        assert!(image.dpm().is_none());
+        let notes = image.protection_notes().join("\n").to_ascii_lowercase();
+        assert!(
+            notes.contains("disc.dpm.json")
+                && notes.contains("disc-archiver")
+                && notes.contains("convert")
+                && notes.contains("mount the .mds")
+                && notes.contains("original .sub")
+                && !notes.contains("rip it again")
+                && !notes.contains("dump the disc"),
+            "{notes}"
+        );
+
+        fs::write(dir.join("disc.mds"), b"").unwrap();
+        let notes = protection_notes(&cue).to_ascii_lowercase();
+        assert!(
+            notes.contains("try mounting disc.mds")
+                && !notes.contains("convert")
+                && !notes.contains("dump the disc"),
+            "{notes}"
+        );
     }
 
     #[test]
