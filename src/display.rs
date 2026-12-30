@@ -1275,9 +1275,10 @@ fn fit_window(window: &mut Window, width: u32, height: u32, scale: u32) {
 
 /// The window's size for a picture `size` big at `scale` in `room`: the
 /// picture `scale` times over if that fits, else the largest of its shape
-/// that does, but never smaller than the picture. Dropping to the next
-/// whole scale instead would leave a 1366x768 desktop, or 1920x1080 at
-/// 150%, with 1x whatever the scale.
+/// that does. Dropping to the next whole scale instead would leave a
+/// 1366x768 desktop, or 1920x1080 at 150%, with 1x whatever the scale. A
+/// picture larger than the desktop, such as a VESA mode of 1920x1080, is
+/// shown smaller, or the window's title bar would be off the screen.
 fn window_fit((width, height): Size, scale: u32, room: Size) -> Size {
     let scale = scale.max(1);
     let wanted = (width * scale, height * scale);
@@ -1290,7 +1291,7 @@ fn window_fit((width, height): Size, scale: u32, room: Size) -> Size {
     } else {
         ((room.1 as u64 * w / h) as u32, room.1)
     };
-    if fit.0 < width || fit.1 < height { (width, height) } else { fit }
+    if fit.0 == 0 || fit.1 == 0 { (width, height) } else { fit }
 }
 
 #[cfg(test)]
@@ -1334,9 +1335,11 @@ mod tests {
         assert_eq!(window_fit((640, 400), 4, (1366, 697)), (1115, 697));
         // Wider than tall room fits the width.
         assert_eq!(window_fit((640, 480), 3, (1000, 2000)), (1000, 750));
-        // Never less than 1x, even where that doesn't fit.
-        assert_eq!(window_fit((640, 400), 1, (600, 300)), (640, 400));
-        assert_eq!(window_fit((640, 400), 2, (600, 300)), (640, 400));
+        // A picture larger than the room is shrunk to it.
+        assert_eq!(window_fit((1920, 1080), 1, (1920, 1040)), (1848, 1040));
+        assert_eq!(window_fit((640, 400), 2, (600, 300)), (480, 300));
+        // No room known: the picture's own size.
+        assert_eq!(window_fit((640, 400), 1, (0, 0)), (640, 400));
         assert_eq!(window_fit((640, 400), 0, (1920, 1040)), (640, 400));
     }
 

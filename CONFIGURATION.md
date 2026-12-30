@@ -709,6 +709,8 @@ vesa_modes=1920x1080
 - A mode that doesn't fit in a `vesa_memory` you set isn't added, and a
   warning says how much it needs. With `svga_toadforce`, the memory is part
   of `toadforce_memory`.
+- Leave [`aspect`](#the-window-and-the-picture) at `none` for a wide size.
+  Another shape, such as `4:3`, stretches these modes too.
 - 1920x1080 has almost seven times the pixels of 640x480, and a program
   that draws them on the processor needs about as much more of it. Raise
   `cycles`, or pick a smaller size, if a game is slow.
