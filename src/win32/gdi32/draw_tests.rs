@@ -2406,6 +2406,10 @@ fn reads_of_a_toadforce_surface_bring_back_the_rows_they_read() {
     assert_eq!(rows.borrow_mut().split_off(0), [(40, 41)]);
     assert_eq!(color.swap_bytes() >> 8, pixel(5, 40));
 
+    // From beside the surface, where the blit reads nothing.
+    bit_blt(cpu, target, (0, 0, 8, 8), source, SIZE, 48);
+    assert_eq!((whole.get(), rows.borrow().len()), (0, 0));
+
     // Scan lines 4 and 5 from the bottom.
     for i in 0..10 {
         cpu.bus.guest_write_32(SCRATCH + 4 * i, 0);

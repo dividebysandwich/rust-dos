@@ -227,8 +227,9 @@ impl Surface {
     /// ToadForce's memory (the DC of a surface that the host renderer
     /// draws into), only the rows of `area` are read back from the
     /// host's GPU. A function that puts pixels too has the whole surface
-    /// fetched, as those around the pixels put may be needed when they
-    /// go to the GPU (`Gpu::push`).
+    /// fetched, unless card memory has the rows it reads already, as the
+    /// pixels around those put may be needed when they go to the GPU
+    /// (`Gpu::push`).
     pub fn area_to_read(cpu: &mut Cpu, target: Target, area: Rect) -> Option<Surface> {
         Surface::load_area_as(cpu, target, area, Purpose::Read)
     }
@@ -342,8 +343,9 @@ impl Surface {
                 let stride = if cols == width { pitch } else { span };
                 let mut data = vec![0u8; stride * rows as usize];
                 // The rows' bytes in a DIB section, from the first in
-                // memory.
-                let bytes = dib.filter(|_| bpp >= 8 && rows > 0);
+                // memory. A blit whose source is beside the surface has
+                // rows and no columns, and reads none.
+                let bytes = dib.filter(|_| bpp >= 8 && rows > 0 && cols > 0);
                 let bytes = bytes.map(|(bits, top_down)| {
                     let (first, last) = if top_down {
                         (y0, y1 - 1)
