@@ -355,7 +355,7 @@ fn a_loaded_machine_shows_the_same_picture() {
     shows_the_same_after_a_load("VESA 1920x1080", Adapter::Svga, &mut a);
     let mut b = video_machine(Adapter::Svga);
     machine::load(&mut b, &machine::save(&mut a)).unwrap();
-    assert_eq!((b.bus.vbe.memory, b.bus.vbe.vram.len()), (16 << 20, 16 << 20));
+    assert_eq!((b.bus.vbe.memory, b.bus.vbe.vram.len()), (32 << 20, 32 << 20));
     assert_eq!(b.bus.vbe.added, a.bus.vbe.added);
     assert_eq!(b.bus.vga.timing(), timing);
     int10(&mut b, 0x4F02, 0x4000 | number);

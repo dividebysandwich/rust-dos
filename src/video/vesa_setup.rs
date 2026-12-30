@@ -166,16 +166,18 @@ impl VesaSetup {
     }
 
     /// The bytes of video memory: those `vesa_memory` sets, or else 4 MB,
-    /// and more where the largest mode set needs it, with room for a
-    /// second picture to flip to.
+    /// and more where the largest mode set needs it, with room for three
+    /// pictures: a program that flips between two without waiting for the
+    /// retrace draws into the one still shown, and Duke Nukem 3D's
+    /// pictures show half drawn.
     pub fn memory_bytes(&self) -> usize {
         let most = (MOST_MEMORY as usize) << 20;
         match self.memory {
             Some(megabytes) => (megabytes as usize) << 20,
             None => {
                 let largest = self.modes.iter().map(|m| m.largest()).max();
-                let two = 2 * largest.unwrap_or(0);
-                two.next_power_of_two().clamp(vbe::VRAM_SIZE, most)
+                let three = 3 * largest.unwrap_or(0);
+                three.next_power_of_two().clamp(vbe::VRAM_SIZE, most)
             }
         }
     }
@@ -266,14 +268,14 @@ mod tests {
     }
 
     #[test]
-    fn the_memory_grows_to_two_pictures_of_the_largest_mode() {
+    fn the_memory_grows_to_three_pictures_of_the_largest_mode() {
         let megabytes = |modes: &str, memory: &str| setup(modes, memory).memory_bytes() >> 20;
         assert_eq!(megabytes("none", "auto"), 4);
         // 1920 x 1080: 2 MB at 8 bits a pixel, 4 at 16 and 8 at 32, each
-        // a little less than that many, twice.
-        assert_eq!(megabytes("1920x1080x8", "auto"), 4);
-        assert_eq!(megabytes("1920x1080x16", "auto"), 8);
-        assert_eq!(megabytes("1920x1080", "auto"), 16);
+        // a little less than that many, three times.
+        assert_eq!(megabytes("1920x1080x8", "auto"), 8);
+        assert_eq!(megabytes("1920x1080x16", "auto"), 16);
+        assert_eq!(megabytes("1920x1080", "auto"), 32);
         assert_eq!(megabytes("1920x1200", "auto"), 32);
         assert_eq!(megabytes("4096x4096x16, 640x480", "auto"), 64);
         assert_eq!(megabytes("1920x1080", "4"), 4);

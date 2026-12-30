@@ -314,8 +314,8 @@ them. Larger pictures take much more of the emulated processor.
 # VESA memory {#vesa-memory}
 
 The video memory of the card's VESA modes. **auto** is 4 MB, and more
-where an added mode needs it, with room for a second picture that games
-flip to. A few old programs can't count more than 4 MB: they are the
+where an added mode needs it, with room for the three pictures that games
+flip between. A few old programs can't count more than 4 MB: they are the
 reason to set less.
 
 # Vérité RISC {#verite-risc}

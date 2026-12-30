@@ -25,4 +25,5 @@ and of the Quake files it needs.
   `vesa_modes` has 1920x1440 beside 1920x1080. Without it the program ends
   with "Couldn't create renderer".
 - **What it reaches:** an added mode of 32 bits, whose picture takes 8 MB
-  of the video memory, more than the card has by default.
+  of the video memory, more than the card has by default. The program
+  draws in 4:3 and leaves black bars at both sides.

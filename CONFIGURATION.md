@@ -692,7 +692,7 @@ vesa_modes=1920x1080
 | Setting | Values | What it does |
 |---|---|---|
 | `vesa_modes` | `none` (default), or up to 16 sizes with commas between them | Modes added to the VESA modes that DOS programs find. `1920x1080` adds the size with 8, 15, 16 and 32 bits a pixel, `1920x1080x16` with 16 alone. From 320x200 to 4096x4096 |
-| `vesa_memory` | `auto` (default), 4, 8, 16, 32, 64 | The megabytes of video memory of the VESA modes. `auto` is 4, and more where an added mode needs it: room for two pictures of the largest |
+| `vesa_memory` | `auto` (default), 4, 8, 16, 32, 64 | The megabytes of video memory of the VESA modes. `auto` is 4, and more where an added mode needs it: room for three pictures of the largest |
 
 - Programs find the modes by asking the VESA BIOS for its list, as VBE 2.0
   has them do. A program with a list of its own shows no more sizes than it
@@ -701,7 +701,7 @@ vesa_modes=1920x1080
   The other sizes have numbers from 140h on.
 - `machine=svga` has 1280x1024 and 1600x1200 with 8, 15 and 16 bits without
   the setting. Put them into `vesa_modes` for 32 bits, or for more memory to
-  flip between two pictures in.
+  flip between three pictures in.
 - A program can have a limit of its own below the mode's size. The engine of
   Duke Nukem 3D ends at 1600 columns: at 1920x1080 it leaves stray pixels at
   the right and stands still. Give it 1600x900 on a wide screen.

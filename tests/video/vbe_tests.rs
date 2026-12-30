@@ -648,9 +648,9 @@ fn next_picture(cpu: &mut Cpu) {
 fn a_size_of_the_users_is_a_mode_in_every_depth() {
     let mut cpu = machine_with(Adapter::Svga, "1366x768, 1920x1080", "auto");
     controller_info(&mut cpu, false);
-    assert_eq!(cpu.bus.read_16(BUF + 18), 256, "16 MB in 64 KB blocks");
+    assert_eq!(cpu.bus.read_16(BUF + 18), 512, "32 MB in 64 KB blocks");
     assert_eq!(mode_list(&cpu).len(), 17 + 8 + 8);
-    for (bpp, bytes, pages) in [(8, 1, 8), (15, 2, 4), (16, 2, 4), (32, 4, 2)] {
+    for (bpp, bytes, pages) in [(8, 1, 16), (15, 2, 8), (16, 2, 8), (32, 4, 4)] {
         let (number, pitch, more_pages) = listed(&mut cpu, 1920, 1080, bpp).unwrap();
         assert_eq!((pitch, more_pages), (1920 * bytes, pages - 1), "{bpp}");
         set_mode(&mut cpu, 0x4000 | number);
