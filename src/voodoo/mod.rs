@@ -2879,6 +2879,20 @@ impl Voodoo {
         v["raster_states"] = self.raster_states.into();
         v["run_writes"] = self.run_writes.into();
         v["whole_triangles"] = self.whole_triangles.into();
+        v["textures"] = self
+            .mirror
+            .borrow()
+            .as_ref()
+            .map_or(serde_json::Value::Null, |m| {
+                let c = m.texture_counts();
+                serde_json::json!({
+                    "hashed": c.hashed,
+                    "decoded": c.decoded,
+                    "texels": c.texels,
+                    "no_room": c.no_room,
+                    "most_bytes": c.most_bytes,
+                })
+            });
         // Why jobs the renderer drew were drawn here too, and why it can't
         // have them alone, if it can't.
         v["software_jobs"] = self.gpu_too.describe();

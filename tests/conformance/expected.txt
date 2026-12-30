@@ -509,7 +509,7 @@ user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
 user32/msg: msg: 2 tests executed (0 marked as todo, 0 failures), 0 skipped.
-user32/msg: msg: 13484 tests executed (0 marked as todo, 275 failures), 6 skipped.
+user32/msg: msg: 13506 tests executed (0 marked as todo, 268 failures), 6 skipped.
 user32/msg: skipped msg.c:12537
 user32/msg: skipped msg.c:12177
 user32/msg: failed msg.c:10734 (x26)
@@ -576,9 +576,6 @@ user32/msg: failed msg.c:3843
 user32/msg: failed msg.c:3871 (x13)
 user32/msg: failed msg.c:3874 (x6)
 user32/msg: failed msg.c:3882
-user32/msg: failed msg.c:5455
-user32/msg: failed msg.c:5475 (x2)
-user32/msg: failed msg.c:5480 (x4)
 user32/msg: failed msg.c:5589
 user32/msg: failed msg.c:11591
 user32/msg: failed msg.c:11598

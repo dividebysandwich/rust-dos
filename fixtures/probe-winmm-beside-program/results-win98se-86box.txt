@@ -1,0 +1,20 @@
+not linked, WINMM not loaded in the process:
+  before: not loaded, error 126
+  LoadLibrary of the bare name: C:\WINDOWS\SYSTEM\WINMM.DLL, the system's
+  then the system's by its path: C:\WINDOWS\SYSTEM\WINMM.DLL, the system's
+KnownDLLs:
+  System\CurrentControlSet\Control\SessionManager\KnownDLLs: WINMM = WINMM.DLL
+  System\CurrentControlSet\Control\SessionManager\KnownDLLs: 64 values, WINMM listed
+  System\CurrentControlSet\Control\SessionManager\Known16DLLs: 63 values, WINMM not listed
+the system's loaded first by its path:
+  by path: C:\WINDOWS\SYSTEM\WINMM.DLL, the system's
+  LoadLibrary of the bare name: C:\WINDOWS\SYSTEM\WINMM.DLL, the system's
+MSACM32, which imports WINMM, loaded first:
+  MSACM32 loaded
+  WINMM then: C:\WINDOWS\SYSTEM\WINMM.DLL, the system's
+  LoadLibrary of the bare name: C:\WINDOWS\SYSTEM\WINMM.DLL, the system's
+linked at load time:
+  WINMM: C:\WINDOWS\SYSTEM\WINMM.DLL, the system's
+  timeGetTime is the system's
+  LoadLibrary of the bare name: C:\WINDOWS\SYSTEM\WINMM.DLL, the system's
+done

@@ -95,6 +95,8 @@ takes. It covers:
   bytes OpenGL uploads, with texels of 8 bits and a palette (`palette`),
   of 16 bits (`rgb565`), and of 8 bits of alpha and 8 bits with a palette
   (`alpha_palette`);
+- `voodoo/voodoo_texture_hash`: the hash of the bytes of the first two of
+  those, which tells whether the OpenGL renderer has a texture already;
 - `render`: a 640x480 frame's rows handed out to three raster threads
   and waited for, all 480 at once and in 64 bands of 7 (448 rows), on
   the 3dfx cards' pool and on the ToadForce's. Only the calling thread

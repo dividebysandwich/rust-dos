@@ -18,6 +18,7 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::win32::gdi32::{Rect, Region};
+use crate::win32::loader::BUILTIN;
 use crate::win32::shims::Shim;
 use crate::win32::task::{self, Next, Task};
 
@@ -684,7 +685,8 @@ fn keep_above_owners(state: &mut State, hwnd: u32, left_topmost: bool) {
 /// each thread's message queue, from KERNEL's GetExeVersion (the task's
 /// expected version) when it makes the queue, and the controls check it
 /// as the window's thread runs their procedure, whatever instance the
-/// window was made with. A process loaded from a save state made before
+/// window was made with. Buttons alone go by the instance
+/// (`instance_version`). A process loaded from a save state made before
 /// the version was kept has 0, and counts as a 4.0 program.
 pub(crate) fn thread_expects_win3(cpu: &mut Cpu, hwnd: u32) -> bool {
     let Some((pid, tid, instance)) = user(cpu).window(hwnd).map(|w| (w.pid, w.tid, w.instance))
@@ -705,6 +707,42 @@ pub(super) fn expects_win3(cpu: &Cpu, pid: u32, tid: u32, instance: u32) -> bool
         .iter()
         .find(|p| p.id == pid)
         .is_some_and(|p| p.subsystem_version != 0 && p.subsystem_version < 0x4_0000)
+}
+
+/// The version of Windows that the module whose instance the window `hwnd`
+/// was made with is for, by its header, as major << 16 | minor: a button
+/// goes by it, whatever program made it (fixtures/probe-button-settext).
+/// The program's for a window made with no instance, and 4.0 for the
+/// system's modules.
+pub(super) fn instance_version(cpu: &mut Cpu, hwnd: u32) -> u32 {
+    const WIN4: u32 = 0x4_0000;
+    let Some((pid, tid, instance)) = user(cpu).window(hwnd).map(|w| (w.pid, w.tid, w.instance))
+    else {
+        return WIN4;
+    };
+    if pid == cpu.bus.win32.win16.pid {
+        let version = match instance {
+            0 => crate::win16::task_version(cpu, tid),
+            _ => crate::win16::expected_version(cpu, instance),
+        };
+        return version.map_or(WIN4, |version| {
+            u32::from(version >> 8) << 16 | u32::from(version & 0xFF)
+        });
+    }
+    let Some(p) = cpu.bus.win32.processes.iter().find(|p| p.id == pid) else {
+        return WIN4;
+    };
+    let version = match p.modules.iter().position(|m| m.base == instance) {
+        // The program itself, or no instance.
+        Some(0) | None => p.subsystem_version,
+        Some(i) if p.modules[i].flags & BUILTIN != 0 => WIN4,
+        Some(_) => {
+            let pe = instance.wrapping_add(cpu.bus.guest_read_32(instance + 0x3C));
+            // MajorSubsystemVersion and MinorSubsystemVersion.
+            cpu.bus.guest_read_32(pe.wrapping_add(0x48)).rotate_left(16)
+        }
+    };
+    if version == 0 { WIN4 } else { version }
 }
 
 /// Put `hwnd` in its parent's list of children, after `after` (HWND_TOP,

@@ -368,8 +368,7 @@ The results that aren't clean, and why:
   what Windows 2000 and XP sent, and many of their sequences fail: the
   built-in USER32 doesn't match every message of those yet. Some of the
   differences are Windows 95's own: it has no WM_UNINITMENUPOPUP,
-  WM_MENUCOMMAND or TrackMouseEvent, and keeps a BS_USERBUTTON a user
-  button where XP makes it a push button.
+  WM_MENUCOMMAND or TrackMouseEvent.
 - user32 `msg.c:9028`: a SendMessageTimeoutA that times out leaves the
   last error as it was, as Windows 98 SE does
   (`fixtures/probe-send-message-timeout`). The test wants ERROR_TIMEOUT,

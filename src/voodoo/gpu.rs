@@ -862,7 +862,7 @@ impl Voodoo {
             }
             // Pages only the renderer's copy of the memory has come back
             // after the jobs queued before, which read the texels as they
-            // were, and the recording decodes the texture again.
+            // were, and the recording looks at the texture again.
             let drawn_2d = self.gpu.get_mut().tracker.gpu_in(start, end);
             if drawn_2d {
                 if self.workers_queue() {
@@ -879,7 +879,7 @@ impl Voodoo {
             // those (colBufferAddr's and the auxiliary buffer, which
             // `mirror_sync` just put in the layout, catching up the
             // writes queued for the layout before). What is queued is
-            // drawn first, and the recording decodes it again.
+            // drawn first, and the recording looks at it again.
             let changed = self.gpu.get_mut().tracker.take_changed(start, end);
             let words = !self.words.get_mut().is_empty()
                 && layout.as_ref().is_some_and(|key| key.overlaps(start, end));

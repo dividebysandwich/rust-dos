@@ -47,6 +47,7 @@ fn assert_ended_by_itself(cpu: &Cpu) {
 mod conformance_tests;
 mod win32_audio_tests;
 mod win32_button_extra_tests;
+mod win32_button_settext_tests;
 mod win32_child_zorder_paint_tests;
 mod win32_co_file_time_tests;
 mod win32_co_lock_object_external_tests;
