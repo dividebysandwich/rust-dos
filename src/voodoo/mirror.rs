@@ -741,13 +741,15 @@ struct Place {
     good_at: u32,
     used: u64,
     /// The texture that wasn't to be kept (`Decoded::keep`) when one known
-    /// already took its place: the next new one here takes its number.
-    lost: Option<Texels>,
+    /// already took its place: the next new one here takes its number. If
+    /// the renderer has it under another number, it went in between, and
+    /// was decoded for another place.
+    lost: Option<(Texels, u32)>,
 }
 
-/// What a texture was decoded from, wherever it lies in its unit's RAM: a program with more
-/// textures than the card has room for writes the same ones to the same
-/// places again and again.
+/// What a texture was decoded from, wherever it lies in its unit's RAM: a
+/// program with more textures than the card has room for writes the same
+/// ones to the same places again and again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct Texels {
     /// The key of a place, without where the place is. The unit stays in
@@ -1418,14 +1420,13 @@ impl Mirror {
         self.counts.hashed += 1;
         // The textures whose number a new one here can take: the renderer
         // writes over them, as a program does that changes a texture.
-        let old = self
-            .places
-            .get(&key)
-            .map_or([None; 2], |place| [Some(place.holds), place.lost]);
-        let held = old[0];
-        let lost = old.into_iter().flatten().find(|texels| {
+        let old = self.places.get(&key).map_or([None; 2], |place| {
+            [Some((place.holds, place.id)), place.lost]
+        });
+        let held = old[0].map(|(texels, _)| texels);
+        let lost = old.into_iter().flatten().find(|(texels, id)| {
             let old = self.decoded.get(texels);
-            *texels != holds && old.is_some_and(|old| !old.keep)
+            *texels != holds && old.is_some_and(|old| old.id == *id && !old.keep)
         });
         if let Some(decoded) = self.decoded.get_mut(&holds) {
             decoded.used = frame;
@@ -1435,7 +1436,7 @@ impl Mirror {
         }
         let keep = self.replaced.remove(&holds).is_some();
         let old = lost.filter(|_| !keep);
-        let id = match old.and_then(|old| Some((old, self.decoded.remove(&old)?))) {
+        let id = match old.and_then(|(old, _)| Some((old, self.decoded.remove(&old)?))) {
             Some((texels, old)) => {
                 self.decoded_bytes -= old.bytes;
                 self.replaced.insert(texels, frame);
@@ -2043,16 +2044,48 @@ mod tests {
         for i in 0..300 {
             textures.push(whole(&mut tmu, i << 17, i as u16));
         }
-        let mut frame = || {
-            let ids: Vec<_> = textures
-                .iter()
-                .map(|t| mirror.texture(0, t, &tmu).texture)
-                .collect();
-            (ids, brought_and_gone(&mirror.take()))
+        // A third of them a frame, so that most are older than the frame
+        // that wants room.
+        let mut around = || {
+            let (mut ids, mut commands) = (Vec::new(), Vec::new());
+            for third in textures.chunks(100) {
+                ids.extend(third.iter().map(|t| mirror.texture(0, t, &tmu).texture));
+                commands.extend(mirror.take());
+            }
+            (ids, brought_and_gone(&commands))
         };
-        let (ids, (brought, gone)) = frame();
+        let (ids, (brought, gone)) = around();
         assert_eq!((&brought, gone.len()), (&ids, 0));
-        assert_eq!(frame(), (ids, (vec![], vec![])));
+        assert_eq!(around(), (ids, (vec![], vec![])));
+    }
+
+    /// A texture that lost its place, went, and was decoded anew for
+    /// another place keeps its number when the first place gets a new one.
+    #[test]
+    fn a_texture_decoded_anew_elsewhere_isnt_taken_for_the_lost_one() {
+        let mut tmu = Tmu::new(0x4_0000, 0);
+        let mut mirror = Mirror::new();
+        let (here, there) = (0, 1 << 17);
+        for texel in [1, 2] {
+            let t = whole(&mut tmu, here, texel);
+            mirror.texture(0, &t, &tmu);
+        }
+        let t = whole(&mut tmu, here, 1);
+        mirror.texture(0, &t, &tmu);
+        assert!(mirror.places.values().all(|place| place.lost.is_some()));
+        // Texture 1 stays drawn with, and 2 goes.
+        for _ in 0..=UNUSED_FRAMES {
+            mirror.take();
+            mirror.texture(0, &t, &tmu);
+        }
+        assert_eq!(mirror.decoded.len(), 1);
+        let elsewhere = whole(&mut tmu, there, 2);
+        let two = mirror.texture(0, &elsewhere, &tmu).texture;
+        let t = whole(&mut tmu, here, 3);
+        let three = mirror.texture(0, &t, &tmu).texture;
+        assert_ne!(three, two);
+        assert_eq!(mirror.texture(0, &elsewhere, &tmu).texture, two);
+        assert_eq!(mirror.decoded.len(), 3);
     }
 
     /// When the commands become too many and are dropped, each texture that
