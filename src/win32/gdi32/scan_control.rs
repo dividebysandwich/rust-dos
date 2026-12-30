@@ -110,8 +110,8 @@ impl ScanControl {
         units_per_em: i32,
         (x_ppem, y_ppem): (i32, i32),
     ) -> ScanControl {
-        let scale = |v: &[u8]| {
-            let v = i16::from_be_bytes([v[0], v[1]]) as i64;
+        let scale = |&v: &[u8; 2]| {
+            let v = i16::from_be_bytes(v) as i64;
             let em = units_per_em.max(1) as i64;
             ((v * 64 * y_ppem as i64 * 2 + em).div_euclid(2 * em)) as i32
         };
@@ -122,7 +122,7 @@ impl ScanControl {
             glyphs_off: false,
             functions: HashMap::new(),
             storage: HashMap::new(),
-            values: cvt.chunks_exact(2).map(scale).collect(),
+            values: cvt.as_chunks().0.iter().map(scale).collect(),
             x_axis: true,
             steps: MOST_STEPS,
             running: Program::Font,
@@ -328,8 +328,8 @@ impl ScanControl {
                     };
                     let values = &code[first..next];
                     if words {
-                        let word = |w: &[u8]| i16::from_be_bytes([w[0], w[1]]) as i32;
-                        stack.extend(values.chunks_exact(2).map(word));
+                        let word = |&w: &[u8; 2]| i16::from_be_bytes(w) as i32;
+                        stack.extend(values.as_chunks().0.iter().map(word));
                     } else {
                         stack.extend(values.iter().map(|&b| b as i32));
                     }

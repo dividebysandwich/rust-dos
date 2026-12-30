@@ -1314,12 +1314,16 @@ pub(super) mod tests {
         };
         let mut lines = LOG.lines().peekable();
         let (mut same, mut all) = (0, 0);
+        // The lines of a weight or slant that GDI makes itself come after
+        // the file's own, for the same sizes.
+        let mut seen = std::collections::HashSet::new();
         while let Some(line) = lines.next() {
+            let new = seen.insert(line.split(':').next());
             let Some(hashes) = lines.next_if(|l| l.starts_with(' ')) else {
                 continue;
             };
             let (name, rest) = line.split_once(".TTF ").unwrap();
-            let Some(style) = FILES.iter().position(|f| *f == name) else {
+            let Some(style) = FILES.iter().position(|f| new && *f == name) else {
                 continue;
             };
             let (size, _) = rest.split_once(':').unwrap();
@@ -1359,8 +1363,8 @@ pub(super) mod tests {
             all += 94;
         }
         println!("{same} of {all}");
-        assert_eq!(all, 12 * 5 * 94);
-        assert!(same >= 5547, "{same} of {all} characters");
+        assert_eq!(all, 12 * 8 * 94);
+        assert!(same >= 8900, "{same} of {all} characters");
     }
 
     /// The points that a font leaves out between two control points are
