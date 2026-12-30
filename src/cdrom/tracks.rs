@@ -106,14 +106,9 @@ mod tests {
             .iter()
             .map(|t| (t.number, t.is_audio(), t.end - t.start))
             .collect();
-        let wanted = [
-            (1, false, 300),
-            (2, true, 75),
-            (3, true, 300),
-            (4, true, 75),
-        ];
+        let wanted = [(1, true, 300), (2, true, 75), (3, true, 300), (4, true, 75)];
         assert_eq!(tracks, wanted);
-        for (index, value) in [(1, 200), (2, 0), (3, 400)] {
+        for (index, value) in [(0, 0), (1, 200), (2, 0), (3, 400)] {
             let mut samples = Vec::new();
             image
                 .read_audio(image.tracks()[index].start, &mut samples)

@@ -799,6 +799,7 @@ impl Bus {
         let image = self.disk.images(from).map_or(0, |(_, at)| at);
         let current = self.disk.get_current_drive() == from;
         let by_guest = self.disk.is_by_guest(from);
+        let music = self.music_drive() == Some(from);
         if from == crate::disk::DRIVE_C {
             self.disk.empty_drive_c();
         } else {
@@ -810,6 +811,10 @@ impl Bus {
             let _ = self.mount_drive(from, &spec.path, spec.opts, false);
         }
         let now = if mounted.is_ok() { to } else { from };
+        // A game's music CD is still the game's, wherever it is now.
+        if music {
+            self.music_cd = Some((now, spec.path));
+        }
         if current {
             self.disk.set_current_drive(now);
         }

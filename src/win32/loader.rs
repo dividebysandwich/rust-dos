@@ -1170,6 +1170,10 @@ pub(super) fn load_module(
         && let Some(wrapper) = crate::wrappers::at(l.bus, &path)
     {
         crate::wrappers::left_out(l.bus, &path, wrapper);
+        // Another file of that name isn't the one that the path names.
+        if builtin_for(l.bus, &file).is_none() {
+            return Err(not_found());
+        }
         return load_module(l, &file, flags, importer);
     }
 

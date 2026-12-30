@@ -1,17 +1,19 @@
 //! The wrappers that releases for today's Windows put beside a game: DLLs
 //! with the names of Windows' own, which play CD audio from files or draw
-//! DirectDraw or Glide on another interface. They are made for Windows
-//! versions with parts that Windows 98 doesn't have. The built-in Windows
-//! has the interfaces themselves, so a wrapper it knows (`LIST`) isn't
-//! loaded: the game gets the built-in DLL of that name, or none where the
-//! machine has none (Glide without a 3dfx card). A DLL that isn't in the
-//! list, by its bytes, loads as any other.
+//! DirectDraw or Glide on another interface. The built-in Windows has its
+//! own WINMM.DLL and DDRAW.DLL, and GLIDE2X.DLL and GLIDE3X.DLL with a
+//! 3dfx card, so a wrapper it knows (`LIST`) isn't loaded: the game gets
+//! the built-in DLL of that name, or none where the machine has none. A
+//! DLL that isn't in the list, by its bytes, loads as any other. That is
+//! this feature's choice, unlike Windows: a listed file isn't loaded by a
+//! path that names it or from the program's folder either.
 //!
 //! A wrapper that plays a music CD's tracks from files stands in for the
-//! disc, so the files become that disc (`cdrom::tracks`), in a drive of
-//! its own, when a program beside the wrapper starts and the player has
-//! mounted no CD. The disc is the game's: it goes when the prompt starts
-//! a program from another folder, and the configuration doesn't keep it.
+//! disc, so the files become a disc (`cdrom::tracks`), in a drive of its
+//! own, when a program beside the wrapper starts and the player has
+//! mounted no CD. It can differ from the game's own disc in a track that
+//! has no file. The disc is the game's: it goes when the prompt starts a
+//! program from another folder, and the configuration doesn't keep it.
 //!
 //! `bypass_wrappers=false` turns all of this off.
 
@@ -121,12 +123,6 @@ pub const LIST: &[Wrapper] = &[
     ),
     // Messiah and Quake.
     wrapper(
-        "GLIDE.DLL",
-        1_527_808,
-        "57fd08de7adb9268027d79a3c28c49aa29970c752cab4d50e31425e4d9d089f0",
-        NGLIDE,
-    ),
-    wrapper(
         "GLIDE2X.DLL",
         1_617_920,
         "7ff40975fee4016e029abb45732cdd06b54c23e8778c77bce50806c11c6e23fa",
@@ -140,12 +136,6 @@ pub const LIST: &[Wrapper] = &[
     ),
     // Deus Ex.
     wrapper(
-        "GLIDE.DLL",
-        1_536_000,
-        "3e1bcd94fc30311bebd21b916ed38d30e540a06dfd658cc8dfcdbe510a8587a4",
-        NGLIDE,
-    ),
-    wrapper(
         "GLIDE2X.DLL",
         1_630_208,
         "7cbd095872e821b54cd6fa03f76aa22073271567175069c53ebb2e73b0299aab",
@@ -158,12 +148,6 @@ pub const LIST: &[Wrapper] = &[
         NGLIDE,
     ),
     // Lands of Lore 2.
-    wrapper(
-        "GLIDE.DLL",
-        1_310_720,
-        "b16deb967cfc8ed02eb2ce02e15103471ff997815a5d3732fd006de5b37289c2",
-        NGLIDE,
-    ),
     wrapper(
         "GLIDE2X.DLL",
         1_335_296,
@@ -301,9 +285,10 @@ pub(crate) fn left_out(bus: &mut Bus, path: &str, wrapper: &Wrapper) {
 }
 
 /// The prompt starts the program at the DOS path `program`: the music CD
-/// of the game before it goes, unless this one is in that game's folder. A
-/// game looks for its disc in the first CD drive, and would find the other
-/// game's. While a Windows program runs, the disc can be that program's.
+/// of the game before it goes, unless this one is in that game's folder.
+/// The built-in Windows opens the first CD drive for a game's CD audio, and
+/// would find the other game's. While a Windows program runs, the disc can
+/// be that program's.
 pub(crate) fn last_disc_goes(bus: &mut Bus, program: &str) {
     if bus.music_drive().is_none() || bus.win32.active() {
         return;
@@ -325,7 +310,7 @@ fn is_in(bus: &Bus, named: &Path) -> bool {
 }
 
 /// Take the music CD out, with its drive.
-fn disc_goes(bus: &mut Bus) {
+pub(crate) fn disc_goes(bus: &mut Bus) {
     if let Some(drive) = bus.music_drive()
         && let Err(e) = bus.unmount_drive(drive)
     {

@@ -981,10 +981,9 @@ impl CdImage {
 
     /// The disc whose tracks are the audio files `files` (each with its
     /// track's number) of the host folder `dir` (`tracks::find`). A number
-    /// with no file, up to the last one, is a track too, so that each
-    /// file keeps its own: track 1 a data track, as the discs of games
-    /// have there, and any other silence. Each is 4 seconds long, as
-    /// short as a CD's tracks may be.
+    /// with no file, up to the last one, is a track of 4 seconds of
+    /// silence, so that each file keeps its own number. The game's own
+    /// disc can have had something else there, such as a data track 1.
     pub fn from_track_files(dir: &Path, files: &[(u8, PathBuf)]) -> Result<Self, String> {
         const MISSING: u32 = 4 * 75;
         let mut image = CdImage::new(dir, Vec::new(), Vec::new());
@@ -1012,11 +1011,7 @@ impl CdImage {
                     Track::stored(number, TrackMode::Audio, next, next, end, data)
                 }
                 None => {
-                    let mode = if number == 1 {
-                        TrackMode::Mode1_2048
-                    } else {
-                        TrackMode::Audio
-                    };
+                    let mode = TrackMode::Audio;
                     let none = Span::new(next, next, 0, 0, mode.sector_size());
                     let end = next + MISSING;
                     let mut track = Track::stored(number, mode, next, next, end, none);
@@ -1031,8 +1026,7 @@ impl CdImage {
     }
 
     /// Whether this disc's tracks are a host folder's audio files
-    /// (`from_track_files`): it has no file system, not even where it has
-    /// a data track.
+    /// (`from_track_files`).
     pub fn is_track_files(&self) -> bool {
         self.track_files
     }

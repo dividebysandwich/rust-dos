@@ -5315,23 +5315,25 @@ maintainer's approval first.
 Releases for today's Windows, such as GOG's, put DLLs beside some old
 games that stand in for parts of the old Windows: nGlide for a 3dfx
 card, ogg-winmm for the music CD, and others for DirectDraw. The
-built-in Windows has those parts itself. Rust-DOS knows many of these
-files by their name, size and SHA-256 (`LIST` in `src/wrappers.rs`), and
-doesn't load them:
+built-in Windows has its own WINMM.DLL and DDRAW.DLL, and with a 3dfx
+card GLIDE2X.DLL and GLIDE3X.DLL. Rust-DOS knows many of these files by
+their name, size and SHA-256 (`LIST` in `src/wrappers.rs`), and doesn't
+load them:
 
 * The game gets the built-in DLL of that name, or no such DLL where the
   machine has none: GLIDE2X.DLL and GLIDE3X.DLL without a 3dfx card
-  (`machine=svga_voodoo3` or `voodoo=true`), and GLIDE.DLL, Glide 1,
-  always.
+  (`machine=svga_voodoo3` or `voodoo=true`). This is unlike Windows,
+  which loads a file that the game names by its path, and one that isn't
+  a DLL of its own from the game's folder.
 * A folder `Music` beside ogg-winmm that holds `Track02.ogg` and so on,
   and nothing else, is an audio CD, in the first free drive letter from
   D: on, when the game starts. A track that has no file is 4 seconds of
-  silence, and track 1 without one a data track, so that the others keep
-  their numbers. If you mounted a CD drive yourself, no other is added.
-  The game's folder has to be on the host, or in an archive, and not in a
-  disk image. The drive goes when you start a program from another
-  folder or mount something else in its letter, and saving the settings
-  leaves it out.
+  silence, so that the others keep their numbers. If you mounted a CD
+  drive yourself, no other is added. The game's folder has to be on the
+  host, or in an archive, and not in a disk image. The drive goes when
+  you start a program from another folder at the prompt, boot a system
+  or mount something else in its letter, and saving the settings leaves
+  it out.
 
 The log has a `[wrapper]` line for each. Nothing on your disk changes,
 and a DLL that isn't on the list loads as before.

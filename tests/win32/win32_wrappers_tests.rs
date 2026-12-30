@@ -163,7 +163,9 @@ fn a_known_wrapper_loaded_by_its_path_is_the_built_in_dll() {
 }
 
 /// A relative path is looked for beside the program too. The program's
-/// current folder is C:\ here, where there is no such file.
+/// current folder is C:\ here, where there is no such file. Windows 98
+/// loads the file (fixtures/probe-loadlibrary-relative): a known wrapper
+/// gives way on purpose.
 #[test]
 fn a_known_wrapper_in_a_folder_beside_the_program_is_the_built_in_dll() {
     let dir = folder("wrapper_relative");
@@ -175,8 +177,7 @@ fn a_known_wrapper_in_a_folder_beside_the_program_is_the_built_in_dll() {
     assert_eq!(run(&mut cpu, "C:\\GAME\\T.EXE"), BUILT_IN);
 }
 
-/// nGlide on a machine without a 3dfx card would tell the game that there
-/// is one, and then not start.
+/// The machine has no 3dfx card, so the game must not find a Glide DLL.
 #[test]
 fn a_glide_wrapper_is_no_dll_without_a_3dfx_card() {
     let name = "GLIDE2X.DLL";
@@ -187,6 +188,25 @@ fn a_glide_wrapper_is_no_dll_without_a_3dfx_card() {
     assert!(lines.iter().any(says), "{lines:?}");
     let (code, _) = loaded("wrapper_glide_unknown", name, name, false, true);
     assert_eq!(code, BESIDE);
+}
+
+/// The path names the wrapper: another file of its name, in the Windows
+/// directory, isn't what the game asked for.
+#[test]
+fn a_path_to_a_wrapper_gives_no_other_file() {
+    let name = "GLIDE2X.DLL";
+    let dir = folder("wrapper_path_other");
+    let dll = library(name);
+    fs::create_dir_all(dir.join("GAME")).unwrap();
+    fs::create_dir_all(dir.join("WINDOWS")).unwrap();
+    fs::write(dir.join("GAME").join(name), &dll).unwrap();
+    // Other bytes, so not a listed file.
+    let mut other = dll.clone();
+    other.push(0);
+    fs::write(dir.join("WINDOWS").join(name), other).unwrap();
+    fs::write(dir.join("GAME/T.EXE"), program("C:\\GAME\\GLIDE2X.DLL")).unwrap();
+    let (mut cpu, _) = machine(&dir, &[entry(name, &dll, false)]);
+    assert_eq!(run(&mut cpu, "C:\\GAME\\T.EXE"), NONE);
 }
 
 /// A second of silence as CD audio.
@@ -243,7 +263,7 @@ fn a_games_music_files_are_its_cd() {
     assert_eq!(discs(&cpu), [(3, 3)]);
 }
 
-/// A game looks in the first CD drive: the music CD in D: can't stay
+/// The built-in Windows opens the first CD drive: the music CD can't stay
 /// before the disc that the player mounted since.
 #[test]
 fn a_cd_mounted_later_takes_the_music_cds_place() {
@@ -292,6 +312,22 @@ fn a_mount_takes_the_letter_of_the_music_cd() {
     cpu.bus.mount_drive(3, &own, cd, false).unwrap();
     assert_eq!(cpu.bus.music_drive(), None);
     assert_eq!(run(&mut cpu, "C:\\GAME\\T.EXE"), BUILT_IN);
+    assert_eq!(discs(&cpu), [(3, 3)]);
+}
+
+/// Moved or put back by REMOUNT, the music CD would count as the player's:
+/// the settings would keep it, and the next game would get no music.
+#[test]
+fn a_music_cd_that_remount_moves_is_still_the_games() {
+    let (dir, list) = two_games("wrapper_music_remount");
+    let (mut cpu, _) = machine(&dir, &list);
+    assert_eq!(run(&mut cpu, "C:\\GAME\\T.EXE"), BUILT_IN);
+    // A CD can't be a floppy drive.
+    assert!(cpu.bus.remount_drive(3, 0).is_err());
+    assert_eq!(cpu.bus.music_drive(), Some(3));
+    cpu.bus.remount_drive(3, 4).unwrap();
+    assert_eq!(cpu.bus.music_drive(), Some(4));
+    assert_eq!(run(&mut cpu, "C:\\GAME2\\T.EXE"), BUILT_IN);
     assert_eq!(discs(&cpu), [(3, 3)]);
 }
 
