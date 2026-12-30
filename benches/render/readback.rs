@@ -152,10 +152,10 @@ fn toadforce(c: &mut Criterion, gl: &Rc<glow::Context>) {
         };
         let pages = Pages::default();
         assert_eq!(host.clear(&clear, &memory, &pages), Some(surface));
-        assert!(host.read_back_rows(&surface, (0, HEIGHT), &mut memory));
+        assert!(host.read_back_rows(&surface, (0, HEIGHT), &mut memory, false));
         c.bench_function(&format!("render/readback/toadforce/{label}/frame"), |b| {
             b.iter(|| {
-                host.read_back_rows(&surface, (0, HEIGHT), &mut memory);
+                host.read_back_rows(&surface, (0, HEIGHT), &mut memory, false);
                 black_box(memory[0]);
             })
         });
@@ -163,7 +163,7 @@ fn toadforce(c: &mut Criterion, gl: &Rc<glow::Context>) {
         c.bench_function(&format!("render/readback/toadforce/{label}/band"), |b| {
             b.iter(|| {
                 top = (top + BAND) % HEIGHT;
-                host.read_back_rows(&surface, (top, top + BAND), &mut memory);
+                host.read_back_rows(&surface, (top, top + BAND), &mut memory, false);
                 black_box(memory[0]);
             })
         });

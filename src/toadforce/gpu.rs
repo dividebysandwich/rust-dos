@@ -523,7 +523,17 @@ pub trait Host {
     /// reads the surface back whole. It has no default, so a host that
     /// passes the calls on to another (the window's link to its
     /// renderer) passes this one on too.
-    fn read_back_rows(&mut self, surface: &Surface, rows: (u32, u32), memory: &mut [u8]) -> bool;
+    ///
+    /// With `more`, other rows of the surface are likely to be read
+    /// before the host changes it: a host may do at once what those
+    /// reads would each do again. What they give is the same either way.
+    fn read_back_rows(
+        &mut self,
+        surface: &Surface,
+        rows: (u32, u32),
+        memory: &mut [u8],
+        more: bool,
+    ) -> bool;
 
     /// Whether the host's copy has every pixel of `surface` as it is
     /// now: it is ahead, or what card memory holds (by `pages`), or it
@@ -1048,6 +1058,11 @@ struct Ahead {
     /// The reads of rows (`Host::read_back_rows`) since the host last
     /// changed it, each band read on its own counted.
     row_reads: u32,
+    /// `row_reads` of the last time there were any between two changes:
+    /// a program that reads several rows out of a picture mostly does so
+    /// in the next one too (Oni compares four points' depths with its
+    /// own in each).
+    series: u32,
 }
 
 /// The most reads of rows of one surface between two changes of the
@@ -1457,8 +1472,9 @@ impl Gpu {
             // a rectangle waits for the GPU as long as one of its rows,
             // the bytes are few either way, and `back` stays a list of
             // bands of rows.
+            let more = a.row_reads == 0 && a.series > 1;
             a.row_reads += 1;
-            if !host.read_back_rows(&s, (first, end), memory) {
+            if !host.read_back_rows(&s, (first, end), memory, more) {
                 return false;
             }
             for (at, run) in &kept {
@@ -1516,7 +1532,9 @@ impl Gpu {
         of.retain(|s| !overlap(range(s), bytes));
         if let Some(a) = self.ahead.iter_mut().find(|a| within(&surface, &a.surface)) {
             a.back.clear();
-            a.row_reads = 0;
+            if a.row_reads != 0 {
+                a.series = std::mem::take(&mut a.row_reads);
+            }
             return;
         }
         self.ahead.retain(|a| !within(&a.surface, &surface));
@@ -1525,6 +1543,7 @@ impl Gpu {
             written: Written::default(),
             back: Ranges::default(),
             row_reads: 0,
+            series: 0,
         });
     }
 

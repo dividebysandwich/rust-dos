@@ -641,7 +641,8 @@ impl ToadForceGl {
             }
             return;
         }
-        if !self.read_rows(from.0, from.1, &surface, (src.1, src.1 + size.1)) {
+        let rows = (src.1, src.1 + size.1);
+        if !self.read_rows(from.0, from.1, &surface, rows, false) {
             return;
         }
         let bytes = surface.format.bytes() as usize;

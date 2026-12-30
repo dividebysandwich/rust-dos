@@ -1083,12 +1083,14 @@ impl ToadForceGl {
         }
     }
 
-    /// The state every use of the context here starts from.
+    /// The state every use of the context here starts from. It ends
+    /// `Es::kept`, as the use may change a depth buffer.
     ///
     /// # Safety
     ///
     /// The context is current.
     unsafe fn enter(&self) {
+        self.es.kept.set(None);
         let gl = &*self.gl;
         // SAFETY: the caller's.
         unsafe {
@@ -1187,6 +1189,8 @@ impl ToadForceGl {
         if textures.is_empty() {
             return;
         }
+        // The driver can give a texture's name to the next one.
+        self.es.kept.set(None);
         let gl = &*self.gl;
         self.framebuffers.retain(|&(colour, depth), buffer| {
             let keep = !textures.iter().any(|&t| t == colour || Some(t) == depth);
@@ -1234,13 +1238,15 @@ impl ToadForceGl {
     /// with nothing between them, into `read_bytes`. The copy has
     /// `scale` host pixels a side for each of the card's, one sample a
     /// pixel, with its rows the surface's from the top, as `upload`
-    /// fills it. False when the copy can't be read.
+    /// fills it. False when the copy can't be read. `more` as in
+    /// `Host::read_back_rows`.
     fn read_rows(
         &mut self,
         texture: glow::Texture,
         scale: u32,
         surface: &Surface,
         rows: (u32, u32),
+        more: bool,
     ) -> bool {
         let (_, format, kind) = self.formats(surface.format);
         let depth_format = surface.format.in_mask(super::caps::DEPTH_FORMATS);
@@ -1252,6 +1258,11 @@ impl ToadForceGl {
             false => (format, kind),
         };
         self.reads += 1;
+        // Taken before `enter` ends it: this read changes no surface.
+        // One of colours leaves `Es::colours` alone too, so what was kept
+        // holds after it. One of depths may draw there.
+        let before = self.es.kept.take();
+        let mut kept = before.filter(|_| !depth_format);
         let mut pixels = std::mem::take(&mut self.read_bytes);
         pixels.resize((surface.width * (rows.1 - rows.0) * bytes) as usize, 0);
         // SAFETY: the context is current (see the module comment), and
@@ -1265,7 +1276,13 @@ impl ToadForceGl {
                     return false;
                 }
             } else if depth_format && self.caps.es {
-                let read = self.read_depth(texture, surface.format, (w, rows), &mut pixels);
+                let read = match surface.format {
+                    Format::D16 => {
+                        kept = before;
+                        self.read_kept(texture, (w, rows), more, &mut kept, &mut pixels)
+                    }
+                    format => self.read_depth(texture, format, (w, rows), &mut pixels),
+                };
                 if !read {
                     self.leave();
                     self.read_bytes = pixels;
@@ -1288,6 +1305,7 @@ impl ToadForceGl {
         }
         // The read waited for every command before it.
         self.queued.set(false);
+        self.es.kept.set(kept);
         if self.caps.es && !depth_format {
             es::swap(&mut pixels);
         }
@@ -3459,7 +3477,7 @@ impl Host for ToadForceGl {
             copy.stamp = pages.stamp(gpu::range(&copy.surface));
         }
         let (texture, scale) = (copy.texture, copy.scale);
-        if !self.read_rows(texture, scale, surface, (0, surface.height)) {
+        if !self.read_rows(texture, scale, surface, (0, surface.height), false) {
             return false;
         }
         self.hold_read(at, surface, (0, surface.height));
@@ -3467,7 +3485,13 @@ impl Host for ToadForceGl {
         true
     }
 
-    fn read_back_rows(&mut self, surface: &Surface, rows: (u32, u32), memory: &mut [u8]) -> bool {
+    fn read_back_rows(
+        &mut self,
+        surface: &Surface,
+        rows: (u32, u32),
+        memory: &mut [u8],
+        more: bool,
+    ) -> bool {
         let found = self
             .copies
             .iter()
@@ -3480,7 +3504,7 @@ impl Host for ToadForceGl {
         if rows.0 >= rows.1 {
             return true;
         }
-        if !self.read_rows(texture, scale, surface, rows) {
+        if !self.read_rows(texture, scale, surface, rows, more) {
             return false;
         }
         self.hold_read(at, surface, rows);
@@ -3497,6 +3521,7 @@ impl Host for ToadForceGl {
     }
 
     fn forget(&mut self) {
+        self.es.kept.set(None);
         let gl = &*self.gl;
         // SAFETY: the context is current (see the module comment), and
         // the textures are this host's.

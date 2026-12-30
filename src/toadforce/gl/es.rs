@@ -320,6 +320,14 @@ impl Locations for WriteUniforms {
 /// The internal format and the size of a depth buffer of `stand_in`.
 type DepthKey = (u32, (u32, u32));
 
+/// A depth buffer of 16 bits that `Es::colours` has every pixel of.
+#[derive(Clone, Copy)]
+pub(super) struct Kept {
+    texture: glow::Texture,
+    /// Its size in host pixels.
+    size: (u32, u32),
+}
+
 /// What the renderer has for OpenGL ES alone.
 #[derive(Default)]
 pub(super) struct Es {
@@ -334,6 +342,12 @@ pub(super) struct Es {
     sizes: HashMap<glow::Texture, (u32, u32)>,
     /// The colour buffer it draws into.
     colours: Option<(glow::Framebuffer, glow::Texture, (i32, i32))>,
+    /// The depth buffer that `colours` still has as it is, for the next
+    /// read. Whatever uses the context ends it (`ToadForceGl::enter`),
+    /// and so does a texture that goes: only reads of rows with nothing
+    /// but reads of colours between them find it
+    /// (`ToadForceGl::read_rows`).
+    pub(super) kept: Cell<Option<Kept>>,
     /// The depth buffers of `stand_in`, the last used last.
     depths: Vec<(DepthKey, glow::Texture)>,
     /// For the status: the depth buffers read, the copies in one texture,
@@ -341,6 +355,11 @@ pub(super) struct Es {
     /// range, the runs with triangles past them, and the batches with a
     /// depth buffer that stands in.
     depth_reads: u64,
+    /// Those of them that drew the whole depth buffer for the reads after
+    /// them, and the reads that found it drawn, which `depth_reads` leaves
+    /// out.
+    whole_reads: u64,
+    kept_reads: u64,
     copies_within: u64,
     checked: u64,
     edge: u64,
@@ -835,6 +854,66 @@ impl ToadForceGl {
         (width, rows): (i32, (u32, u32)),
         out: &mut Vec<u8>,
     ) -> bool {
+        // SAFETY: the caller's.
+        unsafe {
+            self.draw_as_colours(texture, format, (width, rows))
+                && self.take_colours(format, (width, rows), out)
+        }
+    }
+
+    /// `read_depth` of a depth buffer of 16 bits. With `more`, all of it
+    /// is drawn into `Es::colours`, and `kept` says so afterwards. A read
+    /// that finds it there draws nothing: drawing a row and waiting for it
+    /// takes the RG Vita Pro's GPU about 0.4 ms.
+    ///
+    /// # Safety
+    ///
+    /// The context is current, in the state `enter` leaves, and with
+    /// `kept` only reads of colours used it since the read that gave it.
+    pub(super) unsafe fn read_kept(
+        &mut self,
+        texture: glow::Texture,
+        (width, rows): (i32, (u32, u32)),
+        more: bool,
+        kept: &mut Option<Kept>,
+        out: &mut Vec<u8>,
+    ) -> bool {
+        let has = |k: &Kept| k.texture == texture && width as u32 <= k.size.0 && rows.1 <= k.size.1;
+        *kept = kept.filter(has);
+        // SAFETY: the caller's.
+        unsafe {
+            if kept.is_some() {
+                self.es.kept_reads += 1;
+                return self.take_colours(Format::D16, (width, rows), out);
+            }
+            let whole = self.sides(texture).filter(|_| more);
+            let whole = whole.map(|size| Kept { texture, size }).filter(has);
+            let Some(whole) = whole else {
+                return self.read_depth(texture, Format::D16, (width, rows), out);
+            };
+            let all = (whole.size.0 as i32, (0, whole.size.1));
+            if !self.draw_as_colours(texture, Format::D16, all) {
+                return false;
+            }
+            self.es.whole_reads += 1;
+            *kept = Some(whole);
+            self.take_colours(Format::D16, (width, rows), out)
+        }
+    }
+
+    /// Draw rows `rows` of `texture`, a depth buffer of `format` and
+    /// `width` host pixels a row, into `Es::colours`, whose bytes are then
+    /// the pixels as card memory has them. False where the host can't.
+    ///
+    /// # Safety
+    ///
+    /// The context is current, in the state `enter` leaves.
+    unsafe fn draw_as_colours(
+        &mut self,
+        texture: glow::Texture,
+        format: Format,
+        (width, rows): (i32, (u32, u32)),
+    ) -> bool {
         self.es.depth_reads += 1;
         if self.es.depth.is_none() {
             let made = compile::<DepthUniforms>(
@@ -910,18 +989,6 @@ impl ToadForceGl {
                 }
                 gl.framebuffer_texture_2d(glow::FRAMEBUFFER, point, kind, None, 0);
             }
-            let rect = (0, top, width, end - top);
-            let bytes = (width * (end - top) * 4) as usize;
-            let (order, kind) = (glow::RGBA, glow::UNSIGNED_BYTE);
-            if d16 {
-                let mut wide = vec![0; bytes];
-                readback::read_rows(&gl, rect, order, kind, &mut wide);
-                out.clear();
-                out.extend(wide.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1]]));
-            } else {
-                out.resize(bytes, 0);
-                readback::read_rows(&gl, rect, order, kind, out);
-            }
             for state in [glow::STENCIL_TEST, glow::BLEND, glow::SCISSOR_TEST] {
                 gl.disable(state);
             }
@@ -929,6 +996,44 @@ impl ToadForceGl {
             gl.depth_mask(true);
             gl.stencil_mask(0xFF);
             gl.use_program(None);
+            gl.bind_framebuffer(glow::FRAMEBUFFER, None);
+        }
+        true
+    }
+
+    /// Rows `rows` of what `draw_as_colours` drew of a depth buffer of
+    /// `format`, `width` host pixels a row, into `out`, row after row.
+    /// False where nothing was drawn.
+    ///
+    /// # Safety
+    ///
+    /// The context is current, in the state `enter` leaves.
+    unsafe fn take_colours(
+        &self,
+        format: Format,
+        (width, rows): (i32, (u32, u32)),
+        out: &mut Vec<u8>,
+    ) -> bool {
+        let Some((buffer, ..)) = self.es.colours else {
+            return false;
+        };
+        let gl = &*self.gl;
+        let (top, end) = (rows.0 as i32, rows.1 as i32);
+        let rect = (0, top, width, end - top);
+        let bytes = (width * (end - top) * 4) as usize;
+        let (order, kind) = (glow::RGBA, glow::UNSIGNED_BYTE);
+        // SAFETY: the caller's, and the framebuffer is the renderer's own.
+        unsafe {
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(buffer));
+            if format == Format::D16 {
+                let mut wide = vec![0; bytes];
+                readback::read_rows(gl, rect, order, kind, &mut wide);
+                out.clear();
+                out.extend(wide.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1]]));
+            } else {
+                out.resize(bytes, 0);
+                readback::read_rows(gl, rect, order, kind, out);
+            }
             gl.bind_framebuffer(glow::FRAMEBUFFER, None);
         }
         true
@@ -1326,6 +1431,8 @@ impl ToadForceGl {
             "border": self.caps.border,
             "anisotropic": self.anisotropy > 0.0,
             "depth_reads": self.es.depth_reads,
+            "whole_depth_reads": self.es.whole_reads,
+            "kept_depth_reads": self.es.kept_reads,
             "copies_within": self.es.copies_within,
             "checked_runs": self.es.checked,
             "edge_runs": self.es.edge,
