@@ -21,6 +21,8 @@ mod block;
 #[cfg(dynrec)]
 mod codemem;
 #[cfg(dynrec)]
+mod fill;
+#[cfg(dynrec)]
 mod flags;
 #[cfg(dynrec)]
 mod fpu;
@@ -123,6 +125,10 @@ pub struct Calls {
     /// (`block::SUM_PATCHES`).
     pub sum_patches: u64,
     pub sums_left: u64,
+    /// Runs of a loop's iterations done at once (`fill::run`), and their
+    /// iterations.
+    pub fills: u64,
+    pub filled: u64,
 }
 
 /// Counts for the statistics.
@@ -994,6 +1000,11 @@ mod engine {
                         data.fpu_rounding = Some(rounding);
                     }
                 }
+            }
+            if at.code32 && !single {
+                data.fill = super::fill::FillLoop::of(&data, |seg| {
+                    key.mode & ENV_FLAT << seg as u32 != 0
+                });
             }
             let native = items.iter().filter(|i| i.is_some()).count() as u64;
             let mut data = NonNull::from(Box::leak(Box::new(data)));

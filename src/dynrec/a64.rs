@@ -26,6 +26,7 @@ use dynasmrt::{DynamicLabel, DynasmApi, DynasmLabelApi, VecAssembler, dynasm};
 use iced_x86::ConditionCode;
 
 use super::block::{BlockData, LINKS, RETURN_BITS, Return, SIDE_LINK};
+use super::fill::Value;
 use super::helpers::*;
 use super::ranges::Operand;
 use super::uop::*;
@@ -1771,6 +1772,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         known: [None; 8],
     };
     let (fits, sum) = g.prologue(items);
+    g.fill_loop();
     let mut synced = 0;
     // Where the FPU instruction's operations start in `values_live`.
     let mut live_at = 0;
@@ -3134,6 +3136,46 @@ impl Gen<'_> {
             dynasm!(self.ops ; .arch aarch64 ; movz w23, 0);
         }
         (fits, sum)
+    }
+
+    /// Where the block is a loop that fills memory, have its iterations
+    /// done at once (`jit_fill`) where many are left, before the code runs
+    /// the rest. The flags are in W28.
+    fn fill_loop(&mut self) {
+        let Some(fill) = &self.data.fill else { return };
+        let (up, least) = fill.gate();
+        let offset = |r: u8| layout::GPR + 4 * r as usize;
+        self.field(Access::Ldr32, 0, offset(fill.counter));
+        match fill.limit {
+            Value::Imm(v) => self.mov32(1, v),
+            Value::Reg(r) => self.field(Access::Ldr32, 1, offset(r)),
+        }
+        if up {
+            dynasm!(self.ops ; .arch aarch64 ; sub w0, w1, w0);
+        } else {
+            dynasm!(self.ops ; .arch aarch64 ; sub w0, w0, w1);
+        }
+        self.mov32(1, least);
+        let lit = self.data_lit;
+        dynasm!(self.ops
+            ; .arch aarch64
+            ; cmp w0, w1
+            ; b.lo >few
+            ; ldr x2, =>lit
+            ; ldrb w0, [x2, DATA_FILL_SKIP as u32]
+            ; cbz w0, >ask
+            ; sub w0, w0, 1
+            ; strb w0, [x2, DATA_FILL_SKIP as u32]
+            ; b >few
+            ; ask:
+            ; mov x0, x19
+            ; mov x1, x20
+            ; mov w3, w28
+            ; ldr x16, [x20, CTX_FILL as u32]
+            ; blr x16
+            ; mov w28, w0
+            ; few:
+        );
     }
 
     /// Run instruction `ix` through its handler.

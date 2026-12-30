@@ -559,6 +559,8 @@ fn dynrec_json(a: &Totals, b: &Totals, c: &rust_dos::profile::Counters, top: usi
                 "win32_direct": d(p.win32_direct, q.win32_direct),
                 "win32_declined": d(p.win32_declined, q.win32_declined),
                 "fpu": d(p.fpu, q.fpu),
+                "fills": d(p.fills, q.fills),
+                "filled": d(p.filled, q.filled),
             })
         }
         // (Started before the recompiler made its first block.)

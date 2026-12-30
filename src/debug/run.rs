@@ -626,6 +626,8 @@ impl DebugHub {
                 "fpu": c.fpu,
                 "sum_patches": c.sum_patches,
                 "sums_left": c.sums_left,
+                "fills": c.fills,
+                "filled": c.filled,
             })
         }
         let st = &self.stats;

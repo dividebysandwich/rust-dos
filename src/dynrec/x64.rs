@@ -17,6 +17,7 @@ use dynasmrt::{DynamicLabel, DynasmApi, DynasmLabelApi, VecAssembler, dynasm};
 use iced_x86::ConditionCode;
 
 use super::block::{BlockData, LINKS, RETURN_LINK, RETURN_MISS, SIDE_LINK};
+use super::fill::Value;
 use super::helpers::*;
 use super::uop::*;
 use super::values::Values;
@@ -1947,6 +1948,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         values_after: 0,
     };
     let (fits, sum) = g.prologue();
+    g.fill_loop();
     let mut synced = 0;
     // Where the FPU instruction's operations start in `values_live`.
     let mut live_at = 0;
@@ -2340,6 +2342,57 @@ impl Gen<'_> {
             ; call QWORD [r12 + func]
             ; test eax, eax
             ; jnz =>fail
+        );
+    }
+
+    /// Where the block is a loop that fills memory, have its iterations
+    /// done at once (`jit_fill`) where many are left, before the code runs
+    /// the rest. No guest register is in a host register yet, and the
+    /// flags are in EBP.
+    fn fill_loop(&mut self) {
+        let Some(fill) = &self.data.fill else { return };
+        let data_ptr = self.data_ptr;
+        let (up, least) = fill.gate();
+        let counter = gpr_offset(Gpr::dword(fill.counter));
+        let ops = &mut self.ops;
+        match (fill.limit, up) {
+            (Value::Imm(v), true) => dynasm!(ops
+                ; .arch x64
+                ; mov eax, v as i32
+                ; sub eax, DWORD [rbx + counter]
+            ),
+            (Value::Imm(v), false) => dynasm!(ops
+                ; .arch x64
+                ; mov eax, DWORD [rbx + counter]
+                ; sub eax, v as i32
+            ),
+            (Value::Reg(r), true) => dynasm!(ops
+                ; .arch x64
+                ; mov eax, DWORD [rbx + gpr_offset(Gpr::dword(r))]
+                ; sub eax, DWORD [rbx + counter]
+            ),
+            (Value::Reg(r), false) => dynasm!(ops
+                ; .arch x64
+                ; mov eax, DWORD [rbx + counter]
+                ; sub eax, DWORD [rbx + gpr_offset(Gpr::dword(r))]
+            ),
+        }
+        dynasm!(ops
+            ; .arch x64
+            ; cmp eax, least as i32
+            ; jb >few
+            ; mov rdx, QWORD data_ptr
+            ; cmp BYTE [rdx + DATA_FILL_SKIP], 0
+            ; je >ask
+            ; dec BYTE [rdx + DATA_FILL_SKIP]
+            ; jmp >few
+            ; ask:
+            ; mov rdi, rbx
+            ; mov rsi, r12
+            ; mov ecx, ebp
+            ; call QWORD [r12 + CTX_FILL]
+            ; mov ebp, eax
+            ; few:
         );
     }
 
