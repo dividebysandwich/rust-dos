@@ -882,7 +882,7 @@ fn the_added_modes_are_on_the_cards_that_take_them() {
 /// With 64 MB there are 1024 banks, more than the 8 bits of the bank's
 /// first register count: the protected-mode interface and the window
 /// function reach them all, and the display start's high bits arrive. On
-/// a 3dfx card, whose own registers end before these, too.
+/// a 3dfx card, which has registers of its own, too.
 #[test]
 fn every_bank_is_reached_in_protected_mode() {
     for (adapter, memory, bank) in [
@@ -959,8 +959,8 @@ fn protected_mode_routines_from_before_the_mode_reach_its_banks() {
     assert_eq!(rig.cpu.bus.vbe.bank, 300);
 }
 
-/// The BIOS's mode byte (40:49h) of a larger mode has bit 7 clear, which
-/// says that memory was kept, and isn't that of a standard mode.
+/// The BIOS's mode byte (40:49h) of a larger mode isn't a standard mode's,
+/// also with bit 7 masked off, as other parts of the BIOS read it.
 #[test]
 fn a_larger_modes_byte_is_no_standard_modes() {
     let mut cpu = machine_with(Adapter::Svga, "640x360", "16");

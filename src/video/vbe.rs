@@ -93,7 +93,7 @@ pub static OEM_MODES: [VbeMode; 1] = [mode(0x213, 640, 400, 32, CrtTiming::VGA_4
 /// other cards' where the user sets them (`vesa_setup`). VBE 2.0 defines
 /// the numbers of 1280x1024. It has none for 1600x1200, which gets the
 /// four after its last one, where the standard has a BIOS put modes of
-/// its own (VBE 3.0, function 02h).
+/// its own (VBE 3.0, "VBE Mode Numbers").
 pub static HIGHER_MODES: [VbeMode; 8] = [
     mode(0x107, 1280, 1024, 8, CrtTiming::VESA_1024),
     mode(0x119, 1280, 1024, 15, CrtTiming::VESA_1024),

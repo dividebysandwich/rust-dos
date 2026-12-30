@@ -715,8 +715,8 @@ extra_vesa_modes=1920x1080
   the right and stands still. Give it 1600x900 on a wide screen.
 - They work with `machine=svga`, `svga_toadforce`, `svga_voodoo3` and
   `svga_banshee`. The other SVGA cards are copies of chips with 1 or 4 MB
-  and don't take more modes: a warning says so. A 3dfx card can have more
-  memory this way than the 16 MB the real one takes.
+  and don't take more modes: a warning says so. A Voodoo3 can have more
+  memory this way than the 16 MB of the real one.
 - The modes that programs on the built-in Windows find don't change. With
   `machine=svga` the video memory that DirectDraw gives them does: it is the
   same memory, so more `vesa_memory`, or an added size that `auto` makes

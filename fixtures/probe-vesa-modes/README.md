@@ -4,9 +4,9 @@
 VESA BIOS has, in `VMODES.TXT`: each number with its size, depth, bytes a
 line and pages. In each mode of W by H it then draws whole pictures on two
 pages of the linear frame buffer in turn and flips between them with
-function 07h at the retrace, and at the end writes the last byte of the
-second page through its bank (function 05h) and reads it back through the
-frame buffer.
+function 07h at the retrace. At the end it sets the mode again with banks
+and its memory kept, writes the last byte of the second page through its
+bank (function 05h) and reads it back through the frame buffer.
 
 `build.cmd` builds it with OpenWatcom. It runs with `DOS4GW.EXE` beside it:
 
@@ -20,5 +20,5 @@ extra_vesa_modes=1920x1080
 It shows that a size set with `extra_vesa_modes` works in 8, 15, 16 and 32
 bits, and with `/api/profile` how many writes a picture takes and what the
 emulator's hand-over of each picture costs (`vga.render`, `frame.compose`
-and `frame.present`). The sizes and their numbers are Rust-DOS's own, so
-there is no real card's result to compare it with.
+and `frame.present`). It has run on Rust-DOS only. A user's sizes and their
+numbers are Rust-DOS's own, so no real card has them.

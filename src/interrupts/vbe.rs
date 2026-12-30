@@ -451,9 +451,9 @@ fn set_mode(cpu: &mut Cpu, bx: u16) -> u16 {
     enter_mode(&mut cpu.bus, mode, bx & 0x4000 != 0, keep);
     cpu.bus.banshee_mode_set();
     // BIOS data area: a mode byte of 68h-80h for the modes up to 118h, and
-    // the text grid of 8x16 characters. The modes from 119h on share 7Fh,
-    // which is rust-dos's own choice: counted on, their bytes would have
-    // bit 7 set, and be those of the text modes without it.
+    // the text grid of 8x16 characters. The modes from 119h on share 7Fh
+    // with 117h, which is rust-dos's own choice: counted on, their bytes
+    // would have bit 7 set, and be those of standard modes without it.
     let mode_byte = match mode.number {
         0x119..0x180 => 0x7F,
         number => (number - 0x98) as u8,

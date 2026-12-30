@@ -75,7 +75,8 @@ impl Bus {
     /// What CRTC registers 69h to 6Bh read as: the high bits of the
     /// display start and the window's bank, which the VBE protected-mode
     /// interface writes there. On a 3dfx card they are rust-dos's own:
-    /// the Voodoo3's documented CRTC registers end at 26h.
+    /// the Voodoo3's documented CRTC registers end at 26h (3dfx's Avenger
+    /// specification 1.0, 5.6).
     pub(super) fn vesa_crtc_read(&self, index: u8) -> u8 {
         match index {
             0x69 => self.vbe.start_high,

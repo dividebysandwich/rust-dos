@@ -4101,9 +4101,8 @@ impl Bus {
     /// them. With more than 16 MB of video memory, 6Bh has the high bits
     /// of the bank.
     fn ext_crtc_write(&mut self, index: u8, value: u8) {
-        // Rust-dos's own on a 3dfx card, whose documented registers end
-        // before these: its VESA BIOS's protected-mode interface writes
-        // them.
+        // Rust-dos's own on a 3dfx card (`vesa_crtc_read`): its VESA BIOS's
+        // protected-mode interface writes them.
         if self.banshee().is_some() && !matches!(index, 0x69..=0x6B) {
             return self.banshee_crtc_write(index, value);
         }

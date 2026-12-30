@@ -2,8 +2,9 @@
  * for each mode of W by H (1920 by 1080 without arguments) flips FRAMES
  * times (120) between two pages of the linear frame buffer. Each page is
  * filled whole, with a white frame around it and a bar that moves. Then it
- * writes the last pixel of the second page through the banks and reads it
- * back through the frame buffer. Build it with build.cmd. */
+ * sets the mode again with banks and its memory kept, writes the last pixel
+ * of the second page through them, and reads it back through the frame
+ * buffer. Build it with build.cmd. */
 #include <conio.h>
 #include <i86.h>
 #include <stdio.h>
@@ -60,7 +61,7 @@ static u8 *map(u32 at, u32 size)
 
 static void show(u16 number, u32 frames)
 {
-    struct rm r;
+    struct rm r, r2;
     u16 pitch = *(u16 *)(buf + 16), w = *(u16 *)(buf + 18);
     u16 h = *(u16 *)(buf + 20), ax;
     u8 bpp = buf[25], pages = buf[29];
@@ -92,9 +93,12 @@ static void show(u16 number, u32 frames)
     }
     last = size * (pages ? 2 : 1) - pitch + (u32)w * bytes - 1;
     lfb[last] = 0;
+    /* The banks are only there without the frame buffer (VBE 2.0, 4.8). */
+    int10(0x4F02, number | 0x8000, 0, 0, &r);
     int10(0x4F05, 0, 0, (u16)(last >> 16), &r);
     *(u8 *)(0xA0000 + (last & 0xFFFF)) = 0x5A;
     int10(0x4F03, 0, 0, 0, &r);
+    int10(0x4F02, number | 0xC000, 0, 0, &r2);
     fprintf(out, "  mode %04X, flips %s, bank %lu %s\n", (u16)r.ebx,
             start ? "failed" : "ok", last >> 16,
             lfb[last] == 0x5A ? "ok" : "failed");
