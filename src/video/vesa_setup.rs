@@ -183,9 +183,7 @@ impl VesaSetup {
             return Some(None);
         }
         let megabytes = value.parse().ok()?;
-        MEMORY_SIZES
-            .contains(&megabytes)
-            .then_some(Some(megabytes))
+        MEMORY_SIZES.contains(&megabytes).then_some(Some(megabytes))
     }
 
     pub fn memory_text(&self) -> String {
@@ -326,8 +324,16 @@ mod tests {
         // of its own.
         let few = setup("1920x1080", "4").problems(Adapter::Svga);
         assert_eq!(few.len(), 1);
-        assert!(few[0].contains("at 32 bits a pixel needs 7.9 MB"), "{}", few[0]);
-        assert!(setup("1920x1080", "auto").problems(Adapter::Svga).is_empty());
+        assert!(
+            few[0].contains("at 32 bits a pixel needs 7.9 MB"),
+            "{}",
+            few[0]
+        );
+        assert!(
+            setup("1920x1080", "auto")
+                .problems(Adapter::Svga)
+                .is_empty()
+        );
         let trio = setup("1920x1080", "auto").problems(Adapter::S3);
         assert!(trio[0].contains("machine=svga_s3"), "{}", trio[0]);
     }
@@ -379,9 +385,15 @@ mod tests {
             own.map(|m| (m.number, m.bpp)).collect()
         };
         assert_eq!(of(640, 480), []);
-        assert_eq!(of(1280, 1024), [(0x107, 8), (0x119, 15), (0x11A, 16), (0x11B, 32)]);
+        assert_eq!(
+            of(1280, 1024),
+            [(0x107, 8), (0x119, 15), (0x11A, 16), (0x11B, 32)]
+        );
         assert_eq!(of(854, 480), [(0x14A, 16)]);
-        assert_eq!(of(1920, 1080), [(0x14C, 8), (0x14D, 15), (0x14E, 16), (0x14F, 32)]);
+        assert_eq!(
+            of(1920, 1080),
+            [(0x14C, 8), (0x14D, 15), (0x14E, 16), (0x14F, 32)]
+        );
         assert!(set.modes_for(Adapter::S3, 64 << 20).is_empty());
         // Of the four, one doesn't fit in 4 MB.
         let fixed = setup("1920x1080", "4");
