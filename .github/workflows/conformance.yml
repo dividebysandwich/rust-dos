@@ -129,7 +129,7 @@ jobs:
         id: watcom
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/ow.tar.xz" "$OW_URL"
+          curl -fsSL --retry 7 --retry-all-errors -o "$RUNNER_TEMP/ow.tar.xz" "$OW_URL"
           echo "$OW_SHA256  $RUNNER_TEMP/ow.tar.xz" | sha256sum -c -
           mkdir "$RUNNER_TEMP/watcom"
           tar -xJf "$RUNNER_TEMP/ow.tar.xz" -C "$RUNNER_TEMP/watcom"

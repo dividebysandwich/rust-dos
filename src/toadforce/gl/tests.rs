@@ -692,7 +692,7 @@ fn a_run_that_drew_is_flushed_and_one_that_didnt_isnt() {
         beside: None,
     };
     assert_eq!(host.clear(&clear, &memory, &pages), Some(surface));
-    assert!(host.read_back_rows(&surface, (0, 32), &mut memory));
+    assert!(host.read_back_rows(&surface, (0, 32), &mut memory, false));
     host.submit();
     assert_eq!(host.flushes, 0);
     assert_eq!(host.clear(&clear, &memory, &pages), Some(surface));
@@ -2158,6 +2158,186 @@ fn a_read_of_some_rows_brings_them_as_a_whole_read_back_does() {
         // The rest comes back whole, the same.
         rig.card.settle(&mut rig.memory, None);
         assert!(rig.memory == whole.memory, "{name}");
+    }
+}
+
+/// The rig's depth buffer of 16 bits.
+fn depth_of_16(offset: u32) -> Surface {
+    Surface {
+        offset,
+        pitch: SIZE * 2,
+        width: SIZE,
+        height: SIZE,
+        format: Format::D16,
+    }
+}
+
+/// Reads of single rows of the depth buffer give what a read-back of all
+/// of it gives, whatever comes between two of them. After a series of two
+/// or more, OpenGL ES's first read of the next one draws the whole buffer
+/// and the others take their rows from that drawing (`Es::kept`), which
+/// has to end with the first thing that may change a depth.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn rows_of_the_depth_read_in_series_are_the_whole_read_backs() {
+    bench!(bench, "toadforce depth rows");
+    let format = Format::X8R8G8B8;
+    let start = |rig: &mut Rig| {
+        // Depths of its own in a second buffer, for a copy.
+        for y in 0..SIZE {
+            let row = (0..SIZE).flat_map(|x| ((x * 997 + y * 61) as u16).to_le_bytes());
+            let row: Vec<u8> = row.collect();
+            poke(rig, SECOND + y * SIZE * 2, &row);
+        }
+        rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0xFF20_2020, 0.875, 0, &[]);
+        rig.states(&[(RS_ZENABLE, 1)]);
+        rig.draw(&quad_z(2.0, 2.0, 50.0, 0xFFFF_0000, 0.625));
+    };
+    let depth = depth_of_16(DEPTH);
+    let row = |y: u32| {
+        let (from, to) = band(&depth, y, y + 1);
+        from as usize..to as usize
+    };
+    let read = |rig: &mut Rig, y: u32| {
+        let span = row(y);
+        let bytes = (span.start as u32, span.end as u32);
+        rig.card.settle_rows(&mut rig.memory, bytes, Cause::Driver);
+        rig.memory[span].to_vec()
+    };
+    let range = |rig: &mut Rig, min_z: f32, max_z: f32| {
+        let viewport = Viewport {
+            x: 0,
+            y: 0,
+            width: SIZE,
+            height: SIZE,
+            min_z,
+            max_z,
+        };
+        rig.run(|w| encode::viewport(w, &viewport));
+    };
+    type Step<'a> = (&'a str, &'a dyn Fn(&mut Rig));
+    let steps: [Step; 9] = [
+        ("nothing", &|_| {}),
+        ("a draw", &|rig| {
+            rig.draw(&quad_z(8.0, 0.0, 30.0, 0xFF00_FF00, 0.25));
+        }),
+        ("a clear", &|rig| rig.clear(CLEAR_DEPTH, 0, 0.375, 0, &[])),
+        ("a clear of a part", &|rig| {
+            rig.clear(CLEAR_DEPTH, 0, 0.125, 0, &[rect(10, 28, 20, 36)]);
+        }),
+        ("a copy into it", &|rig| {
+            // Both named as colours, as a program copies kept depths.
+            let named = |offset| Surface {
+                format: Format::R5G6B5,
+                ..depth_of_16(offset)
+            };
+            let (to, from, all) = (named(DEPTH), named(SECOND), rect(0, 0, SIZE, SIZE));
+            rig.run(|w| crate::toadforce::command::encode::blt(w, &to, &all, &from, &all, None));
+        }),
+        ("the processor's writes", &|rig| {
+            for y in [0, 30, 40, 63] {
+                poke(rig, DEPTH + (y * SIZE + 5) * 2, &[0x34, 0x12, 0x78, 0x56]);
+            }
+        }),
+        ("another depth range and a draw", &|rig| {
+            range(rig, 0.5, 0.75);
+            rig.clear(CLEAR_DEPTH, 0, 1.0, 0, &[]);
+            rig.draw(&quad_z(0.0, 0.0, 64.0, 0xFF00_00FF, 0.25));
+            range(rig, 0.0, 1.0);
+        }),
+        ("a draw into a smaller target with it", &|rig| {
+            let mut small = rig.target(COLOUR);
+            (small.colour.width, small.colour.height) = (32, 48);
+            rig.run(|w| encode::render_target(w, Some(&small)));
+            rig.draw(&quad_z(0.0, 0.0, 48.0, 0xFF00_FFFF, 0.0625));
+            let target = rig.target(COLOUR);
+            rig.run(|w| encode::render_target(w, Some(&target)));
+        }),
+        ("a loaded state, on a host made again", &|rig| {
+            rig.card.settle(&mut rig.memory, None);
+            for y in 0..SIZE {
+                poke(rig, DEPTH + y * SIZE * 2, &[y as u8; (SIZE * 2) as usize]);
+            }
+            rig.card.set_host(Some(bench.host()), &mut rig.memory);
+            rig.draw(&quad_z(20.0, 20.0, 9.0, 0xFFFF_00FF, 0.0));
+        }),
+    ];
+    for (name, step) in steps {
+        // How many rows are read before the step, which is then between
+        // two reads of a series, or before a series.
+        for split in 0..=4 {
+            let rig = || {
+                let mut rig = Rig::new(format, Some(Format::D16));
+                rig.card.set_host(Some(bench.host()), &mut rig.memory);
+                start(&mut rig);
+                rig
+            };
+            let (mut rig, mut whole) = (rig(), rig());
+            // The first series, and a draw after it.
+            for y in [3, 9] {
+                read(&mut rig, y);
+            }
+            for rig in [&mut rig, &mut whole] {
+                rig.draw(&quad_z(1.0, 1.0, 7.0, 0xFFFF_FFFF, 0.5));
+            }
+            let rows = [0, 30, SIZE - 1, 40];
+            whole.card.settle(&mut whole.memory, None);
+            for &y in &rows[..split] {
+                let same = read(&mut rig, y) == whole.memory[row(y)];
+                assert!(same, "{name}: row {y} before");
+            }
+            step(&mut rig);
+            step(&mut whole);
+            whole.card.settle(&mut whole.memory, None);
+            // Those left, then the ones read before the step again.
+            for &y in rows[split..].iter().chain(&rows[..split]) {
+                let same = read(&mut rig, y) == whole.memory[row(y)];
+                assert!(same, "{name} after {split} reads: row {y}");
+            }
+            rig.card.settle(&mut rig.memory, None);
+            let all = band(&depth, 0, SIZE);
+            let all = all.0 as usize..all.1 as usize;
+            assert!(rig.memory[all.clone()] == whole.memory[all], "{name}: all");
+        }
+    }
+}
+
+/// How often OpenGL ES draws a depth buffer to read it: once for each
+/// series of reads after the first, and never the whole of it where a
+/// picture has one read. Reads of the colours between them change nothing.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_series_of_depth_reads_draws_the_buffer_once() {
+    bench!(bench, "toadforce depth series");
+    if bench.gles.is_none() {
+        // Desktop OpenGL reads a depth buffer as it is.
+        return;
+    }
+    let cases = [(1, 0, 5), (2, 4, 6), (4, 4, 8)];
+    let cases = cases.iter().flat_map(|&c| [(c, false), (c, true)]);
+    for ((rows, whole, drawn), colours) in cases {
+        let mut rig = Rig::new(Format::X8R8G8B8, Some(Format::D16));
+        rig.card.set_host(Some(bench.host()), &mut rig.memory);
+        rig.states(&[(RS_ZENABLE, 1)]);
+        for picture in 0..5 {
+            rig.clear(CLEAR_COLOUR | CLEAR_DEPTH, 0xFF20_2020, 1.0, 0, &[]);
+            rig.draw(&quad_z(2.0 + picture as f32, 2.0, 40.0, 0xFFFF_0000, 0.5));
+            for i in 0..rows {
+                let row = 7 * i + picture;
+                let bytes = band(&depth_of_16(DEPTH), row, row + 1);
+                rig.card.settle_rows(&mut rig.memory, bytes, Cause::Driver);
+                if colours {
+                    let bytes = band(&rig.target(COLOUR).colour, row, row + 1);
+                    rig.card.settle_rows(&mut rig.memory, bytes, Cause::Driver);
+                }
+            }
+        }
+        let status = rig.card.describe(Rig::live());
+        let gles = &status["host"]["counts"]["gles"];
+        let counts = ["depth_reads", "whole_depth_reads", "kept_depth_reads"];
+        let counts = counts.map(|c| gles[c].as_u64().unwrap());
+        let want = [drawn, whole, u64::from(5 * rows) - drawn];
+        assert_eq!(counts, want, "{rows} rows, colours too: {colours}");
     }
 }
 

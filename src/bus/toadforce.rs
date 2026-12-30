@@ -1303,7 +1303,13 @@ pub(crate) mod tests {
             true
         }
 
-        fn read_back_rows(&mut self, _: &Surface, _: (u32, u32), _: &mut [u8]) -> bool {
+        fn read_back_rows(
+            &mut self,
+            _: &Surface,
+            _: (u32, u32),
+            _: &mut [u8],
+            _: bool,
+        ) -> bool {
             false
         }
 

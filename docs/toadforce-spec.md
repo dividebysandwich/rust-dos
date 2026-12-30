@@ -92,8 +92,8 @@ ones that differ from what Direct3D was measured or documented to do:
   Direct3D lets the factor pass 1 and keeps its lowest byte, which no
   program can want.
 - A lit vertex's specular alpha is 255 with either value of
-  `SPECULARENABLE`. Direct3D 7's `ProcessVertices` writes 0 with the state
-  off.
+  `SPECULARENABLE`. Direct3D 7's `ProcessVertices` writes the source's with
+  the state off, 0 where it has none.
 - A world-view matrix with no inverse gives every normal as zeros. Direct3D
   goes on with the inverse of the last matrix it could invert, which makes a
   draw depend on the draws before it.
@@ -644,9 +644,13 @@ which a machine running Windows doesn't show either: on the ViRGE and
 the Voodoo3, a lock of the surface still shown waits until the flip has
 shown, or fails with DDERR_WASSTILLDRAWING. The ViRGE's driver answers a
 blit to it the same way, and with the Voodoo3's the blit returns at once
-(`fixtures/probe-flip-pending`). The built-in Windows' DirectDraw makes
-Lock of such a buffer wait or fail so too on the ToadForce, and GetDC
-wait. Nothing a guest reads depends on which surface the screen shows.
+(`fixtures/probe-flip-pending`). On the ToadForce the built-in Windows'
+DirectDraw knowingly departs from them: it lets Lock and GetDC of that
+buffer through at once, since the screen no longer shows it, and a wait
+would only cost a game pictures. No GeForce was probed (#5181). The front
+buffer, whose picture is still to show, makes them wait or fail so, as
+on the Voodoo3; the S3s' drivers leave that one free. Nothing a guest
+reads depends on which surface the screen shows.
 
 ## 7. Interrupt
 
@@ -1281,11 +1285,12 @@ factor that is none.
 Without vertex fog the specular alpha is the vertex's own, and 255 for a lit
 vertex and for one whose layout has no specular colour, so a draw with
 `FOGENABLE` 1 and neither fog mode is fogged by what the program put there.
-(Direct3D 7's `ProcessVertices` writes a lit vertex's specular colour as 0,
-alpha included, with `SPECULARENABLE` 0. The card's lit vertices have 255
-with either value of that state, as Direct3D 8's have with it on.) With
-`FOGTABLEMODE` not 0 the vertex's factor isn't used, so the card doesn't
-work it out, where Direct3D writes it into the vertex all the same.
+(With `SPECULARENABLE` 0, Direct3D 7's `ProcessVertices` writes a lit
+vertex's specular colour as the source's, alpha included, or as 0 where the
+source has none. The card's lit vertices have 255 with either value of that
+state, as Direct3D 8's have with it on.) With `FOGTABLEMODE` not 0 the
+vertex's factor isn't used, so the card doesn't work it out, where Direct3D
+writes it into the vertex all the same.
 
 **Texture coordinates.** The upper half of a stage's `TEXCOORDINDEX` says
 what its coordinates are: 0 the vertex's set, 1 the normal in camera space,

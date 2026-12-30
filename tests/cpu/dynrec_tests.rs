@@ -938,6 +938,82 @@ fn lar_runs_in_translated_code() {
 }
 
 #[test]
+fn rdtsc_and_sfence_run_in_translated_code() {
+    // RDTSC at several places of a block, with registers and flags before
+    // and after it that it must keep, while the timer interrupts: at a
+    // fixed speed, where it counts instructions, and at one that changes,
+    // where it counts at the model's clock rate. With CR4.TSD its handler
+    // runs it, which level 0 may.
+    use rust_dos::timer::CpuSpeed;
+    for (speed, tsd) in [
+        (CpuSpeed::Fixed(3000), false),
+        (CpuSpeed::Max, false),
+        (CpuSpeed::Fixed(3000), true),
+        (CpuSpeed::Max, true),
+    ] {
+        let (mut a, mut b) = twins(|rig| {
+            rig.cpu.model = rust_dos::cpu::CpuModel::PentiumIII;
+            rig.cpu.cr4 = if tsd { rust_dos::cpu::CR4_TSD } else { 0 };
+            rig.cpu.set_tsc_speed(speed);
+            // Past 32 bits soon, so EDX changes.
+            rig.cpu.set_tsc(0xFFFF_FFFF - 5_000);
+            with_timer(rig, |a| {
+                a.rdtsc()?;
+                a.add(esi, eax)?;
+                a.adc(esi, edx)?;
+                a.mov(ebx, eax)?;
+                a.sfence()?;
+                a.stc()?;
+                a.rdtsc()?;
+                // CF is still the STC's.
+                a.adc(esi, edx)?;
+                a.sub(eax, ebx)?;
+                a.rol(esi, 3)?;
+                a.xor(esi, eax)
+            });
+        });
+        run_both(&mut a, &mut b);
+        assert!(b.cpu.edi() > 10, "IRQ 0 came {} times", b.cpu.edi());
+        assert!(b.cpu.tsc() > 0xFFFF_FFFF, "{speed:?}: {:X}", b.cpu.tsc());
+        if AVAILABLE {
+            assert_eq!(handled(&b, iced_x86::Mnemonic::Sfence), 0);
+            assert_eq!(handled(&b, iced_x86::Mnemonic::Rdtsc) > 0, tsd, "{speed:?}");
+        }
+    }
+}
+
+#[test]
+fn rdtsc_and_sfence_fault_in_a_block_as_in_their_handlers() {
+    // RDTSC at level 3 with CR4.TSD raises #GP(0) with the registers as
+    // they were. A Pentium II has no SFENCE: #UD.
+    use rust_dos::cpu::CpuModel;
+    for (model, vector) in [(CpuModel::PentiumIII, GP), (CpuModel::PentiumII, UD)] {
+        let (mut a, mut b) = twins(|rig| {
+            rig.cpu.model = model;
+            rig.record(vector);
+            rig.cpu.cr4 = rust_dos::cpu::CR4_TSD;
+            rig.ring3(|a| {
+                a.mov(eax, 0x1111u32)?;
+                a.mov(edx, 0x2222u32)?;
+                a.inc(ebx)?;
+                if model == CpuModel::PentiumIII {
+                    a.sfence()?;
+                    a.rdtsc()?;
+                } else {
+                    a.sfence()?;
+                }
+                a.mov(eax, 0x3333u32)?;
+                a.hlt()
+            });
+            rig.load(CODE, &asm32(CODE, to_ring3));
+        });
+        run_both(&mut a, &mut b);
+        assert_eq!(b.recorded().0, vector as u32);
+        assert_eq!(b.recorded(), a.recorded());
+    }
+}
+
+#[test]
 fn xlat_runs_in_translated_code() {
     // XLAT through a table of 256 bytes at DATA with 32-bit addresses, and
     // with a 16-bit address size (67 D7), where BX + AL wraps at 64K and
@@ -3762,6 +3838,539 @@ fn flags_set_in_one_block_reach_the_blocks_linked_after_it() {
     // Carries both ways.
     assert!((1..3000).contains(&b.cpu.ebx()), "{}", b.cpu.ebx());
     assert!((1..3000).contains(&b.cpu.ebp()), "{}", b.cpu.ebp());
+}
+
+type Code<'a> = &'a dyn Fn(&mut CodeAssembler) -> Result<(), IcedError>;
+
+/// Sum the arithmetic flags in EAX's EFLAGS into EBP.
+fn sum_flags(a: &mut CodeAssembler) -> Result<(), IcedError> {
+    a.and(eax, ARITH as i32)?;
+    a.imul_3(ebp, ebp, 33)?;
+    a.add(ebp, eax)
+}
+
+/// Set all the arithmetic flags, to other values nearly each time, from
+/// the numbers EDI counts through (a byte's addition: CF, PF, AF, ZF, SF
+/// and OF all come and go). EDX is changed.
+fn other_flags(a: &mut CodeAssembler) -> Result<(), IcedError> {
+    a.imul_3(edi, edi, 0x0019_660D)?;
+    a.add(edi, 0x3C6E_F35Fu32 as i32)?;
+    a.mov(edx, edi)?;
+    a.shr(edx, 12)?;
+    a.and(edx, 0xCACA)?;
+    a.add(dl, dh)
+}
+
+/// The block that `body` is in, and the one before it, which sets the
+/// flags and jumps to it.
+const FLAGS_BODY: u32 = CODE + 0x400;
+const FLAGS_TOP: u32 = CODE + 0x100;
+
+/// Twins with a loop of three blocks, linked to each other, which runs 3000
+/// times, with IRQ 0 interrupting it often: `before` and `other_flags`;
+/// `body`, which leaves the flags alone; and one in another page that adds
+/// EFLAGS up. FS is a segment of 256 bytes at DATA.
+fn flags_twins(setup: impl Fn(&mut Rig), before: Code, body: Code) -> (Rig, Rig) {
+    let tail = CODE + 0x1000;
+    twins(|rig| {
+        rig.set_gdt(FREE, seg_desc(DATA, 0xFF, DATA_R0, 0x4));
+        timer_handler(rig);
+        setup(rig);
+        rig.load(CODE, &asm32(CODE, |a| {
+            a.mov(ax, FREE as u32)?;
+            a.mov(fs, ax)?;
+            a.cld()?;
+            a.fninit()?;
+            a.xor(ebp, ebp)?;
+            start_timer(a)?;
+            a.jmp(FLAGS_TOP as u64)
+        }));
+        rig.load(FLAGS_TOP, &asm32(FLAGS_TOP, |a| {
+            before(a)?;
+            other_flags(a)?;
+            a.jmp(FLAGS_BODY as u64)
+        }));
+        rig.load(FLAGS_BODY, &asm32(FLAGS_BODY, |a| {
+            body(a)?;
+            a.jmp(tail as u64)
+        }));
+        rig.load(tail, &asm32(tail, |a| {
+            a.pushfd()?;
+            a.pop(eax)?;
+            sum_flags(a)?;
+            a.dec(ecx)?;
+            a.jnz(FLAGS_TOP as u64)?;
+            a.cli()?;
+            a.hlt()
+        }));
+    })
+}
+
+/// Run `flags_twins`.
+fn flags_into(setup: impl Fn(&mut Rig), before: Code, body: Code) -> (Rig, DynStats) {
+    let (mut a, mut b) = flags_twins(setup, before, body);
+    let stats = run_both(&mut a, &mut b);
+    (b, stats)
+}
+
+/// AL = the opcode byte of MOV EBX, EAX or MOV EAX, EBX (89 C3 or 8B C3),
+/// each for four passes in turn: long enough for the blocks around it to be
+/// linked again.
+fn changing_mov(a: &mut CodeAssembler) -> Result<(), IcedError> {
+    a.mov(eax, ecx)?;
+    a.shr(eax, 2)?;
+    a.and(eax, 1)?;
+    a.lea(eax, ptr(eax * 2 + 0x89))
+}
+
+#[test]
+fn flags_of_the_block_before_reach_the_blocks_after_a_plain_one() {
+    // (The timer deadline stops the chain before each block in turn.)
+    let (_, stats) = flags_into(|_| {}, &|_| Ok(()), &|a| a.mov(ebx, ecx));
+    if AVAILABLE {
+        // `EXIT_DEADLINE` and `EXIT_UNLINKED`.
+        assert!(stats.exits[5] > 10 && stats.exits[9] > 0, "{:?}", stats);
+    }
+}
+
+#[test]
+fn flags_of_the_block_before_are_in_the_cpu_wherever_the_code_stops() {
+    // In single steps, whose blocks hold one instruction and have no links.
+    let body: Code = &|a| {
+        a.mov(eax, CODE + 0x1000)?;
+        a.jmp(eax)
+    };
+    let (mut a, mut b) = flags_twins(|_| {}, &|_| Ok(()), body);
+    for step in 0..3000 {
+        a.cpu.step();
+        b.cpu.step();
+        assert_eq!(State::of(&a.cpu), State::of(&b.cpu), "step {step}");
+    }
+    if AVAILABLE {
+        assert!(b.cpu.dynrec.stats().runs > 1000);
+    }
+    // And with a state saved and loaded again after every batch, each
+    // ending elsewhere in the loop.
+    let (mut a, mut b) = flags_twins(|_| {}, &|_| Ok(()), body);
+    let load = |_, cpu: &mut Cpu| {
+        let state = rust_dos::savestate::machine::save(cpu);
+        rust_dos::savestate::machine::load(cpu, &state).unwrap();
+    };
+    lockstep_with(&mut a.cpu, &mut b.cpu, 50, 997, true, load).unwrap();
+}
+
+#[test]
+fn flags_of_the_block_before_reach_the_handler_of_a_fault() {
+    // The block's first memory operand is past FS's limit: the handler
+    // adds the frame's flags up and goes on after the instruction.
+    let faulting = |a: &mut CodeAssembler| a.mov(ebx, dword_ptr(0x200).fs());
+    let len = asm32(0, faulting).len() as i32;
+    let (_, stats) = flags_into(
+        |rig| {
+            rig.handler(GP, 0, |a| {
+                a.add(esp, 4)?;
+                a.mov(eax, dword_ptr(esp + 8))?;
+                sum_flags(a)?;
+                a.add(dword_ptr(esp), len)?;
+                a.iretd()
+            })
+        },
+        &|_| Ok(()),
+        &faulting,
+    );
+    if AVAILABLE {
+        // `EXIT_FAULT`.
+        assert!(stats.exits[1] > 100, "{:?}", stats);
+    }
+}
+
+#[test]
+fn flags_of_the_block_before_survive_a_store_into_the_rest_of_the_block() {
+    let store = |a: &mut CodeAssembler, at: u32| a.mov(byte_ptr(at), al);
+    let len = asm32(0, |a| store(a, FLAGS_BODY)).len() as u32;
+    let (_, stats) = flags_into(|_| {}, &changing_mov, &|a| {
+        store(a, FLAGS_BODY + len)?;
+        a.db(&[0x89, 0xC3])
+    });
+    if AVAILABLE {
+        assert!(stats.smc > 0, "{:?}", stats);
+    }
+}
+
+#[test]
+fn flags_of_the_block_before_survive_a_block_that_is_translated_again() {
+    // The block before rewrites the body, which it is linked to, and whose
+    // code finds that as it starts.
+    let (_, stats) = flags_into(
+        |_| {},
+        &|a| {
+            changing_mov(a)?;
+            a.mov(byte_ptr(FLAGS_BODY), al)
+        },
+        &|a| a.db(&[0x89, 0xC3]),
+    );
+    if AVAILABLE {
+        assert!(stats.stale > 0, "{:?}", stats);
+    }
+}
+
+#[test]
+fn flags_of_the_block_before_reach_an_interrupt_that_the_block_lets_through() {
+    // With IRQ 0 waiting, the OUT that unmasks it, and the STI, stop the
+    // block after them, and the interrupt's frame has the flags.
+    let (b, stats) = flags_into(
+        |_| {},
+        &|a| {
+            a.mov(al, 0xFF)?;
+            a.out(0x21, al)
+        },
+        &|a| {
+            a.mov(al, 0xFE)?;
+            a.out(0x21, al)?;
+            a.mov(ebx, ecx)
+        },
+    );
+    assert!(b.cpu.dynrec.calls().is_none_or(|calls| calls.port > 1000));
+    if AVAILABLE {
+        // `EXIT_AFTER`.
+        assert!(stats.exits[12] > 10, "OUT: {:?}", stats);
+    }
+    let (_, stats) = flags_into(|_| {}, &|a| a.cli(), &|a| {
+        a.sti()?;
+        a.mov(ebx, ecx)?;
+        a.mov(ebx, eax)
+    });
+    if AVAILABLE {
+        assert!(stats.exits[12] > 10, "STI: {:?}", stats);
+    }
+}
+
+#[test]
+fn flags_of_the_block_before_reach_the_interpreters_handlers() {
+    // SMSW and DAA run through their handlers: SMSW leaves the flags as
+    // they are, and DAA reads CF and AF. A REP STOSB and a REPE CMPSB too
+    // long for the translated loop, the second of which sets the flags, and
+    // an FCOM of empty registers, are translated, but run through theirs
+    // after all.
+    let (b, _) = flags_into(|_| {}, &|_| Ok(()), &|a| {
+        a.smsw(bx)?;
+        a.mov(eax, ecx)?;
+        a.daa()
+    });
+    if AVAILABLE {
+        assert!(handled(&b, Mnemonic::Smsw) > 1000 && handled(&b, Mnemonic::Daa) > 1000);
+    }
+    let (b, _) = flags_into(|_| {}, &|_| Ok(()), &|a| {
+        a.push(ecx)?;
+        a.push(edi)?;
+        a.mov(edi, DATA)?;
+        a.mov(ecx, 100u32)?;
+        a.rep().stosb()?;
+        a.pop(edi)?;
+        a.pop(ecx)
+    });
+    if AVAILABLE {
+        assert!(handled(&b, Mnemonic::Stosb) > 1000);
+    }
+    let (b, _) = flags_into(|_| {}, &|_| Ok(()), &|a| {
+        a.push(ecx)?;
+        a.push(edi)?;
+        a.mov(esi, DATA)?;
+        a.mov(edi, DATA + 0x800)?;
+        a.mov(ecx, 100u32)?;
+        a.repe().cmpsb()?;
+        a.pop(edi)?;
+        a.pop(ecx)
+    });
+    if AVAILABLE {
+        assert!(handled(&b, Mnemonic::Cmpsb) > 1000);
+    }
+    let (b, _) = flags_into(|_| {}, &|_| Ok(()), &|a| {
+        a.fcom_2(st0, st1)?;
+        a.mov(ebx, ecx)
+    });
+    if AVAILABLE {
+        assert!(handled(&b, Mnemonic::Fcom) > 1000);
+    }
+}
+
+#[test]
+fn flags_of_the_block_before_stay_as_an_instruction_leaves_them() {
+    // A shift by CL of 0, and REPE CMPSB of no bytes, keep them.
+    flags_into(|_| {}, &|_| Ok(()), &|a| {
+        a.push(ecx)?;
+        a.mov(ecx, 0u32)?;
+        a.shl(ebx, cl)?;
+        a.repe().cmpsb()?;
+        a.pop(ecx)
+    });
+}
+
+#[test]
+fn flags_of_the_block_before_survive_the_end_of_a_block_without_a_link() {
+    // The block's 64th and last instruction is a MOV SS: the execution
+    // loop runs the next one, as it is in the interrupt shadow.
+    flags_into(|_| {}, &|_| Ok(()), &|a| {
+        a.mov(dx, ss)?;
+        for _ in 0..62 {
+            a.mov(ebx, ecx)?;
+        }
+        a.mov(ss, dx)?;
+        a.mov(ebx, eax)
+    });
+    // And one that ends for its length alone, which has a link.
+    flags_into(|_| {}, &|_| Ok(()), &|a| (0..80).try_for_each(|_| a.mov(ebx, ecx)));
+}
+
+#[test]
+fn flags_of_the_block_before_survive_another_stack_top() {
+    // The body is translated for one stack top, and finds another in the
+    // second half of the passes.
+    let (_, stats) = flags_into(
+        |_| {},
+        &|a| {
+            let mut same = a.create_label();
+            a.cmp(ecx, 1500)?;
+            a.jne(same)?;
+            a.fincstp()?;
+            a.set_label(&mut same)?;
+            a.mov(ebx, ecx)
+        },
+        &|a| {
+            a.fld1()?;
+            a.fadd_2(st0, st0)?;
+            a.fstp(dword_ptr(DATA + 0x100))
+        },
+    );
+    if AVAILABLE {
+        // `EXIT_TOP`.
+        assert!(stats.exits[16] > 0, "{:?}", stats);
+    }
+}
+
+#[test]
+fn flags_are_where_the_code_after_a_jump_within_the_block_has_them() {
+    // The jump goes past an SMSW, which its handler runs: the flags are in
+    // the register at the jump, and in the CPU after the handler.
+    let (b, _) = flags_into(|_| {}, &|_| Ok(()), &|a| {
+        let mut skip = a.create_label();
+        a.jb(skip)?;
+        a.smsw(bx)?;
+        a.set_label(&mut skip)?;
+        a.mov(ebx, ecx)
+    });
+    if AVAILABLE {
+        let ran = handled(&b, Mnemonic::Smsw);
+        assert!((500..2500).contains(&ran), "SMSW ran {ran} times");
+    }
+    // The other way round: DAA's handler leaves other flags than those in
+    // the register in the CPU, where they are at the jump, and the INC it
+    // goes past puts them in the register.
+    let (b, _) = flags_into(|_| {}, &|_| Ok(()), &|a| {
+        let mut skip = a.create_label();
+        a.mov(eax, edi)?;
+        a.daa()?;
+        a.jb(skip)?;
+        a.inc(esi)?;
+        a.set_label(&mut skip)?;
+        a.mov(ebx, ecx)
+    });
+    let ran = b.cpu.esi();
+    assert!((500..2500).contains(&ran), "INC ran {ran} times");
+    if AVAILABLE {
+        assert!(handled(&b, Mnemonic::Daa) > 1000);
+    }
+}
+
+#[test]
+fn flags_of_the_block_before_go_through_calls_returns_and_interrupts() {
+    // A call through a register and its return, a far call within the code
+    // segment and its return, and INT 60h, whose handler adds the frame's
+    // flags up.
+    let (near, far) = (CODE + 0x2000, CODE + 0x3000);
+    flags_into(
+        |rig| {
+            rig.load(near, &asm32(near, |a| a.ret()));
+            rig.load(far, &asm32(far, |a| {
+                a.mov(ebx, ecx)?;
+                a.retf()
+            }));
+            rig.handler(0x60, 0, |a| {
+                a.mov(eax, dword_ptr(esp + 8))?;
+                sum_flags(a)?;
+                a.iretd()
+            });
+        },
+        &|_| Ok(()),
+        &|a| {
+            a.mov(eax, near)?;
+            a.call(eax)?;
+            a.db(&[0x9A])?;
+            a.dd(&[far])?;
+            a.dw(&[CODE32])?;
+            a.int(0x60)
+        },
+    );
+}
+
+#[test]
+fn flags_a_handler_leaves_reach_the_next_block_whichever_way_the_block_ends() {
+    // DAA runs through its handler, which leaves the flags in the CPU;
+    // then the block goes on to the next by a jump, a jump through a
+    // register, a call, a return, conditional jumps that are taken or
+    // not (the block goes on after them, or ends with them as its 64th
+    // instruction), a JECXZ, and a far return.
+    let next = CODE + 0x1800;
+    let fill = |a: &mut CodeAssembler| (0..62).try_for_each(|_| a.mov(edx, ecx));
+    let to_next: [(&str, Code); 12] = [
+        ("jmp", &|a| a.jmp(next as u64)),
+        ("jmp register", &|a| a.jmp(ebx)),
+        ("call", &|a| a.call(next as u64)),
+        ("call register", &|a| a.call(ebx)),
+        ("ret", &|a| a.ret()),
+        ("jc", &|a| a.jb(next as u64)),
+        ("jbe", &|a| a.jbe(next as u64)),
+        ("jl", &|a| a.jl(next as u64)),
+        ("jc at the end", &|a| {
+            fill(a)?;
+            a.jb(next as u64)
+        }),
+        ("jbe at the end", &|a| {
+            fill(a)?;
+            a.jbe(next as u64)
+        }),
+        ("jecxz", &|a| a.jecxz(FLAGS_BODY as u64 + 0x40)),
+        ("retf", &|a| a.retf()),
+    ];
+    for (way, end) in to_next {
+        let (b, _) = flags_into(
+            |rig| {
+                rig.load(next, &asm32(next, |a| {
+                    a.pushfd()?;
+                    a.pop(eax)?;
+                    a.mov(esp, esi)?;
+                    sum_flags(a)?;
+                    a.jmp(FLAGS_BODY as u64 + 0x180)
+                }));
+                rig.load(FLAGS_BODY + 0x180, &asm32(FLAGS_BODY + 0x180, |a| a.jmp(CODE as u64 + 0x1000)));
+            },
+            &|a| {
+                a.mov(esi, esp)?;
+                a.push(CODE32 as u32)?;
+                a.push(next)?;
+                a.mov(ebx, next)?;
+                a.mov(eax, edi)
+            },
+            &|a| {
+                a.daa()?;
+                end(a)?;
+                // Conditional jumps not taken: as `next`, from here.
+                a.pushfd()?;
+                a.pop(eax)?;
+                a.mov(esp, esi)?;
+                sum_flags(a)
+            },
+        );
+        if AVAILABLE {
+            assert!(handled(&b, Mnemonic::Daa) > 1000, "{way}");
+        }
+    }
+}
+
+#[test]
+fn flags_a_function_leaves_reach_each_place_it_returns_to() {
+    // A function returns to twelve places in turn, more than its return
+    // has links for, with other flags each time. The instruction at the
+    // sixth changes every four passes, so the block there goes and the
+    // return's link to it ends.
+    let f = CODE + 0x1000;
+    let (mut a, mut b) = twins(|rig| {
+        rig.load(f, &asm32(f, |a| {
+            other_flags(a)?;
+            a.ret()
+        }));
+        // MOV [at], AL is the first instruction after `changing_mov`.
+        let top = CODE + 0x40;
+        let start = |a: &mut CodeAssembler, at: u32| {
+            changing_mov(a)?;
+            a.mov(byte_ptr(at), al)
+        };
+        let place = |a: &mut CodeAssembler| {
+            a.pushfd()?;
+            a.pop(eax)?;
+            sum_flags(a)
+        };
+        let len = |code: Code| asm32(top, code).len() as u32;
+        let one = len(&|a| a.call(f as u64)) + len(&place);
+        let at = top + len(&|a| start(a, CODE)) + 5 * one + len(&|a| a.call(f as u64));
+        rig.load(CODE, &asm32(CODE, |a| {
+            a.xor(ebp, ebp)?;
+            a.mov(ecx, 500u32)?;
+            a.jmp(top as u64)
+        }));
+        rig.load(top, &asm32(top, |a| {
+            start(a, at)?;
+            for k in 0..12 {
+                a.call(f as u64)?;
+                if k == 5 {
+                    a.db(&[0x89, 0xC3])?;
+                }
+                place(a)?;
+            }
+            a.dec(ecx)?;
+            a.jnz(top as u64)?;
+            a.hlt()
+        }));
+    });
+    let stats = run_both(&mut a, &mut b);
+    if AVAILABLE {
+        assert!(stats.stale > 0 && stats.return_misses > 0, "{:?}", stats);
+    }
+}
+
+#[test]
+fn flags_of_the_block_before_reach_a_fault_at_the_code_segments_limit() {
+    // Two blocks run linked under a code segment that holds both, then
+    // under one that ends within the second: it doesn't start, and the
+    // interpreter runs it up to the #GP(0), whose frame has the flags the
+    // first block set.
+    let (first, second) = (CODE + 0x100, CODE + 0x200);
+    let (mut a, mut b) = twins(|rig| {
+        rig.record(GP);
+        rig.set_gdt(FREE, seg_desc(0, 0x1_FFFF, CODE_R0, 0x4));
+        rig.set_gdt(FREE + 8, seg_desc(0, second + 6, CODE_R0, 0x4));
+        let far_jump = |a: &mut CodeAssembler, selector: u16| {
+            a.db(&[0xEA])?;
+            a.dd(&[first])?;
+            a.dw(&[selector])
+        };
+        rig.load(CODE, &asm32(CODE, |a| {
+            a.mov(ecx, 50u32)?;
+            far_jump(a, FREE)
+        }));
+        rig.load(first, &asm32(first, |a| {
+            a.cmp(ecx, 2)?;
+            a.jmp(second as u64)
+        }));
+        rig.load(second, &asm32(second, |a| {
+            // 5 bytes and 5: the limit is in the second.
+            a.mov(ebx, 1u32)?;
+            a.mov(ebx, 2u32)?;
+            a.dec(ecx)?;
+            a.cmp(ecx, 1)?;
+            a.jne(first as u64)?;
+            far_jump(a, FREE + 8)
+        }));
+    });
+    let stats = run_both(&mut a, &mut b);
+    let (vector, stack) = b.recorded();
+    assert_eq!((vector, stack[1]), (GP as u32, second + 5));
+    // 1 - 2: CF, PF, AF and SF. (The CMP before the far jump set ZF and PF.)
+    assert_eq!(stack[3] & ARITH, 0x95, "EFLAGS {:08X}", stack[3]);
+    if AVAILABLE {
+        // `EXIT_LIMIT`.
+        assert!(stats.exits[8] > 0, "{:?}", stats);
+    }
 }
 
 #[test]
@@ -8039,7 +8648,7 @@ fn fpu_single_stores_round_as_the_control_word_says_on_both_cores() {
 /// Doubles whose sums round differently at 53 and at 24 bits, and those a
 /// narrow sum leaves to the 80 bits: infinities, a NaN, a denormal, and
 /// numbers whose sums leave a double's or a single's range.
-const NARROW_DOUBLES: [u64; 17] = [
+const NARROW_DOUBLES: [u64; 18] = [
     0x3FF0_0000_0000_0000, // 1
     0x3E70_0000_0001_0000, // 2^-24 + 2^-60
     0x3E70_0000_0000_0000, // 2^-24
@@ -8057,6 +8666,7 @@ const NARROW_DOUBLES: [u64; 17] = [
     0x7FF0_0000_0000_0000, // infinity
     0x7FF8_0000_0000_0001, // a NaN
     0xB690_0000_0000_0000, // -2^-150
+    0x4660_0000_0100_0000, // 2^103 + 2^75
 ];
 /// The control words the sums run with, four to a run: every precision
 /// (53, 24 and 64 bits, and the precision field's unused value) with
@@ -8176,15 +8786,21 @@ fn fpu_sums_round_to_the_control_words_precision_on_both_cores() {
     // bits of exponent, where a single's denormals would round up.
     let (min_single, minus_tiny) = (13, 16);
     assert_eq!(sum(min_single, minus_tiny, 1), 2f64.powi(-126) - 2f64.powi(-150));
-    // Sums whose doubles have 24 bits, which the recompiler's code stores
-    // as they are: beyond a single's range, and in its denormals' range,
-    // both kept with the 80 bits' exponent; and zeros, with their signs.
+    // Sums whose doubles have 24 bits: beyond a single's range, and in its
+    // denormals' range, both kept with the 80 bits' exponent (x86-64's code
+    // stores them as they are, and ARM64's leaves them to the routine); and
+    // zeros, with their signs.
     let (minus_one, zero, minus_zero, max_single) = (4, 7, 8, 12);
     assert_eq!(sum(max_single, max_single, 1), 2f64.powi(129) - 2f64.powi(105));
     assert_eq!(sum(minus_tiny, minus_tiny, 1), -2f64.powi(-149));
     assert_eq!(sum(one, minus_one, 1).to_bits(), 0);
     assert_eq!(sum(zero, minus_zero, 1).to_bits(), 0);
     assert_eq!(sum(minus_zero, minus_zero, 1).to_bits(), 0x8000_0000_0000_0000);
+    // The largest single and just over half its last bit round up to
+    // 2^128, which is past the singles: ARM64's code, which rounds through
+    // a single, has to leave the sum to the routine.
+    let over_half = 17;
+    assert_eq!(sum(max_single, over_half, 1), 2f64.powi(128));
     // At 64 bits the sum keeps what a double hasn't, and stores as the
     // double it rounds to.
     assert_eq!(sum(one, more, 2), 1.0 + 2f64.powi(-24));
@@ -8280,8 +8896,15 @@ fn fpu_sums_translated_inline_match_the_handlers_on_millions_of_operands() {
     for hint in [0x027Fu16, 0x007F, 0x0E7F, 0x0C7F] {
         for round in 0..rounds {
             let mut rng = SplitMix(0x4118_0000 ^ u64::from(hint) << 32 ^ round);
-            let operands: Vec<(u64, u64, u32, u32)> =
-                (0..PAIRS).map(|_| sum_operands(&mut rng)).collect();
+            let operands: Vec<(u64, u64, u32, u32)> = (0..PAIRS)
+                .map(|k| {
+                    if k % 16 == 0 {
+                        single_end_operands(&mut rng)
+                    } else {
+                        sum_operands(&mut rng)
+                    }
+                })
+                .collect();
             let (mut a, mut b) = twins(|rig| {
                 rig.write16(control, hint);
                 let bytes: Vec<u8> = operands
@@ -9040,6 +9663,32 @@ fn sum_operands(rng: &mut SplitMix) -> (u64, u64, u32, u32) {
         _ => rng.below(64) as u32,
     };
     (x, y, single, int)
+}
+
+/// As `sum_operands`, at the ends of a single's normal range, which
+/// ARM64's inline code to 24 bits to nearest checks for, as it rounds
+/// through a single: x has 24 bits, at or next to a power of two in two
+/// of three, and lies from 2^-127 to 2^-125 or from 2^126 to 2^128. y is
+/// less than x's last bit, so x + y is exact before it is rounded, and
+/// may round up past the end. (Not one of `sum_operands`' kinds: the
+/// sequences of
+/// `fpu_values_kept_through_random_sequences_are_the_handlers` come from
+/// the same numbers, and would all be others.)
+fn single_end_operands(rng: &mut SplitMix) -> (u64, u64, u32, u32) {
+    // The significand bits of a double that a single has too.
+    const MAN: u64 = ((1 << 23) - 1) << 29;
+    let sign = rng.below(2) << 63;
+    let exponent: u64 = [1023 - 127, 1023 - 126, 1023 + 126, 1023 + 127][rng.below(4) as usize];
+    let man = match rng.below(3) {
+        0 => 0,
+        1 => MAN,
+        _ => rng.next() & MAN,
+    };
+    let x = sign | exponent << 52 | man;
+    // From next to nothing to nearly x's last bit, at and around half.
+    let low: u64 = [1, 0x0FFF_FFFF, 0x1000_0000, 0x1000_0001, 0x1FFF_FFFF][rng.below(5) as usize];
+    let y = f64::from_bits(x | low) - f64::from_bits(x);
+    (x, y.to_bits(), (y as f32).to_bits(), rng.next() as u32)
 }
 
 #[test]
@@ -12757,9 +13406,9 @@ fn sse_misaligned_operands_fault_as_the_handlers_fault() {
 }
 
 #[test]
-fn sse_stores_to_video_memory_and_code_pages_are_the_handlers() {
-    // Video memory through `jit_dev_write`, the code's block through the
-    // handlers.
+fn sse_stores_to_video_memory_and_code_pages_are_translated() {
+    // Video memory through `jit_dev_write`, the code's block of RAM a dword
+    // at a time as `Uop::Store` writes there.
     let b = sse_fault_loop(
         UD,
         |rig| {
@@ -12781,6 +13430,67 @@ fn sse_stores_to_video_memory_and_code_pages_are_the_handlers() {
     );
     assert_eq!(b.cpu.ebx(), 100);
     assert_eq!(b.read32(CODE + 0x20), 0x0101_0101u32.wrapping_mul(396));
+    if AVAILABLE && cfg!(target_arch = "x86_64") {
+        assert_eq!(handled(&b, Mnemonic::Movups), 0);
+        assert_eq!(handled(&b, Mnemonic::Movq), 0);
+    }
+}
+
+#[test]
+fn an_sse_store_into_the_rest_of_its_block_is_seen() {
+    // MOVAPS and MOVQ write the 16 and 8 bytes after them in their own
+    // block, with the count as the immediate of an ADD there: EAX and EDX
+    // sum 100..1.
+    let (lp, copy) = (CODE + 0x100, DATA);
+    let adds = |a: &mut CodeAssembler| {
+        a.db(&[0x05, 0, 0, 0, 0])?; // ADD EAX, 0
+        a.db(&[0x90; 11])
+    };
+    let last = |a: &mut CodeAssembler| {
+        a.db(&[0x81, 0xC2, 0, 0, 0, 0])?; // ADD EDX, 0
+        a.db(&[0x90; 2])
+    };
+    let (mut a, mut b) = twins(|rig| {
+        rig.cpu.model = rust_dos::cpu::CpuModel::PentiumIII;
+        rig.cpu.cr4 |= 0x200;
+        rig.load(copy, &asm32(copy, adds));
+        rig.load(copy + 16, &asm32(copy, last));
+        rig.load(CODE, &asm32(CODE, |a| {
+            a.xor(eax, eax)?;
+            a.xor(edx, edx)?;
+            a.mov(ecx, 100u32)?;
+            a.jmp(lp as u64)
+        }));
+        let start = |a: &mut CodeAssembler| {
+            a.mov(byte_ptr(copy + 1), cl)?;
+            a.mov(byte_ptr(copy + 18), cl)?;
+            a.movaps(xmm0, xmmword_ptr(copy))?;
+            a.movq(mm0, qword_ptr(copy + 16))?;
+            a.movaps(xmmword_ptr(lp + 0x30), xmm0)?;
+            a.movq(qword_ptr(lp + 0x40), mm0)
+        };
+        let len = asm32(lp, start).len();
+        rig.load(lp, &asm32(lp, |a| {
+            start(a)?;
+            for _ in len..0x30 {
+                a.nop()?;
+            }
+            adds(a)?;
+            last(a)?;
+            a.dec(ecx)?;
+            a.jnz(lp as u64)?;
+            a.hlt()
+        }));
+    });
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!((b.cpu.eax(), b.cpu.edx()), (5050, 5050));
+    if AVAILABLE {
+        assert!(stats.smc > 0, "{stats:?}");
+    }
+    if AVAILABLE && cfg!(target_arch = "x86_64") {
+        assert_eq!(handled(&b, Mnemonic::Movaps), 0);
+        assert_eq!(handled(&b, Mnemonic::Movq), 0);
+    }
 }
 
 #[test]

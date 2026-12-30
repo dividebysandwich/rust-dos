@@ -688,6 +688,10 @@ fn open(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
         v.media = media;
         return 0;
     }
+    // The window is USER32's: map it in a program that doesn't import it.
+    if crate::win32::loader::map_builtin_named(cpu, "USER32.DLL").is_none() {
+        return MCIERR_CREATEWINDOW;
+    }
     // The class and the caption are the second and third arguments.
     let ex_style = if p.no_parent_notify && !is_mpeg(cpu, i) {
         window::WS_EX_NOPARENTNOTIFY

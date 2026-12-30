@@ -78,7 +78,7 @@ runs:
         PREFIX: ${{ steps.prefix.outputs.prefix }}
       run: |
         cd "$RUNNER_TEMP"
-        curl -fsSL -o sdl3.tar.gz \
+        curl -fsSL --retry 7 --retry-all-errors -o sdl3.tar.gz \
           "https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL3-$SDL_VERSION.tar.gz"
         tar xzf sdl3.tar.gz
         cmake -S "SDL3-$SDL_VERSION" -B sdl3-build -DCMAKE_BUILD_TYPE=Release \

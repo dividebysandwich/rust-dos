@@ -157,11 +157,11 @@ fn found(cpu: &mut Cpu, flags: u32, segptr: u32) -> Option<Found> {
     let mut skip = 0;
     let kind = if flags & wmci::MCI_OPEN_TYPE != 0 {
         string_at(cpu, 8)
-    } else if let Some((kind, rest)) = element.split_once('!') {
-        // "type!element" names both. The device is named by the element
-        // alone, as WINMM names its own (`mci::open`), and the driver
-        // opens the element alone. A character is a byte of the
-        // program's string.
+    } else if let Some((kind, rest)) = wmci::device_and_file(&element) {
+        // "type!element" names both, as in a command string
+        // (`mci::open_by_name`). The device is named by the element
+        // alone, and the driver opens the element alone. A character is a
+        // byte of the program's string.
         skip = kind.chars().count() as u32 + 1;
         let kind = kind.to_string();
         element = rest.to_string();

@@ -50,6 +50,7 @@ fits what you want to play.
 | [test-resources.md](test-resources.md) | What to commit so that a check can be repeated, what never to commit, which screenshots may illustrate the documentation, and how save states are cached |
 | [regression-programs.md](regression-programs.md) | Which programs and fixture scenes reach each area of the emulator, for a pull request's regression check |
 | [comparing-builds.md](comparing-builds.md) | How to compare two builds' pictures and speed, when a lower count of work is enough, and how to choose a regression check's tier and programs |
+| [speed-ranges.md](speed-ranges.md) | How to measure a game's speed range (`cycles=auto MIN-IDEAL`) for the almanac: what the two speeds have to meet, and the check that the game keeps its pace |
 | [timing-tool.md](timing-tool.md) | `tools/timing.py`, which times main against a branch on Windows: its folders, a scene's files, its steps and the checks of each run |
 | [86box-games.md](86box-games.md) | Running a DOS or Windows game in 86Box to compare it with rust-dos: the machine presets of `tools/game_86box.py`, the disk images, and DOS start files with EMS, XMS and upper memory |
 | [cpu-tests.md](cpu-tests.md) | The CPU conformance suites against real hardware |

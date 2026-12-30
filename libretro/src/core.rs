@@ -1059,7 +1059,9 @@ impl Core {
         // them, are composed and handed over again. A card's picture that
         // the GPU has is laid under all of `screen`.
         let on_gpu = voodoo_gl || toadforce.is_some();
+        let film = bus.sync_film().is_some() && !on_gpu;
         let covered = on_gpu
+            || film
             || self.ui.is_open()
             || self.ui.overlay_shown()
             || self.wheel_view.is_some()
@@ -1074,6 +1076,9 @@ impl Core {
         // (The picture is all there at half the size only where nothing
         // goes over it.)
         self.screen.doubled &= !covered && !video::overlay::draws_cursors(bus);
+        if film {
+            video::film::draw(&mut self.screen, bus);
+        }
         video::overlay::draw_cursors_with_pointer(
             &mut self.screen,
             bus,

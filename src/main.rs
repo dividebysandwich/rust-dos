@@ -624,6 +624,7 @@ fn main() -> Result<ExitCode, String> {
     // window and let go where the program's cursor leaves the screen.
     let mut auto_capture = rust_dos::mouse_capture::AutoCapture::default();
     let mut focused = true;
+    let mut priority = rust_dos::priority::HostPriority::default();
     // The button whose click captured the mouse, whose release the program
     // doesn't see either.
     let mut capturing_click: Option<MouseButton> = None;
@@ -2513,6 +2514,14 @@ fn main() -> Result<ExitCode, String> {
             || rewinding.holding()
             || rewinding.paused()
             || slot_job.is_some();
+        // Above normal priority on a busy Windows host while somebody
+        // plays (`priority`).
+        priority.set(settings.priority.above(rust_dos::priority::Run {
+            waiting,
+            in_front: display.window().has_input_focus(),
+            real_time: det.is_none() && !pacer.fast_forward(),
+            remote: args.debug_server.is_some(),
+        }));
         // The Mixer page plays the sources' last seconds again while the
         // window pauses the program, from their start each time it does.
         cpu.bus.mixer.set_play_preview(ui_pauses && ui.previews_mixer());
@@ -3364,6 +3373,8 @@ fn main() -> Result<ExitCode, String> {
         } else {
             0..0
         };
+        // A ReelMagic card's film, which goes over the machine's picture.
+        let film = cpu.bus.sync_film().filter(|_| !voodoo_gl && !toadforce_gl);
         let render_time = render_start.elapsed();
         profile::set_host(Zone::FrameCompose);
         // Each eye's picture, for the VFX1 worn in the headset.
@@ -3401,6 +3412,7 @@ fn main() -> Result<ExitCode, String> {
             wheel_view.is_some(),
             osk.is_open(),
             hotkey_help.is_some(),
+            film,
         );
         // The monitor follows the machine: a reset is a power on, another
         // frequency a resync.
@@ -3452,6 +3464,7 @@ fn main() -> Result<ExitCode, String> {
             // monitor shows the cursors in its phosphor's colour, but not
             // the settings window.
             let overlay = if clipboard.draws(&cpu.bus)
+                || film.is_some()
                 || ui.is_open()
                 || ui.overlay_shown()
                 || ui.sound_viz_shown()
@@ -3491,6 +3504,9 @@ fn main() -> Result<ExitCode, String> {
                 && !recorder.is_active()
                 && sound_recording.is_none()
                 && video_recording.is_none();
+            if film.is_some() {
+                video::film::draw(&mut screen, &cpu.bus);
+            }
             video::overlay::draw_cursors(&mut screen, &cpu.bus, cursor_visible);
             video::mono::apply_rows(&mut screen, settings.monochrome, composed_rows.clone());
             if let Some(look) = &power_look {
@@ -3734,6 +3750,9 @@ fn main() -> Result<ExitCode, String> {
         pacer.wait_for_next_frame(waiting, |frame| dbg.wait_for_request(frame));
         cpu.bus.host_frames.lap(Phase::Wait);
     }
+    // Nobody plays any more, and finishing a recording or a print job can
+    // take long enough for the player to be in another program.
+    priority.set(false);
     game_speed.write(&mut cpu.bus);
     // A game that still plays ends with the window.
     lookups.game_left(&mut host!());

@@ -7,8 +7,9 @@
 //! 1216h, 1220h), DOS's interface for Windows' DOSMGR (AX=1607h BX=0015h),
 //! the expanded memory manager's part of Windows' start and exit (AX=1605h,
 //! 1606h), Windows' installation and version checks (AX=1600h, 160Ah) from
-//! a DOS program the built-in Windows started, and SHARE's installation
-//! check (AX=1000h) while the built-in Windows runs, are there.
+//! a DOS program the built-in Windows started, SHARE's installation check
+//! (AX=1000h) while the built-in Windows runs, and the ReelMagic card's
+//! driver (AH=98h), are there.
 //! Every other function leaves the registers untouched, which callers read
 //! as "not installed" (AL stays 00h for the usual install checks, AX stays
 //! 1687h for the DPMI check with the host off, ...).
@@ -32,6 +33,8 @@ fn point_es_di(cpu: &mut Cpu, at: Option<usize>) {
 
 pub fn handle(cpu: &mut Cpu) {
     match cpu.ax() {
+        // The ReelMagic card's driver.
+        0x9800..=0x98FF if cpu.bus.reelmagic.is_some() => crate::reelmagic::multiplex(cpu),
         // XMS driver installation check: AL=80h.
         0x4300 => cpu.set_ax(0x4380),
         // XMS driver entry point in ES:BX.

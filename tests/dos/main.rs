@@ -25,6 +25,7 @@ mod exec_tests;
 mod extender_support_tests;
 mod fat_image_tests;
 mod file_table_tests;
+mod int21_interrupts_tests;
 mod int21_reproduction;
 mod int21_test;
 mod ivt_tests;

@@ -84,6 +84,7 @@ impl Uop {
             Uop::MemRef { .. }
             | Uop::LoadSeg { .. }
             | Uop::Lar { .. }
+            | Uop::Tsc { .. }
             | Uop::SsLoaded { .. }
             | Uop::In { .. }
             | Uop::Out { .. }

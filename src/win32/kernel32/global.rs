@@ -187,6 +187,7 @@ pub(super) fn global_free(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             set_error(cpu, ERROR_INVALID_HANDLE);
             return Some(handle);
         };
+        crate::win32::user32::input::forget_clipboard_text_copy(cpu, handle);
         let m = process(cpu).moveables.remove(i);
         if m.block != 0 {
             let _ = memory::free(cpu, heap, m.block);

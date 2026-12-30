@@ -1695,6 +1695,22 @@ pub fn global_bytes(cpu: &mut Cpu, handle: u32) -> Option<Vec<u8>> {
     global::block_bytes(cpu, handle)
 }
 
+/// Give a clipboard-created moveable copy back to its process's heap.
+pub(crate) fn free_clipboard_copy(cpu: &mut Cpu, pid: u32, handle: u32) {
+    let Some(index) = cpu.bus.win32.processes.iter().position(|process| process.id == pid) else {
+        return;
+    };
+    let mut process = std::mem::take(&mut cpu.bus.win32.processes[index]);
+    if let Some(i) = process.moveables.iter().position(|entry| entry.handle == handle) {
+        let entry = process.moveables.remove(i);
+        if entry.block != 0 {
+            process.heap.free(&process.memory, &mut cpu.bus, entry.block);
+        }
+        process.heap.free(&process.memory, &mut cpu.bus, handle - 4);
+    }
+    cpu.bus.win32.processes[index] = process;
+}
+
 /// A moveable block with `bytes` for the running process, made without a
 /// page fault and with the last error left alone: its handle, or None.
 pub fn global_moveable_of(cpu: &mut Cpu, bytes: &[u8]) -> Option<u32> {

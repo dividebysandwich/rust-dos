@@ -190,8 +190,8 @@ static APIS: &[Api16] = &[
     win32("CloseClipboard", 138, "", U, "CloseClipboard", b'b'),
     win32("EmptyClipboard", 139, "", U, "EmptyClipboard", b'b'),
     win32("GetClipboardOwner", 140, "", U, "GetClipboardOwner", b'w'),
-    rust("SetClipboardData", 141, "ww", zero),
-    rust("GetClipboardData", 142, "w", zero),
+    rust("SetClipboardData", 141, "ww", super::clipboard::set_text),
+    rust("GetClipboardData", 142, "w", super::clipboard::get_text),
     win32(
         "CountClipboardFormats",
         143,

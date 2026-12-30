@@ -112,3 +112,15 @@ from 1999-01-01 12:00:00.
 | 15000 | 15000000010 | 48145 | `349269ca517082e355f360db72056199` | `66cd87f23941ef76be926a195b7c1058` |
 | 17000 | 17000000010 | 53582 | `d7d28d0858425b94d132717ce8a83ed7` | `66cd87f23941ef76be926a195b7c1058` |
 | 18000 | 18000000010 | 56297 | `852e239ccb1e52ff08d4dd0f9898d02d` | `66cd87f23941ef76be926a195b7c1058` |
+
+## Scene: clipboard
+
+    python fixtures/run.py fixtures/notepad-98se/clipboard.plan.json \
+        --setup s3 --exe RUST-DOS --work WORK --name NAME \
+        --arg game=FOLDER
+
+The S3 setup runs at 800×600 in 16-bit color, with a Pentium and 32 MB.
+The plan starts Notepad at the DOS prompt, types and selects one line,
+then uses Edit, Copy and Edit, Paste to duplicate it. The guest log
+posts WM_COPY and WM_PASTE to its edit control. This reaches the shared
+clipboard APIs also used by the Win16 OLE clipboard.

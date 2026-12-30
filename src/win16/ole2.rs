@@ -44,7 +44,15 @@ use crate::win32::com::{
 };
 
 pub(super) mod active;
+pub(super) mod clipboard;
+pub(super) mod link_moniker;
+pub(crate) mod lock_bytes;
 mod medium;
+pub(super) mod memory_stream;
+pub(super) mod moniker;
+mod object;
+pub(super) mod persist_stream;
+pub(super) mod rot;
 
 const K: &str = "KERNEL32.DLL";
 
@@ -112,6 +120,8 @@ pub struct Ole16 {
     active_objects: Since<ACTIVE_OBJECTS_SAVED, Vec<Class>>,
     active_proxies: Since<ACTIVE_OBJECTS_SAVED, Vec<active::proxy::Proxy>>,
     next_active_proxy: Since<ACTIVE_OBJECTS_SAVED, u32>,
+    rot: Since<{ rot::SAVED }, rot::Table>,
+    clipboard_provider: Since<264, clipboard::owner::Provider>,
 }
 
 crate::state_fields!(Ole16 {
@@ -125,7 +135,9 @@ crate::state_fields!(Ole16 {
     guid_seed,
     active_objects,
     active_proxies,
-    next_active_proxy
+    next_active_proxy,
+    rot,
+    clipboard_provider
 });
 
 /// What COMPOBJ, OLE2 and OLE2DISP keep for one task, as the real ones
@@ -241,6 +253,8 @@ pub fn task_ended(cpu: &mut Cpu, task: u16) {
         super::module::release(cpu, handle);
     }
     active::remove_task(cpu, task);
+    rot::remove_task(cpu, task);
+    clipboard::owner::task_ended(cpu, task);
     let o = ole(cpu);
     o.tasks.retain(|t| t.task != task);
     o.classes.retain(|c| c.task != task);
@@ -402,19 +416,19 @@ pub static OLE2: Def = Def {
         missing("OleRun", 14),
         missing("OleIsRunning", 16),
         missing("OleLockRunning", 17),
-        missing("ReadClassStg", 18),
-        missing("WriteClassStg", 19),
+        rust("ReadClassStg", 18, "ll", read_class_stg),
+        rust("WriteClassStg", 19, "ll", write_class_stg),
         rust("ReadClassStm", 20, "SS", read_class_stm),
-        missing("WriteClassStm", 21),
+        rust("WriteClassStm", 21, "ll", persist_stream::write_class),
         missing("BindMoniker", 22),
         missing("MkParseDisplayName", 23),
-        missing("OleSaveToStream", 24),
+        rust("OleSaveToStream", 24, "ll", persist_stream::save),
         missing("OleLoadFromStream", 25),
-        missing("CreateBindCtx", 26),
-        missing("CreateItemMoniker", 27),
-        missing("CreateFileMoniker", 28),
-        missing("CreateGenericComposite", 29),
-        missing("GetRunningObjectTable", 30),
+        rust("CreateBindCtx", 26, "ll", link_moniker::create_bind_ctx),
+        rust("CreateItemMoniker", 27, "lll", link_moniker::create_item),
+        rust("CreateFileMoniker", 28, "ll", moniker::create_file),
+        rust("CreateGenericComposite", 29, "lll", link_moniker::compose),
+        rust("GetRunningObjectTable", 30, "ll", rot::get_table),
         missing("OleGetMalloc", 31),
         rust("ReleaseStgMedium", 32, "S", medium::release),
         missing("ReadStringStream", 33),
@@ -433,13 +447,13 @@ pub static OLE2: Def = Def {
         missing("MonikerRelativePathTo", 46),
         missing("MonikerCommonPrefixWith", 47),
         missing("IsAccelerator", 48),
-        missing("OleSetClipboard", 49),
-        missing("OleGetClipboard", 50),
-        missing("OleDuplicateData", 51),
+        rust("OleSetClipboard", 49, "l", clipboard::owner::set),
+        rust("OleGetClipboard", 50, "l", clipboard::get),
+        rust("OleDuplicateData", 51, "www", medium::duplicate_data),
         missing("OleGetIconOfFile", 52),
         missing("OleGetIconOfClass", 53),
-        missing("CreateILockBytesOnHGlobal", 54),
-        missing("GetHGlobalFromILockBytes", 55),
+        rust("CreateILockBytesOnHGlobal", 54, "wwl", lock_bytes::create),
+        rust("GetHGlobalFromILockBytes", 55, "ll", lock_bytes::get_global),
         missing("OleMetafilePictFromIconAndLabel", 56),
         missing("GetClassFile", 57),
         missing("OleDraw", 58),
@@ -458,21 +472,21 @@ pub static OLE2: Def = Def {
         missing("OleConvertOLESTREAMToIStorage", 71),
         missing("ReadFmtUserTypeStg", 74),
         missing("WriteFmtUserTypeStg", 75),
-        missing("OleFlushClipboard", 76),
-        missing("OleIsCurrentClipboard", 77),
+        rust("OleFlushClipboard", 76, "", clipboard::owner::flush),
+        rust("OleIsCurrentClipboard", 77, "l", clipboard::owner::is_current),
         missing("OleTranslateAccelerator", 78),
         missing("OleDoAutoConvert", 79),
         missing("OleGetAutoConvert", 80),
         missing("OleSetAutoConvert", 81),
         missing("GetConvertStg", 82),
         missing("SetConvertStg", 83),
-        missing("CreateStreamOnHGlobal", 84),
-        missing("GetHGlobalFromStream", 85),
+        rust("CreateStreamOnHGlobal", 84, "wwl", memory_stream::create),
+        rust("GetHGlobalFromStream", 85, "ll", memory_stream::get_global),
         missing("OleSetContainedObject", 86),
         missing("OleNoteObjectVisible", 87),
         missing("OleCreateStaticFromData", 88),
-        missing("OleRegGetUserType", 89),
-        missing("OleRegGetMiscStatus", 90),
+        rust("OleRegGetUserType", 89, "lll", ole_reg_get_user_type),
+        rust("OleRegGetMiscStatus", 90, "lll", ole_reg_get_misc_status),
         missing("OleRegEnumFormatEtc", 91),
         missing("OleRegEnumVerbs", 92),
         missing("OleGetEnumFormatEtc", 93),
@@ -582,17 +596,6 @@ pub(super) fn not_implemented(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(E_NOTIMPL)
 }
 
-/// A compound file's functions, whose last argument is where the
-/// IStorage goes: NULL there, and E_NOTIMPL.
-pub(super) fn no_storage(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let out = *args.last().expect("an IStorage's place");
-    if out != 0 {
-        super::write_32(cpu, out, 0);
-    }
-    log_not_implemented(cpu);
-    Some(E_NOTIMPL)
-}
-
 fn log_not_implemented(cpu: &mut Cpu) {
     // The stub's trap is just before the return the processor is at, a
     // 16-bit module's id in its third and fourth bytes.
@@ -677,6 +680,8 @@ fn co_uninitialize(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let malloc = std::mem::take(&mut t.app_malloc);
     let libraries = std::mem::take(&mut *t.libraries);
     let objects = active::remove_task(cpu, task);
+    rot::remove_task(cpu, task);
+    clipboard::owner::task_ended(cpu, task);
     let resume = Context::of(cpu);
     active::finish_task(cpu, resume, malloc, &libraries, &objects)
 }
@@ -694,6 +699,10 @@ fn ole_uninitialize(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         t.ole_inits = t.ole_inits.saturating_sub(1);
     }
     co_uninitialize(cpu, &[])
+}
+
+fn task_initialized_com(cpu: &mut Cpu) -> bool {
+    this_task(cpu).is_some_and(|task| *task.co_initialized || task.co_inits != 0)
 }
 
 // The task allocator.
@@ -956,6 +965,123 @@ fn malloc_did_alloc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0xFFFF);
     }
     Some(place(cpu, args[1]).is_some() as u32)
+}
+
+/// The Win16 caller receives an ANSI name from its task allocator.
+fn ole_reg_get_user_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[class, form, out] = args else {
+        unreachable!()
+    };
+    if !task_initialized_com(cpu) {
+        return Some(CO_E_NOTINITIALIZED);
+    }
+    if !object::write_output(cpu, out, &[0; 4]) {
+        return Some(object::E_INVALIDARG);
+    }
+    let Some(class) = object::output_address(cpu, class, 16) else {
+        return Some(object::E_INVALIDARG);
+    };
+    let class = crate::win32::com::Guid(read_guid(cpu, class));
+    let name = match crate::win32::ole32::user_type_name(cpu, class, form) {
+        Ok(name) => name,
+        Err(error) => return Some(error),
+    };
+    let mut name = crate::dosstr::to_bytes(&name);
+    name.push(0);
+    task_block(cpu, out, &name)
+}
+
+/// The Win16 caller's pointers are far pointers to the same registry
+/// query used by Win32, and COM must have been initialized first.
+fn ole_reg_get_misc_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[class, aspect, out] = args else {
+        unreachable!()
+    };
+    if !task_initialized_com(cpu) {
+        return Some(CO_E_NOTINITIALIZED);
+    }
+    if !object::write_output(cpu, out, &[0; 4]) {
+        return Some(object::E_INVALIDARG);
+    }
+    let Some(class) = object::output_address(cpu, class, 16) else {
+        return Some(object::E_INVALIDARG);
+    };
+    let out = super::linear(cpu, out);
+    crate::win32::ole32::ole_reg_get_misc_status(cpu, &[class, aspect, out])
+}
+
+/// ReadClassStg copies the class reported by IStorage::Stat.
+fn read_class_stg(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    const STAT_SIZE: u16 = 72;
+    const ARGUMENTS: u16 = 16;
+    let &[storage, out] = args else {
+        unreachable!()
+    };
+    if !task_initialized_com(cpu) {
+        return Some(CO_E_NOTINITIALIZED);
+    }
+    if object::output_address(cpu, out, 16).is_none() {
+        return Some(object::E_INVALIDARG);
+    }
+    let target = method_address(cpu, storage, 17);
+    if target == 0 {
+        return Some(object::E_INVALIDARG);
+    }
+
+    let resume = Context::of(cpu);
+    let (ss, sp) = thunk::stack16_for(cpu, &resume);
+    let Some(frame) = sp.checked_sub(STAT_SIZE + ARGUMENTS) else {
+        return Some(object::E_OUTOFMEMORY);
+    };
+    let base = u32::from(ss) << 16;
+    let stack = frame + ARGUMENTS;
+    let scratch = base | u32::from(stack);
+    if super::kernel::bad_range(cpu, base | u32::from(frame), (STAT_SIZE + ARGUMENTS).into())
+        || !object::write_output(cpu, scratch, &[0; STAT_SIZE as usize])
+    {
+        return Some(object::E_OUTOFMEMORY);
+    }
+
+    let words = cdecl_words(storage, &[scratch, 1], "ll");
+    thunk::call16_at(
+        cpu,
+        target,
+        &words,
+        0,
+        resume,
+        thunk::THEN_OLE_READ_STORAGE_CLASS,
+        vec![scratch, out],
+        (ss, stack),
+    );
+    None
+}
+
+pub(super) fn then_read_storage_class(
+    cpu: &mut Cpu,
+    value: u32,
+    data: &[u32],
+    resume: &mut Context,
+) -> Option<u32> {
+    if value as i32 >= 0 {
+        let class = super::linear(cpu, data[0]) + 48;
+        let copied = super::peek(cpu, class, 16)
+            .is_some_and(|class| object::write_output(cpu, data[1], &class));
+        if !copied {
+            return dx_ax(resume, object::E_INVALIDARG);
+        }
+    }
+    dx_ax(resume, value)
+}
+
+/// WriteClassStg gives the class to IStorage::SetClass.
+fn write_class_stg(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[storage, class] = args else {
+        unreachable!()
+    };
+    if method_address(cpu, storage, 15) == 0 {
+        return Some(object::E_INVALIDARG);
+    }
+    call_method(cpu, storage, 15, &[class], "l", None)
 }
 
 /// ReadClassStm reads a GUID through IStream::Read into a temporary

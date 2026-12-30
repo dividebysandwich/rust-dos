@@ -12,6 +12,7 @@ pub mod crt;
 pub mod dxt;
 pub mod echo;
 pub mod et4000;
+pub mod film;
 pub mod hercules;
 pub mod modes;
 pub mod mono;

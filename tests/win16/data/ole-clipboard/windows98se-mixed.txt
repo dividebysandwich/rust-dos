@@ -1,0 +1,36 @@
+Set returns a handle 00000001
+publisher reads original handle 00000000
+reader found handle 00000001
+repeated read returns same handle 00000000
+read marker 00000001
+replacement accepted 00000001
+size of replaced original 00000008
+size of emptied original 00000008
+read copy size before closure 00000020
+copies are distinct 00000001
+caller can free second copy 00000001
+read copy size after closure 00000000
+read copy size after clearing 00000000
+source size after clearing 00000000
+fixed handle accepted 00000001
+reader found handle 00000001
+repeated read returns same handle 00000000
+read marker 00000001
+size of emptied fixed source 0000000C
+reader found handle 00000001
+repeated read returns same handle 00000000
+read marker 00000001
+Win16 receives stable raw handle 00000001
+Win16 reads Win32 publisher text 00000001
+Win16 reports ANSI 00000001
+Win16 reports OEM 00000001
+Win16 reports locale 00000001
+Win16 raw locale DWORD 04090409
+child done
+Win16 publishes original handle 00000001
+child done
+Win32 reads exited Win16 publisher 00000001
+Win32 gets distinct copies of Win16 text 00000001
+Win32 can free a copy of Win16 text 00000001
+Win32 converted copy size after closure 00000000
+done

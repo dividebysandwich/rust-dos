@@ -368,6 +368,10 @@ Each instruction becomes one of two things:
     the handler's `system::descriptor_word`): DOS/4GW's thunks into its
     16-bit code check the stack's width with it on every interrupt they
     pass on;
+  - RDTSC (through `jit_tsc`, with the instruction count up to date),
+    but where CR4.TSD is set, which the handler looks at, and SFENCE,
+    which does nothing: Unreal Engine 2 times its own parts with the
+    first, thousands of times a frame;
   - near JMP and CALL (of a register or memory too), RET, Jcc, LOOPcc and
     JCXZ;
   - BT, BTS, BTR and BTC of a register, or of memory with an immediate bit
@@ -548,12 +552,15 @@ block serves threads that run with different control words.
 A block has the common case of its sums inline (`fpu_sum` in both code
 generators) where the control word rounded to nearest or chopped at 24 or
 53 bits as the block was translated: registers that hold doubles alone, and
-a sum that is a zero or a normal double. A chopped sum steps the double sum
-down by one where the exact sum is nearer to zero, and at 24 bits then
-clears the low 29 bits. The step takes no branch, since a game's sums go
-either way. At 24 bits a branch skips it where any of those 29 bits is set,
-as it can't change the result there. Each sum checks that the control word
-still asks for that rounding, and calls the routine otherwise.
+a sum that is a zero or a normal double. ARM64 rounds to 24 bits to nearest
+by converting the double sum to a single and back, so there it takes only
+zeros and sums from 2^-126 to below 2^127, and none that lies halfway
+between two singles. A chopped sum steps the double sum down by one where
+the exact sum is nearer to zero, and at 24 bits then clears the low 29 bits.
+The step takes no branch, since a game's sums go either way. At 24 bits a
+branch skips it where any of those 29 bits is set, as it can't change the
+result there. Each sum checks that the control word still asks for that
+rounding, and calls the routine otherwise.
 
 #### Fast mode
 
@@ -569,18 +576,18 @@ it changes. Saved states hold the registers' 80 bits, which load in
 either mode.
 
 Both code generators keep the guest's registers in the `Cpu`, and its
-arithmetic flags (CF, PF, AF, ZF, SF, OF) in a host register from the
-first instruction in a block that changes them:
+arithmetic flags (CF, PF, AF, ZF, SF, OF) in a host register, from block
+to block:
 
 - **Where they go back.** The flags go back into the `Cpu` wherever
   anything else may read them: where the block returns to the execution
-  loop and before a handler runs. On x86-64 hosts, blocks start with
-  them in the register (the trampoline loads it), so a block leaving
-  through a link keeps them there. An exit that may come with them only
-  there (an instruction that stops the block, a fault, a store into its
-  later bytes, and the ways out of a prologue or through a link's stub)
-  sets `EXIT_FLAGS` in its exit code instead: the trampoline leaves the
-  register in the `JitCtx`, and the execution loop puts it back.
+  loop and before a handler runs. Blocks start with them in the register
+  (the trampoline loads it), so a block leaving through a link keeps them
+  there. An exit that may come with them only there (an instruction that
+  stops the block, a fault, a store into its later bytes, and the ways out
+  of a prologue or through a link's stub) sets `EXIT_FLAGS` in its exit
+  code instead: the trampoline leaves the register in the `JitCtx`, and
+  the execution loop puts it back.
 - **Only the live ones.** `flags.rs` finds, for each operation, which of
   the flags it sets are read before another operation sets them again:
   by a condition, a carry in, or anything outside the block, which sees
@@ -784,9 +791,9 @@ does. Each instruction starts with a `SimdGuard`, which leaves CR0's EM
 and TS, CR4's OSFXSR clear and an MMX register whose 80 bits the FPU left
 to be made from its double (`f80::FpuRegs`) to the handler. A memory
 operand of 8 or 16 bytes is read and written by the code where it is
-plain RAM within a page (written, without code in its block of RAM),
-else by the handler; a 16-byte operand that must be aligned and isn't
-goes to the handler, which raises #GP(0).
+plain RAM within a page (written a dword at a time where its block of RAM
+has code), else by the handler; a 16-byte operand that must be aligned
+and isn't goes to the handler, which raises #GP(0).
 
 The lockstep tests compare the XMM registers, MXCSR and the FPU
 registers' doubles too.
@@ -1038,7 +1045,7 @@ The host's time is fixed for both (`hosttime::fix`).
 | Test | Checks |
 |---|---|
 | `tests/cpu/dyndiff_tests.rs` | A protected-mode program with a fast timer interrupt, two pages that push each other out of the TLB, and that the comparison itself reports a difference between the TLBs |
-| `tests/cpu/dynrec_tests.rs` | Stores into the rest of a block, faults and page faults in the middle of one, interrupt shadows, an interrupt a POPF lets through, a switch to a stack of another width, timer reads, a full code memory, `core=auto` in real mode, rewriting a linked block, a RET poked into an unrolled loop, immediates poked before each loop, immediates poked into three and into twelve places of a block, the counts of dword shifts poked before each call, bytes poked into sign-extended immediates, displacements of 32, 16 and 8 bits poked before each loop, a ModRM changed under a displacement read from RAM, an immediate, an IMUL's factor and an address a block pokes just ahead of itself, and an address poked with its opcode, the translated FPU instructions on singles of every kind under each rounding mode, on empty registers, without the coprocessor and past a segment's limit, returns and indirect calls to several places, a return to more places than it has links, indirect jumps, flags set in one block and read in the next, stack operations faulting after the instructions before them, REP MOVS and STOS of a few elements, faulting part of the way, over the rest of their block and into the video memory, video memory, ROMs and unmapped addresses read and written with paging off and through the TLB, PUSHAD and POPAD past the stack's limit, a smaller CS limit under a link, conditional jumps within a block and out of it (counts, cached registers, a fault after one), STI ending a full block, and plain writes into the VGA's planes as the map mask and write mode change, far calls, returns and interrupts in real and protected mode going on in translated code, returns and jumps through a register after a segment load that leaves the segment flat, with a base, short or read-only, segment loads in big real mode, LAR and stack switches like DOS/4GW's thunks into 16-bit code, a link to a page the TLB lost, operands that share a page lookup and what ends that, and the translated MMX and SSE instructions on singles of every kind under each rounding mode and flush to zero, with exceptions MXCSR unmasks, misaligned operands, MMX registers the FPU left stale, and stores into video memory and a block of RAM with code |
+| `tests/cpu/dynrec_tests.rs` | Stores into the rest of a block, faults and page faults in the middle of one, interrupt shadows, an interrupt a POPF lets through, a switch to a stack of another width, timer reads, a full code memory, `core=auto` in real mode, rewriting a linked block, a RET poked into an unrolled loop, immediates poked before each loop, immediates poked into three and into twelve places of a block, the counts of dword shifts poked before each call, bytes poked into sign-extended immediates, displacements of 32, 16 and 8 bits poked before each loop, a ModRM changed under a displacement read from RAM, an immediate, an IMUL's factor and an address a block pokes just ahead of itself, and an address poked with its opcode, the translated FPU instructions on singles of every kind under each rounding mode, on empty registers, without the coprocessor and past a segment's limit, returns and indirect calls to several places, a return to more places than it has links, indirect jumps, flags set in one block and read in the next, and across every way out of a block that hasn't touched them, stack operations faulting after the instructions before them, REP MOVS and STOS of a few elements, faulting part of the way, over the rest of their block and into the video memory, video memory, ROMs and unmapped addresses read and written with paging off and through the TLB, PUSHAD and POPAD past the stack's limit, a smaller CS limit under a link, conditional jumps within a block and out of it (counts, cached registers, flags, a fault after one), STI ending a full block, and plain writes into the VGA's planes as the map mask and write mode change, far calls, returns and interrupts in real and protected mode going on in translated code, returns and jumps through a register after a segment load that leaves the segment flat, with a base, short or read-only, segment loads in big real mode, LAR and stack switches like DOS/4GW's thunks into 16-bit code, a link to a page the TLB lost, operands that share a page lookup and what ends that, and the translated MMX and SSE instructions on singles of every kind under each rounding mode and flush to zero, with exceptions MXCSR unmasks, misaligned operands, MMX registers the FPU left stale, and stores into video memory and a block of RAM with code |
 
 Local DOS programs run in lockstep opt-in, from the git-ignored
 `programs/` directory:

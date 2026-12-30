@@ -2208,7 +2208,9 @@ costs and misses:
   driver has depth clamp and clip distances (`clamp_and_clip`), border
   colours (`border`) and anisotropic filtering (`anisotropic`), and what
   their absence and OpenGL ES's cost: `depth_reads` (depth buffers drawn
-  into a colour buffer to be read), `copies_within` (copies in one
+  into a colour buffer to be read, a part or `whole_depth_reads` all of
+  it), `kept_depth_reads` (reads that found a whole one still there and
+  drew nothing), `copies_within` (copies in one
   surface, which go through a second texture), `checked_runs` (runs
   whose vertices the processor compared with the ends of the depth
   range) and `edge_runs` (runs with triangles whose shader writes the

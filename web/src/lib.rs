@@ -1907,7 +1907,13 @@ impl Machine {
             0..0
         };
         self.screen.track_overlays(upscales);
-        let overlay_rows = if self.ui.is_open() || self.ui.overlay_shown() || !self.osd.is_empty() {
+        // A ReelMagic card's film.
+        let film = bus.sync_film().is_some();
+        let overlay_rows = if film
+            || self.ui.is_open()
+            || self.ui.overlay_shown()
+            || !self.osd.is_empty()
+        {
             0..height as usize
         } else {
             video::overlay::cursor_rows(&self.picture, bus, self.cursor_visible)
@@ -1919,6 +1925,9 @@ impl Machine {
             overlay_rows,
             self.settings.monochrome,
         );
+        if film {
+            video::film::draw(&mut self.screen, bus);
+        }
         video::overlay::draw_cursors(&mut self.screen, bus, self.cursor_visible);
         video::mono::apply_rows(
             &mut self.screen,

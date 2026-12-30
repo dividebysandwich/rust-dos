@@ -128,6 +128,18 @@ const OPENGL32: &[&str] = &[
     "glPassThrough",
     "glBlendFunc",
     "glColor4f",
+    "glVertex4f",
+    "glVertex3fv",
+    "glVertex4fv",
+    "glColor4fv",
+    "glColor3ub",
+    "glColor3ubv",
+    "glColor4ub",
+    "glColor4ubv",
+    "glNormal3fv",
+    "glTexCoord2fv",
+    "glTexCoord4f",
+    "glTexCoord4fv",
 ];
 const GLU32: &[&str] = &[
     "gluBuild2DMipmaps",
@@ -241,6 +253,18 @@ const RASTER_POS3F: usize = GL + 82;
 const PASS_THROUGH: usize = GL + 83;
 const BLEND_FUNC: usize = GL + 84;
 const COLOR4F: usize = GL + 85;
+const VERTEX4F: usize = GL + 86;
+const VERTEX3FV: usize = GL + 87;
+const VERTEX4FV: usize = GL + 88;
+const COLOR4FV: usize = GL + 89;
+const COLOR3UB: usize = GL + 90;
+const COLOR3UBV: usize = GL + 91;
+const COLOR4UB: usize = GL + 92;
+const COLOR4UBV: usize = GL + 93;
+const NORMAL3FV: usize = GL + 94;
+const TEX_COORD2FV: usize = GL + 95;
+const TEX_COORD4F: usize = GL + 96;
+const TEX_COORD4FV: usize = GL + 97;
 const GLU: usize = GL + OPENGL32.len();
 const BUILD_2D_MIPMAPS: usize = GLU;
 const ORTHO_2D: usize = GLU + 1;
@@ -582,6 +606,12 @@ impl Calls {
 
 /// Call the import `index` with `args`, its result left in EAX.
 fn gl(a: &mut CodeAssembler, l: &Layout, index: usize, args: &[Arg]) -> Result<(), IcedError> {
+    push(a, l, args)?;
+    a.call(dword_ptr(l.iat[index] as u64))
+}
+
+/// Push a call's arguments.
+fn push(a: &mut CodeAssembler, l: &Layout, args: &[Arg]) -> Result<(), IcedError> {
     for arg in args.iter().rev() {
         match *arg {
             Arg::I(v) => a.push(v as i32)?,
@@ -595,7 +625,7 @@ fn gl(a: &mut CodeAssembler, l: &Layout, index: usize, args: &[Arg]) -> Result<(
             }
         }
     }
-    a.call(dword_ptr(l.iat[index] as u64))
+    Ok(())
 }
 
 /// The end of a program: DONE set, and it spins, its memory there to
@@ -5919,6 +5949,159 @@ fn immediate_calls_from_translated_code_do_what_they_do_from_the_interpreter() {
     assert_eq!(a.dynrec.calls().map_or(0, |c| c.win32_direct), 0);
 }
 
+/// Rounds of `every_common_attribute`'s loop.
+const ATTRIBUTE_ROUNDS: i32 = 40;
+
+/// Each function that `opengl32::direct` has code of its own for, and
+/// after each attribute what the context has for it, read with
+/// glGetFloatv. Then the calls among them that go the usual way: with a
+/// null pointer, and for a texture unit there isn't.
+fn every_common_attribute() -> (Vec<u8>, u32) {
+    const GL_CURRENT_COLOR: u32 = 0x0B00;
+    const GL_CURRENT_NORMAL: u32 = 0x0B02;
+    const GL_CURRENT_TEXTURE_COORDS: u32 = 0x0B03;
+    const GL_TEXTURE0: u32 = 0x84C0;
+    const UNITS: [&str; 4] = [
+        "glMultiTexCoord2fARB",
+        "glMultiTexCoord2fvARB",
+        "glMultiTexCoord4fARB",
+        "glMultiTexCoord4fvARB",
+    ];
+    // In PIXELS until the pixels are read there: the floats, the bytes,
+    // the last functions' names and addresses, and what the context has.
+    const FLOATS: u32 = OWN;
+    const BYTES: u32 = OWN + 0x10;
+    const NAMES: u32 = OWN + 0x20;
+    const ADDRESSES: u32 = OWN + 0x90;
+    const FOUND: u32 = OWN + 0x100;
+    let mut data = data();
+    put_f32s(&mut data, FLOATS, &[0.5, -0.25, 0.125, 2.0]);
+    put(&mut data, BYTES, &[255, 128, 1, 77]);
+    for (k, name) in (0..).zip(UNITS) {
+        put(&mut data, NAMES + 28 * k, name.as_bytes());
+    }
+    program(&data, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c)?;
+        for k in 0..4 {
+            gl(a, l, WGL_GET_PROC_ADDRESS, &[Arg::At(NAMES + 28 * k)])?;
+            a.mov(dword_ptr(l.at(ADDRESSES + 4 * k)), eax)?;
+        }
+        a.mov(esi, ATTRIBUTE_ROUNDS)?;
+        let mut round = a.create_label();
+        a.set_label(&mut round)?;
+        let [x, y, z, w] = [0.75, 0.375, 1.0, 0.5].map(Arg::F);
+        let [red, green, blue, alpha] = [3, 200, 255, 9].map(Arg::I);
+        let (floats, bytes) = (Arg::At(FLOATS), Arg::At(BYTES));
+        let (color, normal, coords) = (
+            GL_CURRENT_COLOR,
+            GL_CURRENT_NORMAL,
+            GL_CURRENT_TEXTURE_COORDS,
+        );
+        let attributes: &[(usize, u32, &[Arg])] = &[
+            (COLOR3F, color, &[x, y, z]),
+            (COLOR3FV, color, &[floats]),
+            (COLOR4F, color, &[x, y, z, w]),
+            (COLOR4FV, color, &[floats]),
+            (COLOR3UB, color, &[red, green, blue]),
+            (COLOR3UBV, color, &[bytes]),
+            (COLOR4UB, color, &[red, green, blue, alpha]),
+            (COLOR4UBV, color, &[bytes]),
+            (NORMAL3F, normal, &[x, y, z]),
+            (NORMAL3FV, normal, &[floats]),
+            (TEX_COORD2F, coords, &[x, y]),
+            (TEX_COORD2FV, coords, &[floats]),
+            (TEX_COORD4F, coords, &[x, y, z, w]),
+            (TEX_COORD4FV, coords, &[floats]),
+        ];
+        let mut found = FOUND;
+        for &(function, what, args) in attributes {
+            gl(a, l, function, args)?;
+            gl(a, l, GET_FLOATV, &[Arg::I(what), Arg::At(found)])?;
+            found += 16;
+        }
+        let unit = Arg::I(GL_TEXTURE0);
+        let units: [&[Arg]; 4] = [
+            &[unit, x, y],
+            &[unit, floats],
+            &[unit, x, y, z, w],
+            &[unit, floats],
+        ];
+        for (k, args) in (0..).zip(units) {
+            gl_at(a, l, ADDRESSES + 4 * k, args)?;
+            gl(a, l, GET_FLOATV, &[Arg::I(coords), Arg::At(found)])?;
+            found += 16;
+        }
+        assert!(found <= PIXELS + 0x1000);
+
+        gl(a, l, COLOR3FV, &[Arg::I(0)])?;
+        gl_at(a, l, ADDRESSES, &[Arg::I(GL_TEXTURE0 + 31), x, y])?;
+        gl(a, l, GET_ERROR, &[])?;
+        a.add(dword_ptr(l.at(RESULTS + 0x100)), eax)?;
+
+        let (minus, one, zero) = (Arg::F(-1.0), Arg::F(1.0), Arg::F(0.0));
+        gl(a, l, BEGIN, &[Arg::I(GL_TRIANGLES)])?;
+        gl(a, l, VERTEX2F, &[minus, minus])?;
+        gl(a, l, VERTEX3F, &[one, minus, zero])?;
+        gl(
+            a,
+            l,
+            VERTEX4F,
+            &[Arg::F(-2.0), Arg::F(2.0), zero, Arg::F(2.0)],
+        )?;
+        gl(a, l, VERTEX2FV, &[floats])?;
+        gl(a, l, VERTEX3FV, &[floats])?;
+        gl(a, l, VERTEX4FV, &[floats])?;
+        gl(a, l, END, &[])?;
+        a.dec(esi)?;
+        a.jnz(round)?;
+        read_back(a, l, &mut c)?;
+        finish(a, l)
+    })
+}
+
+/// `gl` for a function whose address is in the data at an offset.
+fn gl_at(a: &mut CodeAssembler, l: &Layout, at: u32, args: &[Arg]) -> Result<(), IcedError> {
+    push(a, l, args)?;
+    a.call(dword_ptr(l.at(at)))
+}
+
+/// The functions with code of their own in `opengl32::direct` give the
+/// context what the interpreter's calls give it, and are done straight
+/// from translated code.
+#[test]
+fn common_attributes_from_translated_code_are_the_interpreters() {
+    let noon = chrono::NaiveDate::from_ymd_opt(1999, 4, 11).and_then(|d| d.and_hms_opt(12, 0, 0));
+    rust_dos::hosttime::fix(noon);
+    let (exe, data) = every_common_attribute();
+    let on = |core| {
+        let mut cpu = machine(&format!("attributes-{core:?}"), true, exe.clone());
+        cpu.core = core;
+        cpu
+    };
+    let (mut a, mut b) = (on(CoreMode::Normal), on(CoreMode::Dynamic));
+    let mut done = false;
+    for n in 0..2000 {
+        let len = if n < 1000 { 1_237 } else { 50_021 };
+        dyndiff::lockstep(&mut a, &mut b, 1, len, |_, _| {}).unwrap_or_else(|e| panic!("{e}"));
+        done = a.cr0 & 0x8000_0001 == 0x8000_0001 && peek(&a, data + DONE) == 1;
+        if done {
+            break;
+        }
+    }
+    assert!(done, "the program didn't finish: {:?}", printed(&a));
+    let rounds = ATTRIBUTE_ROUNDS as u32;
+    assert_eq!(peek(&a, data + RESULTS + 0x100), 0x500 * rounds);
+    assert_ne!(pixel(&a, data, 1, 1), [0, 0, 0], "nothing was drawn");
+    // 14 attributes, 4 for a unit, glBegin and 6 vertices a round. (Those
+    // of the first rounds are the interpreter's, before their code is
+    // translated.)
+    let calls = b.dynrec.calls().expect("translated code ran").clone();
+    let (direct, declined) = (calls.win32_direct, calls.win32_declined);
+    assert!(direct > 22 * rounds as u64, "{direct}");
+    assert!(declined > rounds as u64, "{declined}");
+}
+
 /// Rounds of `triangles_one_by_one`'s loop, and the triangles of a round
 /// that follow one with their state.
 const SINGLE_ROUNDS: i32 = 60;
@@ -5926,7 +6109,8 @@ const SINGLES: u32 = 12;
 
 /// Triangles that each have a glBegin and glEnd of their own, as Oni draws
 /// them: most join the draws that wait. Others come after a change of the
-/// state or with lines before them, and a glEnd has no glBegin.
+/// state or with lines before them, and a glEnd has no glBegin. Then every
+/// kind of primitive (`shapes`), smooth, flat and with a texture matrix.
 fn triangles_one_by_one() -> (Vec<u8>, u32) {
     const GL_LINES: u32 = 1;
     program(&data(), |a, l| {
@@ -5944,6 +6128,21 @@ fn triangles_one_by_one() -> (Vec<u8>, u32) {
             gl(a, l, VERTEX2F, &[Arg::F(x), Arg::F(1.0)])?;
             gl(a, l, END, &[])
         };
+        // Each kind from GL_POINTS to GL_POLYGON with enough vertices, and
+        // two of them with too few for a primitive.
+        let shapes = |a: &mut CodeAssembler| -> Result<(), IcedError> {
+            for (kind, n) in (0..=9).map(|kind| (kind, 7)).chain([(1, 1), (4, 2)]) {
+                gl(a, l, BEGIN, &[Arg::I(kind)])?;
+                for k in 0..n {
+                    let (x, y) = (k as f32 / 8.0 - 0.5, (k % 2 * kind) as f32 / 9.0);
+                    gl(a, l, COLOR3F, &[Arg::F(x + 0.5), Arg::F(y), Arg::F(1.0)])?;
+                    gl(a, l, TEX_COORD2F, &[Arg::F(x), Arg::F(y)])?;
+                    gl(a, l, VERTEX2F, &[Arg::F(x), Arg::F(y)])?;
+                }
+                gl(a, l, END, &[])?;
+            }
+            Ok(())
+        };
         for k in 0..=SINGLES {
             triangle(a, k)?;
         }
@@ -5959,6 +6158,17 @@ fn triangles_one_by_one() -> (Vec<u8>, u32) {
         triangle(a, 3)?;
         gl(a, l, DISABLE, &[Arg::I(GL_BLEND)])?;
         triangle(a, 5)?;
+        shapes(a)?;
+        // GL_FLAT, where the card takes no quads, and GL_SMOOTH.
+        gl(a, l, SHADE_MODEL, &[Arg::I(0x1D00)])?;
+        shapes(a)?;
+        gl(a, l, SHADE_MODEL, &[Arg::I(0x1D01)])?;
+        // GL_TEXTURE and GL_MODELVIEW.
+        gl(a, l, MATRIX_MODE, &[Arg::I(0x1702)])?;
+        gl(a, l, SCALEF, &[Arg::F(2.0), Arg::F(0.5), Arg::F(1.0)])?;
+        shapes(a)?;
+        gl(a, l, LOAD_IDENTITY, &[])?;
+        gl(a, l, MATRIX_MODE, &[Arg::I(0x1700)])?;
         // No glBegin before it.
         gl(a, l, END, &[])?;
         gl(a, l, GET_ERROR, &[])?;
@@ -5999,9 +6209,10 @@ fn single_triangles_from_translated_code_draw_as_from_the_interpreter() {
         assert_eq!(peek(&a, data + RESULTS + 0x100), 0x502 * rounds);
         assert_ne!(pixel(&a, data, 1, 2), [0, 0, 0], "nothing was drawn");
         let calls = b.dynrec.calls().expect("translated code ran").clone();
-        // A round has 18 glEnds. Those after glEnable and glDisable and the
-        // one without a glBegin go the usual way, as those two and
-        // glGetError do. Without glEnd's short way it would be 21 calls.
-        assert!(calls.win32 < 10 * rounds as u64, "{calls:?}");
+        // A round has 54 glEnds. Those after a change of the state, the one
+        // without a glBegin and the flat quads among the other shapes go the
+        // usual way, as the eight calls that change it and glGetError do.
+        // Without glEnd's short way it would be 63 calls.
+        assert!(calls.win32 < 30 * rounds as u64, "{calls:?}");
     }
 }

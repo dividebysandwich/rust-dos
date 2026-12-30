@@ -35,6 +35,7 @@ fn channel_named(name: &str) -> Option<Channel> {
         "MONITOR" => Channel::Monitor,
         "ADLIBGOLD" | "AGOLD" => Channel::AdlibGold,
         "CMS" | "GAMEBLASTER" | "SAA1099" => Channel::Cms,
+        "REELMAGIC" => Channel::ReelMagic,
         "MODEM" => Channel::Modem,
         "WINDOWS" | "WIN32" | "DSOUND" => Channel::Windows,
         _ => return None,
@@ -60,6 +61,7 @@ fn display_name(channel: Channel) -> &'static str {
         Channel::Windows => "WINDOWS",
         Channel::AdlibGold => "ADLIBGOLD",
         Channel::Cms => "CMS",
+        Channel::ReelMagic => "REELMAGIC",
     }
 }
 
@@ -80,6 +82,7 @@ pub fn active_channels(cpu: &Cpu) -> Vec<Channel> {
             Channel::Awe => bus.awe.is_some(),
             Channel::AdlibGold => bus.adlib_gold.is_some(),
             Channel::Cms => bus.cms.is_some(),
+            Channel::ReelMagic => bus.reelmagic.is_some(),
             Channel::LptDac => bus.lpt_dac.is_some(),
             Channel::Tandy => bus.tandy_sound_enabled(),
             Channel::Monitor => bus.monitor_noise.enabled,

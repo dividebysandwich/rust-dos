@@ -303,6 +303,7 @@ pub struct Config {
     /// The PowerVR card (`powervr`): its chip, or None for no card; and
     /// its texture filtering (`powervr_filter`).
     pub powervr: Option<Option<crate::powervr::Chip>>,
+    pub reelmagic: Option<bool>,
     pub powervr_filter: Option<crate::powervr::tsp::Filter>,
     /// The Vérité's RISC (`verite_risc`), its speed (`verite_mhz`), the
     /// dump of a board's ROM it sees (`verite_rom`) and its interrupt line
@@ -410,6 +411,9 @@ pub struct Config {
     /// The machine pausing while the settings window is open
     /// (`pause_in_settings`).
     pub pause_in_settings: Option<PauseInSettings>,
+    /// When the emulator runs above normal priority on Windows
+    /// (`priority`).
+    pub priority: Option<crate::priority::Priority>,
     /// Whether the settings window opens at what a setup typed at the
     /// prompt installed in the built-in Windows (`open_games_after_setup`).
     pub win32_setup_list: Option<bool>,

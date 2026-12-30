@@ -33,6 +33,8 @@ struct Log {
     batches: u32,
     triangles: u32,
     read_backs: u32,
+    /// For each read of some rows, whether more were likely.
+    more: Vec<bool>,
     /// Reads of some rows of a surface (`read_back_rows`), and of how
     /// many rows in all.
     row_reads: u32,
@@ -521,7 +523,13 @@ impl Host for TestHost {
         }
     }
 
-    fn read_back_rows(&mut self, surface: &Surface, rows: (u32, u32), memory: &mut [u8]) -> bool {
+    fn read_back_rows(
+        &mut self,
+        surface: &Surface,
+        rows: (u32, u32),
+        memory: &mut [u8],
+        more: bool,
+    ) -> bool {
         let found = self
             .copies
             .iter()
@@ -531,6 +539,7 @@ impl Host for TestHost {
         };
         let mut log = self.log.borrow_mut();
         log.row_reads += 1;
+        log.more.push(more);
         log.rows_read += rows.1 - rows.0;
         let view = pixels(&packed_view(surface, &copy.surface), &copy.pixels);
         let len = (surface.width * surface.format.bytes()) as usize;
@@ -1482,6 +1491,30 @@ fn colour_ahead(rig: &Rig, log: &Rc<RefCell<Log>>) -> bool {
     let ahead = rig.card.read_ahead(at, 4, &rig.memory).is_some();
     log.borrow_mut().read_backs = reads;
     ahead
+}
+
+/// The host is told that more reads of rows are likely with the first of a
+/// series, where the last series had two or more: that hangs on the
+/// program's reads and draws alone, and one read a picture never does it.
+#[test]
+fn the_first_read_of_a_series_says_whether_more_are_likely() {
+    let (mut rig, log) = hosted(takes_all);
+    let mut series = |reads: u32| {
+        triangles(&mut rig);
+        for i in 0..reads {
+            let read = band(&rig, 0, 4, 2 * i, 2 * i + 1);
+            rig.card.settle_rows(&mut rig.memory, read, Cause::Driver);
+        }
+        std::mem::take(&mut log.borrow_mut().more)
+    };
+    assert_eq!(series(1), [false]);
+    assert_eq!(series(1), [false]);
+    assert_eq!(series(3), [false; 3]);
+    assert_eq!(series(2), [true, false]);
+    // A picture without a read says nothing about the next one.
+    assert!(series(0).is_empty());
+    assert_eq!(series(1), [true]);
+    assert_eq!(series(1), [false]);
 }
 
 #[test]

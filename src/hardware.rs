@@ -23,6 +23,8 @@ pub struct Hardware {
     pub env: Vec<crate::env_inject::Rule>,
     /// The PowerVR card.
     pub powervr: Option<crate::powervr::Chip>,
+    /// The ReelMagic card.
+    pub reelmagic: bool,
     /// The Vérité's RISC.
     pub verite: crate::verite::VeriteSettings,
     /// The megabytes of memory a ToadForce has.
@@ -280,6 +282,7 @@ pub fn configure(cpu: &mut Cpu, settings: &Settings, host_layout: &'static crate
     cpu.bus.set_fps_cap(settings.fps_cap);
     cpu.set_env_rules(settings.environment());
     crate::voodoo::overlay::provide(&mut cpu.bus);
+    cpu.bus.configure_reelmagic(settings.reelmagic);
     cpu.bus.configure_powervr(settings.powervr);
     cpu.bus.set_powervr_filter(settings.powervr_filter);
     let mut warnings = cpu.bus.configure_verite(&settings.verite);
@@ -330,6 +333,7 @@ impl Hardware {
             gamma: settings.voodoo.gamma,
             env: settings.environment(),
             powervr: settings.powervr,
+            reelmagic: settings.reelmagic,
             verite: settings.verite.clone(),
             toadforce_memory: settings.toadforce_memory,
             toadforce_identity: settings.toadforce_identity,
@@ -369,6 +373,7 @@ impl Hardware {
                 ..settings.voodoo
             },
             powervr: self.powervr,
+            reelmagic: self.reelmagic,
             verite: self.verite.clone(),
             toadforce_memory: self.toadforce_memory,
             toadforce_identity: self.toadforce_identity,
@@ -450,6 +455,11 @@ impl Hardware {
         let env = settings.environment();
         if env != self.env {
             cpu.set_env_rules(env);
+        }
+        if settings.reelmagic != self.reelmagic {
+            let card = if settings.reelmagic { "A" } else { "No" };
+            cpu.bus.log_string(&format!("[CONFIG] {card} ReelMagic card"));
+            cpu.bus.configure_reelmagic(settings.reelmagic);
         }
         if settings.powervr != self.powervr {
             match settings.powervr {

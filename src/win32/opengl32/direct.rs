@@ -14,7 +14,7 @@
 //! that to do, and says so before it changes anything. Everything else goes
 //! the usual way, with the same result.
 
-use super::imm::{self, Spec};
+use super::imm::{self, Kind, Spec, Type};
 use super::{Context, DLL, State, draw, exports, state};
 use crate::cpu::{Cpu, Seg};
 use crate::win32::{stubs, trace, trace3d};
@@ -24,27 +24,20 @@ use std::sync::LazyLock;
 #[derive(Clone, Copy)]
 enum Direct {
     Begin,
+    /// `attribute` compiled for the function by itself (`made`).
+    Made(Made),
     Attribute(Spec),
     End,
 }
 
-impl Direct {
-    #[inline(always)]
-    fn words(&self) -> usize {
-        match self {
-            Direct::Begin => 1,
-            Direct::Attribute(spec) => spec.words(),
-            Direct::End => 0,
-        }
-    }
-}
+type Made = fn(&mut Cpu, &Ready, u32, u32) -> bool;
 
 /// The functions `call` can do, by their places in the DLL.
 static FUNCTIONS: LazyLock<Vec<Option<Direct>>> = LazyLock::new(|| {
     let direct = |name| match name {
         "glBegin" => Some(Direct::Begin),
         "glEnd" => Some(Direct::End),
-        _ => imm::spec(name).map(Direct::Attribute),
+        _ => imm::spec(name).map(|spec| made(spec).map_or(Direct::Attribute(spec), Direct::Made)),
     };
     exports::APIS.iter().map(|api| direct(api.name)).collect()
 });
@@ -90,16 +83,15 @@ fn read(cpu: &Cpu, lin: u32, len: usize) -> Option<&[u8]> {
     cpu.program_slice(lin, len)
 }
 
-/// Read the arguments after the return address in `stack`: `N` of them,
-/// or as many as there are.
+/// Read the arguments in `stack`: `N` of them, or as many as there are.
 #[inline(always)]
 fn arguments<const N: usize>(args: &mut [u32; WORDS], stack: &[[u8; 4]]) {
-    if let Some(words) = stack.get(1..).and_then(|s| s.first_chunk::<N>()) {
+    if let Some(words) = stack.first_chunk::<N>() {
         for (arg, word) in args.iter_mut().zip(words) {
             *arg = u32::from_le_bytes(*word);
         }
     } else {
-        for (arg, word) in args.iter_mut().zip(stack.iter().skip(1)) {
+        for (arg, word) in args.iter_mut().zip(stack) {
             *arg = u32::from_le_bytes(*word);
         }
     }
@@ -156,16 +148,48 @@ pub fn call(cpu: &mut Cpu, ready: &mut Ready, id: u32, phys: u32, eip: u32) -> b
     if cpu.seg_cache(Seg::SS).base != 0 {
         return false;
     }
-    // The arguments follow the return address, which is read with them.
-    let words = direct.words();
-    let Some(stack) = read(cpu, cpu.esp(), 4 * (words + 1)) else {
+    match *direct {
+        Direct::Made(made) => made(cpu, ready, id, eip),
+        Direct::Attribute(spec) => attribute(cpu, ready, &spec, id, eip),
+        Direct::Begin => begin(cpu, ready, id, eip),
+        Direct::End => end(cpu, ready, id, eip),
+    }
+}
+
+/// The return address of the call and the `words` argument words after
+/// it, which are read together.
+#[inline(always)]
+fn stack(cpu: &Cpu, words: usize) -> Option<(u32, &[[u8; 4]])> {
+    let stack = read(cpu, cpu.esp(), 4 * (words + 1))?;
+    let (caller, args) = stack.as_chunks::<4>().0.split_first()?;
+    Some((u32::from_le_bytes(*caller), args))
+}
+
+/// The log counts the call: false, with nothing changed, where it takes a
+/// line of it instead.
+#[inline(always)]
+fn counted(cpu: &mut Cpu, ready: &Ready, caller: u32, id: u32) -> bool {
+    if ready.traced {
+        if !trace::count(cpu, caller, id) {
+            return false;
+        }
+        cpu.bus.win32.call_counts.traced += 1;
+    }
+    if ready.profiled {
+        count_profiled(cpu, id);
+    }
+    true
+}
+
+/// `call` for a function that sets an attribute or gives a vertex. It is
+/// compiled for each of some common functions (`made`), where nothing is
+/// left to find out about `spec`, and once for the others.
+#[inline(always)]
+fn attribute(cpu: &mut Cpu, ready: &Ready, spec: &Spec, id: u32, eip: u32) -> bool {
+    let words = spec.words();
+    let Some((caller, stack)) = stack(cpu, words) else {
         return false;
     };
-    let stack = stack.as_chunks::<4>().0;
-    let caller = u32::from_le_bytes(stack[0]);
-    if let Direct::End = direct {
-        return end(cpu, ready, id, caller, eip);
-    }
     let mut args = [0u32; WORDS];
     // Each count of its own: a loop over `words` of them is compiled to a
     // call of the C library's memcpy, for a few words.
@@ -178,47 +202,80 @@ pub fn call(cpu: &mut Cpu, ready: &mut Ready, id: u32, phys: u32, eip: u32) -> b
         _ => arguments::<WORDS>(&mut args, stack),
     }
     let args = &args[..words];
-    let given = match direct {
-        Direct::Begin | Direct::End => None,
-        Direct::Attribute(spec) => {
-            let bytes = match spec.pointer() {
-                Some(p) => match read(cpu, args[p], spec.bytes()) {
-                    Some(bytes) if args[p] != 0 => Some(bytes),
-                    _ => return false,
-                },
-                None => None,
-            };
-            // None for a texture unit there isn't, which is an error.
-            match imm::given(spec, args, bytes) {
-                Some(given) => Some(given),
-                None => return false,
-            }
-        }
+    let bytes = match spec.pointer() {
+        Some(p) => match read(cpu, args[p], spec.bytes()) {
+            Some(bytes) if args[p] != 0 => Some(bytes),
+            _ => return false,
+        },
+        None => None,
     };
-    // An error between glBegin and glEnd, or for a kind there isn't.
-    if given.is_none() {
-        let begins = context_at(cpu, ready.context).is_some_and(|c| c.begin.is_none());
-        if !begins || !draw::valid_kind(args[0]) {
-            return false;
-        }
-    }
-    // The log counts the call, or takes a line of it.
-    if ready.traced {
-        if !trace::count(cpu, caller, id) {
-            return false;
-        }
-        cpu.bus.win32.call_counts.traced += 1;
-    }
-    if ready.profiled {
-        count_profiled(cpu, id);
+    // None for a texture unit there isn't, which is an error.
+    let Some(given) = imm::given(spec, args, bytes) else {
+        return false;
+    };
+    if !counted(cpu, ready, caller, id) {
+        return false;
     }
     let Some(c) = context_at(cpu, ready.context) else {
         return false;
     };
-    match given {
-        Some(given) => imm::take(c, given),
-        None => draw::start(c, args[0]),
+    imm::take(c, given);
+    done(cpu, eip);
+    true
+}
+
+/// `attribute` compiled for `spec` alone: for the functions that give
+/// floats, and for colours in bytes.
+fn made(spec: Spec) -> Option<Made> {
+    macro_rules! made {
+        ($(($kind:ident, $n:literal, $t:ident)),* $(,)?) => {
+            [$(
+                {
+                    const VALUES: Spec = Spec::new(Kind::$kind, $n, Type::$t, false);
+                    const ARRAY: Spec = Spec::new(Kind::$kind, $n, Type::$t, true);
+                    let values: Made = |cpu, r, id, eip| attribute(cpu, r, &VALUES, id, eip);
+                    let array: Made = |cpu, r, id, eip| attribute(cpu, r, &ARRAY, id, eip);
+                    [(VALUES, values), (ARRAY, array)]
+                }
+            ),*]
+        };
     }
+    let all = made!(
+        (Vertex, 2, F),
+        (Vertex, 3, F),
+        (Vertex, 4, F),
+        (Color, 3, F),
+        (Color, 4, F),
+        (Color, 3, UB),
+        (Color, 4, UB),
+        (Normal, 3, F),
+        (TexCoord, 2, F),
+        (TexCoord, 4, F),
+        (MultiTexCoord, 2, F),
+        (MultiTexCoord, 4, F),
+    );
+    all.as_flattened()
+        .iter()
+        .find(|(of, _)| *of == spec)
+        .map(|&(_, made)| made)
+}
+
+/// `call` for glBegin.
+#[inline(never)]
+fn begin(cpu: &mut Cpu, ready: &Ready, id: u32, eip: u32) -> bool {
+    let Some((caller, &[kind])) = stack(cpu, 1) else {
+        return false;
+    };
+    let kind = u32::from_le_bytes(kind);
+    // An error between glBegin and glEnd, or for a kind there isn't.
+    let begins = context_at(cpu, ready.context).is_some_and(|c| c.begin.is_none());
+    if !begins || !draw::valid_kind(kind) || !counted(cpu, ready, caller, id) {
+        return false;
+    }
+    let Some(c) = context_at(cpu, ready.context) else {
+        return false;
+    };
+    draw::start(c, kind);
     done(cpu, eip);
     true
 }
@@ -236,7 +293,10 @@ fn done(cpu: &mut Cpu, eip: u32) {
 /// `cycles=max`, whose built-in calls are timed (`Bus::service_time`), it
 /// goes the usual way.
 #[inline(never)]
-fn end(cpu: &mut Cpu, ready: &Ready, id: u32, caller: u32, eip: u32) -> bool {
+fn end(cpu: &mut Cpu, ready: &Ready, id: u32, eip: u32) -> bool {
+    let Some((caller, _)) = stack(cpu, 0) else {
+        return false;
+    };
     if cpu.bus.service_time.is_some()
         || ready.traced && !trace::counts(cpu, caller, id)
         || !draw::end_may_join(cpu, ready.context)
@@ -244,13 +304,7 @@ fn end(cpu: &mut Cpu, ready: &Ready, id: u32, caller: u32, eip: u32) -> bool {
     {
         return false;
     }
-    if ready.traced {
-        trace::count(cpu, caller, id);
-        cpu.bus.win32.call_counts.traced += 1;
-    }
-    if ready.profiled {
-        count_profiled(cpu, id);
-    }
+    counted(cpu, ready, caller, id);
     done(cpu, eip);
     true
 }
@@ -290,8 +344,13 @@ mod tests {
             let api = &exports::APIS[place];
             let id = *FIRST + place as u32;
             assert!(does(id), "{}", api.name);
-            assert_eq!(direct.words(), api.args as usize, "{}", api.name);
-            assert!(direct.words() <= WORDS, "{}", api.name);
+            let words = match direct {
+                Direct::Begin => 1,
+                Direct::End => 0,
+                _ => imm::spec(api.name).unwrap().words(),
+            };
+            assert_eq!(words, api.args as usize, "{}", api.name);
+            assert!(words <= WORDS, "{}", api.name);
             assert!(super::super::keeps_waiting(id), "{}", api.name);
             assert!(!stubs::comes_first(id), "{}", api.name);
             assert!(!stubs::reads_clock(id), "{}", api.name);
