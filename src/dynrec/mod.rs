@@ -666,12 +666,15 @@ mod engine {
     /// code has inline then: the one it was translated for before, as the
     /// other may be rare, unless only the other has inline sums. And whether
     /// its chunks had so many sums that its code has none
-    /// (`BlockData::worn`).
+    /// (`BlockData::worn`), with the physical address where the block ended
+    /// then: while its bytes stay, it ends there again, whatever blocks have
+    /// started inside it since (`Engine::stop_for`).
     #[derive(Clone, Copy, Default)]
     struct Several {
         tops: bool,
         rounding: Option<u8>,
         sums: bool,
+        end: Option<u32>,
     }
 
     pub struct Engine {
@@ -891,8 +894,11 @@ mod engine {
             let next = if backend::TAIL { Self::next_page(cpu, at) } else { None };
             let ram = cpu.bus.ram();
             let page_gen = &cpu.bus.page_gen;
+            let several = self.any_top.get(&key).copied().unwrap_or_default();
             let stop = if single {
                 None
+            } else if several.end.is_some() {
+                several.end
             } else {
                 self.stop_for(key, ram, page_gen, &mut stats.scanned)
             };
@@ -969,7 +975,6 @@ mod engine {
             // or a handler may.
             // (Not 16-bit code, which another translation would count again
             // in `Cpu::code386`.)
-            let several = self.any_top.get(&key).copied().unwrap_or_default();
             if backend::KNOWN_TOP && at.code32 && !several.tops {
                 let fpu =
                     |uops: &&Vec<_>| matches!(uops[..], [super::uop::Uop::FpuGuard { .. }, ..]);
@@ -1509,9 +1514,14 @@ mod engine {
                             if let Some(page) = profile.and_then(|p| p.code_page(data.phys)) {
                                 page.stale += 1;
                             }
-                            if data.worn() && data.unchanged_from(cpu.bus.ram(), 0) {
-                                let block = self.blocks[exited as usize].as_ref().unwrap();
-                                self.any_top.entry(block.key).or_default().sums = true;
+                            let key = self.blocks[exited as usize].as_ref().unwrap().key;
+                            if !data.unchanged_from(cpu.bus.ram(), 0) {
+                                if let Some(several) = self.any_top.get_mut(&key) {
+                                    several.end = None;
+                                }
+                            } else if data.worn() {
+                                let several = self.any_top.entry(key).or_default();
+                                (several.sums, several.end) = (true, Some(data.phys + data.len));
                             }
                         }
                         self.note_pokes(cpu.bus.ram(), data);
