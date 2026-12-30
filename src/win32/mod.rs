@@ -2214,19 +2214,21 @@ fn create_process(
     )
 }
 
-/// The program or DLL file `file`, read from `path`, as a game fix
-/// patches it before it loads, or None when no fix applies.
+/// The program or DLL file `file`, read from `path`, as the game fixes for
+/// it patch it before it loads, or None when none applies.
 fn patch_at_load(bus: &mut crate::bus::Bus, path: &str, file: &[u8]) -> Option<Vec<u8>> {
     if !bus.game_fixes {
         return None;
     }
-    let (fix, patched) =
+    let (fixes, patched) =
         crate::game_fixes::patch_win32(path, file, |fix| bus.game_fix_enabled(fix))?;
-    bus.game_fix_applied(fix.name);
-    bus.log_string(&format!(
-        "[game fix] {}: {} ({}): {} patched as it loads",
-        fix.name, fix.game, fix.reason, path
-    ));
+    for fix in fixes {
+        bus.game_fix_applied(fix.name);
+        bus.log_string(&format!(
+            "[game fix] {}: {} ({}): {} patched as it loads",
+            fix.name, fix.game, fix.reason, path
+        ));
+    }
     Some(patched)
 }
 

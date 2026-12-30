@@ -34,25 +34,26 @@ files that the scene plays.
   skipped, the menu, a new game, the first level's scripted fight and then
   the player's steps and shots, until the level's music has ended once.
 - **Setups:** `toadforce.conf`, the built-in Windows 98 SE, a ToadForce
-  drawn in software, `pentium_iii`, 128 MB, with the game fix
-  `messiah-music-and-stereo`. `toadforce-shipped.conf` is the same with
-  `game_fixes=none`. 200000 cycles, from 2000-06-01 12:00:00.
+  drawn in software, `pentium_iii`, 128 MB, with the game fixes
+  `messiah-music-loop` and `messiah-stereo`. `toadforce-shipped.conf` is
+  the same with `game_fixes=none`. 200000 cycles, from 2000-06-01
+  12:00:00.
 - **What it reaches:** the CD's track 4 in the intro and track 1 in the
   level (`mciSendCommand` with MCI_PLAY and MCI_NOTIFY), the menu's music,
   films, voices and effects through DirectSound, and Direct3D.
 - **What to look for:** at the last stop the CD audio in the answer to
-  `/api/status`. With the fix, track 1 plays from its start again. Without
-  it the CD has stopped.
+  `/api/status`. With `messiah-music-loop`, track 1 plays from its start
+  again. Without it the CD has stopped.
 - **Limits:** the level is waited for by the address of its first
   MCI_PLAY. The keys in the menus are at fixed times after the first film
   begins.
 
 ### Results
 
-Build: b1b56a5e4 (#5716), whose `toadforce-shipped` is as main's program
-without the fix. From power-on, and a second run of `toadforce` gave the
-same instructions, pictures and audio peaks. Both setups draw the same
-pictures.
+Builds: 9255c7102 (#5725) for `toadforce`, and b1b56a5e4 (#5716) for
+`toadforce-shipped`, which turns every fix off. From power-on. b1b56a5e4,
+whose one fix did what the two do, gave the same results as 9255c7102.
+Both setups draw the same pictures.
 
 `toadforce`: at the last stop the CD plays track 1, at 00:10:40.
 

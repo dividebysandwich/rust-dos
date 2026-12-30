@@ -42,10 +42,11 @@
 //!   The file on the disk isn't changed.
 //! - [`Kind::Win32ProgramAtLoad`]: a Win32 program, or a DLL that comes
 //!   with one, by name and size whose file is patched as the built-in
-//!   Windows loads it, such as Test Drive 4's. A DLL of that name that the
-//!   fix isn't for gets a line in the log (`library_misses`). Windows
-//!   booted from a disk image loads its programs itself, and they run as
-//!   they are.
+//!   Windows loads it, such as Test Drive 4's. A file can have several,
+//!   each turned on and off by itself, whose code doesn't overlap, such as
+//!   Messiah's two. A DLL of that name that the fix isn't for gets a line
+//!   in the log (`library_misses`). Windows booted from a disk image loads
+//!   its programs itself, and they run as they are.
 //! - [`Kind::Win32ProgramAfterDecrypt`]: a Win32 program by name and size
 //!   whose code a copy protection decrypts in memory after it starts, such
 //!   as Carmageddon II's under SafeDisc, so the file holds no code to
@@ -3019,26 +3020,25 @@ const NFL_PENALTY_CLIP_ADDED: &[u8] = &[
     0x00, 0x00, 0x00, 0x00, 0xFF, 0x76, 0x0E, 0xFF, 0x76, 0xF8, 0xE9, 0xE2, 0xDF,
 ];
 
-/// Messiah's MessiahD3D.exe (1,130,496 bytes, Shiny's Update 0.2, as GOG
-/// has it), two faults in its sound, both there on Windows 98 SE
-/// (fixtures/probe-null-notify-mono-primary):
+/// Messiah's MessiahD3D.exe (1,130,496 bytes, Shiny's Update 0.2, its
+/// last patch, as GOG has it): it opens the CD audio device before it
+/// creates its window, and keeps the window's handle of that moment, 0,
+/// for the notification of every play. MM_MCINOTIFY then goes nowhere, on
+/// Windows 98 SE too (fixtures/probe-null-notify-mono-primary), and the
+/// window procedure's answer to it, which starts a looping track again,
+/// never runs: a level's music plays once and stops. The update's readme
+/// says that it "fixed various problems with CD music loops", so the
+/// music is meant to loop. The store of the new window's handle now calls
+/// code in the padding between two functions, which stores it in the CD
+/// object (4FC1C0) too.
 ///
-/// - It opens the CD audio device before it creates its window, and keeps
-///   the window's handle of that moment, 0, for the notification of every
-///   play. MM_MCINOTIFY then goes nowhere, and the window procedure's
-///   answer to it, which starts a looping track again, never runs: a
-///   level's music plays once and stops. The store of the new window's
-///   handle now calls code in the padding between two functions, which
-///   stores it in the CD object (4FC1C0) too.
-///   With a window, the message of a play that ends at once comes too, as
-///   for a data track (fixtures/probe-mcicda-data-track): the game would
-///   play that track again for ever and draw no more. So would that of a
-///   stop or a pause, which the game asks for as well, start a track again
-///   that plays by then. Each play therefore drops the messages that wait
-///   once it has begun.
-/// - It sets DirectSound's primary buffer to one channel, so films lose
-///   their stereo and the 3D sound its directions. It asks for two.
-const MESSIAH_MUSIC_AND_STEREO: CodePatch = CodePatch {
+/// With a window, the message of a play that ends at once comes too, as
+/// for a data track (fixtures/probe-mcicda-data-track): the game would
+/// play that track again for ever and draw no more. So would that of a
+/// stop or a pause, which the game asks for as well, start a track again
+/// that plays by then. Each play therefore drops the messages that wait
+/// once it has begun.
+const MESSIAH_MUSIC_LOOP: CodePatch = CodePatch {
     checks: &[
         // The play of a track: mov edx,[ebx+0Ch] / mov [ebp-1Ch],edx, the
         // CD object's window as the notification's.
@@ -3061,23 +3061,6 @@ const MESSIAH_MUSIC_AND_STEREO: CodePatch = CodePatch {
             at: 0x102A5,
             bytes: &[
                 0xB9, 0xC0, 0xC1, 0x4F, 0x00, 0xC7, 0x04, 0x24, 0xEC, 0xDA, 0x4F, 0x00, 0xE8,
-            ],
-        },
-        // The primary buffer's format: mov eax,1, both its tag (PCM) and
-        // its channels / mov edx,10h, its bits.
-        Bytes {
-            at: 0x19FE3,
-            bytes: &[0xB8, 0x01, 0x00, 0x00, 0x00, 0xBA, 0x10, 0x00, 0x00, 0x00],
-        },
-        // The rest of the format from ECX, its bytes a frame, at 22050 Hz,
-        // then IDirectSoundBuffer::SetFormat.
-        Bytes {
-            at: 0x19FFA,
-            bytes: &[
-                0x0F, 0xB7, 0xC9, 0x66, 0x89, 0x55, 0x96, 0x69, 0xC1, 0x22, 0x56, 0x00, 0x00, 0x66,
-                0x89, 0x4D, 0x94, 0x89, 0x45, 0x90, 0xC7, 0x45, 0x8C, 0x22, 0x56, 0x00, 0x00, 0x8B,
-                0x43, 0x18, 0x83, 0xC4, 0xF8, 0x8D, 0x55, 0x88, 0x89, 0x04, 0x24, 0x89, 0x54, 0x24,
-                0x04, 0x8B, 0x00, 0xFF, 0x50, 0x38,
             ],
         },
     ],
@@ -3136,6 +3119,36 @@ const MESSIAH_MUSIC_AND_STEREO: CodePatch = CodePatch {
                 0x58, 0xC2, 0x10, 0x00,
             ],
         ),
+    ],
+    data: &[],
+};
+
+/// The same file sets DirectSound's primary buffer to one channel, which
+/// Windows 98 SE then mixes to (fixtures/probe-null-notify-mono-primary),
+/// so films lose their stereo and the 3D sound its directions. It asks
+/// for two.
+const MESSIAH_STEREO: CodePatch = CodePatch {
+    checks: &[
+        // The primary buffer's format: mov eax,1, both its tag (PCM) and
+        // its channels / mov edx,10h, its bits.
+        Bytes {
+            at: 0x19FE3,
+            bytes: &[0xB8, 0x01, 0x00, 0x00, 0x00, 0xBA, 0x10, 0x00, 0x00, 0x00],
+        },
+        // The rest of the format from ECX, its bytes a frame, at 22050 Hz,
+        // then IDirectSoundBuffer::SetFormat.
+        Bytes {
+            at: 0x19FFA,
+            bytes: &[
+                0x0F, 0xB7, 0xC9, 0x66, 0x89, 0x55, 0x96, 0x69, 0xC1, 0x22, 0x56, 0x00, 0x00, 0x66,
+                0x89, 0x4D, 0x94, 0x89, 0x45, 0x90, 0xC7, 0x45, 0x8C, 0x22, 0x56, 0x00, 0x00, 0x8B,
+                0x43, 0x18, 0x83, 0xC4, 0xF8, 0x8D, 0x55, 0x88, 0x89, 0x04, 0x24, 0x89, 0x54, 0x24,
+                0x04, 0x8B, 0x00, 0xFF, 0x50, 0x38,
+            ],
+        },
+    ],
+    irq_handler: None,
+    patches: &[
         // The format's channels at [ebp-76h] and its tag at [ebp-78h], both
         // from AX, 1. The tag has to stay 1: with any other, SetFormat
         // fails, and the game gives up DirectSound and has no sound but its
@@ -3414,14 +3427,23 @@ pub const FIXES: &[Fix] = &[
         },
     },
     Fix {
-        name: "messiah-music-and-stereo",
+        name: "messiah-music-loop",
         game: "Messiah with Update 0.2 (Direct3D version, GOG)",
-        reason: "a level's music stops after its track has played once, and films and \
-                 effects play in mono",
+        reason: "a level's music stops after its track has played once",
         kind: Kind::Win32ProgramAtLoad {
             program: "MESSIAHD3D.EXE",
             size: 1_130_496,
-            code: &MESSIAH_MUSIC_AND_STEREO,
+            code: &MESSIAH_MUSIC_LOOP,
+        },
+    },
+    Fix {
+        name: "messiah-stereo",
+        game: "Messiah with Update 0.2 (Direct3D version, GOG)",
+        reason: "films and effects play in mono",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "MESSIAHD3D.EXE",
+            size: 1_130_496,
+            code: &MESSIAH_STEREO,
         },
     },
     Fix {
@@ -3973,68 +3995,82 @@ pub fn patch_read(fix: &Fix, offset: u64, buf: &mut [u8]) {
     }
 }
 
-/// The fix for the Win32 program or DLL file `bytes` that the built-in
-/// Windows loads from `path`, and the file as the fix patches it:
-/// `enabled` says whether a fix applies. None when no fix is for the file,
-/// or it isn't as the game shipped it.
+/// The fixes for the Win32 program or DLL file `bytes` that the built-in
+/// Windows loads from `path`, and the file as they patch it: `enabled`
+/// says whether a fix applies. Each is checked against the file as it is
+/// on the drive, and they don't overlap, so each patches it whatever
+/// others do. None when no fix is for the file, or it isn't as the game
+/// shipped it.
 pub fn patch_win32(
     path: &str,
     bytes: &[u8],
     enabled: impl Fn(&Fix) -> bool,
-) -> Option<(&'static Fix, Vec<u8>)> {
-    FIXES.iter().filter(|fix| enabled(fix)).find_map(|fix| {
+) -> Option<(Vec<&'static Fix>, Vec<u8>)> {
+    let mut found = Vec::new();
+    let mut patched = Vec::new();
+    for fix in FIXES.iter().filter(|fix| enabled(fix)) {
         let Kind::Win32ProgramAtLoad {
             program,
             size,
             code,
         } = fix.kind
         else {
-            return None;
+            continue;
         };
         if bytes.len() != size || !is_program(path, program, None, &|_| false) {
-            return None;
+            continue;
         }
-        let headers = rust_dos_pe::Headers::parse(bytes).ok()?;
-        // Where a piece is in the file, from its RVA.
-        let at = |b: &Bytes| {
-            let rva = u32::try_from(b.at).ok()?;
-            rust_dos_pe::file_offset(&headers, rva, b.bytes.len() as u32, bytes.len())
+        let Some(places) = win32_places(bytes, code) else {
+            continue;
         };
-        let has = |b: &Bytes| at(b).is_some_and(|i| bytes[i..i + b.bytes.len()] == *b.bytes);
-        if !code.checks.iter().all(has) || !code.patches.iter().all(|(old, _)| has(old)) {
-            return None;
+        if found.is_empty() {
+            patched = bytes.to_vec();
         }
-        let mut patched = bytes.to_vec();
-        for (old, new) in code.patches {
-            let i = at(old)?;
+        for (i, new) in places {
             patched[i..i + new.len()].copy_from_slice(new);
         }
-        Some((fix, patched))
-    })
+        found.push(fix);
+    }
+    (!found.is_empty()).then_some((found, patched))
+}
+
+/// Where the Win32 file `bytes` gets each patch of `code`, whose pieces
+/// are at RVAs, and the patch: None when a piece isn't there as the game
+/// shipped it.
+fn win32_places(bytes: &[u8], code: &CodePatch) -> Option<Vec<(usize, &'static [u8])>> {
+    let headers = rust_dos_pe::Headers::parse(bytes).ok()?;
+    let at = |b: &Bytes| {
+        let rva = u32::try_from(b.at).ok()?;
+        let i = rust_dos_pe::file_offset(&headers, rva, b.bytes.len() as u32, bytes.len())?;
+        (bytes[i..i + b.bytes.len()] == *b.bytes).then_some(i)
+    };
+    if !code.checks.iter().all(|b| at(b).is_some()) {
+        return None;
+    }
+    let patches = code.patches.iter();
+    patches.map(|(old, new)| Some((at(old)?, *new))).collect()
 }
 
 /// The fixes that `enabled` lets through and that are for a DLL of this
-/// name, when none of them patches the DLL file `bytes` that the built-in
-/// Windows loads from `path`: it is another version of it. Unlike a
-/// program's (`listed_misses`), a DLL's misses are found without a
-/// `game_fixes` list, since a DLL's name says which game it is more often
-/// than one such as 3.EXE.
+/// name, but don't patch the DLL file `bytes` that the built-in Windows
+/// loads from `path`: for each of them it is another version of the DLL,
+/// also when another fix patches it. Unlike a program's (`listed_misses`),
+/// a DLL's misses are found without a `game_fixes` list, since a DLL's
+/// name says which game it is more often than one such as 3.EXE.
 pub fn library_misses(
     path: &str,
     bytes: &[u8],
     enabled: impl Fn(&Fix) -> bool,
 ) -> Vec<&'static Fix> {
-    let named = |fix: &&'static Fix| match fix.kind {
+    let misses = |fix: &&'static Fix| match fix.kind {
         Kind::Win32ProgramAtLoad { program, .. } => {
-            enabled(fix) && is_program(path, program, None, &|_| false)
+            enabled(fix)
+                && is_program(path, program, None, &|_| false)
+                && patch_win32(path, bytes, |other| other.name == fix.name).is_none()
         }
         _ => false,
     };
-    let fixes: Vec<_> = FIXES.iter().filter(named).collect();
-    if fixes.is_empty() || patch_win32(path, bytes, enabled).is_some() {
-        return Vec::new();
-    }
-    fixes
+    FIXES.iter().filter(misses).collect()
 }
 
 /// The fix of [`Kind::Win32ProgramAfterDecrypt`] for the Win32 program file
@@ -4751,7 +4787,8 @@ mod tests {
             let headers = rust_dos_pe::Headers::parse(&bytes).unwrap();
             let offset = |rva: usize| rva - 0x1000 + headers.sections[0].raw_offset as usize;
             let (found, patched) = patch_win32(&path, &bytes, |_| true).unwrap();
-            assert_eq!(found.name, fix.name);
+            let found: Vec<_> = found.iter().map(|fix| fix.name).collect();
+            assert_eq!(found, [fix.name]);
             assert_eq!(patched.len(), bytes.len());
             for (old, new) in code.patches {
                 let at = offset(old.at);
@@ -4774,6 +4811,74 @@ mod tests {
                 assert!(patch_win32(&path, &changed, |_| true).is_none());
             }
         }
+    }
+
+    /// A file with the code of one of its fixes and not the other's gets
+    /// the one, and the log can name the other.
+    #[test]
+    fn a_win32_file_takes_and_misses_each_fix_by_itself() {
+        let fixes = ["messiah-music-loop", "messiah-stereo"];
+        let names = |found: Vec<&Fix>| found.iter().map(|f| f.name).collect::<Vec<_>>();
+        for (own, other) in [(fixes[0], fixes[1]), (fixes[1], fixes[0])] {
+            let Kind::Win32ProgramAtLoad {
+                program,
+                size,
+                code,
+            } = by_name(own).unwrap().kind
+            else {
+                panic!("{own} isn't a fix at load");
+            };
+            let bytes = win32_file(code, size);
+            let path = format!("C:\\GAME\\{program}");
+            let (found, _) = patch_win32(&path, &bytes, |_| true).unwrap();
+            assert_eq!(names(found), [own]);
+            assert_eq!(names(library_misses(&path, &bytes, |_| true)), [other]);
+            let off = [other.to_string()];
+            let on = |f: &Fix| enabled(f, true, None, &off);
+            assert!(library_misses(&path, &bytes, on).is_empty());
+            let list = fixes.map(String::from);
+            let listed = listed_misses(Start::Win32, &path, &bytes, |_| false, &list);
+            assert_eq!(names(listed), [other]);
+        }
+    }
+
+    /// Two fixes for one file each check it as it shipped, so neither
+    /// would notice that the other changes what it checks or patches.
+    #[test]
+    fn fixes_for_one_win32_file_do_not_overlap() {
+        let mut files: Vec<(&str, usize, &str, &CodePatch)> = Vec::new();
+        let mut shared = 0;
+        for fix in FIXES {
+            let Kind::Win32ProgramAtLoad {
+                program,
+                size,
+                code,
+            } = fix.kind
+            else {
+                continue;
+            };
+            let range = |b: &Bytes| b.at..b.at + b.bytes.len();
+            for &(other_program, other_size, other, other_code) in &files {
+                if other_size != size || !other_program.eq_ignore_ascii_case(program) {
+                    continue;
+                }
+                shared += 1;
+                for (a, b) in [(code, other_code), (other_code, code)] {
+                    for (old, _) in a.patches {
+                        let old = range(old);
+                        for piece in pieces(b).map(range) {
+                            assert!(
+                                old.end <= piece.start || piece.end <= old.start,
+                                "{} and {other}: {old:x?} and {piece:x?}",
+                                fix.name
+                            );
+                        }
+                    }
+                }
+            }
+            files.push((program, size, fix.name, code));
+        }
+        assert!(shared > 0, "Messiah's two are for one file");
     }
 
     #[test]
