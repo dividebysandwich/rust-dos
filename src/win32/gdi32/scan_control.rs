@@ -124,11 +124,12 @@ impl ScanControl {
             storage: HashMap::new(),
             values: cvt.chunks_exact(2).map(scale).collect(),
             x_axis: true,
-            steps: 0,
+            steps: MOST_STEPS,
             running: Program::Font,
         };
         // A program that fails leaves what it set up to there.
         let _ = font.start(Program::Font, fpgm);
+        font.steps = MOST_STEPS;
         let _ = font.start(Program::Prep, prep);
         font
     }
@@ -138,21 +139,26 @@ impl ScanControl {
         self.glyphs_off
     }
 
-    /// Whether the glyph with the instructions `program` gets dropout
-    /// control: what `prep` set, unless the glyph sets its own.
-    pub fn of_glyph(&mut self, program: &[u8]) -> Dropout {
+    /// Whether the glyph with the instructions `programs` gets dropout
+    /// control: what `prep` set, unless the glyph sets its own. A composite
+    /// glyph's parts have a program each, which run before its own.
+    pub fn of_glyph(&mut self, programs: &[&[u8]]) -> Dropout {
         const SCANCTRL: u8 = 0x85;
         const SCANTYPE: u8 = 0x8D;
         const CALL: u8 = 0x2B;
         const LOOPCALL: u8 = 0x2A;
         let sets = |b: &u8| matches!(*b, SCANCTRL | SCANTYPE | CALL | LOOPCALL);
-        if self.glyphs_off || !program.iter().any(sets) {
+        if self.glyphs_off || !programs.iter().any(|p| p.iter().any(sets)) {
             return self.state.dropout();
         }
         let before = self.state;
         let storage = self.storage.clone();
         let values = self.values.clone();
-        let _ = self.start(Program::Glyph, program);
+        // One count for all of them: a font can have thousands of parts.
+        self.steps = MOST_STEPS;
+        for program in programs {
+            let _ = self.start(Program::Glyph, program);
+        }
         self.storage = storage;
         self.values = values;
         std::mem::replace(&mut self.state, before).dropout()
@@ -160,7 +166,6 @@ impl ScanControl {
 
     fn start(&mut self, which: Program, program: &[u8]) -> Result<(), Stop> {
         self.running = which;
-        self.steps = MOST_STEPS;
         self.x_axis = true;
         let code: Rc<[u8]> = program.into();
         self.run(&code, 0..code.len(), &mut Vec::new(), 0)
@@ -198,23 +203,17 @@ impl ScanControl {
     }
 
     /// SCANCTRL: always or never on, or up to a size upward, whichever
-    /// way the projection vector is, or for a stretched glyph. A condition
-    /// that turns it off gives way to one that turns it on.
+    /// way the projection vector is, or for a stretched glyph. Each
+    /// SCANCTRL decides anew, and the conditions that a font can turn it
+    /// off by, 0800h, 1000h and 2000h, have no effect of their own.
     fn control(&mut self, n: i32) {
         let stretched = self.x_ppem != self.y_ppem;
         let has = |bit: i32| n & bit != 0;
-        match n & 0xFF {
-            0xFF => self.state.on = true,
-            0 => self.state.on = false,
-            most => {
-                let small = self.y_ppem <= most;
-                if has(0x100) && small || has(0x400) && stretched {
-                    self.state.on = true;
-                } else if has(0x800) && !small || has(0x2000) && !stretched {
-                    self.state.on = false;
-                }
-            }
-        }
+        self.state.on = match n & 0xFF {
+            0xFF => true,
+            0 => false,
+            most => has(0x100) && self.y_ppem <= most || has(0x400) && stretched,
+        };
     }
 
     fn ppem(&self) -> i32 {
@@ -547,6 +546,13 @@ mod tests {
         let stretched = prep(0x410, &[]);
         assert_eq!(kind(&stretched, (30, 40)), SIMPLE);
         assert_eq!(kind(&stretched, (40, 40)), Dropout::Off);
+        // A condition for "off" is none for "on", and has no say over one.
+        for off in [0x0801, 0x1001, 0x2001] {
+            let twice = [prep(0x1FF, &[]), prep(off, &[])].concat();
+            assert_eq!(kind(&twice, (16, 16)), Dropout::Off);
+            assert_eq!(kind(&twice, (30, 16)), Dropout::Off);
+        }
+        assert_eq!(kind(&prep(0x2120, &[]), (16, 16)), SIMPLE);
     }
 
     /// `prep` can set it in a function of the font program, under a
@@ -560,9 +566,13 @@ mod tests {
         assert_eq!(at(&fpgm, &prep_, (13, 13)).of_glyph(&[]), SIMPLE);
         assert_eq!(at(&fpgm, &prep_, (20, 20)).of_glyph(&[]), Dropout::Off);
         let mut font = at(&fpgm, &prep_, (13, 13));
-        assert_eq!(font.of_glyph(&prep(0x1FF, &[5])), SMART);
-        assert_eq!(font.of_glyph(&prep(0, &[])), Dropout::Off);
+        assert_eq!(font.of_glyph(&[&prep(0x1FF, &[5])]), SMART);
+        assert_eq!(font.of_glyph(&[&prep(0, &[])]), Dropout::Off);
         assert_eq!(font.of_glyph(&[]), SIMPLE);
+        // A composite glyph's part asks for the whole glyph.
+        let mut font = at(&[], &prep(0, &[]), (13, 13));
+        assert_eq!(font.of_glyph(&[&prep(0x1FF, &[]), &[]]), SIMPLE);
+        assert_eq!(font.of_glyph(&[&[]]), Dropout::Off);
     }
 
     /// A glyph's program doesn't change a function that the next glyphs
@@ -573,8 +583,8 @@ mod tests {
         let fpgm = [0xB0, 7, 0x2C, 0xB8, 1, 0xFF, 0x85, 0x2D];
         let mut font = at(&fpgm, &[], (13, 13));
         // PUSHB 7, FDEF, ENDF, PUSHB 7, CALL.
-        font.of_glyph(&[0xB0, 7, 0x2C, 0x2D, 0xB0, 7, 0x2B]);
-        assert_eq!(font.of_glyph(&[0xB0, 7, 0x2B]), SIMPLE);
+        font.of_glyph(&[&[0xB0, 7, 0x2C, 0x2D, 0xB0, 7, 0x2B]]);
+        assert_eq!(font.of_glyph(&[&[0xB0, 7, 0x2B]]), SIMPLE);
     }
 
     /// The instructions that a condition passes over count as run, so a

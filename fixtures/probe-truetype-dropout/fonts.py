@@ -3,10 +3,9 @@
 
     python fonts.py REPOSITORY OUT
 
-writes to the folder OUT seventeen fonts with the same thin shapes, that
-differ in what their `prep` program asks of the scan converter, a copy
-of each of the Liberation fonts that rust-dos has under an 8.3 name, and
-LIST.TXT. Needs fontTools.
+writes to the folder OUT 24 fonts with the same thin shapes, that differ
+in what their programs ask of the scan converter, a copy of each of the
+Liberation fonts that rust-dos has under an 8.3 name, and LIST.TXT. Needs fontTools.
 
 The em of the shapes' fonts is 1024 units: at 16 pixels to the em a unit
 is a 64th of a pixel, which is what the rasterizer counts in. Every
@@ -57,6 +56,28 @@ CODE = {
     "GLYPHS": "00 B0 00 85",
 }
 ON = bytes.fromhex("B8 01 FF 85 B0 00 8D")
+NO = bytes.fromhex("B0 00 85")
+
+# Fonts whose `prep` turns dropout control on and then runs SCANCTRL once
+# more, with one of its conditions for "off": above 1 pixel to the em
+# (bit 11), unless rotated (12), unless stretched (13).
+CODE |= {
+    "OFF11": "B8 01 FF 85 B8 08 01 85",
+    "OFF12": "B8 01 FF 85 B8 10 01 85",
+    "OFF13": "B8 01 FF 85 B8 20 01 85",
+}
+
+# Fonts where only some glyphs ask: every second one turns dropout control
+# on, or off, against `prep`; all turn it on, in a font whose `gasp` table
+# leaves sizes up to 10 pixels to the em unhinted; and all turn it on, but
+# every second glyph is a composite of the one before it, with no program
+# in the first half of them and one that does nothing in the other.
+SOME = {
+    "MIXON": NO,
+    "MIXOFF": ON,
+    "GASP": NO,
+    "PARTS": NO,
+}
 
 
 def shape(rng, pen, kind):
@@ -136,8 +157,22 @@ def make(name, code, out):
         pen = TTGlyphPen(None)
         if i:
             shape(rng, pen, i % 8)
+        if name == "PARTS" and i and i % 2 == 0:
+            pen = TTGlyphPen(glyphs)
+            pen.addComponent(names[i - 1], (1, 0, 0, 1, 64, 32))
+            g = pen.glyph()
+            if i > len(names) // 2:
+                g.program = Program()
+                g.program.fromBytecode(b"\0")
+            glyphs[n] = g
+            continue
         g = pen.glyph()
-        if (i % 16 >= 8 or name == "GLYPHS") and g.numberOfContours > 0:
+        if name in SOME and g.numberOfContours > 0:
+            g.program = Program()
+            turned = ON if name != "MIXOFF" else NO
+            asks = i % 2 or not name.startswith("MIX")
+            g.program.fromBytecode(turned if asks else b"\0")
+        elif (i % 16 >= 8 or name == "GLYPHS") and g.numberOfContours > 0:
             g.program = Program()
             g.program.fromBytecode(ON if name == "GLYPHS" else b"\0")
         glyphs[n] = g
@@ -157,6 +192,10 @@ def make(name, code, out):
         prep = fb.font["prep"] = newTable("prep")
         prep.program = Program()
         prep.program.fromBytecode(code)
+    if name == "GASP":
+        gasp = fb.font["gasp"] = newTable("gasp")
+        gasp.version = 0
+        gasp.gaspRange = {10: 2, 0xFFFF: 3}
     fb.font["maxp"].maxSizeOfInstructions = 8
     fb.font["maxp"].maxStackElements = 16
     fb.font["head"].created = fb.font["head"].modified = 0
@@ -181,11 +220,16 @@ def main():
         sizes = "-12,-14,-15,-16,-12x20,-16x5,-20x9"
         if name == "VERSION":
             sizes = ",".join(f"-{n}" for n in range(31, 45))
+        elif name.startswith("OFF"):
+            sizes = "-16*,-16x20*,-13x6*"
         lines.append(f"{name}.TTF|{face}|400|0|{sizes}")
+    for name, code in SOME.items():
+        face = make(name, code, out)
+        lines.append(f"{name}.TTF|{face}|400|0|-8*,-9*,-10*,-11*,-16*")
     each = (8, 11, 13, 16)
     small = ",".join(f"-{n}{'*' * (n in each)}"
                      for n in (*range(7, 25), 28, 32, 40))
-    wide = "-10x6*,-13x12,-16x5,-12x4,-20x14,-24x8"
+    wide = "-10x6*,-10x9*,-13x12*,-16x5,-12x4,-20x14,-24x8*"
     folder = repository / "src/win32/gdi32/liberation"
     for family, short in (("Sans", "SANS"), ("Serif", "SERF"), ("Mono", "MONO")):
         for style, end, weight, italic in (
@@ -196,6 +240,10 @@ def main():
                             out / f"{short}{end}.TTF")
             lines.append(f"{short}{end}.TTF|Liberation {family}|{weight}|"
                          f"{italic}|{small},{wide}")
+        # A weight and a slant that the file doesn't have.
+        for weight, italic in ((700, 0), (400, 1)):
+            lines.append(f"{short}.TTF|Liberation {family}|{weight}|{italic}|"
+                         "-8*,-11*,-13*,-16*,-24*")
     for face in ("Arial", "Times New Roman", "Courier New"):
         for weight in (400, 700):
             sizes = f"{small},{wide}".replace("*", "")

@@ -54,7 +54,7 @@ static void size(int number, const char *name, const char *face, int weight,
     LOGFONTA lf;
     HFONT font;
     TEXTMETRICA tm;
-    DWORD all = 2166136261u;
+    DWORD all = 2166136261u, advances = all;
     int head[4], c, i, lit = 0;
     char got[64], *to = line;
     volatile BYTE *z = (volatile BYTE *)&lf;
@@ -108,6 +108,7 @@ static void size(int number, const char *name, const char *face, int weight,
         box[5] = (short)(y1 - y0 + 1);
         raw(box, sizeof box);
         all = hash(all, (BYTE *)box, sizeof box);
+        advances = hash(advances, (BYTE *)(box + 1), sizeof(short));
         one = hash(one, (BYTE *)(box + 2), 4 * sizeof(short));
         for (y = y0; y <= y1; y++) {
             BYTE row[W / 8 + 1];
@@ -124,9 +125,10 @@ static void size(int number, const char *name, const char *face, int weight,
         if (each && c < 0x7F)
             to += wsprintfA(to, " %04X", (one >> 16 ^ one) & 0xFFFF);
     }
-    put("%s %d x %d: %s, height %ld ascent %ld average %ld, %d lit, %08lX\r\n",
+    put("%s %d x %d: %s, height %ld ascent %ld average %ld, %d lit, %08lX, "
+        "advances %08lX\r\n",
         name, height, width, got, tm.tmHeight, tm.tmAscent, tm.tmAveCharWidth,
-        lit, all);
+        lit, all, advances);
     if (each) {
         lstrcpyA(to, "\r\n");
         WriteFile(log_file, line, lstrlenA(line), &all, 0);

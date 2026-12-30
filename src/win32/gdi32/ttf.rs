@@ -472,7 +472,13 @@ impl Ttf {
                     Some(cell) => pen.fill_condensed(stretch, ascent, m.height, cell),
                     None => {
                         pen.round_joints_up(&glyphs.contours(id));
-                        let dropout = scan.of_glyph(glyphs.instructions(id));
+                        // A glyph that isn't hinted doesn't run its programs.
+                        let programs = if fitted {
+                            glyphs.programs(id)
+                        } else {
+                            Vec::new()
+                        };
+                        let dropout = scan.of_glyph(&programs);
                         pen.fill(stretch, dropout, ascent, m.height)
                     }
                 };
@@ -629,12 +635,17 @@ pub(super) fn stretched(ppem: i32, width: i32, own: i32) -> i32 {
     ((ppem as i64 * factor) >> 16) as i32
 }
 
+/// The largest size that Windows 98 leaves unhinted in a font without a
+/// `gasp` table (fixtures/probe-truetype-dropout).
+const LEFT_ALONE: i32 = 8;
+
 /// Whether a font without smoothing is hinted at `ppem` pixels to the em:
-/// unless its `gasp` table says that this size isn't.
+/// unless its `gasp` table says that this size isn't, or it has none and
+/// the size is one of the smallest.
 fn grid_fitted(font: &FontRef, ppem: i32) -> bool {
     const GRIDFIT: u16 = 1;
     let Ok(gasp) = font.gasp() else {
-        return true;
+        return ppem > LEFT_ALONE;
     };
     let ranges = gasp.gasp_ranges();
     let range = ranges.iter().find(|r| ppem <= i32::from(r.range_max_ppem()));
@@ -662,12 +673,28 @@ impl<'a> Glyphs<'a> {
         loca.get_glyf(id, glyf).ok()?
     }
 
-    fn instructions(&self, id: GlyphId) -> &'a [u8] {
-        match self.glyph(id) {
-            Some(Glyph::Simple(g)) => g.instructions(),
-            Some(Glyph::Composite(g)) => g.instructions().unwrap_or_default(),
-            None => &[],
+    /// The programs of the glyph `id`, in the order they run: those of a
+    /// composite glyph's parts before its own.
+    fn programs(&self, id: GlyphId) -> Vec<&'a [u8]> {
+        // Last to first, and turned around at the end: each glyph before
+        // its parts, which come in from the last one on.
+        let mut programs = Vec::new();
+        let mut parts = vec![id];
+        for _ in 0..MOST_PARTS {
+            let Some(id) = parts.pop() else {
+                break;
+            };
+            match self.glyph(id) {
+                Some(Glyph::Simple(g)) => programs.push(g.instructions()),
+                Some(Glyph::Composite(g)) => {
+                    programs.push(g.instructions().unwrap_or_default());
+                    parts.extend(g.components().map(|c| GlyphId::from(c.glyph)));
+                }
+                None => {}
+            }
         }
+        programs.reverse();
+        programs
     }
 
     /// Whether each point of the glyph `id` is on its outline, or a control
