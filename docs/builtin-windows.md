@@ -266,6 +266,20 @@ has takes its place.
 same way. Setups copy their INF files into it, as DirectX's do, and
 SETUPAPI looks for INF files there.
 
+### A blank desktop after setup
+
+The DOS prompt waits for the last Windows program to end. A setup can
+leave a background program running, as QuickTime 5 does when installed
+with Kar2ouche In2Arts Opera. When only a windowless helper remains on
+the desktop, waiting on an event for at least another minute, Rust-DOS
+shows its name and a key to end it. Leave it alone to keep it running,
+or press **Ctrl+Shift+Backspace** to stop it and return to DOS. This
+ends the helper immediately, so any unsaved work in it is lost.
+
+If a hotkey already uses that combination, the message offers
+**Ctrl+Shift+Delete** instead. If both are bound, neither is taken
+away from its usual action and the message stays off.
+
 ### DOS programs started from Windows
 
 A Windows program can start a DOS program, as setups do to run a DOS

@@ -1,0 +1,8 @@
+launcher status 37
+child event still open 1
+taskbar visible 1
+Start visible and enabled 1
+registry notification export 1
+QuickTime helper running after 5 s 1
+Start still visible and enabled 1
+done

@@ -1058,7 +1058,25 @@ fn main() -> Result<ExitCode, String> {
         // Or while its error box is open after it couldn't write a file.
         let file = rust_dos::file_trouble::shown(&cpu).filter(|_| !ui.is_open());
         let file = file.map(str::to_string);
-        osd.set_hint(lacks.map(hint_text).or(file));
+        // The built-in desktop has no Start menu. Offer a way back when
+        // a windowless helper waits after its launcher has ended. Give
+        // the user's hotkeys first choice of the keys.
+        let mut stop_child = None;
+        osd.set_hint(lacks.map(hint_text).or(file).or_else(|| {
+            if ui.is_open() || paused || hotkey_help.is_some() {
+                return None;
+            }
+            let (pid, name) = rust_dos::win32::waiting_child(&cpu)?;
+            let key = ["Backspace", "Delete"]
+                .into_iter()
+                .filter_map(rust_dos::hotkeys::Key::named)
+                .find(|&k| hotkeys.action(true, false, true, k).is_none())?;
+            stop_child = Some((pid, key));
+            Some(format!(
+                "{name} is still waiting.\nCtrl+Shift+{} ends it and returns to DOS.",
+                key.name()
+            ))
+        }));
         osd.hold_remark(ui.is_open());
         if let Some(hint) = rust_dos::win32::memory_hint::take_paging(&mut cpu) {
             osd.remark(hint_text(hint));
@@ -1304,6 +1322,19 @@ fn main() -> Result<ExitCode, String> {
                     if !repeat {
                         ctrl_alt.key_down(chord_key(scancode));
                         display.vr_key_pressed();
+                    }
+                    if let Some((pid, key)) = stop_child
+                        && ctrl
+                        && shift
+                        && !alt
+                        && !repeat
+                        && action.is_none()
+                        && !ui.is_open()
+                        && !paused
+                        && sdl_keys::hotkey(keycode, scancode) == Some(key)
+                    {
+                        rust_dos::win32::stop_waiting_child(&mut cpu, pid);
+                        continue;
                     }
                     // In the 3D scene, recenter_view takes the camera back
                     // to the start, and centers a headset's view.
