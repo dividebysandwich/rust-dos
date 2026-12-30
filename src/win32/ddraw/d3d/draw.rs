@@ -241,7 +241,7 @@ struct MadeFrom {
     layout: Layout,
     flags: u32,
     /// The stamps of the device's states (`Device::stamp`) and of the
-    /// surfaces, whose formats `edge_bias` goes by.
+    /// surfaces, whose formats `vertex_bias` goes by.
     device: u64,
     objects: u64,
     /// A viewport before Direct3D 7 has no stamp, so what comes from it
@@ -545,10 +545,12 @@ fn setup_of(
         local_viewer: s(RS_LOCALVIEWER) != 0,
         cull: s(RS_CULLMODE),
         fill: s(RS_FILLMODE),
-        edge_bias: if super::hal::transforms(kind) && s(RS_FILLMODE) != 3 {
-            super::hal::toadforce::edge_bias(cpu, d)
-        } else {
-            (0.0, 0.0)
+        vertex_bias: match kind {
+            super::hal::Kind::ToadForce if draws_edges(s(RS_FILLMODE)) => {
+                super::hal::toadforce::edge_bias(cpu, d)
+            }
+            super::hal::Kind::Voodoo => super::hal::voodoo::vertex_bias(d),
+            _ => (0.0, 0.0),
         },
         shade: s(RS_SHADEMODE),
         coords: std::array::from_fn(|stage| {
@@ -566,6 +568,12 @@ fn setup_of(
         blend: vertex_blend(d, version, layout),
         wrap: d.wrap(version),
     }
+}
+
+/// Whether D3DRENDERSTATE_FILLMODE's value `fill` draws a triangle as its
+/// corners or its edges. Every other value fills it, 0 too.
+fn draws_edges(fill: u32) -> bool {
+    matches!(fill, pipeline::FILL_POINT | pipeline::FILL_WIREFRAME)
 }
 
 /// Whether a lit draw through an interface of Direct3D `version` with
@@ -1954,6 +1962,15 @@ mod tests {
     use super::super::device::{RS_WRAP0, RS_WRAPU, RS_WRAPV};
     use super::*;
     use crate::savestate::{Reader, State, Writer};
+
+    /// A ToadForce takes the bias from a triangle it fills, so the pipeline
+    /// has it only for the two modes that draw edges and corners: for a
+    /// number that is none of Direct3D's it would come off twice.
+    #[test]
+    fn only_two_fill_modes_draw_a_triangles_edges() {
+        let edges = [0, 1, 2, 3, 4, u32::MAX].map(draws_edges);
+        assert_eq!(edges, [false, true, true, false, false, false]);
+    }
 
     /// Draws made from the same share one setup, and any change of what it
     /// is made from makes another. The lights and materials before
