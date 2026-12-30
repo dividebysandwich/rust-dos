@@ -183,7 +183,7 @@ fn has_file(files: &[String], name: &str) -> bool {
 }
 
 /// What an image keeps of the disc.
-pub struct Image<'a> {
+pub struct Image {
     /// The image as the log names it.
     pub shown: String,
     /// It keeps whole 2352-byte sectors of the data track.
@@ -193,8 +193,6 @@ pub struct Image<'a> {
     pub subchannel: bool,
     /// It keeps DPM data.
     pub dpm: bool,
-    /// The CUE sheet beside which disc-archiver may have kept the DPM.
-    pub cue: Option<&'a std::path::Path>,
     /// What it keeps of the first track's pregap before sector 0.
     pub pregap: Pregap,
     /// It is a CHD file.
@@ -228,9 +226,18 @@ pub struct Disc<'a> {
 /// The protections `disc` carries, one entry for each, in the order of
 /// `Kind`, and the notes they have for `image`.
 pub fn notes(image: &Image, disc: &Disc) -> Vec<String> {
+    notes_with_cue(image, disc, None)
+}
+
+/// At mount time the CUE path lets a note name companion files.
+pub(super) fn notes_with_cue(
+    image: &Image,
+    disc: &Disc,
+    cue: Option<&std::path::Path>,
+) -> Vec<String> {
     found(disc)
         .iter()
-        .flat_map(|f| note(image, disc, f))
+        .flat_map(|f| note(image, disc, f, cue))
         .collect()
 }
 
@@ -314,7 +321,7 @@ pub fn found(disc: &Disc) -> Vec<Found> {
 
 /// The notes for protection `found` on an image that lacks something its
 /// check reads, each a line of the log.
-fn note(image: &Image, disc: &Disc, found: &Found) -> Vec<String> {
+fn note(image: &Image, disc: &Disc, found: &Found, cue: Option<&std::path::Path>) -> Vec<String> {
     let shown = &image.shown;
     let named = if found.version.is_empty() {
         found.kind.name().to_string()
@@ -364,18 +371,18 @@ fn note(image: &Image, disc: &Disc, found: &Found) -> Vec<String> {
                 ),
             };
             if let Some(lacks) = dpm.filter(|_| !image.dpm) {
-                let beside = |ext| image.cue.and_then(|p| super::image::cue_companion(p, ext));
+                let beside = |ext| cue.and_then(|p| super::image::cue_companion(p, ext));
+                let keep = "Keep the original .sub or .subcode file beside the .mds, if present";
                 let advice = if let Some(file) = beside("mds") {
                     format!(
-                        "Try mounting {file} instead of the CUE sheet, keeping the original \
-                         .sub file beside it. The .mds may contain the DPM data"
+                        "Try mounting {file} instead of the CUE sheet. The .mds may contain \
+                         the DPM data. {keep}"
                     )
                 } else if let Some(file) = beside("dpm.json") {
                     format!(
                         "rust-dos found {file} beside the CUE sheet but cannot read DPM data \
                          from it directly. Use disc-archiver to convert the existing rip with \
-                         those measurements to MDS, keep the original .sub file beside the \
-                         .mds and mount the .mds"
+                         those measurements to MDS and mount the .mds. {keep}"
                     )
                 } else {
                     "To keep it, dump the disc with disc-archiver on Windows, which measures \
@@ -472,14 +479,13 @@ mod tests {
     use super::*;
     use pe::{in_memory, test_program};
 
-    fn image(raw: bool, tracks: usize, subchannel: bool, dpm: bool) -> Image<'static> {
+    fn image(raw: bool, tracks: usize, subchannel: bool, dpm: bool) -> Image {
         Image {
             shown: "disc.cue".into(),
             raw,
             tracks,
             subchannel,
             dpm,
-            cue: None,
             pregap: Pregap::Kept,
             chd: false,
         }

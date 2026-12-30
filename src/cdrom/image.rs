@@ -358,11 +358,6 @@ impl CdImage {
             tracks: self.tracks.len(),
             subchannel: own > 0 || self.sub_file.is_some(),
             dpm: self.dpm.is_some(),
-            cue: self
-                .path
-                .extension()
-                .is_some_and(|ext| ext.eq_ignore_ascii_case("cue"))
-                .then_some(self.path.as_path()),
             pregap,
             chd: self.is_chd(),
         };
@@ -400,7 +395,12 @@ impl CdImage {
             files,
             programs,
         };
-        protection::notes(&image, &disc)
+        let cue = self
+            .path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("cue"))
+            .then_some(self.path.as_path());
+        protection::notes_with_cue(&image, &disc, cue)
     }
 
     /// The program AUTORUN.INF in the root starts, as its path on the
@@ -3429,7 +3429,8 @@ mod tests {
                 && notes.contains("disc-archiver")
                 && notes.contains("convert")
                 && notes.contains("mount the .mds")
-                && notes.contains("original .sub")
+                && notes.contains("original .sub or .subcode file")
+                && notes.contains("if present")
                 && !notes.contains("rip it again")
                 && !notes.contains("dump the disc"),
             "{notes}"
@@ -3439,6 +3440,8 @@ mod tests {
         let notes = protection_notes(&cue).to_ascii_lowercase();
         assert!(
             notes.contains("try mounting disc.mds")
+                && notes.contains("original .sub or .subcode file")
+                && notes.contains("if present")
                 && !notes.contains("convert")
                 && !notes.contains("dump the disc"),
             "{notes}"
