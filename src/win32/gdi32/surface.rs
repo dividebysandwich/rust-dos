@@ -236,22 +236,25 @@ impl Surface {
 
     /// `load_area` for a function that puts pixels without reading the
     /// ones there first (a blit whose raster operation leaves out the
-    /// destination). Where reading them would wait, they aren't read,
-    /// and `store` writes back only the pixels put: a DIB section in a
-    /// Banshee's or Voodoo3's memory (a DirectDraw surface's DC), whose
-    /// reads wait for the 3D drawing queued before them, and whose
+    /// destination). Where reading them can wait for a card, they aren't
+    /// read, and `store` writes back only the pixels put: a DIB section
+    /// in a Banshee's or Voodoo3's memory (a DirectDraw surface's DC),
+    /// whose reads wait for the 3D drawing queued before them, and whose
     /// writes then take their turn behind it (`Bus::guest_write_runs`),
-    /// as the card's do; or one in a ToadForce's memory whose pixels the
-    /// host's GPU has, where a read fetches the whole surface and the
-    /// writes go to the GPU by themselves. Elsewhere reading costs less
+    /// as the card's do; or one in a ToadForce's memory, where a read can
+    /// fetch the whole surface from the host's GPU and the writes go to
+    /// the GPU by themselves. A ToadForce's isn't read where card memory
+    /// has the pixels either: reads take emulated time, which can't
+    /// depend on what the host's GPU has. Elsewhere reading costs less
     /// than keeping track of the pixels put, and the pixels are read.
     pub fn area_to_write(cpu: &mut Cpu, target: Target, area: Rect) -> Option<Surface> {
         Surface::load_area_as(cpu, target, area, Purpose::Put)
     }
 
-    /// `area_to_write` for a function that puts single pixels, lines or
-    /// text: on a DIB section with a ToadForce as the display adapter.
-    /// Elsewhere it loads the whole rows of `area`, as `load` does.
+    /// `area_to_write` for a function that puts single pixels, lines,
+    /// shapes or text, on a DIB section with a ToadForce as the display
+    /// adapter. Elsewhere it loads the whole rows of `area`, as `load`
+    /// does.
     pub fn rows_to_write(cpu: &mut Cpu, target: Target, area: Rect) -> Option<Surface> {
         let section = match target {
             Target::Bitmap(handle) => gdi(cpu).bitmap(handle).is_some_and(|b| b.dib.is_some()),
@@ -372,7 +375,7 @@ impl Surface {
                     (at, (last - first) as usize * pitch + span)
                 });
                 let unread = match (bytes, purpose) {
-                    (Some((at, len)), Purpose::Put) => cpu.bus.guest_read_waits(at, len),
+                    (Some((at, len)), Purpose::Put) => cpu.bus.guest_in_card_memory(at, len),
                     (Some((at, len)), Purpose::Read) => {
                         cpu.bus.toadforce_will_read(at, len);
                         false

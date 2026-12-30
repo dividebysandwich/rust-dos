@@ -2451,7 +2451,7 @@ fn lines_shapes_and_text_on_a_toadforce_surface_bring_back_nothing() {
         draw::move_to_ex(cpu, &[hdc, 60, 58, 0]);
         draw::line_to(cpu, &[hdc, 21, 7]);
     };
-    let puts: [(&str, Draw); 7] = [
+    let puts: [(&str, Draw); 10] = [
         ("LineTo", line),
         ("a wide pen", |cpu, hdc| {
             let pen = super::create_pen(cpu, &[0, 5, 0x20_80F0]).unwrap();
@@ -2475,6 +2475,22 @@ fn lines_shapes_and_text_on_a_toadforce_surface_bring_back_nothing() {
             dc::set_bk_mode(cpu, &[hdc, TRANSPARENT]);
             cpu.bus.guest_write_bytes(SCRATCH, b"rust");
             font::text_out(cpu, &[hdc, 3, 20, SCRATCH, 4]);
+        }),
+        ("text on its background", |cpu, hdc| {
+            dc::set_bk_color(cpu, &[hdc, 0x40_C020]);
+            cpu.bus.guest_write_bytes(SCRATCH, b"dos");
+            font::text_out(cpu, &[hdc, 30, 41, SCRATCH, 3]);
+        }),
+        ("Polygon", |cpu, hdc| {
+            for (i, at) in [3, 60, 40, 5, 62, 44].into_iter().enumerate() {
+                cpu.bus.guest_write_32(SCRATCH + 4 * i as u32, at);
+            }
+            draw::polygon(cpu, &[hdc, SCRATCH, 3]);
+        }),
+        ("FillRgn", |cpu, hdc| {
+            let region = super::rgn::create_elliptic_rgn(cpu, &[10, 12, 50, 61]).unwrap();
+            let brush = super::create_hatch_brush(cpu, &[0, 0x70_3010]).unwrap();
+            draw::fill_rgn(cpu, &[hdc, region, brush]);
         }),
         ("BitBlt", |cpu, hdc| {
             let args = [hdc, 8, 8, 20, 20, 0, 0, 0, 0x0000_0042];
@@ -2529,4 +2545,44 @@ fn lines_shapes_and_text_on_a_toadforce_surface_bring_back_nothing() {
         draw::line_to(cpu, &[hdc, 21, 7]);
     };
     assert_eq!(drawn("an XOR pen", white_line, XOR), 1);
+}
+
+/// GDI's drawing on a surface in a ToadForce's memory takes the same
+/// emulated time whether the host's GPU has newer pixels of it or card
+/// memory has them all: a program runs in step with itself under both of
+/// the card's renderers.
+#[test]
+fn drawing_on_a_toadforce_surface_takes_the_same_time_with_either_renderer() {
+    use crate::toadforce::format::{Format, Surface as CardSurface};
+
+    let colour = CardSurface {
+        offset: 0x40_0000,
+        pitch: SIDE as u32 * 4,
+        width: SIDE as u32,
+        height: SIDE as u32,
+        format: Format::X8R8G8B8,
+    };
+    let bits = crate::video::vbe::LFB_BASE as u32 + colour.offset;
+    let time = |hosted: bool| {
+        let (mut cpu, _) = machine_on(Adapter::ToadForce, DesktopDepth::TrueColor32, &[0]);
+        let cpu = &mut *cpu;
+        cpu.bus.set_video_card(cpu.model);
+        let (hdc, _) = section_dc(cpu, bits);
+        if hosted {
+            crate::bus::toadforce::tests::host_ahead(&mut cpu.bus, colour);
+        }
+        cpu.bus.charge_video_reads();
+        let before = cpu.bus.clock.icount;
+        draw::move_to_ex(cpu, &[hdc, 60, 58, 0]);
+        draw::line_to(cpu, &[hdc, 21, 7]);
+        draw::rectangle(cpu, &[hdc, 5, 6, 40, 30]);
+        draw::set_pixel(cpu, &[hdc, 9, 33, 0x12_3456]);
+        // BLACKNESS.
+        draw::bit_blt(cpu, &[hdc, 8, 8, 20, 20, 0, 0, 0, 0x0000_0042]);
+        cpu.bus.charge_video_reads();
+        cpu.bus.clock.icount - before
+    };
+    let software = time(false);
+    assert!(software > 0);
+    assert_eq!(time(true), software);
 }

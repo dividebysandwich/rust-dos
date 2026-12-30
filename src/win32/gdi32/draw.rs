@@ -49,8 +49,8 @@ enum Load {
     Columns,
     /// Those columns, unread where reading waits (`Canvas::open_to_write`).
     Unread,
-    /// The rows, or on a ToadForce's surface those columns, unread where
-    /// reading waits (`Canvas::open_to_put`).
+    /// The rows, or of a DIB section with a ToadForce those columns,
+    /// unread in the card's memory (`Canvas::open_to_put`).
     Put,
     /// The rows, for a function that stores none (`Surface::area_to_read`).
     ReadOnly,
@@ -95,10 +95,10 @@ impl Canvas {
     }
 
     /// `open` for a function that puts each pixel it draws without reading
-    /// it first: lines, shapes and text. Of a surface that a ToadForce's
-    /// host renderer draws into, it loads only the columns within
-    /// `bounds`, and doesn't read them where that would wait for the
-    /// host's GPU (`Surface::rows_to_write`).
+    /// it first: lines, shapes and text. Of a DIB section with a ToadForce
+    /// as the display adapter it loads only the columns within `bounds`,
+    /// and doesn't read them where the section is in the card's memory
+    /// (`Surface::rows_to_write`).
     pub fn open_to_put(cpu: &mut Cpu, hdc: u32, bounds: Rect) -> Option<Canvas> {
         Canvas::open_area(cpu, hdc, bounds, Load::Put)
     }

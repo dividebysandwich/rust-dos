@@ -420,30 +420,16 @@ impl Bus {
     }
 
     /// Whether the `len` bytes at the linear address `lin` of the running
-    /// program are one range of card memory in a surface that the host
-    /// renderer has newer pixels of, so that reading them would wait for
-    /// the host's GPU (`Gpu::unfetched`). A page that isn't there isn't
-    /// card memory.
-    pub(super) fn toadforce_unfetched(&mut self, lin: u32, len: usize) -> bool {
-        if !self.toadforce_ahead() {
-            return false;
-        }
-        let mut first = None;
-        for (at, run) in Self::page_runs(lin, len) {
-            let addr = self.guest_mapped(lin.wrapping_add(at as u32));
-            let offset = addr.and_then(|addr| self.vbe.lfb_offset(addr, run));
-            let Some(start) = offset.and_then(|offset| offset.checked_sub(at)) else {
-                return false;
-            };
-            if *first.get_or_insert(start) != start {
-                return false;
-            }
-        }
-        let (Some(first), Some(card)) = (first, self.toadforce.as_deref()) else {
-            return false;
-        };
-        let end = (first + len).min(u32::MAX as usize) as u32;
-        card.unfetched((first as u32, end))
+    /// program are all in a ToadForce's memory. A page that isn't there
+    /// isn't. The answer doesn't tell whether the host renderer has newer
+    /// pixels of them: the reads that a service leaves out for it take
+    /// emulated time, and a program runs the same with either renderer.
+    pub(super) fn toadforce_holds(&mut self, lin: u32, len: usize) -> bool {
+        self.toadforce()
+            && Self::page_runs(lin, len).all(|(at, run)| {
+                let addr = self.guest_mapped(lin.wrapping_add(at as u32));
+                addr.is_some_and(|addr| self.vbe.lfb_offset(addr, run).is_some())
+            })
     }
 
     /// Read back what the host renderer drew into the surfaces that

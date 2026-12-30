@@ -1331,6 +1331,61 @@ fn many_pixels_put_without_a_read_fetch_the_surface_once() {
     }
 }
 
+/// A picture that reads a few rows and then puts more separate pixels than
+/// the host takes at once needs the whole surface too, though no read asks
+/// for it: the pictures after it wait for the GPU once each, as after a
+/// whole fetch for a read.
+#[test]
+fn many_pixels_put_after_a_read_of_rows_have_the_next_pictures_fetched_in_one() {
+    let mut software = Rig::new(FORMAT, Some(DEPTH_FORMAT));
+    let (mut rig, log) = hosted(takes_all);
+    let mut picture = || {
+        triangles(&mut software);
+        triangles(&mut rig);
+        let before = log.borrow().read_backs + log.borrow().row_reads;
+        let row = band(&rig, 0, SIZE, 0, 1);
+        rig.card.fetch_rows(&mut rig.memory, row);
+        assert_eq!(seen(&rig, 0, 1), rows_in(&software, 0, 1));
+        let colour = rig.colour();
+        for y in 0..SIZE {
+            for x in (y % 2..SIZE).step_by(2) {
+                poke(&mut rig, colour.at(x, y), &[y as u8, x as u8, 0x5A, 0]);
+            }
+        }
+        let small = corner(40.0, 40.0, 8.0, 0.0, 0xFF00_00FF);
+        assert_eq!(rig.draw(4, &small), 0);
+        let after = log.borrow().read_backs + log.borrow().row_reads;
+        after - before
+    };
+    assert_eq!(picture(), 2);
+    for _ in 0..8 {
+        assert_eq!(picture(), 1);
+    }
+    assert_eq!(picture(), 2);
+}
+
+/// A program that goes on without 3D fills each picture with a command and
+/// writes parts of pixels over it. The surface is fetched for them once,
+/// then read back for good, and the pictures after that wait for nothing.
+#[test]
+fn a_surface_only_filled_between_writes_goes_back_to_card_memory() {
+    let (mut rig, log) = hosted(takes_all);
+    triangles(&mut rig);
+    let colour = rig.colour();
+    let all = rect(0, 0, SIZE, SIZE);
+    let reads = [(); 4].map(|()| {
+        let before = log.borrow().read_backs;
+        let error = rig.run(|w| command::encode::fill(w, &colour, &all, 0x12_3456));
+        assert_eq!(error, 0);
+        poke(&mut rig, colour.at(4, 34) + 1, &[0xAB, 0xCD]);
+        rig.card.host_shows(&colour, &mut rig.memory);
+        assert_eq!(peek(&rig, colour.at(4, 34)) & 0xFF_FFFF, 0xCD_AB56);
+        assert_eq!(peek(&rig, colour.at(5, 34)) & 0xFF_FFFF, 0x12_3456);
+        log.borrow().read_backs - before
+    });
+    assert_eq!(reads, [1, 1, 0, 0]);
+}
+
 #[test]
 fn a_surface_read_and_written_in_parts_of_pixels_isnt_read_back_again() {
     let (mut rig, log) = hosted(takes_all);

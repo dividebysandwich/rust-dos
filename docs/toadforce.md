@@ -1352,7 +1352,13 @@ has an OpenGL 3.2 or an OpenGL ES 3.0 context, unless
   compass and crosshair it blends into every frame. Where the
   rectangles' rows were read back alone (above), card memory has the
   pixels around the written ones already. With neither, the surface is
-  fetched for them then.
+  fetched for them then, and stays on the GPU. A program that draws its
+  pictures itself over a `FILL` or a `BLT`, as a 2D menu of a 3D game
+  does, would need that fetch in every picture. So where the host drew
+  nothing into the surface and didn't clear it since the last such fetch
+  (`Ahead::drawn`), the surface is read back instead and is no longer
+  ahead: its fills and copies are then the processor's, and nothing
+  waits for the GPU.
 - **What the program reads.** Handing out a surface's address, at a
   lock, reads nothing back either (`win32::screen::expose` only runs the
   queue). A read of the frame buffer has the bus shared (`Bus::read_8`),
@@ -1374,22 +1380,25 @@ has an OpenGL 3.2 or an OpenGL ES 3.0 context, unless
   pen's, brush's or text's own color, `SetPixel`, and a blit whose
   raster operation leaves out the destination) reads nothing and writes
   the pixels it puts, each run of them on its own
-  (`Surface::area_to_write`, `Bus::guest_read_waits`). Super Taxi Driver
-  2000 draws the needle of its speedometer this way, one `LineTo` in
-  every picture. A function that changes pixels it reads has the whole
-  surface fetched, unless card memory has the rows it reads already, as
-  the pixels around the ones it wrote may be needed when they go to the
-  host. A picture
-  that needs the whole surface after reads of rows, for such a function,
-  for a lock or past the limits, had those reads for nothing, and each
-  waited for the GPU. For each of them, GDI's reads in the next eight
-  pictures fetch the surface whole at once (`Ahead::leave`), so a program
-  that goes on that way waits hardly more often than with whole fetches
-  alone. A program that only writes what it locked never pays for one. A
-  guest's own driver hands out no addresses the card knows of, so the
-  card reads everything back when a write of `RING_PUT` returns, as the
-  specification promises: such a driver gets the host's speed only once
-  its reads are known some other way.
+  (`Surface::area_to_write`, `Bus::guest_in_card_memory`). It does so
+  anywhere in card memory and with the software renderer too: a read
+  takes emulated time, which would otherwise depend on what the host's
+  GPU has. Super Taxi Driver 2000 draws the needle of its speedometer
+  this way, one `LineTo` in every picture. A function that changes
+  pixels it reads has the whole surface fetched, unless card memory has
+  the rows it reads already, as the pixels around the ones it wrote may
+  be needed when they go to the host. A picture that needs the whole
+  surface after reads of rows, for such a function, for a lock, for the
+  pixels around written ones (above) or past the limits, had those reads
+  for nothing, and each waited for the GPU. For each of them, GDI's
+  reads in the next eight pictures fetch the surface whole at once
+  (`Ahead::leave`), so a program that goes on that way waits hardly more
+  often than with whole fetches alone. A program that only writes whole
+  pixels of what it locked, in no more rectangles than the host takes,
+  never pays for one. A guest's own driver hands out no addresses the
+  card knows of, so the card reads everything back when a write of
+  `RING_PUT` returns, as the specification promises: such a driver gets
+  the host's speed only once its reads are known some other way.
 - **A saved state** is written from a shared card too. It keeps card
   memory with every surface read back into a copy, and what the
   processor wrote of those surfaces over it
