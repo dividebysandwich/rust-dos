@@ -42,13 +42,25 @@ static HRESULT WINAPI device(GUID *id, char *desc, char *name,
     return D3DENUMRET_OK;
 }
 
+// Ask twice. Both a cleared bit and a set bit must be observable,
+// and neither limit starts at a value we expect to see returned.
+static void seed(D3DDEVICEDESC *a, D3DDEVICEDESC *b, unsigned bytes, unsigned pass)
+{
+    a->dwSize = b->dwSize = bytes;
+    a->dwFlags = b->dwFlags = pass ? 0x600 : 0;
+    a->dwMaxBufferSize = 0x11111111 + pass;
+    b->dwMaxBufferSize = 0x22222222 + pass;
+    a->dwMaxVertexCount = 0x33333333 + pass;
+    b->dwMaxVertexCount = 0x44444444 + pass;
+}
+
 static void inspect(IDirectDraw *dd, IDirectDrawSurface *s, unsigned v,
                     const GUID *api)
 {
     IDirect3D *d;
     IUnknown *obj;
     HRESULT hr;
-    unsigned i;
+    unsigned i, pass;
     const GUID *ids[] = {&IID_IDirect3DHALDevice, &IID_IDirect3DRGBDevice,
                          &IID_IDirect3DRampDevice};
 
@@ -64,13 +76,16 @@ static void inspect(IDirectDraw *dd, IDirectDrawSurface *s, unsigned v,
         search.dwSize = sizeof(search);
         search.dwFlags = D3DFDS_GUID;
         search.guid = model;
-        found.dwSize = 20 + 2 * size;
-        if (v == 1) hr = IDirect3D_FindDevice(d, &search, &found);
-        if (v == 2) hr = IDirect3D2_FindDevice((IDirect3D2 *)d, &search, &found);
-        if (v == 3) hr = IDirect3D3_FindDevice((IDirect3D3 *)d, &search, &found);
-        if (!hr) limits("find", &found.ddHwDesc,
-                        (D3DDEVICEDESC *)((char *)&found.ddHwDesc + size));
-        else line("find %08x %08x", model.Data1, hr);
+        for (pass = 0; pass < 2; pass++) {
+            D3DDEVICEDESC *b = (D3DDEVICEDESC *)((char *)&found.ddHwDesc + size);
+            seed(&found.ddHwDesc, b, size, pass);
+            found.dwSize = 20 + 2 * size;
+            if (v == 1) hr = IDirect3D_FindDevice(d, &search, &found);
+            if (v == 2) hr = IDirect3D2_FindDevice((IDirect3D2 *)d, &search, &found);
+            if (v == 3) hr = IDirect3D3_FindDevice((IDirect3D3 *)d, &search, &found);
+            if (!hr) limits(pass ? "find1" : "find0", &found.ddHwDesc, b);
+            else line("find %08x %08x", model.Data1, hr);
+        }
         if (v == 1) hr = IDirectDrawSurface_QueryInterface(s, &model, (void **)&obj);
         if (v == 2) hr = IDirect3D2_CreateDevice((IDirect3D2 *)d, &model, s,
                                                 (IDirect3DDevice2 **)&obj);
@@ -88,14 +103,16 @@ static void inspect(IDirectDraw *dd, IDirectDrawSurface *s, unsigned v,
             DWORD *a = (DWORD *)&hw, *b = (DWORD *)&sw;
             for (n = 0; n < 3; n++) {
                 unsigned bytes = n == 0 ? 172 : n == 1 ? 204 : 252;
-                hw.dwSize = sw.dwSize = bytes;
-                if (bytes < 252) a[bytes/4] = b[bytes/4] = 0xabcdef;
-                if (v == 1) hr = IDirect3DDevice_GetCaps((IDirect3DDevice *)obj, &hw, &sw);
-                if (v == 2) hr = IDirect3DDevice2_GetCaps((IDirect3DDevice2 *)obj, &hw, &sw);
-                if (v == 3) hr = IDirect3DDevice3_GetCaps((IDirect3DDevice3 *)obj, &hw, &sw);
-                if (!hr) limits("caps", &hw, &sw);
-                if (bytes < 252)
-                    line("input=%u next=%x/%x", bytes, a[bytes/4], b[bytes/4]);
+                for (pass = 0; pass < 2; pass++) {
+                    seed(&hw, &sw, bytes, pass);
+                    if (bytes < 252) a[bytes/4] = b[bytes/4] = 0xabcdef;
+                    if (v == 1) hr = IDirect3DDevice_GetCaps((IDirect3DDevice *)obj, &hw, &sw);
+                    if (v == 2) hr = IDirect3DDevice2_GetCaps((IDirect3DDevice2 *)obj, &hw, &sw);
+                    if (v == 3) hr = IDirect3DDevice3_GetCaps((IDirect3DDevice3 *)obj, &hw, &sw);
+                    if (!hr) limits(pass ? "caps1" : "caps0", &hw, &sw);
+                    if (bytes < 252)
+                        line("input=%u next=%x/%x", bytes, a[bytes/4], b[bytes/4]);
+                }
             }
             IUnknown_Release(obj);
         }

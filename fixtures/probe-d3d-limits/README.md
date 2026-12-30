@@ -27,6 +27,11 @@ just beyond its declared end. It stays at abcdef even though GetCaps
 returns 252 in dwSize. The enumeration and search use each interface's
 own descriptor size.
 
+For FindDevice and GetCaps, the suffix 0 means both limit flags start
+clear and 1 means both start set. Each call seeds the hardware and
+software counts and buffer sizes with distinct nonzero values outside
+the observed range. In each pair both calls returned the same limits.
+
 - The HAL (84e63de0) has both flags clear and values 0 and 1024 in both
   descriptors. The emulator uses this Voodoo3 result for its common HAL
   profile, including the synthetic ToadForce.
