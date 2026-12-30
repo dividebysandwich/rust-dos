@@ -55,8 +55,9 @@ pub struct Decoder {
     receiver: u32,
     input_allocator: u32,
     output_allocator: u32,
-    output_rate: u32,
-    output_channels: u16,
+    output_header: Vec<u8>,
+    output_format: Vec<u8>,
+    capacity: u32,
     header: Vec<u8>,
     format: Vec<u8>,
     // These remain set across guest callbacks. A callback can call
@@ -76,8 +77,9 @@ crate::state_fields!(Decoder {
     receiver,
     input_allocator,
     output_allocator,
-    output_rate,
-    output_channels,
+    output_header,
+    output_format,
+    capacity,
     header,
     format,
     transitioning,
@@ -91,12 +93,14 @@ struct Stream {
     partial: Vec<u8>,
     history: Vec<Vec<u8>>,
     pcm: Vec<u8>,
+    frames: Vec<(u32, u32)>,
     time: i64,
 }
 crate::state_fields!(Stream {
     partial,
     history,
     pcm,
+    frames,
     time
 });
 
@@ -269,10 +273,6 @@ impl Decoder {
     fn rate(&self) -> u32 {
         u32::from_le_bytes(self.format[4..8].try_into().unwrap())
     }
-    fn frame_size(&self) -> u32 {
-        let frames = if self.rate() < 32000 { 576 } else { 1152 };
-        frames * self.channels() as u32 * 2
-    }
     fn pcm_type(&self) -> Option<MediaType> {
         if self.source == 0 || self.format.len() < 16 {
             return None;
@@ -282,27 +282,22 @@ impl Decoder {
 
     // Out keeps its negotiated type until its own Disconnect. The
     // enumerator, on the other hand, follows the current input.
-    fn output_type(&self) -> Option<MediaType> {
-        if self.sink != 0 {
-            Self::pcm(self.output_rate, self.output_channels)
-        } else {
-            self.pcm_type()
+    fn output_type(&self) -> MediaType {
+        MediaType {
+            head: self.output_header.clone(),
+            format: self.output_format.clone(),
         }
     }
 
     fn pcm(rate: u32, ch: u16) -> Option<MediaType> {
-        // The stock filter advertises PCM from the header even for
-        // nonstandard rates or more than two channels. Only complete
-        // Layer-3 frames matching the declaration produce samples.
-        if ch == 0 || rate == 0 {
-            return None;
-        }
+        // Windows enumerates even a zero rate or zero channels.
+        // A zero-size sample is marked variable and given size one.
         let mut head = vec![0; 72];
         head[..16].copy_from_slice(&AUDIO.0);
         head[16..32].copy_from_slice(&fourcc_subtype(1).0);
-        head[32] = 1;
+        head[32] = u8::from(ch != 0);
         let frame_size = if rate < 32000 { 576 } else { 1152 } * u32::from(ch) * 2;
-        head[40..44].copy_from_slice(&frame_size.to_le_bytes());
+        head[40..44].copy_from_slice(&frame_size.max(1).to_le_bytes());
         head[44..60].copy_from_slice(&WAVE.0);
         head[64] = 18;
         let mut format = vec![0; 18];
@@ -327,8 +322,6 @@ fn mp3(t: &MediaType) -> bool {
 
 fn matches_pcm(t: &MediaType, pcm: &MediaType) -> bool {
     t.head[..32] == pcm.head[..32]
-        && t.head[44..60] == WAVE.0
-        && t.format.get(..16) == pcm.format.get(..16)
 }
 
 pub fn query_accept(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
@@ -337,7 +330,7 @@ pub fn query_accept(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
     };
     let ok = if output(cpu, a[0]) {
         filter_of(cpu, a[0])?
-            .output_type()
+            .pcm_type()
             .is_some_and(|p| matches_pcm(&t, &p))
     } else {
         mp3(&t)
@@ -352,7 +345,7 @@ pub fn connection_media_type(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
     let out = output(cpu, a[0]);
     let d = filter_of(cpu, a[0])?;
     let t = if out && d.sink != 0 {
-        d.output_type()
+        Some(d.output_type())
     } else if !out && d.source != 0 {
         Some(MediaType {
             head: d.header.clone(),
@@ -628,18 +621,28 @@ pub fn connect(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
     if a[1] == 0 {
         return Some(E_POINTER);
     }
-    let Some(pcm) = d.pcm_type() else {
+    let Some(mut pcm) = d.pcm_type() else {
         return Some(VFW_E_NO_ACCEPTABLE_TYPES);
     };
     if a[2] != 0 {
         let Some(t) = filter::read_media_type(cpu, a[2]) else {
             return Some(E_POINTER);
         };
-        if !matches_pcm(&t, &pcm) {
+        // The decoder checks only audio and PCM. A partial type
+        // selects its proposal. Preserve a supplied complete type.
+        let compatible =
+            |i| t.head[i..i + 16] == [0; 16] || t.head[i..i + 16] == pcm.head[i..i + 16];
+        if !compatible(0) || !compatible(16) {
             return Some(TYPE_REJECTED);
         }
+        if matches_pcm(&t, &pcm) && t.head[44..60] != [0; 16] {
+            pcm = t;
+        }
     }
-    decoder(cpu, id)?.transitioning = true;
+    let d = decoder(cpu, id)?;
+    d.output_header = pcm.head;
+    d.output_format = pcm.format;
+    d.transitioning = true;
     start(cpu, CONNECT, id, a)
 }
 
@@ -699,7 +702,9 @@ fn change(cpu: &mut Cpu, this: u32, state: u32) -> Option<u32> {
     if d.state == state {
         return Some(S_OK);
     }
-    if d.output_allocator == 0 || (d.state != 0 && state != 0) {
+    if (d.output_allocator == 0 && (state != 0 || d.input_allocator == 0))
+        || (d.state != 0 && state != 0)
+    {
         d.state = state;
         return Some(S_OK);
     }
@@ -802,8 +807,20 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
             let Some(d) = decoder(cpu, id) else {
                 return Next::Done(E_FAIL);
             };
-            if t.step == 0 {
+            // Stop decommits both allocators. A failing Decommit
+            // still leaves the filter stopped, unlike failed Commit.
+            if t.step == 0 && t.var(3) == 0 && d.input_allocator != 0 {
+                let alloc = d.input_allocator;
+                return call(cpu, alloc, filter::ALLOCATOR_DECOMMIT, &[], 2);
+            }
+            if t.step == 0 || t.step == 2 {
                 let alloc = d.output_allocator;
+                if alloc == 0 {
+                    d.state = 0;
+                    d.stream = Stream::default();
+                    d.transitioning = false;
+                    return Next::Done(S_OK);
+                }
                 return call(
                     cpu,
                     alloc,
@@ -816,6 +833,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
                     1,
                 );
             }
+            let hr = if t.var(3) == 0 { S_OK } else { hr };
             if hr == S_OK {
                 d.state = t.var(3);
                 if d.state == 0 {
@@ -834,6 +852,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
             RECEIVE => {
                 d.receiving = false;
                 d.stream.pcm.clear();
+                d.stream.frames.clear();
             }
             _ => {}
         }
@@ -842,7 +861,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
 }
 
 // Output connection. The scratch block holds a media type and its
-// WAVEFORMATEX, the receiver IID, two COM out pointers and two sets
+// format pointer, the receiver IID, two COM out pointers and two sets
 // of allocator properties. The receiver can supply its own allocator.
 fn connect_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
     let id = t.var(2);
@@ -853,8 +872,10 @@ fn connect_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
     let allocator = cpu.bus.guest_read_32(s + 116);
     let want = s + 120;
     let actual = s + 136;
+
     let sufficient = if t.step == 5 {
         let [count, bytes, align, prefix] = sample::read_props(cpu, actual);
+        t.set(9, bytes);
         let [want_count, want_bytes, want_align, want_prefix] = sample::read_props(cpu, want);
         count >= want_count
             && bytes >= want_bytes
@@ -865,34 +886,40 @@ fn connect_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
     } else {
         true
     };
+    if t.step == 1 && t.var(8) != 0 {
+        crate::win32::ole32::task_free(cpu, t.var(8));
+    }
     let Some(d) = decoder(cpu, id) else {
         return Next::Done(E_FAIL);
     };
-    let size = d.frame_size();
+    let size = u32::from_le_bytes(d.output_header[40..44].try_into().unwrap());
     match t.step {
         0 => {
-            let Some(mut pcm) = d.pcm_type() else {
-                return Next::Done(VFW_E_NO_ACCEPTABLE_TYPES);
-            };
-            pcm.head[68..72].copy_from_slice(&(s + 72).to_le_bytes());
-            cpu.bus.guest_write_bytes(s, &pcm.head);
-            cpu.bus.guest_write_bytes(s + 72, &pcm.format);
-            call(cpu, peer, filter::PIN_RECEIVE_CONNECTION, &[pin, s], 1)
-        }
-        1 if hr != S_OK => Next::Done(if t.var(5) == 0 {
-            VFW_E_NO_ACCEPTABLE_TYPES
-        } else {
-            hr
-        }),
-        1 => {
             IID_IMEM_INPUT_PIN.write(cpu, s + 96);
             call(cpu, peer, filter::QUERY_INTERFACE, &[s + 96, s + 112], 2)
         }
-        2 if hr != S_OK || receiver == 0 => {
-            t.set(6, E_NOINTERFACE);
-            call(cpu, peer, filter::PIN_DISCONNECT, &[], 10)
+        2 if hr != S_OK || receiver == 0 => Next::Done(E_NOINTERFACE),
+        2 => {
+            let pcm = d.output_type();
+            if !filter::write_media_type(cpu, s, &pcm.head, &pcm.format) {
+                t.set(6, E_OUTOFMEMORY);
+                return call(cpu, receiver, filter::RELEASE, &[], 12);
+            }
+            t.set(8, cpu.bus.guest_read_32(s + 68));
+            call(cpu, peer, filter::PIN_RECEIVE_CONNECTION, &[pin, s], 1)
         }
-        2 => call(
+        1 if hr != S_OK => {
+            t.set(
+                6,
+                if t.var(5) == 0 {
+                    VFW_E_NO_ACCEPTABLE_TYPES
+                } else {
+                    hr
+                },
+            );
+            call(cpu, receiver, filter::RELEASE, &[], 12)
+        }
+        1 => call(
             cpu,
             receiver,
             filter::INPUT_GET_ALLOCATOR_REQUIREMENTS,
@@ -962,8 +989,7 @@ fn connect_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
             call(cpu, peer, filter::PIN_DISCONNECT, &[], 10)
         }
         7 => {
-            d.output_rate = d.rate();
-            d.output_channels = d.channels();
+            d.capacity = t.var(9);
             d.sink = peer;
             d.receiver = receiver;
             d.output_allocator = allocator;
@@ -998,7 +1024,7 @@ fn own_allocator(cpu: &mut Cpu, t: &mut Task) -> Next {
 // compressed sample as EOF. The padding bit may change each frame.
 #[cfg(feature = "cdaudio")]
 fn frame(h: &[u8]) -> Option<(usize, u32, u16)> {
-    if h[0] != 255 || h[1] & 0xe6 != 0xe2 {
+    if h.len() < 4 || h[0] != 255 || h[1] & 0xe6 != 0xe2 {
         return None;
     }
     let ver = (h[1] >> 3) & 3;
@@ -1062,7 +1088,7 @@ impl Stream {
 
     // Replaying the compressed prefix avoids serializing a host decoder.
     #[cfg(feature = "cdaudio")]
-    fn decode(&mut self, bytes: &[u8], rate: u32, channels: u16) {
+    fn decode(&mut self, bytes: &[u8]) {
         use symphonia::core::{
             codecs::audio::{AudioCodecParameters, AudioDecoderOptions, well_known::CODEC_ID_MP3},
             packet::Packet,
@@ -1075,32 +1101,45 @@ impl Stream {
         else {
             return;
         };
-        let frames = if rate < 32000 { 576 } else { 1152 };
-        let packet = |b: &[u8]| Packet::new(0, Timestamp::ZERO, Duration::new(frames), b);
+        // Compressed frames determine the actual rate, duration and
+        // channel count. They can differ from the pin's declaration.
+        let frames = |rate| if rate < 32000 { 576u64 } else { 1152 };
+        let packet =
+            |b: &[u8], rate| Packet::new(0, Timestamp::ZERO, Duration::new(frames(rate)), b);
+        let mut active = None;
         for b in &self.history {
-            let _ = decoder.decode(&packet(b));
+            if let Some((_, rate, channels)) = frame(b) {
+                let _ = decoder.decode(&packet(b, rate));
+                active = Some((rate, channels));
+            }
         }
         self.partial.extend_from_slice(bytes);
         let mut offset = 0;
         let mut samples = Vec::<i16>::new();
         while self.partial.len() - offset >= 4 {
             let b = &self.partial[offset..];
-            let Some((n, r, c)) = frame(b) else {
+            let Some((n, rate, channels)) = frame(b) else {
                 offset += 1;
                 continue;
             };
-            if r != rate || c != channels {
-                offset += 1;
-                continue;
-            }
             if n > b.len() {
                 break;
             }
+            if active != Some((rate, channels)) {
+                if active.is_some() {
+                    self.history.clear();
+                    decoder.reset();
+                }
+                active = Some((rate, channels));
+            }
             let b = &b[..n];
-            if let Ok(pcm) = decoder.decode(&packet(b)) {
+            if let Ok(pcm) = decoder.decode(&packet(b, rate)) {
                 samples.clear();
                 pcm.copy_to_vec_interleaved(&mut samples);
-                if samples.len() == frames as usize * channels as usize {
+                if samples.len() == frames(rate) as usize * channels as usize {
+                    let duration = frames(rate) * 10_000_000 / u64::from(rate);
+                    self.frames
+                        .push((samples.len() as u32 * 2, duration as u32));
                     self.pcm
                         .extend(samples.iter().flat_map(|x| x.to_le_bytes()));
                 }
@@ -1111,7 +1150,7 @@ impl Stream {
         self.partial.drain(..offset);
     }
     #[cfg(not(feature = "cdaudio"))]
-    fn decode(&mut self, _: &[u8], _: u32, _: u16) {}
+    fn decode(&mut self, _: &[u8]) {}
 }
 
 pub fn receive(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
@@ -1164,11 +1203,6 @@ fn receive_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
         }
         if d.source == 0 || d.receiver == 0 {
             return Next::Done(VFW_E_NOT_CONNECTED);
-        }
-        // A stopped source may reconnect with another format. Do not
-        // write mismatched PCM to a still-connected renderer.
-        if d.output_rate != d.rate() || d.output_channels != d.channels() {
-            return Next::Done(TYPE_REJECTED);
         }
         return call(cpu, input, 5, &[s, s + 8], 1);
     }
@@ -1238,16 +1272,14 @@ fn receive_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
         if d.source == 0 {
             return Next::Done(VFW_E_NOT_CONNECTED);
         }
-        d.stream.pcm.clear();
-        let (rate, channels) = (d.rate(), d.channels());
-        d.stream.decode(&bytes, rate, channels);
+        d.stream.decode(&bytes);
         t.set(14, 0);
+        t.set(17, 0);
     }
     let Some(d) = decoder(cpu, id) else {
         return Next::Done(E_FAIL);
     };
     let pos = t.var(14) as usize;
-    let size = d.frame_size() as usize;
     if t.step == 5 || t.step == 16 {
         if t.step == 16 && t.var(15) != S_OK {
             return Next::Done(t.var(15));
@@ -1255,8 +1287,39 @@ fn receive_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
         if d.state == 0 {
             return Next::Done(S_FALSE);
         }
-        if pos + size <= d.stream.pcm.len() {
+        // Pack whole frames in the negotiated buffer. A smaller
+        // frame can share it with its neighbours. Windows sends no
+        // sample when a single frame exceeds the available space.
+        let mut i = t.var(17) as usize;
+        let mut at = pos;
+        while let Some(&(n, _)) = d.stream.frames.get(i) {
+            if n <= d.capacity {
+                break;
+            }
+            at += n as usize;
+            i += 1;
+        }
+        let first = i;
+        let mut size = 0u32;
+        let mut ticks = 0u32;
+        while let Some(&(n, duration)) = d.stream.frames.get(i) {
+            if n > d.capacity - size {
+                break;
+            }
+            size += n;
+            ticks = ticks.saturating_add(duration);
+            i += 1;
+        }
+        let more = t.var(16) < t.var(13);
+        // Keep a trailing incomplete buffer for the next chunk, up
+        // to the largest buffer needed by a standard Layer-3 frame.
+        let keep = more && size > 0 && i == d.stream.frames.len() && size < d.capacity.min(4608);
+        if size > 0 && !keep {
             let alloc = d.output_allocator;
+            t.set(14, at as u32);
+            t.set(17, i as u32);
+            t.set(18, size);
+            t.set(19, ticks);
             cpu.bus.guest_write_32(s + 32, 0);
             return call(
                 cpu,
@@ -1266,8 +1329,14 @@ fn receive_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
                 6,
             );
         }
-        d.stream.pcm.clear();
-        if t.var(16) < t.var(13) {
+        if keep {
+            d.stream.pcm.drain(..at);
+            d.stream.frames.drain(..first);
+        } else {
+            d.stream.pcm.clear();
+            d.stream.frames.clear();
+        }
+        if more {
             return Next::call(0, &[], 5);
         }
         let n = t.var(7) + 1;
@@ -1283,6 +1352,7 @@ fn receive_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
         t.step = 0;
         return receive_step(cpu, t, 0);
     }
+    let size = t.var(18) as usize;
     if t.step == 6 {
         if hr != S_OK {
             return Next::Done(hr);
@@ -1317,9 +1387,7 @@ fn receive_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
             };
             let bytes = bytes.to_vec();
             let start = d.stream.time;
-            d.stream.time = start.saturating_add(
-                10_000_000 * (size as i64 / 2 / i64::from(d.channels())) / i64::from(d.rate()),
-            );
+            d.stream.time = start.saturating_add(i64::from(t.var(19)));
             let end = d.stream.time;
             cpu.bus.guest_write_bytes(ptr, &bytes);
             cpu.bus.guest_write_bytes(s, &start.to_le_bytes());
@@ -1359,12 +1427,12 @@ mod tests {
         // Counts and format from probe-dshow-layer3 on Windows 98 SE.
         let mut stream = Stream::default();
         for (i, chunk) in TONE.chunks(1000).enumerate() {
-            stream.decode(chunk, 44100, 2);
+            stream.decode(chunk);
             assert_eq!(stream.pcm.len(), [2, 4, 7, 9, 11, 14][i] * 4608);
         }
         assert!(stream.pcm.iter().any(|&b| b != 0));
         let mut whole = Stream::default();
-        whole.decode(TONE, 44100, 2);
+        whole.decode(TONE);
         assert_eq!(stream.pcm, whole.pcm);
 
         // A sample boundary beyond the history window must not drop
@@ -1372,10 +1440,10 @@ mod tests {
         let long = TONE.repeat(4);
         let mut split = Stream::default();
         for part in long.chunks(1000) {
-            split.decode(part, 44100, 2);
+            split.decode(part);
         }
         let mut all = Stream::default();
-        all.decode(&long, 44100, 2);
+        all.decode(&long);
         assert_eq!(split.pcm.len(), 56 * 4608);
         assert!(split.pcm == all.pcm);
     }
@@ -1386,13 +1454,13 @@ mod tests {
         let tone = include_bytes!("../../../tests/common/cdimage/audio/low-rate.mp3");
         let mut split = Stream::default();
         for part in tone.chunks(509) {
-            split.decode(part, 24000, 2);
+            split.decode(part);
         }
         // Each 24-byte frame contributes only three main-data bytes.
         // The last four frames also prime the synthesis filter.
         assert_eq!(split.history.len(), 255 / 3 + 4);
         let mut whole = Stream::default();
-        whole.decode(tone, 24000, 2);
+        whole.decode(tone);
         assert!(whole.pcm.iter().any(|&b| b != 0));
         assert!(split.pcm == whole.pcm);
     }

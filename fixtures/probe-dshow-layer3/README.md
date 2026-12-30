@@ -27,6 +27,8 @@ rust-dos-lock shared --name layer3 -- python tools/guest_probe.py \
     --kind windows --image "$IMAGE" \
     --put "$OUT/layer3.exe=C:\PRB\LAYER3.EXE" \
     --put 'tests/common/cdimage/audio/tone.mp3=C:\PRB\TONE.MP3' \
+    --put 'tests/common/cdimage/audio/low-rate.mp3=C:\PRB\LOW.MP3' \
+    --put 'tests/common/cdimage/audio/mono.mp3=C:\PRB\MONO.MP3' \
     --run 'C:\PRB\LAYER3.EXE' --log 'C:\PRB\LAYER3.TXT' --done done \
     --out fixtures/probe-dshow-layer3/results-win98se-86box.txt
 ```
@@ -55,17 +57,39 @@ When In disconnects first, Out keeps the renderer and the original
 44,100 Hz connection type. It enumerates no types until In reconnects.
 After a 22,050 Hz source connects, Out enumerates 22,050 Hz but still
 reports 44,100 Hz for its connection. Windows allows pause, run and
-stop in this state. The probe sends no samples with mismatched types.
+stop in this state. A 44,100 Hz compressed stream still plays through
+this connection using the rate in the frames.
+
+The output accepts explicit PCM by major type and subtype, filling in a
+partial type from the input. The first 14-frame tone has nonzero audio.
+The 22,050 Hz mono tone yields 14 buffers of 1,152 bytes. The 24,000 Hz
+stereo tone yields 127 buffers of 2,304 bytes. When the input declares
+44,100 Hz stereo but carries 22,050 Hz mono, three buffers have 4,608
+bytes each and one has 2,304. A buffer too small for one decoded frame
+gets no samples.
+
+The probe checks the two pin identities, enumerator and pin lifetimes,
+graph and clock connections, streaming with and without times, partial
+frames across stop and flush, and a renderer that refuses delivery.
+Stop decommits the input allocator. The last four allocator cases
+exercise insufficient space, too few buffers, a failed Decommit and a
+failed Commit. The first two use another allocator. A failed Decommit
+still leaves the filter stopped. Pause returns a failed Commit.
 
 The Rust split-frame regression also uses `low-rate.mp3`, ten repeats
 of the repository's 440 Hz and 660 Hz test tone. This MPEG-2 stereo
 stream has just three bytes of main data in each 24-byte frame. Some
 frames refer back 155 bytes. Reproduce the input from the repository
-root with FFmpeg and the LAME encoder.
+root with FFmpeg and the LAME encoder. The second command makes the
+mono input from one copy of the same tone.
 
 ```sh
 rust-dos-lock shared --name low-rate -- ffmpeg -stream_loop 9 \
     -i tests/common/cdimage/audio/tone.wav -map_metadata -1 \
     -ar 24000 -ac 2 -codec libmp3lame -ab 8k -write_xing 0 \
     -id3v2_version 0 -f mp3 low-rate.mp3
+rust-dos-lock shared --name mono -- ffmpeg \
+    -i tests/common/cdimage/audio/tone.wav -map_metadata -1 \
+    -ar 22050 -ac 1 -codec libmp3lame -ab 32k -write_xing 0 \
+    -id3v2_version 0 -f mp3 mono.mp3
 ```

@@ -1932,7 +1932,7 @@ mod tests {
         (262, 0xCC09_C8AE_2867_5745), // clipboard text and converted handles
         (263, 0x8C93_72CE_A2CE_E576), // Win16 running file objects
         (264, 0x1851_C4F4_1D9C_F5B6), // Win16 memory storage and OLE clipboard
-        (265, 0xEC35_3FDF_3A9D_75AC), // DirectShow Layer-3 transform
+        (265, 0x5904_8029_5591_B866), // DirectShow Layer-3 transform
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
