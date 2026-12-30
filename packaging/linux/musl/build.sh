@@ -53,7 +53,7 @@ rustc --version --verbose
 
 SDL3=$WORK/sdl3
 if [ ! -e "$SDL3/lib/libSDL3.so.0" ]; then
-    curl -fsSL -o "$WORK/sdl3.tar.gz" \
+    curl -fsSL --retry 7 --retry-all-errors -o "$WORK/sdl3.tar.gz" \
         "https://github.com/libsdl-org/SDL/releases/download/release-$SDL_VERSION/SDL3-$SDL_VERSION.tar.gz"
     tar xzf "$WORK/sdl3.tar.gz" -C "$WORK"
     cmake -S "$WORK/SDL3-$SDL_VERSION" -B "$WORK/sdl3-build" -DCMAKE_BUILD_TYPE=Release \
