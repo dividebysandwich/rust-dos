@@ -6909,8 +6909,8 @@ fn find_device_gives_the_rgb_device_for_any_software_device() {
     put32(&mut d, SEARCH_MONO, 92);
     put32(&mut d, SEARCH_MONO + 4, D3DFDS_COLORMODEL);
     put32(&mut d, SEARCH_MONO + 12, D3DCOLOR_MONO);
-    // Ask for a shorter and a longer result than the interface's.
-    for (i, size) in [364, 524, 524, 428].into_iter().enumerate() {
+    // The results' dwSize: IDirect3D3's twice, then IDirect3D2's.
+    for (i, size) in [524, 524, 428, 428].into_iter().enumerate() {
         put32(&mut d, FOUND + FOUND_SIZE * i as u32, size);
     }
     let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
@@ -6944,8 +6944,38 @@ fn find_device_gives_the_rgb_device_for_any_software_device() {
     // The first word of each device's GUID.
     let found = |i: u32| peek(&cpu, data + FOUND + FOUND_SIZE * i + 4);
     assert_eq!([found(0), found(2), found(3)], [RGB, RGB, RAMP]);
-    for (index, spacing, reported) in [(0, 172, 252), (2, 252, 204), (3, 204, 204)] {
-        let hw = data + FOUND + FOUND_SIZE * index + 20;
+}
+
+/// FindDevice spaces the descriptors according to the outer size
+/// but reports the interface size in each (fixtures/probe-d3d-limits).
+#[test]
+fn find_device_by_guid_reports_the_interface_size() {
+    const SEARCH_RGB: u32 = 0x5000;
+    const D3DFDS_GUID: u32 = 2;
+    let mut d = data();
+    put32(&mut d, SEARCH_RGB, 92);
+    put32(&mut d, SEARCH_RGB + 4, D3DFDS_GUID);
+    rgb_guid(&mut d, SEARCH_RGB + 16);
+    put32(&mut d, FOUND, 364);
+    put32(&mut d, FOUND + FOUND_SIZE, 524);
+    let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+        let mut c = Calls { next: 0 };
+        start(a, l, &mut c, false, false)?;
+        for (iid, result) in [(IID_D3D3, FOUND), (IID_D3D2, FOUND + FOUND_SIZE)] {
+            c.com(a, l, DD, QUERY_INTERFACE, &[Arg::At(iid), Arg::At(D3D)])?;
+            let args = [Arg::At(SEARCH_RGB), Arg::At(result)];
+            c.com(a, l, D3D, D3D_FIND_DEVICE, &args)?;
+        }
+        a.mov(dword_ptr(l.at(CALLS)), c.next)?;
+        finish(a, l)
+    });
+    let mut cpu = machine("find_device_by_guid", exe);
+    run_until_done(&mut cpu, data);
+    let calls = results(&cpu, data, peek(&cpu, data + CALLS));
+    assert!(calls[1..].iter().all(|&hr| hr == 0), "{calls:X?}");
+    for (result, spacing, reported) in [(FOUND, 172, 252), (FOUND + FOUND_SIZE, 252, 204)] {
+        assert_eq!(peek(&cpu, data + result + 4), RGB);
+        let hw = data + result + 20;
         assert_eq!(peek(&cpu, hw), reported);
         assert_eq!(peek(&cpu, hw + spacing), reported);
     }
