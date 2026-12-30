@@ -94,7 +94,7 @@ impl Ranges {
     }
 
     /// Whether all of bytes `start..end` are in the set.
-    fn holds(&self, start: u32, end: u32) -> bool {
+    pub fn holds(&self, start: u32, end: u32) -> bool {
         let i = self.0.partition_point(|r| r.1 <= start);
         start < end && self.0.get(i).is_some_and(|r| r.0 <= start && end <= r.1)
     }
