@@ -1350,8 +1350,9 @@ has an OpenGL 3.2 or an OpenGL ES 3.0 context, unless
   larger rectangles when the program read it first: the pixels fetched
   for the read (below) fill them around the written ones. MechWarrior 3
   does this with the compass and crosshair it blends into every frame.
-  Without such a read the surface is read back around what was written
-  and copied to the host again.
+  Where the rectangles' rows were read back alone (above), card memory
+  has the pixels around the written ones already. Otherwise the surface
+  is read back around what was written and copied to the host again.
 - **What the program reads.** Handing out a surface's address, at a
   lock, reads nothing back either (`win32::screen::expose` only runs the
   queue). A read of the frame buffer has the bus shared (`Bus::read_8`),
@@ -1370,8 +1371,14 @@ has an OpenGL 3.2 or an OpenGL ES 3.0 context, unless
   Jane's F/A-18 copies 64 rows of its 640x480 back buffer this way in
   every picture: 81,920 bytes, where the whole buffer has 614,400. A
   function that changes pixels it reads has the whole surface fetched,
-  as those around the ones it wrote may be needed when they go to the
-  host. A program that only writes what it locked never pays for one. A
+  unless card memory has the rows it reads already, as the pixels around
+  the ones it wrote may be needed when they go to the host. A picture
+  that needs the whole surface after reads of rows, for such a function,
+  for a lock or past the limits, had those reads for nothing, and each
+  waited for the GPU. For each of them, GDI's reads in the next eight
+  pictures fetch the surface whole at once (`Ahead::leave`), so a program
+  that goes on that way waits hardly more often than with whole fetches
+  alone. A program that only writes what it locked never pays for one. A
   guest's own driver hands out no addresses the card knows of, so the
   card reads everything back when a write of `RING_PUT` returns, as the
   specification promises: such a driver gets the host's speed only once

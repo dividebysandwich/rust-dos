@@ -1653,6 +1653,74 @@ fn a_service_that_says_what_it_reads_gets_those_rows_alone() {
     assert_eq!(host_reads(&log), (1, 8));
 }
 
+/// Reads of rows are for nothing in a picture that needs the whole
+/// surface as well: past the most reads of rows, as for a program that
+/// looks up a column of pixels, and where the program reads other rows
+/// without saying so, as a lock or GDI's drawing does. That costs the
+/// reads once, and then the surface is fetched in one read for eight
+/// pictures for each of them, after which reads of rows are tried again.
+#[test]
+fn reads_of_rows_for_nothing_have_the_next_pictures_fetched_in_one() {
+    let mut software = Rig::new(FORMAT, Some(DEPTH_FORMAT));
+    let (mut rig, log) = hosted(takes_all);
+    // The whole reads and those of rows for `rows` pixels of a column,
+    // and for a row further down read without a word before if `more`.
+    let mut picture = |rows: u32, more: bool| {
+        triangles(&mut software);
+        triangles(&mut rig);
+        let before = host_reads(&log);
+        for y in 0..rows {
+            let pixel = band(&rig, 4, 5, y, y + 1);
+            rig.card.fetch_rows(&mut rig.memory, pixel);
+            assert_eq!(seen(&rig, y, y + 1), rows_in(&software, y, y + 1));
+        }
+        if more {
+            assert_eq!(seen(&rig, 40, 41), rows_in(&software, 40, 41));
+        }
+        let after = host_reads(&log);
+        (after.0 - before.0, after.1 - before.1)
+    };
+    assert_eq!(picture(20, false), (1, 8));
+    for _ in 0..64 {
+        assert_eq!(picture(20, false), (1, 0));
+    }
+    for _ in 0..2 {
+        assert_eq!(picture(3, false), (0, 3));
+    }
+    assert_eq!(picture(1, true), (1, 1));
+    for _ in 0..8 {
+        assert_eq!(picture(1, true), (1, 0));
+    }
+    assert_eq!(picture(1, true), (1, 1));
+}
+
+/// A program that blends into rows a service had read back finds their
+/// pixels in card memory, so nothing was fetched for its reads. The parts
+/// of pixels it writes go to the host with the pixels around them from
+/// card memory: the surface isn't read back whole and copied again.
+#[test]
+fn parts_of_pixels_in_rows_read_alone_go_to_the_host() {
+    let mut software = Rig::new(FORMAT, Some(DEPTH_FORMAT));
+    triangles(&mut software);
+    let (mut rig, log) = hosted(takes_all);
+    triangles(&mut rig);
+    let read = band(&rig, 2, 10, 30, 38);
+    rig.card.fetch_rows(&mut rig.memory, read);
+    let uploads = log.borrow().uploads;
+    for rig in [&mut software, &mut rig] {
+        for (x, y) in [(12, 31), (40, 31), (9, 32)] {
+            let at = rig.colour().at(x, y);
+            let old = peek(rig, at).to_le_bytes();
+            poke(rig, at + 1, &[old[1] ^ 0x55, old[2] ^ 0x55]);
+        }
+        assert_eq!(rig.draw(4, &corner(20.0, 20.0, 30.0, 0.0, 0xFF00_00FF)), 0);
+    }
+    assert_eq!(host_reads(&log), (0, 1));
+    assert_eq!((log.borrow().writes, log.borrow().uploads), (1, uploads));
+    rig.card.settle(&mut rig.memory, None);
+    assert!(rig.memory == software.memory);
+}
+
 /// Something done to the rig after some of its target's rows were read.
 type Work = (&'static str, fn(&mut Rig));
 

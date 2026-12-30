@@ -2118,6 +2118,8 @@ fn a_read_of_some_rows_brings_them_as_a_whole_read_back_does() {
         let name = format!("rows {format:?} at {scale}");
         let hosted = || {
             let mut rig = Rig::new(format, Some(Format::D16));
+            // Only targets of the screen's size are scaled.
+            rig.show(SIZE, SIZE);
             rig.card.set_host(Some(bench.host()), &mut rig.memory);
             written_between_draws(&mut rig);
             rig
@@ -2149,6 +2151,8 @@ fn a_read_of_some_rows_brings_them_as_a_whole_read_back_does() {
         let span = before.0 as usize..before.1 as usize;
         assert!(rig.memory[span.clone()] != whole.memory[span], "{name}");
         let status = rig.card.describe(Rig::live());
+        let scaled = status["host"]["counts"]["scaling"]["surfaces"].as_u64();
+        assert_eq!(scaled > Some(0), scale > 1, "{name}: {status}");
         let rows = &status["host"]["read_back_rows"];
         assert_eq!(status["host"]["read_backs"], 0, "{name}: {status}");
         let counts = (&rows["reads"], &rows["rows"]);
@@ -5094,6 +5098,49 @@ fn a_scaled_picture_keeps_its_detail_around_what_card_memory_changes() {
             let rows = vec![0x55; (surface.pitch * SIZE) as usize];
             poke(&mut rig, surface.offset, &rows);
             assert!(!rig.card.host_shows(&surface, &mut rig.memory));
+        }
+    }
+}
+
+/// The scaled copy knows the card's pixels of every band of rows read
+/// back, as a blit out of the picture and then a look at one pixel above
+/// it leave them. So a row of the first band that the processor stores
+/// again with one pixel changed, as GDI does with the rows it draws on,
+/// changes that pixel's block, and the others keep their detail.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn a_scaled_picture_keeps_its_detail_in_each_band_of_rows_read() {
+    bench!(bench, "toadforce detail in bands");
+    for format in [Format::X8R8G8B8, Format::R5G6B5] {
+        for scale in [2, 3] {
+            let mut slot = super::HostSlot::default();
+            let mut rig = wedge(&bench, &mut slot, format, scale);
+            let (before, got) = composed(&bench, &mut slot, &mut rig, None);
+            assert_eq!(got, scale);
+            let surface = rig.surface(COLOUR);
+            for (first, end) in [(22, 30), (2, 3)] {
+                let rows = band(&surface, first, end);
+                rig.card.fetch_rows(&mut rig.memory, rows);
+            }
+            // A block with detail, and another in its row.
+            let edges = detailed(&before, scale);
+            let in_row = |y: u32| edges.iter().filter(|e| e.1 == y).count();
+            let &(x, y) = edges
+                .iter()
+                .find(|e| (22..30).contains(&e.1) && in_row(e.1) > 1)
+                .unwrap();
+            let bytes = format.bytes() as usize;
+            let row = surface.at(0, y);
+            let mut pixels = rig.memory[row..][..SIZE as usize * bytes].to_vec();
+            pixels[x as usize * bytes..][..bytes].fill(0xAA);
+            poke(&mut rig, row as u32, &pixels);
+            let (now, _) = composed(&bench, &mut slot, &mut rig, None);
+            let across = SIZE * scale;
+            for (i, (a, b)) in now.iter().zip(&before).enumerate() {
+                let i = i as u32;
+                let at = (i % across / scale, i / across / scale);
+                assert_eq!(a != b, at == (x, y), "{format:?} at {scale}: {at:?}");
+            }
         }
     }
 }

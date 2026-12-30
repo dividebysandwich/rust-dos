@@ -43,11 +43,12 @@
 //!   in parts of pixels, or in more rectangles than the host takes,
 //!   goes in a few larger ones, with the fetched pixels between the
 //!   written ones, as a game needs that blends its own display into
-//!   each frame. With nothing fetched it is read back around what was
-//!   written. So a program that
-//!   locks its back buffer and writes all of it, as one with drawn
-//!   backgrounds does every frame, costs one upload, and one that only
-//!   reads costs the read-back a lock used to.
+//!   each frame. Card memory has those pixels itself in rows that were
+//!   read back (below). With neither, the surface is read back around
+//!   what was written. So a program that locks its back buffer and
+//!   writes all of it, as one with drawn backgrounds does every frame,
+//!   costs one upload, and one that only reads costs the read-back a
+//!   lock used to.
 //! - **A read of some rows.** A driver's read of bytes in some of a
 //!   surface's rows (a DirectDraw blit out of it on the processor, which a
 //!   game's cursor makes every frame to keep what is under it,
@@ -62,8 +63,10 @@
 //!   card's own work on the processor (`settle`), which writes card memory
 //!   without noting what it writes, and a read past `ROW_READS` reads of
 //!   rows or `ROW_SHARE` of the rows since the host last changed the copy
-//!   read the surface back whole, after which it isn't ahead (GDI's reads
-//!   past those limits go to `Gpu::read`, and it stays ahead).
+//!   read the surface back whole, after which it isn't ahead. GDI's
+//!   reads past those limits go to `Gpu::read`, and it stays ahead. After
+//!   a picture that took both reads of rows for GDI and a whole fetch,
+//!   GDI's reads go to `Gpu::read` at once for a while (`Ahead::leave`).
 //! - **What the processor wrote.** `Pages` counts the writes to each
 //!   page of card memory. A host keeps a `Stamp` of the bytes a copy
 //!   was made from and makes the copy again when the stamp is stale.
@@ -1066,7 +1069,25 @@ struct Ahead {
     /// in the next one too (Oni compares four points' depths with its
     /// own in each).
     series: u32,
+    /// The reads of rows made for the program's own (`Gpu::fetch_rows`)
+    /// since the host last changed it.
+    asked: u32,
+    /// How many more pictures `Gpu::fetch_rows` leaves to `Gpu::read`,
+    /// which fetches the surface whole in one read: `LEAVE` for each of
+    /// the reads `asked` that such a fetch came after.
+    leave: Cell<u32>,
 }
+
+/// The pictures fetched whole for each read of rows that was for nothing.
+/// One is where the same picture needs the whole surface as well: the
+/// program looks up a column of pixels, past `ROW_READS`, or it copies a
+/// few rows with GDI and then writes text elsewhere on the surface or
+/// reads it through a lock. The next picture mostly goes the same way,
+/// and one whole fetch waits for the GPU once. So such a program has at
+/// most one read in `LEAVE` pictures more than with whole fetches alone,
+/// and one that did it once goes back to reads of rows after at most
+/// `LEAVE * ROW_READS` pictures.
+const LEAVE: u32 = 8;
 
 /// The most reads of rows of one surface between two changes of the
 /// host's copy: the read after them reads the rest of the surface back
@@ -1369,8 +1390,9 @@ impl Gpu {
     /// that is ahead, the rows they are in are read back, and `read`
     /// then finds them in card memory. The surface stays ahead. Nothing
     /// is done where `read` does as well by itself: for a surface whose
-    /// pixels are fetched already, for bytes in all its rows, and past
-    /// `ROW_READS` and `ROW_SHARE`.
+    /// pixels are fetched already, for bytes in all its rows, past
+    /// `ROW_READS` and `ROW_SHARE`, and for some pictures after one that
+    /// needed the whole surface too (`Ahead::leave`).
     pub fn fetch_rows(&mut self, memory: &mut [u8], range: (u32, u32)) {
         let Gpu {
             host,
@@ -1387,10 +1409,20 @@ impl Gpu {
             if !overlap(range, self::range(&a.surface)) || of.contains(&a.surface) {
                 continue;
             }
-            if let Some(rows) = rows_of(&a.surface, range) {
-                let _profile = crate::profile::zone(crate::profile::Zone::ToadForceReadBack);
-                Self::read_rows(&mut **host, a, rows, memory, read_backs);
+            let Some(rows) = rows_of(&a.surface, range) else {
+                continue;
+            };
+            // `read` fetches the surface next, so this comes here once a
+            // picture.
+            let leave = a.leave.get();
+            if leave > 0 {
+                a.leave.set(leave - 1);
+                continue;
             }
+            let _profile = crate::profile::zone(crate::profile::Zone::ToadForceReadBack);
+            let before = a.row_reads;
+            Self::read_rows(&mut **host, a, rows, memory, read_backs);
+            a.asked += a.row_reads - before;
         }
     }
 
@@ -1564,6 +1596,7 @@ impl Gpu {
         of.retain(|s| !overlap(range(s), bytes));
         if let Some(a) = self.ahead.iter_mut().find(|a| within(&surface, &a.surface)) {
             a.back.clear();
+            a.asked = 0;
             if a.row_reads != 0 {
                 a.series = std::mem::take(&mut a.row_reads);
             }
@@ -1576,6 +1609,8 @@ impl Gpu {
             back: Ranges::default(),
             row_reads: 0,
             series: 0,
+            asked: 0,
+            leave: Cell::new(0),
         });
     }
 
@@ -1648,6 +1683,9 @@ impl Gpu {
                 return None;
             }
             fetched.of.push(a.surface);
+            if a.asked > 0 {
+                a.leave.set(a.asked * LEAVE);
+            }
             self.fetches.set(self.fetches.get() + 1);
             let pixels = a.surface.width * a.surface.height * a.surface.format.bytes();
             self.fetched_bytes
@@ -1698,15 +1736,22 @@ impl Gpu {
                 a.written.clear();
                 continue;
             }
-            // Too many rectangles, or parts of pixels: with the host's
-            // pixels fetched, for the program's reads, a few larger
-            // rectangles have the pixels around the written ones too.
+            // Too many rectangles, or parts of pixels: a few larger
+            // rectangles have the pixels around the written ones too,
+            // from the host's pixels fetched for the program's reads, or
+            // where card memory has them, in rows read back.
             let rects = rects.or_else(|| {
-                of.contains(&a.surface).then(|| {
-                    let rects = a.written.around(&a.surface);
+                let fetched = of.contains(&a.surface);
+                if !fetched && a.back.is_empty() {
+                    return None;
+                }
+                let rects = a.written.around(&a.surface);
+                if fetched {
                     a.written.fill(&a.surface, &rects, pixels, memory);
-                    rects
-                })
+                    return Some(rects);
+                }
+                let there = |r: &Rect| a.back.holds(r.top, r.top + r.height);
+                rects.iter().all(there).then_some(rects)
             });
             let wrote = match (&rects, host.get_mut().as_mut()) {
                 (Some(rects), Some(host)) => host.write(&a.surface, rects, memory),
