@@ -6071,6 +6071,45 @@ const DEV7_GET_CAPS: u32 = 3;
 /// Where the device's description is read to.
 const CAPS7: u32 = 0x600;
 
+/// GetCaps returns the runtime's descriptor size even for earlier
+/// callers, without writing past the size they gave it.
+#[test]
+fn legacy_device_caps_fit_the_requested_size() {
+    const HW: u32 = 0x800;
+    const SW: u32 = 0x900;
+    const CANARY: u32 = 0xAB_CDEF;
+    for size in [172, 204] {
+        let mut d = data();
+        target_desc(&mut d, DESC, 108, 64, 64);
+        for at in [HW, SW] {
+            put32(&mut d, at, size);
+            put32(&mut d, at + size, CANARY);
+        }
+        let (exe, data) = program(&[USER32, DDRAW], &d, |a, l| {
+            let mut c = Calls { next: 0 };
+            start(a, l, &mut c, false, false)?;
+            c.com(a, l, DD, QUERY_INTERFACE, &[Arg::At(IID_D3D3), Arg::At(D3D)])?;
+            let args = [Arg::At(DESC), Arg::At(TARGET), Arg::I(0)];
+            c.com(a, l, DD, DD_CREATE_SURFACE, &args)?;
+            let create = [Arg::At(IID_HAL), Arg::Val(TARGET), Arg::At(DEVICE), Arg::I(0)];
+            c.com(a, l, D3D, D3D3_CREATE_DEVICE, &create)?;
+            c.com(a, l, DEVICE, 3, &[Arg::At(HW), Arg::At(SW)])?;
+            a.mov(dword_ptr(l.at(CALLS)), c.next)?;
+            finish(a, l)
+        });
+        let mut cpu = machine(&format!("legacy_caps_{size}"), exe);
+        run_until_done(&mut cpu, data);
+        let calls = results(&cpu, data, peek(&cpu, data + CALLS));
+        assert!(calls[1..].iter().all(|&hr| hr == 0), "{calls:X?}");
+        for at in [HW, SW] {
+            assert_eq!(peek(&cpu, data + at), 252);
+            assert_eq!(peek(&cpu, data + at + size), CANARY);
+            assert_eq!(peek(&cpu, data + at + 4) & 0x600, 0);
+            assert_eq!(peek(&cpu, data + at + 0xA8), 1024);
+        }
+    }
+}
+
 fn check_guard_band_caps(test: &str, d3d7: bool) {
     const ENUMERATED: u32 = 0x700;
     const HAL_CAPS: u32 = 0x800;

@@ -982,6 +982,10 @@ pub fn get_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             caps::write_software_desc(cpu, hel, sizes[1], model);
         }
     }
+    // Win98 SE copies only the requested bytes but returns Direct3D
+    // 6's full descriptor size (fixtures/probe-d3d-limits).
+    cpu.bus.guest_write_32(hal, caps::DESC_V3);
+    cpu.bus.guest_write_32(hel, caps::DESC_V3);
     Some(D3D_OK)
 }
 

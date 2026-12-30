@@ -167,9 +167,7 @@ fn write_desc_of(cpu: &mut Cpu, at: u32, size: u32, offer: Option<Offer>, model:
             | D3DDD_LINECAPS
             | D3DDD_TRICAPS
             | D3DDD_DEVICERENDERBITDEPTH
-            | D3DDD_DEVICEZBUFFERBITDEPTH
-            | D3DDD_MAXBUFFERSIZE
-            | D3DDD_MAXVERTEXCOUNT;
+            | D3DDD_DEVICEZBUFFERBITDEPTH;
         words[2] = model;
         words[3] = devcaps(offer.kind);
         words[4] = 8;
@@ -180,7 +178,15 @@ fn write_desc_of(cpu: &mut Cpu, at: u32, size: u32, offer: Option<Offer>, model:
         }
         words[0x9C / 4] = d.target_depths;
         words[0xA0 / 4] = d.z_depths;
-        words[0xA8 / 4] = 0xFFFF;
+        // Win98 SE reports both limits as valid only on software
+        // devices. Games can still read the HAL count without testing
+        // its flag (fixtures/probe-d3d-limits).
+        if offer.kind == Kind::Software {
+            words[1] |= D3DDD_MAXBUFFERSIZE | D3DDD_MAXVERTEXCOUNT;
+            words[0xA8 / 4] = 2021;
+        } else {
+            words[0xA8 / 4] = 1024;
+        }
         // Direct3D 5's: the textures' sizes.
         words[0xAC / 4] = 1;
         words[0xB0 / 4] = 1;
@@ -210,6 +216,8 @@ fn write_desc_of(cpu: &mut Cpu, at: u32, size: u32, offer: Option<Offer>, model:
         words[8] = 0xF;
         words[9] = 0x1;
         words[10] = 0;
+        // The HAL device's software half gives the same vertex limit.
+        words[0xA8 / 4] = 1024;
         for base in [0x2C / 4, 0x64 / 4] {
             words[base] = 56;
         }
@@ -291,6 +299,30 @@ mod tests {
 
     fn read(cpu: &mut Cpu, offset: u32) -> u32 {
         cpu.bus.guest_read_32(AT + offset)
+    }
+
+    /// A count of 65535 puts the first instruction beyond the end of
+    /// the 64 KiB execute buffer in Grand Prix Championship 1998.
+    #[test]
+    fn legacy_vertex_limits_match_the_device_and_its_software_half() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let limits = |cpu: &mut Cpu| {
+            (read(cpu, 4) & 0x600, read(cpu, 0xA4), read(cpu, 0xA8))
+        };
+        for size in [DESC_V1, DESC_V2, DESC_V3] {
+            for kind in [VOODOO, Kind::ToadForce] {
+                write_desc(&mut cpu, AT, size, Some(Offer { kind, units: 2 }));
+                assert_eq!(limits(&mut cpu), (0, 0, 1024));
+            }
+            write_desc(&mut cpu, AT, size, None);
+            assert_eq!(limits(&mut cpu), (0, 0, 1024));
+            for model in [D3DCOLOR_RGB, hal::software::MODEL_MONO] {
+                write_software_desc(&mut cpu, AT, size, model);
+                assert_eq!(limits(&mut cpu), (0x600, 0, 2021));
+                write_empty_desc(&mut cpu, AT, size);
+                assert_eq!(limits(&mut cpu), (0, 0, 0));
+            }
+        }
     }
 
     /// 3dfx's Voodoo3 driver for Direct3D 7 reports 16-bit render
