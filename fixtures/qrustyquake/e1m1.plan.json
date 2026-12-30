@@ -1,0 +1,46 @@
+{
+ "cycles": 400000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "port",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "vesa-1920x1080": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.mode",
+     "video.width",
+     "video.height",
+     "activity.frames_drawn"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "s020"
+  },
+  {
+   "ms": 30000,
+   "shot": "s030"
+  },
+  {
+   "ms": 40000,
+   "shot": "s040"
+  }
+ ]
+}

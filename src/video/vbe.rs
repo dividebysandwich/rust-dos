@@ -225,7 +225,7 @@ impl Vbe {
 
     /// The modes the BIOS of `adapter`, which this memory is on, lists.
     pub fn listed(&self, adapter: Adapter) -> impl Iterator<Item = VbeMode> {
-        modes(adapter).chain(&self.added).copied()
+        modes(adapter).copied().chain(self.added.iter().copied())
     }
 
     /// The BIOS's mode `number`: `adapter_mode`, or one the user added.

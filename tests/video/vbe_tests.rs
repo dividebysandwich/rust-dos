@@ -635,6 +635,13 @@ fn listed(cpu: &mut Cpu, width: u16, height: u16, bpp: u8) -> Option<(u16, u16, 
     })
 }
 
+/// Let the time of a picture pass.
+fn next_picture(cpu: &mut Cpu) {
+    let cycles = cpu.bus.vga.timing().frame_ns() * cpu.bus.clock.cycles_per_ms() as u64;
+    cpu.bus.clock.icount += cycles / 1_000_000;
+    cpu.bus.sync_display();
+}
+
 /// A size the user adds is a mode like the others: listed, set, banked and
 /// linear to its last pixel, and shown with a second page to flip to.
 #[test]
@@ -662,9 +669,10 @@ fn a_size_of_the_users_is_a_mode_in_every_depth() {
         assert_eq!(int10(&mut cpu, 0x4F05, 0, 0, bank), 0x004F);
         assert_eq!(cpu.bus.read_8(0xA0000 + (last & 0xFFFF)), 0xFF);
         assert_ne!(pixel(&mut cpu, 1919, 1079), (255, 255, 255));
-        // Flip to it, in the retrace.
-        assert_eq!(int10(&mut cpu, 0x4F07, 0x0080, 0, 1080), 0x004F);
+        // Flip to it, which shows from the next retrace on.
+        assert_eq!(int10(&mut cpu, 0x4F07, 0x0000, 0, 1080), 0x004F);
         assert_eq!(cpu.bus.vbe.start as usize, page);
+        next_picture(&mut cpu);
         if bpp > 8 {
             assert_eq!(pixel(&mut cpu, 1919, 1079), (255, 255, 255), "{bpp}");
         }

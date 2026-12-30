@@ -699,6 +699,9 @@ vesa_modes=1920x1080
   knows. 1280x1024 and 1600x1200 have the mode numbers that real cards gave
   them (107h, 119h to 11Fh), for programs that ask for a number. The other
   sizes are Rust-DOS's own and have numbers from 140h on.
+- A program can have a limit of its own below the mode's size. The engine of
+  Duke Nukem 3D ends at 1600 columns: at 1920x1080 it leaves stray pixels at
+  the right and stands still. Give it 1600x900 on a wide screen.
 - They work with `machine=svga`, `svga_toadforce`, `svga_voodoo3` and
   `svga_banshee`. The other SVGA cards are copies of real chips with 1 or
   4 MB and their own lists of modes, and don't take more: a warning says so.

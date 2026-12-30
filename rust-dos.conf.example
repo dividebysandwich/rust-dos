@@ -231,6 +231,14 @@
 #verite_mhz=25
 #verite_rom=
 #verite_irq=10
+# VESA modes added for DOS programs that let you pick any the card has:
+# none (the default) or up to 16 sizes with commas between them, each with
+# 8, 15, 16 and 32 bits a pixel, or with one of them as in 1920x1080x16.
+# With machine=svga, svga_toadforce, svga_voodoo3 or svga_banshee.
+#vesa_modes=none
+# The megabytes of video memory of the VESA modes: auto (the default, 4 and
+# more where an added mode needs it), 4, 8, 16, 32 or 64.
+#vesa_memory=auto
 # The megabytes of video memory machine=svga_toadforce's card has: 32, 64
 # or 128. A change takes effect at the DOS prompt.
 #toadforce_memory=64

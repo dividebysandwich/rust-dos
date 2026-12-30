@@ -2123,7 +2123,10 @@ fn saved_settings_parse_back() {
     let changes: Vec<DriveChange> = drive_specs().into_iter().map(|s| (s.drive, Some(s))).collect();
     let text = update_text(TEMPLATE, &Settings::default(), &settings, &changes, Some(home));
     let config = parse(&text, Path::new("/cfg"), Some(home));
-    assert!(config.warnings.is_empty(), "{:?}\n{}", config.warnings, text);
+    // The machine's card takes no more VESA modes, which a warning says.
+    let expected = settings.vesa.problems(settings.machine);
+    assert_eq!(expected.len(), 1);
+    assert_eq!(config.warnings, expected, "{text}");
     assert_eq!(Settings::from_config(&config), settings);
     assert_eq!(config.drives, drive_specs());
 

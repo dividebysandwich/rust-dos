@@ -8,28 +8,40 @@
   }
  },
  "setups": {
+  "vesa-1600x900": {
+   "window": "none",
+   "toadforce_gl": false,
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.mode",
+     "video.width",
+     "video.height",
+     "activity.frames_drawn"
+    ]
+   }
+  },
   "vesa-1600x1200": {
    "window": "none",
    "toadforce_gl": false,
    "renderer": [
     "video.adapter",
     "svga"
-   ]
-  },
-  "vesa-1920x1080": {
-   "window": "none",
-   "toadforce_gl": false,
-   "renderer": [
-    "video.adapter",
-    "svga"
-   ]
+   ],
+   "answers": {
+    "/api/status": [
+     "video.mode",
+     "video.width",
+     "video.height",
+     "activity.frames_drawn"
+    ]
+   }
   }
  },
  "stops": [
-  {
-   "ms": 5000,
-   "shot": "s005"
-  },
   {
    "ms": 10000,
    "shot": "s010"
