@@ -1,0 +1,514 @@
+process version 00040000
+push, the same text
+  style 50000000
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  no text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+push, empty to empty
+  style 50000000
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  no text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+check, the same text
+  style 50000002
+  text: b000C p0138(16); update; in red 2056 blue 0 yellow 0 other 284; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 46,19; black 3,7 to 46,18
+  then:; update; in red 2056 blue 0 yellow 0 other 284; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 46,19; black 3,7 to 46,18
+  text: b000C p0138(16); update; in red 2056 blue 0 yellow 0 other 284; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 46,19; black 3,7 to 46,18
+  then:; update; in red 2056 blue 0 yellow 0 other 284; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 46,19; black 3,7 to 46,18
+  no text: b000C p0138(16); update; in red 2171 blue 0 yellow 0 other 169; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 13,19; black 3,7 to 11,8
+  then:; update; in red 2171 blue 0 yellow 0 other 169; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 13,19; black 3,7 to 11,8
+check, empty to empty
+  style 50000002
+  text: b000C p0138(16); update; in red 2171 blue 0 yellow 0 other 169; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 13,19; black 3,7 to 11,8
+  then:; update; in red 2171 blue 0 yellow 0 other 169; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 13,19; black 3,7 to 11,8
+  text: b000C p0138(16); update; in red 2171 blue 0 yellow 0 other 169; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 13,19; black 3,7 to 11,8
+  then:; update; in red 2171 blue 0 yellow 0 other 169; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 13,19; black 3,7 to 11,8
+  no text: b000C p0138(16); update; in red 2171 blue 0 yellow 0 other 169; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 13,19; black 3,7 to 11,8
+  then:; update; in red 2171 blue 0 yellow 0 other 169; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 13,19; black 3,7 to 11,8
+group, the same text
+  style 50000007
+  text: b000C p0138(16) p0138(16); update b 7,0 to 37,17; in red 395 blue 0 yellow 0 other 475; outside red 0 blue 0 yellow 0 other 0; box 0,3 to 90,26; black 9,3 to 36,13
+  then: b000F b0014 p0138(16); update; in red 395 blue 0 yellow 0 other 475; outside red 0 blue 0 yellow 0 other 0; box 0,3 to 90,26; black 9,3 to 36,13
+  text: b000C p0138(16) p0138(16); update b 7,0 to 37,17; in red 395 blue 0 yellow 0 other 475; outside red 0 blue 0 yellow 0 other 0; box 0,3 to 90,26; black 9,3 to 36,13
+  then: b000F b0014 p0138(16); update; in red 395 blue 0 yellow 0 other 475; outside red 0 blue 0 yellow 0 other 0; box 0,3 to 90,26; black 9,3 to 36,13
+  no text: b000C p0138(16) p0138(16); update b 7,0 to 37,17; in red 450 blue 0 yellow 0 other 420; outside red 0 blue 0 yellow 0 other 0; box 0,7 to 90,26; black 0,0 to 0,0
+  then: b000F b0014 p0138(16); update; in red 450 blue 0 yellow 0 other 420; outside red 0 blue 0 yellow 0 other 0; box 0,7 to 90,26; black 0,0 to 0,0
+group, empty to empty
+  style 50000007
+  text: b000C p0138(16) p0138(16); update; in red 0 blue 0 yellow 0 other 420; outside red 0 blue 0 yellow 0 other 0; box 0,7 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 420; outside red 0 blue 0 yellow 0 other 0; box 0,7 to 90,26; black 0,0 to 0,0
+  text: b000C p0138(16) p0138(16); update; in red 0 blue 0 yellow 0 other 420; outside red 0 blue 0 yellow 0 other 0; box 0,7 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 420; outside red 0 blue 0 yellow 0 other 0; box 0,7 to 90,26; black 0,0 to 0,0
+  no text: b000C p0138(16) p0138(16); update; in red 0 blue 0 yellow 0 other 420; outside red 0 blue 0 yellow 0 other 0; box 0,7 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 420; outside red 0 blue 0 yellow 0 other 0; box 0,7 to 90,26; black 0,0 to 0,0
+group, empty to a text
+  style 50000007
+  text: b000C p0138(16) p0138(16); update; in red 395 blue 0 yellow 0 other 475; outside red 0 blue 0 yellow 0 other 0; box 0,3 to 90,26; black 9,3 to 36,13
+  then:; update; in red 395 blue 0 yellow 0 other 475; outside red 0 blue 0 yellow 0 other 0; box 0,3 to 90,26; black 9,3 to 36,13
+owner, the same text
+  style 5000000B
+  text: b000C p0135(16) p002B(16); update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  text: b000C p0135(16) p002B(16); update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  no text: b000C p0135(16) p002B(16); update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+owner, empty to empty
+  style 5000000B
+  text: b000C p0135(16) p002B(16); update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  text: b000C p0135(16) p002B(16); update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  no text: b000C p0135(16) p002B(16); update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+push in a hidden parent
+  style 50000000
+  text: b000C; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+check in a hidden parent
+  style 50000002
+  text: b000C; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+group in a hidden parent
+  style 50000007
+  text: b000C; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+owner in a hidden parent
+  style 5000000B
+  text: b000C; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+group, long to short
+  style 50000007
+  text: b000C p0138(16) p0138(16); update b 7,0 to 90,17; in red 1174 blue 0 yellow 0 other 475; outside red 2244 blue 0 yellow 0 other 0; box 0,3 to 90,26; black 9,3 to 36,13
+  then: b000F b0014 p0138(16); update; in red 1174 blue 0 yellow 0 other 475; outside red 2244 blue 0 yellow 0 other 0; box 0,3 to 90,26; black 9,3 to 36,13
+group, long to short, clipsiblings
+  style 54000007
+  text: b000C p0138(16) p0138(16); update b 7,0 to 90,17; in red 1174 blue 0 yellow 0 other 475; outside red 0 blue 0 yellow 0 other 0; box 0,3 to 90,26; black 9,3 to 36,13
+  then: b000F b0014 p0138(16); update; in red 1174 blue 0 yellow 0 other 475; outside red 0 blue 0 yellow 0 other 0; box 0,3 to 90,26; black 9,3 to 36,13
+group, long to short, a sibling
+  style 50000007
+  text: b000C p0138(16) p0138(16); update b 7,0 to 90,17; in red 1174 blue 0 yellow 0 other 475; outside red 2244 blue 0 yellow 0 other 0; box 0,3 to 90,26; black 9,3 to 36,13
+  then: b000F b0014 p0138(16); update; in red 1174 blue 0 yellow 0 other 475; outside red 2244 blue 0 yellow 0 other 0; box 0,3 to 90,26; black 9,3 to 36,13
+group, long to short, clipchildren
+  style 50000007
+  text: b000C p0138(16) p0138(16); update b 7,0 to 90,17; in red 1174 blue 0 yellow 0 other 475; outside red 2244 blue 0 yellow 0 other 0; box 0,3 to 90,26; black 9,3 to 36,13
+  then: b000F b0014 p0138(16); update; in red 1174 blue 0 yellow 0 other 475; outside red 2244 blue 0 yellow 0 other 0; box 0,3 to 90,26; black 9,3 to 36,13
+group, short to long
+  style 50000007
+  text: b000C p0138(16) p0138(16); update b 7,0 to 31,17; in red 1119 blue 0 yellow 0 other 530; outside red 1801 blue 0 yellow 0 other 443; box 0,3 to 221,26; black 8,3 to 87,13
+  then: b000F b0014 p0138(16); update; in red 1119 blue 0 yellow 0 other 530; outside red 1801 blue 0 yellow 0 other 443; box 0,3 to 221,26; black 8,3 to 87,13
+group, a long label, other messages
+  style 50000007
+  press: b00F3 p0138(16); update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  release: b00F3 p0138(16); update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  focus: b0007 p0138(16); update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  unfocus: b0008 p0138(16); update b 0,0 to 90,26; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then: b000F p0138(16); update; in red 1119 blue 0 yellow 0 other 530; outside red 0 blue 0 yellow 0 other 0; box 0,3 to 90,26; black 8,3 to 87,13
+  disable: b001F b000A p0138(16); update; in red 961 blue 0 yellow 0 other 688; outside red 1560 blue 0 yellow 0 other 684; box 0,3 to 222,26; black 0,0 to 0,0
+  then:; update; in red 961 blue 0 yellow 0 other 688; outside red 1560 blue 0 yellow 0 other 684; box 0,3 to 222,26; black 0,0 to 0,0
+  enable: b000A p0138(16); update; in red 1119 blue 0 yellow 0 other 530; outside red 1801 blue 0 yellow 0 other 443; box 0,3 to 221,26; black 8,3 to 87,13
+  then:; update; in red 1119 blue 0 yellow 0 other 530; outside red 1801 blue 0 yellow 0 other 443; box 0,3 to 221,26; black 8,3 to 87,13
+check, short to long
+  style 50000002
+  text: b000C p0138(16); update; in red 1899 blue 0 yellow 0 other 441; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 90,19; black 3,7 to 87,18
+  then:; update; in red 1899 blue 0 yellow 0 other 441; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 90,19; black 3,7 to 87,18
+push, short to long
+  style 50000000
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 3,8 to 87,21
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 3,8 to 87,21
+group with a font
+  style 50000007
+  text: b000C p0138(16) p0138(16); update b 7,0 to 40,24; in red 767 blue 0 yellow 0 other 543; outside red 0 blue 0 yellow 0 other 0; box 0,4 to 90,26; black 9,4 to 47,19
+  then: b000F b0014 p0138(16); update; in red 767 blue 0 yellow 0 other 543; outside red 0 blue 0 yellow 0 other 0; box 0,4 to 90,26; black 9,4 to 47,19
+check with a font
+  style 50000002
+  text: b000C p0138(16); update; in red 1954 blue 0 yellow 0 other 386; outside red 0 blue 0 yellow 0 other 0; box 0,5 to 57,20; black 3,5 to 57,20
+  then:; update; in red 1954 blue 0 yellow 0 other 386; outside red 0 blue 0 yellow 0 other 0; box 0,5 to 57,20; black 3,5 to 57,20
+push with a font
+  style 50000000
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 26,5 to 64,20
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 26,5 to 64,20
+owner with a font
+  style 5000000B
+  text: b000C p0135(16) p002B(23); update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+check, the parent picks a font
+  style 50000002
+  text: b000C p0138(16); update; in red 2118 blue 0 yellow 0 other 222; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 39,19; black 3,7 to 39,17
+  then:; update; in red 2118 blue 0 yellow 0 other 222; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 39,19; black 3,7 to 39,17
+check with a font, the parent picks one
+  style 50000002
+  text: b000C p0138(16); update; in red 1954 blue 0 yellow 0 other 386; outside red 0 blue 0 yellow 0 other 0; box 0,5 to 57,20; black 3,5 to 57,20
+  then:; update; in red 1954 blue 0 yellow 0 other 386; outside red 0 blue 0 yellow 0 other 0; box 0,5 to 57,20; black 3,5 to 57,20
+group with a font, the parent picks one
+  style 50000007
+  text: b000C p0138(16) p0138(16); update b 7,0 to 40,24; in red 767 blue 0 yellow 0 other 543; outside red 0 blue 0 yellow 0 other 0; box 0,4 to 90,26; black 9,4 to 47,19
+  then: b000F b0014 p0138(16); update; in red 767 blue 0 yellow 0 other 543; outside red 0 blue 0 yellow 0 other 0; box 0,4 to 90,26; black 9,4 to 47,19
+push with a bitmap
+  style 50000080
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 37,5 to 53,21
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 37,5 to 53,21
+push with an icon
+  style 50000040
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 31,3 to 59,23
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 31,3 to 59,23
+check with a bitmap
+  style 50000082
+  text: b000C p0138(16); update; in red 1915 blue 0 yellow 0 other 425; outside red 0 blue 0 yellow 0 other 0; box 0,5 to 34,21; black 3,5 to 34,21
+  then:; update; in red 1915 blue 0 yellow 0 other 425; outside red 0 blue 0 yellow 0 other 0; box 0,5 to 34,21; black 3,5 to 34,21
+check with an icon
+  style 50000042
+  text: b000C p0138(16); update; in red 1499 blue 0 yellow 0 other 841; outside red 0 blue 0 yellow 0 other 0; box 0,1 to 48,25; black 3,3 to 48,23
+  then:; update; in red 1499 blue 0 yellow 0 other 841; outside red 0 blue 0 yellow 0 other 0; box 0,1 to 48,25; black 3,3 to 48,23
+group with a bitmap
+  style 50000087
+  text: b000C p0138(16) p0138(16); update b 7,0 to 31,17; in red 254 blue 0 yellow 0 other 616; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 8,3 to 24,16
+  then: b000F b0014 p0138(16); update; in red 254 blue 0 yellow 0 other 616; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 8,3 to 24,16
+group with an icon
+  style 50000047
+  text: b000C p0138(16) p0138(16); update b 7,0 to 31,17; in red 159 blue 0 yellow 0 other 918; outside red 0 blue 0 yellow 0 other 56; box 0,4 to 90,28; black 10,4 to 38,23
+  then: b000F b0014 p0138(16); update; in red 159 blue 0 yellow 0 other 918; outside red 0 blue 0 yellow 0 other 56; box 0,4 to 90,28; black 10,4 to 38,23
+user
+  style 50000000
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  press: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 33,9 to 60,19
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 33,9 to 60,19
+  release: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  focus: b0007 p0135(16); update; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  unfocus: b0008 p0135(16); update b 0,0 to 90,26; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  then: b000F p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  disable: b001F b000A p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  enable: b000A p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+user, lefttext
+  style 50000020
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  press: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 33,9 to 60,19
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 33,9 to 60,19
+  release: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  focus: b0007 p0135(16); update; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  unfocus: b0008 p0135(16); update b 0,0 to 90,26; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  then: b000F p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  disable: b001F b000A p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  enable: b000A p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+user, icon
+  style 50000040
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  press: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  release: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  focus: b0007 p0135(16); update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  unfocus: b0008 p0135(16); update b 0,0 to 90,26; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then: b000F p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  disable: b001F b000A p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  enable: b000A p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+user, bitmap
+  style 50000080
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  press: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  release: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  focus: b0007 p0135(16); update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  unfocus: b0008 p0135(16); update b 0,0 to 90,26; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then: b000F p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  disable: b001F b000A p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  enable: b000A p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+user, pushlike
+  style 50001000
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  press: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 33,9 to 60,19
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 33,9 to 60,19
+  release: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  focus: b0007 p0135(16); update; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  unfocus: b0008 p0135(16); update b 0,0 to 90,26; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  then: b000F p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  disable: b001F b000A p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  enable: b000A p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+pushbox
+  style 5000000A
+  text: b000C p0138(16); update; in red 2225 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 29,18; black 3,8 to 29,18
+  then:; update; in red 2225 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 29,18; black 3,8 to 29,18
+  press: b00F3 p0138(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 3,9 to 30,19
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 3,9 to 30,19
+  release: b00F3 p0138(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 3,8 to 29,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 3,8 to 29,18
+  focus: b0007 p0138(16); update; in red 0 blue 0 yellow 0 other 44; outside red 0 blue 0 yellow 0 other 0; box 0,5 to 30,21; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 44; outside red 0 blue 0 yellow 0 other 0; box 0,5 to 30,21; black 0,0 to 0,0
+  unfocus: b0008 p0138(16); update b 0,0 to 90,26; in red 0 blue 0 yellow 0 other 44; outside red 0 blue 0 yellow 0 other 0; box 0,5 to 30,21; black 0,0 to 0,0
+  then: b000F p0138(16); update; in red 2225 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 29,18; black 3,8 to 29,18
+  disable: b001F b000A p0138(16); update; in red 2168 blue 0 yellow 0 other 172; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 30,19; black 0,0 to 0,0
+  then:; update; in red 2168 blue 0 yellow 0 other 172; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 30,19; black 0,0 to 0,0
+  enable: b000A p0138(16); update; in red 2225 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 29,18; black 3,8 to 29,18
+  then:; update; in red 2225 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 29,18; black 3,8 to 29,18
+pushbox, disabled
+  style 5800000A
+  text: b000C p0138(16); update; in red 2168 blue 0 yellow 0 other 172; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 30,19; black 0,0 to 0,0
+  then:; update; in red 2168 blue 0 yellow 0 other 172; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 30,19; black 0,0 to 0,0
+  press: b00F3 p0138(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  release: b00F3 p0138(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  focus:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  unfocus:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  disable: b001F; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  enable: b000A p0138(16); update; in red 2225 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 29,18; black 3,8 to 29,18
+  then:; update; in red 2225 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 29,18; black 3,8 to 29,18
+pushbox, pushlike
+  style 5000100A
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 32,8 to 59,18; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 32,8 to 59,18; black 32,8 to 59,18
+  press: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 33,9 to 60,19
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 33,9 to 60,19
+  release: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  focus: b0007 p0135(16); update; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  unfocus: b0008 p0135(16); update b 0,0 to 90,26; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  then: b000F p0135(16); update; in red 0 blue 0 yellow 0 other 221; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 32,8 to 59,18
+  disable: b001F b000A p0135(16); update; in red 0 blue 0 yellow 0 other 172; outside red 0 blue 0 yellow 0 other 0; box 32,8 to 60,19; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 172; outside red 0 blue 0 yellow 0 other 0; box 32,8 to 60,19; black 0,0 to 0,0
+  enable: b000A p0135(16); update; in red 0 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 32,8 to 59,18; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 32,8 to 59,18; black 32,8 to 59,18
+pushbox, lefttext
+  style 5000002A
+  text: b000C p0138(16); update; in red 2225 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 29,18; black 3,8 to 29,18
+  then:; update; in red 2225 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 29,18; black 3,8 to 29,18
+  press: b00F3 p0138(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 3,9 to 30,19
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 3,9 to 30,19
+  release: b00F3 p0138(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 3,8 to 29,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 3,8 to 29,18
+  focus: b0007 p0138(16); update; in red 0 blue 0 yellow 0 other 44; outside red 0 blue 0 yellow 0 other 0; box 0,5 to 30,21; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 44; outside red 0 blue 0 yellow 0 other 0; box 0,5 to 30,21; black 0,0 to 0,0
+  unfocus: b0008 p0138(16); update b 0,0 to 90,26; in red 0 blue 0 yellow 0 other 44; outside red 0 blue 0 yellow 0 other 0; box 0,5 to 30,21; black 0,0 to 0,0
+  then: b000F p0138(16); update; in red 2225 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 29,18; black 3,8 to 29,18
+  disable: b001F b000A p0138(16); update; in red 2168 blue 0 yellow 0 other 172; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 30,19; black 0,0 to 0,0
+  then:; update; in red 2168 blue 0 yellow 0 other 172; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 30,19; black 0,0 to 0,0
+  enable: b000A p0138(16); update; in red 2225 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 29,18; black 3,8 to 29,18
+  then:; update; in red 2225 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 29,18; black 3,8 to 29,18
+pushbox, right
+  style 5000020A
+  text: b000C p0138(16); update; in red 2225 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 62,8 to 89,18; black 62,8 to 87,18
+  then:; update; in red 2225 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 62,8 to 89,18; black 62,8 to 87,18
+  press: b00F3 p0138(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 63,9 to 87,19
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 63,9 to 87,19
+  release: b00F3 p0138(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 62,8 to 87,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 62,8 to 87,18
+  focus: b0007 p0138(16); update; in red 0 blue 0 yellow 0 other 44; outside red 0 blue 0 yellow 0 other 0; box 60,5 to 90,21; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 44; outside red 0 blue 0 yellow 0 other 0; box 60,5 to 90,21; black 0,0 to 0,0
+  unfocus: b0008 p0138(16); update b 0,0 to 90,26; in red 0 blue 0 yellow 0 other 44; outside red 0 blue 0 yellow 0 other 0; box 60,5 to 90,21; black 0,0 to 0,0
+  then: b000F p0138(16); update; in red 2225 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 62,8 to 89,18; black 62,8 to 87,18
+  disable: b001F b000A p0138(16); update; in red 2168 blue 0 yellow 0 other 172; outside red 0 blue 0 yellow 0 other 0; box 62,8 to 90,19; black 0,0 to 0,0
+  then:; update; in red 2168 blue 0 yellow 0 other 172; outside red 0 blue 0 yellow 0 other 0; box 62,8 to 90,19; black 0,0 to 0,0
+  enable: b000A p0138(16); update; in red 2225 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 62,8 to 89,18; black 62,8 to 87,18
+  then:; update; in red 2225 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 62,8 to 89,18; black 62,8 to 87,18
+user with a bitmap
+  style 50000080
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 37,5 to 53,21
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 37,5 to 53,21
+  press: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 38,6 to 54,22
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 38,6 to 54,22
+  release: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 37,5 to 53,21
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 37,5 to 53,21
+  focus: b0007 p0135(16); update; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  unfocus: b0008 p0135(16); update b 0,0 to 90,26; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  then: b000F p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 37,5 to 53,21
+  disable: b001F b000A p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 37,5 to 53,21
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 37,5 to 53,21
+  enable: b000A p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 37,5 to 53,21
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 37,5 to 53,21
+user with an icon
+  style 50000040
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 31,3 to 59,23
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 31,3 to 59,23
+  press: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,3 to 60,23
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,3 to 60,23
+  release: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 31,3 to 59,23
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 31,3 to 59,23
+  focus: b0007 p0135(16); update; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  unfocus: b0008 p0135(16); update b 0,0 to 90,26; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  then: b000F p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 31,3 to 59,23
+  disable: b001F b000A p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 31,3 to 59,23
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 31,3 to 59,23
+  enable: b000A p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 31,3 to 59,23
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 31,3 to 59,23
+user, notify, focused
+  style 50004000
+  focus: b0007 p0135(16) p0111(6); update; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  press: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 33,9 to 60,19
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 33,9 to 60,19
+  release: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  disable: b001F b0008 p0135(16) p0111(7) b000A p0135(16); update b 0,0 to 90,26; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  then: b000F p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  enable: b000A p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  unfocus:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+user, pushlike, focused
+  style 50001000
+  focus: b0007 p0135(16); update; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  press: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 33,9 to 60,19
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 33,9 to 60,19
+  release: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  disable: b001F b0008 p0135(16) b000A p0135(16); update b 0,0 to 90,26; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  then: b000F p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 0,0 to 0,0
+  enable: b000A p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  unfocus:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+user, icon, focused
+  style 50000040
+  focus: b0007 p0135(16); update; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 31,3 to 59,23
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 31,3 to 59,23
+  press: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,3 to 60,23
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,3 to 60,23
+  release: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 31,3 to 59,23
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 31,3 to 59,23
+  disable: b001F b0008 p0135(16) b000A p0135(16); update b 0,0 to 90,26; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 31,3 to 59,23
+  then: b000F p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 31,3 to 59,23
+  enable: b000A p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 31,3 to 59,23
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 31,3 to 59,23
+  unfocus:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+pushbox, focused
+  style 5000000A
+  focus: b0007 p0138(16); update; in red 0 blue 0 yellow 0 other 38; outside red 0 blue 0 yellow 0 other 0; box 0,5 to 24,21; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 38; outside red 0 blue 0 yellow 0 other 0; box 0,5 to 24,21; black 0,0 to 0,0
+  text: b000C p0138(16); update; in red 2181 blue 0 yellow 0 other 159; outside red 0 blue 0 yellow 0 other 0; box 0,5 to 30,21; black 3,8 to 29,18
+  then:; update; in red 2181 blue 0 yellow 0 other 159; outside red 0 blue 0 yellow 0 other 0; box 0,5 to 30,21; black 3,8 to 29,18
+  press: b00F3 p0138(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 3,9 to 30,19
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 3,9 to 30,19
+  release: b00F3 p0138(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 3,8 to 29,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 3,8 to 29,18
+  disable: b001F b0008 p0138(16) b000A p0138(16); update b 0,0 to 90,26; in red 2168 blue 0 yellow 0 other 172; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 30,19; black 0,0 to 0,0
+  then: b000F p0138(16); update; in red 2168 blue 0 yellow 0 other 172; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 30,19; black 0,0 to 0,0
+  enable: b000A p0138(16); update; in red 2225 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 29,18; black 3,8 to 29,18
+  then:; update; in red 2225 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 2,8 to 29,18; black 3,8 to 29,18
+  unfocus:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+pushbox, pushlike, focused
+  style 5000100A
+  focus: b0007 p0135(16); update; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 106; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 221; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 221; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 32,8 to 59,18
+  press: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 33,9 to 60,19
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 33,9 to 60,19
+  release: b00F3 p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  disable: b001F b0008 p0135(16) b000A p0135(16); update b 0,0 to 90,26; in red 0 blue 0 yellow 0 other 278; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  then: b000F p0135(16); update; in red 0 blue 0 yellow 0 other 278; outside red 0 blue 0 yellow 0 other 0; box 2,2 to 88,24; black 0,0 to 0,0
+  enable: b000A p0135(16); update; in red 0 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 32,8 to 59,18; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 115; outside red 0 blue 0 yellow 0 other 0; box 32,8 to 59,18; black 32,8 to 59,18
+  unfocus:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+user in a hidden parent
+  style 50000000
+  text: b000C; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  press: b00F3; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  release: b00F3; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  disable: b001F b000A; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  enable: b000A; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+push in a hidden parent, others
+  style 50000000
+  press: b00F3; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  release: b00F3; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  disable: b001F b000A; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  enable: b000A; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 0 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+check of a DLL for 3.10
+  style 50000002
+  text: b000C p0135(16); update; in red 0 blue 2056 yellow 0 other 284; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 46,19; black 3,7 to 46,18
+  then:; update; in red 0 blue 2056 yellow 0 other 284; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 46,19; black 3,7 to 46,18
+user of a DLL for 3.10
+  style 50000000
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+user, icon, of a DLL for 3.10
+  style 50000048
+  text: b000C p0135(16) p0111(1); update; in red 0 blue 2340 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+  then:; update; in red 0 blue 2340 yellow 0 other 0; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 0,0; black 0,0 to 0,0
+check of a DLL for 4.0
+  style 50000002
+  text: b000C p0138(16); update; in red 2056 blue 0 yellow 0 other 284; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 46,19; black 3,7 to 46,18
+  then:; update; in red 2056 blue 0 yellow 0 other 284; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 46,19; black 3,7 to 46,18
+user of a DLL for 4.0
+  style 50000000
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+check of no instance
+  style 50000002
+  text: b000C p0138(16); update; in red 2056 blue 0 yellow 0 other 284; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 46,19; black 3,7 to 46,18
+  then:; update; in red 2056 blue 0 yellow 0 other 284; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 46,19; black 3,7 to 46,18
+user of no instance
+  style 50000000
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+check of USER32's instance
+  style 50000002
+  text: b000C p0138(16); update; in red 2056 blue 0 yellow 0 other 284; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 46,19; black 3,7 to 46,18
+  then:; update; in red 2056 blue 0 yellow 0 other 284; outside red 0 blue 0 yellow 0 other 0; box 0,6 to 46,19; black 3,7 to 46,18
+group of USER32's instance
+  style 50000007
+  text: b000C p0138(16) p0138(16); update b 7,0 to 31,17; in red 395 blue 0 yellow 0 other 475; outside red 0 blue 0 yellow 0 other 0; box 0,3 to 90,26; black 9,3 to 36,13
+  then: b000F b0014 p0138(16); update; in red 395 blue 0 yellow 0 other 475; outside red 0 blue 0 yellow 0 other 0; box 0,3 to 90,26; black 9,3 to 36,13
+user of USER32's instance
+  style 50000000
+  text: b000C p0135(16); update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+  then:; update; in red 0 blue 0 yellow 0 other 2340; outside red 0 blue 0 yellow 0 other 0; box 0,0 to 90,26; black 32,8 to 59,18
+done

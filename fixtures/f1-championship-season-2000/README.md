@@ -27,20 +27,22 @@ results.
         --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
         --arg game=DIR --arg disc=FILE
 
-- **What it runs:** `F1CS2000.exe`, which starts F1Config on its first
-  run. The plan waits for F1Config's dialog (`config`), clicks OK, lets
-  the opening films play, and waits for the main menu (`menu`). It picks
-  Quick Race 1 s after the menu and waits for the Team & Driver screen
+- **What it runs:** `F1CS2000.exe`, which starts F1Config on its first run.
+  The plan waits until F1Config has shown its dialog (`config`, the return
+  of `ShowWindow`; the picture has the processor's speed as the program
+  measures it, which a small change in timing moves by 1 MHz), clicks OK,
+  lets the opening films play, and waits for the main menu (`menu`). It
+  picks Quick Race 1 s after the menu and waits for the Team & Driver screen
   with the busy cursor, before the car is drawn (`loading`). The car takes
-  about 1.3 s to load and then turns, so no later picture stays on screen
-  to wait for: the plan clicks Accept 3 s after `loading`. It waits for
-  the circuit, Australia (`circuit`), and clicks Accept 1 s after it. It
-  waits for the Quick Race list (`list`) and clicks Drive 1 s after it,
-  and waits for the race's 640x480 mode (`race`). The player starts from
-  pole, holds still through the start lights, so the field goes past,
-  holds A (the accelerator) from 14 s after `race`, and lets go at 35.5 s.
-  The game steers and changes gear by itself at its default settings. The
-  stops after `race` are at 2, 7, 14, 18, 24, 30 and 36 s.
+  about 1.3 s to load and then turns, so no later picture stays on screen to
+  wait for: the plan clicks Accept 3 s after `loading`. It waits for the
+  circuit, Australia (`circuit`), and clicks Accept 1 s after it. It waits
+  for the Quick Race list (`list`) and clicks Drive 1 s after it, and waits
+  for the race's 640x480 mode (`race`). The player starts from pole, holds
+  still through the start lights, so the field goes past, holds A (the
+  accelerator) from 14 s after `race`, and lets go at 35.5 s. The game
+  steers and changes gear by itself at its default settings. The stops after
+  `race` are at 2, 7, 14, 18, 24, 30 and 36 s.
 - **Input:** the game reads the mouse through DirectInput, so the plan
   moves the pointer with relative moves (`dx`, `dy`), from where the
   game puts it at the main menu, and clicks where it is. Only F1Config's
@@ -73,7 +75,7 @@ The hashes are XXH3-128 of the picture's dimensions and decoded RGB
 pixels, as `compare.py` gives them.
 
 F1Config's dialog asks for Tahoma. Builds before #5194 drew it in System,
-larger and with OK in another place, and stop at the wait `config`. It is
+larger and with OK in another place, and stop at the wait `menu`. It is
 still taller than on Windows 98 SE (#5381).
 
 | Stop (emulated ms) | Shot | Instructions | Picture | Triangles | Win32 calls |
