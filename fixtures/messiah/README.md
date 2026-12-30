@@ -42,8 +42,8 @@ files that the scene plays.
   level (`mciSendCommand` with MCI_PLAY and MCI_NOTIFY), the menu's music,
   films, voices and effects through DirectSound, and Direct3D.
 - **What to look for:** at the last stop the CD audio in the answer to
-  `/api/status`. With the fix, track 1 plays from its start again. Without
-  it the CD has stopped.
+  `/api/status`. With `messiah-music-loop`, track 1 plays from its start
+  again. Without it the CD has stopped.
 - **Limits:** the level is waited for by the address of its first
   MCI_PLAY. The keys in the menus are at fixed times after the first film
   begins.

@@ -874,12 +874,12 @@ fn search_path(l: &Loader, relative: &str) -> Option<String> {
         .and_then(|p| disk.qualify_path(&p))
 }
 
-/// The DLL file `bytes`, read from `path`, as a game fix patches it
-/// before it loads, or None when no fix applies. A DLL with the name of
-/// one that a fix is for, but in another version, gets a line in the log.
+/// The DLL file `bytes`, read from `path`, as the game fixes for it patch
+/// it before it loads, or None when none applies. Each fix for a DLL of
+/// this name, but in another version, gets a line in the log.
 fn patch_library(bus: &mut Bus, path: &str, bytes: &[u8]) -> Option<Vec<u8>> {
     let patched = super::patch_at_load(bus, path, bytes);
-    if patched.is_none() && bus.game_fixes {
+    if bus.game_fixes {
         let misses =
             crate::game_fixes::library_misses(path, bytes, |fix| bus.game_fix_enabled(fix));
         for fix in misses {

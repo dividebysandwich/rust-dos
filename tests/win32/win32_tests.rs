@@ -1657,8 +1657,9 @@ fn messiah_exit_code(test: &str, fixes: &[&str], mut parts: Vec<(u32, Vec<u8>)>)
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable(program, None));
-    assert_eq!(cpu.bus.game_fixes_applied, fixes);
     assert!(run_to_exit(&mut cpu, 100), "the program didn't end");
+    // The built-in Windows loads and patches it only once it runs.
+    assert_eq!(cpu.bus.game_fixes_applied, fixes);
     cpu.errorlevel
 }
 

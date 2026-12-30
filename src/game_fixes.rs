@@ -4052,27 +4052,25 @@ fn win32_places(bytes: &[u8], code: &CodePatch) -> Option<Vec<(usize, &'static [
 }
 
 /// The fixes that `enabled` lets through and that are for a DLL of this
-/// name, when none of them patches the DLL file `bytes` that the built-in
-/// Windows loads from `path`: it is another version of it. Unlike a
-/// program's (`listed_misses`), a DLL's misses are found without a
-/// `game_fixes` list, since a DLL's name says which game it is more often
-/// than one such as 3.EXE.
+/// name, but don't patch the DLL file `bytes` that the built-in Windows
+/// loads from `path`: for each of them it is another version of the DLL,
+/// also when another fix patches it. Unlike a program's (`listed_misses`),
+/// a DLL's misses are found without a `game_fixes` list, since a DLL's
+/// name says which game it is more often than one such as 3.EXE.
 pub fn library_misses(
     path: &str,
     bytes: &[u8],
     enabled: impl Fn(&Fix) -> bool,
 ) -> Vec<&'static Fix> {
-    let named = |fix: &&'static Fix| match fix.kind {
+    let misses = |fix: &&'static Fix| match fix.kind {
         Kind::Win32ProgramAtLoad { program, .. } => {
-            enabled(fix) && is_program(path, program, None, &|_| false)
+            enabled(fix)
+                && is_program(path, program, None, &|_| false)
+                && patch_win32(path, bytes, |other| other.name == fix.name).is_none()
         }
         _ => false,
     };
-    let fixes: Vec<_> = FIXES.iter().filter(named).collect();
-    if fixes.is_empty() || patch_win32(path, bytes, enabled).is_some() {
-        return Vec::new();
-    }
-    fixes
+    FIXES.iter().filter(misses).collect()
 }
 
 /// The fix of [`Kind::Win32ProgramAfterDecrypt`] for the Win32 program file
@@ -4815,9 +4813,37 @@ mod tests {
         }
     }
 
-    /// Two fixes for one file each check it as it shipped, so one that
-    /// changed what the other checks or changes would leave the program
-    /// with neither's code.
+    /// A file with the code of one of its fixes and not the other's gets
+    /// the one, and the log can name the other.
+    #[test]
+    fn a_win32_file_takes_and_misses_each_fix_by_itself() {
+        let fixes = ["messiah-music-loop", "messiah-stereo"];
+        let names = |found: Vec<&Fix>| found.iter().map(|f| f.name).collect::<Vec<_>>();
+        for (own, other) in [(fixes[0], fixes[1]), (fixes[1], fixes[0])] {
+            let Kind::Win32ProgramAtLoad {
+                program,
+                size,
+                code,
+            } = by_name(own).unwrap().kind
+            else {
+                panic!("{own} isn't a fix at load");
+            };
+            let bytes = win32_file(code, size);
+            let path = format!("C:\\GAME\\{program}");
+            let (found, _) = patch_win32(&path, &bytes, |_| true).unwrap();
+            assert_eq!(names(found), [own]);
+            assert_eq!(names(library_misses(&path, &bytes, |_| true)), [other]);
+            let off = [other.to_string()];
+            let on = |f: &Fix| enabled(f, true, None, &off);
+            assert!(library_misses(&path, &bytes, on).is_empty());
+            let list = fixes.map(String::from);
+            let listed = listed_misses(Start::Win32, &path, &bytes, |_| false, &list);
+            assert_eq!(names(listed), [other]);
+        }
+    }
+
+    /// Two fixes for one file each check it as it shipped, so neither
+    /// would notice that the other changes what it checks or patches.
     #[test]
     fn fixes_for_one_win32_file_do_not_overlap() {
         let mut files: Vec<(&str, usize, &str, &CodePatch)> = Vec::new();
