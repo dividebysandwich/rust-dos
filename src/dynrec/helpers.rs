@@ -79,6 +79,8 @@ pub const NOT_A_SINGLE: u32 = 1;
 pub const NOT_STALE: u32 = 2;
 /// Of physical register `i`, and of the stack top and the tags.
 pub const NOT_MMX: u32 = 3;
+/// Of all registers: a double isn't there, and `Cpu::fpu_late` is false.
+pub const NO_DOUBLE: u32 = 4;
 
 /// A memory operand handle at or above this is `SLOW + slot`: the operand
 /// isn't plain RAM in one page, and loads and stores go through
@@ -913,12 +915,34 @@ jit_fn! {
             let what = match what {
                 DIFFERS => format!("is {cpu:016X}, its host register {host:016X}"),
                 NOT_A_SINGLE => format!("is marked as a single's value, but holds {host:016X}"),
-                NOT_MMX => panic!("MMX: before {eip:08X}, MM{i}, the tags or the top aren't as known"),
+                NOT_MMX => {
+                    panic!("MMX: before {eip:08X}, MM{i}, tags, top or `fpu_late` aren't as known")
+                }
+                NO_DOUBLE => panic!("MMX: before {eip:08X}, a register lacks its double"),
                 _ => "is known to be a double, but has 80 bits of its own".to_string(),
             };
             panic!("x87 values: before {eip:08X}, ST({i}) {what}")
         })
         .err();
+    }
+}
+
+jit_fn! {
+    /// `Gen::fpu_guard`: make the doubles MMX instructions left out.
+    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
+    fn make_doubles(cpu: *mut Cpu) -> () {
+        // SAFETY: as in `jit_fallback`. (Nothing in it panics.)
+        unsafe { &mut *cpu }.fpu_make_doubles();
+    }
+}
+
+jit_fn! {
+    /// `Gen::check_doubles`: whether every FPU register has its double, or
+    /// `Cpu::fpu_late` says that some may not.
+    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
+    fn doubles_hold(cpu: *mut Cpu) -> u32 {
+        // SAFETY: as in `jit_fallback`. (Nothing in it panics.)
+        unsafe { &*cpu }.fpu_doubles_hold() as u32
     }
 }
 

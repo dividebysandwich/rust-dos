@@ -57,7 +57,7 @@ fn xmm(reg: Register) -> Option<u8> {
 }
 
 /// MMn of register operand `op`.
-fn mm_op(instr: &Instruction, op: u32) -> Option<u8> {
+pub(super) fn mm_op(instr: &Instruction, op: u32) -> Option<u8> {
     (instr.op_kind(op) == OpKind::Register)
         .then(|| mm(instr.op_register(op)))
         .flatten()

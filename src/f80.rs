@@ -760,6 +760,12 @@ pub fn canon_f64(value: f64) -> f64 {
 /// bits (`stale`): they are the double's (`F80::set_f64`), made then.
 /// The dynamic recompiler's code reads and writes the three arrays where
 /// they are (`cpu::layout`).
+///
+/// On x86-64 hosts its MMX instructions leave the double out, which only
+/// FPU instructions read: `late` in what reads one here is whether some may
+/// be missing (`Cpu::fpu_late`). A register without its double isn't stale
+/// and has a sign and an exponent of all ones, as MMX leaves them, and its
+/// 80 bits give the double.
 #[derive(Clone)]
 #[repr(C)]
 pub struct FpuRegs {
@@ -787,12 +793,36 @@ impl FpuRegs {
     pub const F64_OFFSET: usize = std::mem::offset_of!(FpuRegs, f64s);
     pub const STALE_OFFSET: usize = std::mem::offset_of!(FpuRegs, stale);
 
+    /// Whether register `i` is one that MMX instructions may have left
+    /// without its double.
+    #[inline]
+    fn as_mmx_leaves(&self, i: usize) -> bool {
+        self.stale[i] == 0 && self.x80[i].st >> 64 == 0xFFFF
+    }
+
+    /// Work out the doubles that MMX instructions left out.
+    pub fn make_doubles(&mut self) {
+        for i in 0..8 {
+            self.f64s[i] = self.get_f64(i, true);
+        }
+    }
+
+    /// Whether the doubles as stored are the registers', but for the ones
+    /// that may be missing (`late`), for the tests.
+    pub fn doubles_hold(&self, late: bool) -> bool {
+        (0..8).all(|i| {
+            self.stale[i] != 0
+                || late && self.as_mmx_leaves(i)
+                || self.f64s[i].to_bits() == self.x80[i].get_f64().to_bits()
+        })
+    }
+
     /// The registers' bits, for comparing states: 0 for the 80 bits of a
     /// stale register, which nothing reads and `neg` changes.
-    pub fn bits(&self) -> FpuBits {
+    pub fn bits(&self, late: bool) -> FpuBits {
         FpuBits {
             x80: std::array::from_fn(|i| if self.stale[i] != 0 { 0 } else { self.x80[i].st }),
-            f64s: self.f64s.map(f64::to_bits),
+            f64s: std::array::from_fn(|i| self.get_f64(i, late).to_bits()),
             stale: self.stale,
         }
     }
@@ -818,7 +848,10 @@ impl FpuRegs {
 
     /// Register `i` as a double.
     #[inline]
-    pub fn get_f64(&self, i: usize) -> f64 {
+    pub fn get_f64(&self, i: usize, late: bool) -> f64 {
+        if late && self.as_mmx_leaves(i) {
+            return self.x80[i].get_f64();
+        }
         self.f64s[i]
     }
 
@@ -848,8 +881,8 @@ impl FpuRegs {
     /// unnormal, a pseudo-zero or a pseudo-infinity), whose double
     /// `F80::get_f64` makes as if the integer bit were set.
     #[inline]
-    pub fn only_double(&self, i: usize) -> Option<f64> {
-        let value = self.f64s[i];
+    pub fn only_double(&self, i: usize, late: bool) -> Option<f64> {
+        let value = self.get_f64(i, late);
         if self.stale[i] == 0 {
             let (bits, significand) = (value.to_bits(), self.x80[i].st as u64);
             let whole = if bits << 1 >> 53 == 0 {
@@ -878,16 +911,18 @@ impl FpuRegs {
     /// the one rounds as the other. (The recompiler's `Uop::FChs` does the
     /// same.)
     #[inline]
-    pub fn neg(&mut self, i: usize) {
+    pub fn neg(&mut self, i: usize, late: bool) {
+        // (First: with another sign the 80 bits don't show that the double
+        // is missing.)
+        self.f64s[i] = -self.get_f64(i, late);
         self.x80[i].neg();
-        self.f64s[i] = -self.f64s[i];
     }
 
     /// Make register `i` positive, as `neg` changes its sign.
     #[inline]
-    pub fn abs(&mut self, i: usize) {
+    pub fn abs(&mut self, i: usize, late: bool) {
+        self.f64s[i] = self.get_f64(i, late).abs();
         self.x80[i].set_sign(false);
-        self.f64s[i] = self.f64s[i].abs();
     }
 }
 
@@ -1050,6 +1085,35 @@ mod tests {
         }
     }
 
+    /// A register that an MMX instruction left without its double reads,
+    /// and changes its sign, as one that has it.
+    #[test]
+    fn a_register_without_its_double_reads_as_if_it_had_it() {
+        for significand in [0, 1, 1 << 63, 1 << 62, 0xC123_4567_89AB_C800, u64::MAX] {
+            let mut whole = FpuRegs::default();
+            whole.set(3, F80 { st: 0xFFFF << 64 | significand as u128 });
+            whole.set_f64(4, 2.5);
+            let mut lacks = whole.clone();
+            lacks.f64s[3] = 1.0;
+            let bits = |v: Option<f64>| v.map(f64::to_bits);
+            assert!(lacks.doubles_hold(true) && !lacks.doubles_hold(false));
+            for i in 0..8 {
+                assert_eq!(bits(Some(lacks.get_f64(i, true))), bits(Some(whole.get_f64(i, false))));
+                assert_eq!(bits(lacks.only_double(i, true)), bits(whole.only_double(i, false)));
+            }
+            assert!(lacks.bits(true) == whole.bits(false));
+            let change = |f: &dyn Fn(&mut FpuRegs, bool)| {
+                let (mut a, mut b) = (lacks.clone(), whole.clone());
+                f(&mut a, true);
+                f(&mut b, false);
+                assert!(a.bits(false) == b.bits(false), "{significand:016X}");
+            };
+            change(&|r, late| r.neg(3, late));
+            change(&|r, late| r.abs(3, late));
+            change(&|r, _| r.make_doubles());
+        }
+    }
+
     /// A register whose sign FCHS or FABS changed is what it would be set
     /// to its 80 bits with that sign, whether it held them or a double: for
     /// every exponent, the formats a 387 doesn't take included.
@@ -1073,14 +1137,14 @@ mod tests {
                 let mut value = r.get(3);
                 let stale = r.stale[3];
                 if change {
-                    r.neg(3);
+                    r.neg(3, false);
                     value.neg();
                 } else {
-                    r.abs(3);
+                    r.abs(3, false);
                     value.set_sign(false);
                 }
                 want.set(3, value);
-                let bits = |r: &FpuRegs| (r.get(3).st, r.get_f64(3).to_bits());
+                let bits = |r: &FpuRegs| (r.get(3).st, r.get_f64(3, false).to_bits());
                 assert_eq!(bits(r), bits(want), "{:020X}", value.st);
                 assert_eq!(r.stale[3], stale);
             }
@@ -1103,8 +1167,8 @@ mod tests {
         let mut regs = FpuRegs::default();
         let mut pass = || {
             regs.set_f64(2, 1.5);
-            regs.neg(2);
-            regs.bits()
+            regs.neg(2, false);
+            regs.bits(false)
         };
         assert!(pass() == pass());
     }
@@ -1341,11 +1405,11 @@ mod tests {
             let mut f = F80::new();
             f.set_f64(v);
             assert_eq!(regs.get(i).st, f.st);
-            assert_eq!(regs.get_f64(i).to_bits(), f.get_f64().to_bits());
+            assert_eq!(regs.get_f64(i, false).to_bits(), f.get_f64().to_bits());
             let got = regs.get(i);
             regs.set(i, got);
             assert_eq!(regs.get(i).st, f.st);
-            assert_eq!(regs.get_f64(i).to_bits(), f.get_f64().to_bits());
+            assert_eq!(regs.get_f64(i, false).to_bits(), f.get_f64().to_bits());
         }
     }
 
@@ -1386,7 +1450,7 @@ mod tests {
         ];
         for (exp, significand, only) in cases {
             regs.set(0, F80 { st: (exp as u128) << 64 | significand as u128 });
-            let double = regs.only_double(0);
+            let double = regs.only_double(0, false);
             assert_eq!(double.is_some(), only, "{:04X} {:016X}", exp, significand);
             if let Some(v) = double {
                 let mut f = F80::new();

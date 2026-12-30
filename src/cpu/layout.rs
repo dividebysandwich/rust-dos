@@ -111,6 +111,10 @@ pub mod fpu {
     pub const F64: usize = offset_of!(Cpu, fpu_stack) + FpuRegs::F64_OFFSET;
     pub const X80: usize = offset_of!(Cpu, fpu_stack) + FpuRegs::X80_OFFSET;
     pub const STALE: usize = offset_of!(Cpu, fpu_stack) + FpuRegs::STALE_OFFSET;
+    /// Whether doubles may be missing (a bool), right before CR0: one test
+    /// of 32 bits, which lie in one cache line, sees both.
+    pub const LATE: usize = offset_of!(Cpu, fpu_late);
+    const _: () = assert!(LATE + 1 == super::CR0 && LATE % 64 <= 60);
     const _: () = assert!(size_of::<FpuFlags>() == 2 && size_of::<crate::f80::F80>() == 16);
 }
 

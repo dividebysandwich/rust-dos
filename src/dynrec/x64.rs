@@ -42,6 +42,9 @@ const FPU_CONTROL: i32 = layout::fpu::CONTROL as i32;
 const FPU_F64: i32 = layout::fpu::F64 as i32;
 const FPU_X80: i32 = layout::fpu::X80 as i32;
 const FPU_STALE: i32 = layout::fpu::STALE as i32;
+const FPU_LATE: i32 = layout::fpu::LATE as i32;
+/// CR0's EM and TS, with which FPU, MMX and SSE instructions fault.
+const EM_TS: i8 = 0x0C;
 const CR4: i32 = layout::CR4 as i32;
 const XMM: i32 = layout::XMM as i32;
 const MXCSR: i32 = layout::MXCSR as i32;
@@ -1603,6 +1606,10 @@ enum Slow {
     /// handler runs, and those in `reload` are loaded again after.
     /// With `leave`, the block stops after it (an `FpuGuard`'s).
     Bail { at: DynamicLabel, end: DynamicLabel, ix: usize, dirty: bool, wb: u8, reload: u8, leave: bool },
+    /// An `FpuGuard` found CR0's EM or TS set, which is `bail`'s, or that
+    /// registers may lack their double (`Cpu::fpu_late`): they are made,
+    /// and the block goes on at `back`.
+    Doubles { at: DynamicLabel, back: DynamicLabel, bail: DynamicLabel },
     /// A sum `Gen::fpu_sum` doesn't have inline: through the trampoline's
     /// routine (`Gen::fpu_sum_call`), then on at `back`.
     FpuSum {
@@ -1645,6 +1652,7 @@ struct Merge {
     dirty: bool,
     synced: i32,
     fpu_cr0_checked: bool,
+    fpu_has_doubles: bool,
     fpu_known: u8,
     fpu_doubles: u8,
     fpu_top: Option<u8>,
@@ -1659,8 +1667,9 @@ struct Merge {
 /// What the code being generated knows the `Cpu` to hold after the MMX
 /// instructions of the block, which then don't check or store it again.
 /// Each keeps it so: a handler that runs one after all (`Gen::bail`)
-/// leaves what its operations would. An x87 instruction, EMMS and a
-/// handler's instruction may change it, and forget it.
+/// leaves what its operations would, but for `late`, which the code sets
+/// after it (`Slow::Bail`). An x87 instruction, EMMS and a handler's
+/// instruction may change it, and forget it.
 #[derive(Clone, Copy, Default)]
 struct MmxKnown {
     /// The stack top is 0 and all registers are tagged valid.
@@ -1669,6 +1678,8 @@ struct MmxKnown {
     /// the ones whose sign and exponent are all ones.
     fresh: u8,
     ones: u8,
+    /// `Cpu::fpu_late` is set.
+    late: bool,
 }
 
 impl MmxKnown {
@@ -1678,6 +1689,7 @@ impl MmxKnown {
             entered: self.entered && other.entered,
             fresh: self.fresh & other.fresh,
             ones: self.ones & other.ones,
+            late: self.late && other.late,
         }
     }
 }
@@ -1771,8 +1783,10 @@ struct Gen<'a> {
     /// not to be empty where the code being generated runs: those an
     /// `FpuGuard` checked or the block pushed. In `fpu_doubles`, those known
     /// to hold a double and no more (`known_doubles`). A handler's call
-    /// forgets them (it may be an FPU instruction's).
+    /// forgets them (it may be an FPU instruction's). `fpu_has_doubles`:
+    /// that every register has its double there (`fpu_guard`).
     fpu_cr0_checked: bool,
+    fpu_has_doubles: bool,
     fpu_known: u8,
     fpu_doubles: u8,
     /// The FPU's stack top where the code being generated runs, if known:
@@ -1935,6 +1949,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         wb_at: vec![0; n],
         loaded_segs: 0,
         fpu_cr0_checked: false,
+        fpu_has_doubles: false,
         fpu_known: 0,
         fpu_doubles: 0,
         fpu_top: data.fpu_top,
@@ -2731,6 +2746,11 @@ impl Gen<'_> {
                     if leave {
                         // The instruction is done: the execution loop goes on.
                         dynasm!(self.ops ; .arch x64 ; mov eax, EXIT_AFTER as i32 ; jmp >stop);
+                    } else if super::simd::mm_op(&self.data.instrs[ix], 0).is_some() {
+                        // The handler made MMn's double and left the flag
+                        // alone, but the code from `end` on counts on it
+                        // being set, as `vset` leaves it (`MmxKnown::late`).
+                        dynasm!(self.ops ; .arch x64 ; mov BYTE [rbx + FPU_LATE], 1);
                     }
                     if self.end_dirty[ix] {
                         dynasm!(self.ops ; .arch x64 ; mov ebp, DWORD [rbx + FLAGS]);
@@ -2747,6 +2767,24 @@ impl Gen<'_> {
                         ; or eax, (ix as i32) << 8
                         ; jmp =>fail_tail
                     );
+                }
+                Slow::Doubles { at, back, bail } => {
+                    let make: extern "sysv64" fn(*mut crate::cpu::Cpu) = make_doubles;
+                    dynasm!(self.ops
+                        ; .arch x64
+                        ; =>at
+                        ; test BYTE [rbx + CR0], EM_TS
+                        ; jnz =>bail
+                    );
+                    push_live(&mut self.ops);
+                    dynasm!(self.ops
+                        ; .arch x64
+                        ; mov rdi, rbx
+                        ; mov rax, QWORD make as usize as i64
+                        ; call rax
+                    );
+                    pop_live(&mut self.ops);
+                    dynasm!(self.ops ; .arch x64 ; jmp =>back);
                 }
                 Slow::Store { at, back, m, src, thunk, lo, hi, values } => {
                     dynasm!(self.ops ; .arch x64 ; =>at);
@@ -4476,8 +4514,32 @@ impl Gen<'_> {
         self.check_mmx();
     }
 
+    /// Where the tests ask for it (`DynState::check_fpu_values`), after an
+    /// `FpuGuard`'s test: every register has the double that the FPU
+    /// instructions from here on may read. (None is in a host register.)
+    fn check_doubles(&mut self) {
+        if !self.env.check_values {
+            return;
+        }
+        let holds: extern "sysv64" fn(*mut crate::cpu::Cpu) -> u32 = doubles_hold;
+        self.save_for_call();
+        dynasm!(self.ops
+            ; .arch x64
+            ; mov rdi, rbx
+            ; mov rax, QWORD holds as usize as i64
+            ; call rax
+        );
+        self.restore_after_call();
+        dynasm!(self.ops ; .arch x64 ; cmp eax, 1);
+        self.value_check(0, NO_DOUBLE);
+    }
+
     /// Check that the `Cpu` holds what is known of the MMX state.
     fn check_mmx(&mut self) {
+        if self.mmx.late || self.fpu_has_doubles {
+            dynasm!(self.ops ; .arch x64 ; cmp BYTE [rbx + FPU_LATE], self.mmx.late as i8);
+            self.value_check(0, NOT_MMX);
+        }
         if self.mmx.entered {
             dynasm!(self.ops
                 ; .arch x64
@@ -4551,19 +4613,37 @@ impl Gen<'_> {
 
     /// `Uop::FpuGuard`: the instruction's handler runs it after all where
     /// CR0 has EM or TS set, or one of the registers in `valid` is empty.
+    /// It also makes the doubles that MMX instructions left out. Only
+    /// operations after one of the block's guards read the doubles, and
+    /// the ones they keep in host registers are read after it too.
     fn fpu_guard(&mut self, valid: u8) {
-        const EM_TS: i8 = 0x0C;
         // (Every x87 instruction's operations start with it.)
         self.mmx = MmxKnown::default();
         // CR0 doesn't change within a block, and the registers the block
         // found or made valid stay so (`fpu_known`): checked once.
+        // The doubles are there until an MMX instruction of the block
+        // leaves one out. (A handler leaves none out, and runs no translated
+        // code: `exec::Fetch` holds the recompiler, and a call of the
+        // built-in Windows that calls the program back ends the block.)
         let tags = valid & !self.fpu_known;
-        if self.fpu_cr0_checked && tags == 0 {
+        if self.fpu_has_doubles && tags == 0 {
             return;
         }
         let at = self.ops.new_dynamic_label();
-        if !self.fpu_cr0_checked {
-            dynasm!(self.ops ; .arch x64 ; test BYTE [rbx + CR0], EM_TS ; jnz =>at);
+        if !self.fpu_has_doubles {
+            // CR0's EM and TS, and `Cpu::fpu_late` in the byte before it.
+            const LATE_EM_TS: i32 = 0xFF | (EM_TS as i32) << 8;
+            assert!(self.values.is_empty(), "doubles kept from before the guard's test");
+            let (late, back) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
+            dynasm!(self.ops
+                ; .arch x64
+                ; test DWORD [rbx + FPU_LATE], LATE_EM_TS
+                ; jnz =>late
+                ; =>back
+            );
+            self.slow.push(Slow::Doubles { at: late, back, bail: at });
+            self.fpu_has_doubles = true;
+            self.check_doubles();
         }
         if tags != 0 && self.fpu_top.is_none() {
             dynasm!(self.ops ; .arch x64 ; mov eax, DWORD [rbx + FPU_TOP]);
@@ -4607,7 +4687,6 @@ impl Gen<'_> {
     /// CR0 has EM or TS set, with `xmm` where CR4's OSFXSR is clear, or
     /// where one of the MMX registers in `mm` is stale.
     fn simd_guard(&mut self, xmm: bool, mm: u8) {
-        const EM_TS: i8 = 0x0C;
         // CR0 and CR4 don't change within a block (writes to them end it):
         // each is checked once.
         let osfxsr = xmm && !self.osfxsr_checked;
@@ -4667,8 +4746,7 @@ impl Gen<'_> {
                 let (at, bit, n) = (FPU_X80 + 16 * n as i32, 1u8 << n, n as i32);
                 dynasm!(self.ops
                     ; .arch x64
-                    ; movq rax, Rx(x)
-                    ; mov QWORD [rbx + at], rax
+                    ; movq QWORD [rbx + at], Rx(x)
                 );
                 if self.mmx.ones & bit == 0 {
                     dynasm!(self.ops ; .arch x64 ; mov QWORD [rbx + at + 8], 0xFFFF);
@@ -4676,19 +4754,15 @@ impl Gen<'_> {
                 if self.mmx.fresh & bit == 0 {
                     dynasm!(self.ops ; .arch x64 ; mov BYTE [rbx + FPU_STALE + n], 0);
                 }
+                // The double is left out: only an FPU instruction reads it,
+                // whose `FpuGuard` makes it first.
+                if !self.mmx.late {
+                    dynasm!(self.ops ; .arch x64 ; mov BYTE [rbx + FPU_LATE], 1);
+                }
                 self.mmx.fresh |= bit;
                 self.mmx.ones |= bit;
-                // (The integer bit goes out at the top.)
-                dynasm!(self.ops
-                    ; .arch x64
-                    ; add rax, rax
-                    ; mov rcx, QWORD 0xFFF0_0000_0000_0000u64 as i64
-                    ; mov rdx, QWORD 0xFFF8_0000_0000_0000u64 as i64
-                    ; cmovnz rcx, rdx
-                    ; shr rax, 12
-                    ; or rax, rcx
-                    ; mov QWORD [rbx + FPU_F64 + 8 * n], rax
-                );
+                self.mmx.late = true;
+                self.fpu_has_doubles = false;
             }
         }
     }
@@ -6824,6 +6898,7 @@ impl Gen<'_> {
                 dirty: self.dirty,
                 synced: self.synced[self.ix],
                 fpu_cr0_checked: self.fpu_cr0_checked,
+                fpu_has_doubles: self.fpu_has_doubles,
                 fpu_known: self.fpu_known,
                 fpu_doubles: self.fpu_doubles,
                 fpu_top: self.fpu_top,
@@ -6887,6 +6962,7 @@ impl Gen<'_> {
         for m in self.merges.iter_mut().filter(|m| m.to == ix) {
             m.entry = Some((entry, synced, self.cache, self.dirty));
             self.fpu_cr0_checked &= m.fpu_cr0_checked;
+            self.fpu_has_doubles &= m.fpu_has_doubles;
             self.fpu_known &= m.fpu_known;
             self.fpu_doubles &= m.fpu_doubles;
             if m.fpu_top != self.fpu_top {
