@@ -97,7 +97,7 @@ fn folder(test: &str) -> PathBuf {
 /// A machine with `dir` as C: that knows the wrappers `list`, and the
 /// lines it logs about them.
 fn machine(dir: &Path, list: &[Wrapper]) -> (Box<Cpu>, Arc<Mutex<Vec<String>>>) {
-    let mut cpu = Box::new(Cpu::new(dir.to_path_buf()));
+    let mut cpu = Cpu::new(dir.to_path_buf());
     cpu.bus.win32.enabled = true;
     cpu.bus.wrappers = list.to_vec().leak();
     cpu.host_console = Some(HostConsole::default());
