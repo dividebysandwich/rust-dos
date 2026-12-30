@@ -2044,6 +2044,47 @@ fn what_the_program_writes_into_a_target_goes_to_the_hosts_copy() {
     }
 }
 
+/// More pixels written one by one between two draws than the host takes
+/// as rectangles of their own: the ones around them are fetched, once,
+/// and the picture is what the software renderer makes of it, with a
+/// layer over the written pixels and beside them.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn many_scattered_pixels_written_between_draws_go_to_the_hosts_copy() {
+    bench!(bench, "toadforce scattered");
+    fn scene(rig: &mut Rig) {
+        let surface = rig.surface(COLOUR);
+        rig.clear(CLEAR_COLOUR, 0xFF20_2020, 1.0, 0, &[]);
+        gradient(rig, [0xFFFF_0000, 0xFF00_FF00, 0xFF00_00FF, 0xFF80_8080]);
+        let word: &[u8] = match rig.format.bytes() {
+            2 => &[0xEF, 0x7B],
+            _ => &[0x40, 0x80, 0xC0, 0xFF],
+        };
+        for y in 0..SIZE {
+            for x in (y % 2..SIZE).step_by(2) {
+                poke(rig, surface.at(x, y) as u32, word);
+            }
+        }
+        rig.states(&[
+            (RS_ALPHABLENDENABLE, 1),
+            (RS_SRCBLEND, 5),
+            (RS_DESTBLEND, 6),
+        ]);
+        rig.draw(&quad(4.0, 4.0, 50.0, 0x6020_40FF, 1.0));
+    }
+    const { assert!(SIZE * SIZE / 2 > 1024) };
+    for format in [Format::A8R8G8B8, Format::X8R8G8B8, Format::R5G6B5] {
+        let name = format!("scattered {format:?}");
+        let declined = bench.compare(&name, format, None, blended(format), scene);
+        assert_eq!(declined, 0, "{name}");
+        let mut hosted = Rig::new(format, None);
+        hosted.card.set_host(Some(bench.host()), &mut hosted.memory);
+        scene(&mut hosted);
+        let status = hosted.card.describe(Rig::live());
+        assert_eq!(status["host"]["read_backs"], 1, "{name}: {status}");
+    }
+}
+
 /// A draw, then depths the program writes into the depth buffer, and a
 /// draw against them on the same target. NVIDIA's OpenGL ES driver tests
 /// the second draw against the depths from before the write where both

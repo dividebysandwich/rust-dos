@@ -2436,22 +2436,18 @@ fn reads_of_a_toadforce_surface_bring_back_the_rows_they_read() {
     assert_eq!(color.swap_bytes() >> 8, pixel(1, 1));
 }
 
-/// GDI's functions that put pixels without reading any have nothing of a
-/// surface that the ToadForce's host draws into brought back, and leave it
-/// as they leave the same picture in RAM: a game that draws one line into
-/// every picture would wait for the whole picture each time.
-#[test]
-fn lines_shapes_and_text_on_a_toadforce_surface_bring_back_nothing() {
-    use crate::toadforce::format::{Format, Surface as CardSurface};
+/// What a test draws with GDI into a DC.
+type Draw = fn(&mut Cpu, u32);
 
-    type Draw = fn(&mut Cpu, u32);
-    const XOR: u32 = 7;
+/// GDI's functions that put pixels without reading any, each as a few
+/// calls on a DC of a surface of `SIDE` pixels a side.
+fn puts() -> [(&'static str, Draw); 10] {
     const TRANSPARENT: u32 = 1;
     let line = |cpu: &mut Cpu, hdc: u32| {
         draw::move_to_ex(cpu, &[hdc, 60, 58, 0]);
         draw::line_to(cpu, &[hdc, 21, 7]);
     };
-    let puts: [(&str, Draw); 10] = [
+    [
         ("LineTo", line),
         ("a wide pen", |cpu, hdc| {
             let pen = super::create_pen(cpu, &[0, 5, 0x20_80F0]).unwrap();
@@ -2469,7 +2465,7 @@ fn lines_shapes_and_text_on_a_toadforce_surface_bring_back_nothing() {
             draw::ellipse(cpu, &[hdc, 1, 1, 63, 50]);
         }),
         ("SetPixel", |cpu, hdc| {
-            assert_eq!(draw::set_pixel(cpu, &[hdc, 9, 33, 0x12_3456]), Some(0x12_3456));
+            assert!(draw::set_pixel(cpu, &[hdc, 9, 33, 0x12_3456]).is_some_and(|c| c >> 24 == 0));
         }),
         ("text", |cpu, hdc| {
             dc::set_bk_mode(cpu, &[hdc, TRANSPARENT]);
@@ -2496,7 +2492,18 @@ fn lines_shapes_and_text_on_a_toadforce_surface_bring_back_nothing() {
             let args = [hdc, 8, 8, 20, 20, 0, 0, 0, 0x0000_0042];
             draw::bit_blt(cpu, &args);
         }),
-    ];
+    ]
+}
+
+/// GDI's functions that put pixels without reading any have nothing of a
+/// surface that the ToadForce's host draws into brought back, and leave it
+/// as they leave the same picture in RAM: a game that draws one line into
+/// every picture would wait for the whole picture each time.
+#[test]
+fn lines_shapes_and_text_on_a_toadforce_surface_bring_back_nothing() {
+    use crate::toadforce::format::{Format, Surface as CardSurface};
+
+    const XOR: u32 = 7;
     let colour = CardSurface {
         offset: 0x40_0000,
         pitch: SIDE as u32 * 4,
@@ -2534,7 +2541,7 @@ fn lines_shapes_and_text_on_a_toadforce_surface_bring_back_nothing() {
         assert!(pixels(cpu, bits) == after, "{what} draws something else");
         fetched
     };
-    for (what, draws) in puts {
+    for (what, draws) in puts() {
         assert_eq!(drawn(what, draws, dc::R2_COPYPEN), 0, "{what}");
     }
     // A pen that mixes its color with the pixels there needs them.
@@ -2545,6 +2552,104 @@ fn lines_shapes_and_text_on_a_toadforce_surface_bring_back_nothing() {
         draw::line_to(cpu, &[hdc, 21, 7]);
     };
     assert_eq!(drawn("an XOR pen", white_line, XOR), 1);
+}
+
+/// GDI's functions that put pixels without reading any leave every byte
+/// of a surface in a ToadForce's memory, the padding of its rows and the
+/// unused byte of its pixels included, as they leave the same surface in
+/// RAM, where they read it first: in each depth, with the first row at
+/// the top and at the bottom, and through a clip region of two
+/// rectangles.
+#[test]
+fn what_gdi_puts_without_reading_is_the_same_in_every_depth() {
+    const WHITENESS: u32 = 0x00FF_0062;
+    const PATCOPY: u32 = 0x00F0_0021;
+    const SOURCE: u32 = 0x0014_0000;
+    /// A DC whose section, at `SOURCE`, the blits copy from.
+    fn source(cpu: &mut Cpu) -> u32 {
+        for i in 0..(SIDE * SIDE) as u32 {
+            let pixel = i.wrapping_mul(0x9E37_79B1);
+            cpu.bus.guest_write_32(SOURCE + 4 * i, pixel);
+        }
+        section_dc(cpu, SOURCE).0
+    }
+    let blits: [(&str, Draw); 6] = [
+        ("SRCCOPY", |cpu, hdc| {
+            let from = source(cpu);
+            draw::bit_blt(cpu, &[hdc, 7, 5, 41, 50, from, 3, 9, SRCCOPY]);
+        }),
+        ("StretchBlt", |cpu, hdc| {
+            let from = source(cpu);
+            let args = [hdc, 2, 3, 57, 31, from, 0, 0, 19, 40, SRCCOPY];
+            draw::stretch_blt(cpu, &args);
+        }),
+        ("a source that ends before the target", |cpu, hdc| {
+            let from = source(cpu);
+            draw::bit_blt(cpu, &[hdc, 0, 0, 40, 40, from, 40, 44, SRCCOPY]);
+        }),
+        ("a copy within the surface", |cpu, hdc| {
+            draw::bit_blt(cpu, &[hdc, 9, 11, 40, 40, hdc, 4, 6, SRCCOPY]);
+        }),
+        ("PATCOPY of a hatch with gaps", |cpu, hdc| {
+            dc::set_bk_mode(cpu, &[hdc, 1]);
+            let brush = super::create_hatch_brush(cpu, &[5, 0x30_90F0]).unwrap();
+            dc::select_object(cpu, &[hdc, brush]);
+            draw::pat_blt(cpu, &[hdc, 6, 6, 50, 44, PATCOPY]);
+        }),
+        ("WHITENESS", |cpu, hdc| {
+            draw::pat_blt(cpu, &[hdc, 60, 1, 9, 80, WHITENESS]);
+        }),
+    ];
+    let card = crate::video::vbe::LFB_BASE as u32 + 0x40_0000;
+    let depths = [
+        (8, [0; 3]),
+        (16, [0x7C00, 0x3E0, 0x1F]),
+        (16, [0xF800, 0x7E0, 0x1F]),
+        (24, [0; 3]),
+        (32, [0; 3]),
+    ];
+    let draws = || puts().into_iter().chain(blits);
+    for ((bpp, masks), top_down, clipped) in depths.into_iter().flat_map(|depth| {
+        [(true, false), (false, false), (true, true), (false, true)].map(|(t, c)| (depth, t, c))
+    }) {
+        let (mut cpu, _) = machine_on(Adapter::ToadForce, DesktopDepth::TrueColor32, &[0]);
+        let cpu = &mut *cpu;
+        for (what, draw) in draws() {
+            let what = format!("{what}, {bpp} bits {masks:X?}, {top_down}, {clipped}");
+            let stride = (SIDE as u32 * bpp / 8 + 12).next_multiple_of(4);
+            let len = stride * SIDE as u32;
+            let mut left = Vec::new();
+            for bits in [BITS, card] {
+                let noise = |i: u32| (i.wrapping_mul(0x9E37_79B1) >> 13) as u8;
+                let before: Vec<u8> = (0..len).map(noise).collect();
+                cpu.bus.guest_write_bytes(bits, &before);
+                let (hdc, dib) = section_dc(cpu, bits);
+                let bitmap = gdi(cpu).bitmap_mut(dib).unwrap();
+                (bitmap.bpp, bitmap.stride) = (bpp as u16, stride);
+                let section = bitmap.dib.as_mut().unwrap();
+                section.header[14] = bpp as u8;
+                section.top_down = top_down;
+                if bpp == 8 {
+                    section.colors = (0..256).map(|i| i * 0x01_0101).collect();
+                }
+                if masks[0] == 0xF800 {
+                    (section.compression, section.masks) = (3, masks);
+                }
+                if clipped {
+                    let region = super::rgn::create_rect_rgn(cpu, &[4, 2, 30, 38]).unwrap();
+                    let other = super::rgn::create_rect_rgn(cpu, &[22, 20, 61, 60]).unwrap();
+                    super::rgn::combine_rgn(cpu, &[region, region, other, 2]);
+                    dc::select_clip_rgn(cpu, &[hdc, region]);
+                }
+                draw(cpu, hdc);
+                let mut after = vec![0; len as usize];
+                cpu.bus.guest_read_bytes(bits, &mut after);
+                assert!(clipped || after != before, "{what} draws nothing");
+                left.push(after);
+            }
+            assert!(left[0] == left[1], "{what}");
+        }
+    }
 }
 
 /// GDI's drawing on a surface in a ToadForce's memory takes the same
