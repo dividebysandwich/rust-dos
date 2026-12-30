@@ -105,6 +105,13 @@ impl ModeSize {
     }
 }
 
+/// The bytes of video memory with room for three pictures of `picture`
+/// bytes, as far as the most there is has it.
+pub fn auto_memory(picture: usize) -> usize {
+    let most = (MOST_MEMORY as usize) << 20;
+    (3 * picture).next_power_of_two().clamp(vbe::VRAM_SIZE, most)
+}
+
 /// The modes the BIOS has beside `vbe::modes` (`extra_vesa_modes`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExtraModes {
@@ -202,13 +209,11 @@ impl VesaSetup {
     /// retrace draws into the one still shown, and Duke Nukem 3D's
     /// pictures show half drawn.
     pub fn memory_bytes(&self) -> usize {
-        let most = (MOST_MEMORY as usize) << 20;
         match self.memory {
             Some(megabytes) => (megabytes as usize) << 20,
             None => {
                 let largest = self.modes.sizes.iter().map(|m| m.largest()).max();
-                let three = 3 * largest.unwrap_or(0);
-                three.next_power_of_two().clamp(vbe::VRAM_SIZE, most)
+                auto_memory(largest.unwrap_or(0))
             }
         }
     }

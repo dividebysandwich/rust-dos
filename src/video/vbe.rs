@@ -175,7 +175,10 @@ pub struct Vbe {
     /// The bytes of it that the VESA BIOS has, a power of two from
     /// `VRAM_SIZE` on: what it reports, banks, clears and shows modes in.
     /// All of `vram` but on a ToadForce, whose own memory goes on after it.
+    /// In a larger mode it can be more than `total` (`Bus::mode_memory`).
     pub memory: usize,
+    /// What function 00h reports of it, and the modes up to 1024x768 have.
+    pub total: usize,
     /// The modes the BIOS lists after its adapter's own (`modes`):
     /// `HIGHER_MODES` and those the user set (`vesa_setup`).
     pub added: Vec<VbeMode>,
@@ -219,6 +222,7 @@ impl Vbe {
         Self {
             vram: vec![0; VRAM_SIZE],
             memory: VRAM_SIZE,
+            total: VRAM_SIZE,
             added: Vec::new(),
             mode: None,
             lfb_base: crate::voodoo::watch::Watched::new(Some(LFB_BASE as u32)),
@@ -392,6 +396,7 @@ impl Vbe {
             // In a section of their own, and only where they aren't 4 MB
             // and none (`save_modes`).
             memory: _,
+            total: _,
             added: _,
             mode,
             lfb_base,
@@ -421,6 +426,7 @@ impl Vbe {
     pub fn save_modes(&self, w: &mut crate::savestate::Writer) {
         use crate::savestate::State;
         (self.memory as u32).save(w);
+        (self.total as u32).save(w);
         (self.added.len() as u8).save(w);
         for m in &self.added {
             State::save(&(m.number, (m.width, m.height, m.bpp)), w);
@@ -434,15 +440,18 @@ impl Vbe {
     ) -> crate::savestate::Result<()> {
         use super::vesa_setup::{DEPTHS, HEIGHTS, WIDTHS};
         use crate::savestate::{State, StateError};
-        let (mut memory, mut count) = (0u32, 0u8);
+        let (mut memory, mut total, mut count) = (0u32, 0u32, 0u8);
         memory.load(r)?;
+        total.load(r)?;
         count.load(r)?;
-        let memory = memory as usize;
-        if !memory.is_power_of_two() || !(VRAM_SIZE..=self.vram.len()).contains(&memory) {
+        let (memory, total) = (memory as usize, total as usize);
+        let sizes = memory.is_power_of_two() && total.is_power_of_two();
+        if !sizes || total < VRAM_SIZE || memory < total || self.vram.len() < memory {
             let what = "video memory of another size than its VESA BIOS has";
             return Err(StateError::Invalid(what.into()));
         }
         self.memory = memory;
+        self.total = total;
         self.added.clear();
         for _ in 0..count {
             let (mut number, mut size) = (0u16, (0u16, 0u16, 0u8));
@@ -461,7 +470,7 @@ impl Vbe {
             }
             let timing = CrtTiming::for_size(width, height);
             let mode = VbeMode { number, width, height, bpp, timing };
-            if mode.picture_bytes() > memory {
+            if mode.picture_bytes() > total {
                 let what = "a VESA mode that its video memory can't show";
                 return Err(StateError::Invalid(what.into()));
             }
@@ -487,6 +496,7 @@ impl crate::savestate::State for Vbe {
         let Vbe {
             vram,
             memory: _,
+            total: _,
             added: _,
             mode,
             lfb_base,
@@ -536,7 +546,7 @@ mod tests {
     fn a_state_brings_only_modes_that_the_settings_make() {
         let load = |modes: &[(u16, (u16, u16, u8))]| {
             let mut w = Writer::new();
-            (VRAM_SIZE as u32).save(&mut w);
+            (VRAM_SIZE as u32, VRAM_SIZE as u32).save(&mut w);
             (modes.len() as u8).save(&mut w);
             for mode in modes {
                 mode.save(&mut w);

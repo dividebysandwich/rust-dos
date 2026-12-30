@@ -318,7 +318,7 @@ fn controller_info(cpu: &mut Cpu, addr: usize) -> u16 {
     // Capabilities: the DAC can switch to 8 bits per color.
     block[10..14].copy_from_slice(&1u32.to_le_bytes());
     let list = mode_list(&cpu.bus.vbe, *cpu.bus.vga.adapter);
-    let banks = (cpu.bus.vbe.memory / WINDOW_SIZE) as u16;
+    let banks = (cpu.bus.vbe.total / WINDOW_SIZE) as u16;
     block[18..20].copy_from_slice(&banks.to_le_bytes());
     if vbe2 {
         // The mode list in the reserved area, the strings in OemData.
@@ -385,7 +385,7 @@ fn mode_info(cpu: &mut Cpu, number: u16, addr: usize) -> u16 {
     block[25] = mode.bpp;
     block[26] = 1; // banks
     block[27] = if mode.bpp == 8 { 4 } else { 6 }; // packed pixel or direct color
-    let pages = cpu.bus.vbe.memory / mode.picture_bytes();
+    let pages = cpu.bus.mode_memory(&mode) / mode.picture_bytes();
     block[29] = (pages - 1).min(255) as u8;
     block[30] = 1;
     block[31..39].copy_from_slice(&color_masks(mode.bpp));
@@ -470,6 +470,7 @@ pub fn enter_mode(bus: &mut Bus, mode: &VbeMode, lfb: bool, keep: bool) {
     // The clear writes card memory: what a ToadForce's host renderer
     // drew there is read back first, so that it doesn't come back over
     // the black, and its copies of those bytes are stale after it.
+    bus.use_vesa_memory(bus.mode_memory(mode));
     let memory = bus.vbe.memory;
     if !keep {
         bus.toadforce_touch(0, memory);

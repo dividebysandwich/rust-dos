@@ -1203,6 +1203,7 @@ impl Bus {
         // Without the section the machine was one with 4 MB and no added
         // modes.
         vbe.memory = crate::video::vbe::VRAM_SIZE;
+        vbe.total = vbe.memory;
         vbe.added.clear();
         if r.next_is(b"VESM") {
             vbe.load_modes(&mut r.section(b"VESM", VESA_VERSION)?)?;

@@ -480,7 +480,7 @@ pub fn assume_machine_display(cpu: &mut Cpu) {
     let flags = cpu.bus.guest_read_8(0x0489);
     let lines = video_bios::text_lines(*cpu.bus.vga.adapter, number, flags);
     cpu.bus.toadforce_mode_set();
-    cpu.bus.vbe.reset();
+    cpu.bus.end_vesa_mode();
     cpu.bus.video_mode = mode;
     cpu.bus.vga.set_video_mode_lines(mode, lines);
     if text_mode(cpu) {

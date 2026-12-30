@@ -664,6 +664,49 @@ fn without_extra_modes_the_list_is_the_one_up_to_1024x768() {
     }
 }
 
+/// A larger mode has room for three pictures by itself, as a program that
+/// flips between two without waiting for the retrace shows them half
+/// drawn. The total and the other modes stay at 4 MB, and so does a
+/// `vesa_memory` the user sets.
+#[test]
+fn a_larger_mode_has_three_pictures_and_the_others_4_mb() {
+    let pages = |cpu: &mut Cpu, number: u16| {
+        assert_eq!(int10(cpu, 0x4F01, 0, number, 0), 0x004F);
+        cpu.bus.read_8(BUF + 29) as u32 + 1
+    };
+    let total = |cpu: &mut Cpu| {
+        controller_info(cpu, false);
+        cpu.bus.read_16(BUF + 18)
+    };
+    let mut cpu = machine_with(Adapter::Svga, "auto", "auto");
+    let mut plain = machine_with(Adapter::Svga, "none", "auto");
+    for number in [0x100, 0x101, 0x103, 0x105, 0x111, 0x112, 0x115, 0x117, 0x118, 0x213] {
+        assert_eq!(pages(&mut cpu, number), pages(&mut plain, number), "{number:X}");
+    }
+    for number in [0x107, 0x119, 0x11A, 0x11C, 0x11D, 0x11E] {
+        assert!(pages(&mut cpu, number) >= 3, "{number:X}");
+    }
+    assert_eq!(total(&mut cpu), 64);
+    set_mode(&mut cpu, 0x411C);
+    // The third picture can be written and shown.
+    let last = 3 * 1600 * 1200 - 1;
+    cpu.bus.write_8(LFB_BASE + last, 0x5A);
+    assert_eq!(int10(&mut cpu, 0x4F05, 0, 0, (last >> 16) as u16), 0x004F);
+    assert_eq!(cpu.bus.read_8(0xA0000 + (last & 0xFFFF)), 0x5A);
+    assert_eq!(int10(&mut cpu, 0x4F07, 0x0000, 0, 2400), 0x004F);
+    assert_eq!(total(&mut cpu), 64);
+    // Another mode has 4 MB again, whether a VESA mode or not.
+    for next in [0x4101, 0x0003] {
+        set_mode(&mut cpu, 0x411C);
+        assert_eq!(cpu.bus.vbe.vram.len(), 8 << 20);
+        set_mode(&mut cpu, next);
+        let vbe = &cpu.bus.vbe;
+        assert_eq!((vbe.memory, vbe.vram.len()), (VRAM_SIZE, VRAM_SIZE));
+    }
+    let mut fixed = machine_with(Adapter::Svga, "auto", "4");
+    assert_eq!(pages(&mut fixed, 0x11C), 2);
+}
+
 /// Let the time of a picture pass.
 fn next_picture(cpu: &mut Cpu) {
     let cycles = cpu.bus.vga.timing().frame_ns() * cpu.bus.clock.cycles_per_ms() as u64;

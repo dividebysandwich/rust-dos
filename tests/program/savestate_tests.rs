@@ -380,6 +380,20 @@ fn a_loaded_machine_shows_the_same_picture() {
     bios::reset_for_shell(&mut b.bus);
     assert_eq!(b.bus.vbe.added, settled);
 
+    // A larger mode without a setting: its own memory comes with it, and
+    // goes with the mode.
+    let mut a = video_machine(Adapter::Svga);
+    int10(&mut a, 0x4F02, 0x411C);
+    a.bus.write_8(video::vbe::LFB_BASE + 3 * 1600 * 1200 - 1, 0x5A);
+    a.bus.vga.latch_start_address();
+    shows_the_same_after_a_load("VESA 11Ch", Adapter::Svga, &mut a);
+    let mut b = video_machine(Adapter::Svga);
+    machine::load(&mut b, &machine::save(&mut a)).unwrap();
+    assert_eq!((b.bus.vbe.memory, b.bus.vbe.total), (8 << 20, 4 << 20));
+    assert_eq!(b.bus.read_8(video::vbe::LFB_BASE + 3 * 1600 * 1200 - 1), 0x5A);
+    int10(&mut b, 0x4F02, 0x4101);
+    assert_eq!((b.bus.vbe.memory, b.bus.vbe.vram.len()), (4 << 20, 4 << 20));
+
     // Text with colours, on the VGA and on a Hercules card.
     for adapter in [Adapter::Vga, Adapter::Hercules] {
         let mut a = video_machine(adapter);

@@ -2,7 +2,9 @@
 //! `vesa_memory`; `video::vesa_setup`).
 
 use super::Bus;
-use crate::video::vbe::{VRAM_SIZE, WINDOW_SIZE};
+use crate::video::adapter::Adapter;
+use crate::video::vbe::{VRAM_SIZE, VbeMode, WINDOW_SIZE, is_large};
+use crate::video::vesa_setup::auto_memory;
 
 impl Bus {
     /// Give the display adapter's VESA BIOS the memory and the modes that
@@ -18,9 +20,33 @@ impl Bus {
             self.vbe.resize(memory);
         }
         self.vbe.memory = memory;
+        self.vbe.total = memory;
         self.vbe.added = self.vesa.modes_for(adapter, memory);
         if adapter.has_vbe() {
             crate::interrupts::vbe::install_mode_list(self, adapter);
+        }
+    }
+
+    /// The bytes of video memory that `mode` has. With `vesa_memory=auto`
+    /// a larger mode of the Super VGA has room for three pictures, as
+    /// `VesaSetup::memory_bytes` says why, also where function 00h
+    /// reports less: the total stays what it always was for the programs
+    /// that use the other modes, and function 01h tells the pages of each
+    /// mode.
+    pub fn mode_memory(&self, mode: &VbeMode) -> usize {
+        let auto = *self.vga.adapter == Adapter::Svga && self.vesa.memory.is_none();
+        if auto && is_large(mode.number) {
+            auto_memory(mode.picture_bytes()).max(self.vbe.total)
+        } else {
+            self.vbe.total
+        }
+    }
+
+    /// Give the VESA BIOS `memory` bytes, for the mode set or left.
+    pub(crate) fn use_vesa_memory(&mut self, memory: usize) {
+        if self.vbe.memory != memory {
+            self.vbe.resize(memory);
+            self.vbe.memory = memory;
         }
     }
 
@@ -28,6 +54,7 @@ impl Bus {
     /// time again from this instruction on.
     pub fn end_vesa_mode(&mut self) {
         self.vbe.reset();
+        self.use_vesa_memory(self.vbe.total);
         self.refresh_video_cost();
     }
 
@@ -53,6 +80,6 @@ impl Bus {
     /// adapter's own, which a saved state then keeps (`Vbe::save_modes`).
     /// A Super VGA has some unless `extra_vesa_modes=none` is set.
     pub(super) fn vesa_set(vbe: &crate::video::vbe::Vbe) -> bool {
-        vbe.memory != VRAM_SIZE || !vbe.added.is_empty()
+        vbe.total != VRAM_SIZE || !vbe.added.is_empty()
     }
 }
