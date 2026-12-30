@@ -45,7 +45,8 @@ Filling:
   side of it.
 - A curve is cut where it turns back in x or y, with the cut on a whole
   1/64 pixel. The points that a font leaves out between two control points
-  are rounded up to one (skrifa rounds them down).
+  are rounded up to one (skrifa rounds them towards 0). A point that the
+  font has halfway between them stays where it is.
 
 Dropout control, for a part of the outline between two centers of a row
 or a column, where neither of the two pixels is lit yet:
@@ -71,15 +72,29 @@ Hinting:
   the size upward.
 - A stretched font (`lfWidth`) is hinted at both sizes. The size across is
   the size upward times the asked width over the font's own average width,
-  the factor a 16.16 fixed-point number: 6 / 5 of 10 pixels are 11.
+  the factor a 16.16 fixed-point number: 6 / 5 of 10 pixels are 11. One
+  that isn't hinted has its points scaled by both sizes, from font units.
 - `GETINFO` gives version 35.
 
 ## What still differs
 
 Of the 5640 characters with a hash, "!" to "~" in the twelve fonts at five
-sizes, 5540 have Windows' pixels (`small_text_is_windows_98s` in
-`src/win32/gdi32/ttf.rs`), and the rest differ by a pixel or two. Every
-advance is the same. Accented letters differ more: skrifa puts the accent
-on whole rows but not on whole columns, so an accent can be a column off.
-Windows' own fonts, which rust-dos doesn't have, can differ more when they
-are stretched.
+sizes, 5547 have Windows' pixels (`small_text_is_windows_98s` in
+`src/win32/gdi32/ttf.rs`), and the other 93 differ by a few pixels. In most
+of them dropout control of the smart kind lights the pixel next to Windows'.
+Every advance is the same. Accented letters differ more: skrifa puts the
+accent on whole rows but not on whole columns, so an accent can be a column
+off. Windows' own fonts, which rust-dos doesn't have, can differ more when
+they are stretched.
+
+The lines of the probe's own fonts all differ, mostly for two reasons
+outside the rasterizer:
+
+- `TextOut` drops what a glyph has left of the pen or past its advance
+  (#4576), which many of these shapes have. Italic letters lose the same.
+- Windows draws nothing for the byte B7h, though these fonts have U+00B7.
+
+Compared pixel by pixel with the probe's pixels (`SCAN.RAW`, not kept here),
+without those two, few of their characters differ. Of 567 in each font, 2 do
+without dropout control (`NONE`) and 4 in `T0` and `T1`, by one pixel nearly
+always. With the smart kind, 7 do in `T4` and 9 in `T5`, by about two.

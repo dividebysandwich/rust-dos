@@ -61,6 +61,8 @@ impl State {
 }
 
 /// The most instructions one program runs, against one that never ends.
+/// Those it passes over, in a condition that isn't met or a function's
+/// definition, count too: a loop around many of them would take as long.
 const MOST_STEPS: usize = 200_000;
 /// The most values on the stack, and the deepest calls.
 const MOST_VALUES: usize = 1 << 14;
@@ -71,6 +73,14 @@ const VERSION: i32 = 35;
 
 /// A program that has no more values, instructions or steps than it uses.
 struct Stop;
+
+/// The font's programs. Some instructions work only in one or two of them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Program {
+    Font,
+    Prep,
+    Glyph,
+}
 
 /// A font at a size, after its font program and `prep` ran.
 pub struct ScanControl {
@@ -86,7 +96,7 @@ pub struct ScanControl {
     /// The projection vector is on x.
     x_axis: bool,
     steps: usize,
-    in_prep: bool,
+    running: Program,
 }
 
 impl ScanControl {
@@ -115,13 +125,11 @@ impl ScanControl {
             values: cvt.chunks_exact(2).map(scale).collect(),
             x_axis: true,
             steps: 0,
-            in_prep: false,
+            running: Program::Font,
         };
         // A program that fails leaves what it set up to there.
-        let _ = font.start(fpgm);
-        font.in_prep = true;
-        let _ = font.start(prep);
-        font.in_prep = false;
+        let _ = font.start(Program::Font, fpgm);
+        let _ = font.start(Program::Prep, prep);
         font
     }
 
@@ -144,17 +152,49 @@ impl ScanControl {
         let before = self.state;
         let storage = self.storage.clone();
         let values = self.values.clone();
-        let _ = self.start(program);
+        let _ = self.start(Program::Glyph, program);
         self.storage = storage;
         self.values = values;
         std::mem::replace(&mut self.state, before).dropout()
     }
 
-    fn start(&mut self, program: &[u8]) -> Result<(), Stop> {
+    fn start(&mut self, which: Program, program: &[u8]) -> Result<(), Stop> {
+        self.running = which;
         self.steps = MOST_STEPS;
         self.x_axis = true;
         let code: Rc<[u8]> = program.into();
         self.run(&code, 0..code.len(), &mut Vec::new(), 0)
+    }
+
+    /// Count an instruction, a call or one passed over.
+    fn step(&mut self) -> Result<(), Stop> {
+        self.steps = self.steps.checked_sub(1).ok_or(Stop)?;
+        Ok(())
+    }
+
+    /// Past the instructions from `at` that a condition leaves out: up to
+    /// its EIF, or with `to_else` to its ELSE if it has one.
+    fn skip(
+        &mut self,
+        code: &[u8],
+        mut at: usize,
+        end: usize,
+        to_else: bool,
+    ) -> Result<usize, Stop> {
+        let mut inside = 0;
+        while at < end {
+            self.step()?;
+            let op = code[at];
+            at = after(code, at).ok_or(Stop)?;
+            match op {
+                0x58 => inside += 1,
+                0x59 if inside == 0 => return Ok(at),
+                0x59 => inside -= 1,
+                0x1B if inside == 0 && to_else => return Ok(at),
+                _ => {}
+            }
+        }
+        Err(Stop)
     }
 
     /// SCANCTRL: always or never on, or up to a size upward, whichever
@@ -200,7 +240,7 @@ impl ScanControl {
         // How many points the next instruction that repeats takes.
         let mut repeat = 1usize;
         while at < end {
-            self.steps = self.steps.checked_sub(1).ok_or(Stop)?;
+            self.step()?;
             if stack.len() > MOST_VALUES {
                 return Err(Stop);
             }
@@ -215,7 +255,7 @@ impl ScanControl {
                 0x0C | 0x0D => stack.extend([0x4000, 0]),
                 0x17 => repeat = pop()?.clamp(0, MOST_VALUES as i32) as usize,
                 // ELSE, met at the end of the part before it.
-                0x1B => at = skip(code, at, end, false)?,
+                0x1B => at = self.skip(code, at, end, false)?,
                 0x1C => at = jump(start, pop()?, end)?,
                 0x20 => {
                     let v = pop()?;
@@ -249,14 +289,18 @@ impl ScanControl {
                     let times = if op == 0x2A { pop()? } else { 1 };
                     let (code, part) = self.functions.get(&f).cloned().ok_or(Stop)?;
                     for _ in 0..times {
-                        self.steps = self.steps.checked_sub(1).ok_or(Stop)?;
+                        self.step()?;
                         self.run(&code, part.clone(), stack, depth + 1)?;
                     }
                 }
+                // A glyph can't define a function, which the next ones
+                // would call too.
+                0x2C | 0x89 if self.running == Program::Glyph => return Err(Stop),
                 0x2C | 0x89 => {
                     let f = pop()?;
                     let body = at;
                     while code.get(at).is_some_and(|&op| op != 0x2D) {
+                        self.step()?;
                         at = after(code, at).ok_or(Stop)?;
                     }
                     if at >= end {
@@ -362,7 +406,7 @@ impl ScanControl {
                 }
                 0x58 => {
                     if pop()? == 0 {
-                        at = skip(code, at, end, true)?;
+                        at = self.skip(code, at, end, true)?;
                     }
                 }
                 0x5D | 0x71..=0x75 => {
@@ -394,7 +438,7 @@ impl ScanControl {
                 0x8D => self.state.kind = pop()? & 0xFFFF,
                 0x8E => {
                     let (selector, value) = (pop()?, pop()?);
-                    if self.in_prep && selector == 1 {
+                    if self.running == Program::Prep && selector == 1 {
                         self.glyphs_off = value != 0;
                     }
                 }
@@ -435,24 +479,6 @@ fn after(code: &[u8], at: usize) -> Option<usize> {
             _ => 1,
         };
     (next <= code.len()).then_some(next)
-}
-
-/// Past the instructions from `at` that a condition leaves out: up to its
-/// EIF, or with `to_else` to its ELSE if it has one.
-fn skip(code: &[u8], mut at: usize, end: usize, to_else: bool) -> Result<usize, Stop> {
-    let mut inside = 0;
-    while at < end {
-        let op = code[at];
-        at = after(code, at).ok_or(Stop)?;
-        match op {
-            0x58 => inside += 1,
-            0x59 if inside == 0 => return Ok(at),
-            0x59 => inside -= 1,
-            0x1B if inside == 0 && to_else => return Ok(at),
-            _ => {}
-        }
-    }
-    Err(Stop)
 }
 
 /// Where a jump by `by` from the instruction at `from` goes.
@@ -537,6 +563,35 @@ mod tests {
         assert_eq!(font.of_glyph(&prep(0x1FF, &[5])), SMART);
         assert_eq!(font.of_glyph(&prep(0, &[])), Dropout::Off);
         assert_eq!(font.of_glyph(&[]), SIMPLE);
+    }
+
+    /// A glyph's program doesn't change a function that the next glyphs
+    /// call.
+    #[test]
+    fn a_glyph_doesnt_define_functions() {
+        // PUSHB 7, FDEF, PUSHW 0x1FF, SCANCTRL, ENDF.
+        let fpgm = [0xB0, 7, 0x2C, 0xB8, 1, 0xFF, 0x85, 0x2D];
+        let mut font = at(&fpgm, &[], (13, 13));
+        // PUSHB 7, FDEF, ENDF, PUSHB 7, CALL.
+        font.of_glyph(&[0xB0, 7, 0x2C, 0x2D, 0xB0, 7, 0x2B]);
+        assert_eq!(font.of_glyph(&[0xB0, 7, 0x2B]), SIMPLE);
+    }
+
+    /// The instructions that a condition passes over count as run, so a
+    /// loop around thousands of them ends after a few rounds.
+    #[test]
+    fn instructions_passed_over_count() {
+        // PUSHB 0 0, RS, PUSHB 1, ADD, WS: count the round.
+        let mut prep = vec![0xB1, 0, 0, 0x43, 0xB0, 1, 0x60, 0x42];
+        // PUSHB 0, IF, many FLIPON, EIF.
+        prep.extend([0xB0, 0, 0x58]);
+        prep.extend([0x4D; 30_000]);
+        prep.push(0x59);
+        // PUSHW, JMPR: back to the start.
+        let [high, low] = (-(prep.len() as i16 + 3)).to_be_bytes();
+        prep.extend([0xB8, high, low, 0x1C]);
+        let rounds = at(&[], &prep, (13, 13)).storage[&0];
+        assert!((2..10).contains(&rounds), "{rounds}");
     }
 
     /// Programs that never end or take what isn't there stop.

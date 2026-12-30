@@ -394,16 +394,15 @@ impl Ttf {
                 engine: Engine::Interpreter,
                 target: Target::Mono,
             };
-            let hinting = HintingInstance::new(&outlines, size, LocationRef::default(), options);
-            hinting.ok().filter(|_| fitted)
+            fitted
+                .then(|| HintingInstance::new(&outlines, size, LocationRef::default(), options))
+                .and_then(|hinting| hinting.ok())
         };
         let hinting = hinted(size);
-        // The size across of a stretched font, which is hinted at each of
-        // its two sizes (`Path::with_columns_of`).
-        let across = Size::new(x_ppem as f32);
-        let wide = (x_ppem != ppem && !condensed && hinting.is_some())
-            .then(|| hinted(across))
-            .flatten();
+        // A stretched font is drawn at its size across, too, hinted or not
+        // (`Path::with_columns_of`).
+        let across = (x_ppem != ppem && !condensed).then(|| Size::new(x_ppem as f32));
+        let wide = across.and_then(hinted);
         let glyphs = Glyphs::of(&font);
         let metrics = font.glyph_metrics(size, LocationRef::default());
         let hdmx = (x_ppem == ppem)
@@ -426,11 +425,14 @@ impl Ttf {
                     g.draw(settings, &mut pen).ok()
                 });
                 let (mut adjusted, mut stretch) = (adjusted, stretch);
-                if let Some(h) = &wide
+                if let Some(across) = across
                     && let Some(g) = outlines.get(id)
                 {
                     let mut columns = Path::default();
-                    let settings = DrawSettings::hinted(h, false);
+                    let settings = match &wide {
+                        Some(h) => DrawSettings::hinted(h, false),
+                        None => DrawSettings::unhinted(across, LocationRef::default()),
+                    };
                     if let Ok(a) = g.draw(settings, &mut columns)
                         && pen.with_columns_of(&columns)
                     {
@@ -469,6 +471,7 @@ impl Ttf {
                 let (mut rows, stride, mut offset, clipped) = match thin {
                     Some(cell) => pen.fill_condensed(stretch, ascent, m.height, cell),
                     None => {
+                        pen.round_joints_up(&glyphs.contours(id));
                         let dropout = scan.of_glyph(glyphs.instructions(id));
                         pen.fill(stretch, dropout, ascent, m.height)
                     }
@@ -638,6 +641,9 @@ fn grid_fitted(font: &FontRef, ppem: i32) -> bool {
     range.is_none_or(|r| r.range_gasp_behavior().bits() & GRIDFIT != 0)
 }
 
+/// The most glyphs that one is put together from, more than skrifa draws.
+const MOST_PARTS: usize = 4096;
+
 /// The glyphs of a font as its tables have them.
 struct Glyphs<'a> {
     tables: Option<(Loca<'a>, Glyf<'a>)>,
@@ -663,12 +669,79 @@ impl<'a> Glyphs<'a> {
             None => &[],
         }
     }
+
+    /// Whether each point of the glyph `id` is on its outline, or a control
+    /// point, contour by contour in the order skrifa draws them. Only those
+    /// before the first broken part.
+    fn contours(&self, id: GlyphId) -> Vec<Vec<bool>> {
+        let mut contours = Vec::new();
+        // The parts still to come, the next one last.
+        let mut parts = vec![id];
+        for _ in 0..MOST_PARTS {
+            let Some(id) = parts.pop() else {
+                break;
+            };
+            match self.glyph(id) {
+                Some(Glyph::Simple(g)) => {
+                    let on: Vec<bool> = g.points().map(|p| p.on_curve).collect();
+                    let mut first = 0;
+                    for last in g.end_pts_of_contours() {
+                        let end = last.get() as usize + 1;
+                        let Some(points) = on.get(first..end) else {
+                            return contours;
+                        };
+                        contours.push(points.to_vec());
+                        first = end;
+                    }
+                }
+                Some(Glyph::Composite(g)) => {
+                    let of: Vec<GlyphId> = g.components().map(|c| c.glyph.into()).collect();
+                    parts.extend(of.into_iter().rev());
+                }
+                None => {}
+            }
+        }
+        contours
+    }
+}
+
+/// The segments that skrifa makes of a contour whose points are on the
+/// outline or not as `on` says, but for the line that closes it: None for a
+/// line, and for a curve whether the point it ends at is one that the font
+/// leaves out, halfway between two control points.
+fn segments_of(on: &[bool]) -> Vec<Option<bool>> {
+    let (Some(&first), Some(&last)) = (on.first(), on.last()) else {
+        return Vec::new();
+    };
+    // It starts at the first point or else at the last one, and between the
+    // two where neither is on the outline.
+    let rest = match (first, last) {
+        (true, _) => &on[1..],
+        (false, true) => &on[..on.len() - 1],
+        (false, false) => on,
+    };
+    let (mut segments, mut control) = (Vec::with_capacity(on.len()), false);
+    for &on in rest {
+        if control {
+            segments.push(Some(!on));
+        } else if on {
+            segments.push(None);
+        }
+        control = !on;
+    }
+    if control {
+        segments.push(Some(!first && !last));
+    }
+    segments
 }
 
 /// An outline's segments in pixels, y up from the baseline.
 #[derive(Default)]
 struct Path {
     segments: Vec<Segment>,
+    /// Where each contour starts in them. It ends with the line that
+    /// closes it.
+    contours: Vec<usize>,
     first: (f32, f32),
     last: (f32, f32),
 }
@@ -752,6 +825,7 @@ fn spans(
 
 impl OutlinePen for Path {
     fn move_to(&mut self, x: f32, y: f32) {
+        self.contours.push(self.segments.len());
         self.first = (x, y);
         self.last = (x, y);
     }
@@ -778,29 +852,6 @@ impl OutlinePen for Path {
         // glyph can have and another not (`Path::with_columns_of`).
         self.segments.push(Segment::Line([self.last, self.first]));
         self.last = self.first;
-    }
-}
-
-/// Round up the points of `outline` that are halfway between the control
-/// points of two curves, which a font leaves out: skrifa rounds them down.
-fn round_joints_up(outline: &mut [scan::Segment]) {
-    use scan::Segment::Curve;
-    for i in 1..outline.len() {
-        let (Curve(_, before, joint), Curve(start, after, _)) = (outline[i - 1], outline[i])
-        else {
-            continue;
-        };
-        let sum = (before.0 + after.0, before.1 + after.1);
-        if joint != start || joint != (sum.0 >> 1, sum.1 >> 1) {
-            continue;
-        }
-        let up = ((sum.0 + 1) >> 1, (sum.1 + 1) >> 1);
-        if let Curve(.., end) = &mut outline[i - 1] {
-            *end = up;
-        }
-        if let Curve(start, ..) = &mut outline[i] {
-            *start = up;
-        }
     }
 }
 
@@ -841,6 +892,43 @@ impl Path {
         true
     }
 
+    /// Round up the points that the font leaves out, each halfway between
+    /// the control points of two curves: skrifa rounds them towards 0. The
+    /// points that the glyph has are in the contours `points`
+    /// (`Glyphs::contours`). A contour that isn't as those say, as
+    /// instructions can make it, stays as it is.
+    fn round_joints_up(&mut self, points: &[Vec<bool>]) {
+        if points.len() != self.contours.len() {
+            return;
+        }
+        let ends = self.contours.iter().skip(1).copied();
+        let ends = ends.chain([self.segments.len()]);
+        for ((&first, end), on) in self.contours.iter().zip(ends).zip(points) {
+            let Some((closing, segments)) = self.segments[first..end].split_last_mut() else {
+                continue;
+            };
+            let kinds = segments_of(on);
+            let same = |(s, kind): (&Segment, &Option<bool>)| {
+                matches!(s, Segment::Quad(_)) == kind.is_some()
+            };
+            if kinds.len() != segments.len() || !segments.iter().zip(&kinds).all(same) {
+                continue;
+            }
+            for i in (0..kinds.len()).filter(|&i| kinds[i] == Some(true)) {
+                let next = (i + 1) % kinds.len();
+                let (before, after) = (segments[i].points()[1], segments[next].points()[1]);
+                let up = |a: f32, b: f32| ((a + b) * 32.0 + 0.5).floor() / 64.0;
+                let joint = (up(before.0, after.0), up(before.1, after.1));
+                segments[i].points_mut()[2] = joint;
+                segments[next].points_mut()[0] = joint;
+                if next == 0 {
+                    // The contour starts there.
+                    *closing = Segment::Line([joint; 2]);
+                }
+            }
+        }
+    }
+
     /// The outline filled one bit a pixel as Windows 98 fills it (`scan`),
     /// stretched across by `stretch`, in a cell `height` rows high whose
     /// baseline is `ascent` rows down: each row's lit pixels from the
@@ -873,7 +961,6 @@ impl Path {
                 }
             }
         }
-        round_joints_up(&mut outline);
         let p = scan::fill(&outline, dropout, ascent, height, MOST_WIDTH);
         (p.rows, p.stride, p.left, p.clipped)
     }
@@ -1182,8 +1269,9 @@ pub(super) mod tests {
     /// The characters "!" to "~" of the built-in fonts, as Windows 98 SE
     /// draws them from the same files: its hash of each one's pixels, at the
     /// sizes and widths that the probe's list has hashes for. The few that
-    /// differ do by a pixel or two. The advances are in the hash of each
-    /// size, with accents, whose places differ more often.
+    /// differ do by a few pixels. The advances are in the hash of each
+    /// size, with accents, whose places differ more often. Fewer that are
+    /// the same mean that the rasterizer went further from Windows'.
     #[test]
     fn small_text_is_windows_98s() {
         const LOG: &str =
@@ -1245,7 +1333,78 @@ pub(super) mod tests {
         }
         println!("{same} of {all}");
         assert_eq!(all, 12 * 5 * 94);
-        assert!(same * 100 >= all * 95, "{same} of {all} characters");
+        assert!(same >= 5547, "{same} of {all} characters");
+    }
+
+    /// The points that a font leaves out between two control points are
+    /// rounded up, left of the origin and below the baseline too and where
+    /// the contour starts, and one that it has halfway between them stays
+    /// where it is.
+    #[test]
+    fn points_left_out_are_rounded_up() {
+        let at = |(x, y): (i32, i32)| (x as f32 / 64.0, y as f32 / 64.0);
+        let control = [(10, -5), (21, -8), (-3, -14)].map(at);
+        // Between the last and the first, the first two and the last two,
+        // halves rounded towards 0, as skrifa gives them.
+        let joints = [(3, -9), (15, -6), (9, -11)].map(at);
+        let drawn = |points: &[bool]| {
+            let mut p = Path::default();
+            p.move_to(joints[0].0, joints[0].1);
+            for (i, c) in control.iter().enumerate() {
+                let to = joints[(i + 1) % 3];
+                p.quad_to(c.0, c.1, to.0, to.1);
+            }
+            p.close();
+            p.round_joints_up(&[points.to_vec()]);
+            let ends = |s: &Segment| (s.points()[0], *s.points().last().unwrap());
+            p.segments.iter().map(ends).collect::<Vec<_>>()
+        };
+        let [start, first, second] = [(4, -9), (16, -6), (9, -11)].map(at);
+        let up = [
+            (start, first),
+            (first, second),
+            (second, start),
+            (start, start),
+        ];
+        assert_eq!(drawn(&[false; 3]), up);
+        let own = joints[1];
+        let kept = [(start, own), (own, second), (second, start), (start, start)];
+        assert_eq!(drawn(&[false, true, false, false]), kept);
+        // Points of another glyph: nothing moves.
+        let [start, first, second] = joints;
+        let same = [
+            (start, first),
+            (first, second),
+            (second, start),
+            (start, start),
+        ];
+        assert_eq!(drawn(&[false; 4]), same);
+    }
+
+    /// The contours of a composite glyph's points are those that skrifa
+    /// draws, in their order, so that the points left out are known in
+    /// accented letters too.
+    #[test]
+    fn a_glyphs_contours_are_as_drawn() {
+        let data = super::super::truetype::outlines(0);
+        let font = FontRef::from_index(data, 0).unwrap();
+        let glyphs = Glyphs::of(&font);
+        for c in ['O', '%', '\u{C4}', '\u{E7}', '\u{1EC7}'] {
+            let id = font.charmap().map(c).unwrap();
+            let mut path = Path::default();
+            let settings = DrawSettings::unhinted(Size::new(40.0), LocationRef::default());
+            let glyph = font.outline_glyphs().get(id).unwrap();
+            glyph.draw(settings, &mut path).unwrap();
+            let contours = glyphs.contours(id);
+            assert_eq!(contours.len(), path.contours.len(), "{c}");
+            // A line closes each of them.
+            let kinds = contours.iter().map(|on| segments_of(on));
+            let kinds = kinds.flat_map(|k| k.into_iter().chain([None]));
+            let curves: Vec<bool> = kinds.map(|k| k.is_some()).collect();
+            let quad = |s: &Segment| matches!(s, Segment::Quad(_));
+            let drawn: Vec<bool> = path.segments.iter().map(quad).collect();
+            assert_eq!(curves, drawn, "{c}");
+        }
     }
 
     /// Liberation Sans's `kern` table gives pairs of the bytes, scaled to

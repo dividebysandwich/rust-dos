@@ -18,11 +18,19 @@ use super::scan_control::Dropout;
 const PIXEL: i32 = 64;
 const CENTER: i32 = 32;
 
+/// The most edges an outline is followed with, and the most places where
+/// they cross the lines through the pixels' centers. The glyphs of real
+/// fonts stay far below both at the largest size. A broken or crafted
+/// font's, of up to 65535 points that each go from one end of the cell to
+/// the other, could take all of the memory without them.
+const MOST_EDGES: usize = 1 << 20;
+const MOST_CROSSINGS: u64 = 1 << 21;
+
 /// A point of an outline, up from the baseline.
 pub type Point = (i32, i32);
 
 /// A part of an outline from one point to another.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Segment {
     Line(Point, Point),
     /// A curve with its control point in the middle.
@@ -84,8 +92,18 @@ struct Lines {
 
 impl Lines {
     /// The crossings of the outline `edges`, whose points have the
-    /// distance from line to line second.
-    fn of(edges: impl Iterator<Item = [(f64, f64); 2]>, range: Range) -> Lines {
+    /// distance from line to line second. None for more of them than
+    /// `MOST_CROSSINGS`.
+    fn of(edges: impl Iterator<Item = [(f64, f64); 2]> + Clone, range: Range) -> Option<Lines> {
+        // The lines from the one end of an edge to the other.
+        let crossed =
+            |low: f64, high: f64| at_or_after(low).max(range.first)..before(high).min(range.end);
+        let ends = |[a, b]: [(f64, f64); 2]| (a.1.min(b.1), a.1.max(b.1));
+        let all = edges.clone().map(ends);
+        let all: u64 = all.map(|(low, high)| crossed(low, high).len() as u64).sum();
+        if all > MOST_CROSSINGS {
+            return None;
+        }
         let count = (range.end - range.first) as usize;
         let mut lines = Lines {
             range,
@@ -93,9 +111,8 @@ impl Lines {
             touched: vec![false; count],
         };
         for [a, b] in edges {
-            let (low, high) = (a.1.min(b.1), a.1.max(b.1));
-            let first = at_or_after(low).max(range.first);
-            for line in first..before(high).min(range.end) {
+            let (low, high) = ends([a, b]);
+            for line in crossed(low, high) {
                 let at = (line * PIXEL + CENTER) as f64;
                 let i = (line - range.first) as usize;
                 lines.touched[i] |= low == at || high == at;
@@ -115,7 +132,7 @@ impl Lines {
                 line.sort_by(|a, b| a.0.total_cmp(&b.0));
             }
         }
-        lines
+        Some(lines)
     }
 
     /// The parts of the line `line` that are in the outline, from where to
@@ -144,9 +161,10 @@ impl Lines {
         let from = (pixel * PIXEL + CENTER) as f64;
         let to = from + PIXEL as f64;
         let i = (line - self.range.first) as usize;
+        // They are in the order of their places.
         let crossings = |side: &Vec<Crossings>| {
-            let here = |&&(at, _): &&(f64, i32)| (from..=to).contains(&at);
-            side[i].iter().filter(here).count()
+            let before = side[i].partition_point(|c| c.0 < from);
+            side[i].partition_point(|c| c.0 <= to) - before
         };
         self.sides.iter().map(crossings).max().unwrap_or(0)
     }
@@ -165,6 +183,8 @@ pub struct Pixels {
 
 /// The outline filled in a cell of `height` rows, whose baseline is
 /// `ascent` rows down. The rows have a column to spare right of the glyph.
+/// One with more crossings than `MOST_CROSSINGS` with the rows is empty,
+/// and one with more with the columns gets no dropout control.
 pub fn fill(
     outline: &[Segment],
     dropout: Dropout,
@@ -225,15 +245,18 @@ pub fn fill(
         words: vec![0; (near.end - near.first) as usize * stride],
     };
     let edges = edges(outline);
-    let across = Lines::of(edges.iter().copied(), near);
+    let Some(across) = Lines::of(edges.iter().copied(), near) else {
+        return pixels;
+    };
     for y in near.first..near.end {
         for (from, to) in across.parts(y) {
             lit.light(at_or_after(from), before(to), y);
         }
     }
-    if let Dropout::On { smart, stubs } = dropout {
-        let turned = edges.iter().map(|&[a, b]| [(a.1, a.0), (b.1, b.0)]);
-        let down = Lines::of(turned, lit.columns);
+    let turned = edges.iter().map(|&[a, b]| [(a.1, a.0), (b.1, b.0)]);
+    if let Dropout::On { smart, stubs } = dropout
+        && let Some(down) = Lines::of(turned, lit.columns)
+    {
         // A glyph that goes past no center one way has its stubs lit.
         let stubs = stubs || columns.empty || rows.empty;
         for (lines, others, level) in [(&across, &down, true), (&down, &across, false)] {
@@ -333,6 +356,8 @@ impl Grid {
 /// rasterizer has it, and then followed closely.
 fn edges(outline: &[Segment]) -> Vec<[(f64, f64); 2]> {
     let point = |p: Point| (p.0 as f64, p.1 as f64);
+    // A curve is cut in four at most.
+    let most = (MOST_EDGES / 4 / outline.len().max(1)).clamp(1, 256) as i32;
     let mut edges = Vec::with_capacity(outline.len() * 4);
     for s in outline {
         match *s {
@@ -340,7 +365,7 @@ fn edges(outline: &[Segment]) -> Vec<[(f64, f64); 2]> {
             Segment::Curve(a, b, c) => {
                 for half in cut([a, b, c], |p| p.1).into_iter().flatten() {
                     for part in cut(half, |p| p.0).into_iter().flatten() {
-                        follow(part.map(point), &mut edges);
+                        follow(part.map(point), most, &mut edges);
                     }
                 }
             }
@@ -368,11 +393,12 @@ fn cut(curve: [Point; 3], of: impl Fn(Point) -> i32) -> [Option<[Point; 3]>; 2] 
     ]
 }
 
-/// Add the curve's edges, each within a 100th of a unit of it.
-fn follow([a, b, c]: [(f64, f64); 3], edges: &mut Vec<[(f64, f64); 2]>) {
+/// Add the curve's edges, each within a 100th of a unit of it, or further
+/// off where that takes more than `most` of them.
+fn follow([a, b, c]: [(f64, f64); 3], most: i32, edges: &mut Vec<[(f64, f64); 2]>) {
     let bend = |a: f64, b: f64, c: f64| (a - 2.0 * b + c).abs();
-    let most = bend(a.0, b.0, c.0).max(bend(a.1, b.1, c.1));
-    let steps = ((most / 4.0 / 0.01).sqrt().ceil() as i32).clamp(1, 256);
+    let bend = bend(a.0, b.0, c.0).max(bend(a.1, b.1, c.1));
+    let steps = ((bend / 4.0 / 0.01).sqrt().ceil() as i32).clamp(1, most);
     let mut last = a;
     for i in 1..=steps {
         let t = i as f64 / steps as f64;
@@ -488,6 +514,26 @@ mod tests {
         let with = drawn(&[wedge], STUBS);
         let lit = |rows: &[String]| rows.concat().matches('#').count();
         assert!(lit(&with) > lit(&without), "{with:?} {without:?}");
+    }
+
+    /// A crafted font's glyph, whose outline goes from the top of a large
+    /// cell to its bottom and back thousands of times, is left empty
+    /// instead of taking memory for each crossing. One with as many points
+    /// in a small cell is drawn.
+    #[test]
+    fn an_outline_with_too_many_crossings_is_empty() {
+        let zigzag = |height: i32| -> Vec<Segment> {
+            let at = |i: i32| (i % 640, i % 2 * height * 64);
+            (0..60_000)
+                .map(|i| Segment::Line(at(i), at((i + 1) % 60_000)))
+                .collect()
+        };
+        for dropout in [Dropout::Off, STUBS] {
+            let p = fill(&zigzag(250), dropout, 250, 250, 4096);
+            assert!(p.rows.iter().all(|&r| r == 0));
+            let p = fill(&zigzag(6), dropout, 6, 6, 4096);
+            assert!(p.rows.iter().any(|&r| r != 0));
+        }
     }
 
     /// A curve is filled up to its middle, past its ends' line.
