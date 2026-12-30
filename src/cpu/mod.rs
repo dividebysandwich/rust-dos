@@ -452,6 +452,10 @@ pub const CR4_OSXMMEXCPT: u32 = 0x0000_0400;
 // FPU Tag Word Values
 pub const FPU_TAG_EMPTY: u8 = 1;
 pub const FPU_TAG_VALID: u8 = 0;
+/// Whether translated MMX instructions leave the FPU registers' doubles
+/// out (`Cpu::fpu_late`): on x86-64 hosts. ARM64 hosts run them in their
+/// handlers, which make each double, and nothing sets `fpu_late` there.
+const FPU_LATE_DOUBLES: bool = cfg!(all(dynrec, target_arch = "x86_64"));
 /// The real indefinite as a double (`F80::get_f64` of it): what an empty
 /// register reads as.
 pub const FPU_INDEFINITE_F64: f64 = f64::from_bits(0xFFF8_0000_0000_0000);
@@ -541,6 +545,12 @@ pub struct Cpu {
     pub fpu_tags: [u8; 8],
 
     pub model: CpuModel,
+    _to_fpu_late: [u8; 2],
+    /// Whether `fpu_stack` may lack doubles (`FPU_LATE_DOUBLES`). Where it
+    /// is false, each register's is there, whatever its tag. In the byte
+    /// before `cr0`, so that translated FPU code tests it with CR0's EM and
+    /// TS at once (`x64::Gen::fpu_guard`).
+    fpu_late: bool,
     pub cr0: u32,
     pub cr2: u32,
     pub cr3: u32,
@@ -955,6 +965,8 @@ impl Cpu {
             environment: default_environment(),
             env_injector: Default::default(),
             fpu_stack: crate::f80::FpuRegs::default(),
+            _to_fpu_late: [0; 2],
+            fpu_late: false,
             fpu_top: 0,
             fpu_flags: FpuFlags::from_bits_truncate(0x0000),
             fpu_control: 0x037F, // Default Control Word
@@ -1188,7 +1200,7 @@ impl Cpu {
             tables: [self.gdtr, self.idtr],
             system: [self.ldtr, self.tr],
             fpu: FpuKey {
-                regs: self.fpu_stack.bits(),
+                regs: self.fpu_stack.bits(self.fpu_lacks_doubles()),
                 top: self.fpu_top,
                 control: self.fpu_control,
                 status: self.fpu_flags.bits(),
@@ -1794,7 +1806,7 @@ impl Cpu {
         if self.fpu_tags[actual_idx] == crate::cpu::FPU_TAG_EMPTY {
             return FPU_INDEFINITE_F64;
         }
-        self.fpu_stack.get_f64(actual_idx)
+        self.fpu_stack.get_f64(actual_idx, self.fpu_lacks_doubles())
     }
 
     /// ST(i)'s double where the register holds no more than it
@@ -1804,7 +1816,7 @@ impl Cpu {
         if self.fpu_tags[actual_idx] == crate::cpu::FPU_TAG_EMPTY {
             return None;
         }
-        self.fpu_stack.only_double(actual_idx)
+        self.fpu_stack.only_double(actual_idx, self.fpu_lacks_doubles())
     }
 
     // Set ST(i) relative to Top
@@ -1838,7 +1850,7 @@ impl Cpu {
         if self.fpu_is_empty(0) {
             self.fpu_set(0, self.fpu_get(0));
         }
-        self.fpu_stack.neg(self.fpu_top & 7);
+        self.fpu_stack.neg(self.fpu_top & 7, self.fpu_lacks_doubles());
     }
 
     /// Clear ST(0)'s sign (FABS), an empty register's as `fpu_neg`.
@@ -1846,7 +1858,7 @@ impl Cpu {
         if self.fpu_is_empty(0) {
             self.fpu_set(0, self.fpu_get(0));
         }
-        self.fpu_stack.abs(self.fpu_top & 7);
+        self.fpu_stack.abs(self.fpu_top & 7, self.fpu_lacks_doubles());
     }
 
     /// Physical register `i`'s 80 bits, whatever its tag, and setting them.
@@ -1856,7 +1868,36 @@ impl Cpu {
 
     /// Physical register `i` as a double, whatever its tag.
     pub fn fpu_reg_f64(&self, i: usize) -> f64 {
-        self.fpu_stack.get_f64(i)
+        self.fpu_stack.get_f64(i, self.fpu_lacks_doubles())
+    }
+
+    /// Whether registers may lack their double (`fpu_late`).
+    #[inline]
+    pub fn fpu_lacks_doubles(&self) -> bool {
+        FPU_LATE_DOUBLES && self.fpu_late
+    }
+
+    /// Make the doubles that MMX instructions left out.
+    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
+    pub fn fpu_make_doubles(&mut self) {
+        self.fpu_stack.make_doubles();
+        self.fpu_late = false;
+    }
+
+    /// Whether the registers' doubles are as `fpu_late` says, for the
+    /// tests.
+    pub fn fpu_doubles_hold(&self) -> bool {
+        self.fpu_stack.doubles_hold(self.fpu_lacks_doubles())
+    }
+
+    /// Set MM`i`, the significand of physical register `i`, whose sign and
+    /// exponent become all ones. This makes the
+    /// double too, but says as translated code does that some may be
+    /// missing: a block that goes on after a handler ran one of its MMX
+    /// instructions knows it said so (`x64::MmxKnown`).
+    pub fn fpu_set_mm(&mut self, i: usize, value: u64) {
+        self.fpu_stack.set(i, F80 { st: 0xFFFF << 64 | value as u128 });
+        self.fpu_late = FPU_LATE_DOUBLES;
     }
 
     /// The FPU status word, with the stack top in bits 11-13.

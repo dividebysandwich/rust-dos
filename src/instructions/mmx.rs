@@ -17,9 +17,6 @@ use iced_x86::{CpuidFeature, Instruction, Mnemonic, OpKind, Register};
 use super::operand::{effective_offset, mem_operand, mem_operand_at, mem_seg};
 use crate::cpu::{Access, CR0_EM, CR0_TS, Cpu, CpuResult, FPU_TAG_EMPTY, FPU_TAG_VALID, Fault};
 
-/// What a write to MMn puts in bits 64 to 79 of the FPU register.
-const MMX_EXPONENT: u128 = 0xFFFF << 64;
-
 /// An MMX instruction: the MMX forms of the mnemonics (not the SSE2 ones
 /// on XMM registers, nor the SSE additions on MMX registers).
 pub fn mmx(cpu: &mut Cpu, instr: &Instruction) -> CpuResult {
@@ -252,7 +249,7 @@ pub(super) fn mm(cpu: &Cpu, reg: Register) -> u64 {
 }
 
 pub(super) fn set_mm(cpu: &mut Cpu, reg: Register, value: u64) {
-    cpu.fpu_set_reg(reg as usize - Register::MM0 as usize, crate::f80::F80 { st: MMX_EXPONENT | value as u128 });
+    cpu.fpu_set_mm(reg as usize - Register::MM0 as usize, value);
 }
 
 /// #UD with CR0.EM set and #NM with CR0.TS set, as for every MMX

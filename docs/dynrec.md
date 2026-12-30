@@ -795,23 +795,35 @@ exception flag set. The host's MXCSR is set to that for the operation
 and back to Rust's after it. PINSRW, MASKMOVQ, LDMXCSR and STMXCSR go
 through their handlers, and so does everything on ARM64 hosts.
 
-An MMX register is the significand of an FPU register, and a write gives
-the register its 80 bits and the double they come to, as `mmx::set_mm`
-does. Each instruction starts with a `SimdGuard`, which leaves CR0's EM
-and TS, CR4's OSFXSR clear and an MMX register whose 80 bits the FPU left
-to be made from its double (`f80::FpuRegs`) to the handler. A memory
-operand of 8 or 16 bytes is read and written by the code where it is
-plain RAM within a page (written a dword at a time where its block of RAM
-has code), else by the handler; a 16-byte operand that must be aligned
-and isn't goes to the handler, which raises #GP(0).
+An MMX register is the significand of an FPU register, and a write gives the
+register its 80 bits. The double they come to, which `mmx::set_mm` makes
+too, is left out: only FPU instructions read it, and few programs run one on
+what MMX wrote. `Cpu::fpu_late` then says that registers may lack their
+double. Where it is false, every register has it, whatever its tag. The
+first FPU instruction of a block, and the first after an MMX instruction or
+an instruction that a handler ran, tests it together with CR0's EM and TS
+(`Gen::fpu_guard`), makes the doubles that may be missing, and the block
+goes on. Rust code reads the doubles through `Cpu`'s functions, which work a
+missing one out. A handler that writes an MMX register makes the double, but
+sets `fpu_late` as well, so that the code after it knows the same whichever
+way the instruction ran. Save states hold the 80 bits only, and a load makes
+the doubles. On ARM64 nothing sets `fpu_late`.
+
+Each instruction starts with a `SimdGuard`, which leaves CR0's EM and TS,
+CR4's OSFXSR clear and an MMX register whose 80 bits the FPU left to be made
+from its double (`f80::FpuRegs`) to the handler. A memory operand of 8 or 16
+bytes is read and written by the code where it is plain RAM within a page
+(written a dword at a time where its block of RAM has code), else by the
+handler; a 16-byte operand that must be aligned and isn't goes to the
+handler, which raises #GP(0).
 
 A block stores and checks once what its MMX instructions leave the same
 (`x64::MmxKnown`): the stack top of 0 and the valid tags, and for each MMn
-that it isn't stale and that its sign and exponent are all ones. The `Cpu`
-holds all of it after every instruction, so nothing has to be written back
-where the block leaves. An x87 instruction, EMMS and an instruction that its
-handler runs end it, and where a jump of the block comes in, only what holds
-both ways stays.
+that it isn't stale and that its sign and exponent are all ones. The same
+goes for `fpu_late`. The `Cpu` holds all of it after every instruction, so
+nothing has to be written back where the block leaves. An x87 instruction,
+EMMS and an instruction that its handler runs end it, and where a jump of
+the block comes in, only what holds both ways stays.
 
 The lockstep tests compare the XMM registers, MXCSR and the FPU
 registers' doubles too.

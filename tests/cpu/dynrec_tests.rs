@@ -17,6 +17,7 @@ use rust_dos::dynrec::{AVAILABLE, DynStats, TAIL_STARTS};
 use rust_dos::exec::{ExecHook, PageOffsets, StopReason, run_batch};
 
 const GP: u8 = 13;
+const NM: u8 = 7;
 const PF: u8 = 14;
 const UD: u8 = 6;
 
@@ -13563,6 +13564,14 @@ fn mmx_instructions_run_as_their_handlers() {
 /// of three sequences the code checks what it knows itself
 /// (`DynState::check_fpu_values`).
 ///
+/// The recompiler leaves out the doubles of the registers MMX instructions
+/// write (`Cpu::fpu_late`). So x87 instructions read them without an EMMS
+/// before, FLDENV and FRSTOR make registers valid again, and between
+/// batches, which end anywhere in a block, some sequences save and load
+/// the machine's state, or give the FPU to another thread and back, as
+/// Win32's scheduler does. `dyndiff::State` checks that no double is
+/// missing where `fpu_late` doesn't say so.
+///
 /// Each of these mistakes, put into the recompiler on purpose, made it
 /// fail. After a change to the test, try them again:
 /// - What is known isn't forgotten at an x87 instruction (`fpu_guard`), at
@@ -13571,6 +13580,11 @@ fn mmx_instructions_run_as_their_handlers() {
 ///   (`Gen::merge_here`).
 /// - A register that is known not to be stale also counts as one whose
 ///   exponent is all ones.
+/// - An MMX instruction doesn't say that it left a double out, or its
+///   handler doesn't.
+/// - `fpu_guard` doesn't test for it, doesn't test again after an MMX
+///   instruction or an instruction that a handler runs, doesn't make the
+///   doubles, or makes them with CR0.TS set and goes on.
 #[test]
 fn random_mmx_sequences_among_x87_instructions_are_the_handlers() {
     const PASSES: u32 = 24;
@@ -13580,6 +13594,8 @@ fn random_mmx_sequences_among_x87_instructions_are_the_handlers() {
     const TEXT: u32 = 0xB_8000;
     let (input, output) = (0x11_0000u32, 0x20_0000u32);
     let image = output + OUT * PASSES + 0x1000;
+    // An FNSAVE's image, and an FLDENV's with all registers valid.
+    let (saved, env) = (image + 0x400, image + 0x800);
     let body = CODE + 0x200;
     let mms = [mm0, mm1, mm2, mm3, mm4, mm5, mm6, mm7];
     let sts = [st0, st1, st2, st3, st4, st5, st6, st7];
@@ -13616,7 +13632,12 @@ fn random_mmx_sequences_among_x87_instructions_are_the_handlers() {
                 a.pop(eax)?;
                 a.iretd()
             });
+            rig.handler(NM, 0, |a| {
+                a.clts()?;
+                a.iretd()
+            });
             rig.load(input, &operands);
+            rig.write32(env, 0xFFFF_037F);
             rig.load(CODE, &asm32(CODE, |a| {
                 a.fninit()?;
                 a.mov(esi, input)?;
@@ -13630,8 +13651,8 @@ fn random_mmx_sequences_among_x87_instructions_are_the_handlers() {
                 a.set_label(&mut again)?;
                 a.mov(ax, FREE as u32)?;
                 a.mov(fs, ax)?;
-                // What changes the FPU's state, one of ten.
-                let changes = |a: &mut CodeAssembler, n: u64, m: u64| match n % 10 {
+                // What changes the FPU's state or reads it, one of 23.
+                let changes = |a: &mut CodeAssembler, n: u64, m: u64| match n % 23 {
                     0 => a.emms(),
                     1 => a.fld(dword_ptr(esi + 16)),
                     2 => a.fstp(dword_ptr(edi + 64)),
@@ -13641,6 +13662,37 @@ fn random_mmx_sequences_among_x87_instructions_are_the_handlers() {
                     6 => a.fld(tword_ptr(esi + 8)),
                     7 => a.fxsave(ptr(image)),
                     8 => a.fxch(st0, sts[(m % 8) as usize]),
+                    9 => a.fabs(),
+                    10 => a.fadd_2(st0, sts[(m % 8) as usize]),
+                    11 => a.fmul_2(sts[(m % 8) as usize], st0),
+                    12 => a.fld(sts[(m % 8) as usize]),
+                    13 => a.fst(sts[(m % 8) as usize]),
+                    14 => a.fstp(qword_ptr(edi + 72)),
+                    15 => a.fst(qword_ptr(edi + 80)),
+                    16 => a.fdiv(dword_ptr(esi + 20)),
+                    17 => {
+                        a.fnsave(ptr(saved))?;
+                        a.frstor(ptr(saved))
+                    }
+                    18 => {
+                        a.emms()?;
+                        a.fldenv(ptr(env))
+                    }
+                    19 => {
+                        a.fcom_2(st0, sts[(m % 8) as usize])?;
+                        a.fnstsw(ax)?;
+                        a.add(ebx, eax)
+                    }
+                    // CR0.TS: the next FPU or MMX instruction raises #NM.
+                    20 => {
+                        a.mov(eax, cr0)?;
+                        a.or(eax, 8)?;
+                        a.mov(cr0, eax)
+                    }
+                    21 => {
+                        a.fxsave(ptr(saved))?;
+                        a.fxrstor(ptr(saved))
+                    }
                     _ => {
                         a.emms()?;
                         a.fld(dword_ptr(esi + 16))?;
@@ -13681,7 +13733,9 @@ fn random_mmx_sequences_among_x87_instructions_are_the_handlers() {
                             a.pmovmskb(eax, s)?;
                             a.add(ebx, eax)?;
                         }
-                        40 | 41 => a.add(ebx, 0x1234_5679)?,
+                        40 => a.add(ebx, 0x1234_5679)?,
+                        // (Its handler runs it.)
+                        41 => a.pinsrw(d, ebx, (y % 4) as u32)?,
                         // SSE's conversions: MMX instructions to the FPU
                         // but for the last, which has no MMX register.
                         42 => a.cvttps2pi(d, qword_ptr(esi + 16))?,
@@ -13718,7 +13772,24 @@ fn random_mmx_sequences_among_x87_instructions_are_the_handlers() {
             }));
         });
         b.cpu.dynrec.check_fpu_values(sequence % 3 != 0);
-        if let Err(e) = lockstep_with(&mut a.cpu, &mut b.cpu, 2000, 997, true, |_, _| {}) {
+        let between = |batch: usize, cpu: &mut Cpu| {
+            if sequence % 8 == 1 && batch % 16 == 5 {
+                let state = rust_dos::savestate::machine::save(cpu);
+                rust_dos::savestate::machine::load(cpu, &state).unwrap();
+            }
+            if sequence % 8 == 3 && batch % 3 == 1 {
+                use rust_dos::instructions::fpu::control::{load_image, save_image};
+                let own = save_image(cpu);
+                let mut other = own;
+                other[28..].reverse();
+                load_image(cpu, &other);
+                load_image(cpu, &own);
+            }
+        };
+        // (The short batches also have the interpreter run the end of a
+        // block.)
+        let len = if sequence % 2 == 0 { 997 } else { 89 };
+        if let Err(e) = lockstep_with(&mut a.cpu, &mut b.cpu, 20_000, len, true, between) {
             panic!("sequence {sequence}: {e}");
         }
         assert!(halted(&a.cpu), "sequence {sequence}: no HLT");
@@ -13739,7 +13810,54 @@ fn later_mmx_instructions_of_a_block_store_only_what_they_change() {
         return;
     }
     let bytes = host_bytes(false, |a| a.paddb(mm0, mm1));
-    assert!(bytes < 150, "{bytes} bytes");
+    assert!(bytes < 70, "{bytes} bytes");
+}
+
+#[test]
+fn only_x86_64_code_leaves_doubles_out_after_mmx() {
+    // MM0 written, then read by FST without EMMS: the double is the one
+    // the interpreter stores. A last MMX instruction leaves `fpu_late` set
+    // on x86-64 hosts only (ARM64's x87 code doesn't look at it), and a
+    // last FPU instruction clears it.
+    for last_is_mmx in [true, false] {
+        let machines = || twins(|rig| {
+            rig.cpu.model = rust_dos::cpu::CpuModel::PentiumMmx;
+            rig.write32(DATA, 0x89AB_C800);
+            rig.write32(DATA + 4, 0xC123_4567);
+            rig.load(CODE, &asm32(CODE, |a| {
+                let mut again = a.create_label();
+                a.mov(ecx, 100)?;
+                a.set_label(&mut again)?;
+                a.fninit()?;
+                a.fld1()?;
+                a.movq(mm0, qword_ptr(DATA))?;
+                a.fst(qword_ptr(DATA + 8))?;
+                a.movq(mm1, mm0)?;
+                if !last_is_mmx {
+                    a.fst(qword_ptr(DATA + 16))?;
+                }
+                a.dec(ecx)?;
+                a.jnz(again)?;
+                a.hlt()
+            }));
+        });
+        let (mut a, mut b) = machines();
+        run_both(&mut a, &mut b);
+        for rig in [&a, &b] {
+            assert_eq!((rig.read32(DATA + 8), rig.read32(DATA + 12)), (0xACF1_3579, 0xFFF8_2468));
+        }
+        let x64 = AVAILABLE && cfg!(target_arch = "x86_64");
+        assert_eq!(b.cpu.fpu_lacks_doubles(), x64 && last_is_mmx);
+        // Its state in a machine that never ran MMX.
+        let state = rust_dos::savestate::machine::save(&b.cpu);
+        let (mut fresh, _) = machines();
+        rust_dos::savestate::machine::load(&mut fresh.cpu, &state).unwrap();
+        assert!(!fresh.cpu.fpu_lacks_doubles() && fresh.cpu.fpu_doubles_hold());
+        for i in 0..8 {
+            let double = |rig: &Rig| rig.cpu.fpu_reg_f64(i).to_bits();
+            assert_eq!(double(&fresh), double(&b), "register {i}");
+        }
+    }
 }
 
 /// A loop of 100 iterations on a Pentium III with SSE enabled, recording

@@ -38,6 +38,8 @@ pub struct State {
 
 impl State {
     pub fn of(cpu: &Cpu) -> Self {
+        // (`fpu_doubles` has what they read as, there or not.)
+        assert!(cpu.fpu_doubles_hold(), "an FPU register lacks its double");
         let bus = &cpu.bus;
         State {
             regs: cpu.snapshot(),
