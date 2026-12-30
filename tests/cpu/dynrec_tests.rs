@@ -4985,6 +4985,65 @@ fn a_ret_poked_into_an_unrolled_loop_is_run_where_it_is_not_translated_again() {
 }
 
 #[test]
+fn flags_are_right_where_a_poked_ret_leaves_an_unrolled_loop() {
+    // As in the test before, but the code after the call reads the flags.
+    // They are those of the group before the RET. Where there is no RET,
+    // the next group sets them all again before anything reads them.
+    const GROUPS: u32 = 32;
+    let unrolled = CODE + 0x1000;
+    let top = CODE + 0x40;
+    let (mut a, mut b) = twins(|rig| {
+        rig.load(
+            unrolled,
+            &asm32(unrolled, |a| {
+                for _ in 0..GROUPS {
+                    a.add(eax, ebx)?; // 01 D8
+                    a.inc(ebx)?;
+                }
+                a.ret()
+            }),
+        );
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                a.xor(eax, eax)?;
+                a.xor(ebp, ebp)?;
+                a.mov(ebx, 0x7654_3210u32)?;
+                a.mov(ecx, 50u32)?;
+                a.jmp(top as u64)
+            }),
+        );
+        rig.load(
+            top,
+            &asm32(top, |a| {
+                let mut inner = a.create_label();
+                a.xor(esi, esi)?;
+                a.set_label(&mut inner)?;
+                a.mov(byte_ptr(esi + unrolled), 0xC3)?;
+                a.call(unrolled as u64)?;
+                a.pushfd()?;
+                a.pop(edi)?;
+                a.and(edi, 0x8D5)?;
+                a.rol(ebp, 1)?;
+                a.add(ebp, edi)?;
+                a.mov(byte_ptr(esi + unrolled), 0x01)?;
+                a.add(esi, 3)?;
+                a.cmp(esi, (GROUPS * 3) as i32)?;
+                a.jb(inner)?;
+                a.dec(ecx)?;
+                a.jnz(top as u64)?;
+                a.hlt()
+            }),
+        );
+    });
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.ebp(), a.cpu.ebp());
+    if AVAILABLE {
+        assert!(stats.watched > 1000, "{:?}", stats);
+    }
+}
+
+#[test]
 fn an_immediate_poked_before_each_loop_is_read_where_it_is() {
     // The Doom engine's columns: the step poked into the immediate of the
     // loop's ADD before each run of it; and likewise a MOV's, an AND's on
