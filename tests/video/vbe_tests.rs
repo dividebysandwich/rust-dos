@@ -75,7 +75,7 @@ fn controller_info_in_both_sizes() {
     assert_eq!(cpu.bus.read_16(BUF + 18), 64, "4 MB");
     assert_eq!(cpu.bus.read_8(BUF + 256), 0xAA, "a VBE 1.x block is 256 bytes");
     let modes = mode_list(&cpu);
-    assert_eq!(modes.len(), 17);
+    assert_eq!(modes.len(), 17 + 6);
     assert!(modes.contains(&0x101) && modes.contains(&0x118));
     assert_eq!(
         modes.last(),
@@ -204,7 +204,7 @@ fn the_oem_640x400_truecolour_mode() {
     // Back on the generic Super VGA, the ROM's list has it again.
     bios::install(&mut cpu.bus, VideoSetup::default());
     controller_info(&mut cpu, false);
-    assert_eq!(mode_list(&cpu).last(), Some(&0x213));
+    assert_eq!(mode_list(&cpu)[16], 0x213);
 }
 
 #[test]
@@ -688,7 +688,8 @@ fn a_size_of_the_users_is_a_mode_in_every_depth() {
     cpu.bus.write_8(LFB_BASE + 1368, 15);
     assert_eq!(pixel(&mut cpu, 0, 1), cpu.bus.vga.get_rgb(15));
     // The mouse spans the picture.
-    set_mode(&mut cpu, 0x14C);
+    let (number, ..) = listed(&mut cpu, 1920, 1080, 8).unwrap();
+    set_mode(&mut cpu, number);
     assert_eq!(cpu.bus.adapter_display_size(), (1920, 1080));
 }
 

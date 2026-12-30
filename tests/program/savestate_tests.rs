@@ -344,7 +344,7 @@ fn a_loaded_machine_shows_the_same_picture() {
     let mut a = video_machine(Adapter::Svga);
     a.bus.vesa.modes = VesaSetup::parse_modes("1920x1080x32").unwrap();
     a.bus.fit_vesa();
-    let number = a.bus.vbe.added[0].number;
+    let number = a.bus.vbe.added.last().unwrap().number;
     int10(&mut a, 0x4F02, 0x4000 | number);
     let last = video::vbe::LFB_BASE + 1920 * 1080 * 4 - 4;
     for i in 0..4 {
@@ -364,7 +364,8 @@ fn a_loaded_machine_shows_the_same_picture() {
     let mut plain = video_machine(Adapter::Svga);
     machine::load(&mut b, &machine::save(&mut plain)).unwrap();
     assert_eq!((b.bus.vbe.memory, b.bus.vbe.vram.len()), (4 << 20, 4 << 20));
-    assert!(b.bus.vbe.added.is_empty());
+    assert_eq!(b.bus.vbe.added, plain.bus.vbe.added);
+    assert!(b.bus.vbe.added.iter().all(|m| m.width != 1920));
 
     // Text with colours, on the VGA and on a Hercules card.
     for adapter in [Adapter::Vga, Adapter::Hercules] {
