@@ -974,14 +974,20 @@ pub fn get_caps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // A software device's description is the HEL's.
     match get(cpu, id).map_or(0, |d| d.model) {
         0 => {
-            caps::write_desc(cpu, hal, sizes[0], Some(offer));
-            caps::write_desc(cpu, hel, sizes[1], None);
+            caps::write_hal_descs(cpu, hal, hel, sizes, offer);
+            if !caps::uses_voodoo3_limits(cpu, offer.kind) {
+                return Some(D3D_OK);
+            }
         }
         model => {
             caps::write_empty_desc(cpu, hal, sizes[0]);
             caps::write_software_desc(cpu, hel, sizes[1], model);
         }
     }
+    // Win98 SE copies only the requested bytes but returns Direct3D
+    // 6's full descriptor size (fixtures/probe-d3d-limits).
+    cpu.bus.guest_write_32(hal, caps::DESC_V3);
+    cpu.bus.guest_write_32(hel, caps::DESC_V3);
     Some(D3D_OK)
 }
 

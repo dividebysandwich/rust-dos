@@ -1,0 +1,87 @@
+{
+  "cycles": 100000,
+  "start_time": "1998-09-30 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {
+      "arg": "game",
+      "how": "overlay"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "voodoo3": {
+      "window": "hidden",
+      "renderer": [
+        "video.voodoo.renderer",
+        "software"
+      ],
+      "answers": {
+        "/api/status": [
+          "video.name",
+          "activity.flips",
+          "video.voodoo.triangles"
+        ]
+      }
+    }
+  },
+  "stops": [
+    {
+      "ms": 1,
+      "input": [
+        {
+          "type": "wait_frame",
+          "hash": "4b903121d2e1c2ea3e73cde9",
+          "label": "main-menu",
+          "timeout_ms": 60000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "main-menu",
+        "ms": 450,
+        "limit_ms": 62000
+      },
+      "shot": "menu",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "move",
+          "dx": -219,
+          "dy": -104
+        },
+        {
+          "type": "wait",
+          "ms": 100
+        },
+        {
+          "type": "mouse",
+          "action": "click",
+          "button": "left",
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "main-menu",
+        "ms": 3000,
+        "limit_ms": 65000
+      },
+      "shot": "loading"
+    },
+    {
+      "after": {
+        "wait": "main-menu",
+        "ms": 38000,
+        "limit_ms": 100000
+      },
+      "shot": "practice-outcome"
+    }
+  ]
+}

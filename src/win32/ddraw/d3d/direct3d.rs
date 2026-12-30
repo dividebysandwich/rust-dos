@@ -245,6 +245,14 @@ fn start_devices(cpu: &mut Cpu, dd: u32, vars: [u32; 4], version: u32) -> Option
     start_with(cpu, [kind, callback, context, param, units, code, version])
 }
 
+fn desc_size(version: u32) -> u32 {
+    match version {
+        1 => caps::DESC_V1,
+        2 => caps::DESC_V2,
+        _ => caps::DESC_V3,
+    }
+}
+
 /// EnumDevices(this, callback, context) of IDirect3D to 3: the devices
 /// it lists (`listed`), with D3DDEVICEDESC of the interface's version.
 pub fn enum_devices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -253,11 +261,7 @@ pub fn enum_devices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let (vtable, dd) = hr!(d3d_of(cpu, this));
     let version = d3d_version(vtable);
-    let size = match version {
-        1 => caps::DESC_V1,
-        2 => caps::DESC_V2,
-        _ => caps::DESC_V3,
-    };
+    let size = desc_size(version);
     start_devices(cpu, dd, [DEVICES, callback, context, size], version)
 }
 
@@ -389,8 +393,7 @@ fn items(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let size = t.var(PARAM);
             match device.model() {
                 0 => {
-                    caps::write_desc(cpu, s + HAL_DESC, size, Some(offer));
-                    caps::write_desc(cpu, s + HEL_DESC, size, None);
+                    caps::write_hal_descs(cpu, s + HAL_DESC, s + HEL_DESC, [size; 2], offer);
                 }
                 model => {
                     caps::write_empty_desc(cpu, s + HAL_DESC, size);
@@ -572,14 +575,21 @@ pub fn find_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     device.guid().write(cpu, result + 4);
     match (device.model(), card) {
         (0, Some(offer)) => {
-            caps::write_desc(cpu, result + 20, desc, Some(offer));
-            caps::write_desc(cpu, result + 20 + desc, desc, None);
+            caps::write_hal_descs(cpu, result + 20, result + 20 + desc, [desc; 2], offer);
+            if !caps::uses_voodoo3_limits(cpu, offer.kind) {
+                return Some(D3D_OK);
+            }
         }
         (model, _) => {
             caps::write_empty_desc(cpu, result + 20, desc);
             caps::write_software_desc(cpu, result + 20 + desc, desc, model);
         }
     }
+    // FindDevice uses the outer size for the spacing but reports the
+    // interface's size in both headers (fixtures/probe-d3d-limits).
+    let reported = desc_size(d3d_version(vtable));
+    cpu.bus.guest_write_32(result + 20, reported);
+    cpu.bus.guest_write_32(result + 20 + desc, reported);
     Some(D3D_OK)
 }
 

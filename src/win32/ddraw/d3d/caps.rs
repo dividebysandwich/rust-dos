@@ -133,17 +133,24 @@ fn stages(d: &Description, offer: Offer) -> u32 {
     stages | offer.units << 16
 }
 
-/// Write the device's description, `size` bytes of D3DDEVICEDESC at
-/// `at` (the caller has probed them): the hardware's, as `offer`'s card
-/// has it, or with none what Direct3D does in software for it.
-pub fn write_desc(cpu: &mut Cpu, at: u32, size: u32, offer: Option<Offer>) {
-    write_desc_of(cpu, at, size, offer, D3DCOLOR_RGB);
+/// The ToadForce uses the measured Voodoo3 profile. Leave the Banshee
+/// and add-on boards as they were until their drivers are measured.
+pub fn uses_voodoo3_limits(cpu: &Cpu, kind: Kind) -> bool {
+    kind == Kind::ToadForce || hal::is_voodoo3(cpu, kind)
+}
+
+/// A HAL device's two descriptions report the same vertex limit on
+/// the Voodoo3 even though neither sets its validity bit.
+pub fn write_hal_descs(cpu: &mut Cpu, hw: u32, sw: u32, sizes: [u32; 2], offer: Offer) {
+    let measured = uses_voodoo3_limits(cpu, offer.kind);
+    write_desc_of(cpu, hw, sizes[0], Some(offer), D3DCOLOR_RGB, measured);
+    write_desc_of(cpu, sw, sizes[1], None, D3DCOLOR_RGB, measured);
 }
 
 /// Write the HEL description of a software device of the color model
 /// `model` (`software::MODEL_`): what it draws.
 pub fn write_software_desc(cpu: &mut Cpu, at: u32, size: u32, model: u32) {
-    write_desc_of(cpu, at, size, Some(hal::software()), model);
+    write_desc_of(cpu, at, size, Some(hal::software()), model, false);
 }
 
 /// Write an empty description, its size alone: a software device's HAL
@@ -153,7 +160,14 @@ pub fn write_empty_desc(cpu: &mut Cpu, at: u32, size: u32) {
     cpu.bus.guest_write_32(at, size);
 }
 
-fn write_desc_of(cpu: &mut Cpu, at: u32, size: u32, offer: Option<Offer>, model: u32) {
+fn write_desc_of(
+    cpu: &mut Cpu,
+    at: u32,
+    size: u32,
+    offer: Option<Offer>,
+    model: u32,
+    measured_hal: bool,
+) {
     cpu.bus.guest_fill(at, size as usize, 0);
     let mut words = vec![0u32; 252 / 4];
     words[0] = size;
@@ -167,9 +181,7 @@ fn write_desc_of(cpu: &mut Cpu, at: u32, size: u32, offer: Option<Offer>, model:
             | D3DDD_LINECAPS
             | D3DDD_TRICAPS
             | D3DDD_DEVICERENDERBITDEPTH
-            | D3DDD_DEVICEZBUFFERBITDEPTH
-            | D3DDD_MAXBUFFERSIZE
-            | D3DDD_MAXVERTEXCOUNT;
+            | D3DDD_DEVICEZBUFFERBITDEPTH;
         words[2] = model;
         words[3] = devcaps(offer.kind);
         words[4] = 8;
@@ -180,7 +192,14 @@ fn write_desc_of(cpu: &mut Cpu, at: u32, size: u32, offer: Option<Offer>, model:
         }
         words[0x9C / 4] = d.target_depths;
         words[0xA0 / 4] = d.z_depths;
-        words[0xA8 / 4] = 0xFFFF;
+        if !measured_hal {
+            words[1] |= D3DDD_MAXBUFFERSIZE | D3DDD_MAXVERTEXCOUNT;
+            words[0xA8 / 4] = if offer.kind == Kind::Software {
+                2021
+            } else {
+                0xFFFF
+            };
+        }
         // Direct3D 5's: the textures' sizes.
         words[0xAC / 4] = 1;
         words[0xB0 / 4] = 1;
@@ -213,6 +232,11 @@ fn write_desc_of(cpu: &mut Cpu, at: u32, size: u32, offer: Option<Offer>, model:
         for base in [0x2C / 4, 0x64 / 4] {
             words[base] = 56;
         }
+    }
+    // Games can read the HAL count without testing its flag
+    // (fixtures/probe-d3d-limits).
+    if measured_hal {
+        words[0xA8 / 4] = 1024;
     }
     let n = (size.min(252) / 4) as usize;
     write_dwords(cpu, at, &words[..n]);
@@ -293,6 +317,49 @@ mod tests {
         cpu.bus.guest_read_32(AT + offset)
     }
 
+    /// A count of 65535 puts the first instruction beyond the end of
+    /// the 64 KiB execute buffer in Grand Prix Championship 1998.
+    #[test]
+    fn legacy_vertex_limits_match_the_device_and_its_software_half() {
+        use crate::video::adapter::Adapter;
+
+        const HEL: u32 = AT + 256;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let limits = |cpu: &mut Cpu, at: u32| {
+            let read = |cpu: &mut Cpu, offset: u32| cpu.bus.guest_read_32(at + offset);
+            (read(cpu, 4) & 0x600, read(cpu, 0xA4), read(cpu, 0xA8))
+        };
+        for size in [DESC_V1, DESC_V2, DESC_V3] {
+            // Banshee and add-on boards retain their previous caps.
+            for adapter in [Adapter::Banshee, Adapter::Svga] {
+                *cpu.bus.vga.adapter = adapter;
+                let offer = Offer {
+                    kind: VOODOO,
+                    units: 1,
+                };
+                write_hal_descs(&mut cpu, AT, HEL, [size; 2], offer);
+                assert_eq!(limits(&mut cpu, AT), (0x600, 0, 0xFFFF));
+                assert_eq!(limits(&mut cpu, HEL), (0, 0, 0));
+            }
+            for (kind, adapter) in [
+                (VOODOO, Adapter::Voodoo3),
+                (Kind::ToadForce, Adapter::ToadForce),
+            ] {
+                *cpu.bus.vga.adapter = adapter;
+                let offer = Offer { kind, units: 2 };
+                write_hal_descs(&mut cpu, AT, HEL, [size; 2], offer);
+                assert_eq!(limits(&mut cpu, AT), (0, 0, 1024));
+                assert_eq!(limits(&mut cpu, HEL), (0, 0, 1024));
+            }
+            for model in [D3DCOLOR_RGB, hal::software::MODEL_MONO] {
+                write_software_desc(&mut cpu, AT, size, model);
+                assert_eq!(limits(&mut cpu, AT), (0x600, 0, 2021));
+                write_empty_desc(&mut cpu, AT, size);
+                assert_eq!(limits(&mut cpu, AT), (0, 0, 0));
+            }
+        }
+    }
+
     /// 3dfx's Voodoo3 driver for Direct3D 7 reports 16-bit render
     /// targets and depth buffers alone, so a program that picks its
     /// depths from the description draws in 16 bits.
@@ -309,7 +376,7 @@ mod tests {
         // doesn't transform.
         assert_eq!(read(&mut cpu, 0xD4), 6, "clip planes and blend matrices");
 
-        write_desc(&mut cpu, AT, DESC_V3, Some(voodoo3()));
+        write_hal_descs(&mut cpu, AT, AT + 256, [DESC_V3; 2], voodoo3());
         assert_eq!(read(&mut cpu, 0x9C), DDBD_16, "render target depths");
         assert_eq!(read(&mut cpu, 0xA0), DDBD_16, "depth buffer depths");
 
