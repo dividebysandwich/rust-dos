@@ -1170,11 +1170,9 @@ pub(super) fn load_module(
         && let Some(wrapper) = crate::wrappers::at(l.bus, &path)
     {
         crate::wrappers::left_out(l.bus, &path, wrapper);
-        // Another file of that name isn't the one that the path names.
-        if builtin_for(l.bus, &file).is_none() {
-            return Err(not_found());
-        }
-        return load_module(l, &file, flags, importer);
+        // From the system directory: another file of that name, in some
+        // other folder, isn't what the path names.
+        return load_module(l, &join(SYSTEM_DIR, &file), flags, importer);
     }
 
     // A built-in DLL, by its name alone or in the system directory. Under

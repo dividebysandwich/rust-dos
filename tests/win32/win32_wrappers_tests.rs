@@ -164,8 +164,9 @@ fn a_known_wrapper_loaded_by_its_path_is_the_built_in_dll() {
 
 /// A relative path is looked for beside the program too. The program's
 /// current folder is C:\ here, where there is no such file. Windows 98
-/// loads the file (fixtures/probe-loadlibrary-relative): a known wrapper
-/// gives way on purpose.
+/// loads a file so whose name isn't one of its own DLLs'
+/// (fixtures/probe-loadlibrary-relative); a DDRAW.DLL wasn't probed. A
+/// known wrapper gives way on purpose.
 #[test]
 fn a_known_wrapper_in_a_folder_beside_the_program_is_the_built_in_dll() {
     let dir = folder("wrapper_relative");

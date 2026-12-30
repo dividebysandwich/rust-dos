@@ -6,7 +6,8 @@
 //! the built-in DLL of that name, or none where the machine has none. A
 //! DLL that isn't in the list, by its bytes, loads as any other. That is
 //! this feature's choice, unlike Windows: a listed file isn't loaded by a
-//! path that names it or from the program's folder either.
+//! path that names it, nor, where Windows has no DLL of that name (Glide),
+//! from the program's folder.
 //!
 //! A wrapper that plays a music CD's tracks from files stands in for the
 //! disc, so the files become a disc (`cdrom::tracks`), in a drive of its
