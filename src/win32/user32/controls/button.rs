@@ -167,6 +167,9 @@ pub const HOW_PAINT: u32 = 1;
 /// GetDC gives it.
 pub const HOW_DC: u32 = 2;
 
+/// `P_CLIP` of a painting that leaves the DC's clip region alone.
+const UNCLIPPED: u32 = u32::MAX;
+
 /// The scratch space of painting: the PAINTSTRUCT, then the
 /// DRAWITEMSTRUCT.
 pub const PAINT_SCRATCH: u32 = 112;
@@ -279,14 +282,20 @@ pub fn open(cpu: &mut Cpu, t: &mut Task, next: u16) -> Next {
     }
 }
 
+/// At the step `open` went on to, with the value it went on with: the
+/// DC, or 0 if there is none.
+fn opened(t: &mut Task, value: u32) -> u32 {
+    if t.var(P_HOW) == HOW_PAINT {
+        t.set(P_HDC, value);
+    }
+    t.var(P_HDC)
+}
+
 /// At the step `open` went on to, with the value it went on with: clip
 /// the DC to the control and select the font `font` (0 for the DC's
 /// own). The DC, or 0 if there is none.
 pub fn prepare(cpu: &mut Cpu, t: &mut Task, value: u32, font: u32) -> u32 {
-    if t.var(P_HOW) == HOW_PAINT {
-        t.set(P_HDC, value);
-    }
-    let hdc = t.var(P_HDC);
+    let hdc = opened(t, value);
     if hdc == 0 {
         return 0;
     }
@@ -311,7 +320,9 @@ pub fn close(cpu: &mut Cpu, t: &mut Task, done: u16) -> Next {
         if t.var(P_FONT) != 0 {
             gdi32::dc::select_object(cpu, &[hdc, t.var(P_FONT)]);
         }
-        unclip(cpu, hdc, t.var(P_CLIP));
+        if t.var(P_CLIP) != UNCLIPPED {
+            unclip(cpu, hdc, t.var(P_CLIP));
+        }
     }
     match t.var(P_HOW) {
         HOW_PAINT => Next::call(address_of(cpu, "EndPaint"), &[hwnd, t.scratch], done),
@@ -366,7 +377,6 @@ const K_SETFOCUS: u32 = 7;
 const K_KILLFOCUS: u32 = 8;
 const K_CLICK: u32 = 9;
 const K_SETCHECK: u32 = 10;
-const K_DISABLE: u32 = 11;
 
 /// The steps painting starts at, in every kind of the button's task.
 const STEP_PAINT: u16 = 20;
@@ -488,7 +498,6 @@ pub fn button_proc(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             BS_GROUPBOX => DLGC_STATIC,
             _ => DLGC_BUTTON,
         }),
-        WM_ENABLE if kind == BS_USERBUTTON && wp == 0 => begin(cpu, hwnd, K_DISABLE, &[]),
         WM_ENABLE => repaint(cpu, hwnd, ODA_DRAWENTIRE, 0),
         WM_CREATE => {
             set_state(cpu, hwnd, 0);
@@ -683,11 +692,6 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 Next::Done(0)
             }
         },
-        K_DISABLE => match t.step {
-            0 => repaint_then(cpu, t, ODA_DRAWENTIRE, 0, 1),
-            1 => notify_from(cpu, t, BN_DISABLE, 2),
-            _ => Next::Done(0),
-        },
         K_CLICK => match t.step {
             0 => window::send(cpu, hwnd, WM_LBUTTONDOWN, 0, 0, 1),
             1 => window::send(cpu, hwnd, WM_LBUTTONUP, 0, 0, 2),
@@ -875,11 +879,10 @@ fn settext_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             };
             // The DC reaches over the parent (CS_PARENTDC), and nothing
             // clips a label longer than its box to the box: Windows clears
-            // the parent beside it too, and leaves it so. The place is the
-            // text's for a box that shows an image as well.
+            // the parent beside it too, and leaves it so.
             select_font(cpu, t);
-            let style = style_of(cpu, hwnd) & !(BS_ICON | BS_BITMAP);
-            if let Some((_, _, back)) = group_label(cpu, hwnd, hdc, style) {
+            let style = style_of(cpu, hwnd);
+            if let Some(back) = group_back(cpu, hwnd, hdc, style) {
                 paint::fill(cpu, hdc, back, brush);
                 paint::erase_area(cpu, hwnd, back);
             }
@@ -974,12 +977,13 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     match t.step - STEP_PAINT {
         0 => open(cpu, t, STEP_PAINT + 1),
         1 => {
-            let hdc = prepare(cpu, t, value, 0);
-            if kind == BS_GROUPBOX && hdc != 0 {
+            let hdc = if kind == BS_GROUPBOX {
                 // A label longer than its box goes past it.
-                unclip(cpu, hdc, t.var(P_CLIP));
-                t.set(P_CLIP, 0);
-            }
+                t.set(P_CLIP, UNCLIPPED);
+                opened(t, value)
+            } else {
+                prepare(cpu, t, value, 0)
+            };
             if hdc == 0 {
                 return close(cpu, t, STEP_PAINT + 4);
             }
@@ -1021,7 +1025,8 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     let shown = style & (BS_ICON | BS_BITMAP) == 0
                         || label_rect(cpu, hwnd, hdc, rc, style).is_some();
                     if shown && (action == ODA_FOCUS || whole && b.state & HASFOCUS != 0) {
-                        focus_rect(cpu, hdc, rc);
+                        let r = if push { push_focus(rc) } else { rc };
+                        focus_rect(cpu, hdc, r);
                     }
                     let code = match action {
                         // WM_SETFOCUS and WM_KILLFOCUS tell of the focus,
@@ -1029,6 +1034,9 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                         ODA_FOCUS => return close(cpu, t, STEP_PAINT + 4),
                         ODA_SELECT if b.state & HIGHLIGHTED != 0 => BN_HILITE,
                         ODA_SELECT => BN_UNHILITE,
+                        _ if style & WS_DISABLED != 0 => {
+                            return notify_from(cpu, t, BN_PAINT, STEP_PAINT + 5);
+                        }
                         _ => BN_PAINT,
                     };
                     return notify_from(cpu, t, code, STEP_PAINT + 3);
@@ -1047,6 +1055,8 @@ fn paint_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             close(cpu, t, STEP_PAINT + 4)
         }
         3 => close(cpu, t, STEP_PAINT + 4),
+        // A disabled user button painted whole.
+        5 => notify_from(cpu, t, BN_DISABLE, STEP_PAINT + 3),
         _ => finish(t),
     }
 }
@@ -1257,6 +1267,11 @@ fn draw_label(cpu: &mut Cpu, hwnd: u32, hdc: u32, flags: u32, r: Rect) {
     }
 }
 
+/// Where a push button in `rc` shows that it has the focus.
+fn push_focus(rc: Rect) -> Rect {
+    Rect::new(rc.left + 2, rc.top + 2, rc.right - 2, rc.bottom - 2)
+}
+
 /// A push button, or a check box or radio button with BS_PUSHLIKE
 /// (PB_Paint).
 fn paint_push(cpu: &mut Cpu, hwnd: u32, hdc: u32, action: u32, style: u32, state: u32) {
@@ -1300,8 +1315,7 @@ fn paint_push(cpu: &mut Cpu, hwnd: u32, hdc: u32, action: u32, style: u32, state
         focus = label_rect(cpu, hwnd, hdc, rc, style).is_some();
     }
     if focus && (action == ODA_FOCUS || state & HASFOCUS != 0) {
-        let r = Rect::new(rc.left + 2, rc.top + 2, rc.right - 2, rc.bottom - 2);
-        focus_rect(cpu, hdc, r);
+        focus_rect(cpu, hdc, push_focus(rc));
     }
     if mode != 0 {
         gdi32::dc::set_bk_mode(cpu, &[hdc, mode]);
@@ -1309,8 +1323,8 @@ fn paint_push(cpu: &mut Cpu, hwnd: u32, hdc: u32, action: u32, style: u32, state
 }
 
 /// A check box or a radio button (CB_Paint), or a BS_PUSHBOX, which is a
-/// label alone, and with BS_PUSHLIKE has no background
-/// (fixtures/probe-button-settext).
+/// label alone, and with BS_PUSHLIKE has no background and a push button's
+/// rectangle for the focus (fixtures/probe-button-settext).
 fn paint_check(
     cpu: &mut Cpu,
     hwnd: u32,
@@ -1398,7 +1412,11 @@ fn paint_check(
     // focusr.c).
     if action == ODA_FOCUS || action == ODA_DRAWENTIRE && state & HASFOCUS != 0 {
         let r = Rect::new(rtext.left - 1, rtext.top, rtext.right + 1, rtext.bottom);
-        focus_rect(cpu, hdc, r.intersect(&area));
+        let r = match style & BS_PUSHLIKE {
+            0 => r.intersect(&area),
+            _ => push_focus(client),
+        };
+        focus_rect(cpu, hdc, r);
     }
 }
 
@@ -1411,22 +1429,27 @@ fn paint_group(cpu: &mut Cpu, hwnd: u32, hdc: u32, brush: u32, style: u32) {
     frame.top += height / 2 - 1;
     let flat = if style & BS_FLAT != 0 { BF_FLAT } else { 0 };
     paint::edge(cpu, hdc, frame, EDGE_ETCHED, BF_RECT | flat);
-    let Some((flags, r, back)) = group_label(cpu, hwnd, hdc, style) else {
-        return;
-    };
-    paint::fill(cpu, hdc, back, brush);
-    draw_label(cpu, hwnd, hdc, flags, r);
+    if let Some(back) = group_back(cpu, hwnd, hdc, style) {
+        paint::fill(cpu, hdc, back, brush);
+    }
+    let inner = group_inner(cpu, hwnd);
+    if let Some((flags, r)) = label_rect(cpu, hwnd, hdc, inner, style) {
+        draw_label(cpu, hwnd, hdc, flags, r);
+    }
 }
 
-/// The label of a group box of the style `style`: its DrawText flags, its
-/// place and the part of the frame that is cleared for it. None for an
-/// empty one.
-fn group_label(cpu: &mut Cpu, hwnd: u32, hdc: u32, style: u32) -> Option<(u32, Rect, Rect)> {
+/// The part of the group box `hwnd` that its label goes in.
+fn group_inner(cpu: &mut Cpu, hwnd: u32) -> Rect {
     let rc = client_rect(cpu, hwnd);
-    let inner = Rect::new(rc.left + 7, rc.top - 1, rc.right - 7, rc.bottom + 1);
-    let (flags, r) = label_rect(cpu, hwnd, hdc, inner, style)?;
-    let back = Rect::new(r.left - 1, r.top, r.right + 1, r.bottom + 1);
-    Some((flags, r, back))
+    Rect::new(rc.left + 7, rc.top - 1, rc.right - 7, rc.bottom + 1)
+}
+
+/// The place that a group box of the style `style` clears for its label:
+/// that of its text, for one that shows an image too. None without a text.
+fn group_back(cpu: &mut Cpu, hwnd: u32, hdc: u32, style: u32) -> Option<Rect> {
+    let inner = group_inner(cpu, hwnd);
+    let (_, r) = label_rect(cpu, hwnd, hdc, inner, style & !(BS_ICON | BS_BITMAP))?;
+    Some(Rect::new(r.left - 1, r.top, r.right + 1, r.bottom + 1))
 }
 
 /// Migrate pre-PR save states that stored button state in `control.button.state`

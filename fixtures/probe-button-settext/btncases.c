@@ -10,7 +10,9 @@
    - the update rectangles of the three;
    - how many pixels in the button and outside it have the color of the
      WM_CTLCOLORSTATIC brush (red), of the WM_CTLCOLORBTN brush (blue), of
-     the parent's WM_ERASEBKGND (yellow), or another that isn't green.
+     the parent's WM_ERASEBKGND (yellow), or another that isn't green;
+   - the box around those other pixels, and the one around the black
+     pixels more than three from the button's edges (its label).
 
    "then" is the same after the messages that wait were handled. The log is
    C:\PRB\ and LOG, and ends with "done". Built without the C runtime, once
@@ -43,6 +45,8 @@ typedef struct {
 #define IMAGE 8 /* BM_SETIMAGE by the style */
 #define USERS 16 /* made with USER32's instance */
 #define NONE 64 /* made with no instance */
+#define DLL31 128 /* made with BTNDLL31.DLL's instance */
+#define DLL40 256 /* made with BTNDLL40.DLL's instance */
 #define PICK 32 /* the parent selects a small font as it gives the colors */
 
 static HANDLE log_file;
@@ -127,11 +131,26 @@ static void update(HWND w, const char *who)
         put(" %s %d,%d to %d,%d", who, r.left, r.top, r.right, r.bottom);
 }
 
+static void grow(RECT *r, int x, int y)
+{
+    if (r->right <= r->left)
+        SetRect(r, x, y, x + 1, y + 1);
+    if (x < r->left)
+        r->left = x;
+    if (x >= r->right)
+        r->right = x + 1;
+    if (y < r->top)
+        r->top = y;
+    if (y >= r->bottom)
+        r->bottom = y + 1;
+}
+
 /* The screen's pixels: a window's own DC can be clipped. */
 static void look(const char *when)
 {
     HDC dc = GetDC(0);
     int n[2][4] = { { 0 } }, x, y, at;
+    RECT other = { 0 }, black = { 0 };
     put("  %s:%s;", when, messages);
     messages[0] = 0;
     put(" update");
@@ -145,10 +164,16 @@ static void look(const char *when)
                 continue;
             at = x < 10 || x >= 10 + CW || y < 10 || y >= 10 + CH;
             n[at][c == RED ? 0 : c == BLUE ? 1 : c == YELLOW ? 2 : 3]++;
+            if (c != RED && c != BLUE && c != YELLOW)
+                grow(&other, x - 10, y - 10);
+            if (c == 0 && x >= 13 && x < 7 + CW && y >= 13 && y < 7 + CH)
+                grow(&black, x - 10, y - 10);
         }
     for (at = 0; at < 2; at++)
         put("; %s red %d blue %d yellow %d other %d", at ? "outside" : "in",
             n[at][0], n[at][1], n[at][2], n[at][3]);
+    put("; box %d,%d to %d,%d", other.left, other.top, other.right, other.bottom);
+    put("; black %d,%d to %d,%d", black.left, black.top, black.right, black.bottom);
     put("\r\n");
     ReleaseDC(0, dc);
 }
@@ -174,6 +199,8 @@ static void run(const Case *c, HINSTANCE inst)
     button = CreateWindowExA(0, "BUTTON", c->before, WS_CHILD | WS_VISIBLE | c->style,
                              10, 10, CW, CH, top, (HMENU)7,
                              c->flags & NONE ? 0 :
+                             c->flags & DLL31 ? LoadLibraryA("C:\\PRB\\BTNDLL31.DLL") :
+                             c->flags & DLL40 ? LoadLibraryA("C:\\PRB\\BTNDLL40.DLL") :
                              c->flags & USERS ? GetModuleHandleA("USER32") : inst, 0);
     if (c->flags & FONT) {
         font = CreateFontA(-20, 0, 0, 0, 400, 0, 0, 0, ANSI_CHARSET, 0, 0, 0, 0, "Arial");
@@ -225,6 +252,7 @@ static void run(const Case *c, HINSTANCE inst)
 }
 
 #define TWICE { TEXT, TEXT, TEXT0, END }
+#define FOCUSED { FOCUS, TEXT, PRESS, RELEASE, DISABLE, ENABLE, UNFOCUS, END }
 #define ALL { TEXT, PRESS, RELEASE, FOCUS, UNFOCUS, DISABLE, ENABLE, END }
 
 static const Case cases[] = {
@@ -278,6 +306,23 @@ static const Case cases[] = {
     { "pushbox, pushlike", BS_PUSHBOX | BS_PUSHLIKE, 0, "Old", "New", 0, ALL },
     { "pushbox, lefttext", BS_PUSHBOX | BS_LEFTTEXT, 0, "Old", "New", 0, ALL },
     { "pushbox, right", BS_PUSHBOX | BS_RIGHT, 0, "Old", "New", 0, ALL },
+    { "user with a bitmap", BS_USERBUTTON | BS_BITMAP, 0, "Old", "New", IMAGE, ALL },
+    { "user with an icon", BS_USERBUTTON | BS_ICON, 0, "Old", "New", IMAGE, ALL },
+    { "user, notify, focused", BS_USERBUTTON | BS_NOTIFY, 0, "Old", "New", 0, FOCUSED },
+    { "user, pushlike, focused", BS_USERBUTTON | BS_PUSHLIKE, 0, "Old", "New", 0, FOCUSED },
+    { "user, icon, focused", BS_USERBUTTON | BS_ICON, 0, "Old", "New", IMAGE, FOCUSED },
+    { "pushbox, focused", BS_PUSHBOX, 0, "Old", "New", 0, FOCUSED },
+    { "pushbox, pushlike, focused", BS_PUSHBOX | BS_PUSHLIKE, 0, "Old", "New", 0, FOCUSED },
+    { "user in a hidden parent", BS_USERBUTTON, 0, "Old", "New", HIDDEN,
+      { TEXT, PRESS, RELEASE, DISABLE, ENABLE, END } },
+    { "push in a hidden parent, others", BS_PUSHBUTTON, 0, "Old", "New", HIDDEN,
+      { PRESS, RELEASE, DISABLE, ENABLE, END } },
+    { "check of a DLL for 3.10", BS_CHECKBOX, 0, "Old", "New", DLL31, { TEXT, END } },
+    { "user of a DLL for 3.10", BS_USERBUTTON, 0, "Old", "New", DLL31, { TEXT, END } },
+    { "user, icon, of a DLL for 3.10", BS_USERBUTTON | BS_ICON, 0, "Old", "New", DLL31,
+      { TEXT, END } },
+    { "check of a DLL for 4.0", BS_CHECKBOX, 0, "Old", "New", DLL40, { TEXT, END } },
+    { "user of a DLL for 4.0", BS_USERBUTTON, 0, "Old", "New", DLL40, { TEXT, END } },
     { "check of no instance", BS_CHECKBOX, 0, "Old", "New", NONE, { TEXT, END } },
     { "user of no instance", BS_USERBUTTON, 0, "Old", "New", NONE, { TEXT, END } },
     { "check of USER32's instance", BS_CHECKBOX, 0, "Old", "New", USERS, { TEXT, END } },

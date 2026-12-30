@@ -25,12 +25,14 @@ const USER32: &[&str] = &[
 const GDI32: &[&str] = &["GetPixel"];
 
 const WM_DRAWITEM: i32 = 0x002B;
+const WM_COMMAND: i32 = 0x0111;
 const WM_CTLCOLORBTN: i32 = 0x0135;
 const WM_CTLCOLORSTATIC: i32 = 0x0138;
 const GWL_STYLE: i32 = -16;
 const WS_CHILD: u32 = 0x4000_0000;
 const WS_VISIBLE: u32 = 0x1000_0000;
 const WS_POPUP: u32 = 0x8000_0000;
+const WS_DISABLED: u32 = 0x0800_0000;
 
 const BS_PUSHBUTTON: u32 = 0;
 const BS_CHECKBOX: u32 = 2;
@@ -54,9 +56,9 @@ const BESIDE: (i32, i32) = (100, 15);
 
 /// Makes a button of the style `style` with the label at `label`, sets its
 /// text, and ends with what the parent got meanwhile: 1 for each
-/// WM_CTLCOLORSTATIC, 4 for each WM_CTLCOLORBTN and 16 for each
-/// WM_DRAWITEM; 64 if it is a push button by its style then; and 128 if
-/// the parent's pixel `BESIDE` the button changed.
+/// WM_CTLCOLORSTATIC, 4 for each WM_CTLCOLORBTN, 8 for each WM_COMMAND
+/// and 16 for each WM_DRAWITEM; 64 if it is a push button by its style
+/// then; and 128 if the parent's pixel `BESIDE` the button changed.
 fn program(style: u32, label: u32) -> Vec<u8> {
     let mut data = vec![0u8; 0x100];
     data[PARENT_CLS as usize..][..10].copy_from_slice(b"BtnParent\0");
@@ -94,6 +96,7 @@ fn program(style: u32, label: u32) -> Vec<u8> {
     for (msg, count) in [
         (WM_CTLCOLORSTATIC, 1),
         (WM_CTLCOLORBTN, 4),
+        (WM_COMMAND, 8),
         (WM_DRAWITEM, 16),
     ] {
         let mut other = a.create_label();
@@ -235,15 +238,30 @@ fn a_long_old_label_is_cleared_beside_its_group_box_too() {
     assert_eq!(asked("long", exe), 2 + 128);
 }
 
+/// `program` marked as made for the Windows version 3.`minor`, in the
+/// optional header's subsystem version.
+fn old_program(style: u32, minor: u8) -> Vec<u8> {
+    let mut exe = program(WS_VISIBLE | style, OLD);
+    let pe = u32::from_le_bytes(exe[0x3C..0x40].try_into().unwrap()) as usize;
+    exe[pe + 0x48..][..4].copy_from_slice(&[3, 0, minor, 0]);
+    exe
+}
+
 /// A program made for Windows 3.10 is asked with WM_CTLCOLORBTN for each
 /// kind of button.
 #[test]
 fn an_older_program_is_asked_for_a_buttons_colors() {
     for (name, kind, answer) in [("check", BS_CHECKBOX, 4), ("group", BS_GROUPBOX, 8)] {
-        let mut exe = program(WS_VISIBLE | kind, OLD);
-        let pe = u32::from_le_bytes(exe[0x3C..0x40].try_into().unwrap()) as usize;
-        // The optional header's subsystem version.
-        exe[pe + 0x48..][..4].copy_from_slice(&[3, 0, 10, 0]);
+        let exe = old_program(kind, 10);
         assert_eq!(asked(&format!("old-{name}"), exe), answer, "{name}");
     }
+}
+
+/// A program made for a version before 3.10 draws its user buttons itself,
+/// on BN_PAINT. BN_DISABLE follows for one that is disabled.
+#[test]
+fn an_older_programs_user_button_tells_its_parent() {
+    assert_eq!(asked("old-user", old_program(BS_USERBUTTON, 0)), 4 + 8);
+    let disabled = old_program(BS_USERBUTTON | WS_DISABLED, 0);
+    assert_eq!(asked("old-user-disabled", disabled), 4 + 2 * 8);
 }

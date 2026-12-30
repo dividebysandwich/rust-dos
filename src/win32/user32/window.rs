@@ -685,7 +685,8 @@ fn keep_above_owners(state: &mut State, hwnd: u32, left_topmost: bool) {
 /// each thread's message queue, from KERNEL's GetExeVersion (the task's
 /// expected version) when it makes the queue, and the controls check it
 /// as the window's thread runs their procedure, whatever instance the
-/// window was made with. A process loaded from a save state made before
+/// window was made with. Buttons alone go by the instance
+/// (`instance_version`). A process loaded from a save state made before
 /// the version was kept has 0, and counts as a 4.0 program.
 pub(crate) fn thread_expects_win3(cpu: &mut Cpu, hwnd: u32) -> bool {
     let Some((pid, tid, instance)) = user(cpu).window(hwnd).map(|w| (w.pid, w.tid, w.instance))
