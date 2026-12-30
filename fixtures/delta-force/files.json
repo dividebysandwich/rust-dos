@@ -1,0 +1,13 @@
+{
+ "args": {
+  "installed": {
+   "PROGRAM FILES/NOVALOGIC/DELTA FORCE/DF.EXE": "cb879d5c247b3ca3e073f6c360d6ddcd",
+   "PROGRAM FILES/NOVALOGIC/DELTA FORCE/DF.PFF": "fdf5dc68ab36840ad260c03fd1a45f7b",
+   "PROGRAM FILES/NOVALOGIC/DELTA FORCE/DFBASE.PFF": "3c20101abd2c8161308c97d0246b4cdc"
+  },
+  "disc": {
+   ".": "0b2f0276809f3bf13c11c9729ff37500",
+   "Delta Force (USA).bin": "74473cfcad4ccb7633811a574ba6a8b9"
+  }
+ }
+}

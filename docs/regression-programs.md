@@ -171,7 +171,7 @@ record one before using it. Omikron's is
 | DPMI host: interrupts and callbacks from real mode while the locked stack is in use (nested, DPMI 1.0 section 4.3) | Rebel Assault II `fixtures/rebel-assault-2/pause.plan.json`, 100000 (#3595) | its timer handler is a thread scheduler that loads another thread's SS:ESP, and the thread calls real mode, so IRQs come in real mode with the handler off the locked stack; main shows `#GP(3070)` from 96 s | `/api/exceptions` `total` (0 is right); a probe build's log line in `push_entry` (none in main) | yes |
 | | Alien Legacy `fixtures/alien-legacy/install-solar.plan.json`, 60000 (#3595) | DOS/4GW 1.97: 4,982 of 32,768 entries from real mode on the client's own stack by 246 s; the run drifts in step from 80 s, so the solar system's moving bodies differ at 236 and 246 s | as above | yes |
 | Recompiler, poked code (watched bytes) | Witchaven `EGWH1.EXE`, level 1 (#2248) | 27 shift translations read their count from RAM, `watched` 143,059 on main | `/api/stats` `dynrec.watched` | yes |
-| | Delta Force (built-in Windows, Voodoo3) (#847) | MMX shifts by a poked constant; no plan yet | as above | yes |
+| | Delta Force `fixtures/delta-force/mission1-walk.plan.json` (#847) | MMX shifts by a poked constant | as above | yes |
 | FPU (x87) | Every 3D program; lead with Project IGI, Soldier of Fortune II, Giants | their transforms and lighting run on the FPU | no counter: equal icount and frames; a probe build's log line for the changed case | yes |
 | | Beetle Crazy Cup `urock-race` (#2170) | takes denormal doubles | as above | yes |
 | | Quake (#2101) | sets the control word's precision | as above | yes |
@@ -190,7 +190,8 @@ record one before using it. Omikron's is
 | | IGI 2 `walk.plan.json`, 200000 (#5410) | sums chopped at 53 bits (control word 0E3F): about 14 million a second outdoors, and 4.2% fewer host instructions than with the routine, without the ToadForce's drawing | the control word in the walk; a probe build's `sum_inline`; `tools/icount.py`'s count from 104 s | yes |
 | | DOS Quake `timedemo.plan.json`, 100000 (#4118, #5410) | sums chopped at 24 bits: control word 0C7F in 123 of 154 looks from 8 to 10 s, and 037F, which keeps the routine, in most others. None of its 88 million sums by 110 s is in a block translated under a word that rounds to nearest at 24 or 53 bits | the control word from 8 to 10 s; a probe build's `sum_inline`; `tools/icount.py`'s count from 8 s, 5.4% lower than with the routine | yes |
 | MMX, SSE, 3DNow! | Nocturne `volume1-hq` (#2346) | the MMX lighting loops at 0x464CF0 and 0x465002 | `/api/profile`'s hottest guest places, `dynrec.calls.fallback_top` | yes |
-| | Delta Force, `cpu=pentium_ii` (#847) | MMX shifts; no plan yet | as above | yes |
+| | Delta Force `fixtures/delta-force/mission1-walk.plan.json` (#847) | its terrain, drawn in software with MMX, at 0x0045752D and 0x0045753B | as above | yes |
+| | Zanzarah `first-room-play.plan.json`, 20 to 40 s | the Bink film's MMX loops at 0x30028D40 to 0x30028E87 | as above | yes |
 | Translated code's writes to a frame buffer | Nocturne `volume1-hq`, ToadForce with surfaces ahead on the OpenGL host (#2346) | the lighting pass's `movq` stores into the locked back buffer: 121 million device calls in 20 s on main | `/api/stats` `dynrec.calls.dev`; `/api/profile` `mapped_memory.device` and `video` | GL env for the surfaces ahead |
 | | Quake's software renderer, E4M1 at 1024x768, and Terminator: SkyNET, a start at 640x480, 150000, 5 s (#2346) | VESA linear frame buffer: Quake 168 million writes in 5 s | as above | yes |
 | | Enemy Infestation `fixtures/enemy-infestation/prologue-credits.plan.json`, 150000 (#2620) | a DirectDraw surface that the game locks in the Voodoo3's memory, 800x600 with 8 bits; light on main (f4c8e5f1): 2.2 million device calls in the credits from 106 to 130 s, 1.1 million in the prologue from 50 to 80 s, where the credits made 345 million on a main of #1278's time | as above | yes |
@@ -1136,11 +1137,10 @@ Areas with one or two programs, where a new scene adds most: PowerVR
 (Tomb Raider's two builds, no fixture folder); Voodoo texture setup
 (Leadfoot's Glide race alone); the Voodoo2 2D blitter (Prince of Persia
 3D); the Banshee and Voodoo3 2D engine (Glover and Moto Racer on booted
-images); 32-bit Voodoo3 scanout; MMX (Nocturne; Delta Force has no plan
-yet), with no 3DNow! program; ACM (Demolition Racer); Video 1 (Biosys);
-clipped blits (Stratosphere); a windowed primary's palette (Bedlam);
-COMCTL32 property sheets (Outlaw Racers); TLS (Rage Rally, Demolition
-Racer).
+images); 32-bit Voodoo3 scanout; 3DNow!, with no program; ACM
+(Demolition Racer); Video 1 (Biosys); clipped blits (Stratosphere); a
+windowed primary's palette (Bedlam); COMCTL32 property sheets (Outlaw
+Racers); TLS (Rage Rally, Demolition Racer).
 
 Heavy programs with no plan yet: Soldier of Fortune, Unreal Gold.
 Soldier of Fortune II's plan plays its opening cut scenes and doesn't
@@ -1247,6 +1247,7 @@ the fixture README describes; "built-in 98 SE" is `builtin_windows=true`,
 | Myth III (2001) | 1.3.1 | built-in 98 SE, ToadForce, `pentium_ii`, 128 MB (`fixtures/myth-3/toadforce.conf`) | `fixtures/myth-3/yursgrad-play.plan.json`: Defense of Yursgrad, 40 s into the mission; `yursgrad-battle-450k.plan.json`: the same mission to the first wave's fight at 245 to 275 s | 112500 and 450000, 1995-04-11 12:34:56 |
 | NBA Live 2000 (1999) | English CD, `NBAWIN.EXE` 1.0.0.4, Typical install | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 128 MB (`fixtures/nba-live-2000/voodoo3.conf`) | `fixtures/nba-live-2000/opening.plan.json`: opening movie and Knicks vs. Spurs, through the first possession | 250000, 2000-01-03 12:00:00 |
 | NHL 2000 (1999) | USA alternate rerelease CUE/BIN, Typical install | built-in 98 SE, `svga_voodoo3`, `pentium_ii`, 128 MB (`fixtures/nhl-2000/voodoo3.conf`) | `fixtures/nhl-2000/opening.plan.json`: opening and Buffalo at Dallas exhibition into early play | 100000, 2000-01-03 12:00:00 |
+| Delta Force (1998) | installed | built-in 98 SE, Voodoo3 (software), `pentium_ii`, 128 MB (`fixtures/delta-force/voodoo3.conf`) | `fixtures/delta-force/mission1-walk.plan.json`: through the menus into the first mission, on screen by 100 s, and a walk to 110 s | 150000, 1999-06-01 12:00:00 |
 | Nocturne (1999) | installed | built-in 98 SE, ToadForce, `pentium_ii`, 256 MB (`fixtures/nocturne/toadforce.conf`) | `fixtures/nocturne/volume1-hq.plan.json`: Escape at 35 s, Start, Volume 1, the HQ in 3D from 105 s; `opening.plan.json` (from 1999-11-01): the opening film with no input | 150000, 1999-06-01 12:00:00 |
 | Oni (2001) | installed | built-in 98 SE, ToadForce OpenGL, `pentium_ii`, 256 MB (`oni-oni.conf`) | the training, the fight in the warehouse; no plan yet | `cycles=max` |
 | Outlaw Racers (1998) | Sold Out Software CD of 1999, `SOLDSET.EXE`; each plan sets Hardware Acceleration in `ORCONFIG.EXE` first | built-in 98 SE, Voodoo3, `pentium_ii`, 128 MB (`fixtures/outlaw-racers/voodoo3.conf`) | `fixtures/outlaw-racers/intro-film.plan.json`, `menu-race.plan.json`, `rain-race.plan.json` | 150000, 1999-06-01 12:00:00 |
@@ -1401,6 +1402,7 @@ totals.
 | NBA Live 2000 (CD) | [README](../fixtures/nba-live-2000/README.md) | [`opening.plan.json`](../fixtures/nba-live-2000/opening.plan.json) | [`voodoo3.conf`](../fixtures/nba-live-2000/voodoo3.conf) | [`files.json`](../fixtures/nba-live-2000/files.json) |
 | NFL Football for Windows | [README](../fixtures/nfl-football/README.md) | [`title.plan.json`](../fixtures/nfl-football/title.plan.json), [`title-486.plan.json`](../fixtures/nfl-football/title-486.plan.json), [`practice-snap.plan.json`](../fixtures/nfl-football/practice-snap.plan.json), [`save-open.plan.json`](../fixtures/nfl-football/save-open.plan.json) | [`depth8.conf`](../fixtures/nfl-football/depth8.conf), [`depth16.conf`](../fixtures/nfl-football/depth16.conf), [`trio486.conf`](../fixtures/nfl-football/trio486.conf) | [`files.json`](../fixtures/nfl-football/files.json) |
 | NHL 2000 (CD) | [README](../fixtures/nhl-2000/README.md) | [`opening.plan.json`](../fixtures/nhl-2000/opening.plan.json) | [`voodoo3.conf`](../fixtures/nhl-2000/voodoo3.conf) | [`files.json`](../fixtures/nhl-2000/files.json) |
+| Delta Force (US CD) | [README](../fixtures/delta-force/README.md) | [`mission1-walk.plan.json`](../fixtures/delta-force/mission1-walk.plan.json) | [`voodoo3.conf`](../fixtures/delta-force/voodoo3.conf) | [`files.json`](../fixtures/delta-force/files.json) |
 | Nocturne (CD) | [README](../fixtures/nocturne/README.md) | [`opening.plan.json`](../fixtures/nocturne/opening.plan.json), [`volume1-hq.plan.json`](../fixtures/nocturne/volume1-hq.plan.json) | [`toadforce.conf`](../fixtures/nocturne/toadforce.conf) | [`files.json`](../fixtures/nocturne/files.json) |
 | Outlaw Racers (Sold Out Software CD) | [README](../fixtures/outlaw-racers/README.md) | [`intro-film.plan.json`](../fixtures/outlaw-racers/intro-film.plan.json), [`menu-race.plan.json`](../fixtures/outlaw-racers/menu-race.plan.json), [`rain-race.plan.json`](../fixtures/outlaw-racers/rain-race.plan.json), [`setup95.plan.json`](../fixtures/outlaw-racers/setup95.plan.json) | [`voodoo3.conf`](../fixtures/outlaw-racers/voodoo3.conf), [`setup95.conf`](../fixtures/outlaw-racers/setup95.conf) | [`files.json`](../fixtures/outlaw-racers/files.json), [`setup95.files.json`](../fixtures/outlaw-racers/setup95.files.json) |
 | Over the Reich 1.15 (CD) | [README](../fixtures/over-the-reich/README.md) | [`opening-films.plan.json`](../fixtures/over-the-reich/opening-films.plan.json) | [`voodoo3.conf`](../fixtures/over-the-reich/voodoo3.conf) | [`files.json`](../fixtures/over-the-reich/files.json) |
