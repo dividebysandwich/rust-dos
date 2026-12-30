@@ -595,10 +595,12 @@ to block:
   others aren't computed.
 - **Recorded for the rare ways out.** Where an addition, subtraction,
   logic operation or NEG has flags that only a fault, a store into the
-  block's later bytes, or an exit before an instruction at the page's end
-  (`EXIT_NEXT_PAGE`), could see before an operation that sets them all
-  again (`flags::plan`), it computes only the flags something reads, and
-  stores its kind, size and operands in the `JitCtx` (`JitCtx::lazy`).
+  block's later bytes, or an exit before an instruction could see before
+  an operation that sets them all again (`flags::plan`), it computes only
+  the flags something reads, and stores its kind, size and operands in
+  the `JitCtx` (`JitCtx::lazy`). The exits before an instruction
+  (`BlockData::exits_before`) are those at the page's end
+  (`EXIT_NEXT_PAGE`) and where watched bytes changed (`EXIT_WATCHED`).
   Those ways out work the flags out from the record with the
   interpreter's own `cpu::alu` (`jit_lazy_flags`). Memory operands, which
   may fault, then no longer keep every flag before them alive.
