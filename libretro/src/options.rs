@@ -13,6 +13,7 @@ use crate::ffi::*;
 use rust_dos::config::Win32Locale;
 use rust_dos::keylayout::LAYOUTS;
 use rust_dos::touch::Touch;
+use rust_dos::video::vesa_setup::COMMON_MODES;
 use rust_dos::win32::identity::ToadForceIdentity;
 
 /// Where an option's value goes.
@@ -112,6 +113,8 @@ fn definitions() -> Vec<Definition> {
         let gamma = format!("{}.{}", tenths / 10, tenths % 10);
         (gamma.clone(), gamma)
     }));
+    let mut vesa_modes = configured(&[]);
+    vesa_modes.extend(COMMON_MODES.map(|v| (v.to_string(), v.replace(',', ", "))));
     let mut toadforce_identities = configured(&[]);
     toadforce_identities.extend(
         ToadForceIdentity::ALL.map(|i| (i.name().to_string(), i.describe().to_string())),
@@ -257,6 +260,32 @@ fn definitions() -> Vec<Definition> {
             category: "advanced",
             target: config("emulator", "toadforce_identity"),
             values: toadforce_identities,
+        },
+        Definition {
+            key: "vesa_modes",
+            desc: "More VESA modes",
+            info: "Sizes added to the VESA modes DOS programs find, for those that let you pick a \
+                   larger screen than 1024x768. Only with the SVGA, ToadForce, Voodoo3 or Banshee \
+                   as the display adapter. Changes when no program runs.",
+            category: "video",
+            target: config("emulator", "vesa_modes"),
+            values: vesa_modes,
+        },
+        Definition {
+            key: "vesa_memory",
+            desc: "VESA memory",
+            info: "The megabytes of video memory of the VESA modes. Auto is 4 MB, and more where \
+                   an added mode needs it. Changes when no program runs.",
+            category: "advanced",
+            target: config("emulator", "vesa_memory"),
+            values: configured(&[
+                ("auto", "Auto"),
+                ("4", "4 MB"),
+                ("8", "8 MB"),
+                ("16", "16 MB"),
+                ("32", "32 MB"),
+                ("64", "64 MB"),
+            ]),
         },
         Definition {
             key: "almanac_auto_lookup",

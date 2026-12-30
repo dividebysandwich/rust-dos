@@ -1,7 +1,8 @@
-//! The Super VGA behind the VESA BIOS Extensions: 4 MB of linear video
-//! memory, seen through a 64 KB window at A0000h that banks switch, or
-//! whole through a linear frame buffer high in the physical address space,
-//! and the modes VBE programs pick from, up to 1024x768 with 32-bit color.
+//! The Super VGA behind the VESA BIOS Extensions: linear video memory, seen
+//! through a 64 KB window at A0000h that banks switch, or whole through a
+//! linear frame buffer high in the physical address space, and the modes
+//! VBE programs pick from, up to 1024x768 with 32-bit color. It has 4 MB,
+//! and more memory and modes where the user sets them (`vesa_setup`).
 //!
 //! The standard VGA modes keep the VGA's own planar memory; only VBE modes
 //! use this memory.
@@ -11,8 +12,10 @@ use super::crt::CrtTiming;
 
 /// Physical address of the linear frame buffer.
 pub const LFB_BASE: usize = 0xE000_0000;
-/// Video memory: 4 MB. A ToadForce has more (`Vbe::resize`), which its
-/// own modes and commands use; its VESA BIOS knows these first 4 MB.
+/// Video memory: 4 MB, unless the VESA settings give more
+/// (`Bus::fit_vesa`). A ToadForce has more too (`Vbe::resize`), which its
+/// own modes and commands use; its VESA BIOS knows the first
+/// `Vbe::memory` bytes.
 pub const VRAM_SIZE: usize = 4 << 20;
 /// Size and granularity of the window at A0000h.
 pub const WINDOW_SIZE: usize = 0x10000;
@@ -32,6 +35,23 @@ impl VbeMode {
     pub fn bytes_per_pixel(&self) -> usize {
         (self.bpp as usize).div_ceil(8)
     }
+
+    /// Bytes per scan line, as the mode sets them.
+    pub fn pitch(&self) -> u32 {
+        pitch_of(self.width, self.bpp)
+    }
+
+    /// The bytes of a picture.
+    pub fn picture_bytes(&self) -> usize {
+        self.pitch() as usize * self.height as usize
+    }
+}
+
+/// The bytes per scan line of a mode `width` pixels wide at `bpp` bits a
+/// pixel: in steps of 8, the units of the line length's register (CRTC
+/// 13h). Only widths a user sets need any bytes after the last pixel.
+pub fn pitch_of(width: u16, bpp: u8) -> u32 {
+    (width as u32 * (bpp as u32).div_ceil(8)).next_multiple_of(8)
 }
 
 const fn mode(number: u16, width: u16, height: u16, bpp: u8, timing: CrtTiming) -> VbeMode {
@@ -68,13 +88,29 @@ pub static MODES: [VbeMode; 16] = [
 /// colours. The other cards have the BIOS modes of their own chips.
 pub static OEM_MODES: [VbeMode; 1] = [mode(0x213, 640, 400, 32, CrtTiming::VGA_400)];
 
+/// The modes over 1024x768 that have usual numbers, which the BIOS lists
+/// where the user sets them (`vesa_setup`). VBE 2.0 defines the numbers of
+/// 1280x1024. VESA gave 1600x1200 none: these are the ones that BIOSes of
+/// several vendors have for it.
+pub static HIGHER_MODES: [VbeMode; 8] = [
+    mode(0x107, 1280, 1024, 8, CrtTiming::VESA_1024),
+    mode(0x119, 1280, 1024, 15, CrtTiming::VESA_1024),
+    mode(0x11A, 1280, 1024, 16, CrtTiming::VESA_1024),
+    mode(0x11B, 1280, 1024, 32, CrtTiming::VESA_1024),
+    mode(0x11C, 1600, 1200, 8, CrtTiming::VESA_1200),
+    mode(0x11D, 1600, 1200, 15, CrtTiming::VESA_1200),
+    mode(0x11E, 1600, 1200, 16, CrtTiming::VESA_1200),
+    mode(0x11F, 1600, 1200, 32, CrtTiming::VESA_1200),
+];
+
 /// The bits of a VBE mode number that name the mode: 0-8 for the
 /// standard modes, and 9 and 10 for OEM modes such as S3's 2xxh. Bit 11
 /// asks for a CRTC table, 14 for the linear frame buffer, 15 keeps video
 /// memory.
 pub const MODE_NUMBER: u16 = 0x07FF;
 
-/// The modes the BIOS of `adapter` lists, in order.
+/// The modes the BIOS of `adapter` always lists, in order. Those the user
+/// adds follow them (`Vbe::added`).
 pub fn modes(adapter: Adapter) -> impl Iterator<Item = &'static VbeMode> {
     let oem: &[VbeMode] = if adapter == Adapter::Svga {
         &OEM_MODES
@@ -93,12 +129,13 @@ pub fn adapter_mode(number: u16, adapter: Adapter) -> Option<VbeMode> {
         .map(|m| packed(m, adapter.is_virge()))
 }
 
-/// Mode `number` of the list or of the OEM modes, its "24-bit" colour
+/// Mode `number` of the lists above, its "24-bit" colour
 /// three bytes a pixel with `packed24`.
 pub fn find_mode(number: u16, packed24: bool) -> Option<VbeMode> {
     MODES
         .iter()
         .chain(&OEM_MODES)
+        .chain(&HIGHER_MODES)
         .find(|m| m.number == number & MODE_NUMBER)
         .map(|m| packed(m, packed24))
 }
@@ -115,12 +152,23 @@ pub fn timing_for(height: u16) -> CrtTiming {
         ..=400 => CrtTiming::VGA_400,
         401..=480 => CrtTiming::VESA_480,
         481..=600 => CrtTiming::VESA_600,
-        _ => CrtTiming::VESA_768,
+        601..=768 => CrtTiming::VESA_768,
+        1024 => CrtTiming::VESA_1024,
+        1200 => CrtTiming::VESA_1200,
+        // Of a 16:9 picture, as nearly all of the other heights are.
+        _ => CrtTiming::for_size((height as u32 * 16 / 9) as u16, height),
     }
 }
 
 pub struct Vbe {
     pub vram: Vec<u8>,
+    /// The bytes of it that the VESA BIOS has, a power of two from
+    /// `VRAM_SIZE` on: what it reports, banks, clears and shows modes in.
+    /// All of `vram` but on a ToadForce, whose own memory goes on after it.
+    pub memory: usize,
+    /// The modes the BIOS lists after its adapter's own (`modes`), which
+    /// the user set (`vesa_setup`).
+    pub added: Vec<VbeMode>,
     /// The VBE mode set, if one is, or on an S3 the mode its registers
     /// describe (`video::s3`).
     pub mode: Option<VbeMode>,
@@ -160,6 +208,8 @@ impl Vbe {
     pub fn new() -> Self {
         Self {
             vram: vec![0; VRAM_SIZE],
+            memory: VRAM_SIZE,
+            added: Vec::new(),
             mode: None,
             lfb_base: crate::voodoo::watch::Watched::new(Some(LFB_BASE as u32)),
             lfb: false,
@@ -173,17 +223,28 @@ impl Vbe {
         }
     }
 
+    /// The modes the BIOS of `adapter`, which this memory is on, lists.
+    pub fn listed(&self, adapter: Adapter) -> impl Iterator<Item = VbeMode> {
+        modes(adapter).chain(&self.added).copied()
+    }
+
+    /// The BIOS's mode `number`: `adapter_mode`, or one the user added.
+    pub fn bios_mode(&self, number: u16, adapter: Adapter) -> Option<VbeMode> {
+        let added = || self.added.iter().find(|m| m.number == number & MODE_NUMBER);
+        adapter_mode(number, adapter).or_else(|| added().copied())
+    }
+
     /// Switch to `mode`, clearing video memory unless `keep` is set.
     pub fn set_mode(&mut self, mode: &VbeMode, lfb: bool, keep: bool) {
         self.mode = Some(*mode);
         self.lfb = lfb;
         self.bank = 0;
-        self.pitch = mode.width as u32 * mode.bytes_per_pixel() as u32;
+        self.pitch = mode.pitch();
         self.start = 0;
         self.latched_start = 0;
         self.start_high = 0;
         if !keep {
-            self.vram[..VRAM_SIZE].fill(0);
+            self.vram[..self.memory].fill(0);
         }
     }
 
@@ -206,7 +267,7 @@ impl Vbe {
     /// Where a byte of the window at A0000h is in video memory.
     #[inline]
     pub fn window_offset(&self, offset: usize) -> usize {
-        ((self.bank as usize * WINDOW_SIZE + offset) % VRAM_SIZE) ^ self.host_xor
+        ((self.bank as usize * WINDOW_SIZE + offset) & (self.memory - 1)) ^ self.host_xor
     }
 
     /// Where `len` bytes at physical address `addr` are in the linear
@@ -306,7 +367,7 @@ impl Vbe {
 
     /// Scan lines of video memory at the current pitch.
     pub fn max_lines(&self) -> u32 {
-        (VRAM_SIZE as u32) / self.pitch.max(1)
+        (self.memory as u32) / self.pitch.max(1)
     }
 }
 
@@ -318,6 +379,10 @@ impl Vbe {
         use crate::savestate::State;
         let Vbe {
             vram,
+            // In a section of their own, and only where the user set
+            // some (`save_modes`).
+            memory: _,
+            added: _,
             mode,
             lfb_base,
             lfb,
@@ -340,6 +405,58 @@ impl Vbe {
     }
 }
 
+impl Vbe {
+    /// The memory the BIOS has and the modes the user added, for a saved
+    /// state of a machine whose settings say something of them.
+    pub fn save_modes(&self, w: &mut crate::savestate::Writer) {
+        use crate::savestate::State;
+        (self.memory as u32).save(w);
+        (self.added.len() as u8).save(w);
+        for m in &self.added {
+            State::save(&(m.number, (m.width, m.height, m.bpp)), w);
+        }
+    }
+
+    /// Load what `save_modes` saved, over the memory loaded before.
+    pub fn load_modes(
+        &mut self,
+        r: &mut crate::savestate::Reader,
+    ) -> crate::savestate::Result<()> {
+        use crate::savestate::{State, StateError};
+        let (mut memory, mut count) = (0u32, 0u8);
+        memory.load(r)?;
+        count.load(r)?;
+        let memory = memory as usize;
+        if !memory.is_power_of_two() || !(VRAM_SIZE..=self.vram.len()).contains(&memory) {
+            let what = "video memory of another size than its VESA BIOS has";
+            return Err(StateError::Invalid(what.into()));
+        }
+        self.memory = memory;
+        self.added.clear();
+        for _ in 0..count {
+            let (mut number, mut size) = (0u16, (0u16, 0u16, 0u8));
+            number.load(r)?;
+            size.load(r)?;
+            let (width, height, bpp) = size;
+            let timing = CrtTiming::for_size(width, height);
+            let mode = VbeMode { number, width, height, bpp, timing };
+            if width == 0 || height == 0 || mode.picture_bytes() > memory {
+                let what = "a VESA mode that its video memory can't show";
+                return Err(StateError::Invalid(what.into()));
+            }
+            self.added.push(mode);
+        }
+        // The mode on the screen, saved by its number and size, has the
+        // timing of the user's own size.
+        if let Some(mode) = &mut self.mode
+            && let Some(own) = self.added.iter().find(|m| m.number == mode.number)
+        {
+            mode.timing = own.timing;
+        }
+        Ok(())
+    }
+}
+
 /// The mode is saved by its number, and found again among the modes.
 impl crate::savestate::State for Vbe {
     fn save(&self, w: &mut crate::savestate::Writer) {
@@ -348,6 +465,8 @@ impl crate::savestate::State for Vbe {
     fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
         let Vbe {
             vram,
+            memory: _,
+            added: _,
             mode,
             lfb_base,
             lfb,

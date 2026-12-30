@@ -1845,6 +1845,11 @@ fn changed_settings() -> Settings {
         toadforce_scale: 3,
         toadforce_gamma: Some(1.5),
         toadforce_identity: crate::win32::identity::ToadForceIdentity::Own,
+        vesa: crate::video::vesa_setup::VesaSetup {
+            modes: crate::video::vesa_setup::VesaSetup::parse_modes("1920x1080,854x480x16")
+                .unwrap(),
+            memory: Some(32),
+        },
         capture_dir: PathBuf::from("/home/u/dos captures"),
         record_ui: true,
         record_shader: true,

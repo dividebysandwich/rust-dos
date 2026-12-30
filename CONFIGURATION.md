@@ -623,7 +623,7 @@ all of them run on it.
 
 | `machine` | What programs find | Use it for |
 |---|---|---|
-| `svga` (the default) | A VGA with VESA modes up to 1024x768, and 640x400 in truecolour as mode 213h (an OEM mode of S3 cards such as Diamond's Stealth64 Video) | DOS games |
+| `svga` (the default) | A VGA with VESA modes up to 1024x768 and [any you add](#larger-vesa-modes), and 640x400 in truecolour as mode 213h (an OEM mode of S3 cards such as Diamond's Stealth64 Video) | DOS games |
 | `vga` | An IBM VGA, without VESA modes | Programs that misbehave when they find VESA modes |
 | `ega` | An IBM EGA with an Enhanced Color Display: 16 of 64 colours at 640x350, 60 Hz | Games that look better in their EGA version |
 | `cga` | An IBM CGA: 4 colours at 320x200, 2 at 640x200, 60 Hz | Games of the 1980s, with the composite monitor's colours (`composite`) |
@@ -676,6 +676,42 @@ tried.
 
 `machine` and the 3D cards take effect at the DOS prompt, so a game isn't
 left without the card it set up.
+
+### Larger VESA modes
+
+Some DOS games let you pick any VESA mode the card has, such as those of
+the Build engine (Duke Nukem 3D takes `ScreenWidth` and `ScreenHeight` in
+`DUKE3D.CFG`) and today's ports of old engines. `vesa_modes` adds modes of
+your sizes to the card, such as your screen's own:
+
+```ini
+[emulator]
+vesa_modes=1920x1080
+```
+
+| Setting | Values | What it does |
+|---|---|---|
+| `vesa_modes` | `none` (default), or up to 16 sizes with commas between them | Modes added to the VESA modes that DOS programs find. `1920x1080` adds the size with 8, 15, 16 and 32 bits a pixel, `1920x1080x16` with 16 alone. From 320x200 to 4096x4096 |
+| `vesa_memory` | `auto` (default), 4, 8, 16, 32, 64 | The megabytes of video memory of the VESA modes. `auto` is 4, and more where an added mode needs it: room for two pictures of the largest |
+
+- Programs find the modes by asking the VESA BIOS for its list, as VBE 2.0
+  has them do. A program with a list of its own shows no more sizes than it
+  knows. 1280x1024 and 1600x1200 have the mode numbers that real cards gave
+  them (107h, 119h to 11Fh), for programs that ask for a number. The other
+  sizes are Rust-DOS's own and have numbers from 140h on.
+- They work with `machine=svga`, `svga_toadforce`, `svga_voodoo3` and
+  `svga_banshee`. The other SVGA cards are copies of real chips with 1 or
+  4 MB and their own lists of modes, and don't take more: a warning says so.
+  The modes that Windows programs find don't change.
+- A mode that doesn't fit in a `vesa_memory` you set isn't added, and a
+  warning says how much it needs. With `svga_toadforce`, the memory is part
+  of `toadforce_memory`.
+- 1920x1080 has almost seven times the pixels of 640x480, and a program
+  that draws them on the processor needs about as much more of it. Raise
+  `cycles`, or pick a smaller size, if a game is slow.
+
+Both take effect at the DOS prompt. A save state brings the modes and the
+memory of the machine that saved it.
 
 ### What the game sees and what your computer does
 
@@ -2593,6 +2629,10 @@ order.
   `voodoo_scale`, `voodoo_msaa`, `voodoo_anisotropy`, `voodoo_dither`,
   `voodoo_readback`, `voodoo_scale_shader`, `voodoo_texture_sampling` and
   `voodoo_gamma` set up the 3dfx cards: see [3dfx settings](#3dfx-settings).
+* `vesa_modes` adds VESA modes of other sizes for DOS programs, such as
+  `1920x1080`, and `vesa_memory` sets the video memory they are in: see
+  [larger VESA modes](#larger-vesa-modes). They take effect at the DOS
+  prompt.
 * `powervr=pcx1` or `pcx2` adds a PowerVR 3D card beside the display
   adapter, for games with a PowerVR version: the PCX1 (VideoLogic
   Apocalypse 3D) or the PCX2 (Matrox m3D, VideoLogic Apocalypse 3Dx; see

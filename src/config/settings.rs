@@ -70,6 +70,9 @@ pub struct Settings {
     pub toadforce_gamma: Option<f32>,
     /// The identity the built-in Windows reports for a ToadForce.
     pub toadforce_identity: crate::win32::identity::ToadForceIdentity,
+    /// The modes and the memory of the VESA BIOS (`vesa_modes`,
+    /// `vesa_memory`).
+    pub vesa: crate::video::vesa_setup::VesaSetup,
     /// Where screenshots and recordings go; relative to the working
     /// directory.
     pub capture_dir: PathBuf,
@@ -257,6 +260,7 @@ impl Default for Settings {
             toadforce_scale: 1,
             toadforce_gamma: None,
             toadforce_identity: Default::default(),
+            vesa: Default::default(),
             capture_dir: crate::hostdirs::portable()
                 .map_or_else(|| PathBuf::from("capture"), |p| p.data.join("capture")),
             record_ui: false,
@@ -445,6 +449,10 @@ impl Settings {
             toadforce_scale: config.toadforce_scale.unwrap_or(default.toadforce_scale),
             toadforce_gamma: config.toadforce_gamma.unwrap_or(default.toadforce_gamma),
             toadforce_identity: config.toadforce_identity.unwrap_or(default.toadforce_identity),
+            vesa: crate::video::vesa_setup::VesaSetup {
+                modes: config.vesa_modes.clone().unwrap_or(default.vesa.modes),
+                memory: config.vesa_memory.unwrap_or(default.vesa.memory),
+            },
             capture_dir: config.capture_dir.clone().unwrap_or(default.capture_dir),
             record_ui: config.record_ui.unwrap_or(default.record_ui),
             record_shader: config.record_shader.unwrap_or(default.record_shader),
@@ -732,6 +740,8 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
             ),
         ),
         (Emulator, "toadforce_identity", Some(settings.toadforce_identity.name().to_string())),
+        (Emulator, "vesa_modes", Some(settings.vesa.modes_text())),
+        (Emulator, "vesa_memory", Some(settings.vesa.memory_text())),
         (Emulator, "capture_dir", Some(contract_home(&settings.capture_dir, home))),
         (Emulator, "record_ui", yes_no(settings.record_ui)),
         (Emulator, "record_shader", yes_no(settings.record_shader)),

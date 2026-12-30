@@ -25,6 +25,7 @@ pub mod shader;
 pub mod tandy;
 pub mod text;
 pub mod vbe;
+pub mod vesa_setup;
 pub mod vga;
 
 pub const SCREEN_WIDTH: u32 = 640;

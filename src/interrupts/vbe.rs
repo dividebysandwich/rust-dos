@@ -5,7 +5,7 @@
 use crate::bus::Bus;
 use crate::cpu::Cpu;
 use crate::video::adapter::Adapter;
-use crate::video::vbe::{self, LFB_BASE, MODE_NUMBER, VRAM_SIZE, VbeMode, WINDOW_SIZE};
+use crate::video::vbe::{LFB_BASE, MODE_NUMBER, Vbe, VbeMode, WINDOW_SIZE};
 use crate::video::VideoMode;
 use iced_x86::Register;
 
@@ -16,6 +16,8 @@ const VENDOR_NAME: u16 = 0x0120;
 const PRODUCT_NAME: u16 = 0x0130;
 const PRODUCT_REVISION: u16 = 0x0140;
 const MODE_LIST: u16 = 0x0180;
+/// Where the list is when it has no room there, with the modes a user adds.
+const LONG_MODE_LIST: u16 = 0x0600;
 /// The window function modes point at (WinFuncPtr), for programs that
 /// switch banks with a far call instead of INT 10h.
 pub const WINDOW_FUNCTION: u16 = 0x01C0;
@@ -58,7 +60,7 @@ pub fn install_rom(bus: &mut Bus) {
         bus.write_rom(rom(offset), text);
     }
     bus.write_rom(rom(WINDOW_FUNCTION), &[0xFE, 0x39, crate::bios::SERVICE_VBE_WINDOW, 0xCB]);
-    bus.write_rom(rom(PM_TABLE), &pm_table());
+    bus.write_rom(rom(PM_TABLE), &pm_table(bus.vbe.memory));
     super::vbe_tseng::install_rom(bus);
 }
 
@@ -74,6 +76,27 @@ const PM_SET_WINDOW: &[u8] = &[
     0x66, 0xEF,             // out dx,ax      ; index, then data at 3D5h
     0x58,                   // pop eax
     0x5A,                   // pop edx
+    0xC3,                   // ret
+];
+
+/// Set Window over more than the 256 banks (16 MB) that CRTC 6Ah counts:
+/// 6Bh has the bank's bits from 8 on.
+#[rustfmt::skip]
+const PM_SET_WIDE_WINDOW: &[u8] = &[
+    0x53,                   // push ebx
+    0x52,                   // push edx
+    0x50,                   // push eax
+    0x89, 0xD3,             // mov ebx,edx
+    0x66, 0xBA, 0xD4, 0x03, // mov dx,3D4h
+    0xB0, 0x6A,             // mov al,6Ah
+    0x88, 0xDC,             // mov ah,bl
+    0x66, 0xEF,             // out dx,ax
+    0xB0, 0x6B,             // mov al,6Bh
+    0x88, 0xFC,             // mov ah,bh
+    0x66, 0xEF,             // out dx,ax
+    0x58,                   // pop eax
+    0x5A,                   // pop edx
+    0x5B,                   // pop ebx
     0xC3,                   // ret
 ];
 
@@ -147,11 +170,16 @@ const PM_PORTS: &[u8] = &[0xD4, 0x03, 0xD5, 0x03, 0xDA, 0x03, 0xC8, 0x03, 0xC9, 
 
 /// The table function 0Ah returns: the offsets of the three routines and
 /// of the port list, then the list and the 32-bit code, each routine
-/// ending in a near RET.
-fn pm_table() -> Vec<u8> {
+/// ending in a near RET. `memory` is the bytes of video memory banks reach.
+fn pm_table(memory: usize) -> Vec<u8> {
+    let set_window = if memory / WINDOW_SIZE > 0x100 {
+        PM_SET_WIDE_WINDOW
+    } else {
+        PM_SET_WINDOW
+    };
     let mut table = vec![0u8; 8];
     let mut offsets = Vec::new();
-    for part in [PM_SET_WINDOW, PM_SET_DISPLAY_START, PM_SET_PALETTE, PM_PORTS] {
+    for part in [set_window, PM_SET_DISPLAY_START, PM_SET_PALETTE, PM_PORTS] {
         offsets.push(table.len() as u16);
         table.extend_from_slice(part);
     }
@@ -211,7 +239,7 @@ pub fn handle(cpu: &mut Cpu) {
             let table = if cpu.bus.mach64() {
                 crate::mach64::bios::pm_table(cpu.bus.mach64.io_base())
             } else {
-                pm_table()
+                pm_table(cpu.bus.vbe.memory)
             };
             cpu.bus.write_rom(rom(PM_TABLE), &table);
             cpu.set_es(ROM_SEGMENT);
@@ -244,22 +272,31 @@ fn ddc(cpu: &mut Cpu, addr: usize) -> u16 {
     }
 }
 
-/// The mode numbers of the BIOS of `adapter`, ending in FFFFh.
-fn mode_list(adapter: Adapter) -> Vec<u8> {
-    let mut list: Vec<u8> = vbe::modes(adapter)
+/// The mode numbers of the BIOS of `adapter`, whose memory is `vbe`, ending
+/// in FFFFh.
+fn mode_list(vbe: &Vbe, adapter: Adapter) -> Vec<u8> {
+    let mut list: Vec<u8> = vbe
+        .listed(adapter)
         .flat_map(|m| m.number.to_le_bytes())
         .collect();
     list.extend([0xFF, 0xFF]);
     list
 }
 
+/// Where a mode list of `len` bytes is in the ROM.
+fn list_offset(len: usize) -> u16 {
+    if MODE_LIST as usize + len <= WINDOW_FUNCTION as usize {
+        MODE_LIST
+    } else {
+        LONG_MODE_LIST
+    }
+}
+
 /// Write the mode list of the BIOS of `adapter` into the ROM, where the
 /// VbeInfoBlock of VBE 1.x callers points.
 pub fn install_mode_list(bus: &mut Bus, adapter: Adapter) {
-    let list = mode_list(adapter);
-    // The list ends before the window function that follows it.
-    assert!(MODE_LIST as usize + list.len() <= WINDOW_FUNCTION as usize);
-    bus.write_rom(rom(MODE_LIST), &list);
+    let list = mode_list(&bus.vbe, adapter);
+    bus.write_rom(rom(list_offset(list.len())), &list);
 }
 
 /// Function 00h: the VbeInfoBlock. Callers asking for VBE 2.0 (with "VBE2"
@@ -280,11 +317,12 @@ fn controller_info(cpu: &mut Cpu, addr: usize) -> u16 {
     block[4..6].copy_from_slice(&0x0200u16.to_le_bytes());
     // Capabilities: the DAC can switch to 8 bits per color.
     block[10..14].copy_from_slice(&1u32.to_le_bytes());
-    block[18..20].copy_from_slice(&((VRAM_SIZE / 0x10000) as u16).to_le_bytes());
+    let list = mode_list(&cpu.bus.vbe, *cpu.bus.vga.adapter);
+    let banks = (cpu.bus.vbe.memory / WINDOW_SIZE) as u16;
+    block[18..20].copy_from_slice(&banks.to_le_bytes());
     if vbe2 {
         // The mode list in the reserved area, the strings in OemData.
         let in_buffer = |at: usize| (seg as u32) << 16 | off.wrapping_add(at as u16) as u32;
-        let list = mode_list(*cpu.bus.vga.adapter);
         block[34..34 + list.len()].copy_from_slice(&list);
         block[14..18].copy_from_slice(&in_buffer(34).to_le_bytes());
         block[20..22].copy_from_slice(&0x0200u16.to_le_bytes());
@@ -296,7 +334,7 @@ fn controller_info(cpu: &mut Cpu, addr: usize) -> u16 {
         }
     } else {
         block[6..10].copy_from_slice(&far(oem_string).to_le_bytes());
-        block[14..18].copy_from_slice(&far(MODE_LIST).to_le_bytes());
+        block[14..18].copy_from_slice(&far(list_offset(list.len())).to_le_bytes());
     }
     write_bytes(&mut cpu.bus, addr, &block);
     SUCCESS
@@ -326,11 +364,10 @@ pub(super) fn color_masks(bpp: u8) -> [u8; 8] {
 /// real PC too; `game_fixes` patches the ones known
 /// (`whales-voyage-vesa-intro`).
 fn mode_info(cpu: &mut Cpu, number: u16, addr: usize) -> u16 {
-    let Some(mode) = vbe::adapter_mode(number, *cpu.bus.vga.adapter) else {
+    let Some(mode) = cpu.bus.vbe.bios_mode(number, *cpu.bus.vga.adapter) else {
         return FAILED;
     };
     let mut block = [0u8; 256];
-    let pitch = mode.width as usize * mode.bytes_per_pixel();
     // Supported, extended information, color, graphics, linear frame buffer.
     block[0..2].copy_from_slice(&0x009Bu16.to_le_bytes());
     block[2] = 0x07; // window A: there, readable, writable
@@ -339,7 +376,7 @@ fn mode_info(cpu: &mut Cpu, number: u16, addr: usize) -> u16 {
     block[8..10].copy_from_slice(&0xA000u16.to_le_bytes());
     let window_function = (ROM_SEGMENT as u32) << 16 | WINDOW_FUNCTION as u32;
     block[12..16].copy_from_slice(&window_function.to_le_bytes());
-    block[16..18].copy_from_slice(&(pitch as u16).to_le_bytes());
+    block[16..18].copy_from_slice(&(mode.pitch() as u16).to_le_bytes());
     block[18..20].copy_from_slice(&mode.width.to_le_bytes());
     block[20..22].copy_from_slice(&mode.height.to_le_bytes());
     block[22] = 8; // character cell
@@ -348,7 +385,7 @@ fn mode_info(cpu: &mut Cpu, number: u16, addr: usize) -> u16 {
     block[25] = mode.bpp;
     block[26] = 1; // banks
     block[27] = if mode.bpp == 8 { 4 } else { 6 }; // packed pixel or direct color
-    let pages = VRAM_SIZE / (pitch * mode.height as usize);
+    let pages = cpu.bus.vbe.memory / mode.picture_bytes();
     block[29] = (pages - 1).min(255) as u8;
     block[30] = 1;
     block[31..39].copy_from_slice(&color_masks(mode.bpp));
@@ -381,7 +418,7 @@ fn no_frame_buffer(bus: &Bus) -> bool {
 /// card memory goes on after it (chapter 4 of `docs/toadforce-spec.md`).
 /// The other adapters have no memory there, and their display wraps.
 fn past_bios_memory(bus: &Bus, start: u32, pitch: u32, height: u16) -> bool {
-    bus.toadforce() && start as u64 + pitch as u64 * height as u64 > VRAM_SIZE as u64
+    bus.toadforce() && start as u64 + pitch as u64 * height as u64 > bus.vbe.memory as u64
 }
 
 /// Function 02h: set mode BX (bit 14 with the linear frame buffer, bit 15
@@ -392,7 +429,7 @@ fn set_mode(cpu: &mut Cpu, bx: u16) -> u16 {
         super::int10::set_mode(cpu, (bx & 0x7F) as u8 | if keep { 0x80 } else { 0 });
         return SUCCESS;
     }
-    let Some(mode) = vbe::adapter_mode(bx, *cpu.bus.vga.adapter) else {
+    let Some(mode) = cpu.bus.vbe.bios_mode(bx, *cpu.bus.vga.adapter) else {
         let line = format!(
             "[BIOS] VESA mode {:03X}h isn't one of this BIOS's",
             bx & MODE_NUMBER
@@ -432,12 +469,13 @@ pub fn enter_mode(bus: &mut Bus, mode: &VbeMode, lfb: bool, keep: bool) {
     // The clear writes card memory: what a ToadForce's host renderer
     // drew there is read back first, so that it doesn't come back over
     // the black, and its copies of those bytes are stale after it.
+    let memory = bus.vbe.memory;
     if !keep {
-        bus.toadforce_touch(0, VRAM_SIZE);
+        bus.toadforce_touch(0, memory);
     }
     bus.vbe.set_mode(mode, lfb, keep);
     if !keep {
-        bus.toadforce_wrote(0, VRAM_SIZE);
+        bus.toadforce_wrote(0, memory);
     }
     bus.video_mode = VideoMode::Vesa;
     // The VGA side runs as a 256-color mode, at the mode's own timing.
@@ -479,7 +517,8 @@ fn save_restore_state(cpu: &mut Cpu) -> u16 {
         }
         0x02 => {
             let mode = cpu.bus.guest_read_16((addr) as u32);
-            if let Some(m) = vbe::adapter_mode(mode, *cpu.bus.vga.adapter).filter(|_| mode != 0) {
+            let saved = cpu.bus.vbe.bios_mode(mode, *cpu.bus.vga.adapter);
+            if let Some(m) = saved.filter(|_| mode != 0) {
                 let m = &m;
                 let pitch = cpu.bus.guest_read_32((addr + 6) as u32);
                 let start = cpu.bus.guest_read_32((addr + 10) as u32);
@@ -495,7 +534,8 @@ fn save_restore_state(cpu: &mut Cpu) -> u16 {
                 if cpu.bus.vbe.mode != Some(*m) {
                     enter_mode(&mut cpu.bus, m, lfb, true);
                 }
-                cpu.bus.vbe.bank = cpu.bus.guest_read_32((addr + 2) as u32) % (VRAM_SIZE / WINDOW_SIZE) as u32;
+                let banks = (cpu.bus.vbe.memory / WINDOW_SIZE) as u32;
+                cpu.bus.vbe.bank = cpu.bus.guest_read_32((addr + 2) as u32) % banks;
                 cpu.bus.vbe.pitch = pitch;
                 cpu.bus.vbe_offset_follow();
                 cpu.bus.vbe.start = start;
@@ -517,7 +557,7 @@ fn window(cpu: &mut Cpu) -> u16 {
     match cpu.get_reg8(Register::BH) {
         0x00 => {
             let bank = cpu.dx() as usize;
-            if bank >= VRAM_SIZE / WINDOW_SIZE {
+            if bank >= cpu.bus.vbe.memory / WINDOW_SIZE {
                 return FAILED;
             }
             cpu.bus.vbe.bank = bank as u32;
@@ -558,13 +598,14 @@ fn scan_line_length(cpu: &mut Cpu) -> u16 {
         return INVALID_NOW;
     };
     let bytes_per_pixel = mode.bytes_per_pixel() as u32;
+    let memory = cpu.bus.vbe.memory as u32;
     let pitch = match cpu.get_reg8(Register::BL) {
         0x00 => cpu.cx() as u32 * bytes_per_pixel,
         0x01 => cpu.bus.vbe.pitch,
         0x02 => cpu.cx() as u32,
         0x03 => {
             // In the steps of 8 bytes lengths are set in.
-            let max = (VRAM_SIZE as u32 / mode.height as u32).min(0xFFFF) / 8 * 8;
+            let max = (memory / mode.height as u32).min(0xFFFF) / 8 * 8;
             cpu.set_bx(max as u16);
             cpu.set_cx((max / bytes_per_pixel) as u16);
             cpu.set_dx(mode.height);
@@ -576,7 +617,8 @@ fn scan_line_length(cpu: &mut Cpu) -> u16 {
         // Whole pixels, in steps of 8 bytes, and a screen that fits.
         let pitch = pitch.div_ceil(8) * 8;
         let pitch = pitch.div_ceil(bytes_per_pixel) * bytes_per_pixel;
-        if pitch < mode.width as u32 * bytes_per_pixel || pitch * mode.height as u32 > VRAM_SIZE as u32 || pitch > 0xFFFF {
+        let fits = pitch as u64 * mode.height as u64 <= memory as u64;
+        if pitch < mode.width as u32 * bytes_per_pixel || !fits || pitch > 0xFFFF {
             return INVALID_NOW;
         }
         // From the display start as it is, too.
@@ -614,7 +656,7 @@ fn display_start(cpu: &mut Cpu) -> Option<u16> {
     match cpu.get_reg8(Register::BL) {
         bl @ (0x00 | 0x80) => {
             let start = cpu.dx() as u32 * pitch + cpu.cx() as u32 * bytes_per_pixel;
-            if start as usize + pitch as usize * mode.height as usize > VRAM_SIZE {
+            if start as usize + pitch as usize * mode.height as usize > cpu.bus.vbe.memory {
                 return Some(FAILED);
             }
             cpu.bus.vbe.start = start;

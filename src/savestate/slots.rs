@@ -106,8 +106,8 @@ pub fn decode(data: &[u8]) -> Result<(Header, Vec<u8>), String> {
 }
 
 /// The settings of the hardware a state is of, as configuration text:
-/// the processor, the memory, the sound, the display adapter, its
-/// monitor and the identity a ToadForce reports, the network card, the
+/// the processor, the memory, the sound, the display adapter, the modes
+/// and the memory of its VESA BIOS, its monitor and the identity a ToadForce reports, the network card, the
 /// built-in Windows, and the speed. What differs from the defaults is
 /// written, and whether there is a network card or the built-in Windows,
 /// a ToadForce's identity and the processor always: the model the
@@ -266,6 +266,9 @@ fn with_machine(base: &Settings, from: &Settings) -> Settings {
         // What the built-in Windows reported to the state's program, which
         // the bus doesn't save (`Bus::toadforce_identity`).
         toadforce_identity: from.toadforce_identity,
+        // The state brings the modes and the memory themselves
+        // (`Vbe::save_modes`).
+        vesa: from.vesa.clone(),
         // Whether the state's Windows programs run on the built-in Windows,
         // with its system files on C: (`win32::dll_files`).
         win32: from.win32,

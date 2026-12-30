@@ -706,6 +706,14 @@ fn setting(imported: &mut Imported, section: &str, key: &str, value: &str) {
             "auto" => {}
             _ => unknown(imported),
         },
+        // The video memory in megabytes, -1 for DOSBox's choice: less than
+        // 4 MB is less than any of this Super VGA's.
+        ("dosbox" | "video", "vmemsize") => match first.parse::<i32>() {
+            Ok(mb @ (8 | 16 | 32 | 64)) => imported.set("emulator", "vesa_memory", mb.to_string()),
+            Ok(_) => {}
+            Err(_) if first == "auto" => {}
+            Err(_) => unknown(imported),
+        },
         ("dosbox", "memsize") => match first.parse::<usize>() {
             Ok(mb) => imported.set("emulator", "memsize", mb.clamp(crate::config::MIN_MEMSIZE, crate::config::MAX_MEMSIZE).to_string()),
             Err(_) => unknown(imported),

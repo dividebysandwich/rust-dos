@@ -418,6 +418,11 @@ impl Item {
                 use crate::win32::identity::ToadForceIdentity;
                 each(s, ToadForceIdentity::ALL, |s, identity| s.toadforce_identity = identity)
             }
+            VesaModes => each(s, s.vesa.mode_choices(), |s, modes| s.vesa.modes = modes),
+            VesaMemory => {
+                let sizes = crate::video::vesa_setup::MEMORY_SIZES.map(Some);
+                each(s, [None].into_iter().chain(sizes), |s, memory| s.vesa.memory = memory)
+            }
             PowerVrFilter => {
                 use crate::powervr::tsp::Filter;
                 each(s, [Filter::Auto, Filter::Point, Filter::Bilinear], |s, filter| s.powervr_filter = filter)

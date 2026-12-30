@@ -177,6 +177,10 @@ pub(super) enum Item {
     ToadForceGamma,
     /// The identity the built-in Windows reports for a ToadForce.
     ToadForceIdentity,
+    /// The modes added to the VESA BIOS's.
+    VesaModes,
+    /// The memory of the VESA BIOS.
+    VesaMemory,
     Memsize,
     /// Expanded memory and upper memory blocks.
     Ems,
@@ -390,6 +394,7 @@ impl Item {
                 | ToadForceMemory
                 | ToadForceGamma
                 | ToadForceIdentity
+                | VesaMemory
                 | Win32Depth
                 | Win32SetupList
                 | IdeHardDisks
@@ -420,6 +425,7 @@ impl Item {
             ToadForceMemory => "ToadForce memory",
             ToadForceGamma => "ToadForce gamma",
             ToadForceIdentity => "ToadForce identity",
+            VesaMemory => "VESA memory",
             Vfx1Port => "VFX1 card port",
             Vfx1StereoBios => "VFX1 glasses' 3D BIOS",
             IpxIrq => "IPX IRQ",
@@ -519,6 +525,8 @@ impl Item {
             ToadForceScale => "  ToadForce OpenGL size",
             ToadForceGamma => "  ToadForce gamma",
             ToadForceIdentity => "  ToadForce identity",
+            VesaModes => "More VESA modes",
+            VesaMemory => "  VESA memory",
             Ems => "Expanded memory (EMS)",
             Umb => "Upper memory (UMB)",
             DosHigh => "DOS high",
@@ -801,6 +809,7 @@ impl Item {
             Item::ToadForceMemory | Item::ToadForceGamma | Item::ToadForceIdentity => {
                 s.machine.is_toadforce()
             }
+            Item::VesaModes | Item::VesaMemory => s.machine.takes_vesa_modes(),
             Item::VeriteMhz | Item::VeriteRom => {
                 s.machine.is_verite() && s.verite.risc == crate::verite::Risc::Lle
             }
@@ -1076,6 +1085,11 @@ impl Item {
             VeriteIrq => s.verite.irq.to_string(),
             ToadForceMemory => format!("{} MB", s.toadforce_memory),
             ToadForceIdentity => s.toadforce_identity.describe().to_string(),
+            VesaModes => s.vesa.modes_text().replace(',', ", "),
+            VesaMemory => match s.vesa.memory {
+                Some(megabytes) => format!("{megabytes} MB"),
+                None => format!("auto ({} MB)", s.vesa.memory_bytes() >> 20),
+            },
             ToadForceScale => format!("{}x", s.toadforce_scale),
             ToadForceGamma => match s.toadforce_gamma {
                 None => "Off".to_string(),

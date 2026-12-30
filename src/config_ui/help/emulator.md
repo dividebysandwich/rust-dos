@@ -299,6 +299,24 @@ How the PowerVR card smooths textures:
   filtering off the card itself still blends two levels.
 - **Bilinear**: smoothed, even where the game turns filtering off.
 
+# More VESA modes {#vesa-modes}
+
+Sizes added to the VESA modes that DOS programs find, for the ones that
+let you pick a larger screen than 1024x768, such as Duke Nukem 3D and
+other games of its engine. Each size comes in 256 colours and in 15-, 16-
+and 32-bit colour. A program that knows only the sizes of its time doesn't
+offer them. Larger pictures take much more of the emulated processor.
+
+`vesa_modes` in the configuration file takes any size from 320x200 to
+4096x4096, such as your screen's own: `vesa_modes=1920x1080,1366x768`.
+
+# VESA memory {#vesa-memory}
+
+The video memory of the card's VESA modes. **auto** is 4 MB, and more
+where an added mode needs it, with room for a second picture that games
+flip to. A few old programs can't count more than 4 MB: they are the
+reason to set less.
+
 # Vérité RISC {#verite-risc}
 
 How the Rendition Vérité runs the microcode programs load into it:

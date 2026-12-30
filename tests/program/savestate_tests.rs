@@ -14,6 +14,7 @@ use rust_dos::interrupts::int10;
 use rust_dos::joystick::{JoystickSettings, JoystickType};
 use rust_dos::savestate::{StateError, machine};
 use rust_dos::video::adapter::{Adapter, VideoSetup};
+use rust_dos::video::vesa_setup::VesaSetup;
 use rust_dos::video::{self, Frame, bios};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -337,6 +338,33 @@ fn a_loaded_machine_shows_the_same_picture() {
     int10(&mut a, 0x4F07, 0);
     a.bus.vga.latch_start_address();
     shows_the_same_after_a_load("VESA 111h", Adapter::Svga, &mut a);
+
+    // A mode of a size the user added, in more memory than the card has
+    // without it: the state brings both.
+    let mut a = video_machine(Adapter::Svga);
+    a.bus.vesa.modes = VesaSetup::parse_modes("1920x1080x32").unwrap();
+    a.bus.fit_vesa();
+    let number = a.bus.vbe.added[0].number;
+    int10(&mut a, 0x4F02, 0x4000 | number);
+    let last = video::vbe::LFB_BASE + 1920 * 1080 * 4 - 4;
+    for i in 0..4 {
+        a.bus.write_8(last + i, 0x80 + i as u8);
+    }
+    a.bus.vga.latch_start_address();
+    let timing = a.bus.vga.timing();
+    shows_the_same_after_a_load("VESA 1920x1080", Adapter::Svga, &mut a);
+    let mut b = video_machine(Adapter::Svga);
+    machine::load(&mut b, &machine::save(&mut a)).unwrap();
+    assert_eq!((b.bus.vbe.memory, b.bus.vbe.vram.len()), (16 << 20, 16 << 20));
+    assert_eq!(b.bus.vbe.added, a.bus.vbe.added);
+    assert_eq!(b.bus.vga.timing(), timing);
+    int10(&mut b, 0x4F02, 0x4000 | number);
+    assert_eq!(b.ax(), 0x004F);
+    // And a state of a machine without it takes both away.
+    let mut plain = video_machine(Adapter::Svga);
+    machine::load(&mut b, &machine::save(&mut plain)).unwrap();
+    assert_eq!((b.bus.vbe.memory, b.bus.vbe.vram.len()), (4 << 20, 4 << 20));
+    assert!(b.bus.vbe.added.is_empty());
 
     // Text with colours, on the VGA and on a Hercules card.
     for adapter in [Adapter::Vga, Adapter::Hercules] {

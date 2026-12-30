@@ -18,6 +18,7 @@ use crate::video::adapter::Adapter;
 use crate::video::composite::{CompositeEra, CompositeMode};
 use crate::video::mono::Monochrome;
 use crate::video::shader::{Shader, Upscaler};
+use crate::video::vesa_setup::VesaSetup;
 use std::path::{Path, PathBuf};
 
 /// The least and the most RAM there is, in MB (`memsize`): the most with
@@ -260,6 +261,19 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                  svga_ati_3drage, svga_ati_3drage2, svga_toadforce, svga_et4000, \
                                  vga, ega, cga, tandy, pcjr or hercules)",
                                 value
+                            )),
+                        },
+                        "vesa_modes" => match VesaSetup::parse_modes(value) {
+                            Ok(modes) => config.vesa_modes = Some(modes),
+                            Err(e) => warn(format!(
+                                "invalid vesa_modes '{value}' (none, or sizes such as \
+                                 1920x1080,1280x720x16): {e}"
+                            )),
+                        },
+                        "vesa_memory" => match VesaSetup::parse_memory(value) {
+                            Some(memory) => config.vesa_memory = Some(memory),
+                            None => warn(format!(
+                                "invalid vesa_memory '{value}' (auto, 4, 8, 16, 32 or 64)"
                             )),
                         },
                         "voodoo" => match parse_bool(value) {
@@ -1113,6 +1127,12 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
     if let Some(mb) = config.memsize.filter(|&mb| mb > cpu.max_memsize()) {
         warnings.push(format!("memsize {} MB is more than a {} takes: {} MB", mb, cpu.describe(), cpu.max_memsize()));
     }
+    // Modes that the card doesn't take, or hasn't the memory for.
+    let vesa = VesaSetup {
+        modes: config.vesa_modes.clone().unwrap_or_default(),
+        memory: config.vesa_memory.unwrap_or_default(),
+    };
+    warnings.extend(vesa.problems(config.machine.unwrap_or_default()));
     if vr_before_auto {
         config.vr.from_before_auto();
     }

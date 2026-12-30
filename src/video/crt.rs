@@ -86,6 +86,75 @@ impl CrtTiming {
         retrace_end: 777,
     };
 
+    /// 1280x1024 at 60 Hz (108 MHz pixel clock, 1688 dots, 63.981 kHz).
+    pub const VESA_1024: Self = Self {
+        line_ns: 15_630,
+        hdisplay_ns: 11_852,
+        total: 1066,
+        display: 1024,
+        retrace_start: 1025,
+        retrace_end: 1028,
+    };
+    /// 1600x1200 at 60 Hz (162 MHz pixel clock, 2160 dots, 75 kHz).
+    pub const VESA_1200: Self = Self {
+        line_ns: 13_333,
+        hdisplay_ns: 9_877,
+        total: 1250,
+        display: 1200,
+        retrace_start: 1201,
+        retrace_end: 1204,
+    };
+
+    /// The timing of a mode of any size, at 60 Hz: VESA's own for the sizes
+    /// above (Display Monitor Timings), and for others what VESA's formula
+    /// gives (`cvt`). Modes less than 640 pixels wide are shown doubled,
+    /// and have the timing of the doubled lines.
+    pub fn for_size(width: u16, height: u16) -> Self {
+        match (width, height) {
+            (640, 480) => Self::VESA_480,
+            (800, 600) => Self::VESA_600,
+            (1024, 768) => Self::VESA_768,
+            (1280, 1024) => Self::VESA_1024,
+            (1600, 1200) => Self::VESA_1200,
+            (..640, _) => Self::cvt(2 * width as u32, 2 * height as u32),
+            _ => Self::cvt(width as u32, height as u32),
+        }
+    }
+
+    /// The timing that VESA's Coordinated Video Timings standard (version
+    /// 1.1, the formula for CRT blanking) gives a picture of `width` by
+    /// `height` at 60 Hz.
+    pub fn cvt(width: u32, height: u32) -> Self {
+        // The sync's lines tell a monitor the picture's shape.
+        let shape = |w: u32, h: u32| height.is_multiple_of(h) && height / h * w == width;
+        let sync = match () {
+            _ if shape(4, 3) => 4,
+            _ if shape(16, 9) => 5,
+            _ if shape(16, 10) => 6,
+            _ if shape(5, 4) || shape(15, 9) => 7,
+            _ => 10,
+        };
+        // At least 550 us of sync and back porch, after a front porch of 3
+        // lines, and a back porch of at least 6.
+        let line_us = (1_000_000.0 / 60.0 - 550.0) / (height + 3) as f64;
+        let after = ((550.0 / line_us) as u32 + 1).max(sync + 6);
+        // The part of a line that is blank, in percent, and its dots in
+        // steps of two characters.
+        let blank = (30.0 - 0.3 * line_us).max(20.0);
+        let active = width.next_multiple_of(8);
+        let dots = active + (active as f64 * blank / (100.0 - blank)) as u32 / 16 * 16;
+        // The pixel clock in steps of 0.25 MHz.
+        let mhz = (dots as f64 / line_us * 4.0).floor() / 4.0;
+        Self {
+            line_ns: (dots as f64 * 1000.0 / mhz).round() as u32,
+            hdisplay_ns: (width as f64 * 1000.0 / mhz).round() as u32,
+            total: height + 3 + after,
+            display: height,
+            retrace_start: height + 3,
+            retrace_end: height + 3 + sync,
+        }
+    }
+
     /// The timing a VGA produces from its registers: the pixel clock from
     /// the Miscellaneous Output register (bits 2-3), 8 or 9-dot characters
     /// and the halved clock from the sequencer's Clocking Mode (`seq01`),
@@ -360,6 +429,36 @@ mod tests {
         0x5F, 0x4F, 0x50, 0x82, 0x55, 0x81, 0xBF, 0x1F, 0x00, 0x4F, 0x0D, 0x0E, 0x00, 0x00, 0x00,
         0x00, 0x9C, 0x8E, 0x8F, 0x28, 0x1F, 0x96, 0xB9, 0xA3, 0xFF,
     ];
+
+    /// The timings that VESA's CVT standard gives common sizes: the pixel
+    /// clock in MHz, the dots of a line, the lines, and those of the sync.
+    #[test]
+    fn a_size_without_a_monitor_timing_has_the_formulas() {
+        for (width, height, mhz, dots, lines, sync) in [
+            (1920, 1080, 173.0, 2576.0, 1120, 1083..1088),
+            (1280, 720, 74.5, 1664.0, 748, 723..728),
+            (1280, 800, 83.5, 1680.0, 831, 803..809),
+            (1920, 1200, 193.25, 2592.0, 1245, 1203..1209),
+            (2560, 1440, 312.25, 3488.0, 1493, 1443..1448),
+        ] {
+            let timing = CrtTiming::for_size(width, height);
+            assert_eq!(timing.line_ns, (dots * 1000.0_f64 / mhz).round() as u32, "{width}");
+            assert_eq!(timing.total, lines, "{width}");
+            assert_eq!(timing.retrace_start..timing.retrace_end, sync, "{width}");
+            assert_eq!(timing.display, height as u32);
+        }
+        assert_eq!(CrtTiming::for_size(1600, 1200), CrtTiming::VESA_1200);
+        assert_eq!(CrtTiming::for_size(1280, 1024), CrtTiming::VESA_1024);
+        // Every size has a line for each of the picture's, and about 60 Hz:
+        // the formula misses it by more the fewer lines there are.
+        for (width, height) in [(320, 200), (854, 480), (4096, 200), (400, 4096), (4096, 4096)] {
+            let timing = CrtTiming::for_size(width, height);
+            assert!(timing.display >= height as u32 && timing.total > timing.retrace_end);
+            assert!(timing.hdisplay_ns < timing.line_ns, "{width}x{height}: {timing:?}");
+            let hz = 1e9 / (timing.line_ns as f64 * timing.total as f64);
+            assert!((57.0..61.0).contains(&hz), "{width}x{height}: {hz}");
+        }
+    }
 
     #[test]
     fn mode_3_is_the_70_hz_timing() {
