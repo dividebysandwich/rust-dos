@@ -1153,13 +1153,19 @@ pub(crate) mod tests {
 
         fn read_back(&mut self, surface: &Surface, memory: &mut [u8], _: Option<&Pages>) -> bool {
             let whole = (0, surface.height);
-            self.read_back_rows(surface, whole, memory);
+            self.read_back_rows(surface, whole, memory, false);
             self.1.borrow_mut().pop();
             self.0.0.set(self.0.0.get() + 1);
             true
         }
 
-        fn read_back_rows(&mut self, s: &Surface, rows: (u32, u32), memory: &mut [u8]) -> bool {
+        fn read_back_rows(
+            &mut self,
+            s: &Surface,
+            rows: (u32, u32),
+            memory: &mut [u8],
+            _: bool,
+        ) -> bool {
             self.1.borrow_mut().push(rows);
             for y in rows.0..rows.1 {
                 for x in 0..s.width {
