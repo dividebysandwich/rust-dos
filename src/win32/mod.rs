@@ -774,6 +774,9 @@ pub struct Win32 {
     pub(crate) processes: Vec<Process>,
     /// The process whose thread runs, or whose idle loop.
     pub(crate) running: usize,
+    /// The host asked to stop this waiting child at the next idle trap.
+    /// Running a thread again cancels the request.
+    stop_child: Option<u32>,
     /// Where the processes' pages come from.
     pool: Option<memory::Pool>,
     /// Whether a page went out to the page file (`memory::page_out`)
@@ -2752,6 +2755,56 @@ fn variable_value<'a>(environment: &'a [String], name: &str) -> Option<&'a str> 
     })
 }
 
+/// A windowless child left waiting on an event after the program DOS
+/// started has gone. Offer the user a way out of the empty desktop, but
+/// leave the program running until asked. QuickTime 5's registry watcher
+/// waits half an hour here. A hidden window still belongs to a program
+/// that may have work to do, as does a display held without a window.
+pub fn waiting_child(cpu: &Cpu) -> Option<(u32, &str)> {
+    let w = &cpu.bus.win32;
+    let [p] = w.processes.as_slice() else {
+        return None;
+    };
+    if p.id == w.root
+        || p.current.is_some()
+        || !w.user.desktop
+        || !w.keeps_desktop(p)
+        || boot::starts_command(cpu)
+        || dosvm::has_program(w)
+        || w.glide_open()
+        || w.ddraw.display.mode.0 != 0
+    {
+        return None;
+    }
+    let [thread] = p.threads.as_slice() else {
+        return None;
+    };
+    let wait = thread.wait.as_ref()?;
+    let [event] = wait.objects.as_slice() else {
+        return None;
+    };
+    // Keep short waits and programs handling input out of the hint.
+    let now = cpu.bus.clock.now_micros();
+    if wait.queue.is_some()
+        || wait.deadline.is_some_and(|at| at.saturating_sub(now) < 60_000_000)
+        || !matches!(
+            w.objects.get(*event)?.kind,
+            object::Kind::Event { signaled: false, .. }
+        )
+        || w.user.windows.iter().skip(1).any(Option::is_some)
+        || ddraw::display::holds_surfaces(cpu, 0)
+    {
+        return None;
+    }
+    Some((p.id, &p.name))
+}
+
+/// Never end a process inside an interrupt. The idle loop checks again
+/// once interrupts have returned and any ready thread can run.
+pub fn stop_waiting_child(cpu: &mut Cpu, pid: u32) {
+    cpu.bus.win32.stop_child = Some(pid);
+}
+
 /// End the running process with exit code `code`: its threads end, its
 /// handles close and its memory goes back to the pool. Another process's
 /// thread runs on; when there is none, back in real mode, the DOS process
@@ -3581,6 +3634,7 @@ crate::state_fields!(Win32 {
     uptime,
 } skip {
     enabled,
+    stop_child,
     on_demand,
     paging_hint,
     guest_dlls,
@@ -3685,6 +3739,49 @@ mod session_tests {
     use super::release_session;
     use crate::cpu::Cpu;
     use crate::video::VideoMode;
+
+    #[test]
+    fn only_a_windowless_child_on_a_long_event_wait_gets_the_exit_hint() {
+        use super::{Process, thread, user32, waiting_child};
+
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let w = &mut cpu.bus.win32;
+        w.user.desktop = true;
+        w.user.new_window(Default::default()).unwrap();
+        let event = w.objects.add(Default::default(), Some("Stop".into()));
+        w.root = 12;
+        w.processes.push(Process {
+            id: 12,
+            name: "HELPER.EXE".into(),
+            idle_event: Some(event),
+            threads: vec![thread::Thread {
+                wait: Some(thread::Wait {
+                    objects: vec![event],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        assert_eq!(waiting_child(&cpu), None, "DOS started it directly");
+        cpu.bus.win32.root = 8;
+        assert_eq!(waiting_child(&cpu), Some((12, "HELPER.EXE")));
+        cpu.bus.win32.glide.owner = 12;
+        assert_eq!(waiting_child(&cpu), None, "Glide owns the display");
+        cpu.bus.win32.glide.owner = 0;
+
+        let t = &mut cpu.bus.win32.processes[0].threads[0];
+        t.wait.as_mut().unwrap().deadline = Some(cpu.bus.clock.now_micros() + 500_000);
+        assert_eq!(waiting_child(&cpu), None, "ordinary short wait");
+        let w = &mut cpu.bus.win32;
+        w.processes[0].threads[0].wait.as_mut().unwrap().deadline = None;
+        let hidden = user32::window::Window {
+            pid: 12,
+            ..Default::default()
+        };
+        w.user.new_window(hidden).unwrap();
+        assert_eq!(waiting_child(&cpu), None, "even a hidden window counts");
+    }
 
     #[test]
     fn release_session_leaves_desktop_and_restores_text_mode() {

@@ -1122,6 +1122,12 @@ fn set_exit_codes(cpu: &mut Cpu, (process, thread): (u32, u32), code: u32) {
     }
 }
 
+/// A DOS program still has work in this Windows session.
+pub(super) fn has_program(win32: &super::Win32) -> bool {
+    let vm = &win32.dosvm;
+    vm.pending.is_some() || vm.running.is_some() || !vm.waiting.is_empty()
+}
+
 /// Whether a DOS program a Windows program started is running: the
 /// Windows programs wait.
 pub fn running(win32: &super::Win32) -> bool {

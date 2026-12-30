@@ -512,6 +512,7 @@ fn run(cpu: &mut Cpu, (p, t): At, used: u64) {
     charge(cpu);
     let now = cpu.bus.clock.now_micros();
     let win32 = &mut cpu.bus.win32;
+    win32.stop_child = None;
     if let Some(process) = win32.processes.get_mut(win32.running) {
         process.current = None;
     }
@@ -856,11 +857,16 @@ fn idle(cpu: &mut Cpu) {
 /// program that waits for that starts (dosvm.rs), or time passes to the
 /// next interrupt.
 pub fn idle_trap(cpu: &mut Cpu) {
+    let stop = cpu.bus.win32.stop_child.take();
     wake(cpu);
     match first_ready(&cpu.bus.win32) {
         Some(at) => enter(cpu, at),
         None if super::dosvm::resume_idle(cpu) => {}
         None if super::dosvm::start_idle(cpu) => {}
+        None if stop.is_some_and(|pid| super::waiting_child(cpu).is_some_and(|p| p.0 == pid)) => {
+            cpu.bus.log_string("[W32] User ended the waiting child");
+            super::exit(cpu, 1);
+        }
         None => cpu.idle = true,
     }
 }

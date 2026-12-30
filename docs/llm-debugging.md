@@ -708,6 +708,11 @@ rust-dos --deterministic --cycles 10000 -d /path/to/game --input-script session.
   in both runs alike. The replay needs the same configuration,
   `--cycles` and `--start-time`. Input given while the settings window
   is open goes to the window and isn't recorded.
+- **Ending a waiting helper on the built-in desktop** is a window
+  command. A recording captures the modifiers sent to the machine but
+  cannot replay the command, even with `--deterministic`. To repeat the
+  action, send the shortcut shown on the desktop with `/api/host/keys`
+  once the same helper is waiting, then release the keys.
 - **When the window lets go of the machine's keys:** as the settings
   window opens, the machine is paused, the window loses the focus or a
   state loads, the keys and buttons held are let go at once, and the
