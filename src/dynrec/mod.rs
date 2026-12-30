@@ -1000,7 +1000,12 @@ mod engine {
                 fpu_control: several
                     .rounding
                     .map_or(cpu.fpu_control, |r| (r as u16) << 8 | cpu.fpu_control & 0xFF),
-                patch: self.mem.patchable() && !several.sums,
+                // (On x86-64 a block whose constant wore out is translated
+                // again, which would count its 386 code in `Cpu::code386`
+                // once more.)
+                patch: self.mem.patchable()
+                    && !several.sums
+                    && (cfg!(target_arch = "aarch64") || unsafe { data.as_ref() }.sized386 == 0),
                 check_values: self.check_values,
             };
             let mut code = backend::block(unsafe { data.as_ref() }, &items, !single, env);

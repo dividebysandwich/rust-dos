@@ -88,7 +88,12 @@ fn a_sum_that_was_once_in_a_blocks_code_isnt_right_again_for_other_bytes() {
     let mut last = None;
     // (Each batch ends where the loop's block does.)
     lockstep_with(&mut a.cpu, &mut b.cpu, 30, 3 * 333, true, |n, cpu| {
-        if cpu.core == CoreMode::Dynamic && cpu.dynrec.calls().is_some_and(|c| c.sum_patches == 7) {
+        // (Only the first time: on x86-64 the count stays at 7, while the
+        // sum in the block's data goes on with the generations.)
+        if last.is_none()
+            && cpu.core == CoreMode::Dynamic
+            && cpu.dynrec.calls().is_some_and(|c| c.sum_patches == 7)
+        {
             last = Some(cpu.bus.page_gen[gen_at]);
         }
         if n < 20 {
@@ -103,6 +108,43 @@ fn a_sum_that_was_once_in_a_blocks_code_isnt_right_again_for_other_bytes() {
     .unwrap();
     if AVAILABLE {
         assert!(last.is_some(), "{:?}", b.cpu.dynrec.calls());
+    }
+}
+
+#[test]
+fn a_block_that_writes_over_itself_what_is_there_is_translated_once_more() {
+    // Each pass writes the ADD's immediate as it is, in the same block: the
+    // store finds the bytes unchanged and notes the generations, until the
+    // sum in the block's code has been changed often enough.
+    let lp = CODE + 0x100;
+    let (mut a, mut b) = twins(|rig| {
+        rig.load(
+            CODE,
+            &asm32(CODE, |a| {
+                a.xor(eax, eax)?;
+                a.mov(ecx, 5000u32)?;
+                a.mov(edx, 7u32)?;
+                a.jmp(lp as u64)
+            }),
+        );
+        rig.load(
+            lp,
+            &asm32(lp, |a| {
+                // 6 bytes, then ADD EAX, imm8 with its immediate at +8.
+                a.mov(byte_ptr(lp as u64 + 8), dl)?;
+                a.db(&[0x83, 0xC0, 0x07])?;
+                a.dec(ecx)?;
+                a.jnz(lp as u64)?;
+                a.hlt()
+            }),
+        );
+    });
+    let stats = run_both(&mut a, &mut b);
+    assert_eq!(b.cpu.eax(), 7 * 5000);
+    if AVAILABLE {
+        let calls = b.cpu.dynrec.calls().unwrap();
+        assert!(calls.smc_check > 4000 && calls.sum_patches < 100, "{calls:?}");
+        assert!(calls.sums_left > 0 && stats.stale <= 4, "{stats:?} {calls:?}");
     }
 }
 

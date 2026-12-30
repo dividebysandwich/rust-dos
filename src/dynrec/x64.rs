@@ -2334,11 +2334,14 @@ impl Gen<'_> {
                 ; jmp QWORD [r12 + CTX_EXIT]
             );
         }
+        // (A prologue with the sum in its code hasn't loaded the data's
+        // address.)
         dynasm!(self.ops
             ; .arch x64
             ; =>revalidate
             ; mov rdi, rbx
             ; mov rsi, r12
+            ; mov rdx, QWORD data_ptr
             ; call QWORD [r12 + CTX_REVALIDATE]
             ; test eax, eax
             ; jz =>body
