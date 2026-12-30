@@ -2357,7 +2357,7 @@ fn reads_of_a_toadforce_surface_bring_back_the_rows_they_read() {
         format: Format::X8R8G8B8,
     };
     let bits = crate::video::vbe::LFB_BASE as u32 + colour.offset;
-    let mut section_dc = |cpu: &mut Cpu, bits: u32| {
+    let section_dc = |cpu: &mut Cpu, bits: u32| {
         let mut header = vec![0; 40];
         header[0] = 40;
         header[14] = 32;
