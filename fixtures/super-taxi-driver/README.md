@@ -30,7 +30,11 @@ rust-dos-lock shared --name taxi -- python fixtures/run.py fixtures/super-taxi-d
 the ToadForce with OpenGL. In its menus the game looks up a colour on its
 back buffer again and again, with `GetPixel`, `SetPixel` and a lock: by
 76 s, 1,233 reads by `GetPixel` are of a surface that the host's GPU has
-(`video.toadforce.host.read_back_rows` in `/api/status`). Look at these:
+(`video.toadforce.host.read_back_rows` in `/api/status`). In every
+picture of the drive it draws the speedometer's needle on its back buffer
+with GDI's `LineTo`, which needs none of the buffer's pixels: `lock` in
+`read_backs_for` there is 2 at the last stop, and grows with every picture
+in a build that fetches the buffer for the line. Look at these:
 
 - `title`: the three cars turn, and their paint has a shine.
 - `taxi`: the wheels and the driver are inside the body, and the sky is
