@@ -628,7 +628,8 @@ pub struct Setup {
     /// and with it off it draws them, as Direct3D's cards were
     /// measured to with a program's own transformed vertices. The
     /// other cards limit a depth to their range, so for them the
-    /// pipeline cuts.
+    /// pipeline cuts, and moves a corner that the cut rounds to just
+    /// past the range from the range's end (`emit_biased`).
     pub tl_depth_cut: bool,
     pub affine: Option<Affine>,
     /// D3DRENDERSTATE_LOCALVIEWER, for the texture coordinates made
@@ -2327,9 +2328,18 @@ fn emit_biased(
         0.0 => depth,
         _ => depth + factor * slope(screens),
     };
-    let nearer = |v: &ScreenVertex| ScreenVertex {
-        z: crate::toadforce::raster::nearer(v.z, by),
-        ..*v
+    let nearer = |v: &ScreenVertex| {
+        // The near or far plane's cut can round a corner to just past the
+        // range, where `raster::nearer` leaves it. A card that limits a
+        // depth has that corner at the range's end, so it moves from there.
+        let z = match setup.tl_depth_cut {
+            true => v.z.clamp(0.0, 1.0),
+            false => v.z,
+        };
+        ScreenVertex {
+            z: crate::toadforce::raster::nearer(z, by),
+            ..*v
+        }
     };
     if screens.len() > MAX_POLYGON {
         let moved: Vec<ScreenVertex> = screens.iter().map(nearer).collect();
@@ -2517,6 +2527,36 @@ mod tests {
         let steep = [at(0.0, 0.0, 0.25), at(thin, 0.0, 0.5), at(0.0, 9.0, 0.25)];
         let moved = drawn_with((0.125, 0.0), &steep);
         assert!(moved.iter().flatten().all(|v| v.z == 0.125 || v.z == 0.375));
+    }
+
+    /// A corner that the near or far plane's cut rounds to just past the
+    /// range moves with the others on a card that limits a depth to it. A
+    /// ToadForce drops the pixels there by the depth without a bias, so for
+    /// it the corner stays.
+    #[test]
+    fn a_corner_cut_just_past_the_range_has_the_bias_too() {
+        let at = |x: f32, y: f32, z: f32| ScreenVertex {
+            x,
+            y,
+            z,
+            ..ScreenVertex::default()
+        };
+        let past = 1.0 + 1e-6;
+        let corners = [at(0.0, 0.0, -1e-6), at(8.0, 0.0, 0.5), at(0.0, 8.0, past)];
+        let drawn_with = |depth: f32, tl_depth_cut: bool| {
+            let setup = Setup {
+                cull: CULL_NONE,
+                vertex_bias: (depth, 0.0),
+                tl_depth_cut,
+                ..Setup::default()
+            };
+            let mut r = Recorder::default();
+            screened(&setup, &corners, |_| true, &mut r, &mut Drawn::default());
+            r.triangles[0].map(|v| v.z)
+        };
+        assert_eq!(drawn_with(-0.25, true), [0.25, 0.75, 1.0]);
+        assert_eq!(drawn_with(0.25, true), [0.0, 0.25, 0.75]);
+        assert_eq!(drawn_with(0.25, false), [-1e-6, 0.25, past]);
     }
 
     #[derive(Default)]
