@@ -40,6 +40,12 @@ Put the probe at `C:\WAIT.EXE` on an empty guest drive. With the
 built-in Windows 98 SE, run `WAIT.EXE launch` at the DOS prompt.
 Once the desktop appears the child should stay alive until asked to
 stop. Press Ctrl+Shift+Backspace and check that DOS gets the launcher's
-status 37 with `IF ERRORLEVEL 37 ECHO PASS`. Repeat with
-`WAIT.EXE control`, which gives the child a hidden window. There should
-be no hint and the same keys should leave the child running.
+status 37. The following command prints a line with just `PASS` only
+for 37, since each ERRORLEVEL tests a lower bound.
+
+```
+IF ERRORLEVEL 37 IF NOT ERRORLEVEL 38 ECHO PASS
+```
+
+Repeat with `WAIT.EXE control`, which gives the child a hidden window.
+There should be no hint and the same keys should leave the child running.
