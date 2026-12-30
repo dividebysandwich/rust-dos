@@ -229,6 +229,12 @@ pub struct BlockData {
     /// With `fpu_top`, the upper byte of the FPU's control word it was
     /// translated for, which it checks too.
     pub fpu_rounding: Option<u8>,
+    /// The loop filling memory that the block is, if it is one, whose code
+    /// asks for its iterations to be done at once (`fill::run`), unless
+    /// `fill_off`: the runs in a row it found memory it doesn't write.
+    pub fill: Option<super::fill::FillLoop>,
+    pub fill_misses: u8,
+    pub fill_off: u8,
 }
 
 impl BlockData {
@@ -789,6 +795,9 @@ impl Decoded {
             sized386: 0,
             fpu_top: None,
             fpu_rounding: None,
+            fill: None,
+            fill_misses: 0,
+            fill_off: 0,
         };
         data.note_gens(page_gen);
         data

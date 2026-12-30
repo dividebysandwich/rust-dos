@@ -1179,6 +1179,20 @@ impl Bus {
         self.bump_page_gens(dst, dst + count * size);
     }
 
+    /// Whether no code was decoded from the chunks of the `len` bytes of
+    /// RAM at `addr`, and nothing watches writes to them
+    /// (`Bus::code_blocks`).
+    #[cfg_attr(not(dynrec), allow(dead_code))]
+    pub(crate) fn holds_no_code(&self, addr: usize, len: usize) -> bool {
+        self.code_blocks[addr >> GEN_SHIFT..=(addr + len - 1) >> GEN_SHIFT].iter().all(|&b| b == 0)
+    }
+
+    /// Whether `fill_lfb` writes `len` bytes at `addr`.
+    #[cfg_attr(not(dynrec), allow(dead_code))]
+    pub(crate) fn in_lfb(&self, addr: usize, len: usize) -> bool {
+        self.lfb_run(addr, len).is_some()
+    }
+
     /// Whether `len` bytes at `addr` reach into the video memory window,
     /// A0000h-BFFFFh.
     fn touches_video(addr: usize, len: usize) -> bool {

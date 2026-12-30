@@ -522,7 +522,7 @@ bitflags! {
 #[repr(C)]
 pub struct Cpu {
     /// EAX, ECX, EDX, EBX, ESP, EBP, ESI, EDI (see `regs.rs` accessors).
-    gpr: [u32; 8],
+    pub(crate) gpr: [u32; 8],
     eip: u32,
     flags: CpuFlags,
     /// ES, CS, SS, DS, FS, GS.

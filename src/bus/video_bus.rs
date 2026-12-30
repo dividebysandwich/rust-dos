@@ -313,6 +313,16 @@ impl Bus {
         self.charge_video(fp + self.video_cost.reads.take());
     }
 
+    /// What the next write into the linear frame buffer is charged before
+    /// its own time, and that of each write of `size` bytes, in
+    /// instruction counts with 16 bits of fraction
+    /// (`charge_video_writes`).
+    #[cfg_attr(not(dynrec), allow(dead_code))]
+    pub(crate) fn lfb_write_time(&self, size: usize) -> (u64, u64) {
+        let pending = self.clock.video_frac as u64 + self.video_cost.reads.get();
+        (pending, self.video_cost.fp[slot(Path::Packed, true, size)])
+    }
+
     /// Note `count` reads of `size` bytes on `path`, charged with the next
     /// write, port access or batch (`charge_video_reads`).
     #[inline]

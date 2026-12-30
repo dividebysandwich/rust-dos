@@ -217,6 +217,8 @@ pub struct JitCtx {
     pub lazy_code: u32,
     /// Where ARM64's `operand_routine` keeps its return address.
     pub link: u64,
+    /// `jit_fill`.
+    pub fill: usize,
     /// Calls of the functions above, for the statistics.
     pub calls: super::Calls,
     /// Whether writes to the VGA's graphics window are plain ones into its
@@ -737,6 +739,8 @@ pub const GUARD_PAGE: i32 = offset_of!(Guard, page) as i32;
 pub const GUARD_PHYS: i32 = offset_of!(Guard, phys) as i32;
 #[cfg(target_arch = "x86_64")]
 pub const GUARD_MODE: i32 = offset_of!(Guard, mode) as i32;
+pub const CTX_FILL: i32 = offset_of!(JitCtx, fill) as i32;
+pub const DATA_FILL_OFF: i32 = offset_of!(BlockData, fill_off) as i32;
 pub const CTX_MODE: i32 = offset_of!(JitCtx, mode) as i32;
 pub const CTX_RETURNS: i32 = offset_of!(JitCtx, returns) as i32;
 pub const RETURN_SHIFT: i32 = std::mem::size_of::<Return>().trailing_zeros() as i32;
@@ -829,6 +833,7 @@ impl JitCtx {
             lazy: [0; 3],
             lazy_code: 0,
             link: 0,
+            fill: jit_fill as *const () as usize,
             calls: super::Calls { fallback: vec![0; iced_x86::Mnemonic::values().len()], ..super::Calls::default() },
             vga_ok: 0,
             vga_wrote: 0,
@@ -1623,6 +1628,33 @@ jit_fn! {
             0
         } else {
             1
+        }
+    }
+}
+
+jit_fn! {
+    /// Do iterations of the loop that the block is at once (`fill::run`),
+    /// at its start with the arithmetic flags in `flags`. Returns the
+    /// flags they leave; the rest of the state is as at the loop's start
+    /// again.
+    fn jit_fill(cpu: *mut Cpu, ctx: *mut JitCtx, data: *mut BlockData, flags: u32) -> u32 {
+        // SAFETY: as in `jit_fallback`.
+        let (cpu, ctx, data) = unsafe { (&mut *cpu, &mut *ctx, &mut *data) };
+        let done = catch_unwind(AssertUnwindSafe(|| super::fill::run(cpu, ctx, data, flags)));
+        match done {
+            Ok((flags, wrote)) => {
+                // Into the frame buffer, as in `jit_dev_write`.
+                if let Some(phys) = wrote
+                    && (ctx.card_retry || card_page(ctx, phys) & PAGE_RETRY != 0)
+                {
+                    card_state(cpu, ctx);
+                }
+                flags
+            }
+            Err(payload) => {
+                ctx.panic.get_or_insert(payload);
+                flags
+            }
         }
     }
 }

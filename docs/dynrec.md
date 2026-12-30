@@ -215,6 +215,32 @@ it.
 The prologue checks that the whole block fits before the timer deadline,
 however many of its instructions run.
 
+**Loops that fill memory.** A block that is a loop writing one value to
+address after address (`mov [eax],ebp`, `add eax,4`, `dec edx`, `jne`),
+as compilers make of a fill, has most of its iterations done at once
+(`fill.rs`), as a REP STOS has them. `FillLoop::of` finds such a loop as
+it is translated: 32-bit code of up to eight instructions in flat
+segments, with one store of a register, a constant or a value loaded from
+the same place each time, steps of registers by constants that move the
+address by the store's size, up or down, and a counter or a comparison
+that ends it. The prologue then has a call of `jit_fill` after it, where
+16 iterations or more are left. `fill::run` does the iterations whose
+stores are in one page, but not the last one, and leaves the registers,
+the flags, the instruction count, the bus time and the counts for
+`cycles=auto` as the iterations one by one would. It does none, and the
+code runs an iteration as ever:
+
+- where the TLB doesn't hold the page written or read, or a segment
+  isn't flat;
+- into RAM with code in it, or over the value it loads;
+- into other memory than RAM and the linear frame buffer. After eight
+  such answers in a row the block no longer asks;
+- so near the timer deadline that a store or a check would come close to
+  it.
+
+`/api/stats` counts the runs (`dynrec.calls.fills`) and their iterations
+(`filled`).
+
 ### Exactness at run time
 
 Each block's prologue checks three things:

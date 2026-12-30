@@ -5,6 +5,7 @@
 //! memory, the same counts for `cycles=auto`, and hand the host the same
 //! written pixels with the same stamps of its pages.
 
+use crate::dyndiff::lockstep_with;
 use crate::pmrig::*;
 use iced_x86::code_asm::*;
 use rust_dos::cpu::CoreMode;
@@ -486,5 +487,171 @@ fn the_code_writes_seven_surfaces_ahead_and_leaves_the_rest_to_the_bus() {
         // and the first into each of the others, which makes its bits.
         let bus = u64::from(reads) + 2 * 0x2000;
         assert!((bus - 64..bus + 64).contains(&calls), "{calls} calls");
+    }
+}
+
+/// Where `fills` has its page directory and its tables, and the RAM it
+/// fills.
+const TABLES: u32 = 0x20_0000;
+const FILLED: u32 = 0x30_0000;
+
+/// Loops that fill memory with one value, which the recompiler does many
+/// iterations of at once (`dynrec::fill`), with the flags of each pushed
+/// after it: into a surface out of the picture, into one the host has
+/// ahead, into the picture and into RAM, up and down, with the value in a
+/// register, a constant and loaded each time, ended by a counter and by
+/// comparisons. The last RAM one writes over its own value on the way, and
+/// the one before it over code that ran.
+fn fills() -> Vec<u8> {
+    const OUT: u32 = MEMORY + OUT_OFFSET;
+    let ahead = MEMORY + AHEAD.offset;
+    asm32(CODE, |a| {
+        // MOV r,[ESP+n]; MOV [EAX],r; ADD EAX,4; DEC EDX; JNE.
+        for (at, count) in [
+            (OUT + 0x10, 3000u32),
+            (OUT + 0x5002, 1500),
+            (ahead + 512, 700),
+            (MEMORY + 0x4000, 1100),
+            (FILLED + 0x3F0, 5000),
+            (FILLED + 0x8001, 40),
+            (FILLED + 0x9000, 1),
+        ] {
+            let mut top = a.create_label();
+            a.mov(eax, at)?;
+            a.mov(edx, count)?;
+            a.push(at ^ 0x1234_5678)?;
+            a.stc()?;
+            a.set_label(&mut top)?;
+            a.mov(ebp, dword_ptr(esp))?;
+            a.mov(dword_ptr(eax), ebp)?;
+            a.add(eax, 4)?;
+            a.dec(edx)?;
+            a.jne(top)?;
+            a.pushfd()?;
+        }
+        // MOV [EDI+ECX*2],BX; INC ECX; CMP ECX,ESI; JL, from below 0.
+        let mut top = a.create_label();
+        a.mov(edi, OUT + 0x1_0000)?;
+        a.mov(ecx, -700i32)?;
+        a.mov(esi, 900)?;
+        a.set_label(&mut top)?;
+        a.mov(word_ptr(edi + ecx * 2), bx)?;
+        a.inc(ecx)?;
+        a.cmp(ecx, esi)?;
+        a.jl(top)?;
+        a.pushfd()?;
+        // ADD EDI,4; MOV [EDI-4],imm; CMP EDI,imm; JB, whose limit isn't a
+        // whole number of steps away.
+        let mut top = a.create_label();
+        a.mov(edi, FILLED + 0x1_0000)?;
+        a.set_label(&mut top)?;
+        a.add(edi, 4)?;
+        a.mov(dword_ptr(edi - 4), 0x0BAD_F00Du32)?;
+        a.cmp(edi, FILLED + 0x1_2345)?;
+        a.jb(top)?;
+        a.pushfd()?;
+        // MOV [EAX],CL; DEC EAX; DEC EDX; JNE: down, with CF as it was.
+        for at in [OUT + 0x1_8123, FILLED + 0x1_8123] {
+            let mut top = a.create_label();
+            a.mov(eax, at)?;
+            a.mov(edx, 0x2100u32)?;
+            a.stc()?;
+            a.set_label(&mut top)?;
+            a.mov(byte_ptr(eax), cl)?;
+            a.dec(eax)?;
+            a.dec(edx)?;
+            a.jne(top)?;
+            a.pushfd()?;
+        }
+        // Over a routine that ran, NOP and RET, which is INC EBX and RET
+        // after it.
+        let mut top = a.create_label();
+        a.mov(ecx, FILLED + 0x3_0100)?;
+        a.mov(dword_ptr(ecx), 0xC390_C390u32)?;
+        a.call(ecx)?;
+        a.mov(eax, FILLED + 0x3_0000)?;
+        a.mov(edx, 0x80u32)?;
+        a.set_label(&mut top)?;
+        a.mov(dword_ptr(eax), 0xC343_C343u32)?;
+        a.add(eax, 4)?;
+        a.sub(edx, 1)?;
+        a.jne(top)?;
+        a.pushfd()?;
+        a.call(ecx)?;
+        // The value is in the memory it fills.
+        let mut top = a.create_label();
+        a.mov(ebx, FILLED + 0x2_0400)?;
+        a.mov(dword_ptr(ebx), 0x55AA_1234u32)?;
+        a.mov(edi, FILLED + 0x2_0003)?;
+        a.mov(edx, 0x300u32)?;
+        a.set_label(&mut top)?;
+        a.mov(ecx, dword_ptr(ebx))?;
+        a.mov(dword_ptr(edi), ecx)?;
+        a.lea(edi, dword_ptr(edi + 4))?;
+        a.dec(edx)?;
+        a.jne(top)?;
+        a.pushfd()?;
+        a.hlt()
+    })
+}
+
+/// Runs `fills` on both cores in batches of `len` counts, with paging on
+/// or off, at a speed at which each write's bus time counts, and compares
+/// the machines after each batch. Returns the iterations the recompiler
+/// did at once.
+fn compare_fills(len: u64, paging: bool) -> u64 {
+    let code = fills();
+    let machine = |core| {
+        let (mut rig, log) = rig(core, &code, &[]);
+        rig.cpu.bus.set_cycles_per_ms(100_000);
+        rig.cpu.bus.set_video_card(rig.cpu.model);
+        if paging {
+            // The first 4 MB and those of the card's memory where they are.
+            for (k, base) in [0, MEMORY].into_iter().enumerate() {
+                let table = TABLES + 0x1000 * (k as u32 + 1);
+                rig.write32(TABLES + (base >> 22) * 4, table | 7);
+                for page in 0..1024 {
+                    rig.write32(table + page * 4, base + page * 0x1000 | 7);
+                }
+            }
+            rig.cpu.cr3 = TABLES;
+            rig.cpu.cr0 |= 0x8000_0000;
+            rig.cpu.tlb.flush();
+        }
+        (rig, log)
+    };
+    let (mut a, log_a) = machine(CoreMode::Normal);
+    let (mut b, log_b) = machine(CoreMode::Dynamic);
+    let run = lockstep_with(&mut a.cpu, &mut b.cpu, 400_000, len, true, |_, _| {});
+    let run = run.unwrap_or_else(|e| panic!("batches of {len}, paging {paging}: {e}"));
+    assert!(run.batches < 400_000, "no HLT");
+    let activity = |rig: &Rig| format!("{:?}", rig.cpu.bus.activity);
+    assert_eq!(activity(&a), activity(&b), "batches of {len}, paging {paging}");
+    for rig in [&mut a, &mut b] {
+        // The host gets what was written into its surfaces.
+        let mut words = Vec::new();
+        level1::encode::clear(&mut words, CLEAR_COLOUR, 7, 0.0, 0, &[WHOLE]);
+        rig.cpu.bus.toadforce_submit(&words);
+        rig.cpu.bus.toadforce_flush();
+    }
+    // (The recompiler counts a run as one write of its pages.)
+    let log = |log: &Log| -> Vec<String> {
+        log.borrow().iter().map(|l| without_generation(l)).collect()
+    };
+    assert_eq!(log(&log_a), log(&log_b));
+    b.cpu.dynrec.calls().map_or(0, |c| c.filled)
+}
+
+#[test]
+fn loops_that_fill_memory_are_the_interpreters_when_done_at_once() {
+    // (Every iteration but some 40 at the ends of the pages, those of the
+    // fills in code and of the one over its own value.)
+    for (len, least) in [(1_000_000, 30_000), (20_011, 25_000), (997, 15_000), (61, 0)] {
+        for paging in [false, true] {
+            let filled = compare_fills(len, paging);
+            if AVAILABLE {
+                assert!(filled >= least, "{filled} at once, batches of {len}, paging {paging}");
+            }
+        }
     }
 }

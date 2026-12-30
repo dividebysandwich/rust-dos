@@ -325,6 +325,19 @@ impl Cpu {
         (e.read_tag == page + 1).then(|| self.translate(e.phys | (lin & 0xFFF)))
     }
 
+    /// The physical address a write at `lin` goes to, as `translated` has a
+    /// read's: None where the TLB doesn't hold the page for writes, whose
+    /// walk may set its dirty bit.
+    #[cfg_attr(not(dynrec), allow(dead_code))]
+    pub(crate) fn translated_write(&self, lin: u32, user: bool) -> Option<u32> {
+        if self.cr0 & CR0_PG == 0 {
+            return Some(self.translate(lin));
+        }
+        let page = lin >> 12;
+        let e = self.tlb.entries[Tlb::slot(page, user)];
+        (e.write_tag == page + 1).then(|| self.translate(e.phys | (lin & 0xFFF)))
+    }
+
     /// The `len` bytes a program at privilege level 3 has at the linear
     /// address `lin`, where they are in one page that it has read already
     /// (the TLB has it) and in plain RAM: the bytes the bus's guest reads
