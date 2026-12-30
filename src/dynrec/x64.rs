@@ -1782,7 +1782,8 @@ pub struct Code {
     /// offset in the code (see `patch_link`).
     pub sites: Vec<(u8, u32)>,
     pub lag: Box<[u8]>,
-    /// (The ARM64 code's `BlockData::sum_at`.)
+    /// Where the code has the sum of its chunks' generations
+    /// (`BlockData::sum_at`), and 0 (ARM64's `sum_lit`).
     pub sum: Option<[usize; 2]>,
 }
 
@@ -1828,6 +1829,17 @@ pub const SIMD: bool = true;
 pub fn patch_link(mem: &mut super::codemem::CodeMemory, site: *const u8, to: *const u8) {
     let rel = (to as isize - (site as isize + 4)) as i32;
     mem.patch(site, &rel.to_le_bytes());
+}
+
+/// Put `sum` into a block's code (`BlockData::sum_at`): the constant at
+/// `at`, which the prologue compares with.
+///
+/// # Safety
+/// `at` is such a constant in the code of a live block of a `CodeMemory`
+/// that is `patchable`, and translated code runs on this thread alone, which
+/// is in a helper called from behind the prologue.
+pub unsafe fn patch_sum(at: usize, sum: u32) {
+    unsafe { (at as *mut u32).write_unaligned(sum) };
 }
 
 pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: super::Env) -> Code {
@@ -1905,7 +1917,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
         kept: Vec::new(),
         values_after: 0,
     };
-    let fits = g.prologue();
+    let (fits, sum) = g.prologue();
     let mut synced = 0;
     // Where the FPU instruction's operations start in `values_live`.
     let mut live_at = 0;
@@ -2089,7 +2101,7 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
     let stubs = g.stubs.map(|s| s.map(|l| g.ops.labels().resolve_dynamic(l).expect("stub").0));
     let lag = g.synced.iter().enumerate().map(|(ix, &synced)| (ix as i32 - synced) as u8).collect();
     let sites = std::mem::take(&mut g.sites);
-    Code { bytes: g.ops.finalize().expect("block"), fits, stubs, sites, lag, sum: None }
+    Code { bytes: g.ops.finalize().expect("block"), fits, stubs, sites, lag, sum }
 }
 
 impl Gen<'_> {
@@ -2099,8 +2111,8 @@ impl Gen<'_> {
         self.env.bits & super::ENV_CS_4G != 0
     }
 
-    /// Returns `Code::fits`.
-    fn prologue(&mut self) -> usize {
+    /// Returns `Code::fits` and `Code::sum`.
+    fn prologue(&mut self) -> (usize, Option<[usize; 2]>) {
         let data = self.data;
         let n = data.count() as i32;
         let (deadline, revalidate, body) = (self.deadline, self.revalidate, self.body);
@@ -2145,7 +2157,6 @@ impl Gen<'_> {
         }
         dynasm!(self.ops
             ; .arch x64
-            ; mov rdx, QWORD data_ptr
             ; mov rcx, QWORD [r12 + CTX_PAGE_GEN]
             ; mov eax, DWORD [rcx + (data.chunk_first * 4) as i32]
         );
@@ -2156,13 +2167,21 @@ impl Gen<'_> {
             let chunk = data.next >> crate::bus::GEN_SHIFT;
             dynasm!(self.ops ; .arch x64 ; add eax, DWORD [rcx + (chunk * 4) as i32]);
         }
+        // The sum they had is in the code where that can be changed later:
+        // the block's data is in a cache line of its own.
+        let sum = if self.env.patch {
+            dynasm!(self.ops ; .arch x64 ; cmp eax, DWORD data.gen_sum as i32);
+            Some([self.ops.offset().0 - 4, 0])
+        } else {
+            dynasm!(self.ops ; .arch x64 ; mov rdx, QWORD data_ptr ; cmp eax, DWORD [rdx + DATA_GEN_SUM]);
+            None
+        };
         dynasm!(self.ops
             ; .arch x64
-            ; cmp eax, DWORD [rdx + DATA_GEN_SUM]
             ; jne =>revalidate
             ; =>body
         );
-        fits
+        (fits, sum)
     }
 
     /// Where the instruction being translated stops the block, with the
@@ -2316,11 +2335,14 @@ impl Gen<'_> {
                 ; jmp QWORD [r12 + CTX_EXIT]
             );
         }
+        // (A prologue with the sum in its code hasn't loaded the data's
+        // address.)
         dynasm!(self.ops
             ; .arch x64
             ; =>revalidate
             ; mov rdi, rbx
             ; mov rsi, r12
+            ; mov rdx, QWORD data_ptr
             ; call QWORD [r12 + CTX_REVALIDATE]
             ; test eax, eax
             ; jz =>body

@@ -138,11 +138,10 @@ impl Return {
     }
 }
 
-/// How often the instructions that have the sum in a block's code are
-/// changed (`BlockData::sum_at`): the last time they become the loads of
-/// `gen_sum`. Writing code makes the host fetch it again, which costs more
-/// than the loads it saves where a program keeps writing beside its code or
-/// into it.
+/// The change of the sum in a block's code (`BlockData::sum_at`) that makes
+/// the code use `gen_sum` instead. Writing code makes the host fetch it
+/// again, which costs more than the loads it saves where a program keeps
+/// writing beside its code or into it.
 pub const SUM_PATCHES: u32 = 8;
 
 /// A block of guest code. The translated code reads `gen_sum` and passes
@@ -173,12 +172,13 @@ pub struct BlockData {
     pub next_len: u32,
     pub next_gen: u32,
     /// Where the block's code compares with a copy of `gen_sum` of its own,
-    /// the address of the two instructions that have it, else 0. Whenever
-    /// `gen_sum` changes, `note_gens` changes them too (`sum_patches` counts
-    /// that), so the code never has an old sum. The `SUM_PATCHES`th time it
-    /// makes them load `gen_sum`, through the data's address at `sum_lit` in
-    /// the code, and they stay so.
-    #[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
+    /// the address of the two instructions that have it (ARM64) or of the
+    /// constant (x86-64), else 0. Whenever `gen_sum` changes, `note_gens`
+    /// changes the copy too (`sum_patches` counts that), so the code never
+    /// has an old sum. The `SUM_PATCHES`th time ARM64's two instructions
+    /// are made to load `gen_sum`, through the data's address at `sum_lit`
+    /// in the code, and they stay so. On x86-64 the block is translated
+    /// again then, without the constant (`worn`).
     pub sum_at: usize,
     #[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
     pub sum_lit: usize,
@@ -383,17 +383,37 @@ impl BlockData {
         if self.next_len == 0 { 0 } else { page_gen[(self.next >> GEN_SHIFT) as usize] }
     }
 
-    /// Note the generations now, the bytes being as translated.
-    pub fn note_gens(&mut self, page_gen: &[u32]) {
-        self.next_gen = self.next_gen_now(page_gen);
+    /// Whether the constant in the block's code (x86-64) has been changed
+    /// as often as it is: at the next change the block is translated again,
+    /// to compare with `gen_sum`.
+    pub fn worn(&self) -> bool {
+        cfg!(target_arch = "x86_64") && self.sum_at != 0 && self.sum_patches + 1 >= SUM_PATCHES
+    }
+
+    /// Note the generations now, the bytes being as translated. False if
+    /// they changed and the block is `worn`: they aren't noted then, so the
+    /// block's next run finds them changed again.
+    pub fn note_gens(&mut self, page_gen: &[u32]) -> bool {
         let sum = self.gens_now(page_gen);
+        if sum != self.gen_sum && self.worn() {
+            return false;
+        }
+        self.next_gen = self.next_gen_now(page_gen);
         if sum == self.gen_sum {
             // Nothing was written: `jit_smc_check` also asks after a store
             // that took bus time near the timer deadline. The code's copy
             // stays as it is, and doesn't use up one of its changes.
-            return;
+            return true;
         }
         self.gen_sum = sum;
+        #[cfg(target_arch = "x86_64")]
+        if self.sum_at != 0 {
+            self.sum_patches += 1;
+            // SAFETY: the constant in the block's prologue, in code memory
+            // that is `patchable`. A helper called from behind the prologue
+            // is running.
+            unsafe { super::x64::patch_sum(self.sum_at, self.gen_sum) };
+        }
         #[cfg(target_arch = "aarch64")]
         if self.sum_at != 0 {
             self.sum_patches += 1;
@@ -409,6 +429,7 @@ impl BlockData {
                 }
             }
         }
+        true
     }
 
     /// Where instruction `ix` starts in the block's bytes.

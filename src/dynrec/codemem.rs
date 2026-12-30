@@ -199,10 +199,11 @@ impl CodeMemory {
         Ok(mem)
     }
 
-    /// Whether `patch_running` can write here: without a system call that
-    /// changes the pages' protection.
+    /// Whether a block's code can be changed while translated code is on the
+    /// call stack (`BlockData::sum_at`): without a system call that changes
+    /// the pages' protection.
     pub fn patchable(&self) -> bool {
-        !self.toggle && cfg!(target_arch = "aarch64")
+        !self.toggle
     }
 
     /// Find room for a block's `hot` and `cold` bytes, within a piece of

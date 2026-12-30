@@ -1546,14 +1546,16 @@ fn loop_would_act(cpu: &Cpu, time: (u64, u32), left: u64) -> bool {
 }
 
 /// The block's bytes are unchanged: note their chunks' generations, and
-/// count what that wrote into its code.
-fn note_gens(cpu: &Cpu, calls: &mut super::Calls, data: &mut BlockData) {
+/// count what that wrote into its code. False if they aren't noted, for the
+/// block to be translated again (`BlockData::worn`).
+fn note_gens(cpu: &Cpu, calls: &mut super::Calls, data: &mut BlockData) -> bool {
     let before = data.sum_patches;
-    data.note_gens(&cpu.bus.page_gen);
+    let noted = data.note_gens(&cpu.bus.page_gen);
     if data.sum_patches != before {
         calls.sum_patches += 1;
         calls.sums_left += (data.sum_patches == super::block::SUM_PATCHES) as u64;
     }
+    noted
 }
 
 /// Instruction `ix` wrote into the chunks of the block's bytes. If the
@@ -1564,6 +1566,7 @@ fn note_gens(cpu: &Cpu, calls: &mut super::Calls, data: &mut BlockData) {
 fn written(cpu: &Cpu, calls: &mut super::Calls, data: &mut BlockData, ix: usize) -> u32 {
     let ram = cpu.bus.ram();
     if data.unchanged_from(ram, 0) {
+        // (A `worn` block runs on, and its next run asks `jit_revalidate`.)
         note_gens(cpu, calls, data);
         0
     } else if data.unchanged_from(ram, ix + 1) {
@@ -1601,7 +1604,9 @@ jit_fn! {
 jit_fn! {
     /// The generations of the block's chunks changed: if its bytes are
     /// still as translated (something else in the chunks was written),
-    /// note the new generations and return 0 to run it, else 1. A block
+    /// note the new generations and return 0 to run it, else 1. It is also
+    /// 1 where the constant in the code has been changed often enough
+    /// (`BlockData::worn`). Either way the block is translated again. A block
     /// of 386 code (`BlockData::sized386`) counts it again for the
     /// program that runs it: one that EXEC started again over the same
     /// bytes begins at 0 (`Cpu::code386`).
@@ -1610,7 +1615,10 @@ jit_fn! {
         let (cpu, ctx, data) = unsafe { (&mut *cpu, &mut *ctx, &mut *data) };
         ctx.calls.revalidate += 1;
         if data.unchanged_from(cpu.bus.ram(), 0) {
-            note_gens(cpu, &mut ctx.calls, data);
+            if !note_gens(cpu, &mut ctx.calls, data) {
+                ctx.calls.sums_left += 1;
+                return 1;
+            }
             cpu.code386 = cpu.code386.saturating_add(data.sized386);
             0
         } else {

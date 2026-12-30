@@ -119,7 +119,8 @@ pub struct Calls {
     pub win32_direct: u64,
     pub win32_declined: u64,
     /// Changes of the sum in blocks' code (`BlockData::sum_at`), and blocks
-    /// whose code loads it since the last one (`block::SUM_PATCHES`).
+    /// whose code uses the one in their data since they had that many
+    /// (`block::SUM_PATCHES`).
     pub sum_patches: u64,
     pub sums_left: u64,
 }
@@ -189,10 +190,11 @@ pub struct Env {
     /// isn't part of the block's key: the code checks the control word as
     /// it runs, and takes the exact routine where it differs.
     pub fpu_control: u16,
-    /// The code's bytes can be changed later (`CodeMemory::patchable`): the
-    /// ARM64 code has the sum of its chunks' generations in itself
-    /// (`BlockData::sum_at`).
-    #[cfg_attr(target_arch = "x86_64", allow(dead_code))]
+    /// The code has the sum of its chunks' generations in itself
+    /// (`BlockData::sum_at`): its bytes can be changed later
+    /// (`CodeMemory::patchable`), and on x86-64 it isn't a block that had
+    /// many sums, that counts as 386 code (`BlockData::sized386`) or that
+    /// has watched bytes (`BlockData::watched`).
     pub patch: bool,
     /// `DynState::check_fpu_values`.
     pub check_values: bool,
@@ -663,11 +665,17 @@ mod engine {
     /// translated for one: stack tops of the FPU, or precisions and ways to
     /// round. For those, the upper byte of the control word whose sums its
     /// code has inline then: the one it was translated for before, as the
-    /// other may be rare, unless only the other has inline sums.
+    /// other may be rare, unless only the other has inline sums. And whether
+    /// its chunks had so many sums that its code has none
+    /// (`BlockData::worn`), with the physical address where the block ended
+    /// then: while its bytes stay, it ends there again, whatever blocks have
+    /// started inside it since (`Engine::stop_for`).
     #[derive(Clone, Copy, Default)]
     struct Several {
         tops: bool,
         rounding: Option<u8>,
+        sums: bool,
+        end: Option<u32>,
     }
 
     pub struct Engine {
@@ -693,8 +701,8 @@ mod engine {
         /// a block went stale or wrote over itself (see
         /// `block::WATCH_AFTER`).
         pokes: HashMap<u32, Box<[u8]>>,
-        /// The keys of blocks that ran with several stack tops of the FPU
-        /// or several ways to round.
+        /// The keys of blocks that ran with several stack tops of the FPU,
+        /// several ways to round or many sums of generations.
         any_top: HashMap<Key, Several, std::hash::BuildHasherDefault<KeyHasher>>,
         /// The blocks that start in each physical page, to find where a
         /// block that starts inside another stops (`Engine::stop_for`).
@@ -887,8 +895,11 @@ mod engine {
             let next = if backend::TAIL { Self::next_page(cpu, at) } else { None };
             let ram = cpu.bus.ram();
             let page_gen = &cpu.bus.page_gen;
+            let several = self.any_top.get(&key).copied().unwrap_or_default();
             let stop = if single {
                 None
+            } else if several.end.is_some() {
+                several.end
             } else {
                 self.stop_for(key, ram, page_gen, &mut stats.scanned)
             };
@@ -965,7 +976,6 @@ mod engine {
             // or a handler may.
             // (Not 16-bit code, which another translation would count again
             // in `Cpu::code386`.)
-            let several = self.any_top.get(&key).copied().unwrap_or_default();
             if backend::KNOWN_TOP && at.code32 && !several.tops {
                 let fpu =
                     |uops: &&Vec<_>| matches!(uops[..], [super::uop::Uop::FpuGuard { .. }, ..]);
@@ -997,7 +1007,16 @@ mod engine {
                 fpu_control: several
                     .rounding
                     .map_or(cpu.fpu_control, |r| (r as u16) << 8 | cpu.fpu_control & 0xFF),
-                patch: self.mem.patchable(),
+                // (On x86-64 a block whose constant wore out is translated
+                // again, which would count its 386 code in `Cpu::code386`
+                // once more. With a RET poked over a watched instruction
+                // just then, it would stop before that from then on.)
+                patch: self.mem.patchable() && !several.sums && {
+                    // SAFETY: owned by the block, and not in use.
+                    let data = unsafe { data.as_ref() };
+                    cfg!(target_arch = "aarch64")
+                        || data.sized386 == 0 && data.watched.is_empty()
+                },
                 check_values: self.check_values,
             };
             let mut code = backend::block(unsafe { data.as_ref() }, &items, !single, env);
@@ -1230,8 +1249,17 @@ mod engine {
         }
 
         /// Note the bytes of a block that were poked since it was
-        /// translated, before it is dropped.
+        /// translated, before it is dropped. If its bytes changed, however
+        /// it found out, the code there now doesn't end where the block did
+        /// (`Several::end`).
         fn note_pokes(&mut self, ram: &[u8], data: &BlockData) {
+            let key = self.blocks[data.id as usize].as_ref().unwrap().key;
+            if let Some(several) = self.any_top.get_mut(&key)
+                && several.end.is_some()
+                && !data.unchanged_from(ram, 0)
+            {
+                several.end = None;
+            }
             let Some(poked) = data.poked(ram) else { return };
             let counts = self.pokes.entry(data.phys >> 12).or_insert_with(|| vec![0; 0x1000].into_boxed_slice());
             for i in poked {
@@ -1499,6 +1527,11 @@ mod engine {
                             let profile = cpu.bus.profile.as_mut();
                             if let Some(page) = profile.and_then(|p| p.code_page(data.phys)) {
                                 page.stale += 1;
+                            }
+                            if data.worn() && data.unchanged_from(cpu.bus.ram(), 0) {
+                                let block = self.blocks[exited as usize].as_ref().unwrap();
+                                let several = self.any_top.entry(block.key).or_default();
+                                (several.sums, several.end) = (true, Some(data.phys + data.len));
                             }
                         }
                         self.note_pokes(cpu.bus.ram(), data);
