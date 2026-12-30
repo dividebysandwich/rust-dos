@@ -2369,13 +2369,19 @@ pub struct DriveBefore {
     joined: Option<crate::disk::Discs>,
 }
 
-/// What each drive has mounted, as a game starts.
+/// What each drive has mounted, as a game starts. The music CD of a game
+/// played at the prompt (`Bus::music_drive`) counts as nothing: put back,
+/// it would be a CD drive of the player's.
 pub fn drives_before(cpu: &Cpu) -> Vec<DriveBefore> {
     let disk = &cpu.bus.disk;
+    let music = cpu.bus.music_drive();
     (0..crate::disk::DRIVE_SLOTS)
         .map(|drive| DriveBefore {
             drive,
-            mount: disk.drive_info(drive).and_then(|info| info.mount),
+            mount: disk
+                .drive_info(drive)
+                .filter(|_| Some(drive) != music)
+                .and_then(|info| info.mount),
             by_guest: disk.is_by_guest(drive),
             joined: disk.joined(drive),
         })
@@ -3073,6 +3079,32 @@ mod tests {
         cpu.bus.remount_drive(3, 2).unwrap();
         let c = cpu.bus.disk.drive_info(2).unwrap();
         assert!(c.root.unwrap().ends_with("home") && cpu.bus.disk.is_free(3));
+    }
+
+    /// The music CD of a game played at the prompt goes with that game:
+    /// put back after another, it would count as the player's CD drive, and
+    /// no later game would get its own music.
+    #[test]
+    fn a_games_music_cd_is_not_put_back_after_another_game() {
+        let dir = std::path::absolute(crate::test_dir::path("games"))
+            .unwrap()
+            .join("music-cd");
+        for folder in ["home/Music", "game"] {
+            std::fs::create_dir_all(dir.join(folder)).unwrap();
+        }
+        let mut cpu = Cpu::new(dir.join("home"));
+        let drives = |lines: &str| config::parse(&format!("[drives]\n{lines}"), &dir, None).drives;
+        let music = drives("D=home/Music cdrom\n").remove(0);
+        let opts = music.opts.clone();
+        cpu.bus.mount_drive(3, &music.path, opts, false).unwrap();
+        cpu.bus.music_cd = Some((3, music.path.clone()));
+        let before = drives_before(&cpu);
+        let game = drives("C=game\n");
+        assert_eq!(mount_profile_drives(&mut cpu, &game, None, None), Vec::<String>::new());
+        assert_eq!(restore_drives(&mut cpu, before), Vec::<String>::new());
+        assert!(cpu.bus.disk.is_free(3));
+        let c = cpu.bus.disk.drive_info(2).unwrap();
+        assert!(c.root.unwrap().ends_with("home"));
     }
 
     /// A game's disc that the player has moved to another letter since its

@@ -732,8 +732,10 @@ ogg-winmm for the music CD, and others for DirectDraw. When this is
 **on** (the default), a Windows game gets Rust-DOS's own DLL in place of
 the ones that Rust-DOS knows, and the music that came with ogg-winmm
 becomes an audio CD in a drive of its own, unless you mounted a CD. Other
-DLLs aren't touched, and nothing on your disk changes. **off** gives the
-game the DLLs as they are. Takes effect when a game starts.
+DLLs aren't touched, and nothing on your disk changes. With **off** there
+is no such CD, and without a 3dfx card a game that loads Glide gets the
+file beside it. It still gets Rust-DOS's own WINMM and DDRAW, unless it
+names the folder of its file. Takes effect when a game starts.
 
 # Known-good notice {#known-good-notice}
 

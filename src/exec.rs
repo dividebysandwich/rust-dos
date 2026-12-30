@@ -1259,6 +1259,7 @@ pub fn find_program(cpu: &Cpu, command: &str) -> Option<String> {
 /// with it, before its file loads: those of the programs before it were
 /// for them. A program that doesn't load leaves them as they were.
 fn load_program(cpu: &mut Cpu, filename: &str, args: &str, high: bool) -> bool {
+    crate::wrappers::last_disc_goes(&mut cpu.bus, filename);
     let fixes_before = std::mem::take(&mut cpu.bus.game_fixes_applied);
     let loaded = if high { cpu.load_executable_high(filename) } else { cpu.load_executable(filename, None) };
     if !loaded {

@@ -994,6 +994,8 @@ impl CdImage {
         for number in 1..=last {
             let track = match files.iter().find(|&&(n, _)| n == number) {
                 Some((_, path)) => {
+                    // It can be a link to anywhere (beside.rs).
+                    crate::beside::read(path)?;
                     let wave = path
                         .extension()
                         .is_some_and(|e| e.eq_ignore_ascii_case("wav"));

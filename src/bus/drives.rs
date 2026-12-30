@@ -43,14 +43,29 @@ impl Bus {
         if self.boot.is_some() && crate::hostfs::is_dir(path) && self.booted_cd_drive() == Some(drive) {
             opts.kind = DriveKind::CdRom;
         }
+        // A game's music CD is no mount of the player's: it makes room for
+        // one.
+        let replace = replace || self.music_drive() == Some(drive);
         let mounted = self.mount_with(drive, |disk| disk.mount(drive, path, opts, replace));
         self.log_disk_notes();
         let mounted = mounted?;
+        // What is in the drive now is no game's, the same folder included.
+        // `wrappers` says so of its own mount after it.
+        self.music_cd = self.music_cd.take().filter(|&(music, _)| music != drive);
         // One drive boots at startup.
         if boot {
             self.disk.set_boot_drive(Some(drive));
         }
         Ok(mounted)
+    }
+
+    /// The drive with the music CD that a game's wrapper brought
+    /// (`music_cd`), while that disc is in it. It is the game's and not a
+    /// drive of the player's, so the configuration doesn't keep it.
+    pub fn music_drive(&self) -> Option<u8> {
+        let (drive, path) = self.music_cd.as_ref()?;
+        let mount = self.disk.drive_info(*drive)?.mount?;
+        (mount.opts.kind == DriveKind::CdRom && mount.path == *path).then_some(*drive)
     }
 
     /// Log what opening the drives' disks had to tell (where their changes
@@ -437,6 +452,20 @@ impl Bus {
     /// with what the folder holds now, and put it in the booted system's
     /// CD-ROM drive as a new disc. Returns what changed.
     pub fn reinsert_cd(&mut self, drive: u8) -> Result<String, String> {
+        // A folder of audio tracks is a disc without a booted system too:
+        // it is mounted again, with the files it has now.
+        let tracks = self.disk.cd_image(drive).is_some_and(|image| image.is_track_files());
+        if tracks && let Some(spec) = self.disk.drive_info(drive).and_then(|info| info.mount) {
+            // A game's music CD stays the game's.
+            let music = self.music_cd.clone();
+            let folder = self.mount_drive(drive, &spec.path, spec.opts, true)?;
+            self.music_cd = music;
+            return Ok(format!(
+                "Drive {} is a CD made from {}",
+                crate::disk::drive_name(drive),
+                crate::mount::display_host_path(&folder)
+            ));
+        }
         let lines = self.disk.make_boot_cd(drive)?;
         for line in &lines {
             self.log_string(&format!("[IDE] {}", line));
@@ -761,7 +790,7 @@ impl Bus {
         if from == to {
             return Err("The drives are the same".to_string());
         }
-        if !self.disk.is_free(to) {
+        if !self.disk.is_free(to) && self.music_drive() != Some(to) {
             return Err(format!("Drive {}: is already mounted", crate::disk::drive_letter(to)));
         }
         let spec = self.disk.drive_info(from).and_then(|info| info.mount).ok_or("Drive not mounted, or not from the host")?;

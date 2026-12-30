@@ -5319,18 +5319,26 @@ files by their name, size and SHA-256 (`LIST` in `src/wrappers.rs`), and
 doesn't load them:
 
 * The game gets the built-in DLL of that name, or no such DLL where the
-  machine has none: Glide without a 3dfx card (`machine=svga_voodoo3` or
-  `voodoo=true`).
-* A folder `Music` with `Track02.ogg` and so on beside ogg-winmm is an
-  audio CD, in the first free drive letter from D: on, when the game
-  starts. A track that has no file is 4 seconds of silence, and track 1
-  without one a data track, so that the others keep their numbers. If
-  you mounted a CD drive yourself, no other is added. The game's folder
-  has to be on the host, or in an archive, and not in a disk image.
+  machine has none: GLIDE2X.DLL and GLIDE3X.DLL without a 3dfx card
+  (`machine=svga_voodoo3` or `voodoo=true`), and GLIDE.DLL, Glide 1,
+  always.
+* A folder `Music` beside ogg-winmm that holds `Track02.ogg` and so on,
+  and nothing else, is an audio CD, in the first free drive letter from
+  D: on, when the game starts. A track that has no file is 4 seconds of
+  silence, and track 1 without one a data track, so that the others keep
+  their numbers. If you mounted a CD drive yourself, no other is added.
+  The game's folder has to be on the host, or in an archive, and not in a
+  disk image. The drive goes when you start a program from another
+  folder or mount something else in its letter, and saving the settings
+  leaves it out.
 
 The log has a `[wrapper]` line for each. Nothing on your disk changes,
 and a DLL that isn't on the list loads as before.
-`bypass_wrappers=false` in `[emulator]` turns all of this off.
+`bypass_wrappers=false` in `[emulator]` turns all of this off: there is no
+music CD, and a wrapper loads where any other DLL beside the game would.
+A DLL that the built-in Windows has too, such as WINMM.DLL or DDRAW.DLL,
+loads from the game's folder only if the game names that folder, so most
+games have no music from ogg-winmm with this off either.
 
 Files that a release changed the game itself to use are not on the list,
 as the game doesn't start without them: `patch.dll` of Omikron,
@@ -5474,7 +5482,7 @@ the prompt:
 |---|---|
 | `hdd` or `dir` (default) | A fixed disk. BIOS unit 80h and up. A host folder shows DOS a 1 GB disk of 16 KB clusters with 512 MB to 1 GB free, which drops as files are written; the built-in Windows sees more (see [docs/builtin-windows.md](docs/builtin-windows.md)). A folder with more than 400 folders or 20,000 files in it, such as a whole disk of the host, counts as 64 MB in use, and what programs write to it. The folder is judged when a program first asks for the free space, and stays as it was judged while it is mounted. A save state loaded after a restart of rust-dos has it judged again. |
 | `floppy` or `fdd` | A removable 1.44 MB disk whose free space reflects its files. |
-| `cdrom` or `iso` | A read-only drive that programs detect through MSCDEX (INT 2Fh AX=15xxh) and as a remote drive. From a CD image it is a whole disc: raw and cooked sector reads, the volume descriptors, the table of contents, and audio tracks that play through the Sound Blaster mixer's CD volume. From a directory, only its files are available, and a directory with more than 400 folders or 20,000 files shows as a full disc of 333,000 sectors. |
+| `cdrom` or `iso` | A read-only drive that programs detect through MSCDEX (INT 2Fh AX=15xxh) and as a remote drive. From a CD image it is a whole disc: raw and cooked sector reads, the volume descriptors, the table of contents, and audio tracks that play through the Sound Blaster mixer's CD volume. From a directory, only its files are available, and a directory with more than 400 folders or 20,000 files shows as a full disc of 333,000 sectors. A directory that holds nothing but audio files named `Track02.ogg` and so on is an audio CD (see [Wrappers beside a game](#wrappers-beside-a-game)). |
 
 `-ro` makes any drive read-only.
 

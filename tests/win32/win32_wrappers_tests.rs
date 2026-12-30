@@ -6,7 +6,7 @@
 use iced_x86::code_asm::*;
 use rust_dos::cpu::{Cpu, HostConsole};
 use rust_dos::disk::{DriveKind, MountOptions};
-use rust_dos::exec::{NoHook, StopReason, run_batch};
+use rust_dos::exec::{NoHook, StopReason, run_batch, run_program};
 use rust_dos::wrappers::Wrapper;
 use rust_dos_pe::{self as pe, Builder, Imp};
 use sha2::{Digest, Sha256};
@@ -162,13 +162,29 @@ fn a_known_wrapper_loaded_by_its_path_is_the_built_in_dll() {
     }
 }
 
+/// A relative path is looked for beside the program too. The program's
+/// current folder is C:\ here, where there is no such file.
+#[test]
+fn a_known_wrapper_in_a_folder_beside_the_program_is_the_built_in_dll() {
+    let dir = folder("wrapper_relative");
+    let dll = library("DDRAW.DLL");
+    fs::create_dir_all(dir.join("GAME/BIN")).unwrap();
+    fs::write(dir.join("GAME/BIN/DDRAW.DLL"), &dll).unwrap();
+    fs::write(dir.join("GAME/T.EXE"), program("BIN\\DDRAW.DLL")).unwrap();
+    let (mut cpu, _) = machine(&dir, &[entry("DDRAW.DLL", &dll, false)]);
+    assert_eq!(run(&mut cpu, "C:\\GAME\\T.EXE"), BUILT_IN);
+}
+
 /// nGlide on a machine without a 3dfx card would tell the game that there
 /// is one, and then not start.
 #[test]
 fn a_glide_wrapper_is_no_dll_without_a_3dfx_card() {
     let name = "GLIDE2X.DLL";
-    let (code, _) = loaded("wrapper_glide", name, name, true, true);
+    let (code, lines) = loaded("wrapper_glide", name, name, true, true);
     assert_eq!(code, NONE);
+    // The log doesn't promise a DLL that isn't there.
+    let says = |l: &String| l.contains("has no GLIDE2X.DLL");
+    assert!(lines.iter().any(says), "{lines:?}");
     let (code, _) = loaded("wrapper_glide_unknown", name, name, false, true);
     assert_eq!(code, BESIDE);
 }
@@ -225,6 +241,76 @@ fn a_games_music_files_are_its_cd() {
     // The next game's takes its place.
     assert_eq!(run(&mut cpu, "C:\\GAME2\\T.EXE"), BUILT_IN);
     assert_eq!(discs(&cpu), [(3, 3)]);
+}
+
+/// A game looks in the first CD drive: the music CD in D: can't stay
+/// before the disc that the player mounted since.
+#[test]
+fn a_cd_mounted_later_takes_the_music_cds_place() {
+    let (dir, list) = two_games("wrapper_music_later");
+    let (mut cpu, _) = machine(&dir, &list);
+    assert_eq!(run(&mut cpu, "C:\\GAME\\T.EXE"), BUILT_IN);
+    assert_eq!(discs(&cpu), [(3, 2)]);
+    let cd = MountOptions {
+        kind: DriveKind::CdRom,
+        ..Default::default()
+    };
+    let own = dir.join("GAME2/Music");
+    cpu.bus.mount_drive(4, &own, cd, false).unwrap();
+    assert_eq!(run(&mut cpu, "C:\\GAME\\T.EXE"), BUILT_IN);
+    assert_eq!(discs(&cpu), [(4, 3)]);
+}
+
+/// The next program from another folder would find the last game's music
+/// in the first CD drive, in place of its own disc.
+#[test]
+fn the_music_cd_goes_when_the_prompt_starts_another_program() {
+    let (dir, list) = two_games("wrapper_music_goes");
+    fs::create_dir_all(dir.join("OTHER")).unwrap();
+    fs::write(dir.join("OTHER/T.EXE"), program("WINMM.DLL")).unwrap();
+    let (mut cpu, _) = machine(&dir, &list);
+    assert_eq!(run(&mut cpu, "C:\\GAME\\T.EXE"), BUILT_IN);
+    assert_eq!(discs(&cpu), [(3, 2)]);
+    assert!(run_program(&mut cpu, "C:\\OTHER\\T.EXE", "", false));
+    assert!(discs(&cpu).is_empty());
+}
+
+/// The player mounts a disc in the letter that the last game's music has,
+/// as before that game, and it is theirs from then on: the next game
+/// doesn't take it out.
+#[test]
+fn a_mount_takes_the_letter_of_the_music_cd() {
+    let (dir, list) = two_games("wrapper_music_letter");
+    let (mut cpu, _) = machine(&dir, &list);
+    assert_eq!(run(&mut cpu, "C:\\GAME\\T.EXE"), BUILT_IN);
+    assert_eq!(cpu.bus.music_drive(), Some(3));
+    let cd = MountOptions {
+        kind: DriveKind::CdRom,
+        ..Default::default()
+    };
+    let own = dir.join("GAME2/Music");
+    cpu.bus.mount_drive(3, &own, cd, false).unwrap();
+    assert_eq!(cpu.bus.music_drive(), None);
+    assert_eq!(run(&mut cpu, "C:\\GAME\\T.EXE"), BUILT_IN);
+    assert_eq!(discs(&cpu), [(3, 3)]);
+}
+
+/// Another run that loads a state has the game's disc from it, which gives
+/// way to the next game's as in the run that saved it.
+#[test]
+fn a_music_cd_from_a_state_is_still_the_games() {
+    let (dir, list) = two_games("wrapper_music_state");
+    let (mut cpu, _) = machine(&dir, &list);
+    assert_eq!(run(&mut cpu, "C:\\GAME\\T.EXE"), BUILT_IN);
+    let state = rust_dos::savestate::machine::save(&cpu);
+    let (mut other, _) = machine(&dir, &list);
+    rust_dos::savestate::machine::load(&mut other, &state).unwrap();
+    assert_eq!(
+        (discs(&other), other.bus.music_drive()),
+        (vec![(3, 2)], Some(3))
+    );
+    assert_eq!(run(&mut other, "C:\\GAME2\\T.EXE"), BUILT_IN);
+    assert_eq!(discs(&other), [(3, 3)]);
 }
 
 /// A player's disc stays the one that the game finds.

@@ -448,7 +448,8 @@ pub struct Bus {
     pub bypass_wrappers: bool,
     pub wrappers: &'static [crate::wrappers::Wrapper],
     /// The drive the music of the last game with such a wrapper is in, and
-    /// its folder on the host.
+    /// its folder on the host as the mount names it. `music_drive` tells
+    /// whether that disc is still in the drive.
     pub music_cd: Option<(u8, std::path::PathBuf)>,
     /// The names of the game fixes that have applied since the prompt last
     /// started a program (`exec::load_program`), the one a report to the

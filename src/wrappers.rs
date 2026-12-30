@@ -9,11 +9,13 @@
 //!
 //! A wrapper that plays a music CD's tracks from files stands in for the
 //! disc, so the files become that disc (`cdrom::tracks`), in a drive of
-//! its own, when a program beside the wrapper starts and the machine has
-//! no CD drive yet.
+//! its own, when a program beside the wrapper starts and the player has
+//! mounted no CD. The disc is the game's: it goes when the prompt starts
+//! a program from another folder, and the configuration doesn't keep it.
 //!
 //! `bypass_wrappers=false` turns all of this off.
 
+use crate::beside::Opening;
 use crate::bus::Bus;
 use crate::disk::{DRIVE_D, DriveKind, LASTDRIVE, MountOptions};
 use crate::hostfs;
@@ -224,29 +226,42 @@ pub fn at(bus: &Bus, path: &str) -> Option<&'static Wrapper> {
     })
 }
 
-/// The entry of the host folder `dir` called `name`, in any case.
-fn entry(dir: &Path, name: &str) -> Option<PathBuf> {
-    let entries = hostfs::read_dir(dir).ok()?;
-    let entry = entries
-        .into_iter()
-        .find(|e| e.name.to_string_lossy().eq_ignore_ascii_case(name))?;
-    Some(entry.path)
+/// Whether a file of the DOS folder `dir` is a wrapper for a music CD,
+/// under whatever name.
+fn plays_music(bus: &Bus, dir: &str) -> bool {
+    let names = bus.disk.long_names(&format!("{dir}\\"));
+    let mut names = names.iter().flat_map(|names| names.iter());
+    names.any(|(long, short)| {
+        if !long.to_ascii_lowercase().ends_with(".dll") {
+            return false;
+        }
+        let Some(file) = bus.disk.file_data(&format!("{dir}\\{short}")) else {
+            return false;
+        };
+        let read = || Some(file.read().ok()?.to_vec());
+        file.size()
+            .is_ok_and(|size| find(bus.wrappers, |w| w.music, size, read).is_some())
+    })
 }
 
-/// Whether a file of the host folder `dir` is a wrapper for a music CD,
-/// under whatever name.
-fn plays_music(bus: &Bus, dir: &Path) -> bool {
-    let Ok(entries) = hostfs::read_dir(dir) else {
-        return false;
-    };
-    entries.iter().filter(|e| !e.is_dir).any(|e| {
-        let dll = e.name.to_string_lossy().to_ascii_lowercase();
-        dll.ends_with(".dll")
-            && hostfs::metadata(&e.path).is_ok_and(|m| {
-                let read = || hostfs::read(&e.path).ok();
-                find(bus.wrappers, |w| w.music, m.len, read).is_some()
-            })
-    })
+/// The folder `Music` of the DOS folder `dir`: where it is read, and the
+/// path that a mount names it by. The drive finds it, so a link that leads
+/// out of what the machine was given isn't followed. None where the drive
+/// isn't a host folder or an archive.
+fn music_folder(bus: &Bus, dir: &str) -> Option<(PathBuf, PathBuf)> {
+    let (drive, music) = bus.disk.locate(&format!("{dir}\\{MUSIC}"))?;
+    if !hostfs::is_dir(&music) {
+        return None;
+    }
+    let shown = bus.disk.shown_path(drive, music.clone());
+    // What only an overlay's folder of changes has goes by the drive's own
+    // view of it.
+    let below = hostfs::is_dir(&shown) || crate::archive::split(&shown).is_some();
+    let named = if below { &shown } else { &music };
+    // As a state names it, which the mount is compared with after a load
+    // (`Bus::music_drive`).
+    let named = hostfs::without_verbatim(named);
+    Some((music, named))
 }
 
 /// The Win32 program at the DOS path `program` starts: log the wrappers
@@ -270,84 +285,128 @@ pub(crate) fn program_starts(bus: &mut Bus, program: &str) {
     music_cd(bus, dir);
 }
 
-/// Log that the file at `path` isn't loaded.
+/// Log that the file at `path` isn't loaded, and whether the built-in
+/// Windows has a DLL of its name on this machine to give in its place.
 pub(crate) fn left_out(bus: &mut Bus, path: &str, wrapper: &Wrapper) {
+    let name = wrapper.name;
+    let own = match crate::win32::loader::builtin_for(bus, name) {
+        Some(_) => format!("its own {name}"),
+        None => format!("no {name} on this machine"),
+    };
     bus.log_string(&format!(
-        "[wrapper] {} is {}, which the built-in Windows doesn't need: programs get its own {} \
+        "[wrapper] {path} is {} and isn't loaded: the built-in Windows has {own} \
          (bypass_wrappers)",
-        path, wrapper.what, wrapper.name
+        wrapper.what
     ));
+}
+
+/// The prompt starts the program at the DOS path `program`: the music CD
+/// of the game before it goes, unless this one is in that game's folder. A
+/// game looks for its disc in the first CD drive, and would find the other
+/// game's. While a Windows program runs, the disc can be that program's.
+pub(crate) fn last_disc_goes(bus: &mut Bus, program: &str) {
+    if bus.music_drive().is_none() || bus.win32.active() {
+        return;
+    }
+    let path = bus.disk.qualify_path(program);
+    let dir = path.as_deref().and_then(|p| p.rsplit_once('\\'));
+    let music = dir.and_then(|(dir, _)| music_folder(bus, dir));
+    let stays = bus.bypass_wrappers && music.is_some_and(|(_, named)| is_in(bus, &named));
+    if !stays {
+        disc_goes(bus);
+    }
+}
+
+/// Whether the music CD in a drive now is that of the folder `named`
+/// (`music_folder`).
+fn is_in(bus: &Bus, named: &Path) -> bool {
+    let ours = bus.music_cd.as_ref();
+    bus.music_drive().is_some() && ours.is_some_and(|(_, path)| path == named)
+}
+
+/// Take the music CD out, with its drive.
+fn disc_goes(bus: &mut Bus) {
+    if let Some(drive) = bus.music_drive()
+        && let Err(e) = bus.unmount_drive(drive)
+    {
+        bus.log_string(&format!("[wrapper] The music CD can't be taken out: {e}"));
+    }
+    bus.music_cd = None;
 }
 
 /// Put the tracks in the `Music` folder of the DOS folder `dir` in a CD
 /// drive, where a wrapper would play them.
 fn music_cd(bus: &mut Bus, dir: &str) {
-    // The folder on the host; `C:` alone is the current folder there.
-    let folder = if dir.ends_with(':') {
-        format!("{dir}\\")
-    } else {
-        dir.to_string()
-    };
-    let Some((on, folder)) = bus.disk.locate(&folder) else {
-        return;
-    };
-    let Some(music) = entry(&folder, MUSIC) else {
+    let Some((music, named)) = music_folder(bus, dir) else {
         return;
     };
     let unpacked = || {
-        let products = entry(&folder, SUPPORT).and_then(|dir| hostfs::read_dir(&dir).ok());
-        products.into_iter().flatten().any(|product| {
-            entry(&product.path, SUPPORT_ADD).is_some_and(|add| plays_music(bus, &add))
-        })
+        let support = format!("{dir}\\{SUPPORT}");
+        let products = bus.disk.long_names(&support);
+        let mut products = products.iter().flat_map(|names| names.iter());
+        products
+            .any(|(_, product)| plays_music(bus, &format!("{support}\\{product}\\{SUPPORT_ADD}")))
     };
-    if !plays_music(bus, &folder) && !unpacked() {
+    if !plays_music(bus, dir) && !unpacked() {
         return;
     }
-    if crate::cdrom::tracks::find(&music).is_none() {
-        return;
-    }
-    let music = bus.disk.shown_path(on, music);
-    // The disc of the last program goes; the player's drives stay.
-    let ours = bus.music_cd.take().filter(|(drive, path)| {
-        let mounted = bus.disk.drive_info(*drive).and_then(|info| info.mount);
-        mounted.is_some_and(|spec| spec.path == *path)
-    });
-    if ours.as_ref().is_some_and(|(_, path)| *path == music) {
-        bus.music_cd = ours;
-        return;
-    }
-    let ours = ours.map(|(drive, _)| drive);
+    let shown = crate::mount::display_host_path(&named);
+    // The player's disc is the one the game has to find, so ours can't be
+    // in a drive before it.
+    let ours = bus.music_drive();
     let drives = bus.disk.drives_of_kind(DriveKind::CdRom);
     if let Some(&drive) = drives.iter().find(|&&drive| Some(drive) != ours) {
+        disc_goes(bus);
         bus.log_string(&format!(
             "[wrapper] The music in {} isn't put in a drive: the CD drive {} stays the only one",
-            crate::mount::display_host_path(&music),
+            shown,
             crate::disk::drive_name(drive)
         ));
         return;
     }
-    let free = || (DRIVE_D..LASTDRIVE).find(|&drive| bus.disk.is_free(drive));
-    let Some(drive) = ours.or_else(free) else {
+    if is_in(bus, &named) {
+        return;
+    }
+    // Another game's.
+    disc_goes(bus);
+    if crate::cdrom::tracks::find(&music).is_none() {
+        bus.log_string(&format!(
+            "[wrapper] The music in {shown} isn't put in a drive: the folder has to hold one file \
+             for each track, named Track02.ogg and so on, and nothing else"
+        ));
+        return;
+    }
+    let Some(drive) = (DRIVE_D..LASTDRIVE).find(|&drive| bus.disk.is_free(drive)) else {
         return;
     };
     let opts = MountOptions {
         kind: DriveKind::CdRom,
         ..Default::default()
     };
-    let line = match bus.mount_drive(drive, &music, opts, ours.is_some()) {
-        Ok(_) => {
-            bus.music_cd = Some((drive, music.clone()));
+    // As a program's mount: only what the machine was given.
+    let guard = bus.disk.guard.clone();
+    let mounted = {
+        let _opening = Opening::of_given(&guard);
+        guard
+            .check_mount(drive, &named, opts)
+            .and_then(|opts| bus.mount_drive(drive, &named, opts, false))
+    };
+    let line = match mounted {
+        Ok(_) if bus.disk.cd_image(drive).is_some() => {
+            bus.music_cd = Some((drive, named));
             format!(
                 "[wrapper] The game's music, {}, is an audio CD in drive {}",
-                crate::mount::display_host_path(&music),
+                shown,
                 crate::disk::drive_name(drive)
             )
         }
-        Err(e) => format!(
-            "[wrapper] The music in {} can't be put in a drive: {}",
-            crate::mount::display_host_path(&music),
-            e
-        ),
+        // A track didn't open, so the folder went in as a disc of files:
+        // the log has why (`mount_there`).
+        Ok(_) => {
+            let _ = bus.unmount_drive(drive);
+            format!("[wrapper] The music in {shown} isn't put in a drive: a track can't be read")
+        }
+        Err(e) => format!("[wrapper] The music in {shown} can't be put in a drive: {e}"),
     };
     bus.log_string(&line);
 }

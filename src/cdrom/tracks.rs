@@ -49,6 +49,7 @@ pub fn find(dir: &Path) -> Option<Vec<(u8, PathBuf)>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::beside::Opening;
     use crate::cdrom::image::CdImage;
 
     fn folder(name: &str) -> PathBuf {
@@ -98,6 +99,7 @@ mod tests {
             std::fs::write(dir.join(name), wave(value)).unwrap();
         }
         let files = find(&dir).unwrap();
+        let _opening = Opening::as_player();
         let image = CdImage::from_track_files(&dir, &files).unwrap();
         let tracks: Vec<_> = image
             .tracks()
@@ -118,6 +120,20 @@ mod tests {
                 .unwrap();
             assert!(samples.iter().all(|&s| s == (value, value)), "{index}");
         }
+    }
+
+    /// A track file can be a link out of the folder: a batch file's mount
+    /// must not open what the machine wasn't given.
+    #[test]
+    fn a_track_the_machine_was_not_given_is_not_opened() {
+        let dir = folder("track_files_outside");
+        std::fs::write(dir.join("Track02.wav"), wave(200)).unwrap();
+        let files = find(&dir).unwrap();
+        let guard = crate::host_guard::HostGuard::default();
+        let _opening = Opening::of_given(&guard);
+        assert!(CdImage::from_track_files(&dir, &files).is_err());
+        guard.give(&dir, crate::host_guard::Access::Read);
+        assert!(CdImage::from_track_files(&dir, &files).is_ok());
     }
 
     #[test]

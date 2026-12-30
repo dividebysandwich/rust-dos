@@ -848,7 +848,9 @@ fn relative_with_folder(name: &str) -> bool {
 /// The first file `relative` names in a folder of the DLL search path, as
 /// `find_file` searches for a bare name: Windows appends a relative path
 /// to each folder of the search path in turn (Microsoft's LoadLibraryEx
-/// reference, Remarks). Its full DOS path.
+/// reference, Remarks). Its full DOS path. A known wrapper is passed over
+/// for a bare name. One that a relative path names is found, as
+/// `load_module` gives the DLL it stands in for once it has the full path.
 fn search_path(l: &Loader, relative: &str) -> Option<String> {
     let disk = &l.bus.disk;
     let mut dirs = vec![l.first_dir.clone()];
@@ -872,7 +874,7 @@ fn search_path(l: &Loader, relative: &str) -> Option<String> {
                 || relative.eq_ignore_ascii_case(super::mfc42::DLL.name);
             disk.is_file(p)
                 && (!fallback || !disk.is_system_entry(p))
-                && crate::wrappers::at(l.bus, p).is_none()
+                && (relative.contains('\\') || crate::wrappers::at(l.bus, p).is_none())
         })
         .and_then(|p| disk.qualify_path(&p))
 }
@@ -1159,8 +1161,11 @@ pub(super) fn load_module(
         return Err(not_found());
     }
 
-    // A known wrapper by its path: the DLL it stands in for, by its name.
-    if own_file
+    // A known wrapper by its path, in the Windows directory too: the DLL
+    // it stands in for, by its name. One in the system directory has that
+    // DLL's own path, which finds the built-in one below.
+    if has_path
+        && !in_system
         && let Some(path) = module_path(&l.bus.disk, name)
         && let Some(wrapper) = crate::wrappers::at(l.bus, &path)
     {
@@ -1779,7 +1784,7 @@ fn open_import_pages(
 /// driver brings them, and the DLLs `from_windows_98` names from Windows
 /// 98 on. The system directory shows the same DLLs as files
 /// (dll_files.rs).
-pub(super) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
+pub(crate) fn builtin_for(bus: &Bus, file: &str) -> Option<usize> {
     let index = stubs::find_dll(file);
     let win32 = &bus.win32;
     let found = if win32.guest_dlls.is_none() {
