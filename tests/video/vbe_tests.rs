@@ -821,7 +821,7 @@ fn the_added_modes_are_on_the_cards_that_take_them() {
     let higher = [0x107, 0x119, 0x11A, 0x11C, 0x11D, 0x11E];
     assert_eq!(mode_list(&plain)[17..], higher);
     let (number, pitch, more_pages) = listed(&mut plain, 1600, 1200, 16).unwrap();
-    assert_eq!((number, pitch, more_pages), (0x11E, 3200, 0));
+    assert_eq!((number, pitch, more_pages), (0x11E, 3200, 3));
     for (number, size) in [(0x107, (1280, 1024)), (0x11E, (1600, 1200))] {
         set_mode(&mut plain, 0x4000 | number);
         assert_eq!(video::frame_size(&plain.bus), size);

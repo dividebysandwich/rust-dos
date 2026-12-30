@@ -384,6 +384,7 @@ fn a_loaded_machine_shows_the_same_picture() {
     // goes with the mode.
     let mut a = video_machine(Adapter::Svga);
     int10(&mut a, 0x4F02, 0x411C);
+    a.bus.write_8(video::vbe::LFB_BASE + 1600 * 1200 - 1, 15);
     a.bus.write_8(video::vbe::LFB_BASE + 3 * 1600 * 1200 - 1, 0x5A);
     a.bus.vga.latch_start_address();
     shows_the_same_after_a_load("VESA 11Ch", Adapter::Svga, &mut a);
