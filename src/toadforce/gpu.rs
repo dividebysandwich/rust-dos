@@ -49,18 +49,21 @@
 //!   backgrounds does every frame, costs one upload, and one that only
 //!   reads costs the read-back a lock used to.
 //! - **A read of some rows.** A driver's read of bytes in some of a
-//!   surface's rows (a DirectDraw blit out of it on the processor,
-//!   which a game's cursor makes every frame to keep what is under it,
+//!   surface's rows (a DirectDraw blit out of it on the processor, which a
+//!   game's cursor makes every frame to keep what is under it,
 //!   `Gpu::settle_rows`) reads back only those rows
-//!   (`Host::read_back_rows`), and the surface stays ahead: a write
-//!   there afterwards is noted as any other. The card keeps the rows
-//!   read (`Ahead::back`) until the host changes its copy, so a read of
-//!   them again reads nothing, and one of other rows reads those. A
-//!   read of every row, a host without the surface, the card's own
-//!   work on the processor (`settle`), which writes card memory without
-//!   noting what it writes, and a read past `ROW_READS` reads of rows
-//!   or `ROW_SHARE` of the rows since the host last changed the copy
-//!   read the surface back whole, after which it isn't ahead.
+//!   (`Host::read_back_rows`), and the surface stays ahead: a write there
+//!   afterwards is noted as any other. GDI, which reads a surface by its
+//!   address as the program does, says first which rows it will read
+//!   (`Gpu::fetch_rows`), and `Gpu::read` then leaves them to card memory.
+//!   The card keeps the rows read (`Ahead::back`) until the host changes its
+//!   copy, so a read of them again reads nothing, and one of other rows
+//!   reads those. A read of every row, a host without the surface, the
+//!   card's own work on the processor (`settle`), which writes card memory
+//!   without noting what it writes, and a read past `ROW_READS` reads of
+//!   rows or `ROW_SHARE` of the rows since the host last changed the copy
+//!   read the surface back whole, after which it isn't ahead (GDI's reads
+//!   past those limits go to `Gpu::read`, and it stays ahead).
 //! - **What the processor wrote.** `Pages` counts the writes to each
 //!   page of card memory. A host keeps a `Stamp` of the bytes a copy
 //!   was made from and makes the copy again when the stamp is stale.
