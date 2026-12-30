@@ -909,6 +909,18 @@ impl Written {
         word.is_some_and(|w| w >> (byte % 64) & 1 != 0)
     }
 
+    /// Whether `byte` and each of the 31 after it are written, `byte`
+    /// in bit 0.
+    fn bits_at(&self, byte: u32) -> u32 {
+        let (at, shift) = (byte as usize / 64, byte % 64);
+        let word = |at: usize| self.bits.get(at).copied().unwrap_or(0);
+        let mut bits = word(at) >> shift;
+        if shift > 32 {
+            bits |= word(at + 1) << (64 - shift);
+        }
+        bits as u32
+    }
+
     fn clear(&mut self) {
         self.bits.fill(0);
         self.any = false;
@@ -1646,27 +1658,31 @@ impl Gpu {
         let bytes = range(&a.surface);
         // The bytes between a row's last pixel and the next row's first
         // are no pixel's: the host has none of them, and a read-back
-        // leaves them as card memory has them.
+        // leaves them as card memory has them. Card memory has the rows
+        // that were read back, too.
         let s = &a.surface;
         let (pitch, row) = (s.pitch.max(1), s.width * s.format.bytes());
-        let hosts = |at: u32| {
-            at >= bytes.0
-                && at < bytes.1
-                && (at - bytes.0) % pitch < row
-                && !a.written.has(at - bytes.0)
-        };
-        let mut from_host = [false; 4];
-        for (from, at) in from_host.iter_mut().zip(offset..end) {
-            *from = hosts(at);
-        }
-        // Card memory has the rows that were read back, too.
-        if !a.back.is_empty() {
-            for (from, at) in from_host.iter_mut().zip(offset..end) {
-                let y = at.saturating_sub(bytes.0) / pitch;
-                *from &= !a.back.any_in(y, y + 1);
+        let back = |y: u32| !a.back.is_empty() && a.back.any_in(y, y + 1);
+        // A bit for each byte read that the host has.
+        let mut hosts = 0u32;
+        let at = offset.wrapping_sub(bytes.0);
+        if offset >= bytes.0 && end <= bytes.1 && at % pitch + len <= row {
+            // Within one row's pixels, as nearly every read is.
+            if back(at / pitch) {
+                return None;
+            }
+            let written = if a.written.any { a.written.bits_at(at) } else { 0 };
+            hosts = ((1 << len) - 1) & !written;
+        } else {
+            for (i, at) in (offset..end).enumerate() {
+                let has = (bytes.0..bytes.1).contains(&at) && {
+                    let at = at - bytes.0;
+                    at % pitch < row && !a.written.has(at) && !back(at / pitch)
+                };
+                hosts |= u32::from(has) << i;
             }
         }
-        if from_host == [false; 4] {
+        if hosts == 0 {
             return None;
         }
         let mut fetched = self.fetched.borrow_mut();
@@ -1691,12 +1707,25 @@ impl Gpu {
             self.fetched_bytes
                 .set(self.fetched_bytes.get() + u64::from(pixels));
         }
-        let mut value = [0u8; 4];
-        for (i, at) in (offset..end).enumerate().take(4) {
-            let from = if from_host[i] { &fetched.bytes } else { memory };
-            value[i] = from.get(at as usize).copied().unwrap_or(0);
+        let word = |from: &[u8]| {
+            let from = from.get(offset as usize..).unwrap_or_default();
+            match (len, from) {
+                (4, &[a, b, c, d, ..]) => u32::from_le_bytes([a, b, c, d]),
+                (2, &[a, b, ..]) => u32::from(u16::from_le_bytes([a, b])),
+                (1, &[a, ..]) => u32::from(a),
+                _ => {
+                    let bytes = from.iter().take(len as usize).rev();
+                    bytes.fold(0, |word, &byte| (word << 8) | u32::from(byte))
+                }
+            }
+        };
+        let host = word(&fetched.bytes);
+        if hosts == (1 << len) - 1 {
+            return Some(host);
         }
-        Some(u32::from_le_bytes(value))
+        // The bits of the bytes the host has.
+        let mask = (0..len).fold(0, |mask, i| mask | (((hosts >> i) & 1) * 0xFF) << (8 * i));
+        Some((host & mask) | (word(memory) & !mask))
     }
 
     /// Before the host uses its copies: what the processor wrote of

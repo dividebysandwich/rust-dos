@@ -1721,6 +1721,39 @@ fn parts_of_pixels_in_rows_read_alone_go_to_the_host() {
     assert!(rig.memory == software.memory);
 }
 
+/// Every read a program can make of a surface that is ahead, of 1, 2 or
+/// 4 bytes from any of them on, gives the bytes a saved state has: the
+/// host's, or card memory's where the processor wrote or no pixel is, with
+/// some rows read back and with none.
+#[test]
+fn a_read_of_any_bytes_gives_the_newest_of_each() {
+    for rows in [None, Some((30, 38))] {
+        let (mut rig, _) = hosted(takes_all);
+        triangles(&mut rig);
+        if let Some((first, end)) = rows {
+            let read = band(&rig, 0, SIZE, first, end);
+            rig.card.fetch_rows(&mut rig.memory, read);
+        }
+        let colour = rig.colour();
+        for (x, y, bytes) in [(3, 20, 1), (9, 21, 3), (15, 21, 9), (15, 33, 6), (50, 38, 70)] {
+            poke(&mut rig, colour.at(x, y) + 1, &vec![0x5A; bytes]);
+        }
+        let saved = rig.card.settled(&rig.memory).unwrap();
+        for at in colour.at(0, 0)..colour.at(0, SIZE - 1) {
+            for len in [1, 2, 4] {
+                let ahead = rig.card.read_ahead(at as u32, len as u32, &rig.memory);
+                let word = |memory: &[u8]| {
+                    let mut bytes = [0; 4];
+                    bytes[..len].copy_from_slice(&memory[at..at + len]);
+                    u32::from_le_bytes(bytes)
+                };
+                let got = ahead.unwrap_or_else(|| word(&rig.memory));
+                assert_eq!(got, word(&saved), "{len} at {at:#x}, {rows:?}");
+            }
+        }
+    }
+}
+
 /// Something done to the rig after some of its target's rows were read.
 type Work = (&'static str, fn(&mut Rig));
 
