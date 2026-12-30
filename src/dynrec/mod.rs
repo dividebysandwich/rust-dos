@@ -190,9 +190,10 @@ pub struct Env {
     /// isn't part of the block's key: the code checks the control word as
     /// it runs, and takes the exact routine where it differs.
     pub fpu_control: u16,
-    /// The code's bytes can be changed later (`CodeMemory::patchable`): it
-    /// has the sum of its chunks' generations in itself
-    /// (`BlockData::sum_at`).
+    /// The code has the sum of its chunks' generations in itself
+    /// (`BlockData::sum_at`): its bytes can be changed later
+    /// (`CodeMemory::patchable`), and on x86-64 it isn't a block that had
+    /// many sums or that counts as 386 code (`BlockData::sized386`).
     pub patch: bool,
     /// `DynState::check_fpu_values`.
     pub check_values: bool,
