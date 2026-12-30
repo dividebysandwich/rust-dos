@@ -25,7 +25,10 @@ python tools/guest_probe.py --kind windows --image w98se.img \
 
 `results-win98se-86box.txt` is from Windows 98 SE in 86Box 6.0, on the
 machine of `tools/guest_probe.py`. The lists of rows are left in it only
-for the group boxes.
+for the group boxes. `results-rust-dos-main.txt` and
+`results-rust-dos-branch.txt` are rust-dos's, before and after the change:
+of the 315 stages, the messages differed from Windows' in 133 before and
+differ in none after it.
 
 ## Results
 
