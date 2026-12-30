@@ -88,9 +88,19 @@ static int mode;
 static HRESULT WINAPI setprops(IMemAllocator *p,ALLOCATOR_PROPERTIES *want,ALLOCATOR_PROPERTIES *got)
 {
     ALLOCATOR_PROPERTIES request=*want;
+    if(mode==10) request.cbBuffer=9216;
+    if(mode==11) request.cbBuffer=65536;
+    if(mode==12) request.cBuffers=20;
+    if(mode==13) request.cbAlign=4;
+    if(mode==14) request.cbPrefix=8;
     if(mode==6) request.cbBuffer=256;
     if(mode==7) request.cBuffers=1;
-    return IMemAllocator_SetProperties(output,&request,got);
+    {
+        HRESULT hr=IMemAllocator_SetProperties(output,&request,got);
+        put("properties %d %d requested %d %d actual %d %d hr %08X\r\n",
+            mode,p==&custom,want->cBuffers,want->cbBuffer,got->cBuffers,got->cbBuffer,hr);
+        return hr;
+    }
 }
 static HRESULT WINAPI getprops(IMemAllocator *p,ALLOCATOR_PROPERTIES *got)
 {
@@ -98,14 +108,16 @@ static HRESULT WINAPI getprops(IMemAllocator *p,ALLOCATOR_PROPERTIES *got)
 }
 static HRESULT WINAPI commit(IMemAllocator *p)
 {
-    if(mode==8) return E_FAIL;
-    return IMemAllocator_Commit(output);
+    HRESULT hr=mode==8?E_FAIL:IMemAllocator_Commit(output);
+    put("custom commit %d %08X\r\n",mode,hr);
+    return hr;
 }
 static HRESULT WINAPI decommit(IMemAllocator *p)
 {
-    IMemAllocator_Decommit(output);
-    if(mode==9) return E_FAIL;
-    return S_OK;
+    HRESULT hr=IMemAllocator_Decommit(output);
+    if(mode==9) hr=E_FAIL;
+    put("custom decommit %d %08X\r\n",mode,hr);
+    return hr;
 }
 static HRESULT WINAPI buffer(IMemAllocator *p,IMediaSample **s,
     REFERENCE_TIME *a,REFERENCE_TIME *b,DWORD flags)
@@ -150,6 +162,7 @@ static HRESULT WINAPI notify(IMemInputPin *p,IMemAllocator *a,BOOL ro)
     IMemAllocator_GetProperties(a,&actual);
     put("allocator %d ro %d count %d size %d align %d prefix %d\r\n",
         a==output,ro,actual.cBuffers,actual.cbBuffer,actual.cbAlign,actual.cbPrefix);
+    if(mode) put("notify custom %d\r\n",a==&custom);
     notices++;
     if (refusal==2 && a==output) return E_FAIL;
     if (refusal==3) return E_FAIL;
@@ -441,6 +454,11 @@ static void probe(void)
             partial.majortype=MEDIATYPE_Audio;
             partial.subtype=MEDIASUBTYPE_PCM;
             put("partial "); explicit_pcm(out,&partial);
+            partial.majortype=GUID_NULL;
+            put("wild major "); explicit_pcm(out,&partial);
+            partial.majortype=MEDIATYPE_Audio;
+            partial.subtype=GUID_NULL;
+            put("wild subtype "); explicit_pcm(out,&partial);
         }
         w->nSamplesPerSec=22050;
         w->nAvgBytesPerSec=88200;
@@ -565,23 +583,37 @@ static void probe(void)
         reject=0;
     }
     check("second stop",IBaseFilter_Stop(f));
-    for(i=0;i<2;i++) {
+    put("input disc %08X\r\n",IMediaSample_IsDiscontinuity(s));
+    for(i=0;i<5;i++) {
+        put("split case %d\r\n",i);
         check("restart",IBaseFilter_Run(f,0));
         samples=0;
         CopyMemory(buf,data+44,100);
         IMediaSample_SetActualDataLength(s,100);
         check("partial",IMemInputPin_Receive(input,s));
-        if(i) {
+        if(i==1) {
             check("stop",IBaseFilter_Stop(f));
             check("run",IBaseFilter_Run(f,0));
-        } else {
-            check("begin",IPin_BeginFlush(in));
-            check("end",IPin_EndFlush(in));
         }
+        if(i==0 || i==3) check("begin",IPin_BeginFlush(in));
+        if(i==0 || i==4) check("end",IPin_EndFlush(in));
         CopyMemory(buf,data+144,317);
         IMediaSample_SetActualDataLength(s,317);
         check("suffix",IMemInputPin_Receive(input,s));
         put("split samples %d\r\n",samples);
+        CopyMemory(buf,data+461,4);
+        IMediaSample_SetActualDataLength(s,4);
+        check("next header",IMemInputPin_Receive(input,s));
+        put("header samples %d\r\n",samples);
+        CopyMemory(buf,data+465,413);
+        IMediaSample_SetActualDataLength(s,413);
+        check("next body",IMemInputPin_Receive(input,s));
+        put("body samples %d\r\n",samples);
+        CopyMemory(buf,data+878,1000);
+        IMediaSample_SetActualDataLength(s,1000);
+        check("rest",IMemInputPin_Receive(input,s));
+        put("rest samples %d\r\n",samples);
+        if(i==3) check("end",IPin_EndFlush(in));
         check("stop",IBaseFilter_Stop(f));
     }
     check("disconnect In",IPin_Disconnect(in));
@@ -643,14 +675,14 @@ static void probe(void)
     check("zero channels",IPin_ReceiveConnection(in,&source,&t));
     formats(out);
     check("zero detach",IPin_Disconnect(in));
-    for(i=0;i<5;i++) {
+    for(i=0;i<9;i++) {
         wave.wfx.nChannels=i==0?1:2;
         wave.wfx.nSamplesPerSec=i==0?22050:i==1?24000:44100;
         wave.wfx.nAvgBytesPerSec=i==0?4000:i==1?1000:16000;
         wave.nBlockSize=i==0?104:i==1?24:417;
         put("test %d\r\n",i);
         check("attach",IPin_ReceiveConnection(in,&source,&t));
-        if(i==4) {
+        if(i>=4) {
             IEnumMediaTypes *e=NULL;
             AM_MEDIA_TYPE *pcm=NULL;
             WAVEFORMATEX *w;
@@ -659,16 +691,34 @@ static void probe(void)
             IEnumMediaTypes_Release(e);
             if(!pcm) return;
             w=(WAVEFORMATEX*)pcm->pbFormat;
-            w->wBitsPerSample=8;
-            w->nBlockAlign=2;
-            w->nAvgBytesPerSec=88200;
-            pcm->lSampleSize=2304;
+            if(i==4 || i==6) {
+                w->wBitsPerSample=8;
+                w->nBlockAlign=2;
+                w->nAvgBytesPerSec=88200;
+            }
+            pcm->lSampleSize=i<=5?2304:i==6?4608:i==7?9216:65536;
             check("explicit",IPin_Connect(out,&sink,pcm));
             CoTaskMemFree(pcm->pbFormat);
             CoTaskMemFree(pcm);
         } else check("connect",IPin_Connect(out,&sink,NULL));
         check("run",IBaseFilter_Run(f,0));
-        send_file(input,s,i==1?"C:\\PRB\\LOW.MP3":i==3?NULL:i==4?"C:\\PRB\\TONE.MP3":"C:\\PRB\\MONO.MP3");
+        send_file(input,s,i==1?"C:\\PRB\\LOW.MP3":i==3?NULL:i>=4?"C:\\PRB\\TONE.MP3":"C:\\PRB\\MONO.MP3");
+        if(i==2) {
+            send_file(input,s,"C:\\PRB\\TONE.MP3");
+            send_file(input,s,"C:\\PRB\\LOW.MP3");
+        }
+        check("stop",IBaseFilter_Stop(f));
+        check("disconnect Out",IPin_Disconnect(out));
+        check("disconnect In",IPin_Disconnect(in));
+    }
+    wave.wfx.nChannels=2;
+    wave.wfx.nSamplesPerSec=44100;
+    for(mode=10;mode<=14;mode++) {
+        put("large allocator %d\r\n",mode);
+        check("attach",IPin_ReceiveConnection(in,&source,&t));
+        check("connect",IPin_Connect(out,&sink,NULL));
+        check("run",IBaseFilter_Run(f,0));
+        send_file(input,s,"C:\\PRB\\TONE.MP3");
         check("stop",IBaseFilter_Stop(f));
         check("disconnect Out",IPin_Disconnect(out));
         check("disconnect In",IPin_Disconnect(in));

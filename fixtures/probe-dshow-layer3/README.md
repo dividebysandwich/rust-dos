@@ -76,6 +76,22 @@ exercise insufficient space, too few buffers, a failed Decommit and a
 failed Commit. The first two use another allocator. A failed Decommit
 still leaves the filter stopped. Pause returns a failed Commit.
 
+The five split cases send 100 and 317 bytes from the first frame. None
+gives output until the next header arrives. BeginFlush, EndFlush and
+both together preserve that frame, just like the uninterrupted case.
+Stop discards it. Changing the compressed rate on a live connection
+changes the sample durations accordingly.
+
+When an allocator returns a different buffer size or count, even a
+larger one, Windows uses another allocator. Higher alignment and prefix
+work. When the renderer explicitly connects with a 9,216-byte sample
+size, Windows groups the 14 stereo frames into seven samples. At
+65,536 bytes it sends one sample of 64,512 bytes. For a requested size
+of 2,304, even an explicit 16-bit format yields no sample for these
+4,608-byte frames. At 4,608 bytes, even an 8-bit declaration gets all
+14 samples. The probe checks the counts and lengths in these cases,
+without comparing every PCM value.
+
 The Rust split-frame regression also uses `low-rate.mp3`, ten repeats
 of the repository's 440 Hz and 660 Hz test tone. This MPEG-2 stereo
 stream has just three bytes of main data in each 24-byte frame. Some

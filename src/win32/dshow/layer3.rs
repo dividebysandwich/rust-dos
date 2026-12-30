@@ -736,8 +736,9 @@ fn forward(cpu: &mut Cpu, a: &[u32], method: u32) -> Option<u32> {
     }
     let d = filter_of(cpu, a[0])?;
     if method == 15 || method == 16 {
+        // The Windows filter keeps a partial frame across either
+        // flush call. Cancel only delivery already in progress.
         d.cancelled = true;
-        d.stream = Stream::default()
     }
     if d.sink == 0 {
         return Some(VFW_E_NOT_CONNECTED);
@@ -877,8 +878,8 @@ fn connect_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
         let [count, bytes, align, prefix] = sample::read_props(cpu, actual);
         t.set(9, bytes);
         let [want_count, want_bytes, want_align, want_prefix] = sample::read_props(cpu, want);
-        count >= want_count
-            && bytes >= want_bytes
+        count == want_count
+            && bytes == want_bytes
             && align != 0
             && want_align != 0
             && align.is_multiple_of(want_align)
@@ -1096,9 +1097,11 @@ impl Stream {
         };
         let mut params = AudioCodecParameters::new();
         params.codec = CODEC_ID_MP3;
-        let Ok(mut decoder) = symphonia::default::get_codecs()
-            .make_audio_decoder(&params, &AudioDecoderOptions::default().gapless(false))
-        else {
+        let make = || {
+            symphonia::default::get_codecs()
+                .make_audio_decoder(&params, &AudioDecoderOptions::default().gapless(false))
+        };
+        let Ok(mut decoder) = make() else {
             return;
         };
         // Compressed frames determine the actual rate, duration and
@@ -1122,13 +1125,21 @@ impl Stream {
                 offset += 1;
                 continue;
             };
-            if n > b.len() {
+            // Establish the initial sync with a second header. Once
+            // locked, Windows delivers a complete frame immediately.
+            if n > b.len() || (active.is_none() && n + 4 > b.len()) {
                 break;
+            }
+            if active.is_none() && frame(&b[n..]).is_none() {
+                offset += 1;
+                continue;
             }
             if active != Some((rate, channels)) {
                 if active.is_some() {
                     self.history.clear();
-                    decoder.reset();
+                    // Reset alone keeps the initial output format.
+                    let Ok(next) = make() else { break };
+                    decoder = next;
                 }
                 active = Some((rate, channels));
             }
@@ -1176,8 +1187,96 @@ pub fn receive_multiple(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
     start(cpu, RECEIVE, id, &[first, a[1], a[2], a[3]])
 }
 
-// A sample may contain many frames or part of one. Deliver one buffer
-// per frame and release it after the downstream Receive returns.
+// Decode at most 4 KiB of input at a time. The source retains its
+// sample for the duration of Receive, even during calls to the renderer.
+fn read_chunk(cpu: &mut Cpu, t: &mut Task) -> Result<(), u32> {
+    let offset = t.var(16);
+    let len = (t.var(13) - offset).min(4096) as usize;
+    let base = cpu.bus.guest_read_32(t.scratch + 16);
+    let ptr = base.checked_add(offset).ok_or(E_POINTER)?;
+    if ptr.checked_add(len as u32).is_none()
+        || (len != 0 && (ptr == 0 || !cpu.bus.guest_probe(ptr, len, false)))
+    {
+        return Err(E_POINTER);
+    }
+    let mut bytes = vec![0; len];
+    if len != 0 {
+        cpu.bus.guest_read_bytes(ptr, &mut bytes);
+    }
+    let d = decoder(cpu, t.var(2)).ok_or(E_FAIL)?;
+    if d.source == 0 {
+        return Err(VFW_E_NOT_CONNECTED);
+    }
+    if offset == 0 && bytes.starts_with(b"ID3") {
+        // A new tagged stream starts here, even if the previous one
+        // ended with an incomplete frame.
+        d.stream.partial.clear();
+        d.stream.history.clear();
+    }
+    d.stream.pcm.clear();
+    d.stream.frames.clear();
+    d.stream.decode(&bytes);
+    t.set(16, offset + len as u32);
+    t.set(14, 0);
+    t.set(17, 0);
+    Ok(())
+}
+
+// Pack complete frames into the renderer's sample. Write each chunk
+// straight to the guest so the decoded batch stays bounded even when
+// the renderer chooses a large sample that spans input chunks.
+fn fill_output(cpu: &mut Cpu, t: &mut Task) -> Result<u32, u32> {
+    let ptr = cpu.bus.guest_read_32(t.scratch + 36);
+    let mut written = 0u32;
+    let mut ticks = 0i64;
+    let id = t.var(2);
+    loop {
+        let d = decoder(cpu, id).ok_or(E_FAIL)?;
+        let pos = t.var(14) as usize;
+        let mut i = t.var(17) as usize;
+        let mut size = 0u32;
+        while let Some(&(n, duration)) = d.stream.frames.get(i) {
+            if n > d.capacity - written - size {
+                break;
+            }
+            size += n;
+            ticks = ticks.saturating_add(i64::from(duration));
+            i += 1;
+        }
+        let more =
+            i == d.stream.frames.len() && t.var(16) < t.var(13) && written + size < d.capacity;
+        if size > 0 {
+            let end = pos + size as usize;
+            let bytes = d.stream.pcm.get(pos..end).ok_or(S_FALSE)?.to_vec();
+            if t.var(18) < written + size {
+                return Err(VFW_E_BUFFER_OVERFLOW);
+            }
+            if ptr == 0
+                || ptr.checked_add(written + size).is_none()
+                || !cpu.bus.guest_probe(ptr + written, size as usize, true)
+            {
+                return Err(E_POINTER);
+            }
+            cpu.bus.guest_write_bytes(ptr + written, &bytes);
+            written += size;
+            t.set(14, end as u32);
+            t.set(17, i as u32);
+        }
+        if !more {
+            break;
+        }
+        read_chunk(cpu, t)?;
+    }
+    let d = decoder(cpu, id).ok_or(E_FAIL)?;
+    let start = d.stream.time;
+    let end = start.saturating_add(ticks);
+    d.stream.time = end;
+    cpu.bus.guest_write_bytes(t.scratch, &start.to_le_bytes());
+    cpu.bus.guest_write_bytes(t.scratch + 8, &end.to_le_bytes());
+    Ok(written)
+}
+
+// Release each output sample after the downstream Receive returns.
 fn receive_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
     let id = t.var(2);
     let input = t.var(3);
@@ -1247,34 +1346,9 @@ fn receive_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
         if hr != S_OK {
             return Next::Done(hr);
         }
-        // Decode a bounded chunk and drain it before reading more.
-        // The source owns its compressed sample throughout Receive.
-        let offset = t.var(16);
-        let len = (t.var(13) - offset).min(4096) as usize;
-        let base = cpu.bus.guest_read_32(s + 16);
-        let Some(ptr) = base.checked_add(offset) else {
-            return Next::Done(E_POINTER);
-        };
-        if ptr.checked_add(len as u32).is_none() {
-            return Next::Done(E_POINTER);
+        if let Err(hr) = read_chunk(cpu, t) {
+            return Next::Done(hr);
         }
-        t.set(16, offset + len as u32);
-        if len != 0 && (ptr == 0 || !cpu.bus.guest_probe(ptr, len, false)) {
-            return Next::Done(E_POINTER);
-        }
-        let mut bytes = vec![0; len];
-        if len != 0 {
-            cpu.bus.guest_read_bytes(ptr, &mut bytes);
-        }
-        let Some(d) = decoder(cpu, id) else {
-            return Next::Done(E_FAIL);
-        };
-        if d.source == 0 {
-            return Next::Done(VFW_E_NOT_CONNECTED);
-        }
-        d.stream.decode(&bytes);
-        t.set(14, 0);
-        t.set(17, 0);
     }
     let Some(d) = decoder(cpu, id) else {
         return Next::Done(E_FAIL);
@@ -1299,27 +1373,10 @@ fn receive_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
             at += n as usize;
             i += 1;
         }
-        let first = i;
-        let mut size = 0u32;
-        let mut ticks = 0u32;
-        while let Some(&(n, duration)) = d.stream.frames.get(i) {
-            if n > d.capacity - size {
-                break;
-            }
-            size += n;
-            ticks = ticks.saturating_add(duration);
-            i += 1;
-        }
-        let more = t.var(16) < t.var(13);
-        // Keep a trailing incomplete buffer for the next chunk, up
-        // to the largest buffer needed by a standard Layer-3 frame.
-        let keep = more && size > 0 && i == d.stream.frames.len() && size < d.capacity.min(4608);
-        if size > 0 && !keep {
+        if i < d.stream.frames.len() {
             let alloc = d.output_allocator;
             t.set(14, at as u32);
             t.set(17, i as u32);
-            t.set(18, size);
-            t.set(19, ticks);
             cpu.bus.guest_write_32(s + 32, 0);
             return call(
                 cpu,
@@ -1329,14 +1386,7 @@ fn receive_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
                 6,
             );
         }
-        if keep {
-            d.stream.pcm.drain(..at);
-            d.stream.frames.drain(..first);
-        } else {
-            d.stream.pcm.clear();
-            d.stream.frames.clear();
-        }
-        if more {
+        if t.var(16) < t.var(13) {
             return Next::call(0, &[], 5);
         }
         let n = t.var(7) + 1;
@@ -1352,7 +1402,6 @@ fn receive_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
         t.step = 0;
         return receive_step(cpu, t, 0);
     }
-    let size = t.var(18) as usize;
     if t.step == 6 {
         if hr != S_OK {
             return Next::Done(hr);
@@ -1362,7 +1411,7 @@ fn receive_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
         }
         return call(cpu, out, filter::SAMPLE_GET_SIZE, &[], 7);
     }
-    if t.step == 7 && (hr as i32) < size as i32 {
+    if t.step == 7 && (hr as i32) <= 0 {
         t.set(15, VFW_E_BUFFER_OVERFLOW);
         return call(cpu, out, filter::RELEASE, &[], 16);
     }
@@ -1371,35 +1420,17 @@ fn receive_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
         return call(cpu, out, filter::RELEASE, &[], 16);
     }
     match t.step {
-        7 => call(cpu, out, filter::SAMPLE_GET_POINTER, &[s + 36], 8),
-        8 => {
-            let ptr = cpu.bus.guest_read_32(s + 36);
-            if ptr == 0 || !cpu.bus.guest_probe(ptr, size, true) {
-                t.set(15, E_POINTER);
-                return call(cpu, out, filter::RELEASE, &[], 16);
-            }
-            let Some(d) = decoder(cpu, id) else {
-                return Next::Done(E_FAIL);
-            };
-            let Some(bytes) = d.stream.pcm.get(pos..pos + size) else {
-                t.set(15, S_FALSE);
-                return call(cpu, out, filter::RELEASE, &[], 16);
-            };
-            let bytes = bytes.to_vec();
-            let start = d.stream.time;
-            d.stream.time = start.saturating_add(i64::from(t.var(19)));
-            let end = d.stream.time;
-            cpu.bus.guest_write_bytes(ptr, &bytes);
-            cpu.bus.guest_write_bytes(s, &start.to_le_bytes());
-            cpu.bus.guest_write_bytes(s + 8, &end.to_le_bytes());
-            call(
-                cpu,
-                out,
-                filter::SAMPLE_SET_ACTUAL_DATA_LENGTH,
-                &[size as u32],
-                9,
-            )
+        7 => {
+            t.set(18, hr);
+            call(cpu, out, filter::SAMPLE_GET_POINTER, &[s + 36], 8)
         }
+        8 => match fill_output(cpu, t) {
+            Ok(size) => call(cpu, out, filter::SAMPLE_SET_ACTUAL_DATA_LENGTH, &[size], 9),
+            Err(hr) => {
+                t.set(15, hr);
+                call(cpu, out, filter::RELEASE, &[], 16)
+            }
+        },
         9 => call(cpu, out, filter::SAMPLE_SET_TIME, &[s, s + 8], 10),
         10 => call(cpu, out, filter::SAMPLE_SET_SYNC_POINT, &[1], 11),
         11 => call(cpu, out, 10, &[t.var(12)], 12),
@@ -1409,7 +1440,6 @@ fn receive_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
             call(cpu, receiver, filter::INPUT_RECEIVE, &[out], 14)
         }
         14 => {
-            t.set(14, (pos + size) as u32);
             t.set(15, hr);
             call(cpu, out, filter::RELEASE, &[], 16)
         }
