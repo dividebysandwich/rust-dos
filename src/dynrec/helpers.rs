@@ -910,7 +910,9 @@ jit_fn! {
             let what = match what {
                 DIFFERS => format!("is {cpu:016X}, its host register {host:016X}"),
                 NOT_A_SINGLE => format!("is marked as a single's value, but holds {host:016X}"),
-                NOT_MMX => panic!("MMX: before {eip:08X}, MM{i}, the tags, the top or `fpu_late` isn't as known"),
+                NOT_MMX => {
+                    panic!("MMX: before {eip:08X}, MM{i}, tags, top or `fpu_late` aren't as known")
+                }
                 NO_DOUBLE => panic!("MMX: before {eip:08X}, a register lacks its double"),
                 _ => "is known to be a double, but has 80 bits of its own".to_string(),
             };
