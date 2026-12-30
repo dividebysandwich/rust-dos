@@ -232,12 +232,13 @@
 #verite_rom=
 #verite_irq=10
 # VESA modes larger than 1024x768 for DOS programs that let you pick any
-# the card has: auto (the default: 1280x1024 and 1600x1200 with
-# machine=svga), none, or up to 16 sizes with commas between them, which
-# are added to auto's. Each size has 8, 15, 16 and 32 bits a pixel, or one
-# of them as in 1920x1080x16, with machine=svga, svga_toadforce,
-# svga_voodoo3 or svga_banshee. Put none before the sizes to have them
-# alone. Try none if a game stops at its start or draws a garbled picture.
+# the card has: auto (the default), none, or up to 16 sizes with commas
+# between them. With machine=svga, auto is 1280x1024 and 1600x1200, and
+# sizes are added to these. Put none before the sizes to have them alone.
+# Each size has 8, 15, 16 and 32 bits a pixel, or one of them as in
+# 1920x1080x16, with machine=svga, svga_toadforce, svga_voodoo3 or
+# svga_banshee. Try none if a game stops at its start or draws a garbled
+# picture.
 #extra_vesa_modes=auto
 # The megabytes of video memory of the VESA modes: auto (the default, 4 and
 # more where an added mode needs it), 4, 8, 16, 32 or 64.
