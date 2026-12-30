@@ -748,17 +748,19 @@ const BEHIND: f64 = 0.9;
 /// may play a film: Millennia's player reads the next stretch every 6 s.
 const FILM: u32 = 14;
 /// Play that reads that much, as a game that streams its level does, looks
-/// like a film or a load. It counts too while the player plays, but for each
-/// such window the warning waits for two more, 20 s at most: it comes after
-/// 30 s where all of them read.
+/// like a film or a load. It counts too while the player plays, but the
+/// player is told only after this many windows of play behind with it: 30 s
+/// of the game's time. The play behind that reads less still takes no more
+/// than `TOO_SLOW`.
 /// Giants: Citizen Kabuto reads 130 to 480 KB a second as it is played.
 /// Chosen: a load that shows pictures is over sooner, and in a film the
 /// player does nothing, or presses a key to end it.
-const READING: u32 = 2 * TOO_SLOW;
-/// How long the last key, button or move of the player's counts: 10 s of
-/// real time, as the late play is counted. A key that starts a film lasts
-/// no longer where the host is far too slow.
-const PLAYED: u32 = 20;
+const READING: u32 = 3 * TOO_SLOW;
+/// How long the last key, button or move of the player's counts, in seconds
+/// of real time (`real_seconds`). Counted in the game's time, the key that
+/// starts a film would last for half a minute where the film runs at a third
+/// of its speed.
+const PLAYED: f64 = 10.0;
 
 /// Instructions with no write to video memory that end a burst of them:
 /// more than an interrupt handler that runs in the middle of a copy takes.
@@ -2266,8 +2268,8 @@ struct PlayLimits {
 }
 
 /// Play that falls behind at a range's minimum.
-#[derive(Clone, Debug, Default)]
-struct Short {
+#[derive(Clone, Copy, Debug, Default)]
+struct PlayBehind {
     /// The windows behind, less those that weren't: none are left once a
     /// heavy scene is over for as long as it lasted.
     left: u32,
@@ -2279,23 +2281,55 @@ struct Short {
     /// showed a second of real time.
     counted: u32,
     pictures: f64,
-    /// Those of them that read as a film or a load does (`READING`).
-    reading: u32,
-    /// What the last windows read, over `FILM` of them: how many each entry
-    /// has, and their bytes a second times that.
-    reads: VecDeque<(u32, f64)>,
+    /// Those of them with a frame rate for the search to go by. Without one,
+    /// plain `auto` runs a real-mode program at 3000, whatever the host has.
+    framed: u32,
 }
 
-impl Short {
-    /// Take `n` windows off the count, and forget the play behind with the
-    /// last of them.
+impl PlayBehind {
+    /// Count the `n` windows behind that `m` measured.
+    fn add(&mut self, n: u32, m: &Measurement) {
+        self.left += n;
+        self.behind += n;
+        self.pace += n as f64 * m.pace;
+        if m.fps.is_some() {
+            self.framed += n;
+        }
+        if m.shown > 0.0 {
+            self.counted += n;
+            self.pictures += n as f64 * m.shown * m.pace;
+        }
+    }
+
+    /// Take `n` windows that weren't behind off the count, and forget the
+    /// play behind with the last of them.
     fn take_off(&mut self, n: u32) {
         self.left = self.left.saturating_sub(n);
         if self.left == 0 {
-            (self.behind, self.pace) = (0, 0.0);
-            (self.counted, self.pictures, self.reading) = (0, 0.0, 0);
+            *self = Self::default();
         }
     }
+}
+
+/// The real time that a measurement of `n` windows at `pace` took. It lasts
+/// `WINDOW_NS` of the game's time a window, but under `FAR_BEHIND` it ends
+/// once it has lost `WINDOW_NS` of real time (`AutoSpeed::update`): after
+/// 0.7 s at 0.3.
+fn real_seconds(n: u32, pace: f64) -> f64 {
+    n as f64 * (WINDOW_NS as f64 / 1e9) / pace.max(1.0 - pace)
+}
+
+/// What the warning at a range's minimum goes by (`watch_minimum`).
+#[derive(Clone, Debug, Default)]
+struct Short {
+    /// The play behind that reads too little to be a film or a load.
+    sure: PlayBehind,
+    /// That, and the play behind that reads as they do (`READING`), for as
+    /// long as the player plays.
+    all: PlayBehind,
+    /// What the last windows read, over `FILM` of them: how many each entry
+    /// has, and their bytes a second times that.
+    reads: VecDeque<(u32, f64)>,
 }
 
 /// Finds the speed for `CpuSpeed::Auto`.
@@ -2580,12 +2614,12 @@ pub struct AutoSpeed {
     drew_at: Option<u64>,
     drawing: bool,
     /// The mouse's motion at the last frame, whether the player did
-    /// something in the machine since the last measurement, and the windows
-    /// since they last did (`PLAYED`). Only kept in a range until its
-    /// warning (`watch_minimum`).
+    /// something in the machine since the last measurement, and the seconds
+    /// of real time since they last did (`PLAYED`). Only kept in a range
+    /// until its warning (`watch_minimum`).
     motion: (i32, i32),
     acted: bool,
-    idle: u32,
+    idle: f64,
     /// Set once when the game runs badly at the range's minimum.
     pub(crate) runs_badly: Option<RunsBadly>,
     /// The most a real-mode program gets for its frames on the CPU model
@@ -4204,34 +4238,31 @@ impl AutoSpeed {
         self.acted |= moved || keys || mouse.buttons != 0 || bus.joystick.held();
     }
 
-    /// The least speed that plain `auto` gives the program on a host that
-    /// has no more.
-    fn plain_least(&self, protected: bool) -> u32 {
-        if protected || self.runs_386() {
-            PROTECTED_LEAST
-        } else {
-            crate::timer::CpuSpeed::default().initial_cycles()
-        }
+    /// Whether plain `auto`, set in place of the `range`, goes under it with
+    /// the program that runs, on a host that has no more than that.
+    fn auto_helps(&self, range: SpeedRange, protected: bool) -> bool {
+        let base = crate::timer::CpuSpeed::default().initial_cycles();
+        let auto = self.with(base, self.target_fps);
+        range.minimum() > auto.least(protected, 0)
     }
 
     /// Look for a game that runs badly at its `range`'s minimum, after a
     /// measurement at `current`.
     fn watch_minimum(&mut self, range: SpeedRange, current: u32, m: &Measurement, protected: bool) {
-        let auto_helps = range.minimum() > self.plain_least(protected);
         let Some(short) = &mut self.short else {
             return;
         };
         let n = self.windows;
-        let acted = std::mem::take(&mut self.acted);
-        self.idle = if acted {
-            0
+        self.idle = if std::mem::take(&mut self.acted) {
+            0.0
         } else {
-            self.idle.saturating_add(n)
+            self.idle + real_seconds(n, m.pace)
         };
-        if self.idle >= PLAYED {
-            // What was read since the player's last key was a film or a load.
-            let read = std::mem::take(&mut short.reading);
-            short.take_off(read);
+        let played = self.idle < PLAYED;
+        if !played {
+            // Nobody plays: what read until now was a film or a load, with
+            // the keys that started it or skipped the one before.
+            short.all = short.sure;
         }
         short.reads.push_back((n, n as f64 * m.io));
         let mut over: u32 = short.reads.iter().map(|&(n, _)| n).sum();
@@ -4239,45 +4270,47 @@ impl AutoSpeed {
             over -= short.reads.remove(0).map_or(0, |(n, _)| n);
         }
         // A load says nothing of play, unless it shows pictures and the
-        // player plays: then the game streams (`READING`).
-        let streams = m.fps.is_some() && self.idle < PLAYED;
-        if m.io >= LOADS && !streams || (m.fps.is_none() && !self.drawing) {
+        // player plays: then the game may stream (`READING`).
+        let loads = m.io >= LOADS;
+        if loads && !played || (m.fps.is_none() && !self.drawing) {
             return;
         }
         if m.pace >= BEHIND || current > range.minimum() {
-            short.take_off(n);
+            short.all.take_off(n);
+            // It may still be a load, which ends no count of play.
+            if !loads {
+                short.sure.take_off(n);
+            }
             return;
         }
         // Nor does a film.
         let read: f64 = short.reads.iter().map(|&(_, bytes)| bytes).sum();
-        let reads = m.io >= LOADS || read >= WORKING * over.max(FILM) as f64;
-        if reads && !streams {
+        let reads = loads || read >= WORKING * over.max(FILM) as f64;
+        if reads && !played {
             return;
         }
-        if reads {
-            short.reading += n;
+        if !reads {
+            short.sure.add(n, m);
         }
-        short.left += n;
-        short.behind += n;
-        short.pace += n as f64 * m.pace;
-        if m.shown > 0.0 {
-            short.counted += n;
-            short.pictures += n as f64 * m.shown * m.pace;
-        }
-        if short.left >= TOO_SLOW + (2 * short.reading).min(READING) {
-            let pace = short.pace / short.behind as f64;
-            self.runs_badly = Some(RunsBadly {
-                held: (range.minimum() as f64 * pace) as u32,
-                minimum: range.minimum(),
-                auto_helps,
-                pace,
-                // Counted in most of that time, or they say little of the
-                // game. The rest of it counts as time without any.
-                pictures: (short.counted * 2 >= short.behind)
-                    .then(|| short.pictures / short.behind as f64),
-            });
-            self.short = None;
-        }
+        short.all.add(n, m);
+        let told = if short.sure.left >= TOO_SLOW {
+            short.sure
+        } else if short.all.left >= READING {
+            short.all
+        } else {
+            return;
+        };
+        let pace = told.pace / told.behind as f64;
+        self.runs_badly = Some(RunsBadly {
+            held: (range.minimum() as f64 * pace) as u32,
+            minimum: range.minimum(),
+            auto_helps: told.framed * 2 >= told.behind && self.auto_helps(range, protected),
+            pace,
+            // Counted in most of that time, or they say little of the game.
+            // The rest of it counts as time without any.
+            pictures: (told.counted * 2 >= told.behind).then(|| told.pictures / told.behind as f64),
+        });
+        self.short = None;
     }
 
     /// `decide`'s search, before the CPU model's most for real mode.
@@ -5781,6 +5814,34 @@ mod tests {
         assert!(auto.runs_badly.is_some());
     }
 
+    /// Nor does what a game reads as it is played put the warning of its
+    /// other play off, or change the numbers told: 10 s of it are enough
+    /// after scenes that streamed, and a load on time that draws a bar right
+    /// after a click doesn't end the count of the play before it.
+    #[test]
+    fn what_a_played_game_reads_does_not_hide_its_other_play_behind() {
+        let reads = |io: f64| move |i| plays(i).with_io(io);
+        // The measurement in which the player, who plays all along, is told.
+        let told = |auto: &mut AutoSpeed, program: &dyn Fn(usize) -> Measurement, host, windows| {
+            (0..windows).find(|_: &u32| {
+                auto.acted = true;
+                play(auto, 20_000, program, |_| host, 1);
+                auto.runs_badly.is_some()
+            })
+        };
+        let mut auto = ranged(20_000, 60_000);
+        assert_eq!(told(&mut auto, &reads(4.0 * WORKING), 8_000, 40), None);
+        assert_eq!(told(&mut auto, &plays, 60_000, 36), None);
+        assert_eq!(told(&mut auto, &plays, 14_000, 40), Some(19));
+        let badly = auto.runs_badly.unwrap();
+        assert!((0.69..0.71).contains(&badly.pace), "{badly:?}");
+        let mut auto = ranged(20_000, 60_000);
+        assert_eq!(told(&mut auto, &plays, 14_000, 16), None);
+        assert_eq!(told(&mut auto, &reads(2.0 * LOADS), 90_000, 16), None);
+        // It may be a film for 7 s after.
+        assert!(told(&mut auto, &plays, 14_000, 26).is_some());
+    }
+
     /// Pictures counted in two of three measurements are two thirds as many
     /// a second, and in one of four too few to tell of.
     #[test]
@@ -5834,20 +5895,45 @@ mod tests {
     #[test]
     fn a_game_that_streams_while_it_is_played_is_told_of() {
         for io in [130.0 * 1024.0, 480.0 * 1024.0] {
-            let streams = |i| plays(i).with_io(io);
-            // The player does something every five seconds.
-            let told = |host| {
+            // The player does something every five seconds of the game. One
+            // that only redraws parts of the screen has no frames to count.
+            let told = |host, fps: Option<f64>| {
+                let streams = |i| plays(i).with_io(io).with_fps(fps);
                 let mut auto = ranged(200_000, 650_000);
+                auto.drawing = fps.is_none();
                 (0..1000).find(|i| {
                     auto.acted |= i % 10 == 0;
                     play(&mut auto, 200_000, streams, |_| host, 1);
                     auto.runs_badly.is_some()
                 })
             };
-            let after = told(106_000).unwrap();
-            assert!((59..66).contains(&after), "{io}: {after}");
-            // On a computer that holds the range, it isn't.
-            assert_eq!(told(230_000), None, "{io}");
+            for fps in [Some(15.0), None] {
+                let after = told(106_000, fps).unwrap();
+                assert!((59..66).contains(&after), "{io} {fps:?}: {after}");
+                // On a computer that holds the range, it isn't.
+                assert_eq!(told(230_000, fps), None, "{io} {fps:?}");
+            }
+        }
+    }
+
+    /// A key counts for 10 s of the player's time. A late film with one every
+    /// 13 s isn't play, and it is with one every 7 s: at 0.3 of its speed,
+    /// where a measurement takes 0.7 s, and at 0.6, where it takes 0.8.
+    #[test]
+    fn a_key_counts_for_as_long_as_the_player_sees() {
+        let film = |i| plays(i).with_io(4.0 * WORKING);
+        for (host, every, told) in [
+            (60_000, 18, false),
+            (60_000, 10, true),
+            (120_000, 16, false),
+            (120_000, 9, true),
+        ] {
+            let mut auto = ranged(200_000, 650_000);
+            for i in 0..200 {
+                auto.acted |= i % every == 0;
+                play(&mut auto, 200_000, film, |_| host, 1);
+            }
+            assert_eq!(auto.runs_badly.is_some(), told, "{host} {every}");
         }
     }
 
@@ -5910,8 +5996,23 @@ mod tests {
             play(&mut auto, minimum, plays, |_| minimum / 2, 40);
             assert_eq!(auto.runs_badly.unwrap().auto_helps, helps, "{minimum}");
         }
-        let auto = ranged(6_000, 30_000);
-        assert_eq!(auto.plain_least(false), 3000);
+        // Without frames to count, `auto` can go far under what the host has.
+        let mut auto = ranged(30_000, 650_000);
+        auto.drawing = true;
+        let redraws = |i| plays(i).with_fps(None);
+        play(&mut auto, 30_000, redraws, |_| 15_000, 40);
+        assert!(!auto.runs_badly.unwrap().auto_helps);
+        // A real-mode program goes down to 3000, and one written for a 386
+        // to 20,000, or on that model to the 16,000 it ran.
+        let mut auto = ranged(20_000, 650_000);
+        let helps = |auto: &AutoSpeed, minimum| {
+            auto.auto_helps(SpeedRange::new(minimum, 650_000).unwrap(), false)
+        };
+        assert!(helps(&auto, 3_001) && !helps(&auto, 3_000));
+        auto.set_code386(CODE386);
+        assert!(helps(&auto, 20_001) && !helps(&auto, 20_000));
+        auto.set_real_most(crate::cpu::CpuModel::I386.auto_real_most());
+        assert!(helps(&auto, 16_001) && !helps(&auto, 16_000));
     }
 
     /// A game's first heavy scene on a host that is `behind_ms` more behind

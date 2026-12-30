@@ -199,7 +199,9 @@ settings window. Change it there: press L3 and R3 together, and X to save.
   Doom draws 12 pictures a second there.
 * **A range** suits a game whose speeds you know. Type `auto 10000-60000` in
   the settings window: the game runs at the higher number, or at the most
-  your device holds under it. RetroArch's sound has to be on for that.
+  your device holds under it. RetroArch's sound has to be on for that. If
+  the device can't hold the lower number, the game runs in slow motion: try
+  **Auto** there.
 
 If a game stays slow or its sound keeps breaking up, whatever you set, the
 device is too slow for it. Lower the details and the resolution in the
