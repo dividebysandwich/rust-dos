@@ -1604,26 +1604,33 @@ fn messiah_code(
     (va - BASE, a.assemble(u64::from(va)).unwrap())
 }
 
-/// The exit code of a program made of the `messiah-music-and-stereo` fix's
-/// pieces at their RVAs, in a file of the size the fix wants, and `parts`,
-/// the code around them. It starts at RVA 1000h.
-fn messiah_exit_code(test: &str, fixes: bool, mut parts: Vec<(u32, Vec<u8>)>) -> u8 {
+const MESSIAH_LOOP: &str = "messiah-music-loop";
+const MESSIAH_STEREO: &str = "messiah-stereo";
+
+/// The exit code of a program made of the pieces of Messiah's two fixes at
+/// their RVAs, in a file of the size they want, and `parts`, the code
+/// around them, with only `fixes` turned on. It starts at RVA 1000h.
+fn messiah_exit_code(test: &str, fixes: &[&str], mut parts: Vec<(u32, Vec<u8>)>) -> u8 {
     use rust_dos::game_fixes::{Kind, by_name};
-    let Kind::Win32ProgramAtLoad {
-        program,
-        size,
-        code,
-    } = by_name("messiah-music-and-stereo").unwrap().kind
-    else {
-        panic!("the fix patches a program as it loads");
+    let of = |name| match by_name(name).unwrap().kind {
+        Kind::Win32ProgramAtLoad {
+            program,
+            size,
+            code,
+        } => (program, size, code),
+        _ => panic!("the fix patches a program as it loads"),
     };
+    let (program, size, music) = of(MESSIAH_LOOP);
+    let (_, _, stereo) = of(MESSIAH_STEREO);
     const TEXT: u32 = 0x1000;
     const END: u32 = 0xFE000;
-    let shipped = code
-        .checks
-        .iter()
-        .chain(code.patches.iter().map(|(old, _)| old));
-    parts.extend(shipped.map(|b| (b.at as u32, b.bytes.to_vec())));
+    for code in [music, stereo] {
+        let shipped = code
+            .checks
+            .iter()
+            .chain(code.patches.iter().map(|(old, _)| old));
+        parts.extend(shipped.map(|b| (b.at as u32, b.bytes.to_vec())));
+    }
     let end = parts.iter().map(|(rva, b)| *rva as usize + b.len()).max();
     let mut text = vec![0u8; end.unwrap() - TEXT as usize];
     for (rva, bytes) in parts {
@@ -1646,10 +1653,11 @@ fn messiah_exit_code(test: &str, fixes: bool, mut parts: Vec<(u32, Vec<u8>)>) ->
 
     let mut cpu = Cpu::new(scratch(test, &[(program, file)]));
     cpu.bus.win32.enabled = true;
-    cpu.bus.game_fixes = fixes;
+    cpu.bus.game_fixes_only = Some(fixes.iter().map(|name| name.to_string()).collect());
     cpu.host_console = Some(HostConsole::default());
     cpu.load_shell();
     assert!(cpu.load_executable(program, None));
+    assert_eq!(cpu.bus.game_fixes_applied, fixes);
     assert!(run_to_exit(&mut cpu, 100), "the program didn't end");
     cpu.errorlevel
 }
@@ -1663,7 +1671,7 @@ fn messiah_exit_code(test: &str, fixes: bool, mut parts: Vec<(u32, Vec<u8>)>) ->
 /// don't fit them. Bit 4 says that the window object has the handle,
 /// bit 5 that the CD object has it for its notifications, bit 6 that
 /// the failure path ran, and bit 7 that the store kept the stack.
-fn messiah_sound_setup(fixes: bool, window: u32) -> u8 {
+fn messiah_sound_setup(fixes: &[&str], window: u32) -> u8 {
     // The game's places: the call of CreateWindowExA, what follows with a
     // window and without one, the format's code and what follows it, the
     // import slot and the CD object's window.
@@ -1752,7 +1760,7 @@ fn messiah_sound_setup(fixes: bool, window: u32) -> u8 {
             a.ret()
         }),
     ];
-    let test = format!("messiah_sound_{fixes}_{window}");
+    let test = format!("messiah_sound_{}_{window}", fixes.join("_"));
     messiah_exit_code(&test, fixes, parts)
 }
 
@@ -1761,7 +1769,7 @@ fn messiah_sound_setup(fixes: bool, window: u32) -> u8 {
 /// code's low 2 bits are the notifications left after it, bit 2 says that
 /// the call got its parameters, bit 3 that the game got its result, and
 /// bit 4 that it kept the stack.
-fn messiah_play(fixes: bool, play: u32) -> u8 {
+fn messiah_play(fixes: &[&str], play: u32) -> u8 {
     // Ours: the stand-ins, what follows the call, the notifications that
     // wait and the result.
     const SEND: u32 = 0x40_2400;
@@ -1829,16 +1837,22 @@ fn messiah_play(fixes: bool, play: u32) -> u8 {
             a.ret()
         }),
     ];
-    messiah_exit_code(&format!("messiah_play_{fixes}_{play:x}"), fixes, parts)
+    let test = format!("messiah_play_{}_{play:x}", fixes.join("_"));
+    messiah_exit_code(&test, fixes, parts)
 }
 
+/// Each fix does its part alone: a player can turn the other one off.
 #[test]
 fn messiah_s_music_loops_and_its_sound_is_stereo() {
     // As it shipped: the CD object has no window, and one channel.
-    assert_eq!(messiah_sound_setup(false, 0x404), 128 | 16 | 1);
-    assert_eq!(messiah_sound_setup(true, 0x404), 128 | 32 | 16 | 2);
+    let none = 128 | 16;
+    assert_eq!(messiah_sound_setup(&[], 0x404), none | 1);
+    assert_eq!(messiah_sound_setup(&[MESSIAH_LOOP], 0x404), none | 32 | 1);
+    assert_eq!(messiah_sound_setup(&[MESSIAH_STEREO], 0x404), none | 2);
+    let both = [MESSIAH_LOOP, MESSIAH_STEREO];
+    assert_eq!(messiah_sound_setup(&both, 0x404), none | 32 | 2);
     // Without a window, the game still sees that and ends.
-    assert_eq!(messiah_sound_setup(true, 0), 128 | 64 | 32 | 16 | 2);
+    assert_eq!(messiah_sound_setup(&both, 0), none | 64 | 32 | 2);
 }
 
 /// A play that ends at once, as one of a data track does, must not start
@@ -1846,8 +1860,8 @@ fn messiah_s_music_loops_and_its_sound_is_stereo() {
 #[test]
 fn messiah_s_plays_drop_the_notifications_that_wait() {
     for play in [0x40_1B00, 0x40_1E65] {
-        assert_eq!(messiah_play(false, play), 16 | 8 | 4 | 2, "{play:x}");
-        assert_eq!(messiah_play(true, play), 16 | 8 | 4, "{play:x}");
+        assert_eq!(messiah_play(&[], play), 16 | 8 | 4 | 2, "{play:x}");
+        assert_eq!(messiah_play(&[MESSIAH_LOOP], play), 16 | 8 | 4, "{play:x}");
     }
 }
 

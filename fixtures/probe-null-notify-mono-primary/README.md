@@ -1,8 +1,8 @@
 # A play without a window to notify, and a mono primary buffer
 
 Messiah (Shiny, 2000; MessiahD3D.exe of Update 0.2) does two things with
-sound that this probe asks Windows 98 SE about, for the game fix
-`messiah-music-and-stereo`:
+sound that this probe asks Windows 98 SE about, for the game fixes
+`messiah-music-loop` and `messiah-stereo`:
 
 - It opens the `cdaudio` device before it creates its window and keeps
   the window handle it had then, 0. Every MCI_PLAY it makes with

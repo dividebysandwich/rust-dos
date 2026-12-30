@@ -34,9 +34,10 @@ files that the scene plays.
   skipped, the menu, a new game, the first level's scripted fight and then
   the player's steps and shots, until the level's music has ended once.
 - **Setups:** `toadforce.conf`, the built-in Windows 98 SE, a ToadForce
-  drawn in software, `pentium_iii`, 128 MB, with the game fix
-  `messiah-music-and-stereo`. `toadforce-shipped.conf` is the same with
-  `game_fixes=none`. 200000 cycles, from 2000-06-01 12:00:00.
+  drawn in software, `pentium_iii`, 128 MB, with the game fixes
+  `messiah-music-loop` and `messiah-stereo`. `toadforce-shipped.conf` is
+  the same with `game_fixes=none`. 200000 cycles, from 2000-06-01
+  12:00:00.
 - **What it reaches:** the CD's track 4 in the intro and track 1 in the
   level (`mciSendCommand` with MCI_PLAY and MCI_NOTIFY), the menu's music,
   films, voices and effects through DirectSound, and Direct3D.
