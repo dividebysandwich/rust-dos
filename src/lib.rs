@@ -179,6 +179,7 @@ pub mod vr;
 pub mod vr_scenes;
 pub mod win16;
 pub mod win32;
+pub mod wrappers;
 pub mod xms;
 
 // The save state macros, at the crate root as `crate::state_fields!`.

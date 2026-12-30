@@ -203,6 +203,7 @@ pub fn apply_running(cpu: &mut Cpu, new: &Settings, old: &Settings) {
     cpu.bus.game_fixes = new.game_fixes;
     cpu.bus.game_fixes_only = new.game_fixes_only.clone();
     cpu.bus.game_fixes_off = new.game_fixes_off.clone();
+    cpu.bus.bypass_wrappers = new.bypass_wrappers;
     // Programs look for the host as they start. The built-in Windows is
     // the machine's (`Hardware::apply`), which waits for the program
     // running to end.
@@ -271,6 +272,7 @@ pub fn configure(cpu: &mut Cpu, settings: &Settings, host_layout: &'static crate
     cpu.bus.game_fixes = settings.game_fixes;
     cpu.bus.game_fixes_only = settings.game_fixes_only.clone();
     cpu.bus.game_fixes_off = settings.game_fixes_off.clone();
+    cpu.bus.bypass_wrappers = settings.bypass_wrappers;
     cpu.bus.toadforce_memory = settings.toadforce_memory << 20;
     cpu.bus.toadforce_identity = settings.toadforce_identity;
     crate::video::bios::install(&mut cpu.bus, settings.video_setup());

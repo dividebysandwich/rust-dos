@@ -357,17 +357,31 @@ impl DiskController {
             .is_some_and(|d| std::mem::take(&mut d.media_changed))
     }
 
+    /// The host path `path` on `drive` as people know it, and as a mount
+    /// can name it: under an overlay, in the folder or archive below.
+    pub(crate) fn shown_path(&self, drive: u8, path: PathBuf) -> PathBuf {
+        match self.drive(drive) {
+            Some(d) => d.shown(path),
+            None => path,
+        }
+    }
+
     pub fn drive_info(&self, drive: u8) -> Option<DriveInfo> {
         self.drive(drive).map(|d| DriveInfo {
             drive,
             kind: d.kind,
-            root: d.shown_root().map(Path::to_path_buf),
+            // A disc made of a folder's track files is that folder.
+            root: d.shown_root().map(Path::to_path_buf).or_else(|| {
+                let image = d.image().filter(|image| image.is_track_files())?;
+                Some(d.shown(image.path().to_path_buf()))
+            }),
             overlay: d
                 .disk()
                 .and_then(|disk| disk.delta_path().map(Path::to_path_buf))
                 .or_else(|| d.overlay.as_ref().and_then(|o| o.upper.clone())),
             image: d
                 .image()
+                .filter(|image| !image.is_track_files())
                 .map(|image| image.path().to_path_buf())
                 .or_else(|| d.mounted_disk().map(|disk| disk.path().to_path_buf()))
                 .map(|path| d.shown(path)),

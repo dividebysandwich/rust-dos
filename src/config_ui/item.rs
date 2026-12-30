@@ -233,6 +233,8 @@ pub(super) enum Item {
     Almanac,
     /// The fixes for particular games (`game_fixes`, game_fixes.rs).
     GameFixes,
+    /// Leaving out the wrappers beside a game (`bypass_wrappers`).
+    BypassWrappers,
     /// The notice of a known-good configuration (`known_good_notice`,
     /// metadata.rs).
     KnownGoodNotice,
@@ -551,6 +553,7 @@ impl Item {
             VersionCheck => "Check for updates",
             Almanac => "Automatic almanac lookup",
             GameFixes => "Game fixes",
+            BypassWrappers => "Leave out wrappers",
             KnownGoodNotice => "Known-good notice",
             AlmanacFetch => "Fetch settings from Almanac...",
             AlmanacReport => "Report settings to Almanac...",
@@ -858,7 +861,7 @@ impl Item {
             Rooms | Phonebook => Applies::Now,
             Almanac | AlmanacFetch | AlmanacReport => Applies::Now,
             // Read as a game starts.
-            KnownGoodNotice => Applies::Now,
+            KnownGoodNotice | BypassWrappers => Applies::Now,
             MoreSettings => Applies::Now,
             PadButtons => Applies::Now,
             Memsize | Autoexec | Lan | LanHost | PortableMode | VersionCheck => Applies::NextStart,
@@ -1161,6 +1164,7 @@ impl Item {
                 Some(_) if s.game_fixes => "only listed".to_string(),
                 _ => on_off(s.game_fixes),
             },
+            BypassWrappers => on_off(s.bypass_wrappers),
             KnownGoodNotice => on_off(s.known_good_notice),
             PortableMode | AlmanacFetch | AlmanacReport => String::new(),
             Rewind => on_off(s.rewind),

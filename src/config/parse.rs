@@ -711,6 +711,13 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                             errors.extend(unknown_fixes(index, "game_fixes_off", &names));
                             config.game_fixes_off = Some(names);
                         }
+                        "bypass_wrappers" => match parse_bool(value) {
+                            Some(on) => config.bypass_wrappers = Some(on),
+                            None => warn(format!(
+                                "invalid bypass_wrappers '{}' (true or false)",
+                                value
+                            )),
+                        },
                         "known_good_notice" => match parse_bool(value) {
                             Some(on) => config.known_good_notice = Some(on),
                             None => warn(format!(

@@ -77,13 +77,15 @@ pub struct Machine {
 }
 
 /// The drives the configuration file can hold, by letter: mounts of host
-/// directories and images, not the drives held in memory.
+/// directories and images, not the drives held in memory, nor a game's
+/// music CD (`Bus::music_drive`), which comes with the game each time.
 pub fn mounted_drives(cpu: &Cpu) -> BTreeMap<u8, MountSpec> {
+    let music = cpu.bus.music_drive();
     cpu.bus
         .disk
         .all_drives()
         .into_iter()
-        .filter(|info| info.kind != DriveKind::Virtual)
+        .filter(|info| info.kind != DriveKind::Virtual && Some(info.drive) != music)
         .filter_map(|info| info.mount.map(|spec| (info.drive, spec)))
         .collect()
 }

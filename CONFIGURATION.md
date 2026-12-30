@@ -3024,6 +3024,10 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   setting, is an error, and Rust-DOS doesn't start with the
   configuration. [Game fixes](#game-fixes) lists them. A change takes
   effect at the DOS prompt.
+* `bypass_wrappers` gives a Windows game the built-in Windows' own DLLs
+  in place of the [wrappers](#wrappers-beside-a-game) that Rust-DOS
+  knows, and the music files that come with one as an audio CD: `true`
+  (the default) or `false`. A change takes effect when a game starts.
 * `known_good_notice` shows a notice as a game starts with a
   configuration that its [metadata file](#game-metadata) calls
   known-good, or a warning if it has changed since: `true` (the
@@ -5306,6 +5310,49 @@ with the last official patch installed (as the game shipped, if it had
 none), or for GOG's release. A fix for any other version needs a
 maintainer's approval first.
 
+## Wrappers beside a game
+
+Releases for today's Windows, such as GOG's, put DLLs beside some old
+games that stand in for parts of the old Windows: nGlide for a 3dfx
+card, ogg-winmm for the music CD, and others for DirectDraw. The
+built-in Windows has its own WINMM.DLL and DDRAW.DLL, and with a 3dfx
+card GLIDE2X.DLL and GLIDE3X.DLL. Rust-DOS knows many of these files by
+their name, size and SHA-256 (`LIST` in `src/wrappers.rs`), and doesn't
+load them:
+
+* The game gets the built-in DLL of that name, or no such DLL where the
+  machine has none: GLIDE2X.DLL and GLIDE3X.DLL without a 3dfx card
+  (`machine=svga_voodoo3` or `voodoo=true`). This is unlike Windows,
+  which loads a file that the game names by its path, and one that isn't
+  a DLL of its own from the game's folder.
+* A folder `Music` beside ogg-winmm that holds `Track02.ogg` and so on,
+  and nothing else, is an audio CD, in the first free drive letter from
+  D: on, when the game starts. A track that has no file is 4 seconds of
+  silence, so that the others keep their numbers. If you mounted a CD
+  drive yourself, no other is added. The game's folder has to be on the
+  host, or in an archive, and not in a disk image. The drive goes when
+  you start a program from another folder at the prompt, boot a system
+  or mount something else in its letter, and saving the settings leaves
+  it out.
+
+The log has a `[wrapper]` line for each. Nothing on your disk changes,
+and a DLL that isn't on the list loads as before.
+`bypass_wrappers=false` in `[emulator]` turns all of this off: there is no
+music CD, and a wrapper loads where any other DLL beside the game would.
+A DLL that the built-in Windows has too, such as WINMM.DLL or DDRAW.DLL,
+loads from the game's folder only if the game names that folder, so most
+games have no music from ogg-winmm with this off either.
+
+Files that a release changed the game itself to use are not on the list,
+as the game doesn't start without them: `patch.dll` of Omikron,
+`win32.dll` of Interstate '76 and `_inmm.dll` of Dark Reign and Dark
+Reign 2.
+
+You can mount such a folder yourself too, with
+`MOUNT D "C:\GAMES\GAME\Music" -t cdrom`: a folder that holds nothing but
+files named `Track02.ogg` and so on (Ogg Vorbis, FLAC, MP3 or WAVE) is
+an audio CD.
+
 ## RetroAchievements
 
 [RetroAchievements](https://retroachievements.org) has achievements,
@@ -5438,7 +5485,7 @@ the prompt:
 |---|---|
 | `hdd` or `dir` (default) | A fixed disk. BIOS unit 80h and up. A host folder shows DOS a 1 GB disk of 16 KB clusters with 512 MB to 1 GB free, which drops as files are written; the built-in Windows sees more (see [docs/builtin-windows.md](docs/builtin-windows.md)). A folder with more than 400 folders or 20,000 files in it, such as a whole disk of the host, counts as 64 MB in use, and what programs write to it. The folder is judged when a program first asks for the free space, and stays as it was judged while it is mounted. A save state loaded after a restart of rust-dos has it judged again. |
 | `floppy` or `fdd` | A removable 1.44 MB disk whose free space reflects its files. |
-| `cdrom` or `iso` | A read-only drive that programs detect through MSCDEX (INT 2Fh AX=15xxh) and as a remote drive. From a CD image it is a whole disc: raw and cooked sector reads, the volume descriptors, the table of contents, and audio tracks that play through the Sound Blaster mixer's CD volume. From a directory, only its files are available, and a directory with more than 400 folders or 20,000 files shows as a full disc of 333,000 sectors. |
+| `cdrom` or `iso` | A read-only drive that programs detect through MSCDEX (INT 2Fh AX=15xxh) and as a remote drive. From a CD image it is a whole disc: raw and cooked sector reads, the volume descriptors, the table of contents, and audio tracks that play through the Sound Blaster mixer's CD volume. From a directory, only its files are available, and a directory with more than 400 folders or 20,000 files shows as a full disc of 333,000 sectors. A directory that holds nothing but audio files named `Track02.ogg` and so on is an audio CD (see [Wrappers beside a game](#wrappers-beside-a-game)). |
 
 `-ro` makes any drive read-only.
 

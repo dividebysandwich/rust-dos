@@ -17,6 +17,7 @@ pub mod iso9660;
 pub mod mds;
 pub mod protection;
 pub mod timing;
+pub mod tracks;
 pub mod udf;
 
 /// Bytes of user data in a data sector.

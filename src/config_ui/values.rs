@@ -508,6 +508,7 @@ impl Item {
                 }
                 choices
             }
+            BypassWrappers => on_off(|s, on| s.bypass_wrappers = on),
             KnownGoodNotice => on_off(|s, on| s.known_good_notice = on),
             Rewind => on_off(|s, on| s.rewind = on),
             RecordUi => on_off(|s, on| s.record_ui = on),

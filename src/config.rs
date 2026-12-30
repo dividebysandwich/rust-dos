@@ -445,6 +445,9 @@ pub struct Config {
     pub game_fixes: Option<bool>,
     pub game_fixes_only: Option<Vec<String>>,
     pub game_fixes_off: Option<Vec<String>>,
+    /// Leave out the known wrappers beside a game (`bypass_wrappers`,
+    /// wrappers.rs).
+    pub bypass_wrappers: Option<bool>,
     /// The notice of a known-good configuration as a game starts
     /// (`known_good_notice`, metadata.rs).
     pub known_good_notice: Option<bool>,

@@ -96,13 +96,15 @@ impl Saved {
 }
 
 /// The drives the configuration file can hold, by letter: mounts of host
-/// directories and CD images, not the drives held in memory.
+/// directories and CD images, not the drives held in memory, nor a game's
+/// music CD (`Bus::music_drive`), which comes with the game each time.
 pub(crate) fn mounted_drives(cpu: &Cpu) -> BTreeMap<u8, MountSpec> {
+    let music = cpu.bus.music_drive();
     cpu.bus
         .disk
         .all_drives()
         .into_iter()
-        .filter(|info| info.kind != DriveKind::Virtual)
+        .filter(|info| info.kind != DriveKind::Virtual && Some(info.drive) != music)
         .filter_map(|info| info.mount.map(|spec| (info.drive, spec)))
         .collect()
 }
@@ -534,6 +536,26 @@ mod tests {
         saved.autoexec = vec!["MOUNT -u C".to_string()];
         let changes = drive_changes(&cpu, &saved);
         assert_eq!(changes.iter().map(|(d, _)| *d).collect::<Vec<_>>(), [3]);
+    }
+
+    /// Saved, the disc of one game would be the player's CD drive for
+    /// every other game.
+    #[test]
+    fn a_games_music_cd_is_not_saved() {
+        use rust_dos::disk::MountOptions;
+        let dir = std::path::absolute(crate::test_dir::path("music-cd-saved")).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("Music")).unwrap();
+        let mut cpu = Cpu::new(dir.clone());
+        let opts = MountOptions {
+            kind: DriveKind::CdRom,
+            ..Default::default()
+        };
+        let music = dir.join("Music");
+        cpu.bus.mount_drive(3, &music, opts, false).unwrap();
+        assert!(mounted_drives(&cpu).contains_key(&3), "the player's");
+        cpu.bus.music_cd = Some((3, music));
+        assert_eq!(mounted_drives(&cpu).into_keys().collect::<Vec<_>>(), [2]);
     }
 
     /// A long folder leaves the drive's letter in the box's one line.

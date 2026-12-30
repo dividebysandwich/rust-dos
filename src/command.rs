@@ -1557,8 +1557,10 @@ impl ShellCommand for SubstCommand {
         };
         let Some(info) = cpu.bus.disk.drive_info(source) else { return };
         // C: is always there, and can be another folder; another letter
-        // must be free, as in DOS.
-        if drive != DRIVE_C && cpu.bus.disk.is_mounted(drive) {
+        // must be free, as in DOS. A game's music CD makes room
+        // (`Bus::mount_drive`).
+        let taken = cpu.bus.disk.is_mounted(drive) && cpu.bus.music_drive() != Some(drive);
+        if drive != DRIVE_C && taken {
             print_string(cpu, &format!("Drive {} is already in use\r\n", drive_name(drive)));
             return;
         }

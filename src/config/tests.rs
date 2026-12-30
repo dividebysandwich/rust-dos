@@ -1896,6 +1896,7 @@ fn changed_settings() -> Settings {
         game_fixes: false,
         game_fixes_only: None,
         game_fixes_off: vec!["jukebox-sb-mix".to_string(), "microprose-dswap".to_string()],
+        bypass_wrappers: false,
         known_good_notice: false,
         sound,
         disk: DiskSettings {

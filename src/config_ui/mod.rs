@@ -250,6 +250,7 @@ impl Page {
                 AlmanacFetch,
                 AlmanacReport,
                 GameFixes,
+                BypassWrappers,
                 // The machine a game needs: video and 3D cards, processor,
                 // memory and the built-in Windows.
                 Machine,

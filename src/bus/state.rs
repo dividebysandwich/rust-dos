@@ -33,6 +33,7 @@ const MOUSE_TEXT_VERSION: u16 = 1;
 const MOUSE_STICK_VERSION: u16 = 1;
 const LOCK_VERSION: u16 = 1;
 const LABEL_VERSION: u16 = 1;
+const MUSIC_CD_VERSION: u16 = 1;
 const JOINED_VERSION: u16 = 1;
 const ALIAS_VERSION: u16 = 1;
 const OPEN_DISC_VERSION: u16 = 1;
@@ -466,6 +467,9 @@ impl Bus {
             game_fixes: _,
             game_fixes_only: _,
             game_fixes_off: _,
+            bypass_wrappers: _,
+            wrappers: _,
+            music_cd,
             game_fixes_applied,
             read_fixes: _,
             isapnp,
@@ -770,6 +774,12 @@ impl Bus {
         if !labels.is_empty() {
             w.section(b"LABL", LABEL_VERSION, |w| labels.save(w));
         }
+        // Which drive has a game's music CD (`wrappers`), only with one, so
+        // other states are as they were. Without it a load in another run
+        // would take the disc for one that the player mounted.
+        if let Some(drive) = music_cd.as_ref().and_then(|_| self.music_drive()) {
+            w.section(b"MUCD", MUSIC_CD_VERSION, |w| drive.save(w));
+        }
         // The Ultrasound's memory first, where it stays in place for
         // rewind's deltas (rewind.rs) whatever the queues after it hold.
         w.section(b"SOUN", SOUND_VERSION, |w| {
@@ -969,6 +979,9 @@ impl Bus {
             game_fixes: _,
             game_fixes_only: _,
             game_fixes_off: _,
+            bypass_wrappers: _,
+            wrappers: _,
+            music_cd,
             game_fixes_applied,
             read_fixes: _,
             isapnp,
@@ -1330,6 +1343,15 @@ impl Bus {
             labels.load(&mut r.section(b"LABL", LABEL_VERSION)?)?;
         }
         disk.restore_set_labels(&labels);
+        *music_cd = None;
+        if r.next_is(b"MUCD") {
+            let mut drive = 0u8;
+            drive.load(&mut r.section(b"MUCD", MUSIC_CD_VERSION)?)?;
+            // By the path it is mounted from here, which can be another
+            // folder than the state's (`folders_from_state`).
+            let mount = disk.drive_info(drive).and_then(|info| info.mount);
+            *music_cd = mount.map(|mount| (drive, mount.path));
+        }
         let mut section = r.section_of(b"SOUN", &SOUND_LOADS)?;
         load_device(gus, "Gravis Ultrasound", &mut section)?;
         load_all!(&mut section; opl, mpu, gus_line, tandy_sound);

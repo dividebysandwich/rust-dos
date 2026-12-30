@@ -1608,6 +1608,7 @@ const ABSENT_SECTIONS: &[(&str, &str)] = &[
     ("RTCA", "the clock's alarm, which the run's program never enables"),
     ("LOCK", "file region locks (INT 21h AH=5Ch), which the run's program never takes"),
     ("LABL", "labels SetVolumeLabelA gave drives: the run starts no Win32 program"),
+    ("MUCD", "a game's music CD (wrappers.rs): the run starts no Win32 program"),
     ("ALIA", "host folders' aliases other than those made afresh: the run makes no long names"),
     ("ODSC", "the discs of open files that aren't in their drives: the run changes no disc"),
     ("JOIN", "the discs that joined a drive's own: the run changes no disc"),
@@ -1682,6 +1683,7 @@ const SECTION_FIELDS: &[(&str, &str)] = &[
     ("win32", "W32"),
     ("frame_cap", "PACE"),
     ("game_fixes_applied", "GFIX"),
+    ("music_cd", "MUCD"),
     ("video_cost", "VBUS"),
 ];
 

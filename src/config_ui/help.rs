@@ -402,6 +402,7 @@ impl Item {
             VersionCheck => "version-check",
             Almanac => "almanac-setting",
             GameFixes => "game-fixes",
+            BypassWrappers => "bypass-wrappers",
             KnownGoodNotice => "known-good-notice",
             AlmanacFetch | AlmanacReport => "almanac",
             Rewind => "rewind",
