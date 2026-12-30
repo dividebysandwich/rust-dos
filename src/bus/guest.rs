@@ -334,13 +334,19 @@ impl Bus {
         Some(card)
     }
 
-    /// Whether every byte of the `len` bytes at `lin` is in a Banshee's
-    /// or Voodoo3's memory, where `guest_write_runs` hands writes to the
-    /// card together and a read waits for the drawing queued before it.
-    /// False where a page isn't there, which faults as the read would.
+    /// Whether every byte of the `len` bytes at `lin` is in the memory of
+    /// a card whose reads can wait for drawing where writes don't: a
+    /// Banshee's or Voodoo3's, where `guest_write_runs` hands writes to
+    /// the card together and a read waits for the drawing queued before
+    /// it, or a ToadForce's (`toadforce_holds`), where a read can fetch
+    /// a whole surface from the host's GPU. False where a page isn't
+    /// there, which faults as the read would.
     pub fn guest_in_card_memory(&mut self, lin: u32, len: usize) -> bool {
-        if len == 0 || self.banshee().is_none() {
+        if len == 0 {
             return false;
+        }
+        if self.banshee().is_none() {
+            return self.toadforce_holds(lin, len);
         }
         for (offset, run) in Self::page_runs(lin, len) {
             let Some(addr) = self.guest_physical(lin.wrapping_add(offset as u32), false) else {

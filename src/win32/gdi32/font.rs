@@ -4062,7 +4062,7 @@ pub fn draw_text(
     if bounds.is_empty() {
         return true;
     }
-    let Some(mut c) = Canvas::open(cpu, hdc, bounds) else {
+    let Some(mut c) = Canvas::open_to_put(cpu, hdc, bounds) else {
         return true;
     };
     let (ox, oy) = c.origin;

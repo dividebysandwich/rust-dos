@@ -44,11 +44,12 @@
 //!   goes in a few larger ones, with the fetched pixels between the
 //!   written ones, as a game needs that blends its own display into
 //!   each frame. Card memory has those pixels itself in rows that were
-//!   read back (below). With neither, the surface is read back around
-//!   what was written. So a program that locks its back buffer and
-//!   writes all of it, as one with drawn backgrounds does every frame,
-//!   costs one upload, and one that only reads costs the read-back a
-//!   lock used to.
+//!   read back (below). With neither, the surface is fetched for them
+//!   then, or read back and no longer ahead where the host only filled
+//!   it and copied into it since the last such fetch (`Ahead::drawn`).
+//!   So a program that locks its back buffer and writes all of it, as
+//!   one with drawn backgrounds does every frame, costs one upload, and
+//!   one that only reads costs the read-back a lock used to.
 //! - **A read of some rows.** A driver's read of bytes in some of a
 //!   surface's rows (a DirectDraw blit out of it on the processor, which a
 //!   game's cursor makes every frame to keep what is under it,
@@ -1084,6 +1085,12 @@ struct Ahead {
     /// The reads of rows made for the program's own (`Gpu::fetch_rows`)
     /// since the host last changed it.
     asked: u32,
+    /// The host drew into it or cleared it since `Gpu::push_written` last
+    /// fetched its pixels to go around written ones. Without that the
+    /// program draws its pictures itself, over a `FILL` or a `BLT`, and
+    /// each of them would need the fetch again: the surface is read back
+    /// instead, and its fills and copies are the processor's from then on.
+    drawn: bool,
     /// How many more pictures `Gpu::fetch_rows` leaves to `Gpu::read`,
     /// which fetches the surface whole in one read: `LEAVE` for each of
     /// the reads `asked` that such a fetch came after.
@@ -1601,14 +1608,15 @@ impl Gpu {
     /// its views: the list keeps the largest. Nothing of them is
     /// written: `push` came first. The host changed the copy, so card
     /// memory has none of its rows any more, and what was fetched of it
-    /// is old.
-    fn mark(&mut self, surface: Surface) {
+    /// is old. `drawn` is for a draw or a `CLEAR` (`Ahead::drawn`).
+    fn mark(&mut self, surface: Surface, drawn: bool) {
         let bytes = range(&surface);
         let of = &mut self.fetched.get_mut().of;
         of.retain(|s| !overlap(range(s), bytes));
         if let Some(a) = self.ahead.iter_mut().find(|a| within(&surface, &a.surface)) {
             a.back.clear();
             a.asked = 0;
+            a.drawn |= drawn;
             if a.row_reads != 0 {
                 a.series = std::mem::take(&mut a.row_reads);
             }
@@ -1622,6 +1630,7 @@ impl Gpu {
             row_reads: 0,
             series: 0,
             asked: 0,
+            drawn,
             leave: Cell::new(0),
         });
     }
@@ -1729,10 +1738,13 @@ impl Gpu {
     }
 
     /// Before the host uses its copies: what the processor wrote of
-    /// the surfaces that are ahead goes to them (`Host::write`). One
-    /// the host doesn't write is read back around what was written. The
-    /// host then changes the bytes `changed`: pixels fetched of them for
-    /// the program's reads go.
+    /// the surfaces that are ahead goes to them (`Host::write`). Where
+    /// that needs the pixels around the written ones and nothing fetched
+    /// them, they are fetched here, and the surface stays ahead. One the
+    /// host doesn't write, or that needs such a fetch again with nothing
+    /// drawn into it since the last (`Ahead::drawn`), is read back around
+    /// what was written. The host then changes the bytes `changed`:
+    /// pixels fetched of them for the program's reads go.
     #[inline]
     fn push(&mut self, memory: &mut [u8], changed: &[(u32, u32)]) {
         if self.ahead.iter().any(|a| a.written.any) {
@@ -1749,6 +1761,8 @@ impl Gpu {
             ahead,
             fetched,
             writes,
+            read_backs,
+            by_cause,
             ..
         } = self;
         let Fetched { bytes: pixels, of } = fetched.get_mut();
@@ -1767,20 +1781,40 @@ impl Gpu {
             }
             // Too many rectangles, or parts of pixels: a few larger
             // rectangles have the pixels around the written ones too,
-            // from the host's pixels fetched for the program's reads, or
-            // where card memory has them, in rows read back.
+            // where card memory has them, in rows read back, or from the
+            // host's pixels: those fetched for the program's reads, or
+            // fetched now, where nothing read them before the write (GDI's
+            // lines and text, `Bus::guest_in_card_memory`).
             let rects = rects.or_else(|| {
-                let fetched = of.contains(&a.surface);
-                if !fetched && a.back.is_empty() {
-                    return None;
-                }
                 let rects = a.written.around(&a.surface);
-                if fetched {
-                    a.written.fill(&a.surface, &rects, pixels, memory);
-                    return Some(rects);
+                if !of.contains(&a.surface) {
+                    let there = |r: &Rect| a.back.holds(r.top, r.top + r.height);
+                    if rects.iter().all(there) {
+                        return Some(rects);
+                    }
+                    if !std::mem::take(&mut a.drawn) {
+                        return None;
+                    }
+                    if pixels.len() != memory.len() {
+                        *pixels = vec![0; memory.len()];
+                    }
+                    let host = host.get_mut().as_mut()?;
+                    if !host.read_back(&a.surface, pixels, None) {
+                        return None;
+                    }
+                    let s = &a.surface;
+                    read_backs.surfaces += 1;
+                    read_backs.bytes += u64::from(s.width * s.height * s.format.bytes());
+                    by_cause[Cause::Program as usize] += 1;
+                    of.push(*s);
+                    // The reads of rows in this picture were for nothing,
+                    // as before a whole fetch for a read (`read`).
+                    if a.asked > 0 {
+                        a.leave.set(a.asked * LEAVE);
+                    }
                 }
-                let there = |r: &Rect| a.back.holds(r.top, r.top + r.height);
-                rects.iter().all(there).then_some(rects)
+                a.written.fill(&a.surface, &rects, pixels, memory);
+                Some(rects)
             });
             let wrote = match (&rects, host.get_mut().as_mut()) {
                 (Some(rects), Some(host)) => host.write(&a.surface, rects, memory),
@@ -1871,7 +1905,7 @@ impl Gpu {
         // The host's copies, which may be of surfaces the target's are
         // views of: what is ahead is all of such a copy.
         for surface in host.draw(batch, memory, &self.pages) {
-            self.mark(surface);
+            self.mark(surface, true);
         }
     }
 
@@ -1891,7 +1925,7 @@ impl Gpu {
         let _profile = crate::profile::zone(crate::profile::Zone::ToadForceHost);
         match host.clear(clear, memory, &self.pages) {
             Some(written) => {
-                self.mark(written);
+                self.mark(written, true);
                 true
             }
             None => false,
@@ -1939,7 +1973,7 @@ impl Gpu {
         let _profile = crate::profile::zone(crate::profile::Zone::ToadForceHost);
         match host.fill(dst, rect, value, memory, &self.pages) {
             Some(now) => {
-                self.mark(now);
+                self.mark(now, false);
                 true
             }
             None => false,
@@ -1970,7 +2004,7 @@ impl Gpu {
         let _profile = crate::profile::zone(crate::profile::Zone::ToadForceHost);
         match host.blt(dst, dst_rect, src, src_rect, key, memory, &self.pages) {
             Some(now) => {
-                self.mark(now);
+                self.mark(now, false);
                 true
             }
             None => false,

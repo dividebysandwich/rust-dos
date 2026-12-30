@@ -419,6 +419,19 @@ impl Bus {
         }
     }
 
+    /// Whether the `len` bytes at the linear address `lin` of the running
+    /// program are all in a ToadForce's memory. A page that isn't there
+    /// isn't. The answer doesn't tell whether the host renderer has newer
+    /// pixels of them: the reads that a service leaves out for it take
+    /// emulated time, and a program runs the same with either renderer.
+    pub(super) fn toadforce_holds(&mut self, lin: u32, len: usize) -> bool {
+        self.toadforce()
+            && Self::page_runs(lin, len).all(|(at, run)| {
+                let addr = self.guest_mapped(lin.wrapping_add(at as u32));
+                addr.is_some_and(|addr| self.vbe.lfb_offset(addr, run).is_some())
+            })
+    }
+
     /// Read back what the host renderer drew into the surfaces that
     /// share a byte with `range` of card memory (all for None).
     #[cold]

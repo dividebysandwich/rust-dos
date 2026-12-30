@@ -1278,25 +1278,112 @@ fn the_bytes_between_the_rows_of_a_surface_ahead_are_read_from_card_memory() {
 }
 
 #[test]
-fn a_surface_written_in_parts_of_pixels_is_read_back_around_them() {
+fn a_surface_written_in_parts_of_pixels_goes_with_the_pixels_around_them() {
     let (mut rig, log) = hosted(takes_all);
     triangles(&mut rig);
     let colour = rig.colour();
     // Two bytes of a pixel: the host takes whole pixels, so the next
-    // draw has the surface read back, with the two bytes kept, and
-    // copied again.
+    // draw has the host's fetched for the rest of it. The surface stays
+    // the host's: it isn't copied again.
     let at = colour.at(4, 34);
     poke(&mut rig, at + 1, &[0xAB, 0xCD]);
     let uploads = log.borrow().uploads;
     assert_eq!(rig.draw(4, &corner(40.0, 40.0, 8.0, 0.0, 0xFF00_00FF)), 0);
-    assert_eq!((log.borrow().writes, log.borrow().read_backs), (0, 1));
-    assert_eq!(log.borrow().uploads, uploads + 1);
+    assert_eq!((log.borrow().writes, log.borrow().read_backs), (1, 1));
+    assert_eq!(log.borrow().uploads, uploads);
     let host = rig.card.describe(Rig::live());
     assert_eq!(host["host"]["read_backs_for"]["program"], 1);
     rig.card.settle(&mut rig.memory, None);
     assert_eq!(rig.memory[at..at + 3], [0, 0xAB, 0xCD]);
     assert_eq!(rig.px(41, 41), 0x00_00FF);
     assert_eq!(rig.px(5, 34), 0xFF_0000);
+}
+
+/// Pixels put here and there with nothing read, as GDI puts text, are more
+/// rectangles than the host takes at once: the pixels between them are
+/// fetched, once, and stay the host's.
+#[test]
+fn many_pixels_put_without_a_read_fetch_the_surface_once() {
+    let (mut rig, log) = hosted(takes_all);
+    triangles(&mut rig);
+    let mut software = Rig::new(FORMAT, Some(DEPTH_FORMAT));
+    triangles(&mut software);
+    let colour = rig.colour();
+    let mut put = 0;
+    for y in 0..SIZE {
+        for x in (y % 2..SIZE).step_by(2) {
+            for rig in [&mut rig, &mut software] {
+                poke(rig, colour.at(x, y), &[y as u8, x as u8, 0x5A, 0]);
+            }
+            put += 1;
+        }
+    }
+    assert!(put > 1024);
+    assert_eq!(log.borrow().read_backs, 0);
+    let uploads = log.borrow().uploads;
+    let small = corner(40.0, 40.0, 8.0, 0.0, 0xFF00_00FF);
+    assert_eq!((rig.draw(4, &small), software.draw(4, &small)), (0, 0));
+    let counts = (log.borrow().writes, log.borrow().read_backs);
+    assert_eq!((counts, log.borrow().uploads), ((1, 1), uploads));
+    rig.card.settle(&mut rig.memory, None);
+    for (x, y) in (0..SIZE).flat_map(|y| (0..SIZE).map(move |x| (x, y))) {
+        assert_eq!(rig.px(x, y), software.px(x, y), "({x}, {y})");
+    }
+}
+
+/// A picture that reads a few rows and then puts more separate pixels than
+/// the host takes at once needs the whole surface too, though no read asks
+/// for it: the pictures after it wait for the GPU once each, as after a
+/// whole fetch for a read.
+#[test]
+fn many_pixels_put_after_a_read_of_rows_have_the_next_pictures_fetched_in_one() {
+    let mut software = Rig::new(FORMAT, Some(DEPTH_FORMAT));
+    let (mut rig, log) = hosted(takes_all);
+    let mut picture = || {
+        triangles(&mut software);
+        triangles(&mut rig);
+        let before = log.borrow().read_backs + log.borrow().row_reads;
+        let row = band(&rig, 0, SIZE, 0, 1);
+        rig.card.fetch_rows(&mut rig.memory, row);
+        assert_eq!(seen(&rig, 0, 1), rows_in(&software, 0, 1));
+        let colour = rig.colour();
+        for y in 0..SIZE {
+            for x in (y % 2..SIZE).step_by(2) {
+                poke(&mut rig, colour.at(x, y), &[y as u8, x as u8, 0x5A, 0]);
+            }
+        }
+        let small = corner(40.0, 40.0, 8.0, 0.0, 0xFF00_00FF);
+        assert_eq!(rig.draw(4, &small), 0);
+        let after = log.borrow().read_backs + log.borrow().row_reads;
+        after - before
+    };
+    assert_eq!(picture(), 2);
+    for _ in 0..8 {
+        assert_eq!(picture(), 1);
+    }
+    assert_eq!(picture(), 2);
+}
+
+/// A program that goes on without 3D fills each picture with a command and
+/// writes parts of pixels over it. The surface is fetched for them once,
+/// then read back for good, and the pictures after that wait for nothing.
+#[test]
+fn a_surface_only_filled_between_writes_goes_back_to_card_memory() {
+    let (mut rig, log) = hosted(takes_all);
+    triangles(&mut rig);
+    let colour = rig.colour();
+    let all = rect(0, 0, SIZE, SIZE);
+    let reads = [(); 4].map(|()| {
+        let before = log.borrow().read_backs;
+        let error = rig.run(|w| command::encode::fill(w, &colour, &all, 0x12_3456));
+        assert_eq!(error, 0);
+        poke(&mut rig, colour.at(4, 34) + 1, &[0xAB, 0xCD]);
+        rig.card.host_shows(&colour, &mut rig.memory);
+        assert_eq!(peek(&rig, colour.at(4, 34)) & 0xFF_FFFF, 0xCD_AB56);
+        assert_eq!(peek(&rig, colour.at(5, 34)) & 0xFF_FFFF, 0x12_3456);
+        log.borrow().read_backs - before
+    });
+    assert_eq!(reads, [1, 1, 0, 0]);
 }
 
 #[test]
@@ -1319,10 +1406,10 @@ fn a_surface_read_and_written_in_parts_of_pixels_isnt_read_back_again() {
     let host = rig.card.describe(Rig::live());
     assert_eq!(host["host"]["read_backs_for"]["program"], 0);
     // The draw changed the host's copy, so the next write with parts of
-    // pixels and no read before it has the surface read back.
+    // pixels and no read before it has the host's fetched again.
     poke(&mut rig, at, &[0x55]);
     assert_eq!(rig.draw(4, &corner(40.0, 40.0, 4.0, 0.0, 0xFF00_FF00)), 0);
-    assert_eq!((log.borrow().writes, log.borrow().read_backs), (1, 2));
+    assert_eq!((log.borrow().writes, log.borrow().read_backs), (2, 2));
     rig.card.settle(&mut rig.memory, None);
     let pixel = |at: usize| u32::from_le_bytes(rig.memory[at..at + 4].try_into().unwrap());
     assert_eq!(pixel(at), red & 0xFF00_0000 | 0x00CD_AB55);
