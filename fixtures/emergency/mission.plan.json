@@ -185,7 +185,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "7c89496daabab81dd0a751f5",
+     "hash": "6569995de2a3fbadd4653da8",
      "label": "map-tip",
      "timeout_ms": 30000
     }
@@ -265,7 +265,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "8af311d4afdc67db738003b1",
+     "hash": "987dd60566e02cce5c3a9c61",
      "label": "mission-info",
      "timeout_ms": 30000
     }
@@ -305,7 +305,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "4a6f081d558d5a5e1000ba95",
+     "hash": "8e4b6bbb78fb58d45b3f01d3",
      "label": "scene-tip",
      "timeout_ms": 30000
     }
@@ -419,7 +419,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "a62109193ea29fe1ce4a3400",
+     "hash": "ccf00dccb59f036625fd1fd6",
      "label": "load",
      "timeout_ms": 30000
     }
@@ -499,7 +499,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "472695691c20d0b416308e06",
+     "hash": "002b64a35a7c755a3535453c",
      "label": "back-tip",
      "timeout_ms": 30000
     }
@@ -593,7 +593,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "6150bca6dd7c495501d28577",
+     "hash": "8773cd272acacd1119f233b2",
      "label": "map-again",
      "timeout_ms": 30000
     }

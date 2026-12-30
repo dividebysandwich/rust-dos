@@ -88,7 +88,7 @@ for, and builds before them stop at these waits:
 | Wait | `wait_frame` hash | Met at (ns) | Instructions | Waited (ms) | Timeout (ms) |
 |---|---|---|---|---|---|
 | `config-util` | `574018116400671011512ef4` | 11550000003 | 1258618782 | 10539 | 35000 |
-| `eula` | `412412eb0cbf194ded982c77` | 12000000010 | 1325693108 | 140 | 10000 |
+| `eula` | `9b9632911774982484523d73` | 12000000010 | 1325693108 | 140 | 10000 |
 
 On main before #4661 (d6bc4bae3) the scene stops at `config-util`: the
 log has `MW4.ICD needs MSVCRT.DLL's function isleadbyte (called from

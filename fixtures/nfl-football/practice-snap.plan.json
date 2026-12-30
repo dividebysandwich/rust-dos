@@ -118,7 +118,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "b83a8d779b726f9d4b9e39b4",
+     "hash": "f0264a0336b1ee23d07b00f8",
      "label": "offense",
      "timeout_ms": 20000
     }
@@ -140,7 +140,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "43d5a7a931931dafa308b90e",
+     "hash": "49858d9b550dea53793582ca",
      "label": "defense",
      "timeout_ms": 20000
     }

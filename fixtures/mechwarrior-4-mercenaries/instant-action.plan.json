@@ -63,7 +63,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "a9e3672eaf66f4fffc543db4",
+     "hash": "b3f86f08dec13614b1ff6fb7",
      "label": "eula",
      "timeout_ms": 30000
     }
@@ -102,7 +102,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "3db9c7cd3009a7a0c9fd5954",
+     "hash": "5feca0e893c99969fd6bdb8c",
      "label": "roster",
      "timeout_ms": 60000
     }
@@ -126,7 +126,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "74f78b9fa69bc5fcc2e12156",
+     "hash": "95c44cab052265372fa5639f",
      "label": "roster-new",
      "timeout_ms": 30000
     }
@@ -166,7 +166,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "44be9b7cd400aaf0b20f2c4f",
+     "hash": "6c482e7604c3f07dda715284",
      "label": "join",
      "timeout_ms": 30000
     }
@@ -218,7 +218,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "5eb05716f23fd43accea5702",
+     "hash": "5e02e8017622df0bf0ce7b4c",
      "label": "profile",
      "timeout_ms": 30000
     }
@@ -260,7 +260,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "dccb15d75c3006db6a12a439",
+     "hash": "4ecb95eb52b06f12ef6ab4d9",
      "label": "ia",
      "timeout_ms": 30000
     }

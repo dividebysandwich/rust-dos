@@ -34,27 +34,27 @@
   "stops": [
     {"ms": 100,
      "input": [
-       {"type": "wait_frame", "label": "welcome", "hash": "74753cc6b07c9e243a17f629", "timeout_ms": 30000}]},
+       {"type": "wait_frame", "label": "welcome", "hash": "ff75e5935eb838b5e2195759", "timeout_ms": 30000}]},
     {"after": {"wait": "welcome", "ms": 500, "limit_ms": 31000},
      "shot": "welcome",
      "input": [
        {"type": "key", "key": "enter"},
-       {"type": "wait_frame", "label": "directory", "hash": "73ecd8ec4ec751549d1b5441", "timeout_ms": 8000}]},
+       {"type": "wait_frame", "label": "directory", "hash": "99a52e9c2f750eacf8768df9", "timeout_ms": 8000}]},
     {"after": {"wait": "directory", "ms": 500, "limit_ms": 40000},
      "shot": "directory",
      "input": [
        {"type": "key", "key": "enter"},
-       {"type": "wait_frame", "label": "group", "hash": "1d6fe2bc95998d75593e66f4", "timeout_ms": 8000}]},
+       {"type": "wait_frame", "label": "group", "hash": "2c1c0016fb82576a9c8d503c", "timeout_ms": 8000}]},
     {"after": {"wait": "group", "ms": 500, "limit_ms": 49000},
      "shot": "group",
      "input": [
        {"type": "key", "key": "enter"},
-       {"type": "wait_frame", "label": "ready", "hash": "e17083370a4bf6f3475c3ee5", "timeout_ms": 8000}]},
+       {"type": "wait_frame", "label": "ready", "hash": "8445d992f73ebaf25ab51590", "timeout_ms": 8000}]},
     {"after": {"wait": "ready", "ms": 500, "limit_ms": 58000},
      "shot": "ready",
      "input": [
        {"type": "key", "key": "enter"},
-       {"type": "wait_frame", "label": "finish", "hash": "3e0b695bba649705ec1a4495", "timeout_ms": 32000}]},
+       {"type": "wait_frame", "label": "finish", "hash": "a1d77863cf98a1c998a6e6bf", "timeout_ms": 32000}]},
     {"after": {"wait": "finish", "ms": 500, "limit_ms": 90000},
      "shot": "finish",
      "input": [
