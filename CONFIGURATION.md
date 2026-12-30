@@ -696,9 +696,12 @@ vesa_modes=1920x1080
 
 - Programs find the modes by asking the VESA BIOS for its list, as VBE 2.0
   has them do. A program with a list of its own shows no more sizes than it
-  knows. 1280x1024 and 1600x1200 have the mode numbers that real cards gave
-  them (107h, 119h to 11Fh), for programs that ask for a number. The other
-  sizes are Rust-DOS's own and have numbers from 140h on.
+  knows. For programs that ask for a number, 1280x1024 has the standard's
+  (107h and 119h to 11Bh) and 1600x1200 the four after it (11Ch to 11Fh).
+  The other sizes have numbers from 140h on.
+- `machine=svga` has 1280x1024 and 1600x1200 with 8, 15 and 16 bits without
+  the setting. Put them into `vesa_modes` for 32 bits, or for more memory to
+  flip between two pictures in.
 - A program can have a limit of its own below the mode's size. The engine of
   Duke Nukem 3D ends at 1600 columns: at 1920x1080 it leaves stray pixels at
   the right and stands still. Give it 1600x900 on a wide screen.

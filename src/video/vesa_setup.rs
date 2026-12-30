@@ -184,13 +184,19 @@ impl VesaSetup {
         }
     }
 
-    /// The modes that `adapter`'s BIOS lists after its own, those that a
-    /// picture of fits in `memory` bytes: the sizes set, with VESA's
-    /// number for a mode that has one.
+    /// The modes that `adapter`'s BIOS lists after `vbe::modes`, those that
+    /// a picture of fits in `memory` bytes: on the plain Super VGA
+    /// `vbe::HIGHER_MODES`, and then the sizes set, with VESA's number for
+    /// a mode that has one. The other cards copy real ones, and list more
+    /// than those only where the user asks for it.
     pub fn modes_for(&self, adapter: Adapter, memory: usize) -> Vec<VbeMode> {
         let mut out: Vec<VbeMode> = Vec::new();
         if !adapter.takes_vesa_modes() {
             return out;
+        }
+        if adapter == Adapter::Svga {
+            let higher = vbe::HIGHER_MODES.iter().copied();
+            out.extend(higher.filter(|m| m.picture_bytes() <= memory));
         }
         let same = |m: &VbeMode, size: ModeSize, bpp: u8| {
             (m.width, m.height, m.bpp) == (size.width, size.height, bpp)
@@ -331,6 +337,7 @@ mod tests {
         let depths: Vec<u8> = fixed
             .modes_for(Adapter::Svga, fixed.memory_bytes())
             .iter()
+            .filter(|m| m.width == 1920)
             .map(|m| m.bpp)
             .collect();
         assert_eq!(depths, [8, 15, 16]);

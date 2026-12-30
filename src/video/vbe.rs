@@ -88,10 +88,11 @@ pub static MODES: [VbeMode; 16] = [
 /// colours. The other cards have the BIOS modes of their own chips.
 pub static OEM_MODES: [VbeMode; 1] = [mode(0x213, 640, 400, 32, CrtTiming::VGA_400)];
 
-/// The modes over 1024x768 that have usual numbers, which the BIOS lists
-/// where the user sets them (`vesa_setup`). VBE 2.0 defines the numbers of
-/// 1280x1024. VESA gave 1600x1200 none: these are the ones that BIOSes of
-/// several vendors have for it.
+/// The modes over 1024x768 that have a number of their own, which the
+/// plain Super VGA's BIOS lists where they fit in its memory, and the
+/// other cards' where the user sets them (`vesa_setup`). VBE 2.0 defines
+/// the numbers of 1280x1024. It has none for 1600x1200, which gets the
+/// four after its last one: rust-dos's own choice.
 pub static HIGHER_MODES: [VbeMode; 8] = [
     mode(0x107, 1280, 1024, 8, CrtTiming::VESA_1024),
     mode(0x119, 1280, 1024, 15, CrtTiming::VESA_1024),
@@ -166,8 +167,8 @@ pub struct Vbe {
     /// `VRAM_SIZE` on: what it reports, banks, clears and shows modes in.
     /// All of `vram` but on a ToadForce, whose own memory goes on after it.
     pub memory: usize,
-    /// The modes the BIOS lists after its adapter's own (`modes`), which
-    /// the user set (`vesa_setup`).
+    /// The modes the BIOS lists after its adapter's own (`modes`):
+    /// `HIGHER_MODES` and those the user set (`vesa_setup`).
     pub added: Vec<VbeMode>,
     /// The VBE mode set, if one is, or on an S3 the mode its registers
     /// describe (`video::s3`).

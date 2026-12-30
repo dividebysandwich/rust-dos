@@ -649,7 +649,7 @@ fn a_size_of_the_users_is_a_mode_in_every_depth() {
     let mut cpu = machine_with(Adapter::Svga, "1366x768, 1920x1080", "auto");
     controller_info(&mut cpu, false);
     assert_eq!(cpu.bus.read_16(BUF + 18), 256, "16 MB in 64 KB blocks");
-    assert_eq!(mode_list(&cpu).len(), 17 + 8);
+    assert_eq!(mode_list(&cpu).len(), 17 + 8 + 8);
     for (bpp, bytes, pages) in [(8, 1, 8), (15, 2, 4), (16, 2, 4), (32, 4, 2)] {
         let (number, pitch, more_pages) = listed(&mut cpu, 1920, 1080, bpp).unwrap();
         assert_eq!((pitch, more_pages), (1920 * bytes, pages - 1), "{bpp}");
@@ -692,14 +692,28 @@ fn a_size_of_the_users_is_a_mode_in_every_depth() {
     assert_eq!(cpu.bus.adapter_display_size(), (1920, 1080));
 }
 
-/// Without the settings nothing changes; a card with a list of its own
-/// takes no more modes; the 3D cards that show the Super VGA's do.
+/// Without the settings the plain Super VGA has 1280x1024 and 1600x1200
+/// as far as they fit in its 4 MB, and no other card has more than its
+/// own list; a card with a list of its own takes no more modes; the 3D
+/// cards that show the Super VGA's do.
 #[test]
 fn the_added_modes_are_on_the_cards_that_take_them() {
     let mut plain = machine();
     controller_info(&mut plain, false);
-    assert_eq!((plain.bus.read_16(BUF + 18), mode_list(&plain).len()), (64, 17));
-    assert_eq!(int10(&mut plain, 0x4F01, 0, 0x107, 0), 0x014F);
+    assert_eq!(plain.bus.read_16(BUF + 18), 64);
+    let higher = [0x107, 0x119, 0x11A, 0x11C, 0x11D, 0x11E];
+    assert_eq!(mode_list(&plain)[17..], higher);
+    let (number, pitch, more_pages) = listed(&mut plain, 1600, 1200, 16).unwrap();
+    assert_eq!((number, pitch, more_pages), (0x11E, 3200, 0));
+    for (number, size) in [(0x107, (1280, 1024)), (0x11E, (1600, 1200))] {
+        set_mode(&mut plain, 0x4000 | number);
+        assert_eq!(video::frame_size(&plain.bus), size);
+    }
+    assert_eq!(int10(&mut plain, 0x4F01, 0, 0x11B, 0), 0x014F);
+    for adapter in [Adapter::Voodoo3, Adapter::ToadForce] {
+        let mut cpu = machine_with(adapter, "none", "auto");
+        assert_eq!(int10(&mut cpu, 0x4F01, 0, 0x107, 0), 0x014F, "{adapter:?}");
+    }
     for adapter in [Adapter::S3, Adapter::Verite, Adapter::Et4000] {
         let mut cpu = machine_with(adapter, "none", "auto");
         let mut set = machine_with(adapter, "1920x1080", "64");
