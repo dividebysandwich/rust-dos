@@ -32,14 +32,16 @@ of the 315 stages, the messages differed from Windows' in 133 before and
 differ in none after it.
 
 `BTNTEXT3.EXE` is the same program marked as made for Windows 3.10. Its
-log is `results-310-win98se-86box.txt`, without the rows.
+log is `results-310-win98se-86box.txt`, without the rows. There the
+messages differed in 208 stages before and differ in none after.
 
 `user16.c` is a 16-bit program, marked as made for Windows 3.0, 3.10 and
 4.0 in turn (`USER1630.EXE`, `USER1631.EXE`, `USER1640.EXE`). It makes a
 `BS_USERBUTTON`, presses it and lets it go, and then paints one button of
 each other kind. It logs what the parent is told, and what `DefWindowProc`
 answers to `WM_CTLCOLOR`. `results-user16-win98se-86box.txt` has the three
-logs.
+logs. rust-dos's are the same but for the last word of `WM_DRAWITEM`, an
+address.
 
 ## Results
 
@@ -62,7 +64,8 @@ logs.
   16-bit program sees the same as `CTLCOLOR_BTN` and `CTLCOLOR_STATIC`.
 - A label longer than its group box isn't clipped to the box when it is
   cleared: 134x18 pixels of the parent beside the box get the brush too,
-  and the `WM_PAINT` after leaves them so.
+  and the `WM_PAINT` after leaves them so. rust-dos clears 132x17: its
+  place for a label is a pixel or two smaller (#5710).
 - A `BS_PUSHBOX` is filled with the `WM_CTLCOLORSTATIC` brush and shows
   its label, at the left and in the middle of its height, without a box.
 
