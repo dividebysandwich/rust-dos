@@ -259,7 +259,7 @@ jobs:
       - name: Install dependencies (Windows)
         if: runner.os == 'Windows'
         run: |
-          curl -fsSL -o SDL3-devel-VC.zip https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-devel-3.4.20-VC.zip
+          curl -fsSL --retry 10 --retry-connrefused -o SDL3-devel-VC.zip https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-devel-3.4.20-VC.zip
           pwsh -NoProfile -NonInteractive -Command \
             'Expand-Archive -LiteralPath SDL3-devel-VC.zip -DestinationPath . -ErrorAction Stop'
           mv SDL3-3.4.20 SDL3
@@ -595,7 +595,7 @@ jobs:
           # SDL3 development libraries for Visual C++. SDL3.dll imports no
           # C runtime and nothing newer than Windows 7 has, so the Windows 7
           # build ships it too.
-          curl -fsSL -o SDL3-devel-VC.zip https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-devel-3.4.20-VC.zip
+          curl -fsSL --retry 10 --retry-connrefused -o SDL3-devel-VC.zip https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-devel-3.4.20-VC.zip
           pwsh -NoProfile -NonInteractive -Command \
             'Expand-Archive -LiteralPath SDL3-devel-VC.zip -DestinationPath . -ErrorAction Stop'
           mv SDL3-3.4.20 SDL3
@@ -612,7 +612,7 @@ jobs:
         env:
           MUNT_TAG: munt_2_8_2
         run: |
-          curl -fsSL -o munt.tar.gz "https://github.com/munt/munt/archive/refs/tags/$MUNT_TAG.tar.gz"
+          curl -fsSL --retry 10 --retry-connrefused -o munt.tar.gz "https://github.com/munt/munt/archive/refs/tags/$MUNT_TAG.tar.gz"
           tar xzf munt.tar.gz
           # For Windows 7, with the C runtime linked in, as rust-dos.exe has it.
           STATIC_CRT=()
@@ -639,7 +639,7 @@ jobs:
         env:
           OPENXR_VERSION: 1.1.63
         run: |
-          curl -fsSL -o openxr.zip "https://github.com/KhronosGroup/OpenXR-SDK-Source/releases/download/release-$OPENXR_VERSION/openxr_loader_windows-$OPENXR_VERSION.zip"
+          curl -fsSL --retry 10 --retry-connrefused -o openxr.zip "https://github.com/KhronosGroup/OpenXR-SDK-Source/releases/download/release-$OPENXR_VERSION/openxr_loader_windows-$OPENXR_VERSION.zip"
           pwsh -NoProfile -NonInteractive -Command \
             'Expand-Archive -LiteralPath openxr.zip -DestinationPath openxr-sdk -ErrorAction Stop'
           mkdir -p openxr
@@ -669,7 +669,7 @@ jobs:
         env:
           OPENXR_VERSION: 1.1.63
         run: |
-          curl -fsSL -o openxr.tar.gz "https://github.com/KhronosGroup/OpenXR-SDK/archive/refs/tags/release-$OPENXR_VERSION.tar.gz"
+          curl -fsSL --retry 10 --retry-connrefused -o openxr.tar.gz "https://github.com/KhronosGroup/OpenXR-SDK/archive/refs/tags/release-$OPENXR_VERSION.tar.gz"
           tar xzf openxr.tar.gz
           cmake -S "OpenXR-SDK-release-$OPENXR_VERSION" -B openxr-build -DCMAKE_BUILD_TYPE=Release \
             -DDYNAMIC_LOADER=ON -DBUILD_TESTS=OFF -DBUILD_API_LAYERS=OFF -DBUILD_WITH_SYSTEM_JSONCPP=OFF
@@ -842,8 +842,8 @@ jobs:
           cp README.md TUTORIALS.md REFERENCE.md CONFIGURATION.md LICENSE THIRD-PARTY-NOTICES openxr/openxr-LICENSE.txt \
             sdl3/SDL3-LICENSE.txt $APPDIR/usr/share/doc/rust-dos/
 
-          curl -fsSL -o appimagetool "https://github.com/AppImage/appimagetool/releases/download/$APPIMAGETOOL_VERSION/appimagetool-$ARCH.AppImage"
-          curl -fsSL -o runtime "https://github.com/AppImage/type2-runtime/releases/download/$APPIMAGE_RUNTIME_VERSION/runtime-$ARCH"
+          curl -fsSL --retry 10 --retry-connrefused -o appimagetool "https://github.com/AppImage/appimagetool/releases/download/$APPIMAGETOOL_VERSION/appimagetool-$ARCH.AppImage"
+          curl -fsSL --retry 10 --retry-connrefused -o runtime "https://github.com/AppImage/type2-runtime/releases/download/$APPIMAGE_RUNTIME_VERSION/runtime-$ARCH"
           chmod +x appimagetool
           # The container has no FUSE to mount appimagetool with.
           APPIMAGE_EXTRACT_AND_RUN=1 ARCH=$ARCH ./appimagetool --no-appstream --runtime-file runtime \
