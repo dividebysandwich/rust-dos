@@ -46,6 +46,23 @@
      "video.toadforce.commands"
     ]
    }
+  },
+  "toadforce-gl": {
+   "window": "hidden",
+   "renderer": [
+    "video.toadforce.renderer",
+    "OpenGL"
+   ],
+   "answers": {
+    "/api/win32": [
+     "active"
+    ],
+    "/api/status": [
+     "program",
+     "icount",
+     "video.toadforce.commands"
+    ]
+   }
   }
  },
  "click_settle_ms": 50,
