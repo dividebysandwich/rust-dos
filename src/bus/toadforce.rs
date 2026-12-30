@@ -1075,6 +1075,9 @@ pub(crate) mod tests {
     /// The rows that `Rows` read, first to after last, each read's.
     pub(crate) type RowsRead = Rc<RefCell<Vec<(u32, u32)>>>;
 
+    /// What `host_ahead` gives.
+    pub(crate) type HostAhead = (Rc<Cell<u32>>, RowsRead, fn(u32, u32) -> u32);
+
     /// `ClearsOnly` for a surface of 32 bits a pixel that reads rows
     /// too: the pixel (x, y) is `Rows::pixel(x, y)`.
     struct Rows(ClearsOnly, RowsRead);
@@ -1089,10 +1092,7 @@ pub(crate) mod tests {
     /// (32 bits a pixel) than card memory. What the host is asked for
     /// comes in the counter (whole surfaces) and the list (rows), and
     /// the function gives the pixels it has.
-    pub(crate) fn host_ahead(
-        bus: &mut crate::bus::Bus,
-        colour: Surface,
-    ) -> (Rc<Cell<u32>>, RowsRead, fn(u32, u32) -> u32) {
+    pub(crate) fn host_ahead(bus: &mut crate::bus::Bus, colour: Surface) -> HostAhead {
         let (whole, rows) = (Rc::new(Cell::new(0)), RowsRead::default());
         let host = Rows(ClearsOnly(Rc::clone(&whole)), Rc::clone(&rows));
         bus.toadforce_set_host(Some(Box::new(host)));
@@ -1257,7 +1257,7 @@ pub(crate) mod tests {
         // With all its pages there, the rows are read back alone.
         bus.write_32(
             (table + 12) as usize,
-            (LFB_BASE + BACK as usize) as u32 + 0x3000 | 7,
+            ((LFB_BASE + BACK as usize) as u32 + 0x3000) | 7,
         );
         let (whole, rows, _) = host_ahead(bus, colour);
         bus.toadforce_will_read(lin, 0x8000);
