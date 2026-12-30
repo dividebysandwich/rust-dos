@@ -32,6 +32,23 @@
           "win32_calls.calls"
         ]
       }
+    },
+    "toadforce-gl": {
+      "window": "hidden",
+      "renderer": [
+        "video.toadforce.renderer",
+        "OpenGL"
+      ],
+      "answers": {
+        "/api/status": [
+          "program",
+          "video.toadforce.commands",
+          "activity.flips"
+        ],
+        "/api/stats": [
+          "win32_calls.calls"
+        ]
+      }
     }
   },
   "stops": [

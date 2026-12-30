@@ -1350,8 +1350,9 @@ has an OpenGL 3.2 or an OpenGL ES 3.0 context, unless
   larger rectangles when the program read it first: the pixels fetched
   for the read (below) fill them around the written ones. MechWarrior 3
   does this with the compass and crosshair it blends into every frame.
-  Without such a read the surface is read back around what was written
-  and copied to the host again.
+  Where the rectangles' rows were read back alone (above), card memory
+  has the pixels around the written ones already. Otherwise the surface
+  is read back around what was written and copied to the host again.
 - **What the program reads.** Handing out a surface's address, at a
   lock, reads nothing back either (`win32::screen::expose` only runs the
   queue). A read of the frame buffer has the bus shared (`Bus::read_8`),
@@ -1360,12 +1361,28 @@ has an OpenGL 3.2 or an OpenGL ES 3.0 context, unless
   pixels from the host once, into a buffer of its own beside card
   memory, and answers every read from it until the host's copy changes;
   bytes the processor wrote since come from card memory. The status
-  counts each fetch as a read-back for `lock`. A program that only
-  writes what it locked never pays for one. A guest's own driver hands
-  out no addresses the card knows of, so the card reads everything back
-  when a write of `RING_PUT` returns, as the specification promises:
-  such a driver gets the host's speed only once its reads are known some
-  other way.
+  counts each fetch as a read-back for `lock`. GDI reads a surface by
+  its address too, through the DC that `GetDC` gave the program, but
+  knows beforehand which rows: a function that only reads them (a blit's
+  source, `GetPixel`, `GetBitmapBits`, `GetDIBits`) has those rows alone
+  brought into card memory (`Surface::area_to_read`,
+  `Bus::toadforce_will_read`, `Gpu::fetch_rows`), as a driver's read
+  does, within the same limits, and the bus then finds them there.
+  Jane's F/A-18 copies 64 rows of its 640x480 back buffer this way in
+  every picture: 81,920 bytes, where the whole buffer has 614,400. A
+  function that changes pixels it reads has the whole surface fetched,
+  unless card memory has the rows it reads already, as the pixels around
+  the ones it wrote may be needed when they go to the host. A picture
+  that needs the whole surface after reads of rows, for such a function,
+  for a lock or past the limits, had those reads for nothing, and each
+  waited for the GPU. For each of them, GDI's reads in the next eight
+  pictures fetch the surface whole at once (`Ahead::leave`), so a program
+  that goes on that way waits hardly more often than with whole fetches
+  alone. A program that only writes what it locked never pays for one. A
+  guest's own driver hands out no addresses the card knows of, so the
+  card reads everything back when a write of `RING_PUT` returns, as the
+  specification promises: such a driver gets the host's speed only once
+  its reads are known some other way.
 - **A saved state** is written from a shared card too. It keeps card
   memory with every surface read back into a copy, and what the
   processor wrote of those surfaces over it

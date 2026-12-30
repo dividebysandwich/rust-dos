@@ -378,6 +378,13 @@ impl ToadForce {
         self.gpu.settle_rows(memory, range, why);
     }
 
+    /// Before `read_ahead`s of all the bytes `range` of `memory`, card
+    /// memory: the rows they are in are read back, where that is less
+    /// than the surface (`gpu::Gpu::fetch_rows`).
+    pub fn fetch_rows(&mut self, memory: &mut [u8], range: (u32, u32)) {
+        self.gpu.fetch_rows(memory, range);
+    }
+
     /// The processor wrote `len` bytes of card memory at `offset`: the
     /// host renderer's copies of them are stale.
     #[inline]

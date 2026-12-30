@@ -803,6 +803,13 @@ fn bitmap_surface(cpu: &mut Cpu, handle: u32) -> Option<Surface> {
     Surface::load_all(cpu, Target::Bitmap(handle))
 }
 
+/// The rows `top` to before `end` of the bitmap `handle` (cut to it),
+/// for a function that only reads them.
+fn bitmap_rows(cpu: &mut Cpu, handle: u32, top: i32, end: i32) -> Option<Surface> {
+    let rows = super::Rect::new(0, top, i32::MAX, end);
+    Surface::area_to_read(cpu, Target::Bitmap(handle), rows)
+}
+
 /// The bitmap `handle`'s header, with the size its surface loads with:
 /// in Windows 3.1's GDI heap, the size its device BITMAP says, which the
 /// program may have changed since (`gdi_heap::refresh`). A size taken
@@ -845,11 +852,12 @@ pub fn get_bitmap_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let stride = surface::ddb_stride(b.width, b.bpp as u32);
     let count = count.min(stride * b.height as usize);
-    let Some(s) = bitmap_surface(cpu, handle) else {
+    let rows = count.div_ceil(stride.max(1));
+    let Some(s) = bitmap_rows(cpu, handle, 0, rows as i32) else {
         return Some(0);
     };
     let mut data = Vec::with_capacity(count);
-    for y in 0..count.div_ceil(stride.max(1)) {
+    for y in 0..rows {
         let start = y * s.stride;
         let part = stride.min(count - data.len());
         data.extend_from_slice(&s.data[start..start + part]);
@@ -1186,11 +1194,20 @@ pub fn get_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if out == 0 {
         return Some(b.height.max(1) as u32);
     }
-    let Some(src) = bitmap_surface(cpu, handle) else {
-        return Some(0);
-    };
     let height = info.abs_height();
     let lines = (lines as i32).min(height - start as i32).max(0);
+    // The bitmap's rows of these scan lines, whichever way they go.
+    let (top, end) = match lines {
+        0 => (0, 0),
+        _ => {
+            let first = row_of_scan(&info, height, start as i32);
+            let last = row_of_scan(&info, height, start as i32 + lines - 1);
+            (first.min(last), first.max(last) + 1)
+        }
+    };
+    let Some(src) = bitmap_rows(cpu, handle, top, end) else {
+        return Some(0);
+    };
     let stride = info.stride();
     let mut dib = Surface::memory(info.width, 1, bpp, table, info.masks);
     let mut copied = 0;

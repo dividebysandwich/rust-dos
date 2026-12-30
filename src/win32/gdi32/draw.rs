@@ -49,6 +49,8 @@ enum Load {
     Columns,
     /// Those columns, unread where reading waits (`Canvas::open_to_write`).
     Unread,
+    /// The rows, for a function that stores none (`Surface::area_to_read`).
+    ReadOnly,
 }
 
 /// A function draws within `bounds`, in the DC's device coordinates, whose
@@ -99,6 +101,13 @@ impl Canvas {
         Canvas::open_place(cpu, hdc, bounds, Load::Rows, place)
     }
 
+    /// `open_to_read` for a function that puts no pixel at all, and
+    /// doesn't `close` the canvas.
+    fn open_read_only(cpu: &mut Cpu, hdc: u32, bounds: Rect) -> Option<Canvas> {
+        let place = dc::place(cpu, hdc)?;
+        Canvas::open_place(cpu, hdc, bounds, Load::ReadOnly, place)
+    }
+
     fn open_area(cpu: &mut Cpu, hdc: u32, bounds: Rect, load: Load) -> Option<Canvas> {
         let place = dc::place(cpu, hdc)?;
         drew(cpu, hdc, place.origin, bounds);
@@ -132,6 +141,10 @@ impl Canvas {
             Load::Rows => Surface::load(cpu, place.target, area.top, area.bottom)?,
             Load::Columns => Surface::load_area(cpu, place.target, area)?,
             Load::Unread => Surface::area_to_write(cpu, place.target, area)?,
+            Load::ReadOnly => {
+                let rows = Rect::new(0, area.top, i32::MAX, area.bottom);
+                Surface::area_to_read(cpu, place.target, rows)?
+            }
         };
         let rects = rects
             .into_iter()
@@ -2434,7 +2447,7 @@ pub fn blit(
             let (left, right) = span(sx0, sx1);
             let (left, right) = (left.min(sx0), right.max(sx0 + 1));
             let area = Rect::new(left + ox, top + oy, right + ox, bottom + oy);
-            let Some(surface) = Surface::load_area(cpu, place.target, area) else {
+            let Some(surface) = Surface::area_to_read(cpu, place.target, area) else {
                 return false;
             };
             let (bk_color, bk_through) = source_background(cpu, &sdc, &surface);
@@ -4218,7 +4231,7 @@ pub fn get_pixel(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(super::CLR_INVALID);
     };
     let (x, y) = dc.to_device(args[1] as i32, args[2] as i32);
-    let Some(c) = Canvas::open_to_read(cpu, hdc, Rect::new(x, y, x + 1, y + 1)) else {
+    let Some(c) = Canvas::open_read_only(cpu, hdc, Rect::new(x, y, x + 1, y + 1)) else {
         return Some(super::CLR_INVALID);
     };
     let (sx, sy) = c.at(x, y);

@@ -1,0 +1,130 @@
+{
+ "cycles": 100000,
+ "start_time": "2000-11-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "toadforce-gl": {
+   "window": "hidden",
+   "renderer": [
+    "video.toadforce.renderer",
+    "OpenGL"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "video.toadforce.commands",
+     "activity.flips"
+    ],
+    "/api/stats": [
+     "win32_calls.calls"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 30000,
+   "shot": "main-menu",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 430,
+     "y": 199
+    }
+   ]
+  },
+  {
+   "ms": 33000,
+   "shot": "difficulty",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 300,
+     "y": 484
+    }
+   ]
+  },
+  {
+   "ms": 55000,
+   "shot": "tutorial-1",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 560,
+     "y": 476
+    }
+   ]
+  },
+  {
+   "ms": 57000,
+   "shot": "tutorial-2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 560,
+     "y": 476
+    }
+   ]
+  },
+  {
+   "ms": 59000,
+   "shot": "tutorial-3",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 398,
+     "y": 476
+    }
+   ]
+  },
+  {
+   "ms": 61000,
+   "shot": "island",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 430,
+     "y": 560
+    }
+   ]
+  },
+  {
+   "ms": 63000,
+   "shot": "walk-1"
+  },
+  {
+   "ms": 65000,
+   "shot": "walk-2",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 250,
+     "y": 300
+    }
+   ]
+  },
+  {
+   "ms": 68000,
+   "shot": "walk-3"
+  },
+  {
+   "ms": 71000,
+   "shot": "walk-4"
+  }
+ ]
+}
