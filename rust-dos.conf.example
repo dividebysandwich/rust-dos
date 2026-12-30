@@ -240,8 +240,10 @@
 # svga_banshee. Try none if a game stops at its start or draws a garbled
 # picture.
 #extra_vesa_modes=auto
-# The megabytes of video memory of the VESA modes: auto (the default, 4 and
-# more where an added mode needs it), 4, 8, 16, 32 or 64.
+# The megabytes of video memory of the VESA modes: 4, 8, 16, 32, 64 or auto
+# (the default). With auto, games are told 4, or more where an added mode
+# needs it, and with machine=svga a mode larger than 1024x768 has room for
+# three pictures while it is set.
 #vesa_memory=auto
 # The megabytes of video memory machine=svga_toadforce's card has: 32, 64
 # or 128. A change takes effect at the DOS prompt.

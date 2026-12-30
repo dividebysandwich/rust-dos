@@ -693,7 +693,7 @@ extra_vesa_modes=1920x1080
 | Setting | Values | What it does |
 |---|---|---|
 | `extra_vesa_modes` | `auto` (default), `none`, or up to 16 sizes with commas between them | The VESA modes beside those up to 1024x768 that DOS programs find. `auto` is 1280x1024 and 1600x1200 on `svga`, and nothing on the other cards. `none` is no extra mode. Sizes are added to those of `auto`; with `none` before them, as in `none,1920x1080`, they are the only ones. `1920x1080` adds the size with 8, 15, 16 and 32 bits a pixel, `1920x1080x16` with 16 alone. From 320x200 to 4096x4096 |
-| `vesa_memory` | `auto` (default), 4, 8, 16, 32, 64 | The megabytes of video memory of the VESA modes. `auto` is 4, and more where an added size needs it: room for three pictures of the largest, up to 64 |
+| `vesa_memory` | `auto` (default), 4, 8, 16, 32, 64 | The megabytes of video memory of the VESA modes. A number is what every mode has and what games are told. With `auto` games are told 4, or more where an added size needs it (room for three pictures of the largest, up to 64), and on `svga` a mode over 1024x768 has room for three pictures while it is set |
 
 - If a DOS game stops at its start or draws a garbled picture, try
   `extra_vesa_modes=none`: the game may have room for only a short list of

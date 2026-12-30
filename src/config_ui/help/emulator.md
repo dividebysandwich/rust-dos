@@ -321,10 +321,11 @@ to 4096x4096, such as your screen's own:
 
 # VESA memory {#vesa-memory}
 
-The video memory of the card's VESA modes. **auto** is 4 MB, and more
-where an added mode needs it, with room for the three pictures that games
-flip between. A few old programs can't count more than 4 MB: they are the
-reason to set less.
+The video memory of the card's VESA modes. With **auto**, games are told
+4 MB, or more where an added mode needs it, and a mode larger than 1024x768
+has room for the three pictures that games flip between while it is set. A
+few old programs can't count more than 4 MB: they are the reason to set
+less.
 
 # Vérité RISC {#verite-risc}
 

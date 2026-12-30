@@ -275,8 +275,10 @@ fn definitions() -> Vec<Definition> {
         Definition {
             key: "vesa_memory",
             desc: "VESA memory",
-            info: "The megabytes of video memory of the VESA modes. Auto is 4 MB, and more where \
-                   an added mode needs it. Changes when no program runs.",
+            info: "The megabytes of video memory of the VESA modes. With Auto, games are \
+                   told 4 MB, or more where an added mode needs it, and a mode larger than \
+                   1024x768 has room for three pictures while it is set. Changes when no \
+                   program runs.",
             category: "advanced",
             target: config("emulator", "vesa_memory"),
             values: configured(&[
