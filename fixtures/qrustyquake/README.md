@@ -22,7 +22,7 @@ and of the Quake files it needs.
 - **Setup:** `vesa-1920x1080.conf`, a Pentium with 128 MB on
   `machine=svga`, at 400000 cycles from 1999-06-01 12:00:00. The program
   first opens a window of its default 640x480 at the same scale, so
-  `vesa_modes` has 1920x1440 beside 1920x1080. Without it the program ends
+  `extra_vesa_modes` has 1920x1440 beside 1920x1080. Without it the program ends
   with "Couldn't create renderer".
 - **What it reaches:** an added mode of 32 bits, whose picture takes 8 MB
   of the video memory, more than the card has by default. The program

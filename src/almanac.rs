@@ -52,10 +52,11 @@ pub const TOKEN_VARIABLE: &str = "RUST_DOS_ALMANAC_TOKEN";
 /// (Test Drive 4 misbehaves above 60) and a benchmark's entry turns off,
 /// and what draws the 3D cards (`renderer`), as some games draw right
 /// with only one of OpenGL and software, how CD drives read the first
-/// pregap (`cd_pregap`), as some games run with only one of the two, and
-/// how fast they read (`cd_speed`), for games that pace themselves by
-/// their reads.
-pub const KEYS: [(&str, &str); 48] = [
+/// pregap (`cd_pregap`), as some games run with only one of the two, how
+/// fast they read (`cd_speed`), for games that pace themselves by their
+/// reads, and the VESA BIOS's extra modes (`extra_vesa_modes`), for a game
+/// that stumbles over a longer list of modes.
+pub const KEYS: [(&str, &str); 49] = [
     ("emulator", "machine"),
     ("emulator", "cpu"),
     ("emulator", "core"),
@@ -81,6 +82,7 @@ pub const KEYS: [(&str, &str); 48] = [
     ("emulator", "reelmagic"),
     ("emulator", "composite"),
     ("emulator", "monochrome"),
+    ("emulator", "extra_vesa_modes"),
     ("emulator", "hard_disk_speed"),
     ("emulator", "floppy_disk_speed"),
     ("emulator", "fps_cap"),

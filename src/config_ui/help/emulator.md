@@ -299,17 +299,25 @@ How the PowerVR card smooths textures:
   filtering off the card itself still blends two levels.
 - **Bilinear**: smoothed, even where the game turns filtering off.
 
-# More VESA modes {#vesa-modes}
+# Extra VESA modes {#vesa-modes}
 
-Sizes added to the VESA modes that DOS programs find, for the ones that
-let you pick a larger screen, such as Duke Nukem 3D and other games of its
-engine. Each size comes in 256 colours and in 15-, 16- and 32-bit colour.
-The Super VGA card has 1280x1024 and 1600x1200 in up to 16-bit colour
-without this. A program that knows only the sizes of its time doesn't offer
-them. Larger pictures take much more of the emulated processor.
+The VESA modes larger than 1024x768 that DOS programs find, for the ones
+that let you pick a larger screen, such as Duke Nukem 3D and other games of
+its engine:
 
-`vesa_modes` in the configuration file takes any size from 320x200 to
-4096x4096, such as your screen's own: `vesa_modes=1920x1080,1366x768`.
+- **auto**: 1280x1024 and 1600x1200 in up to 16-bit colour on the Super
+  VGA card, and none on the others.
+- **none**: no extra modes. Try it if a game stops at its start or draws a
+  garbled picture.
+- **A size** is added to those of auto, in 256 colours and in 15-, 16- and
+  32-bit colour.
+
+A program that knows only the sizes of its time doesn't offer more. Larger
+pictures take much more of the emulated processor.
+
+`extra_vesa_modes` in the configuration file takes any size from 320x200
+to 4096x4096, such as your screen's own:
+`extra_vesa_modes=1920x1080,1366x768`.
 
 # VESA memory {#vesa-memory}
 

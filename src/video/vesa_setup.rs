@@ -1,6 +1,6 @@
-//! What a user sets of the Super VGA's VESA BIOS: modes of other sizes
-//! than VESA's (`vesa_modes`) and how much video memory they are in
-//! (`vesa_memory`).
+//! What a user sets of the Super VGA's VESA BIOS: the modes it has beside
+//! those up to 1024x768 (`extra_vesa_modes`), and how much video memory
+//! they are in (`vesa_memory`).
 //!
 //! The mode numbers and what the BIOS says of a mode are the VBE
 //! standard's. VBE 2.0 names no size over 1280x1024, and leaves it to a
@@ -17,15 +17,16 @@ use super::vbe::{self, VbeMode};
 pub const MOST_MEMORY: u32 = 64;
 /// The values of `vesa_memory`, in megabytes.
 pub const MEMORY_SIZES: [u32; 5] = [4, 8, 16, 32, MOST_MEMORY];
-/// The most sizes `vesa_modes` takes: 16 have four numbers each from
+/// The most sizes `extra_vesa_modes` takes: 16 have four numbers each from
 /// `vbe::USER_NUMBERS` on.
 pub const MOST_SIZES: usize = ((vbe::USER_NUMBERS_END - vbe::USER_NUMBERS) / 4) as usize;
 /// The depths a size has where none is given.
 const DEPTHS: [u8; 4] = [8, 15, 16, 32];
 
-/// The values of `vesa_modes` that menus offer: VESA's higher sizes and
+/// The values of `extra_vesa_modes` that menus offer: VESA's higher sizes and
 /// those of common screens. A configuration file takes any size.
-pub const COMMON_MODES: [&str; 10] = [
+pub const COMMON_MODES: [&str; 11] = [
+    "auto",
     "none",
     "1280x720",
     "1280x800",
@@ -38,7 +39,7 @@ pub const COMMON_MODES: [&str; 10] = [
     "1280x720,1280x1024,1600x1200,1920x1080",
 ];
 
-/// A size of `vesa_modes`, with one depth or all four.
+/// A size of `extra_vesa_modes`, with one depth or all four.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ModeSize {
     pub width: u16,
@@ -99,54 +100,81 @@ impl ModeSize {
     }
 }
 
+/// The modes the BIOS has beside `vbe::modes` (`extra_vesa_modes`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExtraModes {
+    /// Whether the plain Super VGA has `vbe::HIGHER_MODES`: unless `none`
+    /// is in the value.
+    pub higher: bool,
+    /// The sizes the user adds.
+    pub sizes: Vec<ModeSize>,
+}
+
+impl Default for ExtraModes {
+    /// `auto`.
+    fn default() -> Self {
+        Self {
+            higher: true,
+            sizes: Vec::new(),
+        }
+    }
+}
+
 /// The settings of the VESA BIOS.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct VesaSetup {
-    /// The sizes added to the BIOS's list (`vesa_modes`).
-    pub modes: Vec<ModeSize>,
+    pub modes: ExtraModes,
     /// The megabytes of video memory (`vesa_memory`), or None for as much
     /// as the modes need.
     pub memory: Option<u32>,
 }
 
 impl VesaSetup {
-    /// The value of `vesa_modes`: sizes between commas or blanks, or
-    /// `none`.
-    pub fn parse_modes(value: &str) -> Result<Vec<ModeSize>, String> {
-        let mut modes = Vec::new();
-        if value.trim().eq_ignore_ascii_case("none") {
-            return Ok(modes);
-        }
+    /// The value of `extra_vesa_modes`: `auto`, `none` or sizes, between
+    /// commas or blanks. Sizes come after the ones of `auto`, or stand
+    /// alone with `none` beside them.
+    pub fn parse_modes(value: &str) -> Result<ExtraModes, String> {
+        let mut modes = ExtraModes::default();
         for part in value.split([',', ' ', '\t']).filter(|p| !p.is_empty()) {
-            let mode = ModeSize::parse(part)?;
-            if !modes.contains(&mode) {
-                modes.push(mode);
+            if part.eq_ignore_ascii_case("auto") {
+                continue;
+            }
+            if part.eq_ignore_ascii_case("none") {
+                modes.higher = false;
+                continue;
+            }
+            let size = ModeSize::parse(part)?;
+            if !modes.sizes.contains(&size) {
+                modes.sizes.push(size);
             }
         }
-        if modes.len() > MOST_SIZES {
-            return Err(format!("{} sizes are more than {MOST_SIZES}", modes.len()));
+        let count = modes.sizes.len();
+        if count > MOST_SIZES {
+            return Err(format!("{count} sizes are more than {MOST_SIZES}"));
         }
         Ok(modes)
     }
 
     /// The choices of the modes for a menu: `COMMON_MODES`, and what is
     /// set if it isn't one of them.
-    pub fn mode_choices(&self) -> Vec<Vec<ModeSize>> {
+    pub fn mode_choices(&self) -> Vec<ExtraModes> {
         let common = COMMON_MODES.iter();
         let mut out: Vec<_> = common.filter_map(|v| Self::parse_modes(v).ok()).collect();
         if !out.contains(&self.modes) {
-            out.insert(1, self.modes.clone());
+            out.insert(2, self.modes.clone());
         }
         out
     }
 
     /// `modes` as `parse_modes` reads them.
     pub fn modes_text(&self) -> String {
-        if self.modes.is_empty() {
-            return "none".to_string();
+        let mut parts: Vec<String> = self.modes.sizes.iter().map(|m| m.text()).collect();
+        if !self.modes.higher {
+            parts.insert(0, "none".to_string());
+        } else if parts.is_empty() {
+            parts.push("auto".to_string());
         }
-        let sizes: Vec<String> = self.modes.iter().map(|m| m.text()).collect();
-        sizes.join(",")
+        parts.join(",")
     }
 
     /// The value of `vesa_memory`: megabytes, or `auto`.
@@ -175,7 +203,7 @@ impl VesaSetup {
         match self.memory {
             Some(megabytes) => (megabytes as usize) << 20,
             None => {
-                let largest = self.modes.iter().map(|m| m.largest()).max();
+                let largest = self.modes.sizes.iter().map(|m| m.largest()).max();
                 let three = 3 * largest.unwrap_or(0);
                 three.next_power_of_two().clamp(vbe::VRAM_SIZE, most)
             }
@@ -184,22 +212,22 @@ impl VesaSetup {
 
     /// The modes that `adapter`'s BIOS lists after `vbe::modes`, those that
     /// a picture of fits in `memory` bytes: on the plain Super VGA
-    /// `vbe::HIGHER_MODES`, and then the sizes set, with VESA's number for
-    /// a mode that has one. The other cards copy real ones, and list more
-    /// than those only where the user asks for it.
+    /// `vbe::HIGHER_MODES`, unless `none` is set, and then the sizes set,
+    /// with VESA's number for a mode that has one. The other cards copy
+    /// real ones, and list more than those only where the user asks for it.
     pub fn modes_for(&self, adapter: Adapter, memory: usize) -> Vec<VbeMode> {
         let mut out: Vec<VbeMode> = Vec::new();
         if !adapter.takes_vesa_modes() {
             return out;
         }
-        if adapter == Adapter::Svga {
+        if adapter == Adapter::Svga && self.modes.higher {
             let higher = vbe::HIGHER_MODES.iter().copied();
             out.extend(higher.filter(|m| m.picture_bytes() <= memory));
         }
         let same = |m: &VbeMode, size: ModeSize, bpp: u8| {
             (m.width, m.height, m.bpp) == (size.width, size.height, bpp)
         };
-        for (index, &size) in self.modes.iter().enumerate() {
+        for (index, &size) in self.modes.sizes.iter().enumerate() {
             for bpp in size.depths().filter(|&bpp| size.bytes(bpp) <= memory) {
                 let listed = vbe::modes(adapter).any(|m| same(m, size, bpp));
                 if listed || out.iter().any(|m| same(m, size, bpp)) {
@@ -221,19 +249,19 @@ impl VesaSetup {
 
     /// What of the settings `adapter` can't show, for the user.
     pub fn problems(&self, adapter: Adapter) -> Vec<String> {
-        if self.modes.is_empty() {
+        if self.modes.sizes.is_empty() {
             return Vec::new();
         }
         if !adapter.takes_vesa_modes() {
             return vec![format!(
-                "vesa_modes adds nothing with machine={}: only svga, svga_toadforce, \
+                "extra_vesa_modes adds nothing with machine={}: only svga, svga_toadforce, \
                  svga_voodoo3 and svga_banshee take more VESA modes",
                 adapter.name()
             )];
         }
         let memory = self.memory_bytes();
         let mut out = Vec::new();
-        for size in &self.modes {
+        for size in &self.modes.sizes {
             let large: Vec<u8> = size
                 .depths()
                 .filter(|&bpp| size.bytes(bpp) > memory)
@@ -243,7 +271,7 @@ impl VesaSetup {
             };
             let depths: Vec<String> = large.iter().map(|bpp| bpp.to_string()).collect();
             out.push(format!(
-                "vesa_modes: {}x{} at {} bits a pixel needs {:.1} MB or more, and the card has \
+                "extra_vesa_modes: {}x{} at {} bits a pixel needs {:.1} MB or more, and the card has \
                  {} MB (vesa_memory), so programs don't get it",
                 size.width,
                 size.height,
@@ -308,12 +336,37 @@ mod tests {
     fn the_menus_choices_work_and_have_the_one_set() {
         let own = setup("854x480", "auto");
         assert_eq!(own.mode_choices().len(), COMMON_MODES.len() + 1);
-        assert_eq!(own.mode_choices()[1], own.modes);
+        assert_eq!(own.mode_choices()[2], own.modes);
         for value in COMMON_MODES {
             let set = setup(value, "auto");
             assert_eq!(set.modes_text(), value);
             assert_eq!(set.problems(Adapter::Svga), [""; 0], "{value}");
             assert_eq!(set.mode_choices().len(), COMMON_MODES.len());
+        }
+    }
+
+    #[test]
+    fn none_leaves_out_the_higher_modes_and_keeps_the_sizes_beside_it() {
+        let numbers = |modes: &str| -> Vec<u16> {
+            let set = setup(modes, "auto");
+            let modes = set.modes_for(Adapter::Svga, set.memory_bytes());
+            modes.iter().map(|m| m.number).collect()
+        };
+        let higher = [0x107, 0x119, 0x11A, 0x11C, 0x11D, 0x11E];
+        assert_eq!(numbers("auto"), higher);
+        assert_eq!(numbers("none"), []);
+        assert_eq!(numbers("854x480x8"), [&higher[..], &[0x140]].concat());
+        assert_eq!(numbers("auto,854x480x8"), numbers("854x480x8"));
+        assert_eq!(numbers("none, 854x480x8"), [0x140]);
+        assert_eq!(numbers("none 1280x1024x8"), [0x107]);
+        assert_eq!(VesaSetup::default().modes_text(), "auto");
+        for value in ["auto", "none", "854x480x8", "none,854x480x8"] {
+            assert_eq!(setup(value, "auto").modes_text(), value);
+        }
+        // The other cards have none of them by themselves.
+        for adapter in [Adapter::ToadForce, Adapter::Voodoo3, Adapter::Banshee] {
+            let set = VesaSetup::default();
+            assert_eq!(set.modes_for(adapter, set.memory_bytes()), []);
         }
     }
 

@@ -113,8 +113,8 @@ fn definitions() -> Vec<Definition> {
         let gamma = format!("{}.{}", tenths / 10, tenths % 10);
         (gamma.clone(), gamma)
     }));
-    let mut vesa_modes = configured(&[]);
-    vesa_modes.extend(COMMON_MODES.map(|v| (v.to_string(), v.replace(',', ", "))));
+    let mut extra_vesa_modes = configured(&[]);
+    extra_vesa_modes.extend(COMMON_MODES.map(|v| (v.to_string(), v.replace(',', ", "))));
     let mut toadforce_identities = configured(&[]);
     toadforce_identities.extend(
         ToadForceIdentity::ALL.map(|i| (i.name().to_string(), i.describe().to_string())),
@@ -262,14 +262,15 @@ fn definitions() -> Vec<Definition> {
             values: toadforce_identities,
         },
         Definition {
-            key: "vesa_modes",
-            desc: "More VESA modes",
-            info: "Sizes added to the VESA modes DOS programs find, for those that let you pick a \
-                   larger screen than 1024x768. Only with the SVGA, ToadForce, Voodoo3 or Banshee \
-                   as the display adapter. Changes when no program runs.",
+            key: "extra_vesa_modes",
+            desc: "Extra VESA modes",
+            info: "Modes larger than 1024x768 that DOS programs find. Auto gives the SVGA \
+                   1280x1024 and 1600x1200. Try None if a game stops at its start or draws a \
+                   garbled picture. Sizes work with the SVGA, ToadForce, Voodoo3 and Banshee as \
+                   the display adapter. Changes when no program runs.",
             category: "video",
-            target: config("emulator", "vesa_modes"),
-            values: vesa_modes,
+            target: config("emulator", "extra_vesa_modes"),
+            values: extra_vesa_modes,
         },
         Definition {
             key: "vesa_memory",

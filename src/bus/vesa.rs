@@ -1,4 +1,4 @@
-//! The VESA BIOS's memory and modes as the user sets them (`vesa_modes`,
+//! The VESA BIOS's memory and modes as the user sets them (`extra_vesa_modes`,
 //! `vesa_memory`; `video::vesa_setup`).
 
 use super::Bus;

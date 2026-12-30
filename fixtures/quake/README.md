@@ -41,7 +41,7 @@ disc image.
   which `+vid_mode` picks by its place in the game's own list. Stops at 12
   and 20 s. 300000 cycles, from 1999-06-01 12:00:00.
 - **Setups:** `vesa-1280x1024`, mode 107h, which `machine=svga` lists
-  without a setting, and `vesa-1280x720`, a size that `vesa_modes` adds.
+  without a setting, and `vesa-1280x720`, a size that `extra_vesa_modes` adds.
 - **What it reaches:** the game asks the VESA BIOS for all its modes, and
   offers those of 256 colours up to 1280x1024, the largest its renderer
   draws. The added ones come after the others, so the numbers of those

@@ -1605,10 +1605,10 @@ A strict-match save or load guarantees:
   running machine's, or the state has no record of its media (a state saved
   by a rust-dos from before media were recorded). The hardware settings
   compared are those a state brings: `machine`, `cpu`, `memsize`, `ems`,
-  `umb`, `dos_high`, `monochrome`, `vesa_modes` and `vesa_memory`, the sound
-  cards, the Voodoo and PowerVR cards, a ToadForce's `toadforce_identity`,
-  the NE2000 (`ne2000`, `nicbase`, `nicirq`), the built-in Windows
-  (`builtin_windows`), and `cycles` in deterministic mode, the one mode a
+  `umb`, `dos_high`, `monochrome`, `extra_vesa_modes` and `vesa_memory`,
+  the sound cards, the Voodoo and PowerVR cards, a ToadForce's
+  `toadforce_identity`, the NE2000 (`ne2000`, `nicbase`, `nicirq`), the
+  built-in Windows (`builtin_windows`), and `cycles` in deterministic mode, the one mode a
   load brings it in. A state saved before states recorded the NE2000 or
   `builtin_windows` loads with the machine's, so it isn't compared on them.
   The deterministic mode counts as well: a state saved with

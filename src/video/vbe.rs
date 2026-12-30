@@ -122,8 +122,8 @@ pub fn is_large(number: u16) -> bool {
 /// memory.
 pub const MODE_NUMBER: u16 = 0x07FF;
 
-/// The modes the BIOS of `adapter` always lists, in order. Those the user
-/// adds follow them (`Vbe::added`).
+/// The modes the BIOS of `adapter` always lists, in order. The extra ones
+/// follow them (`Vbe::added`).
 pub fn modes(adapter: Adapter) -> impl Iterator<Item = &'static VbeMode> {
     let oem: &[VbeMode] = if adapter == Adapter::Svga {
         &OEM_MODES
@@ -158,18 +158,15 @@ fn packed(m: &VbeMode, packed24: bool) -> VbeMode {
     VbeMode { bpp, ..*m }
 }
 
-/// The display timing of a mode `height` lines high, as the modes of the
-/// list have theirs.
+/// The display timing of a Windows mode `height` lines high, as the modes
+/// of the list up to 768 lines have theirs. The BIOS's larger ones have
+/// their own (`HIGHER_MODES`, `CrtTiming::for_size`).
 pub fn timing_for(height: u16) -> CrtTiming {
     match height {
         ..=400 => CrtTiming::VGA_400,
         401..=480 => CrtTiming::VESA_480,
         481..=600 => CrtTiming::VESA_600,
-        601..=768 => CrtTiming::VESA_768,
-        1024 => CrtTiming::VESA_1024,
-        1200 => CrtTiming::VESA_1200,
-        // Of a 16:9 picture, as nearly all of the other heights are.
-        _ => CrtTiming::for_size((height as u32 * 16 / 9) as u16, height),
+        _ => CrtTiming::VESA_768,
     }
 }
 

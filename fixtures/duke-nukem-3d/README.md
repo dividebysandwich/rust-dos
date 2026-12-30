@@ -17,7 +17,7 @@ XXH3-128 of the program and its data.
   the first level with `DUKE3D.EXE /v1 /l1`. The plan has no input. Stops
   at 10, 15, 20 and 30 s.
 - **Setups:** `vesa-1600x900`, a size that no real card's list has, from
-  `vesa_modes=1600x900x8`, and `vesa-1600x1200`, VESA mode 11Ch. Both are
+  `extra_vesa_modes=1600x900x8`, and `vesa-1600x1200`, VESA mode 11Ch. Both are
   a Pentium with 32 MB on `machine=svga`, at 200000 cycles from 1999-06-01
   12:00:00.
 - **What it reaches:** an added mode of 8 bits, found through the mode

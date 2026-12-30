@@ -263,11 +263,11 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
                                 value
                             )),
                         },
-                        "vesa_modes" => match VesaSetup::parse_modes(value) {
-                            Ok(modes) => config.vesa_modes = Some(modes),
+                        "extra_vesa_modes" => match VesaSetup::parse_modes(value) {
+                            Ok(modes) => config.extra_vesa_modes = Some(modes),
                             Err(e) => warn(format!(
-                                "invalid vesa_modes '{value}' (none, or sizes such as \
-                                 1920x1080,1280x720x16): {e}"
+                                "invalid extra_vesa_modes '{value}' (auto, none, or sizes such \
+                                 as 1920x1080,1280x720x16): {e}"
                             )),
                         },
                         "vesa_memory" => match VesaSetup::parse_memory(value) {
@@ -1129,7 +1129,7 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
     }
     // Modes that the card doesn't take, or hasn't the memory for.
     let vesa = VesaSetup {
-        modes: config.vesa_modes.clone().unwrap_or_default(),
+        modes: config.extra_vesa_modes.clone().unwrap_or_default(),
         memory: config.vesa_memory.unwrap_or_default(),
     };
     warnings.extend(vesa.problems(config.machine.unwrap_or_default()));

@@ -525,7 +525,7 @@ impl Item {
             ToadForceScale => "  ToadForce OpenGL size",
             ToadForceGamma => "  ToadForce gamma",
             ToadForceIdentity => "  ToadForce identity",
-            VesaModes => "More VESA modes",
+            VesaModes => "Extra VESA modes",
             VesaMemory => "  VESA memory",
             Ems => "Expanded memory (EMS)",
             Umb => "Upper memory (UMB)",

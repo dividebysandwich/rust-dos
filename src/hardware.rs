@@ -438,7 +438,7 @@ impl Hardware {
         let vesa = settings.vesa != self.vesa;
         if vesa {
             cpu.bus.log_string(&format!(
-                "[CONFIG] The VESA BIOS's added modes: {}, its memory: {}",
+                "[CONFIG] The VESA BIOS's extra modes: {}, its memory: {}",
                 settings.vesa.modes_text(),
                 settings.vesa.memory_text()
             ));
