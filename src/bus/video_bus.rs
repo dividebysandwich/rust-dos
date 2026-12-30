@@ -599,7 +599,13 @@ mod tests {
     #[test]
     fn a_large_vesa_mode_is_written_in_a_later_cards_time() {
         use crate::video::vbe::find_mode;
-        let mut bus = bus_with(Adapter::Svga, CpuModel::Pentium, false);
+        let bus_with = |adapter| {
+            let mut bus = Bus::new(std::path::PathBuf::from("."));
+            bus.set_cycles_per_ms(100_000);
+            bus.set_video_timings(Timings::of(adapter, CpuModel::Pentium));
+            bus
+        };
+        let mut bus = bus_with(Adapter::Svga);
         let mut charge = |number: Option<u16>, windows: bool| {
             bus.vbe.mode = number.map(|n| find_mode(n, false).unwrap());
             bus.win32.processes.clear();
@@ -617,7 +623,7 @@ mod tests {
         assert_eq!(charge(Some(0x11E), false), large);
         assert_eq!(charge(Some(0x107), true), own);
         assert_eq!(charge(Some(0x118), false), own);
-        let voodoo = bus_with(Adapter::Voodoo3, CpuModel::Pentium, false);
+        let voodoo = bus_with(Adapter::Voodoo3);
         assert_eq!(voodoo.video_cost.fp[slot(Path::Packed, true, 4)], large);
     }
 }
