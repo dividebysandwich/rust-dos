@@ -1,0 +1,46 @@
+mode: 0
+formats: 26, error 126, 3dfxogl 1, 3dfxvgl 0
+ChoosePixelFormat: error 50
+format 1: flags 00000034, color 16, depth 16
+vendor: 3Dfx Interactive Inc.
+renderer: 3Dfx/Voodoo3 (tm)/2 TMUs/16 MB SGRAM/ICD (Nov  2 2000)
+version: 1.1.0
+slope 0 0 factor 0/10 units 10/10 kind 7 mode 1B02 on 1: plain 32767 32767 49184 49184 moved 32768 32768 -16483 -16483
+slope 0 0 factor 0/10 units -10/10 kind 7 mode 1B02 on 1: plain 65535 65535 32700 32700 moved 0 0 -1 -1
+slope 0 0 factor 0/10 units 20/10 kind 7 mode 1B02 on 1: plain 65535 65535 32700 32700 moved 0 0 2 2
+slope 0 0 factor 0/10 units -20/10 kind 7 mode 1B02 on 1: plain 65535 65535 32700 32700 moved 0 0 -2 -2
+slope 0 0 factor 0/10 units 170/10 kind 7 mode 1B02 on 1: plain 65535 65535 32700 32700 moved 0 0 17 17
+slope 0 0 factor 0/10 units -170/10 kind 7 mode 1B02 on 1: plain 65535 65535 32700 32700 moved 0 0 -17 -17
+slope 0 0 factor 0/10 units 10000/10 kind 7 mode 1B02 on 1: plain 65535 65535 32700 32700 moved 0 0 1000 1000
+slope 0 0 factor 0/10 units 5/10 kind 7 mode 1B02 on 1: plain 65535 65535 32700 32700 moved 0 0 0 0
+slope 0 0 factor 0/10 units 14/10 kind 7 mode 1B02 on 1: plain 65535 65535 32700 32700 moved 0 0 1 1
+slope 0 0 factor 0/10 units 16/10 kind 7 mode 1B02 on 1: plain 65535 65535 32700 32700 moved 0 0 2 2
+slope 0 0 factor 10/10 units 0/10 kind 7 mode 1B02 on 1: plain 65535 65535 32700 32700 moved 0 0 0 0
+slope 0 0 factor -10/10 units 0/10 kind 7 mode 1B02 on 1: plain 65535 65535 32700 32700 moved 0 0 0 0
+slope 0 0 factor 100/10 units 0/10 kind 7 mode 1B02 on 1: plain 65535 65535 32700 32700 moved 0 0 0 0
+slope 0 0 factor -100/10 units -20/10 kind 7 mode 1B02 on 1: plain 65535 65535 32700 32700 moved 0 0 -2 -2
+slope 1 0 factor 10/10 units 0/10 kind 7 mode 1B02 on 1: plain 65535 65535 32693 32712 moved 0 0 0 0
+slope 1 0 factor -10/10 units 0/10 kind 7 mode 1B02 on 1: plain 65535 65535 32693 32712 moved 0 0 0 0
+slope 10 0 factor 10/10 units 0/10 kind 7 mode 1B02 on 1: plain 65535 65535 32635 32825 moved 0 0 0 0
+slope 10 0 factor -10/10 units 0/10 kind 7 mode 1B02 on 1: plain 65535 65535 32635 32825 moved 0 0 0 0
+slope -10 0 factor 10/10 units 0/10 kind 7 mode 1B02 on 1: plain 65535 65535 32765 32575 moved 0 0 0 0
+slope 0 10 factor 10/10 units 0/10 kind 7 mode 1B02 on 1: plain 65535 65535 32684 32794 moved 0 0 0 0
+slope 10 0 factor -10/10 units -20/10 kind 7 mode 1B02 on 1: plain 65535 65535 32635 32825 moved 0 0 -2 -2
+slope 10 0 factor 10/10 units -20/10 kind 7 mode 1B02 on 1: plain 65535 65535 32635 32825 moved 0 0 -2 -2
+slope 10 0 factor 40/10 units 600/10 kind 7 mode 1B02 on 1: plain 65535 65535 32635 32825 moved 0 0 60 60
+slope 100 0 factor 10/10 units 0/10 kind 7 mode 1B02 on 1: plain 65535 65535 32050 33950 moved 0 0 0 0
+slope 100 0 factor -10/10 units -20/10 kind 7 mode 1B02 on 1: plain 65535 65535 32050 33950 moved 0 0 -2 -2
+slope 60 80 factor 10/10 units 0/10 kind 7 mode 1B02 on 1: plain 65535 65535 32185 34205 moved 0 0 0 0
+slope 60 80 factor -10/10 units -20/10 kind 7 mode 1B02 on 1: plain 65535 65535 32185 34205 moved 0 0 -2 -2
+slope 10 0 factor 5/10 units 0/10 kind 7 mode 1B02 on 1: plain 65535 65535 32635 32825 moved 0 0 0 0
+slope 400 0 factor -10/10 units -20/10 kind 7 mode 1B02 on 1: plain 65535 65535 30100 37700 moved 0 0 -2 -2
+slope 0 0 factor 0/10 units -400000/10 kind 7 mode 1B02 on 1: plain 65535 65535 32700 32700 moved 0 0 25536 25536
+slope 10 0 factor 10/10 units 40/10 kind 7 mode 1B01 on 1: plain 32555 32625 65535 65535 moved 0 0 0 0
+slope 10 0 factor 10/10 units 40/10 kind 7 mode 1B01 on 2: plain 32555 32625 65535 65535 moved 14 14 0 0
+slope 10 0 factor 10/10 units 40/10 kind 7 mode 1B00 on 1: plain 32555 65535 65535 65535 moved 0 0 0 0
+slope 10 0 factor 10/10 units 40/10 kind 7 mode 1B00 on 4: plain 32555 65535 65535 65535 moved 14 0 0 0
+slope 10 0 factor 10/10 units 40/10 kind 1 mode 1B02 on 7: plain 32555 32625 65535 65535 moved 0 0 0 0
+slope 10 0 factor 10/10 units 40/10 kind 0 mode 1B02 on 7: plain 32555 65535 65535 65535 moved 0 0 0 0
+slope 10 0 factor 10/10 units 40/10 kind 7 mode 1B02 on 6: plain 65535 65535 32635 32825 moved 0 0 0 0
+error: 0000
+done
