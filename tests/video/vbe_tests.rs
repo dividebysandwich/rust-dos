@@ -707,6 +707,49 @@ fn a_larger_mode_has_three_pictures_and_the_others_4_mb() {
     assert_eq!(pages(&mut fixed, 0x11C), 2);
 }
 
+/// Bit 15 of the mode number keeps the video memory (VBE 2.0, function
+/// 02h), also where the next mode has another size of it: what fits
+/// stays, what is new is black, and nothing is reached past its end.
+#[test]
+fn modes_of_other_memory_sizes_keep_what_is_there() {
+    const MB: usize = 1 << 20;
+    let mut cpu = machine_with(Adapter::Svga, "auto", "auto");
+    let marks = [0, 4 * MB - 1, 8 * MB - 1, 16 * MB - 1];
+    let mark = |cpu: &mut Cpu, from: usize| {
+        for &at in marks.iter().filter(|&&at| at >= from && at < cpu.bus.vbe.memory) {
+            cpu.bus.write_8(LFB_BASE + at, 0x5A);
+        }
+    };
+    let set = |cpu: &Cpu| marks.map(|at| cpu.bus.vbe.vram.get(at).copied());
+    let (there, black) = (Some(0x5A), Some(0));
+    set_mode(&mut cpu, 0x4101);
+    mark(&mut cpu, 0);
+    assert_eq!(set(&cpu), [there, there, None, None]);
+    // To 1600x1200 with 8 bits, and from there to 16 bits.
+    set_mode(&mut cpu, 0xC11C);
+    assert_eq!(set(&cpu), [there, there, black, None]);
+    mark(&mut cpu, 4 * MB);
+    set_mode(&mut cpu, 0xC11E);
+    assert_eq!(set(&cpu), [there, there, there, black]);
+    mark(&mut cpu, 8 * MB);
+    // The last page of the 16 MB is shown, and its last bank set, when
+    // the next mode has less.
+    let last = 3 * 1200;
+    assert_eq!(int10(&mut cpu, 0x4F07, 0x0000, 0, last), 0x004F);
+    assert_eq!(int10(&mut cpu, 0x4F05, 0, 0, 255), 0x004F);
+    set_mode(&mut cpu, 0xC11C);
+    assert_eq!(set(&cpu), [there, there, there, None]);
+    assert_eq!((cpu.bus.vbe.start, cpu.bus.vbe.bank), (0, 0));
+    next_picture(&mut cpu);
+    assert_eq!(pixel(&mut cpu, 0, 0), cpu.bus.vga.get_rgb(0x5A));
+    set_mode(&mut cpu, 0xC101);
+    assert_eq!(set(&cpu), [there, there, None, None]);
+    assert_eq!(pixel(&mut cpu, 0, 0), cpu.bus.vga.get_rgb(0x5A));
+    // Without the bit it is black.
+    set_mode(&mut cpu, 0x411C);
+    assert_eq!(set(&cpu), [black, black, black, None]);
+}
+
 /// Let the time of a picture pass.
 fn next_picture(cpu: &mut Cpu) {
     let cycles = cpu.bus.vga.timing().frame_ns() * cpu.bus.clock.cycles_per_ms() as u64;
