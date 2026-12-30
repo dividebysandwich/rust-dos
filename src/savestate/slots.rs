@@ -107,20 +107,21 @@ pub fn decode(data: &[u8]) -> Result<(Header, Vec<u8>), String> {
 
 /// The settings of the hardware a state is of, as configuration text:
 /// the processor, the memory, the sound, the display adapter, the modes
-/// and the memory of its VESA BIOS, its monitor and the identity a ToadForce reports, the network card, the
-/// built-in Windows, and the speed. What differs from the defaults is
-/// written, and whether there is a network card or the built-in Windows,
-/// a ToadForce's identity and the processor always: the model the
-/// machine has, set or derived (`Settings::cpu_model`), as the default
-/// depends on the display adapter and on the rust-dos that saved the
-/// state. Another adapter reports no ToadForce identity, so its state has
-/// none.
+/// and the memory of its VESA BIOS, its monitor and the identity a
+/// ToadForce reports, the network card, the built-in Windows, and the
+/// speed. What differs from the defaults is written, and whether there is
+/// a network card or the built-in Windows, the extra VESA modes, a
+/// ToadForce's identity and the processor always: the model the machine
+/// has, set or derived (`Settings::cpu_model`), as the default depends on
+/// the display adapter and on the rust-dos that saved the state. Another
+/// adapter reports no ToadForce identity, so its state has none.
 pub fn machine_text(settings: &Settings) -> String {
     use crate::win32::identity::ToadForceIdentity;
     let mut hardware =
         Settings { cpu: Some(settings.cpu_model()), ..with_machine(&Settings::default(), settings) };
     let mut baseline = Settings::default();
     baseline.network.ne2000 = !hardware.network.ne2000;
+    baseline.vesa.modes.higher = !hardware.vesa.modes.higher;
     baseline.win32 = match hardware.win32 {
         crate::config::Win32Mode::Off => crate::config::Win32Mode::On,
         _ => crate::config::Win32Mode::Off,
@@ -139,12 +140,14 @@ pub fn machine_text(settings: &Settings) -> String {
 /// `settings` with the hardware settings `text` (see `machine_text`) has.
 /// A state saved before they recorded the network card keeps the card
 /// `settings` have, and one saved before they recorded the built-in
-/// Windows keeps whether `settings` have it. One saved before they always
-/// recorded the processor has no `cpu` for the 486, the default then
-/// whatever the display adapter. A ToadForce state saved before they
-/// recorded its identity is of a ToadForce that reported its own, the
-/// only identity then. A state of another adapter keeps the identity
-/// `settings` have, which its program never saw.
+/// Windows keeps whether `settings` have it. So does one saved before they
+/// recorded the VESA BIOS's modes and memory with those, and a state of an
+/// adapter that takes neither. One saved before they always recorded the
+/// processor has no `cpu` for the 486, the default then whatever the
+/// display adapter. A ToadForce state saved before they recorded its
+/// identity is of a ToadForce that reported its own, the only identity
+/// then. A state of another adapter keeps the identity `settings` have,
+/// which its program never saw.
 pub fn machine_settings(text: &str, settings: &Settings) -> Settings {
     let config = crate::config::parse(text, Path::new("."), None);
     let mut from = Settings::from_config(&config);
@@ -165,6 +168,10 @@ pub fn machine_settings(text: &str, settings: &Settings) -> Settings {
     if !recorded.contains_key("emulator.builtin_windows") {
         from.win32 = settings.win32;
     }
+    let vesa = recorded.contains_key("emulator.extra_vesa_modes");
+    if !vesa || !from.machine.takes_vesa_modes() {
+        from.vesa = settings.vesa.clone();
+    }
     with_machine(settings, &from)
 }
 
@@ -175,7 +182,8 @@ pub fn machine_settings(text: &str, settings: &Settings) -> Settings {
 /// rust-dos that saved the state, so `memory_difference` compares the
 /// sizes themselves. What a state saved before they recorded it leaves to
 /// the machine (`machine_settings`: the network card, the built-in
-/// Windows) is no difference, as a plain load keeps the machine's.
+/// Windows, the VESA BIOS's modes) is no difference, as a plain load keeps
+/// the machine's.
 pub fn machine_differences(text: &str, settings: &Settings) -> Vec<String> {
     // Both as this rust-dos writes them, whatever wrote the state's.
     let state = entries(&machine_text(&machine_settings(text, settings)));
@@ -669,6 +677,42 @@ machine=svga_s3
         assert_eq!(machine_settings(&old, &off).win32, Win32Mode::Off);
         assert_eq!(machine_differences(&old, &on), Vec::<String>::new());
         assert_eq!(machine_differences(&old, &off), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_vesa_modes_and_memory_come_back() {
+        use crate::video::vesa_setup::VesaSetup;
+        let with = |machine: Adapter, modes: &str, memory: Option<u32>| Settings {
+            machine,
+            vesa: VesaSetup { modes: VesaSetup::parse_modes(modes).unwrap(), memory },
+            ..Default::default()
+        };
+        let auto = Settings::default();
+        let none = with(Adapter::Svga, "none", None);
+        let large = with(Adapter::Svga, "1920x1080", Some(32));
+        // Recorded every way, so a state brings them into a machine with
+        // others, and a strict load names the difference.
+        for (state, machine) in [(&auto, &large), (&auto, &none), (&none, &auto), (&large, &none)] {
+            let text = machine_text(state);
+            assert_eq!(machine_settings(&text, machine).vesa, state.vesa, "{text}");
+            assert!(!machine_differences(&text, machine).is_empty(), "{text}");
+        }
+        // A state from before the settings keeps this machine's, and isn't
+        // a difference.
+        let old: String = machine_text(&auto)
+            .lines()
+            .filter(|l| !l.starts_with("extra_vesa_modes="))
+            .map(|l| format!("{l}\n"))
+            .collect();
+        for machine in [&auto, &none, &large] {
+            assert_eq!(machine_settings(&old, machine).vesa, machine.vesa);
+            assert_eq!(machine_differences(&old, machine), Vec::<String>::new());
+        }
+        // Nor are they on an adapter that takes neither.
+        let s3 = machine_text(&with(Adapter::S3, "auto", None));
+        let set = with(Adapter::S3, "1920x1080", Some(32));
+        assert_eq!(machine_settings(&s3, &set).vesa, set.vesa);
+        assert_eq!(machine_differences(&s3, &set), Vec::<String>::new());
     }
 
     #[test]

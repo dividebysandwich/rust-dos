@@ -389,8 +389,8 @@ impl Vbe {
         use crate::savestate::State;
         let Vbe {
             vram,
-            // In a section of their own, and only where the user set
-            // some (`save_modes`).
+            // In a section of their own, and only where they aren't 4 MB
+            // and none (`save_modes`).
             memory: _,
             added: _,
             mode,
@@ -416,8 +416,8 @@ impl Vbe {
 }
 
 impl Vbe {
-    /// The memory the BIOS has and the modes the user added, for a saved
-    /// state of a machine whose settings say something of them.
+    /// The memory the BIOS has and the modes added to its list, for a
+    /// saved state (`Bus::vesa_set`).
     pub fn save_modes(&self, w: &mut crate::savestate::Writer) {
         use crate::savestate::State;
         (self.memory as u32).save(w);
@@ -432,6 +432,7 @@ impl Vbe {
         &mut self,
         r: &mut crate::savestate::Reader,
     ) -> crate::savestate::Result<()> {
+        use super::vesa_setup::{DEPTHS, HEIGHTS, WIDTHS};
         use crate::savestate::{State, StateError};
         let (mut memory, mut count) = (0u32, 0u8);
         memory.load(r)?;
@@ -448,9 +449,19 @@ impl Vbe {
             number.load(r)?;
             size.load(r)?;
             let (width, height, bpp) = size;
+            // Each number once, so the list is no longer than the callers'
+            // block has room for.
+            let can_be_set = is_large(number)
+                && WIDTHS.contains(&u32::from(width))
+                && HEIGHTS.contains(&u32::from(height))
+                && DEPTHS.contains(&bpp);
+            if !can_be_set || self.added.iter().any(|m| m.number == number) {
+                let what = "a VESA mode that no setting adds";
+                return Err(StateError::Invalid(what.into()));
+            }
             let timing = CrtTiming::for_size(width, height);
             let mode = VbeMode { number, width, height, bpp, timing };
-            if width == 0 || height == 0 || mode.picture_bytes() > memory {
+            if mode.picture_bytes() > memory {
                 let what = "a VESA mode that its video memory can't show";
                 return Err(StateError::Invalid(what.into()));
             }
@@ -510,5 +521,41 @@ impl crate::savestate::State for Vbe {
         latched_start.load(r)?;
         start_high.load(r)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::savestate::{Reader, State, Writer};
+
+    /// A damaged state's modes that no setting makes are refused: the
+    /// BIOS would divide by the bytes of a picture without any, and write
+    /// a list of too many past the block it answers in.
+    #[test]
+    fn a_state_brings_only_modes_that_the_settings_make() {
+        let load = |modes: &[(u16, (u16, u16, u8))]| {
+            let mut w = Writer::new();
+            (VRAM_SIZE as u32).save(&mut w);
+            (modes.len() as u8).save(&mut w);
+            for mode in modes {
+                mode.save(&mut w);
+            }
+            Vbe::new().load_modes(&mut Reader::new(&w.buf))
+        };
+        let own = (USER_NUMBERS, (854, 480, 8));
+        assert!(load(&[own, (0x107, (1280, 1024, 8))]).is_ok());
+        assert!(load(&[own, own]).is_err(), "one number twice");
+        for damaged in [
+            (USER_NUMBERS, (854, 480, 0)),
+            (USER_NUMBERS, (854, 480, 12)),
+            (USER_NUMBERS, (0, 0, 8)),
+            (USER_NUMBERS, (854, 8, 8)),
+            (USER_NUMBERS, (1920, 1080, 32)),
+            (USER_NUMBERS_END, (854, 480, 8)),
+            (0x13, (854, 480, 8)),
+        ] {
+            assert!(load(&[damaged]).is_err(), "{damaged:?}");
+        }
     }
 }

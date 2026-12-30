@@ -11,19 +11,24 @@ impl Bus {
     /// has the first part of it.
     pub fn fit_vesa(&mut self) {
         let adapter = *self.vga.adapter;
-        let mut memory = if adapter.takes_vesa_modes() {
-            self.vesa.memory_bytes()
-        } else {
-            VRAM_SIZE
-        };
-        match self.toadforce.as_deref() {
-            Some(card) => memory = memory.min(card.memory() as usize),
-            None if self.vbe.vram.len() != memory => self.vbe.resize(memory),
-            None => {}
+        let card = self.toadforce.as_deref().map(|card| card.memory());
+        let card_memory = card.unwrap_or(self.toadforce_memory);
+        let memory = self.vesa.memory_on(adapter, card_memory);
+        if card.is_none() && self.vbe.vram.len() != memory {
+            self.vbe.resize(memory);
         }
         self.vbe.memory = memory;
         self.vbe.added = self.vesa.modes_for(adapter, memory);
-        crate::interrupts::vbe::install_mode_list(self, adapter);
+        if adapter.has_vbe() {
+            crate::interrupts::vbe::install_mode_list(self, adapter);
+        }
+    }
+
+    /// Back to the standard VGA modes, whose writes take the card's own
+    /// time again from this instruction on.
+    pub fn end_vesa_mode(&mut self) {
+        self.vbe.reset();
+        self.refresh_video_cost();
     }
 
     /// The memory window's bank for the value `bank` of the CRTC's bank
@@ -32,9 +37,21 @@ impl Bus {
         bank & (self.vbe.memory / WINDOW_SIZE - 1) as u32
     }
 
-    /// Whether the VESA BIOS has something else than an unset
-    /// configuration gives it, which a saved state then keeps
-    /// (`Vbe::save_modes`).
+    /// What CRTC registers 69h to 6Bh read as: the high bits of the
+    /// display start and the window's bank, which the VBE protected-mode
+    /// interface writes there.
+    pub(super) fn vesa_crtc_read(&self, index: u8) -> u8 {
+        match index {
+            0x69 => self.vbe.start_high,
+            0x6A => self.vbe.bank as u8,
+            0x6B => (self.vbe.bank >> 8) as u8,
+            _ => 0,
+        }
+    }
+
+    /// Whether the VESA BIOS has more than 4 MB, or modes beside its
+    /// adapter's own, which a saved state then keeps (`Vbe::save_modes`).
+    /// A Super VGA has some unless `extra_vesa_modes=none` is set.
     pub(super) fn vesa_set(vbe: &crate::video::vbe::Vbe) -> bool {
         vbe.memory != VRAM_SIZE || !vbe.added.is_empty()
     }

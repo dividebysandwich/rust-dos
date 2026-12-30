@@ -1610,11 +1610,12 @@ A strict-match save or load guarantees:
   `toadforce_identity`, the NE2000 (`ne2000`, `nicbase`, `nicirq`), the
   built-in Windows (`builtin_windows`), and `cycles` in deterministic mode,
   the one mode a load brings it in. A state saved before states recorded the
-  NE2000 or `builtin_windows` loads with the machine's, so it isn't compared
-  on them. The deterministic mode counts as well: a state saved with
-  `--deterministic` differs from a machine without it, and the other way
-  round, and two `--start-time`s differ. The reply lists every difference in
-  the words a plain load uses:
+  NE2000, `builtin_windows` or the two VESA settings loads with the
+  machine's, so it isn't compared on them. The VESA settings aren't compared
+  either where `machine` takes neither. The deterministic mode counts as
+  well: a state saved with `--deterministic` differs from a machine without
+  it, and the other way round, and two `--start-time`s differ. The reply
+  lists every difference in the words a plain load uses:
 
   ```json
   {

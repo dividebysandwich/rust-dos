@@ -366,6 +366,19 @@ fn a_loaded_machine_shows_the_same_picture() {
     assert_eq!((b.bus.vbe.memory, b.bus.vbe.vram.len()), (4 << 20, 4 << 20));
     assert_eq!(b.bus.vbe.added, plain.bus.vbe.added);
     assert!(b.bus.vbe.added.iter().all(|m| m.width != 1920));
+    // So does one with neither in it, as all were before the settings, up
+    // to the next prompt: there the BIOS has what the settings give it.
+    let settled = b.bus.vbe.added.clone();
+    assert!(!settled.is_empty());
+    plain.bus.vesa.modes = VesaSetup::parse_modes("none").unwrap();
+    plain.bus.fit_vesa();
+    let old = machine::save(&mut plain);
+    assert!(!old.windows(4).any(|tag| tag == b"VESM"));
+    machine::load(&mut b, &old).unwrap();
+    assert_eq!((b.bus.vbe.memory, b.bus.vbe.vram.len()), (4 << 20, 4 << 20));
+    assert!(b.bus.vbe.added.is_empty());
+    bios::reset_for_shell(&mut b.bus);
+    assert_eq!(b.bus.vbe.added, settled);
 
     // Text with colours, on the VGA and on a Hercules card.
     for adapter in [Adapter::Vga, Adapter::Hercules] {

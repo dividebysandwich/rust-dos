@@ -8,7 +8,7 @@ use rust_dos::cpu::Cpu;
 use rust_dos::interrupts::int10;
 use rust_dos::video::adapter::{Adapter, VideoSetup};
 use rust_dos::video::bios;
-use rust_dos::video::vbe::LFB_BASE;
+use rust_dos::video::vbe::{LFB_BASE, VRAM_SIZE};
 use rust_dos::video::vesa_setup::VesaSetup;
 use rust_dos::video::{self, Frame, VideoMode};
 use std::path::PathBuf;
@@ -752,6 +752,20 @@ fn the_added_modes_are_on_the_cards_that_take_them() {
         controller_info(&mut set, false);
         assert_eq!(mode_list(&cpu), mode_list(&set), "{adapter:?}");
         assert_eq!(cpu.bus.read_16(BUF + 18), set.bus.read_16(BUF + 18));
+    }
+    // Nor does a card without a VESA BIOS keep those of the Super VGA it
+    // takes the place of.
+    for adapter in [Adapter::Ega, Adapter::Cga, Adapter::Hercules] {
+        let mut cpu = machine_with(Adapter::Svga, "1920x1080", "64");
+        let setup = VideoSetup {
+            adapter,
+            ..Default::default()
+        };
+        bios::install(&mut cpu.bus, setup);
+        let vbe = &cpu.bus.vbe;
+        assert!(vbe.added.is_empty(), "{adapter:?}");
+        let memory = (vbe.memory, vbe.vram.len());
+        assert_eq!(memory, (VRAM_SIZE, VRAM_SIZE), "{adapter:?}");
     }
     for adapter in [
         Adapter::Svga,

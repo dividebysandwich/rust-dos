@@ -693,7 +693,7 @@ extra_vesa_modes=1920x1080
 | Setting | Values | What it does |
 |---|---|---|
 | `extra_vesa_modes` | `auto` (default), `none`, or up to 16 sizes with commas between them | The VESA modes beside those up to 1024x768 that DOS programs find. `auto` is 1280x1024 and 1600x1200 on `svga`, and nothing on the other cards. `none` is no extra mode. Sizes are added to those of `auto`; with `none` before them, as in `none,1920x1080`, they are the only ones. `1920x1080` adds the size with 8, 15, 16 and 32 bits a pixel, `1920x1080x16` with 16 alone. From 320x200 to 4096x4096 |
-| `vesa_memory` | `auto` (default), 4, 8, 16, 32, 64 | The megabytes of video memory of the VESA modes. `auto` is 4, and more where an added mode needs it: room for three pictures of the largest |
+| `vesa_memory` | `auto` (default), 4, 8, 16, 32, 64 | The megabytes of video memory of the VESA modes. `auto` is 4, and more where an added mode needs it: room for three pictures of the largest, up to 64 |
 
 - If a DOS game stops at its start or draws a garbled picture, try
   `extra_vesa_modes=none`: the game may have room for only a short list of
@@ -713,22 +713,27 @@ extra_vesa_modes=1920x1080
 - They work with `machine=svga`, `svga_toadforce`, `svga_voodoo3` and
   `svga_banshee`. The other SVGA cards are copies of real chips with 1 or
   4 MB and their own lists of modes, and don't take more: a warning says so.
-  The modes that programs on the built-in Windows find don't change.
+- The modes that programs on the built-in Windows find don't change. With
+  `machine=svga` the video memory that DirectDraw gives them does: it is the
+  same memory, so more `vesa_memory`, or an added size that `auto` makes
+  room for, gives them more too.
 - A mode that doesn't fit in a `vesa_memory` you set isn't added, and a
   warning says how much it needs. With `svga_toadforce`, the memory is part
-  of `toadforce_memory`.
+  of `toadforce_memory`, and can be no larger.
 - Leave [`aspect`](#the-window-and-the-picture) at `none` for a wide size.
   Another shape, such as `4:3`, stretches these modes too.
 - The emulated card takes time for each pixel written, as real ones did.
-  On `machine=svga`, 1280x1024, 1600x1200 and the sizes you add are 16
-  times as fast in this as its other modes, or a picture of 1920x1080 in
-  32 bits would take half a second.
+  On `machine=svga`, 1280x1024, 1600x1200 and the sizes you add are up to
+  16 times as fast in this as its other modes (4 times for a program that
+  writes one or two bytes at a time), or a picture of 1920x1080 in 32 bits
+  would take half a second.
 - 1920x1080 has almost seven times the pixels of 640x480, and a program
   that draws them on the processor needs about as much more of it. Raise
   `cycles`, or pick a smaller size, if a game is slow.
 
 Both take effect at the DOS prompt. A save state brings the modes and the
-memory of the machine that saved it.
+memory of the machine that saved it. One from a Rust-DOS without these
+settings has the modes up to 1024x768 alone, until the program in it ends.
 
 ### What the game sees and what your computer does
 
@@ -1538,14 +1543,14 @@ On the PCI bus it is device 1 (vendor 121Ah, device 0005h, subsystem
 003Ah, the Voodoo3 3000 PCI; the Banshee is device 0003h): its registers
 at D0000000h, its memory at D2000000h and its I/O registers at D000h,
 where the BIOS leaves them. The card's VGA is rust-dos's, and so is the
-BIOS: DOS programs get the Super VGA's VESA modes, in their own memory,
-and the card's extended modes start when its driver turns them on. The
-2D engine does what the driver asks of it: fills, copies with all 256
-raster operations and colour keys, stretched copies, images from the
-CPU (one bit to 32 bits a pixel, YUV), lines, polylines and polygons,
-on linear or tiled surfaces. The video processor shows the desktop in 8,
-16, 24 or 32 bits through the colour lookup table, with the overlay and
-the hardware cursor.
+BIOS: DOS programs get the Super VGA's VESA modes up to 1024x768 and
+[those you add](#larger-vesa-modes), in their own memory, and the card's
+extended modes start when its driver turns them on. The 2D engine does
+what the driver asks of it: fills, copies with all 256 raster operations
+and colour keys, stretched copies, images from the CPU (one bit to 32 bits
+a pixel, YUV), lines, polylines and polygons, on linear or tiled surfaces.
+The video processor shows the desktop in 8, 16, 24 or 32 bits through the
+colour lookup table, with the overlay and the hardware cursor.
 
 **Windows 98 SE** needs 3dfx's Voodoo3 driver (version 1.07.00 was tried,
 the [reference driver
@@ -1776,24 +1781,24 @@ puts in the variables the settings want.
 ### ToadForce
 
 `machine=svga_toadforce` makes the display adapter a ToadForce, a card
-Rust-DOS defines itself: no such hardware existed. To DOS programs it is
-the `svga` adapter, with the same VESA modes. Windows programs that
-Rust-DOS runs without Windows get its video memory (`toadforce_memory`,
-64 MB by default) for the desktop and for DirectDraw's surfaces, and
-DirectDraw modes up to 1600x1200 at 8, 16 and 32 bits a pixel;
-DirectDraw's colour fills and its copies between surfaces in video
-memory are the card's own commands. Direct3D up to version 8 draws on
-it, in 16- and 32-bit modes, with textures up to 2048 pixels a side in
-16- and 32-bit, compressed (DXT1 to DXT5) and bump-map formats, four
-textures at once, cube maps, and a 24-bit depth buffer with stencil. The
-card transforms and lights vertices itself: Direct3D 7 lists its T&L HAL
-device, and Direct3D 8 offers hardware vertex processing. Games that
-need those, which a Voodoo3 lacks, run on this card
+Rust-DOS defines itself: no such hardware existed. To DOS programs it is the
+`svga` adapter, with the VESA modes up to 1024x768 and [those you
+add](#larger-vesa-modes). Windows programs that Rust-DOS runs without
+Windows get its video memory (`toadforce_memory`, 64 MB by default) for the
+desktop and for DirectDraw's surfaces, and DirectDraw modes up to 1600x1200
+at 8, 16 and 32 bits a pixel; DirectDraw's colour fills and its copies
+between surfaces in video memory are the card's own commands. Direct3D up to
+version 8 draws on it, in 16- and 32-bit modes, with textures up to 2048
+pixels a side in 16- and 32-bit, compressed (DXT1 to DXT5) and bump-map
+formats, four textures at once, cube maps, and a 24-bit depth buffer with
+stencil. The card transforms and lights vertices itself: Direct3D 7 lists
+its T&L HAL device, and Direct3D 8 offers hardware vertex processing. Games
+that need those, which a Voodoo3 lacks, run on this card
 ([docs/compatibility.md](docs/compatibility.md) names them). OpenGL 1.1
-draws on it too, in a window or full screen, in the desktop's 16 or 32
-bits of color with a 16-bit depth buffer. Your graphics card draws its
-3D through OpenGL where the window has desktop OpenGL 3.2 or OpenGL ES
-3.0, and the processor draws it elsewhere.
+draws on it too, in a window or full screen, in the desktop's 16 or 32 bits
+of color with a 16-bit depth buffer. Your graphics card draws its 3D through
+OpenGL where the window has desktop OpenGL 3.2 or OpenGL ES 3.0, and the
+processor draws it elsewhere.
 
 What the card doesn't do, and what to choose instead:
 

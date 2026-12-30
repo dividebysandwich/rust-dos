@@ -8,6 +8,8 @@
 //! So a mode of any size is one that such a program finds, and the sizes
 //! here are rust-dos's own.
 
+use std::ops::RangeInclusive;
+
 use super::adapter::Adapter;
 use super::crt::CrtTiming;
 use super::vbe::{self, VbeMode};
@@ -20,8 +22,11 @@ pub const MEMORY_SIZES: [u32; 5] = [4, 8, 16, 32, MOST_MEMORY];
 /// The most sizes `extra_vesa_modes` takes: 16 have four numbers each from
 /// `vbe::USER_NUMBERS` on.
 pub const MOST_SIZES: usize = ((vbe::USER_NUMBERS_END - vbe::USER_NUMBERS) / 4) as usize;
+/// The widths and heights `extra_vesa_modes` takes.
+pub const WIDTHS: RangeInclusive<u32> = 320..=4096;
+pub const HEIGHTS: RangeInclusive<u32> = 200..=4096;
 /// The depths a size has where none is given.
-const DEPTHS: [u8; 4] = [8, 15, 16, 32];
+pub const DEPTHS: [u8; 4] = [8, 15, 16, 32];
 
 /// The values of `extra_vesa_modes` that menus offer: VESA's higher sizes and
 /// those of common screens. A configuration file takes any size.
@@ -60,7 +65,7 @@ impl ModeSize {
             [Some(width), Some(height), Some(bpp)] => (width, height, Some(bpp)),
             _ => return Err(format!("'{text}' isn't a size such as 1920x1080")),
         };
-        if !(320..=4096).contains(&width) || !(200..=4096).contains(&height) {
+        if !WIDTHS.contains(&width) || !HEIGHTS.contains(&height) {
             return Err(format!("{text} isn't between 320x200 and 4096x4096"));
         }
         let bpp = match bpp {
@@ -208,6 +213,19 @@ impl VesaSetup {
         }
     }
 
+    /// The bytes of video memory `adapter`'s BIOS has: `memory_bytes` on a
+    /// card that takes the settings, as far as they fit in the
+    /// `toadforce_memory` bytes a ToadForce has, and 4 MB on the others.
+    pub fn memory_on(&self, adapter: Adapter, toadforce_memory: u32) -> usize {
+        if !adapter.takes_vesa_modes() {
+            vbe::VRAM_SIZE
+        } else if adapter.is_toadforce() {
+            self.memory_bytes().min(toadforce_memory as usize)
+        } else {
+            self.memory_bytes()
+        }
+    }
+
     /// The modes that `adapter`'s BIOS lists after `vbe::modes`, those that
     /// a picture of fits in `memory` bytes: on the plain Super VGA
     /// `vbe::HIGHER_MODES`, unless `none` is set, and then the sizes set,
@@ -245,8 +263,9 @@ impl VesaSetup {
         out
     }
 
-    /// What of the settings `adapter` can't show, for the user.
-    pub fn problems(&self, adapter: Adapter) -> Vec<String> {
+    /// What of the settings `adapter` can't show, for the user. A
+    /// ToadForce has `toadforce_memory` bytes.
+    pub fn problems(&self, adapter: Adapter, toadforce_memory: u32) -> Vec<String> {
         if self.modes.sizes.is_empty() {
             return Vec::new();
         }
@@ -257,7 +276,13 @@ impl VesaSetup {
                 adapter.name()
             )];
         }
-        let memory = self.memory_bytes();
+        let memory = self.memory_on(adapter, toadforce_memory);
+        // The setting that would give it more.
+        let setting = if memory < self.memory_bytes() {
+            "toadforce_memory"
+        } else {
+            "vesa_memory"
+        };
         let mut out = Vec::new();
         for size in &self.modes.sizes {
             let large: Vec<u8> = size
@@ -270,7 +295,7 @@ impl VesaSetup {
             let depths: Vec<String> = large.iter().map(|bpp| bpp.to_string()).collect();
             out.push(format!(
                 "extra_vesa_modes: {}x{} at {} bits a pixel needs {:.1} MB or more, and the \
-                 card has {} MB (vesa_memory), so programs don't get it",
+                 card has {} MB ({setting}), so programs don't get it",
                 size.width,
                 size.height,
                 depths.join(", "),
@@ -322,20 +347,35 @@ mod tests {
 
         // Too little memory for some depths, and a card with a BIOS list
         // of its own.
-        let few = setup("1920x1080", "4").problems(Adapter::Svga);
+        let problems = |modes: &str, memory: &str, adapter: Adapter| {
+            setup(modes, memory).problems(adapter, 32 << 20)
+        };
+        let few = problems("1920x1080", "4", Adapter::Svga);
         assert_eq!(few.len(), 1);
-        assert!(
-            few[0].contains("at 32 bits a pixel needs 7.9 MB"),
-            "{}",
-            few[0]
-        );
-        assert!(
-            setup("1920x1080", "auto")
-                .problems(Adapter::Svga)
-                .is_empty()
-        );
-        let trio = setup("1920x1080", "auto").problems(Adapter::S3);
+        let why = "at 32 bits a pixel needs 7.9 MB or more, and the card has 4 MB (vesa_memory)";
+        assert!(few[0].contains(why), "{}", few[0]);
+        assert_eq!(problems("1920x1080", "auto", Adapter::Svga), [""; 0]);
+        let trio = problems("1920x1080", "auto", Adapter::S3);
         assert!(trio[0].contains("machine=svga_s3"), "{}", trio[0]);
+        // A ToadForce's BIOS has no more than the card, here 32 MB.
+        let large = problems("4096x2160", "auto", Adapter::ToadForce);
+        assert_eq!(large.len(), 1);
+        let why = "the card has 32 MB (toadforce_memory)";
+        assert!(large[0].contains(why), "{}", large[0]);
+        assert_eq!(problems("4096x2160", "auto", Adapter::Svga), [""; 0]);
+        let set = setup("4096x2160", "auto");
+        assert_eq!(set.problems(Adapter::ToadForce, 64 << 20), [""; 0]);
+    }
+
+    #[test]
+    fn the_memory_is_the_adapters() {
+        let set = setup("1920x1080", "64");
+        let megabytes = |adapter: Adapter| set.memory_on(adapter, 32 << 20) >> 20;
+        assert_eq!(megabytes(Adapter::Svga), 64);
+        assert_eq!(megabytes(Adapter::Voodoo3), 64);
+        assert_eq!(megabytes(Adapter::ToadForce), 32);
+        assert_eq!(megabytes(Adapter::S3), 4);
+        assert_eq!(megabytes(Adapter::Cga), 4);
     }
 
     #[test]
@@ -346,7 +386,7 @@ mod tests {
         for value in COMMON_MODES {
             let set = setup(value, "auto");
             assert_eq!(set.modes_text(), value);
-            assert_eq!(set.problems(Adapter::Svga), [""; 0], "{value}");
+            assert_eq!(set.problems(Adapter::Svga, 32 << 20), [""; 0], "{value}");
             assert_eq!(set.mode_choices().len(), COMMON_MODES.len());
         }
     }

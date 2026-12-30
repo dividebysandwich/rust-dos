@@ -544,7 +544,7 @@ pub fn set_mode(cpu: &mut Cpu, al: u8) {
     // A ToadForce's own mode ends first, which brings back the Super
     // VGA's state as it was before it.
     cpu.bus.toadforce_mode_set();
-    cpu.bus.vbe.reset();
+    cpu.bus.end_vesa_mode();
     let adapter = *cpu.bus.vga.adapter;
     if adapter.is_s3() {
         cpu.bus.s3_program_standard();

@@ -138,7 +138,7 @@
 #          such as Quake, but results can differ in the last bits
 #fpu=exact
 # The display adapter, which programs look for to pick their graphics:
-#   svga  a VGA with VESA modes up to 1024x768 (the default)
+#   svga  a VGA with VESA modes up to 1600x1200 (the default)
 #   svga_s3  an S3 Trio64 on the PCI bus, for booted systems' drivers
 #   svga_s3virge, svga_s3virgevx  an S3 ViRGE or ViRGE/VX on the PCI bus,
 #         with its 3D engine, for Direct3D in a booted Windows 95

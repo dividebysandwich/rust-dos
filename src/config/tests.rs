@@ -2124,7 +2124,8 @@ fn saved_settings_parse_back() {
     let text = update_text(TEMPLATE, &Settings::default(), &settings, &changes, Some(home));
     let config = parse(&text, Path::new("/cfg"), Some(home));
     // The machine's card takes no more VESA modes, which a warning says.
-    let expected = settings.vesa.problems(settings.machine);
+    let toadforce_memory = settings.toadforce_memory << 20;
+    let expected = settings.vesa.problems(settings.machine, toadforce_memory);
     assert_eq!(expected.len(), 1);
     assert_eq!(config.warnings, expected, "{text}");
     assert_eq!(Settings::from_config(&config), settings);

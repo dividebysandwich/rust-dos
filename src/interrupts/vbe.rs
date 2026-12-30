@@ -448,8 +448,9 @@ fn set_mode(cpu: &mut Cpu, bx: u16) -> u16 {
     }
     enter_mode(&mut cpu.bus, mode, bx & 0x4000 != 0, keep);
     cpu.bus.banshee_mode_set();
-    // BIOS data area: the mode byte S3 BIOSes use (68h-80h), and the text
-    // grid of 8x16 characters.
+    // BIOS data area: the mode byte S3 BIOSes use (68h-80h for the modes
+    // up to 118h, and counted on for the ones after it), and the text grid
+    // of 8x16 characters.
     cpu.bus.guest_write_8(0x0449, (mode.number - 0x98) as u8);
     cpu.bus.guest_write_16(0x044A, mode.width / 8);
     cpu.bus.guest_write_8(0x0484, (mode.height / 16 - 1) as u8);
@@ -498,6 +499,9 @@ pub fn enter_mode(bus: &mut Bus, mode: &VbeMode, lfb: bool, keep: bool) {
     }
     // A ToadForce counts the retraces of the mode's timing from here.
     bus.toadforce_retime();
+    // The time of the mode's writes counts from here too: from the next
+    // batch on, a run would depend on where its batches end.
+    bus.refresh_video_cost();
 }
 
 /// Function 04h: the size of the state buffer (DL=0), and saving (DL=1)

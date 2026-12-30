@@ -1132,7 +1132,10 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
         modes: config.extra_vesa_modes.clone().unwrap_or_default(),
         memory: config.vesa_memory.unwrap_or_default(),
     };
-    warnings.extend(vesa.problems(config.machine.unwrap_or_default()));
+    let toadforce_memory = config
+        .toadforce_memory
+        .map_or(crate::toadforce::regs::DEFAULT_MEMORY, |mb| mb << 20);
+    warnings.extend(vesa.problems(config.machine.unwrap_or_default(), toadforce_memory));
     if vr_before_auto {
         config.vr.from_before_auto();
     }

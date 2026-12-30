@@ -1595,6 +1595,7 @@ const ABSENT_SECTIONS: &[(&str, &str)] = &[
     ("ET4K", "the ET4000 is a display adapter, as is the ViRGE the machine has"),
     ("MC64", "the mach64 is a display adapter, as is the ViRGE the machine has"),
     ("TOAD", "the ToadForce is a display adapter, as is the ViRGE the machine has"),
+    ("VESM", "a ViRGE's VESA BIOS takes no larger modes and no more memory (`takes_vesa_modes`)"),
     ("IDE", "the IDE channels are a booted system's"),
     ("FDC", "the floppy disk controller is a booted system's"),
     ("SHRD", "shared disks are a booted system's"),

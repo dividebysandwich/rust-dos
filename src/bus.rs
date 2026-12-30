@@ -4141,12 +4141,7 @@ impl Bus {
         if self.et4000() {
             return self.et4000_crtc_read(index);
         }
-        match index {
-            0x69 => self.vbe.start_high,
-            0x6A => self.vbe.bank as u8,
-            0x6B => (self.vbe.bank >> 8) as u8,
-            _ => 0,
-        }
+        self.vesa_crtc_read(index)
     }
 
     /// Whether the generic Super VGA's VESA mode is on the screen, where

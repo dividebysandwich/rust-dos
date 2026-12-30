@@ -646,8 +646,8 @@ impl Bus {
             }
             save_all!(w; s3_engine, retraces, last_flip, gate_array_shadow, gate_array_shadow_at);
         });
-        // The VESA BIOS's memory and the modes the user added, where the
-        // settings gave it either: other states keep their layout.
+        // The VESA BIOS's memory and the modes added to its list, where
+        // it has more than 4 MB or any: other states keep their layout.
         if Bus::vesa_set(vbe) {
             w.section(b"VESM", VESA_VERSION, |w| vbe.save_modes(w));
         }

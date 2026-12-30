@@ -296,8 +296,9 @@ fixes](CONFIGURATION.md#game-fixes).
   game that needs a real Windows driver or such a function runs on a Windows
   image instead ([docs/builtin-windows.md](docs/builtin-windows.md))
 * **Graphics:** text, CGA with composite artifact colours, EGA, VGA with
-  Mode X, VESA VBE 2.0 up to 1024x768 (and any size you add), a Tseng ET4000 with HiColor, an S3
-  Trio64 with its 2D accelerator, an [S3
+  Mode X, VESA VBE 2.0 up to 1600x1200 and [any size you
+  add](CONFIGURATION.md#larger-vesa-modes), a Tseng ET4000 with HiColor, an
+  S3 Trio64 with its 2D accelerator, an [S3
   ViRGE](CONFIGURATION.md#direct3d-on-an-s3-virge) whose 3D engine draws
   Direct3D in Windows 95, Hercules, the Tandy 1000's and IBM PCjr's
   16-colour modes, a [3dfx Voodoo

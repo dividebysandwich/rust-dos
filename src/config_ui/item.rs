@@ -1088,7 +1088,10 @@ impl Item {
             VesaModes => s.vesa.modes_text().replace(',', ", "),
             VesaMemory => match s.vesa.memory {
                 Some(megabytes) => format!("{megabytes} MB"),
-                None => format!("auto ({} MB)", s.vesa.memory_bytes() >> 20),
+                None => {
+                    let memory = s.vesa.memory_on(s.machine, s.toadforce_memory << 20);
+                    format!("auto ({} MB)", memory >> 20)
+                }
             },
             ToadForceScale => format!("{}x", s.toadforce_scale),
             ToadForceGamma => match s.toadforce_gamma {

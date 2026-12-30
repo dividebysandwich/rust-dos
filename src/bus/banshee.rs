@@ -231,9 +231,11 @@ impl Bus {
         }
         let port = 0x300 + at as u16;
         match port {
-            0x3B5 | 0x3D5 if self.vga.crtc_index >= 0x19 => {
-                self.banshee_crtc_read(self.vga.crtc_index)
-            }
+            0x3B5 | 0x3D5 if self.vga.crtc_index >= 0x19 => match self.vga.crtc_index {
+                // The VESA BIOS's, as the port has them (`ext_crtc_read`).
+                index @ 0x69..=0x6B => self.vesa_crtc_read(index),
+                index => self.banshee_crtc_read(index),
+            },
             _ => self.vga_peek(port),
         }
     }

@@ -1751,6 +1751,22 @@ mod tests {
         assert!(import(&["[cpu]\ncycles=\n"], &[PathBuf::from("/")], "x", None).warnings.is_empty());
     }
 
+    /// The sizes of `vmemsize` over the 4 MB there always are come over
+    /// as `vesa_memory`.
+    #[test]
+    fn dosbox_s_video_memory_is_the_vesa_bios_s() {
+        let imported = |value: &str| {
+            let conf = format!("[dosbox]\nvmemsize={value}\n");
+            import(&[&conf], &[PathBuf::from("/")], "x", None)
+        };
+        assert_eq!(get(&imported("8"), "vesa_memory").as_deref(), Some("8"));
+        for other in ["-1", "2", "4", "auto"] {
+            let imported = imported(other);
+            assert_eq!(get(&imported, "vesa_memory"), None, "{other}");
+            assert!(imported.warnings.is_empty(), "{:?}", imported.warnings);
+        }
+    }
+
     #[test]
     fn other_machines_are_the_nearest_there_is() {
         let imported = |conf: &str| import(&[conf], &[PathBuf::from("/")], "x", None);

@@ -5,7 +5,7 @@
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Adapter {
     /// A VGA with the VESA BIOS extensions: Super VGA modes up to
-    /// 1024x768.
+    /// 1600x1200, and the sizes the user adds (`vesa_setup`).
     #[default]
     Svga,
     /// An S3 Trio64 with 4 MB: the Super VGA's modes, and the chip's own
