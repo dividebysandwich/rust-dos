@@ -1185,6 +1185,8 @@ pub(crate) mod tests {
     fn a_service_reading_part_of_a_surface_has_its_rows_read_back_alone() {
         let mut cpu = machine();
         let bus = &mut cpu.bus;
+        // Open, as it is while Windows runs.
+        bus.set_a20(true);
         let colour = Surface {
             offset: BACK,
             pitch: 640 * 4,
