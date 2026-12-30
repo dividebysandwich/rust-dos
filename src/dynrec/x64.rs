@@ -1666,8 +1666,9 @@ struct Merge {
 /// What the code being generated knows the `Cpu` to hold after the MMX
 /// instructions of the block, which then don't check or store it again.
 /// Each keeps it so: a handler that runs one after all (`Gen::bail`)
-/// leaves what its operations would. An x87 instruction, EMMS and a
-/// handler's instruction may change it, and forget it.
+/// leaves what its operations would, but for `late`, which the code sets
+/// after it (`Slow::Bail`). An x87 instruction, EMMS and a handler's
+/// instruction may change it, and forget it.
 #[derive(Clone, Copy, Default)]
 struct MmxKnown {
     /// The stack top is 0 and all registers are tagged valid.
@@ -1991,9 +1992,6 @@ pub fn block(data: &BlockData, items: &[Option<Vec<Uop>>], link: bool, env: supe
                 g.fpu_rounding = None;
                 g.values.forget();
                 g.mmx = MmxKnown::default();
-                // (Its handler may run other translated code, as a Win32
-                // call does.)
-                g.fpu_has_doubles = false;
                 g.cache.loaded = 0;
                 if let Some(seg) = super::block::loaded_segment(&data.instrs[ix]) {
                     g.loaded_segs |= 1 << seg as u8;
@@ -2695,6 +2693,11 @@ impl Gen<'_> {
                     if leave {
                         // The instruction is done: the execution loop goes on.
                         dynasm!(self.ops ; .arch x64 ; mov eax, EXIT_AFTER as i32 ; jmp >stop);
+                    } else if super::simd::mm_op(&self.data.instrs[ix], 0).is_some() {
+                        // The handler made MMn's double and left the flag
+                        // alone, but the code from `end` on counts on it
+                        // being set, as `vset` leaves it (`MmxKnown::late`).
+                        dynasm!(self.ops ; .arch x64 ; mov BYTE [rbx + FPU_LATE], 1);
                     }
                     if self.end_dirty[ix] {
                         dynasm!(self.ops ; .arch x64 ; mov ebp, DWORD [rbx + FLAGS]);
@@ -4565,8 +4568,10 @@ impl Gen<'_> {
         self.mmx = MmxKnown::default();
         // CR0 doesn't change within a block, and the registers the block
         // found or made valid stay so (`fpu_known`): checked once.
-        // The doubles are there until an MMX instruction of the block or
-        // code that runs in a handler leaves one out.
+        // The doubles are there until an MMX instruction of the block
+        // leaves one out. (A handler leaves none out, and runs no translated
+        // code: `exec::Fetch` holds the recompiler, and a call of the
+        // built-in Windows that calls the program back ends the block.)
         let tags = valid & !self.fpu_known;
         if self.fpu_has_doubles && tags == 0 {
             return;

@@ -428,10 +428,11 @@ impl DynState {
     /// Have translated code check, before each instruction, that every host
     /// register it keeps an FPU register's double in (`values`) has the
     /// double the `Cpu` has, and on x86-64 that the MMX state is as the
-    /// block knows it (`x64::MmxKnown`), and stop the program where
-    /// something differs. The recompiler's tests set it;
-    /// `RUST_DOS_CHECK_FPU_VALUES=1` does for a program. Forgets all
-    /// translated code.
+    /// block knows it (`x64::MmxKnown`) and that no register lacks its
+    /// double where FPU instructions read them (`Gen::check_doubles`), and
+    /// stop the program where something differs. The recompiler's tests
+    /// set it; `RUST_DOS_CHECK_FPU_VALUES=1` does for a program. Forgets
+    /// all translated code.
     pub fn check_fpu_values(&mut self, check: bool) {
         #[cfg(dynrec)]
         {

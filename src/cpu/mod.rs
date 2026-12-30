@@ -454,7 +454,8 @@ pub const FPU_TAG_EMPTY: u8 = 1;
 pub const FPU_TAG_VALID: u8 = 0;
 /// Whether translated MMX instructions leave the FPU registers' doubles
 /// out (`Cpu::fpu_late`): on x86-64 hosts. ARM64 hosts run them in their
-/// handlers, which make each double, and nothing sets `fpu_late` there.
+/// handlers, which make each double on every host, and nothing sets
+/// `fpu_late` there.
 const FPU_LATE_DOUBLES: bool = cfg!(all(dynrec, target_arch = "x86_64"));
 /// The real indefinite as a double (`F80::get_f64` of it): what an empty
 /// register reads as.
@@ -547,9 +548,10 @@ pub struct Cpu {
     pub model: CpuModel,
     _to_fpu_late: [u8; 2],
     /// Whether `fpu_stack` may lack doubles (`FPU_LATE_DOUBLES`). Where it
-    /// is false, each register's is there, whatever its tag. In the byte
-    /// before `cr0`, so that translated FPU code tests it with CR0's EM and
-    /// TS at once (`x64::Gen::fpu_guard`).
+    /// is false, each register's is there, whatever its tag. Only
+    /// translated MMX code sets it. In the byte before `cr0`, so that
+    /// translated FPU code tests it with CR0's EM and TS at once
+    /// (`x64::Gen::fpu_guard`).
     fpu_late: bool,
     pub cr0: u32,
     pub cr2: u32,
@@ -1888,16 +1890,6 @@ impl Cpu {
     /// tests.
     pub fn fpu_doubles_hold(&self) -> bool {
         self.fpu_stack.doubles_hold(self.fpu_lacks_doubles())
-    }
-
-    /// Set MM`i`, the significand of physical register `i`, whose sign and
-    /// exponent become all ones. This makes the
-    /// double too, but says as translated code does that some may be
-    /// missing: a block that goes on after a handler ran one of its MMX
-    /// instructions knows it said so (`x64::MmxKnown`).
-    pub fn fpu_set_mm(&mut self, i: usize, value: u64) {
-        self.fpu_stack.set(i, F80 { st: 0xFFFF << 64 | value as u128 });
-        self.fpu_late = FPU_LATE_DOUBLES;
     }
 
     /// The FPU status word, with the stack top in bits 11-13.

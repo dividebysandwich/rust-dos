@@ -457,7 +457,10 @@ register it reads is empty (it then reads as the real indefinite), and
 stops the block after it. So the code of a block checks CR0 once, and a
 register's tag once, or not at all where the block pushed it
 (`x64::Gen::fpu_known`): what one instruction found holds for those
-after it, until a handler's call.
+after it, until a handler's call. On x86-64 the check of CR0 also finds
+whether translated MMX code left registers without their double, and comes
+again where it may have (`Cpu::fpu_late`, see
+[MMX and SSE](#mmx-and-sse)).
 
 An instruction takes a register's double from the host register (XMM6 to
 XMM14, on ARM64 D8 to D15) that an earlier one of the block left it in, and
@@ -796,18 +799,20 @@ and back to Rust's after it. PINSRW, MASKMOVQ, LDMXCSR and STMXCSR go
 through their handlers, and so does everything on ARM64 hosts.
 
 An MMX register is the significand of an FPU register, and a write gives the
-register its 80 bits. The double they come to, which `mmx::set_mm` makes
-too, is left out: only FPU instructions read it, and few programs run one on
-what MMX wrote. `Cpu::fpu_late` then says that registers may lack their
-double. Where it is false, every register has it, whatever its tag. The
-first FPU instruction of a block, and the first after an MMX instruction or
-an instruction that a handler ran, tests it together with CR0's EM and TS
-(`Gen::fpu_guard`), makes the doubles that may be missing, and the block
-goes on. Rust code reads the doubles through `Cpu`'s functions, which work a
-missing one out. A handler that writes an MMX register makes the double, but
-sets `fpu_late` as well, so that the code after it knows the same whichever
-way the instruction ran. Save states hold the 80 bits only, and a load makes
-the doubles. On ARM64 nothing sets `fpu_late`.
+register its 80 bits. The double they come to is left out: only FPU
+instructions read it, and few programs run one on what MMX wrote.
+`Cpu::fpu_late` then says that registers may lack their double. Where it is
+false, every register has it, whatever its tag. The first FPU instruction of
+a block, and the first after an MMX instruction, tests it together with
+CR0's EM and TS (`Gen::fpu_guard`), makes the doubles that may be missing,
+and the block goes on. Rust code reads the doubles through `Cpu`'s
+functions, which work a missing one out. A handler that writes an MMX
+register makes the double (`mmx::set_mm`) and leaves `fpu_late` as it is, so
+programs whose MMX or 3DNow! code runs in handlers don't pay for making
+doubles again. Where a handler runs one of a block's translated MMX
+instructions on a slow path, the code sets `fpu_late` after it, as what
+follows in the block counts on it. Save states hold the 80 bits only, and a
+load makes the doubles. On ARM64 nothing sets `fpu_late`.
 
 Each instruction starts with a `SimdGuard`, which leaves CR0's EM and TS,
 CR4's OSFXSR clear and an MMX register whose 80 bits the FPU left to be made

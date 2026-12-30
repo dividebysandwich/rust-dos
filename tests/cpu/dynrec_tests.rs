@@ -13580,11 +13580,11 @@ fn mmx_instructions_run_as_their_handlers() {
 ///   (`Gen::merge_here`).
 /// - A register that is known not to be stale also counts as one whose
 ///   exponent is all ones.
-/// - An MMX instruction doesn't say that it left a double out, or its
-///   handler doesn't.
+/// - An MMX instruction doesn't say that it left a double out, or the code
+///   doesn't after its handler ran it on a slow path (`Slow::Bail`).
 /// - `fpu_guard` doesn't test for it, doesn't test again after an MMX
-///   instruction or an instruction that a handler runs, doesn't make the
-///   doubles, or makes them with CR0.TS set and goes on.
+///   instruction, doesn't make the doubles, or makes them with CR0.TS set
+///   and goes on.
 #[test]
 fn random_mmx_sequences_among_x87_instructions_are_the_handlers() {
     const PASSES: u32 = 24;
@@ -13818,7 +13818,8 @@ fn only_x86_64_code_leaves_doubles_out_after_mmx() {
     // MM0 written, then read by FST without EMMS: the double is the one
     // the interpreter stores. A last MMX instruction leaves `fpu_late` set
     // on x86-64 hosts only (ARM64's x87 code doesn't look at it), and a
-    // last FPU instruction clears it.
+    // last FPU instruction clears it. The interpreter's handlers make each
+    // double and never set it.
     for last_is_mmx in [true, false] {
         let machines = || twins(|rig| {
             rig.cpu.model = rust_dos::cpu::CpuModel::PentiumMmx;
@@ -13848,6 +13849,7 @@ fn only_x86_64_code_leaves_doubles_out_after_mmx() {
         }
         let x64 = AVAILABLE && cfg!(target_arch = "x86_64");
         assert_eq!(b.cpu.fpu_lacks_doubles(), x64 && last_is_mmx);
+        assert!(!a.cpu.fpu_lacks_doubles());
         // Its state in a machine that never ran MMX.
         let state = rust_dos::savestate::machine::save(&b.cpu);
         let (mut fresh, _) = machines();
