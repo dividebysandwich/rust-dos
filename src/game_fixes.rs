@@ -3019,6 +3019,92 @@ const NFL_PENALTY_CLIP_ADDED: &[u8] = &[
     0x00, 0x00, 0x00, 0x00, 0xFF, 0x76, 0x0E, 0xFF, 0x76, 0xF8, 0xE9, 0xE2, 0xDF,
 ];
 
+/// Messiah's MessiahD3D.exe (1,130,496 bytes, Shiny's Update 0.2, as GOG
+/// has it), two faults in its sound, both there on Windows 98 SE
+/// (fixtures/probe-null-notify-mono-primary):
+///
+/// - It opens the CD audio device before it creates its window, and keeps
+///   the window's handle of that moment, 0, for the notification of every
+///   play. MM_MCINOTIFY then goes nowhere, and the window procedure's
+///   answer to it, which starts a looping track again, never runs: a
+///   level's music plays once and stops. The store of the new window's
+///   handle now calls code in the padding between two functions, which
+///   stores it in the CD object (4FC1C0) too.
+/// - It sets DirectSound's primary buffer to one channel, so films lose
+///   their stereo and the 3D sound its directions. It asks for two.
+const MESSIAH_MUSIC_AND_STEREO: CodePatch = CodePatch {
+    checks: &[
+        // The play of a track: mov edx,[ebx+0Ch] / mov [ebp-1Ch],edx, the
+        // CD object's window as the notification's.
+        Bytes {
+            at: 0x1A3C,
+            bytes: &[0x8B, 0x53, 0x0C, 0x89, 0x55, 0xE4],
+        },
+        // CreateWindowExA's call, and after the patch: je, no window.
+        Bytes {
+            at: 0xFC94,
+            bytes: &[0xFF, 0x15, 0x0C, 0x82, 0x4E, 0x00],
+        },
+        Bytes {
+            at: 0xFC9F,
+            bytes: &[0x74, 0x7C],
+        },
+        // The CD object's set-up: mov ecx,4FC1C0h / mov dword [esp],the
+        // window's handle / call.
+        Bytes {
+            at: 0x102A5,
+            bytes: &[
+                0xB9, 0xC0, 0xC1, 0x4F, 0x00, 0xC7, 0x04, 0x24, 0xEC, 0xDA, 0x4F, 0x00, 0xE8,
+            ],
+        },
+        // The primary buffer's format from EAX channels and EDX bits, at
+        // 22050 Hz, then IDirectSoundBuffer::SetFormat.
+        Bytes {
+            at: 0x19FE8,
+            bytes: &[
+                0xBA, 0x10, 0x00, 0x00, 0x00, 0x0F, 0xB7, 0xC8, 0x66, 0x89, 0x45, 0x8A, 0x03, 0xC9,
+                0x66, 0x89, 0x45, 0x88, 0x0F, 0xB7, 0xC9, 0x66, 0x89, 0x55, 0x96, 0x69, 0xC1, 0x22,
+                0x56, 0x00, 0x00, 0x66, 0x89, 0x4D, 0x94, 0x89, 0x45, 0x90, 0xC7, 0x45, 0x8C, 0x22,
+                0x56, 0x00, 0x00, 0x8B, 0x43, 0x18, 0x83, 0xC4, 0xF8, 0x8D, 0x55, 0x88, 0x89, 0x04,
+                0x24, 0x89, 0x54, 0x24, 0x04, 0x8B, 0x00, 0xFF, 0x50, 0x38,
+            ],
+        },
+    ],
+    irq_handler: None,
+    patches: &[
+        // mov [ebx+38h],eax / test eax,eax, to call 401773h.
+        (
+            Bytes {
+                at: 0xFC9A,
+                bytes: &[0x89, 0x43, 0x38, 0x85, 0xC0],
+            },
+            &[0xE8, 0xD4, 0x1A, 0xFF, 0xFF],
+        ),
+        // Padding, to mov [ebx+38h],eax / mov [4FC1CCh],eax /
+        // test eax,eax / ret.
+        (
+            Bytes {
+                at: 0x1773,
+                bytes: &[
+                    0x8D, 0xB6, 0x00, 0x00, 0x00, 0x00, 0x8D, 0xBC, 0x27, 0x00, 0x00, 0x00, 0x00,
+                ],
+            },
+            &[
+                0x89, 0x43, 0x38, 0xA3, 0xCC, 0xC1, 0x4F, 0x00, 0x85, 0xC0, 0xC3, 0x90, 0x90,
+            ],
+        ),
+        // mov eax,1, the channels, to mov eax,2.
+        (
+            Bytes {
+                at: 0x19FE3,
+                bytes: &[0xB8, 0x01, 0x00, 0x00, 0x00],
+            },
+            &[0xB8, 0x02, 0x00, 0x00, 0x00],
+        ),
+    ],
+    data: &[],
+};
+
 /// The fixes rust-dos knows.
 pub const FIXES: &[Fix] = &[
     Fix {
@@ -3270,6 +3356,17 @@ pub const FIXES: &[Fix] = &[
             program: "F15.EXE",
             size: 2_011_136,
             code: &JANES_F15_STICK_WITHOUT_JOYSTICK,
+        },
+    },
+    Fix {
+        name: "messiah-music-and-stereo",
+        game: "Messiah with Update 0.2 (Direct3D version, GOG)",
+        reason: "a level's music stops after its track has played once, and films and \
+                 effects play in mono",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "MESSIAHD3D.EXE",
+            size: 1_130_496,
+            code: &MESSIAH_MUSIC_AND_STEREO,
         },
     },
     Fix {

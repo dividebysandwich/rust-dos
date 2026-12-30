@@ -1593,6 +1593,164 @@ fn janes_f15_s_joystick_is_set_up_as_it_shipped() {
     }
 }
 
+/// What two pieces of Messiah's sound set-up leave, in a program made of
+/// the `messiah-music-and-stereo` fix's pieces at their RVAs in a file of
+/// the size the fix wants. The first stores the window that
+/// CreateWindowExA (`window`) made, or goes to its failure path; the
+/// second gives IDirectSoundBuffer::SetFormat the primary buffer's format.
+/// The exit code's low 4 bits are the format's channels, or 0 if its
+/// block or bytes a second don't fit them. Bit 4 says that the window
+/// object has the handle, bit 5 that the CD object has it for its
+/// notifications, bit 6 that the failure path ran, and bit 7 that the
+/// store kept the stack.
+fn messiah_sound_setup(fixes: bool, window: u32) -> u8 {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32ProgramAtLoad {
+        program,
+        size,
+        code,
+    } = by_name("messiah-music-and-stereo").unwrap().kind
+    else {
+        panic!("the fix patches a program as it loads");
+    };
+    const TEXT: u32 = 0x1000;
+    // The game's places: the call of CreateWindowExA, what follows with a
+    // window and without one, the format's code and what follows it, the
+    // import slot and the CD object's window.
+    const CREATE: u64 = 0x40_FC94;
+    const CREATED: u32 = 0x40_FCA1;
+    const NOT_CREATED: u32 = 0x40_FD1D;
+    const FORMAT: u64 = 0x41_9FE3;
+    const FORMAT_SET: u32 = 0x41_A02A;
+    const CREATE_SLOT: u64 = 0x4E_820C;
+    const CD_WINDOW: u64 = 0x4F_C1CC;
+    // Ours: the stubs, the window object, a DirectSound object with its
+    // method table, the stack's level and the result.
+    const CREATE_WINDOW: u32 = 0x40_2000;
+    const SET_FORMAT: u32 = 0x40_2100;
+    const SECOND: u32 = 0x40_2200;
+    const OBJECT: u32 = 0x4F_D000;
+    const DEVICE: u32 = 0x4F_D100;
+    const BUFFER: u32 = 0x4F_D200;
+    const METHODS: u32 = 0x4F_D300;
+    const LEVEL: u64 = 0x4F_D400;
+    const RESULT: u64 = 0x4F_D404;
+    const END: u32 = 0xFE000;
+    let assemble = |va: u32, f: &dyn Fn(&mut CodeAssembler) -> Result<(), IcedError>| {
+        let mut a = CodeAssembler::new(32).unwrap();
+        f(&mut a).unwrap();
+        (va - BASE, a.assemble(u64::from(va)).unwrap())
+    };
+    let mut parts = vec![
+        assemble(BASE + TEXT, &|a| {
+            a.mov(dword_ptr(CREATE_SLOT), CREATE_WINDOW)?;
+            a.mov(ebx, OBJECT)?;
+            a.mov(dword_ptr(LEVEL), esp)?;
+            a.jmp(CREATE)
+        }),
+        assemble(CREATE_WINDOW, &|a| {
+            a.mov(eax, window)?;
+            a.ret()
+        }),
+        assemble(CREATED, &|a| a.jmp(u64::from(SECOND))),
+        assemble(NOT_CREATED, &|a| {
+            a.or(dword_ptr(RESULT), 64)?;
+            a.jmp(u64::from(SECOND))
+        }),
+        assemble(SECOND, &|a| {
+            let mut object = a.create_label();
+            let mut cd = a.create_label();
+            let mut stack = a.create_label();
+            a.cmp(dword_ptr(u64::from(OBJECT + 0x38)), window)?;
+            a.jne(object)?;
+            a.or(dword_ptr(RESULT), 16)?;
+            a.set_label(&mut object)?;
+            a.cmp(dword_ptr(CD_WINDOW), window)?;
+            a.jne(cd)?;
+            a.or(dword_ptr(RESULT), 32)?;
+            a.set_label(&mut cd)?;
+            a.cmp(esp, dword_ptr(LEVEL))?;
+            a.jne(stack)?;
+            a.or(dword_ptr(RESULT), 128)?;
+            a.set_label(&mut stack)?;
+            // The frame that the format's code has, and its DirectSound
+            // object: the primary buffer is at 18h.
+            a.push(ebp)?;
+            a.mov(ebp, esp)?;
+            a.sub(esp, 0x100)?;
+            a.mov(ebx, DEVICE)?;
+            a.mov(dword_ptr(u64::from(DEVICE + 0x18)), BUFFER)?;
+            a.mov(dword_ptr(u64::from(BUFFER)), METHODS)?;
+            a.mov(dword_ptr(u64::from(METHODS + 0x38)), SET_FORMAT)?;
+            a.jmp(FORMAT)
+        }),
+        assemble(SET_FORMAT, &|a| {
+            let mut wrong = a.create_label();
+            a.mov(ecx, dword_ptr(esp + 8))?;
+            a.movzx(eax, word_ptr(ecx + 2))?;
+            a.movzx(edx, word_ptr(ecx + 12))?;
+            a.shr(edx, 1)?;
+            a.cmp(edx, eax)?;
+            a.jne(wrong)?;
+            a.imul_3(edx, eax, 2 * 22050)?;
+            a.cmp(dword_ptr(ecx + 8), edx)?;
+            a.jne(wrong)?;
+            a.or(dword_ptr(RESULT), eax)?;
+            a.set_label(&mut wrong)?;
+            a.xor(eax, eax)?;
+            a.ret_1(8)
+        }),
+        assemble(FORMAT_SET, &|a| {
+            a.mov(esp, dword_ptr(LEVEL))?;
+            a.mov(eax, dword_ptr(RESULT))?;
+            a.ret()
+        }),
+    ];
+    let shipped = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    parts.extend(shipped.map(|b| (b.at as u32, b.bytes.to_vec())));
+    let end = parts.iter().map(|(rva, b)| *rva as usize + b.len()).max();
+    let mut text = vec![0u8; end.unwrap() - TEXT as usize];
+    for (rva, bytes) in parts {
+        text[(rva - TEXT) as usize..][..bytes.len()].copy_from_slice(&bytes);
+    }
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section_sized(
+        ".text",
+        &text,
+        END - TEXT,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    assert_eq!(code_rva, TEXT);
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("messiah_sound_{fixes}_{window}");
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 100), "the program didn't end");
+    cpu.errorlevel
+}
+
+#[test]
+fn messiah_s_music_loops_and_its_sound_is_stereo() {
+    // As it shipped: the CD object has no window, and one channel.
+    assert_eq!(messiah_sound_setup(false, 0x404), 128 | 16 | 1);
+    assert_eq!(messiah_sound_setup(true, 0x404), 128 | 32 | 16 | 2);
+    // Without a window, the game still sees that and ends.
+    assert_eq!(messiah_sound_setup(true, 0), 128 | 64 | 32 | 16 | 2);
+}
+
 /// What the campaign map's call 8 of MechWarrior 4: Vengeance (00578568)
 /// leaves, in a program made of the `mechwarrior-4-mechlab-after-load`
 /// fix's pieces at their RVAs in a file of the size the fix wants, with
