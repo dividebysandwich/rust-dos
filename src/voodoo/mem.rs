@@ -110,6 +110,30 @@ impl Vram {
         }
     }
 
+    /// `hash` with the `len` words from index `i` on mixed in, 128 bits at
+    /// a time by a product folded in half. They must be within the memory.
+    pub fn hash_words(&self, i: usize, len: usize, hash: u64) -> u64 {
+        const KEYS: [u64; 2] = [0x9E37_79B9_7F4A_7C15, 0xD6E8_FEB8_6659_FD93];
+        let mix = |hash: u64, [a, b]: [u64; 2]| {
+            let product = (a ^ KEYS[0]) as u128 * (b ^ hash ^ KEYS[1]) as u128;
+            product as u64 ^ (product >> 64) as u64
+        };
+        let four = |words: &[AtomicU16; 4]| {
+            let [a, b, c, d] = [0, 1, 2, 3].map(|w| words[w].load(Relaxed) as u64);
+            a | b << 16 | c << 32 | d << 48
+        };
+        let (blocks, rest) = self.words[i..][..len].as_chunks::<8>();
+        let mut hash = mix(hash, [len as u64, 0]);
+        for block in blocks {
+            let (halves, _) = block.as_chunks::<4>();
+            hash = mix(hash, [four(&halves[0]), four(&halves[1])]);
+        }
+        for word in rest {
+            hash = mix(hash, [word.load(Relaxed) as u64, 1]);
+        }
+        hash
+    }
+
     /// `data` written from byte address `a` on, a word at a time where
     /// it covers one whole. It must be within the memory.
     pub fn write_bytes(&self, a: usize, data: &[u8]) {

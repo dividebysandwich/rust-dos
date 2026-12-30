@@ -1638,6 +1638,114 @@ fn a_palette_loaded_again_reuses_the_decoded_texture() {
     assert_eq!(decoded(&mut bus), (vec![], red));
 }
 
+/// The textures decoded since the last frame, by number and first texel,
+/// and the number of the one drawn with last.
+fn decoded_and_drawn(bus: &mut Bus) -> (Vec<(u32, u32)>, u32) {
+    use rust_dos::voodoo::mirror::Command;
+    let (mut decoded, mut drawn) = (Vec::new(), 0);
+    for c in &take_mirror(bus).commands {
+        match c {
+            Command::Texture(t) => decoded.push((t.id, t.levels[0].argb(0))),
+            Command::Draw(d) => drawn = d.state.tmu[0].unwrap().texture,
+            _ => {}
+        }
+    }
+    (decoded, drawn)
+}
+
+/// A card that records for the OpenGL renderer.
+fn recording() -> Bus {
+    let mut bus = bus(Board::Standard);
+    init(&mut bus);
+    bus.voodoo.as_mut().unwrap().set_mirror(true);
+    take_mirror(&mut bus);
+    bus
+}
+
+const WHITE: u32 = 0xFFFF_FFFF;
+const BLACK: u32 = 0xFF00_0000;
+
+#[test]
+fn a_texture_written_again_unchanged_is_not_decoded_again() {
+    let mut bus = recording();
+    textured_square(&mut bus, 10, false, |_, _| 0xFFFF);
+    let (decoded, white) = decoded_and_drawn(&mut bus);
+    assert_eq!(decoded, [(white, WHITE)]);
+    textured_square(&mut bus, 10, false, |_, _| 0xFFFF);
+    assert_eq!(decoded_and_drawn(&mut bus), (vec![], white));
+    // The last texel alone changes: it is another texture.
+    textured_square(&mut bus, 10, false, |x, y| if (x, y) == (7, 7) { 0 } else { 0xFFFF });
+    let (decoded, drawn) = decoded_and_drawn(&mut bus);
+    assert_eq!(decoded, [(drawn, WHITE)]);
+}
+
+#[test]
+fn textures_that_take_turns_in_one_place_are_decoded_until_they_are_known() {
+    let mut bus = recording();
+    let mut draw = |texel: u32| {
+        textured_square(&mut bus, 10, false, |_, _| texel);
+        decoded_and_drawn(&mut bus)
+    };
+    let (_, first) = draw(0xFFFF);
+    // The second takes the first one's number, as a texture that a program
+    // changes does.
+    assert_eq!(draw(0), (vec![(first, BLACK)], first));
+    // The first one comes back, and is kept beside the second.
+    let (decoded, white) = draw(0xFFFF);
+    assert_eq!(decoded, [(white, WHITE)]);
+    assert_ne!(white, first);
+    for _ in 0..3 {
+        assert_eq!(draw(0), (vec![], first));
+        assert_eq!(draw(0xFFFF), (vec![], white));
+    }
+    // A third doesn't take the number of one of those.
+    let (decoded, red) = draw(0xF800);
+    assert_eq!(decoded, [(red, 0xFFFF_0000)]);
+    assert!(![first, white].contains(&red));
+    assert_eq!(draw(0), (vec![], first));
+}
+
+#[test]
+fn a_texture_that_changes_keeps_its_number() {
+    let mut bus = recording();
+    textured_square(&mut bus, 10, false, |_, _| 1);
+    let (_, id) = decoded_and_drawn(&mut bus);
+    for texel in 2..20 {
+        textured_square(&mut bus, 10, false, |_, _| texel);
+        let (decoded, drawn) = decoded_and_drawn(&mut bus);
+        assert_eq!((decoded.len(), decoded[0].0, drawn), (1, id, id));
+    }
+}
+
+#[test]
+fn the_same_texels_in_two_places_are_one_texture() {
+    let mut bus = recording();
+    textured_square(&mut bus, 10, false, |_, _| 0xFFFF);
+    let (_, id) = decoded_and_drawn(&mut bus);
+    // Level 5 of the texture whose base is 64 KB on, written there through
+    // the download window, which goes by the base.
+    let elsewhere = |bus: &mut Bus, texel: u32| {
+        w(bus, TEX_BASE_ADDR, 0x1_0000 >> 3);
+        for y in 0..8 {
+            for x in (0..8).step_by(2) {
+                let at = 0x80_0000 | 5 << 17 | y << 9 | x << 1;
+                bus.write_32(BASE + at as usize, texel << 16 | texel);
+            }
+        }
+        triangle(bus, [(0.0, 0.0), (8.0, 0.0), (0.0, 8.0)]);
+    };
+    elsewhere(&mut bus, 0xFFFF);
+    assert_eq!(decoded_and_drawn(&mut bus), (vec![], id));
+    // The second place changes: the first one's texture stays.
+    elsewhere(&mut bus, 0);
+    let (decoded, black) = decoded_and_drawn(&mut bus);
+    assert_eq!(decoded, [(black, BLACK)]);
+    assert_ne!(black, id);
+    w(&mut bus, TEX_BASE_ADDR, 0);
+    triangle(&mut bus, [(0.0, 0.0), (8.0, 0.0), (0.0, 8.0)]);
+    assert_eq!(decoded_and_drawn(&mut bus), (vec![], id));
+}
+
 #[test]
 fn texture_sampling_changes_reach_both_opengl_texture_units() {
     use rust_dos::voodoo::TextureSampling;

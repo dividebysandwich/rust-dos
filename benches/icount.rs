@@ -206,9 +206,19 @@ mod counted {
         texture
     }
 
+    // The same textures looked at to see whether the renderer has them
+    // already, which a texture written again costs first.
+    #[library_benchmark]
+    #[bench::palette(raster::texture(5))]
+    #[bench::rgb565(raster::texture(10))]
+    fn voodoo_texture_hash(texture: TmuRaster) -> TmuRaster {
+        black_box(raster::texture_hash(&texture));
+        texture
+    }
+
     library_benchmark_group!(
         name = voodoo;
-        benchmarks = glide_triangles, voodoo_scanlines, voodoo_texture
+        benchmarks = glide_triangles, voodoo_scanlines, voodoo_texture, voodoo_texture_hash
     );
 
     // The raster threads handing out a 640x480 frame's rows and the
