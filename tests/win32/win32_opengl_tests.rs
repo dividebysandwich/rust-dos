@@ -6235,11 +6235,12 @@ fn single_triangles_from_translated_code_draw_as_from_the_interpreter() {
 // each with a switch of its own, and never for lines and points.
 //
 // The depths below are in steps. Where a pixel is checked, the depth
-// before the offset is a whole number and a quarter, which a 3dfx card
-// cuts and a ToadForce rounds to the same step, and depth changes by
-// whole steps a pixel, which a 3dfx card's 12 bits of fraction hold.
-// What each card's own rounding between the vertices does to other
-// depths, such as one near a half step, isn't checked here.
+// before the offset is a whole number and a quarter, which rust-dos's
+// 3dfx card cuts and its ToadForce rounds to the same step, and depth
+// changes by whole steps a pixel, which the 12 bits of fraction that
+// the 3dfx card has here hold. What each card's own rounding between
+// the vertices does to other depths, such as one near a half step,
+// isn't checked.
 
 const GL_LINES: u32 = 1;
 const GL_GREATER: u32 = 0x0204;

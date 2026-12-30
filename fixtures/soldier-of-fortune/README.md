@@ -8,9 +8,9 @@ the XXH3-128 of the program and its libraries.
 - `--arg game=DIR` is C: in the machine: the game's folder as `SOF`, and
   the install's registry as `REGISTRY.REG`, with `C:\SOF` as `Path`
   under `HKEY_CURRENT_USER\Software\Raven Software\SoF`.
-- `SOF\USER\CONFIG.CFG` is one that the game wrote in an earlier session,
-  at 800x600. `files.json` doesn't check it, so another one can give other
-  results.
+- The game starts without a `SOF\USER\CONFIG.CFG`, which `files.json`
+  checks. `voodoo3.conf` gives it the renderer and 800x600 on its command
+  line.
 
 ## Scene: nyc1-shots
 
@@ -18,7 +18,7 @@ the XXH3-128 of the program and its libraries.
         --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
         --arg game=DIR
 
-- **What it runs:** `SOF.EXE +set console 1 +map nyc1`, the first level.
+- **What it runs:** `SOF.EXE` with `+map nyc1`, the first level, in 800x600.
   From 35 s on the player fires the shotgun in three bursts, turns left to
   a wall and walks up to it.
 - **Setup:** `voodoo3.conf`, the built-in Windows 98 SE, a Voodoo3 drawn in
@@ -26,18 +26,20 @@ the XXH3-128 of the program and its libraries.
 - **What it reaches:** the yard at the level's start, and from 49 s the
   holes that the shots left in the wall. The game draws through the built-in
   OPENGL32 with `glPolygonOffset(-0.1, -0.1)` and `glPolygonOffset(-2, -2)`.
-- **Limits:** the input is at fixed times, with no waits.
+- **Limits:** the input is at fixed times. The level is up by 30 s, and its
+  first picture can't be waited for by its hash, as the polygon offset that
+  the scene is for changes that picture.
 
 ### Results
 
-Build: ad37ac10b (#5709). One run, from power-on.
+Build: 4428f545b (#5709). One run, from power-on.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
 |---|---|---|---|---|
-| 35000 | 35000000000 | 4529254985 | `612dcbd345e235883faba83525e253eb` | `526f915b5feab7f23a2c0a3657f2e71d` |
-| 38000 | 38000000000 | 4897118664 | `0923af89d95aa8e8d69acc2fd1a60361` | `469401799c0f40f40420cb0849c97cbe` |
-| 41000 | 41000000005 | 5223413277 | `ec32e0b7c08e478d70404519cce77933` | `056e9c15d79e0552831de5973b0bd780` |
-| 45000 | 45000000000 | 5646206654 | `338e7c97be6a57b37049a1a71b172d41` | `5ed20f648f32cd77f6c961b0ebdeeb5c` |
-| 49000 | 49000000000 | 6077939073 | `873ea2a4fde35c2389ea8010c3e15d97` | `1ed7b0d2e11ad22f5edb94e46de25ba9` |
-| 52000 | 52000000000 | 6392517778 | `1179cff2a9f1b86fa1f6de6713e09be5` | `bb752a46c65075671cf0c24378131ecc` |
-| 55000 | 55000000000 | 6679516271 | `227ffc05a5b43a9b52897fe6c49912ba` | `c8463ab6290243a034c6abf1f1801951` |
+| 35000 | 35000000000 | 4520033217 | `95be0bba31f440f7da2094b15d5062f4` | `d93b105d63b4357bf537d836e99a2b57` |
+| 38000 | 38000000000 | 4884126531 | `959ea294841fadf506242d285b0afcbe` | `68ff7ee42cc67969222fbf862cd0cba0` |
+| 41000 | 41000000005 | 5212137905 | `886826c4b6c65fa22aaed1cd87f328df` | `e2552fdbacb4729b6bad3a44e4ab4a53` |
+| 45000 | 45000000000 | 5630499018 | `3cba6fdd77700979ac23bc7a9eee173c` | `960f2cdb53e7663a0678082316fc6fa2` |
+| 49000 | 49000000000 | 6063096131 | `3f6d5ec1e80e669fe8b108c883e41a06` | `3366b5bd1caa4318606ce5680a190b5b` |
+| 52000 | 52000000000 | 6375331440 | `ab84b34415c290c6b1e3f33aac465762` | `8013c7dd1da77f59e6f4a956a74e052e` |
+| 55000 | 55000000000 | 6660600506 | `7b7b4e5916e6474ffd821c859ec043c3` | `2f3282a8fdb0b5d977ae407a94908e25` |

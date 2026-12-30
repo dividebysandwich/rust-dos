@@ -27,24 +27,34 @@ The OpenGL 1.3 specification, section 3.5.5: a polygon's depth moves by
 difference of depth that counts, a step here. Each polygon mode has its own
 switch, and lines and points don't move. This is what the change rests on.
 
-## What 3dfx's drivers do
+## What 3dfx's drivers gave in these runs
+
+The next section says why this isn't evidence of what a real PC does.
 
 | File | Driver | `GL_RENDERER`'s date |
 |---|---|---|
 | `results-win98se-booted-voodoo3-1151.txt` | 4.11.01.1151 | Jul 13 1999 |
 | `results-win98se-booted-voodoo3-0666.txt` | 4.12.01.0666 | Nov 2 2000 |
 
-- **The one of 1999 goes by the polygon's slope**, the larger of the two
-  changes: a slope of 10 with a factor of -1 and -2 units is 12 steps
-  nearer, one of 60 across and 80 up is 82, and a flat polygon has the units
-  alone.
-- **The one of 2000 leaves the factor out.** Only the units move a polygon,
-  whatever its slope. That isn't what the specification asks for.
-- **Both** go by the switch of the mode a polygon is drawn in, and leave
-  lines and points where they are. Units between two steps are cut to a
-  whole one by the older driver and rounded by the newer. -40000 units wrap
-  round 16 bits and move a polygon away.
-- **Neither** takes the factor as so many whole steps on every polygon.
+- **The one of 1999 went by a filled polygon's slope**, the larger of the
+  two changes: a slope of 10 with a factor of -1 and -2 units came 12 steps
+  nearer, one of 60 across and 80 up came 82, and a flat polygon moved by
+  the units alone.
+- **The one of 2000 left the factor out for a filled polygon.** Only the
+  units moved it, whatever its slope, which isn't what the specification
+  asks for. Drawn as its edges or its corners, a polygon moved by both: 14
+  steps for a slope of 10, a factor of 1 and 4 units.
+- **Both** went by the switch of the mode a polygon is drawn in, and left
+  lines and points where they were. With -40000 units both wrapped round
+  16 bits and moved the polygon 25536 steps away.
+- **Neither** took the factor as so many whole steps on every polygon.
+
+The cases with units between two steps don't show whether a driver cuts
+them before it adds them, as all are at one depth.
+
+`results-rust-dos.txt` is the built-in Windows of rust-dos 4428f545b, with
+a Voodoo3 drawn in software and 128 MB. It follows the specification, also
+past 16 bits: -40000 units move the polygon to the near end of the range.
 
 ## What the runs stand for
 
@@ -52,10 +62,9 @@ The two are runs of Windows 98 SE booted in rust-dos on its emulated
 Voodoo3, from an installed image, with `game_fixes=false`. They are no
 evidence of the kind that `docs/real-behaviour.md` asks for, as that keeps
 what a display driver answers out of such runs. They are here because they
-show what 3dfx's own code does with the factor: the driver works out what
-it puts on the vertices and in the card's bias, and the card, which is
-rust-dos's, adds the bias and stores the depth. Nobody has run the probe on
-a real card or in 86Box.
+show how two of 3dfx's drivers took the factor. The card that added the bias
+and stored the depth was rust-dos's. Nobody has run the probe on a real
+card or in 86Box, or with the drivers of other 3dfx cards.
 
 - rust-dos a707e54e8 (main), `--deterministic --cycles 100000 --start-time
   "2026-12-20 12:00:00"`, `machine=svga_voodoo3`, `cpu=pentium_ii`,
