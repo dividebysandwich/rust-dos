@@ -1071,18 +1071,23 @@ impl Mirror {
 
     fn push_command(&mut self, command: Command) {
         if self.commands.len() >= MAX_COMMANDS {
-            // Nobody draws them: start over from the pixels when someone
-            // does. The textures given up are still the renderer's to free.
-            self.commands
-                .retain(|c| matches!(c, Command::FreeTexture(_)));
-            self.open.clear();
-            self.forget_textures();
-            self.layout = None;
-            self.row = Row::default();
-            self.dropped = true;
+            self.drop_commands();
         }
         self.alpha_lost |= self.alpha.command(&command);
         self.commands.push(command);
+    }
+
+    /// Nobody draws the commands: start over from the pixels when someone
+    /// does. The textures given up are still the renderer's to free.
+    #[cold]
+    #[inline(never)]
+    fn drop_commands(&mut self) {
+        self.commands.retain(|c| matches!(c, Command::FreeTexture(_)));
+        self.open.clear();
+        self.forget_textures();
+        self.layout = None;
+        self.row = Row::default();
+        self.dropped = true;
     }
 
     /// Bytes of the card's memory of `size` bytes from byte `at` on, for
