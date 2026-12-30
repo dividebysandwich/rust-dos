@@ -50,3 +50,9 @@ without trying to play them.
 Windows delivers two samples for a fresh chunk between BeginFlush and
 EndFlush. Starting over after EndFlush, then sending the entire tone
 twice more, brings the count to 42 samples before end of stream.
+
+When In disconnects first, Out keeps the renderer and the original
+44,100 Hz connection type. It enumerates no types until In reconnects.
+After a 22,050 Hz source connects, Out enumerates 22,050 Hz but still
+reports 44,100 Hz for its connection. Windows allows pause, run and
+stop in this state. The probe sends no samples with mismatched types.

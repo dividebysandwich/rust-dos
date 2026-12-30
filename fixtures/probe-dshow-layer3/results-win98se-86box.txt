@@ -138,8 +138,27 @@ sink eos
 eos 00000000
 samples 42 audible 1
 stop 00000000
-disconnect Out 00000000
 disconnect In 00000000
+still connected 00000000
+still sink 1
+retained type 00000000
+retained rate 44100
+types 00000000
+end types 00000001
+change rate 00000000
+changed type 00000000
+changed rate 44100
+changed accept 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/2304 cb 18 rate 22050 ch 2 bits 16
+end types 00000001
+changed pause 00000000
+changed run 00000000
+changed stop 00000000
+disconnect changed 00000000
+same rate 00000000
+disconnect again 00000000
+disconnect Out 00000000
 rate 8000 accept 00000000
 attach 00000000
 types 00000000

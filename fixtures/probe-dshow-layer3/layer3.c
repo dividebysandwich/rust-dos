@@ -351,8 +351,33 @@ static void probe(void)
     put("samples %d audible %d\r\n",samples,audible>0);
     IMediaSample_Release(s);
     check("stop",IBaseFilter_Stop(f));
-    check("disconnect Out",IPin_Disconnect(out));
     check("disconnect In",IPin_Disconnect(in));
+    {
+        IPin *p=NULL;
+        AM_MEDIA_TYPE mt={0};
+        check("still connected",IPin_ConnectedTo(out,&p));
+        put("still sink %d\r\n",p==&sink);
+        check("retained type",IPin_ConnectionMediaType(out,&mt));
+        if(mt.pbFormat) put("retained rate %d\r\n",
+            ((WAVEFORMATEX*)mt.pbFormat)->nSamplesPerSec);
+        formats(out);
+        wave.wfx.nSamplesPerSec=22050;
+        check("change rate",IPin_ReceiveConnection(in,&source,&t));
+        mt.pbFormat=NULL;
+        check("changed type",IPin_ConnectionMediaType(out,&mt));
+        if(mt.pbFormat) put("changed rate %d\r\n",
+            ((WAVEFORMATEX*)mt.pbFormat)->nSamplesPerSec);
+        check("changed accept",IPin_QueryAccept(out,&mt));
+        formats(out);
+        check("changed pause",IBaseFilter_Pause(f));
+        check("changed run",IBaseFilter_Run(f,0));
+        check("changed stop",IBaseFilter_Stop(f));
+        check("disconnect changed",IPin_Disconnect(in));
+        wave.wfx.nSamplesPerSec=44100;
+        check("same rate",IPin_ReceiveConnection(in,&source,&t));
+        check("disconnect again",IPin_Disconnect(in));
+    }
+    check("disconnect Out",IPin_Disconnect(out));
     wave.wfx.nChannels=1;
     wave.wfx.nSamplesPerSec=22050;
     {

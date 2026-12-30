@@ -29,12 +29,12 @@ pub static CLASSES: &[com::Class] = &[com::Class {
     },
 }];
 
-pub(super) const FILTER: Iface = Iface(D_QUARTZ, 26);
-const INPUT: Iface = Iface(D_QUARTZ, 27);
-const OUTPUT: Iface = Iface(D_QUARTZ, 28);
-const MEMORY: Iface = Iface(D_QUARTZ, 29);
-const PINS: Iface = Iface(D_QUARTZ, 30);
-const TYPES: Iface = Iface(D_QUARTZ, 31);
+pub(super) const FILTER: Iface = Iface(D_AMSTREAM, 6);
+const INPUT: Iface = Iface(D_AMSTREAM, 7);
+const OUTPUT: Iface = Iface(D_AMSTREAM, 8);
+const MEMORY: Iface = Iface(D_AMSTREAM, 9);
+const PINS: Iface = Iface(D_AMSTREAM, 10);
+const TYPES: Iface = Iface(D_AMSTREAM, 11);
 const WAVE: Guid = guid(
     0x05589f81,
     0xc356,
@@ -55,11 +55,13 @@ pub struct Decoder {
     receiver: u32,
     input_allocator: u32,
     output_allocator: u32,
+    output_rate: u32,
+    output_channels: u16,
     header: Vec<u8>,
     format: Vec<u8>,
     // These remain set across guest callbacks. A callback can call
     // either pin before its caller resumes.
-    connecting: bool,
+    transitioning: bool,
     receiving: bool,
     cancelled: bool,
     stream: Stream,
@@ -74,9 +76,11 @@ crate::state_fields!(Decoder {
     receiver,
     input_allocator,
     output_allocator,
+    output_rate,
+    output_channels,
     header,
     format,
-    connecting,
+    transitioning,
     receiving,
     cancelled,
     stream
@@ -273,7 +277,20 @@ impl Decoder {
         if self.source == 0 || self.format.len() < 16 {
             return None;
         }
-        let (rate, ch) = (self.rate(), self.channels());
+        Self::pcm(self.rate(), self.channels())
+    }
+
+    // Out keeps its negotiated type until its own Disconnect. The
+    // enumerator, on the other hand, follows the current input.
+    fn output_type(&self) -> Option<MediaType> {
+        if self.sink != 0 {
+            Self::pcm(self.output_rate, self.output_channels)
+        } else {
+            self.pcm_type()
+        }
+    }
+
+    fn pcm(rate: u32, ch: u16) -> Option<MediaType> {
         // The stock filter advertises PCM from the header even for
         // nonstandard rates or more than two channels. Only complete
         // Layer-3 frames matching the declaration produce samples.
@@ -284,7 +301,8 @@ impl Decoder {
         head[..16].copy_from_slice(&AUDIO.0);
         head[16..32].copy_from_slice(&fourcc_subtype(1).0);
         head[32] = 1;
-        head[40..44].copy_from_slice(&self.frame_size().to_le_bytes());
+        let frame_size = if rate < 32000 { 576 } else { 1152 } * u32::from(ch) * 2;
+        head[40..44].copy_from_slice(&frame_size.to_le_bytes());
         head[44..60].copy_from_slice(&WAVE.0);
         head[64] = 18;
         let mut format = vec![0; 18];
@@ -319,7 +337,7 @@ pub fn query_accept(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
     };
     let ok = if output(cpu, a[0]) {
         filter_of(cpu, a[0])?
-            .pcm_type()
+            .output_type()
             .is_some_and(|p| matches_pcm(&t, &p))
     } else {
         mp3(&t)
@@ -334,7 +352,7 @@ pub fn connection_media_type(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
     let out = output(cpu, a[0]);
     let d = filter_of(cpu, a[0])?;
     let t = if out && d.sink != 0 {
-        d.pcm_type()
+        d.output_type()
     } else if !out && d.source != 0 {
         Some(MediaType {
             head: d.header.clone(),
@@ -563,7 +581,7 @@ pub fn receive_connection(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
     }
     let id = object(cpu, a[0]);
     let d = decoder(cpu, id)?;
-    if d.source != 0 || d.connecting {
+    if d.source != 0 || d.transitioning {
         return Some(VFW_E_ALREADY_CONNECTED);
     }
     if d.state != 0 {
@@ -578,15 +596,11 @@ pub fn receive_connection(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
     if !mp3(&t) {
         return Some(TYPE_REJECTED);
     }
-    // Take the checked format before calling the guest source. A
-    // connected renderer already has a PCM rate and channel count.
+    // Take the checked format before calling the guest source.
     let d = decoder(cpu, id)?;
-    if d.sink != 0 && d.format.get(2..8) != t.format.get(2..8) {
-        return Some(TYPE_REJECTED);
-    }
     d.header = t.head;
     d.format = t.format;
-    d.connecting = true;
+    d.transitioning = true;
     start(cpu, ACCEPT, id, &[a[1]])
 }
 
@@ -597,7 +611,7 @@ pub fn connect(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
     }
     let id = object(cpu, a[0]);
     let d = decoder(cpu, id)?;
-    if d.sink != 0 || d.connecting {
+    if d.sink != 0 || d.transitioning {
         return Some(VFW_E_ALREADY_CONNECTED);
     }
     if d.state != 0 {
@@ -617,7 +631,7 @@ pub fn connect(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
             return Some(TYPE_REJECTED);
         }
     }
-    decoder(cpu, id)?.connecting = true;
+    decoder(cpu, id)?.transitioning = true;
     start(cpu, CONNECT, id, a)
 }
 
@@ -628,7 +642,7 @@ pub fn disconnect(cpu: &mut Cpu, a: &[u32]) -> Option<u32> {
     if d.state != 0 {
         return Some(VFW_E_NOT_STOPPED);
     }
-    if d.connecting {
+    if d.transitioning {
         return Some(VFW_E_WRONG_STATE);
     }
     use std::mem::take;
@@ -668,7 +682,7 @@ fn change(cpu: &mut Cpu, this: u32, state: u32) -> Option<u32> {
     reserve(cpu)?;
     let id = object(cpu, this);
     let d = decoder(cpu, id)?;
-    if d.connecting {
+    if d.transitioning {
         return Some(VFW_E_WRONG_STATE);
     }
     if state == 0 {
@@ -681,6 +695,8 @@ fn change(cpu: &mut Cpu, this: u32, state: u32) -> Option<u32> {
         d.state = state;
         return Some(S_OK);
     }
+    // Commit and Decommit may call either pin or the filter again.
+    d.transitioning = true;
     start(cpu, SET_STATE, id, &[state])
 }
 
@@ -806,7 +822,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
         && let Some(d) = decoder(cpu, id)
     {
         match t.var(1) {
-            CONNECT | ACCEPT => d.connecting = false,
+            CONNECT | ACCEPT | SET_STATE => d.transitioning = false,
             RECEIVE => {
                 d.receiving = false;
                 d.stream.pcm.clear();
@@ -938,6 +954,8 @@ fn connect_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
             call(cpu, peer, filter::PIN_DISCONNECT, &[], 10)
         }
         7 => {
+            d.output_rate = d.rate();
+            d.output_channels = d.channels();
             d.sink = peer;
             d.receiver = receiver;
             d.output_allocator = allocator;
@@ -1110,6 +1128,11 @@ fn receive_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
         }
         if d.source == 0 || d.receiver == 0 {
             return Next::Done(VFW_E_NOT_CONNECTED);
+        }
+        // A stopped source may reconnect with another format. Do not
+        // write mismatched PCM to a still-connected renderer.
+        if d.output_rate != d.rate() || d.output_channels != d.channels() {
+            return Next::Done(TYPE_REJECTED);
         }
         return call(cpu, input, 5, &[s, s + 8], 1);
     }
