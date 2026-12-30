@@ -19,11 +19,11 @@ and of the Quake files it needs.
   `-width` and `-height` go up to 1280x1024 only, so the scene sets
   640x360 and has `r_renderscale 3` in the overlay's `CONFIG.CFG`. The
   plan has no input. Stops at 20, 30 and 40 s.
-- **Setup:** `vesa-1920x1080.conf`, a Pentium with 128 MB on
-  `machine=svga`, at 400000 cycles from 1999-06-01 12:00:00. The program
-  first opens a window of its default 640x480 at the same scale, so
-  `extra_vesa_modes` has 1920x1440 beside 1920x1080. Without it the program ends
-  with "Couldn't create renderer".
+- **Setup:** `vesa-1920x1080.conf`, a Pentium with 128 MB on `machine=svga`,
+  at 400000 cycles from 1999-06-01 12:00:00. The program first opens a
+  window of its default 640x480 at the same scale, so `extra_vesa_modes` has
+  1920x1440 beside 1920x1080. Without it the program ends with "Couldn't
+  create renderer".
 - **What it reaches:** an added mode of 32 bits, whose picture takes 8 MB
   of the video memory, more than the card has by default. The program
   draws in 4:3 and leaves black bars at both sides.

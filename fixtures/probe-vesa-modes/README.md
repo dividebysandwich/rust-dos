@@ -17,8 +17,8 @@ extra_vesa_modes=1920x1080
 
     VMODES.EXE 1920 1080 300
 
-It shows that a size set with `extra_vesa_modes` works in 8, 15, 16 and 32 bits,
-and with `/api/profile` how many writes a picture takes and what the
+It shows that a size set with `extra_vesa_modes` works in 8, 15, 16 and 32
+bits, and with `/api/profile` how many writes a picture takes and what the
 emulator's hand-over of each picture costs (`vga.render`, `frame.compose`
 and `frame.present`). The sizes and their numbers are Rust-DOS's own, so
 there is no real card's result to compare it with.

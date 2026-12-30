@@ -271,8 +271,8 @@ impl VesaSetup {
             };
             let depths: Vec<String> = large.iter().map(|bpp| bpp.to_string()).collect();
             out.push(format!(
-                "extra_vesa_modes: {}x{} at {} bits a pixel needs {:.1} MB or more, and the card has \
-                 {} MB (vesa_memory), so programs don't get it",
+                "extra_vesa_modes: {}x{} at {} bits a pixel needs {:.1} MB or more, and the \
+                 card has {} MB (vesa_memory), so programs don't get it",
                 size.width,
                 size.height,
                 depths.join(", "),
@@ -354,7 +354,7 @@ mod tests {
         };
         let higher = [0x107, 0x119, 0x11A, 0x11C, 0x11D, 0x11E];
         assert_eq!(numbers("auto"), higher);
-        assert_eq!(numbers("none"), []);
+        assert!(numbers("none").is_empty());
         assert_eq!(numbers("854x480x8"), [&higher[..], &[0x140]].concat());
         assert_eq!(numbers("auto,854x480x8"), numbers("854x480x8"));
         assert_eq!(numbers("none, 854x480x8"), [0x140]);
@@ -366,7 +366,7 @@ mod tests {
         // The other cards have none of them by themselves.
         for adapter in [Adapter::ToadForce, Adapter::Voodoo3, Adapter::Banshee] {
             let set = VesaSetup::default();
-            assert_eq!(set.modes_for(adapter, set.memory_bytes()), []);
+            assert!(set.modes_for(adapter, set.memory_bytes()).is_empty());
         }
     }
 

@@ -387,8 +387,8 @@ pub struct Bus {
     /// The bytes of card memory a ToadForce has (`toadforce_memory`).
     pub toadforce_memory: u32,
     /// The modes and the memory the user gives the VESA BIOS
-    /// (`extra_vesa_modes`, `vesa_memory`), put in place by `fit_vesa`. Not kept
-    /// in a save state: what they made is (`Vbe::save_modes`).
+    /// (`extra_vesa_modes`, `vesa_memory`), put in place by `fit_vesa`.
+    /// Not kept in a save state: what they made is (`Vbe::save_modes`).
     pub vesa: crate::video::vesa_setup::VesaSetup,
     /// The identity the built-in Windows reports for a ToadForce
     /// (`toadforce_identity`). Not kept in a save state: its header's

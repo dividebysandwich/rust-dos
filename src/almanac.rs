@@ -54,9 +54,10 @@ pub const TOKEN_VARIABLE: &str = "RUST_DOS_ALMANAC_TOKEN";
 /// with only one of OpenGL and software, how CD drives read the first
 /// pregap (`cd_pregap`), as some games run with only one of the two, how
 /// fast they read (`cd_speed`), for games that pace themselves by their
-/// reads, and the VESA BIOS's extra modes (`extra_vesa_modes`), for a game
-/// that stumbles over a longer list of modes.
-pub const KEYS: [(&str, &str); 49] = [
+/// reads, and the VESA BIOS's extra modes and memory (`extra_vesa_modes`,
+/// `vesa_memory`), for a game that stumbles over a longer list of modes or
+/// needs more of them.
+pub const KEYS: [(&str, &str); 50] = [
     ("emulator", "machine"),
     ("emulator", "cpu"),
     ("emulator", "core"),
@@ -83,6 +84,7 @@ pub const KEYS: [(&str, &str); 49] = [
     ("emulator", "composite"),
     ("emulator", "monochrome"),
     ("emulator", "extra_vesa_modes"),
+    ("emulator", "vesa_memory"),
     ("emulator", "hard_disk_speed"),
     ("emulator", "floppy_disk_speed"),
     ("emulator", "fps_cap"),
