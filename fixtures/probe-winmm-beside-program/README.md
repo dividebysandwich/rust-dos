@@ -30,9 +30,10 @@ a707e54e8.
 
 ## Results
 
-- **The system's, in every case:** linked at load time, and by its bare name
-  with and without a WINMM in the process. `KnownDLLs` lists
-  `WINMM = WINMM.DLL`.
+- **The system's, in every case tried:** linked at load time, and by its
+  bare name with and without a WINMM in the process. `KnownDLLs` lists
+  `WINMM = WINMM.DLL`. The probe doesn't load the DLL by its own full
+  path.
 - **rust-dos gives the system's too.** It has no `KnownDLLs` key in its
   registry, which no program has been seen to read.
 

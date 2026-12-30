@@ -1593,17 +1593,21 @@ fn janes_f15_s_joystick_is_set_up_as_it_shipped() {
     }
 }
 
-/// What two pieces of Messiah's sound set-up leave, in a program made of
-/// the `messiah-music-and-stereo` fix's pieces at their RVAs in a file of
-/// the size the fix wants. The first stores the window that
-/// CreateWindowExA (`window`) made, or goes to its failure path; the
-/// second gives IDirectSoundBuffer::SetFormat the primary buffer's format.
-/// The exit code's low 4 bits are the format's channels, or 0 if its
-/// block or bytes a second don't fit them. Bit 4 says that the window
-/// object has the handle, bit 5 that the CD object has it for its
-/// notifications, bit 6 that the failure path ran, and bit 7 that the
-/// store kept the stack.
-fn messiah_sound_setup(fixes: bool, window: u32) -> u8 {
+/// The code `f` at the address `va` of Messiah's program: its RVA and its
+/// bytes.
+fn messiah_code(
+    va: u32,
+    f: &dyn Fn(&mut CodeAssembler) -> Result<(), IcedError>,
+) -> (u32, Vec<u8>) {
+    let mut a = CodeAssembler::new(32).unwrap();
+    f(&mut a).unwrap();
+    (va - BASE, a.assemble(u64::from(va)).unwrap())
+}
+
+/// The exit code of a program made of the `messiah-music-and-stereo` fix's
+/// pieces at their RVAs, in a file of the size the fix wants, and `parts`,
+/// the code around them. It starts at RVA 1000h.
+fn messiah_exit_code(test: &str, fixes: bool, mut parts: Vec<(u32, Vec<u8>)>) -> u8 {
     use rust_dos::game_fixes::{Kind, by_name};
     let Kind::Win32ProgramAtLoad {
         program,
@@ -1614,6 +1618,52 @@ fn messiah_sound_setup(fixes: bool, window: u32) -> u8 {
         panic!("the fix patches a program as it loads");
     };
     const TEXT: u32 = 0x1000;
+    const END: u32 = 0xFE000;
+    let shipped = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    parts.extend(shipped.map(|b| (b.at as u32, b.bytes.to_vec())));
+    let end = parts.iter().map(|(rva, b)| *rva as usize + b.len()).max();
+    let mut text = vec![0u8; end.unwrap() - TEXT as usize];
+    for (rva, bytes) in parts {
+        text[(rva - TEXT) as usize..][..bytes.len()].copy_from_slice(&bytes);
+    }
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section_sized(
+        ".text",
+        &text,
+        END - TEXT,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    assert_eq!(code_rva, TEXT);
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let mut cpu = Cpu::new(scratch(test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 100), "the program didn't end");
+    cpu.errorlevel
+}
+
+/// What two pieces of Messiah's sound set-up leave
+/// (`messiah_exit_code`). The first stores the window that
+/// CreateWindowExA (`window`) made, or goes to its failure path; the
+/// second gives IDirectSoundBuffer::SetFormat the primary buffer's format.
+/// The exit code's low 4 bits are the format's channels, or 0 if it
+/// isn't PCM, which DirectSound refuses, or its block or bytes a second
+/// don't fit them. Bit 4 says that the window object has the handle,
+/// bit 5 that the CD object has it for its notifications, bit 6 that
+/// the failure path ran, and bit 7 that the store kept the stack.
+fn messiah_sound_setup(fixes: bool, window: u32) -> u8 {
     // The game's places: the call of CreateWindowExA, what follows with a
     // window and without one, the format's code and what follows it, the
     // import slot and the CD object's window.
@@ -1635,29 +1685,23 @@ fn messiah_sound_setup(fixes: bool, window: u32) -> u8 {
     const METHODS: u32 = 0x4F_D300;
     const LEVEL: u64 = 0x4F_D400;
     const RESULT: u64 = 0x4F_D404;
-    const END: u32 = 0xFE000;
-    let assemble = |va: u32, f: &dyn Fn(&mut CodeAssembler) -> Result<(), IcedError>| {
-        let mut a = CodeAssembler::new(32).unwrap();
-        f(&mut a).unwrap();
-        (va - BASE, a.assemble(u64::from(va)).unwrap())
-    };
-    let mut parts = vec![
-        assemble(BASE + TEXT, &|a| {
+    let parts = vec![
+        messiah_code(BASE + 0x1000, &|a| {
             a.mov(dword_ptr(CREATE_SLOT), CREATE_WINDOW)?;
             a.mov(ebx, OBJECT)?;
             a.mov(dword_ptr(LEVEL), esp)?;
             a.jmp(CREATE)
         }),
-        assemble(CREATE_WINDOW, &|a| {
+        messiah_code(CREATE_WINDOW, &|a| {
             a.mov(eax, window)?;
             a.ret()
         }),
-        assemble(CREATED, &|a| a.jmp(u64::from(SECOND))),
-        assemble(NOT_CREATED, &|a| {
+        messiah_code(CREATED, &|a| a.jmp(u64::from(SECOND))),
+        messiah_code(NOT_CREATED, &|a| {
             a.or(dword_ptr(RESULT), 64)?;
             a.jmp(u64::from(SECOND))
         }),
-        assemble(SECOND, &|a| {
+        messiah_code(SECOND, &|a| {
             let mut object = a.create_label();
             let mut cd = a.create_label();
             let mut stack = a.create_label();
@@ -1684,9 +1728,11 @@ fn messiah_sound_setup(fixes: bool, window: u32) -> u8 {
             a.mov(dword_ptr(u64::from(METHODS + 0x38)), SET_FORMAT)?;
             a.jmp(FORMAT)
         }),
-        assemble(SET_FORMAT, &|a| {
+        messiah_code(SET_FORMAT, &|a| {
             let mut wrong = a.create_label();
             a.mov(ecx, dword_ptr(esp + 8))?;
+            a.cmp(word_ptr(ecx), 1)?;
+            a.jne(wrong)?;
             a.movzx(eax, word_ptr(ecx + 2))?;
             a.movzx(edx, word_ptr(ecx + 12))?;
             a.shr(edx, 1)?;
@@ -1700,46 +1746,90 @@ fn messiah_sound_setup(fixes: bool, window: u32) -> u8 {
             a.xor(eax, eax)?;
             a.ret_1(8)
         }),
-        assemble(FORMAT_SET, &|a| {
+        messiah_code(FORMAT_SET, &|a| {
             a.mov(esp, dword_ptr(LEVEL))?;
             a.mov(eax, dword_ptr(RESULT))?;
             a.ret()
         }),
     ];
-    let shipped = code
-        .checks
-        .iter()
-        .chain(code.patches.iter().map(|(old, _)| old));
-    parts.extend(shipped.map(|b| (b.at as u32, b.bytes.to_vec())));
-    let end = parts.iter().map(|(rva, b)| *rva as usize + b.len()).max();
-    let mut text = vec![0u8; end.unwrap() - TEXT as usize];
-    for (rva, bytes) in parts {
-        text[(rva - TEXT) as usize..][..bytes.len()].copy_from_slice(&bytes);
-    }
-
-    let mut b = Builder::exe(BASE);
-    b.subsystem(pe::SUBSYSTEM_CONSOLE);
-    let code_rva = b.section_sized(
-        ".text",
-        &text,
-        END - TEXT,
-        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE,
-    );
-    assert_eq!(code_rva, TEXT);
-    b.entry(code_rva);
-    let mut file = b.build();
-    assert!(file.len() <= size);
-    file.resize(size, 0);
-
     let test = format!("messiah_sound_{fixes}_{window}");
-    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
-    cpu.bus.win32.enabled = true;
-    cpu.bus.game_fixes = fixes;
-    cpu.host_console = Some(HostConsole::default());
-    cpu.load_shell();
-    assert!(cpu.load_executable(program, None));
-    assert!(run_to_exit(&mut cpu, 100), "the program didn't end");
-    cpu.errorlevel
+    messiah_exit_code(&test, fixes, parts)
+}
+
+/// Messiah plays a track (its call at `play`) when a notification waits
+/// already and the play, which ends at once, posts another: the exit
+/// code's low 2 bits are the notifications left after it, bit 2 says that
+/// the call got its parameters, bit 3 that the game got its result, and
+/// bit 4 that it kept the stack.
+fn messiah_play(fixes: bool, play: u32) -> u8 {
+    // Ours: the stand-ins, what follows the call, the notifications that
+    // wait and the result.
+    const SEND: u32 = 0x40_2400;
+    const PEEK: u32 = 0x40_2500;
+    const SEND_SLOT: u64 = 0x4E_8260;
+    const PEEK_SLOT: u64 = 0x4E_81FC;
+    const WAITING: u64 = 0x4F_D000;
+    const RESULT: u64 = 0x4F_D004;
+    const LEVEL: u64 = 0x4F_D008;
+    const PARAMETERS: [u32; 4] = [1, 0x806, 0xD, 0x1234];
+    const GIVEN: u32 = 0x112;
+    const MM_MCINOTIFY: u32 = 0x3B9;
+    let parts = vec![
+        messiah_code(BASE + 0x1000, &|a| {
+            a.mov(dword_ptr(SEND_SLOT), SEND)?;
+            a.mov(dword_ptr(PEEK_SLOT), PEEK)?;
+            a.mov(dword_ptr(WAITING), 1)?;
+            a.mov(dword_ptr(LEVEL), esp)?;
+            for parameter in PARAMETERS.iter().rev() {
+                a.push(*parameter as i32)?;
+            }
+            a.jmp(u64::from(play))
+        }),
+        messiah_code(SEND, &|a| {
+            let mut wrong = a.create_label();
+            for (i, parameter) in PARAMETERS.iter().enumerate() {
+                a.cmp(dword_ptr(esp + 4 + 4 * i as i32), *parameter)?;
+                a.jne(wrong)?;
+            }
+            a.or(dword_ptr(RESULT), 4)?;
+            a.set_label(&mut wrong)?;
+            a.inc(dword_ptr(WAITING))?;
+            a.mov(eax, GIVEN)?;
+            a.ret_1(16)
+        }),
+        // PeekMessageA, for MM_MCINOTIFY alone and with PM_REMOVE.
+        messiah_code(PEEK, &|a| {
+            let mut none = a.create_label();
+            a.xor(eax, eax)?;
+            for (at, wanted) in [(8, 0), (12, MM_MCINOTIFY), (16, MM_MCINOTIFY), (20, 1)] {
+                a.cmp(dword_ptr(esp + at), wanted)?;
+                a.jne(none)?;
+            }
+            a.cmp(dword_ptr(WAITING), 0)?;
+            a.je(none)?;
+            a.dec(dword_ptr(WAITING))?;
+            a.inc(eax)?;
+            a.set_label(&mut none)?;
+            a.ret_1(20)
+        }),
+        messiah_code(play + 6, &|a| {
+            let mut result = a.create_label();
+            let mut stack = a.create_label();
+            a.cmp(eax, GIVEN)?;
+            a.jne(result)?;
+            a.or(dword_ptr(RESULT), 8)?;
+            a.set_label(&mut result)?;
+            a.cmp(esp, dword_ptr(LEVEL))?;
+            a.jne(stack)?;
+            a.or(dword_ptr(RESULT), 16)?;
+            a.set_label(&mut stack)?;
+            a.mov(esp, dword_ptr(LEVEL))?;
+            a.mov(eax, dword_ptr(RESULT))?;
+            a.or(eax, dword_ptr(WAITING))?;
+            a.ret()
+        }),
+    ];
+    messiah_exit_code(&format!("messiah_play_{fixes}_{play:x}"), fixes, parts)
 }
 
 #[test]
@@ -1749,6 +1839,16 @@ fn messiah_s_music_loops_and_its_sound_is_stereo() {
     assert_eq!(messiah_sound_setup(true, 0x404), 128 | 32 | 16 | 2);
     // Without a window, the game still sees that and ends.
     assert_eq!(messiah_sound_setup(true, 0), 128 | 64 | 32 | 16 | 2);
+}
+
+/// A play that ends at once, as one of a data track does, must not start
+/// itself again, nor must an earlier stop's message.
+#[test]
+fn messiah_s_plays_drop_the_notifications_that_wait() {
+    for play in [0x40_1B00, 0x40_1E65] {
+        assert_eq!(messiah_play(false, play), 16 | 8 | 4 | 2, "{play:x}");
+        assert_eq!(messiah_play(true, play), 16 | 8 | 4, "{play:x}");
+    }
 }
 
 /// What the campaign map's call 8 of MechWarrior 4: Vengeance (00578568)
