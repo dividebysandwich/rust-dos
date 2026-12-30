@@ -1,0 +1,31 @@
+A: open cdaudio: 0
+  tracks: 2
+  play with its window
+    returned 0
+    after 1 s: playing
+    queue: MM_MCINOTIFY status 1 for the window
+    window procedure: MM_MCINOTIFY status 1
+    the play ended
+    messages at the window procedure: 1
+  play with window 0
+    returned 0
+    after 1 s: playing
+    the play ended
+    messages at the window procedure: 0
+  play with its window again
+    returned 0
+    after 1 s: playing
+    queue: MM_MCINOTIFY status 1 for the window
+    window procedure: MM_MCINOTIFY status 1
+    the play ended
+    messages at the window procedure: 1
+B: DirectSoundCreate 00000000
+  SetCooperativeLevel(DSSCL_PRIORITY) 00000000
+  GetCaps 00000000: flags 00000f1f, hardware mixing buffers 0, emulated driver no
+  primary buffer 00000000
+  at first: GetFormat 00000000, 2 channel(s), 22050 Hz, 8 bits, block 2
+  SetFormat 22050 Hz, 16 bits, 1 channel(s): 00000000
+  after one channel: GetFormat 00000000, 1 channel(s), 22050 Hz, 16 bits, block 2
+  SetFormat 22050 Hz, 16 bits, 2 channel(s): 00000000
+  after two channels: GetFormat 00000000, 2 channel(s), 22050 Hz, 16 bits, block 4
+done
