@@ -16,7 +16,9 @@ How fast the emulated processor runs, in instructions per millisecond.
 - **auto 10000-60000**, typed: a range, for a game whose speeds you
   know. It runs at the higher speed, or at the most your computer holds
   under it, and never below the lower one. DOS games that need no DOS
-  extender get no more than 200000 of it.
+  extender get no more than 200000 of it. If your computer is too slow
+  for the lower speed, the game runs in slow motion: type **auto**
+  instead, and it may keep its pace, with fewer pictures.
 - **max**: as fast as your computer allows. DOS games that need no DOS
   extender get no more than 200000, unless **CPU core** is **dynamic**:
   faster, some of them stop with "Runtime error 200". If **auto** was

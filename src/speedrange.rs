@@ -261,6 +261,8 @@ pub struct RunsBadly {
     /// The speed that the host ran, and the minimum.
     pub held: u32,
     pub minimum: u32,
+    /// Whether plain `auto` goes under the minimum in this game.
+    pub auto_helps: bool,
     /// How much of its speed the game reaches.
     pub pace: f64,
     /// The pictures a second, as the statistics on the screen count them, if
@@ -284,6 +286,12 @@ impl RunsBadly {
             "This computer is too slow for it, or busy with other programs: it only reaches \
              {reaches}."
         );
+        if self.auto_helps {
+            text.push_str(
+                " If you type auto as its CPU speed (cycles) in the settings window, it may keep \
+                 its pace, with fewer pictures.",
+            );
+        }
         if reports {
             text.push_str(&format!(
                 " If other games of its time run well here, please report it: {REPORT_TO}"
@@ -473,6 +481,7 @@ mod tests {
         let late = RunsBadly {
             held: 31_000,
             minimum: 45_000,
+            auto_helps: false,
             pace: 0.7,
             pictures: Some(9.2),
         };
@@ -483,6 +492,17 @@ mod tests {
             "This computer is too slow for it, or busy with other programs: it only reaches 9 \
              pictures a second (70% of its speed). If other games of its time run well here, \
              please report it: github.com/dividebysandwich/rust-dos/issues"
+        );
+        // Where plain `auto` goes slower, what to do.
+        let helped = RunsBadly {
+            auto_helps: true,
+            ..late
+        };
+        assert_eq!(
+            helped.told(false).1,
+            "This computer is too slow for it, or busy with other programs: it only reaches 9 \
+             pictures a second (70% of its speed). If you type auto as its CPU speed (cycles) in \
+             the settings window, it may keep its pace, with fewer pictures."
         );
         // Without pictures to count, the speed alone.
         let uncounted = RunsBadly {
