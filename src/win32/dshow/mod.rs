@@ -2088,11 +2088,13 @@ fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if let Some(Kind::Layer3Enum { e }) = kind(cpu, id) {
             let owner = e.owner;
             if state(cpu).get(owner).is_some_and(|o| o.refs == 1) {
+                layer3::reserve(cpu)?;
                 forget(cpu, id);
                 return layer3::close(cpu, owner);
             }
         }
         if matches!(kind(cpu, id), Some(Kind::Layer3 { .. })) {
+            layer3::reserve(cpu)?;
             return layer3::close(cpu, id);
         }
         if graph::graph(cpu, id).is_some() {

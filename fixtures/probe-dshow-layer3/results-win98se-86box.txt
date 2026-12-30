@@ -53,6 +53,41 @@ get 00000000
 size 00000000
 notify 00000000
 commit 00000000
+refusal 1
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 0 ro 0 count 16 size 4608 align 1 prefix 0
+connect fallback 00000000
+notices 1
+disconnect fallback 00000000
+refusal 2
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+allocator 0 ro 0 count 16 size 4608 align 1 prefix 0
+connect fallback 00000000
+notices 2
+disconnect fallback 00000000
+refusal 3
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+allocator 0 ro 0 count 16 size 4608 align 1 prefix 0
+disconnect
+connect fallback 80040207
+notices 2
+disconnect fallback 00000001
+refusal 4
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 4 prefix 8
+connect fallback 00000000
+notices 1
+disconnect fallback 00000000
 sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
 requirements
 get allocator
@@ -62,12 +97,26 @@ again 80040204
 get sample 00000000
 bytes 5894
 stopped 80040227
+source 00000000
+source match 1
+sink 00000000
+sink match 1
+input type 00000000
+input format 55
+output type 00000000
+output format 1
+accept output 00000000
 pause 00000000
 active disconnect 80040224
 run 00000000
+sink segment 100 200
+segment 00000000
 sink begin
 begin 00000000
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+sample 4608 time 0 1261224 1522448 sync 0 preroll 1 disc 1
 flushing 00000000
+count flushing 2
 sink end
 end 00000000
 sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
@@ -81,20 +130,79 @@ receive 0 count 11
 receive 0 count 14
 multiple 00000000
 processed 1
+whole tone 00000000
+count 28
+whole tone 00000000
+count 42
 sink eos
 eos 00000000
-samples 14 audible 1
+samples 42 audible 1
 stop 00000000
 disconnect Out 00000000
 disconnect In 00000000
-mono 22 00000000
+rate 8000 accept 00000000
+attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/1152 cb 18 rate 8000 ch 1 bits 16
+end types 00000001
+detach 00000000
+rate 11025 accept 00000000
+attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/1152 cb 18 rate 11025 ch 1 bits 16
+end types 00000001
+detach 00000000
+rate 12000 accept 00000000
+attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/1152 cb 18 rate 12000 ch 1 bits 16
+end types 00000001
+detach 00000000
+rate 16000 accept 00000000
+attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/1152 cb 18 rate 16000 ch 1 bits 16
+end types 00000001
+detach 00000000
+rate 22050 accept 00000000
+attach 00000000
 types 00000000
 type 73647561/1/5589f81 1/0/1152 cb 18 rate 22050 ch 1 bits 16
 end types 00000001
-mono disconnect 00000000
-mono 44 00000000
+detach 00000000
+rate 24000 accept 00000000
+attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/1152 cb 18 rate 24000 ch 1 bits 16
+end types 00000001
+detach 00000000
+rate 32000 accept 00000000
+attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/2304 cb 18 rate 32000 ch 1 bits 16
+end types 00000001
+detach 00000000
+rate 44100 accept 00000000
+attach 00000000
 types 00000000
 type 73647561/1/5589f81 1/0/2304 cb 18 rate 44100 ch 1 bits 16
 end types 00000001
-mono disconnect 00000000
+detach 00000000
+rate 48000 accept 00000000
+attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/2304 cb 18 rate 48000 ch 1 bits 16
+end types 00000001
+detach 00000000
+rate 12345 accept 00000000
+attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/1152 cb 18 rate 12345 ch 1 bits 16
+end types 00000001
+detach 00000000
+three attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/6912 cb 18 rate 44100 ch 3 bits 16
+end types 00000001
+three detach 00000000
 done

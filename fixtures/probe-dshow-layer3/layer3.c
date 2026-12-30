@@ -23,12 +23,13 @@ int memcmp(const void *a,const void *b,size_t n)
 
 static const GUID decoder = {0x38be3000,0xdbf4,0x11d0,
                              {0x86,0x0e,0,0xa0,0x24,0xcf,0xef,0x6d}};
+int _fltused;
 static HANDLE log_file;
 static IPin source, sink;
 static IMemInputPin renderer;
 static IMemAllocator *output;
 static BYTE data[20000];
-static int samples, audible;
+static int samples, audible, refusal, notices;
 
 static void put(const char *fmt, ...)
 {
@@ -76,9 +77,15 @@ static HRESULT WINAPI disconnect(IPin *p) { put("disconnect\r\n"); return S_OK; 
 static HRESULT WINAPI eos(IPin *p) { put("sink eos\r\n"); return S_OK; }
 static HRESULT WINAPI begin(IPin *p) { put("sink begin\r\n"); return S_OK; }
 static HRESULT WINAPI end(IPin *p) { put("sink end\r\n"); return S_OK; }
+static HRESULT WINAPI segment(IPin *p, REFERENCE_TIME a, REFERENCE_TIME b, double rate)
+{
+    put("sink segment %d %d\r\n",(int)a,(int)b);
+    return S_OK;
+}
 static HRESULT WINAPI get(IMemInputPin *p,IMemAllocator **out)
 {
     put("get allocator\r\n");
+    if(refusal==1){*out=NULL;return VFW_E_NO_ALLOCATOR;}
     *out=output;
     IMemAllocator_AddRef(output);
     return S_OK;
@@ -86,6 +93,13 @@ static HRESULT WINAPI get(IMemInputPin *p,IMemAllocator **out)
 static HRESULT WINAPI requirements(IMemInputPin *p,ALLOCATOR_PROPERTIES *prop)
 {
     put("requirements\r\n");
+    if(refusal==4) {
+        prop->cBuffers=20;
+        prop->cbBuffer=8192;
+        prop->cbAlign=4;
+        prop->cbPrefix=8;
+        return S_OK;
+    }
     return E_NOTIMPL;
 }
 static HRESULT WINAPI notify(IMemInputPin *p,IMemAllocator *a,BOOL ro)
@@ -94,6 +108,9 @@ static HRESULT WINAPI notify(IMemInputPin *p,IMemAllocator *a,BOOL ro)
     IMemAllocator_GetProperties(a,&actual);
     put("allocator %d ro %d count %d size %d align %d prefix %d\r\n",
         a==output,ro,actual.cBuffers,actual.cbBuffer,actual.cbAlign,actual.cbPrefix);
+    notices++;
+    if (refusal==2 && a==output) return E_FAIL;
+    if (refusal==3) return E_FAIL;
     return S_OK;
 }
 static HRESULT WINAPI receive(IMemInputPin *p,IMediaSample *s)
@@ -112,7 +129,7 @@ static HRESULT WINAPI receive(IMemInputPin *p,IMediaSample *s)
 }
 static IPinVtbl pin_methods={
     (void*)qi,(void*)ref,(void*)ref,NULL,sink_accept,disconnect,NULL,NULL,
-    NULL,direction,NULL,NULL,types,NULL,eos,begin,end
+    NULL,direction,NULL,NULL,types,NULL,eos,begin,end,segment
 };
 static IMemInputPinVtbl methods={
     (void*)qi,(void*)ref,(void*)ref,get,notify,requirements,receive
@@ -264,6 +281,14 @@ static void probe(void)
     check("commit",IMemAllocator_Commit(a));
     CoCreateInstance(&CLSID_MemoryAllocator,NULL,CLSCTX_INPROC_SERVER,
                      &IID_IMemAllocator,(void**)&output);
+    for(refusal=1;refusal<=4;refusal++) {
+        notices=0;
+        put("refusal %d\r\n",refusal);
+        check("connect fallback",IPin_Connect(out,&sink,NULL));
+        put("notices %d\r\n",notices);
+        check("disconnect fallback",IPin_Disconnect(out));
+    }
+    refusal=0;
     check("connect",IPin_Connect(out,&sink,NULL));
     check("again",IPin_Connect(out,&sink,NULL));
     check("get sample",IMemAllocator_GetBuffer(a,&s,NULL,NULL,0));
@@ -277,12 +302,30 @@ static void probe(void)
     IMediaSample_SetTime(s,&start,&stop);
     IMediaSample_SetActualDataLength(s,0);
     check("stopped",IMemInputPin_Receive(input,s));
+    {
+        IPin *p=NULL;
+        AM_MEDIA_TYPE mt;
+        check("source",IPin_ConnectedTo(in,&p));
+        put("source match %d\r\n",p==&source);
+        check("sink",IPin_ConnectedTo(out,&p));
+        put("sink match %d\r\n",p==&sink);
+        check("input type",IPin_ConnectionMediaType(in,&mt));
+        put("input format %x\r\n",mt.subtype.Data1);
+        check("output type",IPin_ConnectionMediaType(out,&mt));
+        put("output format %x\r\n",mt.subtype.Data1);
+        check("accept output",IPin_QueryAccept(out,&mt));
+    }
     check("pause",IBaseFilter_Pause(f));
     check("active disconnect",IPin_Disconnect(out));
     check("run",IBaseFilter_Run(f,0));
+    check("segment",IPin_NewSegment(in,100,200,1.0));
     check("begin",IPin_BeginFlush(in));
+    CopyMemory(buf,data,1000);
+    IMediaSample_SetActualDataLength(s,1000);
     check("flushing",IMemInputPin_Receive(input,s));
+    put("count flushing %d\r\n",samples);
     check("end",IPin_EndFlush(in));
+    samples=audible=0;
     for(i=0;i<(int)size;i+=1000) {
         int n=(int)size-i>1000?1000:(int)size-i;
         CopyMemory(buf,data+i,n);
@@ -298,6 +341,12 @@ static void probe(void)
         check("multiple",IMemInputPin_ReceiveMultiple(input,&s,1,&done));
         put("processed %d\r\n",done);
     }
+    for(i=0;i<2;i++) {
+        CopyMemory(buf,data,size);
+        IMediaSample_SetActualDataLength(s,size);
+        check("whole tone",IMemInputPin_Receive(input,s));
+        put("count %d\r\n",samples);
+    }
     check("eos",IPin_EndOfStream(in));
     put("samples %d audible %d\r\n",samples,audible>0);
     IMediaSample_Release(s);
@@ -306,13 +355,22 @@ static void probe(void)
     check("disconnect In",IPin_Disconnect(in));
     wave.wfx.nChannels=1;
     wave.wfx.nSamplesPerSec=22050;
-    check("mono 22",IPin_ReceiveConnection(in,&source,&t));
-    formats(out);
-    check("mono disconnect",IPin_Disconnect(in));
+    {
+        static DWORD rates[]={8000,11025,12000,16000,22050,24000,32000,44100,48000,12345};
+        for(i=0;i<10;i++) {
+            wave.wfx.nSamplesPerSec=rates[i];
+            put("rate %d ",rates[i]);
+            check("accept",IPin_QueryAccept(in,&t));
+            check("attach",IPin_ReceiveConnection(in,&source,&t));
+            formats(out);
+            check("detach",IPin_Disconnect(in));
+        }
+    }
     wave.wfx.nSamplesPerSec=44100;
-    check("mono 44",IPin_ReceiveConnection(in,&source,&t));
+    wave.wfx.nChannels=3;
+    check("three attach",IPin_ReceiveConnection(in,&source,&t));
     formats(out);
-    check("mono disconnect",IPin_Disconnect(in));
+    check("three detach",IPin_Disconnect(in));
     IMemAllocator_Release(a);
     IMemAllocator_Release(output);
     IMemInputPin_Release(input);

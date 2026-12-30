@@ -38,3 +38,15 @@ subtype. With stereo input at 44,100 Hz it negotiates 16 buffers of
 stereo samples each span 261,224 units of 100 ns. The six input chunks
 bring the output count to 2, 4, 7, 9, 11 and 14. The probe checks the
 delivery of nonzero samples without comparing decoder rounding.
+
+When the renderer declines to supply an allocator or refuses its own at
+notification, Windows offers another. If the renderer refuses both,
+Windows disconnects it. A request for 20 buffers of 8,192 bytes with
+alignment 4 and prefix 8 yields 16 buffers of 4,608 bytes with alignment
+4 and prefix 8. Even a header with a nonstandard rate or three channels
+gets a corresponding PCM type. The probe tests those declarations only,
+without trying to play them.
+
+Windows delivers two samples for a fresh chunk between BeginFlush and
+EndFlush. Starting over after EndFlush, then sending the entire tone
+twice more, brings the count to 42 samples before end of stream.
