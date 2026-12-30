@@ -69,6 +69,14 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
             CloseHandle(port);
             check("closed", port, 0);
         } else put("open failed %lu\r\n", GetLastError());
+        port = CreateFileA("COM2", GENERIC_READ | GENERIC_WRITE, 0,
+                           NULL, OPEN_EXISTING, 0, NULL);
+        if (port != INVALID_HANDLE_VALUE) {
+            check("COM2", port, 0);
+            put("SetupComm COM2=%d\r\n", SetupComm(port, 1234, 5678));
+            check("COM2 resized", port, 0);
+            CloseHandle(port);
+        } else put("open failed %lu\r\n", GetLastError());
     }
     put("done\r\n");
     CloseHandle(file);

@@ -25,6 +25,12 @@ and receive queue sizes, initially 0 and 4096, then the requested sizes
 in that order after SetupComm. Invalid, ordinary file and closed handles
 fail with error 6 and leave the buffer untouched.
 
+COM2 returns the same record as COM1, both on opening the port and after
+resizing. These are the defaults and queue sizes the integration test
+checks on COM2. The short case changes the declared length only. All
+calls here supply 80 writable bytes, so these results do not establish
+how Windows handles a null or inaccessible destination.
+
 The name resolves. The reference DLL's PE ordinal is 326 according to
 src/win32/ordinals/kernel32_dll.txt. GetProcAddress by number on KERNEL32
 returns NULL for 326, and no ordinal from 315 through 340 resolves to
