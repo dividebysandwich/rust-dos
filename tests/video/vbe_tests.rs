@@ -618,6 +618,7 @@ fn machine_with(adapter: Adapter, modes: &str, memory: &str) -> Box<Cpu> {
         adapter,
         ..Default::default()
     };
+    cpu.bus.configure_voodoo(adapter.voodoo_board());
     bios::install(&mut cpu.bus, setup);
     cpu
 }
@@ -795,6 +796,7 @@ fn every_bank_is_reached_in_protected_mode() {
             adapter,
             ..Default::default()
         };
+        cpu.bus.configure_voodoo(adapter.voodoo_board());
         bios::install(&mut cpu.bus, setup);
         set_mode(cpu, 0x101);
         let banks = memory as u16 * 16;
