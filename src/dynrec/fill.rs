@@ -22,7 +22,7 @@ use crate::cpu::alu;
 use crate::cpu::{Cpu, Seg};
 
 /// The fewest iterations left for the code to ask for `run`, and the
-/// fewest that `run` does at once: a call costs about as much as a few.
+/// fewest that `run` does at once, so that no call is made for a few.
 pub const MIN_LEFT: u32 = 16;
 const MIN_RUN: u32 = 8;
 
@@ -31,8 +31,9 @@ const MIN_RUN: u32 = 8;
 const MAX_LEN: usize = 8;
 
 /// The iterations the code runs without asking again after `run` found
-/// memory it doesn't write (`BlockData::fill_skip`): a loop may fill other
-/// memory next, or be past the code in this one.
+/// memory it doesn't write, or a value it can't load
+/// (`BlockData::fill_skip`): a loop may fill other memory next, or be past
+/// the code in this one.
 const SKIP: u8 = 64;
 
 /// A register's number or a constant.
@@ -401,18 +402,23 @@ impl FillLoop {
             return Done::None;
         }
         let user = cpu.user();
-        let Some(phys) = cpu.translated_write(lin, user) else {
+        let Some(phys) = cpu.translated_for(lin, true, user) else {
             return Done::None;
         };
         let (value, from) = match self.load {
             None => (of(cpu, self.value), None),
             Some((_, from)) => {
+                // (The address stays the same, and so would the answer at
+                // the next iteration: the value goes on in the next page,
+                // or the page written has the same place in the TLB, which
+                // it takes at each store. Only a page not read yet will be
+                // in the TLB then.)
                 let lin = from.at(|r| reg(cpu, r));
                 if lin & 0xFFF > 0x1000 - 4 {
-                    return Done::None;
+                    return Done::Miss;
                 }
                 let Some(from) = cpu.translated(lin, user) else {
-                    return Done::None;
+                    return Done::Miss;
                 };
                 if !cpu.bus.is_plain_ram(from as usize, 4) {
                     return Done::Miss;
@@ -432,6 +438,12 @@ impl FillLoop {
         }
         if !ram && !cpu.bus.in_lfb(first(n), len(n)) {
             return Done::Miss;
+        }
+        if !ram && cpu.bus.toadforce_queued() {
+            // The first write runs the commands that wait for the card,
+            // and with them the next timer event may come sooner than the
+            // deadline below: the code's own store runs them.
+            return Done::None;
         }
         // The iterations that end before the timer deadline with the bus
         // time of their writes, and leave the next one room, so that no
@@ -514,8 +526,10 @@ enum Carry {
 
 /// What `FillLoop::run` did.
 enum Done {
-    /// Nothing this time, or nothing as this memory isn't one it writes.
+    /// Nothing this time: the next iteration may find more to do.
     None,
+    /// Nothing, as this memory isn't one it writes or loads the value from,
+    /// which the next iterations would find too.
     Miss,
     /// `n` iterations, the first at `phys`.
     Some {

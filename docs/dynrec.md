@@ -230,16 +230,19 @@ the flags, the instruction count, the bus time and the counts for
 `cycles=auto` as the iterations one by one would. It does none, and the
 code runs an iteration as ever:
 
-- where the TLB doesn't hold the page written or read, or a segment
-  isn't flat;
+- where the TLB doesn't hold the page written;
+- where the value it loads isn't in one page of RAM that the TLB holds;
 - into RAM with code in it, or over the value it loads;
 - into other memory than RAM and the linear frame buffer;
-- so near the timer deadline that a store or a check would come close to
-  it.
+- into the frame buffer while commands wait for a ToadForce: the first
+  write there runs them, and the next timer event may come sooner then;
+- where fewer than eight iterations are left in the page or before the
+  timer deadline, which no store or check of theirs may come close to;
+- while a proof of an idle loop watches what the program does.
 
-After an answer about the memory (the second and third) the code runs 64
-iterations before it asks again. `/api/stats` counts the runs (`dynrec.calls.fills`) and their iterations
-(`filled`).
+After an answer about the memory (the second to the fourth) the code runs
+64 iterations before it asks again. `/api/stats` counts the runs
+(`dynrec.calls.fills`) and their iterations (`filled`).
 
 ### Exactness at run time
 
