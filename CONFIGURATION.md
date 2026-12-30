@@ -3024,6 +3024,10 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
   setting, is an error, and Rust-DOS doesn't start with the
   configuration. [Game fixes](#game-fixes) lists them. A change takes
   effect at the DOS prompt.
+* `bypass_wrappers` gives a Windows game the built-in Windows' own DLLs
+  in place of the [wrappers](#wrappers-beside-a-game) that Rust-DOS
+  knows, and the music files that come with one as an audio CD: `true`
+  (the default) or `false`. A change takes effect when a game starts.
 * `known_good_notice` shows a notice as a game starts with a
   configuration that its [metadata file](#game-metadata) calls
   known-good, or a warning if it has changed since: `true` (the
@@ -5304,6 +5308,39 @@ a row in the table above. Write it for the game's last patched version,
 with the last official patch installed (as the game shipped, if it had
 none), or for GOG's release. A fix for any other version needs a
 maintainer's approval first.
+
+## Wrappers beside a game
+
+Releases for today's Windows, such as GOG's, put DLLs beside some old
+games that stand in for parts of the old Windows: nGlide for a 3dfx
+card, ogg-winmm for the music CD, and others for DirectDraw. The
+built-in Windows has those parts itself. Rust-DOS knows many of these
+files by their name, size and SHA-256 (`LIST` in `src/wrappers.rs`), and
+doesn't load them:
+
+* The game gets the built-in DLL of that name, or no such DLL where the
+  machine has none: Glide without a 3dfx card (`machine=svga_voodoo3` or
+  `voodoo=true`).
+* A folder `Music` with `Track02.ogg` and so on beside ogg-winmm is an
+  audio CD, in the first free drive letter from D: on, when the game
+  starts. A track that has no file is 4 seconds of silence, and track 1
+  without one a data track, so that the others keep their numbers. If
+  you mounted a CD drive yourself, no other is added. The game's folder
+  has to be on the host, or in an archive, and not in a disk image.
+
+The log has a `[wrapper]` line for each. Nothing on your disk changes,
+and a DLL that isn't on the list loads as before.
+`bypass_wrappers=false` in `[emulator]` turns all of this off.
+
+Files that a release changed the game itself to use are not on the list,
+as the game doesn't start without them: `patch.dll` of Omikron,
+`win32.dll` of Interstate '76 and `_inmm.dll` of Dark Reign and Dark
+Reign 2.
+
+You can mount such a folder yourself too, with
+`MOUNT D "C:\GAMES\GAME\Music" -t cdrom`: a folder that holds nothing but
+files named `Track02.ogg` and so on (Ogg Vorbis, FLAC, MP3 or WAVE) is
+an audio CD.
 
 ## RetroAchievements
 

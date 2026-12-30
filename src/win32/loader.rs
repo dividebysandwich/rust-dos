@@ -815,7 +815,8 @@ fn find_file(l: &Loader, name: &str, file: &str) -> Option<String> {
         // The path `load_module` looks for a loaded module at, so the
         // module is found again by the path it was loaded from.
         let path = module_path(disk, name)?;
-        return disk.is_file(&path).then_some(path);
+        let loads = disk.is_file(&path) && crate::wrappers::at(l.bus, &path).is_none();
+        return loads.then_some(path);
     }
     search_path(l, file)
 }
@@ -869,7 +870,9 @@ fn search_path(l: &Loader, relative: &str) -> Option<String> {
         .find(|p| {
             let fallback = relative == super::iphlpapi::DLL.name
                 || relative.eq_ignore_ascii_case(super::mfc42::DLL.name);
-            disk.is_file(p) && (!fallback || !disk.is_system_entry(p))
+            disk.is_file(p)
+                && (!fallback || !disk.is_system_entry(p))
+                && crate::wrappers::at(l.bus, p).is_none()
         })
         .and_then(|p| disk.qualify_path(&p))
 }
@@ -1154,6 +1157,15 @@ pub(super) fn load_module(
     };
     if file.is_empty() {
         return Err(not_found());
+    }
+
+    // A known wrapper by its path: the DLL it stands in for, by its name.
+    if own_file
+        && let Some(path) = module_path(&l.bus.disk, name)
+        && let Some(wrapper) = crate::wrappers::at(l.bus, &path)
+    {
+        crate::wrappers::left_out(l.bus, &path, wrapper);
+        return load_module(l, &file, flags, importer);
     }
 
     // A built-in DLL, by its name alone or in the system directory. Under

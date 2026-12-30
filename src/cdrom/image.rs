@@ -190,6 +190,8 @@ pub struct CdImage {
     /// A cell, as the drive's setting can change while the image is in
     /// it (`DiskController::set_cd_pregap`).
     pregap_unreadable: Cell<bool>,
+    /// Its tracks are a folder's audio files (`from_track_files`).
+    track_files: bool,
 }
 
 /// The last `count` sectors of the first track's two-second pregap, up to
@@ -942,6 +944,7 @@ impl CdImage {
             lead_file: None,
             takes_lead_file: false,
             pregap_unreadable: Cell::new(false),
+            track_files: false,
         }
     }
 
@@ -974,6 +977,62 @@ impl CdImage {
         let len = disc.sectors as u64 * DATA_SECTOR as u64;
         let source = Source::Folder(disc, RefCell::new(Default::default()));
         Self::bare(root, Backing { source, data_offset: 0, len, swap: false })
+    }
+
+    /// The disc whose tracks are the audio files `files` (each with its
+    /// track's number) of the host folder `dir` (`tracks::find`). A number
+    /// with no file, up to the last one, is a track too, so that each
+    /// file keeps its own: track 1 a data track, as the discs of games
+    /// have there, and any other silence. Each is 4 seconds long, as
+    /// short as a CD's tracks may be.
+    pub fn from_track_files(dir: &Path, files: &[(u8, PathBuf)]) -> Result<Self, String> {
+        const MISSING: u32 = 4 * 75;
+        let mut image = CdImage::new(dir, Vec::new(), Vec::new());
+        image.track_files = true;
+        let last = files.iter().map(|&(number, _)| number).max().unwrap_or(0);
+        let mut next = 0;
+        for number in 1..=last {
+            let track = match files.iter().find(|&&(n, _)| n == number) {
+                Some((_, path)) => {
+                    let wave = path
+                        .extension()
+                        .is_some_and(|e| e.eq_ignore_ascii_case("wav"));
+                    let format = if wave {
+                        FileFormat::Wave
+                    } else {
+                        FileFormat::Compressed
+                    };
+                    let backing = Backing::open(path, format)?;
+                    let size = RAW_SECTOR as u64;
+                    let end = next + (backing.len / size) as u32;
+                    let data = Span::new(next, end, image.files.len(), 0, size);
+                    image.files.push(backing);
+                    Track::stored(number, TrackMode::Audio, next, next, end, data)
+                }
+                None => {
+                    let mode = if number == 1 {
+                        TrackMode::Mode1_2048
+                    } else {
+                        TrackMode::Audio
+                    };
+                    let none = Span::new(next, next, 0, 0, mode.sector_size());
+                    let end = next + MISSING;
+                    let mut track = Track::stored(number, mode, next, next, end, none);
+                    track.spans.clear();
+                    track
+                }
+            };
+            next = track.end;
+            image.tracks.push(track);
+        }
+        Ok(image)
+    }
+
+    /// Whether this disc's tracks are a host folder's audio files
+    /// (`from_track_files`): it has no file system, not even where it has
+    /// a data track.
+    pub fn is_track_files(&self) -> bool {
+        self.track_files
     }
 
     /// Whether this disc was made from a host folder.

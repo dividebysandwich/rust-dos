@@ -397,6 +397,10 @@
 # separated by commas. CONFIGURATION.md's "Game fixes" lists them.
 #game_fixes=true
 #game_fixes_off=
+# Give a Windows game the built-in Windows' own DLL in place of a known
+# wrapper beside it (nGlide, ogg-winmm and others in GOG's releases), and
+# its music files as an audio CD: true (the default) or false.
+#bypass_wrappers=true
 # Say so for a moment as a game starts with a configuration that its
 # metadata file calls known-good: true (the default) or false.
 # CONFIGURATION.md's "Game metadata" describes the file.

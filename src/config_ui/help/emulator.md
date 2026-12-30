@@ -724,6 +724,17 @@ A configuration can also list the only fixes it allows, as
 shows **only listed** or **none**, until you pick **on** or **off**,
 which replaces the list.
 
+# Leave out wrappers {#bypass-wrappers}
+
+Releases for today's Windows, such as GOG's, put DLLs beside some games
+that stand in for parts of the old Windows: nGlide for a 3dfx card,
+ogg-winmm for the music CD, and others for DirectDraw. When this is
+**on** (the default), a Windows game gets Rust-DOS's own DLL in place of
+the ones that Rust-DOS knows, and the music that came with ogg-winmm
+becomes an audio CD in a drive of its own, unless you mounted a CD. Other
+DLLs aren't touched, and nothing on your disk changes. **off** gives the
+game the DLLs as they are. Takes effect when a game starts.
+
 # Known-good notice {#known-good-notice}
 
 A game can come with a metadata file that says someone validated that

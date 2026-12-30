@@ -197,6 +197,8 @@ pub struct Settings {
     pub game_fixes: bool,
     pub game_fixes_only: Option<Vec<String>>,
     pub game_fixes_off: Vec<String>,
+    /// Leave out the known wrappers beside a game (`wrappers`).
+    pub bypass_wrappers: bool,
     /// Show a notice as a game starts with a configuration that its
     /// metadata calls known-good (`known_good_notice`, metadata.rs).
     pub known_good_notice: bool,
@@ -314,6 +316,7 @@ impl Default for Settings {
             game_fixes: true,
             game_fixes_only: None,
             game_fixes_off: Vec::new(),
+            bypass_wrappers: true,
             known_good_notice: true,
             sound: SoundConfig::default(),
             disk: DiskSettings::default(),
@@ -506,6 +509,7 @@ impl Settings {
             game_fixes: config.game_fixes.unwrap_or(default.game_fixes),
             game_fixes_only: config.game_fixes_only.clone(),
             game_fixes_off: config.game_fixes_off.clone().unwrap_or(default.game_fixes_off),
+            bypass_wrappers: config.bypass_wrappers.unwrap_or(default.bypass_wrappers),
             known_good_notice: config.known_good_notice.unwrap_or(default.known_good_notice),
             keyboard_layout: config.keyboard_layout.unwrap_or(default.keyboard_layout),
             sound: config.sound.clone(),
@@ -816,6 +820,7 @@ pub(super) fn entries(settings: &Settings, home: Option<&Path>) -> Vec<(Section,
         (Emulator, "rewind_interval", Some((f64::from(settings.rewind_interval_ms) / 1000.0).to_string())),
         (Emulator, "idle_skip", yes_no(settings.idle_skip)),
         (Emulator, "idle_hint", yes_no(settings.idle_hint)),
+        (Emulator, "bypass_wrappers", yes_no(settings.bypass_wrappers)),
         (Emulator, "known_good_notice", yes_no(settings.known_good_notice)),
         (
             Emulator,

@@ -255,6 +255,24 @@ impl DiskController {
         // An archive without the folder for its changes can't be written.
         let unwritable = overlaid.as_ref().is_some_and(|o| o.upper.is_none());
 
+        // A folder of a disc's audio tracks is that disc.
+        let mut storage = Storage::Host(root.clone());
+        let mut default_label = DEFAULT_LABEL.to_string();
+        if kind == DriveKind::CdRom
+            && let Some(tracks) = crate::cdrom::tracks::find(&root)
+        {
+            let disc = CdImage::from_track_files(&root, &tracks)
+                .and_then(|image| Self::cd_storage(image, &opts, self.cd_pregap));
+            match disc {
+                Ok((_, disc, label, _)) => (storage, default_label) = (disc, label),
+                Err(e) => self.notes.push(format!(
+                    "{}: a disc of files, not of audio tracks: {}",
+                    crate::mount::display_host_path(path),
+                    e
+                )),
+            }
+        }
+
         self.close_drive_files(drive);
         // Another drive on the same folder (SUBST D: C:\, a game's folder
         // that is its CD too) goes on with the free space it has.
@@ -269,9 +287,9 @@ impl DiskController {
         }
         let new = Drive {
             kind,
-            storage: Storage::Host(root),
+            storage,
             current_dir: String::new(),
-            label: Self::label_for(&opts, DEFAULT_LABEL),
+            label: Self::label_for(&opts, &default_label),
             set_label: None,
             read_only: opts.read_only || kind == DriveKind::CdRom || unwritable,
             mount: Some(spec),
@@ -603,7 +621,8 @@ impl DiskController {
         image.set_pregap_unreadable(pregap == CdPregap::Unreadable);
         // A disc of only audio tracks has no file system. Windows 98's
         // CDFS calls it "Audio CD".
-        let (files, volume_label, win32_label, sectors, long_names) = match image.data_track() {
+        let volume = image.data_track().filter(|_| !image.is_track_files());
+        let (files, volume_label, win32_label, sectors, long_names) = match volume {
             Some(_) => {
                 let volume = crate::cdrom::iso9660::read_volume(&image)?;
                 let names = volume.long_names;

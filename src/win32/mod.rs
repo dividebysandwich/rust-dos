@@ -2507,6 +2507,9 @@ pub(crate) fn create_process_from(
     } else {
         None
     };
+    if !win16 {
+        crate::wrappers::program_starts(&mut cpu.bus, path);
+    }
     let loaded = loader::load(cpu, path, line, file, environment, win16)?;
     let mut process = loaded.process;
     process.console_startup_title.0 = title;

@@ -109,6 +109,7 @@ impl Item {
             VersionCheck => ("emulator", &["version_check"]),
             Almanac => ("emulator", &["almanac_auto_lookup"]),
             GameFixes => ("emulator", &["game_fixes"]),
+            BypassWrappers => ("emulator", &["bypass_wrappers"]),
             KnownGoodNotice => ("emulator", &["known_good_notice"]),
             Rewind => ("emulator", &["rewind"]),
             RewindMemory => ("emulator", &["rewind_memory"]),
