@@ -226,9 +226,18 @@ pub struct Disc<'a> {
 /// The protections `disc` carries, one entry for each, in the order of
 /// `Kind`, and the notes they have for `image`.
 pub fn notes(image: &Image, disc: &Disc) -> Vec<String> {
+    notes_with_cue(image, disc, None)
+}
+
+/// At mount time the CUE path lets a note name companion files.
+pub(super) fn notes_with_cue(
+    image: &Image,
+    disc: &Disc,
+    cue: Option<&std::path::Path>,
+) -> Vec<String> {
     found(disc)
         .iter()
-        .flat_map(|f| note(image, disc, f))
+        .flat_map(|f| note(image, disc, f, cue))
         .collect()
 }
 
@@ -312,7 +321,7 @@ pub fn found(disc: &Disc) -> Vec<Found> {
 
 /// The notes for protection `found` on an image that lacks something its
 /// check reads, each a line of the log.
-fn note(image: &Image, disc: &Disc, found: &Found) -> Vec<String> {
+fn note(image: &Image, disc: &Disc, found: &Found, cue: Option<&std::path::Path>) -> Vec<String> {
     let shown = &image.shown;
     let named = if found.version.is_empty() {
         found.kind.name().to_string()
@@ -362,11 +371,28 @@ fn note(image: &Image, disc: &Disc, found: &Found) -> Vec<String> {
                 ),
             };
             if let Some(lacks) = dpm.filter(|_| !image.dpm) {
+                let beside = |ext| cue.and_then(|p| super::image::cue_companion(p, ext));
+                let keep = "Keep the original .sub or .subcode file beside the .mds, if present";
+                let advice = if let Some(file) = beside("mds") {
+                    format!(
+                        "Try mounting {file} instead of the CUE sheet. The .mds may contain \
+                         the DPM data. {keep}"
+                    )
+                } else if let Some(file) = beside("dpm.json") {
+                    format!(
+                        "rust-dos found {file} beside the CUE sheet but cannot read DPM data \
+                         from it directly. Use disc-archiver to convert the existing rip with \
+                         those measurements to MDS and mount the .mds. {keep}"
+                    )
+                } else {
+                    "To keep it, dump the disc with disc-archiver on Windows, which measures \
+                     the DPM data by itself on a SecuROM 4.8 disc and writes it into its .mds, \
+                     and mount the .mds"
+                        .to_string()
+                };
                 said.push(format!(
-                    "{} is a {} disc ({}), and the image lacks {}. To keep it, dump the disc \
-                     with disc-archiver on Windows, which measures the DPM data by itself on \
-                     a SecuROM 4.8 disc and writes it into its .mds, and mount the .mds",
-                    shown, named, found.how, lacks
+                    "{} is a {} disc ({}), and the image lacks {}. {}",
+                    shown, named, found.how, lacks, advice
                 ));
             }
             said
