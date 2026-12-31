@@ -128,6 +128,14 @@ pub fn reported_guard_band(cpu: &Cpu, kind: Kind) -> [f32; 4] {
     }
 }
 
+/// Whether the device `id` reports a guard band. A software device does:
+/// Direct3D's RGB one clips at a band of its own.
+pub fn has_guard_band(cpu: &mut Cpu, id: u32) -> bool {
+    let kind = super::device::lend(cpu, id, |cpu, d| (d.model == 0).then(|| kind_of(cpu, d)));
+    kind.flatten()
+        .is_none_or(|kind| reported_guard_band(cpu, kind) != [0.0; 4])
+}
+
 /// The lights a card of `kind` has on at once where it transforms and
 /// lights vertices itself, which a card that does has Direct3D 7's T&L
 /// HAL device for, beside the HAL one. None on a card that doesn't.

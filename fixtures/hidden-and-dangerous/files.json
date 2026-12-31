@@ -1,0 +1,14 @@
+{
+ "args": {
+  "game": {
+   "HD/h&d.exe": "b460ec1a96bb7f27281e363c33ef2055",
+   "HD/i3d.dll": "b024101cdec45b6e296bc3c298cb5be7",
+   "HD/igraph.dll": "80eea1b7065f46c7152ad66e22112f69",
+   "HD/Ijoy.dll": "3a744d5ff6291e0a271047d16a2f35de",
+   "HD/isnd.dll": "c0d59f0e8ee957bbd2ef189be81d9f53",
+   "HD/Maps.dta": "0b4c772a59b4764bb0f53d743069e3bd",
+   "HD/Missions.dta": "930a066a17fcb9ae331755bf43425ce3",
+   "HD/PATCH1_3.DTA": "88bf8e9047f93ed91247eea3fd5969e2"
+  }
+ }
+}

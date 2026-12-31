@@ -394,6 +394,17 @@ impl ViewMap {
         [x0.min(x1), x0.max(x1), y0.min(y1), y0.max(y1)]
     }
 
+    /// The viewport on the screen: x from, to, y from, to.
+    pub fn rectangle(&self) -> [f32; 4] {
+        let b = &self.bounds;
+        [
+            self.ox + b[0] * self.sx,
+            self.ox + b[1] * self.sx,
+            self.oy - b[3] * self.sy,
+            self.oy - b[2] * self.sy,
+        ]
+    }
+
     /// Use a reported guard band for the side-plane clip codes. Four
     /// zeros mean no guard band, so the viewport remains the limit.
     pub(crate) fn set_clip_band(&mut self, band: [f32; 4]) {
@@ -623,7 +634,9 @@ pub struct Setup {
     /// the guard band the device reports.
     pub guard_band: [f32; 4],
     /// Whether transformed vertices are cut at the depths 0 and 1
-    /// when the setup clips. A ToadForce does without: with the depth
+    /// when the setup clips. They aren't where a program turned
+    /// clipping off with the switch that its version passes over
+    /// (`draw::setup_of`). A ToadForce does without: with the depth
     /// test on it leaves out each pixel whose depth is outside 0 to 1,
     /// and with it off it draws them, as Direct3D's cards were
     /// measured to with a program's own transformed vertices. The
@@ -1260,20 +1273,13 @@ fn plane_distances(setup: &Setup, world: [f32; 4]) -> [f32; 6] {
 
 /// What the vertices `input` add to the clip status, worked out without
 /// keeping them: the intersection and the union of their clip codes
-/// and, with `want_extents`, their extents as `extents` gives them.
-/// With `rhw` they are transformed already, and `transformed_clip_of`
-/// takes their x, y and z. None for no vertices.
+/// and, with `left_out`, their extents as `extents` gives them. None for
+/// no vertices.
 pub fn clip_of(
     setup: &Setup,
-    rhw: bool,
     input: impl IntoIterator<Item = Vertex>,
-    want_extents: bool,
+    left_out: Option<u32>,
 ) -> Option<(u32, u32, Option<[f32; 4]>)> {
-    let input = input.into_iter();
-    if rhw {
-        let positions = input.map(|v| [v.position[0], v.position[1], v.position[2]]);
-        return transformed_clip_of(positions, want_extents);
-    }
     let mut placer = Placer::of(setup);
     let tween = match setup.blend {
         Some(Blend::Tween(f)) => Some(f),
@@ -1292,11 +1298,7 @@ pub fn clip_of(
             ..Processed::default()
         };
         p.code = codes(setup, &p);
-        let e = if want_extents {
-            extents(setup, std::slice::from_ref(&p))
-        } else {
-            None
-        };
+        let e = left_out.and_then(|codes| extents(setup, std::slice::from_ref(&p), codes));
         out = Some(match out {
             None => (p.code, p.code, e),
             Some((intersection, union, extents)) => (
@@ -1307,25 +1309,6 @@ pub fn clip_of(
         });
     }
     out
-}
-
-/// `clip_of` for transformed vertices at `positions`, their x, y and z,
-/// which is all of them it reads. They add no codes, and with
-/// `want_extents` their extents as `extents` gives them for the vertices
-/// `transformed` makes: from x and y, those with a coordinate that isn't
-/// finite left out (their w is 1). Without extents the first one says
-/// all, and the others aren't read. None for no vertices.
-pub fn transformed_clip_of(
-    positions: impl IntoIterator<Item = [f32; 3]>,
-    want_extents: bool,
-) -> Option<(u32, u32, Option<[f32; 4]>)> {
-    let mut positions = positions.into_iter();
-    let first = positions.next()?;
-    if !want_extents {
-        return Some((0, 0, None));
-    }
-    let positions = std::iter::once(first).chain(positions);
-    Some((0, 0, transformed_extents(positions)))
 }
 
 /// The extents of transformed vertices at `positions`, their x, y and z:
@@ -2398,38 +2381,119 @@ pub fn clip_union(verts: &[Processed]) -> (u32, u32) {
     (intersection, union)
 }
 
-/// How far the extents of vertices that Direct3D transforms reach past
-/// them on each side, in pixels.
-pub const EXTENTS_MARGIN: f32 = 1.0;
-
 /// The bounding rectangle of the vertices on the screen: x from, to, y
-/// from, to. Vertices that Direct3D transforms widen it by
-/// `EXTENTS_MARGIN` on each side, and those the program gives
-/// transformed (`tl`) don't. That is what DirectX 7's GetClipStatus
-/// reports on Windows 95 after DrawPrimitive and DrawIndexedPrimitive
-/// of triangles: `tests/win32/data/win95-d3d-clip-extents/` has the
-/// probe (#2889). So the rectangle takes in the pixels a triangle fills
-/// at its edges: The Sims rounds it to whole pixels to know what to
-/// restore under a Sim. ProcessVertices, execute buffers, points and
-/// lines get the same margin, which the probe didn't try.
-pub fn extents(setup: &Setup, verts: &[Processed]) -> Option<[f32; 4]> {
+/// from, to. The ones with a code of `left_out` don't count. Those of
+/// D3DCLIP_FRONT and BACK take in every one behind the eye: without them
+/// such a vertex counts where the division by its w puts it, and one with
+/// a w of 0 past the viewport's edge.
+pub fn extents(setup: &Setup, verts: &[Processed], left_out: u32) -> Option<[f32; 4]> {
     let mut e: Option<[f32; 4]> = None;
-    for v in verts
-        .iter()
-        .filter(|v| finite(v) && (v.tl || v.clip[3] > 0.0))
-    {
+    for v in verts.iter().filter(|v| v.code & left_out == 0 && finite(v)) {
         // Where `screen` puts it, without its colors and coordinates.
-        let (x, y, m) = if v.tl {
-            (v.clip[0], v.clip[1], 0.0)
+        let (x, y) = if v.tl {
+            (v.clip[0], v.clip[1])
         } else {
             let [x, y, ..] = setup.view_map.screen(v.clip);
-            (x, y, EXTENTS_MARGIN)
+            (x, y)
         };
-        let r = [x - m, x + m, y - m, y + m];
-        e = Some(match e {
-            None => r,
-            Some(e) => [e[0].min(r[0]), e[1].max(r[1]), e[2].min(r[2]), e[3].max(r[3])],
-        });
+        e = merge_extents(e, Some([x, x, y, y]));
+    }
+    e
+}
+
+/// The bounding rectangle of the corners that clipping, at the user's
+/// planes too, gives the primitives `prims` in place of the vertices with
+/// a code of `left_out` (`clip_status::left_out`), which count in the clip
+/// status's extents as the vertices kept do. Transformed vertices are cut
+/// at the viewport's sides alone, on the screen. An execute buffer's array
+/// may hold both kinds, so each primitive goes by its own vertices. A
+/// corner past the viewport's edge counts on it.
+pub fn cut_extents(
+    setup: &Setup,
+    verts: &[Processed],
+    prims: &[Prim],
+    left_out: u32,
+) -> Option<[f32; 4]> {
+    let view = setup.view_map.rectangle();
+    let b = setup.view_map.bounds;
+    // How far inside of the side `side` or of the user's plane 6 before it
+    // `p` is, in the order of their codes' bits, for a primitive of
+    // transformed vertices (`tl`) or of others. A point has its place and
+    // its distances from the planes.
+    type Point = ([f32; 4], [f32; 6]);
+    let inside = |tl: bool, ([x, y, z, w], planes): Point, side: usize| match (side, tl) {
+        (0, true) => x - view[0],
+        (1, true) => view[1] - x,
+        (2, true) => y - view[2],
+        (3, true) => view[3] - y,
+        (_, true) => 0.0,
+        (0, _) => x - b[0] * w,
+        (1, _) => b[1] * w - x,
+        (2, _) => b[3] * w - y,
+        (3, _) => y - b[2] * w,
+        (4, _) => z - b[4] * w,
+        (5, _) => b[5] * w - z,
+        _ => planes[side - 6],
+    };
+    let sides = (0..12usize).filter(|side| left_out >> side & 1 != 0);
+    let vertex = |i: u32| verts.get(i as usize).filter(|v| finite(v));
+    let mut e = None;
+    // Each corner, and whether a cut made it.
+    let (mut corners, mut next) = (Vec::new(), Vec::new());
+    for prim in prims {
+        let ([i, j, k], n) = match *prim {
+            Prim::Point(_) => continue,
+            Prim::Line(a, b, _) => ([a, b, b], 2),
+            Prim::Triangle(v, ..) => (v, 3),
+        };
+        let (Some(p), Some(q), Some(r)) = (vertex(i), vertex(j), vertex(k)) else {
+            continue;
+        };
+        let (points, tl) = if p.tl == q.tl && q.tl == r.tl {
+            ([p, q, r].map(|v| (v.clip, v.planes)), p.tl)
+        } else {
+            let (v, tl) = one_kind(setup, [*p, *q, *r]);
+            (v.map(|v| (v.clip, v.planes)), tl)
+        };
+        // Wholly past one side, it isn't drawn, so nothing cuts it at
+        // another: the probe's `left, one in front`.
+        if !tl && p.code & q.code & r.code != 0 {
+            continue;
+        }
+        // Most have every corner inside, and nothing to cut.
+        let outside = |&p: &Point| sides.clone().any(|side| inside(tl, p, side) < 0.0);
+        if !points.iter().any(outside) {
+            continue;
+        }
+        corners.clear();
+        corners.extend(points[..n].iter().map(|&p| (p, false)));
+        for side in sides.clone() {
+            next.clear();
+            for (i, &(a, made)) in corners.iter().enumerate() {
+                let b = corners[(i + 1) % corners.len()].0;
+                let (da, db) = (inside(tl, a, side), inside(tl, b, side));
+                if da >= 0.0 {
+                    next.push((a, made));
+                }
+                if (da < 0.0) != (db < 0.0) {
+                    let t = da / (da - db);
+                    let between = |a: f32, b: f32| a + (b - a) * t;
+                    let clip = std::array::from_fn(|k| between(a.0[k], b.0[k]));
+                    let planes = std::array::from_fn(|k| between(a.1[k], b.1[k]));
+                    next.push(((clip, planes), true));
+                }
+            }
+            std::mem::swap(&mut corners, &mut next);
+        }
+        for &((p, _), _) in corners.iter().filter(|c| c.1) {
+            let [x, y, ..] = if tl { p } else { setup.view_map.screen(p) };
+            if x.is_finite() && y.is_finite() {
+                // `+ 0.0` makes a -0 a 0.
+                let x = x.max(view[0]).min(view[1]) + 0.0;
+                let y = y.max(view[2]).min(view[3]) + 0.0;
+                e = merge_extents(e, Some([x, x, y, y]));
+            }
+        }
     }
     e
 }
@@ -2780,30 +2844,129 @@ mod tests {
         assert!(near(s[0], 133.0) && near(s[1], 70.0) && near(s[2], -2.0));
     }
 
-    /// The extents of a triangle Direct3D transforms reach a pixel past
-    /// its vertices on each side, and those of a transformed one don't:
-    /// what DirectX 7's GetClipStatus reported for the same triangle in
-    /// a 64x64 viewport (`tests/win32/data/win95-d3d-clip-extents/`,
-    /// case f=0.40).
+    /// What a cut leaves of a triangle counts in the extents: the probe's
+    /// `tri xfront`, whose front corner is cut away, and `rhw xleft` and
+    /// `tri xboth` on a card without a guard band
+    /// (`fixtures/probe-d3d-clip-status/`). The rest is the margin's.
     #[test]
-    fn untransformed_vertices_extents_reach_a_pixel_further() {
+    fn cut_corners_count_in_place_of_the_vertices_outside() {
+        use super::super::clip_status;
         let setup = Setup {
             view_map: ViewMap::dx7(0, 0, 64, 64, 0.0, 1.0),
             ..Setup::default()
         };
-        let screen = [[10.4, 10.4], [40.4, 14.4], [20.4, 41.4]];
-        let input: Vec<Vertex> = screen
-            .iter()
-            .map(|&[x, y]| vertex(x / 32.0 - 1.0, 1.0 - y / 32.0, 0.5))
-            .collect();
-        let verts = process(&setup, &input, &Layout::of(FVF_XYZ).unwrap());
-        let e = extents(&setup, &verts).unwrap();
-        let want = [9.4, 41.4, 9.4, 42.4];
-        assert!((0..4).all(|i| near(e[i], want[i])), "{e:?}");
+        let prims = [Prim::Triangle([0, 1, 2], 0, 7)];
+        let processed = |rhw: bool, v: [[f32; 3]; 3]| {
+            let input = v.map(|[x, y, z]| vertex(x, y, z));
+            let fvf = if rhw { FVF_XYZRHW } else { FVF_XYZ };
+            process(&setup, &input, &Layout::of(fvf).unwrap())
+        };
+        let of = |left_out: u32, rhw: bool, v: [[f32; 3]; 3]| {
+            let verts = processed(rhw, v);
+            (
+                extents(&setup, &verts, left_out),
+                cut_extents(&setup, &verts, &prims, left_out),
+            )
+        };
+        let (rgb, hal) = (clip_status::DEPTHS, clip_status::SIDES);
+        let front = [[-0.75, -0.5, -1.0], [0.5, -0.5, 0.5], [0.0, 0.5, 0.5]];
+        let (inside, cut) = of(rgb, false, front);
+        assert_eq!(inside, Some([32.0, 48.0, 16.0, 48.0]));
+        let cut = cut.unwrap();
+        assert!(near(cut[0], 24.0) && near(cut[3], 48.0), "{cut:?}");
 
-        let positions = screen.map(|[x, y]| [x, y, 0.5]);
-        let (_, _, e) = transformed_clip_of(positions, true).unwrap();
-        assert_eq!(e, Some([10.4, 40.4, 10.4, 41.4]));
+        let both = [[-1.5, -0.5, 0.5], [1.5, -0.5, 0.5], [0.0, 0.5, 0.5]];
+        let (inside, cut) = of(hal, false, both);
+        assert_eq!(inside, Some([32.0, 32.0, 16.0, 16.0]));
+        let cut = cut.unwrap();
+        assert!(near(cut[0], 0.0) && near(cut[1], 64.0) && near(cut[3], 48.0));
+        let left_front = [[-3.0, -0.5, -1.0], [-2.0, -0.5, 0.5], [-2.5, 0.5, 0.5]];
+        let (kept, cut) = of(rgb, false, left_front);
+        assert_eq!((kept, cut), (Some([-48.0, -32.0, 16.0, 48.0]), None));
+
+        // The user's plane x >= 0 cuts what the left side made: `plane
+        // x>=0, EXTENTS on, tri xleft`.
+        let mut verts = processed(
+            false,
+            [[-1.5, -0.5, 0.5], [0.5, -0.5, 0.5], [0.0, 0.5, 0.5]],
+        );
+        for v in &mut verts {
+            v.planes[0] = v.clip[0];
+        }
+        let out = hal | clip_status::PLANES;
+        let cut = cut_extents(&setup, &verts, &prims, out).unwrap();
+        assert!(near(cut[0], 32.0) && near(cut[3], 48.0), "{cut:?}");
+        // A guard band leaves them: nothing is cut.
+        let (inside, cut) = of(rgb, false, both);
+        assert_eq!((inside, cut), (Some([-16.0, 80.0, 16.0, 48.0]), None));
+
+        let left = [[-16.0, 48.0, 0.5], [48.0, 48.0, 0.5], [32.0, 16.0, 0.5]];
+        let (_, cut) = of(hal, true, left);
+        let cut = cut.unwrap();
+        assert!(near(cut[0], 0.0) && near(cut[3], 48.0), "{cut:?}");
+
+        // An execute buffer that copies some vertices and has Direct3D
+        // transform the others has both kinds in its array. The triangle
+        // at clip coordinates is cut as it is alone. Taken for places on
+        // the screen, they are left of and above the viewport.
+        let shown = [[16.0, 48.0, 0.5], [48.0, 48.0, 0.5], [32.0, 16.0, 0.5]];
+        let array = [processed(true, shown), processed(false, front)].concat();
+        let prims = [
+            Prim::Triangle([0, 1, 2], 0, 7),
+            Prim::Triangle([3, 4, 5], 3, 7),
+        ];
+        for left_out in [rgb, hal] {
+            let cut = cut_extents(&setup, &array, &prims, left_out);
+            assert_eq!(cut, of(left_out, false, front).1);
+        }
+    }
+
+    /// Where nothing is cut, vertices behind the eye count in the extents
+    /// where the division by their w puts them, and one with a w of 0 past
+    /// the viewport: the probe's `w, pv behind left T|EXTENTS` and `w, pv
+    /// on the eye T|EXTENTS`. A clip leaves them out. The corners of a cut
+    /// count in the viewport: `w, tri across` on the RGB device.
+    #[test]
+    fn vertices_behind_the_eye_count_where_nothing_clips() {
+        use super::super::clip_status;
+        let setup = Setup {
+            projection: [
+                1.0,
+                0.0,
+                0.0,
+                0.0, //
+                0.0,
+                1.0,
+                0.0,
+                0.0, //
+                0.0,
+                0.0,
+                10.0 / 9.5,
+                1.0, //
+                0.0,
+                0.0,
+                -5.0 / 9.5,
+                0.0,
+            ],
+            view_map: ViewMap::dx7(0, 0, 64, 64, 0.0, 1.0),
+            ..Setup::default()
+        };
+        let prims = [Prim::Triangle([0, 1, 2], 0, 7)];
+        let place = |v: [[f32; 3]; 3]| {
+            let input = v.map(|[x, y, z]| vertex(x, y, z));
+            process(&setup, &input, &Layout::of(FVF_XYZ).unwrap())
+        };
+        let left = place([[-9.0, -1.0, -2.0], [-8.0, -1.0, -2.0], [-8.0, 1.0, -2.0]]);
+        assert_eq!(extents(&setup, &left, 0), Some([160.0, 176.0, 16.0, 48.0]));
+        assert_eq!(extents(&setup, &left, clip_status::DEPTHS), None);
+
+        let on_eye = place([[-1.0, -1.0, 0.0], [1.0, -1.0, 2.0], [0.0, 1.0, 2.0]]);
+        let e = extents(&setup, &on_eye, 0);
+        assert_eq!(e, Some([f32::NEG_INFINITY, 48.0, 16.0, f32::INFINITY]));
+
+        let across = place([[-1.0, -1.0, -2.0], [1.0, -1.0, 2.0], [0.0, 1.0, 2.0]]);
+        let cut = cut_extents(&setup, &across, &prims, clip_status::DEPTHS).unwrap();
+        assert!(near(cut[0], 8.0) && cut[3] == 64.0, "{cut:?}");
     }
 
     #[test]
