@@ -133,6 +133,10 @@ These lines of `results-rust-dos.txt` differ from DirectX 7's:
   `SetClipStatus` between them. The same triangle gives different bits in
   different places of the list, so rust-dos gives the bits of the vertices,
   as the other two interfaces and `ProcessVertices` do.
+- **`left, one in front, EXTENTS on` on `IDirect3DDevice7`'s RGB device.**
+  Without indices, DirectX 7 leaves all three vertices out of the
+  rectangle. With indices, and in rust-dos either way, the two that are
+  behind the near plane count.
 - **`draw vb in+in made without CLIP` on the HAL device.** DirectX 7 adds 64
   to 64 and 0 to 0, which no vertex has. The same draw in list 7 (`vb in
   twice, no CLIP`) adds nothing, as rust-dos does.

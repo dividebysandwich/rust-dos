@@ -2453,6 +2453,11 @@ pub fn cut_extents(
             let (v, tl) = one_kind(setup, [*p, *q, *r]);
             (v.map(|v| (v.clip, v.planes)), tl)
         };
+        // Wholly past one side, it isn't drawn, so nothing cuts it at
+        // another: the probe's `left, one in front`.
+        if !tl && p.code & q.code & r.code != 0 {
+            continue;
+        }
         // Most have every corner inside, and nothing to cut.
         let outside = |&p: &Point| sides.clone().any(|side| inside(tl, p, side) < 0.0);
         if !points.iter().any(outside) {
@@ -2873,6 +2878,10 @@ mod tests {
         assert_eq!(inside, Some([32.0, 32.0, 16.0, 16.0]));
         let cut = cut.unwrap();
         assert!(near(cut[0], 0.0) && near(cut[1], 64.0) && near(cut[3], 48.0));
+        let left_front = [[-3.0, -0.5, -1.0], [-2.0, -0.5, 0.5], [-2.5, 0.5, 0.5]];
+        let (kept, cut) = of(rgb, false, left_front);
+        assert_eq!((kept, cut), (Some([-48.0, -32.0, 16.0, 48.0]), None));
+
         // The user's plane x >= 0 cuts what the left side made: `plane
         // x>=0, EXTENTS on, tri xleft`.
         let mut verts = processed(
