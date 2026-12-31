@@ -76,3 +76,16 @@ processor, the clock, a device or the machine that Windows found.
 - The log of the emulator says `[BOOT] Booting from drive C: at startup`.
 - `tools/fat_image.py` put the files into the copy, and read the log from
   it after the run.
+
+## Built-in comparison
+
+Set `$probe` to the folder with the built programs and `$exe` to the
+emulator:
+
+```powershell
+python tools/guest_probe.py --kind windows --no-86box --rust-dos $exe --put "$probe/profile.exe=C:\PROFILE.EXE" --put "$probe/titled.exe=C:\TITLED.EXE" --run 'C:\PROFILE.EXE' --log 'C:\PROFILE.TXT' --done done --work $work --rust-dos-out $out
+```
+
+The log is the same as `results-win98se-booted.txt`, but for the last
+error of the write that makes an .INI file. The built-in KERNEL32's
+WritePrivateProfileString leaves it as it was.

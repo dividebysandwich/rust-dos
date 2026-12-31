@@ -190,6 +190,34 @@ The board remains active behind Options at the last stop.
 | 15000 | `bfab8c0645f39a5176a866b1c5c4ef21` |
 | 20000 | `4ba339f20afd239f3f46beb149253563` |
 
+## Scene: quit
+
+From the book scene, click Quit and then Yes. The game ends at the DOS
+prompt either way, so look at the end of the log. It has
+`SORRY.EXE ended with exit code 0`. On main at `265f399a9` it has
+`SORRY.EXE needs MFC42.DLL's function #6402`.
+
+```powershell
+rust-dos-lock shared --name mfc42-quit -- python fixtures/run.py fixtures/sorry/quit.plan.json --setup portable --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name quit --no-state-cache
+```
+
+## Scene: settings
+
+From the book scene, open Audio & Chat, set Music and Effects to the
+middle and click Okay. Open the page again, cancel it and quit. Then
+start the game a second time from the prompt, go the same way to its
+board, open Audio & Chat there, leave the Game Book and draw a card.
+
+```powershell
+rust-dos-lock shared --name mfc42-settings -- python fixtures/run.py fixtures/sorry/settings.plan.json --setup portable --arg "installed=$drive" --arg "disc=$disc" --exe $exe --work $runs --name settings --no-state-cache
+```
+
+In the pictures `reopened` and `kept`, Music and Effects are both in the
+middle. `kept` is from the second start, so the game read them from the
+registry. The last picture has a card beside the deck. On main at
+`265f399a9`, Okay ends the game with the message above, and the wait for
+the second game's menu fails.
+
 ## Scenes: save and load
 
 Follow the book scene on the portable installation, with no files

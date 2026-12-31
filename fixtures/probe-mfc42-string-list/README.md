@@ -41,7 +41,8 @@ gives at least 64 characters, and 4.21 the text's length.
   nothing.
 - **CWnd::MessageBox** (4224) shows the text with the title and type as
   they are. NULL for the title gives the application's name. The owner is
-  the window, or for a child the window at its top.
+  the window, or for a child the window at its top. The last error is 0
+  afterwards.
 - **CListBox::Create** (2099) takes the style, rectangle, parent and ID,
   makes a LISTBOX window without text and attaches it. Without a parent it
   returns 0 for a child.
@@ -62,3 +63,14 @@ windows for clicks that the probe posts itself (the third), and a file
 that it wrote (the fifth). MFC42, MSVCRT, USER32, GDI32 and KERNEL32
 compute them from the probe's own inputs. The DC is a memory DC, of which
 only the handle is used. MFC raises the exception with RaiseException.
+
+## Built-in comparison
+
+Set `$probe` to the built program's folder and `$exe` to the emulator:
+
+```powershell
+python tools/guest_probe.py --kind windows --no-86box --rust-dos $exe --put "$probe/calls.exe=C:\CALLS.EXE" --run 'C:\CALLS.EXE' --log 'C:\CALLS.TXT' --done done --work $work --rust-dos-out $out
+```
+
+The log is the same as `results-win98se-booted.txt`, but for the serial
+classes that the built-in MFC42 doesn't have, which its list leaves out.

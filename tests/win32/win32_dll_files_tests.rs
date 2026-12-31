@@ -2617,9 +2617,11 @@ fn mfc42_string_lists_and_counts_in_an_archive() {
         // The tail, with its own copy of the text and the node before it.
         a.cmp(eax, dword_ptr(list + 8))?;
         check(a, false, 0)?;
+        a.mov(eax, dword_ptr(list + 8))?;
         a.mov(edx, dword_ptr(eax + 8))?;
         a.cmp(word_ptr(edx + 4), 0x6665)?;
         check(a, false, 1)?;
+        a.mov(eax, dword_ptr(list + 8))?;
         a.mov(edx, dword_ptr(eax + 4))?;
         a.cmp(edx, dword_ptr(list + 4))?;
         check(a, false, 2)?;
@@ -3797,8 +3799,13 @@ fn mfc42_dynamic_libraries_prepend_and_keep_separate_resource_handles() {
             a.jne(failed)?;
             a.cmp(dword_ptr(ebx + 60), 0)?;
             a.jne(failed)?;
-            resolve(a, 1872)?;
+            // CStringList comes before CObList among MFC's serial classes.
+            resolve(a, 1935)?;
             a.cmp(dword_ptr(ebx + 40), eax)?;
+            a.jne(failed)?;
+            resolve(a, 1872)?;
+            a.mov(ecx, dword_ptr(ebx + 40))?;
+            a.cmp(dword_ptr(ecx + 20), eax)?;
             a.jne(failed)?;
             for system in [1, 0] {
                 // Storage for the receiver and its extension record.
