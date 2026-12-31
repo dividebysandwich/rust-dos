@@ -51,9 +51,25 @@ With H the DIB's height, for the section, the bitmap and the back buffer:
 
 ## What the emulator leaves out
 
-- A window's result is the display driver's. The ViRGE's gives 8 for a
-  bottom-up DIB, whatever rows were drawn, and the rows for a top-down one;
-  the Voodoo 3's gives 1 for a top-down one. The rows drawn are the same as
-  in a section. The emulator gives the number of rows for a window too.
+- A window's result is the display driver's. Both give 8, the DIB's height
+  and width here, for a bottom-up DIB, whatever rows of the band were
+  drawn. Where all the rows are of lines that aren't there ("ys 8 cy 8
+  start 0 lines 16"), they give 0 and error 87 instead, but for the Voodoo
+  3's 8 for a DIB of 8 bits. For a top-down DIB they give the rows, but the
+  Voodoo 3's gives 1 for one of 16 bits, the display's depth. The emulator
+  gives the number of rows for a window too.
+- The rows drawn in a window are the same as in a section on the ViRGE, but
+  for "ys 20 cy 4 start 8 lines 8" (below), and the emulator draws a
+  section's on every card. The Voodoo 3's driver draws others for a band of
+  more than H scan lines. Of a top-down DIB of 8 or 16 bits it draws the
+  rows that aren't there too, from the memory before the pointer ("ys 0 cy
+  16 start 0 lines 16": row 0 x16 line -8 to 7). Of a bottom-up one of 8
+  bits it shows other lines in the rows drawn, past the DIB's too (in the
+  same call, row 8 x8 line 15 to 8). It also shows line 0 for line 7 of a
+  top-down DIB of 8 bits in "ys 8 cy 1 start 8 lines 1", and gives 0 and
+  error 87.
+- The 3 rows above the band's last line in "ys 20 cy 4 start 8 lines 8" keep
+  their pixels, as in a section and the back buffer. In a bitmap and a
+  window Windows draws in them, except of an RLE DIB.
 - After an RLE DIB into anything but a window, Windows leaves error 87,
   though it draws the DIB and returns the rows. The emulator leaves none.

@@ -1825,12 +1825,11 @@ fn take_win31_device_time(
         ..upload::TableWork::default()
     };
     let d = dib_costs::Drawing { draw, ..drawn };
-    let (start, lines) = (d.start, d.lines);
     let ins = dib_costs::instructions(
         cpu.model,
         depth,
         |m| m.drawing_ns(info, &codes, &d, &palette),
-        |m| upload::instructions(m, depth, dest, info, &codes, start, lines, fresh, true),
+        |m| upload::instructions(m, depth, dest, info, &codes, 0, d.lines, fresh, true),
     );
     if let Some(ins) = ins {
         upload::take(cpu, ins);
@@ -2054,28 +2053,28 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     };
-    let height = info.abs_height() as i64;
-    // The scan lines at `bits`, no more than the DIB's height of them,
-    // wherever the band starts, an RLE DIB's codes included.
-    let Some((band, band_drawn)) = read_dib_drawn(cpu, &info, bits, 0, lines) else {
+    // RLE codes of no size draw nothing.
+    if info.rle_without_size() {
         return Some(0);
-    };
+    }
+    let height = info.abs_height() as i64;
     let (w, xs) = (w as i32, xs as i32);
     // The rows asked for, as Windows 98 SE cuts them to the band: below
     // the band they start at it, the height kept; else past its top they
     // end there. Destination row j takes the band's row r0 + j counted
     // from its top, and only the rows the band has are counted. The DIB's
-    // height cuts nothing: a band that starts at the DIB's top or past it
-    // is drawn as one at its bottom is. A film player of Tarmanian
-    // Tactics' passes its film's height for both the source row and the
-    // start (fixtures/probe-dib-band-place). Of a band of more scan lines
-    // than the DIB's height, only that many are there: the rows of the
-    // others count, but keep their pixels (`missing`). A top-down DIB
-    // takes its scan line height - (ys + cy) + start + j for them, where
-    // it may be past the band: Windows reads it all the same (fixtures/
-    // probe-enh-metafile, the "API SetDIBitsToDevice ..., ys ... lines"
-    // lines, and "SetDIBitsToDevice ys 1 cy 2, start 1 lines 2" and those
-    // by it).
+    // height cuts nothing, and the bits are the band's wherever it starts:
+    // a band that starts at the DIB's top or past it is drawn as one at
+    // its bottom is. Tarmanian Tactics' film player passes its film's
+    // height for both the source row and the start
+    // (fixtures/probe-dib-band-place). Of a band of more scan lines than
+    // the DIB's height, only that many are there: the rows of the others
+    // count, but keep their pixels (`missing`). A top-down DIB takes its
+    // scan line height - (ys + cy) + start + j for them, where it may be
+    // past the band: Windows reads it all the same
+    // (fixtures/probe-enh-metafile, the "API SetDIBitsToDevice ..., ys ...
+    // lines" lines, and "SetDIBitsToDevice ys 1 cy 2, start 1 lines 2" and
+    // those by it).
     // Rows that start below the band are drawn as far down as the rows
     // asked for, once cut, are from the DIB's top ("ys 0 cy 2 start 4
     // lines 4": 2 rows at 22, "ys 2 cy 1 start 5 lines 2": 1 at 22). Rows
@@ -2089,8 +2088,6 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // ("first SetDIBitsToDevice ys 7 cy 1 start 0 lines 2 into"; rows in
     // the band don't count). A height of 0 fails with error 87.
     let (start, lines) = (start as i64, lines as i64);
-    // The band's scan lines that are there, which Windows converts.
-    let converted = lines.min(height) as u32;
     let (mut ys, mut cy) = (ys as i32 as i64, h as i32 as i64);
     let below = ys < start;
     let mut above = false;
@@ -2100,109 +2097,79 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         cy = start + lines - ys;
         above = cy <= 0;
     }
-    if above {
-        if cy == 0 {
-            set_error(cpu, super::ERROR_INVALID_PARAMETER);
-            return Some(0);
-        }
-        if !super::dc::first_stretch(cpu, hdc) {
-            set_error(cpu, super::ERROR_INVALID_PARAMETER);
-        }
+    if above && cy == 0 {
+        set_error(cpu, super::ERROR_INVALID_PARAMETER);
+        return Some(0);
     }
     let r0 = start + lines - (ys + cy);
-    // No rows drawn: the conversion's time alone.
-    let nothing = dib_costs::Drawing {
-        draw: dib_costs::Draw::ToWindow,
-        start: start as u32,
-        lines: converted,
-        cols: w.unsigned_abs(),
-        from: start as u32,
-        rows: 0,
-        width: w.unsigned_abs(),
-        height: 0,
-        pixels: 0,
-        scaled: false,
-    };
     // The first destination row drawn, counted from the one asked for,
     // its row of the band, and how many are drawn.
     let (shift, j0, n) = if above {
         (cy + 1, cy + 1, -cy)
     } else {
         let (j0, j1) = ((-r0).max(0), cy.min(lines - r0));
-        if j1 <= j0 {
-            take_win31_device_time(cpu, hdc, &info, bits, nothing, false);
-            return Some(0);
-        }
-        (
-            if below { height - (ys + cy) + j0 } else { j0 },
-            j0,
-            j1 - j0,
-        )
+        let shift = if below { height - (ys + cy) + j0 } else { j0 };
+        (shift, j0, (j1 - j0).max(0))
     };
     let count = if above { cy } else { n };
     // The scan lines at the top of these rows that aren't there.
     let missing = (ys + cy - start - height - j0).clamp(0, n);
     let (shift, j0, n) = (shift + missing, j0 + missing, n - missing);
-    if n == 0 {
-        take_win31_device_time(cpu, hdc, &info, bits, nothing, false);
-        return Some(count as i32 as u32);
-    }
-    let (source, top) = if info.top_down() {
-        let first = height - (ys + cy) + start + j0;
-        let at = bits.wrapping_add((first * info.stride() as i64) as u32);
-        let Some((rows, drawn)) = read_dib_drawn(cpu, &info, at, 0, n as u32) else {
+    // The rows show the scan lines `first` to `first + n`, counted from
+    // the one at `bits`; for a bottom-up DIB, the last of them is on top.
+    let first = if info.top_down() {
+        height - (ys + cy) + start + j0
+    } else {
+        lines - r0 - j0 - n
+    };
+    let mut source = None;
+    if n > 0 {
+        // Only these are read, since a program can give a band more scan
+        // lines than its memory has. RLE codes are read from the band's
+        // first line on. (Rows above a band of no scan lines start at the
+        // line before `bits`, which is left out.)
+        let (skip, read) = match info.compression {
+            BI_RLE8 | BI_RLE4 => (0, first + n),
+            _ => (first.max(0), n + first.min(0)),
+        };
+        let at = bits.wrapping_add((skip * info.stride() as i64) as u32);
+        let Some(rows) = read_dib_drawn(cpu, &info, at, 0, read as u32) else {
             return Some(0);
         };
-        ((rows, drawn), 0)
-    } else {
-        // `band` has its scan lines the last first: row r is scan line
-        // lines - 1 - r of the band, which `read_dib_drawn` may have cut.
-        // Rows above the band are read on past it.
-        let (band, band_drawn) = if above {
-            let more = (lines - cy - 1) as u32;
-            let Some(band) = read_dib_drawn(cpu, &info, bits, 0, more) else {
-                return Some(0);
-            };
-            band
-        } else {
-            (band, band_drawn)
+        source = Some(rows);
+    }
+    // After the read: a call whose read faults is made again, and would
+    // count as the DC's second.
+    if above && !super::dc::first_stretch(cpu, hdc) {
+        set_error(cpu, super::ERROR_INVALID_PARAMETER);
+    }
+    if let Some((surface, drawn)) = source {
+        let (x0, y0) = dc.to_device(xd as i32, yd as i32);
+        let y0 = y0.wrapping_add(shift as i32);
+        let source = Source {
+            surface,
+            bk_color: 0xFFFFFF,
+            bk_through: None,
+            origin: (0, 0),
+            drawn,
         };
-        let top = r0 + j0 + band.height as i64 - lines;
-        ((band, band_drawn), top)
-    };
-    let ((surface, drawn), n, top) = (source, n as i32, top as i32);
-    let (x0, y0) = dc.to_device(xd as i32, yd as i32);
-    let y0 = y0.wrapping_add(shift as i32);
-    let source = Source {
-        surface,
-        bk_color: 0xFFFFFF,
-        bk_through: None,
-        origin: (0, 0),
-        drawn,
-    };
-    draw::blit_from(
-        cpu,
-        hdc,
-        (x0, y0, x0.wrapping_add(w), y0.wrapping_add(n)),
-        Some((source, (xs, top, xs.wrapping_add(w), top.wrapping_add(n)))),
-        0x00CC_0020,
-    );
-    // Windows for Workgroups 3.11's time for the scan lines converted
-    // and the rows drawn (`take_win31_device_time`). Rows below the
-    // band's top are its scan lines from the bottom `ys + cy - j0 - n`
-    // on; rows above it are read on past the band's last line.
-    let (cols, rows) = (w.unsigned_abs(), n.unsigned_abs());
-    let from = if above {
-        (start + lines) as u32
-    } else {
-        (ys + cy - j0 - n as i64).max(0) as u32
-    };
+        draw::blit_from(
+            cpu,
+            hdc,
+            (x0, y0, x0.wrapping_add(w), y0.wrapping_add(n as i32)),
+            Some((source, (xs, 0, xs.wrapping_add(w), n as i32))),
+            0x00CC_0020,
+        );
+    }
+    // Windows for Workgroups 3.11's time for the scan lines that are
+    // there, which it converts, and the rows drawn
+    // (`take_win31_device_time`): the conversion's alone without any.
+    let (cols, rows) = (w.unsigned_abs(), n as u32);
     let drawn = dib_costs::Drawing {
         draw: dib_costs::Draw::ToWindow,
-        start: start as u32,
-        lines: converted,
+        lines: lines.min(height) as u32,
         cols,
-        from,
+        from: if rows == 0 { 0 } else { first.max(0) as u32 },
         rows,
         width: cols,
         height: rows,
@@ -2489,7 +2456,6 @@ fn stretch(
         let rows = hs.unsigned_abs().min((height - bottom) as u32);
         let drawn = dib_costs::Drawing {
             draw: dib_costs::Draw::StretchWindow,
-            start: 0,
             lines: height as u32,
             cols,
             from: bottom as u32,

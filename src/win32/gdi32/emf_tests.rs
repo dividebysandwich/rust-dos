@@ -2297,6 +2297,32 @@ fn set_dibits_to_device_of_rows_off_the_band_draws_as_windows_98_does() {
     }
 }
 
+/// SetDIBitsToDevice reads only the scan lines it draws. A program can
+/// give each band the DIB's height as its scan lines, and memory that ends
+/// with the band's last one: this one has 4, before a page that can't be
+/// read, and reading all 8 made the call fault.
+#[test]
+fn set_dibits_to_device_reads_only_the_scan_lines_it_draws() {
+    use crate::win32::memory::PAGE_NOACCESS;
+    let mut m = Machine::new("dib-band-read");
+    m.clear();
+    let colors: [u32; 4] = [0x0000FF, 0x00FF00, 0xFF0000, 0x00FFFF];
+    let info = m.words(0x300, &[40, 1, 8, 24 << 16 | 1, 0, 0, 0, 0, 0, 0]);
+    // The first page after 0x8000 bytes of the scratch memory.
+    let page = (m.at + 0x8FFF) & !0xFFF;
+    let bits = m.words(page - m.at - 16, &colors);
+    let set = crate::win32::with_process(&mut m.cpu, |p, bus| {
+        p.memory.set_protection(bus, page, PAGE_NOACCESS)
+    });
+    assert!(set);
+    let args = [m.hdc, 10, 20, 1, 4, 0, 4, 4, 8, bits, info, 0];
+    assert_eq!(m.call("SetDIBitsToDevice", &args), 4);
+    assert!(!m.cpu.bus.guest_faulted());
+    let drawn: Vec<u32> = (0..4).map(|y| m.pixel(10, 20 + y)).collect();
+    let want: Vec<u32> = colors.iter().rev().map(|c| c.swap_bytes() >> 8).collect();
+    assert_eq!(drawn, want);
+}
+
 /// GetObjectType of an extended pen is OBJ_PEN, as Windows 98 SE gives
 /// it for a geometric one (the probe's "its type").
 #[test]
