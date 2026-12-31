@@ -2,8 +2,8 @@
 //! fixtures/probe-mfc42-string-list for the Windows 98 SE observations.
 
 use super::{
-    Cpu, DROPPED_OBJECT_TABLE, add_node, address, get, index, msvcrt, put, release, remove_all,
-    state, string_assign, string_ctor, stubs,
+    Cpu, DROPPED_OBJECT_TABLE, add_node, address, assign, empty, get, index, msvcrt, put, release,
+    remove_all, state, stubs,
 };
 
 /// The variable with the class's table: its runtime class and destructor.
@@ -44,14 +44,18 @@ pub(super) fn create(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 /// AddTail(text) copies the text, and returns its position.
 pub(super) fn add_tail(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let list = cpu.ecx();
+    // Before the node is made: if the text's page isn't there, the call runs
+    // again, and would add another.
+    let text = match args[0] {
+        0 => Vec::new(),
+        at => msvcrt::cstr(cpu, at)?,
+    };
     let node = add_node(cpu, false)?;
     if node != 0 {
-        cpu.set_ecx(node.wrapping_add(TEXT));
-        string_ctor(cpu, &[]);
-        let assigned = string_assign(cpu, args);
-        cpu.set_ecx(list);
-        assigned?;
+        let string = node.wrapping_add(TEXT);
+        let nil = empty(cpu);
+        put(cpu, string, nil);
+        assign(cpu, string, &text)?;
     }
     Some(node)
 }

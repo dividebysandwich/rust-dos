@@ -215,6 +215,8 @@ static void entries(char *name) {
   write_text("section with a key in it", "One", NULL, NULL);
   write_text("section with values", "Example", NULL, "ignored");
   write_text("section again", "Example", NULL, NULL);
+  write_text("section after a backslash", "\\Other", NULL, NULL);
+  write_text("no section, no entry", NULL, NULL, NULL);
   tree(vendor_key, 0);
 }
 static DWORD __fastcall init(DWORD *self) {

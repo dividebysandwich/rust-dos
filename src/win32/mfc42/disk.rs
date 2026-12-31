@@ -316,7 +316,9 @@ pub(super) fn load(cpu: &mut Cpu, file: u32, size: u32) -> Option<u32> {
     Some(ar)
 }
 
-/// The file of an archive that loads from one, if its window is sound.
+/// The file of an archive that loads from one, if its window is sound and
+/// all of it there: a call that meets a page that isn't runs again, and
+/// must not have taken anything from the window by then.
 fn check_load(cpu: &mut Cpu, ar: u32) -> Option<u32> {
     let file = get(cpu, ar + 32);
     let size = get(cpu, ar + 28);
@@ -332,7 +334,9 @@ fn check_load(cpu: &mut Cpu, ar: u32) -> Option<u32> {
         fatal(cpu, "MFC42 invalid CArchive read window", None);
         return None;
     }
-    Some(file)
+    cpu.bus
+        .guest_probe(start, size as usize, true)
+        .then_some(file)
 }
 
 // Keep the unread tail at the front. The requested count is the
@@ -370,6 +374,10 @@ pub(super) fn read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     }
     let file = check_load(cpu, ar)?;
+    // As for the window, before anything is taken.
+    if !cpu.bus.guest_probe(data, count as usize, true) {
+        return None;
+    }
     let size = get(cpu, ar + 28);
     let first = copy_window(cpu, ar, data, count)?;
     let rest = count - first;

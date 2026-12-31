@@ -2605,6 +2605,37 @@ fn mfc42_keeps_the_applications_settings() {
     assert_eq!(run("mfc42_settings", None, &[], exe), 255);
 }
 
+/// WriteProfileString without an entry removes a section. NULL for the
+/// section or a backslash before its name is refused: neither may take the
+/// application's own key with all its settings
+/// (fixtures/probe-mfc42-profile-write).
+#[test]
+fn mfc42_removes_no_settings_without_a_sections_name() {
+    let exe = mfc42_program(|a, l| {
+        let app = l.at(0x200);
+        let (section, entry, slashed) = (l.at(0x11), l.at(0x20), l.at(0x100));
+        mfc42_call(a, l, 561, app, &[l.at(0x10)])?;
+        mfc42_call(a, l, 6117, app, &[l.at(0x30)])?;
+        mfc42_call(a, l, 6402, app, &[section, entry, 42])?;
+        // The section's name after a backslash.
+        a.mov(eax, dword_ptr(section))?;
+        a.mov(edx, dword_ptr(section + 4))?;
+        a.mov(byte_ptr(slashed), 0x5C)?;
+        a.mov(dword_ptr(slashed + 1), eax)?;
+        a.mov(dword_ptr(slashed + 5), edx)?;
+        for (i, name) in [0, slashed].into_iter().enumerate() {
+            mfc42_call(a, l, 6403, app, &[name, 0, 0])?;
+            a.test(eax, eax)?;
+            check(a, false, i as u32 * 2)?;
+            mfc42_call(a, l, 3521, app, &[section, entry, 71])?;
+            a.cmp(eax, 42)?;
+            check(a, false, i as u32 * 2 + 1)?;
+        }
+        Ok(())
+    });
+    assert_eq!(run("mfc42_unnamed_section", None, &[], exe), 15);
+}
+
 /// CStringList's nodes, and a count that an archive's window has no room
 /// for (fixtures/probe-mfc42-string-list).
 #[test]
@@ -2649,6 +2680,128 @@ fn mfc42_string_lists_and_counts_in_an_archive() {
         check(a, false, 7)
     });
     assert_eq!(run("mfc42_string_list", None, &[], exe), 255);
+}
+
+/// A machine that an older version saved has the vendor's key in the
+/// module's state, and the .INI file's name still in the application. Its
+/// settings are under the application's name all the same.
+#[test]
+fn mfc42_finds_the_settings_of_an_older_saved_machine() {
+    let exe = mfc42_program(|a, l| {
+        let (app, vendor) = (l.at(0x200), l.at(0x100));
+        let (section, entry) = (l.at(0x10), l.at(0x20));
+        mfc42_call(a, l, 561, app, &[l.at(0x10)])?;
+        mfc42_call(a, l, 6117, app, &[l.at(0x30)])?;
+        mfc42_call(a, l, 6402, app, &[section, entry, 42])?;
+        // What SetRegistryKey of that version left.
+        mfc42_call(a, l, 537, vendor, &[l.at(0x30)])?;
+        mfc42_call(a, l, 1168, 0, &[])?;
+        a.mov(edx, dword_ptr(vendor))?;
+        a.mov(dword_ptr(eax + 0x1118), edx)?;
+        a.mov(dword_ptr(app + 128), 0)?;
+        a.mov(dword_ptr(app + 148), l.at(0x30) as i32)?;
+        mfc42_call(a, l, 3521, app, &[section, entry, 71])?;
+        a.cmp(eax, 42)?;
+        check(a, false, 0)
+    });
+    assert_eq!(run("mfc42_old_settings", None, &[], exe), 1);
+}
+
+/// A call that meets a page that isn't there runs again once the program's
+/// handler has committed it, and then has its effect once: CArchive::Read
+/// loses nothing of the window, and CStringList::AddTail adds one node.
+#[test]
+fn mfc42_calls_have_one_effect_when_memory_is_committed_on_demand() {
+    let exe = mfc42_program(|a, l| {
+        let (file, ar, list) = (l.at(0x100), l.at(0x200), l.at(0x300));
+        let (handler, bytes) = (dword_ptr(l.at(0x3C0)), l.at(0x400));
+        let mut start = a.create_label();
+        let mut next = a.create_label();
+        // The handler, whose address the call leaves on the stack. It
+        // commits the page at the address in the exception's record, and
+        // goes on where it was raised.
+        a.call(start)?;
+        a.mov(eax, dword_ptr(esp + 4))?;
+        a.push(4)?;
+        a.push(0x1000)?;
+        a.push(1)?;
+        a.push(dword_ptr(eax + 24))?;
+        a.call(l.import("VirtualAlloc"))?;
+        a.xor(eax, eax)?;
+        a.ret()?;
+        a.set_label(&mut start)?;
+        a.pop(handler)?;
+        // A file with the bytes 0 to 255.
+        a.xor(ecx, ecx)?;
+        a.set_label(&mut next)?;
+        a.mov(byte_ptr(ecx + bytes), cl)?;
+        a.inc(cl)?;
+        a.jne(next)?;
+        mfc42_call(a, l, 353, file, &[l.at(0x30), 0x1001])?;
+        mfc42_call(a, l, 6385, file, &[bytes, 256])?;
+        mfc42_call(a, l, 665, file, &[])?;
+        mfc42_call(a, l, 353, file, &[l.at(0x30), 0])?;
+        mfc42_call(a, l, 273, ar, &[file, 1, 128, 0])?;
+        mfc42_call(a, l, 542, list, &[10])?;
+        // Three pages, of which the first is there.
+        call(a, l.import("VirtualAlloc"), &[0, 0x3000, 0x2000, 4])?;
+        a.mov(esi, eax)?;
+        a.push(4)?;
+        a.push(0x1000)?;
+        a.push(0x1000)?;
+        a.push(esi)?;
+        a.call(l.import("VirtualAlloc"))?;
+        a.push(handler)?;
+        a.push(dword_ptr(0).fs())?;
+        a.mov(dword_ptr(0).fs(), esp)?;
+        // The first window's 128 bytes fit in the first page. The other 72
+        // reach into the second.
+        a.push(5440)?;
+        a.push(edi)?;
+        a.call(l.import("GetProcAddress"))?;
+        a.push(200)?;
+        a.lea(edx, dword_ptr(esi + 0x1000 - 150))?;
+        a.push(edx)?;
+        a.mov(ecx, ar as i32)?;
+        a.call(eax)?;
+        a.cmp(eax, 200)?;
+        check(a, false, 0)?;
+        a.cmp(byte_ptr(esi + 0x1000 - 150), 0)?;
+        check(a, false, 1)?;
+        a.cmp(byte_ptr(esi + 0x1000 - 150 + 199), 199)?;
+        check(a, false, 2)?;
+        // The text is in the third page.
+        a.push(1085)?;
+        a.push(edi)?;
+        a.call(l.import("GetProcAddress"))?;
+        a.lea(edx, dword_ptr(esi + 0x2000))?;
+        a.push(edx)?;
+        a.mov(ecx, list as i32)?;
+        a.call(eax)?;
+        a.cmp(dword_ptr(list + 12), 1)?;
+        check(a, false, 3)?;
+        a.pop(dword_ptr(0).fs())?;
+        a.add(esp, 4)
+    });
+    assert_eq!(run("mfc42_commit_on_demand", None, &[], exe), 15);
+}
+
+/// A CPen that the built-in constructor makes has the class that its
+/// accessor gives (fixtures/probe-mfc42-string-list).
+#[test]
+fn mfc42_a_pen_names_its_own_class() {
+    let exe = mfc42_program(|a, l| {
+        let pen = l.at(0x100);
+        mfc42_call(a, l, 472, pen, &[0, 1, 0])?;
+        a.mov(edx, dword_ptr(pen))?;
+        a.mov(ecx, pen as i32)?;
+        a.call(dword_ptr(edx))?;
+        a.mov(esi, eax)?;
+        mfc42_call(a, l, 3693, 0, &[])?;
+        a.cmp(eax, esi)?;
+        check(a, false, 0)
+    });
+    assert_eq!(run("mfc42_pen_class", None, &[], exe), 1);
 }
 
 /// CFile::Open of an absent file fills the exception, and ReportError
@@ -3260,16 +3413,18 @@ fn mfc42_find_one_of_skips_second_bytes() {
 }
 
 /// Each class accessor gives the exported descriptor, whose base is the
-/// class that fixtures/probe-mfc42-classes shows.
+/// class that fixtures/probe-mfc42-classes and probe-mfc42-string-list
+/// show.
 #[test]
 fn mfc42_exports_the_runtime_classes_of_controls_and_gdi_objects() {
     // The accessor, the descriptor and the base's descriptor.
-    const CLASSES: [(u32, i32, i32); 18] = [
+    const CLASSES: [(u32, i32, i32); 22] = [
         (3571, 1792, 1843),
         (3573, 1794, 1843),
         (3574, 1795, 1949),
         (3577, 1797, 1847),
         (3582, 1802, 1949),
+        (3584, 1804, 1936),
         (3597, 1816, 1949),
         (3610, 1829, 1949),
         (3619, 1838, 1843),
@@ -3277,6 +3432,9 @@ fn mfc42_exports_the_runtime_classes_of_controls_and_gdi_objects() {
         (3639, 1847, 1949),
         (3640, 1848, 1949),
         (3692, 1900, 1843),
+        (3693, 1901, 1843),
+        (3702, 1910, 1871),
+        (3706, 1914, 1843),
         (3708, 1916, 1949),
         (3711, 1919, 1949),
         (3719, 1927, 1949),
@@ -3296,7 +3454,7 @@ fn mfc42_exports_the_runtime_classes_of_controls_and_gdi_objects() {
             a.call(l.import("GetProcAddress"))?;
             a.cmp(eax, esi)?;
             a.jne(wrong)?;
-            if i < 16 {
+            if i < CLASSES.len() - 2 {
                 a.push(base)?;
                 a.push(edi)?;
                 a.call(l.import("GetProcAddress"))?;

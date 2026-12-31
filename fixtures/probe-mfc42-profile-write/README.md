@@ -27,9 +27,10 @@ Both runtimes gave the same log.
 - **WriteProfileString** stores a REG_SZ with its NUL and returns 1.
   With NULL for the value it removes the entry, and with NULL for the
   entry the section, with the keys in it. An empty section then stands
-  for the application's own key. Both return 0 when there was nothing to
-  remove. Removing an entry makes its section if it isn't there, and
-  removing a section only the application's key.
+  for the application's own key. NULL for the section as well, or a
+  backslash before its name, removes nothing. Both return 0 when there
+  was nothing to remove. Removing an entry makes its section if it isn't
+  there, and removing a section only the application's key.
 - **In the .INI file**, numbers are written in decimal with their sign.
   NULL removes an entry or a section as above, and returns 1 even if there
   is none. GetProfileString returns at most 4095 characters from there,

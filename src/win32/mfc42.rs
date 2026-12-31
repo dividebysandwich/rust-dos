@@ -3411,12 +3411,12 @@ fn delete_brush(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(obj)
 }
 
-// CPen(style, width, color). The runtime class is CGdiObject's here.
+// CPen(style, width, color).
 const PEN_TABLE: u32 = 0xec0;
 fn pen_ctor(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let obj = cpu.ecx();
     let table = state() + PEN_TABLE;
-    let class = address(cpu, "GdiClass");
+    let class = address(cpu, "PenClass");
     let delete = address(cpu, "DeletePen");
     put(cpu, table, class);
     put(cpu, table + 4, delete);

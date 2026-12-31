@@ -75,6 +75,8 @@ int empty section: returns=1 last=4242
 string section with a key in it: returns=1 last=4242
 string section with values: returns=1 last=4242
 string section again: returns=0 last=4242
+string section after a backslash: returns=0 last=4242
+string no section, no entry: returns=0 last=4242
   0 key PROFILE
   1 value Score
   1 key Other
@@ -183,6 +185,8 @@ int empty section: returns=1 last=4242
 string section with a key in it: returns=1 last=4242
 string section with values: returns=1 last=4242
 string section again: returns=0 last=4242
+string section after a backslash: returns=0 last=4242
+string no section, no entry: returns=0 last=4242
   0 key Titled Program
   1 value Score
   1 key Other

@@ -47,9 +47,12 @@ fn replace_name(cpu: &mut Cpu, field: u32, text: Option<&[u8]>) -> Option<()> {
 /// .INI file.
 fn app_key(cpu: &mut Cpu) -> Option<Option<String>> {
     let app = cpu.ecx();
-    let vendor = match get(cpu, app.wrapping_add(REGISTRY_KEY)) {
-        0 => get(cpu, state() + OLD_KEY),
-        own => own,
+    // The version that kept the key in the module's state left the .INI
+    // file's name in the application, so its key goes by the application's
+    // name.
+    let (vendor, field) = match get(cpu, app.wrapping_add(REGISTRY_KEY)) {
+        0 => (get(cpu, state() + OLD_KEY), APP_NAME),
+        own => (own, PROFILE_NAME),
     };
     if vendor == 0 {
         return Some(None);
@@ -57,7 +60,7 @@ fn app_key(cpu: &mut Cpu) -> Option<Option<String>> {
     let vendor = from_bytes(&msvcrt::cstr(cpu, vendor)?);
     // The program may have put another name there. Before AfxWinMain gives
     // the application its name, there is none.
-    let name = match get(cpu, app.wrapping_add(PROFILE_NAME)) {
+    let name = match get(cpu, app.wrapping_add(field)) {
         0 => {
             let exe = &process(cpu).name;
             exe.rsplit_once('.')
@@ -178,14 +181,22 @@ pub(super) fn write_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         data.push(0);
         return set(cpu, &app, section, entry, REG_SZ, data);
     }
+    let null = section == 0;
     let section = name(cpu, section)?;
     let removed = if entry == 0 {
         // This makes the application's key, but not the section.
         let Some(key) = open_key(cpu, &app) else {
             return Some(0);
         };
+        // An empty name stands for the application's own key, but
+        // RegDeleteKey refuses NULL and a name after a backslash.
+        let refused = null || section.starts_with('\\');
         let registry = registry::get(cpu);
-        let found = registry.find(key, &section);
+        let found = if refused {
+            None
+        } else {
+            registry.find(key, &section)
+        };
         if let Some(section) = found {
             registry.delete(section);
         }
