@@ -74,6 +74,9 @@ pub const APCS: u16 = 138;
 /// turns that a leaving thread lent (`Thread::lent_to`).
 pub const PLACE_SAVED: u16 = 236;
 
+/// The first W32 section with the Windows 98 SE worker frame flag.
+pub const WORKER_FRAME_SAVED: u16 = 266;
+
 /// DllMain's reason for a thread that starts.
 const DLL_THREAD_ATTACH: u32 = 2;
 
@@ -213,6 +216,9 @@ pub struct Thread {
     /// critical section that the other waited for (`lend_turn`), by its
     /// id, or 0. Until this one runs again.
     pub lent_to: Since<PLACE_SAVED, u32>,
+    /// CreateThread gave this worker a Windows 98 SE startup frame.
+    /// Older threads, including suspended ones, keep the old layout.
+    pub worker_frame: Since<WORKER_FRAME_SAVED, bool>,
 }
 
 impl Thread {
@@ -1530,21 +1536,64 @@ pub fn selector_of(index: usize) -> u16 {
     super::system::TIB3 + 8 * index as u16
 }
 
+/// Distances below the stack base on Windows 98 SE. The two DLL
+/// callbacks include the three arguments and return address that
+/// call::call puts on the stack. See tests/win32/data/win98-thread-entry.md.
+pub const SUSPENDED_FRAME: u32 = 72;
+pub const START_DEPTH: u32 = 12;
+pub const PARAM_DEPTH: u32 = 8;
+const ENTRY_FRAME: u32 = 100;
+const ATTACH_FRAME: u32 = 572;
+const DETACH_FRAME: u32 = 892;
+
+/// The original stack of a worker with the 98 SE startup frame.
+fn worker_top(cpu: &mut Cpu) -> Option<u32> {
+    let t = process(cpu).current_thread()?;
+    (*t.worker_frame && !*t.fiber_stack).then_some(t.stack.1)
+}
+
+/// Both ExitThread and a normal return start the detach callbacks at
+/// the same depth, even when the procedure started on a moved frame.
+pub fn prepare_detach(cpu: &mut Cpu) {
+    if let Some(top) = worker_top(cpu) {
+        cpu.set_esp(top - (DETACH_FRAME - call::frame_size(3)));
+    }
+}
+
 /// A new thread's start: the DLLs' entry points learn of it, then its
 /// function runs, its argument and return address on the stack.
 pub fn start(cpu: &mut Cpu) {
-    let start = cpu.eax();
-    let param = cpu.ebx();
+    // Take both inputs before the DLLs run. A DLL sees the old marker
+    // gone from the argument slot but not yet the argument itself.
+    let (start, param) = if worker_top(cpu).is_some() {
+        let top = cpu.esp().wrapping_add(SUSPENDED_FRAME);
+        let start = cpu.bus.guest_read_32(top.wrapping_sub(START_DEPTH));
+        let param = cpu.bus.guest_read_32(top.wrapping_sub(PARAM_DEPTH));
+        let esp = top.wrapping_sub(ENTRY_FRAME);
+        if !cpu.bus.guest_probe(esp, 8, true) {
+            return;
+        }
+        cpu.bus.guest_write_32(esp.wrapping_add(4), 0);
+        cpu.set_esp(esp);
+        (start, param)
+    } else {
+        (cpu.eax(), cpu.ebx())
+    };
     next_attach(cpu, start, param, 0);
 }
 
 /// Tell the DLL `from` on in the list that the thread started, or with
-/// none left, run its function.
-fn next_attach(cpu: &mut Cpu, start: u32, param: u32, from: usize) {
+/// none left, run its function. A fault on a worker frame leaves
+/// the current service to retry.
+fn next_attach(cpu: &mut Cpu, start: u32, param: u32, from: usize) -> bool {
     let dlls = process(cpu).entry_points();
     match dlls.get(from) {
         Some(&(base, entry)) => {
             let resume = call::here(cpu);
+            if worker_top(cpu).is_some() {
+                let extra = ATTACH_FRAME - ENTRY_FRAME - call::frame_size(3);
+                cpu.set_esp(resume.1.wrapping_sub(extra));
+            }
             let data = vec![start, param, from as u32 + 1];
             if !call::call(
                 cpu,
@@ -1554,24 +1603,46 @@ fn next_attach(cpu: &mut Cpu, start: u32, param: u32, from: usize) {
                 resume,
                 data,
             ) {
+                if cpu.bus.guest_faulted() && worker_top(cpu).is_some() {
+                    return false;
+                }
                 super::fatal(cpu, "a thread's stack isn't there", None);
             }
         }
-        None => cpu.set_eip(start),
+        None => {
+            if worker_top(cpu).is_some() {
+                let esp = cpu.esp();
+                let ret = super::kernel32::thread_return_address();
+                // A DLL could have changed the page's permissions.
+                if !cpu.bus.guest_probe(esp, 8, true) {
+                    return false;
+                }
+                cpu.bus.guest_write_32(esp, ret);
+                cpu.bus.guest_write_32(esp.wrapping_add(4), param);
+            }
+            cpu.set_eip(start);
+        }
     }
+    true
 }
 
 /// A DLL's entry point learned of a new thread.
-pub fn attached(cpu: &mut Cpu, _: u32, call: call::Call) {
+pub fn attached(cpu: &mut Cpu, _: u32, mut call: call::Call) {
     let &[start, param, next] = call.data.as_slice() else {
         return;
     };
-    next_attach(cpu, start, param, next as usize);
+    cpu.set_esp(call.resume.1);
+    if !next_attach(cpu, start, param, next as usize) {
+        // Keep the popped continuation up to the worker's entry ESP.
+        // That way an exception handler resuming at the lower DLL
+        // return ESP leaves it in place for CallReturn to retry.
+        call.esp = call.resume.1;
+        process(cpu).current_thread_mut().unwrap().calls.push(call);
+    }
 }
 
 /// The context a new thread starts with: at KERNEL32's thread start,
-/// with its function in EAX and argument in EBX, as on Windows, and on
-/// its stack the return address that ends it and the argument.
+/// with its function in EAX and argument in EBX.
 pub fn initial_context(index: usize, start: u32, param: u32, esp: u32) -> Context {
     let mut ctx = Context {
         eip: super::kernel32::thread_start_address(),
@@ -1776,7 +1847,8 @@ crate::state_fields!(Thread {
     winsock_block,
     winsock_database,
     apc_reentry,
-    lent_to
+    lent_to,
+    worker_frame
 });
 
 #[cfg(test)]

@@ -248,6 +248,7 @@ pub(super) fn exit_thread(cpu: &mut Cpu, code: u32) {
     }
     let bases: Vec<u32> = process.modules.iter().rev().map(|m| m.base).collect();
     let data = chain(THEN_EXIT_THREAD, code, DLL_THREAD_DETACH, 0, &bases);
+    thread::prepare_detach(cpu);
     run_chain(cpu, call::here(cpu), data);
 }
 

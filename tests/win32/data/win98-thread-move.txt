@@ -1,0 +1,2 @@
+entered=0 exception=1
+done

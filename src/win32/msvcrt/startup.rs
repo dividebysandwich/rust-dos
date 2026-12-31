@@ -2434,7 +2434,10 @@ pub fn nothing(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// its handle, or -1.
 pub fn beginthread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let id = thread_field(cpu, T_SCRATCH)?;
-    let handle = kernel32(cpu, "CreateThread", &[0, args[1], args[0], args[2], 0, id])?;
+    let handle = crate::win32::kernel32::create_crt_thread(
+        cpu,
+        &[0, args[1], args[0], args[2], 0, id],
+    )?;
     if handle == 0 {
         set_errno(cpu, EAGAIN);
         return Some(EOF);
@@ -2450,9 +2453,8 @@ pub fn beginthreadex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         thread_field(cpu, T_SCRATCH)?
     };
-    let handle = kernel32(
+    let handle = crate::win32::kernel32::create_crt_thread(
         cpu,
-        "CreateThread",
         &[args[0], args[1], args[2], args[3], args[4], id],
     )?;
     if handle == 0 {

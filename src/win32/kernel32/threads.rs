@@ -78,6 +78,11 @@ pub(super) fn process_of(cpu: &mut Cpu, handle: u32) -> Option<usize> {
 /// with a stack of its own, its TIB and TLS, which starts at `start` with
 /// the parameter, suspended with CREATE_SUSPENDED.
 pub(super) fn create_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let win98se = crate::win32::version::current(cpu) == crate::config::WindowsVersion::Win98Se;
+    make_thread(cpu, args, win98se)
+}
+
+pub(super) fn make_thread(cpu: &mut Cpu, args: &[u32], win98se: bool) -> Option<u32> {
     let &[_, stack_size, start, param, flags, id_at] = args else {
         unreachable!()
     };
@@ -130,11 +135,17 @@ pub(super) fn create_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         // And of its DLLs'.
         crate::win32::loader::tls_blocks(bus, p, tib)?;
-        let memory = &mut p.memory;
-        // The return address that ends it, and its argument.
-        let esp = top - 8;
-        memory.write_32(bus, esp, super::thread_return_address())?;
-        memory.write_32(bus, esp + 4, param)?;
+        // On 98 SE the startup routine takes these from its own frame.
+        // The procedure's argument slot isn't filled until startup.
+        let esp = if win98se {
+            p.memory.write_32(bus, top - thread::START_DEPTH, start)?;
+            p.memory.write_32(bus, top - thread::PARAM_DEPTH, param)?;
+            top - thread::SUSPENDED_FRAME
+        } else {
+            p.memory.write_32(bus, top - 8, super::thread_return_address())?;
+            p.memory.write_32(bus, top - 4, param)?;
+            top - 8
+        };
         Some((stack, top, tib, esp))
     });
     if ended.is_some() {
@@ -164,6 +175,7 @@ pub(super) fn create_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         selector,
         stack: (stack, top),
         ctx: thread::initial_context(index, start, param, esp),
+        worker_frame: crate::savestate::Since(win98se),
         suspended: (flags & CREATE_SUSPENDED != 0) as u32,
         ..Thread::default()
     };
