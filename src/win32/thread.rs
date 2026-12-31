@@ -1583,8 +1583,9 @@ pub fn start(cpu: &mut Cpu) {
 }
 
 /// Tell the DLL `from` on in the list that the thread started, or with
-/// none left, run its function.
-fn next_attach(cpu: &mut Cpu, start: u32, param: u32, from: usize) {
+/// none left, run its function. A fault on the entry frame leaves
+/// the current service to retry.
+fn next_attach(cpu: &mut Cpu, start: u32, param: u32, from: usize) -> bool {
     let dlls = process(cpu).entry_points();
     match dlls.get(from) {
         Some(&(base, entry)) => {
@@ -1609,19 +1610,17 @@ fn next_attach(cpu: &mut Cpu, start: u32, param: u32, from: usize) {
             if worker_top(cpu).is_some() {
                 let esp = cpu.esp();
                 let ret = super::kernel32::thread_return_address();
-                // The DLLs could have paged the entry frame out.
-                let ready = super::with_process(cpu, |p, bus| {
-                    p.memory.write_32(bus, esp, ret)?;
-                    p.memory.write_32(bus, esp.wrapping_add(4), param)
-                });
-                if ready.is_none() {
-                    super::fatal(cpu, "a thread's stack isn't there", None);
-                    return;
+                // A DLL could have changed the page's permissions.
+                if !cpu.bus.guest_probe(esp, 8, true) {
+                    return false;
                 }
+                cpu.bus.guest_write_32(esp, ret);
+                cpu.bus.guest_write_32(esp.wrapping_add(4), param);
             }
             cpu.set_eip(start);
         }
     }
+    true
 }
 
 /// A DLL's entry point learned of a new thread.
@@ -1630,7 +1629,12 @@ pub fn attached(cpu: &mut Cpu, _: u32, call: call::Call) {
         return;
     };
     cpu.set_esp(call.resume.1);
-    next_attach(cpu, start, param, next as usize);
+    if !next_attach(cpu, start, param, next as usize) {
+        // CallReturn popped this continuation. Put it back so a retry
+        // can finish startup without calling the DLL again.
+        cpu.set_esp(call.esp);
+        process(cpu).current_thread_mut().unwrap().calls.push(call);
+    }
 }
 
 /// The context a new thread starts with: at KERNEL32's thread start,
