@@ -131,15 +131,17 @@ pub(super) fn create_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         // And of its DLLs'.
         crate::win32::loader::tls_blocks(bus, p, tib)?;
-        // GetThreadContext sees the startup routine's stack. Keep the
-        // original argument for the procedure even if EBX changes.
-        let (esp, entry) = if win98se {
-            (top - thread::SUSPENDED_FRAME, top - thread::ENTRY_FRAME)
+        // On 98 SE the startup routine takes these from its own frame.
+        // The procedure's argument slot isn't filled until startup.
+        let esp = if win98se {
+            p.memory.write_32(bus, top - thread::START_DEPTH, start)?;
+            p.memory.write_32(bus, top - thread::PARAM_DEPTH, param)?;
+            top - thread::SUSPENDED_FRAME
         } else {
-            (top - 8, top - 8)
+            p.memory.write_32(bus, top - 8, super::thread_return_address())?;
+            p.memory.write_32(bus, top - 4, param)?;
+            top - 8
         };
-        p.memory.write_32(bus, entry, super::thread_return_address())?;
-        p.memory.write_32(bus, entry + 4, param)?;
         Some((stack, top, tib, esp))
     });
     if ended.is_some() {
@@ -225,7 +227,7 @@ pub(super) fn exit_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 pub(super) fn thread_return(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let code = cpu.eax();
-    super::module::exit_thread(cpu, code);
+    super::module::finish_thread(cpu, code, true);
     None
 }
 

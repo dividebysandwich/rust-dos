@@ -9,15 +9,39 @@ distance as `suspended`. Zero in that column means no measurement for an
 immediately started thread.
 
 On the standard Windows 98 SE machine in 86Box, the distance at entry
-was 100 bytes for all seven cases. Before ResumeThread it was 72 bytes.
-The requested sizes were the default, 12 KB and 2 MB. The last exceeds
-the default 1 MB reserve. See `win98-thread-entry.txt`. The measurements
-do not cover other Windows releases, the contents of the startup frame
-or the entry point of a process or fiber.
+was 100 bytes every time the measuring procedure ran. Before ResumeThread
+it was 72 bytes. The requested sizes were the default, 12 KB and 2 MB.
+The last exceeds the default 1 MB reserve. See `win98-thread-entry.txt`.
+The measurements do not cover other Windows releases or process or
+fiber entry.
 
-The last case sets EBX to 23456 with SetThreadContext before the thread
-runs. The procedure still received the original parameter, 12345. The
-probe leaves the stack pointer unchanged.
+The EBX case sets EBX to 23456 with SetThreadContext and reads it back
+with GetThreadContext before the thread runs. The procedure still
+received the original parameter, 12345. That parameter was absent at
+the future argument slot 96 bytes below the stack base (`present`) and
+at the suspended ESP plus 4 and 8 (`arg4`, `arg8`). The slot case writes
+34567 in the future slot. The procedure still received 12345.
+
+The suspended frame held the probe's procedure and argument 12 and 8
+bytes below the base, respectively (`startpos`, `argpos`). The probe
+records only the distances of its own two inputs. The EAX case sets EAX
+to the probe's second procedure and verifies it by reading it back. The
+original procedure still ran. Changing the two inputs in the suspended
+frame instead ran the second procedure with the new argument 45678.
+Its exit code 222 in the `entry` column identifies the second procedure.
+
+`win98-thread-dll.c` records the distances at DLL_THREAD_ATTACH and
+DLL_THREAD_DETACH without a compiler prologue. They were 572 and 892
+bytes on a normal start and return, also with a second copy loaded by
+LoadLibraryA in the last case. Zero for the second copy means it wasn't
+loaded. The thread returns normally in every case. The results don't
+cover a call to ExitThread or TerminateThread.
+
+The separate probe `win98-thread-move.c` moves only ESP down by 32
+bytes on the same page before ResumeThread, leaving the startup frame
+where it was. Its exception filter ran before its worker entered. See
+`win98-thread-move.txt`. This checks one incomplete frame. It doesn't
+say what happens with a complete frame on a replacement stack.
 
 Use an x86 Visual Studio 2019 developer shell with PowerShell. Set
 `$root` to the checkout, `$build` to a private build folder, `$image` to
@@ -26,8 +50,13 @@ private directory.
 
 ```powershell
 Push-Location $build
-rust-dos-lock shared --name thread-build -- cl /nologo /Od /GS- "$root/tests/win32/data/win98-thread-entry.c" /link /NODEFAULTLIB /ENTRY:start /SUBSYSTEM:WINDOWS /FIXED /SAFESEH:NO kernel32.lib user32.lib /OUT:thread.exe
+rust-dos-lock shared --name thread-dll -- cl /nologo /Od /GS- "$root/tests/win32/data/win98-thread-dll.c" /link /DLL /NODEFAULTLIB /ENTRY:entry /SAFESEH:NO /OUT:depth.dll
+python "$root/fixtures/probe-kernel32-win98/subsys.py" depth.dll
+rust-dos-lock shared --name thread-build -- cl /nologo /Od /GS- "$root/tests/win32/data/win98-thread-entry.c" depth.lib /link /NODEFAULTLIB /ENTRY:start /SUBSYSTEM:WINDOWS /FIXED /SAFESEH:NO kernel32.lib user32.lib /OUT:thread.exe
 python "$root/fixtures/probe-kernel32-win98/subsys.py" thread.exe
+rust-dos-lock shared --name thread-move-build -- cl /nologo /Od /GS- "$root/tests/win32/data/win98-thread-move.c" /link /NODEFAULTLIB /ENTRY:start /SUBSYSTEM:WINDOWS /FIXED /SAFESEH:NO kernel32.lib user32.lib /OUT:move.exe
+python "$root/fixtures/probe-kernel32-win98/subsys.py" move.exe
 Pop-Location
-rust-dos-lock shared --name thread-entry -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/thread.exe=C:\THREAD.EXE" --run 'C:\THREAD.EXE' --log 'C:\THREAD.TXT' --done done --work $work --out "$root/tests/win32/data/win98-thread-entry.txt"
+rust-dos-lock shared --name thread-entry -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/thread.exe=C:\THREAD.EXE" --put "$build/depth.dll=C:\DEPTH.DLL" --put "$build/depth.dll=C:\EXTRA.DLL" --run 'C:\THREAD.EXE' --log 'C:\THREAD.TXT' --done done --work $work --out "$root/tests/win32/data/win98-thread-entry.txt"
+rust-dos-lock shared --name thread-move -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --put "$build/move.exe=C:\THREAD.EXE" --run 'C:\THREAD.EXE' --log 'C:\MOVE.TXT' --done done --work "$work-move" --out "$root/tests/win32/data/win98-thread-move.txt"
 ```

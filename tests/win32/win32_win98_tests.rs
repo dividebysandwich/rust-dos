@@ -178,7 +178,7 @@ fn process_entry_leaves_the_windows_98_se_startup_frame() {
 }
 
 /// Silent Hill 2 read past the top of a worker's stack on exit. Check
-/// both distances measured by data/win98-thread-entry.c, the parameter
+/// the distances measured by data/win98-thread-entry.c, the parameter
 /// and the thread's return through KERNEL32.
 #[test]
 fn create_thread_leaves_room_for_the_windows_98_se_startup_frame() {
@@ -189,12 +189,14 @@ fn create_thread_leaves_room_for_the_windows_98_se_startup_frame() {
         "WaitForSingleObject",
         "GetExitCodeThread",
         "SetThreadContext",
+        "ExitProcess",
     ];
     for (version, suspended, entry) in [(Win98Se, 72, 100), (Win98, 8, 8), (Win95, 8, 8)] {
         for (flags, change_ebx) in [(0, false), (4, false), (4, true)] {
             let exe = program(&[("KERNEL32.DLL", &names)], &[0; 0xD4], |a, l| {
                 let mut parent = a.create_label();
                 let mut finish = a.create_label();
+                let mut fail = a.create_label();
                 a.push(0)?;
                 a.push(flags)?;
                 a.push(12345)?;
@@ -209,6 +211,7 @@ fn create_thread_leaves_room_for_the_windows_98_se_startup_frame() {
                 a.set_label(&mut finish)?;
                 a.ret_1(4)?;
                 a.set_label(&mut parent)?;
+                a.mov(ebp, dword_ptr(esp))?; // thread procedure
                 a.push(0x3000)?;
                 a.push(0)?;
                 a.call(l.import(0))?;
@@ -218,13 +221,34 @@ fn create_thread_leaves_room_for_the_windows_98_se_startup_frame() {
                     a.push(l.at(0) as i32)?;
                     a.push(edi)?;
                     a.call(l.import(1))?;
+                    a.test(eax, eax)?;
+                    a.je(fail)?;
+                    if version == Win98Se {
+                        a.mov(edx, dword_ptr(l.at(0xC4)))?;
+                        a.cmp(dword_ptr(edx + 60), ebp)?;
+                        a.jne(fail)?;
+                        a.cmp(dword_ptr(edx + 64), 12345)?;
+                        a.jne(fail)?;
+                        // A marker in the future argument slot is
+                        // overwritten when the thread starts.
+                        a.cmp(dword_ptr(edx - 24), 12345)?;
+                        a.je(fail)?;
+                        a.mov(dword_ptr(edx - 24), 34567)?;
+                    }
                     if change_ebx {
                         a.mov(dword_ptr(l.at(0)), 0x10002)?; // INTEGER
                         a.mov(dword_ptr(l.at(0xA4)), 23456)?; // CONTEXT.Ebx
                         a.push(l.at(0) as i32)?;
                         a.push(edi)?;
                         a.call(l.import(5))?;
-                        a.mov(esi, eax)?;
+                        a.test(eax, eax)?;
+                        a.je(fail)?;
+                        a.mov(dword_ptr(l.at(0xA4)), 0)?;
+                        a.push(l.at(0) as i32)?;
+                        a.push(edi)?;
+                        a.call(l.import(1))?;
+                        a.cmp(dword_ptr(l.at(0xA4)), 23456)?;
+                        a.jne(fail)?;
                     }
                     a.push(edi)?;
                     a.call(l.import(2))?;
@@ -235,28 +259,19 @@ fn create_thread_leaves_room_for_the_windows_98_se_startup_frame() {
                 a.push(l.at(0xD0) as i32)?;
                 a.push(edi)?;
                 a.call(l.import(4))?;
-                if change_ebx {
-                    a.test(esi, esi)?;
-                    let mut set = a.create_label();
-                    a.jne(set)?;
-                    a.xor(eax, eax)?;
-                    a.ret()?;
-                    a.set_label(&mut set)?;
-                }
                 if flags != 0 {
                     a.mov(eax, dword_ptr(l.at(0xCC)))?;
                     a.sub(eax, dword_ptr(l.at(0xC4)))?; // CONTEXT.Esp
                     a.cmp(eax, suspended)?;
-                    let mut matches = a.create_label();
-                    a.je(matches)?;
-                    a.xor(eax, eax)?;
-                    a.ret()?;
-                    a.set_label(&mut matches)?;
+                    a.jne(fail)?;
                 }
                 a.cmp(dword_ptr(l.at(0xD0)), entry)?;
                 a.sete(al)?;
                 a.movzx(eax, al)?;
-                a.ret()
+                a.ret()?;
+                a.set_label(&mut fail)?;
+                a.push(0)?;
+                a.call(l.import(6))
             });
             let (code, _) = run(version, "thread_frame", exe);
             assert_eq!(code, 1, "{version:?} {flags} {change_ebx}");
