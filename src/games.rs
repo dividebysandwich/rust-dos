@@ -602,7 +602,8 @@ pub fn prepare_with_launcher(
         autoexec: own.autoexec,
         achievements: own.game_achievements,
         overlay: own.game_overlay,
-        input: own.game_input,
+        // They are the game's, and not for an installer that runs alone.
+        input: own.game_input.filter(|_| own.installs.is_none()),
         pad,
         touch,
         variants: own.game_variants,
@@ -4348,6 +4349,30 @@ mod tests {
         let profile = config::parse(&text, &games, None);
         assert_eq!(profile.autoexec, ["C:", r"CD \", "MONSTER.EXE", "EXIT"], "{}", text);
         assert!(profile.launch.is_some(), "{}", text);
+    }
+
+    /// One whose [launch] has an installer and no game yet runs the
+    /// installer once, and keeps the section for the game's program. The
+    /// keys of its `input=` are the game's, so the installer gets none.
+    #[test]
+    fn a_package_without_a_game_yet_runs_its_installer_once() {
+        let dir = std::path::PathBuf::from("target/test_games_package_install");
+        let _ = std::fs::remove_dir_all(&dir);
+        let folder = dir.join("Monster");
+        std::fs::create_dir_all(&folder).unwrap();
+        let conf = "[game]\nname=Monster\ninput=(ESC)\n\n[launch]\ngame=\n\
+                    installer=C:\\SETUP.EXE\npatch=C:\\P.EXE\n";
+        std::fs::write(folder.join("rust-dos.conf"), conf).unwrap();
+        std::fs::write(folder.join("SETUP.EXE"), b"MZ").unwrap();
+        let games = dir.join("games");
+        let (id, _, _) = add_package(&games, &folder).unwrap();
+        let text = std::fs::read_to_string(games.join(format!("{}.conf", id))).unwrap();
+        let profile = config::parse(&text, &games, None);
+        assert_eq!(profile.autoexec, ["C:", r"CD \", "SETUP.EXE"], "{}", text);
+        assert_eq!(profile.installs.map(|l| l.patches.len()), Some(1), "{}", text);
+        assert!(crate::make_config::installer_only(&text).is_some(), "{}", text);
+        let prepared = prepare(&id, &Settings::default(), &text, &games, None).unwrap();
+        assert_eq!((prepared.input, prepared.game_command), (None, None));
     }
 
     #[test]
