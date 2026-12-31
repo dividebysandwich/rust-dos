@@ -120,15 +120,17 @@ pub fn initialize(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(DDERR_ALREADYINITIALIZED)
 }
 
-/// Whether SetLight takes a light of the type `kind` in a structure of
-/// `size` bytes. Windows 98 SE refuses a D3DLIGHT2 of D3DLIGHT_GLSPOT and
-/// takes a D3DLIGHT of it (fixtures/probe-d3d-old-lights).
-pub fn takes(size: u32, kind: u32) -> bool {
-    let last = match size {
-        SIZE1 => LIGHT_GLSPOT,
-        _ => LIGHT_PARALLELPOINT,
-    };
-    (LIGHT_POINT..=last).contains(&kind)
+/// The longest range of a D3DLIGHT2 (D3DLIGHT_RANGE_MAX), the square root
+/// of the largest number.
+const RANGE_MAX: f32 = 1.844_674_3e19;
+
+/// Whether SetLight takes a light of the type `kind` and `range` in a
+/// structure of `size` bytes. Windows 98 SE looks at a D3DLIGHT2 only: it
+/// refuses GLSPOT and types there aren't, and a range below 0 or past the
+/// longest (fixtures/probe-d3d-old-lights, the "set" lines).
+pub fn takes(size: u32, kind: u32, range: f32) -> bool {
+    size == SIZE1
+        || (LIGHT_POINT..=LIGHT_PARALLELPOINT).contains(&kind) && (0.0..=RANGE_MAX).contains(&range)
 }
 
 /// SetLight(this, light): D3DLIGHT or D3DLIGHT2, of a type it takes. The
@@ -149,7 +151,7 @@ pub fn set_light(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if size == SIZE1 {
         data[18] = D3DLIGHT_ACTIVE;
     }
-    if !takes(size, data[0]) {
+    if !takes(size, data[0], f32::from_bits(data[11])) {
         return Some(DDERR_INVALIDPARAMS);
     }
     if let Some(l) = get(cpu, id) {
@@ -160,7 +162,9 @@ pub fn set_light(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
-/// GetLight(this, light).
+/// GetLight(this, light): the structure that SetLight was given, its size
+/// included, whichever of the two sizes the program asks for
+/// (fixtures/probe-d3d-old-lights, the "set" lines).
 pub fn get_light(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
@@ -173,9 +177,19 @@ pub fn get_light(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !(size == SIZE1 || size == SIZE2) || !probe(cpu, at, size, true) {
         return Some(DDERR_INVALIDPARAMS);
     }
-    let data = get(cpu, id).map_or([0; 19], |l| l.data);
+    let light = get(cpu, id).cloned().unwrap_or_default();
+    let size = match *light.first {
+        Some(true) => SIZE1,
+        Some(false) => SIZE2,
+        // Never set, or set before a state that doesn't say was saved.
+        None => size,
+    };
+    if !probe(cpu, at, size, true) {
+        return Some(DDERR_INVALIDPARAMS);
+    }
     let n = (size as usize - 4) / 4;
-    write_dwords(cpu, at + 4, &data[..n]);
+    write_dwords(cpu, at, &[size]);
+    write_dwords(cpu, at + 4, &light.data[..n]);
     Some(D3D_OK)
 }
 

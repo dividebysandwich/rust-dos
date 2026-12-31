@@ -1,18 +1,25 @@
 //! The lighting of the devices before Direct3D 7, as Windows 98 SE does it
-//! (fixtures/probe-d3d-old-lights). It is worked out in the object's own
-//! space, so a world matrix that scales leaves a normal its length. The
+//! (fixtures/probe-d3d-old-lights). A normal is taken as it is in the
+//! object's space, so a world matrix that scales leaves it its length. The
 //! lights are of two kinds, by the structure SetLight was given:
 //!
-//! - Direct3D 3's D3DLIGHT has no range, and fades by 1 / (a0 + a1 * d +
-//!   a2 * d * d), with d in the object's space, or not at all where that
-//!   sum is 0. Its highlight is of one half-way vector for the whole
-//!   object, made of the ways from the object's origin to the light and to
-//!   the eye, and that of a point or spot light is divided by d. A GLSPOT
-//!   is a point light.
-//! - Direct3D 5's D3DLIGHT2 fades by a0 + a1 * n + a2 * n * n, with n the
-//!   share of its range left, (range - d) / range, and d in the world. A
-//!   range of 0 leaves it no light. Its highlights are Direct3D 7's, and
-//!   SetLight takes no GLSPOT of it.
+//! - Direct3D 3's D3DLIGHT is taken into the object's space, with the
+//!   world matrix's inverse. It has no range, and fades by 1 / (a0 + a1 * d
+//!   + a2 * d * d), with d in that space, or not at all where that sum is
+//!   0. Its highlight is of one half-way vector for the whole object, made
+//!   of the ways from the object's origin to the light and to the eye, and
+//!   that of a point or spot light is divided by d. A type that isn't one
+//!   of the other three's is a point light. An object that the world
+//!   matrix flattens gets no light from it.
+//! - Direct3D 5's D3DLIGHT2 shines on the vertex where it is in the world,
+//!   and the ways to the light and the eye are turned back by the world
+//!   matrix's rows, brought to a length of 1. It fades by a0 + a1 * n + a2
+//!   * n * n, with n the share of its range left, (range - d) / range. A
+//!   range of 0 leaves it no light. Its highlight has a half-way vector
+//!   for each vertex.
+//!
+//! The eye's place comes from the transpose of the matrix to camera space,
+//! where the inverse would be right for one that scales too.
 
 use super::pipeline::{
     LIGHT_DIRECTIONAL, LIGHT_PARALLELPOINT, LIGHT_SPOT, Law, Light, Lighting, Matrix, multiply,
@@ -20,7 +27,8 @@ use super::pipeline::{
 use crate::toadforce::raster::geometry::{dot, length, normal_matrix, normalize, times};
 use crate::toadforce::raster::math;
 
-/// A light in an object's space.
+/// A light: a D3DLIGHT in the object's space, a D3DLIGHT2 in the world but
+/// for its axis.
 #[derive(Clone, Copy, Debug)]
 struct Lamp {
     law: Law,
@@ -28,8 +36,11 @@ struct Lamp {
     diffuse: [f32; 4],
     specular: [f32; 4],
     position: [f32; 3],
-    /// The way it points, of length 1.
+    /// The way it points, in the object's space, of length 1.
     axis: [f32; 3],
+    /// The way to it from the object's origin, or against its direction,
+    /// there.
+    from_origin: [f32; 3],
     range: f32,
     attenuation: [f32; 3],
     falloff: f32,
@@ -44,9 +55,12 @@ struct Lamp {
 #[derive(Clone, Debug)]
 pub struct Lamps {
     lamps: Vec<Lamp>,
+    /// The eye in the world, for the D3DLIGHT2s.
     eye: [f32; 3],
-    /// The object's vectors to the world.
-    world: [[f32; 3]; 3],
+    world: Matrix,
+    /// The rows of `world` with a length of 1, which turn a vector of the
+    /// world back.
+    turn: [[f32; 3]; 3],
     power: f32,
     specular: bool,
 }
@@ -65,47 +79,71 @@ fn sum(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
     std::array::from_fn(|i| a[i] + b[i])
 }
 
+/// The rows of `m`'s upper left three by three.
+fn rows(m: &Matrix) -> [[f32; 3]; 3] {
+    [0, 4, 8].map(|r| [m[r], m[r + 1], m[r + 2]])
+}
+
+/// The eye's place in the space `m` leads to camera space from, by its
+/// transpose.
+fn eye_by(m: &Matrix) -> [f32; 3] {
+    rows(m).map(|row| -dot(row, [m[12], m[13], m[14]]))
+}
+
 impl Lamps {
     /// The lights of `l` for an object placed by `world`, seen by `view`.
     pub fn of(l: &Lighting, world: &Matrix, view: &Matrix) -> Lamps {
         // The rows of the inverse's transpose, so that a dot product with
         // one is a step back through the matrix.
         let inverse = normal_matrix(world);
-        // An object that `world` flattens has no inverse to take the lights
-        // into its space with. It gets none, as with Direct3D 7's lights,
-        // where its normals are zeros (`normal_matrix`).
-        let lights: &[Light] = match inverse == [[0.0; 3]; 3] {
-            true => &[],
-            false => &l.lights,
-        };
-        let world_view = multiply(world, view);
-        let eye = back([0.0; 3], &world_view, &normal_matrix(&world_view));
-        let lamps = lights.iter().map(|light| {
-            let position = back(light.position, world, &inverse);
-            let axis = normalize(inverse.map(|row| dot(light.direction, row)));
-            let from_origin = match light.kind {
-                LIGHT_DIRECTIONAL => axis.map(|c| -c),
-                _ => normalize(position),
-            };
-            Lamp {
-                law: light.law,
-                kind: light.kind,
-                diffuse: light.diffuse,
-                specular: light.specular,
-                position,
-                axis,
-                range: light.range,
-                attenuation: light.attenuation,
-                falloff: light.falloff,
-                inner: math::cos(light.theta / 2.0),
-                outer: math::cos(light.phi / 2.0),
-                half: normalize(sum(from_origin, normalize(eye))),
-            }
-        });
+        let flat = inverse == [[0.0; 3]; 3];
+        let turn = rows(world).map(normalize);
+        let eye = eye_by(view);
+        // Only its way from the object's origin counts.
+        let eye_there = normalize(eye_by(&multiply(world, view)));
+        let origin = [world[12], world[13], world[14]];
+        let lights = l.lights.iter();
+        let lamps = lights
+            .filter(|light| !(flat && light.law == Law::Light1))
+            .map(|light| {
+                let first = light.law == Law::Light1;
+                let (position, axis) = if first {
+                    let axis = inverse.map(|row| dot(light.direction, row));
+                    (back(light.position, world, &inverse), axis)
+                } else {
+                    let axis = turn.map(|row| dot(light.direction, row));
+                    (light.position, axis)
+                };
+                let axis = normalize(axis);
+                let from_origin = match light.kind {
+                    LIGHT_DIRECTIONAL => axis.map(|c| -c),
+                    _ if first => normalize(position),
+                    _ => {
+                        let way = sub(position, origin);
+                        normalize(turn.map(|row| dot(way, row)))
+                    }
+                };
+                Lamp {
+                    law: light.law,
+                    kind: light.kind,
+                    diffuse: light.diffuse,
+                    specular: light.specular,
+                    position,
+                    axis,
+                    from_origin,
+                    range: light.range,
+                    attenuation: light.attenuation,
+                    falloff: light.falloff,
+                    inner: math::cos(light.theta / 2.0),
+                    outer: math::cos(light.phi / 2.0),
+                    half: normalize(sum(from_origin, eye_there)),
+                }
+            });
         Lamps {
             lamps: lamps.collect(),
             eye,
-            world: [0, 4, 8].map(|r| [world[r], world[r + 1], world[r + 2]]),
+            world: *world,
+            turn,
             power: l.material.power,
             specular: l.specular,
         }
@@ -116,21 +154,26 @@ impl Lamps {
     pub fn light(&self, p: [f32; 3], n: [f32; 3]) -> ([f32; 3], [f32; 3]) {
         let mut lit = [0.0f32; 3];
         let mut shine = [0.0f32; 3];
+        let moved = times(p, &rows(&self.world));
+        let there: [f32; 3] = std::array::from_fn(|i| moved[i] + self.world[12 + i]);
+        let turned = |way: [f32; 3]| self.turn.map(|row| dot(way, row));
         for lamp in &self.lamps {
             // The way to the light, what the distance leaves of it, and
             // what a D3DLIGHT's highlight is divided by.
             let (to, reach, far) = match lamp.kind {
-                LIGHT_DIRECTIONAL => (lamp.axis.map(|c| -c), 1.0, 1.0),
-                LIGHT_PARALLELPOINT => (normalize(lamp.position), 1.0, 1.0),
+                LIGHT_DIRECTIONAL | LIGHT_PARALLELPOINT => (lamp.from_origin, 1.0, 1.0),
                 _ => {
-                    let to = sub(lamp.position, p);
+                    let to = if lamp.law == Law::Light1 {
+                        sub(lamp.position, p)
+                    } else {
+                        turned(sub(lamp.position, there))
+                    };
                     let d = length(to);
                     let [a0, a1, a2] = lamp.attenuation;
                     let reach = if lamp.law == Law::Light1 {
                         let under = a0 + a1 * d + a2 * d * d;
                         if under > 0.0 { 1.0 / under } else { 1.0 }
                     } else {
-                        let d = length(times(to, &self.world));
                         // All of an infinite range is left.
                         let left = 1.0 - d / lamp.range;
                         if left.is_nan() || left <= 0.0 {
@@ -169,7 +212,8 @@ impl Lamps {
             let (half, share) = if lamp.law == Law::Light1 {
                 (lamp.half, factor / far)
             } else {
-                (normalize(sum(to, normalize(sub(self.eye, p)))), factor)
+                let eye = normalize(turned(sub(self.eye, there)));
+                (normalize(sum(to, eye)), factor)
             };
             let glint = dot(n, half);
             if glint > 0.0 && share.is_finite() {
@@ -222,8 +266,8 @@ pub fn as_seven(lights: &[Light], world: &Matrix, view: &Matrix) -> Option<Vec<L
                 (Law::Light2, _) => {
                     let [a0, a1, a2] = light.attenuation;
                     let even = a0 > 0.0 && a1 == 0.0 && a2 == 0.0;
-                    // A range below 0 doesn't end a D3DLIGHT2, and one that
-                    // is no number leaves it no light.
+                    // SetLight takes no such range. The two would light by it
+                    // in ways of their own.
                     if !even || light.range < 0.0 || light.range.is_nan() {
                         return None;
                     }
@@ -356,7 +400,7 @@ mod tests {
             // out: they start with what ProcessVertices gave.
             let taken = !colours.starts_with("80070057 ");
             let size = if old { 76 } else { 80 };
-            assert_eq!(light::takes(size, light.kind), taken, "{line}");
+            assert_eq!(light::takes(size, light.kind, light.range), taken, "{line}");
             let light = if taken { light } else { before };
             refused += !taken as u32;
             before = light;
@@ -440,22 +484,201 @@ mod tests {
         }
     }
 
-    /// An object that its world matrix flattens gets no light, whose place
-    /// in the object's space can't be told. The light was taken to be at
-    /// the object's origin.
+    /// An object that its world matrix flattens gets no light of a D3DLIGHT,
+    /// whose place in the object's space can't be told, and a D3DLIGHT2's
+    /// ("view 0, world 4").
     #[test]
-    fn a_flattened_object_gets_no_light() {
-        let lit = |world: &Matrix| {
+    fn a_flattened_object_gets_no_light_of_a_d3dlight() {
+        let lit = |law: Law, world: &Matrix| {
             let l = Lighting {
-                lights: vec![lamp(Law::Light1, LIGHT_POINT)],
+                lights: vec![lamp(law, LIGHT_POINT)],
                 ..Lighting::default()
             };
             Lamps::of(&l, world, &IDENTITY).light([0.0, 0.0, 1.0], [0.0, 0.0, -1.0])
         };
         let mut flat = IDENTITY;
         flat[5] = 0.0;
-        assert_eq!(lit(&flat).0, [0.0; 3]);
-        assert_eq!(lit(&IDENTITY).0, [1.0; 3]);
+        assert_eq!(lit(Law::Light1, &flat).0, [0.0; 3]);
+        assert_eq!(lit(Law::Light1, &IDENTITY).0, [1.0; 3]);
+        assert_eq!(lit(Law::Light2, &flat).0, [1.0; 3]);
+    }
+
+    /// The same for the probe's second round: cameras that turn, move and
+    /// scale, objects that are stretched and flattened ("view"), normals
+    /// that turn away from the light but not from the half-way vector
+    /// ("facing"), and up to three lights of both structures with an ambient
+    /// light and a material that glows ("lights").
+    #[test]
+    fn old_lights_light_through_cameras_and_together_as_windows_98_does() {
+        let results = include_str!(
+            "../../../../fixtures/probe-d3d-old-lights/results-voodoo3-win98se-86box.txt"
+        );
+        let turned = [
+            0.8, 0.0, 0.6, 0.0, 0.0, 1.0, 0.0, 0.0, -0.6, 0.0, 0.8, 0.0, 1.0, -2.0, 6.0, 1.0,
+        ];
+        let views = [IDENTITY, turned, WORLDS[3]];
+        let stretched = |y: f32| {
+            let mut m = IDENTITY;
+            (m[5], m[14]) = (y, 4.0);
+            m
+        };
+        let worlds = [
+            IDENTITY,
+            WORLDS[2],
+            WORLDS[3],
+            stretched(2.0),
+            stretched(0.0),
+        ];
+        let s = 0.866025;
+        let mut figure = Vec::new();
+        for p in [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 2.0, 3.0]] {
+            for n in [
+                [0.0, 0.0, -1.0],
+                [0.5, 0.0, -s],
+                [0.0, 0.5, -s],
+                [-0.5, 0.0, -s],
+            ] {
+                figure.push((p, n));
+            }
+        }
+        let side: Vec<_> = [0.2f32, 0.05, 0.0, -0.05, -0.1, -0.3, -0.6]
+            .map(|c| ([0.0; 3], [c, 0.0, -(1.0 - c * c).sqrt()]))
+            .to_vec();
+        let base = Light {
+            attenuation: [1.0, 0.0, 0.0],
+            range: 1000.0,
+            theta: 3.0,
+            phi: 3.1,
+            direction: [0.0, 0.0, 1.0],
+            ..Light::default()
+        };
+        let law = |second: bool| if second { Law::Light2 } else { Law::Light1 };
+        let coloured = |c: [f32; 3], light: Light| Light {
+            diffuse: [c[0], c[1], c[2], 0.0],
+            specular: [c[0], c[1], c[2], 0.0],
+            ..light
+        };
+        let mut checked = [0; 3];
+        for line in results.lines() {
+            let line = line.trim();
+            let Some((what, colours)) = line.split_once(": ") else {
+                continue;
+            };
+            let n = numbers(what);
+            let (mut world, mut view) = (IDENTITY, IDENTITY);
+            let mut vertices = &figure;
+            let mut material = Material {
+                diffuse: [1.0; 4],
+                specular: [1.0; 4],
+                power: 3.0,
+                ..Material::default()
+            };
+            let mut ambient = [0.0; 4];
+            let second = what.contains("D3DLIGHT2 ");
+            let (kind, lights) = if what.starts_with("view ") {
+                (view, world) = (views[n[0] as usize], worlds[n[1] as usize]);
+                let light = Light {
+                    law: law(second),
+                    kind: n[2] as u32,
+                    position: [n[3], n[4], n[5]],
+                    direction: [-0.6, 0.0, 0.8],
+                    attenuation: [n[6], n[7], n[8]],
+                    range: 20.0,
+                    ..base
+                };
+                (0, vec![coloured([1.0; 3], light)])
+            } else if what.starts_with("facing, ") {
+                world[14] = 10.0;
+                vertices = &side;
+                material.power = n[0];
+                let light = Light {
+                    law: law(second),
+                    kind: n[1] as u32,
+                    position: [10.0, 0.0, 10.0],
+                    direction: [-1.0, 0.0, 0.0],
+                    ..base
+                };
+                (1, vec![coloured([1.0; 3], light)])
+            } else if let Some(rest) = what.strip_prefix("lights ") {
+                let (bright, glow) = (n[1], n[2] != 0.0);
+                material.diffuse = [bright; 4];
+                material.specular = [bright; 4];
+                material.ambient = [0.5, 1.0, 0.25, 0.0];
+                if glow {
+                    material.emissive = [0.1, 0.2, 0.3, 0.0];
+                    ambient = [32.0 / 255.0, 64.0 / 255.0, 96.0 / 255.0, 0.0];
+                }
+                let all = [
+                    ([0.9, 0.3, 0.1], [4.0, 0.0, -3.0]),
+                    ([0.8, 0.6, 0.2], [-3.0, 5.0, -6.0]),
+                    ([0.3, 0.5, 1.0], [0.0, -4.0, -5.0]),
+                ];
+                let set = rest.split(',').next().unwrap();
+                let lights = set.chars().zip(all).map(|(which, (colour, position))| {
+                    let light = Light {
+                        law: law(which == '2'),
+                        kind: LIGHT_POINT,
+                        position,
+                        ..base
+                    };
+                    coloured(colour, light)
+                });
+                (2, lights.collect())
+            } else {
+                continue;
+            };
+            let (lights, old) = match as_seven(&lights, &world, &view) {
+                Some(lights) => (lights, false),
+                None => (lights, true),
+            };
+            let setup = Setup {
+                world,
+                view,
+                lighting: Some(Lighting {
+                    lights,
+                    material,
+                    ambient,
+                    specular: true,
+                    local_viewer: true,
+                    old,
+                    ..Lighting::default()
+                }),
+                ..Setup::default()
+            };
+            let input: Vec<Vertex> = vertices
+                .iter()
+                .map(|(p, n)| Vertex {
+                    position: [p[0], p[1], p[2], 1.0],
+                    normal: *n,
+                    ..Vertex::default()
+                })
+                .collect();
+            let layout = Layout::of(FVF_XYZ | FVF_NORMAL).unwrap();
+            let out = process(&setup, &input, &layout);
+            let pairs: Vec<&str> = colours.split(' ').filter(|w| w.contains('/')).collect();
+            assert_eq!(pairs.len(), out.len(), "{line}");
+            for (i, (got, want)) in out.iter().zip(pairs).enumerate() {
+                let (diffuse, specular) = want.split_once('/').unwrap();
+                // At the eye a point light of D3DLIGHT2 gives no highlight
+                // on Windows.
+                let at_eye = kind == 2 && vertices[i].0 == [0.0; 3];
+                let both = [
+                    (got.diffuse, diffuse, false),
+                    (got.specular, specular, at_eye),
+                ];
+                for (got, want, skip) in both {
+                    let got = color(got);
+                    let want = u32::from_str_radix(want, 16).unwrap();
+                    // The light that isn't there shows as 1.
+                    let near =
+                        |shift: u32| (got >> shift & 0xFF).abs_diff(want >> shift & 0xFF) <= 1;
+                    let same = [0, 8, 16].into_iter().all(near);
+                    assert!(same || skip, "vertex {i} {got:08X}, not {want:06X}: {line}");
+                }
+            }
+            checked[kind] += 1;
+        }
+        assert_eq!(checked, [154, 16, 36]);
     }
 
     /// A D3DLIGHT2 with an infinite range lights a scaled object as it does

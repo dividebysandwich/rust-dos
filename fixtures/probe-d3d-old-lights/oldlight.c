@@ -245,7 +245,7 @@ static void ways(void)
                         fflush(out);
                     }
     /* Attenuation and range on the object that is scaled by 2: the vertices
-       are 4.03 to 5.7 from the light in the object's space. */
+       are 3.5 to 8.15 from the light in the object's space. */
     for (two = 0; two < 2; two++)
         for (type = 1; type <= 2; type++)
             for (p = 0; p < 2; p++)
@@ -285,6 +285,390 @@ static void ways(void)
                     }
                 }
     matrix(D3DTRANSFORMSTATE_WORLD, 0);
+}
+
+/* Print the colours that `v` is lit with. */
+static void show(const VERTEX *v, int n)
+{
+    DWORD d[64], s[64];
+    int i;
+    HRESULT hr = process(v, n, d, s);
+    fprintf(out, " %08lX", (long)hr);
+    for (i = 0; i < n && !hr; i++)
+        fprintf(out, " %06lX/%06lX", d[i] & 0xFFFFFF, s[i] & 0xFFFFFF);
+    fprintf(out, "\n");
+    fflush(out);
+}
+
+static const char *const NAMES[] = { "D3DLIGHT", "D3DLIGHT2" };
+
+/* A light that is on, of D3DLIGHT or D3DLIGHT2 (`two`). */
+static HRESULT place_light(IDirect3DLight *to_set, int two, int type, float r, float g, float b, const float *at,
+                           const float *dir, const float *att, float range)
+{
+    D3DLIGHT2 l;
+    memset(&l, 0, sizeof l);
+    l.dwSize = two ? sizeof l : sizeof(D3DLIGHT);
+    l.dltType = type;
+    l.dcvColor.r = r, l.dcvColor.g = g, l.dcvColor.b = b;
+    l.dvPosition.x = at[0], l.dvPosition.y = at[1], l.dvPosition.z = at[2];
+    l.dvDirection.x = dir[0], l.dvDirection.y = dir[1], l.dvDirection.z = dir[2];
+    l.dvRange = range;
+    l.dvAttenuation0 = att[0], l.dvAttenuation1 = att[1], l.dvAttenuation2 = att[2];
+    l.dvTheta = 3, l.dvPhi = 3.1f;
+    l.dwFlags = D3DLIGHT_ACTIVE;
+    return IDirect3DLight_SetLight(to_set, (D3DLIGHT *)&l);
+}
+
+/* Three places, each with four normals: the vertices of `ways`. */
+static int figure(VERTEX *v)
+{
+    static const float at[][3] = { { 0, 0, 0 }, { 2, 0, 0 }, { 0, 2, 3 } };
+    static const float normals[][3] = { { 0, 0, -1 }, { .5f, 0, -.866025f }, { 0, .5f, -.866025f }, { -.5f, 0, -.866025f } };
+    int i;
+    for (i = 0; i < 12; i++) {
+        v[i].x = at[i / 4][0], v[i].y = at[i / 4][1], v[i].z = at[i / 4][2];
+        v[i].nx = normals[i % 4][0], v[i].ny = normals[i % 4][1], v[i].nz = normals[i % 4][2];
+    }
+    return 12;
+}
+
+/* Cameras that turn and move, and that scale, and objects that the world
+   matrix stretches or flattens. */
+static void views(void)
+{
+    static const float view_m[][16] = {
+        { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 },
+        { .8f, 0, .6f, 0, 0, 1, 0, 0, -.6f, 0, .8f, 0, 1, -2, 6, 1 },
+        { 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 4, 1 },
+    };
+    static const float world_m[][16] = {
+        { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 },
+        { .8f, 0, .6f, 0, 0, 1, 0, 0, -.6f, 0, .8f, 0, 0, 0, 4, 1 },
+        { 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 4, 1 },
+        { 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 0, 4, 1 },
+        { 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 4, 1 },
+    };
+    static const int pairs[][2] = { { 1, 0 }, { 1, 1 }, { 1, 2 }, { 2, 0 }, { 0, 3 }, { 1, 3 }, { 0, 4 } };
+    static const float at[][3] = { { 4, 0, -3 }, { -3, 5, -6 } }, to[3] = { -.6f, 0, .8f };
+    static const float atts[][3] = { { 1, 0, 0 }, { 0, 1, 0 } };
+    VERTEX v[12];
+    int n = figure(v), k, two, type, p, a;
+    for (k = 0; k < COUNT(pairs); k++)
+        for (two = 0; two < 2; two++)
+            for (type = 1; type <= 4; type++)
+                for (p = 0; p < 2; p++)
+                    for (a = 0; a < 2; a++) {
+                        if ((type == 3 && p) || (type > 2 && a))
+                            continue;
+                        matrix(D3DTRANSFORMSTATE_VIEW, view_m[pairs[k][0]]);
+                        matrix(D3DTRANSFORMSTATE_WORLD, world_m[pairs[k][1]]);
+                        place_light(light, two, type, 1, 1, 1, at[p], to, atts[a], 20);
+                        fprintf(out, "  view %d, world %d, %s type %d, at %g %g %g, attenuation %g %g %g:", pairs[k][0],
+                                pairs[k][1], NAMES[two], type, at[p][0], at[p][1], at[p][2], atts[a][0], atts[a][1],
+                                atts[a][2]);
+                        show(v, n);
+                    }
+    matrix(D3DTRANSFORMSTATE_VIEW, 0);
+    matrix(D3DTRANSFORMSTATE_WORLD, 0);
+}
+
+/* A light from the side and an eye in front: normals that turn away from
+   the light and still face the half-way vector. */
+static void facing(void)
+{
+    static const float cosines[] = { .2f, .05f, 0, -.05f, -.1f, -.3f, -.6f };
+    static const float moved[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 10, 1 };
+    static const float at[3] = { 10, 0, 10 }, to[3] = { -1, 0, 0 }, even[3] = { 1, 0, 0 };
+    VERTEX v[COUNT(cosines)];
+    int two, type, power, i;
+    memset(v, 0, sizeof v);
+    for (i = 0; i < COUNT(cosines); i++)
+        v[i].nx = cosines[i], v[i].nz = (float)-sqrt(1 - cosines[i] * cosines[i]);
+    matrix(D3DTRANSFORMSTATE_WORLD, moved);
+    for (power = 1; power <= 3; power += 2)
+        for (two = 0; two < 2; two++)
+            for (type = 1; type <= 4; type++) {
+                set_material(1, 0, 1, (float)power);
+                place_light(light, two, type, 1, 1, 1, at, to, even, 1000);
+                fprintf(out, "  facing, power %d, %s type %d:", power, NAMES[two], type);
+                show(v, COUNT(cosines));
+            }
+    matrix(D3DTRANSFORMSTATE_WORLD, 0);
+}
+
+/* One to three lights in the viewport, of both structures, with an ambient
+   light and a material that glows. */
+static void several(void)
+{
+    static const float colours[][3] = { { .9f, .3f, .1f }, { .8f, .6f, .2f }, { .3f, .5f, 1 } };
+    static const float at[][3] = { { 4, 0, -3 }, { -3, 5, -6 }, { 0, -4, -5 } }, to[3] = { 0, 0, 1 }, even[3] = { 1, 0, 0 };
+    static const char *const sets[] = { "1", "2", "11", "22", "12", "21", "111", "222", "121" };
+    static const float bright[] = { .4f, 1 };
+    IDirect3DLight *all[3];
+    D3DMATERIAL m;
+    D3DMATERIALHANDLE h;
+    VERTEX v[12];
+    int n = figure(v), i, k, b, glow;
+    all[0] = light;
+    for (i = 1; i < 3; i++)
+        IDirect3D3_CreateLight(d3d, &all[i], 0);
+    for (glow = 0; glow < 2; glow++)
+        for (b = 0; b < 2; b++)
+            for (k = 0; k < COUNT(sets); k++) {
+                int count = strlen(sets[k]);
+                memset(&m, 0, sizeof m);
+                m.dwSize = sizeof m;
+                m.diffuse.r = m.diffuse.g = m.diffuse.b = m.diffuse.a = bright[b];
+                m.specular.r = m.specular.g = m.specular.b = bright[b];
+                m.ambient.r = .5f, m.ambient.g = 1, m.ambient.b = .25f;
+                if (glow)
+                    m.emissive.r = .1f, m.emissive.g = .2f, m.emissive.b = .3f;
+                m.power = 3;
+                m.dwRampSize = 16;
+                IDirect3DMaterial3_SetMaterial(material, &m);
+                IDirect3DMaterial3_GetHandle(material, dev, &h);
+                IDirect3DDevice3_SetLightState(dev, D3DLIGHTSTATE_MATERIAL, h);
+                IDirect3DDevice3_SetLightState(dev, D3DLIGHTSTATE_AMBIENT, glow ? 0x204060 : 0);
+                for (i = 0; i < count; i++) {
+                    if (i)
+                        IDirect3DViewport3_AddLight(view, all[i]);
+                    place_light(all[i], sets[k][i] == '2', D3DLIGHT_POINT, colours[i][0], colours[i][1], colours[i][2],
+                                at[i], to, even, 1000);
+                }
+                fprintf(out, "  lights %s, material %g, glow %d:", sets[k], bright[b], glow);
+                show(v, n);
+                for (i = 1; i < count; i++)
+                    IDirect3DViewport3_DeleteLight(view, all[i]);
+            }
+    IDirect3DDevice3_SetLightState(dev, D3DLIGHTSTATE_AMBIENT, 0);
+    for (i = 1; i < 3; i++)
+        IDirect3DLight_Release(all[i]);
+}
+
+/* What SetLight takes, and what GetLight gives back in each size. */
+static void set_and_get(void)
+{
+    static const struct { DWORD size; int type; float range; DWORD flags; } sets[] = {
+        { 80, 1, 50, 1 }, { 80, 1, 50, 0 }, { 80, 1, 50, 2 }, { 80, 1, 50, 3 }, { 76, 2, 60, 0 }, { 80, 5, 70, 1 },
+        { 76, 5, 70, 0 }, { 80, 0, 80, 1 }, { 76, 0, 80, 0 }, { 80, 6, 80, 1 }, { 76, 6, 80, 0 }, { 0, 1, 90, 1 },
+        { 100, 1, 90, 1 }, { 80, 1, -1, 1 }, { 76, 1, -1, 0 }, { 80, 1, 1e30f, 1 }, { 80, 1, 50, 0 }, { 76, 1, 60, 0 },
+        { 80, 1, 1.8e19f, 1 }, { 80, 1, 1.9e19f, 1 }, { 80, 3, -1, 1 }, { 80, 3, 1e30f, 1 }, { 80, 4, 1e30f, 1 },
+        { 76, 1, 1e30f, 0 },
+    };
+    static const DWORD gets[] = { 76, 80 };
+    VERTEX v[12];
+    int n = figure(v), i, j;
+    set_material(1, 0, 1, 3);
+    for (i = 0; i < COUNT(sets); i++) {
+        D3DLIGHT2 l;
+        memset(&l, 0, sizeof l);
+        l.dwSize = sets[i].size, l.dltType = sets[i].type, l.dvRange = sets[i].range, l.dwFlags = sets[i].flags;
+        l.dcvColor.r = l.dcvColor.g = l.dcvColor.b = 1;
+        l.dvPosition.x = 4, l.dvPosition.z = -3;
+        l.dvDirection.z = 1, l.dvAttenuation0 = 1, l.dvTheta = 3, l.dvPhi = 3.1f;
+        fprintf(out, "  set %lu bytes, type %d, range %g, flags %lu: %08lX", sets[i].size, sets[i].type, sets[i].range,
+                sets[i].flags, (long)IDirect3DLight_SetLight(light, (D3DLIGHT *)&l));
+        for (j = 0; j < 2; j++) {
+            HRESULT hr;
+            memset(&l, 0xEE, sizeof l);
+            l.dwSize = gets[j];
+            hr = IDirect3DLight_GetLight(light, (D3DLIGHT *)&l);
+            fprintf(out, ", get %lu %08lX size %lu type %d range %g flags %lX", gets[j], (long)hr, l.dwSize, l.dltType,
+                    l.dvRange, l.dwFlags);
+        }
+        fprintf(out, ", lit");
+        show(v, n);
+    }
+}
+
+/* The same quad drawn by a device of each version, made through its own
+   interface, and the pixel in its middle. */
+static WORD middle(IDirectDrawSurface *s, int clear)
+{
+    DDSURFACEDESC sd;
+    WORD p;
+    if (clear) {
+        DDBLTFX fx;
+        memset(&fx, 0, sizeof fx);
+        fx.dwSize = sizeof fx, fx.dwFillColor = 0x001F;
+        IDirectDrawSurface_Blt(s, 0, 0, 0, DDBLT_COLORFILL | DDBLT_WAIT, &fx);
+        return 0;
+    }
+    memset(&sd, 0, sizeof sd);
+    sd.dwSize = sizeof sd;
+    if (IDirectDrawSurface_Lock(s, 0, &sd, DDLOCK_WAIT, 0))
+        return 0xDEAD;
+    p = ((WORD *)((BYTE *)sd.lpSurface + 8 * sd.lPitch))[32];
+    IDirectDrawSurface_Unlock(s, 0);
+    return p;
+}
+
+static void older(IDirectDraw4 *dd4, int version)
+{
+    static const float at[3] = { 0, 0, -9.5f }, to[3] = { 0, 0, 1 }, atts[][3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 0 } };
+    static const float ranges[] = { 0, 8, 100 };
+    static const float corner[4][2] = { { -1, 1 }, { 1, 1 }, { -1, -1 }, { 1, -1 } };
+    static const float worlds[][16] = {
+        { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 }, { 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1 },
+    };
+    IDirectDraw *dd;
+    IDirectDrawSurface *s;
+    IDirect3D *d1 = 0;
+    IDirect3D2 *d2 = 0;
+    IDirect3DDevice *v1 = 0;
+    IDirect3DDevice2 *v2 = 0;
+    IDirect3DExecuteBuffer *eb = 0;
+    IUnknown *vp = 0, *mat = 0;
+    IDirect3DLight *l = 0;
+    D3DMATRIXHANDLE mh[2] = { 0, 0 };
+    DDSURFACEDESC sd;
+    HRESULT hr;
+    int shiny, two, a, r, w, i;
+    IDirectDraw4_QueryInterface(dd4, &IID_IDirectDraw, (void **)&dd);
+    memset(&sd, 0, sizeof sd);
+    sd.dwSize = sizeof sd;
+    sd.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT;
+    sd.dwWidth = 64, sd.dwHeight = 16;
+    sd.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_3DDEVICE | DDSCAPS_SYSTEMMEMORY;
+    sd.ddpfPixelFormat.dwSize = sizeof sd.ddpfPixelFormat;
+    sd.ddpfPixelFormat.dwFlags = DDPF_RGB;
+    sd.ddpfPixelFormat.dwRGBBitCount = 16;
+    sd.ddpfPixelFormat.dwRBitMask = 0xF800, sd.ddpfPixelFormat.dwGBitMask = 0x07E0, sd.ddpfPixelFormat.dwBBitMask = 0x001F;
+    hr = IDirectDraw_CreateSurface(dd, &sd, &s, 0);
+    IDirectDraw_QueryInterface(dd, &IID_IDirect3D, (void **)&d1);
+    IDirectDraw_QueryInterface(dd, &IID_IDirect3D2, (void **)&d2);
+    if (!hr && version == 1)
+        hr = IDirectDrawSurface_QueryInterface(s, &IID_IDirect3DRGBDevice, (void **)&v1);
+    else if (!hr)
+        hr = IDirect3D2_CreateDevice(d2, &IID_IDirect3DRGBDevice, s, &v2);
+    fprintf(out, "version %d device: %08lX\n", version, (long)hr);
+    if (hr)
+        return;
+    IDirect3D_CreateLight(d1, &l, 0);
+    if (version == 1) {
+        D3DVIEWPORT p;
+        D3DEXECUTEBUFFERDESC ed;
+        memset(&p, 0, sizeof p);
+        p.dwSize = sizeof p, p.dwWidth = 64, p.dwHeight = 16;
+        p.dvScaleX = 32, p.dvScaleY = 8, p.dvMaxX = 1, p.dvMaxY = 1, p.dvMaxZ = 1;
+        IDirect3D_CreateViewport(d1, (IDirect3DViewport **)&vp, 0);
+        IDirect3DDevice_AddViewport(v1, (IDirect3DViewport *)vp);
+        IDirect3DViewport_SetViewport((IDirect3DViewport *)vp, &p);
+        IDirect3DViewport_AddLight((IDirect3DViewport *)vp, l);
+        IDirect3D_CreateMaterial(d1, (IDirect3DMaterial **)&mat, 0);
+        for (i = 0; i < 2; i++)
+            IDirect3DDevice_CreateMatrix(v1, &mh[i]);
+        memset(&ed, 0, sizeof ed);
+        ed.dwSize = sizeof ed, ed.dwFlags = D3DDEB_BUFSIZE, ed.dwBufferSize = 1024;
+        fprintf(out, "version 1 buffer: %08lX\n", (long)IDirect3DDevice_CreateExecuteBuffer(v1, &ed, &eb, 0));
+    } else {
+        D3DVIEWPORT2 p;
+        memset(&p, 0, sizeof p);
+        p.dwSize = sizeof p, p.dwWidth = 64, p.dwHeight = 16;
+        p.dvClipX = -1, p.dvClipY = 1, p.dvClipWidth = 2, p.dvClipHeight = 2, p.dvMaxZ = 1;
+        IDirect3D2_CreateViewport(d2, (IDirect3DViewport2 **)&vp, 0);
+        IDirect3DDevice2_AddViewport(v2, (IDirect3DViewport2 *)vp);
+        IDirect3DViewport2_SetViewport2((IDirect3DViewport2 *)vp, &p);
+        IDirect3DViewport2_AddLight((IDirect3DViewport2 *)vp, l);
+        IDirect3DDevice2_SetCurrentViewport(v2, (IDirect3DViewport2 *)vp);
+        IDirect3D2_CreateMaterial(d2, (IDirect3DMaterial2 **)&mat, 0);
+    }
+    for (w = 0; w < 2; w++)
+        for (shiny = 0; shiny < 2; shiny++)
+            for (two = 0; two < 2; two++)
+                for (a = 0; a < COUNT(atts); a++) {
+                    fprintf(out, "  version %d, world %d, %s, %s, attenuation %g %g %g, range 0 8 100:", version, w,
+                            shiny ? "specular" : "diffuse", NAMES[two], atts[a][0], atts[a][1], atts[a][2]);
+                    for (r = 0; r < COUNT(ranges); r++) {
+                        D3DVERTEX v[4];
+                        D3DMATERIAL m;
+                        D3DMATERIALHANDLE h = 0;
+                        HRESULT set, drew;
+                        memset(v, 0, sizeof v);
+                        for (i = 0; i < 4; i++) {
+                            v[i].x = corner[i][0] / worlds[w][0], v[i].y = corner[i][1] / worlds[w][0];
+                            v[i].z = .5f / worlds[w][0], v[i].nz = -1;
+                        }
+                        memset(&m, 0, sizeof m);
+                        m.dwSize = sizeof m, m.dwRampSize = 16, m.power = 5;
+                        if (shiny)
+                            m.specular.r = m.specular.g = m.specular.b = 1;
+                        else
+                            m.diffuse.r = m.diffuse.g = m.diffuse.b = 1;
+                        m.diffuse.a = 1;
+                        set = place_light(l, two, D3DLIGHT_POINT, 1, 1, 1, at, to, atts[a], ranges[r]);
+                        middle(s, 1);
+                        if (version == 1) {
+                            D3DEXECUTEBUFFERDESC ed;
+                            D3DEXECUTEDATA data;
+                            BYTE *p;
+                            IDirect3DMaterial_SetMaterial((IDirect3DMaterial *)mat, &m);
+                            IDirect3DMaterial_GetHandle((IDirect3DMaterial *)mat, v1, &h);
+                            for (i = 0; i < 2; i++)
+                                IDirect3DDevice_SetMatrix(v1, mh[i], (D3DMATRIX *)worlds[i ? 0 : w]);
+                            memset(&ed, 0, sizeof ed);
+                            ed.dwSize = sizeof ed;
+                            IDirect3DExecuteBuffer_Lock(eb, &ed);
+                            memcpy(ed.lpData, v, sizeof v);
+                            p = (BYTE *)ed.lpData + sizeof v;
+#define OP(o, size, n) (((D3DINSTRUCTION *)p)->bOpcode = (o), ((D3DINSTRUCTION *)p)->bSize = (size), ((D3DINSTRUCTION *)p)->wCount = (n), p += sizeof(D3DINSTRUCTION))
+#define STATE(k, value) (((DWORD *)p)[0] = (k), ((DWORD *)p)[1] = (value), p += 8)
+                            OP(D3DOP_STATETRANSFORM, 8, 3);
+                            STATE(D3DTRANSFORMSTATE_WORLD, mh[0]);
+                            STATE(D3DTRANSFORMSTATE_VIEW, mh[1]);
+                            STATE(D3DTRANSFORMSTATE_PROJECTION, mh[1]);
+                            OP(D3DOP_STATELIGHT, 8, 2);
+                            STATE(D3DLIGHTSTATE_MATERIAL, h);
+                            STATE(D3DLIGHTSTATE_AMBIENT, 0);
+                            OP(D3DOP_STATERENDER, 8, 4);
+                            STATE(D3DRENDERSTATE_ZENABLE, 0);
+                            STATE(D3DRENDERSTATE_CULLMODE, D3DCULL_NONE);
+                            STATE(D3DRENDERSTATE_SPECULARENABLE, 1);
+                            STATE(D3DRENDERSTATE_DITHERENABLE, 0);
+                            OP(D3DOP_PROCESSVERTICES, sizeof(D3DPROCESSVERTICES), 1);
+                            memset(p, 0, sizeof(D3DPROCESSVERTICES));
+                            ((D3DPROCESSVERTICES *)p)->dwFlags = D3DPROCESSVERTICES_TRANSFORMLIGHT;
+                            ((D3DPROCESSVERTICES *)p)->dwCount = 4;
+                            p += sizeof(D3DPROCESSVERTICES);
+                            OP(D3DOP_TRIANGLE, sizeof(D3DTRIANGLE), 2);
+                            memset(p, 0, 2 * sizeof(D3DTRIANGLE));
+                            ((D3DTRIANGLE *)p)[0].v2 = 1, ((D3DTRIANGLE *)p)[0].v3 = 2;
+                            ((D3DTRIANGLE *)p)[1].v1 = 2, ((D3DTRIANGLE *)p)[1].v2 = 1, ((D3DTRIANGLE *)p)[1].v3 = 3;
+                            p += 2 * sizeof(D3DTRIANGLE);
+                            OP(D3DOP_EXIT, 0, 0);
+                            memset(&data, 0, sizeof data);
+                            data.dwSize = sizeof data, data.dwVertexCount = 4;
+                            data.dwInstructionOffset = sizeof v;
+                            data.dwInstructionLength = p - (BYTE *)ed.lpData - sizeof v;
+                            IDirect3DExecuteBuffer_Unlock(eb);
+                            IDirect3DExecuteBuffer_SetExecuteData(eb, &data);
+                            IDirect3DDevice_BeginScene(v1);
+                            drew = IDirect3DDevice_Execute(v1, eb, (IDirect3DViewport *)vp, D3DEXECUTE_CLIPPED);
+                            IDirect3DDevice_EndScene(v1);
+                        } else {
+                            static WORD index[6] = { 0, 1, 2, 2, 1, 3 };
+                            IDirect3DMaterial2_SetMaterial((IDirect3DMaterial2 *)mat, &m);
+                            IDirect3DMaterial2_GetHandle((IDirect3DMaterial2 *)mat, v2, &h);
+                            IDirect3DDevice2_BeginScene(v2);
+                            IDirect3DDevice2_SetTransform(v2, D3DTRANSFORMSTATE_WORLD, (D3DMATRIX *)worlds[w]);
+                            IDirect3DDevice2_SetTransform(v2, D3DTRANSFORMSTATE_VIEW, (D3DMATRIX *)worlds[0]);
+                            IDirect3DDevice2_SetTransform(v2, D3DTRANSFORMSTATE_PROJECTION, (D3DMATRIX *)worlds[0]);
+                            IDirect3DDevice2_SetLightState(v2, D3DLIGHTSTATE_MATERIAL, h);
+                            IDirect3DDevice2_SetRenderState(v2, D3DRENDERSTATE_ZENABLE, 0);
+                            IDirect3DDevice2_SetRenderState(v2, D3DRENDERSTATE_CULLMODE, D3DCULL_NONE);
+                            IDirect3DDevice2_SetRenderState(v2, D3DRENDERSTATE_SPECULARENABLE, 1);
+                            IDirect3DDevice2_SetRenderState(v2, D3DRENDERSTATE_DITHERENABLE, 0);
+                            drew = IDirect3DDevice2_DrawIndexedPrimitive(v2, D3DPT_TRIANGLELIST, D3DVT_VERTEX, v, 4, index, 6, 0);
+                            IDirect3DDevice2_EndScene(v2);
+                        }
+                        if (set || drew)
+                            fprintf(out, " set %08lX drew %08lX", (long)set, (long)drew);
+                        fprintf(out, " %04X", middle(s, 0));
+                    }
+                    fprintf(out, "\n");
+                    fflush(out);
+                }
 }
 
 static void one(IDirectDraw4 *dd, const GUID *id, const char *name, int hal)
@@ -357,6 +741,12 @@ static void one(IDirectDraw4 *dd, const GUID *id, const char *name, int hal)
     lights();
     set_material(1, 0, 1, 3);
     ways();
+    if (!hal) {
+        views();
+        facing();
+        several();
+        set_and_get();
+    }
     fflush(out);
     IDirect3DVertexBuffer_Release(from);
     IDirect3DVertexBuffer_Release(to);
@@ -386,6 +776,8 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d)
     if (!hr) {
         fprintf(out, "Each entry: the angle, the diffuse and the specular colour.\n");
         one(dd, &IID_IDirect3DRGBDevice, "RGB", 0);
+        older(dd, 2);
+        older(dd, 1);
         one(dd, &IID_IDirect3DHALDevice, "HAL", 1);
     }
     fprintf(out, "done\n");
