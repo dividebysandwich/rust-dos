@@ -1,0 +1,145 @@
+GetVersion=C0000A04
+== u: C:\WS\CHW.EXE u1 4000 0 /l0
+win16 u1 starts: line=[u1 4000 0 /l0] module=[C:\WS\CHW.EXE]
+  u1: cwd=[C:\WS] PRBVAR=[given] show=1
+win16 u1-l0-CHW starts: line=[u1-l0-CHW 0 0] module=[C:\WS\CHW.EXE]
+  u1-l0-CHW: cwd=[C:\WS] PRBVAR=[] show=1
+win16 u1-l0-CHW ends with 0
+  u1: LoadModule of CHW gives over 32
+gui u1-l0-CHG starts: line=[C:\WS\CHG.EXE u1-l0-CHG 0 0] module=[C:\WS\CHG.EXE]
+  u1-l0-CHG: cwd=[C:\WS] PRBVAR=[given] windir=[]
+  u1-l0-CHG: in=invalid out=invalid err=invalid flags=1 show=1
+  u1-l0-CHG: window=1
+  u1-l0-CHG: WriteFile to stdout=0 wrote=0 error=6
+gui u1-l0-CHG ends with 0
+  u1: LoadModule of CHG gives over 32
+win16 u1 ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u2 4000 0 /l1
+win16 u2 starts: line=[u2 4000 0 /l1] module=[C:\WS\CHW.EXE]
+  u2: cwd=[C:\WS] PRBVAR=[given] show=1
+win16 u2-l1-CHW starts: line=[u2-l1-CHW 0 0] module=[C:\WS\CHW.EXE]
+  u2-l1-CHW: cwd=[C:\WS] PRBVAR=[mine] show=1
+win16 u2-l1-CHW ends with 0
+  u2: LoadModule of CHW gives over 32
+gui u2-l1-CHG starts: line=[C:\WS\CHG.EXE u2-l1-CHG 0 0] module=[C:\WS\CHG.EXE]
+  u2-l1-CHG: cwd=[C:\WS] PRBVAR=[given] windir=[]
+  u2-l1-CHG: in=invalid out=invalid err=invalid flags=1 show=1
+  u2-l1-CHG: window=1
+  u2-l1-CHG: WriteFile to stdout=0 wrote=0 error=6
+gui u2-l1-CHG ends with 0
+  u2: LoadModule of CHG gives over 32
+win16 u2 ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u3 4000 0 /i0
+win16 u3 starts: line=[u3 4000 0 /i0] module=[C:\WS\CHW.EXE]
+  u3: cwd=[C:\WS] PRBVAR=[given] show=1
+win16 u3-i0-CHW starts: line=[u3-i0-CHW 0 0] module=[C:\WS\CHW.EXE]
+  u3-i0-CHW: cwd=[C:\WS] PRBVAR=[] show=1
+win16 u3-i0-CHW ends with 0
+  u3: 4B00h of CHW gives over 32
+gui u3-i0-CHG starts: line=[C:\WS\CHG.EXE u3-i0-CHG 0 0] module=[C:\WS\CHG.EXE]
+  u3-i0-CHG: cwd=[C:\WS] PRBVAR=[given] windir=[]
+  u3-i0-CHG: in=invalid out=invalid err=invalid flags=1 show=1
+  u3-i0-CHG: window=1
+  u3-i0-CHG: WriteFile to stdout=0 wrote=0 error=6
+gui u3-i0-CHG ends with 0
+  u3: 4B00h of CHG gives over 32
+win16 u3 ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u4 4000 0 /i1
+win16 u4 starts: line=[u4 4000 0 /i1] module=[C:\WS\CHW.EXE]
+  u4: cwd=[C:\WS] PRBVAR=[given] show=1
+win16 u4-i1-CHW starts: line=[u4-i1-CHW 0 0] module=[C:\WS\CHW.EXE]
+  u4-i1-CHW: cwd=[C:\WS] PRBVAR=[mine] show=1
+win16 u4-i1-CHW ends with 0
+  u4: 4B00h of CHW gives over 32
+gui u4-i1-CHG starts: line=[C:\WS\CHG.EXE u4-i1-CHG 0 0] module=[C:\WS\CHG.EXE]
+  u4-i1-CHG: cwd=[C:\WS] PRBVAR=[given] windir=[]
+  u4-i1-CHG: in=invalid out=invalid err=invalid flags=1 show=1
+  u4-i1-CHG: window=1
+  u4-i1-CHG: WriteFile to stdout=0 wrote=0 error=6
+gui u4-i1-CHG ends with 0
+  u4: 4B00h of CHG gives over 32
+win16 u4 ends with 0
+wsx u: wait=0 exit code=0
+== e4: C:\WS\DEX.EXE e4 n C:\WS\CHC.EXE e4 0 0x1207 /t
+console e4 starts: line=[C:\WS\CHC.EXE e4 0 0x1207 /t] module=[C:\WS\CHC.EXE]
+  e4: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  e4: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  e4: WriteFile to stdout=1 wrote=8 error=0
+console e4 ends with 1207
+dos e4: EXEC returns after more than 1 s, AH=4Dh gives 0007
+wsx e4: wait=102 exit code=103
+  window [Finished - DEX]
+  window [Welcome to Windows 98]
+  window [Program Manager]
+wsx e4: 60 s later: wait=102 exit code=103
+== e5: C:\WS\DEX.EXE e5 n C:\WS\CHC.EXE e5 0 0 /f
+console e5 starts: line=[C:\WS\CHC.EXE e5 0 0 /f] module=[C:\WS\CHC.EXE]
+  e5: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  e5: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  e5: WriteFile to stdout=1 wrote=8 error=0
+console e5 ends with 0
+  dialog box [Chc]: OK
+dos e5: EXEC returns after more than 1 s, AH=4Dh gives 00FF
+wsx e5: wait=102 exit code=103
+  window [Finished - DEX]
+  window [Finished - DEX]
+  window [Welcome to Windows 98]
+  window [Program Manager]
+wsx e5: 60 s later: wait=102 exit code=103
+== ALPHAG: C:\WS\DEX.EXE x6 n C:\WS\ALPHAG.EXE x6 0 7
+dos x6: EXEC returns after less than 1 s, AH=4Dh gives 0001
+wsx ALPHAG: wait=102 exit code=103
+  window [Finished - DEX]
+  window [Finished - DEX]
+  window [Finished - DEX]
+  window [Welcome to Windows 98]
+  window [Program Manager]
+wsx ALPHAG: 60 s later: wait=102 exit code=103
+== NOFUNC: C:\WS\DEX.EXE x7 n C:\WS\NOFUNC.EXE x7 0 7
+dos x7: EXEC returns after more than 1 s, AH=4Dh gives 0008
+wsx NOFUNC: wait=0 exit code=8
+== NOFUNCG: C:\WS\DEX.EXE x8 n C:\WS\NOFUNCG.EXE x8 0 7
+dos x8: EXEC returns after less than 1 s, AH=4Dh gives 00FF
+  dialog box [Error Starting Program]: OK
+wsx NOFUNCG: wait=102 exit code=103
+  window [Error Starting Program]
+  window [Finished - DEX]
+  window [Finished - DEX]
+  window [Finished - DEX]
+  window [Finished - DEX]
+  window [Welcome to Windows 98]
+  window [Program Manager]
+wsx NOFUNCG: 60 s later: wait=102 exit code=103
+== HALF: C:\WS\DEX.EXE x9 n C:\WS\HALF.EXE x9 0 7
+  dialog box [Half]: OK
+  dialog box [Error Starting Program]: OK
+dos x9: EXEC returns after more than 1 s, AH=4Dh gives 0008
+wsx HALF: wait=0 exit code=8
+== HALFG: C:\WS\DEX.EXE x10 n C:\WS\HALFG.EXE x10 0 7
+  dialog box [Halfg]: OK
+dos x10: EXEC returns after more than 1 s, AH=4Dh gives 00FF
+wsx HALFG: wait=102 exit code=103
+  window [Finished - DEX]
+  window [Finished - DEX]
+  window [Finished - DEX]
+  window [Finished - DEX]
+  window [Finished - DEX]
+  window [Welcome to Windows 98]
+  window [Program Manager]
+wsx HALFG: 60 s later: wait=102 exit code=103
+== HALFW: C:\WS\DEX.EXE x11 n C:\WS\HALFW.EXE x11 0 7
+dos x11: EXEC returns after less than 1 s, AH=4Dh gives 00FF
+wsx HALFW: wait=102 exit code=103
+  window [Finished - DEX]
+  window [Finished - DEX]
+  window [Finished - DEX]
+  window [Finished - DEX]
+  window [Finished - DEX]
+  window [Finished - DEX]
+  window [Welcome to Windows 98]
+  window [Program Manager]
+wsx HALFW: 60 s later: wait=102 exit code=103
+done

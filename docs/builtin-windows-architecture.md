@@ -1329,7 +1329,9 @@ conventional memory, and EXEC's parameter block, the command tail, the
 path and the environment go in a block of their own. The environment is
 the system's, the first program's (`dosvm::system_environment`), whatever
 the caller has or gives CreateProcessA, as a new DOS box has it on
-Windows 98 SE (`fixtures/probe-dos-starts-windows`). The pages of the
+Windows 98 SE (`fixtures/probe-dos-starts-windows`). A console program's
+DOS program runs in its console and gets the environment that
+CreateProcessA gives. The pages of the
 Windows programs' memory pool that no program has used yet go back to the
 XMS pool while the program runs, for its DPMI host and XMS memory (a DOS
 extender such as DOS/4GW needs some), as Windows 98's VMM gives a DOS
@@ -1375,8 +1377,8 @@ extended memory as it is, without paging: Windows 98 gives an Auto
 machine virtual memory too, up to a bit less than the RAM, which
 rust-dos doesn't do yet.
 
-The exit code of a batch file, and of COMMAND.COM, is 0 whatever its last
-command gave, as on Windows 98 SE.
+The exit code of a batch file, and of COMMAND.COM /C, is 0 whatever its last
+command gave, as on Windows 98 SE and in its DOS.
 
 ### Windows programs from a DOS program
 
@@ -1390,25 +1392,27 @@ process. Its standard handles are that process's files, on the same file
 table entry, so both have one file position.
 
 - **A program with windows** goes on beside the DOS program. The stub's
-  process ends at once with 0.
+  process ends with 0 after the Windows threads' next turn, so the program
+  gets to run first.
 - **A console program** has the DOS program wait. The stub's process, cut
   down to its PSP and a stack, stays in a loop in the ROM (`DOS_WAIT`), whose
   trap gives the Windows threads all the time until the program has ended.
   Then it ends with the low byte of the program's exit code, which EXEC's
-  caller gets from AH=4Dh. A DOS program that the console program starts
-  gets the environment that it gives CreateProcessA, since both run in the
-  one DOS box.
+  caller gets from AH=4Dh.
 
 A program that can't start writes the reason on the DOS screen. Its stub's
-process ends with 8 (a console program that needs a DLL that isn't there),
-FFh (one with windows) or 1.
+process ends with 8 for a console program, FFh for one with windows and 1
+for one that is for another processor.
 
 A DOS program that a Windows program starts while the session's DOS program
 waits for its console program runs over it (`State::under`), and the one
 below goes on after its end. The memory lent to the DOS program is taken
 back for the Windows program as far as it is still free. It is lent again
 after a console program, and half of it beside a program with windows.
-TerminateProcess of the DOS program ends its console program too.
+TerminateProcess of the DOS program ends its console program too, and the
+DOS programs that this started in the same DOS box (`Session::dos_box`). If
+one of another box runs over it, that goes on, and the terminated one's DOS
+process ends when its turn comes (`Session::ends`).
 
 The DOS program keeps the screen beside a program with windows until it
 ends, or waits for a key while that program, or one started since, shows a

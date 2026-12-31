@@ -18,10 +18,12 @@ result and the exit code. All the programs add their lines to
   its standard output, waits and ends with the exit code its command
   line gives. `/r` has it read its standard input, `/x` start another
   program and wait for it, `/d` change its current directory, and `/v`
-  set the variable PRBVAR. `build.sh` makes four programs out of its
-  files that can't be right: `NODLL.EXE` and `NODLLG.EXE` need a DLL
-  that isn't there, `ALPHA.EXE` is for another processor, and `BAD.EXE`
-  is marked as a library.
+  set the variable PRBVAR. Its comment has the others. `build.sh` makes
+  programs out of its files that aren't right: `NODLL.EXE` needs a DLL
+  that isn't there, `NOFUNC.EXE` a function that the DLL lacks,
+  `ALPHA.EXE` is for another processor, `HALF.EXE` is cut to 4 KB, and
+  `BAD.EXE` is marked as a library. With a `G` after their names they are
+  `CHG.EXE`'s, and `HALFW.EXE` is `CHW.EXE`'s.
 - `chw.c` (`CHW.EXE`) is a Windows 3.1 one. `/x` has it start another
   program with WinExec.
 - `tk.c` (`TK.EXE`), a DOS program, logs a line for a batch file, and
@@ -59,11 +61,27 @@ result and the exit code. All the programs add their lines to
 | q2 to q4 | a Win16 program with that environment, which starts a Win32 one, a Win16 one and a batch file |
 | q5 | a batch file, Win16 programs that start a Win32 one and a batch file |
 | q6 | as q1's console program, which sets PRBVAR first |
+| i1, i2, i4 | a batch file, a program with windows that sleeps for 3 s first, one that makes none, and one that does both |
+| i3, i7 | a batch file and EXEC, a Win16 program that keeps the processor for 3 s |
+| i5, i6 | EXEC, the programs of i1 and i2 |
+| m1, m2 | a batch file whose program with windows starts another, with the first one waiting for a file or for a console program |
+| o1 to o3 | a batch file and EXEC, COMMAND.COM /C of a program, a batch file, EXIT and a name that isn't there; o3 in Windows 98 SE's DOS, without Windows |
+| j1 to j3 | SET of 26 variables of 96 bytes in a batch file, in a COMMAND.COM /C there and in one with /E:4096 |
+| z1 to z4 | a batch file, `> NUL` and `< NUL` |
+| k1 to k5 | a console program that WSX starts, which starts a batch file or, in k2, a DOS program; k3 with CREATE_NEW_CONSOLE, k4 with DETACHED_PROCESS, k5 with an environment |
+| k6 to k9 | the same from a batch file's console program; k9 starts two at once |
+| r1 | two DOS boxes, the first ended with TerminateProcess |
+| r3 | as t1, with the console program's batch file running |
+| u1 to u4 | LoadModule (u1, u2) and INT 21h AX=4B00h (u3, u4) in a Win16 program, without and with an environment of their own |
+| e4, e5 | EXEC, a console program that ends with TerminateProcess and one that crashes |
+| x6 to x11 | EXEC, `ALPHAG.EXE`, `NOFUNC.EXE`, `NOFUNCG.EXE`, `HALF.EXE`, `HALFG.EXE` and `HALFW.EXE` |
 
 WIN.INI's `run=`, which starts the probe, takes no arguments, so the name
-of `WSX.EXE`'s copy says which of the seven parts runs: `WSX2.EXE` for e1
+of `WSX.EXE`'s copy says which of the nine parts runs: `WSX2.EXE` for e1
 to f5, `WSX3.EXE` for g1 to g3, `WSX4.EXE` for t3 to x1, `WSX5.EXE` for s2
-to x2, `WSX6.EXE` for p1 to x5 and `WSX7.EXE` for v2 to q6.
+to x2, `WSX6.EXE` for p1 to x5, `WSX7.EXE` for v2 to q6, `WSX8.EXE` for i1
+to r3 and `WSX9.EXE` for u1 to x11. o3 is a run of `O3.BAT` with `--kind
+dos`, on a copy of the image that starts in Windows 98 SE's DOS.
 
 ## The runs
 
@@ -84,8 +102,9 @@ python tools/guest_probe.py --kind windows --image w98se.img \
 ```
 
 The results of the parts after the first have `-end`, `-shell`, `-box`,
-`-environment`, `-errors` and `-tasks` in their names. The rust-dos ones
-are of the branch of #5762 at f8a91c35b and, for the first three parts, of
+`-environment`, `-errors`, `-tasks`, `-boxes` and `-ends` in their names,
+and those of o3 `-dos`. The rust-dos ones
+are of the branch of #5762 at SHASHA and, for the first three parts, of
 main at 265f399a9, where each program's DOS stub ran.
 
 The branch gives what Windows 98 SE gives, but for:
@@ -96,10 +115,19 @@ The branch gives what Windows 98 SE gives, but for:
 - the first line of a program with windows, which can come after the next
   lines of the batch file, or before them;
 - the blank line that MORE writes first (b4c);
-- `BAD.EXE`, which it doesn't start (x1). Windows 98 SE runs it, and its
-  DOS box then never ends;
-- the dialog box about a program that can't start (x4, x5): it writes the
-  reason to the DOS screen.
+- `BAD.EXE`, which it doesn't start (x1, #5773). Windows 98 SE runs it,
+  and its DOS box then never ends;
+- the dialog boxes about a program that can't start (x4, x5, x8 to x10):
+  it writes the reason to the DOS screen;
+- `NOFUNC.EXE` and `NOFUNCG.EXE` (x7, x8), which start, as any program
+  does that needs a function the built-in Windows lacks, and end when they
+  call it;
+- a DOS box beside one whose DOS program is busy, which starts after it
+  (m1, #5772);
+- a Win16 program that keeps the processor, which its DOS box doesn't wait
+  for (i3, i7), and WinExec of a DOS program, which returns a little later
+  (w1);
+- the room for variables, which grows without /E (j1, j2).
 
 ## What Windows 98 SE does
 
@@ -108,8 +136,12 @@ The branch gives what Windows 98 SE gives, but for:
   byte of its exit code (1234h gives 34h, 100h gives 0), with 0 in AH.
 - **A program with windows**, a Win32 or a Windows 3.1 one: the start
   returns at once, with 0 as ERRORLEVEL and from AH=4Dh, also when
-  ERRORLEVEL was 9 before. The program goes on after the DOS box has
-  ended.
+  ERRORLEVEL was 9 before. The start takes less than a second and waits
+  neither for the program's window nor for its first message (i1, i2, i4
+  to i6), and the program's first lines mostly come before the DOS
+  program's next ones. A Win16 program that keeps the processor holds the
+  DOS box until it lets go of it (i3, i7). The program goes on after the
+  DOS box has ended.
 - **START** gives 0 at once for either kind. START /W waits for either and
   gives its exit code.
 - Each program has the DOS program's current directory, its environment
@@ -120,17 +152,28 @@ The branch gives what Windows 98 SE gives, but for:
   (f5).
 - **A new DOS box has the system's environment**, whatever the program
   that starts it has or gives CreateProcessA (s1 to s3, p1, q4, q5, and q1
-  for the program with windows). Only a console program that runs in a DOS
-  box gives the batch file it starts its own variables (q1, q6), as that
-  runs in the same box.
+  for the program with windows). The DOS program of a console program runs
+  in that one's console and has the environment that CreateProcessA gives,
+  or else the console program's own (q1, q6, k1, k2, k5, k6, k9), unless
+  it is started with CREATE_NEW_CONSOLE or DETACHED_PROCESS (k3, k4, k7,
+  k8).
 - A Win32 program that a Win16 program starts has the Win16 program's
-  environment (q2, q5). A Win16 one has the system's (w2, q3).
+  environment, also when LoadModule or EXEC names another (q2, q5, u1 to
+  u4). A Win16 one has the one that they name (u2, u4), and the system's
+  where they name none and from WinExec (w2, q3, u1, u3).
 - `%NAME%` gives the first variable of that name in any case. Windows names
   its `windir` in small letters, and `SET windir=` adds a `WINDIR` after
   it, so `%windir%` stays Windows' folder (v1, v2).
-- **A program that can't start** gives 8 when it is a console program that
-  needs a DLL that isn't there, FFh when it is one with windows, and 1
-  when it is for another processor (x2 to x5). EXEC itself doesn't fail.
+- **A program that can't start** gives 8 when it is a console program,
+  FFh when it is one with windows, a Win16 one too, and 1 when it is for
+  another processor (x2 to x11). EXEC itself doesn't fail.
+- A console program that ends with TerminateProcess gives the low byte of
+  that code, and one that crashes gives FFh, with 0 in AH (e4, e5).
+- **Two DOS boxes run at once** (m1, m2, r1).
+- **NUL is the console** to a console program: what it writes to `> NUL` is
+  a console's handle, and one that reads `< NUL` waits for a key (z1, z3,
+  after which z1's batch file never went on). A program with windows has no
+  handle there (z2).
 - A COMMAND.COM that a batch file starts has an environment of its own,
   a copy of the starter's. The programs it runs get what SET changed
   there, and the batch file that started it doesn't (g1).
@@ -148,10 +191,13 @@ The branch gives what Windows 98 SE gives, but for:
   runs in the same DOS box, and can start console programs too.
 - **TerminateProcess** of the DOS box's process ends the console program
   it waits for as well (t1 never logs its end). A program with windows
-  goes on (t2; its DOS box had ended by itself, so the exit code is 0).
+  goes on (t2; its DOS box had ended by itself, so the exit code is 0; and
+  t3). So do the programs of another DOS box (r1). A batch file that the
+  console program started ends too, with its console program (r3).
 - **The exit code of a DOS box** started as COMMAND.COM /C or as a batch
   file is 0, whatever its last program ended with (c1, e1, e2). That of a
-  DOS program is its own (d4, e3).
+  DOS program is its own (d4, e3). COMMAND.COM /C from a DOS program or a
+  batch file gives 0 as well, without Windows too (o1 to o3).
 - A DOS box started as a batch file or a DOS program, not as COMMAND.COM
   /C, stays open as "Finished - ..." when a console program wrote to its
   screen, and its process doesn't end until its window is closed (b4, b6,

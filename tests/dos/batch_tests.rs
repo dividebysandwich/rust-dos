@@ -796,7 +796,7 @@ fn a_program_runs_commands_through_command_com() {
         ],
     );
     fs::create_dir_all(dir.join("BIN")).unwrap();
-    fs::write(dir.join("BIN/HELLO.COM"), exits_with(7)).unwrap();
+    fs::write(dir.join("BIN/HELLO.BAT"), b"@echo %1>FOUND.TXT\r\n").unwrap();
     let mut cpu = machine(&dir);
 
     cpu.pending_command = Some("SHCOPY".into());
@@ -806,11 +806,11 @@ fn a_program_runs_commands_through_command_com() {
 
     cpu.pending_command = Some("BAT".into());
     run_batch_files(&mut cpu);
-    assert_eq!(cpu.errorlevel, 5, "a batch file's program's exit code comes back");
+    assert_eq!(cpu.errorlevel, 0, "COMMAND.COM's exit code, whatever the last program's");
 
     cpu.queue_batch_lines(["@SET PATH=C:\\BIN", "@FINDIT"]);
     run_batch_files(&mut cpu);
-    assert_eq!(cpu.errorlevel, 7, "a program found on the PATH");
+    assert_eq!(fs::read(dir.join("FOUND.TXT")).unwrap(), b"one\r\n", "found on the PATH");
     assert!(cpu.secondary_shells.is_empty());
 }
 

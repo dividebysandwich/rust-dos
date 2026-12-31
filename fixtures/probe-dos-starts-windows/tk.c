@@ -1,6 +1,7 @@
 /* TK TEXT [/eN] [/sWORD] [/o]: a DOS program that logs TEXT and ends with
  * N. /s looks for WORD in the text screen's memory, /o writes TEXT to the
- * standard output. */
+ * standard output, /wFILE waits for FILE for up to 20 s, /p waits for
+ * 5 s. */
 #include "doslog.h"
 
 int main(int argc, char **argv)
@@ -11,6 +12,18 @@ int main(int argc, char **argv)
             code = atoi(argv[i] + 2);
         if (!strcmp(argv[i], "/o"))
             printf("dos-%s\n", argv[1]);
+        if (!strncmp(argv[i], "/w", 2)) {
+            unsigned long from = ticks();
+            while (access(argv[i] + 2, 0) && ticks() - from < 364)
+                ;
+            logf_("  dos: %s %s", argv[i] + 2,
+                  access(argv[i] + 2, 0) ? "didn't come" : "came");
+        }
+        if (!strcmp(argv[i], "/p")) {
+            unsigned long from = ticks();
+            while (ticks() - from < 91)
+                ;
+        }
         if (!strncmp(argv[i], "/s", 2)) {
             const char __far *screen = MK_FP(0xB800, 0);
             const char *word = argv[i] + 2;

@@ -1,6 +1,6 @@
 /* WSX.EXE, the Windows program that starts the probe's DOS programs and
  * batch files, each in a DOS box of its own, waits for each and logs its
- * exit code. WSX2.EXE to WSX7.EXE are the same program, for the other
+ * exit code. WSX2.EXE to WSX9.EXE are the same program, for the other
  * sessions. */
 #include <windows.h>
 #include <stdio.h>
@@ -208,6 +208,104 @@ static void seventh(void)
     show("Q6.OUT");
 }
 
+/* Starts `first`, and `second` 2 s later, ends the first one's process
+ * after 2 more, and waits for both. */
+static void two(const char *tag, const char *first, const char *second)
+{
+    PROCESS_INFORMATION a, b;
+    STARTUPINFOA si = { sizeof si };
+    char line[128];
+    DWORD code = 0;
+    logf_("== %s: %s and %s", tag, first, second);
+    strcpy(line, first);
+    CreateProcessA(0, line, 0, 0, FALSE, 0, 0, 0, &si, &a);
+    Sleep(2000);
+    strcpy(line, second);
+    CreateProcessA(0, line, 0, 0, FALSE, 0, 0, 0, &si, &b);
+    Sleep(2000);
+    logf_("wsx %s: TerminateProcess=%d", tag,
+          TerminateProcess(a.hProcess, 0x77));
+    WaitForSingleObject(a.hProcess, 20000);
+    GetExitCodeProcess(a.hProcess, &code);
+    logf_("wsx %s: the first: exit code=%lX", tag, code);
+    WaitForSingleObject(b.hProcess, 30000);
+    GetExitCodeProcess(b.hProcess, &code);
+    logf_("wsx %s: the second: exit code=%lX", tag, code);
+    Sleep(SETTLE);
+}
+
+/* The eighth session: when the start of a program with windows returns,
+ * console programs with a console of their own, two DOS boxes at once, and
+ * the exit code of a COMMAND.COM in a DOS box. */
+static void eighth(void)
+{
+    static const char *const box[] = { "i1", "i2", "i3", "i4", "m1", "m2",
+                                       "o1", "o2", "j1", "z1" };
+    char line[64];
+    int i;
+    for (i = 0; i < 10; i++) {
+        sprintf(line, "COMMAND.COM /C C:\\WS\\%s.BAT", box[i]);
+        CharUpperA(line);
+        run(box[i], line, 0, 0);
+        if (i < 4)
+            Sleep(8000);
+    }
+    show("J1.OUT");
+    show("J2.OUT");
+    show("J3.OUT");
+    run("i5", "C:\\WS\\DEX.EXE i5 n C:\\WS\\CHG.EXE i5 500 0 /s", 0, 0);
+    run("i6", "C:\\WS\\DEX.EXE i6 n C:\\WS\\CHG.EXE i6 6000 0 /n", 0, 0);
+    run("i7", "C:\\WS\\DEX.EXE i7 n C:\\WS\\CHW.EXE i7 500 0 /s", 0, 0);
+    run("k1", "C:\\WS\\CHC.EXE k1 0 0 /v /x C:\\WS\\Q.BAT K1", 0, 0);
+    show("K1.OUT");
+    run("k2", "C:\\WS\\CHC.EXE k2 0 0 /v /x C:\\WS\\DEX.EXE k2 n "
+              "C:\\WS\\CHC.EXE k2c 0 0", 0, 0);
+    run("k3", "C:\\WS\\CHC.EXE k3 0 0 /v /new /x C:\\WS\\Q.BAT K3", 0, 0);
+    show("K3.OUT");
+    run("k4", "C:\\WS\\CHC.EXE k4 0 0 /v /det /x C:\\WS\\Q.BAT K4", 0, 0);
+    show("K4.OUT");
+    run("k5", "C:\\WS\\CHC.EXE k5 0 0 /v /b /x C:\\WS\\Q.BAT K5", 0, 0);
+    show("K5.OUT");
+    run("k6", "COMMAND.COM /C C:\\WS\\K6.BAT", 0, 0);
+    show("K6.OUT");
+    show("K7.OUT");
+    show("K8.OUT");
+    show("K9.OUT");
+    show("K92.OUT");
+    two("r1", "COMMAND.COM /C C:\\WS\\R1.BAT",
+        "COMMAND.COM /C C:\\WS\\R2.BAT");
+    run("r3", "COMMAND.COM /C C:\\WS\\R3.BAT", 4000, 0);
+    Sleep(9000);
+}
+
+/* The ninth session: how a Windows 3.1 program's LoadModule and EXEC give
+ * the environment, console programs that end in other ways, and more
+ * programs that can't start. */
+static void ninth(void)
+{
+    static const char *const bad[] = { "ALPHAG", "NOFUNC", "NOFUNCG", "HALF",
+                                       "HALFG", "HALFW" };
+    static char block[] = "PATH=C:\\WINDOWS;C:\\WINDOWS\\COMMAND\0"
+                          "PRBVAR=given\0";
+    char line[80];
+    int i;
+    environment = block;
+    for (i = 0; i < 4; i++) {
+        sprintf(line, "C:\\WS\\CHW.EXE u%d 4000 0 /%c%d", i + 1,
+                i > 1 ? 'i' : 'l', i & 1);
+        run("u", line, 0, 0);
+    }
+    environment = 0;
+    run("e4", "C:\\WS\\DEX.EXE e4 n C:\\WS\\CHC.EXE e4 0 0x1207 /t", 0, 0);
+    dialogs = TRUE;
+    run("e5", "C:\\WS\\DEX.EXE e5 n C:\\WS\\CHC.EXE e5 0 0 /f", 0, 0);
+    for (i = 0; i < 6; i++) {
+        sprintf(line, "C:\\WS\\DEX.EXE x%d n C:\\WS\\%s.EXE x%d 0 7", i + 6,
+                bad[i], i + 6);
+        run(bad[i], line, 0, 0);
+    }
+}
+
 int main(int argc, char **argv)
 {
     HANDLE h;
@@ -216,6 +314,16 @@ int main(int argc, char **argv)
     logf_("GetVersion=%lX", GetVersion());
     if (strstr(argv[0], "WSX2")) {
         second();
+        logf_("done");
+        return 0;
+    }
+    if (strstr(argv[0], "WSX8")) {
+        eighth();
+        logf_("done");
+        return 0;
+    }
+    if (strstr(argv[0], "WSX9")) {
+        ninth();
         logf_("done");
         return 0;
     }

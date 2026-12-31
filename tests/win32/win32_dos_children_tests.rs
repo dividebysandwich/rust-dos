@@ -976,12 +976,12 @@ fn a_console_programs_batch_file_has_its_variables() {
 #[test]
 fn the_end_of_a_dos_box_leaves_another_box_alone() {
     let t = Program {
-        kill_after: Some(2500),
-        ms: 6000,
+        kill_after: Some(1500),
+        ms: 1500,
         ..starter("C:\\B.BAT")
     };
     let long = Program {
-        ms: 9000,
+        ms: 4000,
         ..CONSOLE
     };
     let other = Program {
@@ -993,7 +993,7 @@ fn the_end_of_a_dos_box_leaves_another_box_alone() {
     };
     let short = Program {
         name: 'S',
-        ms: 3000,
+        ms: 2000,
         ..CONSOLE
     };
     let [at_least, _] = errorlevel(5);

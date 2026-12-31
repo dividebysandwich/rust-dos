@@ -51,9 +51,9 @@ const WAITING_PARAGRAPHS: u16 = 0x20;
 /// What the DOS process in a stub's place ends with when the Windows program
 /// can't start, as on Windows 98 SE (cases x3 to x10 of
 /// fixtures/probe-dos-starts-windows): a console program that lacks a DLL,
-/// a function of one or a part of its file, one with windows, and a file of
-/// either kind that is for another processor. There is no probe for other
-/// reasons, such as too little memory, which give the same.
+/// a function of one or a part of its file, one with windows, a Win16 one
+/// too, and a file of either kind that is for another processor. There is no
+/// probe for other reasons, such as too little memory, which give the same.
 const FAILED_CONSOLE: u8 = 8;
 const FAILED_WINDOWS: u8 = 0xFF;
 const NOT_STARTED: u8 = 1;
@@ -73,8 +73,6 @@ pub struct Children {
     /// The text it had on the screen, while the Windows programs have
     /// that.
     text: Option<TextScreen>,
-    /// It has just started one with windows, which runs first.
-    starts: bool,
 }
 
 /// A text mode's screen.
@@ -142,7 +140,7 @@ pub fn can_start(cpu: &Cpu) -> bool {
 /// for a console program.
 pub fn waits(win32: &crate::win32::Win32) -> bool {
     let session = win32.dosvm.running.as_ref();
-    dos_turn(win32) && session.is_some_and(|s| s.children.waits_for.is_some() || s.children.starts)
+    dos_turn(win32) && session.is_some_and(|s| s.children.waits_for.is_some())
 }
 
 /// The Windows program that a DOS program started with EXEC starts, in the
@@ -184,7 +182,6 @@ pub fn start(cpu: &mut Cpu) {
     let path = session.path.clone();
     if !console {
         session.children.windowed.push(object);
-        session.children.starts = true;
         // A DOS program that outlived the Windows programs has threads to
         // take turns with again. One that a Win16 task started, which runs
         // before the task goes on (`start_pending`), takes turns with it
@@ -195,8 +192,16 @@ pub fn start(cpu: &mut Cpu) {
             cpu.bus.reschedule_timers();
         }
         lend_again(cpu);
-        cpu.set_ip(DOS_WAIT);
-        return wait(cpu);
+        leave(cpu, 0);
+        // The Windows threads have a turn first. On Windows 98 SE the start
+        // returns in less than a second, before the program makes its
+        // window or gets messages (cases i1, i2 and i4 to i6 of
+        // fixtures/probe-dos-starts-windows), but the program's first
+        // lines mostly come before the DOS program's next ones.
+        if at_rest(cpu) {
+            to_windows(cpu);
+        }
+        return;
     }
     session.children.waits_for = Some(object);
     cpu.bus
@@ -215,26 +220,13 @@ fn leave(cpu: &mut Cpu, code: u8) {
 /// The trap of `DOS_WAIT`: once the console program has ended, the DOS
 /// process in its stub's place ends with the low byte of its exit code.
 /// Until then the Windows threads have the processor.
-///
-/// One with windows gets the Windows threads' next turn, and the DOS process
-/// then ends with 0. On Windows 98 SE the start returns in less than a
-/// second, before the program makes its window or gets messages (cases i1,
-/// i2 and i4 to i6 of fixtures/probe-dos-starts-windows), but the program's
-/// first lines mostly come before the DOS program's next ones.
 pub fn wait(cpu: &mut Cpu) {
     let win32 = &mut cpu.bus.win32;
     let Some(session) = win32.dosvm.running.as_mut() else {
         return;
     };
     let Some(object) = session.children.waits_for else {
-        if session.children.starts && at_rest(cpu) {
-            if let Some(session) = cpu.bus.win32.dosvm.running.as_mut() {
-                session.children.starts = false;
-            }
-            // The trap comes again in the DOS program's next turn.
-            return to_windows(cpu);
-        }
-        return leave(cpu, 0);
+        return;
     };
     let kind = win32.objects.get(object).map(|o| &o.kind);
     let code = match kind {
@@ -312,7 +304,7 @@ fn make(cpu: &mut Cpu, mut program: boot::Program) -> Result<(u32, bool), (Strin
         let tail = loader::dos_command_tail(cpu);
         let arguments = tail.trim_start();
         let task = crate::win16::task::spawn(cpu, &path, arguments, 1, 0, environment)
-            .map_err(|message| (message, NOT_STARTED))?;
+            .map_err(|message| (message, FAILED_WINDOWS))?;
         cpu.bus.win32.objects.hold(task.process.0);
         let win16 = cpu.bus.win32.win16.pid;
         launched(cpu, win16);
@@ -681,7 +673,6 @@ crate::state_fields!(Children {
     windowed,
     aside,
     text,
-    starts,
 });
 crate::state_fields!(TextScreen {
     mode,

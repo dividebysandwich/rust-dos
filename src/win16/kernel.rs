@@ -2086,7 +2086,8 @@ fn win_exec(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         None => (line, ""),
     };
     let ctx = Context::of(cpu);
-    let started = task::exec(cpu, path, arguments, args[1] as u16, ctx, task::EXEC_BY_WIN_EXEC, None);
+    let show = args[1] as u16;
+    let started = task::exec(cpu, path, arguments, show, ctx, task::EXEC_BY_WIN_EXEC, None);
     exec_result(cpu, ctx, started, true)
 }
 

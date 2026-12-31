@@ -46,6 +46,8 @@ int main(int argc, char **argv)
         saved = dup(1);
         dup2(file, 1);
     }
+    if (!strcmp(argv[3], "COMSPEC"))
+        argv[3] = getenv("COMSPEC");
     before = ticks();
     r.x.ax = 0x4B00;
     r.x.dx = (unsigned)argv[3];
