@@ -1,2 +1,3 @@
-entered=2 exception=0 entry=228 arg=45678 attach=700 detach=892
+exit=0 code=0 entered=2 exception=0 entry=228 arg=45678 attach=700 detach=892
+exit=1 code=333 entered=2 exception=0 entry=228 arg=45678 attach=700 detach=892
 done

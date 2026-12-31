@@ -8,7 +8,7 @@ size=12288 flags=4 change=ebx suspended=72 entry=100 arg=12345 present=0 arg4=0 
 size=12288 flags=4 change=slot suspended=72 entry=100 arg=12345 present=0 arg4=0 arg8=0 attach=572 detach=892 attach2=0 detach2=0 argpos=8 startpos=12 seen=0
 size=12288 flags=4 change=eax suspended=72 entry=100 arg=12345 present=0 arg4=0 arg8=0 attach=572 detach=892 attach2=0 detach2=0 argpos=8 startpos=12 seen=0
 size=12288 flags=4 change=inputs suspended=72 entry=222 arg=45678 present=0 arg4=0 arg8=0 attach=572 detach=892 attach2=0 detach2=0 argpos=8 startpos=12 seen=0
-size=12288 flags=4 change=attach suspended=72 entry=100 arg=12345 present=0 arg4=0 arg8=0 attach=572 detach=892 attach2=0 detach2=0 argpos=8 startpos=12 seen=4
+size=12288 flags=4 change=attach suspended=72 entry=100 arg=12345 present=0 arg4=0 arg8=0 attach=572 detach=892 attach2=0 detach2=0 argpos=8 startpos=12 seen=12
 size=12288 flags=4 change=exit suspended=72 entry=100 arg=12345 present=0 arg4=0 arg8=0 attach=572 detach=892 attach2=0 detach2=0 argpos=8 startpos=12 seen=0
 size=12288 flags=4 change=two suspended=72 entry=100 arg=12345 present=0 arg4=0 arg8=0 attach=572 detach=892 attach2=572 detach2=892 argpos=8 startpos=12 seen=0
 done

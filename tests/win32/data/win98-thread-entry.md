@@ -37,13 +37,14 @@ LoadLibraryA in the last case. Zero for the second copy means it wasn't
 loaded. The exit case calls ExitThread from the measuring procedure
 and also gave 892 at detach. The probe doesn't call TerminateThread.
 
-The attach case writes the same marker as the slot case and asks the
-DLL to check both argument slots. Its `seen` bits mean the future slot
-still held 34567 (1), held 12345 (2), and the original slot held 12345
-(4). Only bit 4 was set. The DLL then replaced the original argument
-with 56789, but the worker still received 12345. The test only rules
-out those two values in the future slot during attach. The built-in
-Windows clears it until the callbacks return.
+The attach case writes the same marker as the slot case. The DLL checks
+whether the future slot holds 34567 or 12345 (`seen` bits 1 and 2),
+and whether the saved argument and procedure still match the original
+inputs (bits 4 and 8). Only bits 4 and 8 were set. The DLL replaced both
+saved inputs with 56789 and the second procedure. The first procedure
+still ran with 12345. The future slot held neither value tested during
+attach. Built-in Windows uses zero as a placeholder there until the
+callbacks return. The probe doesn't establish its exact contents.
 
 The separate probe `win98-thread-move.c` moves only ESP down by 32
 bytes on the same page before ResumeThread, leaving the startup frame
@@ -52,7 +53,9 @@ where it was. Its exception filter ran before its worker entered. See
 whole frame 128 bytes lower on the same page and changes both inputs
 there. The second procedure ran with the new argument 45678. Its entry
 and attach depths both increased by 128 to 228 and 700, respectively.
-Detach was still at 892. See `win98-thread-copy.txt`.
+Detach was still at 892, both on return and when the procedure reserved
+another 256 bytes on its stack before calling ExitThread with code 333.
+See `win98-thread-copy.txt`.
 
 Use an x86 Visual Studio 2019 developer shell with PowerShell. Set
 `$root` to the checkout, `$build` to a private build folder, `$image` to

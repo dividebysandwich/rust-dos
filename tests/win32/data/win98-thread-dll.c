@@ -1,9 +1,14 @@
 #include <windows.h>
 
-static DWORD attach, detach, armed, seen;
+static DWORD attach, detach, armed, seen, original, alternate;
+
+__declspec(dllexport) void WINAPI arm(DWORD first, DWORD second) {
+    original = first;
+    alternate = second;
+    armed = 1;
+}
 
 __declspec(dllexport) DWORD WINAPI depth(DWORD reason) {
-    if (!reason) armed = 1;
     if (reason == 1) return seen;
     return reason == DLL_THREAD_ATTACH ? attach : detach;
 }
@@ -34,6 +39,12 @@ __declspec(naked) BOOL WINAPI entry(HINSTANCE dll, DWORD reason, void *p) {
         jne other
         or seen, 4
         mov dword ptr [edx-8], 56789
+        mov ecx, original
+        cmp dword ptr [edx-12], ecx
+        jne other
+        or seen, 8
+        mov ecx, alternate
+        mov dword ptr [edx-12], ecx
     other:
         cmp dword ptr [esp+8], 3
         jne finished

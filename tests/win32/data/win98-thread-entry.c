@@ -2,6 +2,8 @@
 
 __declspec(dllimport) DWORD WINAPI depth(DWORD reason);
 
+__declspec(dllimport) void WINAPI arm(DWORD first, DWORD second);
+
 static DWORD top, explicit_exit;
 static DWORD received;
 static CONTEXT context;
@@ -54,7 +56,7 @@ void start(void) {
             change = "none";
             if (i == 7) {
                 change = "attach";
-                depth(0);
+                arm((DWORD)measure, (DWORD)second_worker);
             }
             explicit_exit = i == 8;
             if (explicit_exit) change = "exit";
