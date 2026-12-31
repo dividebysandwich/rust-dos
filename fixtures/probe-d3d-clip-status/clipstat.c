@@ -1080,7 +1080,7 @@ static void execute(void)
 
 /* What a device has after one call, before the program sets or reads the
  * clip status. */
-/* The lists of `fresh`; the one after them is `more`. */
+/* The lists of `fresh`; the two after them are `more` and `last`. */
 #define FRESH 6
 
 static void fresh(int which)
@@ -1432,7 +1432,7 @@ static void guard_caps(void)
 }
 
 /* How many pixels of the target a triangle draws, after a fill. */
-static void pixels(const char *what, int s, DWORD flags)
+static void pixels_of(const char *what, int s, DWORD flags, int rhw)
 {
     DDBLTFX fx;
     DDSURFACEDESC d1;
@@ -1456,7 +1456,7 @@ static void pixels(const char *what, int s, DWORD flags)
     else
         IDirectDrawSurface7_Blt(target7, NULL, NULL, NULL,
                                 DDBLT_COLORFILL | DDBLT_WAIT, &fx);
-    hr = tri(s, flags);
+    hr = rhw ? tri_t(s, flags) : tri(s, flags);
     if (ver == 2)
         l = IDirectDrawSurface_Lock(target1, NULL, &d1, DDLOCK_WAIT, NULL);
     else if (ver == 3)
@@ -1473,9 +1473,14 @@ static void pixels(const char *what, int s, DWORD flags)
         else if (ver == 3) IDirectDrawSurface4_Unlock(target4, NULL);
         else IDirectDrawSurface7_Unlock(target7, NULL);
     }
-    fprintf(out, "pixels, %s, tri %s: draw %08lx lock %08lx, %d\n", what,
-            shapes[s].name, hr, l, n);
+    fprintf(out, "pixels, %s, %s %s: draw %08lx lock %08lx, %d\n", what,
+            rhw ? "rhw" : "tri", shapes[s].name, hr, l, n);
     flush();
+}
+
+static void pixels(const char *what, int s, DWORD flags)
+{
+    pixels_of(what, s, flags, 0);
 }
 
 static void more(void)
@@ -1575,6 +1580,83 @@ static void more(void)
         }
     rs(RS_CLIPPING, TRUE);
     pixels("flag DONOTCLIP", BACK, D3DDP_DONOTCLIP);
+}
+
+/* Indexed draws whose vertices are all outside, draws with one corner past
+ * another side, a user's plane that cuts, one that isn't the first, and
+ * whether transformed vertices are drawn at a depth out of range. */
+static void last(void)
+{
+    static const int which[] = {LEFT, RIGHT, TOP, LEFTTOP, FRONT, BACK, IN_};
+    static struct vtx left_front[3] = {
+        {-3, -.5f, -1, ~0u}, {-2, -.5f, .5f, ~0u}, {-2.5f, .5f, .5f, ~0u}};
+    static struct vtx top_plane[3] = {
+        {-.5f, 2, .5f, ~0u}, {.5f, 2, .5f, ~0u}, {.4f, 3, .5f, ~0u}};
+    static struct vtx across[3] = {
+        {-.5f, -.5f, .5f, ~0u}, {.5f, .25f, .5f, ~0u}, {.5f, .5f, .5f, ~0u}};
+    static WORD idx[6] = {0, 1, 2, 3, 4, 5};
+    char t[80];
+    struct vtx v[6];
+    HRESULT hr;
+    int s, k;
+    for (k = 0; k < (ver == 7 ? 2 : 1); k++) {
+        if (k) rs(RS_EXTENTS, TRUE);
+        for (s = 0; s < 7; s++) {
+            fill(v, which[s]);
+            base(ALL_INTER);
+            hr = prim(D3DPT_TRIANGLELIST, FVF_L, v, 3, idx, 3, 0);
+            sprintf(t, "indexed %s%s", shapes[which[s]].name,
+                    k ? ", EXTENTS on" : "");
+            show(t, hr);
+        }
+        base(ALL_INTER);
+        hr = prim(D3DPT_TRIANGLELIST, FVF_L, left_front, 3, NULL, 0, 0);
+        show(k ? "left, one in front, EXTENTS on" : "left, one in front", hr);
+        base(ALL_INTER);
+        hr = prim(D3DPT_TRIANGLELIST, FVF_L, left_front, 3, idx, 3, 0);
+        show(k ? "indexed left, one in front, EXTENTS on"
+               : "indexed left, one in front", hr);
+    }
+    if (ver == 7) rs(RS_EXTENTS, FALSE);
+    if (ver != 2) {
+        base(ALL_INTER);
+        show("strided indexed left+left", strided(LEFT, LEFT, idx, 6));
+        if (!make_vb()) {
+            load_vb(LEFT, LEFT);
+            base(ALL_INTER);
+            show("src vb left+left, uses one", draw_src_indexed(0, 6));
+        }
+    }
+    if (ver == 7) {
+        static D3DVALUE p[4] = {1, 0, 0, 0}; /* x >= 0 */
+        IDirect3DDevice7_SetClipPlane(dev7, 0, p);
+        IDirect3DDevice7_SetClipPlane(dev7, 2, p);
+        for (k = 1; k <= 4; k += 3) {
+            rs(RS_CLIPPLANEENABLE, k);
+            rs(RS_EXTENTS, TRUE);
+            base(ALL_INTER);
+            hr = prim(D3DPT_TRIANGLELIST, FVF_L, across, 3, NULL, 0, 0);
+            sprintf(t, "planes %d, one corner past it", k);
+            show(t, hr);
+            rs(RS_EXTENTS, FALSE);
+            base(ALL_INTER);
+            hr = prim(D3DPT_TRIANGLELIST, FVF_L, top_plane, 3, NULL, 0, 0);
+            sprintf(t, "planes %d, top, one corner past it", k);
+            show(t, hr);
+            load_vb(LEFT, LEFT);
+            base(ALL_INTER);
+            hr = pv(0, D3DVOP_TRANSFORM | D3DVOP_CLIP, 3, 0);
+            sprintf(t, "planes %d, pv left", k);
+            show(t, hr);
+        }
+        rs(RS_CLIPPLANEENABLE, 0);
+    }
+    pixels_of("clipped", IN_, 0, 1);
+    pixels_of("clipped", BACK, 0, 1);
+    rs(RS_CLIPPING, FALSE);
+    pixels_of("CLIPPING off", BACK, 0, 1);
+    rs(RS_CLIPPING, TRUE);
+    pixels_of("flag DONOTCLIP", BACK, D3DDP_DONOTCLIP, 1);
 }
 
 /* Devices. */
@@ -1725,7 +1807,8 @@ static void on(int v, int hal, int z, int list)
         rs(D3DRENDERSTATE_CULLMODE, D3DCULL_NONE);
         if (list) {
             if (list <= FRESH) fresh(list);
-            else more();
+            else if (list == FRESH + 1) more();
+            else last();
         } else {
             set_get();
         }
@@ -1871,7 +1954,7 @@ int main(int argc, char **argv)
                 sprintf(line, "%s %d %d %d 0", self, vers[i], hal, z);
                 start(line);
             }
-    for (list = 1; SIDE == 64 && list <= FRESH + 1; list++)
+    for (list = 1; SIDE == 64 && list <= FRESH + 2; list++)
         for (hal = 0; hal < 2; hal++)
             for (i = 0; i < 3; i++) {
                 /* The last two of `fresh` are execute buffers. */

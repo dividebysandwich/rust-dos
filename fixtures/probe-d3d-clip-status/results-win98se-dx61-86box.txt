@@ -1758,7 +1758,7 @@ small viewport, pv xboth                 hr=00000000 get=00000000 f=2 s=0000003 
 small viewport, pv xtop                  hr=00000000 get=00000000 f=2 s=0000004 x 17.00 39.00 y 37.00 39.00 z - -
 pixels, clipped, tri in: draw 00000000 lock 00000000, 496
 pixels, clipped, tri back: draw 00000000 lock 00000000, 0
-pixels, clipped, tri xback: draw 00000000 lock 00000000, 0
+pixels, clipped, tri xback: draw 00000000 lock 00000000, 340
 fault c0000005 after "small viewport, pv xtop"
 
 IDirect3D7 80004005
@@ -1844,6 +1844,88 @@ small viewport, ex 2 xleft               set=00000000 ex=00000000 get=00000000 f
    device's                              hr=00000000 get=00000000 f=2 s=1000040 x -16.00 48.00 y 16.00 48.00 z - -
 pixels, clipped, tri in: draw 00000000 lock 00000000, 496
 pixels, clipped, tri back: draw 00000000 lock 00000000, 0
-pixels, clipped, tri xback: draw 00000000 lock 00000000, 0
+pixels, clipped, tri xback: draw 00000000 lock 00000000, 340
 fault c0000005 after "   device's"
+
+IDirect3D3 00000000
+
+== IDirect3DDevice3, RGB, no depth buffer, list 8
+surfaces 00000000
+device 00000000
+indexed left                             hr=00000000 get=00000000 f=2 s=0001001 x 0.00 -31.00 y 15.00 49.00 z - -
+indexed right                            hr=00000000 get=00000000 f=2 s=0002002 x 95.00 64.00 y 15.00 49.00 z - -
+indexed top                              hr=00000000 get=00000000 f=2 s=0004004 x 15.00 49.00 y 0.00 -31.00 z - -
+indexed lefttop                          hr=00000000 get=00000000 f=2 s=0005005 x 0.00 -31.00 y 0.00 -31.00 z - -
+indexed front                            hr=00000000 get=00000000 f=2 s=0010010 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+indexed back                             hr=00000000 get=00000000 f=2 s=0020020 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+indexed in                               hr=00000000 get=00000000 f=2 s=0000000 x 15.00 49.00 y 15.00 49.00 z - -
+left, one in front                       hr=00000000 get=00000000 f=2 s=0001011 x 0.00 -31.00 y 15.00 49.00 z - -
+indexed left, one in front               hr=00000000 get=00000000 f=2 s=0001011 x 0.00 -31.00 y 15.00 49.00 z - -
+strided indexed left+left                hr=00000000 get=00000000 f=2 s=0001001 x 0.00 -31.00 y 15.00 49.00 z - -
+src vb left+left, uses one               hr=00000000 get=00000000 f=2 s=0001001 x 0.00 -31.00 y 15.00 49.00 z - -
+pixels, clipped, rhw in: draw 00000000 lock 00000000, 528
+pixels, clipped, rhw back: draw 00000000 lock 00000000, 528
+pixels, CLIPPING off, rhw back: draw 00000000 lock 00000000, 528
+pixels, flag DONOTCLIP, rhw back: draw 00000000 lock 00000000, 528
+
+IDirect3D7 80004005
+
+IDirect3D2 00000000
+
+== IDirect3DDevice2, RGB, no depth buffer, list 8
+surfaces 00000000
+device 00000000
+indexed left                             hr=00000000 get=00000000 f=2 s=0001001 x 0.00 -31.00 y 15.00 49.00 z - -
+indexed right                            hr=00000000 get=00000000 f=2 s=0002002 x 95.00 64.00 y 15.00 49.00 z - -
+indexed top                              hr=00000000 get=00000000 f=2 s=0004004 x 15.00 49.00 y 0.00 -31.00 z - -
+indexed lefttop                          hr=00000000 get=00000000 f=2 s=0005005 x 0.00 -31.00 y 0.00 -31.00 z - -
+indexed front                            hr=00000000 get=00000000 f=2 s=0010010 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+indexed back                             hr=00000000 get=00000000 f=2 s=0020020 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+indexed in                               hr=00000000 get=00000000 f=2 s=0000000 x 15.00 49.00 y 15.00 49.00 z - -
+left, one in front                       hr=00000000 get=00000000 f=2 s=0001011 x 0.00 -31.00 y 15.00 49.00 z - -
+indexed left, one in front               hr=00000000 get=00000000 f=2 s=0001011 x 0.00 -31.00 y 15.00 49.00 z - -
+pixels, clipped, rhw in: draw 00000000 lock 00000000, 528
+pixels, clipped, rhw back: draw 00000000 lock 00000000, 528
+pixels, CLIPPING off, rhw back: draw 00000000 lock 00000000, 528
+pixels, flag DONOTCLIP, rhw back: draw 00000000 lock 00000000, 528
+
+IDirect3D3 00000000
+
+== IDirect3DDevice3, HAL, no depth buffer, list 8
+surfaces 00000000
+device 00000000
+indexed left                             hr=00000000 get=00000000 f=2 s=0001001 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+indexed right                            hr=00000000 get=00000000 f=2 s=0002002 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+indexed top                              hr=00000000 get=00000000 f=2 s=0004004 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+indexed lefttop                          hr=00000000 get=00000000 f=2 s=0005005 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+indexed front                            hr=00000000 get=00000000 f=2 s=0010010 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+indexed back                             hr=00000000 get=00000000 f=2 s=0020020 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+indexed in                               hr=00000000 get=00000000 f=2 s=0000000 x 15.00 49.00 y 15.00 49.00 z - -
+left, one in front                       hr=00000000 get=00000000 f=2 s=0001011 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+indexed left, one in front               hr=00000000 get=00000000 f=2 s=0001011 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+strided indexed left+left                hr=00000000 get=00000000 f=2 s=0001001 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+src vb left+left, uses one               hr=00000000 get=00000000 f=2 s=0001001 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+pixels, clipped, rhw in: draw 00000000 lock 00000000, 496
+pixels, clipped, rhw back: draw 00000000 lock 00000000, 496
+fault c0000005 after "src vb left+left, uses one"
+
+IDirect3D7 80004005
+
+IDirect3D2 00000000
+
+== IDirect3DDevice2, HAL, no depth buffer, list 8
+surfaces 00000000
+device 00000000
+indexed left                             hr=00000000 get=00000000 f=2 s=0001001 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+indexed right                            hr=00000000 get=00000000 f=2 s=0002002 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+indexed top                              hr=00000000 get=00000000 f=2 s=0004004 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+indexed lefttop                          hr=00000000 get=00000000 f=2 s=0005005 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+indexed front                            hr=00000000 get=00000000 f=2 s=0010010 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+indexed back                             hr=00000000 get=00000000 f=2 s=0020020 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+indexed in                               hr=00000000 get=00000000 f=2 s=0000000 x 15.00 49.00 y 15.00 49.00 z - -
+left, one in front                       hr=00000000 get=00000000 f=2 s=0001011 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+indexed left, one in front               hr=00000000 get=00000000 f=2 s=0001011 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+pixels, clipped, rhw in: draw 00000000 lock 00000000, 496
+pixels, clipped, rhw back: draw 00000000 lock 00000000, 496
+fault c0000005 after "indexed left, one in front"
 done

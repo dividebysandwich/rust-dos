@@ -528,7 +528,14 @@ fn setup_of(
             _ => s(RS_CLIPPING) != 0,
         },
         guard_band,
-        tl_depth_cut: !super::hal::transforms(kind),
+        // Not with the switch that the version passes over for `clip`:
+        // Windows draws them at any depth, with clipping on too (`pixels`
+        // in the probe, with the depth test off).
+        tl_depth_cut: !super::hal::transforms(kind)
+            && match version {
+                ..7 => s(RS_CLIPPING) != 0,
+                _ => flags & D3DDP_DONOTCLIP == 0,
+            },
         // Both host renderers consume the same Voodoo vertices.
         // Leave the guard band alone for draws without a texture.
         affine: if d.version < 7
@@ -624,8 +631,8 @@ fn vertex_blend(d: &Device, version: u32, layout: &Layout) -> Option<Blend> {
 #[derive(Clone, Copy)]
 pub enum Counted {
     /// As those that DrawPrimitive and its kin draw with these D3DDP_
-    /// flags.
-    Drawn(u32),
+    /// flags, in the order of indices or as they are.
+    Drawn { flags: u32, indexed: bool },
     /// The transformed vertices of a vertex buffer, drawn with these
     /// flags. ProcessVertices counted them if the program asked it to, and
     /// the draw adds to the extents alone, the corners of what it cuts of
@@ -817,7 +824,7 @@ fn counting(cpu: &mut Cpu, id: u32, setup: &Setup, counted: Counted) -> Option<C
     let d = get(cpu, id).filter(|d| d.keeps_clip_status())?;
     let (status, clip, extents) = match counted {
         Counted::Buffered(flags) => (false, setup.clip, d.updates_extents(flags)),
-        Counted::Drawn(flags) => (true, setup.clip, d.updates_extents(flags)),
+        Counted::Drawn { flags, .. } => (true, setup.clip, d.updates_extents(flags)),
         Counted::Processed { status, extents } => (status, status, extents),
     };
     let guard_band = !extents || super::hal::has_guard_band(cpu, id);
@@ -870,7 +877,7 @@ fn account_with(
     }
     if matches!(
         counted,
-        Counted::Drawn(_) | Counted::Processed { status: true, .. }
+        Counted::Drawn { .. } | Counted::Processed { status: true, .. }
     ) {
         clip_status::drew(&mut d.clip_status);
     }
@@ -891,9 +898,8 @@ fn account_with(
         return;
     }
     let old = d.version < 7;
-    // The HAL device or the RGB one, for `IDirect3DDevice7`'s draws.
-    let own = match counted {
-        Counted::Drawn(_) if !old => Some(d.model == 0),
+    let plain7 = match counted {
+        Counted::Drawn { indexed: false, .. } if !old => Some(d.model == 0),
         _ => None,
     };
     let transformed = match &rest {
@@ -912,7 +918,7 @@ fn account_with(
             rest,
             counting,
             old,
-            own,
+            plain7,
         );
     }
 }
@@ -920,10 +926,11 @@ fn account_with(
 /// Count vertices that Direct3D transforms in the clip status `cs`, as
 /// it does `before_7` or in 7.
 ///
-/// `drawn7` is for a draw by `IDirect3DDevice7`, and says whether by the
-/// HAL device. Its triangles never leave an intersection bit there, and on
-/// the RGB device none where a vertex is past the near or far plane or one
-/// of the user's.
+/// `plain7` is for a draw without indices by `IDirect3DDevice7`, and says
+/// whether by the HAL device. Its triangles never leave an intersection
+/// bit there, and on the RGB device none where a vertex is past the near
+/// or far plane or one of the user's. Its indexed draws, and all of the
+/// interfaces before it, leave the vertices' own.
 #[allow(clippy::too_many_arguments)]
 fn add_vertices(
     cs: &mut ClipStatus,
@@ -933,7 +940,7 @@ fn add_vertices(
     rest: Option<Rest>,
     counting: Counting,
     before_7: bool,
-    drawn7: Option<bool>,
+    plain7: Option<bool>,
 ) {
     let ((intersection, union), extents) = clip_codes(setup, verts, rest, counting.extents);
     if counting.status {
@@ -943,7 +950,7 @@ fn add_vertices(
         };
         clip_status::add_codes(cs, codes);
         let deep = codes.1 & (clip_status::DEPTHS | clip_status::PLANES) != 0;
-        if drawn7.is_some_and(|hal| hal || deep)
+        if plain7.is_some_and(|hal| hal || deep)
             && matches!(prims.first(), Some(Prim::Triangle(..)))
         {
             clip_status::no_intersection(cs);
@@ -1135,7 +1142,8 @@ fn draw_range(
     let vertices = vertices.all();
     let range = Range::Read(&vertices);
     let sparse = Sparse::of(&prims, range.len());
-    let counted = Counted::Drawn(flags);
+    let indexed = order.is_some();
+    let counted = Counted::Drawn { flags, indexed };
     draw_set_up(
         cpu, id, &mut setup, layout, range, clip, &prims, sparse, counted,
     );
@@ -1211,7 +1219,10 @@ fn draw_from(
     let sparse = Sparse::of(&prims, count);
     let counted = match buffered {
         true => Counted::Buffered(flags),
-        false => Counted::Drawn(flags),
+        false => Counted::Drawn {
+            flags,
+            indexed: from.indices.is_some(),
+        },
     };
     if let Some(sparse) = &sparse
         && draw_in_place(cpu, id, &mut setup, layout, from, &prims, sparse, counted)
@@ -1294,7 +1305,12 @@ fn draw_in_place(
         return false;
     };
     setup.restrict_affine(prims);
-    let wants = counting(cpu, id, setup, counted).and_then(|c| c.transformed(setup));
+    // A buffer's vertices that ProcessVertices didn't clip, which come here,
+    // add nothing.
+    let wants = match counted {
+        Counted::Buffered(_) => None,
+        _ => counting(cpu, id, setup, counted).and_then(|c| c.transformed(setup)),
+    };
     let (processed, on_screen) = {
         let _profile = crate::profile::zone(crate::profile::Zone::D3dVertices);
         let ram = cpu.bus.ram();
@@ -1492,7 +1508,10 @@ fn draw_clipped(
     let vertices = Range::Read(vertices);
     let counted = match clip {
         Some(_) => Counted::Buffered(flags),
-        None => Counted::Drawn(flags),
+        None => Counted::Drawn {
+            flags,
+            indexed: true,
+        },
     };
     let clip = clip.map(Clip::D3d7);
     draw_set_up(
@@ -2662,7 +2681,13 @@ mod tests {
             used: &[false; 2],
             count: 2,
         });
-        let (drawn, counted) = (pipeline::Drawn::default(), Counted::Drawn(0));
+        let (drawn, counted) = (
+            pipeline::Drawn::default(),
+            Counted::Drawn {
+                flags: 0,
+                indexed: true,
+            },
+        );
         account_with(&mut cpu, id, &setup, &[], &[], Some(rest), drawn, counted);
         let cs = get(&mut cpu, id).unwrap().clip_status;
         assert_eq!(cs[1], 0x0100_1001);
@@ -2718,9 +2743,10 @@ mod tests {
     const LEFT: [[f32; 3]; 3] = [[-3.0, -0.5, 0.5], [-2.0, -0.5, 0.5], [-2.5, 0.5, 0.5]];
     const FRONT: [[f32; 3]; 3] = [[-0.5, -0.5, -1.0], [0.5, -0.5, -1.0], [0.0, 0.5, -1.0]];
 
-    /// The probe's `tri left from 0fff000` and `tri front from 0fff000`:
-    /// a draw by `IDirect3DDevice7` leaves no intersection bit on the HAL
-    /// device, and on the RGB one those of the sides alone, where the
+    /// The probe's `tri left from 0fff000`, `tri front from 0fff000`,
+    /// `indexed left` and `left, one in front`: a draw without indices by
+    /// `IDirect3DDevice7` leaves no intersection bit on the HAL device, and
+    /// on the RGB one those of the sides alone, where its indexed draws, the
     /// interface before it, and ProcessVertices, leave all.
     #[test]
     fn draws_by_device_7_leave_fewer_intersection_bits() {
@@ -2728,15 +2754,21 @@ mod tests {
             status: true,
             extents: false,
         };
-        let draw = Counted::Drawn(0);
+        let of = |indexed: bool| Counted::Drawn { flags: 0, indexed };
+        let (draw, indexed) = (of(false), of(true));
+        let one_in_front = [[-3.0, -0.5, -1.0], LEFT[1], LEFT[2]];
         for (version, hal, corners, counted, status) in [
             (3, true, LEFT, draw, 0x1001),
             (3, true, FRONT, draw, 0x10010),
             (7, true, LEFT, draw, 0x1),
+            (7, true, LEFT, indexed, 0x1001),
             (7, true, LEFT, pv, 0x1001),
             (7, false, LEFT, draw, 0x1001),
             (7, false, FRONT, draw, 0x10),
             (7, false, FRONT, pv, 0x10010),
+            (7, false, FRONT, indexed, 0x10010),
+            (7, false, one_in_front, draw, 0x11),
+            (7, false, one_in_front, indexed, 0x1011),
         ] {
             let got = counted_triangle(version, hal, corners, counted).0;
             assert_eq!(got, status, "{version} {hal} {corners:?}");

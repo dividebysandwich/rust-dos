@@ -80,7 +80,7 @@ pub fn keep(cs: &mut ClipStatus) {
 }
 
 /// Take the intersection bits away, as `IDirect3DDevice7` does for draws
-/// of triangles (`draw::add_vertices`).
+/// of triangles without indices (`draw::add_vertices`).
 pub fn no_intersection(cs: &mut ClipStatus) {
     cs[1] &= !INTERSECTION_ALL;
 }
