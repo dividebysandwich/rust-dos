@@ -1341,12 +1341,15 @@ pub(crate) fn date_from_text(
             && word.contains(info.time_separator)
         {
             Some(info.time_separator)
-        } else if word.contains('.')
-            && !info.date_separator.contains('.')
-            && word
-                .split('.')
-                .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
-        {
+        } else if word.contains('.') && !info.date_separator.contains('.') && {
+            // "8.30PM" has its marker in the same word.
+            let letters = word.find(char::is_alphabetic).unwrap_or(word.len());
+            let (time, marker) = word.split_at(letters);
+            (marker.is_empty() || meridiem(marker).is_some())
+                && time
+                    .split('.')
+                    .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+        } {
             // Points part a time where they don't part a date: "1.5" is
             // 1:05 in English and 1 May in German, and "10.01.1996" is no
             // date in English (`fixtures/probe-oleaut32-date`, "number", in

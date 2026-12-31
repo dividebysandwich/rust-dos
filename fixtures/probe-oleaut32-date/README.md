@@ -46,7 +46,8 @@ in English. A comma parts a date in both. OLE2DISP does the same.
 Where rust-dos differs:
 
 - Its short dates have four-digit years in most locales, a choice of
-  `tools/locales.txt`. This Windows has two digits in all of them.
+  `tools/locales.txt`. This Windows has two digits in all the ones asked
+  ("short date").
 - English (Australia, Canada) and Spanish (Mexico) read and write dates as
   English (United Kingdom) and Spanish (Spain) do. The day comes first as on
   Windows, but the time has 24 hours.
@@ -54,3 +55,9 @@ Where rust-dos differs:
   the year first there, so it reads "5/6/1996" as 6 May, and rust-dos as
   5 June.
 - Hindi isn't there: 80004005h.
+
+Not probed: the other countries of German, English, Spanish, French,
+Italian, Dutch, Norwegian and Swedish that rust-dos has no formats for.
+They go by another country of the language too, whose separators or order
+can differ. OLE2DISP was asked about English (Australia) and Spanish
+(modern sort) only, and does the same here for all of them.
