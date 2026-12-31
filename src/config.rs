@@ -556,6 +556,9 @@ pub struct Config {
     /// The `[launch]` section (launch.rs), whose commands are at the end
     /// of `autoexec`.
     pub launch: Option<crate::launch::Launch>,
+    /// In place of `launch`, a `[launch]` that names an installer and no
+    /// game yet, whose commands are there too.
+    pub installs: Option<crate::launch::Launch>,
     /// Problems worth telling the user about; none of them are fatal.
     pub warnings: Vec<String>,
     /// The settings that lines set to a value, and those that a line says

@@ -27,6 +27,10 @@
 //! installer on its, and `exit=true` adds `EXIT`, which closes rust-dos
 //! when the game ends. Without `installer=`, the game is started as it is.
 //!
+//! With `installer=` and an empty `game=`, or none, the game's program
+//! isn't known yet: the commands run the installer alone, at every start,
+//! and the patches wait until `game=` says where the game is.
+//!
 //! Each `patch=` line names a patch to run once, after the installer and
 //! before the game, in the order of the lines:
 //!
@@ -83,6 +87,7 @@ use crate::disk::{DiskController, drive_letter};
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Launch {
     /// The game's program, a DOS path with its drive, in upper case.
+    /// Empty when it isn't known yet, and only the installer runs.
     pub game: String,
     /// The installer, a DOS path with its drive, in upper case.
     pub installer: Option<String>,
@@ -123,14 +128,15 @@ impl std::fmt::Display for Patch {
 
 /// The section `lines` describes, with what is wrong with it: warnings for
 /// lines that are left out, and errors that keep it from starting the
-/// game. None when it names no game or has an error, so that it makes no
-/// commands.
+/// game. None when it names neither a game nor an installer, or has an
+/// error, so that it makes no commands.
 pub fn parse(lines: &[(String, String)]) -> (Option<Launch>, Vec<String>, Vec<String>) {
     let mut launch = Launch::default();
     let mut warnings = Vec::new();
     let mut errors = Vec::new();
     for (key, value) in lines {
         match key.as_str() {
+            "game" if value.is_empty() => launch.game.clear(),
             "game" => match dos_path(value) {
                 Ok(path) => launch.game = path,
                 Err(e) => errors.push(format!("[launch] game: {}", e)),
@@ -177,14 +183,25 @@ pub fn parse(lines: &[(String, String)]) -> (Option<Launch>, Vec<String>, Vec<St
         ));
         return (None, warnings, errors);
     }
-    if launch.game.is_empty() {
-        if !lines.is_empty() && errors.is_empty() {
-            errors.push("[launch] has no game= (the program that starts the game)".to_string());
+    if launch.game.is_empty() && launch.installer.is_none() && errors.is_empty() {
+        if !lines.is_empty() {
+            errors.push(
+                "[launch] has no game= (the program that starts the game), and no installer= to \
+                 run without it"
+                    .to_string(),
+            );
         }
         return (None, warnings, errors);
     }
     if !errors.is_empty() {
         return (None, warnings, errors);
+    }
+    if launch.game.is_empty() && !launch.patches.is_empty() {
+        warnings.push(
+            "[launch] has no game= yet: its patches run at the first start after you put the \
+             game's program there"
+                .to_string(),
+        );
     }
     (Some(launch), warnings, errors)
 }
@@ -461,9 +478,23 @@ impl Launch {
     }
 
     /// The commands that install the game if its program isn't there and
-    /// then start it.
+    /// then start it. Without a game yet, those that run the installer,
+    /// after which the prompt stays, whatever `exit` says of the game.
     pub fn commands(&self) -> Vec<String> {
         let mut lines = Vec::new();
+        if self.game.is_empty() {
+            if let Some(installer) = &self.installer {
+                let (drive, folder, name) = split(installer);
+                let run = format!("{}{}", call(name), program_line(name));
+                lines.push(drive.to_string());
+                lines.push(format!("CD {}", quoted(&literal(folder))));
+                lines.push(match &self.installer_args {
+                    Some(args) => format!("{} {}", run, args),
+                    None => run,
+                });
+            }
+            return lines;
+        }
         let game = quoted(&literal(&self.game));
         // A game that is gone gets its patches again after the installer.
         if !self.patches.is_empty() {
@@ -905,8 +936,52 @@ mod tests {
             assert!(launch.is_none(), "{value}");
             assert!(errors.len() == 1 && errors[0].contains(part), "{value}: {errors:?}");
         }
-        let (_, _, errors) = parse(&lines(&[("installer", r"D:\SETUP.EXE")]));
-        assert!(errors[0].contains("no game="), "{errors:?}");
+        for section in [[("game", ""), ("args", "-x")], [("game", ""), ("patch", r"D:\P.EXE")]] {
+            let (launch, _, errors) = parse(&lines(&section));
+            assert!(launch.is_none() && errors[0].contains("no game="), "{errors:?}");
+        }
+        // The installer doesn't run with a mistake in the game's path.
+        let (launch, _, errors) =
+            parse(&lines(&[("game", "GAME.EXE"), ("installer", r"D:\SETUP.EXE")]));
+        assert!(launch.is_none() && errors[0].contains("full DOS path"), "{errors:?}");
+    }
+
+    /// With the game's program not known yet, only the installer runs, from
+    /// its folder, and nothing closes rust-dos after it. It was an error,
+    /// and rust-dos didn't start (#5758).
+    #[test]
+    fn without_a_game_yet_only_the_installer_runs() {
+        let setup = [
+            ("installer", r"D:\Setup Files\INSTALL.BAT"),
+            ("installer_args", "/S"),
+            ("exit", "true"),
+        ];
+        let empty = [&[("game", "")], &setup[..]].concat();
+        for section in [&setup[..], &empty] {
+            let (launch, warnings, errors) = parse(&lines(section));
+            assert!(warnings.is_empty() && errors.is_empty(), "{warnings:?} {errors:?}");
+            assert_eq!(
+                launch.unwrap().commands(),
+                ["D:", r#"CD "\SETUP FILES""#, "CALL INSTALL.BAT /S"]
+            );
+        }
+        // The patches need the game's folder: they wait, and it says so.
+        let (launch, warnings, errors) =
+            parse(&lines(&[("installer", r"D:\SETUP.EXE"), ("patch", r"D:\PATCH.EXE")]));
+        assert_eq!(launch.unwrap().commands(), ["D:", r"CD \", "SETUP.EXE"]);
+        assert!(errors.is_empty() && warnings[0].contains("patches"), "{warnings:?}");
+    }
+
+    /// The configuration runs those commands, and has no game that the
+    /// almanac or a report could take the installer for.
+    #[test]
+    fn a_configuration_without_a_game_yet_has_none() {
+        let text = "[autoexec]\nSET A=B\n[launch]\ngame=\ninstaller=D:\\SETUP.EXE\n";
+        let config = crate::config::parse(text, std::path::Path::new("/"), None);
+        assert!(config.errors.is_empty(), "{:?}", config.errors);
+        assert_eq!(config.launch, None);
+        assert_eq!(config.installs.unwrap().installer.as_deref(), Some(r"D:\SETUP.EXE"));
+        assert_eq!(config.autoexec, ["SET A=B", "D:", r"CD \", "SETUP.EXE"]);
     }
 
     #[test]

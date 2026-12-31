@@ -424,6 +424,7 @@ pub(crate) fn one(
     // What the [launch] that --game-program replaces has of the installer
     // and the patches.
     let mut replaced = None;
+    let mut waiting: Option<Launch> = None;
     let mut earlier_installer = None;
     // Commands to split into setup lines and a [launch], with the file
     // they come from.
@@ -449,7 +450,8 @@ pub(crate) fn one(
         // A [launch] with a mistake reads as none: its [autoexec] lines
         // alone would then replace it, and the game would no longer start.
         let has_launch = text.lines().any(|l| l.trim().eq_ignore_ascii_case("[launch]"));
-        if has_launch && parsed.launch.is_none() && make.game_program.is_none() {
+        let reads = parsed.launch.is_some() || parsed.installs.is_some();
+        if has_launch && !reads && make.game_program.is_none() {
             return Err(format!(
                 "{}: its [launch] can't be read ({}): fix it, or give --game-program",
                 path.display(),
@@ -464,6 +466,11 @@ pub(crate) fn one(
                 format!("{}: its [launch] can't be read ({}): fix that line", path.display(), e)
             })?;
             replaced = Some(had);
+        }
+        // One that has an installer and no game yet: its lines stay until
+        // the almanac or --game-program names the game.
+        if make.game_program.is_none() {
+            waiting = parsed.installs;
         }
         match (parsed.launch, &make.game_program) {
             // A [launch] there already, as make-config writes it: it, after
@@ -535,6 +542,22 @@ pub(crate) fn one(
         Some(d) => d.exits,
         None => make.profile == Profile::Exo,
     };
+    // Running the installer alone, as a [launch] without a game does or as
+    // the lines make-config writes do.
+    let install_only = |installer: String| {
+        let start = match &waiting {
+            Some(had) => {
+                let mut launch = Launch { installer: Some(installer.clone()), ..had.clone() };
+                if launch.installer != had.installer {
+                    // The arguments were the other installer's.
+                    launch.installer_args = None;
+                }
+                Start::Launch(launch)
+            }
+            None => Start::Installer(installer.clone()),
+        };
+        (start, Outcome::InstallerOnly(installer))
+    };
     let (start, outcome) = match (from_existing, &make.game_program, installer) {
         (Some(Ok(split)), _, installer) => {
             game.setup = split.setup;
@@ -593,7 +616,7 @@ pub(crate) fn one(
                 (Some(_), None) => "the game's program and its installer",
                 _ => "the game's program",
             };
-            let launch = Launch {
+            let mut launch = Launch {
                 game: stored.game,
                 folder: game_folder.flatten(),
                 installer,
@@ -601,6 +624,9 @@ pub(crate) fn one(
                 exit: make.exit.unwrap_or(exits),
                 ..Launch::default()
             };
+            if let Some(had) = &waiting {
+                launch.keep_setup(had);
+            }
             match make_config::launch_problem(&launch) {
                 None => {
                     game.comments
@@ -610,15 +636,13 @@ pub(crate) fn one(
                 Some(problem) => {
                     notes.push(Note::LaunchProblem(problem));
                     match launch.installer {
-                        Some(i) => (Start::Installer(i.clone()), Outcome::InstallerOnly(i)),
+                        Some(i) => install_only(i),
                         None => (Start::Prompt, Outcome::Prompt),
                     }
                 }
             }
         }
-        (None, None, Some(installer)) => {
-            (Start::Installer(installer.clone()), Outcome::InstallerOnly(installer))
-        }
+        (None, None, Some(installer)) => install_only(installer),
         (None, None, None) => (Start::Prompt, Outcome::Prompt),
     };
     let installer_taken = match &start {

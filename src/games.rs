@@ -1895,7 +1895,8 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
         // loose disc image goes in a drive, as in the browser. A DOS.YML
         // that mounts drives names them.
         let yml_drives = dosbox.as_ref().is_some_and(|d| d.drives.iter().any(|s| s.drive != crate::disk::DRIVE_C));
-        let launch = conf.launch.as_ref().map(|l| l.commands()).unwrap_or_default();
+        let launch = conf.launch.as_ref().or(conf.installs.as_ref());
+        let launch = launch.map(|l| l.commands()).unwrap_or_default();
         let own_mounts = mounts_itself(conf.autoexec.iter().chain(&launch));
         if !yml_drives && !own_mounts && !has_section(&own, "drives") && scan.mounts.is_empty() {
             match crate::disk::loose_image(&loose_candidates(&package, is_archive, &files)) {
@@ -1980,7 +1981,7 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
         Some(imported) => imported.settings_text(),
         // A [launch] that reads is written after the commands, below. One
         // with a mistake is copied, so that the profile reports it.
-        None if conf.launch.is_some() => {
+        None if conf.launch.is_some() || conf.installs.is_some() => {
             without_sections(&own, &["game", "gamepad", "touch", "drives", "autoexec", "launch"])
         }
         None => without_sections(&own, &["game", "gamepad", "touch", "drives", "autoexec"]),
@@ -2032,7 +2033,11 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
     // configuration's or a boot took their place. The profile keeps the
     // section, which makes them again, so they aren't written twice, and
     // the games list shows the game's program.
-    let launch = conf.launch.as_ref().filter(|launch| autoexec.ends_with(&launch.commands()));
+    let launch = conf
+        .launch
+        .as_ref()
+        .or(conf.installs.as_ref())
+        .filter(|launch| autoexec.ends_with(&launch.commands()));
     let own_lines = autoexec.len() - launch.map_or(0, |launch| launch.commands().len());
     for line in &autoexec[..own_lines] {
         text.push_str(line);
