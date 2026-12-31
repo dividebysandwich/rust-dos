@@ -463,8 +463,10 @@ fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
         "OLE32.DLL" => &[(177, 9), (191, 10)],
         // Through VarI1FromI2, before OleCreatePropertyFrame: the fonts,
         // pictures and type libraries of states saved before it point at
-        // the vtables there.
-        "OLEAUT32.DLL" => &[(307, 16)],
+        // the vtables there. Then through OleCreatePropertyFrame, before
+        // VarDateFromStr, which moves no vtable: the entry gives a state
+        // saved between the two the new stub.
+        "OLEAUT32.DLL" => &[(307, 16), (308, 16)],
         // Through Instrument_SetPatch, before IKsControl's methods.
         "DMUSIC.DLL" => &[(63, 9)],
         // Through DisplayDialogProc, before the Internet shortcut's

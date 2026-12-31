@@ -1759,13 +1759,13 @@ mod tests {
 
     /// A process restored from a state saved before DINPUT and DPLAYX had
     /// DllRegisterServer, before RPCRT4 had UuidEqual, before OLE32 had
-    /// CreateBindCtx, before OLEAUT32 had OleCreatePropertyFrame, or before
-    /// QUARTZ had IEnumFilters and IOverlay and AMSTREAM the Layer-3
-    /// transform, keeps its images' code and vtables and gets the new
-    /// functions after them. It finds exports through GetProcAddress,
-    /// as DirectX 9's setup asks for the registration functions from a
-    /// process that may have mapped the DLL before the save. QUARTZ
-    /// and AMSTREAM add only methods, which aren't exported.
+    /// CreateBindCtx, before OLEAUT32 had OleCreatePropertyFrame or
+    /// VarDateFromStr, or before QUARTZ had IEnumFilters and IOverlay and
+    /// AMSTREAM the Layer-3 transform, keeps its images' code and vtables
+    /// and gets the new functions after them. It finds exports through
+    /// GetProcAddress, as DirectX 9's setup asks for the registration
+    /// functions from a process that may have mapped the DLL before the
+    /// save. QUARTZ and AMSTREAM add only methods, which aren't exported.
     #[test]
     fn restored_dlls_get_the_functions_added_since() {
         use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
@@ -1775,7 +1775,8 @@ mod tests {
         let register: &[&str] = &["DllRegisterServer", "DllUnregisterServer"];
         let uuid_equal: &[&str] = &["UuidEqual"];
         let ole: &[&str] = &["CreateBindCtx", "OleLockRunning", "CreateDataCache"];
-        let property_frame: &[&str] = &["OleCreatePropertyFrame"];
+        let property_frame: &[&str] = &["OleCreatePropertyFrame", "VarDateFromStr"];
+        let date: &[&str] = &["VarDateFromStr"];
         let methods: &[&str] = &[];
         for (name, added) in [
             ("DINPUT.DLL", register),
@@ -1783,6 +1784,7 @@ mod tests {
             ("RPCRT4.DLL", uuid_equal),
             ("OLE32.DLL", ole),
             ("OLEAUT32.DLL", property_frame),
+            ("OLEAUT32.DLL", date),
             ("QUARTZ.DLL", methods),
             ("AMSTREAM.DLL", methods),
         ] {
