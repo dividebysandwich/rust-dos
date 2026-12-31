@@ -14,6 +14,7 @@ use rust_dos::savestate::machine as snapshot;
 use rust_dos_pe::{self as pe, Builder, Imp};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 use crate::win16;
 
@@ -54,6 +55,8 @@ struct Program {
     /// Start this command and wait for it, then log "<name> got " and its
     /// exit code's low byte as two digits.
     start: Option<&'static str>,
+    /// Give that command this environment block.
+    environment: Option<&'static str>,
     /// Wait for that command.
     waits: bool,
     /// End that command with TerminateProcess(9) after so many ms.
@@ -68,6 +71,7 @@ const CONSOLE: Program = Program {
     reads: false,
     window: false,
     start: None,
+    environment: None,
     waits: true,
     kill_after: None,
     ms: 300,
@@ -109,7 +113,8 @@ impl Program {
         const NAME: u32 = 0x130;
         const TEXT: u32 = 0x140;
         const SOME: u32 = 0x340;
-        let mut data = vec![0u8; 0x540];
+        const BLOCK: u32 = 0x540;
+        let mut data = vec![0u8; 0x580];
         let mut put = |at: u32, text: &str| {
             data[at as usize..at as usize + text.len()].copy_from_slice(text.as_bytes());
         };
@@ -124,6 +129,7 @@ impl Program {
         put(STARTUP, "D");
         put(COMMAND, self.start.unwrap_or(""));
         put(NAME, &format!("{} ", self.name));
+        put(BLOCK, self.environment.unwrap_or(""));
 
         let mut b = Builder::exe(BASE);
         b.subsystem(match self.console {
@@ -217,7 +223,8 @@ impl Program {
         }
         if self.start.is_some() {
             let (startup, info) = (addr(STARTUP), addr(INFO));
-            let create = [0, addr(COMMAND), 0, 0, 0, 0, 0, 0, startup, info];
+            let block = self.environment.map_or(0, |_| addr(BLOCK));
+            let create = [0, addr(COMMAND), 0, 0, 0, 0, block, 0, startup, info];
             call(&mut a, "CreateProcessA", &create);
             if let Some(ms) = self.kill_after {
                 call(&mut a, "Sleep", &[ms]);
@@ -310,6 +317,8 @@ fn batch(lines: &[&str]) -> Vec<u8> {
 
 struct Machine {
     cpu: Box<Cpu>,
+    /// The emulator's log, which a failing test shows.
+    lines: Arc<Mutex<Vec<String>>>,
     base: PathBuf,
 }
 
@@ -325,11 +334,9 @@ fn machine(test: &str, t: Program, files: &[(&str, Vec<u8>)]) -> Machine {
         fs::write(base.join(name), bytes).unwrap();
     }
     let mut cpu = Cpu::new(base.clone());
-    cpu.bus.win32.enabled = true;
-    cpu.host_console = Some(HostConsole::default());
-    cpu.load_shell();
+    let lines = win16::boot(&mut cpu);
     assert!(cpu.load_executable("T.EXE", None));
-    Machine { cpu, base }
+    Machine { cpu, lines, base }
 }
 
 impl Machine {
@@ -352,6 +359,9 @@ impl Machine {
     fn finish(mut self) -> Vec<String> {
         assert!(!self.run_until(|_| false));
         assert!(!self.cpu.bus.win32.active());
+        for line in self.lines.lock().unwrap().iter() {
+            println!("{line}");
+        }
         self.log().lines().skip(1).map(str::to_string).collect()
     }
 
@@ -382,12 +392,14 @@ fn errorlevel(level: u8) -> [String; 2] {
 
 /// A batch file waits for a console program and gets the low byte of its
 /// exit code as ERRORLEVEL. The program has the batch file's current
-/// directory and environment, and its command line. The DOS box's own exit
-/// code is COMMAND.COM's, 0 (probe cases b1, b6, c1 and e2).
+/// directory and environment, and its command line. The batch file has the
+/// variables CreateProcessA gave it (#4448). The DOS box's own exit code is
+/// COMMAND.COM's, 0 (probe cases b1, b6, c1 and e2).
 #[test]
 fn a_batch_file_waits_for_a_console_program() {
     let [at_least, more] = errorlevel(5);
     let lines = [
+        "echo %MARK%>>C:\\LOG.TXT",
         "set PRB=one",
         "cd \\SUB",
         "..\\C.EXE a  b",
@@ -399,8 +411,13 @@ fn a_batch_file_waits_for_a_console_program() {
         ..CONSOLE
     };
     let files = [("C.EXE", program.build()), ("B.BAT", batch(&lines))];
-    let log = machine("dos_child_console", starter("C:\\B.BAT"), &files).finish();
+    let t = Program {
+        environment: Some("MARK=given\0\0"),
+        ..starter("C:\\B.BAT")
+    };
+    let log = machine("dos_child_console", t, &files).finish();
     let expected = [
+        "given",
         "C C:\\C.EXE a  b|C:\\SUB|one",
         "C ends",
         "at least 5",
@@ -432,9 +449,46 @@ fn a_batch_file_goes_on_beside_a_program_with_windows() {
         .iter()
         .position(|line| line.starts_with("G \""))
         .unwrap();
-    assert_eq!(log.remove(at), "G \"C:\\G.EXE\"|C:\\|");
+    assert_eq!(log.remove(at), "G \"C:\\G.EXE\" |C:\\|");
     let expected = ["at least 0", "at least 0", "T got 00", "T ends", "G ends"];
     assert_eq!(log, expected);
+}
+
+/// A Windows 3.1 program's DOS program starts Windows programs too (#5272).
+/// The task is held until the DOS program has ended, and the one with
+/// windows goes on beside them.
+#[test]
+fn a_windows_31_programs_batch_file_starts_windows_programs() {
+    let mut code = win16::Code::new();
+    let at = code.here() + 2;
+    code.push_far(0).push(1).call("KERNEL", 166); // WinExec
+    let mark = code.here() + 2;
+    code.push_far(0).push(1).call("KERNEL", 166); // WinExec
+    code.emit(&[0xB0, 0x03]).exit_al();
+    for (at, text) in [(at, "COMMAND.COM /C C:\\B.BAT\0"), (mark, "C:\\N.EXE\0")] {
+        let here = code.here();
+        code.emit(text.as_bytes()).patch(at, here);
+    }
+    let next = Program {
+        name: 'N',
+        ms: 0,
+        ..GUI
+    };
+    let [at_least, more] = errorlevel(5);
+    let lines = ["G", "C", &at_least, &more];
+    let base = std::cell::RefCell::new(PathBuf::new());
+    let program = win16::program(&code, win16::CODE);
+    let (_, log) = win16::run_with("dos_child_task", program, |_, dir| {
+        fs::write(dir.join("LOG.TXT"), b"").unwrap();
+        fs::write(dir.join("C.EXE"), CONSOLE.build()).unwrap();
+        fs::write(dir.join("G.EXE"), GUI.build()).unwrap();
+        fs::write(dir.join("N.EXE"), next.build()).unwrap();
+        fs::write(dir.join("B.BAT"), batch(&lines)).unwrap();
+        *base.borrow_mut() = dir.to_path_buf();
+    });
+    let text = fs::read_to_string(base.borrow().join("LOG.TXT")).unwrap();
+    let ends: Vec<&str> = text.lines().filter(|l| !l.contains('|')).collect();
+    assert_eq!(ends, ["C ends", "at least 5", "N ends", "G ends"], "{log}");
 }
 
 /// The files that a command line gives the program for its standard input
@@ -519,8 +573,8 @@ fn a_program_of_a_batch_file_starts_a_batch_file() {
     ];
     let log = machine("dos_child_nested", starter("C:\\B.BAT"), &files).finish();
     let expected = [
-        "C C:\\C.EXE|C:\\|",
-        "D C:\\D.EXE|C:\\|",
+        "C C:\\C.EXE |C:\\|",
+        "D C:\\D.EXE |C:\\|",
         "D ends",
         "at least 7",
         "C got 00",

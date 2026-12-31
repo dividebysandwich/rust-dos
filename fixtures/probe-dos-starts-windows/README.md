@@ -38,9 +38,12 @@ result and the exit code. All the programs add their lines to
 | h1, h2 | a DOS box started with STARTF_USESTDHANDLES |
 | e1 to e3 | the exit code of a DOS box whose DOS program ends with 9 |
 | f1 to f5 | as b8, d1 and c1, with the titles of the windows left |
+| g1 | a batch file, which runs another in a COMMAND.COM of its own |
+| g2, g3 | COMMAND.COM /C, a program without arguments |
 
 The second part (e1 to f5) runs when the program's name is `WSX2.EXE`,
-since WIN.INI's `run=`, which starts the probe, takes no arguments.
+and the third (g1 to g3) when it is `WSX3.EXE`, since WIN.INI's `run=`,
+which starts the probe, takes no arguments.
 
 ## The runs
 
@@ -48,7 +51,7 @@ Windows 98 SE (GetVersion C0000A04) ran in 86Box 6.0 on the standard
 machine of [guest-probes.md](../../docs/guest-probes.md), from a copy of
 an installed disk image, and rust-dos ran the same programs on its
 built-in Windows 98 SE. `build.sh` builds them with MinGW-w64 GCC and
-OpenWatcom. Then, for each of the two parts, with `--put` for every
+OpenWatcom. Then, for each of the three parts, with `--put` for every
 `.EXE` and `.BAT` file and `IN.TXT` to `C:\WS`, and for `IN.TXT` to
 `C:\WS\SUB` too:
 
@@ -60,8 +63,8 @@ python tools/guest_probe.py --kind windows --image w98se.img \
     --rust-dos RUST_DOS_EXE --rust-dos-out results-rust-dos-main.txt
 ```
 
-The second part's results have `-end` in their names. The rust-dos ones
-are of main at 265f399a9, where each program's DOS stub ran, and of the
+The second part's results have `-end` in their names, and the third's
+`-shell`. The rust-dos ones are of main at 265f399a9, where each program's DOS stub ran, and of the
 branch.
 
 ## What Windows 98 SE does
@@ -78,8 +81,11 @@ branch.
 - Each program has the DOS program's current directory, its environment
   (or the one of EXEC's parameter block) and its command tail. The command
   line starts with the full short path, in quotes for a program with
-  windows. A change of the current directory in a console program doesn't
+  windows. Without arguments it ends in a blank (g2, g3). A change of the current directory in a console program doesn't
   reach the batch file (f5).
+- A COMMAND.COM that a batch file starts has an environment of its own,
+  a copy of the starter's. The programs it runs get what SET changed
+  there, and the batch file that started it doesn't (g1).
 - **Standard handles:** a console program has the console's, and the file
   that the command line gave for one of them. A program with windows has
   only the files, and INVALID_HANDLE_VALUE for the others. The DOS

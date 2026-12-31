@@ -102,6 +102,15 @@ static void second(void)
     show("F5.OUT");
 }
 
+/* The third session: a second COMMAND.COM's environment, and a command
+ * line without arguments. */
+static void third(void)
+{
+    run("g1", "COMMAND.COM /C C:\\WS\\G1.BAT", 0, 0);
+    run("g2", "COMMAND.COM /C C:\\WS\\CHC.EXE", 0, 0);
+    run("g3", "COMMAND.COM /C C:\\WS\\CHG.EXE", 0, 0);
+}
+
 int main(int argc, char **argv)
 {
     HANDLE h;
@@ -110,6 +119,11 @@ int main(int argc, char **argv)
     logf_("GetVersion=%lX", GetVersion());
     if (strstr(argv[0], "WSX2")) {
         second();
+        logf_("done");
+        return 0;
+    }
+    if (strstr(argv[0], "WSX3")) {
+        third();
         logf_("done");
         return 0;
     }

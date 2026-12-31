@@ -875,7 +875,7 @@ fn to_windows(cpu: &mut Cpu) {
 /// the system's real-mode one.
 fn go_on(cpu: &mut Cpu, ctx: Context) {
     if ctx.seg[crate::cpu::Seg::CS as usize] & 3 == 3 {
-        super::thread::after_interrupt(cpu, ctx);
+        super::thread::after_dos_turn(cpu, ctx);
     } else {
         super::thread::run_next(cpu);
     }

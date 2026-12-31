@@ -243,7 +243,9 @@ pub struct Spawned {
 
 /// Start the program at `path` with `arguments` as a new task, shown as
 /// `show` says, from the task `parent` (0 for a Win32 program): the
-/// Win16 process is made if there is none. Fails with a message.
+/// Win16 process is made if there is none. The task's environment is
+/// `environment`, as on Windows 98 SE (case b3 of
+/// fixtures/probe-dos-starts-windows). Fails with a message.
 pub fn spawn(
     cpu: &mut Cpu,
     path: &str,
@@ -252,9 +254,11 @@ pub fn spawn(
     parent: u16,
     environment: Vec<String>,
 ) -> Result<Spawned, String> {
-    let made = ensure_process(cpu, environment)?;
+    let made = ensure_process(cpu, environment.clone())?;
+    let shared = std::mem::replace(&mut super::win16(cpu).environment, environment);
     let created = load_program(cpu, path)
         .and_then(|(index, inits)| create_task(cpu, index, &inits, arguments, show, parent));
+    super::win16(cpu).environment = shared;
     match created {
         Ok(i) => Ok(spawned(cpu, i)),
         Err(e) => {

@@ -44,8 +44,8 @@ use super::*;
 /// The W32 section's version that added these programs.
 pub const CHILDREN_SAVED: u16 = 268;
 
-/// The paragraphs that the DOS process of a console program keeps while
-/// it waits: its PSP and a stack.
+/// The paragraphs that the DOS process in a stub's place keeps: its PSP and
+/// a stack.
 const WAITING_PARAGRAPHS: u16 = 0x20;
 
 /// The Windows programs a DOS program started.
@@ -129,8 +129,14 @@ pub fn start(cpu: &mut Cpu) {
         return;
     };
     // Windows gets back the memory lent to the DOS program that this
-    // hasn't taken.
+    // hasn't taken. The stub's process has the largest block there was: a
+    // Windows 3.1 program's task database goes in conventional memory, as
+    // does a DOS program that the console program starts.
     reclaim(cpu);
+    let psp = cpu.current_psp;
+    let _ = crate::mcb::resize(&mut cpu.bus, psp, WAITING_PARAGRAPHS);
+    cpu.set_ss(psp);
+    cpu.set_sp(WAITING_PARAGRAPHS * 16);
     let (object, console) = match make(cpu, program) {
         Ok(made) => made,
         Err(message) => {
@@ -161,12 +167,6 @@ pub fn start(cpu: &mut Cpu) {
     session.children.waits_for = Some(object);
     cpu.bus
         .log_string(&format!("[W32] {path} waits for the program's end"));
-    // The stub's process has the largest block there was, which a DOS
-    // program that the console program starts needs.
-    let psp = cpu.current_psp;
-    let _ = crate::mcb::resize(&mut cpu.bus, psp, WAITING_PARAGRAPHS);
-    cpu.set_ss(psp);
-    cpu.set_sp(WAITING_PARAGRAPHS * 16);
     cpu.set_ip(DOS_WAIT);
     wait(cpu);
 }

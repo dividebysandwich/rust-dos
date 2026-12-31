@@ -2720,13 +2720,18 @@ impl Cpu {
     /// is empty. Names are upper case, as COMMAND.COM stores them. Returns
     /// false, changing nothing, when the environment would no longer fit
     /// in its area with a program's path after it: out of environment
-    /// space.
+    /// space. While a secondary COMMAND.COM runs a command line, they are
+    /// its own, in a block that grows (`command_com`).
     pub fn set_env(&mut self, name: &str, value: &str) -> bool {
         let name = name.to_ascii_uppercase();
         let existing = self.environment.iter().position(|(n, _)| *n == name);
         let old = existing.map_or(0, |i| name.len() + 2 + self.environment[i].1.len());
         let new = if value.is_empty() { 0 } else { name.len() + 2 + value.len() };
-        if new > old && self.environment_block("").len() - old + new + MAX_PATH > crate::dos_data::layout(&self.bus).environment_bytes() {
+        let room = match self.secondary {
+            Some(_) => crate::command_com::MAX_ENVIRONMENT,
+            None => crate::dos_data::layout(&self.bus).environment_bytes(),
+        };
+        if new > old && self.environment_block("").len() - old + new + MAX_PATH > room {
             return false;
         }
         match (existing, value.is_empty()) {

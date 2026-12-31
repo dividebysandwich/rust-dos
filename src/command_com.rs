@@ -7,7 +7,13 @@
 //! read a line with INT 21h AH=0Ah, or exit with an exit code. The
 //! emulator runs the command lines with the top-level shell's built-in
 //! commands and batch engine, on the secondary shell's own batch files,
-//! ECHO, ERRORLEVEL and what it waits for, swapped in for the line.
+//! ECHO, ERRORLEVEL, environment and what it waits for, swapped in for
+//! the line.
+//!
+//! Its environment is a copy of the one of the program that started it,
+//! which SET changes without affecting that (case g1 in
+//! fixtures/probe-dos-starts-windows). The programs it runs get it with
+//! EXEC, from the block at its PSP's 2Ch.
 //!
 //! Its memory: the PSP, the code from 0100h, the path of the program to
 //! EXEC at 0200h, its command tail at 0280h, EXEC's parameter block at
@@ -17,6 +23,7 @@
 use crate::asm16::Asm;
 use crate::batch::Batch;
 use crate::cpu::{Cpu, CpuFlags};
+use crate::savestate::Since;
 use crate::shell::ShellWait;
 use crate::video::print_string;
 
@@ -27,6 +34,10 @@ const FCB1: u16 = 0x0310;
 const FCB2: u16 = 0x0320;
 const LINE: u16 = 0x0340;
 const STACK: u16 = 0x0500;
+/// The largest environment, in bytes, as of COMMAND.COM's /E.
+pub const MAX_ENVIRONMENT: usize = 0x8000;
+/// The CPU section's version that added a shell's environment.
+pub const ENVIRONMENT_SAVED: u16 = 5;
 /// Paragraphs the program keeps.
 const PARAGRAPHS: u16 = STACK / 16;
 
@@ -103,6 +114,11 @@ pub struct SecondaryShell {
     /// The /C or /K command, until it runs.
     command: Option<String>,
     asked: Asked,
+    /// Its variables, or None in a state saved without them, whose shell
+    /// goes on with the top-level shell's.
+    environment: Since<ENVIRONMENT_SAVED, Option<Vec<(String, String)>>>,
+    /// The block at its PSP's 2Ch doesn't have them yet.
+    environment_changed: Since<ENVIRONMENT_SAVED, bool>,
 }
 
 /// What the command line running in a secondary shell asked for, which the
@@ -129,6 +145,8 @@ impl SecondaryShell {
             once: false,
             command: None,
             asked: Asked::Nothing,
+            environment: Since(None),
+            environment_changed: Since(false),
         };
         // A CR ends the tail, also one before a /C and one that the tail's
         // length counts, as on Windows 98 SE
@@ -160,7 +178,61 @@ impl SecondaryShell {
         std::mem::swap(&mut self.batch, &mut cpu.batch);
         std::mem::swap(&mut self.errorlevel, &mut cpu.errorlevel);
         std::mem::swap(&mut self.wait, &mut cpu.shell_wait);
+        if let Some(environment) = self.environment.as_mut() {
+            std::mem::swap(environment, &mut cpu.environment);
+        }
     }
+}
+
+/// The variables in the environment block of the process `psp`, or None
+/// if it has no environment.
+fn read_environment(cpu: &mut Cpu, psp: u16) -> Option<Vec<(String, String)>> {
+    let segment = cpu.bus.guest_read_16(psp as u32 * 16 + 0x2C);
+    if segment == 0 {
+        return None;
+    }
+    let mut variables = Vec::new();
+    let mut entry = Vec::new();
+    for at in 0..MAX_ENVIRONMENT as u32 {
+        match cpu.bus.guest_read_8(segment as u32 * 16 + at) {
+            0 if entry.is_empty() => break,
+            0 => {
+                let text = crate::dosstr::from_bytes(&std::mem::take(&mut entry));
+                if let Some((name, value)) = text.split_once('=') {
+                    variables.push((name.to_string(), value.to_string()));
+                }
+            }
+            byte => entry.push(byte),
+        }
+    }
+    (!variables.is_empty()).then_some(variables)
+}
+
+/// Put the environment `variables`, which SET changed, in a block of the
+/// shell `psp`'s own, in the place of the one it has. False if that has to
+/// run again, for a page that wasn't there. Without memory for it, the
+/// programs that the shell runs go on with the variables they had.
+fn write_environment(cpu: &mut Cpu, psp: u16, variables: &mut Vec<(String, String)>) -> bool {
+    std::mem::swap(variables, &mut cpu.environment);
+    let block = cpu.environment_block("");
+    std::mem::swap(variables, &mut cpu.environment);
+    let at = psp as u32 * 16 + 0x2C;
+    let old = cpu.bus.guest_read_16(at);
+    let paragraphs = block.len().div_ceil(16) as u16;
+    let Ok(segment) = crate::mcb::alloc(&mut cpu.bus, psp, paragraphs) else {
+        cpu.bus.log_string("[DOS] No memory for COMMAND.COM's changed environment");
+        return true;
+    };
+    cpu.bus.guest_write_bytes(segment as u32 * 16, &block);
+    if cpu.bus.guest_faulted() {
+        let _ = crate::mcb::free(&mut cpu.bus, segment);
+        return false;
+    }
+    cpu.bus.guest_write_16(at, segment);
+    if old != 0 && crate::mcb::read_mcb(&mut cpu.bus, old - 1).owner == psp {
+        let _ = crate::mcb::free(&mut cpu.bus, old);
+    }
+    true
 }
 
 /// SERVICE_COMMAND: take the result of what the program did last and tell
@@ -183,10 +255,16 @@ pub fn service(cpu: &mut Cpu) {
             let len = cpu.bus.guest_read_8(base + 0x80) as usize;
             let mut tail = vec![0u8; len.min(126)];
             cpu.bus.guest_read_bytes(base + 0x81, &mut tail);
+            let environment = read_environment(cpu, psp);
             if cpu.bus.guest_faulted() {
                 return;
             }
-            let shell = SecondaryShell { at, ..SecondaryShell::new(psp, &crate::dosstr::from_bytes(&tail)) };
+            let environment = environment.unwrap_or_else(|| cpu.environment.clone());
+            let shell = SecondaryShell {
+                at,
+                environment: Since(Some(environment)),
+                ..SecondaryShell::new(psp, &crate::dosstr::from_bytes(&tail))
+            };
             // MS-DOS's secondary COMMAND.COM puts its transient part where
             // the first one's is, at the end of conventional memory, and
             // the first reloads its own when the program that ran this
@@ -201,9 +279,21 @@ pub fn service(cpu: &mut Cpu) {
             shell
         }
     };
+    if *shell.environment_changed
+        && let Some(variables) = shell.environment.as_mut()
+    {
+        if !write_environment(cpu, psp, variables) {
+            cpu.secondary_shells.push(shell);
+            return;
+        }
+        *shell.environment_changed = false;
+    }
+    let before = shell.environment.clone();
     shell.swap(cpu);
     let next = step(cpu, &mut shell);
     shell.swap(cpu);
+    // The next call, before the next command line, puts them in memory.
+    *shell.environment_changed = shell.environment != before;
     match next {
         Ok(action) => {
             cpu.set_reg8(iced_x86::Register::AL, action);
@@ -393,7 +483,18 @@ fn set_up_exec(cpu: &mut Cpu, psp: u16, path: &str, args: &str) {
 }
 
 crate::state_enum!(Asked { Asked::Nothing, Asked::Exec, Asked::Key, Asked::Line });
-crate::state_fields!(SecondaryShell { psp, at, batch, errorlevel, wait, once, command, asked });
+crate::state_fields!(SecondaryShell {
+    psp,
+    at,
+    batch,
+    errorlevel,
+    wait,
+    once,
+    command,
+    asked,
+    environment,
+    environment_changed,
+});
 
 impl Default for SecondaryShell {
     fn default() -> Self {
