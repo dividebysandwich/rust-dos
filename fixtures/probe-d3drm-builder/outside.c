@@ -192,6 +192,7 @@ static void which_dll(void) {
     line("%s %d.%d.%d.%d", path, HIWORD(v->dwFileVersionMS), LOWORD(v->dwFileVersionMS), HIWORD(v->dwFileVersionLS), LOWORD(v->dwFileVersionLS));
   free(info);
 }
+#ifndef OUTSIDE_PART
 int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
   (void)a; (void)b; (void)c; (void)d;
   guard_start("C:\\OUTSIDE.TXT");
@@ -211,3 +212,4 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
   line("done");
   ExitProcess(0);
 }
+#endif

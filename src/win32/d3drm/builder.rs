@@ -761,8 +761,9 @@ pub(super) fn face_count(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetGeometry(points, vectors, normals, vectors, size, face data), which
 /// the first two interfaces call GetVertices. The size counts words. A
-/// null list gets the count alone. A list too short for all of it fails
-/// (triangles-win98se.txt in fixtures/probe-d3drm-device has the points).
+/// null list gets the count alone. At a list too short for all of it the
+/// call fails, with the ones before it written (short-win98se.txt in
+/// fixtures/probe-d3drm-builder).
 pub(super) fn geometry(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let lists = with(cpu, args[0], |b| {
         let points = b.points.iter().flat_map(|p| p.at.map(f32::to_bits));
@@ -776,8 +777,8 @@ pub(super) fn geometry(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(lists): Option<[(usize, Vec<u32>); 3]> = lists else {
         return Some(D3DRMERR_BADVALUE);
     };
-    let pairs = || args[1..].as_chunks::<2>().0.iter().zip(&lists);
-    for (&[count, list], (each, words)) in pairs() {
+    let pairs = args[1..].as_chunks::<2>().0.iter().zip(&lists);
+    for (&[count, list], (each, words)) in pairs {
         if count == 0 {
             continue;
         }
@@ -791,17 +792,11 @@ pub(super) fn geometry(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if !cpu.bus.guest_probe(list, 4 * words.len(), true) {
                 return Some(BAD_VALUE);
             }
-        }
-    }
-    for (&[count, list], (each, words)) in pairs() {
-        if count != 0 {
-            cpu.bus.guest_write_32(count, (words.len() / each) as u32);
-        }
-        if count != 0 && list != 0 {
             for (i, &word) in words.iter().enumerate() {
                 cpu.bus.guest_write_32(list + 4 * i as u32, word);
             }
         }
+        cpu.bus.guest_write_32(count, (words.len() / each) as u32);
     }
     Some(0)
 }
@@ -1125,9 +1120,9 @@ pub(super) fn translate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Empty(options): the builder has nothing any more, the settings of a new
-/// one and no perspective correction. The log doesn't have its name after
-/// that, which stays here, or what AddFaces checks, which goes by the root
-/// that made the builder as before.
+/// one and no perspective correction. What AddFaces checks still goes by the
+/// root that made it (short-win98se.txt in fixtures/probe-d3drm-builder).
+/// The logs don't have its name after that, which stays here.
 pub(super) fn empty(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(base) = visual::builder(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);

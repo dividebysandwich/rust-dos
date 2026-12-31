@@ -24,6 +24,8 @@ faces that a builder makes and hands out. Its log is
 `facelist-win98se.txt`. `outside.c` gives AddFaces numbers that aren't
 there. Its log is `outside-win98se.txt`, and `outside-dx3.txt` is that of the
 same machine with DirectX 3's D3DRM.DLL 4.4.0.68 beside the program.
+`short.c` gives GetVertices lists that are too short, and AddFaces a missing
+normal after Empty. Its log is `short-win98se.txt`.
 
 ## Build and run
 
@@ -35,10 +37,10 @@ rust-dos-lock shared --name builder-probe -- python "$root/tools/guest_probe.py"
 ```
 
 `unlit.c`, `again.c`, `odd.c`, `modes.c`, `keeps.c`, `flags.c`, `faces.c`,
-`facelist.c` and `outside.c` (with `-lversion`) build and run in the same way
-and log to `C:\UNLIT.TXT`, `C:\AGAIN.TXT`, `C:\ODD.TXT`, `C:\MODES.TXT`,
-`C:\KEEPS.TXT`, `C:\FLAGS.TXT`, `C:\FACES.TXT`, `C:\FACELIST.TXT` and
-`C:\OUTSIDE.TXT`. With `-DBUILTIN`,
+`facelist.c`, and `outside.c` and `short.c` (both with `-lversion`) build
+and run in the same way and log to `C:\UNLIT.TXT`, `C:\AGAIN.TXT`, `C:\ODD.TXT`, `C:\MODES.TXT`,
+`C:\KEEPS.TXT`, `C:\FLAGS.TXT`, `C:\FACES.TXT`, `C:\FACELIST.TXT`,
+`C:\OUTSIDE.TXT` and `C:\SHORT.TXT`. With `-DBUILTIN`,
 `builder.c` leaves out the face array of AddFaces and `flags.c` leaves out
 SetName, for builds of rust-dos from before it had them.
 
@@ -260,6 +262,15 @@ Numbers that aren't there in AddFaces' data (`outside.c`):
 - They take a point past the end too, and spoil the heap: later calls fault.
 - AddVertexAndNormalIndexed refuses both with 0x88760316 in every version.
 
+Lists that are too short, and a missing normal after Empty (`short.c`):
+
+- GetVertices and GetGeometry take the points, the normals and the face data
+  in this order. At one whose count is below what there is they give
+  0x88760316, with that count as it was, and the lists before it are
+  written. Without a list the count alone is written, whatever it was.
+- After Empty the root that made the builder still decides about a normal
+  that isn't there.
+
 ## What rust-dos does differently
 
 On the built-in Windows `builder.exe`, `unlit.exe`, `again.exe`, `odd.exe`,
@@ -282,7 +293,8 @@ for these:
 - GetFace of the second version fails past the last face as that of the
   third one does.
 - AddFaces refuses a point past the end for builders of every root, and a
-  normal past the end that a builder takes is 0.
+  normal past the end that a builder takes is 0. SetNormal of that number
+  gives 0x88760316, where Windows gives 0.
 - Points without coordinates in a list that ends early keep theirs, where
   Windows reads what is behind the list. The faces behind the end of
   MeshFaceWraps, and all faces with a material list without numbers, are the

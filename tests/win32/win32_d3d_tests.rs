@@ -9038,8 +9038,8 @@ fn retained_builders_list_the_faces_they_add_like_windows() {
 /// AddFaces of a builder that IDirect3DRM2 made takes a normal that isn't
 /// there, and one that IDirect3DRM3 made refuses it. The first mission of
 /// Agile Warrior F-111X has two such faces, and ended with "Cannot create
-/// faces for mesh". That the second one still does after Empty isn't in the
-/// log.
+/// faces for mesh". The second one still does after Empty
+/// (short-win98se.txt).
 #[test]
 fn retained_faces_take_a_missing_normal_like_windows() {
     const BUILDER: u32 = 0x70;
@@ -9084,6 +9084,48 @@ fn retained_faces_take_a_missing_normal_like_windows() {
     assert_eq!(other, [0x8876_0316; 2], "{r:X?}");
     // Something of the face is there.
     assert_ne!(peek(&cpu, base + SEEN) & 0xffff, 0);
+}
+
+/// Windows 98 SE, short-win98se.txt in fixtures/probe-d3drm-builder:
+/// GetVertices fails at the first list that is too short, here the normals.
+/// It has written the points then, and leaves the count as it was.
+#[test]
+fn retained_builders_fail_at_a_short_list_like_windows() {
+    const BUILDER: u32 = 0x70;
+    const COUNTS: u32 = 0x74;
+    const LIST: u32 = 0xa00;
+    const POINTS: u32 = 0xb00;
+    const NORMALS: u32 = 0xb40;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        let corners = [[1f32, 0., 0.], [0., 1., 0.], [1., 1., 0.]];
+        let normals = [[0f32, 0., -1.]; 2];
+        let floats = corners.iter().chain(&normals).flatten().map(|v| v.to_bits());
+        let words: Vec<u32> = floats.chain([3, 0, 0, 1, 1, 2, 1, 0]).collect();
+        for (i, word) in words.iter().enumerate() {
+            a.mov(dword_ptr(l.at(LIST + 4 * i as u32)), *word)?;
+        }
+        for (i, room) in [3, 1, 8].into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(COUNTS + 4 * i as u32)), room)?;
+        }
+        let place = |word: u32| Arg::At(LIST + 4 * word);
+        let faces = [Arg::I(3), place(0), Arg::I(2), place(9), place(15), Arg::I(0)];
+        c.com(a, l, ROOT2, 6, &[Arg::At(BUILDER)])?;
+        c.com(a, l, BUILDER, 23, &faces)?;
+        let [points, normals, data] = [0, 4, 8].map(|i| Arg::At(COUNTS + i));
+        let lists = [points, Arg::At(POINTS), normals, Arg::At(NORMALS), data, Arg::I(0)];
+        c.com(a, l, BUILDER, 38, &lists)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_short_list", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(other, [0x8876_0316], "{r:X?}");
+    assert_eq!([0, 4, 8].map(|i| peek(&cpu, base + COUNTS + i)), [3, 1, 8]);
+    assert_eq!(peek(&cpu, base + POINTS), 1f32.to_bits());
+    assert_eq!(peek(&cpu, base + NORMALS + 8), 0);
 }
 
 /// Windows 98 SE, onsurface-win98se.txt in fixtures/probe-d3drm-device:
