@@ -5383,20 +5383,21 @@ maintainer's approval first.
 
 Releases for today's Windows, such as GOG's, put DLLs beside some old
 games that stand in for parts of the old Windows: nGlide for a 3dfx
-card, ogg-winmm for the music CD, and others for DirectDraw. The
-built-in Windows has its own WINMM.DLL and DDRAW.DLL, and with a 3dfx
-card GLIDE2X.DLL and GLIDE3X.DLL. Rust-DOS knows many of these files by
-their name, size and SHA-256 (`LIST` in `src/wrappers.rs`), and doesn't
-load them:
+card, ogg-winmm or DxWnd's `winmm.dll` for the music CD, and others for
+DirectDraw. The built-in Windows has its own WINMM.DLL and DDRAW.DLL,
+and with a 3dfx card GLIDE2X.DLL and GLIDE3X.DLL. Rust-DOS knows many of
+these files by their name, size and SHA-256 (`LIST` in
+`src/wrappers.rs`), and doesn't load them:
 
 * The game gets the built-in DLL of that name, or no such DLL where the
   machine has none: GLIDE2X.DLL and GLIDE3X.DLL without a 3dfx card
   (`machine=svga_voodoo3` or `voodoo=true`). This is unlike Windows,
   which loads a file that the game names by its path, and one that isn't
   a DLL of its own from the game's folder.
-* A folder `Music` beside ogg-winmm that holds `Track02.ogg` and so on,
-  and nothing else, is an audio CD, in the first free drive letter from
-  D: on, when the game starts. A track that has no file is 4 seconds of
+* A folder `Music` beside ogg-winmm or DxWnd's `winmm.dll` that holds
+  `Track02.ogg` and so on, and nothing else (but the `tracklen.nfo` that
+  DxWnd writes), is an audio CD, in the first free drive letter from D:
+  on, when the game starts. A track that has no file is 4 seconds of
   silence, so that the others keep their numbers. If you mounted a CD
   drive yourself, no other is added. The game's folder has to be on the
   host, or in an archive, and not in a disk image. The drive goes when
@@ -5410,7 +5411,7 @@ and a DLL that isn't on the list loads as before.
 music CD, and a wrapper loads where any other DLL beside the game would.
 A DLL that the built-in Windows has too, such as WINMM.DLL or DDRAW.DLL,
 loads from the game's folder only if the game names that folder, so most
-games have no music from ogg-winmm with this off either.
+games have no music from such a wrapper with this off either.
 
 Files that a release changed the game itself to use are not on the list,
 as the game doesn't start without them: `patch.dll` of Omikron,
@@ -5419,8 +5420,8 @@ Reign 2.
 
 You can mount such a folder yourself too, with
 `MOUNT D "C:\GAMES\GAME\Music" -t cdrom`: a folder that holds nothing but
-files named `Track02.ogg` and so on (Ogg Vorbis, FLAC, MP3 or WAVE) is
-an audio CD.
+files named `Track02.ogg` and so on (Ogg Vorbis, FLAC, MP3 or WAVE), and
+perhaps DxWnd's `tracklen.nfo`, is an audio CD.
 
 ## RetroAchievements
 
