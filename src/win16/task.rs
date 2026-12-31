@@ -1953,6 +1953,7 @@ pub fn end(cpu: &mut Cpu, code: u16) {
         *exit_code = Some(code as u32);
     }
     objects.release(task.process_object);
+    crate::win32::dosvm::children::process_ended(cpu, task.process_object);
     // The byte ranges it locked (INT 21h AH=5Ch) are free again. The
     // files its PDB's handles refer to close with its task database
     // (`dos::free_pdb`), as Windows closes an ending task's files. The

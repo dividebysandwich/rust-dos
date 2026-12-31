@@ -240,7 +240,8 @@ pub const fn trap_id(bytes: [u8; 3]) -> u32 {
 /// return of real-mode code the system called (realmode.rs), the end of
 /// a process (INT 21h AH=4Ch), the Win16 tasks' real-mode callbacks
 /// (win16/dpmi.rs), DOS's EXEC of a DOS program a Windows program
-/// started (dosvm.rs) and the IDT's 256 traps, each a trap. They end
+/// started (dosvm.rs), the loop of a DOS process that waits for a console
+/// program (dosvm/children.rs) and the IDT's 256 traps, each a trap. They end
 /// where the virtual-8086 monitor's part of the ROM starts.
 pub(crate) const ROM_SEG: u16 = 0xF000;
 const ROM_BASE: usize = 0xF0000;
@@ -250,6 +251,7 @@ const EXIT: u16 = 0x3810;
 pub(crate) const CALLBACKS: u16 = 0x3820;
 pub(crate) const CALLBACK_SLOTS: usize = 32;
 const DOS_EXEC: u16 = 0x38D0;
+const DOS_WAIT: u16 = 0x38E0;
 const IDT_TRAPS: u16 = 0x3B00;
 const ROM_PART_END: u16 = 0x4000;
 
@@ -262,7 +264,9 @@ const _: () = {
     assert!(EXIT + 4 <= CALLBACKS);
     assert!(CALLBACKS + len * CALLBACK_SLOTS as u16 <= DOS_EXEC);
     // INT 21h, then the trap.
-    assert!(DOS_EXEC + 2 + len <= IDT_TRAPS);
+    assert!(DOS_EXEC + 2 + len <= DOS_WAIT);
+    // The trap, then a JMP back to it.
+    assert!(DOS_WAIT + len + 2 <= IDT_TRAPS);
     assert!(IDT_TRAPS + len * 256 <= ROM_PART_END);
     assert!(ROM_BASE + ROM_PART_END as usize <= crate::v86mon::GDT as usize);
 };
@@ -293,8 +297,9 @@ const ID_REAL_RETURN: u32 = FIRST_SYSTEM | 0x200;
 const ID_START: u32 = FIRST_SYSTEM | 0x300;
 /// The callbacks' traps, the slot in the low byte.
 const ID_CALLBACK: u32 = FIRST_SYSTEM | 0x400;
+const ID_DOS_WAIT: u32 = FIRST_SYSTEM | 0x500;
 /// The last of the system's ids there is now.
-const LAST_SYSTEM: u32 = ID_CALLBACK | 0xFF;
+const LAST_SYSTEM: u32 = ID_DOS_WAIT;
 /// The largest id a trap's three bytes hold.
 const MAX_ID: u32 = 0xFF_FFFF;
 
@@ -1064,7 +1069,8 @@ impl Win32 {
     /// has the screen, and while the program, or one started after it,
     /// shows a console (`shows_console`), which is the DOS screen.
     fn desktop_waits(&self) -> Option<u64> {
-        if self.user.desktop || self.ddraw.display.mode.0 != 0 || dosvm::running(self) {
+        let dos = dosvm::children::has_screen(self);
+        if self.user.desktop || self.ddraw.display.mode.0 != 0 || dos {
             return None;
         }
         self.without_console()
@@ -1640,6 +1646,9 @@ pub fn install_rom(bus: &mut crate::bus::Bus) {
     let mut exec = vec![0xCD, 0x21];
     exec.extend(trap(ID_REAL_RETURN));
     bus.write_rom(at(DOS_EXEC), &exec);
+    let mut wait = trap(ID_DOS_WAIT).to_vec();
+    wait.extend([0xEB, 0xF9]);
+    bus.write_rom(at(DOS_WAIT), &wait);
     // INT 21h; and should DOS come back, again.
     bus.write_rom(at(EXIT), &[0xCD, 0x21, 0xEB, 0xFC]);
     let idt: Vec<u8> = (0..=255).flat_map(|v| trap(system::idt_id(v))).collect();
@@ -1693,19 +1702,22 @@ pub fn prepare(cpu: &mut Cpu, filename: &str, bytes: &[u8]) -> bool {
         ));
         return false;
     }
-    // A DOS program the built-in Windows started can't start a Windows
-    // program yet: its stub runs.
-    if dosvm::dos_turn(&cpu.bus.win32) {
+    // A DOS program the built-in Windows started starts a Windows program
+    // beside those that run (dosvm/children.rs), but not from the handler
+    // of a hardware interrupt.
+    let in_box = dosvm::dos_turn(&cpu.bus.win32);
+    if in_box && !dosvm::children::can_start(cpu) {
         cpu.bus.log_string(&format!(
-            "[W32] {} is a Windows program, started by a DOS program the built-in Windows runs: its DOS stub runs",
+            "[W32] {} is a Windows program, started by a DOS program inside a hardware \
+             interrupt: its DOS stub runs",
             filename
         ));
         return false;
     }
-    // Nor can real-mode code that a Windows program called (with DPMI's
-    // INT 31h AX=0300h, say): `accepts` doesn't take `START` while a
+    // Real-mode code that a Windows program called (with DPMI's INT 31h
+    // AX=0300h, say) can't: `accepts` doesn't take `START` while a
     // Windows program runs.
-    if cpu.bus.win32.active() {
+    if !in_box && cpu.bus.win32.active() {
         cpu.bus.log_string(&format!(
             "[W32] {} is a Windows program, started by a Windows program's real-mode code: \
              its DOS stub runs",
@@ -1838,7 +1850,11 @@ pub fn accepts(cpu: &Cpu, phys_ip: usize, id: u32) -> bool {
     let win32 = &cpu.bus.win32;
     match id_range(id) {
         IdRange::System if crate::bus::Bus::is_rom(phys_ip) => match id {
-            ID_START => cpu.dos_mode() && win32.pending.is_some() && !win32.active(),
+            ID_START => {
+                let free = !win32.active() || dosvm::dos_turn(win32);
+                cpu.dos_mode() && win32.pending.is_some() && free
+            }
+            ID_DOS_WAIT => cpu.dos_mode() && dosvm::children::waits(win32),
             ID_REAL_RETURN => cpu.dos_mode() && realmode::in_call(cpu),
             _ if id & SYSTEM_KIND == ID_CALLBACK => {
                 cpu.dos_mode() && crate::win16::dpmi::has_callback(cpu, id as u8 as usize)
@@ -1873,7 +1889,9 @@ pub(crate) fn in_stub_page(cpu: &Cpu, phys_ip: usize) -> bool {
 /// Run the trap with id `id` (see `accepts`).
 pub fn service(cpu: &mut Cpu, id: u32) {
     match id {
+        ID_START if dosvm::dos_turn(&cpu.bus.win32) => dosvm::children::start(cpu),
         ID_START => start(cpu),
+        ID_DOS_WAIT => dosvm::children::wait(cpu),
         ID_REAL_RETURN => realmode::returned(cpu),
         _ if id & SYSTEM_KIND == ID_CALLBACK => {
             crate::win16::dpmi::callback(cpu, id as u8 as usize)
@@ -2953,6 +2971,9 @@ fn remove_process(cpu: &mut Cpu, index: usize, code: u32) -> bool {
         *exit_code = Some(code);
     }
     win32.objects.release(own);
+    dosvm::children::process_ended(cpu, own);
+    let win32 = &mut cpu.bus.win32;
+    let process = &mut win32.processes[index];
     // Its idle event goes, as in Wine: a wait for it ends as the
     // process's object is signaled.
     if let Some(idle) = process.idle_event.take() {

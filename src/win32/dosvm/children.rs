@@ -1,0 +1,568 @@
+//! Windows programs that a DOS program of a DOS machine (dosvm.rs)
+//! starts: a batch file's commands, or a program's EXEC (INT 21h
+//! AH=4Bh).
+//!
+//! On Windows 98 SE (fixtures/probe-dos-starts-windows) EXEC of a
+//! console program returns once that has ended, and INT 21h AH=4Dh and
+//! ERRORLEVEL give the low byte of its exit code. EXEC of a program with
+//! windows, a Win32 or a Windows 3.1 one, returns at once, with exit code
+//! 0, and the program goes on beside the DOS program. Both start in the
+//! DOS program's current directory, with the environment and the command
+//! tail that EXEC was given. A console program shares the DOS box's
+//! screen and keyboard and has the DOS program's handles 0 to 2, files
+//! that a command line sent them to included. A program with windows has
+//! only those that a command line sent to a file. TerminateProcess of the
+//! DOS program ends the console program it waits for too, and leaves one
+//! with windows running.
+//!
+//! DOS's EXEC loads the program's DOS stub, and `super::super::prepare`
+//! has the processor go to the system's trap in its place. There the
+//! Windows program is made (`start`) out of what EXEC gave the stub's
+//! process. For a program with windows that process then ends with 0. For
+//! a console program it stays, in a loop in the ROM (`DOS_WAIT`) that
+//! gives the Windows threads all the time until the program ends, and
+//! then ends with its exit code (`wait`).
+//!
+//! While the DOS program waits so, a DOS program that a Windows program
+//! starts runs over it (`State::under`): the console program may be a
+//! shell or a setup that waits for one of its own. The one below goes on
+//! when the upper one has ended. On Windows 98 SE they share the DOS box
+//! as well.
+//!
+//! The DOS program has the screen, full screen. When it can do nothing
+//! until a Windows program ends, or waits for a key, a Windows program
+//! that wants the desktop or a mode of its own gets the screen
+//! (`give_screen`), and the DOS program gets it back, with its text, when
+//! it goes on (`take_screen`). On Windows 98 SE both are windows on the
+//! desktop. Only a text mode is given up: there is no copy of the other
+//! modes' registers and memory.
+
+use super::super::kernel32::startup_for_dos_child;
+use super::super::{DOS_WAIT, EXIT, boot, loader, memory};
+use super::*;
+
+/// The W32 section's version that added these programs.
+pub const CHILDREN_SAVED: u16 = 268;
+
+/// The paragraphs that the DOS process of a console program keeps while
+/// it waits: its PSP and a stack.
+const WAITING_PARAGRAPHS: u16 = 0x20;
+
+/// The Windows programs a DOS program started.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Children {
+    /// The process object of the console program it waits for.
+    waits_for: Option<u32>,
+    /// The process objects of those with windows.
+    windowed: Vec<u32>,
+    /// It waits for a key, and stands aside until those with windows have
+    /// ended.
+    aside: bool,
+    /// The text it had on the screen, while the Windows programs have
+    /// that.
+    text: Option<TextScreen>,
+    /// The thread of the Win16 task that started it, by its id, or 0. The
+    /// task goes on only after the DOS program, so its thread is suspended
+    /// while other Windows threads have the processor.
+    held: u32,
+}
+
+/// A text mode's screen.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct TextScreen {
+    mode: u8,
+    /// The rows, less one, and the lines of a character.
+    rows: u8,
+    memory: Vec<u8>,
+    /// The BIOS's cursors, their shape and the page shown (0450h to
+    /// 0462h).
+    cursors: Vec<u8>,
+    /// The mouse's range: its smallest and largest x and y.
+    mouse: [i32; 4],
+}
+
+impl Children {
+    /// Whether the DOS program can only wait for one of them.
+    fn block(&self, objects: &object::Objects) -> bool {
+        let runs = |&id: &u32| {
+            let object = objects.get(id).map(|o| &o.kind);
+            matches!(
+                object,
+                Some(object::Kind::Process {
+                    exit_code: None,
+                    ..
+                })
+            )
+        };
+        self.waits_for.iter().any(runs) || self.aside && self.windowed.iter().any(runs)
+    }
+}
+
+/// Whether the DOS program running waits for a Windows program it
+/// started, in the Windows threads' turn, which then lasts until that
+/// ends.
+pub fn blocked(win32: &crate::win32::Win32) -> bool {
+    let vm = &win32.dosvm;
+    let session = vm.running.as_ref().filter(|_| vm.parked.is_some());
+    session.is_some_and(|s| s.children.block(&win32.objects))
+}
+
+/// Whether the DOS program that has its turn can start a Windows program
+/// now, as `can_pause`: at the start of the program's DOS stub the
+/// Windows threads can have the processor, unless a handler of a hardware
+/// interrupt called EXEC, which their interrupts would wait behind.
+pub fn can_start(cpu: &Cpu) -> bool {
+    at_rest(cpu)
+}
+
+/// Whether the trap of `DOS_WAIT` is the one of a DOS program that waits
+/// for a console program.
+pub fn waits(win32: &crate::win32::Win32) -> bool {
+    let session = win32.dosvm.running.as_ref();
+    dos_turn(win32) && session.is_some_and(|s| s.children.waits_for.is_some())
+}
+
+/// The Windows program that a DOS program started with EXEC starts, in the
+/// place of its DOS stub, whose process is the current one.
+pub fn start(cpu: &mut Cpu) {
+    let Some(program) = cpu.bus.win32.pending.take() else {
+        return;
+    };
+    // Windows gets back the memory lent to the DOS program that this
+    // hasn't taken.
+    reclaim(cpu);
+    let (object, console) = match make(cpu, program) {
+        Ok(made) => made,
+        Err(message) => {
+            cpu.bus.log_string(&format!("[W32] {message}"));
+            let mut bytes = crate::dosstr::to_bytes(&message);
+            bytes.extend_from_slice(b"\r\n");
+            let _ = crate::interrupts::int21::write_handle(cpu, 2, &bytes);
+            return leave(cpu, 1);
+        }
+    };
+    let now = cpu.bus.clock.now_micros();
+    let win32 = &mut cpu.bus.win32;
+    let Some(session) = win32.dosvm.running.as_mut() else {
+        return;
+    };
+    let path = session.path.clone();
+    if !console {
+        session.children.windowed.push(object);
+        // A DOS program that outlived the Windows programs has threads to
+        // take turns with again. A Win16 task's goes on to its end first.
+        if !*session.from_task && *win32.dosvm.turn_due == 0 {
+            *win32.dosvm.turn_began = now;
+            *win32.dosvm.turn_due = now + DOS_TURN;
+            cpu.bus.reschedule_timers();
+        }
+        return leave(cpu, 0);
+    }
+    session.children.waits_for = Some(object);
+    cpu.bus
+        .log_string(&format!("[W32] {path} waits for the program's end"));
+    // The stub's process has the largest block there was, which a DOS
+    // program that the console program starts needs.
+    let psp = cpu.current_psp;
+    let _ = crate::mcb::resize(&mut cpu.bus, psp, WAITING_PARAGRAPHS);
+    cpu.set_ss(psp);
+    cpu.set_sp(WAITING_PARAGRAPHS * 16);
+    cpu.set_ip(DOS_WAIT);
+    wait(cpu);
+}
+
+/// The DOS process in the place of a Windows program's stub ends with
+/// `code`.
+fn leave(cpu: &mut Cpu, code: u8) {
+    cpu.set_ax(0x4C00 | code as u16);
+    cpu.set_ip(EXIT);
+}
+
+/// The trap of `DOS_WAIT`: once the console program has ended, the DOS
+/// process in its stub's place ends with the low byte of its exit code.
+/// Until then the Windows threads have the processor.
+pub fn wait(cpu: &mut Cpu) {
+    let win32 = &mut cpu.bus.win32;
+    let Some(session) = win32.dosvm.running.as_mut() else {
+        return;
+    };
+    let Some(object) = session.children.waits_for else {
+        return;
+    };
+    let kind = win32.objects.get(object).map(|o| &o.kind);
+    let code = match kind {
+        Some(object::Kind::Process { exit_code, .. }) => *exit_code,
+        _ => Some(0),
+    };
+    if let Some(code) = code {
+        session.children.waits_for = None;
+        win32.objects.release(object);
+        lend_again(cpu);
+        return leave(cpu, code as u8);
+    }
+    if at_rest(cpu) {
+        hold_task(cpu);
+        to_windows(cpu);
+    }
+}
+
+/// The memory lent to the DOS program running goes back to the Windows
+/// programs, from the top of their pool up, as far as the DOS program
+/// hasn't taken it.
+fn reclaim(cpu: &mut Cpu) {
+    const PAGE: u32 = 0x1000;
+    let lent = cpu.bus.win32.dosvm.running.as_ref().map_or(0, |s| *s.lent);
+    let (mut left, mut step) = (lent, lent);
+    while step != 0 {
+        if memory::Pool::take_back(&mut cpu.bus, step) {
+            left -= step;
+            step = step.min(left);
+        } else {
+            step = (step / 2) & !(PAGE - 1);
+        }
+    }
+    if let Some(session) = cpu.bus.win32.dosvm.running.as_mut() {
+        *session.lent = left;
+    }
+    flush_moved(cpu);
+}
+
+/// The console program has ended: the DOS program gets the memory the
+/// Windows programs can do without again.
+fn lend_again(cpu: &mut Cpu) {
+    let lent = memory::Pool::lend(&mut cpu.bus);
+    if let Some(session) = cpu.bus.win32.dosvm.running.as_mut() {
+        *session.lent += lent;
+    }
+    flush_moved(cpu);
+}
+
+/// The translations the TLB has of the Windows programs' pages that moved
+/// for the memory lent are stale.
+fn flush_moved(cpu: &mut Cpu) {
+    if std::mem::take(&mut cpu.bus.win32.tlb_stale) {
+        cpu.tlb.flush();
+    }
+}
+
+/// The Win16 task that started the DOS program running doesn't go on in
+/// the Windows threads' turn: its thread is suspended until the DOS
+/// program ends (`Session::let_go`).
+fn hold_task(cpu: &mut Cpu) {
+    let win32 = &mut cpu.bus.win32;
+    let Some((p, t)) = crate::win32::thread::current(win32) else {
+        return;
+    };
+    let thread = &mut win32.processes[p].threads[t];
+    if let Some(session) = win32.dosvm.running.as_mut()
+        && *session.from_task
+        && session.children.held == 0
+    {
+        session.children.held = thread.id;
+        thread.suspended += 1;
+    }
+}
+
+/// Make the Windows program `program`, with the environment, the command
+/// line, the current directories and the standard handles of the DOS
+/// process in its stub's place: its process object, which the caller holds,
+/// and whether it is a console program. Or a message for the user.
+fn make(cpu: &mut Cpu, mut program: boot::Program) -> Result<(u32, bool), String> {
+    let psp = cpu.current_psp;
+    let environment = crate::win32::dos_environment(cpu, psp);
+    if program.win16 {
+        let path = crate::win32::short_path(cpu, &program.path);
+        let tail = loader::dos_command_tail(cpu);
+        let arguments = tail.trim_start();
+        let task = crate::win16::task::spawn(cpu, &path, arguments, 1, 0, environment)?;
+        cpu.bus.win32.objects.hold(task.process.0);
+        let win16 = cpu.bus.win32.win16.pid;
+        launched(cpu, win16);
+        return Ok((task.process.0, false));
+    }
+    let line = crate::win32::command_line(cpu, &program);
+    let was = cpu.bus.disk.set_long_name_call(true);
+    if program.line.is_none() && program.engine_arguments.is_none() {
+        program.path = loader::dos_module_path(cpu, program.path);
+    }
+    let path = program.path;
+    let file = cpu.read_module_file(&path);
+    let made = match file {
+        Some(file) => make_pe(cpu, psp, &path, &line, &file, environment),
+        None => Err(format!("{path} can't be read.")),
+    };
+    cpu.bus.disk.set_long_name_call(was);
+    made
+}
+
+fn make_pe(
+    cpu: &mut Cpu,
+    psp: u16,
+    path: &str,
+    line: &str,
+    file: &[u8],
+    environment: Vec<String>,
+) -> Result<(u32, bool), String> {
+    let console = rust_dos_pe::Headers::parse(file)
+        .is_ok_and(|h| h.subsystem == rust_dos_pe::SUBSYSTEM_CONSOLE);
+    let std = [0, 1, 2].map(|handle| std_object(cpu, psp, handle, console));
+    let name = path.rsplit('\\').next().unwrap_or(path);
+    let created = crate::win32::create_process_from(
+        cpu,
+        path,
+        line,
+        file,
+        environment,
+        Vec::new(),
+        std,
+        Vec::new(),
+        false,
+        false,
+        crate::win32::ConsoleLaunch::Allocate(0, name),
+    );
+    // The process holds its own references to them.
+    for id in std.into_iter().flatten() {
+        cpu.bus.win32.objects.release(id);
+    }
+    let created = created?;
+    let win32 = &mut cpu.bus.win32;
+    win32.objects.hold(created.process.0);
+    let pid = created.process.1;
+    if let Some(process) = win32.processes.iter_mut().find(|p| p.id == pid) {
+        let redirected = std.iter().any(Option::is_some);
+        process.startup = startup_for_dos_child(console, redirected, process.std);
+    }
+    if !console {
+        launched(cpu, pid);
+    }
+    Ok((created.process.0, console))
+}
+
+/// The object of the standard handle `handle` for a program started from
+/// the DOS process `psp`: the file or device that the DOS process has
+/// there, which stays open for it after the DOS process has ended. None
+/// for the console: a program with windows has no handle of it, and a
+/// console program then gets the system's own, which is the same screen
+/// and keyboard, unless the system's DOS process has something else there.
+fn std_object(cpu: &mut Cpu, psp: u16, handle: u16, console: bool) -> Option<u32> {
+    use super::super::kernel32::{GENERIC_READ, GENERIC_WRITE};
+    use crate::disk::CharDevice;
+    let system = cpu.bus.win32.psp;
+    let sft = crate::dos_files::sft_of(&mut cpu.bus, psp, handle)?;
+    let device = cpu.bus.disk.handle_device(sft);
+    let mut access = GENERIC_READ | GENERIC_WRITE;
+    if device.is_some() && !console {
+        return None;
+    }
+    if device == Some(CharDevice::Con) {
+        let own = crate::dos_files::sft_of(&mut cpu.bus, system, handle)?;
+        if cpu.bus.disk.handle_device(own) == device {
+            return None;
+        }
+        // The console's input is the handle that can only be read.
+        access = if handle == 0 {
+            GENERIC_READ
+        } else {
+            GENERIC_WRITE
+        };
+    }
+    cpu.bus.disk.add_ref(sft).then(|| {
+        let kind = object::Kind::File {
+            sft,
+            access,
+            share: 3,
+            old_locks: Default::default(),
+        };
+        cpu.bus.win32.objects.add(kind, None)
+    })
+}
+
+/// The program `pid`, one with windows, may bring them to the front, as a
+/// program that the one in front started, and has the desktop on the
+/// screen (`show_desktop_for`).
+fn launched(cpu: &mut Cpu, pid: u32) {
+    crate::win32::show_desktop_for(cpu, pid);
+    cpu.bus.win32.user.input.launched.push(pid);
+}
+
+/// The process with the object `object` ended. A DOS program that waited
+/// for it goes on as soon as it can.
+pub fn process_ended(cpu: &mut Cpu, object: u32) {
+    let now = cpu.bus.clock.now_micros();
+    let vm = &mut *cpu.bus.win32.dosvm;
+    let Some(session) = vm.running.as_ref().filter(|_| vm.parked.is_some()) else {
+        return;
+    };
+    let children = &*session.children;
+    if children.waits_for == Some(object) || children.windowed.contains(&object) {
+        *vm.turn_due = now.max(1);
+        cpu.bus.reschedule_timers();
+    }
+}
+
+/// The DOS program's turn ends. If it waits for a key while a program with
+/// windows that it started asks for the screen, it stands aside until that
+/// has ended, as the player can't get at either otherwise. Whether it does.
+pub fn stand_aside(cpu: &mut Cpu) -> bool {
+    let waits =
+        cpu.hle_retry || cpu.idle || crate::command_com::waits_for_key(cpu, cpu.current_psp);
+    if !waits || !*cpu.bus.win32.dosvm.desktop_wanted || !cpu.bus.video_mode.is_text() {
+        return false;
+    }
+    let win32 = &mut cpu.bus.win32;
+    let Some(session) = win32.dosvm.running.as_mut() else {
+        return false;
+    };
+    session.children.aside = true;
+    let aside = session.children.block(&win32.objects);
+    session.children.aside = aside;
+    if aside {
+        let path = session.path.clone();
+        cpu.bus.log_string(&format!(
+            "[W32] {path} waits for a key: the Windows programs it started have the screen"
+        ));
+    }
+    aside
+}
+
+/// Whether the DOS program running has the screen.
+pub fn has_screen(win32: &crate::win32::Win32) -> bool {
+    let session = win32.dosvm.running.as_ref();
+    session.is_some_and(|s| s.children.text.is_none())
+}
+
+/// Whether the DOS program running has the screen in the Windows threads'
+/// turn.
+pub fn keeps_screen(win32: &crate::win32::Win32) -> bool {
+    windows_turn(win32) && has_screen(win32)
+}
+
+/// A Windows program asks for the screen in the Windows threads' turn:
+/// the DOS program gives it up if it waits for a Windows program and has a
+/// text mode, whose screen is kept. Whether the Windows programs have it.
+pub fn give_screen(cpu: &mut Cpu) -> bool {
+    if !keeps_screen(&cpu.bus.win32) {
+        return true;
+    }
+    if !blocked(&cpu.bus.win32) || !cpu.bus.video_mode.is_text() {
+        return false;
+    }
+    let text = crate::win32::dos(cpu, |cpu| {
+        let bus = &mut cpu.bus;
+        let mut cursors = vec![0u8; 0x13];
+        bus.guest_read_bytes(0x450, &mut cursors);
+        let (mode, rows) = (bus.guest_read_8(0x449), bus.guest_read_8(0x484));
+        let mouse = &bus.mouse;
+        TextScreen {
+            mode,
+            rows,
+            mouse: [mouse.min_x, mouse.max_x, mouse.min_y, mouse.max_y],
+            memory: bus.text_mem().to_vec(),
+            cursors,
+        }
+    });
+    if let Some(session) = cpu.bus.win32.dosvm.running.as_mut() {
+        session.children.text = Some(text);
+    }
+    true
+}
+
+/// The text mode is set again for the DOS program that gave up the screen:
+/// its text is there again, and the screen its own.
+pub fn text_back(cpu: &mut Cpu) {
+    let session = cpu.bus.win32.dosvm.running.as_mut();
+    let Some(text) = session.and_then(|s| s.children.text.take()) else {
+        return;
+    };
+    crate::win32::dos(cpu, |cpu| {
+        if text.mode != 3 {
+            crate::interrupts::int10::set_mode(cpu, text.mode);
+        }
+        if text.rows != cpu.bus.guest_read_8(0x484) {
+            // The 8x8 font gives 43 or 50 rows, the 8x14 one 28.
+            let regs = cpu.snapshot();
+            cpu.set_ax(if text.rows > 30 { 0x1112 } else { 0x1111 });
+            cpu.set_bx(0);
+            crate::interrupts::int10::handle(cpu);
+            cpu.restore(&regs);
+        }
+        let bus = &mut cpu.bus;
+        let memory = bus.text_mem_mut();
+        let len = memory.len().min(text.memory.len());
+        memory[..len].copy_from_slice(&text.memory[..len]);
+        bus.vga.mark_dirty_full();
+        bus.guest_write_bytes(0x450, &text.cursors);
+        let mouse = &mut bus.mouse;
+        [mouse.min_x, mouse.max_x, mouse.min_y, mouse.max_y] = text.mouse;
+    });
+}
+
+/// The DOS program running is about to go on, or another runs over it: it
+/// gets the screen and the foreground that a Windows program has had
+/// since. None when a page that its surfaces need isn't there, and it is
+/// tried again later; else whether the desktop was on the screen.
+pub fn take_screen(cpu: &mut Cpu) -> Option<bool> {
+    if has_screen(&cpu.bus.win32) {
+        return Some(false);
+    }
+    let owned = crate::win32::ddraw::owns_display(cpu);
+    if owned && !free_video_memory(cpu) {
+        return None;
+    }
+    let (queue, window) = take_foreground(cpu);
+    if queue != 0
+        && let Some(session) = cpu.bus.win32.dosvm.running.as_mut()
+    {
+        (*session.foreground, *session.foreground_window) = (queue, window);
+    }
+    let desktop = crate::win32::user32::user(cpu).desktop;
+    if desktop {
+        crate::win32::user32::paint::leave_desktop(cpu);
+    }
+    // Without a desktop, or with a mode of DirectDraw's or Glide's over
+    // it, the text mode is still to be set.
+    if !has_screen(&cpu.bus.win32) {
+        crate::win32::screen::set_text_mode(cpu);
+    }
+    if let Some(session) = cpu.bus.win32.dosvm.running.as_mut() {
+        session.children.aside = false;
+    }
+    Some(desktop)
+}
+
+impl Session {
+    /// The DOS program ended: the objects of the Windows programs it
+    /// started go, and the Win16 task that started it goes on.
+    pub(super) fn let_go(&mut self, win32: &mut crate::win32::Win32) {
+        let children = std::mem::take(&mut *self.children);
+        for id in children.waits_for.into_iter().chain(children.windowed) {
+            win32.objects.release(id);
+        }
+        if children.held != 0
+            && let Some((p, t)) = crate::win32::thread::find(win32, children.held)
+        {
+            let thread = &mut win32.processes[p].threads[t];
+            thread.suspended = thread.suspended.saturating_sub(1);
+        }
+    }
+
+    /// The process of the console program it waits for, if that runs.
+    pub(super) fn console_child(&self, win32: &crate::win32::Win32) -> Option<u32> {
+        id_of(win32, self.children.waits_for?)
+    }
+}
+
+crate::state_fields!(Children {
+    waits_for,
+    windowed,
+    aside,
+    text,
+    held,
+});
+crate::state_fields!(TextScreen {
+    mode,
+    rows,
+    memory,
+    cursors,
+    mouse,
+});

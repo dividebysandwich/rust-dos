@@ -44,7 +44,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 267;
+const WIN32_VERSION: u16 = 268;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -213,12 +213,15 @@ const WIN32_VERSION: u16 = 267;
 /// (`win32::thread::WORKER_FRAME_SAVED`).
 /// Whether a serial port's transmit queue was taken away is missing
 /// through 266 (`win32::kernel32::comm::Port::no_out`).
+/// The Windows programs that a DOS program of a DOS machine started, and
+/// the DOS programs under the one running, are missing through 267
+/// (`win32::dosvm::children::CHILDREN_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 125] = [
+const WIN32_LOADS: [u16; 126] = [
     136,
     137,
     138,
@@ -343,6 +346,7 @@ const WIN32_LOADS: [u16; 125] = [
     264,
     265,
     266,
+    267,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1941,6 +1945,7 @@ mod tests {
         (265, 0x5904_8029_5591_B866), // DirectShow Layer-3 transform
         (266, 0x194E_EAC5_7383_38AE), // Windows 98 SE worker startup frames
         (267, 0xC6A1_D8D3_46E9_A806), // whether a port's transmit queue was taken away
+        (268, 0x225F_B9B3_F90F_6C39), // the Windows programs a DOS program started
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

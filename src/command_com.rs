@@ -359,6 +359,14 @@ pub fn process_ended(cpu: &mut Cpu, psp: u16) {
     cpu.secondary_shells.retain(|s| s.psp != psp || s.at != at);
 }
 
+/// Whether the COMMAND.COM of the process `psp` runs and waits for a key
+/// or a line typed at it.
+pub fn waits_for_key(cpu: &Cpu, psp: u16) -> bool {
+    let at = cpu.psp_address(psp);
+    let shell = cpu.secondary_shells.iter().rfind(|s| s.psp == psp && s.at == at);
+    shell.is_some_and(|s| matches!(s.asked, Asked::Key | Asked::Line))
+}
+
 /// Write what EXEC needs into the program's memory: the path, the command
 /// tail, the FCBs of the first two parameters and the parameter block.
 fn set_up_exec(cpu: &mut Cpu, psp: u16, path: &str, args: &str) {

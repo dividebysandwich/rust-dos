@@ -64,10 +64,13 @@ ends the DOS process with INT 21h AH=4Ch, so the shell or the program that
 started it goes on. A Windows 3.1 program (an NE file that the `crates/ne`
 parser can read and that isn't for OS/2) starts as a Win16 task, or, if it
 is InstallShield's setup launcher, as the 32-bit engine it would have
-started (`launcher.rs`). The DOS stub runs instead under a virtual-8086
-monitor of the guest's own (EMM386, or a booted Windows' DOS box), in a DOS
-machine that a Windows program started (`dosvm.rs`), and when real-mode code
-that a Windows program called starts the program.
+started (`launcher.rs`). A program that a DOS program or a batch file
+starts, which a Windows program started, joins the Windows programs that
+run ([Windows programs from a DOS
+program](#windows-programs-from-a-dos-program)). The DOS stub runs instead
+under a virtual-8086 monitor of the guest's own (EMM386, or a booted
+Windows' DOS box), and when real-mode code that a Windows program called
+starts the program.
 
 The state is a `Bus` field, `win32`, kept in save states in a section of
 its own (`W32 `). The parts that need no CPU or bus are workspace crates
@@ -1015,10 +1018,9 @@ AH=4Bh).
 An NE file that is for OS/2, or that the `crates/ne` parser can't read,
 is never taken for the launcher. It counts as a DOS program, so its DOS
 stub runs, in a DOS machine (`dosvm.rs`) when a Windows program starts
-it. A RunOnce command that names one doesn't start. A DOS program that
-runs in such a machine can't start a Windows program, and nor can
-real-mode code that a Windows program called: the launcher's stub runs
-there too, and nothing is unpacked.
+it. A RunOnce command that names one doesn't start. Real-mode code that a
+Windows program called can't start a Windows program: the launcher's stub
+runs there too, and nothing is unpacked.
 
 In place of a launcher that DOS, a Win32 program or a RunOnce command
 starts, the files of the archive (a list of PKWARE DCL members, read by
@@ -1368,6 +1370,44 @@ programs not started from the built-in Windows, the host gives
 extended memory as it is, without paging: Windows 98 gives an Auto
 machine virtual memory too, up to a bit less than the RAM, which
 rust-dos doesn't do yet.
+
+The exit code of a batch file, and of COMMAND.COM, is 0 whatever its last
+command gave, as on Windows 98 SE.
+
+### Windows programs from a DOS program
+
+A DOS program or batch file that a Windows program started can start
+Windows programs itself (`src/win32/dosvm/children.rs`), as Windows 98 SE
+has it (`fixtures/probe-dos-starts-windows`). DOS's EXEC loads the program's
+DOS stub, and `win32::prepare` sends it to the trap `START` as at the prompt,
+where the program is made as another process of the session, with the
+environment, the command tail and the current directories of the stub's DOS
+process. Its standard handles are that process's files, on the same file
+table entry, so both have one file position.
+
+- **A program with windows** goes on beside the DOS program. The stub's
+  process ends at once with 0.
+- **A console program** has the DOS program wait. The stub's process, cut
+  down to its PSP and a stack, stays in a loop in the ROM (`DOS_WAIT`), whose
+  trap gives the Windows threads all the time until the program has ended.
+  Then it ends with the low byte of the program's exit code, which EXEC's
+  caller gets from AH=4Dh.
+
+A DOS program that a Windows program starts while the session's DOS program
+waits for its console program runs over it (`State::under`), and the one
+below goes on after its end. The memory lent to the DOS program is taken
+back for the Windows program as far as it is still free, and lent again
+after a console program. TerminateProcess of the DOS program ends its
+console program too.
+
+The DOS program keeps the screen beside a program with windows until it
+ends or waits for a key. Then, or while it waits for a console program, a
+Windows program that wants the desktop or a mode of its own gets the
+screen, and the DOS program's text comes back when it goes on. Windows 98
+SE shows both on its desktop. A DOS program in a graphics mode keeps the
+screen.
+
+### What is missing
 
 This is what a full-screen DOS box does on Windows 98, but for the
 Windows programs, which run on there behind it. Running them side by

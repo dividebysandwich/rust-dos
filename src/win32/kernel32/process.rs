@@ -690,6 +690,31 @@ pub(crate) fn startup_showing(show: u16) -> Vec<u8> {
     startup
 }
 
+/// The STARTUPINFOA of a program that a DOS program started, as Windows 98
+/// SE gives it (fixtures/probe-dos-starts-windows). One with windows has
+/// 401h for its flags (the meaning of 400h isn't documented) and
+/// SW_SHOWNORMAL. A console program (`console`) has none, or
+/// STARTF_USESTDHANDLES if DOS gave it a handle that isn't the console's
+/// (`redirected`), and then its standard handles `std` in the fields for
+/// them, which the probe didn't read.
+pub(crate) fn startup_for_dos_child(console: bool, redirected: bool, std: [u32; 3]) -> Vec<u8> {
+    let mut startup = vec![0u8; STARTUPINFO_SIZE as usize];
+    let mut put = |at: u32, value: u32| {
+        startup[at as usize..][..4].copy_from_slice(&value.to_le_bytes());
+    };
+    put(0, STARTUPINFO_SIZE);
+    if !console {
+        put(SI_FLAGS, STARTF_USESHOWWINDOW | 0x400);
+        put(SI_SHOW_WINDOW, SW_SHOWNORMAL as u32);
+    } else if redirected {
+        put(SI_FLAGS, STARTF_USESTDHANDLES);
+        for (at, handle) in (SI_STD_INPUT..).step_by(4).zip(std) {
+            put(at, handle);
+        }
+    }
+    startup
+}
+
 /// The show command the STARTUPINFOA `startup` gives the program's first
 /// window, if it gives one (STARTF_USESHOWWINDOW).
 pub(crate) fn startup_show(startup: &[u8]) -> Option<u16> {

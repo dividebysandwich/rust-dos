@@ -295,6 +295,12 @@ Then the DOS program runs full screen, on the same drives, taking turns
 with the Windows programs, as on Windows 98; when it ends the desktop
 comes back.
 
+The DOS program or batch file can start Windows programs too. A batch file
+waits for a console program and gets its exit code as ERRORLEVEL. A
+program with windows starts beside it, and its windows show when the DOS
+program ends or waits for a key. The `START` command isn't there: start the
+program by its name.
+
 Starting a PIF, as a Start menu icon of a DOS game does, runs the
 program the PIF names, in its working folder (or the icon's) and with
 its parameters. Its other settings (memory, window, close on exit)

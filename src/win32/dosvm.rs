@@ -69,6 +69,10 @@
 //! started (GetModuleUsage, a loop looking for a file the program
 //! writes) finds it ended.
 //!
+//! The DOS program can start Windows programs itself (children.rs). While
+//! it waits for a console program, the Windows threads have all the time,
+//! and a DOS program that one of them starts runs over it (`State::under`).
+//!
 //! That is what a full-screen DOS box does on Windows 98, but for the
 //! Windows programs, which go on running there behind it. It shares
 //! DOS's drives with the Windows programs, so what the DOS program
@@ -105,6 +109,8 @@ use super::realmode::{self, Frame, Kind};
 use super::{Context, EAX, EBX, EDX, ESP, ROM_SEG, object};
 use crate::cpu::{Cpu, CpuFlags};
 use crate::instructions::fpu::control;
+
+pub(crate) mod children;
 
 /// The block of conventional memory the start needs, in the DOS
 /// process's memory: EXEC's parameter block, its two FCBs, the command
@@ -199,6 +205,8 @@ pub struct Session {
     /// which happens once, at the first of the Windows threads' turns:
     /// their own calls' saves come after.
     exec_saved: crate::savestate::Since<DOSVM_TURNS, bool>,
+    /// The Windows programs it started (children.rs).
+    children: crate::savestate::Since<{ children::CHILDREN_SAVED }, children::Children>,
 }
 
 /// What of the machine a DOS program can change that Windows 98 keeps
@@ -586,12 +594,16 @@ pub struct State {
     /// A Windows program asked for the desktop in its turn: it comes
     /// when the DOS program ends.
     desktop_wanted: crate::savestate::Since<DOSVM_TURNS, bool>,
+    /// The DOS programs that wait for a Windows program they started, one
+    /// of which started the DOS program after them, or that running
+    /// (children.rs): each goes on when the one after it has ended.
+    under: crate::savestate::Since<{ children::CHILDREN_SAVED }, Vec<(Session, Turn)>>,
 }
 
-/// Whether the Windows threads have their turn while a DOS program runs,
-/// which has the screen: the desktop waits for its end
-/// (`paint::ensure_desktop`), and the adapter's mode sets fail
-/// (`screen::set_mode_at`).
+/// Whether the Windows threads have their turn while a DOS program runs.
+/// While that has the screen (`children::keeps_screen`), the desktop
+/// waits for its end (`paint::ensure_desktop`), and the adapter's mode
+/// sets fail (`screen::set_mode_at`).
 #[inline]
 pub fn windows_turn(win32: &super::Win32) -> bool {
     win32.dosvm.parked.is_some()
@@ -633,11 +645,13 @@ pub fn read_screen(win32: &super::Win32, offset: u32, data: &mut [u8]) -> bool {
 }
 
 /// When the turn of the DOS program or of the Windows threads ends, for
-/// the timer event that ends it (`Win32::next_event`).
+/// the timer event that ends it (`Win32::next_event`). The Windows
+/// threads' turn has no end while the DOS program waits for a Windows
+/// program (`children::blocked`).
 #[inline]
 pub fn turn_time(win32: &super::Win32) -> Option<u64> {
     let due = *win32.dosvm.turn_due;
-    (due != 0).then_some(due)
+    (due != 0 && !children::blocked(win32)).then_some(due)
 }
 
 /// The turn that `turn_time` gave ended, between two instructions: the
@@ -657,11 +671,19 @@ pub fn turn_over(cpu: &mut Cpu, in_program: bool) -> bool {
     }
     if dosvm.parked.is_some() {
         if in_program {
-            to_dos(cpu);
-            return true;
+            if to_dos(cpu) {
+                return true;
+            }
+            // No service runs that a page fault could have run again: the
+            // next try is.
+            cpu.bus.guest_fault = None;
         }
     } else if can_pause(cpu) {
+        let aside = children::stand_aside(cpu);
         to_windows(cpu);
+        if aside {
+            show_desktop(cpu);
+        }
         return true;
     }
     *cpu.bus.win32.dosvm.turn_due = now + TURN_RETRY;
@@ -674,9 +696,14 @@ pub fn turn_over(cpu: &mut Cpu, in_program: bool) -> bool {
 /// frame of the parked DOS program's EXEC, which DOS returns through when
 /// the program ends. None outside their turn.
 pub fn stack_below_exec(win32: &super::Win32) -> Option<u16> {
-    let session = win32.dosvm.running.as_ref()?;
-    // INT 21h's FLAGS, CS and IP, with a word to spare.
-    win32.dosvm.parked.as_ref().map(|_| session.exec_sp.wrapping_sub(8))
+    let vm = &win32.dosvm;
+    let parked = vm.running.as_ref().filter(|_| vm.parked.is_some());
+    // INT 21h's FLAGS, CS and IP, with a word to spare. The EXEC of the
+    // latest of several is the lowest.
+    (vm.under.iter().map(|(session, _)| session))
+        .chain(parked)
+        .map(|session| session.exec_sp.wrapping_sub(8))
+        .min()
 }
 
 /// A Windows thread's timed wait ended in the DOS program's turn: the
@@ -722,14 +749,14 @@ pub fn release_turn(cpu: &mut Cpu) -> bool {
 /// DOS program gets the rest of it. Whether it did.
 pub fn resume_idle(cpu: &mut Cpu) -> bool {
     if !windows_turn(&cpu.bus.win32)
+        || children::blocked(&cpu.bus.win32)
         || !cpu.pm()
         || realmode::waiting(cpu)
         || cpu.bus.guest_faulted()
     {
         return false;
     }
-    to_dos(cpu);
-    true
+    to_dos(cpu)
 }
 
 /// The session's last process ended in the Windows threads' turn: the DOS
@@ -748,30 +775,35 @@ pub fn resume_after_last_process(cpu: &mut Cpu) -> bool {
 }
 
 /// Whether the DOS program's turn can end now: it runs its own code, at
-/// no point the system's code waits for. Not in the system's real-mode
-/// code above its EXEC, while a CD drive holds a call (`Bus::hold`), in
-/// the handler of a hardware interrupt (the PICs have one in service,
-/// which the Windows threads' interrupts would wait behind), in the
+/// no point the system's code waits for (`at_rest`). Not in the
 /// BIOS's code, or in a DPMI client's code at a level other than 3. A
 /// BIOS or DOS service that waits for a key runs its trap again until one
 /// comes (`Cpu::hle_retry`, `Cpu::idle`), which goes on in the program's
 /// next turn: a program that waits for input gives the Windows threads
 /// their turns too.
 fn can_pause(cpu: &Cpu) -> bool {
-    let frames = &cpu.bus.win32.real_mode;
-    let pic = &cpu.bus.pic;
     let own_code = cpu.hle_retry || cpu.idle || if cpu.pm() {
         cpu.cpl == 3
     } else {
         cpu.snapshot().seg[crate::cpu::Seg::CS as usize].selector != ROM_SEG
     };
+    at_rest(cpu) && own_code
+}
+
+/// Whether nothing waits for the DOS program's code to go on: not in the
+/// system's real-mode code above its EXEC, while a CD drive holds a call
+/// (`Bus::hold`), or in the handler of a hardware interrupt (the PICs
+/// have one in service, which the Windows threads' interrupts would wait
+/// behind).
+fn at_rest(cpu: &Cpu) -> bool {
+    let frames = &cpu.bus.win32.real_mode;
+    let pic = &cpu.bus.pic;
     frames.len() == 1
         && frames[0].kind == Kind::Exec
         && cpu.bus.hold.is_none()
         && pic.master.isr == 0
         && pic.slave.isr == 0
         && !cpu.bus.guest_faulted()
-        && own_code
 }
 
 /// The DOS program's turn ended: its processor, the system's real-mode
@@ -833,17 +865,47 @@ fn to_windows(cpu: &mut Cpu) {
     });
     *dosvm.turn_due = now + WINDOWS_TURN;
     cpu.bus.reschedule_timers();
-    super::thread::after_interrupt(cpu, ctx);
+    go_on(cpu, ctx);
+}
+
+/// The Windows threads go on: the one that ran when a DOS program got the
+/// processor, or the idle loop, with the context `ctx`, unless another is
+/// to run. The Windows program that a DOS program started after the last
+/// Windows process had ended runs after no thread: the context is then
+/// the system's real-mode one.
+fn go_on(cpu: &mut Cpu, ctx: Context) {
+    if ctx.seg[crate::cpu::Seg::CS as usize] & 3 == 3 {
+        super::thread::after_interrupt(cpu, ctx);
+    } else {
+        super::thread::run_next(cpu);
+    }
+}
+
+/// The desktop comes on the screen for the Windows programs in the
+/// Windows threads' turn. Its painting reaches the programs' memory
+/// through their page tables.
+fn show_desktop(cpu: &mut Cpu) {
+    let paging = cpu.bus.guest_paging.replace(cpu.guest_paging(true));
+    super::user32::paint::ensure_desktop(cpu);
+    cpu.bus.guest_paging = paging;
 }
 
 /// The Windows threads' turn ended, or none of them can run: the running
 /// thread's context, or the idle loop's, goes in the DOS program's EXEC
 /// frame, their instance data in the session, and the DOS program goes on
-/// as it was.
-fn to_dos(cpu: &mut Cpu) {
+/// as it was, with the screen (`children::take_screen`). False when that
+/// has to wait for a page.
+fn to_dos(cpu: &mut Cpu) -> bool {
+    if cpu.bus.win32.dosvm.parked.is_none() {
+        return false;
+    }
+    let Some(desktop) = children::take_screen(cpu) else {
+        return false;
+    };
+    *cpu.bus.win32.dosvm.desktop_wanted |= desktop;
     let ctx = Context::of(cpu);
     let Some(turn) = cpu.bus.win32.dosvm.parked.take() else {
-        return;
+        return false;
     };
     let windows = Instance::now(cpu);
     let dta = (cpu.bus.dta_segment, cpu.bus.dta_offset);
@@ -870,6 +932,7 @@ fn to_dos(cpu: &mut Cpu) {
     *cpu.bus.win32.dosvm.turn_due = now + DOS_TURN;
     *cpu.bus.win32.dosvm.turn_began = now;
     cpu.bus.reschedule_timers();
+    true
 }
 
 /// Whether the foreground that the queue `queue` lost went to a DOS
@@ -918,7 +981,10 @@ fn id_of(win32: &super::Win32, object: u32) -> Option<u32> {
 /// ended.
 fn sessions(win32: &mut super::Win32) -> impl Iterator<Item = &mut Session> {
     let dosvm = &mut *win32.dosvm;
-    dosvm.pending.iter_mut().chain(dosvm.waiting.iter_mut()).chain(dosvm.running.iter_mut())
+    let under = dosvm.under.iter_mut().map(|(session, _)| session);
+    (dosvm.pending.iter_mut().chain(dosvm.waiting.iter_mut()))
+        .chain(under)
+        .chain(dosvm.running.iter_mut())
 }
 
 /// Whether `pid` is the process of a DOS program that hasn't ended.
@@ -988,18 +1054,46 @@ pub fn terminate_waiting(cpu: &mut Cpu, pid: u32, code: u32) -> bool {
 /// clients freed; the probes ran only real-mode COM programs, so for a
 /// DPMI client, an EXE, a child it started itself and a batch file this
 /// is our choice (#4527). The Windows programs get the screen and the
-/// foreground back. The calling thread goes on. False if it isn't a DOS
-/// program that runs.
-pub fn terminate_running(cpu: &mut Cpu, pid: u32, code: u32) -> bool {
-    let win32 = &mut cpu.bus.win32;
-    let Some(object) = win32.dosvm.running.as_ref().map(|s| s.process) else {
-        return false;
-    };
-    if win32.dosvm.parked.is_none() || id_of(win32, object) != Some(pid) {
-        return false;
+/// foreground back.
+///
+/// The console program that the DOS program waits for ends too, and one
+/// with windows goes on (fixtures/probe-dos-starts-windows, cases t1 and
+/// t2). So does a DOS program that runs over it, which that console
+/// program or one it started has started: on Windows 98 SE it is in the
+/// same DOS box. They end with `code`, which is our choice. Whether the
+/// calling thread goes on, as it can be the console program's; None if it
+/// isn't a DOS program that runs.
+pub fn terminate_running(cpu: &mut Cpu, pid: u32, code: u32) -> Option<bool> {
+    let win32 = &cpu.bus.win32;
+    let vm = &win32.dosvm;
+    vm.parked.as_ref()?;
+    let running = vm.running.as_ref()?;
+    let under = vm.under.iter().map(|(session, _)| session);
+    let at = (under.chain([running])).position(|s| id_of(win32, s.process) == Some(pid))?;
+    // From the one running down to it.
+    let mut consoles = Vec::new();
+    for _ in at..=vm.under.len() {
+        consoles.extend(terminate_last(cpu, code));
     }
-    let turn = win32.dosvm.parked.take().unwrap();
-    let session = win32.dosvm.running.take().unwrap();
+    let mut goes_on = true;
+    for pid in consoles {
+        let processes = &cpu.bus.win32.processes;
+        if let Some(index) = processes.iter().position(|p| p.id == pid) {
+            goes_on &= super::terminate(cpu, index, code);
+        }
+    }
+    Some(goes_on)
+}
+
+/// Stop the DOS program running, in the Windows threads' turn, with the
+/// exit code `code` (`terminate_running`); the one under it waits on. The
+/// id of the console program it waited for.
+fn terminate_last(cpu: &mut Cpu, code: u32) -> Option<u32> {
+    let win32 = &mut cpu.bus.win32;
+    let turn = win32.dosvm.parked.take()?;
+    let mut session = win32.dosvm.running.take()?;
+    let console = session.console_child(win32);
+    session.let_go(win32);
     let dosvm = &mut *win32.dosvm;
     *dosvm.turn_due = 0;
     *dosvm.screen = Vec::new();
@@ -1040,8 +1134,24 @@ pub fn terminate_running(cpu: &mut Cpu, pid: u32, code: u32) -> bool {
     }
     set_exit_codes(cpu, (session.process, session.thread), code);
     let taken = (*session.foreground, *session.foreground_window);
+    resume_under(cpu);
     screen_back(cpu, session.desktop || desktop_wanted, taken);
     let _ = super::thread::wake(cpu);
+    console
+}
+
+/// The DOS program over another has ended: the one under it is the one
+/// running again, in the Windows threads' turn. Whether there was one.
+fn resume_under(cpu: &mut Cpu) -> bool {
+    let now = cpu.bus.clock.now_micros();
+    let vm = &mut *cpu.bus.win32.dosvm;
+    let Some((session, turn)) = vm.under.pop() else {
+        return false;
+    };
+    vm.running = Some(session);
+    *vm.parked = Some(turn);
+    *vm.turn_due = now + WINDOWS_TURN;
+    cpu.bus.reschedule_timers();
     true
 }
 
@@ -1175,6 +1285,12 @@ pub fn is_by_extension(path: &str) -> bool {
 /// Whether `path` names a batch file.
 fn is_batch(path: &str) -> bool {
     has_extension(path, "BAT")
+}
+
+/// Whether `path` names COMMAND.COM, which is always the built-in DOS's.
+fn is_command_com(path: &str) -> bool {
+    let name = path.rsplit(['\\', '/', ':']).next().unwrap_or(path);
+    name.eq_ignore_ascii_case("COMMAND.COM")
 }
 
 /// Whether `path` names a PIF.
@@ -1533,7 +1649,14 @@ pub fn start_pending(cpu: &mut Cpu) {
 #[inline]
 pub fn start_time(win32: &super::Win32) -> Option<u64> {
     let first = win32.dosvm.waiting.first()?;
-    (!running(win32)).then_some(*first.due)
+    can_start(win32).then_some(*first.due)
+}
+
+/// Whether a DOS program that waits to start can: none runs, or the one
+/// that does waits for a Windows program it started (children.rs), and
+/// the new one runs over it.
+fn can_start(win32: &super::Win32) -> bool {
+    !running(win32) || children::blocked(win32)
 }
 
 /// The time of the first DOS program that waits has come (`start_time`),
@@ -1577,8 +1700,8 @@ pub fn start_idle(cpu: &mut Cpu) -> bool {
 /// of the idle loop or the running thread, which goes on once it ends.
 /// Whether one did.
 fn start_waiting(cpu: &mut Cpu) -> bool {
-    let dosvm = &mut cpu.bus.win32.dosvm;
-    if dosvm.waiting.is_empty() || dosvm.running.is_some() || dosvm.pending.is_some() {
+    let win32 = &cpu.bus.win32;
+    if win32.dosvm.waiting.is_empty() || win32.dosvm.pending.is_some() || !can_start(win32) {
         return false;
     }
     // The idle loop's trap runs again after a page fault that the
@@ -1592,19 +1715,24 @@ fn start_waiting(cpu: &mut Cpu) -> bool {
     // page the memory pool has no room for stops the start: the idle
     // loop's trap runs again once the system has made room, and
     // `start_due` tries again.
-    if super::ddraw::owns_display(cpu) {
-        let paging = cpu.bus.guest_paging.replace(cpu.guest_paging(true));
-        super::ddraw::video_memory_to_change(cpu);
-        cpu.bus.guest_paging = paging;
-        if cpu.bus.guest_faulted() {
-            return false;
-        }
+    if super::ddraw::owns_display(cpu) && !free_video_memory(cpu) {
+        return false;
     }
     let session = cpu.bus.win32.dosvm.waiting.remove(0);
     // DOS's memory is reached by its physical address, as when the
     // program starts after the service that started it.
     super::dos(cpu, |cpu| start(cpu, session));
     true
+}
+
+/// The DirectDraw textures in video memory move out of it, through their
+/// programs' page tables, as a DOS program is about to have the screen.
+/// False when the memory pool has no room for a page of theirs yet.
+fn free_video_memory(cpu: &mut Cpu) -> bool {
+    let paging = cpu.bus.guest_paging.replace(cpu.guest_paging(true));
+    super::ddraw::video_memory_to_change(cpu);
+    cpu.bus.guest_paging = paging;
+    !cpu.bus.guest_faulted()
 }
 
 /// The session's last process ended, in real mode with its DOS process's
@@ -1632,6 +1760,16 @@ pub fn start_after_last_process(cpu: &mut Cpu) -> bool {
 /// goes on when the program ends (`ended`). With no process left, only
 /// the session's end follows (`start_after_last_process`).
 fn start(cpu: &mut Cpu, mut session: Session) {
+    // The DOS program that waits for a Windows program goes under this
+    // one, with its text on the screen again.
+    let mut desktop = false;
+    if windows_turn(&cpu.bus.win32) {
+        desktop = children::take_screen(cpu).unwrap_or(false);
+        let vm = &mut *cpu.bus.win32.dosvm;
+        if let (Some(session), Some(turn)) = (vm.running.take(), vm.parked.take()) {
+            vm.under.push((session, turn));
+        }
+    }
     let ctx = Context::of(cpu);
     let mut parked = Instance::park(cpu);
     // A program that took the foreground since `spawn`, as a game that a
@@ -1643,8 +1781,8 @@ fn start(cpu: &mut Cpu, mut session: Session) {
             (*session.foreground, *session.foreground_window) = (queue, window);
         }
     }
-    session.desktop = super::user32::user(cpu).desktop;
-    if session.desktop {
+    session.desktop = super::user32::user(cpu).desktop || desktop;
+    if super::user32::user(cpu).desktop {
         super::user32::paint::leave_desktop(cpu);
     } else if super::ddraw::owns_display(cpu) && !cpu.bus.win32.raw_vga_shown() {
         // A program that showed no window has the screen in a mode that
@@ -1761,8 +1899,15 @@ pub fn ended(cpu: &mut Cpu, frame: Frame, rm: &Context) {
         ));
         1
     } else {
-        // AH=4Dh's AL: the exit code it gave.
-        let code = (cpu.last_child_exit & 0xFF) as u32;
+        // AH=4Dh's AL: the exit code it gave. COMMAND.COM's own is always
+        // 0 on Windows 98 SE, whatever its command or batch file ended
+        // with (fixtures/probe-dos-starts-windows, cases c1, e1 and e2).
+        let shell = is_batch(&session.path) || is_command_com(&session.path);
+        let code = if shell {
+            0
+        } else {
+            (cpu.last_child_exit & 0xFF) as u32
+        };
         cpu.bus.log_string(&format!(
             "[W32] {} ended with exit code {:X}",
             session.path, code
@@ -1770,6 +1915,7 @@ pub fn ended(cpu: &mut Cpu, frame: Frame, rm: &Context) {
         code
     };
     let mut session = session;
+    session.let_go(&mut cpu.bus.win32);
     let _ = super::dos(cpu, |cpu| crate::mcb::free(&mut cpu.bus, session.block));
     if !session.parked().resume(cpu) {
         cpu.bus.log_string(&format!(
@@ -1782,13 +1928,19 @@ pub fn ended(cpu: &mut Cpu, frame: Frame, rm: &Context) {
     set_exit_codes(cpu, (session.process, session.thread), code);
     // The program outlived the Windows programs: there is nothing to go
     // back to.
+    let under = resume_under(cpu);
     if cpu.bus.win32.processes.is_empty() {
-        if !start_after_last_process(cpu) {
+        if !(under && resume_after_last_process(cpu)) && !start_after_last_process(cpu) {
             super::end_session(cpu);
         }
         return;
     }
-    super::system::enter_user(cpu, &frame.ctx);
+    if frame.ctx.seg[crate::cpu::Seg::CS as usize] & 3 == 3 {
+        super::system::enter_user(cpu, &frame.ctx);
+    } else {
+        // It outlived the Windows programs, and then started one.
+        super::thread::run_next(cpu);
+    }
     cpu.bus.guest_paging = None;
     screen_back(cpu, session.desktop || desktop_wanted, taken);
 }
@@ -1835,6 +1987,7 @@ crate::state_fields!(Session {
     dta,
     exec_sp,
     exec_saved,
+    children,
 });
 crate::state_fields!(Machine {
     fpu,
@@ -1880,4 +2033,5 @@ crate::state_fields!(State {
     turn_began,
     screen,
     desktop_wanted,
+    under,
 });
