@@ -634,7 +634,9 @@ pub struct Setup {
     /// the guard band the device reports.
     pub guard_band: [f32; 4],
     /// Whether transformed vertices are cut at the depths 0 and 1
-    /// when the setup clips. A ToadForce does without: with the depth
+    /// when the setup clips. They aren't where a program turned
+    /// clipping off with the switch that its version passes over
+    /// (`draw::setup_of`). A ToadForce does without: with the depth
     /// test on it leaves out each pixel whose depth is outside 0 to 1,
     /// and with it off it draws them, as Direct3D's cards were
     /// measured to with a program's own transformed vertices. The

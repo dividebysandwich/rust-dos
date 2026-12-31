@@ -50,9 +50,9 @@ describes:
 - `results-win98se-dx61-86box.txt`: the same card with DirectX 6.1, which
   has no `IDirect3DDevice7`, and 3dfx's driver 4.11.01.1151. That driver
   faults on the HAL device 2 and 3 once the program sets
-  D3DRENDERSTATE_EXTENTS, which DirectX 6.1 doesn't have, and in list 7
-  after the small viewport's cases, so the cases after those are missing
-  there.
+  D3DRENDERSTATE_EXTENTS, which DirectX 6.1 doesn't have, or, in
+  lists 7 and 8, turns D3DRENDERSTATE_CLIPPING off, which it doesn't have
+  either, so the cases after those are missing there.
 - `results-win98se-dx7-640-86box.txt`: the first system again, built with
   `-DSIDE=640` for a target of 640x640. It runs the RGB devices only.
 - `results-rust-dos.txt`: rust-dos with a Voodoo3 (`svga_voodoo3`).
@@ -83,15 +83,15 @@ drawing when the target is locked, so only the RGB device's count.
   D3DRENDERSTATE_CLIPPING does nothing. In Direct3D 7 it is the other way
   round. That goes for what is drawn too: a triangle to transform behind the
   far plane shows only with clipping off (`pixels`), and one of transformed
-  vertices always, with the depth test off. Without clipping, the vertices
-  to transform count as inside and transformed ones change nothing in the
-  status.
+  vertices always (at a depth of 2, with the depth test off). Without
+  clipping, the vertices to transform count as inside and transformed ones
+  change nothing in the status.
 - `IDirect3DDevice7`'s draws of triangles to transform are an exception,
   where they have no indices. On the HAL device they leave no intersection
   bit, whatever the vertices. On the RGB device they leave those of the four
   sides, but none once a vertex is past the near or far plane or one of the
   user's planes. With indices they leave the vertices' own (`indexed`,
-  `strided indexed`, `src vb`).
+  `strided indexed`, `src vb`; lists of triangles, without a user's plane).
 - The rectangle grows by each draw, except with D3DDP_DONOTUPDATEEXTENTS
   before Direct3D 7, and in Direct3D 7 only with D3DRENDERSTATE_EXTENTS on.
   A draw of vertices to transform then widens all of it by a pixel on each
@@ -134,9 +134,9 @@ These lines of `results-rust-dos.txt` differ from DirectX 7's:
   different places of the list, so rust-dos gives the bits of the vertices,
   as the other two interfaces and `ProcessVertices` do.
 - **`left, one in front, EXTENTS on` on `IDirect3DDevice7`'s RGB device.**
-  Without indices, DirectX 7 leaves all three vertices out of the
-  rectangle. With indices, and in rust-dos either way, the two that are
-  behind the near plane count.
+  Without indices, DirectX 7 leaves all three vertices out of the rectangle.
+  With indices, and in rust-dos either way, the two that are behind the near
+  plane count.
 - **`draw vb in+in made without CLIP` on the HAL device.** DirectX 7 adds 64
   to 64 and 0 to 0, which no vertex has. The same draw in list 7 (`vb in
   twice, no CLIP`) adds nothing, as rust-dos does.
@@ -152,8 +152,13 @@ These lines of `results-rust-dos.txt` differ from DirectX 7's:
   missing. Execute buffers always count in the status, and in the rectangle
   from the first instruction with D3DPROCESSVERTICES_UPDATEEXTENTS on, or
   once the program has called one of the two.
-- **`pixels` of `rhw back`.** rust-dos cuts transformed vertices at the
-  depths 0 and 1 where clipping is on, and draws nothing (#5757).
+- **`pixels` of `rhw back`.** With clipping on, rust-dos cuts transformed
+  vertices at the depths 0 and 1 and draws nothing (#5757). It draws them
+  where the program set D3DRENDERSTATE_CLIPPING off or D3DDP_DONOTCLIP,
+  whichever the version goes by.
+- **The number of `pixels` on the RGB devices.** A triangle shows in the
+  same cases but for `rhw back`, with other pixels on its edges: 496 in
+  place of 528 or 512, and as the HAL device's.
 - **`band` on the RGB devices.** rust-dos doesn't cut at their guard band,
   so a corner thousands of pixels out counts where it is, and it reports no
   guard band for them (#3592).

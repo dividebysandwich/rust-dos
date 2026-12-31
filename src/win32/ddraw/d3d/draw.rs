@@ -529,7 +529,7 @@ fn setup_of(
         },
         guard_band,
         // Not with the switch that the version passes over for `clip`:
-        // Windows draws them at any depth, with clipping on too (`pixels`
+        // Windows draws them at a depth of 2 with clipping on too (`pixels`
         // in the probe, with the depth test off).
         tl_depth_cut: !super::hal::transforms(kind)
             && match version {
@@ -929,8 +929,9 @@ fn account_with(
 /// `plain7` is for a draw without indices by `IDirect3DDevice7`, and says
 /// whether by the HAL device. Its triangles never leave an intersection
 /// bit there, and on the RGB device none where a vertex is past the near
-/// or far plane or one of the user's. Its indexed draws, and all of the
-/// interfaces before it, leave the vertices' own.
+/// or far plane or one of the user's. Its indexed draws, probed without a
+/// user's plane, and all draws of the interfaces before it leave the
+/// vertices' own.
 #[allow(clippy::too_many_arguments)]
 fn add_vertices(
     cs: &mut ClipStatus,
