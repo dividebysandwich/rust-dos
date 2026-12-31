@@ -7,15 +7,15 @@
 //!   a2 * d * d), with d in the object's space, or not at all where that
 //!   sum is 0. Its highlight is of one half-way vector for the whole
 //!   object, made of the ways from the object's origin to the light and to
-//!   the eye, and that of a point or spot light is divided by d.
+//!   the eye, and that of a point or spot light is divided by d. A GLSPOT
+//!   is a point light.
 //! - Direct3D 5's D3DLIGHT2 fades by a0 + a1 * n + a2 * n * n, with n the
 //!   share of its range left, (range - d) / range, and d in the world. A
-//!   range of 0 leaves it no light. Its highlights are Direct3D 7's, and a
-//!   GLSPOT is a directional light.
+//!   range of 0 leaves it no light. Its highlights are Direct3D 7's, and
+//!   SetLight takes no GLSPOT of it.
 
 use super::pipeline::{
-    LIGHT_DIRECTIONAL, LIGHT_GLSPOT, LIGHT_PARALLELPOINT, LIGHT_SPOT, Law, Light, Lighting, Matrix,
-    multiply,
+    LIGHT_DIRECTIONAL, LIGHT_PARALLELPOINT, LIGHT_SPOT, Law, Light, Lighting, Matrix, multiply,
 };
 use crate::toadforce::raster::geometry::{dot, length, normal_matrix, normalize, times};
 use crate::toadforce::raster::math;
@@ -71,9 +71,16 @@ impl Lamps {
         // The rows of the inverse's transpose, so that a dot product with
         // one is a step back through the matrix.
         let inverse = normal_matrix(world);
+        // An object that `world` flattens has no inverse to take the lights
+        // into its space with. It gets none, as with Direct3D 7's lights,
+        // where its normals are zeros (`normal_matrix`).
+        let lights: &[Light] = match inverse == [[0.0; 3]; 3] {
+            true => &[],
+            false => &l.lights,
+        };
         let world_view = multiply(world, view);
         let eye = back([0.0; 3], &world_view, &normal_matrix(&world_view));
-        let lamps = l.lights.iter().map(|light| {
+        let lamps = lights.iter().map(|light| {
             let position = back(light.position, world, &inverse);
             let axis = normalize(inverse.map(|row| dot(light.direction, row)));
             let from_origin = match light.kind {
@@ -82,10 +89,7 @@ impl Lamps {
             };
             Lamp {
                 law: light.law,
-                kind: match (light.kind, light.law) {
-                    (LIGHT_GLSPOT, Law::Light2) => LIGHT_DIRECTIONAL,
-                    (kind, _) => kind,
-                },
+                kind: light.kind,
                 diffuse: light.diffuse,
                 specular: light.specular,
                 position,
@@ -127,7 +131,8 @@ impl Lamps {
                         if under > 0.0 { 1.0 / under } else { 1.0 }
                     } else {
                         let d = length(times(to, &self.world));
-                        let left = (lamp.range - d) / lamp.range;
+                        // All of an infinite range is left.
+                        let left = 1.0 - d / lamp.range;
                         if left.is_nan() || left <= 0.0 {
                             continue;
                         }
@@ -178,10 +183,22 @@ impl Lamps {
     }
 }
 
-/// The lights of `l` as Direct3D 7 would have them, where they light an
-/// object placed by `world` and seen by `view` the same, so that a card
-/// can light it: none where the two would differ.
-pub fn as_seven(l: &Lighting, world: &Matrix, view: &Matrix) -> Option<Vec<Light>> {
+/// `lights` as Direct3D 7 would have them, where they light an object
+/// placed by `world` and seen by `view` the same, so that a card can light
+/// it: None where the two differ. A D3DLIGHT's highlights differ. It gives
+/// None for a draw that shows no highlights too, since the answer goes by
+/// nothing that two passes over one surface can differ in, such as the
+/// material: both then go the same way (`Setup::own_lights`).
+pub fn as_seven(lights: &[Light], world: &Matrix, view: &Matrix) -> Option<Vec<Light>> {
+    // A light without a colour, which has no highlights either, adds
+    // nothing.
+    let mut shining = lights
+        .iter()
+        .filter(|light| light.diffuse[..3] != [0.0; 3])
+        .peekable();
+    if shining.peek().is_none() {
+        return Some(Vec::new());
+    }
     // A matrix that turns and moves only keeps lengths and angles.
     let rigid = |m: &Matrix| {
         let row = |r: usize| [m[r * 4], m[r * 4 + 1], m[r * 4 + 2]];
@@ -190,8 +207,7 @@ pub fn as_seven(l: &Lighting, world: &Matrix, view: &Matrix) -> Option<Vec<Light
     if !rigid(world) || !rigid(view) {
         return None;
     }
-    l.lights
-        .iter()
+    shining
         .map(|light| {
             let mut seven = Light {
                 law: Law::Light7,
@@ -199,21 +215,19 @@ pub fn as_seven(l: &Lighting, world: &Matrix, view: &Matrix) -> Option<Vec<Light
             };
             match (light.law, light.kind) {
                 (Law::Light7, _) => {}
-                // Its highlights are its own.
-                (Law::Light1, _) if l.specular && light.specular != [0.0; 4] => return None,
-                (_, LIGHT_DIRECTIONAL | LIGHT_PARALLELPOINT) => {}
-                (Law::Light1, _) => {
-                    seven.range = f32::MAX;
-                    if light.attenuation == [0.0; 3] {
-                        seven.attenuation = [1.0, 0.0, 0.0];
-                    }
-                }
-                (Law::Light2, LIGHT_GLSPOT) => seven.kind = LIGHT_DIRECTIONAL,
+                (Law::Light1, _) => return None,
+                // They have no range. What is there needn't be a number,
+                // which a card doesn't take.
+                (Law::Light2, LIGHT_DIRECTIONAL | LIGHT_PARALLELPOINT) => seven.range = f32::MAX,
                 (Law::Light2, _) => {
                     let [a0, a1, a2] = light.attenuation;
-                    if a0 <= 0.0 || a1 != 0.0 || a2 != 0.0 {
+                    let even = a0 > 0.0 && a1 == 0.0 && a2 == 0.0;
+                    // A range below 0 doesn't end a D3DLIGHT2, and one that
+                    // is no number leaves it no light.
+                    if !even || light.range < 0.0 || light.range.is_nan() {
                         return None;
                     }
+                    seven.range = light.range.min(f32::MAX);
                     seven.attenuation = [1.0 / a0, 0.0, 0.0];
                 }
             }
@@ -224,8 +238,9 @@ pub fn as_seven(l: &Lighting, world: &Matrix, view: &Matrix) -> Option<Vec<Light
 
 #[cfg(test)]
 mod tests {
+    use super::super::light;
     use super::super::pipeline::{
-        FVF_NORMAL, FVF_XYZ, IDENTITY, Layout, Material, Setup, Vertex, color, process,
+        FVF_NORMAL, FVF_XYZ, IDENTITY, LIGHT_POINT, Layout, Material, Setup, Vertex, color, process,
     };
     use super::*;
 
@@ -253,12 +268,15 @@ mod tests {
     /// lights: D3DLIGHT's and D3DLIGHT2's of every type, attenuation and
     /// range, on objects that are moved, turned and scaled, with those
     /// that go the way of Direct3D 7's lights (`as_seven`) among them.
+    /// SetLight refuses those it did there, which leaves the light before.
+    /// Without highlights the diffuse colours stay the same.
     #[test]
     fn old_lights_light_as_windows_98_does() {
         let results = include_str!(
             "../../../../fixtures/probe-d3d-old-lights/results-voodoo3-win98se-86box.txt"
         );
-        let (mut checked, mut sevens) = (0, 0);
+        let (mut checked, mut refused, mut sevens) = (0, 0, 0);
+        let mut before = Light::default();
         for line in results.lines() {
             let line = line.trim();
             let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
@@ -334,32 +352,40 @@ mod tests {
                     (light, 0.9, 5.0)
                 }
             };
+            // What SetLight gave, which the lines of the scaled object leave
+            // out: they start with what ProcessVertices gave.
+            let taken = !colours.starts_with("80070057 ");
+            let size = if old { 76 } else { 80 };
+            assert_eq!(light::takes(size, light.kind), taken, "{line}");
+            let light = if taken { light } else { before };
+            refused += !taken as u32;
+            before = light;
             let grey = [strength; 4];
-            let mut lighting = Lighting {
-                lights: vec![Light {
-                    diffuse: grey,
-                    specular: grey,
-                    ..light
-                }],
-                material: Material {
-                    diffuse: grey,
-                    specular: grey,
-                    power,
-                    ..Material::default()
-                },
-                specular: true,
-                local_viewer: true,
-                old: true,
-                ..Lighting::default()
+            let lights = vec![Light {
+                diffuse: grey,
+                specular: grey,
+                ..light
+            }];
+            let (lights, own) = match as_seven(&lights, &WORLDS[world], &IDENTITY) {
+                Some(lights) => (lights, false),
+                None => (lights, true),
             };
-            if let Some(lights) = as_seven(&lighting, &WORLDS[world], &IDENTITY) {
-                sevens += 1;
-                lighting.lights = lights;
-                lighting.old = false;
-            }
-            let setup = Setup {
+            sevens += !own as u32;
+            let lit = |specular: bool| Setup {
                 world: WORLDS[world],
-                lighting: Some(lighting),
+                lighting: Some(Lighting {
+                    lights: lights.clone(),
+                    material: Material {
+                        diffuse: grey,
+                        specular: grey,
+                        power,
+                        ..Material::default()
+                    },
+                    specular,
+                    local_viewer: true,
+                    old: own,
+                    ..Lighting::default()
+                }),
                 ..Setup::default()
             };
             let input: Vec<Vertex> = vertices
@@ -373,22 +399,135 @@ mod tests {
             let layout = Layout::of(FVF_XYZ | FVF_NORMAL).unwrap();
             let pairs: Vec<&str> = colours.split(' ').filter(|w| w.contains('/')).collect();
             assert_eq!(pairs.len(), input.len(), "{line}");
-            for (i, out) in process(&setup, &input, &layout).iter().enumerate() {
-                // At the eye, where nothing is seen, a D3DLIGHT2 gives no
-                // highlight. The emulator gives one there.
-                if !old && world == 0 && vertices[i].0 == [0.0; 3] {
-                    continue;
-                }
+            let check = |i: usize, got: [f32; 4], want: &str| {
+                let got = (color(got) & 0xFF) as i32;
+                let want = i32::from_str_radix(want, 16).unwrap();
+                assert!((got - want).abs() <= 1, "vertex {i} {got:02X}: {line}");
+            };
+            let shiny = process(&lit(true), &input, &layout);
+            let dull = process(&lit(false), &input, &layout);
+            for (i, (shiny, dull)) in shiny.iter().zip(&dull).enumerate() {
                 let (diffuse, specular) = pairs[i].split_once('/').unwrap();
-                for (got, want) in [(out.diffuse, diffuse), (out.specular, specular)] {
-                    let got = (color(got) & 0xFF) as i32;
-                    let want = i32::from_str_radix(want, 16).unwrap();
-                    assert!((got - want).abs() <= 1, "vertex {i} {got:02X}: {line}");
+                check(i, shiny.diffuse, diffuse);
+                check(i, dull.diffuse, diffuse);
+                check(i, dull.specular, "00");
+                // At the eye, where nothing is seen, a point or spot light
+                // of D3DLIGHT2 gives no highlight. The emulator gives one
+                // there.
+                let at_eye = world == 0 && vertices[i].0 == [0.0; 3];
+                if !(at_eye && !old && matches!(light.kind, LIGHT_POINT | LIGHT_SPOT)) {
+                    check(i, shiny.specular, specular);
                 }
             }
             checked += 1;
         }
-        assert_eq!(checked, 760);
+        assert_eq!((checked, refused), (760, 20));
         assert!(sevens > 0);
+    }
+
+    /// A light at 0, 0, -5.
+    fn lamp(law: Law, kind: u32) -> Light {
+        Light {
+            kind,
+            law,
+            diffuse: [1.0; 4],
+            specular: [1.0; 4],
+            position: [0.0, 0.0, -5.0],
+            direction: [0.0, 0.0, 1.0],
+            attenuation: [1.0, 0.0, 0.0],
+            range: 100.0,
+            ..Light::default()
+        }
+    }
+
+    /// An object that its world matrix flattens gets no light, whose place
+    /// in the object's space can't be told. The light was taken to be at
+    /// the object's origin.
+    #[test]
+    fn a_flattened_object_gets_no_light() {
+        let lit = |world: &Matrix| {
+            let l = Lighting {
+                lights: vec![lamp(Law::Light1, LIGHT_POINT)],
+                ..Lighting::default()
+            };
+            Lamps::of(&l, world, &IDENTITY).light([0.0, 0.0, 1.0], [0.0, 0.0, -1.0])
+        };
+        let mut flat = IDENTITY;
+        flat[5] = 0.0;
+        assert_eq!(lit(&flat).0, [0.0; 3]);
+        assert_eq!(lit(&IDENTITY).0, [1.0; 3]);
+    }
+
+    /// A D3DLIGHT2 with an infinite range lights a scaled object as it does
+    /// one that isn't, and a card gets a range it takes. So it does for a
+    /// directional light, whose range needn't be a number.
+    #[test]
+    fn a_range_that_is_infinite_or_unused_leaves_the_light() {
+        let endless = Light {
+            range: f32::INFINITY,
+            ..lamp(Law::Light2, LIGHT_POINT)
+        };
+        let l = Lighting {
+            lights: vec![endless],
+            ..Lighting::default()
+        };
+        let lamps = Lamps::of(&l, &WORLDS[3], &IDENTITY);
+        assert_eq!(lamps.light([0.0; 3], [0.0, 0.0, -1.0]).0, [1.0; 3]);
+        let sun = Light {
+            range: f32::NAN,
+            ..lamp(Law::Light2, LIGHT_DIRECTIONAL)
+        };
+        for light in [endless, sun] {
+            let seven = as_seven(&[light], &IDENTITY, &IDENTITY).unwrap();
+            assert_eq!(seven[0].range, f32::MAX);
+        }
+        let point = Light {
+            range: f32::NAN,
+            ..endless
+        };
+        assert!(as_seven(&[point], &IDENTITY, &IDENTITY).is_none());
+    }
+
+    /// Lights go Direct3D 7's way where none has a colour, however the
+    /// object is scaled, and where all are of D3DLIGHT2, fade as Direct3D
+    /// 7's do and light an object that isn't scaled.
+    #[test]
+    fn only_lights_that_light_the_same_go_direct3d_7s_way() {
+        let scaled = &WORLDS[3];
+        let takes = |light: Light, world: &Matrix| as_seven(&[light], world, &IDENTITY).is_some();
+        assert_eq!(as_seven(&[], scaled, &IDENTITY), Some(vec![]));
+        let dark = Light {
+            diffuse: [0.0, 0.0, 0.0, 1.0],
+            ..lamp(Law::Light1, LIGHT_POINT)
+        };
+        assert!(takes(dark, scaled));
+        for kind in LIGHT_POINT..=LIGHT_PARALLELPOINT {
+            assert!(!takes(lamp(Law::Light1, kind), &IDENTITY));
+            assert!(takes(lamp(Law::Light2, kind), &IDENTITY));
+            assert!(!takes(lamp(Law::Light2, kind), scaled));
+        }
+        let point = lamp(Law::Light2, LIGHT_POINT);
+        let attenuation = [1.0, 0.5, 0.0];
+        assert!(!takes(
+            Light {
+                attenuation,
+                ..point
+            },
+            &IDENTITY
+        ));
+        assert!(!takes(
+            Light {
+                range: -1.0,
+                ..point
+            },
+            &IDENTITY
+        ));
+        assert!(takes(
+            Light {
+                range: 0.0,
+                ..point
+            },
+            &IDENTITY
+        ));
     }
 }

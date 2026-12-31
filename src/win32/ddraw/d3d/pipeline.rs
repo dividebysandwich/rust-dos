@@ -417,7 +417,7 @@ pub const CLIP_GEN0: u32 = 0x40;
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Light {
     /// D3DLIGHT_POINT 1, SPOT 2, DIRECTIONAL 3, PARALLELPOINT 4 (and
-    /// Direct3D 5's GLSPOT 5, a spot light).
+    /// Direct3D 3's GLSPOT 5, which only `old_light` lights with).
     pub kind: u32,
     pub diffuse: [f32; 4],
     pub specular: [f32; 4],
@@ -443,6 +443,7 @@ pub enum Law {
     Light7,
 }
 
+pub const LIGHT_POINT: u32 = 1;
 pub const LIGHT_SPOT: u32 = 2;
 pub const LIGHT_DIRECTIONAL: u32 = 3;
 pub const LIGHT_PARALLELPOINT: u32 = 4;
@@ -453,12 +454,7 @@ impl Light {
     /// pipeline's too (`lighting`), and the card's HAL sends it this.
     pub fn card(&self) -> card::Light {
         card::Light {
-            // Direct3D 5's second spot light is a spot light.
-            kind: if self.kind == LIGHT_GLSPOT {
-                LIGHT_SPOT
-            } else {
-                self.kind
-            },
+            kind: self.kind,
             diffuse: self.diffuse,
             specular: self.specular,
             ambient: self.ambient,
@@ -627,6 +623,12 @@ pub struct Setup {
     /// a x + b y + c z + d >= 0.
     pub planes: Vec<[f32; 4]>,
     pub lighting: Option<Lighting>,
+    /// Whether the viewport of a device before Direct3D 7 has lights that a
+    /// card can't light the object with where it is (`old_light::as_seven`).
+    /// It says so for a draw without lighting too: a second pass over a
+    /// surface is often one, and meets the depths of the first only where
+    /// the pipeline transforms both.
+    pub own_lights: bool,
     pub fog: Option<Fog>,
     /// Whether primitives are clipped at the view volume's near and far
     /// planes and the user's (D3DRENDERSTATE_CLIPPING, D3DDP_DONOTCLIP).
@@ -708,6 +710,7 @@ impl Default for Setup {
             view_map: ViewMap::dx7(0, 0, 1, 1, 0.0, 1.0),
             planes: Vec::new(),
             lighting: None,
+            own_lights: false,
             fog: None,
             clip: true,
             guard_band: super::hal::voodoo::VERTEX_BAND,
@@ -3635,6 +3638,7 @@ mod tests {
                 attenuation: [0.4, 0.2, 0.1],
                 theta: 0.3,
                 phi: 2.2,
+                law: Law::Light7,
             },
             Light {
                 kind: LIGHT_DIRECTIONAL,

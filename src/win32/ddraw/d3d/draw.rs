@@ -248,6 +248,7 @@ struct MadeFrom {
     /// A viewport before Direct3D 7 has no stamp, so what comes from it
     /// is here by value.
     view_map: ViewMap,
+    own_lights: bool,
     kind: super::hal::Kind,
 }
 
@@ -270,6 +271,8 @@ fn kept_setup(
 ) -> Arc<Setup> {
     let view_map = view_map(cpu, d, version, viewport);
     let kind = super::hal::kind_of(cpu, d);
+    let to_card = pass == Pass::Draw && !layout.rhw && super::hal::transforms(kind);
+    let own_lights = to_card && version < 7 && own_lights(cpu, d, viewport);
     let from = MadeFrom {
         id,
         pass,
@@ -279,6 +282,7 @@ fn kept_setup(
         device: d.stamp(),
         objects: Stamped::stamp(&state(cpu).objects),
         view_map,
+        own_lights,
         kind,
     };
     let kept = state(cpu).kept_setup.as_ref();
@@ -286,9 +290,10 @@ fn kept_setup(
     if !CHECK_KEPT && let Some(setup) = kept {
         return setup;
     }
-    let setup = setup_of(
+    let made = setup_of(
         cpu, d, pass, version, layout, flags, viewport, view_map, kind,
     );
+    let setup = Setup { own_lights, ..made };
     if let Some(kept) = kept {
         // Compared as text too, in which a NaN equals itself.
         assert!(
@@ -307,6 +312,15 @@ fn kept_setup(
         });
     }
     setup
+}
+
+/// `Setup::own_lights` for the device `d` and the lights that are on in
+/// `viewport`. No card has a parallel point light.
+fn own_lights(cpu: &mut Cpu, d: &Device, viewport: u32) -> bool {
+    let lights = super::light::lights_of(cpu, viewport);
+    let (world, view) = (&d.transforms[1], &d.transforms[2]);
+    let parallel = |l: &Light| l.kind == pipeline::LIGHT_PARALLELPOINT;
+    super::old_light::as_seven(&lights, world, view).is_none_or(|l| l.iter().any(parallel))
 }
 
 /// Whether a draw of a device of `version` lights its vertices, with
@@ -469,21 +483,28 @@ fn setup_of(
     let lighting = s(RS_LIGHTING) != 0 || flags & LIGHT_ALWAYS != 0;
     let lit = lights(version, layout, flags, lighting, handle, ramp);
     let lighting = if lit {
-        let (lights, material) = if version >= 7 {
+        let (lights, old, material) = if version >= 7 {
             let lights = d
                 .lights
                 .iter()
                 .filter(|l| l.enabled)
                 .map(|l| light7(&l.light))
                 .collect();
-            (lights, material(&d.material))
+            (lights, false, material(&d.material))
         } else {
             let lights = super::light::lights_of(cpu, viewport);
+            let (world, view) = (&d.transforms[1], &d.transforms[2]);
+            // Those that light as Direct3D 7's go its way, which a card can
+            // take.
+            let (lights, old) = match super::old_light::as_seven(&lights, world, view) {
+                Some(lights) => (lights, false),
+                None => (lights, true),
+            };
             let m = super::material::of_handle(cpu, d, handle).unwrap_or_default();
-            (lights, m)
+            (lights, old, m)
         };
         let a = pipeline::rgba(s(RS_AMBIENT));
-        let mut lighting = Lighting {
+        Some(Lighting {
             lights,
             material,
             ambient: [a[0], a[1], a[2], 0.0],
@@ -496,18 +517,8 @@ fn setup_of(
                 s(RS_AMBIENTMATERIALSOURCE),
                 s(RS_EMISSIVEMATERIALSOURCE),
             ],
-            old: version < 7,
-        };
-        // Those that light as Direct3D 7's go its way, which a card can
-        // take.
-        let (world, view) = (&d.transforms[1], &d.transforms[2]);
-        if lighting.old
-            && let Some(lights) = super::old_light::as_seven(&lighting, world, view)
-        {
-            lighting.lights = lights;
-            lighting.old = false;
-        }
-        Some(lighting)
+            old,
+        })
     } else {
         None
     };
@@ -530,6 +541,8 @@ fn setup_of(
         view_map,
         planes,
         lighting,
+        // `kept_setup` fills it in.
+        own_lights: false,
         fog,
         clip: s(RS_CLIPPING) != 0 && flags & D3DDP_DONOTCLIP == 0,
         guard_band,
@@ -2054,6 +2067,57 @@ mod tests {
         let first = draw(&mut cpu, &d, &lit, 0);
         assert!(first.lighting.is_some());
         assert!(!Arc::ptr_eq(&first, &draw(&mut cpu, &d, &lit, 0)));
+    }
+
+    /// A light that a card can't light with keeps the draws of its viewport
+    /// off the card while it is on, whatever they are lit by. A second pass
+    /// without lighting would miss the depths of the first there (#1132).
+    #[test]
+    fn a_light_the_card_lacks_keeps_its_viewports_draws_off_it() {
+        use crate::win32::ddraw::d3d::{D3dObject, LightObject, Viewport};
+        use crate::win32::ddraw::{Object, add_object};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut add = |d3d: D3dObject| {
+            let object = Object {
+                d3d: Some(d3d),
+                ..Object::default()
+            };
+            add_object(&mut cpu, object)
+        };
+        // A white light that is on, of a D3DLIGHT (`first`) or a D3DLIGHT2.
+        let mut light = |kind: u32, first: bool| {
+            let mut data = [0; 19];
+            (data[0], data[18]) = (kind, 1);
+            data[1..5].fill(1f32.to_bits());
+            add(D3dObject {
+                light: Some(LightObject {
+                    set: true,
+                    data,
+                    first: crate::savestate::Since(Some(first)),
+                    ..LightObject::default()
+                }),
+                ..D3dObject::default()
+            })
+        };
+        let old = light(pipeline::LIGHT_POINT, true);
+        let parallel = light(pipeline::LIGHT_PARALLELPOINT, false);
+        let sun = light(pipeline::LIGHT_DIRECTIONAL, false);
+        let viewport = |lights: Vec<u32>| {
+            add(D3dObject {
+                viewport: Some(Viewport {
+                    lights: lights.into_iter().map(|id| (id, 0)).collect(),
+                    ..Viewport::default()
+                }),
+                ..D3dObject::default()
+            })
+        };
+        let viewports = [vec![old], vec![parallel], vec![sun], vec![]].map(viewport);
+        let mut d = Device::new(3, 0, 0, 0, 2);
+        let own = |cpu: &mut Cpu, d: &Device| viewports.map(|v| own_lights(cpu, d, v));
+        assert_eq!(own(&mut cpu, &d), [true, true, false, false]);
+        // An object scaled along x.
+        d.transforms[1][0] = 2.0;
+        assert_eq!(own(&mut cpu, &d), [true, true, true, false]);
     }
 
     /// D3DRENDERSTATE_WRAPU and WRAPV are the first set's u and v

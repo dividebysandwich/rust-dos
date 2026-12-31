@@ -1628,7 +1628,12 @@ are the emulator's.
   goes to the card with the device's matrices, lights and material, and
   the card transforms and lights it, vertices blended by weights
   included. The pipeline keeps the blending the card lacks (by index,
-  and tweening) and the draws whose clip status a program reads back.
+  and tweening), the draws whose clip status a program reads back, and,
+  before Direct3D 7, those of a viewport with lights that fade or shine in
+  another way than Direct3D 7's (`d3d/old_light.rs`): every Direct3D 3
+  `D3DLIGHT`, and a `D3DLIGHT2` that fades with the distance or lights an
+  object the world matrix scales. Its draws without lighting stay there
+  too, so that all passes over a surface have the same depths.
   Direct3D 7 lists the T&L HAL device beside the HAL one on the card,
   and a program draws on either the same way: Giants picks the T&L HAL
   and hands the card untransformed vertices, where on the HAL device it

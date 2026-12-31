@@ -219,7 +219,7 @@ const WIN32_VERSION: u16 = 268;
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
 /// Versions through 267 don't know which lights before Direct3D 7 are a
-/// D3DLIGHT (`ddraw::d3d::light::FIRST_SAVED`).
+/// D3DLIGHT (`ddraw::d3d::light::LightObject::law` guesses it).
 const WIN32_LOADS: [u16; 126] = [
     136,
     137,
@@ -1944,6 +1944,7 @@ mod tests {
         (265, 0x5904_8029_5591_B866), // DirectShow Layer-3 transform
         (266, 0x194E_EAC5_7383_38AE), // Windows 98 SE worker startup frames
         (267, 0xC6A1_D8D3_46E9_A806), // whether a port's transmit queue was taken away
+        (268, 0x8EF9_0E72_0D03_37DC), // which structure a light before Direct3D 7 was set with
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

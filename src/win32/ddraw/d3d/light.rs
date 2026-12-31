@@ -3,7 +3,7 @@
 //! 3's D3DLIGHT is always on; Direct3D 5's D3DLIGHT2 has a flag for it.
 
 use super::super::{DDERR_ALREADYINITIALIZED, DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS};
-use super::pipeline::{Law, Light};
+use super::pipeline::{LIGHT_GLSPOT, LIGHT_PARALLELPOINT, LIGHT_POINT, LIGHT_SPOT, Law, Light};
 use super::{D3D_OK, probe, read_dwords, write_dwords};
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -20,8 +20,26 @@ pub struct LightObject {
     /// The viewport it is in.
     pub viewport: u32,
     /// Whether SetLight was given a D3DLIGHT, which lights in its own way
-    /// (`old_light`).
-    pub first: Since<FIRST_SAVED, bool>,
+    /// (`old_light`). None for a light set before a state of an older
+    /// version was saved, which doesn't say.
+    pub first: Since<FIRST_SAVED, Option<bool>>,
+}
+
+impl LightObject {
+    /// How the light fades and shines. One from an older state that
+    /// doesn't say which structure it was set with is taken for a
+    /// D3DLIGHT2, unless that would be no light: SetLight takes no GLSPOT
+    /// of it, and a point or spot light with a range of 0 lights nothing.
+    fn law(&self) -> Law {
+        let first = self.first.unwrap_or_else(|| {
+            let range = f32::from_bits(self.data[11]);
+            match self.data[0] {
+                LIGHT_POINT | LIGHT_SPOT => range <= 0.0,
+                kind => kind == LIGHT_GLSPOT,
+            }
+        });
+        if first { Law::Light1 } else { Law::Light2 }
+    }
 }
 
 /// The W32 save-state version from which a light knows whether it is a
@@ -91,7 +109,7 @@ pub fn lights_of(cpu: &mut Cpu, viewport: u32) -> Vec<Light> {
             attenuation: [f(13), f(14), f(15)],
             theta: f(16),
             phi: f(17),
-            law: if *l.first { Law::Light1 } else { Law::Light2 },
+            law: l.law(),
         });
     }
     out
@@ -102,7 +120,19 @@ pub fn initialize(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(DDERR_ALREADYINITIALIZED)
 }
 
-/// SetLight(this, light): D3DLIGHT or D3DLIGHT2, of a type there is.
+/// Whether SetLight takes a light of the type `kind` in a structure of
+/// `size` bytes. Windows 98 SE refuses a D3DLIGHT2 of D3DLIGHT_GLSPOT and
+/// takes a D3DLIGHT of it (fixtures/probe-d3d-old-lights).
+pub fn takes(size: u32, kind: u32) -> bool {
+    let last = match size {
+        SIZE1 => LIGHT_GLSPOT,
+        _ => LIGHT_PARALLELPOINT,
+    };
+    (LIGHT_POINT..=last).contains(&kind)
+}
+
+/// SetLight(this, light): D3DLIGHT or D3DLIGHT2, of a type it takes. The
+/// light stays as it was when it is refused.
 pub fn set_light(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
@@ -119,13 +149,13 @@ pub fn set_light(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if size == SIZE1 {
         data[18] = D3DLIGHT_ACTIVE;
     }
-    if !(1..=5).contains(&data[0]) {
+    if !takes(size, data[0]) {
         return Some(DDERR_INVALIDPARAMS);
     }
     if let Some(l) = get(cpu, id) {
         l.data = data;
         l.set = true;
-        l.first = Since(size == SIZE1);
+        l.first = Since(Some(size == SIZE1));
     }
     Some(D3D_OK)
 }
@@ -147,4 +177,33 @@ pub fn get_light(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let n = (size as usize - 4) / 4;
     write_dwords(cpu, at + 4, &data[..n]);
     Some(D3D_OK)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::pipeline::LIGHT_DIRECTIONAL;
+    use super::*;
+
+    /// A light from a state that doesn't say which structure it was set
+    /// with still lights: a point light with a range of 0, which had no
+    /// limit when the state was saved, gives nothing as a D3DLIGHT2.
+    #[test]
+    fn a_light_of_an_older_state_still_lights() {
+        let law = |first: Option<bool>, kind: u32, range: f32| {
+            let mut l = LightObject {
+                first: Since(first),
+                ..LightObject::default()
+            };
+            (l.data[0], l.data[11]) = (kind, range.to_bits());
+            l.law()
+        };
+        assert_eq!(law(None, LIGHT_POINT, 0.0), Law::Light1);
+        assert_eq!(law(None, LIGHT_SPOT, 0.0), Law::Light1);
+        assert_eq!(law(None, LIGHT_GLSPOT, 50.0), Law::Light1);
+        assert_eq!(law(None, LIGHT_POINT, 50.0), Law::Light2);
+        assert_eq!(law(None, LIGHT_DIRECTIONAL, 0.0), Law::Light2);
+        // One that SetLight set is what it was set with.
+        assert_eq!(law(Some(false), LIGHT_POINT, 0.0), Law::Light2);
+        assert_eq!(law(Some(true), LIGHT_POINT, 50.0), Law::Light1);
+    }
 }

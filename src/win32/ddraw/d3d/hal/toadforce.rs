@@ -2455,7 +2455,10 @@ fn can_transform(d: &Device, setup: &Setup, layout: &Layout) -> bool {
             .lighting
             .as_ref()
             .is_none_or(|l| l.sources.iter().all(|&source| source <= 2));
+    // Lights before Direct3D 7 that the card can't light with keep every draw
+    // of their viewport with the pipeline, for the reason the fog does.
     can_blend(setup, layout)
+        && !setup.own_lights
         && stages
         && modes
         && depths
@@ -3073,6 +3076,24 @@ mod tests {
         // Direct3D 6 and 7 fog by z.
         assert!(takes(3, linear, -50.0));
         assert!(takes(7, linear, -50.0));
+    }
+
+    /// Lights of a viewport that the card can't light with keep the draws
+    /// without lighting off the card too, as the fog above does.
+    #[test]
+    fn lights_the_card_lacks_keep_unlit_draws_in_the_pipeline() {
+        let layout = Layout::of(pipeline::FVF_LVERTEX).unwrap();
+        let mut d = Device::new(3, 0, 0, 0, 2);
+        *d.view_set = true;
+        let takes = |own_lights: bool| {
+            let setup = Setup {
+                own_lights,
+                ..Setup::default()
+            };
+            can_transform(&d, &setup, &layout)
+        };
+        assert!(takes(false));
+        assert!(!takes(true));
     }
 
     #[test]

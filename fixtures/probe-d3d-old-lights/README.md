@@ -57,16 +57,20 @@ For both structures:
   (range - d) / range and d the distance in the world. It lights nothing at
   the range and past it, nor with a range of 0.
 - H is made for each vertex, from the ways to the light and to the eye.
-- A `D3DLIGHT_GLSPOT` lights as a directional light.
+- `SetLight` refuses a `D3DLIGHT_GLSPOT` with 80070057
+  (`DDERR_INVALIDPARAMS`). The light stays as it was: the colours of the
+  lines "D3DLIGHT2 type 5" are those of the `D3DLIGHT_PARALLELPOINT` set
+  before.
 
 `src/win32/ddraw/d3d/old_light.rs` does this, and its test compares every
-line of lights with the results.
+line of lights that names a type with the results.
 
 ## What the emulator leaves out
 
-A vertex at the eye gets no highlight from a `D3DLIGHT2` ("way ... world 0",
-the first four pairs). The emulator gives it one. Nothing at the eye is
-drawn.
+A vertex at the eye gets no highlight from a point or spot light of
+`D3DLIGHT2` ("way ... world 0", the first four pairs), and has one from a
+directional or parallel point light. The emulator gives it one from all
+four. Nothing at the eye is drawn.
 
 Not shown: a world matrix that scales the axes by different factors, more
 than one light, and the devices of `IDirect3D` and `IDirect3D2`.
