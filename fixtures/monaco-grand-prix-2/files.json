@@ -1,0 +1,17 @@
+{
+ "args": {
+  "game": {
+   "UBISOFT/MGPRS2/MGPRS_V.EXE": "9f6c68b5f55d83189a8f848882e2c7f1",
+   "UBISOFT/MGPRS2/IFORCE2.DLL": "97dae7b9678022e722bb7939908dc3e6",
+   "WINDOWS/UbiSoft/SETUPUBI.exe": "f2c04d9329df6dec5fbf133f58b48c35",
+   "WINDOWS/UbiSoft/ubi.ini": "716cac6ee65215dba4ccbee54104e18e",
+   "WINDOWS/SYSTEM/IR32_32.DLL": "f69ad6d4b1f4c25f758db46ed4f69f7e",
+   "WINDOWS/SYSTEM/IR41_32.DLL": "ea03684940d1eb1f66d6693adb1bcc3f",
+   "REGISTRY.REG": "378e6e4c295909a634d24ad22e13c064"
+  },
+  "disc": {
+   ".": "b02066f0973202eb32ae4ede29c867a5",
+   "MGPRS.bin": "39e95b7fa65d52a56b41fdaf1f169c54"
+  }
+ }
+}

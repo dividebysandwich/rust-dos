@@ -60,7 +60,7 @@ const RTS_CONTROL_HANDSHAKE: u32 = 2;
 const XON: u8 = 0x11;
 const XOFF: u8 = 0x13;
 
-/// The size of the queues before SetupComm sets them.
+/// The receive queue before SetupComm. The transmit queue starts at 0.
 const QUEUE: u32 = 4096;
 
 /// ClearCommError's errors.
@@ -133,6 +133,9 @@ pub struct Port {
     pub received_at: u64,
     /// The ReadFiles that wait for characters, one a thread.
     pub reads: Vec<Waiting>,
+    /// Whether SetupComm took a transmit queue away, after which the port
+    /// gets none until it is opened again.
+    pub no_out: crate::savestate::Since<267, bool>,
 }
 
 crate::state_fields!(Port {
@@ -149,7 +152,8 @@ crate::state_fields!(Port {
     errors,
     timeouts,
     received_at,
-    reads
+    reads,
+    no_out
 });
 
 /// A ReadFile that waits for characters: the thread it holds, when it
@@ -235,7 +239,6 @@ pub(super) fn open(cpu: &mut Cpu, sft: u16, n: usize) -> bool {
         sft,
         id: n as u8,
         in_size: QUEUE,
-        out_size: QUEUE,
         dcb,
         ..Port::default()
     });
@@ -352,13 +355,21 @@ fn invalid(cpu: &mut Cpu) -> Option<u32> {
 }
 
 /// SetupComm(handle, cbInQueue, cbOutQueue): the sizes of the port's
-/// receive and transmit queues. What is in them stays.
+/// receive and transmit queues. What is in them stays. A transmit queue
+/// taken away with a size of 0 can't be asked for again: the call fails
+/// with ERROR_INVALID_HANDLE, though it sets the receive queue
+/// (fixtures/probe-comm-properties).
 pub(super) fn setup_comm(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(i) = port(cpu, args[0]) else {
         return Some(FALSE);
     };
     let port = &mut cpu.bus.win32.comm[i];
     port.in_size = args[1];
+    if port.no_out.0 && args[2] != 0 {
+        set_error(cpu, ERROR_INVALID_HANDLE);
+        return Some(FALSE);
+    }
+    port.no_out.0 |= port.out_size != 0 && args[2] == 0;
     port.out_size = args[2];
     Some(TRUE)
 }
@@ -393,6 +404,29 @@ pub(super) fn purge_comm(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     Some(TRUE)
+}
+
+/// GetCommProperties(handle, props): Windows 98 SE's serial driver
+/// writes the same 64 bytes even for an initialized COMMPROP declaring
+/// a shorter or longer packet. Only the two queue sizes change after
+/// SetupComm (fixtures/probe-comm-properties).
+pub(super) fn get_comm_properties(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(i) = port(cpu, args[0]) else {
+        return Some(FALSE);
+    };
+    let port = &cpu.bus.win32.comm[i];
+    let mut props = [0; 64];
+    put_32(&mut props, 0, 0x0002_0040); // version 2, length 64
+    put_32(&mut props, 4, 1); // SP_SERIALCOMM
+    put_32(&mut props, 20, 0x1000_0000); // BAUD_USER
+    put_32(&mut props, 24, 1); // PST_RS232
+    put_32(&mut props, 28, 0xff); // dwProvCapabilities
+    put_32(&mut props, 32, 0x7f); // dwSettableParams
+    put_32(&mut props, 36, 0x1000_ffff); // dwSettableBaud
+    put_32(&mut props, 40, 0x1f07_000f); // stop bits, parity and data bits
+    put_32(&mut props, 44, port.out_size);
+    put_32(&mut props, 48, port.in_size);
+    write_out(cpu, args[1], &props).then_some(TRUE)
 }
 
 /// GetCommState(handle, dcb): the DCB the port was last set up with.

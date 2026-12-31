@@ -60,6 +60,13 @@ pub struct Builder {
     entry: u32,
     stack: (u32, u32),
     sections: Vec<Built>,
+    /// Where the next section starts at the earliest (`skip_to`).
+    next: u32,
+    /// The sizes the header gives when they aren't the sections' own.
+    size_of_code: Option<u32>,
+    /// SizeOfInitializedData and BaseOfData.
+    data: Option<(u32, u32)>,
+    size_of_image: u32,
     dirs: [DataDir; 16],
     exports: Vec<(Option<String>, u16, Target)>,
     relocs: Vec<u32>,
@@ -100,6 +107,10 @@ impl Builder {
             entry: 0,
             stack: (0x10_0000, 0x1000),
             sections: Vec::new(),
+            next: ALIGN,
+            size_of_code: None,
+            data: None,
+            size_of_image: 0,
             dirs: [DataDir::default(); 16],
             exports: Vec::new(),
             relocs: Vec::new(),
@@ -149,6 +160,36 @@ impl Builder {
         self.sections
             .last()
             .map_or(ALIGN, |s| s.rva + align(s.virtual_size.max(1)))
+            .max(self.next)
+    }
+
+    /// Start the next section at `rva`, a page boundary, or after the
+    /// sections there are if they reach past it.
+    pub fn skip_to(&mut self, rva: u32) -> &mut Self {
+        debug_assert!(rva.is_multiple_of(ALIGN));
+        self.next = rva;
+        self
+    }
+
+    /// The header's SizeOfCode, where it isn't the sum of the code
+    /// sections.
+    pub fn size_of_code(&mut self, size: u32) -> &mut Self {
+        self.size_of_code = Some(size);
+        self
+    }
+
+    /// The header's SizeOfInitializedData and BaseOfData, where they
+    /// aren't those of the sections.
+    pub fn data(&mut self, size: u32, base: u32) -> &mut Self {
+        self.data = Some((size, base));
+        self
+    }
+
+    /// The least the image takes in memory: zeros follow its sections up
+    /// to `size`.
+    pub fn size_of_image(&mut self, size: u32) -> &mut Self {
+        self.size_of_image = align(size);
+        self
     }
 
     /// Add a section with `data`, as long in memory as in the file. Returns
@@ -326,7 +367,7 @@ impl Builder {
         self.export_section();
         self.resource_section();
         self.reloc_section();
-        let size_of_image = self.next_rva();
+        let size_of_image = self.next_rva().max(self.size_of_image);
         let mut out = vec![0u8; size_of_image as usize];
         self.write_headers(&mut out, size_of_image);
         for section in &self.sections {
@@ -603,19 +644,20 @@ impl Builder {
         };
         put16(out, opt, 0x010B);
         out[opt + 2] = 6;
-        put32(out, opt + 4, size_of(&code));
-        put32(out, opt + 8, size_of(&|s| !code(s)));
+        let code_size = self.size_of_code.unwrap_or_else(|| size_of(&code));
+        put32(out, opt + 4, code_size);
+        let first_data = self.sections.iter().find(|s| !code(s)).map_or(0, |s| s.rva);
+        let (data, data_base) = self
+            .data
+            .unwrap_or_else(|| (size_of(&|s| !code(s)), first_data));
+        put32(out, opt + 8, data);
         put32(out, opt + 16, self.entry);
         put32(
             out,
             opt + 20,
             self.sections.iter().find(code).map_or(0, |s| s.rva),
         );
-        put32(
-            out,
-            opt + 24,
-            self.sections.iter().find(|s| !code(s)).map_or(0, |s| s.rva),
-        );
+        put32(out, opt + 24, data_base);
         put32(out, opt + 28, self.image_base);
         put32(out, opt + 32, ALIGN);
         put32(out, opt + 36, ALIGN);

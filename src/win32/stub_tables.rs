@@ -338,9 +338,32 @@ pub(super) fn lacking_export(
 /// when that image has no stub for it, which a call faults on.
 pub(crate) fn address(cpu: &Cpu, dll: usize, api: usize) -> u32 {
     match super::running(cpu) {
-        Some(process) => stub_address_in(process, dll, api).unwrap_or(0),
+        Some(process) => {
+            let first = stub_address_in(process, dll, api).unwrap_or(0);
+            export_in(&cpu.bus, process, dll, api, first).unwrap_or(first)
+        }
         None => address_for_new(&cpu.bus, dll, api),
     }
+}
+
+/// The stub that the export of function `api` of the built-in DLL `dll`
+/// points at in `process`, where that isn't the one at `first`, in the
+/// first section (`stubs::exported_stub`). Rust calls the exported one, so
+/// that a call goes through what a program wrote over it to hook the
+/// function. None for a function without one: one not exported, one given
+/// as code, or one in an image from before the exports had stubs of their
+/// own or before the function was added.
+fn export_in(bus: &Bus, process: &Process, dll: usize, api: usize, first: u32) -> Option<u32> {
+    let d = stubs::DLLS[dll];
+    let at = stubs::exported_stub(d, first)?;
+    let function = &d.apis[api];
+    if function.ordinal == 0 || !function.conv.is_trap() {
+        return None;
+    }
+    let module = process.modules.iter().find(|m| m.base == d.base)?;
+    let inside = (d.base..d.base + module.size).contains(&at);
+    let there = inside && loader::peek(bus, &process.memory, at, 1)? != [0];
+    there.then_some(at)
 }
 
 /// The address of the stub of function `api` of the built-in DLL `dll` in
@@ -737,26 +760,41 @@ fn unpatched(bytes: &mut [u8], d: usize, older: &OlderImage) {
         let Some(at) = older.stubs.get(api).copied().flatten() else {
             continue;
         };
-        let at = (at - dll.base) as usize;
-        if function.conv.is_trap()
-            && let Some(stub) = bytes.get_mut(at..at + stubs::STUB as usize)
-        {
-            let id = stubs::id(d, api);
-            stub.copy_from_slice(&stubs::stub(id, function.args, function.conv));
+        // And the stub its export points at, in an image that has those
+        // (`stubs::exported_stub`). One from before that ends where they
+        // start.
+        let both = [Some(at), stubs::exported_stub(dll, at)];
+        for at in both.into_iter().flatten() {
+            let at = (at - dll.base) as usize;
+            if function.conv.is_trap()
+                && let Some(stub) = bytes.get_mut(at..at + stubs::STUB as usize)
+            {
+                let id = stubs::id(d, api);
+                stub.copy_from_slice(&stubs::stub(id, function.args, function.conv));
+            }
         }
     }
 }
 
 /// The place of the stub each export of the image of the built-in DLL `d`
-/// points at, by the export's name.
+/// points at, by the export's name: one of the stubs in the first section,
+/// or of those the exports have of their own (`stubs::exported_stub`),
+/// which are in the same order.
 fn exported(bus: &Bus, memory: &super::memory::Memory, d: usize) -> HashMap<Vec<u8>, usize> {
     let dll = stubs::DLLS[d];
     let first = stubs::stub_address(d, 0);
-    let stubs = first..stubs::stub_address(d, dll.apis.len());
+    let len = stubs::stub_address(d, dll.apis.len()) - first;
+    let starts = [Some(first), stubs::exported_stub(dll, first)];
+    let place = |at: u32| {
+        let mut offsets = starts.iter().flatten().map(|&start| at.wrapping_sub(start));
+        let offset = offsets.find(|&offset| offset < len)?;
+        offset
+            .is_multiple_of(stubs::STUB)
+            .then_some((offset / stubs::STUB) as usize)
+    };
     loader::exports(bus, memory, dll.base)
         .into_iter()
-        .filter(|(_, at)| stubs.contains(at) && (at - first).is_multiple_of(stubs::STUB))
-        .map(|(name, at)| (name, ((at - first) / stubs::STUB) as usize))
+        .filter_map(|(name, at)| Some((name, place(at)?)))
         .collect()
 }
 
@@ -768,11 +806,15 @@ fn mend_image(bus: &mut Bus, process: &Process, d: usize, order: &[usize]) -> Ve
     let mut found = vec![None; dll.apis.len()];
     for (p, &api) in order.iter().enumerate() {
         let at = stubs::stub_address(d, p);
-        if let Some(bytes) = loader::peek(bus, &process.memory, at, TRAP_LEN as usize)
-            && rewrites(&bytes, stubs::id(d, p), stubs::id(d, api))
-        {
-            let trap = super::trap(stubs::id(d, api));
-            process.memory.write(bus, at + 2, &trap[2..]);
+        // And the stub its export points at, in an image that has those.
+        let both = [Some(at), stubs::exported_stub(dll, at)];
+        for at in both.into_iter().flatten() {
+            if let Some(bytes) = loader::peek(bus, &process.memory, at, TRAP_LEN as usize)
+                && rewrites(&bytes, stubs::id(d, p), stubs::id(d, api))
+            {
+                let trap = super::trap(stubs::id(d, api));
+                process.memory.write(bus, at + 2, &trap[2..]);
+            }
         }
         found[api] = Some(at);
     }
@@ -1131,6 +1173,190 @@ mod tests {
         let bytes = loader::peek(&cpu.bus, &memory, base, image.data.len()).unwrap();
         assert!(bytes == image.data, "the image isn't whole");
         assert_eq!(process.stub_pages.len(), (size / 0x1000) as usize);
+    }
+
+    /// A KERNEL32 image of the functions `order` (their places in the table
+    /// now), whose exports point at the stubs from `first` on: those in the
+    /// first section, or stubs of their own (`stubs::exported_stub`).
+    fn kernel32_image(first: u32, order: &[usize]) -> Vec<u8> {
+        use rust_dos_pe::{Builder, Image as PeImage, SCN_CODE, SCN_EXECUTE, SCN_READ};
+
+        let dll = stubs::DLLS[0];
+        let flags = SCN_CODE | SCN_EXECUTE | SCN_READ;
+        let mut code = Vec::new();
+        for (p, &api) in order.iter().enumerate() {
+            let f = &dll.apis[api];
+            let mut stub = stubs::stub(stubs::id(0, p), f.args, f.conv);
+            if !f.conv.is_trap() {
+                stub[0] = 0xE9;
+            }
+            code.extend_from_slice(&stub);
+        }
+        let mut b = Builder::dll(dll.base, dll.name);
+        b.section("_FREQASM", &code, flags);
+        if first != 0x1000 {
+            b.skip_to(first);
+            b.section(".text", &code, flags);
+        }
+        for (p, &api) in order.iter().enumerate() {
+            let f = &dll.apis[api];
+            if f.ordinal != 0 && f.conv.is_trap() {
+                b.export(Some(f.name), f.ordinal, first + p as u32 * stubs::STUB);
+            }
+        }
+        PeImage::load(&b.build()).unwrap().data
+    }
+
+    /// A process that has the KERNEL32 image `data`.
+    fn process_with_kernel32(data: &[u8]) -> (Box<Cpu>, Process) {
+        use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
+        use super::super::version::WindowsVersion;
+
+        let dll = stubs::DLLS[0];
+        let size = data.len() as u32;
+        let mut cpu = Cpu::new(PathBuf::from("."));
+        cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+        cpu.bus.win32.os = WindowsVersion::Win98Se;
+        let mut process = Process {
+            memory: Memory::new(&mut cpu.bus).unwrap(),
+            ..Default::default()
+        };
+        let memory = &mut process.memory;
+        memory
+            .reserve_image(Some(dll.base), size, SHARED, SYSTEM)
+            .unwrap();
+        memory.commit(&mut cpu.bus, dll.base, size, USER).unwrap();
+        memory.write(&mut cpu.bus, dll.base, data).unwrap();
+        process.modules.push(super::super::Module {
+            name: dll.name.into(),
+            base: dll.base,
+            size,
+            flags: loader::BUILTIN,
+            ..Default::default()
+        });
+        (cpu, process)
+    }
+
+    /// A KERNEL32 image whose exports point at the first section's stubs,
+    /// as in states saved before they had stubs of their own, and one
+    /// whose exports have those both keep their layout and their program's
+    /// hooks. Each export runs its function, in the image of a table from
+    /// before an entry went into its middle too, and a function the image
+    /// lacks gets a stub after the others. The copy for processes started
+    /// later is without the hooks.
+    #[test]
+    fn a_kernel32_image_of_either_layout_loads() {
+        let dll = stubs::DLLS[0];
+        let of = Of::Dll(dll.name);
+        let all: Vec<usize> = (0..dll.apis.len()).collect();
+        let before_insert = orders(of, &names_of(of)).pop().unwrap();
+        assert_eq!(before_insert.len(), all.len() - 1);
+        let stub_now = |api: usize| {
+            let f = &dll.apis[api];
+            stubs::stub(stubs::id(0, api), f.args, f.conv)
+        };
+        for first in [0x1000, 0x9000] {
+            for order in [&all[..], &all[..all.len() - 1], &before_insert[..]] {
+                let hooked = order
+                    .iter()
+                    .position(|&api| dll.apis[api].name == "GetTickCount")
+                    .unwrap();
+                let place = |p: usize| (first + p as u32 * stubs::STUB) as usize;
+                let mut data = kernel32_image(first, order);
+                data[place(hooked)] = 0xE9;
+                let (mut cpu, mut process) = process_with_kernel32(&data);
+                mend_process(&mut cpu.bus, &mut process, None).unwrap();
+
+                let what = format!("exports at {first:X}, {} functions", order.len());
+                let bytes = loader::peek(&cpu.bus, &process.memory, dll.base, data.len()).unwrap();
+                assert_eq!(bytes[place(hooked)], 0xE9, "{what}: the hook stays");
+                for (p, &api) in order.iter().enumerate() {
+                    let f = &dll.apis[api];
+                    if p != hooked && f.ordinal != 0 && f.conv.is_trap() {
+                        let stub = stub_now(api);
+                        assert_eq!(bytes[place(p)..][..stub.len()], stub, "{what}: {}", f.name);
+                    }
+                }
+                let lacked = all.iter().copied().find(|api| !order.contains(api));
+                let older = lacked.is_some() as usize;
+                assert_eq!(process.older_images.len(), older, "{what}");
+                assert_eq!(cpu.bus.win32.older_images.len(), older, "{what}");
+                let Some(lacked) = lacked else {
+                    continue;
+                };
+                let at = 0x1000 + order.len() as u32 * stubs::STUB;
+                assert_eq!(
+                    stub_address_in(&process, 0, lacked),
+                    Some(dll.base + at),
+                    "{what}"
+                );
+                let stub = stub_now(lacked);
+                assert_eq!(bytes[at as usize..][..stub.len()], stub, "{what}");
+                let shared = &cpu.bus.win32.older_images[0];
+                assert_eq!(shared.bytes[place(hooked)], 0xFE, "{what}: the copy's hook");
+            }
+        }
+        // The image processes get now is of the table as it is.
+        let now = stubs::image(0, super::super::version::WindowsVersion::Win98Se);
+        let (mut cpu, mut process) = process_with_kernel32(&now.data);
+        mend_process(&mut cpu.bus, &mut process, None).unwrap();
+        assert!(process.older_images.is_empty());
+    }
+
+    /// Rust calls a KERNEL32 function where its export points, so that a
+    /// program's hook there sees the call. An older image's exports point
+    /// at the stubs in the first section.
+    #[test]
+    fn rust_calls_kernel32_where_its_exports_point() {
+        let dll = stubs::DLLS[0];
+        let place = |name: &str| dll.apis.iter().position(|a| a.name == name).unwrap();
+        let version = super::super::version::WindowsVersion::Win98Se;
+        let now = stubs::image(0, version);
+        let last = dll.apis.len() - 1;
+        let all: Vec<usize> = (0..last).collect();
+        for (data, own) in [
+            (now.data.clone(), true),
+            (kernel32_image(0x9000, &all), true),
+            (kernel32_image(0x1000, &all), false),
+        ] {
+            let whole = data == now.data;
+            let (mut cpu, mut process) = process_with_kernel32(&data);
+            mend_process(&mut cpu.bus, &mut process, None).unwrap();
+            let exports: HashMap<Vec<u8>, u32> =
+                loader::exports(&cpu.bus, &process.memory, dll.base)
+                    .into_iter()
+                    .collect();
+            cpu.bus.win32.processes.push(process);
+            cpu.bus.win32.running = 0;
+            for name in ["LoadLibraryExA", "WaitForSingleObject", "GetProcAddress"] {
+                let at = address(&cpu, 0, place(name));
+                assert_eq!(at, exports[name.as_bytes()], "{name}");
+                assert_eq!(at >= dll.base + 0x9000, own, "{name} at {at:X}");
+            }
+            // The system's own functions, those given as code, and one the
+            // image lacked, have the stub in the first section.
+            for api in [place("CallReturn"), place("GetLastError")] {
+                assert_eq!(address(&cpu, 0, api), stubs::stub_address(0, api));
+            }
+            if !whole {
+                assert_eq!(address(&cpu, 0, last), stubs::stub_address(0, last));
+            }
+        }
+    }
+
+    /// A KERNEL32 image of either layout whose exports are in an order no
+    /// table had fails the load, where its stubs would call other functions
+    /// than its program was bound to.
+    #[test]
+    fn a_kernel32_image_in_an_unknown_order_fails_the_load() {
+        let mut order: Vec<usize> = (0..stubs::DLLS[0].apis.len()).collect();
+        // ExitProcess and GetStdHandle.
+        order.swap(1, 2);
+        for first in [0x1000, 0x9000] {
+            let (mut cpu, mut process) = process_with_kernel32(&kernel32_image(first, &order));
+            let mended = mend_process(&mut cpu.bus, &mut process, None);
+            assert!(mended.is_err(), "exports at {first:X}");
+        }
     }
 
     #[test]
