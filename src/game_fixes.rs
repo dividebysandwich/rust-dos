@@ -1979,6 +1979,39 @@ macro_rules! rebel2_gus_helper {
     };
 }
 
+/// Orpheo's Curse expects 1024-byte scanlines in banked VESA mode 101h.
+/// When it reads a nonzero CRTC Offset, it writes the new pitch to that
+/// register. The Voodoo3's VESA scanout uses the video processor's stride
+/// instead, so it displays the 1024-byte rows at the original 640-byte
+/// pitch. Take the game's existing VBE 4F06h fallback for every CRTC
+/// Offset. DOS/4GW reads this code from AFRAID.EXE on the English v1.0 CD.
+const ORPHEO_VESA_PITCH: CodePatch = CodePatch {
+    checks: &[
+        // Read CRTC 13h and put its value in ECX before JECXZ.
+        Bytes {
+            at: 0x68A10,
+            bytes: &[0xEE, 0x66, 0xBA, 0xD5, 0x03, 0xEC, 0x0F, 0xB6, 0xC8],
+        },
+        // The fallback sets AX=4F06h, BX=0 and CX=1024 for INT 10h.
+        Bytes {
+            at: 0x68A42,
+            bytes: &[
+                0x66, 0xC7, 0x05, 0x94, 0x52, 0x00, 0x00, 0x06, 0x4F, 0x66, 0xC7, 0x05, 0x96, 0x52,
+                0x00, 0x00, 0x00, 0x00, 0x66, 0xC7, 0x05, 0x98, 0x52, 0x00, 0x00, 0x00, 0x04,
+            ],
+        },
+    ],
+    irq_handler: None,
+    patches: &[(
+        Bytes {
+            at: 0x68A19,
+            bytes: &[0xE3, 0x27],
+        },
+        &[0xEB, 0x27],
+    )],
+    data: &[],
+};
+
 /// The Gravis UltraSound setup of Rebel Assault II's launcher
 /// (LAUNCH\RA2.EXE on the first disc, which REBEL2.EXE starts; a DOS/4GW
 /// program). Addresses are in the file. The launcher keeps the card's
@@ -3632,6 +3665,17 @@ pub const FIXES: &[Fix] = &[
                 Shim::Win31DibCosts,
                 Shim::Win31ResourceCosts,
             ]),
+        },
+    },
+    Fix {
+        name: "orpheo-vesa-pitch",
+        game: "Are You Afraid of the Dark? The Tale of Orpheo's Curse",
+        reason: "the intro repeats across the screen when the VESA display's scanline length \
+                 does not follow the VGA Offset register",
+        kind: Kind::FileAtRead {
+            program: "AFRAID.EXE",
+            size: 573_163,
+            code: &ORPHEO_VESA_PITCH,
         },
     },
     Fix {
