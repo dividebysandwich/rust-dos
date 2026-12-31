@@ -904,7 +904,16 @@ fn account_with(
     if transformed {
         add_transformed(&mut d.clip_status, setup, verts, prims, rest, counting);
     } else {
-        add_vertices(&mut d.clip_status, setup, verts, prims, rest, counting, old, own);
+        add_vertices(
+            &mut d.clip_status,
+            setup,
+            verts,
+            prims,
+            rest,
+            counting,
+            old,
+            own,
+        );
     }
 }
 
@@ -2672,6 +2681,8 @@ mod tests {
     ) -> (u32, [f32; 4]) {
         const EMPTY: f32 = 1_000_000.0;
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        // Its HAL device reports no guard band.
+        *cpu.bus.vga.adapter = crate::video::adapter::Adapter::Voodoo3;
         let mut device = Device::new(version, 0, 0, 0, 1);
         device.model = if hal { 0 } else { 2 };
         device.set_state(crate::win32::ddraw::d3d::device::RS_EXTENTS, 1);

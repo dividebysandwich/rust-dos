@@ -2386,10 +2386,7 @@ pub fn clip_union(verts: &[Processed]) -> (u32, u32) {
 /// a w of 0 past the viewport's edge.
 pub fn extents(setup: &Setup, verts: &[Processed], left_out: u32) -> Option<[f32; 4]> {
     let mut e: Option<[f32; 4]> = None;
-    for v in verts
-        .iter()
-        .filter(|v| v.code & left_out == 0 && finite(v))
-    {
+    for v in verts.iter().filter(|v| v.code & left_out == 0 && finite(v)) {
         // Where `screen` puts it, without its colors and coordinates.
         let (x, y) = if v.tl {
             (v.clip[0], v.clip[1])
@@ -2402,9 +2399,9 @@ pub fn extents(setup: &Setup, verts: &[Processed], left_out: u32) -> Option<[f32
     e
 }
 
-/// The bounding rectangle of the corners that clipping gives the
-/// primitives `prims` in place of the vertices with a code of
-/// `left_out` (`clip_status::left_out`), which count in the clip
+/// The bounding rectangle of the corners that clipping, at the user's
+/// planes too, gives the primitives `prims` in place of the vertices with
+/// a code of `left_out` (`clip_status::left_out`), which count in the clip
 /// status's extents as the vertices kept do. Transformed vertices are cut
 /// at the viewport's sides alone, on the screen. An execute buffer's array
 /// may hold both kinds, so each primitive goes by its own vertices. A
@@ -2417,24 +2414,26 @@ pub fn cut_extents(
 ) -> Option<[f32; 4]> {
     let view = setup.view_map.rectangle();
     let b = setup.view_map.bounds;
-    // How far inside of each side `p` is, in the order of their codes'
-    // bits, for a primitive of transformed vertices (`tl`) or of others.
-    let inside = |tl: bool, p: [f32; 4]| -> [f32; 6] {
-        let [x, y, z, w] = p;
-        if tl {
-            [x - view[0], view[1] - x, y - view[2], view[3] - y, 0.0, 0.0]
-        } else {
-            [
-                x - b[0] * w,
-                b[1] * w - x,
-                b[3] * w - y,
-                y - b[2] * w,
-                z - b[4] * w,
-                b[5] * w - z,
-            ]
-        }
+    // How far inside of the side `side` or of the user's plane 6 before it
+    // `p` is, in the order of their codes' bits, for a primitive of
+    // transformed vertices (`tl`) or of others. A point has its place and
+    // its distances from the planes.
+    type Point = ([f32; 4], [f32; 6]);
+    let inside = |tl: bool, ([x, y, z, w], planes): Point, side: usize| match (side, tl) {
+        (0, true) => x - view[0],
+        (1, true) => view[1] - x,
+        (2, true) => y - view[2],
+        (3, true) => view[3] - y,
+        (_, true) => 0.0,
+        (0, _) => x - b[0] * w,
+        (1, _) => b[1] * w - x,
+        (2, _) => b[3] * w - y,
+        (3, _) => y - b[2] * w,
+        (4, _) => z - b[4] * w,
+        (5, _) => b[5] * w - z,
+        _ => planes[side - 6],
     };
-    let cuts = |side: usize| left_out >> side & 1 != 0;
+    let sides = (0..12usize).filter(|side| left_out >> side & 1 != 0);
     let vertex = |i: u32| verts.get(i as usize).filter(|v| finite(v));
     let mut e = None;
     // Each corner, and whether a cut made it.
@@ -2449,37 +2448,37 @@ pub fn cut_extents(
             continue;
         };
         let (points, tl) = if p.tl == q.tl && q.tl == r.tl {
-            ([p.clip, q.clip, r.clip], p.tl)
+            ([p, q, r].map(|v| (v.clip, v.planes)), p.tl)
         } else {
             let (v, tl) = one_kind(setup, [*p, *q, *r]);
-            (v.map(|v| v.clip), tl)
+            (v.map(|v| (v.clip, v.planes)), tl)
         };
         // Most have every corner inside, and nothing to cut.
-        let outside = |&p: &[f32; 4]| {
-            let d = inside(tl, p);
-            (0..6).any(|side| cuts(side) && d[side] < 0.0)
-        };
+        let outside = |&p: &Point| sides.clone().any(|side| inside(tl, p, side) < 0.0);
         if !points.iter().any(outside) {
             continue;
         }
         corners.clear();
         corners.extend(points[..n].iter().map(|&p| (p, false)));
-        for side in (0..6).filter(|&side| cuts(side)) {
+        for side in sides.clone() {
             next.clear();
             for (i, &(a, made)) in corners.iter().enumerate() {
                 let b = corners[(i + 1) % corners.len()].0;
-                let (da, db) = (inside(tl, a)[side], inside(tl, b)[side]);
+                let (da, db) = (inside(tl, a, side), inside(tl, b, side));
                 if da >= 0.0 {
                     next.push((a, made));
                 }
                 if (da < 0.0) != (db < 0.0) {
                     let t = da / (da - db);
-                    next.push((std::array::from_fn(|k| a[k] + (b[k] - a[k]) * t), true));
+                    let between = |a: f32, b: f32| a + (b - a) * t;
+                    let clip = std::array::from_fn(|k| between(a.0[k], b.0[k]));
+                    let planes = std::array::from_fn(|k| between(a.1[k], b.1[k]));
+                    next.push(((clip, planes), true));
                 }
             }
             std::mem::swap(&mut corners, &mut next);
         }
-        for &(p, _) in corners.iter().filter(|c| c.1) {
+        for &((p, _), _) in corners.iter().filter(|c| c.1) {
             let [x, y, ..] = if tl { p } else { setup.view_map.screen(p) };
             if x.is_finite() && y.is_finite() {
                 // `+ 0.0` makes a -0 a 0.
@@ -2874,6 +2873,18 @@ mod tests {
         assert_eq!(inside, Some([32.0, 32.0, 16.0, 16.0]));
         let cut = cut.unwrap();
         assert!(near(cut[0], 0.0) && near(cut[1], 64.0) && near(cut[3], 48.0));
+        // The user's plane x >= 0 cuts what the left side made: `plane
+        // x>=0, EXTENTS on, tri xleft`.
+        let mut verts = processed(
+            false,
+            [[-1.5, -0.5, 0.5], [0.5, -0.5, 0.5], [0.0, 0.5, 0.5]],
+        );
+        for v in &mut verts {
+            v.planes[0] = v.clip[0];
+        }
+        let out = hal | clip_status::PLANES;
+        let cut = cut_extents(&setup, &verts, &prims, out).unwrap();
+        assert!(near(cut[0], 32.0) && near(cut[3], 48.0), "{cut:?}");
         // A guard band leaves them: nothing is cut.
         let (inside, cut) = of(rgb, false, both);
         assert_eq!((inside, cut), (Some([-16.0, 80.0, 16.0, 48.0]), None));
@@ -2909,10 +2920,22 @@ mod tests {
         use super::super::clip_status;
         let setup = Setup {
             projection: [
-                1.0, 0.0, 0.0, 0.0, //
-                0.0, 1.0, 0.0, 0.0, //
-                0.0, 0.0, 10.0 / 9.5, 1.0, //
-                0.0, 0.0, -5.0 / 9.5, 0.0,
+                1.0,
+                0.0,
+                0.0,
+                0.0, //
+                0.0,
+                1.0,
+                0.0,
+                0.0, //
+                0.0,
+                0.0,
+                10.0 / 9.5,
+                1.0, //
+                0.0,
+                0.0,
+                -5.0 / 9.5,
+                0.0,
             ],
             view_map: ViewMap::dx7(0, 0, 64, 64, 0.0, 1.0),
             ..Setup::default()

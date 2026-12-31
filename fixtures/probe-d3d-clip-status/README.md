@@ -86,7 +86,8 @@ count.
   to transform count as inside and transformed ones change nothing in the
   status.
 - `IDirect3DDevice7`'s draws of triangles to transform are an exception.
-  On the HAL device they leave no intersection bit, whatever the vertices.
+  On the HAL device they leave no intersection bit, whatever the vertices,
+  in every line but one.
   On the RGB device they leave those of the four sides, but none once a
   vertex is past the near or far plane or one of the user's planes.
 - The rectangle grows by each draw, except with D3DDP_DONOTUPDATEEXTENTS
@@ -129,6 +130,9 @@ These lines of `results-rust-dos.txt` differ from DirectX 7's:
   `SetClipStatus` between them. The same triangle gives different bits in
   different places of the list, so rust-dos gives the bits of the
   vertices, as the other two interfaces and `ProcessVertices` do.
+- **`src vb left+in, range of 3` on `IDirect3DDevice7`'s HAL device.** It
+  alone of that device's triangles leaves an intersection bit, 1001h. In
+  rust-dos none does.
 - **`draw vb in+in made without CLIP` on the HAL device.** DirectX 7 adds
   64 to 64 and 0 to 0, which no vertex has. The same draw in list 7
   (`vb in twice, no CLIP`) adds nothing, as rust-dos does.
@@ -147,4 +151,4 @@ These lines of `results-rust-dos.txt` differ from DirectX 7's:
   of the two.
 - **`band` on the RGB devices.** rust-dos doesn't cut at their guard band,
   so a corner thousands of pixels out counts where it is, and it reports
-  no guard band for them.
+  no guard band for them (#3592).
