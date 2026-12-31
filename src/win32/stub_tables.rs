@@ -338,9 +338,32 @@ pub(super) fn lacking_export(
 /// when that image has no stub for it, which a call faults on.
 pub(crate) fn address(cpu: &Cpu, dll: usize, api: usize) -> u32 {
     match super::running(cpu) {
-        Some(process) => stub_address_in(process, dll, api).unwrap_or(0),
+        Some(process) => {
+            let first = stub_address_in(process, dll, api).unwrap_or(0);
+            export_in(&cpu.bus, process, dll, api, first).unwrap_or(first)
+        }
         None => address_for_new(&cpu.bus, dll, api),
     }
+}
+
+/// The stub that the export of function `api` of the built-in DLL `dll`
+/// points at in `process`, where that isn't the one at `first`, in the
+/// first section (`stubs::exported_stub`). Rust calls the exported one, so
+/// that a call goes through what a program wrote over it to hook the
+/// function. None for a function without one: one not exported, one given
+/// as code, or one in an image from before the exports had stubs of their
+/// own or before the function was added.
+fn export_in(bus: &Bus, process: &Process, dll: usize, api: usize, first: u32) -> Option<u32> {
+    let d = stubs::DLLS[dll];
+    let at = stubs::exported_stub(d, first)?;
+    let function = &d.apis[api];
+    if function.ordinal == 0 || !function.conv.is_trap() {
+        return None;
+    }
+    let module = process.modules.iter().find(|m| m.base == d.base)?;
+    let inside = (d.base..d.base + module.size).contains(&at);
+    let there = inside && loader::peek(bus, &process.memory, at, 1)? != [0];
+    there.then_some(at)
 }
 
 /// The address of the stub of function `api` of the built-in DLL `dll` in
@@ -1278,6 +1301,47 @@ mod tests {
         let (mut cpu, mut process) = process_with_kernel32(&now.data);
         mend_process(&mut cpu.bus, &mut process, None).unwrap();
         assert!(process.older_images.is_empty());
+    }
+
+    /// Rust calls a KERNEL32 function where its export points, so that a
+    /// program's hook there sees the call. An older image's exports point
+    /// at the stubs in the first section.
+    #[test]
+    fn rust_calls_kernel32_where_its_exports_point() {
+        let dll = stubs::DLLS[0];
+        let place = |name: &str| dll.apis.iter().position(|a| a.name == name).unwrap();
+        let version = super::super::version::WindowsVersion::Win98Se;
+        let now = stubs::image(0, version);
+        let last = dll.apis.len() - 1;
+        let all: Vec<usize> = (0..last).collect();
+        for (data, own) in [
+            (now.data.clone(), true),
+            (kernel32_image(0x9000, &all), true),
+            (kernel32_image(0x1000, &all), false),
+        ] {
+            let whole = data == now.data;
+            let (mut cpu, mut process) = process_with_kernel32(&data);
+            mend_process(&mut cpu.bus, &mut process, None).unwrap();
+            let exports: HashMap<Vec<u8>, u32> =
+                loader::exports(&cpu.bus, &process.memory, dll.base)
+                    .into_iter()
+                    .collect();
+            cpu.bus.win32.processes.push(process);
+            cpu.bus.win32.running = 0;
+            for name in ["LoadLibraryExA", "WaitForSingleObject", "GetProcAddress"] {
+                let at = address(&cpu, 0, place(name));
+                assert_eq!(at, exports[name.as_bytes()], "{name}");
+                assert_eq!(at >= dll.base + 0x9000, own, "{name} at {at:X}");
+            }
+            // The system's own functions, those given as code, and one the
+            // image lacked, have the stub in the first section.
+            for api in [place("CallReturn"), place("GetLastError")] {
+                assert_eq!(address(&cpu, 0, api), stubs::stub_address(0, api));
+            }
+            if !whole {
+                assert_eq!(address(&cpu, 0, last), stubs::stub_address(0, last));
+            }
+        }
     }
 
     /// A KERNEL32 image of either layout whose exports are in an order no

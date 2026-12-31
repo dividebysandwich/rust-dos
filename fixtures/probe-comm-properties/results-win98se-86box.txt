@@ -53,4 +53,40 @@ COM2 resized ok=1 error=12345
 10000000 00000001 000000FF 0000007F 1000FFFF
 1F07000F 0000162E 000004D2 00000000 00000000
 00000000 ABABABAB ABABABAB ABABABAB ABABABAB
+SetupComm 1 0=1 error=12345 tx=0 rx=1
+SetupComm 4096 1=1 error=12345 tx=1 rx=4096
+SetupComm 15 0=1 error=12345 tx=0 rx=15
+SetupComm 4096 15=0 error=6 tx=0 rx=4096
+SetupComm 16 0=1 error=12345 tx=0 rx=16
+SetupComm 4096 16=0 error=6 tx=0 rx=4096
+SetupComm 127 0=1 error=12345 tx=0 rx=127
+SetupComm 4096 127=0 error=6 tx=0 rx=4096
+SetupComm 1000 0=1 error=12345 tx=0 rx=1000
+SetupComm 4096 1000=0 error=6 tx=0 rx=4096
+SetupComm 4096 0=1 error=12345 tx=0 rx=4096
+SetupComm 4096 4096=0 error=6 tx=0 rx=4096
+SetupComm 16384 0=1 error=12345 tx=0 rx=16384
+SetupComm 4096 16384=0 error=6 tx=0 rx=4096
+SetupComm 32767 0=1 error=12345 tx=0 rx=32767
+SetupComm 4096 32767=0 error=6 tx=0 rx=4096
+SetupComm 32768 0=1 error=12345 tx=0 rx=32768
+SetupComm 4096 32768=0 error=6 tx=0 rx=4096
+SetupComm 65535 0=1 error=12345 tx=0 rx=65535
+SetupComm 4096 65535=0 error=6 tx=0 rx=4096
+SetupComm 65536 0=1 error=12345 tx=0 rx=65536
+SetupComm 4096 65536=0 error=6 tx=0 rx=4096
+SetupComm 100000 0=1 error=12345 tx=0 rx=100000
+SetupComm 4096 100000=0 error=6 tx=0 rx=4096
+SetupComm 1234 5678=0 error=6 tx=0 rx=1234
+reopened ok=1 error=12345
+00020040 00000001 00000000 00000000 00000000
+10000000 00000001 000000FF 0000007F 1000FFFF
+1F07000F 00000000 00001000 00000000 00000000
+00000000 ABABABAB ABABABAB ABABABAB ABABABAB
+ordinal 1 present=0 error=50
+ordinal 2 present=0 error=50
+ordinal 35 present=0 error=50
+ordinal 326 present=0 error=50
+ordinal 419 present=0 error=50
+ordinal 476 present=0 error=50
 done

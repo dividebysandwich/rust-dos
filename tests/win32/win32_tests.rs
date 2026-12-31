@@ -34057,6 +34057,7 @@ fn kernel32_has_windows_98s_ordinals_and_loads_16_bit_dlls() {
             "GetProcAddress",
             "QT_Thunk",
             "ExitProcess",
+            "GetLastError",
         ],
     )];
     let mut data = vec![0u8; 0x100];
@@ -34066,31 +34067,30 @@ fn kernel32_has_windows_98s_ordinals_and_loads_16_bit_dlls() {
     data[0x30..0x3B].copy_from_slice(b"GetVersion\0");
     let exe = program(BASE, false, imports, &data, |a, l| {
         let mut fail = a.create_label();
-        // GetProcAddress(KERNEL32, ordinal) is the function the program
-        // imported by that ordinal, and ordinal 476 is GetVersion.
+        // GetProcAddress gives none of KERNEL32's functions by ordinal,
+        // those the program imported by theirs and GetVersion (476)
+        // included, and says ERROR_NOT_SUPPORTED, as Windows 95 and 98 SE
+        // do (fixtures/probe-comm-properties).
         a.push(l.at(0x20) as i32)?;
         a.call(l.import(4))?;
         a.mov(esi, eax)?;
-        for (step, ordinal, slot) in [(1, 1, 3), (2, 35, 0), (3, 37, 2)] {
+        for (step, ordinal) in [(1, 1), (2, 35), (3, 476)] {
             a.push(ordinal)?;
             a.push(esi)?;
             a.call(l.import(5))?;
             a.mov(ebx, step)?;
-            a.cmp(eax, l.import(slot))?;
+            a.test(eax, eax)?;
+            a.jne(fail)?;
+            a.call(l.import(8))?;
+            a.cmp(eax, 50)?;
             a.jne(fail)?;
         }
         a.push(l.at(0x30) as i32)?;
         a.push(esi)?;
         a.call(l.import(5))?;
-        a.mov(edi, eax)?;
-        a.push(476)?;
-        a.push(esi)?;
-        a.call(l.import(5))?;
         a.mov(ebx, 4)?;
-        a.test(edi, edi)?;
+        a.test(eax, eax)?;
         a.je(fail)?;
-        a.cmp(eax, edi)?;
-        a.jne(fail)?;
         // LoadLibrary16("KRNL386.EXE"), an instance (32 or more).
         a.push(l.at(0) as i32)?;
         a.call(l.import(0))?;

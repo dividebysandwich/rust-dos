@@ -15,11 +15,11 @@
 //! states keep the stubs in memory, so tables are only added to at their
 //! ends, which `stub_tables.rs` holds them to.
 //!
-//! KERNEL32's image has the size and the place for its code that Windows'
-//! has (`Shape`), with the functions it exports there, though not at the
-//! addresses Windows has them at. Programs measure it: Monaco Grand Prix
-//! Racing Simulation 2 didn't look for its CD while the functions it
-//! imports were in KERNEL32's first pages.
+//! KERNEL32's image has the sizes that Windows' gives in its header, and a
+//! section of code that ends where Windows' does and holds the functions
+//! it exports (`Shape`), though not at Windows' addresses. Programs
+//! measure it: Monaco Grand Prix Racing Simulation 2 didn't look for its
+//! CD while the functions it imports were in KERNEL32's first pages.
 //!
 //! A few functions are x86 code instead (`Conv::Code`), as Windows has
 //! them: the code goes after the stubs and vtables, the export points at
@@ -252,8 +252,11 @@ const CODE_RVA: u32 = 0x1000;
 struct Shape {
     /// Where its section `.text` ends.
     text_end: u32,
-    /// Its header's SizeOfCode and SizeOfImage.
+    /// Its header's SizeOfCode, SizeOfInitializedData, BaseOfData and
+    /// SizeOfImage.
     code: u32,
+    data: u32,
+    data_base: u32,
     image: u32,
 }
 
@@ -278,12 +281,16 @@ fn shape(dll: &Dll, version: super::version::WindowsVersion) -> Option<Shape> {
         WindowsVersion::Win95 => Shape {
             text_end: 0x4_9548,
             code: 0x4_A200,
+            data: 0x1_AC00,
+            data_base: 0x4_C000,
             image: 0x6_8000,
         },
         // Windows 98's first edition hasn't been measured.
         WindowsVersion::Win98 | WindowsVersion::Win98Se => Shape {
             text_end: 0x5_5905,
             code: 0x5_6000,
+            data: 0x1_8A00,
+            data_base: 0x5_9000,
             image: 0x7_3000,
         },
     })
@@ -880,7 +887,9 @@ fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder
         debug_assert!(text.len() <= size as usize);
         b.skip_to(TEXT_RVA);
         b.section_sized(".text", text, size, executable);
-        b.size_of_code(shape.code).size_of_image(shape.image);
+        b.size_of_code(shape.code)
+            .data(shape.data, shape.data_base)
+            .size_of_image(shape.image);
     }
     for (i, api) in dll.apis.iter().enumerate() {
         if api.ordinal != 0 && super::version::exports(version, dll.name, api.name) {
@@ -1281,13 +1290,15 @@ mod tests {
     fn kernel32_has_the_shape_of_windows_own() {
         use super::super::version::WindowsVersion::*;
         let dll = DLLS[0];
-        for (version, code, size, text_end) in [
-            (Win95, 0x4_A200, 0x6_8000, 0x4_9548),
-            (Win98Se, 0x5_6000, 0x7_3000, 0x5_5905),
+        for (version, code, data, data_base, size, text_end) in [
+            (Win95, 0x4_A200, 0x1_AC00, 0x4_C000, 0x6_8000, 0x4_9548),
+            (Win98Se, 0x5_6000, 0x1_8A00, 0x5_9000, 0x7_3000, 0x5_5905),
         ] {
             let image = image(0, version);
             let pe = image.u32_at(0x3C).unwrap();
             assert_eq!(image.u32_at(pe + 0x1C).unwrap(), code);
+            assert_eq!(image.u32_at(pe + 0x20).unwrap(), data);
+            assert_eq!(image.u32_at(pe + 0x30).unwrap(), data_base);
             assert_eq!(image.headers.size_of_image, size);
             assert_eq!(image.data.len(), size as usize);
             let exports = image.exports().unwrap().unwrap();

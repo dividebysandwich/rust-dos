@@ -581,7 +581,10 @@ pub(super) fn disable_thread_library_calls(cpu: &mut Cpu, args: &[u32]) -> Optio
 /// the other DLL's, if the process has that DLL. Under Windows 98 SE a
 /// DLL mapped as data (LOAD_LIBRARY_AS_DATAFILE) has none to give, and
 /// the call fails with ERROR_INVALID_HANDLE (fixtures/probe-system-imports,
-/// the `dataproc` step).
+/// the `dataproc` step). KERNEL32 itself gives no function by ordinal,
+/// under Windows 95 as under 98 SE: the call fails with
+/// ERROR_NOT_SUPPORTED (fixtures/probe-comm-properties). A program can
+/// still import KERNEL32's functions by ordinal.
 pub(super) fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[module, name] = args else {
         unreachable!()
@@ -602,7 +605,12 @@ pub(super) fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         0..0x1_0000 => Wanted::Ordinal(name as u16),
         _ => Wanted::Name(string_at(cpu, name)?),
     };
-    let found = with_process(cpu, |p, bus| loader::find_export(bus, p, module, &wanted));
+    let by_ordinal = module == super::DLL.base && matches!(wanted, Wanted::Ordinal(_));
+    let found = if by_ordinal {
+        None
+    } else {
+        with_process(cpu, |p, bus| loader::find_export(bus, p, module, &wanted))
+    };
     if found.is_none() {
         // A program that stops for lack of a function often says nothing,
         // so the log names what it asked for. Some programs ask for one
@@ -618,10 +626,17 @@ pub(super) fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 format!("[W32] GetProcAddress: {dll} has no {wanted}")
             });
         }
-        set_error(cpu, ERROR_PROC_NOT_FOUND);
+        let error = if by_ordinal {
+            ERROR_NOT_SUPPORTED
+        } else {
+            ERROR_PROC_NOT_FOUND
+        };
+        set_error(cpu, error);
     }
     Some(found.unwrap_or(0))
 }
+
+const ERROR_NOT_SUPPORTED: u32 = 50;
 
 /// The resource errors.
 const ERROR_RESOURCE_DATA_NOT_FOUND: u32 = 1812;

@@ -18,6 +18,20 @@ static void put(const char *fmt, ...)
     WriteFile(file, line, lstrlenA(line), &n, NULL);
 }
 
+/* What SetupComm makes of a size: its result, and the queues after it. */
+static void sizes(HANDLE h, DWORD in, DWORD out)
+{
+    COMMPROP props;
+    int ok;
+    DWORD error;
+    SetLastError(12345);
+    ok = SetupComm(h, in, out);
+    error = GetLastError();
+    query(h, &props);
+    put("SetupComm %lu %lu=%d error=%lu tx=%lu rx=%lu\r\n", in, out, ok,
+        error, props.dwCurrentTxQueue, props.dwCurrentRxQueue);
+}
+
 static void check(const char *name, HANDLE h, WORD size)
 {
     union { COMMPROP props; DWORD words[20]; } data;
@@ -77,6 +91,36 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
             check("COM2 resized", port, 0);
             CloseHandle(port);
         } else put("open failed %lu\r\n", GetLastError());
+    }
+    if (query) {
+        static const DWORD size[] = {1, 15, 16, 127, 1000, 4096, 16384,
+                                     32767, 32768, 65535, 65536, 100000};
+        int i;
+        port = CreateFileA("COM1", GENERIC_READ | GENERIC_WRITE, 0,
+                           NULL, OPEN_EXISTING, 0, NULL);
+        if (port != INVALID_HANDLE_VALUE) {
+            for (i = 0; i < sizeof(size) / sizeof(size[0]); i++) {
+                sizes(port, size[i], 0);
+                sizes(port, 4096, size[i]);
+            }
+            sizes(port, 1234, 5678);
+            CloseHandle(port);
+            port = CreateFileA("COM1", GENERIC_READ | GENERIC_WRITE, 0,
+                               NULL, OPEN_EXISTING, 0, NULL);
+            check("reopened", port, 0);
+            CloseHandle(port);
+        }
+    }
+    {
+        static const int ordinal[] = {1, 2, 35, 326, 419, 476};
+        int i;
+        for (i = 0; i < sizeof(ordinal) / sizeof(ordinal[0]); i++) {
+            FARPROC at;
+            SetLastError(12345);
+            at = GetProcAddress(kernel, (LPCSTR)ordinal[i]);
+            put("ordinal %d present=%d error=%lu\r\n", ordinal[i], !!at,
+                GetLastError());
+        }
     }
     put("done\r\n");
     CloseHandle(file);

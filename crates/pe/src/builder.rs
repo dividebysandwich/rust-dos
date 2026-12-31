@@ -64,6 +64,8 @@ pub struct Builder {
     next: u32,
     /// The sizes the header gives when they aren't the sections' own.
     size_of_code: Option<u32>,
+    /// SizeOfInitializedData and BaseOfData.
+    data: Option<(u32, u32)>,
     size_of_image: u32,
     dirs: [DataDir; 16],
     exports: Vec<(Option<String>, u16, Target)>,
@@ -107,6 +109,7 @@ impl Builder {
             sections: Vec::new(),
             next: ALIGN,
             size_of_code: None,
+            data: None,
             size_of_image: 0,
             dirs: [DataDir::default(); 16],
             exports: Vec::new(),
@@ -172,6 +175,13 @@ impl Builder {
     /// sections.
     pub fn size_of_code(&mut self, size: u32) -> &mut Self {
         self.size_of_code = Some(size);
+        self
+    }
+
+    /// The header's SizeOfInitializedData and BaseOfData, where they
+    /// aren't those of the sections.
+    pub fn data(&mut self, size: u32, base: u32) -> &mut Self {
+        self.data = Some((size, base));
         self
     }
 
@@ -635,18 +645,18 @@ impl Builder {
         put16(out, opt, 0x010B);
         out[opt + 2] = 6;
         put32(out, opt + 4, self.size_of_code.unwrap_or_else(|| size_of(&code)));
-        put32(out, opt + 8, size_of(&|s| !code(s)));
+        let first_data = self.sections.iter().find(|s| !code(s)).map_or(0, |s| s.rva);
+        let (data, data_base) = self
+            .data
+            .unwrap_or_else(|| (size_of(&|s| !code(s)), first_data));
+        put32(out, opt + 8, data);
         put32(out, opt + 16, self.entry);
         put32(
             out,
             opt + 20,
             self.sections.iter().find(code).map_or(0, |s| s.rva),
         );
-        put32(
-            out,
-            opt + 24,
-            self.sections.iter().find(|s| !code(s)).map_or(0, |s| s.rva),
-        );
+        put32(out, opt + 24, data_base);
         put32(out, opt + 28, self.image_base);
         put32(out, opt + 32, ALIGN);
         put32(out, opt + 36, ALIGN);

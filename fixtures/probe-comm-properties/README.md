@@ -1,9 +1,11 @@
-# GetCommProperties on Windows 98 SE
+# GetCommProperties on Windows 95 and 98 SE
 
 Monaco Grand Prix Racing Simulation 2 looks up GetCommProperties by name
 while loading. This probe checks the export and what a program that calls
-it receives for a local serial port. It runs on the standard Windows 98
-SE machine of tools/guest_probe.py in 86Box 6.0.
+it receives for a local serial port. It ran in 86Box 6.0 on Windows 98
+SE, on the standard machine of tools/guest_probe.py, and on Windows 95
+OSR2.5, with `--set Video.gfxcard=voodoo3_3k_pci`, the card that system
+was installed with. The two logs are the same.
 
 Run build.cmd in this folder with Open Watcom set up. From the repository
 root, with RUST_DOS_86BOX set, run the following in a shell with the
@@ -31,9 +33,17 @@ checks on COM2. The short case changes the declared length only. All
 calls here supply 80 writable bytes, so these results do not establish
 how Windows handles a null or inaccessible destination.
 
+Closing a port and opening it again puts its queues back to 0 and 4096.
+
+SetupComm takes any receive queue from 1 to 100000 bytes, and
+GetCommProperties gives it back exactly. A transmit queue can be set
+once: after a call that takes it away again (0), each later one that asks
+for a transmit queue fails with error 6, though it sets the receive
+queue. The built-in SetupComm always succeeds (#5747).
+
 The name resolves. The reference DLL's PE ordinal is 326 according to
 src/win32/ordinals/kernel32_dll.txt. GetProcAddress by number on KERNEL32
-returns NULL for 326, and no ordinal from 315 through 340 resolves to
-the named address. The built-in loader's different treatment of ordinal
-lookups is tracked in #373. This probe never calls a numeric lookup's
-result.
+returns NULL with error 50 (ERROR_NOT_SUPPORTED) for 1, 2 and 35, which
+have no names on Windows 98 SE, and for 326, 419 and 476, which have. No
+ordinal from 315 through 340 resolves to the named address. This probe
+never calls a numeric lookup's result.
