@@ -220,6 +220,9 @@ fn write_environment(cpu: &mut Cpu, psp: u16, variables: &mut Vec<(String, Strin
     let old = cpu.bus.guest_read_16(at);
     let paragraphs = block.len().div_ceil(16) as u16;
     let Ok(segment) = crate::mcb::alloc(&mut cpu.bus, psp, paragraphs) else {
+        if cpu.bus.guest_faulted() {
+            return false;
+        }
         cpu.bus.log_string("[DOS] No memory for COMMAND.COM's changed environment");
         return true;
     };
@@ -232,7 +235,7 @@ fn write_environment(cpu: &mut Cpu, psp: u16, variables: &mut Vec<(String, Strin
     if old != 0 && crate::mcb::read_mcb(&mut cpu.bus, old - 1).owner == psp {
         let _ = crate::mcb::free(&mut cpu.bus, old);
     }
-    true
+    !cpu.bus.guest_faulted()
 }
 
 /// SERVICE_COMMAND: take the result of what the program did last and tell
@@ -450,11 +453,16 @@ pub fn process_ended(cpu: &mut Cpu, psp: u16) {
 }
 
 /// Whether the COMMAND.COM of the process `psp` runs and waits for a key
-/// or a line typed at it.
+/// or a line typed at it, and goes on with nothing else: a CHOICE with a
+/// time (/T), which batch files use to wait for some seconds, goes on.
 pub fn waits_for_key(cpu: &Cpu, psp: u16) -> bool {
     let at = cpu.psp_address(psp);
     let shell = cpu.secondary_shells.iter().rfind(|s| s.psp == psp && s.at == at);
-    shell.is_some_and(|s| matches!(s.asked, Asked::Key | Asked::Line))
+    shell.is_some_and(|s| match (s.asked, &s.wait) {
+        (Asked::Line, _) => true,
+        (Asked::Key, Some(wait)) => !wait.ends_by_itself(),
+        _ => false,
+    })
 }
 
 /// Write what EXEC needs into the program's memory: the path, the command

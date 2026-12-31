@@ -255,10 +255,10 @@ pub fn spawn(
     environment: Vec<String>,
 ) -> Result<Spawned, String> {
     let made = ensure_process(cpu, environment.clone())?;
-    let shared = std::mem::replace(&mut super::win16(cpu).environment, environment);
-    let created = load_program(cpu, path)
-        .and_then(|(index, inits)| create_task(cpu, index, &inits, arguments, show, parent));
-    super::win16(cpu).environment = shared;
+    let created = with_environment(cpu, environment, |cpu| {
+        load_program(cpu, path)
+            .and_then(|(index, inits)| create_task(cpu, index, &inits, arguments, show, parent))
+    });
     match created {
         Ok(i) => Ok(spawned(cpu, i)),
         Err(e) => {
@@ -268,6 +268,23 @@ pub fn spawn(
             Err(e)
         }
     }
+}
+
+/// `run` with `environment` in the place of the Win16 process's, if there is
+/// one: a task made meanwhile gets it, and modules are looked for on its
+/// PATH.
+fn with_environment<T>(
+    cpu: &mut Cpu,
+    environment: Vec<String>,
+    run: impl FnOnce(&mut Cpu) -> T,
+) -> T {
+    if super::win16_ref(cpu).is_none() {
+        return run(cpu);
+    }
+    let shared = std::mem::replace(&mut super::win16(cpu).environment, environment);
+    let result = run(cpu);
+    super::win16(cpu).environment = shared;
+    result
 }
 
 /// What `spawn` made of the task at `i` in `State::tasks`.
@@ -1637,6 +1654,28 @@ pub const EXEC_BY_WIN_EXEC: u32 = 2;
 /// which gives the caller what `exec` would have.
 pub const EXEC_BOOTING: u16 = 0xFFFF;
 
+/// The environment of the running task, from the block that its PDB names
+/// at 2Ch (GetDOSEnvironment's): a program it starts gets a duplicate of
+/// it, as the Windows 3.1 SDK's LoadModule says of a LOADPARMS whose segEnv
+/// is 0. The Win16 process's where there is no task or block.
+fn caller_environment(cpu: &Cpu) -> Vec<String> {
+    let psp = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].psp);
+    let block = match psp {
+        0 => 0,
+        _ => super::read_16(cpu, super::lin(cpu, psp, 0x2C)),
+    };
+    if block == 0 {
+        return super::win16_ref(cpu).map_or(Vec::new(), |p| p.environment.clone());
+    }
+    // An environment is at most 32 KB.
+    let bytes = super::peek_upto(cpu, super::lin(cpu, block, 0), 0x8000);
+    bytes
+        .split(|&b| b == 0)
+        .take_while(|entry| !entry.is_empty())
+        .map(crate::dosstr::from_bytes)
+        .collect()
+}
+
 /// WinExec and EXEC from the running task: the program at `path`, or
 /// found where LoadModule looks for it (`module::find_program`), as a new
 /// task, unless it is loaded already and not MULTIPLEDATA
@@ -1660,7 +1699,7 @@ pub fn exec(
     caller: u32,
 ) -> Result<Started, u16> {
     let parent = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].handle);
-    let environment = super::win16_ref(cpu).map_or(Vec::new(), |p| p.environment.clone());
+    let environment = caller_environment(cpu);
     // A library that is loaded already is found by its name alone, even
     // for the path of another file: nothing starts then, whatever that file
     // is. Only WinExec and EXEC of a file that DOS runs by its extension start
@@ -1678,7 +1717,10 @@ pub fn exec(
             process: None,
         });
     }
-    let (path, file) = module::find_program(cpu, path).ok_or(2u16)?;
+    let found = with_environment(cpu, environment.clone(), |cpu| {
+        module::find_program(cpu, path)
+    });
+    let (path, file) = found.ok_or(2u16)?;
     // The module's path as Windows keeps it, whatever form the caller
     // gave: full, with backslashes (D:/METAL.EXE is D:\METAL.EXE), which
     // GetModuleFileName gives and the module's DLLs are looked for by.
@@ -1711,11 +1753,12 @@ pub fn exec(
             process: None,
         });
     }
-    let made = match ensure_process(cpu, environment) {
+    let made = match ensure_process(cpu, environment.clone()) {
         Ok(made) => made,
         Err(message) => return Err(exec_error(cpu, &path, &message)),
     };
-    let (index, inits) = match load_program(cpu, &path) {
+    let loaded = with_environment(cpu, environment.clone(), |cpu| load_program(cpu, &path));
+    let (index, inits) = match loaded {
         Ok(loaded) => loaded,
         Err(message) => {
             if made {
@@ -1733,7 +1776,9 @@ pub fn exec(
         module::boot(cpu, module, resume, thunk::THEN_EXEC_BOOTED, data);
         return Err(EXEC_BOOTING);
     }
-    let created = create_task(cpu, index, &inits, arguments, show, parent);
+    let created = with_environment(cpu, environment, |cpu| {
+        create_task(cpu, index, &inits, arguments, show, parent)
+    });
     exec_started(cpu, &path, created)
 }
 
@@ -1799,7 +1844,10 @@ pub fn then_exec_booted(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Conte
     let (path, created) = match super::module_index(cpu, module) {
         Some(index) => {
             let path = cpu.bus.win32.win16.modules[index].path.clone();
-            let created = create_task(cpu, index, &inits, &arguments, show, parent);
+            let environment = caller_environment(cpu);
+            let created = with_environment(cpu, environment, |cpu| {
+                create_task(cpu, index, &inits, &arguments, show, parent)
+            });
             if let Ok(t) = created {
                 let owner = cpu.bus.win32.win16.tasks[t].handle;
                 give_segments(cpu, index, caller_task, owner);
@@ -1914,6 +1962,27 @@ fn exec_win32(
 pub fn exit(cpu: &mut Cpu, code: u16, ctx: &Context) {
     if !super::notify::exit(cpu, code, ctx) {
         end(cpu, code);
+    }
+}
+
+/// The Win16 process ends with `code`. Unless its last task's end ended it,
+/// tasks still run, as when one calls a function the system doesn't have
+/// (`win32::fatal`): they end with it, and their starters learn of it as
+/// from `end`. A DOS program that waits for one would never go on.
+pub fn process_ending(cpu: &mut Cpu, code: u32) {
+    let tasks = cpu.bus.win32.win16.tasks.iter();
+    // A Win32 process's client (`client_task`) has no process object.
+    let left = tasks.filter(|t| t.exit_code.is_none() && t.module != 0);
+    let left: Vec<u32> = left.map(|t| t.process_object).collect();
+    for id in left {
+        let objects = &mut cpu.bus.win32.objects;
+        if let Some(object) = objects.get_mut(id)
+            && let Kind::Process { exit_code, .. } = &mut object.kind
+        {
+            *exit_code = Some(code);
+        }
+        objects.release(id);
+        crate::win32::dosvm::children::process_ended(cpu, id);
     }
 }
 

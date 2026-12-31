@@ -447,6 +447,28 @@ pub enum ShellWait {
     Settings { requests: Vec<(String, String, String)>, until: u64 },
 }
 
+impl ShellWait {
+    /// Whether it ends without a key too: at a time, or once what it waits
+    /// for has happened.
+    pub fn ends_by_itself(&self) -> bool {
+        match self {
+            ShellWait::Choice(choice) => choice.timeout.is_some(),
+            ShellWait::Lan { .. }
+            | ShellWait::LanList { .. }
+            | ShellWait::Post(_)
+            | ShellWait::Almanac { .. }
+            | ShellWait::Settings { .. } => true,
+            ShellWait::Pause
+            | ShellWait::Line(_)
+            | ShellWait::MakeImg(_)
+            | ShellWait::More(_)
+            | ShellWait::Edit(_)
+            | ShellWait::Rc(_)
+            | ShellWait::Dir(_) => false,
+        }
+    }
+}
+
 /// A CHOICE waiting for a key.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Choice {

@@ -1956,6 +1956,10 @@ fn bop(cpu: &mut Cpu, kind: u8, vector: u8) {
     }
     match kind {
         0x38 => {
+            if (*cpu.waits_at).is_some_and(|(cs, eip, _)| (cs, eip) == trap) {
+                *cpu.waits_at = None;
+            }
+            let key_waits = cpu.bus.key_waits;
             cpu.bus.clear_disk_time();
             crate::interrupts::enter_hle(cpu, vector);
             crate::interrupts::handle_hle(cpu, vector);
@@ -1997,6 +2001,8 @@ fn bop(cpu: &mut Cpu, kind: u8, vector: u8) {
                     // wait loops have them; the caller's flags come back with
                     // its return frame.
                     cpu.set_cpu_flag(CpuFlags::IF, true);
+                    let key = cpu.bus.key_waits != key_waits;
+                    *cpu.waits_at = Some((cpu.cs(), cpu.eip(), key));
                 }
             } else if disk_time > 0 {
                 // Slow disk access: the service returns once it's done.

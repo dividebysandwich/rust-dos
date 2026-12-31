@@ -11,6 +11,7 @@ use iced_x86::code_asm::*;
 use rust_dos::cpu::{Cpu, HostConsole};
 use rust_dos::exec::{NoHook, StopReason, run_batch};
 use rust_dos::savestate::machine as snapshot;
+use rust_dos::video::{self, Frame, VideoMode};
 use rust_dos_pe::{self as pe, Builder, Imp};
 use std::fs;
 use std::path::PathBuf;
@@ -264,8 +265,17 @@ impl Program {
 /// AX=4B00h, adds "X " and the AX that AH=4Dh gave to the log, and ends
 /// with its AL.
 fn exec_com(program: &str) -> Vec<u8> {
+    exec_com_with(program, &[], None)
+}
+
+/// `exec_com`, which runs the code `first` before the start, and after it
+/// waits for a key with the interrupt and function `key`.
+fn exec_com_with(program: &str, first: &[u8], key: Option<(i32, i32)>) -> Vec<u8> {
     let (name, tail, block, log, text) = (0x200, 0x240, 0x250, 0x260, 0x270);
     let mut a = CodeAssembler::new(16).unwrap();
+    if !first.is_empty() {
+        a.db(first).unwrap();
+    }
     a.mov(ah, 0x4A).unwrap();
     a.mov(bx, 0x1000).unwrap();
     a.int(0x21).unwrap();
@@ -279,6 +289,10 @@ fn exec_com(program: &str) -> Vec<u8> {
     a.mov(ah, 0x4D).unwrap();
     a.int(0x21).unwrap();
     a.mov(word_ptr(text + 2), ax).unwrap();
+    if let Some((interrupt, function)) = key {
+        a.mov(ah, function).unwrap();
+        a.int(interrupt).unwrap();
+    }
     a.mov(ax, 0x3D42).unwrap();
     a.mov(dx, log).unwrap();
     a.int(0x21).unwrap();
@@ -374,6 +388,17 @@ impl Machine {
         String::from_utf8(fs::read(self.base.join(name)).unwrap()).unwrap()
     }
 
+    /// Whether the desktop, or another mode of Windows', is on the screen.
+    fn shows_windows(&self) -> bool {
+        self.cpu.bus.video_mode == VideoMode::Vesa
+    }
+
+    /// Run for `ms` more, the shell not coming back meanwhile.
+    fn run_for(&mut self, ms: u64) {
+        let end = self.cpu.bus.clock.now_micros() + ms * 1000;
+        assert!(self.run_until(|m| m.cpu.bus.clock.now_micros() >= end));
+    }
+
     /// The text in the first rows of the text screen.
     fn text(&self) -> String {
         let cells = self.cpu.bus.text_mem()[..80 * 25 * 2].chunks(2);
@@ -455,8 +480,9 @@ fn a_batch_file_goes_on_beside_a_program_with_windows() {
 }
 
 /// A Windows 3.1 program's DOS program starts Windows programs too (#5272).
-/// The task is held until the DOS program has ended, and the one with
-/// windows goes on beside them.
+/// From the first one on the task goes on beside the DOS program, whose
+/// WinExec has returned, and doesn't wait for its end: a console program
+/// that sends the task's window a message would never end otherwise.
 #[test]
 fn a_windows_31_programs_batch_file_starts_windows_programs() {
     let mut code = win16::Code::new();
@@ -488,7 +514,35 @@ fn a_windows_31_programs_batch_file_starts_windows_programs() {
     });
     let text = fs::read_to_string(base.borrow().join("LOG.TXT")).unwrap();
     let ends: Vec<&str> = text.lines().filter(|l| !l.contains('|')).collect();
-    assert_eq!(ends, ["C ends", "at least 5", "N ends", "G ends"], "{log}");
+    assert_eq!(ends, ["N ends", "C ends", "at least 5", "G ends"], "{log}");
+}
+
+/// A Windows 3.1 program that a batch file starts has the batch file's
+/// variables, and so have the programs it starts, 16-bit and 32-bit ones,
+/// though they run in the one Win16 process.
+#[test]
+fn a_batch_files_variables_reach_the_programs_of_a_windows_31_program() {
+    let starts = |name: &str, command: &str| {
+        let mut code = win16::Code::new();
+        let at = code.here() + 2;
+        code.push_far(0).push(1).call("KERNEL", 166); // WinExec
+        code.emit(&[0xB0, 0x00]).exit_al();
+        let here = code.here();
+        code.emit(command.as_bytes()).patch(at, here);
+        win16::program_named(name, &code, win16::CODE)
+    };
+    let files = [
+        ("A16.EXE", starts("A16", "C:\\B16.EXE\0")),
+        ("B16.EXE", starts("B16", "C:\\G.EXE\0")),
+        ("G.EXE", GUI.build()),
+        (
+            "B.BAT",
+            batch(&["set PRB=one", "A16", "set PRB=two", "A16"]),
+        ),
+    ];
+    let log = machine("dos_child_env16", starter("C:\\B.BAT"), &files).finish();
+    let got = |value: &str| log.iter().filter(|l| l.ends_with(value)).count();
+    assert_eq!((got("|one"), got("|two")), (1, 1), "{log:?}");
 }
 
 /// The files that a command line gives the program for its standard input
@@ -744,4 +798,178 @@ fn a_dos_program_that_waits_for_a_key_shows_the_window_of_its_program() {
     machine.cpu.bus.keyboard_buffer.push_back(0x1C0D);
     let log = machine.finish();
     assert_eq!(log[1..], ["G ends", "B", "T got 00", "T ends"], "{log:?}");
+}
+
+/// A DOS program that waits for a key in a BIOS or DOS call, INT 16h
+/// AH=00h or INT 21h AH=08h, stands aside for the window of the program it
+/// started too. The call runs in the ROM, where the DOS program's turn
+/// never ended: the Windows program didn't run until a key came. The DOS
+/// program hid its text cursor, which is still hidden after the window.
+#[test]
+fn a_dos_program_in_a_call_that_waits_for_a_key_shows_the_window() {
+    let hides_cursor = [0xB4, 0x01, 0xB9, 0x00, 0x20, 0xCD, 0x10];
+    for (test, key) in [
+        ("dos_child_bios_key", (0x16, 0x00)),
+        ("dos_child_dos_key", (0x21, 0x08)),
+    ] {
+        let shows = Program {
+            window: true,
+            ..GUI
+        };
+        let waits = exec_com_with("G.EXE", &hides_cursor, Some(key));
+        let files = [("G.EXE", shows.build()), ("X.COM", waits)];
+        let mut machine = machine(test, starter("C:\\X.COM"), &files);
+        assert!(machine.run_until(Machine::shows_windows), "{test}");
+        assert!(
+            machine.run_until(|m| m.log().contains("G ends") && !m.shows_windows()),
+            "{test}"
+        );
+        assert!(!machine.log().contains("\nX "), "{}", machine.log());
+        let cursor_start = machine.cpu.bus.vga.crtc_regs[0x0A];
+        assert_ne!(cursor_start & 0x20, 0, "{test}: the cursor shows");
+        machine.cpu.bus.keyboard_buffer.push_back(0x1C0D);
+        let log = machine.finish();
+        assert_eq!(log[1..], ["G ends", "X \0\0", "T got 00", "T ends"]);
+    }
+}
+
+/// CHOICE /T goes on by itself after its time, which is how a batch file
+/// waits for some seconds. It doesn't stand aside for a window: the batch
+/// file goes on while the program it started runs.
+#[test]
+fn a_choice_with_a_time_goes_on_beside_a_window() {
+    let shows = Program {
+        window: true,
+        ms: 4000,
+        ..GUI
+    };
+    let lines = ["G", "choice /c:yn /t:y,1", "echo B>>C:\\LOG.TXT"];
+    let files = [("G.EXE", shows.build()), ("B.BAT", batch(&lines))];
+    let log = machine("dos_child_choice", starter("C:\\B.BAT"), &files).finish();
+    assert_eq!(log[1..], ["B", "T got 00", "T ends", "G ends"], "{log:?}");
+}
+
+/// A program with windows that shows none, such as one that works in the
+/// background, doesn't keep the batch file that started it from the key it
+/// waits for, though the window of the program that started the batch file
+/// has been on the screen.
+#[test]
+fn a_dos_program_has_its_key_beside_a_program_that_shows_no_window() {
+    let t = Program {
+        window: true,
+        ..starter("C:\\B.BAT")
+    };
+    let shows = Program {
+        name: 'S',
+        window: true,
+        ..CONSOLE
+    };
+    let background = Program { ms: 6000, ..GUI };
+    let lines = ["S", "G", "pause", "echo B>>C:\\LOG.TXT"];
+    let files = [
+        ("S.EXE", shows.build()),
+        ("G.EXE", background.build()),
+        ("B.BAT", batch(&lines)),
+    ];
+    let mut machine = machine("dos_child_background", t, &files);
+    assert!(machine.run_until(|m| m.log().contains("\nG ")));
+    machine.run_for(1000);
+    assert!(!machine.shows_windows(), "{}", machine.log());
+    machine.cpu.bus.keyboard_buffer.push_back(0x1C0D);
+    let mut log = machine.finish();
+    log.retain(|line| !line.contains('|'));
+    let expected = ["S ends", "B", "T got 00", "T ends", "G ends"];
+    assert_eq!(log, expected);
+}
+
+/// SET in a batch file changes a variable whose name the program that
+/// started the batch file gave in small letters: what it set is what a
+/// later line gets.
+#[test]
+fn a_batch_file_sets_a_variable_it_got_in_small_letters() {
+    let t = Program {
+        environment: Some("Mixed=1\0\0"),
+        ..starter("C:\\B.BAT")
+    };
+    let lines = [
+        "echo %mixed%>>C:\\LOG.TXT",
+        "set MIXED=2",
+        "echo %mixed%>>C:\\LOG.TXT",
+    ];
+    let log = machine("dos_child_mixed_case", t, &[("B.BAT", batch(&lines))]).finish();
+    assert_eq!(log, ["1", "2", "T got 00", "T ends"]);
+}
+
+/// A DOS program (a COM file) that ends with 1 if the XMS driver has a free
+/// block of 1 MB (function 08h), else with 0.
+fn has_xms_com() -> Vec<u8> {
+    vec![
+        0xB8, 0x10, 0x43, 0xCD, 0x2F, // MOV AX, 4310h; INT 2Fh
+        0x89, 0x1E, 0x40, 0x01, // MOV [140h], BX
+        0x8C, 0x06, 0x42, 0x01, // MOV [142h], ES
+        0xB4, 0x08, 0xFF, 0x1E, 0x40, 0x01, // MOV AH, 8; CALL FAR [140h]
+        0x3D, 0x00, 0x04, // CMP AX, 1024
+        0xB8, 0x00, 0x4C, // MOV AX, 4C00h
+        0x72, 0x02, 0xB0, 0x01, // JB +2; MOV AL, 1
+        0xCD, 0x21,
+    ]
+}
+
+/// The DOS programs of a batch file have extended memory beside a program
+/// with windows that it started, and after a program that couldn't start,
+/// as every DOS box of Windows 98 has.
+#[test]
+fn a_batch_files_dos_programs_keep_extended_memory() {
+    let mut library = CONSOLE.build();
+    let pe = u32::from_le_bytes(library[0x3C..0x40].try_into().unwrap()) as usize;
+    library[pe + 23] |= 0x20; // IMAGE_FILE_DLL: it can't start.
+    for (test, first) in [("dos_child_xms_gui", "G"), ("dos_child_xms_failed", "BAD")] {
+        let lines = [first, "XMS", "if errorlevel 1 echo memory>>C:\\LOG.TXT"];
+        let files = [
+            ("G.EXE", GUI.build()),
+            ("BAD.EXE", library.clone()),
+            ("XMS.COM", has_xms_com()),
+            ("B.BAT", batch(&lines)),
+        ];
+        let mut log = machine(test, starter("C:\\B.BAT"), &files).finish();
+        log.retain(|line| !line.contains('|') && line != "G ends");
+        assert_eq!(log, ["memory", "T got 00", "T ends"], "{test}");
+    }
+}
+
+/// The desktop that comes on the screen for a DOS program's program is
+/// painted there, also after the DOS program showed a VESA mode, for which
+/// GDI drew into a copy of the desktop.
+#[test]
+fn the_desktop_is_painted_after_a_dos_programs_vesa_mode() {
+    let vesa_and_back = [
+        0xB8, 0x02, 0x4F, 0xBB, 0x01, 0x01, 0xCD, 0x10, // INT 10h AX=4F02h BX=0101h
+        0x1E, 0x6A, 0x40, 0x1F, // PUSH DS; PUSH 40h; POP DS
+        0x8B, 0x1E, 0x6C, 0x00, // MOV BX, [6Ch]
+        0xA1, 0x6C, 0x00, 0x29, 0xD8, // MOV AX, [6Ch]; SUB AX, BX
+        0x3D, 0x06, 0x00, 0x72, 0xF6, // CMP AX, 6; JB the MOV AX
+        0x1F, 0xB8, 0x03, 0x00, 0xCD, 0x10, // POP DS; MOV AX, 3; INT 10h
+    ];
+    let shows = Program {
+        window: true,
+        ms: 1500,
+        ..CONSOLE
+    };
+    let files = [
+        ("C.EXE", shows.build()),
+        ("X.COM", exec_com_with("C.EXE", &vesa_and_back, None)),
+    ];
+    let mut machine = machine("dos_child_after_vesa", starter("C:\\X.COM"), &files);
+    assert!(machine.run_until(|m| m.log().contains("\nC ") && m.shows_windows()));
+    machine.run_for(500);
+    assert!(machine.shows_windows() && !machine.log().contains("C ends"));
+    let (width, height) = video::frame_size(&machine.cpu.bus);
+    let mut frame = Frame::new(width, height);
+    video::render_screen(&mut frame, &machine.cpu.bus);
+    let painted = frame.rgba.chunks(4).filter(|p| p[..3] != [0, 0, 0]).count();
+    assert!(
+        painted > frame.rgba.len() / 8,
+        "{painted} pixels that aren't black"
+    );
+    machine.finish();
 }

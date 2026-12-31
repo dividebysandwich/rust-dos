@@ -33,6 +33,20 @@ pub const SHELL_STACK: u16 = 0x0F00;
 /// DOS path, its count word and its terminator.
 const MAX_PATH: usize = 128 + 3;
 
+/// The CPU section's version that added where a service waits
+/// (`Cpu::waits_at`).
+pub const WAITS_SAVED: u16 = 5;
+
+/// The value of the variable `name`, in any case, in `environment`: of the
+/// one SET makes, whose name is in capitals, before one whose name a
+/// Windows program gave in small letters, which SET leaves as it is.
+pub fn variable<'a>(environment: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    let capitals = name.to_ascii_uppercase();
+    let set = environment.iter().find(|(n, _)| *n == capitals);
+    let given = || (environment.iter()).find(|(n, _)| n.eq_ignore_ascii_case(name));
+    set.or_else(given).map(|(_, value)| value.as_str())
+}
+
 /// Where a program goes (see `load_executable`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Placement {
@@ -732,6 +746,11 @@ pub struct Cpu {
     /// Set by a BIOS or DOS service that has to wait (for a keystroke): the
     /// service trap runs again instead of returning to the caller.
     pub hle_retry: bool,
+    /// The CS and EIP of the trap of the BIOS or DOS service that had to
+    /// wait last and runs again, and whether it waits for a key
+    /// (`waiting_service`). `hle_retry` and `idle` say so only until the
+    /// trap is done.
+    pub waits_at: crate::savestate::Since<WAITS_SAVED, Option<(u16, u32, bool)>>,
     /// The core that runs instructions, see `dynamic_active`.
     pub core: CoreMode,
     /// A program switched to protected mode since it started: `cycles=auto`
@@ -1007,6 +1026,7 @@ impl Cpu {
             exception_places_per_vector: [0; 32],
             idle: false,
             hle_retry: false,
+            waits_at: crate::savestate::Since(None),
             core: CoreMode::initial(),
             pm_latched: false,
             code386: 0,
@@ -1098,6 +1118,14 @@ impl Cpu {
     pub fn hle_wait(&mut self) {
         self.hle_retry = true;
         self.idle = true;
+    }
+
+    /// Whether the processor is at the trap of a BIOS or DOS service that
+    /// has to wait and runs again (`hle_wait`), and if so whether for a key.
+    pub fn waiting_service(&self) -> Option<bool> {
+        let here = (self.cs(), self.eip());
+        let (cs, eip, key) = (*self.waits_at)?;
+        ((cs, eip) == here).then_some(key)
     }
 
     /// Print with `print` on the screen only, not on the host's terminal
@@ -2710,10 +2738,7 @@ impl Cpu {
 
     /// A variable of the master environment.
     pub fn get_env(&self, name: &str) -> Option<&str> {
-        self.environment
-            .iter()
-            .find(|(n, _)| n.eq_ignore_ascii_case(name))
-            .map(|(_, v)| v.as_str())
+        variable(&self.environment, name)
     }
 
     /// Set a variable of the master environment, or remove it when `value`

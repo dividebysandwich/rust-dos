@@ -1319,8 +1319,9 @@ again, or the mode DirectDraw or Glide set is set again, with DirectDraw's
 surfaces lost, and the Windows programs go on. A Win32 program that waits
 for the one it started (WaitForSingleObject, GetExitCodeProcess, a loop
 looking for a file the program writes) first finds it running and then
-ended. A Win16 task (GetModuleUsage of WinExec's 33) finds it ended. The
-files it wrote are on the same drives.
+ended. A Win16 task (GetModuleUsage of WinExec's 33) finds it ended,
+unless it started a Windows program, from which on the task takes turns
+with it. The files it wrote are on the same drives.
 
 Before EXEC, the DOS process's memory block is cut down to what it uses
 (its PSP, its DOS stub and its stack), so the program gets the rest of
@@ -1396,16 +1397,17 @@ table entry, so both have one file position.
 A DOS program that a Windows program starts while the session's DOS program
 waits for its console program runs over it (`State::under`), and the one
 below goes on after its end. The memory lent to the DOS program is taken
-back for the Windows program as far as it is still free, and lent again
-after a console program. TerminateProcess of the DOS program ends its
-console program too.
+back for the Windows program as far as it is still free. It is lent again
+after a console program, and half of it beside a program with windows.
+TerminateProcess of the DOS program ends its console program too.
 
 The DOS program keeps the screen beside a program with windows until it
-ends or waits for a key. Then, or while it waits for a console program, a
-Windows program that wants the desktop or a mode of its own gets the
-screen, and the DOS program's text comes back when it goes on. Windows 98
-SE shows both on its desktop. A DOS program in a graphics mode keeps the
-screen.
+ends, or waits for a key while that program, or one started since, shows a
+window. A CHOICE with a time (/T) goes on by itself and doesn't count as
+waiting. Then, or while it waits for a console program, a Windows program
+that wants the desktop or a mode of its own gets the screen, and the DOS
+program's text comes back when it goes on. Windows 98 SE shows both on its
+desktop. A DOS program in a graphics mode keeps the screen.
 
 ### What is missing
 

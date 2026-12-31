@@ -64,10 +64,10 @@
 //! processes in its machine as at their own end.
 //!
 //! A Win16 task's DOS program starts when the service that started it
-//! returns, and the task goes on after it has ended, having been told
-//! that the program started. So a task that waits for the one it
-//! started (GetModuleUsage, a loop looking for a file the program
-//! writes) finds it ended.
+//! returns, and the task goes on after it has ended, or once it starts a
+//! Windows program (children.rs), having been told that the program
+//! started. So a task that waits for the one it started (GetModuleUsage,
+//! a loop looking for a file the program writes) finds it ended.
 //!
 //! The DOS program can start Windows programs itself (children.rs). While
 //! it waits for a console program, the Windows threads have all the time,
@@ -778,16 +778,16 @@ pub fn resume_after_last_process(cpu: &mut Cpu) -> bool {
 /// no point the system's code waits for (`at_rest`). Not in the
 /// BIOS's code, or in a DPMI client's code at a level other than 3. A
 /// BIOS or DOS service that waits for a key runs its trap again until one
-/// comes (`Cpu::hle_retry`, `Cpu::idle`), which goes on in the program's
-/// next turn: a program that waits for input gives the Windows threads
-/// their turns too.
+/// comes (`Cpu::waiting_service`), which goes on in the program's next
+/// turn: a program that waits for input gives the Windows threads their
+/// turns too.
 fn can_pause(cpu: &Cpu) -> bool {
-    let own_code = cpu.hle_retry || cpu.idle || if cpu.pm() {
+    let own_code = if cpu.pm() {
         cpu.cpl == 3
     } else {
         cpu.snapshot().seg[crate::cpu::Seg::CS as usize].selector != ROM_SEG
     };
-    at_rest(cpu) && own_code
+    at_rest(cpu) && (own_code || cpu.waiting_service().is_some())
 }
 
 /// Whether nothing waits for the DOS program's code to go on: not in the
@@ -875,7 +875,7 @@ fn to_windows(cpu: &mut Cpu) {
 /// the system's real-mode one.
 fn go_on(cpu: &mut Cpu, ctx: Context) {
     if ctx.seg[crate::cpu::Seg::CS as usize] & 3 == 3 {
-        super::thread::after_dos_turn(cpu, ctx);
+        super::thread::after_interrupt(cpu, ctx);
     } else {
         super::thread::run_next(cpu);
     }
@@ -1610,7 +1610,8 @@ pub fn starts_now(cpu: &Cpu) -> bool {
 /// A Win32 program's DOS program waits until no Windows thread can run
 /// (`start_idle`), its time comes (`start_due`) or the last process ends
 /// (`start_after_last_process`), and the caller goes on at once. A Win16
-/// task's starts now, and the task goes on after it ends.
+/// task's starts now, and the task goes on after it ends or starts a
+/// Windows program.
 pub fn start_pending(cpu: &mut Cpu) {
     if cpu.bus.win32.dosvm.pending.is_none() {
         return;

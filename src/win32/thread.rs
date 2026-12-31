@@ -914,20 +914,6 @@ pub fn after_interrupt(cpu: &mut Cpu, ctx: Context) {
     }
 }
 
-/// The Windows threads go on after a DOS program's turn, the one that ran
-/// before it at `ctx`: as after an interrupt, unless it was suspended
-/// since, as the Win16 task is whose DOS program waits for a Windows
-/// program (`dosvm::children`).
-pub fn after_dos_turn(cpu: &mut Cpu, ctx: Context) {
-    let win32 = &cpu.bus.win32;
-    if current(win32).is_none_or(|(p, t)| win32.processes[p].threads[t].suspended == 0) {
-        return after_interrupt(cpu, ctx);
-    }
-    wake(cpu);
-    super::system::enter_user(cpu, &ctx);
-    reschedule(cpu);
-}
-
 /// Time a built-in device or a thread's timeout waited for came while the
 /// running thread ran (win32::timer): waits that ended end, and a thread
 /// that is ready and of a higher priority than the running one, as the
