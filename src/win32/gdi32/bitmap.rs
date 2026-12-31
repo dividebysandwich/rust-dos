@@ -2055,19 +2055,27 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     };
     let height = info.abs_height() as i64;
-    let Some((band, band_drawn)) = read_dib_drawn(cpu, &info, bits, start, lines) else {
+    // The scan lines at `bits`, no more than the DIB's height of them,
+    // wherever the band starts, an RLE DIB's codes included.
+    let Some((band, band_drawn)) = read_dib_drawn(cpu, &info, bits, 0, lines) else {
         return Some(0);
     };
     let (w, xs) = (w as i32, xs as i32);
-    // The rows asked for, as Windows 98 SE cuts them to the band and the
-    // DIB: below the band they start at it, the height kept; else past
-    // its top they end there; and then at the DIB's top. Destination row
-    // j takes the band's row r0 + j counted from its top, and only the
-    // rows the band has are drawn and counted. A top-down DIB takes its
-    // scan line height - (ys + cy) + start + j for them, where it may be
-    // past the band: Windows reads it all the same (fixtures/probe-enh-
-    // metafile, the "API SetDIBitsToDevice ..., ys ... lines" lines, and
-    // "SetDIBitsToDevice ys 1 cy 2, start 1 lines 2" and those by it).
+    // The rows asked for, as Windows 98 SE cuts them to the band: below
+    // the band they start at it, the height kept; else past its top they
+    // end there. Destination row j takes the band's row r0 + j counted
+    // from its top, and only the rows the band has are counted. The DIB's
+    // height cuts nothing: a band that starts at the DIB's top or past it
+    // is drawn as one at its bottom is. A film player of Tarmanian
+    // Tactics' passes its film's height for both the source row and the
+    // start (fixtures/probe-dib-band-place). Of a band of more scan lines
+    // than the DIB's height, only that many are there: the rows of the
+    // others count, but keep their pixels (`missing`). A top-down DIB
+    // takes its scan line height - (ys + cy) + start + j for them, where
+    // it may be past the band: Windows reads it all the same (fixtures/
+    // probe-enh-metafile, the "API SetDIBitsToDevice ..., ys ... lines"
+    // lines, and "SetDIBitsToDevice ys 1 cy 2, start 1 lines 2" and those
+    // by it).
     // Rows that start below the band are drawn as far down as the rows
     // asked for, once cut, are from the DIB's top ("ys 0 cy 2 start 4
     // lines 4": 2 rows at 22, "ys 2 cy 1 start 5 lines 2": 1 at 22). Rows
@@ -2081,8 +2089,8 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // ("first SetDIBitsToDevice ys 7 cy 1 start 0 lines 2 into"; rows in
     // the band don't count). A height of 0 fails with error 87.
     let (start, lines) = (start as i64, lines as i64);
-    // The band's scan lines the DIB has, which Windows converts.
-    let converted = lines.min((height - start).max(0)) as u32;
+    // The band's scan lines that are there, which Windows converts.
+    let converted = lines.min(height) as u32;
     let (mut ys, mut cy) = (ys as i32 as i64, h as i32 as i64);
     let below = ys < start;
     let mut above = false;
@@ -2100,8 +2108,6 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if !super::dc::first_stretch(cpu, hdc) {
             set_error(cpu, super::ERROR_INVALID_PARAMETER);
         }
-    } else if ys + cy > height {
-        cy = height - ys;
     }
     let r0 = start + lines - (ys + cy);
     // The first destination row drawn, counted from the one asked for,
@@ -2133,6 +2139,13 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             j1 - j0,
         )
     };
+    let count = if above { cy } else { n };
+    // The scan lines at the top of these rows that aren't there.
+    let missing = (ys + cy - start - height - j0).clamp(0, n);
+    let (shift, j0, n) = (shift + missing, j0 + missing, n - missing);
+    if n == 0 {
+        return Some(count as i32 as u32);
+    }
     let (source, top) = if info.top_down() {
         let first = height - (ys + cy) + start + j0;
         let at = bits.wrapping_add((first * info.stride() as i64) as u32);
@@ -2146,7 +2159,7 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // Rows above the band are read on past it.
         let (band, band_drawn) = if above {
             let more = (lines - cy - 1) as u32;
-            let Some(band) = read_dib_drawn(cpu, &info, bits, start as u32, more) else {
+            let Some(band) = read_dib_drawn(cpu, &info, bits, 0, more) else {
                 return Some(0);
             };
             band
@@ -2196,7 +2209,7 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         scaled: false,
     };
     take_win31_device_time(cpu, hdc, &info, bits, drawn, false);
-    Some(if above { cy as i32 as u32 } else { n as u32 })
+    Some(count as i32 as u32)
 }
 
 /// StretchDIBits(hdc, xdst, ydst, wdst, hdst, xsrc, ysrc, wsrc, hsrc,

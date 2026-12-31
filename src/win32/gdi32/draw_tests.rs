@@ -2158,6 +2158,78 @@ fn an_rle_dib_leaves_the_pixels_it_skips() {
     );
 }
 
+/// SetDIBitsToDevice draws and returns what it does on Windows 98 SE for
+/// bands of scan lines and rows at every place of a DIB of 8 rows and past
+/// it: the lines "section, 8 bits" of fixtures/probe-dib-band-place. A film
+/// player of Tarmanian Tactics' has both its rows and its band start at
+/// the height, and drew nothing.
+#[test]
+fn a_band_of_scan_lines_lands_where_windows_98_puts_it() {
+    let results =
+        include_str!("../../../fixtures/probe-dib-band-place/results-virge-win98se-86box.txt");
+    let (mut cpu, mem, info, _) = rle_case();
+    // Line `n` counted from the band's pointer, -24 to 39, is this pixel.
+    let pixel = |line: i32| (line + 100) as u8;
+    let (plain, rle) = (SCRATCH + 0x3000, SCRATCH + 0x4000);
+    for line in -24..40 {
+        let at = (line + 24) as u32;
+        cpu.bus.guest_write_bytes(plain + 8 * at, &[pixel(line); 8]);
+        // A run of 8 pixels and an end of line, the last of the bitmap.
+        let end = u8::from(line == 39);
+        cpu.bus.guest_write_bytes(rle + 4 * at, &[8, pixel(line), 0, end]);
+    }
+    let mut checked = 0;
+    for text in results.lines() {
+        let Some(case) = text.strip_prefix("section, 8 bits ") else {
+            continue;
+        };
+        let (call, answer) = case.split_once(": ").unwrap();
+        let is_rle = call.starts_with("RLE");
+        let height = if call.contains("top-down") { -8i32 } else { 8 };
+        let words: Vec<&str> = call.split([' ', ',']).collect();
+        let value = |name: &str| -> u32 {
+            let at = words.iter().position(|w| *w == name).unwrap();
+            words[at + 1].parse().unwrap()
+        };
+        let header = [
+            40,
+            8,
+            height as u32,
+            1 | 8 << 16,
+            u32::from(is_rle),
+            if is_rle { 160 } else { 0 },
+        ];
+        for (i, &w) in header.iter().enumerate() {
+            cpu.bus.guest_write_32(info + 4 * i as u32, w);
+        }
+        let mut expected = [5u8; 64];
+        // "8 err 0, row 0 x8 line 7 to 0".
+        let (count, runs) = answer.split_once(" err ").unwrap();
+        for run in runs.split("row ").skip(1) {
+            let run: Vec<&str> = run.split_whitespace().collect();
+            let number = |i: usize| run[i].trim_start_matches('x').parse::<i32>().unwrap();
+            let (row, rows, first) = (number(0), number(1), number(3));
+            let last = if rows > 1 { number(5) } else { first };
+            for i in 0..rows {
+                let line = first + (last - first).signum() * i;
+                expected[(24 + row + i) as usize] = pixel(line);
+            }
+        }
+        cpu.bus.guest_write_bytes(BITS, &[5; 64 * 640]);
+        let bits = if is_rle { rle + 4 * 24 } else { plain + 8 * 24 };
+        let (ys, cy) = (value("ys"), value("cy"));
+        let (start, lines) = (value("start"), value("lines"));
+        let args = [mem, 0, 24, 8, cy, 0, ys, start, lines, bits, info, 0];
+        let got = bitmap::set_di_bits_to_device(&mut cpu, &args).unwrap() as i32;
+        assert_eq!(got, count.parse::<i32>().unwrap(), "{text}");
+        let rows = section_rows(&mut cpu, 0, 0..64, 8);
+        let first: Vec<u8> = rows.iter().map(|row| row[0]).collect();
+        assert_eq!(first, expected, "{text}");
+        checked += 1;
+    }
+    assert_eq!(checked, 150);
+}
+
 /// StretchDIBits of an RLE DIB to twice its size leaves the pixels
 /// where it would have drawn the skipped ones as they were.
 #[test]
