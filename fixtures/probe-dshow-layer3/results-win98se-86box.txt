@@ -1,0 +1,871 @@
+create 00000000
+class 00000000
+matching 1
+filter info 00000000
+name length 0 graph 0
+state 00000000
+initial state 0
+clock 00000000
+clock present 0
+pins 00000000
+skip 00000000
+copy 00000000
+copy next 00000000
+copy direction 1
+reset 00000000
+id 00000000
+info 00000000
+direction 00000000
+pin 0 same 1 filter 1 name 1
+connection 80040209
+id 00000000
+info 00000000
+direction 00000000
+pin 1 same 1 filter 1 name 1
+connection 80040209
+wrong name 80040216
+lowercase 80040216
+In 00000000
+Out 00000000
+Out memory 80004002
+In memory 00000000
+identity f=in 0 f=out 0 in=out 0 in=mem 1
+internal 80004001
+vendor 80004001
+idle eos 80040209
+idle begin 80040209
+idle end 80040209
+idle segment 80040209
+set clock 00000000
+get clock 00000000
+clock same 1
+clear clock 00000000
+join 00000000
+joined 00000000
+same graph 1 name 1
+leave 00000000
+PCM no source 00000001
+can block 00000000
+requirements 80004001
+disconnected 00000001
+types 00000000
+end types 00000001
+types 00000000
+end types 00000001
+early connect 80040207
+video 00000001
+PCM subtype 00000000
+MP3 subtype 00000000
+mono 00000000
+three 00000000
+PCM tag 00000001
+reject 8004022A
+16 accept 00000000
+attach 00000000
+detach 00000000
+17 accept 00000000
+attach 00000000
+detach 00000000
+format accept 00000001
+attach 8004022A
+detach 00000001
+major accept 00000001
+attach 8004022A
+detach 00000001
+short 00000000
+sink as source 80040208
+undo 00000001
+accept 00000000
+again 80040204
+types 00000000
+type 73647561/1/5589f81 1/0/4608 cb 18 rate 44100 ch 2 bits 16
+end types 00000001
+get 00000000
+size 00000000
+notify 00000000
+commit 00000000
+exact PCM accept 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+PCM connect 00000000
+PCM disconnect 00000000
+partial PCM accept 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+PCM connect 00000000
+PCM disconnect 00000000
+wild major PCM accept 00000001
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+PCM connect 00000000
+PCM disconnect 00000000
+wild subtype PCM accept 00000001
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+PCM connect 00000000
+PCM disconnect 00000000
+other rate PCM accept 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 22050 88200 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+PCM connect 00000000
+PCM disconnect 00000000
+8 bits PCM accept 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 88200 2 8
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+PCM connect 00000000
+PCM disconnect 00000000
+bad subtype PCM accept 00000001
+PCM connect 8004022A
+PCM disconnect 00000001
+other tag PCM accept 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 55 2 44100 176400 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+PCM connect 00000000
+PCM disconnect 00000000
+other format PCM accept 00000000
+sink connect 73647561/1/5589f80 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+PCM connect 00000000
+PCM disconnect 00000000
+other major PCM accept 00000001
+PCM connect 8004022A
+PCM disconnect 00000001
+refusal 1
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 0 ro 0 count 16 size 4608 align 1 prefix 0
+connect fallback 00000000
+notices 1
+disconnect fallback 00000000
+refusal 2
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+allocator 0 ro 0 count 16 size 4608 align 1 prefix 0
+connect fallback 00000000
+notices 2
+disconnect fallback 00000000
+refusal 3
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+allocator 0 ro 0 count 16 size 4608 align 1 prefix 0
+disconnect
+connect fallback 80040207
+notices 2
+disconnect fallback 00000001
+refusal 4
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 4 prefix 8
+connect fallback 00000000
+notices 1
+disconnect fallback 00000000
+refusal 5
+connect fallback 80004002
+notices 0
+disconnect fallback 00000001
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+connect 00000000
+again 80040204
+get sample 00000000
+bytes 5894
+stopped 80040227
+source 00000000
+source match 1
+sink 00000000
+sink match 1
+input type 00000000
+input format 55
+output type 00000000
+output format 1
+accept output 00000000
+pause 00000000
+active In 80040204
+active Out 80040204
+active disconnect 80040224
+run 00000000
+sink segment 100 200
+segment 00000000
+sink begin
+begin 00000000
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+sample 4608 time 0 1261224 1522448 sync 0 preroll 1 disc 1
+flushing 00000000
+count flushing 2
+sink end
+end 00000000
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+sample 4608 time 0 1261224 1522448 sync 0 preroll 1 disc 1
+receive 0 count 2
+sample 4608 time 0 1522448 1783672 sync 0 preroll 1 disc 1
+receive 0 count 4
+receive 0 count 7
+receive 0 count 9
+receive 0 count 11
+receive 0 count 14
+multiple 00000000
+processed 1
+first audible 1
+whole tone 00000000
+count 28
+whole tone 00000000
+count 42
+sink eos
+eos 00000000
+samples 42 audible 1
+stop 00000000
+stopped allocator 80040211
+restart 00000000
+sample 4608 time 0 0 261224 sync 0 preroll 0 disc 1
+sample 4608 time 0 261224 522448 sync 0 preroll 0 disc 1
+sample 4608 time 0 522448 783672 sync 0 preroll 0 disc 1
+multiple data 00000000
+processed 2 samples 4
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+multiple refused 80004005
+processed 0 samples 1
+second stop 00000000
+input disc 00000001
+split case 0
+restart 00000000
+partial 00000000
+sink begin
+begin 00000000
+sink end
+end 00000000
+suffix 00000000
+split samples 0
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+next header 00000000
+header samples 1
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+next body 00000000
+body samples 2
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+rest 00000000
+rest samples 4
+stop 00000000
+split case 1
+restart 00000000
+partial 00000000
+stop 00000000
+run 00000000
+suffix 00000000
+split samples 0
+next header 00000000
+header samples 0
+next body 00000000
+body samples 0
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+sample 4608 time 0 1261224 1522448 sync 0 preroll 1 disc 1
+sample 4608 time 0 1522448 1783672 sync 0 preroll 1 disc 1
+rest 00000000
+rest samples 3
+stop 00000000
+split case 2
+restart 00000000
+partial 00000000
+suffix 00000000
+split samples 0
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+next header 00000000
+header samples 1
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+next body 00000000
+body samples 2
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+rest 00000000
+rest samples 4
+stop 00000000
+split case 3
+restart 00000000
+partial 00000000
+sink begin
+begin 00000000
+suffix 00000000
+split samples 0
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+next header 00000000
+header samples 1
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+next body 00000000
+body samples 2
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+rest 00000000
+rest samples 4
+sink end
+end 00000000
+stop 00000000
+split case 4
+restart 00000000
+partial 00000000
+sink end
+end 00000000
+suffix 00000000
+split samples 0
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+next header 00000000
+header samples 1
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+next body 00000000
+body samples 2
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+rest 00000000
+rest samples 4
+stop 00000000
+disconnect In 00000000
+still connected 00000000
+still sink 1
+retained type 00000000
+retained rate 44100
+types 00000000
+end types 00000001
+change rate 00000000
+changed type 00000000
+changed rate 44100
+changed accept 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/2304 cb 18 rate 24000 ch 2 bits 16
+end types 00000001
+new accept 00000000
+changed pause 00000000
+changed run 00000000
+changed sample 4608 time 0 1000000 1240000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1240000 1480000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1480000 1720000 sync 0 preroll 1 disc 1
+receive 00000000
+length 5894 samples 14 audible 1 last 4608
+changed stop 00000000
+disconnect changed 00000000
+same rate 00000000
+disconnect again 00000000
+disconnect Out 00000000
+rate 8000 accept 00000000
+attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/1152 cb 18 rate 8000 ch 1 bits 16
+end types 00000001
+detach 00000000
+rate 11025 accept 00000000
+attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/1152 cb 18 rate 11025 ch 1 bits 16
+end types 00000001
+detach 00000000
+rate 12000 accept 00000000
+attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/1152 cb 18 rate 12000 ch 1 bits 16
+end types 00000001
+detach 00000000
+rate 16000 accept 00000000
+attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/1152 cb 18 rate 16000 ch 1 bits 16
+end types 00000001
+detach 00000000
+rate 22050 accept 00000000
+attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/1152 cb 18 rate 22050 ch 1 bits 16
+end types 00000001
+detach 00000000
+rate 24000 accept 00000000
+attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/1152 cb 18 rate 24000 ch 1 bits 16
+end types 00000001
+detach 00000000
+rate 32000 accept 00000000
+attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/2304 cb 18 rate 32000 ch 1 bits 16
+end types 00000001
+detach 00000000
+rate 44100 accept 00000000
+attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/2304 cb 18 rate 44100 ch 1 bits 16
+end types 00000001
+detach 00000000
+rate 48000 accept 00000000
+attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/2304 cb 18 rate 48000 ch 1 bits 16
+end types 00000001
+detach 00000000
+rate 12345 accept 00000000
+attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/1152 cb 18 rate 12345 ch 1 bits 16
+end types 00000001
+detach 00000000
+rate 24001 accept 00000000
+attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/1152 cb 18 rate 24001 ch 1 bits 16
+end types 00000001
+detach 00000000
+rate 31999 accept 00000000
+attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/1152 cb 18 rate 31999 ch 1 bits 16
+end types 00000001
+detach 00000000
+rate 0 accept 00000000
+attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/1152 cb 18 rate 0 ch 1 bits 16
+end types 00000001
+detach 00000000
+three attach 00000000
+types 00000000
+type 73647561/1/5589f81 1/0/6912 cb 18 rate 44100 ch 3 bits 16
+end types 00000001
+three detach 00000000
+zero channels 00000000
+types 00000000
+type 73647561/1/5589f81 0/0/1 cb 18 rate 44100 ch 0 bits 16
+end types 00000001
+zero detach 00000000
+test 0
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/1152 cb 18 wave 1 1 22050 44100 2 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 1152 align 1 prefix 0
+connect 00000000
+run 00000000
+sample 1152 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+sample 1152 time 0 1261224 1522448 sync 0 preroll 1 disc 1
+sample 1152 time 0 1522448 1783672 sync 0 preroll 1 disc 1
+receive 00000000
+length 1463 samples 14 audible 1 last 1152
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+test 1
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/2304 cb 18 wave 1 2 24000 96000 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 2304 align 1 prefix 0
+connect 00000000
+run 00000000
+sample 2304 time 0 1000000 1240000 sync 0 preroll 1 disc 1
+sample 2304 time 0 1240000 1480000 sync 0 preroll 1 disc 1
+sample 2304 time 0 1480000 1720000 sync 0 preroll 1 disc 1
+receive 00000000
+length 3048 samples 127 audible 1 last 2304
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+test 2
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+connect 00000000
+run 00000000
+sample 4608 time 0 1000000 2044896 sync 0 preroll 1 disc 1
+sample 4608 time 0 2044896 3089792 sync 0 preroll 1 disc 1
+sample 4608 time 0 3089792 4134688 sync 0 preroll 1 disc 1
+receive 00000000
+length 1463 samples 4 audible 1 last 2304
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+sample 4608 time 0 1261224 1522448 sync 0 preroll 1 disc 1
+sample 4608 time 0 1522448 1783672 sync 0 preroll 1 disc 1
+receive 00000000
+length 5894 samples 14 audible 1 last 4608
+sample 4608 time 0 1000000 1522448 sync 0 preroll 1 disc 1
+sample 4608 time 0 1522448 2044896 sync 0 preroll 1 disc 1
+sample 4608 time 0 2044896 2567344 sync 0 preroll 1 disc 1
+receive 00000000
+length 3048 samples 64 audible 1 last 2304
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+test 3
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+connect 00000000
+run 00000000
+receive 00000000
+length 1024 samples 0 audible 0 last 0
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+test 4
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/2304 cb 18 wave 1 2 44100 88200 2 8
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 2304 align 1 prefix 0
+explicit 00000000
+run 00000000
+receive 00000000
+length 5894 samples 0 audible 0 last 0
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+test 5
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/2304 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 2304 align 1 prefix 0
+explicit 00000000
+run 00000000
+receive 00000000
+length 5894 samples 0 audible 0 last 0
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+test 6
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 88200 2 8
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+explicit 00000000
+run 00000000
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+sample 4608 time 0 1261224 1522448 sync 0 preroll 1 disc 1
+sample 4608 time 0 1522448 1783672 sync 0 preroll 1 disc 1
+receive 00000000
+length 5894 samples 14 audible 1 last 4608
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+test 7
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/9216 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 9216 align 1 prefix 0
+explicit 00000000
+run 00000000
+sample 9216 time 0 1000000 1522448 sync 0 preroll 1 disc 1
+sample 9216 time 0 1522448 2044896 sync 0 preroll 1 disc 1
+sample 9216 time 0 2044896 2567344 sync 0 preroll 1 disc 1
+receive 00000000
+length 5894 samples 7 audible 1 last 9216
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+test 8
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/65536 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 65536 align 1 prefix 0
+explicit 00000000
+run 00000000
+sample 64512 time 0 1000000 4657136 sync 0 preroll 1 disc 1
+receive 00000000
+length 5894 samples 1 audible 1 last 64512
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+timebase 44100
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+connect 00000000
+run 00000000
+sample 4608 time 0 1000000 1522448 sync 0 preroll 1 disc 1
+sample 4608 time 0 1522448 2044896 sync 0 preroll 1 disc 1
+sample 4608 time 0 2044896 2567344 sync 0 preroll 1 disc 1
+receive 00000000
+length 3048 samples 64 audible 1 last 2304
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+sample 4608 time 0 1261224 1522448 sync 0 preroll 1 disc 1
+sample 4608 time 0 1522448 1783672 sync 0 preroll 1 disc 1
+receive 00000000
+length 5894 samples 14 audible 1 last 4608
+sample 4608 time 0 1000000 1522448 sync 0 preroll 1 disc 1
+sample 4608 time 0 1522448 2044896 sync 0 preroll 1 disc 1
+sample 4608 time 0 2044896 2567344 sync 0 preroll 1 disc 1
+receive 00000000
+length 3048 samples 64 audible 1 last 2304
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+timebase 24000
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 24000 96000 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+connect 00000000
+run 00000000
+sample 4608 time 0 1000000 1240000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1240000 1480000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1480000 1720000 sync 0 preroll 1 disc 1
+receive 00000000
+length 5894 samples 14 audible 1 last 4608
+sample 4608 time 0 1000000 1480000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1480000 1960000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1960000 2440000 sync 0 preroll 1 disc 1
+receive 00000000
+length 3048 samples 64 audible 1 last 2304
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+timebase 32000
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 32000 128000 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+connect 00000000
+run 00000000
+sample 4608 time 0 1000000 1360000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1360000 1720000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1720000 2080000 sync 0 preroll 1 disc 1
+receive 00000000
+length 5894 samples 14 audible 1 last 4608
+sample 4608 time 0 1000000 1720000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1720000 2440000 sync 0 preroll 1 disc 1
+sample 4608 time 0 2440000 3160000 sync 0 preroll 1 disc 1
+receive 00000000
+length 3048 samples 64 audible 1 last 2304
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+timebase 48000
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 48000 192000 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+connect 00000000
+run 00000000
+sample 4608 time 0 1000000 1240000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1240000 1480000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1480000 1720000 sync 0 preroll 1 disc 1
+receive 00000000
+length 5894 samples 14 audible 1 last 4608
+sample 4608 time 0 1000000 1480000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1480000 1960000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1960000 2440000 sync 0 preroll 1 disc 1
+receive 00000000
+length 3048 samples 64 audible 1 last 2304
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+timebase 44100
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 32000 128000 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+connect 00000000
+run 00000000
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+sample 4608 time 0 1261224 1522448 sync 0 preroll 1 disc 1
+sample 4608 time 0 1522448 1783672 sync 0 preroll 1 disc 1
+receive 00000000
+length 5894 samples 14 audible 1 last 4608
+sample 4608 time 0 1000000 1522448 sync 0 preroll 1 disc 1
+sample 4608 time 0 1522448 2044896 sync 0 preroll 1 disc 1
+sample 4608 time 0 2044896 2567344 sync 0 preroll 1 disc 1
+receive 00000000
+length 3048 samples 64 audible 1 last 2304
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+large allocator 10
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+properties 10 1 requested 16 4608 actual 16 9216 hr 00000000
+allocator 0 ro 0 count 16 size 4608 align 1 prefix 0
+notify custom 0
+connect 00000000
+run 00000000
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+sample 4608 time 0 1261224 1522448 sync 0 preroll 1 disc 1
+sample 4608 time 0 1522448 1783672 sync 0 preroll 1 disc 1
+receive 00000000
+length 5894 samples 14 audible 1 last 4608
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+large allocator 11
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+properties 11 1 requested 16 4608 actual 16 65536 hr 00000000
+allocator 0 ro 0 count 16 size 4608 align 1 prefix 0
+notify custom 0
+connect 00000000
+run 00000000
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+sample 4608 time 0 1261224 1522448 sync 0 preroll 1 disc 1
+sample 4608 time 0 1522448 1783672 sync 0 preroll 1 disc 1
+receive 00000000
+length 5894 samples 14 audible 1 last 4608
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+large allocator 12
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+properties 12 1 requested 16 4608 actual 20 4608 hr 00000000
+allocator 0 ro 0 count 16 size 4608 align 1 prefix 0
+notify custom 0
+connect 00000000
+run 00000000
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+sample 4608 time 0 1261224 1522448 sync 0 preroll 1 disc 1
+sample 4608 time 0 1522448 1783672 sync 0 preroll 1 disc 1
+receive 00000000
+length 5894 samples 14 audible 1 last 4608
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+large allocator 13
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+properties 13 1 requested 16 4608 actual 16 4608 hr 00000000
+allocator 0 ro 0 count 16 size 4608 align 4 prefix 0
+notify custom 1
+connect 00000000
+custom commit 13 00000000
+run 00000000
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+sample 4608 time 0 1261224 1522448 sync 0 preroll 1 disc 1
+sample 4608 time 0 1522448 1783672 sync 0 preroll 1 disc 1
+receive 00000000
+length 5894 samples 14 audible 1 last 4608
+custom decommit 13 00000000
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+large allocator 14
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+properties 14 1 requested 16 4608 actual 16 4608 hr 00000000
+allocator 0 ro 0 count 16 size 4608 align 1 prefix 8
+notify custom 1
+connect 00000000
+custom commit 14 00000000
+run 00000000
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+sample 4608 time 0 1261224 1522448 sync 0 preroll 1 disc 1
+sample 4608 time 0 1522448 1783672 sync 0 preroll 1 disc 1
+receive 00000000
+length 5894 samples 14 audible 1 last 4608
+custom decommit 14 00000000
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+attach 00000000
+allocator test 6
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+properties 6 1 requested 16 4608 actual 16 256 hr 00000000
+allocator 0 ro 0 count 16 size 4608 align 1 prefix 0
+notify custom 0
+connect 00000000
+pause 00000000
+state 1
+stop 00000000
+state 0
+retry stop 00000000
+disconnect 00000000
+detach 00000000
+attach 00000000
+allocator test 7
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+properties 7 1 requested 16 4608 actual 1 4608 hr 00000000
+allocator 0 ro 0 count 16 size 4608 align 1 prefix 0
+notify custom 0
+connect 00000000
+pause 00000000
+state 1
+stop 00000000
+state 0
+retry stop 00000000
+disconnect 00000000
+detach 00000000
+attach 00000000
+allocator test 9
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+properties 9 1 requested 16 4608 actual 16 4608 hr 00000000
+allocator 0 ro 0 count 16 size 4608 align 1 prefix 0
+notify custom 1
+connect 00000000
+custom commit 9 00000000
+pause 00000000
+state 1
+custom decommit 9 80004005
+stop 00000000
+state 0
+retry stop 00000000
+disconnect 00000000
+detach 00000000
+attach 00000000
+allocator test 8
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+properties 8 1 requested 16 4608 actual 16 4608 hr 00000000
+allocator 0 ro 0 count 16 size 4608 align 1 prefix 0
+notify custom 1
+connect 00000000
+custom commit 8 80004005
+pause 80004005
+state 0
+stop 00000000
+state 0
+retry stop 00000000
+disconnect 00000000
+detach 00000000
+pin alive 00000000
+enum alive 00000000
+done

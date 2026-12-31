@@ -425,6 +425,8 @@ fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
         // IOverlay's: the filter graphs of states saved before them point
         // at the vtables there.
         "QUARTZ.DLL" => &[(283, 24)],
+        // Through IAudioData, before the Layer-3 transform.
+        "AMSTREAM.DLL" => &[(51, 6)],
         _ => &[],
     }
 }
@@ -1022,10 +1024,10 @@ fn unknown_message(id: u32, module: Option<&str>) -> String {
 mod tests {
     use super::*;
 
-    /// DINPUT's, DPLAYX's, RPCRT4's, OLEAUT32's and QUARTZ's vtables, and
-    /// the first two's variables, stay where they were before the functions
-    /// after them came: right after the first 48, 97, 49, 307 and 283
-    /// stubs, and the data section on the page after the first page of code.
+    /// DINPUT's, DPLAYX's, RPCRT4's, OLEAUT32's, QUARTZ's and
+    /// AMSTREAM's vtables, and the first two's variables, stay where they
+    /// were before more functions came. The tables start after each
+    /// DLL's original stubs, the data on the page after its code.
     #[test]
     fn dlls_vtables_stay_after_their_first_stubs() {
         for (name, apis) in [
@@ -1034,6 +1036,7 @@ mod tests {
             ("RPCRT4.DLL", 49),
             ("OLEAUT32.DLL", 307),
             ("QUARTZ.DLL", 283),
+            ("AMSTREAM.DLL", 51),
         ] {
             let dll = DLLS[find_dll(name).unwrap()];
             assert!(dll.apis.len() > apis, "{name}");

@@ -215,6 +215,8 @@ pub static CLASSES: &[&[Class]] = &[
     super::shell32::URL_CLASSES,
     super::shdocvw::CLASSES,
     super::dpnet::NAT_CLASSES,
+    #[cfg(feature = "cdaudio")]
+    super::dshow::layer3::CLASSES,
 ];
 
 /// Whether a DLL that a setup registers as the server of `class` makes its
@@ -224,7 +226,9 @@ pub static CLASSES: &[&[Class]] = &[
 /// Windows. While the registry names the built-in DLL, or nothing, the
 /// built-in class makes them.
 pub fn yields_to_registry(class: &Class) -> bool {
-    class.dll == super::msxml::DLL.name || class.dll == super::shdocvw::DLL.name
+    class.dll == super::msxml::DLL.name
+        || class.dll == super::shdocvw::DLL.name
+        || class.clsid == super::dshow::layer3::CLASS
 }
 
 /// The class with CLSID `clsid`, and its place in the list of all.

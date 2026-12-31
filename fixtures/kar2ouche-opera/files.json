@@ -1,0 +1,15 @@
+{
+  "args": {
+    "game": {
+      "REGISTRY.REG": "c1aa843a15e38f18a2ffb379c91e7bd7",
+      "Program Files/Immersive Education/Kar2ouche/kar2ouche.exe": "3abdcbdca14fbec8d7c657c2f9d17e64",
+      "WINDOWS/SYSTEM/QuickTime.qts": "88d6ae233d8cc2ee9ea5194edb5f0583",
+      "Program Files/Immersive Education/Kar2ouche/Content Modules/RoyalOperaHouse/Text/text.dat": "30b74a40348d4e6176eeebfa4e7ac6e9",
+      "Program Files/Immersive Education/Kar2ouche/Content Modules/RoyalOperaHouse/Audio/Scales 1.mp3": "49551bcb0dcb9d7e6a2cfd55c16004b2",
+      "Program Files/Immersive Education/Kar2ouche/Content Modules/RoyalOperaHouse/Interface/Interface.dat": "5fe0f5286d165da076549bf4b4e1f9d8"
+    },
+    "disc": {
+      ".": "70f18715a6675960e56168674866a28d"
+    }
+  }
+}

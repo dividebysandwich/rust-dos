@@ -34,6 +34,7 @@ macro_rules! hr {
 pub mod filter;
 pub mod filters;
 pub mod graph;
+pub mod layer3;
 pub mod device;
 pub mod mapper;
 pub mod mapper1;
@@ -1239,6 +1240,45 @@ static AMSTREAM_APIS: &[Api] = &[
     method("Data_SetActual", 2, stream::data_set_actual),
     method("Data_GetFormat", 2, stream::data_get_format),
     method("Data_SetFormat", 2, stream::data_set_format),
+    // Keep the transform's methods in DirectShow's companion DLL.
+    // They would overflow the original QUARTZ code page.
+    method("Layer3_GetClassID", 2, layer3::get_class_id),
+    method("Layer3_Stop", 1, layer3::stop),
+    method("Layer3_Pause", 1, layer3::pause),
+    method("Layer3_Run", 3, layer3::run),
+    method("Layer3_GetState", 3, layer3::get_state),
+    method("Layer3_SetSyncSource", 2, layer3::set_sync_source),
+    method("Layer3_GetSyncSource", 2, layer3::get_sync_source),
+    method("Layer3_EnumPins", 2, layer3::enum_pins),
+    method("Layer3_FindPin", 3, layer3::find_pin),
+    method("Layer3_QueryFilterInfo", 2, layer3::query_filter_info),
+    method("Layer3_JoinFilterGraph", 3, layer3::join_filter_graph),
+    method("Layer3_QueryVendorInfo", 2, e_notimpl),
+    method("Layer3Pin_Connect", 3, layer3::connect),
+    method("Layer3Pin_ReceiveConnection", 3, layer3::receive_connection),
+    method("Layer3Pin_Disconnect", 1, layer3::disconnect),
+    method("Layer3Pin_ConnectedTo", 2, layer3::connected_to),
+    method("Layer3Pin_ConnectionMediaType", 2, layer3::connection_media_type),
+    method("Layer3Pin_QueryPinInfo", 2, layer3::query_pin_info),
+    method("Layer3Pin_QueryDirection", 2, layer3::query_direction),
+    method("Layer3Pin_QueryId", 2, layer3::query_id),
+    method("Layer3Pin_QueryAccept", 2, layer3::query_accept),
+    method("Layer3Pin_EnumMediaTypes", 2, layer3::enum_media_types),
+    method("Layer3Pin_QueryInternalConnections", 3, e_notimpl),
+    method("Layer3Pin_EndOfStream", 1, layer3::end_of_stream),
+    method("Layer3Pin_BeginFlush", 1, layer3::begin_flush),
+    method("Layer3Pin_EndFlush", 1, layer3::end_flush),
+    method("Layer3Pin_NewSegment", 7, layer3::new_segment),
+    method("Layer3Input_GetAllocator", 2, layer3::get_allocator),
+    method("Layer3Input_NotifyAllocator", 3, layer3::notify_allocator),
+    method("Layer3Input_GetAllocatorRequirements", 2, e_notimpl),
+    method("Layer3Input_Receive", 2, layer3::receive),
+    method("Layer3Input_ReceiveMultiple", 4, layer3::receive_multiple),
+    method("Layer3Input_ReceiveCanBlock", 1, layer3::receive_can_block),
+    method("Layer3Enum_Next", 4, layer3::next),
+    method("Layer3Enum_Skip", 2, layer3::skip),
+    method("Layer3Enum_Reset", 1, layer3::reset),
+    method("Layer3Enum_Clone", 2, layer3::clone_enum),
 ];
 
 /// IMediaStream's methods, which the media streams' interfaces start
@@ -1328,6 +1368,92 @@ static AMSTREAM_VTABLES: &[Vtable] = &[
             "Data_SetActual",
             "Data_GetFormat",
             "Data_SetFormat",
+        ],
+    },
+    Vtable {
+        name: "IBaseFilter (Layer-3)",
+        methods: unknown![
+            "Layer3_GetClassID",
+            "Layer3_Stop",
+            "Layer3_Pause",
+            "Layer3_Run",
+            "Layer3_GetState",
+            "Layer3_SetSyncSource",
+            "Layer3_GetSyncSource",
+            "Layer3_EnumPins",
+            "Layer3_FindPin",
+            "Layer3_QueryFilterInfo",
+            "Layer3_JoinFilterGraph",
+            "Layer3_QueryVendorInfo",
+        ],
+    },
+    Vtable {
+        name: "IPin (Layer-3)",
+        methods: unknown![
+            "Layer3Pin_Connect",
+            "Layer3Pin_ReceiveConnection",
+            "Layer3Pin_Disconnect",
+            "Layer3Pin_ConnectedTo",
+            "Layer3Pin_ConnectionMediaType",
+            "Layer3Pin_QueryPinInfo",
+            "Layer3Pin_QueryDirection",
+            "Layer3Pin_QueryId",
+            "Layer3Pin_QueryAccept",
+            "Layer3Pin_EnumMediaTypes",
+            "Layer3Pin_QueryInternalConnections",
+            "Layer3Pin_EndOfStream",
+            "Layer3Pin_BeginFlush",
+            "Layer3Pin_EndFlush",
+            "Layer3Pin_NewSegment",
+        ],
+    },
+    Vtable {
+        name: "IPin (Layer-3 output)",
+        methods: unknown![
+            "Layer3Pin_Connect",
+            "Layer3Pin_ReceiveConnection",
+            "Layer3Pin_Disconnect",
+            "Layer3Pin_ConnectedTo",
+            "Layer3Pin_ConnectionMediaType",
+            "Layer3Pin_QueryPinInfo",
+            "Layer3Pin_QueryDirection",
+            "Layer3Pin_QueryId",
+            "Layer3Pin_QueryAccept",
+            "Layer3Pin_EnumMediaTypes",
+            "Layer3Pin_QueryInternalConnections",
+            "Layer3Pin_EndOfStream",
+            "Layer3Pin_BeginFlush",
+            "Layer3Pin_EndFlush",
+            "Layer3Pin_NewSegment",
+        ],
+    },
+    Vtable {
+        name: "IMemInputPin (Layer-3)",
+        methods: unknown![
+            "Layer3Input_GetAllocator",
+            "Layer3Input_NotifyAllocator",
+            "Layer3Input_GetAllocatorRequirements",
+            "Layer3Input_Receive",
+            "Layer3Input_ReceiveMultiple",
+            "Layer3Input_ReceiveCanBlock",
+        ],
+    },
+    Vtable {
+        name: "IEnumPins (Layer-3)",
+        methods: unknown![
+            "Layer3Enum_Next",
+            "Layer3Enum_Skip",
+            "Layer3Enum_Reset",
+            "Layer3Enum_Clone",
+        ],
+    },
+    Vtable {
+        name: "IEnumMediaTypes (Layer-3)",
+        methods: unknown![
+            "Layer3Enum_Next",
+            "Layer3Enum_Skip",
+            "Layer3Enum_Reset",
+            "Layer3Enum_Clone",
         ],
     },
 ];
@@ -1472,6 +1598,8 @@ pub enum Kind {
     RegEnum { e: mapper1::RegEnum },
     /// IFilterGraph::EnumFilters' enumerator.
     FilterEnum { e: filters::FilterEnum },
+    Layer3 { d: layer3::Decoder },
+    Layer3Enum { e: layer3::Enumerator },
 }
 
 impl Default for Kind {
@@ -1505,6 +1633,12 @@ impl Kind {
                 (IID_IFILTER_MAPPER2, MAPPER),
                 (IID_IFILTER_MAPPER, MAPPER1),
             ],
+            Kind::Layer3 { .. } => &[
+                (IID_IBASE_FILTER, layer3::FILTER),
+                (IID_IMEDIA_FILTER, layer3::FILTER),
+                (IID_IPERSIST, layer3::FILTER),
+            ],
+            Kind::Layer3Enum { e } => e.interfaces(),
             Kind::Decoder { .. } => &[
                 (IID_IBASE_FILTER, DECODER),
                 (IID_IMEDIA_FILTER, DECODER),
@@ -1644,6 +1778,10 @@ pub fn drop_ref(cpu: &mut Cpu, id: u32) -> u32 {
         return o.refs;
     }
     match &o.kind {
+        Kind::Layer3Enum { e } => {
+            let owner = e.owner;
+            drop_ref(cpu, owner);
+        }
         Kind::Graph { .. } => graph::close(cpu, id),
         Kind::Multi { .. } => stream::close(cpu, id),
         // A sample goes back to its allocator, which keeps it.
@@ -1923,6 +2061,9 @@ fn query_interface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(iid) = Guid::read(cpu, iid) else {
         return Some(E_POINTER);
     };
+    if let Some(hr) = layer3::query_pin(cpu, this, id, &iid, out) {
+        return Some(hr);
+    }
     Some(give(cpu, id, &iid, out))
 }
 
@@ -1944,6 +2085,20 @@ fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // program's filters in it are told before it goes. Both call into
     // the program (`graph::release_last`).
     if state(cpu).get(id).is_some_and(|o| o.refs == 1) {
+        // The last enumerator may own the decoder's last reference.
+        // Release its guest peers through the same continuation.
+        if let Some(Kind::Layer3Enum { e }) = kind(cpu, id) {
+            let owner = e.owner;
+            if state(cpu).get(owner).is_some_and(|o| o.refs == 1) {
+                layer3::reserve(cpu)?;
+                forget(cpu, id);
+                return layer3::close(cpu, owner);
+            }
+        }
+        if matches!(kind(cpu, id), Some(Kind::Layer3 { .. })) {
+            layer3::reserve(cpu)?;
+            return layer3::close(cpu, id);
+        }
         if graph::graph(cpu, id).is_some() {
             return graph::release_last(cpu, id);
         }
@@ -2012,5 +2167,7 @@ super::state_variants!(Kind {
     PinEnum { e },
     RegEnum { e },
     FilterEnum { e },
+    Layer3 { d },
+    Layer3Enum { e },
 });
 crate::state_fields!(State { objects, last_id });
