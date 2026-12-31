@@ -34,6 +34,9 @@ const PATIENCE: i64 = HZ / 10;
 /// film's own times only grow.
 const CUT: i64 = HZ;
 
+/// How far the sound may be from its time stamps before it is set right.
+const ASTRAY: i64 = HZ / 20;
+
 /// The most pictures that wait for their time. Where the time stamps are
 /// far ahead of the packs, the oldest ones are decoded early.
 const MOST_WAITING: usize = 60;
@@ -697,18 +700,34 @@ impl Film {
             // are heard when their pack is due, until one says better.
             self.heard_from = stamp.or(self.due);
             self.guessed = stamp.is_none();
-        } else if let (true, Some(at)) = (self.guessed, stamp) {
+        } else if let Some(at) = stamp {
             // It is for the first frame that starts in these bytes, after
             // the one whose end they bring.
             let begun = self.rate > 0 && !self.audio.is_empty();
             let before = self.decoded + if begun { sound::SAMPLES } else { 0 };
-            self.heard_from = Some(at - before as i64 * HZ / self.rate.max(1) as i64);
+            let from = at - before as i64 * HZ / self.rate.max(1) as i64;
+            let astray = from - self.heard_from.unwrap_or(from);
+            if self.guessed || (-CUT..-ASTRAY).contains(&astray) {
+                self.heard_from = Some(from);
+            } else if (ASTRAY + 1..=CUT).contains(&astray) {
+                // Sound is missing before this. What came before the gap
+                // keeps its time.
+                let missing = astray * self.rate as i64 / HZ;
+                self.samples
+                    .extend(std::iter::repeat_n((0, 0), missing as usize));
+                self.decoded += missing as u64;
+            }
             self.guessed = false;
         }
         self.audio.extend_from_slice(data);
-        let mut i = 0;
+        // `next` is the place right after a frame.
+        let (mut i, mut next) = (0, 0);
         while i + 4 <= self.audio.len() {
             let Some(h) = sound::header(&self.audio[i..]) else {
+                if i == next && sound::took_the_next(&self.frame, &self.audio[i..]) {
+                    self.audio.insert(i, 0xFF);
+                    continue;
+                }
                 i += 1;
                 continue;
             };
@@ -720,6 +739,7 @@ impl Film {
             self.decoded += pcm.len() as u64;
             self.samples.extend(pcm);
             i += h.len;
+            next = i;
         }
         self.audio.drain(..i);
         // Nobody listens.

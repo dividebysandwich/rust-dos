@@ -214,23 +214,32 @@ fn an_altered_film_needs_its_key() {
     }
 }
 
-/// After a jump the first sound can come without a time stamp. The first
-/// one that comes sets it right.
-#[test]
-fn a_later_time_stamp_sets_the_sound_right() {
-    let tone = sample::tone(1.0);
-    let (mut starts, mut i) = (Vec::new(), 0);
+/// How long `frames` frames of sound last.
+fn length(frames: usize) -> i64 {
+    frames as i64 * 1152 * HZ / 44100
+}
+
+/// The frames of `tone`: where each starts, and its bytes.
+fn frames(tone: &[u8]) -> Vec<(usize, usize)> {
+    let (mut frames, mut i) = (Vec::new(), 0);
     while let Some(h) = sound::header(&tone[i..]) {
-        starts.push(i);
+        frames.push((i, h.len));
         i += h.len;
     }
-    let length = |frames: usize| frames as i64 * 1152 * HZ / 44100;
+    frames
+}
+
+/// A film of sound alone, in packets of 700 bytes. Each has a time stamp
+/// for the first frame that starts in it, but for the first `bare` ones.
+/// `starts` has the frames' places and their numbers.
+fn sound_film(audio: &[u8], starts: &[(usize, usize)], bare: usize) -> Vec<u8> {
     let mut bytes = Vec::new();
-    for (n, data) in tone.chunks(700).enumerate() {
-        // For the first frame that starts in the packet.
-        let frame = starts.iter().position(|&at| at >= n * 700);
+    for (n, data) in audio.chunks(700).enumerate() {
+        let frame = starts.iter().find(|s| s.0 >= n * 700);
         let head = match frame {
-            Some(frame) if n > 0 => sample::stamp(0x20, HZ + LEAD + length(frame)).to_vec(),
+            Some(&(_, frame)) if n >= bare => {
+                sample::stamp(0x20, HZ + LEAD + length(frame)).to_vec()
+            }
             _ => vec![0x0F],
         };
         bytes.extend([0, 0, 1, PACK]);
@@ -241,12 +250,96 @@ fn a_later_time_stamp_sets_the_sound_right() {
         bytes.extend(head);
         bytes.extend(data);
     }
-    let mut film = whole(&bytes);
+    bytes
+}
+
+/// Louder than what the filters leave around the tone.
+const LOUD: f32 = 1000.0;
+
+/// The sound of a film's first `seconds`, as the mixer takes it.
+fn heard(film: &mut Film, seconds: f64) -> Vec<f32> {
+    film.run(0, true);
+    let mut heard = Vec::new();
+    for i in 1..=(seconds * 100.0) as usize {
+        let now = at(i as f64 / 100.0);
+        film.advance(now);
+        let mut out = [(0.0, 0.0); 441];
+        film.sound(now, &mut out);
+        heard.extend(out.map(|f| f.0));
+    }
+    heard
+}
+
+/// The tenths of a second in which the tone of 1 kHz sounds throughout.
+fn sounding(heard: &[f32]) -> Vec<usize> {
+    let loud = |tenth: &[f32]| tenth.chunks(441).all(|c| c.iter().any(|v| v.abs() > LOUD));
+    let tenths = heard.chunks(4410).enumerate();
+    tenths.filter(|(_, t)| loud(t)).map(|(n, _)| n).collect()
+}
+
+/// After a jump the first sound can come without a time stamp. The first
+/// one that comes sets it right.
+#[test]
+fn a_later_time_stamp_sets_the_sound_right() {
+    let tone = sample::tone(1.0);
+    let starts: Vec<_> = frames(&tone).iter().map(|f| f.0).zip(0..).collect();
+    let mut film = whole(&sound_film(&tone, &starts, 1));
     film.run(0, true);
     film.advance(at(5.0));
     let got = film.ends_at().unwrap();
     let end = at((LEAD + length(starts.len())) as f64 / HZ as f64);
     assert!(got.abs_diff(end) < at(0.001), "{got} for {end}");
+}
+
+/// Return to Zork's introduction has a frame in every 15 or so that says
+/// it is a byte longer than it is. The next one begins with that byte, and
+/// is heard too.
+#[test]
+fn a_frame_shorter_than_its_header_says_loses_no_sound() {
+    let mut tone = sample::tone(12.0);
+    let starts = frames(&tone);
+    let mut wrong = 0;
+    for &(start, len) in &starts {
+        if len == 626 {
+            tone[start + 2] |= 2;
+            wrong += 1;
+        }
+    }
+    assert!(wrong > 20, "{wrong}");
+    let starts: Vec<_> = starts.iter().map(|f| f.0).zip(0..).collect();
+    // Without the time stamps, which would set the sound right.
+    let mut film = whole(&sound_film(&tone, &starts, usize::MAX));
+    let sound = heard(&mut film, 12.0);
+    assert_eq!(sounding(&sound), (1..120).collect::<Vec<_>>());
+}
+
+/// Where frames are missing, the sound after them still comes at the time
+/// its stamps say, and doesn't fall behind until none is heard.
+#[test]
+fn missing_frames_leave_the_rest_of_the_sound_in_time() {
+    let tone = sample::tone(12.0);
+    let (mut audio, mut starts) = (Vec::new(), Vec::new());
+    for (n, (at, len)) in frames(&tone).into_iter().enumerate() {
+        // From the third second on, one frame in ten isn't there.
+        if n < 115 || n % 10 != 0 {
+            starts.push((audio.len(), n));
+            audio.extend(&tone[at..at + len]);
+        }
+    }
+    let mut film = whole(&sound_film(&audio, &starts, 0));
+    let sound = heard(&mut film, 11.0);
+    let loud = |second: usize| {
+        let parts = sound[second * 44100..][..44100].chunks(441);
+        parts.filter(|c| c.iter().any(|v| v.abs() > LOUD)).count()
+    };
+    assert_eq!(loud(2), 100);
+    for second in 4..11 {
+        assert!(
+            (80..100).contains(&loud(second)),
+            "{second}: {}",
+            loud(second)
+        );
+    }
 }
 
 #[test]
