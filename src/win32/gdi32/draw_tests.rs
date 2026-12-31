@@ -2160,9 +2160,9 @@ fn an_rle_dib_leaves_the_pixels_it_skips() {
 
 /// SetDIBitsToDevice draws and returns what it does on Windows 98 SE for
 /// bands of scan lines and rows at every place of a DIB of 8 rows and past
-/// it: the lines "section, 8 bits" of fixtures/probe-dib-band-place. A film
-/// player of Tarmanian Tactics' has both its rows and its band start at
-/// the height, and drew nothing.
+/// it: the lines "section, 8 bits" and "window at 16 bits, 8 bits" of
+/// fixtures/probe-dib-band-place. A film player of Tarmanian Tactics' has
+/// both its rows and its band start at the height, and drew nothing.
 #[test]
 fn a_band_of_scan_lines_lands_where_windows_98_puts_it() {
     let results =
@@ -2176,13 +2176,21 @@ fn a_band_of_scan_lines_lands_where_windows_98_puts_it() {
         cpu.bus.guest_write_bytes(plain + 8 * at, &[pixel(line); 8]);
         // A run of 8 pixels and an end of line, the last of the bitmap.
         let end = u8::from(line == 39);
-        cpu.bus.guest_write_bytes(rle + 4 * at, &[8, pixel(line), 0, end]);
+        cpu.bus
+            .guest_write_bytes(rle + 4 * at, &[8, pixel(line), 0, end]);
     }
+    // The probe's 16-bit DIBs came first, so the section's DC had its first
+    // stretch, which leaves no error (`first_stretch`), behind it.
+    super::dc::first_stretch(&mut cpu, mem);
+    let screen = get_dc(&mut cpu, &[0]).unwrap();
     let mut checked = 0;
     for text in results.lines() {
-        let Some(case) = text.strip_prefix("section, 8 bits ") else {
+        // Of a window, whose rows are a section's, the result alone.
+        let window = text.strip_prefix("window at 16 bits, 8 bits ");
+        let Some(case) = text.strip_prefix("section, 8 bits ").or(window) else {
             continue;
         };
+        let dc = if window.is_some() { screen } else { mem };
         let (call, answer) = case.split_once(": ").unwrap();
         let is_rle = call.starts_with("RLE");
         let height = if call.contains("top-down") { -8i32 } else { 8 };
@@ -2219,15 +2227,20 @@ fn a_band_of_scan_lines_lands_where_windows_98_puts_it() {
         let bits = if is_rle { rle + 4 * 24 } else { plain + 8 * 24 };
         let (ys, cy) = (value("ys"), value("cy"));
         let (start, lines) = (value("start"), value("lines"));
-        let args = [mem, 0, 24, 8, cy, 0, ys, start, lines, bits, info, 0];
+        let args = [dc, 0, 24, 8, cy, 0, ys, start, lines, bits, info, 0];
+        set_error(&mut cpu, 0);
         let got = bitmap::set_di_bits_to_device(&mut cpu, &args).unwrap() as i32;
         assert_eq!(got, count.parse::<i32>().unwrap(), "{text}");
-        let rows = section_rows(&mut cpu, 0, 0..64, 8);
-        let first: Vec<u8> = rows.iter().map(|row| row[0]).collect();
-        assert_eq!(first, expected, "{text}");
+        let error: u32 = runs.split(',').next().unwrap().parse().unwrap();
+        assert_eq!(crate::win32::last_error(&mut cpu), error, "{text}");
+        if window.is_none() {
+            let rows = section_rows(&mut cpu, 0, 0..64, 8);
+            let first: Vec<u8> = rows.iter().map(|row| row[0]).collect();
+            assert_eq!(first, expected, "{text}");
+        }
         checked += 1;
     }
-    assert_eq!(checked, 150);
+    assert_eq!(checked, 330);
 }
 
 /// StretchDIBits of an RLE DIB to twice its size leaves the pixels

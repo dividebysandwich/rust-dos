@@ -2042,7 +2042,8 @@ pub fn set_di_bits(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// SetDIBitsToDevice(hdc, xdst, ydst, width, height, xsrc, ysrc, start,
-/// lines, bits, info, usage): the scan lines it drew.
+/// lines, bits, info, usage): the scan lines of the band it was asked
+/// for, or for a bottom-up DIB into a window the DIB's height.
 pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [hdc, xd, yd, w, h, xs, ys, start, lines, bits, at, usage] = args.try_into().unwrap();
     let Some(dc) = gdi(cpu).dc(hdc).cloned() else {
@@ -2056,6 +2057,11 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // RLE codes of no size draw nothing.
     if info.rle_without_size() {
         return Some(0);
+    }
+    // 16 bits' -1 scan lines come back, with nothing drawn and no error
+    // ("ys 0 cy 8 start 0 lines 65535" in fixtures/probe-dib-band-place).
+    if lines == 0xFFFF {
+        return Some(-1i32 as u32);
     }
     let height = info.abs_height() as i64;
     let (w, xs) = (w as i32, xs as i32);
@@ -2111,10 +2117,24 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let shift = if below { height - (ys + cy) + j0 } else { j0 };
         (shift, j0, (j1 - j0).max(0))
     };
-    let count = if above { cy } else { n };
+    let mut count = if above { cy } else { n };
     // The scan lines at the top of these rows that aren't there.
     let missing = (ys + cy - start - height - j0).clamp(0, n);
     let (shift, j0, n) = (shift + missing, j0 + missing, n - missing);
+    // Into a window, Windows 98 SE gives what the display driver does: for
+    // a bottom-up DIB the S3 ViRGE's gives the DIB's height, whatever rows
+    // were drawn, and 0 with error 87 where none of the rows are there.
+    // Into anything else an RLE DIB leaves error 87, though it is drawn
+    // (fixtures/probe-dib-band-place).
+    let window = matches!(dc.kind, super::dc::DISPLAY | super::dc::WINDOW);
+    if window && !above && !info.top_down() && count > 0 {
+        count = if n > 0 { height } else { 0 };
+    }
+    let refused = if window {
+        count == 0 && missing > 0
+    } else {
+        matches!(info.compression, BI_RLE8 | BI_RLE4)
+    };
     // The rows show the scan lines `first` to `first + n`, counted from
     // the one at `bits`; for a bottom-up DIB, the last of them is on top.
     let first = if info.top_down() {
@@ -2124,9 +2144,9 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let mut source = None;
     if n > 0 {
-        // Only these are read, since a program can give a band more scan
-        // lines than its memory has. RLE codes are read from the band's
-        // first line on. (Rows above a band of no scan lines start at the
+        // Only these are read, so that a band whose memory ends before its
+        // scan lines do gives no fault. No probe shows whether Windows
+        // reads the others. RLE codes are read whole. (Rows above a band of no scan lines start at the
         // line before `bits`, which is left out.)
         let (skip, read) = match info.compression {
             BI_RLE8 | BI_RLE4 => (0, first + n),
@@ -2140,7 +2160,7 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     // After the read: a call whose read faults is made again, and would
     // count as the DC's second.
-    if above && !super::dc::first_stretch(cpu, hdc) {
+    if above && !super::dc::first_stretch(cpu, hdc) || refused {
         set_error(cpu, super::ERROR_INVALID_PARAMETER);
     }
     if let Some((surface, drawn)) = source {
@@ -2163,7 +2183,8 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     // Windows for Workgroups 3.11's time for the scan lines that are
     // there, which it converts, and the rows drawn
-    // (`take_win31_device_time`): the conversion's alone without any.
+    // (`take_win31_device_time`). That a call without any takes the
+    // conversion's alone is assumed: no measurement has one.
     let (cols, rows) = (w.unsigned_abs(), n as u32);
     let drawn = dib_costs::Drawing {
         draw: dib_costs::Draw::ToWindow,

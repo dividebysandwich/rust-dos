@@ -1,20 +1,22 @@
 # Where `SetDIBitsToDevice` puts a band of scan lines
 
 `dibband.c` (`DIBBAND.EXE`) draws an 8 by 8 DIB with `SetDIBitsToDevice`
-for 50 choices of the first source row (`ys`), the number of rows (`cy`),
+for 55 choices of the first source row (`ys`), the number of rows (`cy`),
 the band's first scan line (`start`) and its scan lines (`lines`), most of
-them past the DIB's height. It does so for DIBs of 16, 24 and 8 bits, each
-bottom-up and top-down, and for a bottom-up RLE8 one, into a DIB section of
-24 bits, a bitmap of the 16-bit display, a window on it, and the DC of a
-DirectDraw back buffer. Each scan line has a colour of its own, and so
-have the 24 lines in memory before the pointer the call gets and the 32
-after the DIB's 8. The log names, for each run of rows drawn, the first
-row counted from the call's destination, how many rows there are, and the
-lines they show, counted from the pointer:
+them past the DIB's height. It does so for DIBs of 16, 24, 8, 4 and 32
+bits, each bottom-up and top-down, and for a bottom-up RLE8 one, into a DIB
+section of 24 bits, a bitmap of the 16-bit display, a window on it, and the
+DC of a DirectDraw back buffer. Each scan line has a colour of its own, and
+so have the 24 lines in memory before the pointer the call gets and the 32
+after the DIB's 8. (At 4 bits every 16th line has the same one, so the log
+names a line 16 or 32 too low.) The log names, for each run of rows drawn,
+the first row counted from the call's destination, how many rows there are,
+and the lines they show, counted from the pointer:
 
     section, 16 bits bottom-up, ys 8 cy 8 start 8 lines 8: 8 err 0, row 0 x8 line 7 to 0
 
-Its last line is the call of Tarmanian Tactics' film player: a film of
+The "16 by 6" lines are the results for a DIB of 16 by 6 into the window.
+The last line is the call of Tarmanian Tactics' film player: a film of
 640 by 480 with `ys`, `start` and `lines` all 480, into the back buffer.
 
 Build it with `build.sh`. The results are from Windows 98 SE (English) on
@@ -45,31 +47,41 @@ With H the DIB's height, for the section, the bitmap and the back buffer:
 - Rows below the band land at H - (`start` + `cy`) from the destination,
   which is above it here ("ys 0 cy 8 start 8 lines 8": row -8).
 - The result is the number of the band's rows asked for. Rows that all lie
-  above the band give 0 or less and error 87, as `probe-enh-metafile` has
-  it. "ys 20 cy 4 start 8 lines 8" is such a call: its row 0 shows the
-  band's last line, and what the 3 rows above it get varies.
+  above the band give 0 or less and error 87, but for the first into a
+  memory DC, as `probe-enh-metafile` has it. "ys 20 cy 4 start 8 lines 8"
+  is such a call: its row 0 shows the band's last line, and what the 3 rows
+  above it get varies.
+- 65535 scan lines (16 bits' -1) draw nothing and give -1.
+- An RLE DIB into any of these three leaves error 87, though it is drawn.
+
+A window's result is the display driver's. On the ViRGE a bottom-up DIB
+gives the DIB's height, whatever rows of the band were drawn, and 0 with
+error 87 where all the rows are of lines that aren't there ("ys 8 cy 8
+start 0 lines 16"). A top-down one gives the rows, as elsewhere. An RLE DIB
+leaves no error there. The emulator follows this on every card.
 
 ## What the emulator leaves out
 
-- A window's result is the display driver's. Both give 8, the DIB's height
-  and width here, for a bottom-up DIB, whatever rows of the band were
-  drawn. Where all the rows are of lines that aren't there ("ys 8 cy 8
-  start 0 lines 16"), they give 0 and error 87 instead, but for the Voodoo
-  3's 8 for a DIB of 8 bits. For a top-down DIB they give the rows, but the
-  Voodoo 3's gives 1 for one of 16 bits, the display's depth. The emulator
-  gives the number of rows for a window too.
-- The rows drawn in a window are the same as in a section on the ViRGE, but
-  for "ys 20 cy 4 start 8 lines 8" (below), and the emulator draws a
-  section's on every card. The Voodoo 3's driver draws others for a band of
-  more than H scan lines. Of a top-down DIB of 8 or 16 bits it draws the
-  rows that aren't there too, from the memory before the pointer ("ys 0 cy
-  16 start 0 lines 16": row 0 x16 line -8 to 7). Of a bottom-up one of 8
-  bits it shows other lines in the rows drawn, past the DIB's too (in the
-  same call, row 8 x8 line 15 to 8). It also shows line 0 for line 7 of a
-  top-down DIB of 8 bits in "ys 8 cy 1 start 8 lines 1", and gives 0 and
-  error 87.
-- The 3 rows above the band's last line in "ys 20 cy 4 start 8 lines 8" keep
-  their pixels, as in a section and the back buffer. In a bitmap and a
-  window Windows draws in them, except of an RLE DIB.
-- After an RLE DIB into anything but a window, Windows leaves error 87,
-  though it draws the DIB and returns the rows. The emulator leaves none.
+- The Voodoo 3's driver gives 1 for a top-down DIB of 16 bits, the
+  display's depth, and 8 for a bottom-up one of 4 or 8 bits whose rows
+  aren't there.
+- For a band of more than H scan lines the Voodoo 3's driver draws other
+  rows in a window than the section's. Of a top-down DIB of 4, 8 or 16 bits
+  it draws the rows that aren't there too, from the memory before the
+  pointer ("ys 0 cy 16 start 0 lines 16": row 0 x16 line -8 to 7). Of a
+  bottom-up one of 4 or 8 bits it shows other lines in the rows drawn, past
+  the DIB's too (in the same call, row 8 x8 line 15 to 8). It also shows
+  line 0 for line 7 of a top-down DIB of 8 bits in "ys 8 cy 1 start 8 lines
+  1", and gives 0 and error 87.
+- The rows above the band's last line in "ys 20 cy 4 start 8 lines 8" and
+  "ys 20 cy 4 start 0 lines 16" keep their pixels, as in a section and the
+  back buffer. In a bitmap and a window Windows draws in some of them,
+  except of an RLE DIB.
+
+## What the probe doesn't show
+
+- Whether Windows reads the scan lines of a band that it doesn't draw. The
+  emulator doesn't, so a band whose memory ends early gives no fault.
+- RLE4 codes, and codes that skip pixels. The emulator takes them as it
+  does the probe's: the band's own, from its first scan line on.
+- A window on a desktop of another depth, and Windows for Workgroups.

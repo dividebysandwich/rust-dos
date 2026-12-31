@@ -55,6 +55,10 @@ static void fill(int depth)
             else if (depth == 24)
                 p[3 * x] = GetBValue(c), p[3 * x + 1] = GetGValue(c),
                         p[3 * x + 2] = GetRValue(c);
+            else if (depth == 32)
+                ((DWORD *)p)[x] = GetRValue(c) << 16 | GetGValue(c) << 8 | GetBValue(c);
+            else if (depth == 4)
+                p[x / 2] = (BYTE)((n & 15) * 17);
             else
                 p[x] = (BYTE)n;
         }
@@ -99,6 +103,10 @@ static const int CASES[][4] = {
     {8, 8, 8, 0},
     /* Nothing past the top. */
     {0, 8, 0, 8}, {0, 4, 0, 8}, {2, 3, 0, 8}, {2, 2, 2, 2}, {0, 8, 0, 4}, {0, 4, 4, 4},
+    /* Rows of lines that aren't there in a band that starts past 0, rows
+       above a short band and above a tall one, and a band of 16 bits' most
+       lines. */
+    {0, 16, 4, 16}, {12, 8, 4, 16}, {14, 4, 8, 4}, {20, 4, 0, 16}, {0, 8, 0, 0xFFFF},
 };
 
 static void run(HDC dc, const char *into, int depth, int top_down)
@@ -150,9 +158,9 @@ static void run(HDC dc, const char *into, int depth, int top_down)
 
 static void all(HDC dc, const char *into)
 {
-    static const int depths[] = {16, 24, 8};
+    static const int depths[] = {16, 24, 8, 4, 32};
     unsigned i;
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < sizeof depths / sizeof *depths; i++) {
         run(dc, into, depths[i], 0);
         run(dc, into, depths[i], 1);
     }
@@ -180,6 +188,27 @@ static void film(HDC dc)
     }
     fputc('\n', out);
     VirtualFree(px, 0, MEM_RELEASE);
+}
+
+/* A DIB of 16 by 6 into a window, whole and in part, whose width, height
+   and rows drawn differ, and its result. */
+static void results(HDC dc)
+{
+    static const int cases[][4] = {{0, 6, 0, 6}, {0, 2, 0, 6}, {1, 3, 0, 6}, {0, 6, 0, 3}, {0, 3, 3, 3}};
+    static BYTE px[16 * 6 * 2];
+    BITMAPINFOHEADER h = {sizeof h, 16, 6, 1, 16};
+    unsigned i;
+    int top, got;
+    for (top = 0; top < 2; top++)
+        for (i = 0; i < sizeof cases / sizeof *cases; i++) {
+            const int *c = cases[i];
+            h.biHeight = top ? -6 : 6;
+            SetLastError(0);
+            got = SetDIBitsToDevice(dc, 0, 0, 16, c[1], 0, c[0], c[2], c[3], px,
+                                    (BITMAPINFO *)&h, DIB_RGB_COLORS);
+            fprintf(out, "16 by 6 %s into a window, ys %d cy %d start %d lines %d: %d err %lu\n",
+                    top ? "top-down" : "bottom-up", c[0], c[1], c[2], c[3], got, GetLastError());
+        }
 }
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
@@ -213,6 +242,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
             SelectObject(dc, CreateCompatibleBitmap(window, W, ROWS));
             all(dc, "bitmap at 16 bits");
             all(window, "window at 16 bits");
+            results(window);
             ReleaseDC(w, window);
             if (IDirectDrawSurface_GetDC(back, &to) == DD_OK) {
                 all(to, "back buffer");
