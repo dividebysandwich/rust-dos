@@ -418,7 +418,11 @@ fn spawn_in(
     if dosvm::is_program(&path, &file) {
         // A DOS program runs in a DOS machine (dosvm.rs): a Win16 task's
         // once the caller's call has returned, a Win32 program's later.
-        let spawned = dosvm::spawn(cpu, &path, arguments, &environment, directory)?;
+        let own_console = flags & (DETACHED_PROCESS | CREATE_NEW_CONSOLE) != 0;
+        let shares = !own_console && crate::win16::current_task(cpu).is_none();
+        let console = process(cpu).console.0.filter(|_| shares);
+        let given = &environment;
+        let spawned = dosvm::spawn(cpu, &path, arguments, given, directory, console)?;
         cpu.almanac.last_program = Some(path);
         return Ok(handles(cpu, spawned.process, spawned.thread));
     }
@@ -573,8 +577,8 @@ fn spawn_windows(
         false,
         console,
     )
-    .map_err(|error| {
-        cpu.bus.log_string(&format!("[W32] {}", error.message));
+    .map_err(|message| {
+        cpu.bus.log_string(&format!("[W32] {}", message));
         ERROR_BAD_EXE_FORMAT
     })?;
     // The program Explorer, a game's launcher or its autorun started is
@@ -693,7 +697,9 @@ pub(crate) fn startup_showing(show: u16) -> Vec<u8> {
 /// The STARTUPINFOA of a program that a DOS program started, as Windows 98
 /// SE gives it (fixtures/probe-dos-starts-windows). One with windows has
 /// 401h for its flags (the meaning of 400h isn't documented) and
-/// SW_SHOWNORMAL. A console program (`console`) has none, or
+/// SW_SHOWNORMAL; with its output sent to a file it has a value in
+/// hStdOutput too, which isn't its handle's
+/// (fixtures/probe-gui-std-handles) and is left 0 here. A console program (`console`) has none, or
 /// STARTF_USESTDHANDLES if DOS gave it a handle that isn't the console's
 /// (`redirected`), and then its standard handles `std` in the fields for
 /// them, which the probe didn't read.

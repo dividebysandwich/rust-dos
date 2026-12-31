@@ -34,7 +34,10 @@ const FCB1: u16 = 0x0310;
 const FCB2: u16 = 0x0320;
 const LINE: u16 = 0x0340;
 const STACK: u16 = 0x0500;
-/// The largest environment, in bytes, as of COMMAND.COM's /E.
+/// The largest environment, in bytes, as of COMMAND.COM's /E. A shell's own
+/// grows up to it whatever /E says, which is our choice: on Windows 98 SE a
+/// SET there fails with less than 180 more bytes when no /E made room
+/// (cases j1 to j3 of fixtures/probe-dos-starts-windows).
 pub const MAX_ENVIRONMENT: usize = 0x8000;
 /// The CPU section's version that added a shell's environment.
 pub const ENVIRONMENT_SAVED: u16 = 5;
@@ -382,7 +385,10 @@ fn step(cpu: &mut Cpu, shell: &mut SecondaryShell) -> Result<u8, u8> {
     }
     cpu.batch.settle();
     if shell.once {
-        return Err(cpu.errorlevel);
+        // Whatever its command or batch file ended with, or EXIT, as on
+        // Windows 98 SE, in a DOS box and in its DOS (cases o1 to o3 of
+        // fixtures/probe-dos-starts-windows).
+        return Err(0);
     }
     crate::shell::prompt_break(cpu);
     // RC left this shell to run a command line, which has run.

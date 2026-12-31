@@ -1555,6 +1555,26 @@ fn for_and_if_leave_the_output_file_to_their_command() {
     let _ = fs::remove_dir_all(&root);
 }
 
+/// COMMAND /C gives 0, whatever its command or batch file ended with, as on
+/// Windows 98 SE and in its DOS (cases o1 to o3 of
+/// fixtures/probe-dos-starts-windows).
+#[test]
+fn command_c_gives_0() {
+    let inner = b"@NINE\r\n";
+    let files: &[(&str, &[u8])] = &[("INNER.BAT", inner), ("NINE.COM", &exits_with(9))];
+    let dir = scratch("command_exit_code", files);
+    let mut cpu = machine(&dir);
+    let level = "@IF ERRORLEVEL 9 ECHO nine>>OUT.TXT";
+    let mut lines = Vec::new();
+    for line in ["@NINE", "@COMMAND /C NINE", "@COMMAND /C INNER"] {
+        lines.extend(["@NINE", line, level, "@ECHO next>>OUT.TXT"]);
+    }
+    cpu.queue_batch_lines(lines);
+    run_batch_files(&mut cpu);
+    let out = fs::read_to_string(dir.join("OUT.TXT")).unwrap();
+    assert_eq!(out, "nine\r\nnext\r\nnext\r\nnext\r\n");
+}
+
 /// A secondary COMMAND.COM has its own environment, a copy of the one it
 /// was started with. SET changes it for the programs it runs, which didn't
 /// get such a variable, and not for the shell or the program that started

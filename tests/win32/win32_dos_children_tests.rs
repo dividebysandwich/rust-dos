@@ -942,8 +942,9 @@ fn a_program_that_cant_start_gives_windows_exit_code() {
 
 /// A console program that a batch file waits for gives the batch file it
 /// starts the variables that it gives CreateProcessA, as it runs in the
-/// same DOS box (case q6). One with windows gives it none: that has a DOS
-/// box of its own (case q1).
+/// same DOS box (case k6), and so does one that a Windows program started
+/// (case k5). One with windows gives it none: that has a DOS box of its own
+/// (case q1).
 #[test]
 fn a_console_programs_batch_file_has_its_variables() {
     let starts = |console| Program {
@@ -954,18 +955,63 @@ fn a_console_programs_batch_file_has_its_variables() {
         ms: 0,
         ..CONSOLE
     };
-    for (test, console, expected) in [
-        ("dos_child_box_console", true, "[own]"),
-        ("dos_child_box_windows", false, "[]"),
+    for (test, console, first, expected) in [
+        ("dos_child_box_console", true, "C:\\B.BAT", "[own]"),
+        ("dos_child_own_console", true, "C:\\N.EXE", "[own]"),
+        ("dos_child_box_windows", false, "C:\\B.BAT", "[]"),
     ] {
         let files = [
             ("N.EXE", starts(console).build()),
             ("B.BAT", batch(&["N"])),
             ("B2.BAT", batch(&["echo [%MARK%]>>C:\\LOG.TXT"])),
         ];
-        let log = machine(test, starter("C:\\B.BAT"), &files).finish();
+        let log = machine(test, starter(first), &files).finish();
         assert!(log.iter().any(|l| l == expected), "{test}: {log:?}");
     }
+}
+
+/// TerminateProcess of a DOS box ends the console program in it, and not a
+/// batch file that another program started meanwhile, which goes on with
+/// ERRORLEVEL and its later lines (case r1).
+#[test]
+fn the_end_of_a_dos_box_leaves_another_box_alone() {
+    let t = Program {
+        kill_after: Some(2500),
+        ms: 6000,
+        ..starter("C:\\B.BAT")
+    };
+    let long = Program {
+        ms: 9000,
+        ..CONSOLE
+    };
+    let other = Program {
+        name: 'O',
+        console: false,
+        start: Some("C:\\B2.BAT"),
+        ms: 0,
+        ..CONSOLE
+    };
+    let short = Program {
+        name: 'S',
+        ms: 3000,
+        ..CONSOLE
+    };
+    let [at_least, _] = errorlevel(5);
+    let files = [
+        ("C.EXE", long.build()),
+        ("O.EXE", other.build()),
+        ("S.EXE", short.build()),
+        ("B.BAT", batch(&["O", "C", "echo later>>C:\\LOG.TXT"])),
+        ("B2.BAT", batch(&["S", &at_least])),
+    ];
+    let log = machine("dos_child_other_box", t, &files).finish();
+    let after: Vec<&str> = (log.iter().map(String::as_str)).filter(|l| !l.contains('|')).collect();
+    assert_eq!(after[0], "T got 09", "{log:?}");
+    let position = |line: &str| after.iter().position(|l| *l == line);
+    assert!(position("S ends") < position("at least 5"), "{log:?}");
+    assert!(position("at least 5") < position("O got 00"), "{log:?}");
+    assert!(position("S ends").is_some(), "{log:?}");
+    assert!(position("C ends").is_none() && position("later").is_none(), "{log:?}");
 }
 
 /// A DOS program (a COM file) that ends with 1 if the XMS driver has a free

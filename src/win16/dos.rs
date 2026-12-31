@@ -1104,6 +1104,10 @@ fn exec(cpu: &mut Cpu, ctx: &mut Context, al: u8) -> bool {
     } else {
         1
     };
+    let own = match super::read_16(cpu, block) {
+        0 => None,
+        selector => Some(super::task::environment_at(cpu, selector)),
+    };
     let started = super::task::exec(
         cpu,
         &path,
@@ -1111,6 +1115,7 @@ fn exec(cpu: &mut Cpu, ctx: &mut Context, al: u8) -> bool {
         show,
         *ctx,
         super::task::EXEC_BY_DOS,
+        own,
     );
     exec_done(cpu, ctx, started)
 }

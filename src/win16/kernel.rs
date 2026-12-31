@@ -2086,7 +2086,7 @@ fn win_exec(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         None => (line, ""),
     };
     let ctx = Context::of(cpu);
-    let started = task::exec(cpu, path, arguments, args[1] as u16, ctx, task::EXEC_BY_WIN_EXEC);
+    let started = task::exec(cpu, path, arguments, args[1] as u16, ctx, task::EXEC_BY_WIN_EXEC, None);
     exec_result(cpu, ctx, started, true)
 }
 
@@ -2167,7 +2167,12 @@ fn load_module(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         1
     };
     let ctx = Context::of(cpu);
-    let started = task::exec(cpu, &path, arguments.trim(), show, ctx, task::EXEC_BY_KERNEL);
+    let own = match super::read_16(cpu, block) {
+        0 => None,
+        selector => Some(task::environment_at(cpu, selector)),
+    };
+    let arguments = arguments.trim();
+    let started = task::exec(cpu, &path, arguments, show, ctx, task::EXEC_BY_KERNEL, own);
     exec_result(cpu, ctx, started, false)
 }
 

@@ -1668,6 +1668,12 @@ fn caller_environment(cpu: &Cpu) -> Vec<String> {
     if block == 0 {
         return super::win16_ref(cpu).map_or(Vec::new(), |p| p.environment.clone());
     }
+    environment_at(cpu, block)
+}
+
+/// The strings of the environment that starts the segment of the selector
+/// `block`.
+pub(super) fn environment_at(cpu: &Cpu, block: u16) -> Vec<String> {
     // An environment is at most 32 KB.
     let bytes = super::peek_upto(cpu, super::lin(cpu, block, 0), 0x8000);
     bytes
@@ -1678,7 +1684,7 @@ fn caller_environment(cpu: &Cpu) -> Vec<String> {
 }
 
 /// The environment of a Win16 program that a task with `environment` starts:
-/// the system's, as on Windows 98 SE (cases w2 and q3 of
+/// the system's, as on Windows 98 SE (cases w2, q3, u1 and u3 of
 /// fixtures/probe-dos-starts-windows).
 fn system_environment(cpu: &Cpu, environment: Vec<String>) -> Vec<String> {
     crate::win32::dosvm::system_environment(&cpu.bus.win32, &environment).to_vec()
@@ -1698,6 +1704,12 @@ fn system_environment(cpu: &Cpu, environment: Vec<String>) -> Vec<String> {
 /// (fixtures/probe-win16-self-loading). `exec` then gives
 /// `EXEC_BOOTING`, and once the loader is done the caller, `caller`,
 /// goes on at `resume` with the answer (`then_exec_booted`).
+///
+/// `own` is the environment that LoadModule's or EXEC's block names, which
+/// only a Win16 program gets, as on Windows 98 SE (cases u2 and u4 of
+/// fixtures/probe-dos-starts-windows). One that loads its own segments
+/// doesn't get it here, which no probe has tried.
+#[allow(clippy::too_many_arguments)]
 pub fn exec(
     cpu: &mut Cpu,
     path: &str,
@@ -1705,6 +1717,7 @@ pub fn exec(
     show: u16,
     resume: Context,
     caller: u32,
+    own: Option<Vec<String>>,
 ) -> Result<Started, u16> {
     let parent = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].handle);
     let environment = caller_environment(cpu);
@@ -1761,7 +1774,7 @@ pub fn exec(
             process: None,
         });
     }
-    let environment = system_environment(cpu, environment);
+    let environment = own.unwrap_or_else(|| system_environment(cpu, environment));
     let made = match ensure_process(cpu, environment.clone()) {
         Ok(made) => made,
         Err(message) => return Err(exec_error(cpu, &path, &message)),

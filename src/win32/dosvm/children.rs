@@ -49,13 +49,16 @@ pub const CHILDREN_SAVED: u16 = 268;
 const WAITING_PARAGRAPHS: u16 = 0x20;
 
 /// What the DOS process in a stub's place ends with when the Windows program
-/// can't start, as on Windows 98 SE (cases x3 to x5 of
-/// fixtures/probe-dos-starts-windows): a console program that needs a DLL
-/// that isn't there, one with windows, and a file that isn't for this
-/// processor, which stands for every other reason.
-const NO_DLL_CONSOLE: u8 = 8;
-const NO_DLL: u8 = 0xFF;
+/// can't start, as on Windows 98 SE (cases x3 to x10 of
+/// fixtures/probe-dos-starts-windows): a console program that lacks a DLL,
+/// a function of one or a part of its file, one with windows, and a file of
+/// either kind that is for another processor. There is no probe for other
+/// reasons, such as too little memory, which give the same.
+const FAILED_CONSOLE: u8 = 8;
+const FAILED_WINDOWS: u8 = 0xFF;
 const NOT_STARTED: u8 = 1;
+/// A PE file's processor, at 4 in its header: the 80386.
+const I386: [u8; 2] = [0x4C, 0x01];
 
 /// The Windows programs a DOS program started.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -70,6 +73,8 @@ pub struct Children {
     /// The text it had on the screen, while the Windows programs have
     /// that.
     text: Option<TextScreen>,
+    /// It has just started one with windows, which runs first.
+    starts: bool,
 }
 
 /// A text mode's screen.
@@ -125,21 +130,6 @@ pub fn blocked(win32: &crate::win32::Win32) -> bool {
     })
 }
 
-/// Whether the running Windows program runs in the DOS box of the DOS
-/// program running: a console program that waits for it, or one on the same
-/// console.
-pub fn in_dos_box(cpu: &Cpu) -> bool {
-    let win32 = &cpu.bus.win32;
-    let session = win32.dosvm.running.as_ref();
-    let Some(object) = session.and_then(|s| s.children.waits_for) else {
-        return false;
-    };
-    let waited = win32.processes.iter().find(|p| p.object == object);
-    let console = waited.and_then(|p| *p.console);
-    let caller = win32.processes.get(win32.running);
-    console.is_some() && caller.is_some_and(|p| *p.console == console)
-}
-
 /// Whether the DOS program that has its turn can start a Windows program
 /// now, as `can_pause`: at the start of the program's DOS stub the
 /// Windows threads can have the processor, unless a handler of a hardware
@@ -152,7 +142,7 @@ pub fn can_start(cpu: &Cpu) -> bool {
 /// for a console program.
 pub fn waits(win32: &crate::win32::Win32) -> bool {
     let session = win32.dosvm.running.as_ref();
-    dos_turn(win32) && session.is_some_and(|s| s.children.waits_for.is_some())
+    dos_turn(win32) && session.is_some_and(|s| s.children.waits_for.is_some() || s.children.starts)
 }
 
 /// The Windows program that a DOS program started with EXEC starts, in the
@@ -194,6 +184,7 @@ pub fn start(cpu: &mut Cpu) {
     let path = session.path.clone();
     if !console {
         session.children.windowed.push(object);
+        session.children.starts = true;
         // A DOS program that outlived the Windows programs has threads to
         // take turns with again. One that a Win16 task started, which runs
         // before the task goes on (`start_pending`), takes turns with it
@@ -204,7 +195,8 @@ pub fn start(cpu: &mut Cpu) {
             cpu.bus.reschedule_timers();
         }
         lend_again(cpu);
-        return leave(cpu, 0);
+        cpu.set_ip(DOS_WAIT);
+        return wait(cpu);
     }
     session.children.waits_for = Some(object);
     cpu.bus
@@ -223,13 +215,26 @@ fn leave(cpu: &mut Cpu, code: u8) {
 /// The trap of `DOS_WAIT`: once the console program has ended, the DOS
 /// process in its stub's place ends with the low byte of its exit code.
 /// Until then the Windows threads have the processor.
+///
+/// One with windows gets the Windows threads' next turn, and the DOS process
+/// then ends with 0. On Windows 98 SE the start returns in less than a
+/// second, before the program makes its window or gets messages (cases i1,
+/// i2 and i4 to i6 of fixtures/probe-dos-starts-windows), but the program's
+/// first lines mostly come before the DOS program's next ones.
 pub fn wait(cpu: &mut Cpu) {
     let win32 = &mut cpu.bus.win32;
     let Some(session) = win32.dosvm.running.as_mut() else {
         return;
     };
     let Some(object) = session.children.waits_for else {
-        return;
+        if session.children.starts && at_rest(cpu) {
+            if let Some(session) = cpu.bus.win32.dosvm.running.as_mut() {
+                session.children.starts = false;
+            }
+            // The trap comes again in the DOS program's next turn.
+            return to_windows(cpu);
+        }
+        return leave(cpu, 0);
     };
     let kind = win32.objects.get(object).map(|o| &o.kind);
     let code = match kind {
@@ -365,13 +370,15 @@ fn make_pe(
     for id in std.into_iter().flatten() {
         cpu.bus.win32.objects.release(id);
     }
-    let created = created.map_err(|error| {
-        let code = match error.code {
-            loader::ERROR_DLL_NOT_FOUND if console => NO_DLL_CONSOLE,
-            loader::ERROR_DLL_NOT_FOUND => NO_DLL,
-            _ => NOT_STARTED,
+    let created = created.map_err(|message| {
+        let header = (file.get(0x3C..0x40)).map(|at| u32::from_le_bytes(at.try_into().unwrap()));
+        let machine = header.and_then(|at| file.get(at as usize + 4..)?.get(..2));
+        let code = match machine {
+            Some(machine) if machine != I386 => NOT_STARTED,
+            _ if console => FAILED_CONSOLE,
+            _ => FAILED_WINDOWS,
         };
-        (error.message, code)
+        (message, code)
     })?;
     let win32 = &mut cpu.bus.win32;
     win32.objects.hold(created.process.0);
@@ -389,7 +396,7 @@ fn make_pe(
 /// The object of the standard handle `handle` for a program started from
 /// the DOS process `psp`: the file or device that the DOS process has
 /// there, which stays open for it after the DOS process has ended. None
-/// for the console: a program with windows has no handle of it, and a
+/// for a device: a program with windows has no handle of it (case z2), and a
 /// console program then gets the system's own, which is the same screen
 /// and keyboard, unless the system's DOS process has something else there.
 fn std_object(cpu: &mut Cpu, psp: u16, handle: u16, console: bool) -> Option<u32> {
@@ -399,7 +406,9 @@ fn std_object(cpu: &mut Cpu, psp: u16, handle: u16, console: bool) -> Option<u32
     let sft = crate::dos_files::sft_of(&mut cpu.bus, psp, handle)?;
     let device = cpu.bus.disk.handle_device(sft);
     let mut access = GENERIC_READ | GENERIC_WRITE;
-    if device.is_some() && !console {
+    // NUL is the console to a console program: what it writes comes on the
+    // screen, and it reads keys (cases z1 and z3).
+    if device.is_some() && !console || device == Some(CharDevice::Nul) {
         return None;
     }
     if device == Some(CharDevice::Con) {
@@ -653,6 +662,14 @@ impl Session {
         }
     }
 
+    /// The process id of the first program of its DOS box.
+    pub(super) fn root(&self, win32: &crate::win32::Win32) -> u32 {
+        match *self.dos_box {
+            0 => id_of(win32, self.process).unwrap_or(0),
+            first => first,
+        }
+    }
+
     /// The process of the console program it waits for, if that runs.
     pub(super) fn console_child(&self, win32: &crate::win32::Win32) -> Option<u32> {
         id_of(win32, self.children.waits_for?)
@@ -664,6 +681,7 @@ crate::state_fields!(Children {
     windowed,
     aside,
     text,
+    starts,
 });
 crate::state_fields!(TextScreen {
     mode,

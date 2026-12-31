@@ -133,7 +133,7 @@ const ERROR_BAD_FORMAT: u32 = 11;
 const ERROR_GEN_FAILURE: u32 = 31;
 const ERROR_PROC_NOT_FOUND: u32 = 127;
 pub(super) const ERROR_DLL_INIT_FAILED: u32 = 1114;
-pub(super) const ERROR_DLL_NOT_FOUND: u32 = 1157;
+const ERROR_DLL_NOT_FOUND: u32 = 1157;
 
 /// What the loader made: the process, and where the program starts.
 pub struct Loaded {
@@ -245,7 +245,7 @@ pub fn load(
     file: &[u8],
     environment: Vec<String>,
     win16: bool,
-) -> Result<Loaded, LoadError> {
+) -> Result<Loaded, String> {
     let name = path
         .rsplit(['\\', '/', ':'])
         .next()
@@ -254,7 +254,7 @@ pub fn load(
     let mut image =
         pe::Image::load(file).map_err(|e| format!("{} can't be loaded: {}.", name, e))?;
     if image.headers.is_dll() {
-        return Err(format!("{} is a DLL, not a program.", name).into());
+        return Err(format!("{} is a DLL, not a program.", name));
     }
     let imports = image
         .imports()
@@ -285,7 +285,7 @@ pub fn load(
             memory.release(&mut cpu.bus);
             Err(match result {
                 Some(Err(message)) => message,
-                _ => out_of_memory(&name),
+                _ => format!("There isn't enough extended memory to run {}.", name),
             })
         }
     }
@@ -301,7 +301,7 @@ fn build(
     image: &mut pe::Image,
     imports: &[pe::ImportedDll],
     win16: bool,
-) -> Option<Result<Loaded, LoadError>> {
+) -> Option<Result<Loaded, String>> {
     let name = process.name.clone();
     let bus = &mut cpu.bus;
 
@@ -331,7 +331,7 @@ fn build(
         None if image.headers.relocatable() => {
             let base = memory.reserve_image(None, size, PRIVATE, SHARED)?;
             if let Err(e) = image.relocate(base) {
-                return Some(Err(format!("{} can't be relocated: {}.", name, e).into()));
+                return Some(Err(format!("{} can't be relocated: {}.", name, e)));
             }
             base
         }
@@ -339,8 +339,7 @@ fn build(
             return Some(Err(format!(
                 "{} must be loaded at {:08X}h, where Windows 95 has no room for it.",
                 name, preferred
-            )
-            .into()));
+            )));
         }
     };
     process.image_base = base;
@@ -365,10 +364,7 @@ fn build(
         Ok(Some(tls)) => {
             let template = match image.tls_template(&tls) {
                 Ok(template) => template,
-                Err(e) => {
-                    let message = format!("{}'s TLS directory is damaged: {}.", name, e);
-                    return Some(Err(message.into()));
-                }
+                Err(e) => return Some(Err(format!("{}'s TLS directory is damaged: {}.", name, e))),
             };
             let len = (template.len() as u32).max(1).next_multiple_of(PAGE);
             let block = memory.reserve(None, len, PRIVATE, SHARED)?;
@@ -377,7 +373,7 @@ fn build(
             // (Relocated with the image, as the directory's addresses are.)
             let index = tls.index_address.wrapping_sub(base);
             if image.set_u32(index, 0).is_err() {
-                return Some(Err(format!("{}'s TLS index is outside it.", name).into()));
+                return Some(Err(format!("{}'s TLS index is outside it.", name)));
             }
             if !tls.callbacks.is_empty() {
                 bus.log_string("[W32] The program's TLS callbacks aren't called yet");
@@ -387,10 +383,7 @@ fn build(
             tls_block = Some(block);
         }
         Ok(None) => {}
-        Err(e) => {
-            let message = format!("{}'s TLS directory is damaged: {}.", name, e);
-            return Some(Err(message.into()));
-        }
+        Err(e) => return Some(Err(format!("{}'s TLS directory is damaged: {}.", name, e))),
     }
 
     // The image's pages, writable where a section is.
@@ -415,7 +408,7 @@ fn build(
     match bind_imports(&mut loader, base, imports, descriptors, &name) {
         Ok(deps) => loader.process.modules[0].deps = deps,
         Err(e) if e.code == ERROR_NOT_ENOUGH_MEMORY => return None,
-        Err(e) => return Some(Err(e)),
+        Err(e) => return Some(Err(e.message)),
     }
     let bus = &mut cpu.bus;
 
@@ -475,7 +468,7 @@ fn build(
     }
 
     if image.headers.entry == 0 {
-        return Some(Err(format!("{} has no entry point.", name).into()));
+        return Some(Err(format!("{} has no entry point.", name)));
     }
     Some(Ok(Loaded {
         process: Process::default(),
@@ -696,22 +689,9 @@ fn missing_stub_at(
 
 /// Why a load failed: the error LoadLibrary gives, and the message the
 /// program that can't start ends with.
-pub(crate) struct LoadError {
-    /// The error, or 0 when only the message says what is wrong.
+pub(super) struct LoadError {
     pub code: u32,
     pub message: String,
-}
-
-impl From<String> for LoadError {
-    fn from(message: String) -> Self {
-        LoadError { code: 0, message }
-    }
-}
-
-impl From<LoadError> for String {
-    fn from(error: LoadError) -> Self {
-        error.message
-    }
 }
 
 fn out_of_memory(name: &str) -> LoadError {

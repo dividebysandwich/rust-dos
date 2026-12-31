@@ -207,6 +207,12 @@ pub struct Session {
     exec_saved: crate::savestate::Since<DOSVM_TURNS, bool>,
     /// The Windows programs it started (children.rs).
     children: crate::savestate::Since<{ children::CHILDREN_SAVED }, children::Children>,
+    /// The process id of the DOS program whose DOS box it runs in, started
+    /// by a console program there; 0 in a DOS box of its own.
+    dos_box: crate::savestate::Since<{ children::CHILDREN_SAVED }, u32>,
+    /// TerminateProcess ended it with this exit code while a DOS program of
+    /// another DOS box ran over it: it stops when its turn comes.
+    ends: crate::savestate::Since<{ children::CHILDREN_SAVED }, Option<u32>>,
 }
 
 /// What of the machine a DOS program can change that Windows 98 keeps
@@ -783,7 +789,12 @@ pub fn resume_after_last_process(cpu: &mut Cpu) -> bool {
     if !windows_turn(&cpu.bus.win32) {
         return false;
     }
-    to_dos(cpu);
+    // One that TerminateProcess ended (`Session::ends`) ends now.
+    while !to_dos(cpu) {
+        if !windows_turn(&cpu.bus.win32) {
+            return false;
+        }
+    }
     // No thread is left to take turns with: no turn of the DOS program
     // ends, as for one that starts after the last process (`start`).
     *cpu.bus.win32.dosvm.turn_due = 0;
@@ -914,6 +925,11 @@ fn show_desktop(cpu: &mut Cpu) {
 /// has to wait for a page.
 fn to_dos(cpu: &mut Cpu) -> bool {
     if cpu.bus.win32.dosvm.parked.is_none() {
+        return false;
+    }
+    let running = cpu.bus.win32.dosvm.running.as_ref();
+    if let Some(code) = running.and_then(|session| *session.ends) {
+        let _ = terminate_last(cpu, code);
         return false;
     }
     let Some(desktop) = children::take_screen(cpu) else {
@@ -1074,12 +1090,14 @@ pub fn terminate_waiting(cpu: &mut Cpu, pid: u32, code: u32) -> bool {
 /// foreground back.
 ///
 /// The console program that the DOS program waits for ends too, and one
-/// with windows goes on (fixtures/probe-dos-starts-windows, cases t1 and
-/// t2). So does a DOS program that runs over it, which that console
-/// program or one it started has started: on Windows 98 SE it is in the
-/// same DOS box. They end with `code`, which is our choice. Whether the
-/// calling thread goes on, as it can be the console program's; None if it
-/// isn't a DOS program that runs.
+/// with windows goes on (fixtures/probe-dos-starts-windows, cases t1 to
+/// t3). So does a DOS program that this console program started in the same
+/// DOS box, with the console program it waits for (case r3). They end with
+/// `code`, which is our choice. One in another DOS box goes on (case r1):
+/// where it runs over the program, the machine still holds that, which
+/// ends (`Session::ends`) when its turn comes. Whether the calling thread
+/// goes on, as it can be the console program's; None if it isn't a DOS
+/// program that runs.
 pub fn terminate_running(cpu: &mut Cpu, pid: u32, code: u32) -> Option<bool> {
     let win32 = &cpu.bus.win32;
     let vm = &win32.dosvm;
@@ -1087,10 +1105,25 @@ pub fn terminate_running(cpu: &mut Cpu, pid: u32, code: u32) -> Option<bool> {
     let running = vm.running.as_ref()?;
     let under = vm.under.iter().map(|(session, _)| session);
     let at = (under.chain([running])).position(|s| id_of(win32, s.process) == Some(pid))?;
-    // From the one running down to it.
+    // From the one running down to it, those in its DOS box.
+    let target = vm.under.get(at).map_or(running, |(session, _)| session);
+    let root = target.root(win32);
     let mut consoles = Vec::new();
-    for _ in at..=vm.under.len() {
-        consoles.extend(terminate_last(cpu, code));
+    for at in (at..=vm.under.len()).rev() {
+        let vm = &cpu.bus.win32.dosvm;
+        let last = at == vm.under.len();
+        let session = vm.under.get(at).map(|(session, _)| session);
+        let Some(session) = session.or(vm.running.as_ref()) else {
+            break;
+        };
+        if session.root(&cpu.bus.win32) != root {
+            continue;
+        }
+        if last {
+            consoles.extend(terminate_last(cpu, code));
+        } else {
+            consoles.extend(terminate_under(cpu, at, code));
+        }
     }
     let mut goes_on = true;
     for pid in consoles {
@@ -1100,6 +1133,42 @@ pub fn terminate_running(cpu: &mut Cpu, pid: u32, code: u32) -> Option<bool> {
         }
     }
     Some(goes_on)
+}
+
+/// The DOS program at `at` in `State::under`, under one of another DOS box,
+/// has ended for the Windows programs, with the exit code `code`
+/// (`terminate_running`). The id of the console program it waited for.
+fn terminate_under(cpu: &mut Cpu, at: usize, code: u32) -> Option<u32> {
+    let win32 = &mut cpu.bus.win32;
+    let session = &mut win32.dosvm.under.get_mut(at)?.0;
+    *session.ends = Some(code);
+    let ids = [session.process, session.thread];
+    let console = win32.dosvm.under[at].0.console_child(win32);
+    for (id, code) in ids.into_iter().zip([code, 0xFFFF_FFFF]) {
+        let kind = win32.objects.get_mut(id).map(|object| &mut object.kind);
+        if let Some(
+            object::Kind::Process { exit_code, .. } | object::Kind::Thread { exit_code, .. },
+        ) = kind
+        {
+            *exit_code = Some(code);
+        }
+    }
+    let _ = super::thread::wake(cpu);
+    console
+}
+
+/// The process id of the DOS program whose DOS box the console `console`
+/// is in: the first program of the box that a console program with it was
+/// started from. 0 for a console that isn't a DOS box's.
+fn box_on(win32: &super::Win32, console: u32) -> u32 {
+    let vm = &win32.dosvm;
+    let mut sessions = (vm.under.iter().map(|(session, _)| session)).chain(vm.running.as_ref());
+    let found = sessions.find(|session| {
+        let waited = session.console_child(win32);
+        let mut processes = win32.processes.iter();
+        waited.is_some_and(|id| processes.any(|p| p.id == id && *p.console == Some(console)))
+    });
+    found.map_or(0, |session| session.root(win32))
 }
 
 /// Stop the DOS program running, in the Windows threads' turn, with the
@@ -1304,12 +1373,6 @@ fn is_batch(path: &str) -> bool {
     has_extension(path, "BAT")
 }
 
-/// Whether `path` names COMMAND.COM, which is always the built-in DOS's.
-fn is_command_com(path: &str) -> bool {
-    let name = path.rsplit(['\\', '/', ':']).next().unwrap_or(path);
-    name.eq_ignore_ascii_case("COMMAND.COM")
-}
-
 /// Whether `path` names a PIF.
 fn is_pif(path: &str) -> bool {
     has_extension(path, "PIF")
@@ -1442,17 +1505,20 @@ pub struct Spawned {
 /// error: ERROR_NOT_ENOUGH_MEMORY when there is no conventional memory
 /// for what EXEC is given.
 ///
-/// The program gets `environment`, CreateProcessA's, only from a console
-/// program that a DOS program waits for, in whose DOS box it runs. A new
-/// DOS box has the system's environment, whatever its starter's is or
-/// gives, as on Windows 98 SE (cases s2, s3, p1, q1, q4 and q5 of
-/// fixtures/probe-dos-starts-windows).
+/// The program gets `environment`, CreateProcessA's, when it runs on its
+/// caller's `console` (cases q6, k1, k2, k5, k6 and k9 of
+/// fixtures/probe-dos-starts-windows, on Windows 98 SE). Without one, as
+/// from a program with windows or with CREATE_NEW_CONSOLE or
+/// DETACHED_PROCESS, it has a new DOS box with the system's environment,
+/// whatever its starter's is or gives (cases s2, s3, p1, q1, q4, q5, k3,
+/// k4, k7 and k8).
 pub fn spawn(
     cpu: &mut Cpu,
     path: &str,
     arguments: &str,
     environment: &[String],
     directory: Option<&str>,
+    console: Option<u32>,
 ) -> Result<Spawned, u32> {
     const ERROR_NOT_ENOUGH_MEMORY: u32 = 8;
     const ERROR_FILENAME_EXCED_RANGE: u32 = 206;
@@ -1503,10 +1569,9 @@ pub fn spawn(
         ));
         tail.truncate(MAX_TAIL);
     }
-    let environment = if children::in_dos_box(cpu) {
-        environment
-    } else {
-        system_environment(&cpu.bus.win32, environment)
+    let environment = match console {
+        Some(_) => environment,
+        None => system_environment(&cpu.bus.win32, environment),
     };
     let mut env = Vec::new();
     for s in environment {
@@ -1564,6 +1629,7 @@ pub fn spawn(
     // program starts (`start_idle`).
     let creator = Directories::now(cpu);
     let from_task = crate::win16::current_task(cpu).is_some();
+    let dos_box = console.map_or(0, |console| box_on(&cpu.bus.win32, console));
     let win32 = &mut cpu.bus.win32;
     let (pid, tid) = (win32.new_id(), win32.new_id());
     let objects = &mut win32.objects;
@@ -1600,6 +1666,7 @@ pub fn spawn(
         from_task: crate::savestate::Since(from_task),
         foreground: crate::savestate::Since(queue),
         foreground_window: crate::savestate::Since(window),
+        dos_box: crate::savestate::Since(dos_box),
         ..Session::default()
     });
     cpu.bus.log_string(&format!(
@@ -1928,15 +1995,10 @@ pub fn ended(cpu: &mut Cpu, frame: Frame, rm: &Context) {
         ));
         1
     } else {
-        // AH=4Dh's AL: the exit code it gave. COMMAND.COM's own is always
-        // 0 on Windows 98 SE, whatever its command or batch file ended
-        // with (fixtures/probe-dos-starts-windows, cases c1, e1 and e2).
-        let shell = is_batch(&session.path) || is_command_com(&session.path);
-        let code = if shell {
-            0
-        } else {
-            (cpu.last_child_exit & 0xFF) as u32
-        };
+        // AH=4Dh's AL: the exit code it gave. COMMAND.COM's own is 0,
+        // also a batch file's (cases c1, e1 and e2 of
+        // fixtures/probe-dos-starts-windows).
+        let code = (cpu.last_child_exit & 0xFF) as u32;
         cpu.bus.log_string(&format!(
             "[W32] {} ended with exit code {:X}",
             session.path, code
@@ -2017,6 +2079,8 @@ crate::state_fields!(Session {
     exec_sp,
     exec_saved,
     children,
+    dos_box,
+    ends,
 });
 crate::state_fields!(Machine {
     fpu,
