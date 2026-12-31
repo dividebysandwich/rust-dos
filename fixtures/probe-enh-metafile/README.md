@@ -441,11 +441,12 @@ committed with LF.
   (`band_tests`, a DIB of 8 rows): rows asked for below the band start
   at it with the height kept, so the band is drawn lower than the
   rows' places ("ys 0 cy 4 start 4 lines 3" draws 3 rows); else rows
-  past its top end there; then they end at the DIB's top. It returns
-  the rows of the band it draws. A top-down DIB takes scan lines from
-  height - (ys + cy) + start on, past the band too: Windows draws what
-  follows the bits in memory ("top-down, ys 1 cy 6 start 2 lines 3").
-  `StretchDIBits` returns the source height.
+  past its top end there. The DIB's height doesn't cut them
+  (`fixtures/probe-dib-band-place`, whose bands and rows go past it). It
+  returns the rows of the band it draws. A top-down DIB takes scan lines
+  from height - (ys + cy) + start on, past the band too: Windows draws
+  what follows the bits in memory ("top-down, ys 1 cy 6 start 2 lines
+  3"). `StretchDIBits` returns the source height.
 - **More records** (`evidence_tests`). A `STRETCHDIBITS` record of an
   RLE8 DIB without a size, which `StretchDIBits` refuses, is drawn,
   with error 87 left after it. A `SETDIBITSTODEVICE` record with a
