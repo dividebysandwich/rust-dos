@@ -14,8 +14,8 @@
 //!   GLSPOT is a directional light.
 
 use super::pipeline::{
-    LIGHT_DIRECTIONAL, LIGHT_GLSPOT, LIGHT_PARALLELPOINT, LIGHT_SPOT, Law, Light, Lighting,
-    Material, Matrix, multiply,
+    LIGHT_DIRECTIONAL, LIGHT_GLSPOT, LIGHT_PARALLELPOINT, LIGHT_SPOT, Law, Light, Lighting, Matrix,
+    multiply,
 };
 use crate::toadforce::raster::geometry::{dot, length, normal_matrix, normalize, times};
 use crate::toadforce::raster::math;
@@ -225,7 +225,7 @@ pub fn as_seven(l: &Lighting, world: &Matrix, view: &Matrix) -> Option<Vec<Light
 #[cfg(test)]
 mod tests {
     use super::super::pipeline::{
-        FVF_NORMAL, FVF_XYZ, IDENTITY, Layout, Setup, Vertex, color, process,
+        FVF_NORMAL, FVF_XYZ, IDENTITY, Layout, Material, Setup, Vertex, color, process,
     };
     use super::*;
 
