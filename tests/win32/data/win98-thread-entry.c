@@ -2,7 +2,7 @@
 
 __declspec(dllimport) DWORD WINAPI depth(DWORD reason);
 
-static DWORD top;
+static DWORD top, explicit_exit;
 static DWORD received;
 static CONTEXT context;
 
@@ -15,12 +15,21 @@ __declspec(naked) static DWORD WINAPI measure(void *arg) {
         sub eax, esp
         mov edx, [esp+4]
         mov received, edx
+        cmp explicit_exit, 0
+        je normal
+        push eax
+        call ExitThread
+    normal:
         ret 4
     }
 }
 
 /* Two ordinary thread procedures with distinguishable return values. */
 static DWORD WINAPI second_worker(void *arg) {
+    __asm {
+        mov eax, fs:[4]
+        mov top, eax
+    }
     received = (DWORD)arg;
     return 222;
 }
@@ -38,12 +47,18 @@ void start(void) {
     out = CreateFileA("C:\\THREAD.TXT", GENERIC_WRITE, 0, NULL,
                       CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
     if (out == INVALID_HANDLE_VALUE) ExitProcess(1);
-    for (i = 0; i < 8; ++i) {
+    for (i = 0; i < 10; ++i) {
         requested = i < 3 ? sizes[i] : 0x3000;
         flags = i < 3 ? 0 : CREATE_SUSPENDED;
         for (; flags <= CREATE_SUSPENDED; flags += CREATE_SUSPENDED) {
             change = "none";
             if (i == 7) {
+                change = "attach";
+                depth(0);
+            }
+            explicit_exit = i == 8;
+            if (explicit_exit) change = "exit";
+            if (i == 9) {
                 HMODULE second = LoadLibraryA("EXTRA.DLL");
                 if (!second) ExitProcess(10);
                 extra = (DWORD (WINAPI *)(DWORD))
@@ -83,8 +98,8 @@ void start(void) {
                     if (!GetThreadContext(thread, &context)) ExitProcess(9);
                     if (context.Ebx != 23456) change = "ebx-unconfirmed";
                 }
-                if (i == 4) {
-                    change = "slot";
+                if (i == 4 || i == 7) {
+                    if (i == 4) change = "slot";
                     *future = 34567;
                 }
                 if (i == 5) {
@@ -113,12 +128,13 @@ void start(void) {
             size = wsprintfA(text,
                 "size=%lu flags=%lu change=%s suspended=%lu entry=%lu arg=%lu "
                 "present=%lu arg4=%lu arg8=%lu attach=%lu detach=%lu "
-                "attach2=%lu detach2=%lu argpos=%lu startpos=%lu\r\n",
+                "attach2=%lu detach2=%lu argpos=%lu startpos=%lu seen=%lu\r\n",
                 requested, flags, change,
                 flags ? top - before : 0, distance, received, arg_present, arg4, arg8,
                 depth(DLL_THREAD_ATTACH), depth(DLL_THREAD_DETACH),
                 extra ? extra(DLL_THREAD_ATTACH) : 0,
-                extra ? extra(DLL_THREAD_DETACH) : 0, argpos, startpos);
+                extra ? extra(DLL_THREAD_DETACH) : 0, argpos, startpos,
+                depth(1));
             if (!WriteFile(out, text, size, &written, NULL) || written != size)
                 ExitProcess(6);
         }

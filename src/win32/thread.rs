@@ -74,6 +74,9 @@ pub const APCS: u16 = 138;
 /// turns that a leaving thread lent (`Thread::lent_to`).
 pub const PLACE_SAVED: u16 = 236;
 
+/// The first W32 section with the Windows 98 SE worker frame flag.
+pub const WORKER_FRAME_SAVED: u16 = 265;
+
 /// DllMain's reason for a thread that starts.
 const DLL_THREAD_ATTACH: u32 = 2;
 
@@ -213,6 +216,9 @@ pub struct Thread {
     /// critical section that the other waited for (`lend_turn`), by its
     /// id, or 0. Until this one runs again.
     pub lent_to: Since<PLACE_SAVED, u32>,
+    /// CreateThread gave this worker a Windows 98 SE startup frame.
+    /// Older threads, including suspended ones, keep the old layout.
+    pub worker_frame: Since<WORKER_FRAME_SAVED, bool>,
 }
 
 impl Thread {
@@ -1540,19 +1546,16 @@ const ENTRY_FRAME: u32 = 100;
 const ATTACH_FRAME: u32 = 572;
 const DETACH_FRAME: u32 = 892;
 
-/// Recognize a particular depth on a Windows 98 SE thread's stack.
-fn frame_top(cpu: &mut Cpu, depth: u32) -> Option<u32> {
-    if super::version::current(cpu) != crate::config::WindowsVersion::Win98Se {
-        return None;
-    }
-    let top = process(cpu).current_thread()?.stack.1;
-    (top.checked_sub(depth)? == cpu.esp()).then_some(top)
+/// The original stack of a worker with the 98 SE startup frame.
+fn worker_top(cpu: &mut Cpu) -> Option<u32> {
+    let t = process(cpu).current_thread()?;
+    (*t.worker_frame && !*t.fiber_stack).then_some(t.stack.1)
 }
 
-/// DLL_THREAD_DETACH after the thread procedure returned with RET 4.
-/// ExitThread calls and the process entry point have their own paths.
+/// Both ExitThread and a normal return start the detach callbacks at
+/// the same depth, even when the procedure started on a moved frame.
 pub fn prepare_detach(cpu: &mut Cpu) {
-    if let Some(top) = frame_top(cpu, ENTRY_FRAME - 8) {
+    if let Some(top) = worker_top(cpu) {
         cpu.set_esp(top - (DETACH_FRAME - call::frame_size(3)));
     }
 }
@@ -1560,26 +1563,21 @@ pub fn prepare_detach(cpu: &mut Cpu) {
 /// A new thread's start: the DLLs' entry points learn of it, then its
 /// function runs, its argument and return address on the stack.
 pub fn start(cpu: &mut Cpu) {
-    let initial = cpu.esp();
-    let ret = super::kernel32::thread_return_address();
-    // Older suspended threads already have their return and argument
-    // on the stack. The new startup frame is relative to the saved ESP.
-    let (start, param) = if super::version::current(cpu) != crate::config::WindowsVersion::Win98Se
-        || (frame_top(cpu, 8).is_some() && super::peek_32(cpu, initial) == Some(ret))
-    {
-        (cpu.eax(), cpu.ebx())
-    } else {
-        let top = initial.wrapping_add(SUSPENDED_FRAME);
+    // Take both inputs before the DLLs run. A DLL sees the old marker
+    // gone from the argument slot but not yet the argument itself.
+    let (start, param) = if worker_top(cpu).is_some() {
+        let top = cpu.esp().wrapping_add(SUSPENDED_FRAME);
         let start = cpu.bus.guest_read_32(top.wrapping_sub(START_DEPTH));
         let param = cpu.bus.guest_read_32(top.wrapping_sub(PARAM_DEPTH));
         let esp = top.wrapping_sub(ENTRY_FRAME);
         if !cpu.bus.guest_probe(esp, 8, true) {
             return;
         }
-        cpu.bus.guest_write_32(esp, ret);
-        cpu.bus.guest_write_32(esp.wrapping_add(4), param);
+        cpu.bus.guest_write_32(esp.wrapping_add(4), 0);
         cpu.set_esp(esp);
         (start, param)
+    } else {
+        (cpu.eax(), cpu.ebx())
     };
     next_attach(cpu, start, param, 0);
 }
@@ -1591,8 +1589,9 @@ fn next_attach(cpu: &mut Cpu, start: u32, param: u32, from: usize) {
     match dlls.get(from) {
         Some(&(base, entry)) => {
             let resume = call::here(cpu);
-            if let Some(top) = frame_top(cpu, ENTRY_FRAME) {
-                cpu.set_esp(top - (ATTACH_FRAME - call::frame_size(3)));
+            if worker_top(cpu).is_some() {
+                let extra = ATTACH_FRAME - ENTRY_FRAME - call::frame_size(3);
+                cpu.set_esp(resume.1.wrapping_sub(extra));
             }
             let data = vec![start, param, from as u32 + 1];
             if !call::call(
@@ -1606,7 +1605,22 @@ fn next_attach(cpu: &mut Cpu, start: u32, param: u32, from: usize) {
                 super::fatal(cpu, "a thread's stack isn't there", None);
             }
         }
-        None => cpu.set_eip(start),
+        None => {
+            if worker_top(cpu).is_some() {
+                let esp = cpu.esp();
+                let ret = super::kernel32::thread_return_address();
+                // The DLLs could have paged the entry frame out.
+                let ready = super::with_process(cpu, |p, bus| {
+                    p.memory.write_32(bus, esp, ret)?;
+                    p.memory.write_32(bus, esp.wrapping_add(4), param)
+                });
+                if ready.is_none() {
+                    super::fatal(cpu, "a thread's stack isn't there", None);
+                    return;
+                }
+            }
+            cpu.set_eip(start);
+        }
     }
 }
 
@@ -1825,7 +1839,8 @@ crate::state_fields!(Thread {
     winsock_block,
     winsock_database,
     apc_reentry,
-    lent_to
+    lent_to,
+    worker_frame
 });
 
 #[cfg(test)]

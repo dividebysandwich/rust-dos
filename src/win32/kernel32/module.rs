@@ -231,12 +231,6 @@ pub(super) fn process_start(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// returned): the DLLs learn of it, last loaded first, then it ends. The
 /// last thread to end ends the process, as ExitProcess.
 pub(super) fn exit_thread(cpu: &mut Cpu, code: u32) {
-    finish_thread(cpu, code, false);
-}
-
-/// Only a normal return from a thread procedure uses its startup
-/// routine's stack for DLL_THREAD_DETACH.
-pub(super) fn finish_thread(cpu: &mut Cpu, code: u32, returned: bool) {
     let process = process(cpu);
     let current = process.current;
     let others = process
@@ -254,9 +248,7 @@ pub(super) fn finish_thread(cpu: &mut Cpu, code: u32, returned: bool) {
     }
     let bases: Vec<u32> = process.modules.iter().rev().map(|m| m.base).collect();
     let data = chain(THEN_EXIT_THREAD, code, DLL_THREAD_DETACH, 0, &bases);
-    if returned {
-        thread::prepare_detach(cpu);
-    }
+    thread::prepare_detach(cpu);
     run_chain(cpu, call::here(cpu), data);
 }
 

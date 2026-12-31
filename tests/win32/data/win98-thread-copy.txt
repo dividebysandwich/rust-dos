@@ -1,0 +1,2 @@
+entered=2 exception=0 entry=228 arg=45678 attach=700 detach=892
+done

@@ -78,6 +78,11 @@ pub(super) fn process_of(cpu: &mut Cpu, handle: u32) -> Option<usize> {
 /// with a stack of its own, its TIB and TLS, which starts at `start` with
 /// the parameter, suspended with CREATE_SUSPENDED.
 pub(super) fn create_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let win98se = crate::win32::version::current(cpu) == crate::config::WindowsVersion::Win98Se;
+    make_thread(cpu, args, win98se)
+}
+
+pub(super) fn make_thread(cpu: &mut Cpu, args: &[u32], win98se: bool) -> Option<u32> {
     let &[_, stack_size, start, param, flags, id_at] = args else {
         unreachable!()
     };
@@ -99,7 +104,6 @@ pub(super) fn create_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let reserve = stack_size
         .max(process(cpu).stack_reserve)
         .clamp(GRANULARITY, 0x100_0000);
-    let win98se = crate::win32::version::current(cpu) == crate::config::WindowsVersion::Win98Se;
     let made = with_process(cpu, |p, bus| {
         if let Some(t) = ended {
             release(bus, p, t);
@@ -171,6 +175,7 @@ pub(super) fn create_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         selector,
         stack: (stack, top),
         ctx: thread::initial_context(index, start, param, esp),
+        worker_frame: crate::savestate::Since(win98se),
         suspended: (flags & CREATE_SUSPENDED != 0) as u32,
         ..Thread::default()
     };
@@ -227,7 +232,7 @@ pub(super) fn exit_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 pub(super) fn thread_return(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let code = cpu.eax();
-    super::module::finish_thread(cpu, code, true);
+    super::module::exit_thread(cpu, code);
     None
 }
 

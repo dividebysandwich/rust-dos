@@ -1142,11 +1142,17 @@ pub fn free_pages(cpu: &mut Cpu, at: u32) {
     virtual_memory::virtual_free(cpu, &[at, 0, 0x8000]);
 }
 
-/// A thread of the running process for a built-in DLL's own work, as
-/// CreateThread(NULL, 0, start, 0, 0, NULL) makes it, its handle closed:
-/// its id, or None when there is no room for it.
+/// The built-in CRT starts its procedure directly, without the
+/// Windows 98 SE CreateThread wrapper.
+pub(super) fn create_crt_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let handle = threads::make_thread(cpu, args, false)?;
+    (!cpu.bus.guest_faulted()).then_some(handle)
+}
+
+/// A thread for a built-in DLL's own work, with no guest startup
+/// wrapper and its handle closed. Its id, or None if there is no room.
 pub fn create_system_thread(cpu: &mut Cpu, start: u32) -> Option<u32> {
-    let handle = threads::create_thread(cpu, &[0, 0, start, 0, 0, 0])?;
+    let handle = threads::make_thread(cpu, &[0, 0, start, 0, 0, 0], false)?;
     if handle == 0 {
         return None;
     }
