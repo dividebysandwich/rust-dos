@@ -675,8 +675,8 @@ pub fn set_clip_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DDERR_INVALIDPARAMS);
     }
     if let Some(d) = get(cpu, id) {
+        clip_status::keep(&mut d.clip_status);
         clip_status::set(&mut d.clip_status, &s);
-        d.clip_status[0] = clip_status::KEPT;
     }
     Some(D3D_OK)
 }
@@ -696,8 +696,8 @@ pub fn get_clip_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(d) = get(cpu, id) else {
         return Some(DDERR_INVALIDOBJECT);
     };
-    let drawn = d.stats[4] != 0;
-    let s = clip_status::get(&mut d.clip_status, drawn);
+    clip_status::keep(&mut d.clip_status);
+    let s = clip_status::get(&d.clip_status);
     write_dwords(cpu, at, &s);
     Some(D3D_OK)
 }

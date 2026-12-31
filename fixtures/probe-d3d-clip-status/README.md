@@ -56,10 +56,9 @@ The two runtimes agree wherever both have a result.
 - `GetClipStatus` gives `dwFlags` 2 (D3DCLIPSTATUS_EXTENTS2) whatever the
   program set or passed, and doesn't write `dvMinZ` and `dvMaxZ`.
 - `SetClipStatus` takes the status with bit 0 of `dwFlags` and the
-  rectangle with bit 1. DirectX 7's `IDirect3DDevice3` and
+  rectangle with bit 1. `IDirect3DDevice3` of both and
   `IDirect3DDevice7` refuse flags of 4 and up with DDERR_INVALIDPARAMS.
-  DirectX 6.1's, and `IDirect3DDevice2` of both, take the rectangle with
-  bit 2 too.
+  `IDirect3DDevice2` of both takes the rectangle with bit 2 too.
 - A draw ORs the bits of the sides that any vertex is outside of into the
   union, and ANDs those that all are outside of into the intersection. It
   leaves D3DSTATUS_ZNOTVISIBLE as it is, with every depth test tried.
@@ -86,9 +85,9 @@ The two runtimes agree wherever both have a result.
   BRANCHFORWARD tests it, and `GetExecuteData` gives it after the Execute.
   The rectangle is then in the nearest whole numbers, a half going to the
   even one, and widened once more: 14.5 to 50.5 gives 13 to 51, and 15.5
-  to 49.5 gives 15 to 51 on the RGB device. Two PROCESSVERTICES grow one rectangle.
-  D3DPROCESSVERTICES_COPY takes its vertices as inside, whatever side they
-  are past, and doesn't widen the rectangle.
+  to 49.5 gives 15 to 51 on the RGB device. Two PROCESSVERTICES grow one
+  rectangle. D3DPROCESSVERTICES_COPY takes its vertices as inside,
+  whatever side they are past, and doesn't widen the rectangle.
 
 ## Where rust-dos differs
 
@@ -107,7 +106,7 @@ but `IDirect3DDevice7`'s. These lines differ:
   the bits of the vertices, as the other two interfaces and
   `IDirect3DDevice7`'s `ProcessVertices` do.
 - **Three draws of a buffer's transformed vertices on the HAL device.**
-  DirectX 7 adds a rectangle that no vertex or cut has (x 0 to 0, y 37.33
+  DirectX 7 adds rectangles that no vertex or cut has (one x 0 to 0, y 37.33
   to 48). rust-dos adds nothing, as the RGB device does.
 
 - **One corner on a half on the HAL device.** `TRANSFORM half` and
@@ -121,8 +120,9 @@ status first or asks for the extents:
 
 - rust-dos counts a device's draws and `ProcessVertices` only once the
   program has called `SetClipStatus` or `GetClipStatus`, so that programs
-  which never do don't pay for it. The first `GetClipStatus` after draws
-  that weren't counted gives no intersection bits.
+  which never do don't pay for it. A draw that isn't counted takes the
+  intersection bits away, and its union bits and extents are missing.
+  Execute buffers always count in the status.
 - An execute buffer grows the rectangle only from an instruction with
   D3DPROCESSVERTICES_UPDATEEXTENTS on, until the program has called one of
   the two. DirectX 7 grows it without the flag.

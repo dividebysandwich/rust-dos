@@ -1353,8 +1353,7 @@ fn an_execute_leaves_the_devices_clip_status_in_its_data() {
     ] {
         const UPDATE_EXTENTS: u32 = 8;
         const TRANSFORM: u32 = 1;
-        let (exe, data) =
-            execute_program_of(0.5, flags, None, TRANSFORM | UPDATE_EXTENTS, true);
+        let (exe, data) = execute_program_of(0.5, flags, None, TRANSFORM | UPDATE_EXTENTS, true);
         let mut cpu = machine(&format!("execute_status_{name}"), exe);
         run_until_done(&mut cpu, data);
         let r = results(&cpu, data, 23);
@@ -7142,10 +7141,34 @@ fn a_draw_grows_the_extents_after_a_reset() {
     // The last read's structure is after the steps' words and the quad's
     // six vertices of 32 bytes.
     for (name, api, steps, at, want) in [
-        ("6", Api::D3D6, vec![read6(), reset6(), draw(), read6()], 256, grown),
-        ("rgb", Api::D3D7Rgb, vec![on(), read7(), reset7(), draw(), read7()], 256, grown),
-        ("hal", Api::D3D7, vec![on(), read7(), reset7(), draw(), read7()], 256, grown),
-        ("hal_read", Api::D3D7, vec![on(), read7(), draw(), read7()], 224, grown),
+        (
+            "6",
+            Api::D3D6,
+            vec![read6(), reset6(), draw(), read6()],
+            256,
+            grown,
+        ),
+        (
+            "rgb",
+            Api::D3D7Rgb,
+            vec![on(), read7(), reset7(), draw(), read7()],
+            256,
+            grown,
+        ),
+        (
+            "hal",
+            Api::D3D7,
+            vec![on(), read7(), reset7(), draw(), read7()],
+            256,
+            grown,
+        ),
+        (
+            "hal_read",
+            Api::D3D7,
+            vec![on(), read7(), draw(), read7()],
+            224,
+            grown,
+        ),
         ("off", Api::D3D7, vec![read7(), draw(), read7()], 224, new),
     ] {
         let w = read_clip_status(&format!("clip_extents_{name}"), steps, api, at);
@@ -7161,7 +7184,8 @@ fn a_draw_grows_the_extents_after_a_reset() {
 /// A draw of transformed vertices has clip codes by the viewport's sides:
 /// the union's bits add up over draws and the intersection's stay only
 /// while every draw has them. SetClipStatus takes only what its flags
-/// name.
+/// name: with the extents alone, a triangle in view that was drawn before
+/// it has taken the intersection's bits away (`set_extents_late`).
 #[test]
 fn draws_add_union_bits_and_take_intersection_bits_away() {
     let set = |flags: u32| {
@@ -7177,12 +7201,24 @@ fn draws_add_union_bits_and_take_intersection_bits_away() {
         ("left", vec![set(1), left(), read()], 224, 0x1001),
         ("two", vec![set(1), top_left(), left(), read()], 416, 0x1005),
         ("three", vec![set(1), left(), inside(), read()], 416, 0x1),
-        ("set_extents", vec![set(2), left(), read()], 224, 0x0100_1001),
+        (
+            "set_extents",
+            vec![set(2), left(), read()],
+            224,
+            0x0100_1001,
+        ),
+        (
+            "set_extents_late",
+            vec![inside(), set(2), read()],
+            224,
+            0x0100_0000,
+        ),
     ] {
         let test = format!("clip_codes_{name}");
         let w = read_clip_status(&test, steps, Api::D3D7Rgb, at);
         assert_eq!(w[1], status, "{name}: {w:X?}");
-        let want = if name == "set_extents" { 1.0 } else { 2048.0 };
+        let extents_set = name.starts_with("set_extents");
+        let want = if extents_set { 1.0 } else { 2048.0 };
         assert_eq!(f32::from_bits(w[2]), want, "{name}: {w:X?}");
     }
 }

@@ -685,8 +685,8 @@ impl Device {
 
     /// Whether a program has set or read the clip status, so that each
     /// draw adds its vertices' clip codes and extents to it
-    /// (`clip_status::ClipStatus`). Its draws then go through the pipeline, which
-    /// works those out.
+    /// (`clip_status::ClipStatus`). Its draws then go through the
+    /// pipeline, which works those out.
     pub fn keeps_clip_status(&self) -> bool {
         self.clip_status[0] != 0
     }

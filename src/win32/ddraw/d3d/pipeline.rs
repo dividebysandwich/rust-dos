@@ -2402,23 +2402,24 @@ pub fn extents(setup: &Setup, verts: &[Processed], left_out: u32) -> Option<[f32
 /// The bounding rectangle of the corners that clipping gives the
 /// primitives `prims` in place of the vertices with a code of
 /// `left_out` (`clip_status::left_out`), which count in the clip
-/// status's extents as the vertices kept do.
-/// Transformed vertices (`rhw`) are cut at the viewport's sides alone.
+/// status's extents as the vertices kept do. Transformed vertices are cut
+/// at the viewport's sides alone, on the screen. An execute buffer's array
+/// may hold both kinds, so each primitive goes by its own vertices.
 pub fn cut_extents(
     setup: &Setup,
-    rhw: bool,
     verts: &[Processed],
     prims: &[Prim],
     left_out: u32,
 ) -> Option<[f32; 4]> {
     let view = setup.view_map.rectangle();
-    let outside = |p: [f32; 4]| -> [f32; 6] {
-        if rhw {
-            let [x, y, ..] = p;
+    let b = setup.view_map.bounds;
+    // How far inside of each side `p` is, in the order of their codes'
+    // bits, for a primitive of transformed vertices (`tl`) or of others.
+    let inside = |tl: bool, p: [f32; 4]| -> [f32; 6] {
+        let [x, y, z, w] = p;
+        if tl {
             [x - view[0], view[1] - x, y - view[2], view[3] - y, 0.0, 0.0]
         } else {
-            let [x, y, z, w] = p;
-            let b = setup.view_map.bounds;
             [
                 x - b[0] * w,
                 b[1] * w - x,
@@ -2429,29 +2430,41 @@ pub fn cut_extents(
             ]
         }
     };
+    let cuts = |side: usize| left_out >> side & 1 != 0;
+    let vertex = |i: u32| verts.get(i as usize).filter(|v| finite(v));
     let mut e = None;
     // Each corner, and whether a cut made it.
     let (mut corners, mut next) = (Vec::new(), Vec::new());
     for prim in prims {
-        let (indices, n) = match *prim {
+        let ([i, j, k], n) = match *prim {
             Prim::Point(_) => continue,
             Prim::Line(a, b, _) => ([a, b, b], 2),
             Prim::Triangle(v, ..) => (v, 3),
         };
-        let Some(points) = indices[..n]
-            .iter()
-            .map(|&i| verts.get(i as usize).filter(|v| finite(v)).map(|v| v.clip))
-            .collect::<Option<Vec<_>>>()
-        else {
+        let (Some(p), Some(q), Some(r)) = (vertex(i), vertex(j), vertex(k)) else {
             continue;
         };
+        let (points, tl) = if p.tl == q.tl && q.tl == r.tl {
+            ([p.clip, q.clip, r.clip], p.tl)
+        } else {
+            let (v, tl) = one_kind(setup, [*p, *q, *r]);
+            (v.map(|v| v.clip), tl)
+        };
+        // Most have every corner inside, and nothing to cut.
+        let outside = |&p: &[f32; 4]| {
+            let d = inside(tl, p);
+            (0..6).any(|side| cuts(side) && d[side] < 0.0)
+        };
+        if !points.iter().any(outside) {
+            continue;
+        }
         corners.clear();
-        corners.extend(points.into_iter().map(|p| (p, false)));
-        for side in (0..6).filter(|s| left_out >> s & 1 != 0) {
+        corners.extend(points[..n].iter().map(|&p| (p, false)));
+        for side in (0..6).filter(|&side| cuts(side)) {
             next.clear();
             for (i, &(a, made)) in corners.iter().enumerate() {
                 let b = corners[(i + 1) % corners.len()].0;
-                let (da, db) = (outside(a)[side], outside(b)[side]);
+                let (da, db) = (inside(tl, a)[side], inside(tl, b)[side]);
                 if da >= 0.0 {
                     next.push((a, made));
                 }
@@ -2463,7 +2476,7 @@ pub fn cut_extents(
             std::mem::swap(&mut corners, &mut next);
         }
         for &(p, _) in corners.iter().filter(|c| c.1) {
-            let [x, y, ..] = if rhw { p } else { setup.view_map.screen(p) };
+            let [x, y, ..] = if tl { p } else { setup.view_map.screen(p) };
             if x.is_finite() && y.is_finite() {
                 e = merge_extents(e, Some([x, x, y, y]));
             }
@@ -2830,13 +2843,16 @@ mod tests {
             ..Setup::default()
         };
         let prims = [Prim::Triangle([0, 1, 2], 0, 7)];
-        let of = |left_out: u32, rhw: bool, v: [[f32; 3]; 3]| {
+        let processed = |rhw: bool, v: [[f32; 3]; 3]| {
             let input = v.map(|[x, y, z]| vertex(x, y, z));
             let fvf = if rhw { FVF_XYZRHW } else { FVF_XYZ };
-            let verts = process(&setup, &input, &Layout::of(fvf).unwrap());
+            process(&setup, &input, &Layout::of(fvf).unwrap())
+        };
+        let of = |left_out: u32, rhw: bool, v: [[f32; 3]; 3]| {
+            let verts = processed(rhw, v);
             (
                 extents(&setup, &verts, left_out),
-                cut_extents(&setup, rhw, &verts, &prims, left_out),
+                cut_extents(&setup, &verts, &prims, left_out),
             )
         };
         let (rgb, hal) = (clip_status::DEPTHS, clip_status::SIDES);
@@ -2859,6 +2875,21 @@ mod tests {
         let (_, cut) = of(hal, true, left);
         let cut = cut.unwrap();
         assert!(near(cut[0], 0.0) && near(cut[3], 48.0), "{cut:?}");
+
+        // An execute buffer that copies some vertices and has Direct3D
+        // transform the others has both kinds in its array. The triangle
+        // at clip coordinates is cut as it is alone. Taken for places on
+        // the screen, they are left of and above the viewport.
+        let shown = [[16.0, 48.0, 0.5], [48.0, 48.0, 0.5], [32.0, 16.0, 0.5]];
+        let array = [processed(true, shown), processed(false, front)].concat();
+        let prims = [
+            Prim::Triangle([0, 1, 2], 0, 7),
+            Prim::Triangle([3, 4, 5], 3, 7),
+        ];
+        for left_out in [rgb, hal] {
+            let cut = cut_extents(&setup, &array, &prims, left_out);
+            assert_eq!(cut, of(left_out, false, front).1);
+        }
     }
 
     #[test]

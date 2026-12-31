@@ -778,9 +778,12 @@ impl Rest<'_> {
 }
 
 /// The vertices of a draw's range that none of its primitives uses
-/// (`Sparse`), which count as the others do. Direct3D transforms them.
+/// (`Sparse`), which count as the others do.
 struct Unused<'a> {
     vertices: Range<'a>,
+    /// Whether they are transformed already. A draw with fewer indices
+    /// than a triangle has uses no vertex, so its used ones can't tell.
+    rhw: bool,
     used: &'a [bool],
     count: usize,
 }
@@ -858,6 +861,12 @@ fn account_with(
     if count == 0 {
         return;
     }
+    if matches!(
+        counted,
+        Counted::Drawn(_) | Counted::Processed { status: true, .. }
+    ) {
+        clip_status::drew(&mut d.clip_status);
+    }
     let Some(counting) = counting(cpu, id, setup, counted) else {
         return;
     };
@@ -865,7 +874,12 @@ fn account_with(
         return;
     };
     let old = d.version < 7;
-    if matches!(rest, Some(Rest::Transformed { .. })) || verts.first().is_some_and(|v| v.tl) {
+    let transformed = match &rest {
+        Some(Rest::Transformed { .. }) => true,
+        Some(Rest::Unused(u)) => u.rhw,
+        None => verts.first().is_some_and(|v| v.tl),
+    };
+    if transformed {
         add_transformed(&mut d.clip_status, setup, verts, prims, rest, counting);
     } else {
         add_vertices(&mut d.clip_status, setup, verts, prims, rest, counting, old);
@@ -895,7 +909,7 @@ fn add_vertices(
         return;
     };
     let cut = match union & left_out != 0 {
-        true => pipeline::cut_extents(setup, false, verts, prims, left_out),
+        true => pipeline::cut_extents(setup, verts, prims, left_out),
         false => None,
     };
     let view = setup.view_map.rectangle();
@@ -937,7 +951,7 @@ fn add_transformed(
     if counting.extents.is_some() {
         clip_status::grow(cs, on_screen.inside);
         if left_out.is_some() && codes.1 != 0 {
-            let cut = pipeline::cut_extents(setup, true, verts, prims, clip_status::SIDES);
+            let cut = pipeline::cut_extents(setup, verts, prims, clip_status::SIDES);
             clip_status::grow(cs, cut);
         }
     }
@@ -1139,6 +1153,9 @@ fn draw_from(
         };
         d.stats[0] = d.stats[0].wrapping_add(triangles);
         d.stats[4] = d.stats[4].wrapping_add(from.count);
+        if !buffered {
+            clip_status::drew(&mut d.clip_status);
+        }
         // The target's pixels changed, for a texture made of it.
         let target = d.target;
         super::super::surface::changed(cpu, target);
@@ -1257,7 +1274,16 @@ fn draw_in_place(
         on_screen,
     };
     let prims = &sparse.prims;
-    account_with(cpu, id, setup, &processed, prims, Some(rest), drawn, counted);
+    account_with(
+        cpu,
+        id,
+        setup,
+        &processed,
+        prims,
+        Some(rest),
+        drawn,
+        counted,
+    );
     true
 }
 
@@ -1295,6 +1321,7 @@ fn draw_on_card(
     };
     d.stats[stat] = d.stats[stat].wrapping_add(primitives);
     d.stats[4] = d.stats[4].wrapping_add(vertices.len() as u32);
+    clip_status::drew(&mut d.clip_status);
     // The target's pixels changed, for a texture made of it.
     let target = d.target;
     super::super::surface::changed(cpu, target);
@@ -1344,6 +1371,7 @@ pub fn draw_gl(
         d.stats[stat] = d.stats[stat].wrapping_add(primitives);
     }
     d.stats[4] = d.stats[4].wrapping_add(count);
+    clip_status::drew(&mut d.clip_status);
     // The target's pixels changed, for a texture made of it.
     let target = d.target;
     super::super::surface::changed(cpu, target);
@@ -1469,6 +1497,7 @@ fn draw_set_up(
         let drawn = rasterize(cpu, id, setup, &processed, &sparse.prims);
         let unused = Unused {
             vertices: range,
+            rhw: layout.rhw,
             used: &sparse.used,
             count: range.len() - kept.len(),
         };
@@ -2449,13 +2478,17 @@ mod tests {
         let rest = || {
             Rest::Unused(Unused {
                 vertices: range,
+                rhw: layout.rhw,
                 used: &sparse.used,
                 count: input.len() - kept.len(),
             })
         };
         assert_eq!(
             clip_codes(&setup, &some, Some(rest()), Some(0)),
-            (pipeline::clip_union(&all), pipeline::extents(&setup, &all, 0))
+            (
+                pipeline::clip_union(&all),
+                pipeline::extents(&setup, &all, 0)
+            )
         );
         assert_eq!(
             clip_codes(&setup, &some, Some(rest()), None),
@@ -2548,6 +2581,49 @@ mod tests {
         }
         let none = Range::Bytes(&[], &layout).on_screen(None);
         assert_eq!(none, OnScreen::default());
+    }
+
+    /// The transformed vertices of a draw that uses none of them, such as
+    /// DrawIndexedPrimitiveStrided with two indices, count by the
+    /// viewport's sides. Put through the matrices, these two are above the
+    /// view volume too.
+    #[test]
+    fn a_draw_that_uses_no_vertex_counts_transformed_ones_on_the_screen() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut device = Device::new(3, 0, 0, 0, 1);
+        // The RGB device.
+        device.model = 2;
+        clip_status::keep(&mut device.clip_status);
+        let d3d = crate::win32::ddraw::d3d::D3dObject {
+            device: Some(device),
+            ..Default::default()
+        };
+        let object = crate::win32::ddraw::Object {
+            d3d: Some(d3d),
+            ..Default::default()
+        };
+        let id = crate::win32::ddraw::add_object(&mut cpu, object);
+        let setup = Setup {
+            view_map: ViewMap::dx7(0, 0, 64, 64, 0.0, 1.0),
+            clip: true,
+            ..Setup::default()
+        };
+        let vertices = [16.0, 48.0].map(|y| Vertex {
+            position: [-16.0, y, 0.5, 1.0],
+            ..Vertex::default()
+        });
+        let rest = Rest::Unused(Unused {
+            vertices: Range::Read(&vertices),
+            rhw: true,
+            used: &[false; 2],
+            count: 2,
+        });
+        let (drawn, counted) = (pipeline::Drawn::default(), Counted::Drawn(0));
+        account_with(&mut cpu, id, &setup, &[], &[], Some(rest), drawn, counted);
+        let cs = get(&mut cpu, id).unwrap().clip_status;
+        assert_eq!(cs[1], 0x0100_1001);
+        let extents = [cs[2], cs[3], cs[4], cs[5]].map(f32::from_bits);
+        assert_eq!(extents, [-16.0, 0.0, 16.0, 48.0]);
     }
 
     #[test]

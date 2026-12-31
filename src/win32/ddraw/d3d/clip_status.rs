@@ -44,7 +44,7 @@ pub fn left_out(clip: bool, guard_band: bool) -> u32 {
 /// (`Device::keeps_clip_status`).
 pub type ClipStatus = [u32; 8];
 
-pub const KEPT: u32 = 1;
+const KEPT: u32 = 1;
 
 /// A new device's: D3DSTATUS_DEFAULT, and a rectangle from 2048 to 0.
 pub const NEW: ClipStatus = [
@@ -68,17 +68,25 @@ pub fn set(cs: &mut ClipStatus, from: &[u32; 8]) {
     }
 }
 
-/// The words GetClipStatus writes: the flags, always
-/// D3DCLIPSTATUS_EXTENTS2, the status and the 2D extents. minz and maxz
-/// stay as the program has them. `drawn` says whether the device drew
-/// before the program first asked, which left no trace here (`KEPT`): the
-/// intersection bits, which any vertex inside takes away, are then left
-/// out, so that what was drawn doesn't count as out of view.
-pub fn get(cs: &mut ClipStatus, drawn: bool) -> [u32; 6] {
-    if cs[0] == 0 && drawn {
+/// Count the draws from now on, as the program sets or reads the clip
+/// status.
+pub fn keep(cs: &mut ClipStatus) {
+    cs[0] = KEPT;
+}
+
+/// Note a draw. While its vertices don't count (`KEPT`), it takes the
+/// intersection bits away: some vertex of it may be in view, and what was
+/// drawn must not count as out of view.
+pub fn drew(cs: &mut ClipStatus) {
+    if cs[0] == 0 {
         cs[1] &= !INTERSECTION_ALL;
     }
-    cs[0] = KEPT;
+}
+
+/// The words GetClipStatus writes: the flags, always
+/// D3DCLIPSTATUS_EXTENTS2, the status and the 2D extents. minz and maxz
+/// stay as the program has them.
+pub fn get(cs: &ClipStatus) -> [u32; 6] {
     [EXTENTS2, cs[1], cs[2], cs[3], cs[4], cs[5]]
 }
 
@@ -208,8 +216,23 @@ mod tests {
             set(&mut cs, &words(3, 0x111111, 1.0, 2.0));
             set(&mut cs, &words(flags, 0xABC, 7.0, 8.0));
             let [lo, hi] = extents.map(f32::to_bits);
-            assert_eq!(get(&mut cs, true), [2, status, lo, hi, lo, hi], "{flags}");
+            assert_eq!(get(&cs), [2, status, lo, hi, lo, hi], "{flags}");
         }
+    }
+
+    /// What was drawn before the program first asked may have been in
+    /// view, so no intersection bit is left then. Once it has asked, the
+    /// draws count their vertices, and the bits are what those left.
+    #[test]
+    fn draws_before_the_program_asked_leave_no_intersection_bits() {
+        let mut cs = NEW;
+        keep(&mut cs);
+        drew(&mut cs);
+        assert_eq!(get(&cs)[1], 0x01FF_F000);
+        let mut cs = NEW;
+        drew(&mut cs);
+        keep(&mut cs);
+        assert_eq!(get(&cs)[1], 0x0100_0000);
     }
 
     /// The probe's `tri in, nothing set` and `tri left, nothing set`, on

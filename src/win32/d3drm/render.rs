@@ -13,7 +13,7 @@ use crate::win32::ddraw;
 use crate::win32::ddraw::d3d::device as d3d;
 use crate::win32::ddraw::d3d::pipeline::{self, Vertex};
 use crate::win32::ddraw::d3d::texture::palette_argb;
-use crate::win32::ddraw::d3d::{draw, hal, shadow, states};
+use crate::win32::ddraw::d3d::{clip_status, draw, hal, shadow, states};
 use crate::win32::ddraw::palette;
 use crate::win32::ddraw::surface::{self, Surface};
 use crate::win32::task::{self, Next, Task};
@@ -1537,6 +1537,7 @@ fn count(cpu: &mut Cpu, view: &View, vertices: usize, triangles: usize) {
         d.stats[0] = d.stats[0].wrapping_add(triangles as u32);
     }
     d.stats[4] = d.stats[4].wrapping_add(vertices as u32);
+    clip_status::drew(&mut d.clip_status);
     let target = d.target;
     surface::changed(cpu, target);
 }

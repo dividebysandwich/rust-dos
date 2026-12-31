@@ -647,8 +647,7 @@ impl Run {
         // DrawPrimitive.
         if setup.clip && self.extents {
             let left_out = clip_status::left_out(true, super::hal::has_guard_band(cpu, id));
-            let copied = self.vertices.iter().any(|v| v.tl);
-            let cut = pipeline::cut_extents(&setup, copied, &self.vertices, &prims, left_out);
+            let cut = pipeline::cut_extents(&setup, &self.vertices, &prims, left_out);
             if let Some(d) = get(cpu, id) {
                 clip_status::grow(&mut d.clip_status, cut);
             }
