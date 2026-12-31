@@ -32,6 +32,31 @@ static void sizes(HANDLE h, DWORD in, DWORD out)
         error, props.dwCurrentTxQueue, props.dwCurrentRxQueue);
 }
 
+/* SetupComm calls on a port opened for them, each pair the receive and
+   the transmit queue's size, then a write and what it did. */
+static void sequence(const char *name, const DWORD *pair, int count)
+{
+    COMMTIMEOUTS wait;
+    DWORD n = 0, error;
+    int i, ok;
+    HANDLE port = CreateFileA("COM1", GENERIC_READ | GENERIC_WRITE, 0,
+                              NULL, OPEN_EXISTING, 0, NULL);
+    put("sequence %s\r\n", name);
+    if (port == INVALID_HANDLE_VALUE) {
+        put("open failed %lu\r\n", GetLastError());
+        return;
+    }
+    for (i = 0; i < count; i++) sizes(port, pair[2 * i], pair[2 * i + 1]);
+    ZeroMemory(&wait, sizeof(wait));
+    wait.WriteTotalTimeoutConstant = 1000;
+    SetCommTimeouts(port, &wait);
+    SetLastError(12345);
+    ok = WriteFile(port, "test", 4, &n, NULL);
+    error = GetLastError();
+    put("write=%d error=%lu wrote=%lu\r\n", ok, error, n);
+    CloseHandle(port);
+}
+
 static void check(const char *name, HANDLE h, WORD size)
 {
     union { COMMPROP props; DWORD words[20]; } data;
@@ -56,6 +81,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     HMODULE kernel = GetModuleHandleA("KERNEL32.DLL");
     file = CreateFileA("C:\\PROPS.TXT", GENERIC_WRITE, 0, NULL,
                        CREATE_ALWAYS, 0, NULL);
+    put("version %08lX\r\n", GetVersion());
     query = (Query)GetProcAddress(kernel, "GetCommProperties");
     {
         FARPROC bynum = GetProcAddress(kernel, (LPCSTR)326);
@@ -112,8 +138,9 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         }
     }
     {
-        static const int ordinal[] = {1, 2, 35, 326, 419, 476};
-        int i;
+        static const int ordinal[] = {1, 2, 35, 326, 419, 476, 0, 865,
+                                      866, 5000, 65535};
+        int i, found = 0, other = 0;
         for (i = 0; i < sizeof(ordinal) / sizeof(ordinal[0]); i++) {
             FARPROC at;
             SetLastError(12345);
@@ -121,6 +148,28 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
             put("ordinal %d present=%d error=%lu\r\n", ordinal[i], !!at,
                 GetLastError());
         }
+        for (i = 1; i <= 1000; i++) {
+            SetLastError(12345);
+            if (GetProcAddress(kernel, (LPCSTR)i)) found++;
+            else if (GetLastError() != 50) other++;
+        }
+        put("ordinals 1 to 1000: %d present, %d with another error\r\n",
+            found, other);
+    }
+    if (query) {
+        static const DWORD none[] = {0, 0};
+        static const DWORD larger[] = {4096, 1000, 4096, 2000};
+        static const DWORD smaller[] = {4096, 2000, 4096, 1000};
+        static const DWORD same[] = {4096, 1000, 2048, 1000};
+        static const DWORD later[] = {1000, 0, 2000, 0, 3000, 500};
+        static const DWORD again[] = {4096, 1000, 4096, 0, 2048, 1000,
+                                      1024, 0, 512, 1};
+        sequence("none", none, 0);
+        sequence("larger", larger, 2);
+        sequence("smaller", smaller, 2);
+        sequence("same", same, 2);
+        sequence("later", later, 3);
+        sequence("again", again, 5);
     }
     put("done\r\n");
     CloseHandle(file);

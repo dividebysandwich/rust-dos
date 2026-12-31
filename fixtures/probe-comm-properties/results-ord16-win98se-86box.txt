@@ -1,0 +1,11 @@
+version 070A5F03
+KERNEL32 loaded=1
+ordinal 1 present=0
+ordinal 35 present=0
+ordinal 326 present=0
+ordinal 419 present=0
+ordinal 476 present=0
+ordinal 866 present=0
+ordinal 5000 present=0
+GetVersion present=1
+done

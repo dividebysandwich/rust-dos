@@ -644,7 +644,8 @@ impl Builder {
         };
         put16(out, opt, 0x010B);
         out[opt + 2] = 6;
-        put32(out, opt + 4, self.size_of_code.unwrap_or_else(|| size_of(&code)));
+        let code_size = self.size_of_code.unwrap_or_else(|| size_of(&code));
+        put32(out, opt + 4, code_size);
         let first_data = self.sections.iter().find(|s| !code(s)).map_or(0, |s| s.rva);
         let (data, data_base) = self
             .data

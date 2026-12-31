@@ -1,3 +1,4 @@
+version C0000004
 ordinal326 present=0
 export=1 ordinal326=0
 file ok=0 error=6
@@ -89,4 +90,36 @@ ordinal 35 present=0 error=50
 ordinal 326 present=0 error=50
 ordinal 419 present=0 error=50
 ordinal 476 present=0 error=50
+ordinal 0 present=0 error=50
+ordinal 865 present=0 error=50
+ordinal 866 present=0 error=50
+ordinal 5000 present=0 error=50
+ordinal 65535 present=0 error=50
+ordinals 1 to 1000: 0 present, 0 with another error
+sequence none
+write=1 error=12345 wrote=4
+sequence larger
+SetupComm 4096 1000=1 error=12345 tx=1000 rx=4096
+SetupComm 4096 2000=1 error=12345 tx=2000 rx=4096
+write=1 error=12345 wrote=4
+sequence smaller
+SetupComm 4096 2000=1 error=12345 tx=2000 rx=4096
+SetupComm 4096 1000=1 error=12345 tx=1000 rx=4096
+write=1 error=12345 wrote=4
+sequence same
+SetupComm 4096 1000=1 error=12345 tx=1000 rx=4096
+SetupComm 2048 1000=1 error=12345 tx=1000 rx=2048
+write=1 error=12345 wrote=4
+sequence later
+SetupComm 1000 0=1 error=12345 tx=0 rx=1000
+SetupComm 2000 0=1 error=12345 tx=0 rx=2000
+SetupComm 3000 500=1 error=12345 tx=500 rx=3000
+write=1 error=12345 wrote=4
+sequence again
+SetupComm 4096 1000=1 error=12345 tx=1000 rx=4096
+SetupComm 4096 0=1 error=12345 tx=0 rx=4096
+SetupComm 2048 1000=0 error=6 tx=0 rx=2048
+SetupComm 1024 0=1 error=12345 tx=0 rx=1024
+SetupComm 512 1=0 error=6 tx=0 rx=512
+write=0 error=1121 wrote=0
 done

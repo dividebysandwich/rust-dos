@@ -34178,16 +34178,25 @@ fn thunk_init_ls_fails_as_windows_98s_without_the_thunk_data() {
 
 #[test]
 fn built_in_dlls_export_windows_98_ses_ordinals() {
-    // GetProcAddress by Windows 98 SE's ordinal finds the function it
-    // finds by name: KERNEL32's GetStartupInfoA (441), GetStartupInfoW
-    // (442), FT_Thunk (268) and FT_Exit8 (266, the FT_Exits go in the
-    // order of their names), DirectX 6.1's DDRAW and DINPUT, and
-    // SHELL32's #179, which Windows 98 exports by ordinal only. Imports
-    // by ordinal bind to the same functions.
+    // An import by Windows 98 SE's ordinal binds to the function
+    // GetProcAddress finds by name: KERNEL32's GetStartupInfoA (441),
+    // GetStartupInfoW (442), FT_Thunk (268) and FT_Exit8 (266, the
+    // FT_Exits go in the order of their names). GetProcAddress by ordinal
+    // finds the same function in DirectX 6.1's DDRAW and DINPUT, and
+    // SHELL32's #179, which Windows 98 exports by ordinal only, and none
+    // in KERNEL32 (fixtures/probe-comm-properties).
     let imports: &[(&str, &[&str])] = &[
         (
             "KERNEL32.DLL",
-            &["LoadLibraryA", "GetProcAddress", "ExitProcess", "#441", "#268"],
+            &[
+                "LoadLibraryA",
+                "GetProcAddress",
+                "ExitProcess",
+                "#441",
+                "#268",
+                "#442",
+                "#266",
+            ],
         ),
         ("DDRAW.DLL", &["#8"]),
     ];
@@ -34213,10 +34222,10 @@ fn built_in_dlls_export_windows_98_ses_ordinals() {
     // function.
     let checks: &[(u32, i32, u32, Option<usize>)] = &[
         (0x00, 441, 0x40, Some(3)),
-        (0x00, 442, 0x60, None),
+        (0x00, 442, 0x60, Some(5)),
         (0x00, 268, 0x100, Some(4)),
-        (0x00, 266, 0x110, None),
-        (0x10, 8, 0x80, Some(5)),
+        (0x00, 266, 0x110, Some(6)),
+        (0x10, 8, 0x80, Some(7)),
         (0x10, 10, 0xA0, None),
         (0x10, 14, 0xC0, None),
         (0x20, 3, 0xC0, None),
@@ -34236,10 +34245,17 @@ fn built_in_dlls_export_windows_98_ses_ordinals() {
             a.push(esi)?;
             a.call(l.import(1))?;
             a.mov(ebx, 2 * step as i32 + 1)?;
-            a.test(edi, edi)?;
-            a.je(fail)?;
-            a.cmp(eax, edi)?;
-            a.jne(fail)?;
+            if dll == 0 {
+                a.test(edi, edi)?;
+                a.jne(fail)?;
+                a.test(eax, eax)?;
+                a.je(fail)?;
+            } else {
+                a.test(edi, edi)?;
+                a.je(fail)?;
+                a.cmp(eax, edi)?;
+                a.jne(fail)?;
+            }
             if let Some(slot) = import {
                 a.mov(ebx, 2 * step as i32 + 2)?;
                 a.cmp(eax, l.import(slot))?;

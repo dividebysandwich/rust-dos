@@ -373,6 +373,32 @@ fn comm_properties_report_queue_sizes_and_preserve_the_buffer_on_error() {
         call_port(a, l, "GetCommProperties", &[out])?;
         expect_dword(a, l, BUFFER + 44, 5678, 13)?;
         expect_dword(a, l, BUFFER + 48, 1234, 14)?;
+
+        // A transmit queue of another size, then none. After that a call
+        // that asks for one sets only the receive queue, and fails.
+        call_port(a, l, "SetupComm", &[1234, 1000])?;
+        expect_eax(a, l, 1, 15)?;
+        call_port(a, l, "SetupComm", &[4096, 0])?;
+        expect_eax(a, l, 1, 16)?;
+        call_port(a, l, "SetupComm", &[2048, 1000])?;
+        expect_eax(a, l, 0, 17)?;
+        expect_error(a, l, ERROR_INVALID_HANDLE, 18)?;
+        call_port(a, l, "GetCommProperties", &[out])?;
+        expect_dword(a, l, BUFFER + 44, 0, 19)?;
+        expect_dword(a, l, BUFFER + 48, 2048, 20)?;
+        call_port(a, l, "SetupComm", &[1024, 0])?;
+        expect_eax(a, l, 1, 21)?;
+
+        // Opened again, the port has its first sizes, and can get a
+        // transmit queue after a call that asked for none.
+        call_port(a, l, "CloseHandle", &[])?;
+        open_com2(a, l, 22)?;
+        call_port(a, l, "GetCommProperties", &[out])?;
+        expect_dword(a, l, BUFFER + 44, 0, 23)?;
+        expect_dword(a, l, BUFFER + 48, 4096, 24)?;
+        call_port(a, l, "SetupComm", &[1000, 0])?;
+        call_port(a, l, "SetupComm", &[3000, 500])?;
+        expect_eax(a, l, 1, 25)?;
         call(a, l, "ExitProcess", &[PASSED as u32])
     });
     let (_, code, text) = run("comm_properties", exe);

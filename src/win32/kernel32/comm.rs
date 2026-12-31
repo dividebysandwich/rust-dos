@@ -133,6 +133,9 @@ pub struct Port {
     pub received_at: u64,
     /// The ReadFiles that wait for characters, one a thread.
     pub reads: Vec<Waiting>,
+    /// Whether SetupComm took a transmit queue away, after which the port
+    /// gets none until it is opened again.
+    pub no_out: crate::savestate::Since<267, bool>,
 }
 
 crate::state_fields!(Port {
@@ -149,7 +152,8 @@ crate::state_fields!(Port {
     errors,
     timeouts,
     received_at,
-    reads
+    reads,
+    no_out
 });
 
 /// A ReadFile that waits for characters: the thread it holds, when it
@@ -351,13 +355,21 @@ fn invalid(cpu: &mut Cpu) -> Option<u32> {
 }
 
 /// SetupComm(handle, cbInQueue, cbOutQueue): the sizes of the port's
-/// receive and transmit queues. What is in them stays.
+/// receive and transmit queues. What is in them stays. A transmit queue
+/// taken away with a size of 0 can't be asked for again: the call fails
+/// with ERROR_INVALID_HANDLE, though it sets the receive queue
+/// (fixtures/probe-comm-properties).
 pub(super) fn setup_comm(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(i) = port(cpu, args[0]) else {
         return Some(FALSE);
     };
     let port = &mut cpu.bus.win32.comm[i];
     port.in_size = args[1];
+    if port.no_out.0 && args[2] != 0 {
+        set_error(cpu, ERROR_INVALID_HANDLE);
+        return Some(FALSE);
+    }
+    port.no_out.0 |= port.out_size != 0 && args[2] == 0;
     port.out_size = args[2];
     Some(TRUE)
 }

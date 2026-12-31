@@ -583,8 +583,9 @@ pub(super) fn disable_thread_library_calls(cpu: &mut Cpu, args: &[u32]) -> Optio
 /// the call fails with ERROR_INVALID_HANDLE (fixtures/probe-system-imports,
 /// the `dataproc` step). KERNEL32 itself gives no function by ordinal,
 /// under Windows 95 as under 98 SE: the call fails with
-/// ERROR_NOT_SUPPORTED (fixtures/probe-comm-properties). A program can
-/// still import KERNEL32's functions by ordinal.
+/// ERROR_NOT_SUPPORTED, also for 0 and for ordinals it hasn't, and so does
+/// a 16-bit program's GetProcAddress32W (fixtures/probe-comm-properties).
+/// A program can still import KERNEL32's functions by ordinal.
 pub(super) fn get_proc_address(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[module, name] = args else {
         unreachable!()
