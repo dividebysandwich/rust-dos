@@ -2653,4 +2653,886 @@ set default, empty scene                 hr=00000000 get=00000000 f=2 s=1fff000 
 depth fill 00000000
 depth less, from ZNOTVISIBLE             hr=00000000 get=00000000 f=2 s=1000000 x 15.00 49.00 y 15.00 49.00 z - -
 depth less, from 0                       hr=00000000 get=00000000 f=2 s=0000000 x 15.00 49.00 y 15.00 49.00 z - -
+
+IDirect3D3 00000000
+
+== IDirect3DDevice3, RGB, no depth buffer, list 1
+surfaces 00000000
+device 00000000
+fresh, tri left                          hr=00000000 get=00000000 f=2 s=1001001 x 0.00 1.00 y 15.00 49.00 z - -
+
+IDirect3D7 00000000
+
+== IDirect3DDevice7, RGB, no depth buffer, list 1
+surfaces 00000000
+device 00000000
+fresh, tri left                          hr=00000000 get=00000000 f=2 s=1001001 x 2048.00 0.00 y 2048.00 0.00 z - -
+
+IDirect3D2 00000000
+
+== IDirect3DDevice2, RGB, no depth buffer, list 1
+surfaces 00000000
+device 00000000
+fresh, tri left                          hr=00000000 get=00000000 f=2 s=1001001 x 0.00 1.00 y 15.00 49.00 z - -
+
+IDirect3D3 00000000
+
+== IDirect3DDevice3, HAL, no depth buffer, list 1
+surfaces 00000000
+device 00000000
+fresh, tri left                          hr=00000000 get=00000000 f=2 s=1001001 x 2047.00 1.00 y 2047.00 1.00 z - -
+
+IDirect3D7 00000000
+
+== IDirect3DDevice7, HAL, no depth buffer, list 1
+surfaces 00000000
+device 00000000
+fresh, tri left                          hr=00000000 get=00000000 f=2 s=1000001 x 2048.00 0.00 y 2048.00 0.00 z - -
+
+IDirect3D2 00000000
+
+== IDirect3DDevice2, HAL, no depth buffer, list 1
+surfaces 00000000
+device 00000000
+fresh, tri left                          hr=00000000 get=00000000 f=2 s=1001001 x 2047.00 1.00 y 2047.00 1.00 z - -
+
+IDirect3D3 00000000
+
+== IDirect3DDevice3, RGB, no depth buffer, list 2
+surfaces 00000000
+device 00000000
+fresh, tri in                            hr=00000000 get=00000000 f=2 s=1000000 x 15.00 49.00 y 15.00 49.00 z - -
+
+IDirect3D7 00000000
+
+== IDirect3DDevice7, RGB, no depth buffer, list 2
+surfaces 00000000
+device 00000000
+fresh, tri in                            hr=00000000 get=00000000 f=2 s=1000000 x 2048.00 0.00 y 2048.00 0.00 z - -
+
+IDirect3D2 00000000
+
+== IDirect3DDevice2, RGB, no depth buffer, list 2
+surfaces 00000000
+device 00000000
+fresh, tri in                            hr=00000000 get=00000000 f=2 s=1000000 x 15.00 49.00 y 15.00 49.00 z - -
+
+IDirect3D3 00000000
+
+== IDirect3DDevice3, HAL, no depth buffer, list 2
+surfaces 00000000
+device 00000000
+fresh, tri in                            hr=00000000 get=00000000 f=2 s=1000000 x 15.00 49.00 y 15.00 49.00 z - -
+
+IDirect3D7 00000000
+
+== IDirect3DDevice7, HAL, no depth buffer, list 2
+surfaces 00000000
+device 00000000
+fresh, tri in                            hr=00000000 get=00000000 f=2 s=1000000 x 2048.00 0.00 y 2048.00 0.00 z - -
+
+IDirect3D2 00000000
+
+== IDirect3DDevice2, HAL, no depth buffer, list 2
+surfaces 00000000
+device 00000000
+fresh, tri in                            hr=00000000 get=00000000 f=2 s=1000000 x 15.00 49.00 y 15.00 49.00 z - -
+
+IDirect3D3 00000000
+
+== IDirect3DDevice3, RGB, no depth buffer, list 3
+surfaces 00000000
+device 00000000
+fresh, tri in, set flags 2               hr=00000000 get=00000000 f=2 s=1000000 x big -big y big -big z - -
+
+IDirect3D7 00000000
+
+== IDirect3DDevice7, RGB, no depth buffer, list 3
+surfaces 00000000
+device 00000000
+fresh, tri in, set flags 2               hr=00000000 get=00000000 f=2 s=1000000 x big -big y big -big z - -
+
+IDirect3D2 00000000
+
+== IDirect3DDevice2, RGB, no depth buffer, list 3
+surfaces 00000000
+device 00000000
+fresh, tri in, set flags 2               hr=00000000 get=00000000 f=2 s=1000000 x big -big y big -big z - -
+
+IDirect3D3 00000000
+
+== IDirect3DDevice3, HAL, no depth buffer, list 3
+surfaces 00000000
+device 00000000
+fresh, tri in, set flags 2               hr=00000000 get=00000000 f=2 s=1000000 x big -big y big -big z - -
+
+IDirect3D7 00000000
+
+== IDirect3DDevice7, HAL, no depth buffer, list 3
+surfaces 00000000
+device 00000000
+fresh, tri in, set flags 2               hr=00000000 get=00000000 f=2 s=1000000 x big -big y big -big z - -
+
+IDirect3D2 00000000
+
+== IDirect3DDevice2, HAL, no depth buffer, list 3
+surfaces 00000000
+device 00000000
+fresh, tri in, set flags 2               hr=00000000 get=00000000 f=2 s=1000000 x big -big y big -big z - -
+
+IDirect3D3 00000000
+
+== IDirect3DDevice3, RGB, no depth buffer, list 4
+surfaces 00000000
+device 00000000
+fresh, pv left                           hr=00000000 get=00000000 f=2 s=1001001 x 0.00 1.00 y 15.00 49.00 z - -
+
+IDirect3D7 00000000
+
+== IDirect3DDevice7, RGB, no depth buffer, list 4
+surfaces 00000000
+device 00000000
+fresh, pv left                           hr=00000000 get=00000000 f=2 s=1001001 x 0.00 1.00 y 15.00 49.00 z - -
+
+IDirect3D2 00000000
+
+== IDirect3DDevice2, RGB, no depth buffer, list 4
+surfaces 00000000
+device 00000000
+fresh, ex left                           set=00000000 ex=00000000 get=00000000 f=0 s=1001001 x 0 2 y 14 50
+   device's                              hr=00000000 get=00000000 f=2 s=1001001 x 0.00 1.00 y 15.00 49.00 z - -
+
+IDirect3D3 00000000
+
+== IDirect3DDevice3, HAL, no depth buffer, list 4
+surfaces 00000000
+device 00000000
+fresh, pv left                           hr=00000000 get=00000000 f=2 s=1001001 x 2047.00 1.00 y 2047.00 1.00 z - -
+
+IDirect3D7 00000000
+
+== IDirect3DDevice7, HAL, no depth buffer, list 4
+surfaces 00000000
+device 00000000
+fresh, pv left                           hr=00000000 get=00000000 f=2 s=1001001 x 2047.00 1.00 y 2047.00 1.00 z - -
+
+IDirect3D2 00000000
+
+== IDirect3DDevice2, HAL, no depth buffer, list 4
+surfaces 00000000
+device 00000000
+fresh, ex left                           set=00000000 ex=00000000 get=00000000 f=0 s=1001001 x 2046 2 y 2046 2
+   device's                              hr=00000000 get=00000000 f=2 s=1001001 x 2047.00 1.00 y 2047.00 1.00 z - -
+
+IDirect3D2 00000000
+
+== IDirect3DDevice2, RGB, no depth buffer, list 5
+surfaces 00000000
+device 00000000
+fresh, tri in, ex left                   set=00000000 ex=00000000 get=00000000 f=0 s=1000001 x 0 51 y 13 51
+   device's                              hr=00000000 get=00000000 f=2 s=1000001 x 0.00 50.00 y 14.00 50.00 z - -
+
+IDirect3D2 00000000
+
+== IDirect3DDevice2, HAL, no depth buffer, list 5
+surfaces 00000000
+device 00000000
+fresh, tri in, ex left                   set=00000000 ex=00000000 get=00000000 f=0 s=1000001 x 13 51 y 13 51
+   device's                              hr=00000000 get=00000000 f=2 s=1000001 x 14.00 50.00 y 14.00 50.00 z - -
+
+IDirect3D2 00000000
+
+== IDirect3DDevice2, RGB, no depth buffer, list 6
+surfaces 00000000
+device 00000000
+fresh, ex xleft, drawn                   set=00000000 ex=00000000 get=00000000 f=0 s=1000001 x 0 50 y 14 50
+   device's                              hr=00000000 get=00000000 f=2 s=1000001 x 0.00 49.00 y 15.00 49.00 z - -
+
+IDirect3D2 00000000
+
+== IDirect3DDevice2, HAL, no depth buffer, list 6
+surfaces 00000000
+device 00000000
+fresh, ex xleft, drawn                   set=00000000 ex=00000000 get=00000000 f=0 s=1000001 x 0 50 y 14 50
+   device's                              hr=00000000 get=00000000 f=2 s=1000001 x 0.00 49.00 y 15.00 49.00 z - -
+
+IDirect3D3 00000000
+
+== IDirect3DDevice3, RGB, no depth buffer, list 7
+surfaces 00000000
+device 00000000
+guard band: card 0 0 0 0, emulation -32768 -32768 32767 32767
+set flags 8 over 3/111111/1,2            hr=00000000 get=00000000 f=2 s=0111111 x 1.00 2.00 y 1.00 2.00 z - -
+set flags 9 over 3/111111/1,2            hr=00000000 get=00000000 f=2 s=0000abc x 1.00 2.00 y 1.00 2.00 z - -
+set flags 10 over 3/111111/1,2           hr=00000000 get=00000000 f=2 s=0111111 x 1.00 2.00 y 1.00 2.00 z - -
+set flags 80000001 over 3/111111/1,2     hr=00000000 get=00000000 f=2 s=0000abc x 1.00 2.00 y 1.00 2.00 z - -
+strided left+left                        hr=00000000 get=00000000 f=2 s=0001001 x 0.00 -31.00 y 15.00 49.00 z - -
+strided left+in                          hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+strided xleft+xleft                      hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+strided indexed left, unused in          hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+Begin left+left                          hr=00000000 get=00000000 f=2 s=0001001 x 0.00 -31.00 y 15.00 49.00 z - -
+Begin xleft+in                           hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+BeginIndexed left, unused in             hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+band, 2 to the left                      hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 8 to the left                      hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 24 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 40 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 56 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 72 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 120 to the left                    hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 250 to the left                    hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 500 to the left                    hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 1000 to the left                   hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 2000 to the left                   hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 25.03 49.00 z - -
+band, 8000 to the left                   hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 42.26 49.00 z - -
+band, 32000 to the left                  hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 46.56 49.00 z - -
+band, 2 to the right                     hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 8 to the right                     hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 24 to the right                    hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 40 to the right                    hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 56 to the right                    hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 72 to the right                    hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 120 to the right                   hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 250 to the right                   hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 500 to the right                   hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 1000 to the right                  hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 2000 to the right                  hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 25.08 49.00 z - -
+band, 8000 to the right                  hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 42.27 49.00 z - -
+band, 32000 to the right                 hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 46.57 49.00 z - -
+w, tri before                            hr=00000000 get=00000000 f=2 s=0000000 x 15.00 49.00 y 15.00 49.00 z - -
+w, pv before T|CLIP                      hr=00000000 get=00000000 f=2 s=0000000 x big -big y big -big z - -
+w, pv before T|EXTENTS                   hr=00000000 get=00000000 f=2 s=0fff000 x 15.00 49.00 y 15.00 49.00 z - -
+w, pv before T|CLIP|EXTENTS              hr=00000000 get=00000000 f=2 s=0000000 x 15.00 49.00 y 15.00 49.00 z - -
+w, tri behind                            hr=00000000 get=00000000 f=2 s=001f01f x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+w, pv behind T|CLIP                      hr=00000000 get=00000000 f=2 s=001f01f x big -big y big -big z - -
+w, pv behind T|EXTENTS                   hr=00000000 get=00000000 f=2 s=0fff000 x 15.00 49.00 y 15.00 49.00 z - -
+w, pv behind T|CLIP|EXTENTS              hr=00000000 get=00000000 f=2 s=001f01f x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+w, tri across                            hr=00000000 get=00000000 f=2 s=000001f x 8.00 49.00 y 15.00 64.00 z - -
+w, pv across T|CLIP                      hr=00000000 get=00000000 f=2 s=000001f x big -big y big -big z - -
+w, pv across T|EXTENTS                   hr=00000000 get=00000000 f=2 s=0fff000 x 31.00 49.00 y 15.00 49.00 z - -
+w, pv across T|CLIP|EXTENTS              hr=00000000 get=00000000 f=2 s=000001f x 31.00 49.00 y 15.00 49.00 z - -
+w, tri near                              hr=00000000 get=00000000 f=2 s=0000010 x 26.51 49.00 y 15.00 49.00 z - -
+w, pv near T|CLIP                        hr=00000000 get=00000000 f=2 s=0000010 x big -big y big -big z - -
+w, pv near T|EXTENTS                     hr=00000000 get=00000000 f=2 s=0fff000 x 18.20 49.00 y 15.00 49.00 z - -
+w, pv near T|CLIP|EXTENTS                hr=00000000 get=00000000 f=2 s=0000010 x 31.00 49.00 y 15.00 49.00 z - -
+w, tri on the eye                        hr=00000000 get=00000000 f=2 s=0000019 x 0.00 49.00 y 15.00 64.00 z - -
+w, pv on the eye T|CLIP                  hr=00000000 get=00000000 f=2 s=0000019 x big -big y big -big z - -
+w, pv on the eye T|EXTENTS               hr=00000000 get=00000000 f=2 s=0fff000 x 0.00 49.00 y 15.00 64.00 z - -
+w, pv on the eye T|CLIP|EXTENTS          hr=00000000 get=00000000 f=2 s=0000019 x 31.00 49.00 y 15.00 49.00 z - -
+w, tri behind left                       hr=00000000 get=00000000 f=2 s=001d01d x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+w, pv behind left T|CLIP                 hr=00000000 get=00000000 f=2 s=001d01d x big -big y big -big z - -
+w, pv behind left T|EXTENTS              hr=00000000 get=00000000 f=2 s=0fff000 x 159.00 64.00 y 15.00 49.00 z - -
+w, pv behind left T|CLIP|EXTENTS         hr=00000000 get=00000000 f=2 s=001d01d x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+CreateVertexBuffer 00000000
+vb indexed xleft                         hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb xleft twice                           hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed xboth                         hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb xboth twice                           hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed xtop                          hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb xtop twice                            hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed xfront                        hr=00000000 get=00000000 f=2 s=0fff000 x 24.00 34.67 y 26.67 48.00 z - -
+vb xfront twice                          hr=00000000 get=00000000 f=2 s=0fff000 x 24.00 34.67 y 26.67 48.00 z - -
+vb indexed xback                         hr=00000000 get=00000000 f=2 s=0fff000 x 24.00 34.67 y 26.67 48.00 z - -
+vb xback twice                           hr=00000000 get=00000000 f=2 s=0fff000 x 24.00 34.67 y 26.67 48.00 z - -
+vb indexed edge                          hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb edge twice                            hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed left                          hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb left twice                            hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed in                            hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb in twice                              hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed xleft, no CLIP                hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb xleft twice, no CLIP                  hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed xtop, no CLIP                 hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb xtop twice, no CLIP                   hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed in, no CLIP                   hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb in twice, no CLIP                     hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+src vb left+in, uses left                hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+src vb left+in, uses in                  hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+small viewport, pv in                    hr=00000000 get=00000000 f=2 s=0000000 x 17.00 39.00 y 17.00 39.00 z - -
+small viewport, pv left                  hr=00000000 get=00000000 f=2 s=0001001 x 8.00 -11.00 y 17.00 39.00 z - -
+small viewport, pv xleft                 hr=00000000 get=00000000 f=2 s=0000001 x 8.00 39.00 y 17.00 39.00 z - -
+small viewport, pv xboth                 hr=00000000 get=00000000 f=2 s=0000003 x 8.00 48.00 y 17.00 39.00 z - -
+small viewport, pv xtop                  hr=00000000 get=00000000 f=2 s=0000004 x 17.00 39.00 y 8.00 39.00 z - -
+pixels, clipped, tri in: draw 00000000 lock 00000000, 528
+pixels, clipped, tri back: draw 00000000 lock 00000000, 0
+pixels, clipped, tri xback: draw 00000000 lock 00000000, 351
+pixels, CLIPPING off, tri in: draw 00000000 lock 00000000, 528
+pixels, CLIPPING off, tri back: draw 00000000 lock 00000000, 0
+pixels, CLIPPING off, tri xback: draw 00000000 lock 00000000, 351
+CLIPPING off, tri in                     hr=00000000 get=00000000 f=2 s=0000000 x 15.00 49.00 y 15.00 49.00 z - -
+CLIPPING off, tri left                   hr=00000000 get=00000000 f=2 s=0001001 x 0.00 -31.00 y 15.00 49.00 z - -
+CLIPPING off, tri xleft                  hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+CLIPPING off, tri front                  hr=00000000 get=00000000 f=2 s=0010010 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+CLIPPING off, tri lefttop                hr=00000000 get=00000000 f=2 s=0005005 x 0.00 -31.00 y 0.00 -31.00 z - -
+CLIPPING off, rhw in                     hr=00000000 get=00000000 f=2 s=0000000 x 16.00 48.00 y 16.00 48.00 z - -
+CLIPPING off, rhw left                   hr=00000000 get=00000000 f=2 s=0001001 x -64.00 -32.00 y 16.00 48.00 z - -
+CLIPPING off, rhw xleft                  hr=00000000 get=00000000 f=2 s=0000001 x -16.00 48.00 y 16.00 48.00 z - -
+CLIPPING off, rhw front                  hr=00000000 get=00000000 f=2 s=0000000 x 16.00 48.00 y 16.00 48.00 z - -
+CLIPPING off, rhw lefttop                hr=00000000 get=00000000 f=2 s=0005005 x -64.00 -32.00 y -64.00 -32.00 z - -
+pixels, flag DONOTCLIP, tri back: draw 00000000 lock 00000000, 528
+
+IDirect3D7 00000000
+
+== IDirect3DDevice7, RGB, no depth buffer, list 7
+surfaces 00000000
+device 00000000
+guard band: card -4096 -4096 4095 4095, emulation 0 0 0 0
+set flags 8 over 3/111111/1,2            hr=00000000 get=00000000 f=2 s=0111111 x 1.00 2.00 y 1.00 2.00 z - -
+set flags 9 over 3/111111/1,2            hr=00000000 get=00000000 f=2 s=0000abc x 1.00 2.00 y 1.00 2.00 z - -
+set flags 10 over 3/111111/1,2           hr=00000000 get=00000000 f=2 s=0111111 x 1.00 2.00 y 1.00 2.00 z - -
+set flags 80000001 over 3/111111/1,2     hr=00000000 get=00000000 f=2 s=0000abc x 1.00 2.00 y 1.00 2.00 z - -
+strided left+left                        hr=00000000 get=00000000 f=2 s=0001001 x 0.00 -31.00 y 15.00 49.00 z - -
+strided left+in                          hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+strided xleft+xleft                      hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+strided indexed left, unused in          hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+band, 2 to the left                      hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 8 to the left                      hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 24 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 40 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 56 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 72 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 120 to the left                    hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 250 to the left                    hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 23.84 49.00 z - -
+band, 500 to the left                    hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 35.41 49.00 z - -
+band, 1000 to the left                   hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 41.20 49.00 z - -
+band, 2000 to the left                   hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 44.10 49.00 z - -
+band, 8000 to the left                   hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 46.27 49.00 z - -
+band, 32000 to the left                  hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 46.82 49.00 z - -
+band, 2 to the right                     hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 8 to the right                     hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 24 to the right                    hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 40 to the right                    hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 56 to the right                    hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 72 to the right                    hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 120 to the right                   hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 250 to the right                   hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 24.20 49.00 z - -
+band, 500 to the right                   hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 35.59 49.00 z - -
+band, 1000 to the right                  hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 41.29 49.00 z - -
+band, 2000 to the right                  hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 44.15 49.00 z - -
+band, 8000 to the right                  hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 46.29 49.00 z - -
+band, 32000 to the right                 hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 46.82 49.00 z - -
+w, tri before                            hr=00000000 get=00000000 f=2 s=0000000 x 15.00 49.00 y 15.00 49.00 z - -
+w, pv before T|CLIP                      hr=00000000 get=00000000 f=2 s=0000000 x big -big y big -big z - -
+w, pv before T|EXTENTS                   hr=00000000 get=00000000 f=2 s=0fff000 x 15.00 49.00 y 15.00 49.00 z - -
+w, pv before T|CLIP|EXTENTS              hr=00000000 get=00000000 f=2 s=0000000 x 15.00 49.00 y 15.00 49.00 z - -
+w, tri behind                            hr=00000000 get=00000000 f=2 s=000001f x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+w, pv behind T|CLIP                      hr=00000000 get=00000000 f=2 s=001f01f x big -big y big -big z - -
+w, pv behind T|EXTENTS                   hr=00000000 get=00000000 f=2 s=0fff000 x 15.00 49.00 y 15.00 49.00 z - -
+w, pv behind T|CLIP|EXTENTS              hr=00000000 get=00000000 f=2 s=001f01f x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+w, tri across                            hr=00000000 get=00000000 f=2 s=000001f x 7.00 49.00 y 15.00 64.00 z - -
+w, pv across T|CLIP                      hr=00000000 get=00000000 f=2 s=000001f x big -big y big -big z - -
+w, pv across T|EXTENTS                   hr=00000000 get=00000000 f=2 s=0fff000 x 31.00 49.00 y 15.00 49.00 z - -
+w, pv across T|CLIP|EXTENTS              hr=00000000 get=00000000 f=2 s=000001f x 31.00 49.00 y 15.00 49.00 z - -
+w, tri near                              hr=00000000 get=00000000 f=2 s=000001f x 25.51 49.00 y 15.00 49.00 z - -
+w, pv near T|CLIP                        hr=00000000 get=00000000 f=2 s=0000010 x big -big y big -big z - -
+w, pv near T|EXTENTS                     hr=00000000 get=00000000 f=2 s=0fff000 x 18.20 49.00 y 15.00 49.00 z - -
+w, pv near T|CLIP|EXTENTS                hr=00000000 get=00000000 f=2 s=0000010 x 31.00 49.00 y 15.00 49.00 z - -
+w, tri on the eye                        hr=00000000 get=00000000 f=2 s=0000019 x 0.00 49.00 y 15.00 64.00 z - -
+w, pv on the eye T|CLIP                  hr=00000000 get=00000000 f=2 s=0000019 x big -big y big -big z - -
+w, pv on the eye T|EXTENTS               hr=00000000 get=00000000 f=2 s=0fff000 x 0.00 49.00 y 15.00 64.00 z - -
+w, pv on the eye T|CLIP|EXTENTS          hr=00000000 get=00000000 f=2 s=0000019 x 31.00 49.00 y 15.00 49.00 z - -
+w, tri behind left                       hr=00000000 get=00000000 f=2 s=000001d x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+w, pv behind left T|CLIP                 hr=00000000 get=00000000 f=2 s=001d01d x big -big y big -big z - -
+w, pv behind left T|EXTENTS              hr=00000000 get=00000000 f=2 s=0fff000 x 159.00 64.00 y 15.00 49.00 z - -
+w, pv behind left T|CLIP|EXTENTS         hr=00000000 get=00000000 f=2 s=001d01d x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+CreateVertexBuffer 00000000
+vb indexed xleft                         hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb xleft twice                           hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed xboth                         hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb xboth twice                           hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed xtop                          hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb xtop twice                            hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed xfront                        hr=00000000 get=00000000 f=2 s=0fff000 x 24.00 34.67 y 26.67 48.00 z - -
+vb xfront twice                          hr=00000000 get=00000000 f=2 s=0fff000 x 24.00 34.67 y 26.67 48.00 z - -
+vb indexed xback                         hr=00000000 get=00000000 f=2 s=0fff000 x 24.00 34.67 y 26.67 48.00 z - -
+vb xback twice                           hr=00000000 get=00000000 f=2 s=0fff000 x 24.00 34.67 y 26.67 48.00 z - -
+vb indexed edge                          hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb edge twice                            hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed left                          hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb left twice                            hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed in                            hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb in twice                              hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed xleft, no CLIP                hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb xleft twice, no CLIP                  hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed xtop, no CLIP                 hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb xtop twice, no CLIP                   hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed in, no CLIP                   hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb in twice, no CLIP                     hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+src vb left+in, uses left                hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+src vb left+in, uses in                  hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+src vb left+in, range of 3               hr=00000000 get=00000000 f=2 s=0001001 x 0.00 -31.00 y 15.00 49.00 z - -
+small viewport, pv in                    hr=00000000 get=00000000 f=2 s=0000000 x 17.00 39.00 y 17.00 39.00 z - -
+small viewport, pv left                  hr=00000000 get=00000000 f=2 s=0001001 x 8.00 -11.00 y 17.00 39.00 z - -
+small viewport, pv xleft                 hr=00000000 get=00000000 f=2 s=0000001 x 8.00 39.00 y 17.00 39.00 z - -
+small viewport, pv xboth                 hr=00000000 get=00000000 f=2 s=0000003 x 8.00 48.00 y 17.00 39.00 z - -
+small viewport, pv xtop                  hr=00000000 get=00000000 f=2 s=0000004 x 17.00 39.00 y 8.00 39.00 z - -
+pv strided in                            hr=00000000 get=00000000 f=2 s=0000000 x 15.00 49.00 y 15.00 49.00 z - -
+pv strided left                          hr=00000000 get=00000000 f=2 s=0001001 x 0.00 -31.00 y 15.00 49.00 z - -
+pv strided xleft                         hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+plane x>=0, pv in                        hr=00000000 get=00000000 f=2 s=0000040 x 31.00 49.00 y 15.00 49.00 z - -
+plane x>=0, pv left                      hr=00000000 get=00000000 f=2 s=0041041 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+plane x>=0, pv xleft                     hr=00000000 get=00000000 f=2 s=0000041 x 31.00 49.00 y 15.00 49.00 z - -
+plane x>=0, EXTENTS on, tri in           hr=00000000 get=00000000 f=2 s=0000041 x 31.00 49.00 y 15.00 49.00 z - -
+plane x>=0, EXTENTS on, tri left         hr=00000000 get=00000000 f=2 s=0000041 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+plane x>=0, EXTENTS on, tri xleft        hr=00000000 get=00000000 f=2 s=0000041 x 31.00 49.00 y 15.00 49.00 z - -
+pixels, clipped, tri in: draw 00000000 lock 00000000, 512
+pixels, clipped, tri back: draw 00000000 lock 00000000, 0
+pixels, clipped, tri xback: draw 00000000 lock 00000000, 351
+pixels, CLIPPING off, tri in: draw 00000000 lock 00000000, 512
+pixels, CLIPPING off, tri back: draw 00000000 lock 00000000, 512
+pixels, CLIPPING off, tri xback: draw 00000000 lock 00000000, 656
+CLIPPING off, tri in                     hr=00000000 get=00000000 f=2 s=0000000 x big -big y big -big z - -
+CLIPPING off, tri left                   hr=00000000 get=00000000 f=2 s=0000000 x big -big y big -big z - -
+CLIPPING off, tri xleft                  hr=00000000 get=00000000 f=2 s=0000000 x big -big y big -big z - -
+CLIPPING off, tri front                  hr=00000000 get=00000000 f=2 s=0000000 x big -big y big -big z - -
+CLIPPING off, tri lefttop                hr=00000000 get=00000000 f=2 s=0000000 x big -big y big -big z - -
+CLIPPING off, rhw in                     hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+CLIPPING off, rhw left                   hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+CLIPPING off, rhw xleft                  hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+CLIPPING off, rhw front                  hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+CLIPPING off, rhw lefttop                hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+pixels, flag DONOTCLIP, tri back: draw 00000000 lock 00000000, 0
+
+IDirect3D2 00000000
+
+== IDirect3DDevice2, RGB, no depth buffer, list 7
+surfaces 00000000
+device 00000000
+guard band: card 0 0 0 0, emulation 0 0 0 0
+set flags 8 over 3/111111/1,2            hr=00000000 get=00000000 f=2 s=0111111 x 1.00 2.00 y 1.00 2.00 z - -
+set flags 9 over 3/111111/1,2            hr=00000000 get=00000000 f=2 s=0000abc x 1.00 2.00 y 1.00 2.00 z - -
+set flags 10 over 3/111111/1,2           hr=00000000 get=00000000 f=2 s=0111111 x 1.00 2.00 y 1.00 2.00 z - -
+set flags 80000001 over 3/111111/1,2     hr=00000000 get=00000000 f=2 s=0000abc x 1.00 2.00 y 1.00 2.00 z - -
+Begin left+left                          hr=00000000 get=00000000 f=2 s=0001001 x 0.00 -31.00 y 15.00 49.00 z - -
+Begin xleft+in                           hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+BeginIndexed left, unused in             hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+band, 2 to the left                      hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 8 to the left                      hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 24 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 40 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 56 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 72 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 120 to the left                    hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 250 to the left                    hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 500 to the left                    hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 1000 to the left                   hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 2.20 49.00 z - -
+band, 2000 to the left                   hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 25.03 49.00 z - -
+band, 8000 to the left                   hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 42.26 49.00 z - -
+band, 32000 to the left                  hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 46.56 49.00 z - -
+band, 2 to the right                     hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 8 to the right                     hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 24 to the right                    hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 40 to the right                    hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 56 to the right                    hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 72 to the right                    hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 120 to the right                   hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 250 to the right                   hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 500 to the right                   hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 1000 to the right                  hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 2.20 49.00 z - -
+band, 2000 to the right                  hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 25.08 49.00 z - -
+band, 8000 to the right                  hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 42.27 49.00 z - -
+band, 32000 to the right                 hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 46.57 49.00 z - -
+w, tri before                            hr=00000000 get=00000000 f=2 s=0000000 x 15.00 49.00 y 15.00 49.00 z - -
+w, ex before                             set=00000000 ex=00000000 get=00000000 f=0 s=1000040 x 14 50 y 14 50
+   device's                              hr=00000000 get=00000000 f=2 s=1000040 x 15.00 49.00 y 15.00 49.00 z - -
+w, tri behind                            hr=00000000 get=00000000 f=2 s=001f01f x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+w, ex behind                             set=00000000 ex=00000000 get=00000000 f=0 s=101f05f x 999998 -999998 y 999998 -999998
+   device's                              hr=00000000 get=00000000 f=2 s=101f05f x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+w, tri across                            hr=00000000 get=00000000 f=2 s=000001f x 8.00 49.00 y 15.00 64.00 z - -
+w, ex across                             set=00000000 ex=00000000 get=00000000 f=0 s=100005f x 30 50 y 14 50
+   device's                              hr=00000000 get=00000000 f=2 s=100005f x 31.00 49.00 y 15.00 49.00 z - -
+w, tri near                              hr=00000000 get=00000000 f=2 s=0000010 x 26.51 49.00 y 15.00 49.00 z - -
+w, ex near                               set=00000000 ex=00000000 get=00000000 f=0 s=1000050 x 30 50 y 14 50
+   device's                              hr=00000000 get=00000000 f=2 s=1000050 x 31.00 49.00 y 15.00 49.00 z - -
+w, tri on the eye                        hr=00000000 get=00000000 f=2 s=0000019 x 0.00 49.00 y 15.00 64.00 z - -
+w, ex on the eye                         set=00000000 ex=00000000 get=00000000 f=0 s=1000059 x 30 50 y 14 50
+   device's                              hr=00000000 get=00000000 f=2 s=1000059 x 31.00 49.00 y 15.00 49.00 z - -
+w, tri behind left                       hr=00000000 get=00000000 f=2 s=001d01d x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+w, ex behind left                        set=00000000 ex=00000000 get=00000000 f=0 s=101d05d x 999998 -999998 y 999998 -999998
+   device's                              hr=00000000 get=00000000 f=2 s=101d05d x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+ex xleft, line drawn                     set=00000000 ex=00000000 get=00000000 f=0 s=1000041 x 0 50 y 14 50
+   device's                              hr=00000000 get=00000000 f=2 s=1000041 x 0.00 49.00 y 15.00 49.00 z - -
+ex xleft, points drawn                   set=00000000 ex=00000000 get=00000000 f=0 s=1000041 x 0 50 y 14 50
+   device's                              hr=00000000 get=00000000 f=2 s=1000041 x 0.00 49.00 y 15.00 49.00 z - -
+small viewport, ex 0 in                  set=00000000 ex=00000000 get=00000000 f=0 s=1000040 x 16 40 y 16 40
+   device's                              hr=00000000 get=00000000 f=2 s=1000040 x 17.00 39.00 y 17.00 39.00 z - -
+small viewport, ex 0 left                set=00000000 ex=00000000 get=00000000 f=0 s=1001041 x 8 -10 y 16 40
+   device's                              hr=00000000 get=00000000 f=2 s=1001041 x 8.00 -11.00 y 17.00 39.00 z - -
+small viewport, ex 0 xleft               set=00000000 ex=00000000 get=00000000 f=0 s=1000041 x 8 40 y 16 40
+   device's                              hr=00000000 get=00000000 f=2 s=1000041 x 8.00 39.00 y 17.00 39.00 z - -
+small viewport, ex 1 in                  set=00000000 ex=00000000 get=00000000 f=0 s=1000040 x 16 40 y 16 40
+   device's                              hr=00000000 get=00000000 f=2 s=1000040 x 17.00 39.00 y 17.00 39.00 z - -
+small viewport, ex 1 left                set=00000000 ex=00000000 get=00000000 f=0 s=1001041 x 8 -10 y 16 40
+   device's                              hr=00000000 get=00000000 f=2 s=1001041 x 8.00 -11.00 y 17.00 39.00 z - -
+small viewport, ex 1 xleft               set=00000000 ex=00000000 get=00000000 f=0 s=1000041 x 8 40 y 16 40
+   device's                              hr=00000000 get=00000000 f=2 s=1000041 x 8.00 39.00 y 17.00 39.00 z - -
+small viewport, ex 2 in                  set=00000000 ex=00000000 get=00000000 f=0 s=1000040 x 15 48 y 15 48
+   device's                              hr=00000000 get=00000000 f=2 s=1000040 x 16.00 48.00 y 16.00 48.00 z - -
+small viewport, ex 2 left                set=00000000 ex=00000000 get=00000000 f=0 s=1000040 x 8 -31 y 15 48
+   device's                              hr=00000000 get=00000000 f=2 s=1000040 x -64.00 -32.00 y 16.00 48.00 z - -
+small viewport, ex 2 xleft               set=00000000 ex=00000000 get=00000000 f=0 s=1000040 x 8 48 y 15 48
+   device's                              hr=00000000 get=00000000 f=2 s=1000040 x -16.00 48.00 y 16.00 48.00 z - -
+pixels, clipped, tri in: draw 00000000 lock 00000000, 528
+pixels, clipped, tri back: draw 00000000 lock 00000000, 0
+pixels, clipped, tri xback: draw 00000000 lock 00000000, 351
+pixels, CLIPPING off, tri in: draw 00000000 lock 00000000, 528
+pixels, CLIPPING off, tri back: draw 00000000 lock 00000000, 0
+pixels, CLIPPING off, tri xback: draw 00000000 lock 00000000, 351
+CLIPPING off, tri in                     hr=00000000 get=00000000 f=2 s=0000000 x 15.00 49.00 y 15.00 49.00 z - -
+CLIPPING off, tri left                   hr=00000000 get=00000000 f=2 s=0001001 x 0.00 -31.00 y 15.00 49.00 z - -
+CLIPPING off, tri xleft                  hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+CLIPPING off, tri front                  hr=00000000 get=00000000 f=2 s=0010010 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+CLIPPING off, tri lefttop                hr=00000000 get=00000000 f=2 s=0005005 x 0.00 -31.00 y 0.00 -31.00 z - -
+CLIPPING off, rhw in                     hr=00000000 get=00000000 f=2 s=0000000 x 16.00 48.00 y 16.00 48.00 z - -
+CLIPPING off, rhw left                   hr=00000000 get=00000000 f=2 s=0001001 x -64.00 -32.00 y 16.00 48.00 z - -
+CLIPPING off, rhw xleft                  hr=00000000 get=00000000 f=2 s=0000001 x -16.00 48.00 y 16.00 48.00 z - -
+CLIPPING off, rhw front                  hr=00000000 get=00000000 f=2 s=0000000 x 16.00 48.00 y 16.00 48.00 z - -
+CLIPPING off, rhw lefttop                hr=00000000 get=00000000 f=2 s=0005005 x -64.00 -32.00 y -64.00 -32.00 z - -
+CLIPPING off, ex in                      set=00000000 ex=00000000 get=00000000 f=0 s=1000040 x 14 50 y 14 50
+   device's                              hr=00000000 get=00000000 f=2 s=1000040 x 15.00 49.00 y 15.00 49.00 z - -
+CLIPPING off, ex left                    set=00000000 ex=00000000 get=00000000 f=0 s=1001041 x 0 -30 y 14 50
+   device's                              hr=00000000 get=00000000 f=2 s=1001041 x 0.00 -31.00 y 15.00 49.00 z - -
+CLIPPING off, ex xleft                   set=00000000 ex=00000000 get=00000000 f=0 s=1000041 x 0 50 y 14 50
+   device's                              hr=00000000 get=00000000 f=2 s=1000041 x 0.00 49.00 y 15.00 49.00 z - -
+pixels, flag DONOTCLIP, tri back: draw 00000000 lock 00000000, 528
+
+IDirect3D3 00000000
+
+== IDirect3DDevice3, HAL, no depth buffer, list 7
+surfaces 00000000
+device 00000000
+guard band: card 0 0 0 0, emulation 0 0 0 0
+set flags 8 over 3/111111/1,2            hr=00000000 get=00000000 f=2 s=0111111 x 1.00 2.00 y 1.00 2.00 z - -
+set flags 9 over 3/111111/1,2            hr=00000000 get=00000000 f=2 s=0000abc x 1.00 2.00 y 1.00 2.00 z - -
+set flags 10 over 3/111111/1,2           hr=00000000 get=00000000 f=2 s=0111111 x 1.00 2.00 y 1.00 2.00 z - -
+set flags 80000001 over 3/111111/1,2     hr=00000000 get=00000000 f=2 s=0000abc x 1.00 2.00 y 1.00 2.00 z - -
+strided left+left                        hr=00000000 get=00000000 f=2 s=0001001 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+strided left+in                          hr=00000000 get=00000000 f=2 s=0000001 x 15.00 49.00 y 15.00 49.00 z - -
+strided xleft+xleft                      hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+strided indexed left, unused in          hr=00000000 get=00000000 f=2 s=0000001 x 15.00 49.00 y 15.00 49.00 z - -
+Begin left+left                          hr=00000000 get=00000000 f=2 s=0001001 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+Begin xleft+in                           hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+BeginIndexed left, unused in             hr=00000000 get=00000000 f=2 s=0000001 x 15.00 49.00 y 15.00 49.00 z - -
+band, 2 to the left                      hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 21.12 49.00 z - -
+band, 8 to the left                      hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 40.09 49.00 z - -
+band, 24 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 45.26 49.00 z - -
+band, 40 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 46.34 49.00 z - -
+band, 56 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 46.81 49.00 z - -
+band, 72 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 47.00 49.00 z - -
+band, 120 to the left                    hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 47.00 49.00 z - -
+band, 250 to the left                    hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 47.00 49.00 z - -
+band, 500 to the left                    hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 47.00 49.00 z - -
+band, 1000 to the left                   hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 47.00 49.00 z - -
+band, 2000 to the left                   hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 47.00 49.00 z - -
+band, 8000 to the left                   hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 47.00 49.00 z - -
+band, 32000 to the left                  hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 47.00 49.00 z - -
+band, 2 to the right                     hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 21.12 49.00 z - -
+band, 8 to the right                     hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 40.09 49.00 z - -
+band, 24 to the right                    hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 45.26 49.00 z - -
+band, 40 to the right                    hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 46.34 49.00 z - -
+band, 56 to the right                    hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 46.81 49.00 z - -
+band, 72 to the right                    hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 47.00 49.00 z - -
+band, 120 to the right                   hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 47.00 49.00 z - -
+band, 250 to the right                   hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 47.00 49.00 z - -
+band, 500 to the right                   hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 47.00 49.00 z - -
+band, 1000 to the right                  hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 47.00 49.00 z - -
+band, 2000 to the right                  hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 47.00 49.00 z - -
+band, 8000 to the right                  hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 47.00 49.00 z - -
+band, 32000 to the right                 hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 47.00 49.00 z - -
+w, tri before                            hr=00000000 get=00000000 f=2 s=0000000 x 15.00 49.00 y 15.00 49.00 z - -
+w, pv before T|CLIP                      hr=00000000 get=00000000 f=2 s=0000000 x big -big y big -big z - -
+w, pv before T|EXTENTS                   hr=00000000 get=00000000 f=2 s=0fff000 x 15.00 49.00 y 15.00 49.00 z - -
+w, pv before T|CLIP|EXTENTS              hr=00000000 get=00000000 f=2 s=0000000 x 15.00 49.00 y 15.00 49.00 z - -
+w, tri behind                            hr=00000000 get=00000000 f=2 s=001f01f x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+w, pv behind T|CLIP                      hr=00000000 get=00000000 f=2 s=001f01f x big -big y big -big z - -
+w, pv behind T|EXTENTS                   hr=00000000 get=00000000 f=2 s=0fff000 x 15.00 49.00 y 15.00 49.00 z - -
+w, pv behind T|CLIP|EXTENTS              hr=00000000 get=00000000 f=2 s=001f01f x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+w, tri across                            hr=00000000 get=00000000 f=2 s=000001f x 8.00 49.00 y 15.00 64.00 z - -
+w, pv across T|CLIP                      hr=00000000 get=00000000 f=2 s=000001f x big -big y big -big z - -
+w, pv across T|EXTENTS                   hr=00000000 get=00000000 f=2 s=0fff000 x 31.00 49.00 y 15.00 49.00 z - -
+w, pv across T|CLIP|EXTENTS              hr=00000000 get=00000000 f=2 s=000001f x 31.00 49.00 y 15.00 49.00 z - -
+w, tri near                              hr=00000000 get=00000000 f=2 s=0000010 x 26.51 49.00 y 15.00 49.00 z - -
+w, pv near T|CLIP                        hr=00000000 get=00000000 f=2 s=0000010 x big -big y big -big z - -
+w, pv near T|EXTENTS                     hr=00000000 get=00000000 f=2 s=0fff000 x 18.20 49.00 y 15.00 49.00 z - -
+w, pv near T|CLIP|EXTENTS                hr=00000000 get=00000000 f=2 s=0000010 x 31.00 49.00 y 15.00 49.00 z - -
+w, tri on the eye                        hr=00000000 get=00000000 f=2 s=0000019 x 0.00 49.00 y 15.00 64.00 z - -
+w, pv on the eye T|CLIP                  hr=00000000 get=00000000 f=2 s=0000019 x big -big y big -big z - -
+w, pv on the eye T|EXTENTS               hr=00000000 get=00000000 f=2 s=0fff000 x 0.00 49.00 y 15.00 64.00 z - -
+w, pv on the eye T|CLIP|EXTENTS          hr=00000000 get=00000000 f=2 s=0000019 x 31.00 49.00 y 15.00 49.00 z - -
+w, tri behind left                       hr=00000000 get=00000000 f=2 s=001d01d x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+w, pv behind left T|CLIP                 hr=00000000 get=00000000 f=2 s=001d01d x big -big y big -big z - -
+w, pv behind left T|EXTENTS              hr=00000000 get=00000000 f=2 s=0fff000 x 159.00 64.00 y 15.00 49.00 z - -
+w, pv behind left T|CLIP|EXTENTS         hr=00000000 get=00000000 f=2 s=001d01d x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+CreateVertexBuffer 00000000
+vb indexed xleft                         hr=00000000 get=00000000 f=2 s=0fff000 x 0.00 0.00 y 37.33 48.00 z - -
+vb xleft twice                           hr=00000000 get=00000000 f=2 s=0fff000 x 0.00 0.00 y 37.33 48.00 z - -
+vb indexed xboth                         hr=00000000 get=00000000 f=2 s=0fff000 x 0.00 64.00 y 37.33 48.00 z - -
+vb xboth twice                           hr=00000000 get=00000000 f=2 s=0fff000 x 0.00 64.00 y 37.33 48.00 z - -
+vb indexed xtop                          hr=00000000 get=00000000 f=2 s=0fff000 x 28.00 36.00 y 0.00 0.00 z - -
+vb xtop twice                            hr=00000000 get=00000000 f=2 s=0fff000 x 28.00 36.00 y 0.00 0.00 z - -
+vb indexed xfront                        hr=00000000 get=00000000 f=2 s=0fff000 x 24.00 34.67 y 26.67 48.00 z - -
+vb xfront twice                          hr=00000000 get=00000000 f=2 s=0fff000 x 24.00 34.67 y 26.67 48.00 z - -
+vb indexed xback                         hr=00000000 get=00000000 f=2 s=0fff000 x 24.00 34.67 y 26.67 48.00 z - -
+vb xback twice                           hr=00000000 get=00000000 f=2 s=0fff000 x 24.00 34.67 y 26.67 48.00 z - -
+vb indexed edge                          hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb edge twice                            hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed left                          hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb left twice                            hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed in                            hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb in twice                              hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed xleft, no CLIP                hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb xleft twice, no CLIP                  hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed xtop, no CLIP                 hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb xtop twice, no CLIP                   hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed in, no CLIP                   hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb in twice, no CLIP                     hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+src vb left+in, uses left                hr=00000000 get=00000000 f=2 s=0000001 x 15.00 49.00 y 15.00 49.00 z - -
+src vb left+in, uses in                  hr=00000000 get=00000000 f=2 s=0000001 x 15.00 49.00 y 15.00 49.00 z - -
+small viewport, pv in                    hr=00000000 get=00000000 f=2 s=0000000 x 17.00 39.00 y 17.00 39.00 z - -
+small viewport, pv left                  hr=00000000 get=00000000 f=2 s=0001001 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+small viewport, pv xleft                 hr=00000000 get=00000000 f=2 s=0000001 x 27.00 39.00 y 17.00 39.00 z - -
+small viewport, pv xboth                 hr=00000000 get=00000000 f=2 s=0000003 x 27.00 29.00 y 17.00 19.00 z - -
+small viewport, pv xtop                  hr=00000000 get=00000000 f=2 s=0000004 x 17.00 39.00 y 37.00 39.00 z - -
+pixels, clipped, tri in: draw 00000000 lock 00000000, 496
+pixels, clipped, tri back: draw 00000000 lock 00000000, 0
+pixels, clipped, tri xback: draw 00000000 lock 00000000, 340
+pixels, CLIPPING off, tri in: draw 00000000 lock 00000000, 0
+pixels, CLIPPING off, tri back: draw 00000000 lock 00000000, 0
+pixels, CLIPPING off, tri xback: draw 00000000 lock 00000000, 340
+CLIPPING off, tri in                     hr=00000000 get=00000000 f=2 s=0000000 x 15.00 49.00 y 15.00 49.00 z - -
+CLIPPING off, tri left                   hr=00000000 get=00000000 f=2 s=0001001 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+CLIPPING off, tri xleft                  hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+CLIPPING off, tri front                  hr=00000000 get=00000000 f=2 s=0010010 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+CLIPPING off, tri lefttop                hr=00000000 get=00000000 f=2 s=0005005 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+CLIPPING off, rhw in                     hr=00000000 get=00000000 f=2 s=0000000 x 16.00 48.00 y 16.00 48.00 z - -
+CLIPPING off, rhw left                   hr=00000000 get=00000000 f=2 s=0001001 x big -big y big -big z - -
+CLIPPING off, rhw xleft                  hr=00000000 get=00000000 f=2 s=0000001 x 0.00 48.00 y 16.00 48.00 z - -
+CLIPPING off, rhw front                  hr=00000000 get=00000000 f=2 s=0000000 x 16.00 48.00 y 16.00 48.00 z - -
+CLIPPING off, rhw lefttop                hr=00000000 get=00000000 f=2 s=0005005 x big -big y big -big z - -
+pixels, flag DONOTCLIP, tri back: draw 00000000 lock 00000000, 0
+
+IDirect3D7 00000000
+
+== IDirect3DDevice7, HAL, no depth buffer, list 7
+surfaces 00000000
+device 00000000
+guard band: card 0 0 0 0, emulation 0 0 0 0
+set flags 8 over 3/111111/1,2            hr=00000000 get=00000000 f=2 s=0111111 x 1.00 2.00 y 1.00 2.00 z - -
+set flags 9 over 3/111111/1,2            hr=00000000 get=00000000 f=2 s=0000abc x 1.00 2.00 y 1.00 2.00 z - -
+set flags 10 over 3/111111/1,2           hr=00000000 get=00000000 f=2 s=0111111 x 1.00 2.00 y 1.00 2.00 z - -
+set flags 80000001 over 3/111111/1,2     hr=00000000 get=00000000 f=2 s=0000abc x 1.00 2.00 y 1.00 2.00 z - -
+strided left+left                        hr=00000000 get=00000000 f=2 s=0000001 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+strided left+in                          hr=00000000 get=00000000 f=2 s=0000001 x 15.00 49.00 y 15.00 49.00 z - -
+strided xleft+xleft                      hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+strided indexed left, unused in          hr=00000000 get=00000000 f=2 s=0000001 x 15.00 49.00 y 15.00 49.00 z - -
+band, 2 to the left                      hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 20.12 49.00 z - -
+band, 8 to the left                      hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 39.09 49.00 z - -
+band, 24 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 44.26 49.00 z - -
+band, 40 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 45.34 49.00 z - -
+band, 56 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 45.81 49.00 z - -
+band, 72 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 46.07 49.00 z - -
+band, 120 to the left                    hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 46.44 49.00 z - -
+band, 250 to the left                    hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 46.73 49.00 z - -
+band, 500 to the left                    hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 46.87 49.00 z - -
+band, 1000 to the left                   hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 46.93 49.00 z - -
+band, 2000 to the left                   hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 46.97 49.00 z - -
+band, 8000 to the left                   hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 46.99 49.00 z - -
+band, 32000 to the left                  hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 47.00 49.00 z - -
+band, 2 to the right                     hr=00000000 get=00000000 f=2 s=0000003 x 15.00 64.00 y 20.12 49.00 z - -
+band, 8 to the right                     hr=00000000 get=00000000 f=2 s=0000003 x 15.00 64.00 y 39.09 49.00 z - -
+band, 24 to the right                    hr=00000000 get=00000000 f=2 s=0000003 x 15.00 64.00 y 44.26 49.00 z - -
+band, 40 to the right                    hr=00000000 get=00000000 f=2 s=0000003 x 15.00 64.00 y 45.34 49.00 z - -
+band, 56 to the right                    hr=00000000 get=00000000 f=2 s=0000003 x 15.00 64.00 y 45.81 49.00 z - -
+band, 72 to the right                    hr=00000000 get=00000000 f=2 s=0000003 x 15.00 64.00 y 46.07 49.00 z - -
+band, 120 to the right                   hr=00000000 get=00000000 f=2 s=0000003 x 15.00 64.00 y 46.44 49.00 z - -
+band, 250 to the right                   hr=00000000 get=00000000 f=2 s=0000003 x 15.00 64.00 y 46.73 49.00 z - -
+band, 500 to the right                   hr=00000000 get=00000000 f=2 s=0000003 x 15.00 64.00 y 46.87 49.00 z - -
+band, 1000 to the right                  hr=00000000 get=00000000 f=2 s=0000003 x 15.00 64.00 y 46.93 49.00 z - -
+band, 2000 to the right                  hr=00000000 get=00000000 f=2 s=0000003 x 15.00 64.00 y 46.97 49.00 z - -
+band, 8000 to the right                  hr=00000000 get=00000000 f=2 s=0000003 x 15.00 64.00 y 46.99 49.00 z - -
+band, 32000 to the right                 hr=00000000 get=00000000 f=2 s=0000003 x 15.00 64.00 y 47.00 49.00 z - -
+w, tri before                            hr=00000000 get=00000000 f=2 s=0000000 x 15.00 49.00 y 15.00 49.00 z - -
+w, pv before T|CLIP                      hr=00000000 get=00000000 f=2 s=0000000 x big -big y big -big z - -
+w, pv before T|EXTENTS                   hr=00000000 get=00000000 f=2 s=0fff000 x 15.00 49.00 y 15.00 49.00 z - -
+w, pv before T|CLIP|EXTENTS              hr=00000000 get=00000000 f=2 s=0000000 x 15.00 49.00 y 15.00 49.00 z - -
+w, tri behind                            hr=00000000 get=00000000 f=2 s=000001f x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+w, pv behind T|CLIP                      hr=00000000 get=00000000 f=2 s=001f01f x big -big y big -big z - -
+w, pv behind T|EXTENTS                   hr=00000000 get=00000000 f=2 s=0fff000 x 15.00 49.00 y 15.00 49.00 z - -
+w, pv behind T|CLIP|EXTENTS              hr=00000000 get=00000000 f=2 s=001f01f x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+w, tri across                            hr=00000000 get=00000000 f=2 s=000001f x 7.00 49.00 y 15.00 64.00 z - -
+w, pv across T|CLIP                      hr=00000000 get=00000000 f=2 s=000001f x big -big y big -big z - -
+w, pv across T|EXTENTS                   hr=00000000 get=00000000 f=2 s=0fff000 x 31.00 49.00 y 15.00 49.00 z - -
+w, pv across T|CLIP|EXTENTS              hr=00000000 get=00000000 f=2 s=000001f x 31.00 49.00 y 15.00 49.00 z - -
+w, tri near                              hr=00000000 get=00000000 f=2 s=000001f x 25.51 49.00 y 15.00 49.00 z - -
+w, pv near T|CLIP                        hr=00000000 get=00000000 f=2 s=0000010 x big -big y big -big z - -
+w, pv near T|EXTENTS                     hr=00000000 get=00000000 f=2 s=0fff000 x 18.20 49.00 y 15.00 49.00 z - -
+w, pv near T|CLIP|EXTENTS                hr=00000000 get=00000000 f=2 s=0000010 x 31.00 49.00 y 15.00 49.00 z - -
+w, tri on the eye                        hr=00000000 get=00000000 f=2 s=0000019 x 0.00 49.00 y 15.00 64.00 z - -
+w, pv on the eye T|CLIP                  hr=00000000 get=00000000 f=2 s=0000019 x big -big y big -big z - -
+w, pv on the eye T|EXTENTS               hr=00000000 get=00000000 f=2 s=0fff000 x 0.00 49.00 y 15.00 64.00 z - -
+w, pv on the eye T|CLIP|EXTENTS          hr=00000000 get=00000000 f=2 s=0000019 x 31.00 49.00 y 15.00 49.00 z - -
+w, tri behind left                       hr=00000000 get=00000000 f=2 s=000001d x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+w, pv behind left T|CLIP                 hr=00000000 get=00000000 f=2 s=001d01d x big -big y big -big z - -
+w, pv behind left T|EXTENTS              hr=00000000 get=00000000 f=2 s=0fff000 x 159.00 64.00 y 15.00 49.00 z - -
+w, pv behind left T|CLIP|EXTENTS         hr=00000000 get=00000000 f=2 s=001d01d x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+CreateVertexBuffer 00000000
+vb indexed xleft                         hr=00000000 get=00000000 f=2 s=0fff000 x 0.00 0.00 y 37.33 48.00 z - -
+vb xleft twice                           hr=00000000 get=00000000 f=2 s=0fff000 x 0.00 0.00 y 37.33 48.00 z - -
+vb indexed xboth                         hr=00000000 get=00000000 f=2 s=0fff000 x 0.00 64.00 y 37.33 48.00 z - -
+vb xboth twice                           hr=00000000 get=00000000 f=2 s=0fff000 x 0.00 64.00 y 37.33 48.00 z - -
+vb indexed xtop                          hr=00000000 get=00000000 f=2 s=0fff000 x 28.00 36.00 y 0.00 0.00 z - -
+vb xtop twice                            hr=00000000 get=00000000 f=2 s=0fff000 x 28.00 36.00 y 0.00 0.00 z - -
+vb indexed xfront                        hr=00000000 get=00000000 f=2 s=0fff000 x 24.00 34.67 y 26.67 48.00 z - -
+vb xfront twice                          hr=00000000 get=00000000 f=2 s=0fff000 x 24.00 34.67 y 26.67 48.00 z - -
+vb indexed xback                         hr=00000000 get=00000000 f=2 s=0fff000 x 24.00 34.67 y 26.67 48.00 z - -
+vb xback twice                           hr=00000000 get=00000000 f=2 s=0fff000 x 24.00 34.67 y 26.67 48.00 z - -
+vb indexed edge                          hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb edge twice                            hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed left                          hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb left twice                            hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed in                            hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb in twice                              hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed xleft, no CLIP                hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb xleft twice, no CLIP                  hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed xtop, no CLIP                 hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb xtop twice, no CLIP                   hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb indexed in, no CLIP                   hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+vb in twice, no CLIP                     hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+src vb left+in, uses left                hr=00000000 get=00000000 f=2 s=0000001 x 15.00 49.00 y 15.00 49.00 z - -
+src vb left+in, uses in                  hr=00000000 get=00000000 f=2 s=0000001 x 15.00 49.00 y 15.00 49.00 z - -
+src vb left+in, range of 3               hr=00000000 get=00000000 f=2 s=0001001 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+small viewport, pv in                    hr=00000000 get=00000000 f=2 s=0000000 x 17.00 39.00 y 17.00 39.00 z - -
+small viewport, pv left                  hr=00000000 get=00000000 f=2 s=0001001 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+small viewport, pv xleft                 hr=00000000 get=00000000 f=2 s=0000001 x 27.00 39.00 y 17.00 39.00 z - -
+small viewport, pv xboth                 hr=00000000 get=00000000 f=2 s=0000003 x 27.00 29.00 y 17.00 19.00 z - -
+small viewport, pv xtop                  hr=00000000 get=00000000 f=2 s=0000004 x 17.00 39.00 y 37.00 39.00 z - -
+pv strided in                            hr=00000000 get=00000000 f=2 s=0000000 x 15.00 49.00 y 15.00 49.00 z - -
+pv strided left                          hr=00000000 get=00000000 f=2 s=0001001 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+pv strided xleft                         hr=00000000 get=00000000 f=2 s=0000001 x 31.00 49.00 y 15.00 49.00 z - -
+plane x>=0, pv in                        hr=00000000 get=00000000 f=2 s=0000040 x 31.00 49.00 y 15.00 49.00 z - -
+plane x>=0, pv left                      hr=00000000 get=00000000 f=2 s=0041041 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+plane x>=0, pv xleft                     hr=00000000 get=00000000 f=2 s=0000041 x 31.00 49.00 y 15.00 49.00 z - -
+plane x>=0, EXTENTS on, tri in           hr=00000000 get=00000000 f=2 s=0000041 x 31.00 49.00 y 15.00 49.00 z - -
+plane x>=0, EXTENTS on, tri left         hr=00000000 get=00000000 f=2 s=0000041 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+plane x>=0, EXTENTS on, tri xleft        hr=00000000 get=00000000 f=2 s=0000041 x 31.00 49.00 y 15.00 49.00 z - -
+pixels, clipped, tri in: draw 00000000 lock 00000000, 0
+pixels, clipped, tri back: draw 00000000 lock 00000000, 0
+pixels, clipped, tri xback: draw 00000000 lock 00000000, 26
+pixels, CLIPPING off, tri in: draw 00000000 lock 00000000, 0
+pixels, CLIPPING off, tri back: draw 00000000 lock 00000000, 496
+pixels, CLIPPING off, tri xback: draw 00000000 lock 00000000, 111
+CLIPPING off, tri in                     hr=00000000 get=00000000 f=2 s=0000000 x big -big y big -big z - -
+CLIPPING off, tri left                   hr=00000000 get=00000000 f=2 s=0000000 x big -big y big -big z - -
+CLIPPING off, tri xleft                  hr=00000000 get=00000000 f=2 s=0000000 x big -big y big -big z - -
+CLIPPING off, tri front                  hr=00000000 get=00000000 f=2 s=0000000 x big -big y big -big z - -
+CLIPPING off, tri lefttop                hr=00000000 get=00000000 f=2 s=0000000 x big -big y big -big z - -
+CLIPPING off, rhw in                     hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+CLIPPING off, rhw left                   hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+CLIPPING off, rhw xleft                  hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+CLIPPING off, rhw front                  hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+CLIPPING off, rhw lefttop                hr=00000000 get=00000000 f=2 s=0fff000 x big -big y big -big z - -
+pixels, flag DONOTCLIP, tri back: draw 00000000 lock 00000000, 0
+
+IDirect3D2 00000000
+
+== IDirect3DDevice2, HAL, no depth buffer, list 7
+surfaces 00000000
+device 00000000
+guard band: card 0 0 0 0, emulation 0 0 0 0
+set flags 8 over 3/111111/1,2            hr=00000000 get=00000000 f=2 s=0111111 x 1.00 2.00 y 1.00 2.00 z - -
+set flags 9 over 3/111111/1,2            hr=00000000 get=00000000 f=2 s=0000abc x 1.00 2.00 y 1.00 2.00 z - -
+set flags 10 over 3/111111/1,2           hr=00000000 get=00000000 f=2 s=0111111 x 1.00 2.00 y 1.00 2.00 z - -
+set flags 80000001 over 3/111111/1,2     hr=00000000 get=00000000 f=2 s=0000abc x 1.00 2.00 y 1.00 2.00 z - -
+Begin left+left                          hr=00000000 get=00000000 f=2 s=0001001 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+Begin xleft+in                           hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+BeginIndexed left, unused in             hr=00000000 get=00000000 f=2 s=0000001 x 15.00 49.00 y 15.00 49.00 z - -
+band, 2 to the left                      hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 21.12 49.00 z - -
+band, 8 to the left                      hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 40.09 49.00 z - -
+band, 24 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 45.26 49.00 z - -
+band, 40 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 46.34 49.00 z - -
+band, 56 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 46.81 49.00 z - -
+band, 72 to the left                     hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 47.00 49.00 z - -
+band, 120 to the left                    hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 47.00 49.00 z - -
+band, 250 to the left                    hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 47.00 49.00 z - -
+band, 500 to the left                    hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 47.00 49.00 z - -
+band, 1000 to the left                   hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 47.00 49.00 z - -
+band, 2000 to the left                   hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 47.00 49.00 z - -
+band, 8000 to the left                   hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 47.00 49.00 z - -
+band, 32000 to the left                  hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 47.00 49.00 z - -
+band, 2 to the right                     hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 21.12 49.00 z - -
+band, 8 to the right                     hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 40.09 49.00 z - -
+band, 24 to the right                    hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 45.26 49.00 z - -
+band, 40 to the right                    hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 46.34 49.00 z - -
+band, 56 to the right                    hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 46.81 49.00 z - -
+band, 72 to the right                    hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 47.00 49.00 z - -
+band, 120 to the right                   hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 47.00 49.00 z - -
+band, 250 to the right                   hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 47.00 49.00 z - -
+band, 500 to the right                   hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 47.00 49.00 z - -
+band, 1000 to the right                  hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 47.00 49.00 z - -
+band, 2000 to the right                  hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 47.00 49.00 z - -
+band, 8000 to the right                  hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 47.00 49.00 z - -
+band, 32000 to the right                 hr=00000000 get=00000000 f=2 s=0000002 x 15.00 64.00 y 47.00 49.00 z - -
+w, tri before                            hr=00000000 get=00000000 f=2 s=0000000 x 15.00 49.00 y 15.00 49.00 z - -
+w, ex before                             set=00000000 ex=00000000 get=00000000 f=0 s=1000040 x 14 50 y 14 50
+   device's                              hr=00000000 get=00000000 f=2 s=1000040 x 15.00 49.00 y 15.00 49.00 z - -
+w, tri behind                            hr=00000000 get=00000000 f=2 s=001f01f x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+w, ex behind                             set=00000000 ex=00000000 get=00000000 f=0 s=101f05f x 999998 -999998 y 999998 -999998
+   device's                              hr=00000000 get=00000000 f=2 s=101f05f x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+w, tri across                            hr=00000000 get=00000000 f=2 s=000001f x 8.00 49.00 y 15.00 64.00 z - -
+w, ex across                             set=00000000 ex=00000000 get=00000000 f=0 s=100005f x 30 50 y 14 50
+   device's                              hr=00000000 get=00000000 f=2 s=100005f x 31.00 49.00 y 15.00 49.00 z - -
+w, tri near                              hr=00000000 get=00000000 f=2 s=0000010 x 26.51 49.00 y 15.00 49.00 z - -
+w, ex near                               set=00000000 ex=00000000 get=00000000 f=0 s=1000050 x 30 50 y 14 50
+   device's                              hr=00000000 get=00000000 f=2 s=1000050 x 31.00 49.00 y 15.00 49.00 z - -
+w, tri on the eye                        hr=00000000 get=00000000 f=2 s=0000019 x 0.00 49.00 y 15.00 64.00 z - -
+w, ex on the eye                         set=00000000 ex=00000000 get=00000000 f=0 s=1000059 x 30 50 y 14 50
+   device's                              hr=00000000 get=00000000 f=2 s=1000059 x 31.00 49.00 y 15.00 49.00 z - -
+w, tri behind left                       hr=00000000 get=00000000 f=2 s=001d01d x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+w, ex behind left                        set=00000000 ex=00000000 get=00000000 f=0 s=101d05d x 999998 -999998 y 999998 -999998
+   device's                              hr=00000000 get=00000000 f=2 s=101d05d x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+ex xleft, line drawn                     set=00000000 ex=00000000 get=00000000 f=0 s=1000041 x 0 50 y 14 50
+   device's                              hr=00000000 get=00000000 f=2 s=1000041 x 0.00 49.00 y 15.00 49.00 z - -
+ex xleft, points drawn                   set=00000000 ex=00000000 get=00000000 f=0 s=1000041 x 30 50 y 14 50
+   device's                              hr=00000000 get=00000000 f=2 s=1000041 x 31.00 49.00 y 15.00 49.00 z - -
+small viewport, ex 0 in                  set=00000000 ex=00000000 get=00000000 f=0 s=1000040 x 16 40 y 16 40
+   device's                              hr=00000000 get=00000000 f=2 s=1000040 x 17.00 39.00 y 17.00 39.00 z - -
+small viewport, ex 0 left                set=00000000 ex=00000000 get=00000000 f=0 s=1001041 x 999998 -999998 y 999998 -999998
+   device's                              hr=00000000 get=00000000 f=2 s=1001041 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+small viewport, ex 0 xleft               set=00000000 ex=00000000 get=00000000 f=0 s=1000041 x 26 40 y 16 40
+   device's                              hr=00000000 get=00000000 f=2 s=1000041 x 27.00 39.00 y 17.00 39.00 z - -
+small viewport, ex 1 in                  set=00000000 ex=00000000 get=00000000 f=0 s=1000040 x 16 40 y 16 40
+   device's                              hr=00000000 get=00000000 f=2 s=1000040 x 17.00 39.00 y 17.00 39.00 z - -
+small viewport, ex 1 left                set=00000000 ex=00000000 get=00000000 f=0 s=1001041 x 999998 -999998 y 999998 -999998
+   device's                              hr=00000000 get=00000000 f=2 s=1001041 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+small viewport, ex 1 xleft               set=00000000 ex=00000000 get=00000000 f=0 s=1000041 x 26 40 y 16 40
+   device's                              hr=00000000 get=00000000 f=2 s=1000041 x 27.00 39.00 y 17.00 39.00 z - -
+small viewport, ex 2 in                  set=00000000 ex=00000000 get=00000000 f=0 s=1000040 x 15 48 y 15 48
+   device's                              hr=00000000 get=00000000 f=2 s=1000040 x 16.00 48.00 y 16.00 48.00 z - -
+small viewport, ex 2 left                set=00000000 ex=00000000 get=00000000 f=0 s=1000040 x 8 -31 y 15 48
+   device's                              hr=00000000 get=00000000 f=2 s=1000040 x -64.00 -32.00 y 16.00 48.00 z - -
+small viewport, ex 2 xleft               set=00000000 ex=00000000 get=00000000 f=0 s=1000040 x 8 48 y 15 48
+   device's                              hr=00000000 get=00000000 f=2 s=1000040 x -16.00 48.00 y 16.00 48.00 z - -
+pixels, clipped, tri in: draw 00000000 lock 00000000, 496
+pixels, clipped, tri back: draw 00000000 lock 00000000, 0
+pixels, clipped, tri xback: draw 00000000 lock 00000000, 0
+pixels, CLIPPING off, tri in: draw 00000000 lock 00000000, 0
+pixels, CLIPPING off, tri back: draw 00000000 lock 00000000, 0
+pixels, CLIPPING off, tri xback: draw 00000000 lock 00000000, 0
+CLIPPING off, tri in                     hr=00000000 get=00000000 f=2 s=0000000 x 15.00 49.00 y 15.00 49.00 z - -
+CLIPPING off, tri left                   hr=00000000 get=00000000 f=2 s=0001001 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+CLIPPING off, tri xleft                  hr=00000000 get=00000000 f=2 s=0000001 x 0.00 49.00 y 15.00 49.00 z - -
+CLIPPING off, tri front                  hr=00000000 get=00000000 f=2 s=0010010 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+CLIPPING off, tri lefttop                hr=00000000 get=00000000 f=2 s=0005005 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+CLIPPING off, rhw in                     hr=00000000 get=00000000 f=2 s=0000000 x 16.00 48.00 y 16.00 48.00 z - -
+CLIPPING off, rhw left                   hr=00000000 get=00000000 f=2 s=0001001 x big -big y big -big z - -
+CLIPPING off, rhw xleft                  hr=00000000 get=00000000 f=2 s=0000001 x 0.00 48.00 y 16.00 48.00 z - -
+CLIPPING off, rhw front                  hr=00000000 get=00000000 f=2 s=0000000 x 16.00 48.00 y 16.00 48.00 z - -
+CLIPPING off, rhw lefttop                hr=00000000 get=00000000 f=2 s=0005005 x big -big y big -big z - -
+CLIPPING off, ex in                      set=00000000 ex=00000000 get=00000000 f=0 s=1000040 x 14 50 y 14 50
+   device's                              hr=00000000 get=00000000 f=2 s=1000040 x 15.00 49.00 y 15.00 49.00 z - -
+CLIPPING off, ex left                    set=00000000 ex=00000000 get=00000000 f=0 s=1001041 x 999998 -999998 y 999998 -999998
+   device's                              hr=00000000 get=00000000 f=2 s=1001041 x 999999.00 -999999.00 y 999999.00 -999999.00 z - -
+CLIPPING off, ex xleft                   set=00000000 ex=00000000 get=00000000 f=0 s=1000041 x 30 50 y 14 50
+   device's                              hr=00000000 get=00000000 f=2 s=1000041 x 31.00 49.00 y 15.00 49.00 z - -
+pixels, flag DONOTCLIP, tri back: draw 00000000 lock 00000000, 0
 done

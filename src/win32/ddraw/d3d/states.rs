@@ -660,8 +660,8 @@ pub fn get_clip_plane(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// SetClipStatus(this, status): the status, the extents or both, as its
 /// flags say, which the draws after it add to (`clip_status`). Direct3D 6
-/// and 7 refuse flags other than D3DCLIPSTATUS_STATUS and EXTENTS2, and
-/// IDirect3DDevice2 passes over them.
+/// and 7 refuse D3DCLIPSTATUS_EXTENTS3, which IDirect3DDevice2 takes, and
+/// all three pass over the bits above it.
 pub fn set_clip_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
@@ -671,7 +671,7 @@ pub fn set_clip_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DDERR_INVALIDPARAMS);
     }
     let s = read_dwords::<8>(cpu, at);
-    if version(vtable) >= 3 && s[0] & !(clip_status::STATUS | clip_status::EXTENTS2) != 0 {
+    if version(vtable) >= 3 && s[0] & clip_status::EXTENTS3 != 0 {
         return Some(DDERR_INVALIDPARAMS);
     }
     if let Some(d) = get(cpu, id) {

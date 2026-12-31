@@ -11,7 +11,9 @@
 //! draws the object only if none is left (#2905). No draw changes the
 //! bits above those, D3DSTATUS_ZNOTVISIBLE included.
 
-use super::pipeline::{CLIP_BACK, CLIP_BOTTOM, CLIP_FRONT, CLIP_LEFT, CLIP_RIGHT, CLIP_TOP};
+use super::pipeline::{
+    CLIP_BACK, CLIP_BOTTOM, CLIP_FRONT, CLIP_GEN0, CLIP_LEFT, CLIP_RIGHT, CLIP_TOP,
+};
 
 /// D3DCLIPSTATUS's flags: the status and the 2D and 3D extents are given.
 pub const STATUS: u32 = 1;
@@ -25,6 +27,9 @@ const INTERSECTION_ALL: u32 = 0x00FF_F000;
 /// far ones alone.
 pub const SIDES: u32 = CLIP_LEFT | CLIP_RIGHT | CLIP_TOP | CLIP_BOTTOM | CLIP_FRONT | CLIP_BACK;
 pub const DEPTHS: u32 = CLIP_FRONT | CLIP_BACK;
+
+/// And of the user's six clip planes.
+pub const PLANES: u32 = CLIP_GEN0 * 0x3F;
 
 /// The clip codes of the vertices that a draw leaves out of the extents:
 /// those it cuts away. They are the ones in front of and behind the view
@@ -74,12 +79,18 @@ pub fn keep(cs: &mut ClipStatus) {
     cs[0] = KEPT;
 }
 
+/// Take the intersection bits away, as `IDirect3DDevice7` does for draws
+/// of triangles (`draw::add_vertices`).
+pub fn no_intersection(cs: &mut ClipStatus) {
+    cs[1] &= !INTERSECTION_ALL;
+}
+
 /// Note a draw. While its vertices don't count (`KEPT`), it takes the
 /// intersection bits away: some vertex of it may be in view, and what was
 /// drawn must not count as out of view.
 pub fn drew(cs: &mut ClipStatus) {
     if cs[0] == 0 {
-        cs[1] &= !INTERSECTION_ALL;
+        no_intersection(cs);
     }
 }
 

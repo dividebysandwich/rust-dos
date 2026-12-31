@@ -520,7 +520,13 @@ fn setup_of(
         planes,
         lighting,
         fog,
-        clip: s(RS_CLIPPING) != 0 && flags & D3DDP_DONOTCLIP == 0,
+        // Direct3D 7 has a state for it and passes over the flag. The
+        // versions before have the flag and pass over the state
+        // (`fixtures/probe-d3d-clip-status/`).
+        clip: match version {
+            ..7 => flags & D3DDP_DONOTCLIP == 0,
+            _ => s(RS_CLIPPING) != 0,
+        },
         guard_band,
         tl_depth_cut: !super::hal::transforms(kind),
         // Both host renderers consume the same Voodoo vertices.
@@ -620,9 +626,11 @@ pub enum Counted {
     /// As those that DrawPrimitive and its kin draw with these D3DDP_
     /// flags.
     Drawn(u32),
-    /// Not at all: the transformed vertices of a vertex buffer, which
-    /// ProcessVertices counted if the program asked it to.
-    Buffered,
+    /// The transformed vertices of a vertex buffer, drawn with these
+    /// flags. ProcessVertices counted them if the program asked it to, and
+    /// the draw adds to the extents alone, the corners of what it cuts of
+    /// those that ProcessVertices clipped.
+    Buffered(u32),
     /// As ProcessVertices does: the status with D3DVOP_CLIP, and the
     /// extents with D3DVOP_EXTENTS.
     Processed { status: bool, extents: bool },
@@ -808,20 +816,19 @@ struct Counting {
 fn counting(cpu: &mut Cpu, id: u32, setup: &Setup, counted: Counted) -> Option<Counting> {
     let d = get(cpu, id).filter(|d| d.keeps_clip_status())?;
     let (status, clip, extents) = match counted {
-        Counted::Buffered => return None,
-        Counted::Drawn(flags) => {
-            // Direct3D 7 has the state alone: it passes over
-            // D3DDP_DONOTCLIP.
-            let clip = setup.clip || d.version >= 7 && d.state(RS_CLIPPING) != 0;
-            (true, clip, d.updates_extents(flags))
-        }
+        Counted::Buffered(flags) => (false, setup.clip, d.updates_extents(flags)),
+        Counted::Drawn(flags) => (true, setup.clip, d.updates_extents(flags)),
         Counted::Processed { status, extents } => (status, status, extents),
     };
     let guard_band = !extents || super::hal::has_guard_band(cpu, id);
+    let planes = match clip && !setup.planes.is_empty() {
+        true => clip_status::PLANES,
+        false => 0,
+    };
     Some(Counting {
         status,
         clip,
-        extents: extents.then(|| clip_status::left_out(clip, guard_band)),
+        extents: extents.then(|| clip_status::left_out(clip, guard_band) | planes),
     })
 }
 
@@ -873,7 +880,22 @@ fn account_with(
     let Some(d) = get(cpu, id) else {
         return;
     };
+    if let Counted::Buffered(_) = counted {
+        if let Some(left_out) = counting.extents {
+            let clipped = |v: &Processed| !v.tl && v.code & left_out != 0;
+            if verts.iter().any(clipped) {
+                let cut = pipeline::cut_extents(setup, verts, prims, left_out);
+                clip_status::grow(&mut d.clip_status, cut);
+            }
+        }
+        return;
+    }
     let old = d.version < 7;
+    // The HAL device or the RGB one, for `IDirect3DDevice7`'s draws.
+    let own = match counted {
+        Counted::Drawn(_) if !old => Some(d.model == 0),
+        _ => None,
+    };
     let transformed = match &rest {
         Some(Rest::Transformed { .. }) => true,
         Some(Rest::Unused(u)) => u.rhw,
@@ -882,12 +904,18 @@ fn account_with(
     if transformed {
         add_transformed(&mut d.clip_status, setup, verts, prims, rest, counting);
     } else {
-        add_vertices(&mut d.clip_status, setup, verts, prims, rest, counting, old);
+        add_vertices(&mut d.clip_status, setup, verts, prims, rest, counting, old, own);
     }
 }
 
 /// Count vertices that Direct3D transforms in the clip status `cs`, as
-/// it does `before 7` or in 7.
+/// it does `before_7` or in 7.
+///
+/// `drawn7` is for a draw by `IDirect3DDevice7`, and says whether by the
+/// HAL device. Its triangles never leave an intersection bit there, and on
+/// the RGB device none where a vertex is past the near or far plane or one
+/// of the user's.
+#[allow(clippy::too_many_arguments)]
 fn add_vertices(
     cs: &mut ClipStatus,
     setup: &Setup,
@@ -896,6 +924,7 @@ fn add_vertices(
     rest: Option<Rest>,
     counting: Counting,
     before_7: bool,
+    drawn7: Option<bool>,
 ) {
     let ((intersection, union), extents) = clip_codes(setup, verts, rest, counting.extents);
     if counting.status {
@@ -904,6 +933,12 @@ fn add_vertices(
             false => (0, 0),
         };
         clip_status::add_codes(cs, codes);
+        let deep = codes.1 & (clip_status::DEPTHS | clip_status::PLANES) != 0;
+        if drawn7.is_some_and(|hal| hal || deep)
+            && matches!(prims.first(), Some(Prim::Triangle(..)))
+        {
+            clip_status::no_intersection(cs);
+        }
     }
     let Some(left_out) = counting.extents else {
         return;
@@ -1166,7 +1201,7 @@ fn draw_from(
     let prims = primitives(kind, order.as_deref(), count)?;
     let sparse = Sparse::of(&prims, count);
     let counted = match buffered {
-        true => Counted::Buffered,
+        true => Counted::Buffered(flags),
         false => Counted::Drawn(flags),
     };
     if let Some(sparse) = &sparse
@@ -1447,7 +1482,7 @@ fn draw_clipped(
         .flatten();
     let vertices = Range::Read(vertices);
     let counted = match clip {
-        Some(_) => Counted::Buffered,
+        Some(_) => Counted::Buffered(flags),
         None => Counted::Drawn(flags),
     };
     let clip = clip.map(Clip::D3d7);
@@ -2624,6 +2659,89 @@ mod tests {
         assert_eq!(cs[1], 0x0100_1001);
         let extents = [cs[2], cs[3], cs[4], cs[5]].map(f32::from_bits);
         assert_eq!(extents, [-16.0, 0.0, 16.0, 48.0]);
+    }
+
+    /// What one triangle of `corners`, counted as `counted`, leaves of the
+    /// intersection bits and of an empty rectangle, by a device of the
+    /// interface `version`: the HAL's or the RGB one.
+    fn counted_triangle(
+        version: u32,
+        hal: bool,
+        corners: [[f32; 3]; 3],
+        counted: Counted,
+    ) -> (u32, [f32; 4]) {
+        const EMPTY: f32 = 1_000_000.0;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut device = Device::new(version, 0, 0, 0, 1);
+        device.model = if hal { 0 } else { 2 };
+        device.set_state(crate::win32::ddraw::d3d::device::RS_EXTENTS, 1);
+        let e = [EMPTY, -EMPTY, EMPTY, -EMPTY].map(f32::to_bits);
+        device.clip_status = [1, 0x00FF_F000, e[0], e[1], e[2], e[3], 0, 0];
+        let d3d = crate::win32::ddraw::d3d::D3dObject {
+            device: Some(device),
+            ..Default::default()
+        };
+        let object = crate::win32::ddraw::Object {
+            d3d: Some(d3d),
+            ..Default::default()
+        };
+        let id = crate::win32::ddraw::add_object(&mut cpu, object);
+        let setup = Setup {
+            view_map: ViewMap::dx7(0, 0, 64, 64, 0.0, 1.0),
+            clip: true,
+            ..Setup::default()
+        };
+        let vertices = corners.map(|[x, y, z]| Vertex {
+            position: [x, y, z, 1.0],
+            ..Vertex::default()
+        });
+        let layout = Layout::of(pipeline::FVF_XYZ).unwrap();
+        let verts = pipeline::process(&setup, &vertices, &layout);
+        let prims = [Prim::Triangle([0, 1, 2], 0, 7)];
+        let drawn = pipeline::Drawn::default();
+        account_with(&mut cpu, id, &setup, &verts, &prims, None, drawn, counted);
+        let cs = get(&mut cpu, id).unwrap().clip_status;
+        (cs[1], [cs[2], cs[3], cs[4], cs[5]].map(f32::from_bits))
+    }
+
+    const LEFT: [[f32; 3]; 3] = [[-3.0, -0.5, 0.5], [-2.0, -0.5, 0.5], [-2.5, 0.5, 0.5]];
+    const FRONT: [[f32; 3]; 3] = [[-0.5, -0.5, -1.0], [0.5, -0.5, -1.0], [0.0, 0.5, -1.0]];
+
+    /// The probe's `tri left from 0fff000` and `tri front from 0fff000`:
+    /// a draw by `IDirect3DDevice7` leaves no intersection bit on the HAL
+    /// device, and on the RGB one those of the sides alone, where the
+    /// interface before it, and ProcessVertices, leave all.
+    #[test]
+    fn draws_by_device_7_leave_fewer_intersection_bits() {
+        let pv = Counted::Processed {
+            status: true,
+            extents: false,
+        };
+        let draw = Counted::Drawn(0);
+        for (version, hal, corners, counted, status) in [
+            (3, true, LEFT, draw, 0x1001),
+            (3, true, FRONT, draw, 0x10010),
+            (7, true, LEFT, draw, 0x1),
+            (7, true, LEFT, pv, 0x1001),
+            (7, false, LEFT, draw, 0x1001),
+            (7, false, FRONT, draw, 0x10),
+            (7, false, FRONT, pv, 0x10010),
+        ] {
+            let got = counted_triangle(version, hal, corners, counted).0;
+            assert_eq!(got, status, "{version} {hal} {corners:?}");
+        }
+    }
+
+    /// The probe's `vb indexed xleft` on the HAL device: a draw of a
+    /// buffer's vertices, which ProcessVertices clipped, adds the corners
+    /// of the cut to the extents, and nothing to the status.
+    #[test]
+    fn a_draw_of_a_buffer_adds_the_corners_of_its_cut() {
+        let xleft = [[-1.5, -0.5, 0.5], [0.5, -0.5, 0.5], [0.0, 0.5, 0.5]];
+        let (status, e) = counted_triangle(3, true, xleft, Counted::Buffered(0));
+        assert_eq!(status, 0x00FF_F000);
+        assert_eq!((e[0], e[1], e[3]), (0.0, 0.0, 48.0));
+        assert!((e[2] - 37.33).abs() < 0.01, "{e:?}");
     }
 
     #[test]

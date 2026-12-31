@@ -2380,12 +2380,15 @@ pub fn clip_union(verts: &[Processed]) -> (u32, u32) {
 }
 
 /// The bounding rectangle of the vertices on the screen: x from, to, y
-/// from, to. The ones with a code of `left_out` don't count.
+/// from, to. The ones with a code of `left_out` don't count. Those of
+/// D3DCLIP_FRONT and BACK take in every one behind the eye: without them
+/// such a vertex counts where the division by its w puts it, and one with
+/// a w of 0 past the viewport's edge.
 pub fn extents(setup: &Setup, verts: &[Processed], left_out: u32) -> Option<[f32; 4]> {
     let mut e: Option<[f32; 4]> = None;
     for v in verts
         .iter()
-        .filter(|v| v.code & left_out == 0 && finite(v) && (v.tl || v.clip[3] > 0.0))
+        .filter(|v| v.code & left_out == 0 && finite(v))
     {
         // Where `screen` puts it, without its colors and coordinates.
         let (x, y) = if v.tl {
@@ -2404,7 +2407,8 @@ pub fn extents(setup: &Setup, verts: &[Processed], left_out: u32) -> Option<[f32
 /// `left_out` (`clip_status::left_out`), which count in the clip
 /// status's extents as the vertices kept do. Transformed vertices are cut
 /// at the viewport's sides alone, on the screen. An execute buffer's array
-/// may hold both kinds, so each primitive goes by its own vertices.
+/// may hold both kinds, so each primitive goes by its own vertices. A
+/// corner past the viewport's edge counts on it.
 pub fn cut_extents(
     setup: &Setup,
     verts: &[Processed],
@@ -2478,6 +2482,9 @@ pub fn cut_extents(
         for &(p, _) in corners.iter().filter(|c| c.1) {
             let [x, y, ..] = if tl { p } else { setup.view_map.screen(p) };
             if x.is_finite() && y.is_finite() {
+                // `+ 0.0` makes a -0 a 0.
+                let x = x.max(view[0]).min(view[1]) + 0.0;
+                let y = y.max(view[2]).min(view[3]) + 0.0;
                 e = merge_extents(e, Some([x, x, y, y]));
             }
         }
@@ -2890,6 +2897,42 @@ mod tests {
             let cut = cut_extents(&setup, &array, &prims, left_out);
             assert_eq!(cut, of(left_out, false, front).1);
         }
+    }
+
+    /// Where nothing is cut, vertices behind the eye count in the extents
+    /// where the division by their w puts them, and one with a w of 0 past
+    /// the viewport: the probe's `w, pv behind left T|EXTENTS` and `w, pv
+    /// on the eye T|EXTENTS`. A clip leaves them out. The corners of a cut
+    /// count in the viewport: `w, tri across` on the RGB device.
+    #[test]
+    fn vertices_behind_the_eye_count_where_nothing_clips() {
+        use super::super::clip_status;
+        let setup = Setup {
+            projection: [
+                1.0, 0.0, 0.0, 0.0, //
+                0.0, 1.0, 0.0, 0.0, //
+                0.0, 0.0, 10.0 / 9.5, 1.0, //
+                0.0, 0.0, -5.0 / 9.5, 0.0,
+            ],
+            view_map: ViewMap::dx7(0, 0, 64, 64, 0.0, 1.0),
+            ..Setup::default()
+        };
+        let prims = [Prim::Triangle([0, 1, 2], 0, 7)];
+        let place = |v: [[f32; 3]; 3]| {
+            let input = v.map(|[x, y, z]| vertex(x, y, z));
+            process(&setup, &input, &Layout::of(FVF_XYZ).unwrap())
+        };
+        let left = place([[-9.0, -1.0, -2.0], [-8.0, -1.0, -2.0], [-8.0, 1.0, -2.0]]);
+        assert_eq!(extents(&setup, &left, 0), Some([160.0, 176.0, 16.0, 48.0]));
+        assert_eq!(extents(&setup, &left, clip_status::DEPTHS), None);
+
+        let on_eye = place([[-1.0, -1.0, 0.0], [1.0, -1.0, 2.0], [0.0, 1.0, 2.0]]);
+        let e = extents(&setup, &on_eye, 0);
+        assert_eq!(e, Some([f32::NEG_INFINITY, 48.0, 16.0, f32::INFINITY]));
+
+        let across = place([[-1.0, -1.0, -2.0], [1.0, -1.0, 2.0], [0.0, 1.0, 2.0]]);
+        let cut = cut_extents(&setup, &across, &prims, clip_status::DEPTHS).unwrap();
+        assert!(near(cut[0], 8.0) && cut[3] == 64.0, "{cut:?}");
     }
 
     #[test]

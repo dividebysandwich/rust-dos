@@ -224,9 +224,16 @@ static const struct shape shapes[] = {
 enum { IN_, LEFT, RIGHT, TOP, BOTTOM, FRONT, BACK, LEFTTOP, XLEFT, XBOTH, XFRONT, XBACK,
        XTOP, EDGE, FRAC, HALF };
 
+/* Three vertices to take in place of the shapes'. */
+static struct vtx *own;
+
 static void fill(struct vtx *v, int s)
 {
     int i;
+    if (own) {
+        memcpy(v, own, 3 * sizeof *v);
+        return;
+    }
     for (i = 0; i < 3; i++) {
         v[i].x = shapes[s].v[i][0];
         v[i].y = shapes[s].v[i][1];
@@ -499,33 +506,40 @@ static void unclipped(void)
         }
 }
 
-/* A viewport that isn't the whole target: 40x40 at (8, 8). */
-static void viewport(void)
+static HRESULT set_viewport(DWORD at, DWORD side)
 {
-    static const int which[] = {IN_, LEFT, XLEFT, XBOTH, XTOP};
-    char t[80];
-    HRESULT hr = 0;
-    int k, s;
     if (ver == 7) {
         D3DVIEWPORT7 v;
         memset(&v, 0, sizeof v);
-        v.dwX = v.dwY = 8;
-        v.dwWidth = v.dwHeight = 40;
+        v.dwX = v.dwY = at;
+        v.dwWidth = v.dwHeight = side;
         v.dvMaxZ = 1;
-        hr = IDirect3DDevice7_SetViewport(dev7, &v);
+        return IDirect3DDevice7_SetViewport(dev7, &v);
     } else {
         D3DVIEWPORT2 v;
         memset(&v, 0, sizeof v);
         v.dwSize = sizeof v;
-        v.dwX = v.dwY = 8;
-        v.dwWidth = v.dwHeight = 40;
+        v.dwX = v.dwY = at;
+        v.dwWidth = v.dwHeight = side;
         v.dvClipX = -1;
         v.dvClipY = 1;
         v.dvClipWidth = v.dvClipHeight = 2;
         v.dvMaxZ = 1;
-        hr = ver == 2 ? IDirect3DViewport2_SetViewport2(vp2, &v)
-                      : IDirect3DViewport3_SetViewport2(vp3, &v);
+        return ver == 2 ? IDirect3DViewport2_SetViewport2(vp2, &v)
+                        : IDirect3DViewport3_SetViewport2(vp3, &v);
     }
+}
+
+/* A viewport that isn't the whole target: 40x40 at (8, 8). */
+static void small_viewport(void) { set_viewport(8, 40); }
+static void full_viewport(void) { set_viewport(0, SIDE); }
+
+static void viewport(void)
+{
+    static const int which[] = {IN_, LEFT, XLEFT, XBOTH, XTOP};
+    char t[80];
+    HRESULT hr = set_viewport(8, 40);
+    int k, s;
     fprintf(out, "viewport 40x40 at 8,8: %08lx\n", hr);
     if (ver == 7) rs(RS_EXTENTS, TRUE);
     for (k = 0; k < 2; k++)
@@ -626,6 +640,23 @@ static HRESULT make_vb(void)
     }
     b = c = 0;
     return b | c;
+}
+
+/* A device that ends with buffers left keeps the exclusive mode. */
+static void free_vb(void)
+{
+    if (src3) {
+        IDirect3DVertexBuffer_Release(src3);
+        IDirect3DVertexBuffer_Release(dst3);
+        IDirect3DVertexBuffer_Release(raw3);
+    }
+    if (src7) {
+        IDirect3DVertexBuffer7_Release(src7);
+        IDirect3DVertexBuffer7_Release(dst7);
+        IDirect3DVertexBuffer7_Release(raw7);
+    }
+    src3 = dst3 = raw3 = NULL;
+    src7 = dst7 = raw7 = NULL;
 }
 
 static void load_vb(int s, int s2)
@@ -801,15 +832,7 @@ static void process(void)
     base(ALL_INTER);
     show("draw vb in+in made without CLIP", draw_vb(0, 6));
     if (ver == 7) rs(RS_EXTENTS, FALSE);
-    if (ver == 3) {
-        IDirect3DVertexBuffer_Release(src3);
-        IDirect3DVertexBuffer_Release(dst3);
-        IDirect3DVertexBuffer_Release(raw3);
-    } else {
-        IDirect3DVertexBuffer7_Release(src7);
-        IDirect3DVertexBuffer7_Release(dst7);
-        IDirect3DVertexBuffer7_Release(raw7);
-    }
+    free_vb();
 }
 
 /* Execute buffers: their status is D3DEXECUTEDATA's. */
@@ -877,6 +900,9 @@ static void op_branch(struct code *c, DWORD mask, DWORD value, DWORD skip)
     put(c, &b, sizeof b);
 }
 
+/* Whether `run` leaves the device's clip status as it is (`fresh`). */
+static int no_base;
+
 /* Run `c` over the vertices of the shapes `a` and `b` of `kind`: a
  * D3DVERTEX to light, a D3DLVERTEX or a D3DTLVERTEX, all 32 bytes. The
  * data starts with the status `status` and `flags`. */
@@ -938,7 +964,7 @@ static void run(const char *what, struct code *c, DWORD kind, int a, int b,
     e.dsStatus.drExtent.x2 = -1002;
     e.dsStatus.drExtent.y2 = -1003;
     hr = IDirect3DExecuteBuffer_SetExecuteData(eb, &e);
-    base(ALL_INTER | ZNOT | 0x40);
+    if (!no_base) base(ALL_INTER | ZNOT | 0x40);
     IDirect3DViewport2_QueryInterface(vp2, &IID_IDirect3DViewport,
                                       (void **)&vp1);
     IDirect3DDevice_BeginScene(dev1);
@@ -1048,6 +1074,507 @@ static void execute(void)
                 i ? "left" : "in");
         run(t, &c, 0, i ? LEFT : IN_, RIGHT, 3, 0, D3DEXECUTE_CLIPPED);
     }
+}
+
+/* More cases, each list in a process of its own (`more`). */
+
+/* What a device has after one call, before the program sets or reads the
+ * clip status. */
+/* The lists of `fresh`; the one after them is `more`. */
+#define FRESH 6
+
+static void fresh(int which)
+{
+    struct code c;
+    HRESULT hr = 0;
+    if (which == 1) {
+        show("fresh, tri left", tri(LEFT, 0));
+    } else if (which == 2) {
+        show("fresh, tri in", tri(IN_, 0));
+    } else if (which == 3) {
+        tri(IN_, 0);
+        set(2, 0, BIG, -BIG);
+        show("fresh, tri in, set flags 2", 0);
+    } else if (which == 4 && ver != 2) {
+        hr = make_vb();
+        load_vb(LEFT, LEFT);
+        if (!hr)
+            hr = pv(0, D3DVOP_TRANSFORM | D3DVOP_CLIP | D3DVOP_EXTENTS, 3, 0);
+        show("fresh, pv left", hr);
+    } else if (which == 4) {
+        no_base = 1;
+        c.n = 0;
+        op_pv(&c, 0, 0, 3);
+        run("fresh, ex left", &c, 0, LEFT, LEFT, 3, 0, D3DEXECUTE_CLIPPED);
+    } else if (which == 5 && ver == 2) {
+        no_base = 1;
+        tri(IN_, 0);
+        c.n = 0;
+        op_pv(&c, 0, 0, 3);
+        run("fresh, tri in, ex left", &c, 0, LEFT, LEFT, 3, 0,
+            D3DEXECUTE_CLIPPED);
+    } else if (which == 6 && ver == 2) {
+        no_base = 1;
+        c.n = 0;
+        op_pv(&c, 0, 0, 3);
+        op_tri(&c, 0);
+        run("fresh, ex xleft, drawn", &c, 0, XLEFT, XLEFT, 3, 0,
+            D3DEXECUTE_CLIPPED);
+    }
+}
+
+static void projection(int perspective)
+{
+    D3DMATRIX m;
+    memset(&m, 0, sizeof m);
+    m._11 = m._22 = 1;
+    if (perspective) {
+        /* 0.5 to 10 before the eye, so w is z. */
+        m._33 = 10 / 9.5f;
+        m._43 = -5 / 9.5f;
+        m._34 = 1;
+    } else {
+        m._33 = m._44 = 1;
+    }
+    if (ver == 2)
+        IDirect3DDevice2_SetTransform(dev2, D3DTRANSFORMSTATE_PROJECTION, &m);
+    else if (ver == 3)
+        IDirect3DDevice3_SetTransform(dev3, D3DTRANSFORMSTATE_PROJECTION, &m);
+    else
+        IDirect3DDevice7_SetTransform(dev7, D3DTRANSFORMSTATE_PROJECTION, &m);
+}
+
+static HRESULT strided(int a, int b, WORD *idx, DWORD ni)
+{
+    struct vtx v[6];
+    D3DDRAWPRIMITIVESTRIDEDDATA d;
+    HRESULT hr;
+    fill(v, a);
+    fill(v + 3, b);
+    memset(&d, 0, sizeof d);
+    d.position.lpvData = &v[0].x;
+    d.position.dwStride = sizeof v[0];
+    d.diffuse.lpvData = &v[0].color;
+    d.diffuse.dwStride = sizeof v[0];
+    begin();
+    if (ver == 3)
+        hr = idx ? IDirect3DDevice3_DrawIndexedPrimitiveStrided(dev3,
+                       D3DPT_TRIANGLELIST, FVF_L, &d, 6, idx, ni, 0)
+                 : IDirect3DDevice3_DrawPrimitiveStrided(dev3,
+                       D3DPT_TRIANGLELIST, FVF_L, &d, 6, 0);
+    else
+        hr = idx ? IDirect3DDevice7_DrawIndexedPrimitiveStrided(dev7,
+                       D3DPT_TRIANGLELIST, FVF_L, &d, 6, idx, ni, 0)
+                 : IDirect3DDevice7_DrawPrimitiveStrided(dev7,
+                       D3DPT_TRIANGLELIST, FVF_L, &d, 6, 0);
+    end();
+    return hr;
+}
+
+/* The vertices one by one, between Begin and End. */
+static HRESULT one_by_one(int a, int b, int indexed)
+{
+    D3DLVERTEX l[6];
+    struct vtx v[6];
+    HRESULT hr;
+    int i;
+    fill(v, a);
+    fill(v + 3, b);
+    memset(l, 0, sizeof l);
+    for (i = 0; i < 6; i++) {
+        l[i].x = v[i].x; l[i].y = v[i].y; l[i].z = v[i].z;
+        l[i].color = v[i].color;
+    }
+    begin();
+    if (ver == 2) {
+        hr = indexed ? IDirect3DDevice2_BeginIndexed(dev2, D3DPT_TRIANGLELIST,
+                           D3DVT_LVERTEX, l, 6, 0)
+                     : IDirect3DDevice2_Begin(dev2, D3DPT_TRIANGLELIST,
+                           D3DVT_LVERTEX, 0);
+        for (i = 0; !hr && i < (indexed ? 3 : 6); i++)
+            hr = indexed ? IDirect3DDevice2_Index(dev2, (WORD)i)
+                         : IDirect3DDevice2_Vertex(dev2, &l[i]);
+        if (!hr) hr = IDirect3DDevice2_End(dev2, 0);
+    } else {
+        hr = indexed ? IDirect3DDevice3_BeginIndexed(dev3, D3DPT_TRIANGLELIST,
+                           FVF_L, v, 6, 0)
+                     : IDirect3DDevice3_Begin(dev3, D3DPT_TRIANGLELIST,
+                           FVF_L, 0);
+        for (i = 0; !hr && i < (indexed ? 3 : 6); i++)
+            hr = indexed ? IDirect3DDevice3_Index(dev3, (WORD)i)
+                         : IDirect3DDevice3_Vertex(dev3, &v[i]);
+        if (!hr) hr = IDirect3DDevice3_End(dev3, 0);
+    }
+    end();
+    return hr;
+}
+
+/* The source buffer's first or second triangle, of the `n` vertices from
+ * the first on. */
+static HRESULT draw_src_indexed(WORD first, DWORD n)
+{
+    WORD idx[3];
+    HRESULT hr;
+    int i;
+    for (i = 0; i < 3; i++) idx[i] = (WORD)(first + i);
+    begin();
+    if (ver == 3)
+        hr = IDirect3DDevice3_DrawIndexedPrimitiveVB(dev3, D3DPT_TRIANGLELIST,
+                                                     src3, idx, 3, 0);
+    else
+        hr = IDirect3DDevice7_DrawIndexedPrimitiveVB(dev7, D3DPT_TRIANGLELIST,
+                                                     src7, 0, n, idx, 3, 0);
+    end();
+    return hr;
+}
+
+#define OP_TCE (D3DVOP_TRANSFORM | D3DVOP_CLIP | D3DVOP_EXTENTS)
+
+static void more_buffers(void)
+{
+    static const int cut[] = {XLEFT, XBOTH, XTOP, XFRONT, XBACK, EDGE, LEFT,
+                              IN_};
+    static const int in_view[] = {IN_, LEFT, XLEFT, XBOTH, XTOP};
+    char t[80];
+    HRESULT hr = src3 || src7 ? 0 : make_vb();
+    int s, k;
+    fprintf(out, "CreateVertexBuffer %08lx\n", hr);
+    if (hr) return;
+    if (ver == 7) rs(RS_EXTENTS, TRUE);
+    for (k = 0; k < 2; k++)
+        for (s = 0; s < 8; s++) {
+            /* Without D3DVOP_CLIP the driver gets what is in no view. */
+            if (k && cut[s] != XLEFT && cut[s] != XTOP && cut[s] != IN_)
+                continue;
+            load_vb(cut[s], IN_);
+            pv(0, k ? D3DVOP_TRANSFORM : D3DVOP_TRANSFORM | D3DVOP_CLIP, 6,
+               0);
+            base(ALL_INTER);
+            hr = draw_vb(0, 3);
+            sprintf(t, "vb indexed %s%s", shapes[cut[s]].name,
+                    k ? ", no CLIP" : "");
+            show(t, hr);
+            load_vb(cut[s], cut[s]);
+            pv(0, k ? D3DVOP_TRANSFORM : D3DVOP_TRANSFORM | D3DVOP_CLIP, 6,
+               0);
+            base(ALL_INTER);
+            hr = draw_vb(0, 6);
+            sprintf(t, "vb %s twice%s", shapes[cut[s]].name,
+                    k ? ", no CLIP" : "");
+            show(t, hr);
+        }
+    load_vb(LEFT, IN_);
+    base(ALL_INTER);
+    show("src vb left+in, uses left", draw_src_indexed(0, 6));
+    base(ALL_INTER);
+    show("src vb left+in, uses in", draw_src_indexed(3, 6));
+    if (ver == 7) {
+        base(ALL_INTER);
+        show("src vb left+in, range of 3", draw_src_indexed(0, 3));
+        rs(RS_EXTENTS, FALSE);
+    }
+    /* A viewport that isn't the whole target. */
+    small_viewport();
+    for (s = 0; s < 5; s++) {
+        load_vb(in_view[s], in_view[s]);
+        base(ALL_INTER);
+        hr = pv(0, OP_TCE, 3, 0);
+        sprintf(t, "small viewport, pv %s", shapes[in_view[s]].name);
+        show(t, hr);
+    }
+    if (ver == 7) {
+        D3DDRAWPRIMITIVESTRIDEDDATA d;
+        struct vtx v[3];
+        static D3DVALUE p[4] = {1, 0, 0, 0}; /* x >= 0 */
+        full_viewport();
+        memset(&d, 0, sizeof d);
+        d.position.lpvData = &v[0].x;
+        d.position.dwStride = sizeof v[0];
+        d.diffuse.lpvData = &v[0].color;
+        d.diffuse.dwStride = sizeof v[0];
+        for (s = 0; s < 3; s++) {
+            fill(v, in_view[s]);
+            base(ALL_INTER);
+            hr = IDirect3DVertexBuffer7_ProcessVerticesStrided(
+                dst7, OP_TCE, 0, 3, &d, FVF_L, dev7, 0);
+            sprintf(t, "pv strided %s", shapes[in_view[s]].name);
+            show(t, hr);
+        }
+        IDirect3DDevice7_SetClipPlane(dev7, 0, p);
+        rs(RS_CLIPPLANEENABLE, 1);
+        for (s = 0; s < 3; s++) {
+            load_vb(in_view[s], in_view[s]);
+            base(ALL_INTER);
+            hr = pv(0, OP_TCE, 3, 0);
+            sprintf(t, "plane x>=0, pv %s", shapes[in_view[s]].name);
+            show(t, hr);
+        }
+        rs(RS_EXTENTS, TRUE);
+        for (s = 0; s < 3; s++) {
+            base(ALL_INTER);
+            hr = tri(in_view[s], 0);
+            sprintf(t, "plane x>=0, EXTENTS on, tri %s",
+                    shapes[in_view[s]].name);
+            show(t, hr);
+        }
+        rs(RS_EXTENTS, FALSE);
+        rs(RS_CLIPPLANEENABLE, 0);
+    }
+}
+
+/* Vertices with a w of their own: before, across and behind the eye. */
+static void perspective(void)
+{
+    static const struct { const char *name; float v[3][3]; } sh[] = {
+        {"before", {{-1, -1, 2}, {1, -1, 2}, {0, 1, 2}}},
+        {"behind", {{-1, -1, -2}, {1, -1, -2}, {0, 1, -2}}},
+        {"across", {{-1, -1, -2}, {1, -1, 2}, {0, 1, 2}}},
+        {"near", {{-.1f, -.1f, .25f}, {1, -1, 2}, {0, 1, 2}}},
+        {"on the eye", {{-1, -1, 0}, {1, -1, 2}, {0, 1, 2}}},
+        {"behind left", {{-9, -1, -2}, {-8, -1, -2}, {-8, 1, -2}}},
+    };
+    static const DWORD ops[] = {
+        D3DVOP_TRANSFORM | D3DVOP_CLIP, D3DVOP_TRANSFORM | D3DVOP_EXTENTS,
+        OP_TCE};
+    static const char *names[] = {"T|CLIP", "T|EXTENTS", "T|CLIP|EXTENTS"};
+    char t[80];
+    HRESULT hr;
+    int s, k, i;
+    if (ver != 2 && !src3 && !src7 && make_vb()) return;
+    projection(1);
+    for (s = 0; s < 6; s++) {
+        struct vtx v[3];
+        for (i = 0; i < 3; i++) {
+            memcpy(&v[i], sh[s].v[i], 12);
+            v[i].color = 0xFFFFFFFF;
+        }
+        if (ver == 7) rs(RS_EXTENTS, TRUE);
+        base(ALL_INTER);
+        hr = prim(D3DPT_TRIANGLELIST, FVF_L, v, 3, NULL, 0, 0);
+        sprintf(t, "w, tri %s", sh[s].name);
+        show(t, hr);
+        if (ver == 7) rs(RS_EXTENTS, FALSE);
+        if (ver == 2) {
+            struct code c;
+            c.n = 0;
+            op_pv(&c, 0, 0, 3);
+            own = v;
+            sprintf(t, "w, ex %s", sh[s].name);
+            run(t, &c, 0, IN_, IN_, 3, 0, D3DEXECUTE_CLIPPED);
+            own = NULL;
+            continue;
+        }
+        load_vb(IN_, IN_);
+        own = v;
+        load_vb(IN_, IN_);
+        own = NULL;
+        for (k = 0; k < 3; k++) {
+            base(ALL_INTER);
+            hr = pv(0, ops[k], 3, 0);
+            sprintf(t, "w, pv %s %s", sh[s].name, names[k]);
+            show(t, hr);
+        }
+    }
+    projection(0);
+}
+
+/* The band past the sides within which a device doesn't cut: the first
+ * vertex goes farther and farther out at 0.9 of the height, and the
+ * corners of a cut are lower. */
+static void band(void)
+{
+    static const float far_out[] = {2, 8, 24, 40, 56, 72, 120, 250, 500, 1000,
+                                    2000, 8000, 32000};
+    static const char *sides[] = {"left", "right"};
+    char t[80];
+    HRESULT hr;
+    int i, k;
+    if (ver == 7) rs(RS_EXTENTS, TRUE);
+    for (k = 0; k < 2; k++)
+        for (i = 0; i < 13; i++) {
+            struct vtx v[3];
+            fill(v, IN_);
+            v[0].x = k ? far_out[i] : -far_out[i];
+            v[0].y = .9f;
+            v[1].x = 0;
+            v[2].x = k ? -.5f : .5f;
+            v[2].y = -.5f;
+            base(ALL_INTER);
+            hr = prim(D3DPT_TRIANGLELIST, FVF_L, v, 3, NULL, 0, 0);
+            sprintf(t, "band, %.0f to the %s", far_out[i], sides[k]);
+            show(t, hr);
+        }
+    if (ver == 7) rs(RS_EXTENTS, FALSE);
+}
+
+static void guard_caps(void)
+{
+    static D3DDEVICEDESC7 d7;
+    static D3DDEVICEDESC h, e;
+    memset(&h, 0, sizeof h);
+    memset(&e, 0, sizeof e);
+    h.dwSize = e.dwSize = sizeof h;
+    if (ver == 7) {
+        IDirect3DDevice7_GetCaps(dev7, &d7);
+        h.dvGuardBandLeft = d7.dvGuardBandLeft;
+        h.dvGuardBandTop = d7.dvGuardBandTop;
+        h.dvGuardBandRight = d7.dvGuardBandRight;
+        h.dvGuardBandBottom = d7.dvGuardBandBottom;
+    } else if (ver == 3) {
+        IDirect3DDevice3_GetCaps(dev3, &h, &e);
+    } else {
+        IDirect3DDevice2_GetCaps(dev2, &h, &e);
+    }
+    fprintf(out, "guard band: card %.0f %.0f %.0f %.0f, emulation %.0f %.0f"
+            " %.0f %.0f\n", h.dvGuardBandLeft, h.dvGuardBandTop,
+            h.dvGuardBandRight, h.dvGuardBandBottom, e.dvGuardBandLeft,
+            e.dvGuardBandTop, e.dvGuardBandRight, e.dvGuardBandBottom);
+}
+
+/* How many pixels of the target a triangle draws, after a fill. */
+static void pixels(const char *what, int s, DWORD flags)
+{
+    DDBLTFX fx;
+    DDSURFACEDESC d1;
+    DDSURFACEDESC2 d2;
+    HRESULT hr, l;
+    BYTE *at;
+    LONG pitch;
+    int x, y, n = 0;
+    memset(&fx, 0, sizeof fx);
+    fx.dwSize = sizeof fx;
+    memset(&d1, 0, sizeof d1);
+    d1.dwSize = sizeof d1;
+    memset(&d2, 0, sizeof d2);
+    d2.dwSize = sizeof d2;
+    if (ver == 2)
+        IDirectDrawSurface_Blt(target1, NULL, NULL, NULL,
+                               DDBLT_COLORFILL | DDBLT_WAIT, &fx);
+    else if (ver == 3)
+        IDirectDrawSurface4_Blt(target4, NULL, NULL, NULL,
+                                DDBLT_COLORFILL | DDBLT_WAIT, &fx);
+    else
+        IDirectDrawSurface7_Blt(target7, NULL, NULL, NULL,
+                                DDBLT_COLORFILL | DDBLT_WAIT, &fx);
+    hr = tri(s, flags);
+    if (ver == 2)
+        l = IDirectDrawSurface_Lock(target1, NULL, &d1, DDLOCK_WAIT, NULL);
+    else if (ver == 3)
+        l = IDirectDrawSurface4_Lock(target4, NULL, &d2, DDLOCK_WAIT, NULL);
+    else
+        l = IDirectDrawSurface7_Lock(target7, NULL, &d2, DDLOCK_WAIT, NULL);
+    if (!l) {
+        at = ver == 2 ? d1.lpSurface : d2.lpSurface;
+        pitch = ver == 2 ? d1.lPitch : d2.lPitch;
+        for (y = 0; y < SIDE; y++)
+            for (x = 0; x < SIDE; x++)
+                n += ((WORD *)(at + y * pitch))[x] != 0;
+        if (ver == 2) IDirectDrawSurface_Unlock(target1, NULL);
+        else if (ver == 3) IDirectDrawSurface4_Unlock(target4, NULL);
+        else IDirectDrawSurface7_Unlock(target7, NULL);
+    }
+    fprintf(out, "pixels, %s, tri %s: draw %08lx lock %08lx, %d\n", what,
+            shapes[s].name, hr, l, n);
+    flush();
+}
+
+static void more(void)
+{
+    static const int which[] = {IN_, LEFT, XLEFT, FRONT, LEFTTOP};
+    static const DWORD high[] = {8, 9, 0x10, 0x80000001};
+    static WORD first[3] = {0, 1, 2};
+    char t[80];
+    HRESULT hr;
+    int s, k;
+    struct code c;
+
+    guard_caps();
+    for (k = 0; k < 4; k++) {
+        set(3, 0x111111, 1, 2);
+        hr = set(high[k], 0xABC, 7, 8);
+        sprintf(t, "set flags %lx over 3/111111/1,2", high[k]);
+        show(t, hr);
+    }
+    if (ver == 7) rs(RS_EXTENTS, TRUE);
+    if (ver != 2) {
+        base(ALL_INTER);
+        show("strided left+left", strided(LEFT, LEFT, NULL, 0));
+        base(ALL_INTER);
+        show("strided left+in", strided(LEFT, IN_, NULL, 0));
+        base(ALL_INTER);
+        show("strided xleft+xleft", strided(XLEFT, XLEFT, NULL, 0));
+        base(ALL_INTER);
+        show("strided indexed left, unused in",
+             strided(LEFT, IN_, first, 3));
+    }
+    if (ver != 7) {
+        base(ALL_INTER);
+        show("Begin left+left", one_by_one(LEFT, LEFT, 0));
+        base(ALL_INTER);
+        show("Begin xleft+in", one_by_one(XLEFT, IN_, 0));
+        base(ALL_INTER);
+        show("BeginIndexed left, unused in", one_by_one(LEFT, IN_, 1));
+    }
+    if (ver == 7) rs(RS_EXTENTS, FALSE);
+    band();
+    perspective();
+    if (ver != 2) {
+        more_buffers();
+    } else {
+        D3DPOINT p;
+        D3DLINE l;
+        p.wCount = 3;
+        p.wFirst = 0;
+        l.v1 = 0;
+        l.v2 = 1;
+        c.n = 0;
+        op_pv(&c, 0, 0, 3);
+        op(&c, D3DOP_LINE, sizeof l, 1);
+        put(&c, &l, sizeof l);
+        run("ex xleft, line drawn", &c, 0, XLEFT, XLEFT, 3, 0,
+            D3DEXECUTE_CLIPPED);
+        c.n = 0;
+        op_pv(&c, 0, 0, 3);
+        op(&c, D3DOP_POINT, sizeof p, 1);
+        put(&c, &p, sizeof p);
+        run("ex xleft, points drawn", &c, 0, XLEFT, XLEFT, 3, 0,
+            D3DEXECUTE_CLIPPED);
+        small_viewport();
+        for (k = 0; k < 3; k++)
+            for (s = 0; s < 3; s++) {
+                c.n = 0;
+                op_pv(&c, k, 0, 3);
+                sprintf(t, "small viewport, ex %d %s", k,
+                        shapes[which[s]].name);
+                run(t, &c, k, which[s], which[s], 3, 0, D3DEXECUTE_CLIPPED);
+            }
+    }
+    full_viewport();
+    /* The state off, last, as the driver gets what is out of view. */
+    pixels("clipped", IN_, 0);
+    pixels("clipped", BACK, 0);
+    pixels("clipped", XBACK, 0);
+    rs(RS_CLIPPING, FALSE);
+    pixels("CLIPPING off", IN_, 0);
+    pixels("CLIPPING off", BACK, 0);
+    pixels("CLIPPING off", XBACK, 0);
+    for (k = 0; k < 2; k++)
+        for (s = 0; s < 5; s++) {
+            base(ALL_INTER);
+            hr = k ? tri_t(which[s], 0) : tri(which[s], 0);
+            sprintf(t, "CLIPPING off, %s %s", k ? "rhw" : "tri",
+                    shapes[which[s]].name);
+            show(t, hr);
+        }
+    if (ver == 2)
+        for (s = 0; s < 3; s++) {
+            c.n = 0;
+            op_pv(&c, 0, 0, 3);
+            sprintf(t, "CLIPPING off, ex %s", shapes[which[s]].name);
+            run(t, &c, 0, which[s], which[s], 3, 0, D3DEXECUTE_CLIPPED);
+        }
+    rs(RS_CLIPPING, TRUE);
+    pixels("flag DONOTCLIP", BACK, D3DDP_DONOTCLIP);
 }
 
 /* Devices. */
@@ -1168,12 +1695,14 @@ static void matrices(void)
 
 #define DROP(p, iface) if (p) { iface##_Release(p); p = NULL; }
 
-static void on(int v, int hal, int z)
+static void on(int v, int hal, int z, int list)
 {
     HRESULT hr;
     ver = v;
-    fprintf(out, "\n== IDirect3DDevice%d, %s, %s\n", v, hal ? "HAL" : "RGB",
+    fprintf(out, "\n== IDirect3DDevice%d, %s, %s", v, hal ? "HAL" : "RGB",
             z ? "16-bit depth buffer" : "no depth buffer");
+    if (list) fprintf(out, ", list %d", list);
+    fprintf(out, "\n");
     hr = surface(hal, 0);
     if (!hr && z) {
         hr = surface(hal, 1);
@@ -1194,16 +1723,22 @@ static void on(int v, int hal, int z)
         if (v == 7) rs(RS_LIGHTING, FALSE);
         rs(D3DRENDERSTATE_ZENABLE, FALSE);
         rs(D3DRENDERSTATE_CULLMODE, D3DCULL_NONE);
-        set_get();
+        if (list) {
+            if (list <= FRESH) fresh(list);
+            else more();
+        } else {
+            set_get();
+        }
         /* The rest is the same with a depth buffer, but for its test. */
-        if (!z) {
+        if (!z && !list) {
             draws();
             planes();
             process();
             execute();
         }
+        free_vb();
         depths(hal, z);
-        if (!z) {
+        if (!z && !list) {
             points();
             viewport();
             unclipped();
@@ -1235,12 +1770,13 @@ static LONG WINAPI fault(EXCEPTION_POINTERS *e)
     return EXCEPTION_EXECUTE_HANDLER;
 }
 
-static void child(int v, int hal, int z)
+static void child(int v, int hal, int z, int list)
 {
     HWND w = CreateWindowA("STATIC", "clipstat", WS_POPUP | WS_VISIBLE, 0, 0,
                            640, 480, NULL, NULL, GetModuleHandleA(NULL), NULL);
     HRESULT hr;
     SetUnhandledExceptionFilter(fault);
+    SetForegroundWindow(w);
     if (v == 7) {
         create_ex ex = (create_ex)GetProcAddress(
             GetModuleHandleA("DDRAW.DLL"), "DirectDrawCreateEx");
@@ -1273,7 +1809,7 @@ static void child(int v, int hal, int z)
     }
     fprintf(out, "\nIDirect3D%d %08lx\n", v, hr);
     if (!hr)
-        on(v, hal, z);
+        on(v, hal, z, list);
     DROP(d37, IDirect3D7)
     DROP(d33, IDirect3D3)
     DROP(d32, IDirect3D2)
@@ -1288,20 +1824,38 @@ static void child(int v, int hal, int z)
     }
 }
 
-/* Without arguments, this starts itself once for each device, so that a
- * fault in one leaves the others. "clipstat 3 1 0" is one of them. */
+/* Run `line` and wait for its end. */
+static void start(char *line)
+{
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    memset(&si, 0, sizeof si);
+    si.cb = sizeof si;
+    if (!CreateProcessA(NULL, line, NULL, NULL, FALSE, 0, NULL, NULL, &si,
+                        &pi))
+        return;
+    if (WaitForSingleObject(pi.hProcess, 180000) == WAIT_TIMEOUT)
+        TerminateProcess(pi.hProcess, 4);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+}
+
+/* Without arguments, this starts itself once for each device and list of
+ * cases, so that a fault in one leaves the others. "clipstat 3 1 0 0" is
+ * one of them: the interface, whether the HAL, whether a depth buffer and
+ * the list. */
 int main(int argc, char **argv)
 {
     static const int vers[3] = {3, 7, 2};
     char self[MAX_PATH], line[MAX_PATH + 20];
-    int i, hal, z;
+    int i, hal, z, list;
 
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
-    if (argc == 4) {
+    if (argc == 5) {
         out = fopen("C:\\PRB\\CLIPSTAT.TXT", "a");
         if (!out)
             return 1;
-        child(atoi(argv[1]), atoi(argv[2]), atoi(argv[3]));
+        child(atoi(argv[1]), atoi(argv[2]), atoi(argv[3]), atoi(argv[4]));
         fclose(out);
         return 0;
     }
@@ -1314,18 +1868,17 @@ int main(int argc, char **argv)
     for (z = 0; z < (SIDE == 64 ? 2 : 1); z++)
         for (hal = 0; hal < (SIDE == 64 ? 2 : 1); hal++)
             for (i = 0; i < 3; i++) {
-                STARTUPINFOA si;
-                PROCESS_INFORMATION pi;
-                memset(&si, 0, sizeof si);
-                si.cb = sizeof si;
-                sprintf(line, "%s %d %d %d", self, vers[i], hal, z);
-                if (!CreateProcessA(NULL, line, NULL, NULL, FALSE, 0, NULL,
-                                    NULL, &si, &pi))
+                sprintf(line, "%s %d %d %d 0", self, vers[i], hal, z);
+                start(line);
+            }
+    for (list = 1; SIDE == 64 && list <= FRESH + 1; list++)
+        for (hal = 0; hal < 2; hal++)
+            for (i = 0; i < 3; i++) {
+                /* The last two of `fresh` are execute buffers. */
+                if (list > 4 && list <= FRESH && vers[i] != 2)
                     continue;
-                if (WaitForSingleObject(pi.hProcess, 180000) == WAIT_TIMEOUT)
-                    TerminateProcess(pi.hProcess, 4);
-                CloseHandle(pi.hThread);
-                CloseHandle(pi.hProcess);
+                sprintf(line, "%s %d %d 0 %d", self, vers[i], hal, list);
+                start(line);
             }
     out = fopen("C:\\PRB\\CLIPSTAT.TXT", "a");
     if (!out)

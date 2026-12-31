@@ -7199,6 +7199,8 @@ fn draws_add_union_bits_and_take_intersection_bits_away() {
     let inside = || Step::Draw(quad(8.0, 16.0, 24.0, 40.0, 0.5, RED));
     for (name, steps, at, status) in [
         ("left", vec![set(1), left(), read()], 224, 0x1001),
+        // Flags above D3DCLIPSTATUS_EXTENTS3 are passed over.
+        ("high", vec![set(9), left(), read()], 224, 0x1001),
         ("two", vec![set(1), top_left(), left(), read()], 416, 0x1005),
         ("three", vec![set(1), left(), inside(), read()], 416, 0x1),
         (
@@ -9173,8 +9175,10 @@ fn a_retained_material_gives_a_group_a_highlight() {
 // A group that is out of the view isn't lit or sent. On Windows 98 SE it
 // leaves the device's states too, unless the box around its mesh is in the
 // view (fixtures/probe-d3drm-builder, keeps-win98se.txt, "outside", and
-// flags-win98se.txt, "both sides"). The device counts its vertices, and with
-// clipping off, a group past the far plane is drawn.
+// flags-win98se.txt, "both sides"). The device counts its vertices. A group
+// past the far plane isn't drawn with D3DRENDERSTATE_CLIPPING off either,
+// which devices before Direct3D 7 pass over (fixtures/probe-d3d-clip-status,
+// "pixels").
 #[test]
 fn a_retained_group_out_of_the_view_changes_no_states() {
     const MATERIAL: u32 = 0x6c;
@@ -9224,7 +9228,7 @@ fn a_retained_group_out_of_the_view_changes_no_states() {
         retained_look(a, l, c, SEEN + 4)?;
         c.com(a, l, DEVICE, DEV2_GET_STATS, &[Arg::At(COUNTS + 24)])?;
         read(a, c, STATES)?;
-        // Past the far plane, which is at 100, then without clipping.
+        // Past the far plane, which is at 100, then with the state off.
         move_to(a, c, 0, 200.0, 32.0)?;
         retained_look(a, l, c, SEEN + 8)?;
         let args = [Arg::I(CLIPPING), Arg::I(0)];
@@ -9265,9 +9269,8 @@ fn a_retained_group_out_of_the_view_changes_no_states() {
     assert_eq!(counted(24 + 20) - counted(20), 4, "vertices");
     assert_eq!(counted(24 + 4) - counted(4), 0, "triangles");
     let seen: Vec<u32> = (0..4).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
-    assert_eq!(seen[1..3], [0, 0], "{seen:X?}");
+    assert_eq!(seen[1..], [0, 0, 0], "{seen:X?}");
     assert_ne!(seen[0], 0);
-    assert_ne!(seen[3], 0, "without clipping");
     assert_ne!(peek(&cpu, base + LAST + 4), 0, "the plain group");
 }
 

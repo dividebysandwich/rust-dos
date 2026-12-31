@@ -1515,12 +1515,10 @@ impl Bounds {
 }
 
 /// Whether the groups out of the view can be left out. Not when the program
-/// asked for the clip status, which wants where each vertex is, nor when it
-/// turned clipping off, which draws what is nearer or farther than the
-/// view.
+/// asked for the clip status, which wants where each vertex is.
 fn leaves_out(cpu: &mut Cpu, view: &View) -> bool {
     d3d::get(cpu, view.device)
-        .is_some_and(|d| !d.keeps_clip_status() && d.state(d3d::RS_CLIPPING) != 0)
+        .is_some_and(|d| !d.keeps_clip_status())
 }
 
 /// Count a hidden group as the device does a draw that shows nothing: its
