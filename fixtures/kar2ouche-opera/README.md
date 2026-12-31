@@ -34,3 +34,17 @@ On main `e284410656236c4b49cc9d5b1525d390fcc15b03` both screen checks
 pass. The decoder class is unavailable and both scenes have zero audio
 peak through the final stop at 49 seconds. The lesson advances silently.
 The peak shows whether any sound played, without comparing PCM samples.
+
+On the Windows quick build of
+`d5c24d2ac58ab4a97691b01cec7bff3563285b3b`, both screen checks pass.
+The codec warning is gone. At 12 seconds the module is already switching
+to its larger display, so the click lands in a blank area. The pictures
+at the corresponding stops after startup match main. The missing
+warning changes the instruction and flip counts and shifts the input
+delivery times slightly.
+
+The peak after Scale 1 is 5,120. QuickStart has a peak of 32,256 at
+the start of the lesson and 32,768 during playback. Both runs reach
+the built-in Layer-3 decoder and start DirectSound playback. These
+checks use the same installed folder as main, without a separate
+Windows Layer-3 decoder.
