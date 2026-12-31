@@ -60,7 +60,7 @@ const RTS_CONTROL_HANDSHAKE: u32 = 2;
 const XON: u8 = 0x11;
 const XOFF: u8 = 0x13;
 
-/// The size of the queues before SetupComm sets them.
+/// The receive queue before SetupComm. The transmit queue starts at 0.
 const QUEUE: u32 = 4096;
 
 /// ClearCommError's errors.
@@ -235,7 +235,6 @@ pub(super) fn open(cpu: &mut Cpu, sft: u16, n: usize) -> bool {
         sft,
         id: n as u8,
         in_size: QUEUE,
-        out_size: QUEUE,
         dcb,
         ..Port::default()
     });
@@ -393,6 +392,29 @@ pub(super) fn purge_comm(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     Some(TRUE)
+}
+
+/// GetCommProperties(handle, props): Windows 98 SE's serial driver
+/// writes the same 64 bytes even for an initialized COMMPROP declaring
+/// a shorter or longer packet. Only the two queue sizes change after
+/// SetupComm (fixtures/probe-comm-properties).
+pub(super) fn get_comm_properties(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(i) = port(cpu, args[0]) else {
+        return Some(FALSE);
+    };
+    let port = &cpu.bus.win32.comm[i];
+    let mut props = [0; 64];
+    put_32(&mut props, 0, 0x0002_0040); // version 2, length 64
+    put_32(&mut props, 4, 1); // SP_SERIALCOMM
+    put_32(&mut props, 20, 0x1000_0000); // BAUD_USER
+    put_32(&mut props, 24, 1); // PST_RS232
+    put_32(&mut props, 28, 0xff); // dwProvCapabilities
+    put_32(&mut props, 32, 0x7f); // dwSettableParams
+    put_32(&mut props, 36, 0x1000_ffff); // dwSettableBaud
+    put_32(&mut props, 40, 0x1f07_000f); // stop bits, parity and data bits
+    put_32(&mut props, 44, port.out_size);
+    put_32(&mut props, 48, port.in_size);
+    write_out(cpu, args[1], &props).then_some(TRUE)
 }
 
 /// GetCommState(handle, dcb): the DCB the port was last set up with.

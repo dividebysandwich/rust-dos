@@ -673,6 +673,7 @@ FiberEndHandler
 CreateDirectoryExA
 GetPrivateProfileStructA
 WritePrivateProfileStructA
+GetCommProperties
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
