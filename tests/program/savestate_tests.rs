@@ -354,7 +354,7 @@ fn a_loaded_machine_shows_the_same_picture() {
     let timing = a.bus.vga.timing();
     shows_the_same_after_a_load("VESA 1920x1080", Adapter::Svga, &mut a);
     let mut b = video_machine(Adapter::Svga);
-    machine::load(&mut b, &machine::save(&mut a)).unwrap();
+    machine::load(&mut b, &machine::save(&a)).unwrap();
     assert_eq!((b.bus.vbe.memory, b.bus.vbe.vram.len()), (32 << 20, 32 << 20));
     assert_eq!(b.bus.vbe.added, a.bus.vbe.added);
     assert_eq!(b.bus.vga.timing(), timing);
@@ -362,7 +362,7 @@ fn a_loaded_machine_shows_the_same_picture() {
     assert_eq!(b.ax(), 0x004F);
     // And a state of a machine without it takes both away.
     let mut plain = video_machine(Adapter::Svga);
-    machine::load(&mut b, &machine::save(&mut plain)).unwrap();
+    machine::load(&mut b, &machine::save(&plain)).unwrap();
     assert_eq!((b.bus.vbe.memory, b.bus.vbe.vram.len()), (4 << 20, 4 << 20));
     assert_eq!(b.bus.vbe.added, plain.bus.vbe.added);
     assert!(b.bus.vbe.added.iter().all(|m| m.width != 1920));
@@ -372,7 +372,7 @@ fn a_loaded_machine_shows_the_same_picture() {
     assert!(!settled.is_empty());
     plain.bus.vesa.modes = VesaSetup::parse_modes("none").unwrap();
     plain.bus.fit_vesa();
-    let old = machine::save(&mut plain);
+    let old = machine::save(&plain);
     assert!(!old.windows(4).any(|tag| tag == b"VESM"));
     machine::load(&mut b, &old).unwrap();
     assert_eq!((b.bus.vbe.memory, b.bus.vbe.vram.len()), (4 << 20, 4 << 20));
@@ -389,7 +389,7 @@ fn a_loaded_machine_shows_the_same_picture() {
     a.bus.vga.latch_start_address();
     shows_the_same_after_a_load("VESA 11Ch", Adapter::Svga, &mut a);
     // Into a machine in text mode, in an old mode and in a mode with more.
-    let saved = machine::save(&mut a);
+    let saved = machine::save(&a);
     for before in [0x0003, 0x4101, 0x411E] {
         let mut b = video_machine(Adapter::Svga);
         int10(&mut b, 0x4F02, before);
@@ -397,7 +397,7 @@ fn a_loaded_machine_shows_the_same_picture() {
         let vbe = &b.bus.vbe;
         assert_eq!((vbe.memory, vbe.vram.len(), vbe.total), (8 << 20, 8 << 20, 4 << 20));
         assert_eq!(b.bus.read_8(video::vbe::LFB_BASE + 3 * 1600 * 1200 - 1), 0x5A);
-        assert!(machine::save(&mut b) == saved, "{before:X}");
+        assert!(machine::save(&b) == saved, "{before:X}");
         int10(&mut b, 0x4F02, 0x4101);
         assert_eq!((b.bus.vbe.memory, b.bus.vbe.vram.len()), (4 << 20, 4 << 20));
     }
