@@ -519,9 +519,20 @@ pub(crate) fn change(v: &Val, vt: u16, flags: u32) -> Result<Out, u32> {
 /// A VT_R4's text is "%.7G" of the single value, and its DECIMAL is
 /// from its first 7 significant digits.
 pub(super) fn change_from(cpu: &mut Cpu, src: u32, vt: u16, flags: u32) -> Result<Out, u32> {
+    change_from_in(cpu, src, vt, flags, LOCALE_USER_DEFAULT)
+}
+
+/// `change_from` with the locale `lcid` for a date's text.
+fn change_from_in(
+    cpu: &mut Cpu,
+    src: u32,
+    vt: u16,
+    flags: u32,
+    lcid: u32,
+) -> Result<Out, u32> {
     let v = read(cpu, src, 0)?;
     let given = cpu.bus.guest_read_16(src) & !VT_BYREF;
-    super::varformat::change_value(cpu, &v, given, vt, flags, LOCALE_USER_DEFAULT)
+    super::varformat::change_value(cpu, &v, given, vt, flags, lcid)
 }
 
 /// The locale a VARIANT's date is written in, and VariantChangeType's.
@@ -624,8 +635,9 @@ pub fn variant_change_type(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     change_type(cpu, dest, src, LOCALE_USER_DEFAULT, flags & 0xFFFF, vt as u16, (0, 0))
 }
 
-/// VariantChangeTypeEx(dest, src, lcid, flags, vt): the locale's own
-/// formats aren't taken; those of English (United States) are.
+/// VariantChangeTypeEx(dest, src, lcid, flags, vt): a date's text is in
+/// the locale's formats (`fixtures/probe-oleaut32-date`), a number's in
+/// those of English (United States) whatever the locale.
 pub fn variant_change_type_ex(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[dest, src, lcid, flags, vt] = args else {
         unreachable!()
@@ -719,7 +731,7 @@ pub(super) fn change_type(
             D_SCRATCH,
         );
     }
-    let result = change_from(cpu, src, vt, flags).and_then(|out| store(cpu, dest, out));
+    let result = change_from_in(cpu, src, vt, flags, lcid).and_then(|out| store(cpu, dest, out));
     match result {
         Ok(calls) => crate::win32::ole32::call_list(cpu, S_OK, &calls),
         Err(e) => Some(e),
@@ -971,6 +983,42 @@ pub fn var_cy_from_str(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     from_str(cpu, args, VT_CY, 8)
 }
 
+/// VarDateFromStr(text, lcid, flags, out): `out` is left alone on an
+/// error, and no text (NULL) is DISP_E_TYPEMISMATCH, as on Windows 98 SE
+/// (`fixtures/probe-oleaut32-date`).
+pub fn var_date_from_str(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[text, lcid, flags, out] = args else {
+        unreachable!()
+    };
+    if text == 0 {
+        return Some(DISP_E_TYPEMISMATCH);
+    }
+    let Some(units) = wide_z(cpu, text) else {
+        return Some(E_INVALIDARG);
+    };
+    if !cpu.bus.guest_probe(out, 8, true) {
+        return Some(E_INVALIDARG);
+    }
+    Some(match date_from_units(cpu, &units, lcid, flags) {
+        Ok(date) => {
+            cpu.bus.guest_write_bytes(out, &date.to_le_bytes());
+            S_OK
+        }
+        Err(e) => e,
+    })
+}
+
+/// The date that `units`, the text of a BSTR, has in the locale `lcid`.
+pub(super) fn date_from_units(
+    cpu: &Cpu,
+    units: &[u16],
+    lcid: u32,
+    flags: u32,
+) -> Result<f64, u32> {
+    let text = String::from_utf16_lossy(units);
+    date_from_text(cpu, &text, lcid, flags, Automation::Win32)
+}
+
 /// VarR8FromCy(value, out): the currency's value, a 64-bit integer
 /// that is the value times 10000, passed by value.
 pub fn var_r8_from_cy(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -1209,14 +1257,27 @@ fn date_of_udate(u: &Udate) -> Option<f64> {
     Some(if days < 0.0 { days - time } else { days + time })
 }
 
-/// Parse the calendar and clock fields of a Win16 Automation date.
-/// Try the locale's date order first, then the other orders when it
-/// cannot make a date, as on Windows 98 SE.
+/// The library a date's text is read for. Windows 98 SE's OLE2DISP and
+/// OLEAUT32 differ in a year below 100 and in the error for a locale that
+/// isn't there (`tests/win16/data/ole-date`,
+/// `fixtures/probe-oleaut32-date`).
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Automation {
+    /// OLE2DISP: 0 to 99 are 2000 to 2099.
+    Win16,
+    /// OLEAUT32: 0 to 29 are 2000 to 2029, 30 to 99 are 1930 to 1999.
+    Win32,
+}
+
+/// Parse the calendar and clock fields of an Automation date. Try the
+/// locale's date order first, then the other orders when it cannot make
+/// a date, as on Windows 98 SE.
 pub(crate) fn date_from_text(
     cpu: &Cpu,
     text: &str,
     lcid: u32,
     flags: u32,
+    library: Automation,
 ) -> Result<f64, u32> {
     const VAR_TIMEVALUEONLY: u32 = 1;
     const VAR_DATEVALUEONLY: u32 = 2;
@@ -1230,7 +1291,10 @@ pub(crate) fn date_from_text(
         0x0C09 => nls::locale_of(cpu, 0x0809),
         _ => nls::locale_of(cpu, lcid),
     }
-    .ok_or(OLE16_E_UNKNOWNLCID)?;
+    .ok_or(match library {
+        Automation::Win16 => OLE16_E_UNKNOWNLCID,
+        Automation::Win32 => super::font::E_FAIL,
+    })?;
     let info = locale.info;
     let mut words: Vec<_> = text.split_whitespace().collect();
     let meridiem = |word: &str| {
@@ -1321,7 +1385,11 @@ pub(crate) fn date_from_text(
         }
         let year = |field: &str| {
             let year = field.parse::<u16>().ok()?;
-            let year = if year < 100 { year + 2000 } else { year };
+            let year = match year {
+                30..100 if library == Automation::Win32 => year + 1900,
+                0..100 => year + 2000,
+                _ => year,
+            };
             (year <= 9999).then_some(year)
         };
         let month = |field: &str| {

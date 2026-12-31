@@ -384,6 +384,7 @@ static APIS: &[Api] = &[
     stdcall("VarI4FromStr", 64, 4, variant::var_i4_from_str),
     stdcall("VarR4FromStr", 74, 4, variant::var_r4_from_str),
     stdcall("VarR8FromStr", 84, 4, variant::var_r8_from_str),
+    stdcall("VarDateFromStr", 94, 4, variant::var_date_from_str),
     stdcall("VarCyFromI4", 100, 2, variant::var_cy_from_i4),
     stdcall("VarCyFromStr", 104, 4, variant::var_cy_from_str),
     stdcall("VarBstrFromI2", 109, 4, variant::var_bstr_from_i2),

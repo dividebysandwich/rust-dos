@@ -44,7 +44,7 @@ use crate::cpu::Cpu;
 use crate::dpmi::Context;
 use crate::win32::com::{E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, S_FALSE, S_OK};
 use crate::win32::nls::{self, LOCALE_USER_DEFAULT};
-use crate::win32::oleaut32::variant::{Out, Val, change, date_from_text, format_g};
+use crate::win32::oleaut32::variant::{Automation, Out, Val, change, date_from_text, format_g};
 
 const VT_EMPTY: u16 = 0;
 const VT_NULL: u16 = 1;
@@ -943,7 +943,8 @@ fn date_from_ansi(cpu: &Cpu, text: &[u16], lcid: u32, flags: u32) -> Result<Out,
     let bytes = ansi(text);
     let bytes = bytes.split(|&byte| byte == 0).next().unwrap_or_default();
     let text = String::from_utf16_lossy(&nls::ansi(cpu).decode(bytes));
-    date_from_text(cpu, &text, lcid, flags).map(|date| Out::Bits(VT_DATE, date.to_bits()))
+    date_from_text(cpu, &text, lcid, flags, Automation::Win16)
+        .map(|date| Out::Bits(VT_DATE, date.to_bits()))
 }
 
 // VarXxxFromYyy.

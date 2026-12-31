@@ -86,6 +86,9 @@ fn run(test: &str, core: CoreMode, program: &[u8]) -> (u8, String) {
     cpu.core = core;
     cpu.bus.win32.enabled = true;
     cpu.host_console = Some(HostConsole::default());
+    // The year of the date probe, for its texts without one.
+    let now = chrono::NaiveDate::from_ymd_opt(2026, 6, 25).unwrap();
+    cpu.bus.cmos.set_now(now.and_hms_opt(12, 0, 0).unwrap());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
     for _ in 0..20_000 {
@@ -290,6 +293,82 @@ fn a_string_reallocated_without_a_text_keeps_its_own() {
     for core in CORES {
         let (code, text) = run("realloc", core, &code);
         assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
+    }
+}
+
+/// VarDateFromStr, and VariantChangeTypeEx from a text to a date, give what
+/// Windows 98 SE gives for the probe's texts. The rows of Japanese, which
+/// that Windows didn't have, are left out. The function was missing: the
+/// setup of UnrealEdFix4 stopped at it (#4356).
+#[test]
+fn dates_read_from_texts_match_windows_98_se() {
+    let results = include_str!("../../fixtures/probe-oleaut32-date/results-win98se-86box.txt");
+    let rows: Vec<&str> = results
+        .lines()
+        .filter(|l| l.starts_with("date ") || l.starts_with("var "))
+        .collect();
+    let hex = |s: &str| u64::from_str_radix(s, 16).unwrap();
+    // 0x00: the date, 0x10 and 0x20: VARIANTs, 0x40: the texts, 0x80 each.
+    let mut data = vec![0u8; 0x40];
+    let mut checks = Vec::new();
+    let (mut at, mut lcid) = (0, 0);
+    for row in rows {
+        let fields: Vec<&str> = row.split_ascii_whitespace().collect();
+        let date = fields[0] == "date";
+        if date {
+            let text = row.split_once(" <").unwrap().1.strip_suffix('>').unwrap();
+            at = data.len() as u32;
+            data.resize(data.len() + 0x80, 0);
+            put(&mut data, at as usize, &wide(text));
+            lcid = hex(fields[2]) as i32;
+        }
+        if lcid == 0x411 {
+            continue;
+        }
+        let (flags, hr, bits) = if date {
+            (hex(fields[3]) as i32, hex(fields[4]) as i32, hex(fields[5]))
+        } else {
+            (0, hex(fields[3]) as i32, hex(fields[4]))
+        };
+        checks.push((row, date, at, lcid, flags, hr, bits));
+    }
+    assert_eq!(checks.len(), 162);
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        (
+            "OLEAUT32.dll",
+            &["VarDateFromStr", "SysAllocString", "VariantChangeTypeEx"],
+        ),
+    ];
+    let code = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        for (n, &(_, date, at, lcid, flags, hr, bits)) in checks.iter().enumerate() {
+            let n = n as i32 + 1;
+            let to = if date {
+                a.mov(l.var(0), 0x1111_1111)?;
+                a.mov(l.var(4), 0x2222_2222)?;
+                call(a, l.import(1), &[l.at(at), lcid, flags, l.at(0)])?;
+                0
+            } else {
+                for offset in (0x10..0x30).step_by(4) {
+                    a.mov(l.var(offset), 0)?;
+                }
+                a.mov(l.var(0x10), 8)?; // VT_BSTR
+                call(a, l.import(2), &[l.at(at)])?;
+                a.mov(l.var(0x18), eax)?;
+                call(a, l.import(3), &[l.at(0x20), l.at(0x10), lcid, 0, 7])?;
+                0x28
+            };
+            expect_eax(a, hr, n)?;
+            expect_var(a, l.var(to), bits as u32 as i32, n)?;
+            expect_var(a, l.var(to + 4), (bits >> 32) as i32, n)?;
+        }
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let (exit, text) = run("dates", core, &code);
+        let row = checks.get(usize::from(exit).wrapping_sub(1)).map(|c| c.0);
+        assert_eq!(exit, 0, "{core:?}: {row:?} differs: {text}");
     }
 }
 

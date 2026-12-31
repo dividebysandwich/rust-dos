@@ -866,8 +866,10 @@ fn as_text(cpu: &mut Cpu, v: &Val, given: u16, lcid: u32, flags: u32) -> Result<
 }
 
 /// VariantChangeTypeEx of the value `v` of the type `given` with the
-/// locale `lcid`: variant.rs's change, and a date's text, which needs the
-/// locale's formats.
+/// locale `lcid`: variant.rs's change, and a date to or from its text,
+/// which needs the locale's formats. A text that is a number, such as
+/// "35074", is no date, and a locale that isn't there is E_FAIL both ways
+/// (`fixtures/probe-oleaut32-date`).
 pub(super) fn change_value(
     cpu: &mut Cpu,
     v: &Val,
@@ -884,7 +886,14 @@ pub(super) fn change_value(
         // VARIANT_USE_NLS goes on, as LOCALE_USE_NLS, the way Wine's
         // VariantChangeType passes it; no probe has checked that yet.
         let nls = if flags & VARIANT_USE_NLS != 0 { LOCALE_USE_NLS } else { 0 };
+        if crate::win32::nls::locale_of(cpu, lcid).is_none() {
+            return Err(super::font::E_FAIL);
+        }
         return date_text(cpu, *d, lcid, nls).map(Out::Str);
+    }
+    if let (Val::Str(s), VT_DATE) = (v, vt) {
+        return variant::date_from_units(cpu, s, lcid, 0)
+            .map(|date| Out::Bits(VT_DATE, date.to_bits()));
     }
     variant::change_typed(v, given, vt, flags)
 }
@@ -1243,7 +1252,11 @@ fn format_date(
     let (date, sec) = if matches!(v, Val::Empty | Val::Null) {
         (0.0, section(tokens, NEGATIVE))
     } else {
-        let d = match change_value(cpu, v, given, VT_DATE, 0, LCID_US)? {
+        // A text is read as a date, or else as a number that is one: the
+        // probe's "format 35074".
+        let changed = change_value(cpu, v, given, VT_DATE, 0, LCID_US)
+            .or_else(|_| variant::change_typed(v, given, VT_DATE, 0))?;
+        let d = match changed {
             Out::Bits(_, b) => f64::from_bits(b),
             _ => return Err(DISP_E_TYPEMISMATCH),
         };
