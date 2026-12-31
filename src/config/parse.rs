@@ -1111,7 +1111,11 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
     config.errors.extend(launch_errors);
     config.errors.extend(errors);
     if launch_seen && launch_lines.is_empty() {
-        config.errors.push("[launch] has no game= (the program that starts the game)".to_string());
+        config.errors.push(
+            "[launch] has no game= (the program that starts the game), and no installer= to run \
+             without it"
+                .to_string(),
+        );
     }
     if let Some(launch) = &launch {
         config.autoexec.extend(launch.commands());

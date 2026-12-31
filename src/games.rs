@@ -1781,6 +1781,15 @@ pub fn add_package_in(dir: &Path, package: &Path, os: Option<&str>) -> Result<(S
                 text = set_game_key(&text, key, &value, false);
             }
         }
+        // So does the program that the player picked after the install,
+        // where the package's [launch] still has none.
+        if let (Some(launch), Some(waits)) = (&before.launch, &now.installs)
+            && launch.installer == waits.installer
+            && let crate::make_config::LaunchFit::Added(picked) =
+                crate::make_config::finish_install(&text, launch)
+        {
+            text = picked;
+        }
     }
     // So does "Never for this game".
     if let Some((_, before)) = made_before
@@ -4373,6 +4382,40 @@ mod tests {
         assert!(crate::make_config::installer_only(&text).is_some(), "{}", text);
         let prepared = prepare(&id, &Settings::default(), &text, &games, None).unwrap();
         assert_eq!((prepared.input, prepared.game_command), (None, None));
+    }
+
+    /// Its profile, made again as the package has changed, keeps the
+    /// program that the player picked after the install: it would run the
+    /// installer again.
+    #[test]
+    fn a_package_made_again_keeps_the_game_picked() {
+        use crate::make_config::{LaunchFit, finish_install};
+        let dir = std::path::PathBuf::from("target/test_games_package_picked");
+        let _ = std::fs::remove_dir_all(&dir);
+        let folder = dir.join("Monster");
+        std::fs::create_dir_all(&folder).unwrap();
+        let own = folder.join("rust-dos.conf");
+        let conf = "[game]\nname=Monster\n\n[launch]\ngame=\ninstaller=C:\\SETUP.EXE\n";
+        std::fs::write(&own, conf).unwrap();
+        std::fs::write(folder.join("SETUP.EXE"), b"MZ").unwrap();
+        let games = dir.join("games");
+        let (id, _, _) = add_package(&games, &folder).unwrap();
+        let path = games.join(format!("{}.conf", id));
+        let launch = crate::launch::Launch {
+            game: r"C:\G\G.EXE".to_string(),
+            ..Default::default()
+        };
+        let text = std::fs::read_to_string(&path).unwrap();
+        let LaunchFit::Added(picked) = finish_install(&text, &launch) else {
+            panic!("no game in {text}");
+        };
+        std::fs::write(&path, picked).unwrap();
+        std::fs::write(&own, format!("{}\n[emulator]\ncycles=9000\n", conf)).unwrap();
+        assert_eq!(add_package(&games, &folder).unwrap().0, id);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("cycles=9000"), "{text}");
+        let again = config::parse(&text, &games, None);
+        assert_eq!(again.launch.map(|l| l.game), Some(launch.game), "{text}");
     }
 
     #[test]
