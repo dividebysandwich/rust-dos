@@ -1530,11 +1530,26 @@ pub fn selector_of(index: usize) -> u16 {
     super::system::TIB3 + 8 * index as u16
 }
 
+/// Distances below the stack base on Windows 98 SE, before ResumeThread
+/// and at the thread procedure. See tests/win32/data/win98-thread-entry.md.
+pub const SUSPENDED_FRAME: u32 = 72;
+const ENTRY_FRAME: u32 = 100;
+
 /// A new thread's start: the DLLs' entry points learn of it, then its
 /// function runs, its argument and return address on the stack.
 pub fn start(cpu: &mut Cpu) {
     let start = cpu.eax();
     let param = cpu.ebx();
+    if super::version::current(cpu) == crate::config::WindowsVersion::Win98Se {
+        let esp = cpu.esp().wrapping_sub(ENTRY_FRAME - SUSPENDED_FRAME);
+        if !cpu.bus.guest_probe(esp, 8, true) {
+            return;
+        }
+        cpu.bus
+            .guest_write_32(esp, super::kernel32::thread_return_address());
+        cpu.bus.guest_write_32(esp.wrapping_add(4), param);
+        cpu.set_esp(esp);
+    }
     next_attach(cpu, start, param, 0);
 }
 
@@ -1570,8 +1585,7 @@ pub fn attached(cpu: &mut Cpu, _: u32, call: call::Call) {
 }
 
 /// The context a new thread starts with: at KERNEL32's thread start,
-/// with its function in EAX and argument in EBX, as on Windows, and on
-/// its stack the return address that ends it and the argument.
+/// with its function in EAX and argument in EBX.
 pub fn initial_context(index: usize, start: u32, param: u32, esp: u32) -> Context {
     let mut ctx = Context {
         eip: super::kernel32::thread_start_address(),

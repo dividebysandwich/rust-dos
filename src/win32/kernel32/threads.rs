@@ -99,6 +99,7 @@ pub(super) fn create_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let reserve = stack_size
         .max(process(cpu).stack_reserve)
         .clamp(GRANULARITY, 0x100_0000);
+    let win98se = crate::win32::version::current(cpu) == crate::config::WindowsVersion::Win98Se;
     let made = with_process(cpu, |p, bus| {
         if let Some(t) = ended {
             release(bus, p, t);
@@ -130,11 +131,16 @@ pub(super) fn create_thread(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         // And of its DLLs'.
         crate::win32::loader::tls_blocks(bus, p, tib)?;
-        let memory = &mut p.memory;
-        // The return address that ends it, and its argument.
-        let esp = top - 8;
-        memory.write_32(bus, esp, super::thread_return_address())?;
-        memory.write_32(bus, esp + 4, param)?;
+        // GetThreadContext sees the startup routine's stack. On 98 SE
+        // thread::start builds the procedure's frame when it runs.
+        let esp = if win98se {
+            top - thread::SUSPENDED_FRAME
+        } else {
+            let esp = top - 8;
+            p.memory.write_32(bus, esp, super::thread_return_address())?;
+            p.memory.write_32(bus, esp + 4, param)?;
+            esp
+        };
         Some((stack, top, tib, esp))
     });
     if ended.is_some() {

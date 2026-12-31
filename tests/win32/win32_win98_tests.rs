@@ -177,6 +177,75 @@ fn process_entry_leaves_the_windows_98_se_startup_frame() {
     }
 }
 
+/// Silent Hill 2 read past the top of a worker's stack on exit. Check
+/// both distances measured by data/win98-thread-entry.c, the parameter
+/// and the thread's return through KERNEL32.
+#[test]
+fn create_thread_leaves_room_for_the_windows_98_se_startup_frame() {
+    let names = [
+        "CreateThread",
+        "GetThreadContext",
+        "ResumeThread",
+        "WaitForSingleObject",
+        "GetExitCodeThread",
+    ];
+    for (version, suspended, entry) in [(Win98Se, 72, 100), (Win98, 8, 8), (Win95, 8, 8)] {
+        for flags in [0, 4] {
+            let exe = program(&[("KERNEL32.DLL", &names)], &[0; 0xD4], |a, l| {
+                let mut parent = a.create_label();
+                let mut finish = a.create_label();
+                a.push(0)?;
+                a.push(flags)?;
+                a.push(12345)?;
+                a.call(parent)?;
+                // Thread procedure. Save StackBase, return StackBase - ESP.
+                a.mov(eax, dword_ptr(4).fs())?;
+                a.mov(dword_ptr(l.at(0xCC)), eax)?;
+                a.sub(eax, esp)?;
+                a.cmp(dword_ptr(esp + 4), 12345)?;
+                a.je(finish)?;
+                a.xor(eax, eax)?;
+                a.set_label(&mut finish)?;
+                a.ret_1(4)?;
+                a.set_label(&mut parent)?;
+                a.push(0x3000)?;
+                a.push(0)?;
+                a.call(l.import(0))?;
+                a.mov(edi, eax)?;
+                if flags != 0 {
+                    a.mov(dword_ptr(l.at(0)), 0x10001)?; // CONTEXT_CONTROL
+                    a.push(l.at(0) as i32)?;
+                    a.push(edi)?;
+                    a.call(l.import(1))?;
+                    a.push(edi)?;
+                    a.call(l.import(2))?;
+                }
+                a.push(-1)?;
+                a.push(edi)?;
+                a.call(l.import(3))?;
+                a.push(l.at(0xD0) as i32)?;
+                a.push(edi)?;
+                a.call(l.import(4))?;
+                if flags != 0 {
+                    a.mov(eax, dword_ptr(l.at(0xCC)))?;
+                    a.sub(eax, dword_ptr(l.at(0xC4)))?; // CONTEXT.Esp
+                    a.cmp(eax, suspended)?;
+                    let mut matches = a.create_label();
+                    a.je(matches)?;
+                    a.xor(eax, eax)?;
+                    a.ret()?;
+                    a.set_label(&mut matches)?;
+                }
+                a.cmp(dword_ptr(l.at(0xD0)), entry)?;
+                a.sete(al)?;
+                a.movzx(eax, al)?;
+                a.ret()
+            });
+            assert_eq!(run(version, "thread_frame", exe).0, 1, "{version:?} {flags}");
+        }
+    }
+}
+
 /// A program that ends with GetVersion's value shifted right by `shift`.
 fn get_version(shift: u32) -> Vec<u8> {
     let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", &["GetVersion"])];
