@@ -27,6 +27,8 @@ The RGB device has a second round:
 - "view ..." have cameras that turn and move (view 1) or scale by 2 (view
   2), with objects that the world matrix leaves, turns, scales by 2,
   stretches along y or flattens (world 0 to 4);
+- "tilted ..." have a directional light that shines along y too, on those
+  objects;
 - "facing ..." have a light from the side and normals that turn away from
   it, with cosines of .2, .05, 0, -.05, -.1, -.3 and -.6, and still face the
   half-way vector;
@@ -65,8 +67,11 @@ For both structures:
 
 `D3DLIGHT`:
 
-- It is taken into the object's space with the world matrix's inverse. An
-  object that the world matrix flattens gets no light from it.
+- Its place is taken into the object's space with the world matrix's
+  inverse, and its direction with the transpose: a stretched object's
+  directional light comes from another side than the inverse would give. An
+  object that the world matrix flattens gets light from a directional one
+  only.
 - The range counts for nothing.
 - A point or spot light is multiplied by 1 / (a0 + a1 * d + a2 * d * d), d
   being the distance in the object's space, or by 1 where the sum is 0.
@@ -87,9 +92,10 @@ For both structures:
   (range - d) / range and d the length of that way to the light. It lights
   nothing at the range and past it, nor with a range of 0.
 - H is made for each vertex, from the ways to the light and to the eye.
-- `SetLight` refuses `D3DLIGHT_GLSPOT`, types that there aren't, and a point
-  light with a range of -1 or 1e30, with 80070057 (`DDERR_INVALIDPARAMS`).
-  The light stays as it was.
+- `SetLight` refuses `D3DLIGHT_GLSPOT`, types that there aren't, and any
+  type with a range of -1, 1.9e19 or 1e30, with 80070057
+  (`DDERR_INVALIDPARAMS`). The light stays as it was. It takes a range of
+  1.8e19. The square root of the largest number is 1.8447e19.
 
 `GetLight` gives back the structure that the light was set with, its size
 included, whichever size the program asks for. For a `D3DLIGHT2` that is 80
@@ -105,5 +111,6 @@ A vertex at the eye gets no highlight from a point or spot light of
 directional or parallel point light. The emulator gives it one from all
 four. Nothing at the eye is drawn.
 
-Not shown: a spot's falloff other than 1, attenuations that give less than
-0, light colours below 0, and the Ramp device.
+Not shown: which way a spot of `D3DLIGHT` points on a stretched object, a
+spot's falloff other than 1, attenuations that give less than 0, light
+colours below 0, and the Ramp device.

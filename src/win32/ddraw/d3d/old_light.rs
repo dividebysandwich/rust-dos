@@ -3,14 +3,15 @@
 //! object's space, so a world matrix that scales leaves it its length. The
 //! lights are of two kinds, by the structure SetLight was given:
 //!
-//! - Direct3D 3's D3DLIGHT is taken into the object's space, with the
-//!   world matrix's inverse. It has no range. With d the distance in that
-//!   space, it fades by `1 / (a0 + a1 * d + a2 * d * d)`, or not at all
-//!   where that sum is 0. Its highlight is of one half-way vector for the
-//!   whole object, made of the ways from the object's origin to the light
-//!   and to the eye, and that of a point or spot light is divided by d. A
-//!   type that isn't one of the other three's is a point light. An object
-//!   that the world matrix flattens gets no light from it.
+//! - Direct3D 3's D3DLIGHT is taken into the object's space: its place
+//!   with the world matrix's inverse, and its direction with the
+//!   transpose. It has no range. With d the distance in that space, it
+//!   fades by `1 / (a0 + a1 * d + a2 * d * d)`, or not at all where that
+//!   sum is 0. Its highlight is of one half-way vector for the whole
+//!   object, made of the ways from the object's origin to the light and to
+//!   the eye, and that of a point or spot light is divided by d. A type
+//!   that isn't one of the other three's is a point light. An object that
+//!   the world matrix flattens gets light from a directional one only.
 //! - Direct3D 5's D3DLIGHT2 shines on the vertex where it is in the world,
 //!   and the ways to the light and the eye are turned back by the world
 //!   matrix's rows, brought to a length of 1. With n the share of its range
@@ -104,11 +105,13 @@ impl Lamps {
         let origin = [world[12], world[13], world[14]];
         let lights = l.lights.iter();
         let lamps = lights
-            .filter(|light| !(flat && light.law == Law::Light1))
+            .filter(|light| {
+                !flat || light.law != Law::Light1 || light.kind == LIGHT_DIRECTIONAL
+            })
             .map(|light| {
                 let first = light.law == Law::Light1;
                 let (position, axis) = if first {
-                    let axis = inverse.map(|row| dot(light.direction, row));
+                    let axis = rows(world).map(|row| dot(light.direction, row));
                     (back(light.position, world, &inverse), axis)
                 } else {
                     let axis = turn.map(|row| dot(light.direction, row));
@@ -484,30 +487,32 @@ mod tests {
         }
     }
 
-    /// An object that its world matrix flattens gets no light of a D3DLIGHT,
-    /// whose place in the object's space can't be told, and a D3DLIGHT2's
-    /// ("view 0, world 4").
+    /// An object that its world matrix flattens gets no light of a D3DLIGHT
+    /// that shines from a place, which can't be told in the object's space.
+    /// It gets a directional one's, and a D3DLIGHT2's ("view 0, world 4").
     #[test]
-    fn a_flattened_object_gets_no_light_of_a_d3dlight() {
-        let lit = |law: Law, world: &Matrix| {
+    fn a_flattened_object_gets_no_light_of_a_d3dlight_with_a_place() {
+        let lit_by = |law: Law, kind: u32, world: &Matrix| {
             let l = Lighting {
-                lights: vec![lamp(law, LIGHT_POINT)],
+                lights: vec![lamp(law, kind)],
                 ..Lighting::default()
             };
             Lamps::of(&l, world, &IDENTITY).light([0.0, 0.0, 1.0], [0.0, 0.0, -1.0])
         };
+        let lit = |law: Law, world: &Matrix| lit_by(law, LIGHT_POINT, world);
         let mut flat = IDENTITY;
         flat[5] = 0.0;
         assert_eq!(lit(Law::Light1, &flat).0, [0.0; 3]);
+        assert_eq!(lit_by(Law::Light1, LIGHT_DIRECTIONAL, &flat).0, [1.0; 3]);
         assert_eq!(lit(Law::Light1, &IDENTITY).0, [1.0; 3]);
         assert_eq!(lit(Law::Light2, &flat).0, [1.0; 3]);
     }
 
     /// The same for the probe's second round: cameras that turn, move and
-    /// scale, objects that are stretched and flattened ("view"), normals
-    /// that turn away from the light but not from the half-way vector
-    /// ("facing"), and up to three lights of both structures with an ambient
-    /// light and a material that glows ("lights").
+    /// scale, objects that are stretched and flattened ("view", "tilted"),
+    /// normals that turn away from the light but not from the half-way
+    /// vector ("facing"), and up to three lights of both structures with an
+    /// ambient light and a material that glows ("lights").
     #[test]
     fn old_lights_light_through_cameras_and_together_as_windows_98_does() {
         let results = include_str!(
@@ -558,7 +563,7 @@ mod tests {
             specular: [c[0], c[1], c[2], 0.0],
             ..light
         };
-        let mut checked = [0; 3];
+        let mut checked = [0; 4];
         for line in results.lines() {
             let line = line.trim();
             let Some((what, colours)) = line.split_once(": ") else {
@@ -587,6 +592,15 @@ mod tests {
                     ..base
                 };
                 (0, vec![coloured([1.0; 3], light)])
+            } else if what.starts_with("tilted, ") {
+                (view, world) = (views[n[0] as usize], worlds[n[1] as usize]);
+                let light = Light {
+                    law: law(second),
+                    kind: n[2] as u32,
+                    direction: [-0.48, 0.6, 0.64],
+                    ..base
+                };
+                (3, vec![coloured([1.0; 3], light)])
             } else if what.starts_with("facing, ") {
                 world[14] = 10.0;
                 vertices = &side;
@@ -678,7 +692,7 @@ mod tests {
             }
             checked[kind] += 1;
         }
-        assert_eq!(checked, [154, 16, 36]);
+        assert_eq!(checked, [154, 16, 36, 16]);
     }
 
     /// A D3DLIGHT2 with an infinite range lights a scaled object as it does

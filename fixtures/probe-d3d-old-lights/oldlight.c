@@ -369,6 +369,17 @@ static void views(void)
                                 atts[a][2]);
                         show(v, n);
                     }
+    /* A directional light that shines along the axis that worlds 3 and 4 stretch and flatten too. */
+    for (k = 1; k < COUNT(world_m); k++)
+        for (two = 0; two < 2; two++)
+            for (a = 0; a < 2; a++) {
+                static const float tilted[] = { -.48f, .6f, .64f };
+                matrix(D3DTRANSFORMSTATE_VIEW, view_m[a]);
+                matrix(D3DTRANSFORMSTATE_WORLD, world_m[k]);
+                place_light(light, two, 3, 1, 1, 1, at[0], tilted, atts[0], 20);
+                fprintf(out, "  tilted, view %d, world %d, %s type 3:", a, k, NAMES[two]);
+                show(v, n);
+            }
     matrix(D3DTRANSFORMSTATE_VIEW, 0);
     matrix(D3DTRANSFORMSTATE_WORLD, 0);
 }
