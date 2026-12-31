@@ -33,7 +33,8 @@ const MEASURE: u32 = 127;
 const COMPARE: u32 = 128;
 const DELETE: u32 = 129;
 const BUTTON: u32 = 130;
-pub(super) const KINDS: std::ops::RangeInclusive<u32> = 120..=130;
+const LIST_BOX: u32 = 131;
+pub(super) const KINDS: std::ops::RangeInclusive<u32> = 120..=131;
 
 /// The object's fields: the text's height and the check's style.
 const TEXT_HEIGHT: u32 = 64;
@@ -215,6 +216,14 @@ fn least_height(cpu: &mut Cpu, obj: u32) -> i32 {
 /// with the class.
 pub(super) fn create_button(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let mut vars = vec![BUTTON, cpu.ecx()];
+    vars.extend_from_slice(args);
+    start(cpu, vars, 8)
+}
+
+/// CListBox::Create(style, rectangle, parent, id)
+/// (fixtures/probe-mfc42-string-list).
+pub(super) fn create_list_box(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let mut vars = vec![LIST_BOX, cpu.ecx()];
     vars.extend_from_slice(args);
     start(cpu, vars, 8)
 }
@@ -730,7 +739,14 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             args.push(0);
             member(cpu, obj, CREATE, &args, 1)
         }
-        (BUTTON, _) => Next::Done(value),
+        (LIST_BOX, 0) => {
+            cpu.bus.guest_write_bytes(scratch, b"LISTBOX\0");
+            let mut args = vec![scratch, 0];
+            args.extend_from_slice(&t.vars[2..6]);
+            args.push(0);
+            member(cpu, obj, CREATE, &args, 1)
+        }
+        (BUTTON | LIST_BOX, _) => Next::Done(value),
         _ => Next::Done(1),
     }
 }

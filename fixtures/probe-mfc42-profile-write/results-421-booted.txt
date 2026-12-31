@@ -1,0 +1,217 @@
+title resource=0
+names: application=PROFILE key=(null) profile=PROFILE.INI
+int new: returns=1 last=2
+  file has length=2 42
+  GetProfileInt=42
+int negative: returns=1 last=4242
+  file has length=2 -7
+  GetProfileInt=-7
+int lowest: returns=1 last=4242
+  file has length=11 -2147483648
+  GetProfileString length=11 text=-2147483648 returned=1
+string new: returns=1 last=4242
+  file has length=3 Ada
+  GetProfileString length=3 text=Ada returned=1
+  GetProfileInt=0
+string empty: returns=1 last=4242
+  file has length=0 
+  GetProfileString length=0 text= returned=1
+string long: returns=1 last=4242
+  file has length=5000 abcdefghijklmnopqrstuvwxyzabcdefghijklmn
+  GetProfileString length=4095 text=abcdefghijklmnopqrstuvwxyzabcdefghijklmn returned=1
+string removed: returns=1 last=4242
+  file has length=6 (none)
+  GetProfileString length=7 text=missing returned=1
+  GetProfileString length=0 text= returned=1
+  GetProfileInt=71
+string removed again: returns=1 last=4242
+string no section left: returns=1 last=4242
+  file has length=6 (none)
+string no section there: returns=1 last=4242
+names: application=PROFILE key=Historical Writer profile=PROFILE
+string no section there: returns=0 last=4242
+  0 key PROFILE
+int new: returns=1 last=4242
+  0 key PROFILE
+  1 key Example
+  2 value Score
+  value Score: type=4 size=4 2a 00 00 00 
+  GetProfileInt=42
+int negative, other case: returns=1 last=4242
+  value Score: type=4 size=4 f9 ff ff ff 
+string over a number: returns=1 last=4242
+  value Score: type=1 size=4 41 64 61 00 
+  GetProfileString length=3 text=Ada returned=1
+int over a string: returns=1 last=4242
+  value Score: type=4 size=4 09 00 00 00 
+string empty: returns=1 last=4242
+  value Name: type=1 size=1 00 
+  GetProfileString length=0 text= returned=1
+string long: returns=1 last=4242
+  value Name: type=1 size=5001 61 62 63 64 65 66 67 68 69 6a 6b 6c 
+  GetProfileString length=5000 text=abcdefghijklmnopqrstuvwxyzabcdefghijklmn returned=1
+int no entry: returns=1 last=4242
+  value (default): type=4 size=4 05 00 00 00 
+string empty entry: returns=1 last=4242
+  value (default): type=1 size=2 78 00 
+string removed: returns=1 last=4242
+  value Name: error 2
+string removed again: returns=0 last=4242
+string removed without its section: returns=0 last=4242
+  value Name: error 2
+int section with a backslash: returns=1 last=4242
+  value Score: type=4 size=4 01 00 00 00 
+int empty section: returns=1 last=4242
+  value Score: type=4 size=4 03 00 00 00 
+  0 key PROFILE
+  1 value Score
+  1 key Example
+  2 value Score
+  2 value (default)
+  1 key Other
+  1 key One
+  2 key Two
+  3 value Score
+string section with a key in it: returns=1 last=4242
+string section with values: returns=1 last=4242
+string section again: returns=0 last=4242
+  0 key PROFILE
+  1 value Score
+  1 key Other
+int under another profile name: returns=1 last=4242
+  GetProfileInt=6
+  0 key PROFILE
+  1 value Score
+  1 key Other
+  0 key Changed
+  1 key Example
+  2 value Score
+names: application=PROFILE key=Historical Writer\Second profile=PROFILE
+int under a second key: returns=1 last=4242
+  0 key PROFILE
+  1 value Score
+  1 key Other
+  0 key Changed
+  1 key Example
+  2 value Score
+  0 key Second
+  1 key PROFILE
+  2 key Example
+  3 value Score
+string empty section, no entry: returns=1 last=4242
+  0 key PROFILE
+  1 value Score
+  1 key Other
+  0 key Changed
+  1 key Example
+  2 value Score
+  0 key Second
+title resource=1
+names: application=Titled Program key=(null) profile=TITLED.INI
+int new: returns=1 last=2
+  file has length=2 42
+  GetProfileInt=42
+int negative: returns=1 last=4242
+  file has length=2 -7
+  GetProfileInt=-7
+int lowest: returns=1 last=4242
+  file has length=11 -2147483648
+  GetProfileString length=11 text=-2147483648 returned=1
+string new: returns=1 last=4242
+  file has length=3 Ada
+  GetProfileString length=3 text=Ada returned=1
+  GetProfileInt=0
+string empty: returns=1 last=4242
+  file has length=0 
+  GetProfileString length=0 text= returned=1
+string long: returns=1 last=4242
+  file has length=5000 abcdefghijklmnopqrstuvwxyzabcdefghijklmn
+  GetProfileString length=4095 text=abcdefghijklmnopqrstuvwxyzabcdefghijklmn returned=1
+string removed: returns=1 last=4242
+  file has length=6 (none)
+  GetProfileString length=7 text=missing returned=1
+  GetProfileString length=0 text= returned=1
+  GetProfileInt=71
+string removed again: returns=1 last=4242
+string no section left: returns=1 last=4242
+  file has length=6 (none)
+string no section there: returns=1 last=4242
+names: application=Titled Program key=Historical Writer profile=Titled Program
+string no section there: returns=0 last=4242
+  0 key Titled Program
+int new: returns=1 last=4242
+  0 key Titled Program
+  1 key Example
+  2 value Score
+  value Score: type=4 size=4 2a 00 00 00 
+  GetProfileInt=42
+int negative, other case: returns=1 last=4242
+  value Score: type=4 size=4 f9 ff ff ff 
+string over a number: returns=1 last=4242
+  value Score: type=1 size=4 41 64 61 00 
+  GetProfileString length=3 text=Ada returned=1
+int over a string: returns=1 last=4242
+  value Score: type=4 size=4 09 00 00 00 
+string empty: returns=1 last=4242
+  value Name: type=1 size=1 00 
+  GetProfileString length=0 text= returned=1
+string long: returns=1 last=4242
+  value Name: type=1 size=5001 61 62 63 64 65 66 67 68 69 6a 6b 6c 
+  GetProfileString length=5000 text=abcdefghijklmnopqrstuvwxyzabcdefghijklmn returned=1
+int no entry: returns=1 last=4242
+  value (default): type=4 size=4 05 00 00 00 
+string empty entry: returns=1 last=4242
+  value (default): type=1 size=2 78 00 
+string removed: returns=1 last=4242
+  value Name: error 2
+string removed again: returns=0 last=4242
+string removed without its section: returns=0 last=4242
+  value Name: error 2
+int section with a backslash: returns=1 last=4242
+  value Score: type=4 size=4 01 00 00 00 
+int empty section: returns=1 last=4242
+  value Score: type=4 size=4 03 00 00 00 
+  0 key Titled Program
+  1 value Score
+  1 key Example
+  2 value Score
+  2 value (default)
+  1 key Other
+  1 key One
+  2 key Two
+  3 value Score
+string section with a key in it: returns=1 last=4242
+string section with values: returns=1 last=4242
+string section again: returns=0 last=4242
+  0 key Titled Program
+  1 value Score
+  1 key Other
+int under another profile name: returns=1 last=4242
+  GetProfileInt=6
+  0 key Titled Program
+  1 value Score
+  1 key Other
+  0 key Changed
+  1 key Example
+  2 value Score
+names: application=Titled Program key=Historical Writer\Second profile=Titled Program
+int under a second key: returns=1 last=4242
+  0 key Titled Program
+  1 value Score
+  1 key Other
+  0 key Changed
+  1 key Example
+  2 value Score
+  0 key Second
+  1 key Titled Program
+  2 key Example
+  3 value Score
+string empty section, no entry: returns=1 last=4242
+  0 key Titled Program
+  1 value Score
+  1 key Other
+  0 key Changed
+  1 key Example
+  2 value Score
+  0 key Second
+done

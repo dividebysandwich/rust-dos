@@ -2554,6 +2554,101 @@ fn mfc42_slices_strings_and_checks_addresses() {
     assert_eq!(run("mfc42_slices", None, &[], exe), 255);
 }
 
+/// The settings that a program keeps with WriteProfileInt and
+/// WriteProfileString, in the registry once it has named its key and in an
+/// .INI file before (fixtures/probe-mfc42-profile-write).
+#[test]
+fn mfc42_keeps_the_applications_settings() {
+    let exe = mfc42_program(|a, l| {
+        let (app, text) = (l.at(0x200), l.at(0x100));
+        let (section, entry) = (l.at(0x10), l.at(0x20));
+        let file = l.at(0x110);
+        for (i, part) in [*b"C:\\T", *b".INI"].into_iter().enumerate() {
+            a.mov(dword_ptr(file + i as u32 * 4), i32::from_le_bytes(part))?;
+        }
+        mfc42_call(a, l, 561, app, &[0])?;
+        a.mov(dword_ptr(app + 148), file as i32)?;
+        mfc42_call(a, l, 6402, app, &[section, entry, -7i32 as u32])?;
+        mfc42_call(a, l, 3521, app, &[section, entry, 71])?;
+        a.cmp(eax, -7)?;
+        check(a, false, 0)?;
+        mfc42_call(a, l, 6403, app, &[section, entry, 0])?;
+        mfc42_call(a, l, 3522, app, &[text, section, entry, l.at(0x20)])?;
+        a.mov(edx, dword_ptr(text))?;
+        a.cmp(word_ptr(edx), 0x6466)?;
+        check(a, false, 1)?;
+        // SetRegistryKey frees the name, which has to be MFC's own.
+        a.mov(dword_ptr(app + 148), 0)?;
+        mfc42_call(a, l, 6117, app, &[l.at(0x30)])?;
+        mfc42_call(a, l, 3521, app, &[section, entry, 71])?;
+        a.cmp(eax, 71)?;
+        check(a, false, 2)?;
+        mfc42_call(a, l, 6402, app, &[section, entry, 42])?;
+        a.cmp(eax, 1)?;
+        check(a, false, 3)?;
+        mfc42_call(a, l, 3521, app, &[section, entry, 71])?;
+        a.cmp(eax, 42)?;
+        check(a, false, 4)?;
+        mfc42_call(a, l, 6403, app, &[section, entry, l.at(0x10)])?;
+        mfc42_call(a, l, 3522, app, &[text, section, entry, 0])?;
+        a.mov(edx, dword_ptr(text))?;
+        a.cmp(word_ptr(edx + 4), 0x6665)?;
+        check(a, false, 5)?;
+        // Without an entry the section goes, and then there is none.
+        mfc42_call(a, l, 6403, app, &[section, 0, 0])?;
+        a.cmp(eax, 1)?;
+        check(a, false, 6)?;
+        mfc42_call(a, l, 6403, app, &[section, 0, 0])?;
+        a.test(eax, eax)?;
+        check(a, false, 7)
+    });
+    assert_eq!(run("mfc42_settings", None, &[], exe), 255);
+}
+
+/// CStringList's nodes, and a count that an archive's window has no room
+/// for (fixtures/probe-mfc42-string-list).
+#[test]
+fn mfc42_string_lists_and_counts_in_an_archive() {
+    let exe = mfc42_program(|a, l| {
+        let (list, mem, ar) = (l.at(0x100), l.at(0x200), l.at(0x300));
+        mfc42_call(a, l, 542, list, &[2])?;
+        mfc42_call(a, l, 1085, list, &[l.at(0x20)])?;
+        mfc42_call(a, l, 1085, list, &[l.at(0x10)])?;
+        // The tail, with its own copy of the text and the node before it.
+        a.cmp(eax, dword_ptr(list + 8))?;
+        check(a, false, 0)?;
+        a.mov(edx, dword_ptr(eax + 8))?;
+        a.cmp(word_ptr(edx + 4), 0x6665)?;
+        check(a, false, 1)?;
+        a.mov(edx, dword_ptr(eax + 4))?;
+        a.cmp(edx, dword_ptr(list + 4))?;
+        check(a, false, 2)?;
+        mfc42_call(a, l, 5601, list, &[])?;
+        a.cmp(dword_ptr(list + 12), 0)?;
+        check(a, false, 3)?;
+        mfc42_call(a, l, 802, list, &[])?;
+        mfc42_call(a, l, 403, mem, &[1024])?;
+        mfc42_call(a, l, 273, ar, &[mem, 0, 128, 0])?;
+        mfc42_call(a, l, 6383, ar, &[l.at(0x10), 127])?;
+        mfc42_call(a, l, 6394, ar, &[5])?;
+        // The word starts the next window, after 127 bytes.
+        a.cmp(dword_ptr(mem + 20), 127)?;
+        check(a, false, 4)?;
+        a.mov(edx, dword_ptr(ar + 36))?;
+        a.sub(edx, dword_ptr(ar + 44))?;
+        a.cmp(edx, 2)?;
+        check(a, false, 5)?;
+        // Whole windows leave an empty one.
+        mfc42_call(a, l, 6383, ar, &[l.at(0x10), 126 + 256])?;
+        a.cmp(dword_ptr(mem + 20), 127 + 128 + 256)?;
+        check(a, false, 6)?;
+        a.mov(edx, dword_ptr(ar + 36))?;
+        a.cmp(edx, dword_ptr(ar + 44))?;
+        check(a, false, 7)
+    });
+    assert_eq!(run("mfc42_string_list", None, &[], exe), 255);
+}
+
 /// CFile::Open of an absent file fills the exception, and ReportError
 /// goes to the DoMessageBox of the program's own CWinApp.
 #[test]

@@ -1,5 +1,6 @@
 //! CArchive store mode on a growing CMemFile. See the Windows 98 SE
-//! observations in fixtures/probe-mfc42-archive.
+//! observations in fixtures/probe-mfc42-archive and
+//! fixtures/probe-mfc42-string-list.
 
 use super::{Cpu, address, empty, get, msvcrt, put, release, state, string_bytes};
 
@@ -175,26 +176,72 @@ pub(super) fn write_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             prefix.extend(len.to_le_bytes());
         }
     }
+    store(cpu, ar, &prefix)?;
+    store(cpu, ar, &bytes)?;
+    Some(ar)
+}
+
+/// Write(data, count).
+pub(super) fn write(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let bytes = msvcrt::bytes(cpu, args[0], args[1])?;
+    store(cpu, cpu.ecx(), &bytes)?;
+    Some(0)
+}
+
+/// WriteCount(count): a word, or FFFFh and a double word. A part that
+/// doesn't fit in the rest of the window goes into the next one.
+pub(super) fn write_count(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let ar = cpu.ecx();
+    if args[0] < 0xffff {
+        store_whole(cpu, ar, &(args[0] as u16).to_le_bytes())?;
+    } else {
+        store_whole(cpu, ar, &[0xff; 2])?;
+        store_whole(cpu, ar, &args[0].to_le_bytes())?;
+    }
+    Some(0)
+}
+
+fn check_store(cpu: &mut Cpu, ar: u32) -> Option<()> {
     if get(cpu, ar + FILE) == 0 || get(cpu, ar + SIZE) == 0 || get(cpu, ar + 20) != 0 {
         super::super::fatal(cpu, "MFC42 write outside an open archive", None);
         return None;
     }
-    for mut rest in [prefix.as_slice(), bytes.as_slice()] {
-        while !rest.is_empty() {
-            let at = get(cpu, ar + CUR);
-            let spare = get(cpu, ar + END).checked_sub(at)? as usize;
-            if spare == 0 {
-                commit(cpu, ar)?;
-                continue;
-            }
-            let n = rest.len().min(spare);
-            cpu.bus.guest_write_bytes(at, &rest[..n]);
-            put(cpu, ar + CUR, at + n as u32);
-            rest = &rest[n..];
-            if n == spare {
-                commit(cpu, ar)?;
-            }
-        }
+    Some(())
+}
+
+fn store_whole(cpu: &mut Cpu, ar: u32, bytes: &[u8]) -> Option<()> {
+    check_store(cpu, ar)?;
+    let spare = get(cpu, ar + END).checked_sub(get(cpu, ar + CUR))?;
+    if (spare as usize) < bytes.len() {
+        commit(cpu, ar)?;
     }
-    Some(ar)
+    store(cpu, ar, bytes)
+}
+
+// A full window stays until more comes. Windows then writes the whole
+// windows of the rest straight to the file and starts a new one, also
+// when nothing is left for it. See fixtures/probe-mfc42-string-list.
+fn store(cpu: &mut Cpu, ar: u32, bytes: &[u8]) -> Option<()> {
+    check_store(cpu, ar)?;
+    let size = get(cpu, ar + SIZE) as usize;
+    let spare = get(cpu, ar + END).checked_sub(get(cpu, ar + CUR))? as usize;
+    let (first, rest) = bytes.split_at(bytes.len().min(spare));
+    append(cpu, ar, first);
+    if rest.is_empty() {
+        return Some(());
+    }
+    commit(cpu, ar)?;
+    let mut windows = rest.chunks_exact(size);
+    for window in windows.by_ref() {
+        append(cpu, ar, window);
+        commit(cpu, ar)?;
+    }
+    append(cpu, ar, windows.remainder());
+    Some(())
+}
+
+fn append(cpu: &mut Cpu, ar: u32, bytes: &[u8]) {
+    let at = get(cpu, ar + CUR);
+    cpu.bus.guest_write_bytes(at, bytes);
+    put(cpu, ar + CUR, at + bytes.len() as u32);
 }

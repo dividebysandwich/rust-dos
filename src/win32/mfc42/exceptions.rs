@@ -8,8 +8,8 @@ use super::super::user32;
 use super::super::user32::window as win;
 use super::disk::kernel;
 use super::{
-    APP_NAME, Cpu, WS_CHILD, address, get, hwnd, index, member, put, resource_text, state,
-    string_bytes, stubs, thread,
+    APP_NAME, Cpu, MODULE_NAME, WS_CHILD, address, get, hwnd, index, member, put, resource_text,
+    state, string_bytes, stubs, thread,
 };
 
 pub(super) const REPORT: u32 = 72;
@@ -287,6 +287,19 @@ pub(super) fn do_message_box(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     task::start(cpu, task::MFC42, vars, 260)
 }
 
+/// CWnd::MessageBox(text, title, type): the window's own box, titled with
+/// the application's name if the title is NULL
+/// (fixtures/probe-mfc42-string-list).
+pub(super) fn window_message_box(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let window = hwnd(cpu, cpu.ecx());
+    let title = match args[1] {
+        0 => get(cpu, state() + MODULE_NAME),
+        title => title,
+    };
+    let vars = vec![BOX, 2, window, args[0], title, args[2]];
+    task::start(cpu, task::MFC42, vars, 0)
+}
+
 // The last active popup of the main window owns the box, or without a
 // main window that of the active window (fixtures/probe-mfc42-exceptions).
 // A main window that has an owner owns the box itself, as USER32 keeps
@@ -299,6 +312,15 @@ pub(super) fn box_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     if t.var(1) == 0 {
         return match t.step {
             0 => app_box(cpu, &t.vars[2..5], 1),
+            _ => Next::Done(value),
+        };
+    }
+    if t.var(1) == 2 {
+        return match t.step {
+            0 => {
+                let show = user32::address_of(cpu, "MessageBoxA");
+                Next::call(show, &t.vars[2..6], 1)
+            }
             _ => Next::Done(value),
         };
     }

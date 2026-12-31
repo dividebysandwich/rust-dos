@@ -13,6 +13,8 @@ mod exchange;
 mod fonts;
 mod lists;
 mod messages;
+mod profile;
+mod string_list;
 mod strings;
 mod targets;
 mod thread;
@@ -162,6 +164,20 @@ pub static DLL: Dll = Dll {
             ordinal: 0,
             size: checks::ENTRIES,
         },
+        // Its name is too long for runtime_var.
+        Var {
+            name: "CCriticalSection_class",
+            ordinal: 1804,
+            size: 48,
+        },
+        runtime_var("CPen_class", 1901),
+        runtime_var("CRgn_class", 1914),
+        runtime_var("CStringList_class", 1935),
+        Var {
+            name: "StringListTable",
+            ordinal: 0,
+            size: string_list::TABLE_SIZE,
+        },
     ],
     init: Some(init),
     term: None,
@@ -300,6 +316,10 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         (48, "CSpinButtonCtrl", 64, window_type, 0),
         (49, "CStatic", 64, window_type, 0),
         (52, "CImageList", 8, object_type, resolve(bus, "CreateImageList")?),
+        (58, "CCriticalSection", 32, resolve(bus, "SyncObjectClass")?, 0),
+        (59, "CPen", 8, resolve(bus, "GdiClass")?, 0),
+        (60, "CRgn", 8, resolve(bus, "GdiClass")?, 0),
+        (61, "CStringList", 28, object_type, resolve(bus, "CreateCStringList")?),
     ];
     let library_methods = [
         (0, resolve(bus, "DynLinkClass")?),
@@ -350,16 +370,19 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
     }
     // The default module starts with MFC itself as the last library.
     // Keep only the serial classes we implement, in their observed
-    // order. See fixtures/probe-mfc42-dynlink.
+    // order. See fixtures/probe-mfc42-dynlink and
+    // fixtures/probe-mfc42-string-list.
     let table = library_table();
     let system = table + 64;
+    let strings = stubs::var_address(index(), 61);
     let list = stubs::var_address(index(), 19);
     let array = stubs::var_address(index(), 25);
     for (slot, handler) in library_methods {
         process.memory.write_32(bus, table + slot * 4, handler)?;
     }
+    process.memory.write_32(bus, strings + 20, list)?;
     process.memory.write_32(bus, list + 20, array)?;
-    let fields = library_fields(DLL.base, DLL.base, list, 0, 1, 0);
+    let fields = library_fields(DLL.base, DLL.base, strings, 0, 1, 0);
     for (i, word) in fields.into_iter().enumerate() {
         process.memory.write_32(bus, system + i as u32 * 4, word)?;
     }
@@ -370,7 +393,7 @@ fn init(bus: &mut crate::bus::Bus, process: &mut super::Process) -> Option<()> {
         let text = class + 24;
         process.memory.write(bus, text, name.as_bytes())?;
         let schema = match name {
-            "CObList" | "CObArray" => 0,
+            "CObList" | "CObArray" | "CStringList" => 0,
             _ => 0xffff,
         };
         for (i, field) in [text, size, schema, create, base].into_iter().enumerate() {
@@ -440,8 +463,8 @@ static APIS: &[Api] = &[
     api("CString_concat", 924, 3, string_concat),
     api("CTime_GetCurrentTime", 3811, 1, current_time),
     api("CTime_Format", 2820, 2, format_time),
-    api("CWinApp_SetRegistryKey", 6117, 1, set_registry_key),
-    api("CWinApp_GetProfileInt", 3521, 3, profile_int),
+    api("CWinApp_SetRegistryKey", 6117, 1, profile::set_registry_key),
+    api("CWinApp_GetProfileInt", 3521, 3, profile::get_int),
     api("AfxRegisterWndClass", 1233, 4, register_class),
     api("CWnd_CreateRect", 6442, 8, create_rect),
     api("CWnd_CreateEx", 2152, 11, create_window),
@@ -508,7 +531,7 @@ static APIS: &[Api] = &[
     api("DialogCancelCommand", 0, 0, dialog_cancel_command),
     api("DialogTargetMap", 0, 0, dialog_target_map),
     api("DialogEndMap", 0, 0, |_, _| Some(0)),
-    api("CWinApp_GetProfileString", 3522, 4, profile_string),
+    api("CWinApp_GetProfileString", 3522, 4, profile::get_string),
     api("CSingleLock_ctor", 521, 2, single_lock),
     api("CSingleLock_Lock", 4167, 1, lock),
     api("CSingleLock_Unlock", 6307, 0, unlock),
@@ -610,7 +633,7 @@ static APIS: &[Api] = &[
     class_api::<15>("ClientDCClass"),
     class_api::<16>("PaintDCClass"),
     class_method::<17>("GdiClass", 3626),
-    class_api::<18>("PtrListClass"),
+    class_method::<18>("PtrListClass", 3702),
     class_api::<19>("ObListClass"),
     Api {
         ordinal: 3614,
@@ -881,6 +904,27 @@ static APIS: &[Api] = &[
     api("CCheckListBox_OnLBSetItemHeight", 4753, 2, checks::on_set_item_height),
     api("CWnd_ExecuteDlgInit", 2719, 1, dialog_init::execute_named),
     api("CWnd_ExecuteDlgInitData", 2718, 1, dialog_init::execute_data),
+    api("CWinApp_WriteProfileInt", 6402, 3, profile::write_int),
+    api("CWinApp_WriteProfileString", 6403, 3, profile::write_string),
+    api("CPtrList_AddTail", 1083, 1, add_tail),
+    api("CPtrList_RemoveAll", 5600, 0, remove_all),
+    api("CStringList_ctor", 542, 1, string_list::construct),
+    api("CStringList_dtor", 802, 0, string_list::destroy),
+    api("CStringList_AddTail", 1085, 1, string_list::add_tail),
+    api("CStringList_RemoveAll", 5601, 0, string_list::clear),
+    api("CreateCStringList", 0, 0, string_list::create),
+    api("DeleteCStringList", 0, 1, string_list::delete),
+    api("CArchive_Write", 6383, 2, archive::write),
+    api("CArchive_WriteCount", 6394, 1, archive::write_count),
+    api("CArchive_Read", 5440, 2, disk::read),
+    api("CArchive_ReadCount", 5450, 0, disk::read_count),
+    api("CDC_DeleteDC", 2405, 0, dc_delete),
+    api("CWnd_MessageBox", 4224, 3, exceptions::window_message_box),
+    api("CListBox_Create", 2099, 4, checks::create_list_box),
+    class_method::<58>("CriticalSectionClass", 3584),
+    class_method::<59>("PenClass", 3693),
+    class_method::<60>("RgnClass", 3706),
+    class_api::<61>("StringListClass"),
 ];
 
 // Between the dialog message maps and the graphics wrappers. The
@@ -1384,7 +1428,13 @@ fn app_dtor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         }
         put(cpu, state() + MODULE_NAME, 0);
         clear_temporaries(cpu);
-        let key = state() + 0x1118;
+        let own = cpu.ecx().wrapping_add(thread::REGISTRY_KEY);
+        let vendor = get(cpu, own);
+        if vendor != 0 {
+            msvcrt::heap_free(cpu, vendor);
+            put(cpu, own, 0);
+        }
+        let key = state() + profile::OLD_KEY;
         release(cpu, key);
         put(cpu, key, 0);
         put(cpu, state() + 4, 0);
@@ -2335,6 +2385,22 @@ fn drop_chain(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }
 fn add_head(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let node = add_node(cpu, true)?;
+    if node != 0 {
+        put(cpu, node.wrapping_add(8), args[0]);
+    }
+    Some(node)
+}
+// See fixtures/probe-mfc42-string-list.
+fn add_tail(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let node = add_node(cpu, false)?;
+    if node != 0 {
+        put(cpu, node.wrapping_add(8), args[0]);
+    }
+    Some(node)
+}
+// A node at the list's head or tail, whose data the caller sets.
+fn add_node(cpu: &mut Cpu, at_head: bool) -> Option<u32> {
     let obj = cpu.ecx();
     let mut node = get(cpu, obj.wrapping_add(16));
     if node == 0 {
@@ -2351,16 +2417,18 @@ fn add_head(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     let next = get(cpu, node);
     put(cpu, obj.wrapping_add(16), next);
-    let head = get(cpu, obj.wrapping_add(4));
-    put(cpu, node, head);
-    put(cpu, node.wrapping_add(4), 0);
-    put(cpu, node.wrapping_add(8), args[0]);
-    if head == 0 {
-        put(cpu, obj.wrapping_add(8), node);
+    // The fields of the end that it joins and of the other end, and the
+    // links that lead from it to its neighbor and back.
+    let (near, far, out, back) = if at_head { (4, 8, 0, 4) } else { (8, 4, 4, 0) };
+    let neighbor = get(cpu, obj.wrapping_add(near));
+    put(cpu, node.wrapping_add(out), neighbor);
+    put(cpu, node.wrapping_add(back), 0);
+    if neighbor == 0 {
+        put(cpu, obj.wrapping_add(far), node);
     } else {
-        put(cpu, head.wrapping_add(4), node);
+        put(cpu, neighbor.wrapping_add(back), node);
     }
-    put(cpu, obj.wrapping_add(4), node);
+    put(cpu, obj.wrapping_add(near), node);
     let count = get(cpu, obj.wrapping_add(12));
     put(cpu, obj.wrapping_add(12), count.wrapping_add(1));
     Some(node)
@@ -2777,70 +2845,6 @@ fn deflate_rect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         put(cpu, p, edge.wrapping_add(delta));
     }
     Some(0)
-}
-
-// SetRegistryKey copies its input. The ANSI application profile lives
-// in the current user's Software key under the executable base name.
-fn set_registry_key(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let vendor = msvcrt::cstr(cpu, args[0])?;
-    let key = state() + 0x1118;
-    if get(cpu, key) == 0 {
-        let nil = empty(cpu);
-        put(cpu, key, nil);
-    }
-    assign(cpu, key, &vendor)?;
-    Some(0)
-}
-
-// A missing entry supplies the caller's default. An interrupted read
-// must instead return to the dispatcher without touching guest memory.
-fn profile_data<'a>(cpu: &'a mut Cpu, args: &[u32]) -> Option<Option<&'a [u8]>> {
-    use super::registry::{self, HKEY_CURRENT_USER, Open};
-
-    let vendor = get(cpu, state() + 0x1118);
-    if vendor == 0 {
-        super::fatal(cpu, "MFC42 file-backed profile", None);
-        return None;
-    }
-    let vendor = crate::dosstr::from_bytes(&msvcrt::cstr(cpu, vendor)?);
-    let section = crate::dosstr::from_bytes(&msvcrt::cstr(cpu, args[0])?);
-    let name = crate::dosstr::from_bytes(&msvcrt::cstr(cpu, args[1])?);
-    let exe = &process(cpu).name;
-    let base = exe.rsplit_once('.').map_or(exe.as_str(), |(stem, _)| stem);
-    let path = format!("Software\\{vendor}\\{base}\\{section}");
-    let registry = registry::get(cpu);
-    let Open::Key(user) = registry.open(HKEY_CURRENT_USER, 0) else {
-        return Some(None);
-    };
-    let (key, _) = registry.create(user, &path);
-    Some(
-        registry
-            .value(key, &name)
-            .map(|value| value.data.as_slice()),
-    )
-}
-fn profile_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let text = match profile_data(cpu, &args[1..])? {
-        Some(data) => data.split(|&b| b == 0).next().unwrap_or_default().to_vec(),
-        None if args[3] != 0 => msvcrt::cstr(cpu, args[3])?,
-        None => Vec::new(),
-    };
-    let nil = empty(cpu);
-    put(cpu, args[0], nil);
-    assign(cpu, args[0], &text)
-}
-fn profile_int(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(data) = profile_data(cpu, args)? else {
-        return Some(args[2]);
-    };
-    // MFC reads up to four bytes even from non-DWORD entries.
-    // The high bytes of short values are unspecified. Zero them.
-    let mut bytes = [0; 4];
-    if data.len() > bytes.len() {
-        return Some(args[2]);
-    }
-    bytes[..data.len()].copy_from_slice(data);
-    Some(u32::from_le_bytes(bytes))
 }
 
 // AfxRegisterWndClass reuses one buffer for the generated name.
@@ -3311,6 +3315,17 @@ fn detach_graphics(cpu: &mut Cpu, map: u32) -> u32 {
 }
 fn dc_detach(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(detach_graphics(cpu, DCS))
+}
+// DeleteDC deletes the DC and lets go of it. Without one it does nothing,
+// not even to the last error. See fixtures/probe-mfc42-string-list.
+fn dc_delete(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    if get(cpu, cpu.ecx().wrapping_add(4)) == 0 {
+        return Some(0);
+    }
+    let dc = detach_graphics(cpu, DCS);
+    let deleted = super::gdi32::dc::delete_dc(cpu, &[dc])?;
+    super::set_last_error(cpu, 0);
+    Some(deleted)
 }
 fn gdi_detach(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     let handle = detach_graphics(cpu, GDI_OBJECTS);
