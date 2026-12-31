@@ -315,12 +315,15 @@ fn kept_setup(
 }
 
 /// `Setup::own_lights` for the device `d` and the lights that are on in
-/// `viewport`. No card has a parallel point light.
+/// `viewport`. No card has a parallel point light, or takes more lights
+/// than `caps::LIGHTS`.
 fn own_lights(cpu: &mut Cpu, d: &Device, viewport: u32) -> bool {
+    const MOST: usize = crate::toadforce::caps::LIGHTS as usize;
     let lights = super::light::lights_of(cpu, viewport);
     let (world, view) = (&d.transforms[1], &d.transforms[2]);
     let parallel = |l: &Light| l.kind == pipeline::LIGHT_PARALLELPOINT;
-    super::old_light::as_seven(&lights, world, view).is_none_or(|l| l.iter().any(parallel))
+    super::old_light::as_seven(&lights, world, view)
+        .is_none_or(|l| l.len() > MOST || l.iter().any(parallel))
 }
 
 /// Whether a draw of a device of `version` lights its vertices, with
@@ -2111,13 +2114,21 @@ mod tests {
                 ..D3dObject::default()
             })
         };
-        let viewports = [vec![old], vec![parallel], vec![sun], vec![]].map(viewport);
+        let viewports = [
+            vec![old],
+            vec![parallel],
+            vec![sun],
+            vec![],
+            vec![sun; 8],
+            vec![sun; 9],
+        ]
+        .map(viewport);
         let mut d = Device::new(3, 0, 0, 0, 2);
         let own = |cpu: &mut Cpu, d: &Device| viewports.map(|v| own_lights(cpu, d, v));
-        assert_eq!(own(&mut cpu, &d), [true, true, false, false]);
+        assert_eq!(own(&mut cpu, &d), [true, true, false, false, false, true]);
         // An object scaled along x.
         d.transforms[1][0] = 2.0;
-        assert_eq!(own(&mut cpu, &d), [true, true, true, false]);
+        assert_eq!(own(&mut cpu, &d), [true, true, true, false, true, true]);
     }
 
     /// D3DRENDERSTATE_WRAPU and WRAPV are the first set's u and v

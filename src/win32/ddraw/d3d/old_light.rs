@@ -7,17 +7,19 @@
 //!   with the world matrix's inverse, and its direction with the
 //!   transpose. It has no range. With d the distance in that space, it
 //!   fades by `1 / (a0 + a1 * d + a2 * d * d)`, or not at all where that
-//!   sum is 0. Its highlight is of one half-way vector for the whole
-//!   object, made of the ways from the object's origin to the light and to
-//!   the eye, and that of a point or spot light is divided by d. A type
-//!   that isn't one of the other three's is a point light. An object that
-//!   the world matrix flattens gets light from a directional one only.
+//!   sum is 1 or less. A spot fades evenly from its inner angle to its
+//!   outer one, whatever its falloff. Its highlight is of one half-way
+//!   vector for the whole object, made of the ways from the object's
+//!   origin to the light and to the eye, and that of a point or spot light
+//!   is divided by d. A type that isn't one of the other three's is a point
+//!   light. An object that the world matrix flattens gets light from a
+//!   directional one only.
 //! - Direct3D 5's D3DLIGHT2 shines on the vertex where it is in the world,
 //!   and the ways to the light and the eye are turned back by the world
 //!   matrix's rows, brought to a length of 1. With n the share of its range
-//!   left, `(range - d) / range`, it fades by `a0 + a1 * n + a2 * n * n`. A
-//!   range of 0 leaves it no light. Its highlight has a half-way vector for
-//!   each vertex.
+//!   left, `(range - d) / range`, it fades by `a0 + a1 * n + a2 * n * n`,
+//!   which takes light away where it is below 0. A range of 0 leaves it no
+//!   light. Its highlight has a half-way vector for each vertex.
 //!
 //! The eye's place comes from the transpose of the matrix to camera space,
 //! where the inverse would be right for one that scales too.
@@ -136,7 +138,7 @@ impl Lamps {
                     from_origin,
                     range: light.range,
                     attenuation: light.attenuation,
-                    falloff: light.falloff,
+                    falloff: if first { 1.0 } else { light.falloff },
                     inner: math::cos(light.theta / 2.0),
                     outer: math::cos(light.phi / 2.0),
                     half: normalize(sum(from_origin, eye_there)),
@@ -175,7 +177,7 @@ impl Lamps {
                     let [a0, a1, a2] = lamp.attenuation;
                     let reach = if lamp.law == Law::Light1 {
                         let under = a0 + a1 * d + a2 * d * d;
-                        if under > 0.0 { 1.0 / under } else { 1.0 }
+                        if under > 1.0 { 1.0 / under } else { 1.0 }
                     } else {
                         // All of an infinite range is left.
                         let left = 1.0 - d / lamp.range;
@@ -202,10 +204,10 @@ impl Lamps {
             };
             let factor = reach * cone;
             let facing = dot(n, to);
-            if !(factor > 0.0 && facing > 0.0) {
+            if factor == 0.0 || factor.is_nan() || facing.is_nan() || facing <= 0.0 {
                 continue;
             }
-            let factor = factor.min(math::POW_MAX);
+            let factor = factor.clamp(-math::POW_MAX, math::POW_MAX);
             for (sum, c) in lit.iter_mut().zip(lamp.diffuse) {
                 *sum += c * facing * factor;
             }
@@ -328,7 +330,10 @@ mod tests {
             let line = line.trim();
             let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
             // The second round has tests of its own.
-            if ["view", "tilted,", "facing,", "lights", "set", "version"].contains(&word) {
+            let second = [
+                "view", "tilted,", "facing,", "lights", "cone,", "under,", "set", "version",
+            ];
+            if second.contains(&word) {
                 continue;
             }
             let (what, colours) = match rest.split_once(": ") {
@@ -476,6 +481,89 @@ mod tests {
         assert!(sevens > 0);
     }
 
+    /// Normals of other lengths than 1 light by as much more, and the
+    /// cosine of a highlight stops at 1, in the lines whose normals turn
+    /// away from the light ("directional" and "point").
+    #[test]
+    fn a_normals_length_counts_as_on_windows_98() {
+        let results = include_str!(
+            "../../../../fixtures/probe-d3d-old-lights/results-voodoo3-win98se-86box.txt"
+        );
+        let mut checked = 0;
+        for line in results.lines() {
+            if !(line.starts_with("  directional ") || line.starts_with("  point")) {
+                continue;
+            }
+            let (what, colours) = line.split_once(": ").unwrap();
+            let after = |word: &str| -> f32 {
+                let rest = what.split_once(word).unwrap().1.trim_start();
+                rest.split(',').next().unwrap().parse().unwrap()
+            };
+            let grey = [0.5; 4];
+            let light = Light {
+                law: if what.contains("D3DLIGHT2") {
+                    Law::Light2
+                } else {
+                    Law::Light1
+                },
+                diffuse: grey,
+                specular: grey,
+                attenuation: [1.0, 0.0, 0.0],
+                ..Light::default()
+            };
+            let light = if what.contains("point") {
+                Light {
+                    kind: LIGHT_POINT,
+                    position: [0.0, 0.0, -9.5],
+                    range: after("range"),
+                    ..light
+                }
+            } else {
+                Light {
+                    kind: LIGHT_DIRECTIONAL,
+                    direction: [0.0, 0.0, 1.0],
+                    ..light
+                }
+            };
+            let length = after("length");
+            let setup = Setup {
+                lighting: Some(Lighting {
+                    lights: vec![light],
+                    material: Material {
+                        diffuse: grey,
+                        specular: grey,
+                        power: after("power"),
+                        ..Material::default()
+                    },
+                    specular: true,
+                    local_viewer: true,
+                    old: true,
+                    ..Lighting::default()
+                }),
+                ..Setup::default()
+            };
+            let layout = Layout::of(FVF_XYZ | FVF_NORMAL).unwrap();
+            let (colours, _) = colours.split_once(" | drawn").unwrap();
+            for entry in colours.split(" | ").skip(1) {
+                let words: Vec<&str> = entry.split(' ').collect();
+                let angle = words[0].parse::<f32>().unwrap().to_radians();
+                let vertex = Vertex {
+                    position: [0.0, 0.0, 0.5, 1.0],
+                    normal: [angle.sin() * length, 0.0, -angle.cos() * length],
+                    ..Vertex::default()
+                };
+                let out = process(&setup, &[vertex], &layout);
+                for (got, want) in [(out[0].diffuse, words[1]), (out[0].specular, words[2])] {
+                    let got = color(got) & 0xFF;
+                    let want = u32::from_str_radix(want, 16).unwrap() & 0xFF;
+                    assert!(got.abs_diff(want) <= 1, "{angle} {got:02X}: {line}");
+                }
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, 84 * 11);
+    }
+
     /// SetLight takes what it does there in the lines of the second round
     /// that try structures, types and ranges ("set").
     #[test]
@@ -495,7 +583,7 @@ mod tests {
             assert_eq!(takes, result.starts_with("00000000,"), "{line}");
             taken[takes as usize] += 1;
         }
-        assert_eq!(taken, [9, 13]);
+        assert_eq!(taken, [15, 16]);
     }
 
     /// A light at 0, 0, -5.
@@ -538,7 +626,9 @@ mod tests {
     /// scale, objects that are stretched and flattened ("view", "tilted"),
     /// normals that turn away from the light but not from the half-way
     /// vector ("facing"), and up to three lights of both structures with an
-    /// ambient light and a material that glows ("lights").
+    /// ambient light and a material that glows ("lights"). Then narrow
+    /// cones of several falloffs ("cone"), and attenuations that give less
+    /// than 0, over an ambient light ("under").
     #[test]
     fn old_lights_light_through_cameras_and_together_as_windows_98_does() {
         let results = include_str!(
@@ -575,6 +665,10 @@ mod tests {
         let side: Vec<_> = [0.2f32, 0.05, 0.0, -0.05, -0.1, -0.3, -0.6]
             .map(|c| ([0.0; 3], [c, 0.0, -(1.0 - c * c).sqrt()]))
             .to_vec();
+        let grid: Vec<_> = (0..12)
+            .map(|i| ((i % 4 * 2 - 3) as f32, (i / 4 * 2 - 2) as f32))
+            .map(|(x, y)| ([x, y, 0.0], [0.0, 0.0, -1.0]))
+            .collect();
         let base = Light {
             attenuation: [1.0, 0.0, 0.0],
             range: 1000.0,
@@ -589,7 +683,7 @@ mod tests {
             specular: [c[0], c[1], c[2], 0.0],
             ..light
         };
-        let mut checked = [0; 4];
+        let mut checked = [0; 6];
         for line in results.lines() {
             let line = line.trim();
             let Some((what, colours)) = line.split_once(": ") else {
@@ -618,6 +712,32 @@ mod tests {
                     ..base
                 };
                 (0, vec![coloured([1.0; 3], light)])
+            } else if what.starts_with("cone, ") {
+                world = worlds[n[0] as usize];
+                vertices = &grid;
+                let light = Light {
+                    law: law(second),
+                    kind: n[1] as u32,
+                    position: [0.5, -1.0, -5.0],
+                    direction: [0.1, 0.3, 1.0],
+                    theta: 0.5,
+                    phi: 1.0,
+                    falloff: n[2],
+                    ..base
+                };
+                (4, vec![coloured([1.0; 3], light)])
+            } else if what.starts_with("under, ") {
+                material.ambient = [1.0, 1.0, 1.0, 0.0];
+                ambient = [128.0 / 255.0; 4];
+                let light = Light {
+                    law: law(second),
+                    kind: n[0] as u32,
+                    position: [4.0, 0.0, -3.0],
+                    attenuation: [n[1], n[2], n[3]],
+                    range: 20.0,
+                    ..base
+                };
+                (5, vec![coloured([1.0; 3], light)])
             } else if what.starts_with("tilted, ") {
                 (view, world) = (views[n[0] as usize], worlds[n[1] as usize]);
                 let light = Light {
@@ -701,7 +821,7 @@ mod tests {
                 let (diffuse, specular) = want.split_once('/').unwrap();
                 // At the eye a point light of D3DLIGHT2 gives no highlight
                 // on Windows.
-                let at_eye = kind == 2 && vertices[i].0 == [0.0; 3];
+                let at_eye = (kind == 2 || kind == 5 && second) && vertices[i].0 == [0.0; 3];
                 let both = [
                     (got.diffuse, diffuse, false),
                     (got.specular, specular, at_eye),
@@ -718,7 +838,7 @@ mod tests {
             }
             checked[kind] += 1;
         }
-        assert_eq!(checked, [154, 16, 36, 16]);
+        assert_eq!(checked, [154, 16, 36, 16, 60, 20]);
     }
 
     /// A D3DLIGHT2 with an infinite range lights a scaled object as it does

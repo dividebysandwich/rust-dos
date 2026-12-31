@@ -198,6 +198,62 @@ mod tests {
     use super::super::pipeline::LIGHT_DIRECTIONAL;
     use super::*;
 
+    /// SetLight and GetLight give what they do on Windows 98 SE in the
+    /// probe's "set" lines: a structure's own size comes back into a buffer
+    /// of either, and a refused light leaves the one before.
+    #[test]
+    fn a_light_comes_back_in_the_structure_it_was_set_with() {
+        use crate::win32::ddraw::{Object, add_object};
+        let mut cpu = crate::win32::test_machine::spinning("d3d-old-light-get");
+        let at = cpu.esp() - 0x100;
+        let ddraw = add_object(&mut cpu, Object::default());
+        let object = super::super::D3dObject {
+            light: Some(LightObject::default()),
+            ..Default::default()
+        };
+        super::super::add(&mut cpu, ddraw, object, super::super::V_LIGHT, at).unwrap();
+        let this = cpu.bus.guest_read_32(at);
+        let results = include_str!(
+            "../../../../fixtures/probe-d3d-old-lights/results-voodoo3-win98se-86box.txt"
+        );
+        let mut checked = 0;
+        for line in results.lines().filter(|l| l.starts_with("  set ")) {
+            let (what, result) = line.split_once(": ").unwrap();
+            let number = |text: &str, word: &str| -> String {
+                let rest = text.split_once(&format!("{word} ")).unwrap().1;
+                rest.split([' ', ',']).next().unwrap().to_string()
+            };
+            let range = |text: &str| number(text, "range").parse::<f32>().unwrap().to_bits();
+            let mut words = [0; 20];
+            words[0] = number(what, "set").parse().unwrap();
+            words[1] = number(what, "type").parse().unwrap();
+            words[12] = range(what);
+            words[19] = number(what, "flags").parse().unwrap();
+            write_dwords(&mut cpu, at, &words);
+            let mut parts = result.split(", ");
+            let hex = |text: &str| u32::from_str_radix(text, 16).unwrap();
+            let set = set_light(&mut cpu, &[this, at]);
+            assert_eq!(set, Some(hex(parts.next().unwrap())), "{line}");
+            for size in [SIZE1, SIZE2] {
+                let part = parts.next().unwrap();
+                write_dwords(&mut cpu, at, &[0xEEEE_EEEE; 20]);
+                write_dwords(&mut cpu, at, &[size]);
+                let hr = get_light(&mut cpu, &[this, at]);
+                assert_eq!(hr, Some(hex(&number(part, &format!("get {size}")))));
+                let got = read_dwords::<20>(&mut cpu, at);
+                let want = [
+                    number(part, "size").parse().unwrap(),
+                    number(part, "type").parse().unwrap(),
+                    range(part),
+                    hex(&number(part, "flags")),
+                ];
+                assert_eq!([got[0], got[1], got[12], got[19]], want, "{line}");
+                checked += 1;
+            }
+        }
+        assert_eq!(checked, 66);
+    }
+
     /// A light from a state that doesn't say which structure it was set
     /// with still lights: a point light with a range of 0, which had no
     /// limit when the state was saved, gives nothing as a D3DLIGHT2.

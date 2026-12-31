@@ -457,6 +457,68 @@ static void several(void)
         IDirect3DLight_Release(all[i]);
 }
 
+/* Narrow cones, which tell a spot from a point light: which way they point
+   on an object that the world matrix leaves, turns, scales or stretches,
+   and what falls off between the two angles. */
+static void cones(void)
+{
+    static const float worlds[][16] = {
+        { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1 },
+        { .8f, 0, .6f, 0, 0, 1, 0, 0, -.6f, 0, .8f, 0, 0, 0, 4, 1 },
+        { 2, 0, 0, 0, 0, 2, 0, 0, 0, 0, 2, 0, 0, 0, 4, 1 },
+        { 1, 0, 0, 0, 0, 2, 0, 0, 0, 0, 1, 0, 0, 0, 4, 1 },
+    };
+    static const struct { int two, type; } kinds[] = { { 0, 2 }, { 0, 0 }, { 0, 5 }, { 0, 6 }, { 1, 2 } };
+    static const float falloffs[] = { 0, 1, 3 };
+    VERTEX v[12];
+    int i, k, f, w;
+    memset(v, 0, sizeof v);
+    for (i = 0; i < 12; i++)
+        v[i].x = (float)(i % 4 * 2 - 3), v[i].y = (float)(i / 4 * 2 - 2), v[i].nz = -1;
+    set_material(1, 0, 1, 3);
+    for (w = 0; w < COUNT(worlds); w++)
+        for (k = 0; k < COUNT(kinds); k++)
+            for (f = 0; f < COUNT(falloffs); f++) {
+                D3DLIGHT2 l;
+                HRESULT hr;
+                matrix(D3DTRANSFORMSTATE_WORLD, worlds[w]);
+                memset(&l, 0, sizeof l);
+                l.dwSize = kinds[k].two ? sizeof l : sizeof(D3DLIGHT);
+                l.dltType = kinds[k].type;
+                l.dcvColor.r = l.dcvColor.g = l.dcvColor.b = 1;
+                l.dvPosition.x = .5f, l.dvPosition.y = -1, l.dvPosition.z = -5;
+                l.dvDirection.x = .1f, l.dvDirection.y = .3f, l.dvDirection.z = 1;
+                l.dvRange = 1000, l.dvAttenuation0 = 1, l.dvFalloff = falloffs[f];
+                l.dvTheta = .5f, l.dvPhi = 1, l.dwFlags = D3DLIGHT_ACTIVE;
+                hr = IDirect3DLight_SetLight(light, (D3DLIGHT *)&l);
+                fprintf(out, "  cone, world %d, %s type %d, falloff %g: %08lX", w, NAMES[kinds[k].two], kinds[k].type,
+                        falloffs[f], (long)hr);
+                show(v, 12);
+            }
+    matrix(D3DTRANSFORMSTATE_WORLD, 0);
+}
+
+/* Attenuations that give less than 0, with an ambient light that a light
+   below 0 would take from. */
+static void under(void)
+{
+    static const float at[] = { 4, 0, -3 }, to[] = { 0, 0, 1 };
+    static const float atts[][3] = { { -1, 0, 0 }, { -.25f, 0, 0 }, { 1, -.25f, 0 }, { 0, -1, 0 }, { 1, -3, 0 } };
+    VERTEX v[12];
+    int n = figure(v), two, type, a;
+    set_material(1, 1, 1, 3);
+    IDirect3DDevice3_SetLightState(dev, D3DLIGHTSTATE_AMBIENT, 0x808080);
+    for (two = 0; two < 2; two++)
+        for (type = 1; type < 3; type++)
+            for (a = 0; a < COUNT(atts); a++) {
+                HRESULT hr = place_light(light, two, type, 1, 1, 1, at, to, atts[a], 20);
+                fprintf(out, "  under, %s type %d, attenuation %g %g %g: %08lX", NAMES[two], type, atts[a][0], atts[a][1],
+                        atts[a][2], (long)hr);
+                show(v, n);
+            }
+    IDirect3DDevice3_SetLightState(dev, D3DLIGHTSTATE_AMBIENT, 0);
+}
+
 /* What SetLight takes, and what GetLight gives back in each size. */
 static void set_and_get(void)
 {
@@ -465,7 +527,8 @@ static void set_and_get(void)
         { 76, 5, 70, 0 }, { 80, 0, 80, 1 }, { 76, 0, 80, 0 }, { 80, 6, 80, 1 }, { 76, 6, 80, 0 }, { 0, 1, 90, 1 },
         { 100, 1, 90, 1 }, { 80, 1, -1, 1 }, { 76, 1, -1, 0 }, { 80, 1, 1e30f, 1 }, { 80, 1, 50, 0 }, { 76, 1, 60, 0 },
         { 80, 1, 1.8e19f, 1 }, { 80, 1, 1.9e19f, 1 }, { 80, 3, -1, 1 }, { 80, 3, 1e30f, 1 }, { 80, 4, 1e30f, 1 },
-        { 76, 1, 1e30f, 0 },
+        { 76, 1, 1e30f, 0 }, { 80, 2, 1.8e19f, 1 }, { 80, 2, -1, 1 }, { 80, 2, 1.9e19f, 1 }, { 80, 2, 1e30f, 1 },
+        { 80, 3, 1.8e19f, 1 }, { 80, 3, 1.9e19f, 1 }, { 80, 4, 1.8e19f, 1 }, { 80, 4, 1.9e19f, 1 }, { 80, 4, -1, 1 },
     };
     static const DWORD gets[] = { 76, 80 };
     VERTEX v[12];
@@ -552,7 +615,7 @@ static void older(IDirectDraw4 *dd4, int version)
     if (!hr && version == 1)
         hr = IDirectDrawSurface_QueryInterface(s, &IID_IDirect3DRGBDevice, (void **)&v1);
     else if (!hr)
-        hr = IDirect3D2_CreateDevice(d2, &IID_IDirect3DRGBDevice, s, &v2);
+        hr = IDirect3D2_CreateDevice(d2, version == 3 ? &IID_IDirect3DRampDevice : &IID_IDirect3DRGBDevice, s, &v2);
     fprintf(out, "version %d device: %08lX\n", version, (long)hr);
     if (hr)
         return;
@@ -756,6 +819,8 @@ static void one(IDirectDraw4 *dd, const GUID *id, const char *name, int hal)
         views();
         facing();
         several();
+        cones();
+        under();
         set_and_get();
     }
     fflush(out);
@@ -789,6 +854,7 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d)
         one(dd, &IID_IDirect3DRGBDevice, "RGB", 0);
         older(dd, 2);
         older(dd, 1);
+        older(dd, 3); /* IDirect3D2's Ramp device */
         one(dd, &IID_IDirect3DHALDevice, "HAL", 1);
     }
     fprintf(out, "done\n");

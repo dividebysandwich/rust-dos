@@ -35,11 +35,18 @@ The RGB device has a second round:
 - "lights ..." have one to three lights in the viewport, 1 for a `D3DLIGHT`
   and 2 for a `D3DLIGHT2`, with materials of two strengths, with and without
   an ambient light and a material that glows;
+- "cone ..." have spots with angles of .5 and 1 and falloffs of 0, 1 and 3,
+  on objects that the world matrix leaves, turns, scales or stretches
+  (world 0 to 3), and `D3DLIGHT`s of the types 0, 5 and 6 with the same
+  angles;
+- "under ..." have attenuations that give less than 1, 0 and below 0, over
+  an ambient light;
 - "set ..." have what `SetLight` takes, what `GetLight` gives back into 76
   and 80 bytes filled with EE, and how the light then lights;
 - "version 2 ..." and "version 1 ..." have the pixel of a quad drawn by a
   device made through `IDirect3D2` (`DrawIndexedPrimitive`) and by one got
-  from the surface (an execute buffer), as `IDirect3D` has it.
+  from the surface (an execute buffer), as `IDirect3D` has it. "version 3
+  ..." have it of `IDirect3D2`'s Ramp device.
 
 Each pair is the diffuse and the specular colour's blue: `CF/29`. In the
 second round they are whole colours. A 010101 there stands for none.
@@ -74,7 +81,10 @@ For both structures:
   only.
 - The range counts for nothing.
 - A point or spot light is multiplied by 1 / (a0 + a1 * d + a2 * d * d), d
-  being the distance in the object's space, or by 1 where the sum is 0.
+  being the distance in the object's space, or by 1 where the sum is 1 or
+  less, 0 and negative ones included.
+- A spot fades evenly between its two angles, whatever its falloff. Its axis
+  goes the way of a direction, by the transpose.
 - The highlight is (N . H)^power with one H for the whole object: the way
   from the object's origin to the light plus the way from the origin to the
   eye, brought to a length of 1. With the origin at the eye it is the way to
@@ -89,8 +99,10 @@ For both structures:
   are then turned back by the world matrix's rows, brought to a length of 1,
   so a stretched object is lit by the normals as they are.
 - A point or spot light is multiplied by a0 + a1 * n + a2 * n * n, with n =
-  (range - d) / range and d the length of that way to the light. It lights
-  nothing at the range and past it, nor with a range of 0.
+  (range - d) / range and d the length of that way to the light. A result
+  below 0 takes light from the ambient light. It lights nothing at the range
+  and past it, nor with a range of 0.
+- A spot's fade between its two angles goes to the power of its falloff.
 - H is made for each vertex, from the ways to the light and to the eye.
 - `SetLight` refuses `D3DLIGHT_GLSPOT`, types that there aren't, and any
   type with a range of -1, 1.9e19 or 1e30, with 80070057
@@ -101,8 +113,9 @@ For both structures:
 included, whichever size the program asks for. For a `D3DLIGHT2` that is 80
 bytes into a buffer of 76.
 
-`src/win32/ddraw/d3d/old_light.rs` does this, and its tests compare the
-colours of every line but the "set" and "version" ones with the results.
+`src/win32/ddraw/d3d/old_light.rs` does this. Its tests, and one in
+`light.rs`, compare every line with the results but the pixels ("drawn",
+"version") and the colours in the "set" lines.
 
 ## What the emulator leaves out
 
@@ -111,6 +124,10 @@ A vertex at the eye gets no highlight from a point or spot light of
 directional or parallel point light. The emulator gives it one from all
 four. Nothing at the eye is drawn.
 
-Not shown: which way a spot of `D3DLIGHT` points on a stretched object, a
-spot's falloff other than 1, attenuations that give less than 0, light
-colours below 0, and the Ramp device.
+The Ramp device shades by the steps of a material's ramp, so its pixels
+("version 3") are others than the emulator's, which lights as the RGB device
+does.
+
+Not shown: whether light below 0 takes from the lights before it in the
+viewport, light colours below 0, and lights drawn with
+`D3DRENDERSTATE_SPECULARENABLE` off.
