@@ -3,9 +3,11 @@
 //! 3's D3DLIGHT is always on; Direct3D 5's D3DLIGHT2 has a flag for it.
 
 use super::super::{DDERR_ALREADYINITIALIZED, DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS};
+use super::device::RETAINED_SAVED;
 use super::pipeline::{LIGHT_GLSPOT, LIGHT_SPOT, Light};
 use super::{D3D_OK, probe, read_dwords, write_dwords};
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 
 /// A light.
 #[derive(Clone, Debug, Default)]
@@ -18,13 +20,17 @@ pub struct LightObject {
     pub data: [u32; 19],
     /// The viewport it is in.
     pub viewport: u32,
+    /// Retained Mode put it there, and changes it with each Render
+    /// (`viewport::set_lights`).
+    pub retained: Since<RETAINED_SAVED, bool>,
 }
 
 crate::state_fields!(LightObject {
     version,
     set,
     data,
-    viewport
+    viewport,
+    retained
 });
 
 const D3DLIGHT_ACTIVE: u32 = 0x1;
@@ -91,6 +97,20 @@ pub fn lights_of(cpu: &mut Cpu, viewport: u32) -> Vec<Light> {
         });
     }
     out
+}
+
+/// Whether Retained Mode put the light `id` into the viewport it is in.
+pub fn is_retained(cpu: &mut Cpu, id: u32) -> bool {
+    get(cpu, id).is_some_and(|l| *l.retained)
+}
+
+/// The light `id` is in no viewport any more. The program can have a
+/// reference of it, and put it into one itself.
+pub fn leaves_viewport(cpu: &mut Cpu, id: u32) {
+    if let Some(l) = get(cpu, id) {
+        l.viewport = 0;
+        *l.retained = false;
+    }
 }
 
 /// Give the light `id` a D3DLIGHT: its words after the size. It is on.

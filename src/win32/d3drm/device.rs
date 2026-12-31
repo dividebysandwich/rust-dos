@@ -236,6 +236,7 @@ pub(super) fn reach(cpu: &mut Cpu, at: u32) {
         return;
     }
     super::viewport::reach_links(cpu);
+    super::viewport::reach_callbacks(cpu);
     let first = stubs::var_address(dll_index(), super::VAR_DEVICE_OWNER);
     cpu.bus.guest_probe(first, 8, true);
     let owner = cpu.bus.guest_read_32(at + ROOT);
@@ -243,6 +244,11 @@ pub(super) fn reach(cpu: &mut Cpu, at: u32) {
     for field in [D3D, DEVICE, TARGET] {
         let held = cpu.bus.guest_read_32(at + field);
         cpu.bus.guest_probe(held, com::HEADER as usize, true);
+    }
+    // The depth buffer that goes with it.
+    let depth = super::scene::state(cpu, |s| s.on_surface.get(&at).copied());
+    if let Some(depth) = depth.filter(|&depth| depth != 0) {
+        cpu.bus.guest_probe(depth, com::HEADER as usize, true);
     }
 }
 

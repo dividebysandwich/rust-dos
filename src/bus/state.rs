@@ -214,8 +214,9 @@ const WIN32_VERSION: u16 = 268;
 /// Whether a serial port's transmit queue was taken away is missing
 /// through 266 (`win32::kernel32::comm::Port::no_out`).
 /// The names that a program gave its Retained Mode objects, its devices
-/// made on a surface and the triangles that a device drew for it are
-/// missing through 267 (`d3drm::scene::NAMES_SAVED`).
+/// made on a surface, the triangles that a device drew for it and which
+/// lights it put into a viewport are missing through 267
+/// (`d3drm::scene::NAMES_SAVED`, `ddraw::d3d::device::RETAINED_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
@@ -1945,7 +1946,7 @@ mod tests {
         (265, 0x5904_8029_5591_B866), // DirectShow Layer-3 transform
         (266, 0x194E_EAC5_7383_38AE), // Windows 98 SE worker startup frames
         (267, 0xC6A1_D8D3_46E9_A806), // whether a port's transmit queue was taken away
-        (268, 0x0AF4_1D1B_B31F_C0C7), // Retained Mode's names, devices on a surface and lights
+        (268, 0x25AC_8B1E_4A24_2AB6), // Retained Mode's names, devices on a surface and lights
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

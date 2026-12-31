@@ -93,7 +93,7 @@ pub(in crate::win32::d3drm) fn create_in(cpu: &mut Cpu, args: &[u32]) -> Option<
     if !room(cpu, count) {
         return Some(E_OUTOFMEMORY);
     }
-    let Some(face) = object_for(cpu, base, count as u32) else {
+    let Some(face) = make(cpu, base, &[count as u32]).and_then(|mut made| made.pop()) else {
         return Some(E_OUTOFMEMORY);
     };
     scene::state(cpu, |s| {
@@ -111,69 +111,64 @@ pub(in crate::win32::d3drm) fn create_in(cpu: &mut Cpu, args: &[u32]) -> Option<
     Some(0)
 }
 
-/// A new object for the face `at` of the builder `base`, with one
-/// reference. The builder holds none of its faces' objects
-/// (facelist-win98se.txt), so a face can have had one before that went.
-fn object_for(cpu: &mut Cpu, base: u32, at: u32) -> Option<u32> {
+/// New objects for the faces of the builder `base` with these numbers, each
+/// with one reference. The builder holds none of its faces' objects
+/// (facelist-win98se.txt), so a face can have had one before that went. None
+/// without memory, or if a page has to be waited for: then there is none of
+/// them.
+fn make(cpu: &mut Cpu, base: u32, numbers: &[u32]) -> Option<Vec<u32>> {
     let root = visual::root_of(cpu, base)?;
-    let face = visual::new_face(cpu, root)?;
-    let object = Object {
-        builder: base,
-        at,
-        ..Object::default()
-    };
-    scene::state(cpu, |s| s.faces.insert(face, object));
-    Some(face)
+    let made = visual::new_faces(cpu, root, numbers.len())?;
+    scene::state(cpu, |s| {
+        for (&face, &at) in made.iter().zip(numbers) {
+            let object = Object {
+                builder: base,
+                at,
+                ..Object::default()
+            };
+            s.faces.insert(face, object);
+        }
+    });
+    Some(made)
 }
 
 /// The objects of a builder's faces `range`, each with a new reference. A
-/// face keeps the object that it has. None without memory, or if a page has
-/// to be waited for.
+/// face keeps the object that it has, but for one that is going. None as
+/// `make` gives it: then nothing has changed.
 fn objects(cpu: &mut Cpu, base: u32, range: std::ops::Range<u32>) -> Option<Vec<u32>> {
-    let there: HashMap<u32, u32> = scene::state(cpu, |s| {
+    let mut all: HashMap<u32, u32> = scene::state(cpu, |s| {
         let own = s.faces.iter().filter(|(_, f)| f.builder == base);
+        let own = own.filter(|(face, _)| s.objects.get(*face).is_some_and(|o| o.stays()));
         own.map(|(&face, f)| (f.at, face)).collect()
     });
-    let mut new = Vec::new();
-    for at in range.clone().filter(|at| !there.contains_key(at)) {
-        let Some(face) = object_for(cpu, base, at) else {
-            // The call can run again, so nothing of it stays.
-            for (_, face) in new {
-                visual::undo_face(cpu, face);
-            }
-            return None;
-        };
-        new.push((at, face));
+    let missing: Vec<u32> = range.clone().filter(|at| !all.contains_key(at)).collect();
+    let made = make(cpu, base, &missing)?;
+    for face in range.clone().filter_map(|at| all.get(&at)) {
+        visual::retain(cpu, *face);
     }
-    let new: HashMap<u32, u32> = new.into_iter().collect();
-    let all = range.map(|at| match there.get(&at) {
-        Some(&face) => {
-            visual::retain(cpu, face);
-            face
-        }
-        None => new[&at],
-    });
-    Some(all.collect())
+    all.extend(missing.into_iter().zip(made));
+    Some(range.map(|at| all[&at]).collect())
 }
 
-/// Write an array of a builder's faces `range` to `out`. None if a page has
-/// to be waited for: then nothing has changed.
+/// Write an array of a builder's faces `range` to `out`. AddFaces asks for
+/// those that it is about to add. None if a page has to be waited for: then,
+/// and without memory, nothing has changed.
 pub(super) fn give_list(
     cpu: &mut Cpu,
     base: u32,
     range: std::ops::Range<u32>,
     out: u32,
 ) -> Option<u32> {
+    let Some(array) = scene::array_block(cpu, scene::FACES)? else {
+        return Some(E_OUTOFMEMORY);
+    };
     let Some(faces) = objects(cpu, base, range) else {
+        com::free_interface(cpu, array);
         return (!cpu.bus.guest_faulted()).then_some(E_OUTOFMEMORY);
     };
-    // The array takes references of its own.
-    let given = scene::give_array(cpu, scene::FACES, faces.clone(), out);
-    for face in faces {
-        visual::drop_ref(cpu, face);
-    }
-    let given = given?;
-    visual::settle(cpu, given)
+    scene::fill_array(cpu, array, faces);
+    com::write_out(cpu, out, array);
+    Some(0)
 }
 
 /// GetFaces(array): all of the builder's faces. It succeeds without an

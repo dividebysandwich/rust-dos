@@ -163,6 +163,14 @@ pub(super) struct Group {
 const FOR_LIGHT: u32 = 1;
 const FOR_NO_LIGHT: u32 = 2;
 
+impl Object {
+    /// Whether anything has a reference of it. One without any is about to
+    /// go, or going: the program's functions for its end run.
+    pub fn stays(&self) -> bool {
+        self.refs != 0
+    }
+}
+
 impl Group {
     /// Make the vertices ready for a first drawing, with or without light.
     ///
@@ -399,13 +407,9 @@ pub(super) fn new_face(cpu: &mut Cpu, root: u32) -> Option<u32> {
     new::<FACE>(cpu, root)
 }
 
-/// Take back a face that `new_face` just made, whose reference nobody has.
-pub(super) fn undo_face(cpu: &mut Cpu, base: u32) {
-    scene::state(cpu, |s| s.faces.remove(&base));
-    if let Some(object) = scene::state(cpu, |s| s.objects.remove(&base)) {
-        com::free_interface(cpu, base);
-        super::release(cpu, &[object.root]);
-    }
+/// `count` new faces, or none of them (`new_all`).
+pub(super) fn new_faces(cpu: &mut Cpu, root: u32, count: usize) -> Option<Vec<u32>> {
+    new_all::<FACE>(cpu, root, count)
 }
 
 pub(super) fn new_builder(cpu: &mut Cpu, root: u32) -> Option<u32> {
@@ -445,6 +449,12 @@ pub(super) fn new_material(cpu: &mut Cpu, root: u32) -> Option<u32> {
 
 /// A new object of a class, with one reference and one to its root.
 fn new<const FIRST: usize>(cpu: &mut Cpu, root: u32) -> Option<u32> {
+    new_all::<FIRST>(cpu, root, 1)?.pop()
+}
+
+/// `count` new objects of a class, each with one reference and one to their
+/// root. None without memory, or if a page has to be waited for.
+fn new_all<const FIRST: usize>(cpu: &mut Cpu, root: u32, count: usize) -> Option<Vec<u32>> {
     let views = views_of(FIRST) as u32;
     // The call runs again after a missing page, so nothing is counted
     // before all of them are there.
@@ -452,25 +462,34 @@ fn new<const FIRST: usize>(cpu: &mut Cpu, root: u32) -> Option<u32> {
     if cpu.bus.guest_faulted() {
         return None;
     }
-    let base = com::new_interface(cpu, dll_index(), FIRST, 0, (views - 1) * com::HEADER)?;
-    if !cpu.bus.guest_probe(base, (views * com::HEADER) as usize, true) {
-        com::free_interface(cpu, base);
-        return None;
+    let mut blocks = Vec::new();
+    for _ in 0..count {
+        let block = com::new_interface(cpu, dll_index(), FIRST, 0, (views - 1) * com::HEADER);
+        blocks.extend(block);
+        let size = (views * com::HEADER) as usize;
+        if block.is_none_or(|block| !cpu.bus.guest_probe(block, size, true)) {
+            for block in blocks {
+                com::free_interface(cpu, block);
+            }
+            return None;
+        }
     }
-    for i in 0..views {
-        let at = base + i * com::HEADER;
-        let table = stubs::vtable_address(dll_index(), FIRST + i as usize);
-        cpu.bus.guest_write_32(at, table);
-        cpu.bus.guest_write_32(at + 4, base);
+    for &base in &blocks {
+        for i in 0..views {
+            let at = base + i * com::HEADER;
+            let table = stubs::vtable_address(dll_index(), FIRST + i as usize);
+            cpu.bus.guest_write_32(at, table);
+            cpu.bus.guest_write_32(at + 4, base);
+        }
+        super::add_ref(cpu, &[root])?;
+        let object = Object {
+            refs: 1,
+            root,
+            ..Object::default()
+        };
+        scene::state(cpu, |s| s.objects.insert(base, object));
     }
-    super::add_ref(cpu, &[root])?;
-    let object = Object {
-        refs: 1,
-        root,
-        ..Object::default()
-    };
-    scene::state(cpu, |s| s.objects.insert(base, object));
-    Some(base)
+    Some(blocks)
 }
 
 pub(super) fn retain(cpu: &mut Cpu, base: u32) -> u32 {

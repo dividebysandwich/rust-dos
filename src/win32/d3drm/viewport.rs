@@ -379,6 +379,12 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     {
         return Some(0);
     }
+    // The task can't go back once it has called one of the functions, so
+    // what the end touches is brought in first, with the stack for them.
+    task::reach(cpu, 0, 2);
+    if !super::scene::reach_all(cpu, &[at]) {
+        return None;
+    }
     task::start(cpu, task::VIEWPORT_DESTROY, vec![at], 0)
 }
 
@@ -426,6 +432,14 @@ pub(super) fn reach(cpu: &mut Cpu, at: u32) {
         return;
     }
     reach_links(cpu);
+    reach_callbacks(cpu);
+    let owner = cpu.bus.guest_read_32(at + ROOT);
+    super::reach(cpu, owner);
+}
+
+/// Bring in the list of the functions for the ends of viewports and
+/// devices.
+pub(super) fn reach_callbacks(cpu: &mut Cpu) {
     let mut seen = std::collections::HashSet::new();
     let mut node = callbacks();
     while cpu.bus.guest_probe(node, 4, true) {
@@ -435,8 +449,6 @@ pub(super) fn reach(cpu: &mut Cpu, at: u32) {
         }
         cpu.bus.guest_probe(node, CALLBACK_SIZE, true);
     }
-    let owner = cpu.bus.guest_read_32(at + ROOT);
-    super::reach(cpu, owner);
 }
 
 /// The viewports of a device, the oldest first.
@@ -784,7 +796,6 @@ pub(super) fn make_immediate(cpu: &mut Cpu, at: u32, view: &super::render::View)
 
 /// Take the immediate mode viewport of `at` from its device and give it up.
 fn drop_immediate(cpu: &mut Cpu, at: u32) {
-    super::scene::state(cpu, |s| s.lit.remove(&at));
     if let Some(made) = super::scene::state(cpu, |s| s.immediate.remove(&at)) {
         let device = d3d::viewport::device(cpu, made);
         d3d::viewport::take_from_device(cpu, made, device);
@@ -804,10 +815,8 @@ pub(super) fn renew(
     let made = super::scene::state(cpu, |s| s.immediate.get(&at).copied());
     if let Some(made) = made.filter(|&made| d3d::viewport::is_on(cpu, made, view.device)) {
         d3d::viewport::set_area(cpu, made, view.area, view.most());
-        let ours = super::scene::state(cpu, |s| s.lit.remove(&at)).unwrap_or_default();
         let lights: Vec<_> = lights.collect();
-        let ours = d3d::viewport::set_lights(cpu, made, &ours, &lights);
-        super::scene::state(cpu, |s| s.lit.insert(at, ours));
+        d3d::viewport::set_lights(cpu, made, &lights);
     }
 }
 

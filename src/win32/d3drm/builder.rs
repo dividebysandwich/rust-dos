@@ -761,8 +761,8 @@ pub(super) fn face_count(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetGeometry(points, vectors, normals, vectors, size, face data), which
 /// the first two interfaces call GetVertices. The size counts words. A
-/// null list gets the count alone. That a list too short for all of it
-/// fails, as Mesh's GetGroup does, isn't in the log.
+/// null list gets the count alone. A list too short for all of it fails
+/// (triangles-win98se.txt in fixtures/probe-d3drm-device has the points).
 pub(super) fn geometry(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let lists = with(cpu, args[0], |b| {
         let points = b.points.iter().flat_map(|p| p.at.map(f32::to_bits));
@@ -786,7 +786,7 @@ pub(super) fn geometry(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         if list != 0 {
             if (cpu.bus.guest_read_32(count) as usize) < words.len() / each {
-                return Some(com::E_INVALIDARG);
+                return Some(BAD_VALUE);
             }
             if !cpu.bus.guest_probe(list, 4 * words.len(), true) {
                 return Some(BAD_VALUE);
@@ -896,8 +896,17 @@ pub(super) fn add_faces(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !visual::room(cpu, 12 * new_points.len() + 16 * faces.len()) {
         return Some(E_OUTOFMEMORY);
     }
-    let first = with(cpu, this, |b| b.faces.len())?;
-    let done = set(cpu, args, |b| {
+    // The array first: nothing is added if there is no memory for it, or if
+    // the call has to run again for a page of it.
+    if out != 0 {
+        let base = visual::builder(cpu, this)?;
+        let first = with(cpu, this, |b| b.faces.len())? as u32;
+        let given = face::give_list(cpu, base, first..first + faces.len() as u32, out);
+        if given != Some(0) {
+            return given;
+        }
+    }
+    set(cpu, args, |b| {
         let look = b.plain(0);
         let mut new = Builder {
             points: new_points
@@ -928,22 +937,7 @@ pub(super) fn add_faces(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         b.points.append(&mut new.points);
         b.normals.append(&mut new.normals);
         b.faces.append(&mut faces);
-    });
-    if out == 0 || done != Some(0) {
-        return done;
-    }
-    let base = visual::builder(cpu, this)?;
-    let last = with(cpu, this, |b| b.faces.len())?;
-    let given = face::give_list(cpu, base, first as u32..last as u32, out);
-    if given.is_none() && cpu.bus.guest_faulted() {
-        // The call runs again, and adds them then.
-        change(cpu, this, |b| {
-            b.points.truncate(before[0] as usize);
-            b.normals.truncate(before[1] as usize);
-            b.faces.truncate(first);
-        });
-    }
-    given
+    })
 }
 
 /// More than any program needs, which keeps a bad count from filling the
@@ -1131,7 +1125,9 @@ pub(super) fn translate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Empty(options): the builder has nothing any more, the settings of a new
-/// one and no perspective correction. That its name stays isn't in the log.
+/// one and no perspective correction. The log doesn't have its name after
+/// that, which stays here, or what AddFaces checks, which goes by the root
+/// that made the builder as before.
 pub(super) fn empty(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(base) = visual::builder(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
@@ -1144,6 +1140,7 @@ pub(super) fn empty(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let new = Builder {
             perspective: 0,
             name: std::mem::take(&mut b.name),
+            checks: b.checks,
             ..Builder::default()
         };
         std::mem::replace(b, new)

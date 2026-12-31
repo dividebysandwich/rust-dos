@@ -88,9 +88,6 @@ pub(in crate::win32) struct State {
     /// The devices made on a surface (`device::from_surface`), by their
     /// block, each with the depth buffer that goes with it, or 0.
     pub(super) on_surface: Since<NAMES_SAVED, BTreeMap<u32, u32>>,
-    /// The ids of the lights that the renders put in each viewport's
-    /// immediate mode viewport (`viewport::renew`).
-    pub(super) lit: Since<NAMES_SAVED, BTreeMap<u32, Vec<u32>>>,
 }
 
 #[derive(Clone, Debug)]
@@ -207,8 +204,7 @@ crate::state_fields!(State {
     immediate,
     drawn,
     names,
-    on_surface,
-    lit
+    on_surface
 });
 crate::state_fields!(Frame {
     color,
@@ -623,7 +619,7 @@ pub(super) fn viewports(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Make the array with that vtable and write it to `out`.
-pub(super) fn give_array(cpu: &mut Cpu, table: usize, items: Vec<u32>, out: u32) -> Option<u32> {
+fn give_array(cpu: &mut Cpu, table: usize, items: Vec<u32>, out: u32) -> Option<u32> {
     let Some(array) = new_array(cpu, table, items)? else {
         return Some(E_OUTOFMEMORY);
     };
@@ -637,6 +633,19 @@ pub(super) fn new_array(cpu: &mut Cpu, table: usize, items: Vec<u32>) -> Option<
     if !hold_all(cpu, &items) {
         return None;
     }
+    let Some(array) = array_block(cpu, table)? else {
+        return Some(None);
+    };
+    for &item in &items {
+        retain(cpu, item);
+    }
+    fill_array(cpu, array, items);
+    Some(Some(array))
+}
+
+/// The block of a new array with that vtable, which `fill_array` makes one.
+/// None if a page has to be waited for, Some(None) without memory for it.
+pub(super) fn array_block(cpu: &mut Cpu, table: usize) -> Option<Option<u32>> {
     let Some(array) = com::new_interface(cpu, dll_index(), table, 0, 0) else {
         return Some(None);
     };
@@ -644,11 +653,12 @@ pub(super) fn new_array(cpu: &mut Cpu, table: usize, items: Vec<u32>) -> Option<
         com::free_interface(cpu, array);
         return None;
     }
-    for &item in &items {
-        retain(cpu, item);
-    }
-    state(cpu, |s| s.arrays.insert(array, Array { refs: 1, items }));
     Some(Some(array))
+}
+
+/// Make the block an array of `items`, with the caller's reference of each.
+pub(super) fn fill_array(cpu: &mut Cpu, array: u32, items: Vec<u32>) {
+    state(cpu, |s| s.arrays.insert(array, Array { refs: 1, items }));
 }
 
 /// Bring in each of `items` before any is counted (`frame::hold`). False
@@ -664,7 +674,7 @@ fn hold_all(cpu: &mut Cpu, items: &[u32]) -> bool {
 
 /// Bring in what the end of each of `items` touches, before any gives a
 /// reference up.
-fn reach_all(cpu: &mut Cpu, items: &[u32]) -> bool {
+pub(super) fn reach_all(cpu: &mut Cpu, items: &[u32]) -> bool {
     let mut frames = items.to_vec();
     for &item in items {
         if device::base(cpu, item).is_some() {

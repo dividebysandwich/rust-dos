@@ -182,6 +182,8 @@ It does the same, with these differences:
   in the logs. A material that is given up stays in that state.
 - A light of a type that there isn't is a point light in the viewport, as
   for a mesh. The logs only have the four types.
+- GetLight of a scene's light takes a D3DLIGHT2 too. Windows refuses its
+  size, so the logs have `size=80 flags=1` for `size=76 flags=0`.
 - Lights that the program adds to GetDirect3DViewport's viewport stay there,
   after those of the scene. The logs don't have one.
 - That each Render sets the filters is assumed. The logs only have what a

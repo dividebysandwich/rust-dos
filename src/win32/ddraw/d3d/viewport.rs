@@ -16,6 +16,7 @@ use super::device::{self, HANDLE_MATERIAL};
 use super::pipeline::{ViewMap, multiply, transform};
 use super::{D3D_OK, D3DERR_VIEWPORTHASNODEVICE, probe, read_dwords, write_dwords};
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 use crate::win32::com;
 
 /// A viewport.
@@ -133,15 +134,15 @@ pub fn set_area(cpu: &mut Cpu, id: u32, area: [u32; 4], most: [f32; 2]) {
 }
 
 /// Give the viewport `id` these lights, each D3DLIGHT's words after its
-/// size, for Retained Mode. `ours` are the ones that it had from here
-/// before, which are used again. The program's own stay, after these. The
-/// ids of the lights.
-pub fn set_lights(cpu: &mut Cpu, id: u32, ours: &[u32], lights: &[[u32; 18]]) -> Vec<u32> {
+/// size, for Retained Mode. The ones that it had from here before are used
+/// again. The program's own stay, after these.
+pub fn set_lights(cpu: &mut Cpu, id: u32, lights: &[[u32; 18]]) {
     let Some(v) = get(cpu, id) else {
-        return Vec::new();
+        return;
     };
     let list = std::mem::take(&mut v.lights);
-    let (old, others): (Vec<_>, Vec<_>) = list.into_iter().partition(|l| ours.contains(&l.0));
+    let (old, others): (Vec<_>, Vec<_>) =
+        (list.into_iter()).partition(|l| super::light::is_retained(cpu, l.0));
     let mut old = old.into_iter();
     let mut now = Vec::with_capacity(lights.len() + others.len());
     for light in lights {
@@ -150,27 +151,24 @@ pub fn set_lights(cpu: &mut Cpu, id: u32, ours: &[u32], lights: &[[u32; 18]]) ->
         now.push((lid, held));
     }
     for (lid, held) in old {
-        if let Some(l) = super::object(cpu, lid).and_then(|o| o.light.as_mut()) {
-            l.viewport = 0;
-        }
+        super::light::leaves_viewport(cpu, lid);
         super::super::release(cpu, held);
     }
-    let ids = now.iter().map(|l| l.0).collect();
     now.extend(others);
     if let Some(v) = get(cpu, id) {
         v.lights = now;
     }
-    ids
 }
 
-/// A new light for the viewport `id`: its id, and its interface with a
-/// reference.
+/// A new light of Retained Mode's for the viewport `id`: its id, and its
+/// interface with a reference.
 fn new_light(cpu: &mut Cpu, id: u32) -> (u32, u32) {
     let owner = super::super::state(cpu).object(id).map_or(0, |o| o.owner);
     let made = super::D3dObject {
         light: Some(super::LightObject {
             version: 1,
             viewport: id,
+            retained: Since(true),
             ..Default::default()
         }),
         ..super::D3dObject::default()
@@ -217,9 +215,7 @@ pub fn take_from_device(cpu: &mut Cpu, id: u32, device: u32) {
 /// The viewport `id` goes: it lets go of its lights.
 pub fn destroyed(cpu: &mut Cpu, _id: u32, v: Viewport) {
     for (light, iface) in v.lights {
-        if let Some(l) = super::object(cpu, light).and_then(|o| o.light.as_mut()) {
-            l.viewport = 0;
-        }
+        super::light::leaves_viewport(cpu, light);
         super::super::release(cpu, iface);
     }
 }
@@ -633,9 +629,7 @@ pub fn delete_light(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(DDERR_INVALIDPARAMS);
     };
     let (_, held) = v.lights.remove(i);
-    if let Some(l) = super::object(cpu, lid).and_then(|o| o.light.as_mut()) {
-        l.viewport = 0;
-    }
+    super::light::leaves_viewport(cpu, lid);
     super::super::release(cpu, held);
     Some(D3D_OK)
 }
