@@ -448,6 +448,9 @@ static void contexts(void) {
 }
 
 /* ---- CWnd::MessageBox and CListBox::Create ---- */
+/* 1000 and 1001 end the box with EndDialog and with WM_QUIT. */
+#define BY_END 1000
+#define BY_QUIT 1001
 static DWORD answer;
 static HWND top, child;
 static char *name_of(HWND h) {
@@ -475,6 +478,12 @@ static LRESULT CALLBACK top_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
       GetWindowTextA(k, text, sizeof text);
       line("  %s %d %s", cls, GetDlgCtrlID(k), text);
     }
+    if (answer >= BY_END) {
+      if (answer == BY_END) EndDialog(h, 5);
+      else PostQuitMessage(9);
+      SetLastError(4343);
+      return 0;
+    }
     /* The only button of a box has the ID 2 by now, but returns 1. */
     k = GetDlgItem(h, answer);
     PostMessageA(k ? k : GetWindow(h, GW_CHILD), BM_CLICK, 0, 0);
@@ -492,13 +501,18 @@ static void box(char *tag, DWORD *wnd, char *text, char *title, DWORD type,
   if (reply) PostMessageA(top, WM_APP, 0, 0);
   r = call(4224, wnd, 3, text, title, type, 0);
   line("  returns=%d last=%d", r, last);
+  while (PeekMessageA(&m, NULL, WM_QUIT, WM_QUIT, PM_REMOVE))
+    line("  WM_QUIT with %d", m.wParam);
   /* USER32's own, with the same arguments. */
   if (reply) PostMessageA(top, WM_APP, 0, 0);
   SetLastError(4242);
   r = MessageBoxA((HWND)wnd[8], text, title ? title : "USER", type);
   last = GetLastError();
   line("  USER32 returns=%d last=%d", r, last);
-  while (PeekMessageA(&m, top, WM_APP, WM_APP, PM_REMOVE)) line("  left over");
+  while (PeekMessageA(&m, NULL, 0, 0, PM_REMOVE))
+    if (m.message == WM_QUIT) line("  WM_QUIT with %d", m.wParam);
+    else if (m.message == WM_APP) line("  left over");
+    else DispatchMessageA(&m);
 }
 /* The virtual Create, slot 23, in place of CWnd's. */
 static DWORD __fastcall own_create(DWORD *self, DWORD edx, char *cls,
@@ -508,6 +522,26 @@ static DWORD __fastcall own_create(DWORD *self, DWORD edx, char *cls,
        "context=%d", cls, name ? name : "(null)", style, rc->left,
        parent != NULL, id, context != NULL);
   return 5;
+}
+/* CWnd's own virtual Create, through its table: seven arguments. */
+static DWORD create_wnd(DWORD *self, char *cls, DWORD style, RECT *rc,
+                        DWORD *parent) {
+  DWORD target = ((DWORD *)self[0])[23], result;
+  SetLastError(4242);
+  __asm {
+    push 0
+    push 77
+    push parent
+    push rc
+    push style
+    push 0
+    push cls
+    mov ecx, self
+    call target
+    mov result, eax
+  }
+  last = GetLastError();
+  return result;
 }
 static void windows(void) {
   static DWORD wnd[32], kid[32], list[32], gone[32], lv[64];
@@ -538,6 +572,11 @@ static void windows(void) {
   box("of a child", kid, "Some text", "A title", 0, IDOK);
   box("of a window that isn't there", gone, "Some text", "A title", 0, 0);
   gone[8] = 0;
+  box("without an owner", gone, "Some text", "A title", MB_YESNO, IDNO);
+  box("ended by EndDialog", wnd, "Some text", "A title", MB_YESNO, BY_END);
+  box("without an owner, ended by EndDialog", gone, "Some text", "A title", 0,
+      BY_END);
+  box("ended by WM_QUIT", wnd, "Some text", "A title", MB_YESNO, BY_QUIT);
   own = app[31];
   app[31] = ptr("Another name");
   box("after another name at 124", wnd, "Some text", NULL, 0, IDOK);
@@ -563,6 +602,21 @@ static void windows(void) {
   }
   r = call(2099, list, 4, WS_CHILD, &rc, NULL, 77);
   line("without a parent=%d last=%d attached=%d", r, last, list[8] != 0);
+  /* The calls below it, and others that make a child. */
+  SetLastError(4242);
+  h = CreateWindowExA(0, "LISTBOX", NULL, WS_CHILD, 0, 0, 50, 50, NULL, NULL,
+                      GetModuleHandleA(NULL), NULL);
+  last = GetLastError();
+  line("CreateWindowEx without a parent=%d last=%d", h != NULL, last);
+  SetLastError(4242);
+  h = CreateWindowExA(0, "No such class", NULL, WS_CHILD, 0, 0, 50, 50, top,
+                      NULL, GetModuleHandleA(NULL), NULL);
+  last = GetLastError();
+  line("CreateWindowEx without a class=%d last=%d", h != NULL, last);
+  r = create_wnd(list, "LISTBOX", WS_CHILD, &rc, NULL);
+  line("CWnd::Create without a parent=%d last=%d", r, last);
+  r = create_wnd(list, "No such class", WS_CHILD, &rc, wnd);
+  line("CWnd::Create without a class=%d last=%d", r, last);
   for (i = 0; i < 64; i++) lv[i] = ((DWORD *)list[0])[i];
   lv[23] = ptr(own_create);
   i = list[0];

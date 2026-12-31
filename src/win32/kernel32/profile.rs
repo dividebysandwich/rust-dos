@@ -253,7 +253,20 @@ fn load(cpu: &mut Cpu, file: Option<&[u8]>) -> Vec<Section> {
 /// where the file has no value of its own. Nothing is written to the
 /// file.
 fn read(cpu: &mut Cpu, file: Option<&[u8]>) -> Vec<Section> {
-    let mut sections = load(cpu, file);
+    let mut sections = match file {
+        Some(b"") => Vec::new(),
+        _ => match read_file(cpu, &path_of(file)) {
+            Ok(text) => parse(&text),
+            Err(code) => {
+                // The program still gets its defaults
+                // (fixtures/probe-mfc42-profile-write).
+                if code == ERROR_FILE_NOT_FOUND {
+                    set_error(cpu, code);
+                }
+                parse(b"")
+            }
+        },
+    };
     let win_ini = format!(r"{}\WIN.INI", WINDOWS_DIRECTORY);
     let is_win_ini = file != Some(b"") && path_of(file).eq_ignore_ascii_case(&win_ini);
     if cpu.bus.windows_printer() && is_win_ini {

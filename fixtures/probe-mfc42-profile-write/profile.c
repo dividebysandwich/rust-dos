@@ -109,6 +109,7 @@ static void after(char *tag) {
 static void set_key(char *key) {
   before();
   call(6117, app, 1, ptr(key), 0, 0, 0);
+  line("SetRegistryKey last=%d", last);
   after("SetRegistryKey");
 }
 static void write_int(char *tag, char *section, char *entry, DWORD value) {
@@ -121,7 +122,7 @@ static void write_text(char *tag, char *section, char *entry, char *value) {
 }
 static void read_int(char *section, char *entry) {
   DWORD r = call(3521, app, 3, ptr(section), ptr(entry), 71, 0);
-  line("  GetProfileInt=%d", r);
+  line("  GetProfileInt=%d last=%d", r, last);
 }
 static void read_text(char *section, char *entry, char *missing) {
   DWORD word;
@@ -129,8 +130,8 @@ static void read_text(char *section, char *entry, char *missing) {
   DWORD r = call(3522, app, 4, ptr(&word), ptr(section), ptr(entry),
                  ptr(missing));
   p = (char *)word;
-  line("  GetProfileString length=%d text=%.40s returned=%d", lstrlenA(p), p,
-       r == ptr(&word));
+  line("  GetProfileString length=%d text=%.40s returned=%d last=%d",
+       lstrlenA(p), p, r == ptr(&word), last);
   call(800, &word, 0, 0, 0, 0, 0);
 }
 
@@ -220,36 +221,70 @@ static void to_file(void) {
   ini("Example", "Score");
   write_text("no section there", "Absent", NULL, NULL);
 }
-/* KERNEL32's own call, for the last error of the one that makes a file. */
-static void made(char *tag, char *name, char *entry, char *text) {
-  DWORD r;
-  SetLastError(4242);
-  r = WritePrivateProfileStringA("Example", entry, text, name);
-  last = GetLastError();
-  line("WritePrivateProfileString %s: returns=%d last=%d attributes=%x", tag, r,
-       last, GetFileAttributesA(name));
+/* KERNEL32's own calls, for the last error of one that finds no file.
+   Windows keeps the last files in memory for a while, so each case has a
+   name of its own. */
+static char *fresh(int titled) {
+  static char name[40];
+  static int n;
+  wsprintfA(name, "C:\\PROF%c%d.INI", titled ? 'T' : 'P', n++);
+  return name;
 }
-static void files(void) {
-  static char one[] = "C:\\PROFILE1.INI", two[] = "C:\\PROFILE2.INI";
-  DWORD r;
-  made("makes a file", one, "Name", "Ada");
-  made("changes it", one, "Name", "Bob");
-  made("changes nothing", one, "Name", "Bob");
-  made("adds an entry", one, "Other", "Ada");
-  made("removes an entry", one, "Other", NULL);
-  made("removes from no file", two, "Name", NULL);
-  DeleteFileA(one);
-  DeleteFileA(two);
-  SetLastError(4242);
-  r = WritePrivateProfileSectionA("Example", "Name=Ada\0", one);
+static void note(char *tag, DWORD r, char *name) {
   last = GetLastError();
-  line("WritePrivateProfileSection makes a file: returns=%d last=%d", r, last);
+  line("%s: returns=%d last=%d attributes=%x", tag, r, last,
+       GetFileAttributesA(name));
+}
+static void made(char *tag, char *name, char *entry, char *text) {
   SetLastError(4242);
-  r = WritePrivateProfileStructA("Example", "Name", "Ada", 3, two);
-  last = GetLastError();
-  line("WritePrivateProfileStruct makes a file: returns=%d last=%d", r, last);
-  DeleteFileA(one);
-  DeleteFileA(two);
+  note(tag, WritePrivateProfileStringA("Example", entry, text, name), name);
+}
+static void files(int titled) {
+  char text[80], *name = fresh(titled);
+  made("WritePrivateProfileString makes a file", name, "Name", "Ada");
+  made("  changes it", name, "Name", "Bob");
+  made("  changes nothing", name, "Name", "Bob");
+  made("  adds an entry", name, "Other", "Ada");
+  made("  removes an entry", name, "Other", NULL);
+  DeleteFileA(name);
+  name = fresh(titled);
+  made("  removes an entry from no file", name, "Name", NULL);
+  DeleteFileA(name);
+  name = fresh(titled);
+  made("  removes a section from no file", name, NULL, NULL);
+  DeleteFileA(name);
+  name = fresh(titled);
+  SetLastError(4242);
+  note("WritePrivateProfileSection makes a file",
+       WritePrivateProfileSectionA("Example", "Name=Ada\0", name), name);
+  DeleteFileA(name);
+  name = fresh(titled);
+  SetLastError(4242);
+  note("  removes from no file",
+       WritePrivateProfileSectionA("Example", NULL, name), name);
+  DeleteFileA(name);
+  name = fresh(titled);
+  SetLastError(4242);
+  note("WritePrivateProfileStruct makes a file",
+       WritePrivateProfileStructA("Example", "Name", "Ada", 3, name), name);
+  DeleteFileA(name);
+  name = fresh(titled);
+  SetLastError(4242);
+  note("GetPrivateProfileInt without a file",
+       GetPrivateProfileIntA("Example", "Name", 71, name), name);
+  name = fresh(titled);
+  SetLastError(4242);
+  note("GetPrivateProfileString without a file",
+       GetPrivateProfileStringA("Example", "Name", "missing", text,
+                                sizeof text, name), name);
+  name = fresh(titled);
+  SetLastError(4242);
+  note("GetPrivateProfileSection without a file",
+       GetPrivateProfileSectionA("Example", text, sizeof text, name), name);
+  name = fresh(titled);
+  SetLastError(4242);
+  note("GetPrivateProfileSectionNames without a file",
+       GetPrivateProfileSectionNamesA(text, sizeof text, name), name);
 }
 
 static void to_registry(void) {
@@ -304,6 +339,32 @@ static void entries(char *name) {
   write_text("no section, no entry", NULL, NULL, NULL);
   tree(vendor_key, 0);
 }
+/* ADVAPI32's own calls with such names, under a key of the probe's. */
+static void keys(void) {
+  static char *names[] = {"Plain", "Two\\\\Parts", "\\Lead", "Trail\\",
+                          "\\\\Pair", "Pair\\\\", "\\\\", "\\", "", NULL};
+  int i;
+  HKEY base, key;
+  for (i = 0; i < 10; i++) {
+    LONG made, opened, gone;
+    DWORD how = 0;
+    RegCreateKeyA(HKEY_CURRENT_USER, "Software\\Historical Writer", &base);
+    made = RegCreateKeyExA(base, names[i], 0, NULL, 0, KEY_ALL_ACCESS, NULL,
+                           &key, &how);
+    if (!made) RegCloseKey(key);
+    opened = RegOpenKeyExA(base, names[i], 0, KEY_READ, &key);
+    if (!opened) RegCloseKey(key);
+    line("key %s: create=%d how=%d open=%d", names[i] ? names[i] : "(null)",
+         made, how, opened);
+    tree(vendor_key, 0);
+    gone = RegDeleteKeyA(base, names[i]);
+    line("  delete=%d", gone);
+    tree(vendor_key, 0);
+    RegCloseKey(base);
+    RegDeleteKeyA(HKEY_CURRENT_USER, vendor_key);
+  }
+}
+
 /* Sections without a name, and with a backslash at an end. */
 static void odd_section(char *tag, char *section) {
   line("section %s", tag);
@@ -323,6 +384,9 @@ static void odd_sections(void) {
   odd_section("before a backslash", "Trail\\");
   odd_section("with two backslashes", "Up\\\\Down");
   odd_section("of a backslash", "\\");
+  odd_section("after two backslashes", "\\\\Pair");
+  odd_section("before two backslashes", "Pair\\\\");
+  odd_section("of two backslashes", "\\\\");
 }
 
 /* Calls before AfxWinMain, which names the application. */
@@ -333,6 +397,11 @@ static void early(void) {
   write_int("before AfxWinMain", "Early", "Score", 1);
   read_int("Early", "Score");
   tree(vendor_key, 0);
+  write_text("section removed", "Early", NULL, NULL);
+  tree(vendor_key, 0);
+  write_text("empty section, no entry", "", NULL, NULL);
+  tree(vendor_key, 0);
+  write_int("again", "Early", "Score", 1);
 }
 static DWORD __fastcall init_early(DWORD *self) {
   names();
@@ -349,7 +418,7 @@ static DWORD __fastcall init(DWORD *self) {
   int i;
   DWORD own;
   for (i = 0; i < 5000; i++) longer[i] = 'a' + i % 26;
-  files();
+  files(FindResourceA(NULL, MAKEINTRESOURCEA(0xe01), RT_STRING) != NULL);
   to_file();
   to_registry();
   entries((char *)app[PROFILE_NAME]);
@@ -368,6 +437,8 @@ static DWORD __fastcall init(DWORD *self) {
   tree(vendor_key, 0);
   RegDeleteKeyA(HKEY_CURRENT_USER, vendor_key);
   odd_sections();
+  RegDeleteKeyA(HKEY_CURRENT_USER, vendor_key);
+  keys();
   return FALSE;
 }
 

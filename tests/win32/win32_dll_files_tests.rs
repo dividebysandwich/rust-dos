@@ -2679,6 +2679,26 @@ fn mfc42_keeps_settings_before_the_application_has_a_name() {
     assert_eq!(run("mfc42_early_settings", None, &[], exe), 255);
 }
 
+/// A child that CWnd::Create couldn't make leaves the last error 0
+/// (fixtures/probe-mfc42-string-list).
+#[test]
+fn mfc42_clears_the_last_error_when_no_window_is_made() {
+    let exe = mfc42_program(|a, l| {
+        let list = l.at(0x200);
+        mfc42_call(a, l, 567, list, &[])?;
+        // Windows 9x keeps the last error at offset 60h of the TIB.
+        a.mov(ecx, dword_ptr(0x18).fs())?;
+        a.mov(dword_ptr(ecx + 0x60), 4242)?;
+        mfc42_call(a, l, 2099, list, &[0x4000_0000, l.at(0x100), 0, 77])?;
+        a.test(eax, eax)?;
+        check(a, false, 0)?;
+        a.mov(ecx, dword_ptr(0x18).fs())?;
+        a.cmp(dword_ptr(ecx + 0x60), 0)?;
+        check(a, false, 1)
+    });
+    assert_eq!(run("mfc42_no_parent", None, &[], exe), 3);
+}
+
 /// CArchive::Read near the end of the file needs room only for the bytes
 /// that there are, not for all it asks for: the page after the buffer
 /// isn't there (fixtures/probe-mfc42-string-list).

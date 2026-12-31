@@ -378,13 +378,16 @@ pub(super) fn read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let size = get(cpu, ar + 28);
     // As for the window, before anything is taken: the part of the buffer
     // that the call writes, which can be less than `count` at the file's
-    // end, and what ReadFile gets.
+    // end (fixtures/probe-mfc42-string-list), or for whole windows all that
+    // ReadFile below is asked for.
     let left = get(cpu, ar + 40) - get(cpu, ar + 36);
     let h = get(cpu, file + 4);
     let error = last_error(cpu);
     let at = kernel(cpu, "SetFilePointer", &[h, 0, 0, 1])?;
     let there = left.saturating_add(length(cpu, file)?.saturating_sub(at));
     set_last_error(cpu, error);
+    // The queries call themselves pure, but the reads below aren't.
+    crate::idle::not_pure(cpu);
     let direct = count.saturating_sub(left) / size * size;
     let written = match direct {
         0 => count.min(there),

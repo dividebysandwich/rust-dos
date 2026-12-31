@@ -4496,6 +4496,12 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         (CREATE, 4) => Next::Done(0),
         (CREATE, 1) => {
+            // CreateWindowEx leaves the last error of a window that it
+            // couldn't make as it was, and CWnd::Create leaves 0
+            // (fixtures/probe-mfc42-string-list).
+            if value == 0 {
+                super::set_last_error(cpu, 0);
+            }
             if windows::end_creation(cpu, t.scratch)
                 && value == 0
                 && let Some(next) = windows::post_nc_destroy(cpu, obj, 4)

@@ -48,13 +48,15 @@ MFC42 follows 6.00.
   they are. NULL for the title gives the application's name, from the
   module's state: another text at 124 of the application changes nothing.
   The owner is the window, or for a child the window at its top. The last
-  error is 0 afterwards, as after USER32's MessageBox. For a window that
+  error is 0 afterwards, as after USER32's MessageBox, with an owner or
+  without, and ended by a click, EndDialog or WM_QUIT. For a window that
   isn't there both show no box, return 0 and keep the last error (4.21's
   MessageBox leaves 0).
 - **CListBox::Create** (2099) takes the style, rectangle, parent and ID,
   makes a LISTBOX window without text and attaches it. It does so through
-  the object's virtual Create. Without a parent it returns 0 for a child,
-  with 0 as the last error.
+  the object's virtual Create. Without a parent it returns 0 for a child.
+  CWnd::Create then leaves 0 as the last error, also for a class that
+  isn't there, while CreateWindowEx leaves the last error as it was.
 
 Not compared: the list box's height, which follows the system's font.
 
@@ -76,7 +78,9 @@ that it wrote (the fifth). MFC42, MSVCRT, USER32, GDI32 and KERNEL32
 compute them from the probe's own inputs. The DC is a memory DC, of which
 only the handle is used. MFC raises the exception with RaiseException.
 The page after the short buffer isn't there, and no call touches it, so
-the result rests on no fault.
+the result rests on no fault. A buffer that is too short for whole windows
+wasn't tried, since what Windows does then would rest on one. The boxes
+have no icon and so no sound.
 
 ## Built-in comparison
 
@@ -88,5 +92,5 @@ python tools/guest_probe.py --kind windows --no-86box --rust-dos $exe --put "$pr
 
 The log is the same as `results-win98se-booted.txt`, but for the serial
 classes that the built-in MFC42 doesn't have, which its list leaves out,
-and the ID of the button in a box with only OK, which is 1 here and 2 on
-Windows (issue #5768).
+and for a box with only OK. Its button's ID is 1 here and 2 on Windows,
+and EndDialog with 5 ends it with 1 on Windows and 5 here (issue #5768).

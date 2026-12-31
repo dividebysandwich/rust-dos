@@ -81,7 +81,7 @@ fn open_key(cpu: &mut Cpu, path: &str) -> Option<u32> {
 
 /// The key of `section` in the application's key `app`, both made if they
 /// aren't there. A backslash at the name's start or end changes nothing,
-/// but Windows refuses two in a row, and makes only the application's key.
+/// but a name with two in a row is refused, wherever they are.
 fn section_key(cpu: &mut Cpu, app: &str, section: &str) -> Option<u32> {
     let key = open_key(cpu, app)?;
     if section.contains("\\\\") {
@@ -198,8 +198,8 @@ pub(super) fn write_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Some(0);
         };
         // An empty name or a lone backslash stands for the application's
-        // own key, but RegDeleteKey refuses NULL, a name after a backslash
-        // and two backslashes in a row.
+        // own key, but NULL, a name after a backslash and two backslashes
+        // in a row remove nothing.
         let section = if section == "\\" { "" } else { &section };
         let refused = null || section.starts_with('\\') || section.contains("\\\\");
         let registry = registry::get(cpu);

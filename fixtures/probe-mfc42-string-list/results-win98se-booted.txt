@@ -271,6 +271,58 @@ MessageBox of a child
 MessageBox of a window that isn't there
   returns=0 last=4242
   USER32 returns=0 last=4242
+MessageBox without an owner
+  box title=A title owner=none top enabled=1
+  active=box foreground=box
+  Button 6 &Yes
+  Button 7 &No
+  Static 65535 Some text
+  returns=7 last=0
+  box title=A title owner=none top enabled=1
+  active=box foreground=box
+  Button 6 &Yes
+  Button 7 &No
+  Static 65535 Some text
+  USER32 returns=7 last=0
+MessageBox ended by EndDialog
+  box title=A title owner=top top enabled=0
+  active=box foreground=box
+  Button 6 &Yes
+  Button 7 &No
+  Static 65535 Some text
+  returns=5 last=0
+  box title=A title owner=top top enabled=0
+  active=box foreground=box
+  Button 6 &Yes
+  Button 7 &No
+  Static 65535 Some text
+  USER32 returns=5 last=0
+MessageBox without an owner, ended by EndDialog
+  box title=A title owner=none top enabled=1
+  active=box foreground=box
+  Button 2 OK
+  Static 65535 Some text
+  returns=1 last=0
+  box title=A title owner=none top enabled=1
+  active=box foreground=box
+  Button 2 OK
+  Static 65535 Some text
+  USER32 returns=1 last=0
+MessageBox ended by WM_QUIT
+  box title=A title owner=top top enabled=0
+  active=box foreground=box
+  Button 6 &Yes
+  Button 7 &No
+  Static 65535 Some text
+  returns=6 last=0
+  WM_QUIT with 9
+  box title=A title owner=top top enabled=0
+  active=box foreground=box
+  Button 6 &Yes
+  Button 7 &No
+  Static 65535 Some text
+  USER32 returns=6 last=0
+  WM_QUIT with 9
 MessageBox after another name at 124
   box title=CALLS owner=top top enabled=0
   active=box foreground=box
@@ -287,6 +339,10 @@ class=ListBox id=77 style=50000001 ex=0 parent=top
 rect=10 20 110 84
 text= items=0
 without a parent=0 last=0 attached=0
+CreateWindowEx without a parent=0 last=4242
+CreateWindowEx without a class=0 last=4242
+CWnd::Create without a parent=0 last=0
+CWnd::Create without a class=0 last=0
 virtual Create class=LISTBOX name=(null) style=40000002 left=10 parent=1 id=78 context=0
 CListBox::Create=5
 Read 100 with 50 left and room for 60 returns=50 last=4242 wrong=0 used=0 space=0

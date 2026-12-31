@@ -44,17 +44,27 @@ Both runtimes gave the same log.
   the application's own key, and a backslash at a name's start or end
   changes nothing. Removing a section is the exception: with NULL, or a
   backslash before the name, it removes nothing and returns 0. A lone
-  backslash removes the application's key. With two backslashes in a row
-  every write and removal returns 0, and a read gives the default.
+  backslash removes the application's key. With two backslashes in a row,
+  at the start, inside or at the end, every write and removal returns 0,
+  and a read gives the default.
 - **In the .INI file**, numbers are written in decimal with their sign.
   NULL removes an entry or a section as above, and returns 1 even if there
   is none. GetProfileString returns at most 4095 characters from there,
   and all 5000 from the registry.
 - **The last error** stays as it was in all of these but the first write,
-  which makes the .INI file and leaves 2. KERNEL32's
-  WritePrivateProfileString, WritePrivateProfileSection and
-  WritePrivateProfileStruct leave 2 when they make the file, also for an
-  entry to remove, and otherwise keep the last error.
+  which makes the .INI file and leaves 2.
+- **KERNEL32's private profile calls** (String, Section and Struct to
+  write, Int, String, Section and SectionNames to read) leave 2 when they
+  find no file, also where the write then makes it. Otherwise the writes
+  keep the last error. Windows keeps the last files in memory for a while,
+  and leaves the last error alone when it doesn't look for the file again:
+  with a file that was deleted just before, two runs gave different
+  results. So the probe uses each name once. The built-in KERNEL32 always
+  looks, and leaves 2.
+- **ADVAPI32's own calls** (the lines with `key`) return 1010 for a name
+  with two backslashes in a row. RegCreateKeyEx takes a name after a
+  backslash, and RegOpenKeyEx and RegDeleteKey don't find it. A lone
+  backslash is the key itself. RegDeleteKey with NULL returns 87.
 
 ## The runs
 
@@ -110,4 +120,8 @@ probe can't see there. It watches MFC42's calls of MSVCRT's `free`
 through MFC42's import table, which the built-in one doesn't have, so
 the line `watching free` is missing and no text shows as freed. A new
 text can also have another address than the old one, which the lines with
-`changes` show.
+`changes` show. The lines with `key` differ too, since the built-in
+ADVAPI32 skips empty parts of a key's name (issue #5764), and so do two
+reads without a file: GetPrivateProfileSection makes one on Windows only,
+and GetPrivateProfileSectionNames returns 1 there and 0 here (issue
+#5769).

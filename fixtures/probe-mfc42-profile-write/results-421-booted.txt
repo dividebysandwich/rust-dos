@@ -1,42 +1,49 @@
 title resource=0 mode=-
 watching free
 WritePrivateProfileString makes a file: returns=1 last=2 attributes=20
-WritePrivateProfileString changes it: returns=1 last=4242 attributes=20
-WritePrivateProfileString changes nothing: returns=1 last=4242 attributes=20
-WritePrivateProfileString adds an entry: returns=1 last=4242 attributes=20
-WritePrivateProfileString removes an entry: returns=1 last=4242 attributes=20
-WritePrivateProfileString removes from no file: returns=1 last=2 attributes=20
-WritePrivateProfileSection makes a file: returns=1 last=2
-WritePrivateProfileStruct makes a file: returns=1 last=2
+  changes it: returns=1 last=4242 attributes=20
+  changes nothing: returns=1 last=4242 attributes=20
+  adds an entry: returns=1 last=4242 attributes=20
+  removes an entry: returns=1 last=4242 attributes=20
+  removes an entry from no file: returns=1 last=2 attributes=20
+  removes a section from no file: returns=1 last=2 attributes=20
+WritePrivateProfileSection makes a file: returns=1 last=2 attributes=20
+  removes from no file: returns=1 last=2 attributes=20
+WritePrivateProfileStruct makes a file: returns=1 last=2 attributes=20
+GetPrivateProfileInt without a file: returns=71 last=2 attributes=ffffffff
+GetPrivateProfileString without a file: returns=7 last=2 attributes=ffffffff
+GetPrivateProfileSection without a file: returns=0 last=2 attributes=20
+GetPrivateProfileSectionNames without a file: returns=1 last=2 attributes=ffffffff
 names: application=PROFILE key=(null) profile=PROFILE.INI
 int new: returns=1 last=2
   file has length=2 42
-  GetProfileInt=42
+  GetProfileInt=42 last=4242
 int negative: returns=1 last=4242
   file has length=2 -7
-  GetProfileInt=-7
+  GetProfileInt=-7 last=4242
 int lowest: returns=1 last=4242
   file has length=11 -2147483648
-  GetProfileString length=11 text=-2147483648 returned=1
+  GetProfileString length=11 text=-2147483648 returned=1 last=4242
 string new: returns=1 last=4242
   file has length=3 Ada
-  GetProfileString length=3 text=Ada returned=1
-  GetProfileInt=0
+  GetProfileString length=3 text=Ada returned=1 last=4242
+  GetProfileInt=0 last=4242
 string empty: returns=1 last=4242
   file has length=0 
-  GetProfileString length=0 text= returned=1
+  GetProfileString length=0 text= returned=1 last=4242
 string long: returns=1 last=4242
   file has length=5000 abcdefghijklmnopqrstuvwxyzabcdefghijklmn
-  GetProfileString length=4095 text=abcdefghijklmnopqrstuvwxyzabcdefghijklmn returned=1
+  GetProfileString length=4095 text=abcdefghijklmnopqrstuvwxyzabcdefghijklmn returned=1 last=4242
 string removed: returns=1 last=4242
   file has length=6 (none)
-  GetProfileString length=7 text=missing returned=1
-  GetProfileString length=0 text= returned=1
-  GetProfileInt=71
+  GetProfileString length=7 text=missing returned=1 last=4242
+  GetProfileString length=0 text= returned=1 last=4242
+  GetProfileInt=71 last=4242
 string removed again: returns=1 last=4242
 string no section left: returns=1 last=4242
   file has length=6 (none)
 string no section there: returns=1 last=4242
+SetRegistryKey last=4242
 SetRegistryKey frees: application=0 key=1 profile=1
 SetRegistryKey changes: application=0 key=1 profile=1
 names: application=PROFILE key=Historical Writer profile=PROFILE
@@ -47,20 +54,20 @@ int new: returns=1 last=4242
   1 key Example
   2 value Score
   value Score: type=4 size=4 2a 00 00 00 
-  GetProfileInt=42
+  GetProfileInt=42 last=4242
 int negative, other case: returns=1 last=4242
   value Score: type=4 size=4 f9 ff ff ff 
 string over a number: returns=1 last=4242
   value Score: type=1 size=4 41 64 61 00 
-  GetProfileString length=3 text=Ada returned=1
+  GetProfileString length=3 text=Ada returned=1 last=4242
 int over a string: returns=1 last=4242
   value Score: type=4 size=4 09 00 00 00 
 string empty: returns=1 last=4242
   value Name: type=1 size=1 00 
-  GetProfileString length=0 text= returned=1
+  GetProfileString length=0 text= returned=1 last=4242
 string long: returns=1 last=4242
   value Name: type=1 size=5001 61 62 63 64 65 66 67 68 69 6a 6b 6c 
-  GetProfileString length=5000 text=abcdefghijklmnopqrstuvwxyzabcdefghijklmn returned=1
+  GetProfileString length=5000 text=abcdefghijklmnopqrstuvwxyzabcdefghijklmn returned=1 last=4242
 int no entry: returns=1 last=4242
   value (default): type=4 size=4 05 00 00 00 
 string empty entry: returns=1 last=4242
@@ -92,13 +99,14 @@ string no section, no entry: returns=0 last=4242
   1 value Score
   1 key Other
 int under another profile name: returns=1 last=4242
-  GetProfileInt=6
+  GetProfileInt=6 last=4242
   0 key PROFILE
   1 value Score
   1 key Other
   0 key Changed
   1 key Example
   2 value Score
+SetRegistryKey last=4242
 SetRegistryKey frees: application=0 key=1 profile=1
 SetRegistryKey changes: application=0 key=0 profile=0
 names: application=PROFILE key=Historical Writer\Second profile=PROFILE
@@ -123,24 +131,24 @@ string empty section, no entry: returns=1 last=4242
   0 key Second
 section NULL
 int number: returns=1 last=4242
-  GetProfileInt=5
+  GetProfileInt=5 last=4242
 string text: returns=1 last=4242
-  GetProfileString length=3 text=Ada returned=1
+  GetProfileString length=3 text=Ada returned=1 last=4242
   0 key Second
   1 key PROFILE
   2 value Score
   2 value Name
 string entry removed: returns=1 last=4242
 string section removed: returns=0 last=4242
-  GetProfileInt=5
+  GetProfileInt=5 last=4242
   0 key Second
   1 key PROFILE
   2 value Score
 section after a backslash
 int number: returns=1 last=4242
-  GetProfileInt=5
+  GetProfileInt=5 last=4242
 string text: returns=1 last=4242
-  GetProfileString length=3 text=Ada returned=1
+  GetProfileString length=3 text=Ada returned=1 last=4242
   0 key Second
   1 key PROFILE
   2 value Score
@@ -149,7 +157,7 @@ string text: returns=1 last=4242
   3 value Name
 string entry removed: returns=1 last=4242
 string section removed: returns=0 last=4242
-  GetProfileInt=5
+  GetProfileInt=5 last=4242
   0 key Second
   1 key PROFILE
   2 value Score
@@ -157,9 +165,9 @@ string section removed: returns=0 last=4242
   3 value Score
 section before a backslash
 int number: returns=1 last=4242
-  GetProfileInt=5
+  GetProfileInt=5 last=4242
 string text: returns=1 last=4242
-  GetProfileString length=3 text=Ada returned=1
+  GetProfileString length=3 text=Ada returned=1 last=4242
   0 key Second
   1 key PROFILE
   2 value Score
@@ -170,7 +178,7 @@ string text: returns=1 last=4242
   3 value Name
 string entry removed: returns=1 last=4242
 string section removed: returns=1 last=4242
-  GetProfileInt=71
+  GetProfileInt=71 last=4242
   0 key Second
   1 key PROFILE
   2 value Score
@@ -179,9 +187,9 @@ string section removed: returns=1 last=4242
   2 key Trail
 section with two backslashes
 int number: returns=0 last=4242
-  GetProfileInt=71
+  GetProfileInt=71 last=4242
 string text: returns=0 last=4242
-  GetProfileString length=7 text=missing returned=1
+  GetProfileString length=7 text=missing returned=1 last=4242
   0 key Second
   1 key PROFILE
   2 value Score
@@ -190,7 +198,7 @@ string text: returns=0 last=4242
   2 key Trail
 string entry removed: returns=0 last=4242
 string section removed: returns=0 last=4242
-  GetProfileInt=71
+  GetProfileInt=71 last=4242
   0 key Second
   1 key PROFILE
   2 value Score
@@ -199,9 +207,9 @@ string section removed: returns=0 last=4242
   2 key Trail
 section of a backslash
 int number: returns=1 last=4242
-  GetProfileInt=5
+  GetProfileInt=5 last=4242
 string text: returns=1 last=4242
-  GetProfileString length=3 text=Ada returned=1
+  GetProfileString length=3 text=Ada returned=1 last=4242
   0 key Second
   1 key PROFILE
   2 value Score
@@ -211,50 +219,119 @@ string text: returns=1 last=4242
   2 key Trail
 string entry removed: returns=1 last=4242
 string section removed: returns=1 last=4242
-  GetProfileInt=71
+  GetProfileInt=71 last=4242
   0 key Second
   1 key PROFILE
+section after two backslashes
+int number: returns=0 last=4242
+  GetProfileInt=71 last=4242
+string text: returns=0 last=4242
+  GetProfileString length=7 text=missing returned=1 last=4242
+  0 key Second
+  1 key PROFILE
+string entry removed: returns=0 last=4242
+string section removed: returns=0 last=4242
+  GetProfileInt=71 last=4242
+  0 key Second
+  1 key PROFILE
+section before two backslashes
+int number: returns=0 last=4242
+  GetProfileInt=71 last=4242
+string text: returns=0 last=4242
+  GetProfileString length=7 text=missing returned=1 last=4242
+  0 key Second
+  1 key PROFILE
+string entry removed: returns=0 last=4242
+string section removed: returns=0 last=4242
+  GetProfileInt=71 last=4242
+  0 key Second
+  1 key PROFILE
+section of two backslashes
+int number: returns=0 last=4242
+  GetProfileInt=71 last=4242
+string text: returns=0 last=4242
+  GetProfileString length=7 text=missing returned=1 last=4242
+  0 key Second
+  1 key PROFILE
+string entry removed: returns=0 last=4242
+string section removed: returns=0 last=4242
+  GetProfileInt=71 last=4242
+  0 key Second
+  1 key PROFILE
+key Plain: create=0 how=1 open=0
+  0 key Plain
+  delete=0
+key Two\\Parts: create=1010 how=1 open=1010
+  delete=1010
+key \Lead: create=0 how=1 open=2
+  0 key Lead
+  delete=2
+  0 key Lead
+key Trail\: create=0 how=1 open=0
+  0 key Trail
+  delete=0
+key \\Pair: create=1010 how=1 open=1010
+  delete=1010
+key Pair\\: create=1010 how=1 open=1010
+  delete=1010
+key \\: create=1010 how=1 open=1010
+  delete=1010
+key \: create=0 how=2 open=0
+  delete=0
+  no key at depth 0
+key : create=0 how=2 open=0
+  delete=0
+  no key at depth 0
+key (null): create=0 how=2 open=0
+  delete=87
 ~CWinApp frees: application=1 key=1 profile=1
 ~CWinApp changes: application=0 key=0 profile=0
 title resource=1 mode=-
 watching free
 WritePrivateProfileString makes a file: returns=1 last=2 attributes=20
-WritePrivateProfileString changes it: returns=1 last=4242 attributes=20
-WritePrivateProfileString changes nothing: returns=1 last=4242 attributes=20
-WritePrivateProfileString adds an entry: returns=1 last=4242 attributes=20
-WritePrivateProfileString removes an entry: returns=1 last=4242 attributes=20
-WritePrivateProfileString removes from no file: returns=1 last=2 attributes=20
-WritePrivateProfileSection makes a file: returns=1 last=2
-WritePrivateProfileStruct makes a file: returns=1 last=2
+  changes it: returns=1 last=4242 attributes=20
+  changes nothing: returns=1 last=4242 attributes=20
+  adds an entry: returns=1 last=4242 attributes=20
+  removes an entry: returns=1 last=4242 attributes=20
+  removes an entry from no file: returns=1 last=2 attributes=20
+  removes a section from no file: returns=1 last=2 attributes=20
+WritePrivateProfileSection makes a file: returns=1 last=2 attributes=20
+  removes from no file: returns=1 last=2 attributes=20
+WritePrivateProfileStruct makes a file: returns=1 last=2 attributes=20
+GetPrivateProfileInt without a file: returns=71 last=2 attributes=ffffffff
+GetPrivateProfileString without a file: returns=7 last=2 attributes=ffffffff
+GetPrivateProfileSection without a file: returns=0 last=2 attributes=20
+GetPrivateProfileSectionNames without a file: returns=1 last=2 attributes=ffffffff
 names: application=Titled Program key=(null) profile=TITLED.INI
 int new: returns=1 last=2
   file has length=2 42
-  GetProfileInt=42
+  GetProfileInt=42 last=4242
 int negative: returns=1 last=4242
   file has length=2 -7
-  GetProfileInt=-7
+  GetProfileInt=-7 last=4242
 int lowest: returns=1 last=4242
   file has length=11 -2147483648
-  GetProfileString length=11 text=-2147483648 returned=1
+  GetProfileString length=11 text=-2147483648 returned=1 last=4242
 string new: returns=1 last=4242
   file has length=3 Ada
-  GetProfileString length=3 text=Ada returned=1
-  GetProfileInt=0
+  GetProfileString length=3 text=Ada returned=1 last=4242
+  GetProfileInt=0 last=4242
 string empty: returns=1 last=4242
   file has length=0 
-  GetProfileString length=0 text= returned=1
+  GetProfileString length=0 text= returned=1 last=4242
 string long: returns=1 last=4242
   file has length=5000 abcdefghijklmnopqrstuvwxyzabcdefghijklmn
-  GetProfileString length=4095 text=abcdefghijklmnopqrstuvwxyzabcdefghijklmn returned=1
+  GetProfileString length=4095 text=abcdefghijklmnopqrstuvwxyzabcdefghijklmn returned=1 last=4242
 string removed: returns=1 last=4242
   file has length=6 (none)
-  GetProfileString length=7 text=missing returned=1
-  GetProfileString length=0 text= returned=1
-  GetProfileInt=71
+  GetProfileString length=7 text=missing returned=1 last=4242
+  GetProfileString length=0 text= returned=1 last=4242
+  GetProfileInt=71 last=4242
 string removed again: returns=1 last=4242
 string no section left: returns=1 last=4242
   file has length=6 (none)
 string no section there: returns=1 last=4242
+SetRegistryKey last=4242
 SetRegistryKey frees: application=0 key=1 profile=1
 SetRegistryKey changes: application=0 key=1 profile=0
 names: application=Titled Program key=Historical Writer profile=Titled Program
@@ -265,20 +342,20 @@ int new: returns=1 last=4242
   1 key Example
   2 value Score
   value Score: type=4 size=4 2a 00 00 00 
-  GetProfileInt=42
+  GetProfileInt=42 last=4242
 int negative, other case: returns=1 last=4242
   value Score: type=4 size=4 f9 ff ff ff 
 string over a number: returns=1 last=4242
   value Score: type=1 size=4 41 64 61 00 
-  GetProfileString length=3 text=Ada returned=1
+  GetProfileString length=3 text=Ada returned=1 last=4242
 int over a string: returns=1 last=4242
   value Score: type=4 size=4 09 00 00 00 
 string empty: returns=1 last=4242
   value Name: type=1 size=1 00 
-  GetProfileString length=0 text= returned=1
+  GetProfileString length=0 text= returned=1 last=4242
 string long: returns=1 last=4242
   value Name: type=1 size=5001 61 62 63 64 65 66 67 68 69 6a 6b 6c 
-  GetProfileString length=5000 text=abcdefghijklmnopqrstuvwxyzabcdefghijklmn returned=1
+  GetProfileString length=5000 text=abcdefghijklmnopqrstuvwxyzabcdefghijklmn returned=1 last=4242
 int no entry: returns=1 last=4242
   value (default): type=4 size=4 05 00 00 00 
 string empty entry: returns=1 last=4242
@@ -310,13 +387,14 @@ string no section, no entry: returns=0 last=4242
   1 value Score
   1 key Other
 int under another profile name: returns=1 last=4242
-  GetProfileInt=6
+  GetProfileInt=6 last=4242
   0 key Titled Program
   1 value Score
   1 key Other
   0 key Changed
   1 key Example
   2 value Score
+SetRegistryKey last=4242
 SetRegistryKey frees: application=0 key=1 profile=1
 SetRegistryKey changes: application=0 key=1 profile=0
 names: application=Titled Program key=Historical Writer\Second profile=Titled Program
@@ -341,24 +419,24 @@ string empty section, no entry: returns=1 last=4242
   0 key Second
 section NULL
 int number: returns=1 last=4242
-  GetProfileInt=5
+  GetProfileInt=5 last=4242
 string text: returns=1 last=4242
-  GetProfileString length=3 text=Ada returned=1
+  GetProfileString length=3 text=Ada returned=1 last=4242
   0 key Second
   1 key Titled Program
   2 value Score
   2 value Name
 string entry removed: returns=1 last=4242
 string section removed: returns=0 last=4242
-  GetProfileInt=5
+  GetProfileInt=5 last=4242
   0 key Second
   1 key Titled Program
   2 value Score
 section after a backslash
 int number: returns=1 last=4242
-  GetProfileInt=5
+  GetProfileInt=5 last=4242
 string text: returns=1 last=4242
-  GetProfileString length=3 text=Ada returned=1
+  GetProfileString length=3 text=Ada returned=1 last=4242
   0 key Second
   1 key Titled Program
   2 value Score
@@ -367,7 +445,7 @@ string text: returns=1 last=4242
   3 value Name
 string entry removed: returns=1 last=4242
 string section removed: returns=0 last=4242
-  GetProfileInt=5
+  GetProfileInt=5 last=4242
   0 key Second
   1 key Titled Program
   2 value Score
@@ -375,9 +453,9 @@ string section removed: returns=0 last=4242
   3 value Score
 section before a backslash
 int number: returns=1 last=4242
-  GetProfileInt=5
+  GetProfileInt=5 last=4242
 string text: returns=1 last=4242
-  GetProfileString length=3 text=Ada returned=1
+  GetProfileString length=3 text=Ada returned=1 last=4242
   0 key Second
   1 key Titled Program
   2 value Score
@@ -388,7 +466,7 @@ string text: returns=1 last=4242
   3 value Name
 string entry removed: returns=1 last=4242
 string section removed: returns=1 last=4242
-  GetProfileInt=71
+  GetProfileInt=71 last=4242
   0 key Second
   1 key Titled Program
   2 value Score
@@ -397,9 +475,9 @@ string section removed: returns=1 last=4242
   2 key Trail
 section with two backslashes
 int number: returns=0 last=4242
-  GetProfileInt=71
+  GetProfileInt=71 last=4242
 string text: returns=0 last=4242
-  GetProfileString length=7 text=missing returned=1
+  GetProfileString length=7 text=missing returned=1 last=4242
   0 key Second
   1 key Titled Program
   2 value Score
@@ -408,7 +486,7 @@ string text: returns=0 last=4242
   2 key Trail
 string entry removed: returns=0 last=4242
 string section removed: returns=0 last=4242
-  GetProfileInt=71
+  GetProfileInt=71 last=4242
   0 key Second
   1 key Titled Program
   2 value Score
@@ -417,9 +495,9 @@ string section removed: returns=0 last=4242
   2 key Trail
 section of a backslash
 int number: returns=1 last=4242
-  GetProfileInt=5
+  GetProfileInt=5 last=4242
 string text: returns=1 last=4242
-  GetProfileString length=3 text=Ada returned=1
+  GetProfileString length=3 text=Ada returned=1 last=4242
   0 key Second
   1 key Titled Program
   2 value Score
@@ -429,23 +507,90 @@ string text: returns=1 last=4242
   2 key Trail
 string entry removed: returns=1 last=4242
 string section removed: returns=1 last=4242
-  GetProfileInt=71
+  GetProfileInt=71 last=4242
   0 key Second
   1 key Titled Program
+section after two backslashes
+int number: returns=0 last=4242
+  GetProfileInt=71 last=4242
+string text: returns=0 last=4242
+  GetProfileString length=7 text=missing returned=1 last=4242
+  0 key Second
+  1 key Titled Program
+string entry removed: returns=0 last=4242
+string section removed: returns=0 last=4242
+  GetProfileInt=71 last=4242
+  0 key Second
+  1 key Titled Program
+section before two backslashes
+int number: returns=0 last=4242
+  GetProfileInt=71 last=4242
+string text: returns=0 last=4242
+  GetProfileString length=7 text=missing returned=1 last=4242
+  0 key Second
+  1 key Titled Program
+string entry removed: returns=0 last=4242
+string section removed: returns=0 last=4242
+  GetProfileInt=71 last=4242
+  0 key Second
+  1 key Titled Program
+section of two backslashes
+int number: returns=0 last=4242
+  GetProfileInt=71 last=4242
+string text: returns=0 last=4242
+  GetProfileString length=7 text=missing returned=1 last=4242
+  0 key Second
+  1 key Titled Program
+string entry removed: returns=0 last=4242
+string section removed: returns=0 last=4242
+  GetProfileInt=71 last=4242
+  0 key Second
+  1 key Titled Program
+key Plain: create=0 how=1 open=0
+  0 key Plain
+  delete=0
+key Two\\Parts: create=1010 how=1 open=1010
+  delete=1010
+key \Lead: create=0 how=1 open=2
+  0 key Lead
+  delete=2
+  0 key Lead
+key Trail\: create=0 how=1 open=0
+  0 key Trail
+  delete=0
+key \\Pair: create=1010 how=1 open=1010
+  delete=1010
+key Pair\\: create=1010 how=1 open=1010
+  delete=1010
+key \\: create=1010 how=1 open=1010
+  delete=1010
+key \: create=0 how=2 open=0
+  delete=0
+  no key at depth 0
+key : create=0 how=2 open=0
+  delete=0
+  no key at depth 0
+key (null): create=0 how=2 open=0
+  delete=87
 ~CWinApp frees: application=1 key=1 profile=1
 ~CWinApp changes: application=0 key=0 profile=0
 title resource=0 mode=e
 watching free
 names: application=(null) key=(null) profile=(null)
+SetRegistryKey last=4242
 SetRegistryKey frees: application=1 key=1 profile=1
 SetRegistryKey changes: application=0 key=1 profile=0
 names: application=(null) key=Historical Writer profile=(null)
 int before AfxWinMain: returns=1 last=4242
-  GetProfileInt=1
+  GetProfileInt=1 last=4242
   0 key Early
   1 value Score
+string section removed: returns=1 last=4242
+string empty section, no entry: returns=1 last=4242
+  no key at depth 0
+int again: returns=1 last=4242
 names: application=PROFILE key=Historical Writer profile=PROFILE.INI
-  GetProfileInt=71
+  GetProfileInt=71 last=4242
 int in InitInstance: returns=1 last=4242
   0 key Early
   1 value Score
@@ -453,6 +598,7 @@ int in InitInstance: returns=1 last=4242
   1 key Early
   1 key Later
   2 value Score
+SetRegistryKey last=4242
 SetRegistryKey frees: application=0 key=1 profile=1
 SetRegistryKey changes: application=0 key=0 profile=1
 names: application=PROFILE key=Historical Writer profile=PROFILE
@@ -471,22 +617,28 @@ int after a second SetRegistryKey: returns=1 last=4242
 title resource=0 mode=n
 watching free
 names: application=Named Application key=(null) profile=(null)
+SetRegistryKey last=4242
 SetRegistryKey frees: application=0 key=1 profile=1
 SetRegistryKey changes: application=0 key=1 profile=1
 names: application=Named Application key=Historical Writer profile=Named Application
 int before AfxWinMain: returns=1 last=4242
-  GetProfileInt=1
+  GetProfileInt=1 last=4242
   0 key Named Application
   1 key Early
   2 value Score
+string section removed: returns=1 last=4242
+  0 key Named Application
+string empty section, no entry: returns=1 last=4242
+int again: returns=1 last=4242
 names: application=Named Application key=Historical Writer profile=Named Application
-  GetProfileInt=1
+  GetProfileInt=1 last=4242
 int in InitInstance: returns=1 last=4242
   0 key Named Application
   1 key Early
   2 value Score
   1 key Later
   2 value Score
+SetRegistryKey last=4242
 SetRegistryKey frees: application=0 key=1 profile=1
 SetRegistryKey changes: application=0 key=0 profile=0
 names: application=Named Application key=Historical Writer profile=Named Application
@@ -503,15 +655,20 @@ int after a second SetRegistryKey: returns=1 last=4242
 title resource=1 mode=e
 watching free
 names: application=(null) key=(null) profile=(null)
+SetRegistryKey last=4242
 SetRegistryKey frees: application=1 key=1 profile=1
 SetRegistryKey changes: application=0 key=1 profile=0
 names: application=(null) key=Historical Writer profile=(null)
 int before AfxWinMain: returns=1 last=4242
-  GetProfileInt=1
+  GetProfileInt=1 last=4242
   0 key Early
   1 value Score
+string section removed: returns=1 last=4242
+string empty section, no entry: returns=1 last=4242
+  no key at depth 0
+int again: returns=1 last=4242
 names: application=Titled Program key=Historical Writer profile=TITLED.INI
-  GetProfileInt=71
+  GetProfileInt=71 last=4242
 int in InitInstance: returns=1 last=4242
   0 key Early
   1 value Score
@@ -519,6 +676,7 @@ int in InitInstance: returns=1 last=4242
   1 key Early
   1 key Later
   2 value Score
+SetRegistryKey last=4242
 SetRegistryKey frees: application=0 key=1 profile=1
 SetRegistryKey changes: application=0 key=0 profile=0
 names: application=Titled Program key=Historical Writer profile=Titled Program
