@@ -349,14 +349,14 @@ changed type 00000000
 changed rate 44100
 changed accept 00000000
 types 00000000
-type 73647561/1/5589f81 1/0/2304 cb 18 rate 22050 ch 2 bits 16
+type 73647561/1/5589f81 1/0/2304 cb 18 rate 24000 ch 2 bits 16
 end types 00000001
 new accept 00000000
 changed pause 00000000
 changed run 00000000
-changed sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
-sample 4608 time 0 1261224 1522448 sync 0 preroll 1 disc 1
-sample 4608 time 0 1522448 1783672 sync 0 preroll 1 disc 1
+changed sample 4608 time 0 1000000 1240000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1240000 1480000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1480000 1720000 sync 0 preroll 1 disc 1
 receive 00000000
 length 5894 samples 14 audible 1 last 4608
 changed stop 00000000
@@ -592,6 +592,116 @@ run 00000000
 sample 64512 time 0 1000000 4657136 sync 0 preroll 1 disc 1
 receive 00000000
 length 5894 samples 1 audible 1 last 64512
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+timebase 44100
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 44100 176400 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+connect 00000000
+run 00000000
+sample 4608 time 0 1000000 1522448 sync 0 preroll 1 disc 1
+sample 4608 time 0 1522448 2044896 sync 0 preroll 1 disc 1
+sample 4608 time 0 2044896 2567344 sync 0 preroll 1 disc 1
+receive 00000000
+length 3048 samples 64 audible 1 last 2304
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+sample 4608 time 0 1261224 1522448 sync 0 preroll 1 disc 1
+sample 4608 time 0 1522448 1783672 sync 0 preroll 1 disc 1
+receive 00000000
+length 5894 samples 14 audible 1 last 4608
+sample 4608 time 0 1000000 1522448 sync 0 preroll 1 disc 1
+sample 4608 time 0 1522448 2044896 sync 0 preroll 1 disc 1
+sample 4608 time 0 2044896 2567344 sync 0 preroll 1 disc 1
+receive 00000000
+length 3048 samples 64 audible 1 last 2304
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+timebase 24000
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 24000 96000 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+connect 00000000
+run 00000000
+sample 4608 time 0 1000000 1240000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1240000 1480000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1480000 1720000 sync 0 preroll 1 disc 1
+receive 00000000
+length 5894 samples 14 audible 1 last 4608
+sample 4608 time 0 1000000 1480000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1480000 1960000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1960000 2440000 sync 0 preroll 1 disc 1
+receive 00000000
+length 3048 samples 64 audible 1 last 2304
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+timebase 32000
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 32000 128000 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+connect 00000000
+run 00000000
+sample 4608 time 0 1000000 1360000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1360000 1720000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1720000 2080000 sync 0 preroll 1 disc 1
+receive 00000000
+length 5894 samples 14 audible 1 last 4608
+sample 4608 time 0 1000000 1720000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1720000 2440000 sync 0 preroll 1 disc 1
+sample 4608 time 0 2440000 3160000 sync 0 preroll 1 disc 1
+receive 00000000
+length 3048 samples 64 audible 1 last 2304
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+timebase 48000
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 48000 192000 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+connect 00000000
+run 00000000
+sample 4608 time 0 1000000 1240000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1240000 1480000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1480000 1720000 sync 0 preroll 1 disc 1
+receive 00000000
+length 5894 samples 14 audible 1 last 4608
+sample 4608 time 0 1000000 1480000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1480000 1960000 sync 0 preroll 1 disc 1
+sample 4608 time 0 1960000 2440000 sync 0 preroll 1 disc 1
+receive 00000000
+length 3048 samples 64 audible 1 last 2304
+stop 00000000
+disconnect Out 00000000
+disconnect In 00000000
+timebase 44100
+attach 00000000
+sink connect 73647561/1/5589f81 1/0/4608 cb 18 wave 1 2 32000 128000 4 16
+requirements
+get allocator
+allocator 1 ro 0 count 16 size 4608 align 1 prefix 0
+connect 00000000
+run 00000000
+sample 4608 time 0 1000000 1261224 sync 0 preroll 1 disc 1
+sample 4608 time 0 1261224 1522448 sync 0 preroll 1 disc 1
+sample 4608 time 0 1522448 1783672 sync 0 preroll 1 disc 1
+receive 00000000
+length 5894 samples 14 audible 1 last 4608
+sample 4608 time 0 1000000 1522448 sync 0 preroll 1 disc 1
+sample 4608 time 0 1522448 2044896 sync 0 preroll 1 disc 1
+sample 4608 time 0 2044896 2567344 sync 0 preroll 1 disc 1
+receive 00000000
+length 3048 samples 64 audible 1 last 2304
 stop 00000000
 disconnect Out 00000000
 disconnect In 00000000

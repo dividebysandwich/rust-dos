@@ -93,7 +93,7 @@ struct Stream {
     partial: Vec<u8>,
     history: Vec<Vec<u8>>,
     pcm: Vec<u8>,
-    frames: Vec<(u32, u32)>,
+    frames: Vec<u32>,
     time: i64,
 }
 crate::state_fields!(Stream {
@@ -1104,8 +1104,8 @@ impl Stream {
         let Ok(mut decoder) = make() else {
             return;
         };
-        // Compressed frames determine the actual rate, duration and
-        // channel count. They can differ from the pin's declaration.
+        // The compressed headers determine the actual decoded size,
+        // which can differ from the pin's declared format.
         let frames = |rate| if rate < 32000 { 576u64 } else { 1152 };
         let packet =
             |b: &[u8], rate| Packet::new(0, Timestamp::ZERO, Duration::new(frames(rate)), b);
@@ -1148,9 +1148,7 @@ impl Stream {
                 samples.clear();
                 pcm.copy_to_vec_interleaved(&mut samples);
                 if samples.len() == frames(rate) as usize * channels as usize {
-                    let duration = frames(rate) * 10_000_000 / u64::from(rate);
-                    self.frames
-                        .push((samples.len() as u32 * 2, duration as u32));
+                    self.frames.push(samples.len() as u32 * 2);
                     self.pcm
                         .extend(samples.iter().flat_map(|x| x.to_le_bytes()));
                 }
@@ -1207,12 +1205,6 @@ fn read_chunk(cpu: &mut Cpu, t: &mut Task) -> Result<(), u32> {
     if d.source == 0 {
         return Err(VFW_E_NOT_CONNECTED);
     }
-    if offset == 0 && bytes.starts_with(b"ID3") {
-        // A new tagged stream starts here, even if the previous one
-        // ended with an incomplete frame.
-        d.stream.partial.clear();
-        d.stream.history.clear();
-    }
     d.stream.pcm.clear();
     d.stream.frames.clear();
     d.stream.decode(&bytes);
@@ -1230,17 +1222,23 @@ fn fill_output(cpu: &mut Cpu, t: &mut Task) -> Result<u32, u32> {
     let mut written = 0u32;
     let mut ticks = 0i64;
     let id = t.var(2);
+    // Windows times each frame using the current input declaration.
+    // The compressed rate and a different explicit output type both
+    // leave the timestamp step unchanged.
+    let rate = i64::from(decoder(cpu, id).ok_or(E_FAIL)?.rate());
+    let samples = if rate < 32000 { 576i64 } else { 1152 };
+    let duration = (samples * 10_000_000).checked_div(rate).unwrap_or(0);
     loop {
         let d = decoder(cpu, id).ok_or(E_FAIL)?;
         let pos = t.var(14) as usize;
         let mut i = t.var(17) as usize;
         let mut size = 0u32;
-        while let Some(&(n, duration)) = d.stream.frames.get(i) {
+        while let Some(&n) = d.stream.frames.get(i) {
             if n > d.capacity - written - size {
                 break;
             }
             size += n;
-            ticks = ticks.saturating_add(i64::from(duration));
+            ticks = ticks.saturating_add(duration);
             i += 1;
         }
         let more =
@@ -1366,7 +1364,7 @@ fn receive_step(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
         // sample when a single frame exceeds the available space.
         let mut i = t.var(17) as usize;
         let mut at = pos;
-        while let Some(&(n, _)) = d.stream.frames.get(i) {
+        while let Some(&n) = d.stream.frames.get(i) {
             if n <= d.capacity {
                 break;
             }

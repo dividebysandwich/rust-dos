@@ -626,7 +626,7 @@ static void probe(void)
         if(mt.pbFormat) put("retained rate %d\r\n",
             ((WAVEFORMATEX*)mt.pbFormat)->nSamplesPerSec);
         formats(out);
-        wave.wfx.nSamplesPerSec=22050;
+        wave.wfx.nSamplesPerSec=24000;
         check("change rate",IPin_ReceiveConnection(in,&source,&t));
         mt.pbFormat=NULL;
         check("changed type",IPin_ConnectionMediaType(out,&mt));
@@ -707,6 +707,34 @@ static void probe(void)
             send_file(input,s,"C:\\PRB\\TONE.MP3");
             send_file(input,s,"C:\\PRB\\LOW.MP3");
         }
+        check("stop",IBaseFilter_Stop(f));
+        check("disconnect Out",IPin_Disconnect(out));
+        check("disconnect In",IPin_Disconnect(in));
+    }
+    for(i=0;i<5;i++) {
+        IEnumMediaTypes *e=NULL;
+        AM_MEDIA_TYPE *pcm=NULL;
+        wave.wfx.nChannels=2;
+        wave.wfx.nSamplesPerSec=i==0?44100:i==1?24000:i==2?32000:i==3?48000:44100;
+        put("timebase %d\r\n",wave.wfx.nSamplesPerSec);
+        check("attach",IPin_ReceiveConnection(in,&source,&t));
+        IPin_EnumMediaTypes(out,&e);
+        IEnumMediaTypes_Next(e,1,&pcm,NULL);
+        IEnumMediaTypes_Release(e);
+        if(!pcm) return;
+        pcm->lSampleSize=4608;
+        if(i==4) {
+            WAVEFORMATEX *w=(WAVEFORMATEX*)pcm->pbFormat;
+            w->nSamplesPerSec=32000;
+            w->nAvgBytesPerSec=128000;
+        }
+        check("connect",IPin_Connect(out,&sink,pcm));
+        CoTaskMemFree(pcm->pbFormat);
+        CoTaskMemFree(pcm);
+        check("run",IBaseFilter_Run(f,0));
+        if(i==0) send_file(input,s,"C:\\PRB\\LOW.MP3");
+        send_file(input,s,"C:\\PRB\\TONE.MP3");
+        send_file(input,s,"C:\\PRB\\LOW.MP3");
         check("stop",IBaseFilter_Stop(f));
         check("disconnect Out",IPin_Disconnect(out));
         check("disconnect In",IPin_Disconnect(in));
