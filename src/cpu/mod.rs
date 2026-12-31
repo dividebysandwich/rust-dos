@@ -653,6 +653,11 @@ pub struct Cpu {
     /// What a built-in command prints while its output is redirected
     /// (`>file`), instead of the screen.
     pub stdout_capture: Option<Vec<u8>>,
+    /// The entries in DOS's file table for the standard output and error of
+    /// the secondary COMMAND.COM whose command line runs, where they aren't
+    /// the console: what the shell and its built-in commands print goes
+    /// there.
+    pub shell_output: [Option<u16>; 2],
     /// The host's terminal as the console (`rust-dos run`): what DOS
     /// prints goes to it as well as to the screen.
     pub host_console: Option<HostConsole>,
@@ -980,6 +985,7 @@ impl Cpu {
             secondary_shells: Vec::new(),
             secondary: None,
             stdout_capture: None,
+            shell_output: [None; 2],
             host_console: None,
             post_mode: crate::post::PostMode::Off,
             stdin_redirect: None,

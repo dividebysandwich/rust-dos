@@ -9,8 +9,17 @@
  * /x's program an environment block with PRBVAR=block, /new and /det
  * start it with CREATE_NEW_CONSOLE and DETACHED_PROCESS, /nowait doesn't
  * wait for it, /2 starts it a second time, /t ends with TerminateProcess
- * and /f with an access violation. */
+ * and /f with an access violation, /sh starts /x's program, one name, with
+ * ShellExecuteA, /shn with ShellExecuteExA and SEE_MASK_NO_CONSOLE, /pd
+ * and /pn with _spawnl's _P_DETACH and _P_NOWAIT. /fc calls FreeConsole
+ * first and /ac AllocConsole, after /fc. /k ends /x's program with
+ * TerminateProcess after 1.5 s, and logs when. /nul asks about a handle of
+ * NUL that it opens itself. /ci puts a line in the console's input
+ * before /r, /q writes nothing to the standard output, and /err writes a
+ * line to the standard error. */
 #include <windows.h>
+#include <process.h>
+#include <shellapi.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -83,11 +92,49 @@ int main(int argc, char **argv)
     sprintf(text, "out-%s\r\n", tag);
     n = 0;
     SetLastError(0);
-    {
+    if (!has("/q")) {
         BOOL ok = WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), text,
                             strlen(text), &n, 0);
         logf_("  %s: WriteFile to stdout=%d wrote=%lu error=%lu", tag, ok, n,
               ok ? 0 : GetLastError());
+    }
+    if (has("/nul")) {
+        HANDLE nul = CreateFileA("NUL", GENERIC_READ | GENERIC_WRITE, 3, 0,
+                                 OPEN_EXISTING, 0, 0);
+        DWORD mode = 0;
+        BOOL ok = GetConsoleMode(nul, &mode);
+        logf_("  %s: NUL: type=%lu GetConsoleMode=%d", tag, GetFileType(nul),
+              ok);
+        CloseHandle(nul);
+    }
+    if (has("/err")) {
+        BOOL ok;
+        sprintf(text, "err-%s\r\n", tag);
+        ok = WriteFile(GetStdHandle(STD_ERROR_HANDLE), text, strlen(text), &n,
+                       0);
+        logf_("  %s: WriteFile to stderr=%d wrote=%lu", tag, ok, n);
+    }
+    if (has("/ci")) {
+        HANDLE keys = CreateFileA("CONIN$", GENERIC_READ | GENERIC_WRITE, 3, 0,
+                                  OPEN_EXISTING, 0, 0);
+        INPUT_RECORD r[10];
+        const char *line = "keys\r";
+        int i;
+        BOOL ok;
+        memset(r, 0, sizeof r);
+        for (i = 0; i < 10; i++) {
+            char c = line[i / 2];
+            r[i].EventType = KEY_EVENT;
+            r[i].Event.KeyEvent.bKeyDown = !(i & 1);
+            r[i].Event.KeyEvent.wRepeatCount = 1;
+            r[i].Event.KeyEvent.wVirtualKeyCode = c == '\r' ? 13 : c - 32;
+            r[i].Event.KeyEvent.wVirtualScanCode =
+                MapVirtualKeyA(c == '\r' ? 13 : c - 32, 0);
+            r[i].Event.KeyEvent.uChar.AsciiChar = c;
+        }
+        ok = WriteConsoleInputA(keys, r, 10, &n);
+        logf_("  %s: WriteConsoleInputA=%d wrote=%lu", tag, ok, n);
+        CloseHandle(keys);
     }
     if (argc > 4 && !strcmp(argv[4], "/r")) {
         char buf[64];
@@ -104,7 +151,28 @@ int main(int argc, char **argv)
     if (argc > 4 && !strcmp(argv[4], "/v"))
         SetEnvironmentVariableA("PRBVAR", "own");
     x = strstr(GetCommandLineA(), " /x ");
-    if (x) {
+    if (has("/fc"))
+        logf_("  %s: FreeConsole=%d", tag, FreeConsole());
+    if (has("/ac"))
+        logf_("  %s: AllocConsole=%d", tag, AllocConsole());
+    if (x && has("/sh")) {
+        INT_PTR got = (INT_PTR)ShellExecuteA(0, "open", x + 4, "", 0,
+                                             SW_SHOWNORMAL);
+        logf_("  %s: ShellExecuteA gives %s", tag,
+              got > 32 ? "over 32" : "an error");
+    } else if (x && has("/shn")) {
+        SHELLEXECUTEINFOA e = { sizeof e };
+        BOOL ok;
+        e.fMask = 0x8000;
+        e.lpFile = x + 4;
+        e.nShow = SW_SHOWNORMAL;
+        ok = ShellExecuteExA(&e);
+        logf_("  %s: ShellExecuteExA=%d", tag, ok);
+    } else if (x && (has("/pd") || has("/pn"))) {
+        intptr_t got = _spawnl(has("/pd") ? _P_DETACH : _P_NOWAIT, x + 4, x + 4,
+                               NULL);
+        logf_("  %s: _spawnl %s", tag, got == -1 ? "fails" : "succeeds");
+    } else if (x) {
         PROCESS_INFORMATION pi;
         STARTUPINFOA s2 = { sizeof s2 };
         DWORD got = 0, w;
@@ -131,6 +199,17 @@ int main(int argc, char **argv)
                 logf_("  %s: the second child: wait=%lX", tag, w);
             }
             ok = TRUE;
+        }
+        if (ok && has("/k")) {
+            DWORD from = GetTickCount(), before;
+            Sleep(1500);
+            before = GetTickCount();
+            logf_("  %s: slept for %s", tag,
+                  before - from < 3000 ? "less than 3 s" : "more than 3 s");
+            ok = TerminateProcess(pi.hProcess, 0x55);
+            logf_("  %s: TerminateProcess=%d after %s", tag, ok,
+                  GetTickCount() - before < 1000 ? "less than 1 s"
+                                                 : "more than 1 s");
         }
         if (ok && !has("/nowait")) {
             w = WaitForSingleObject(pi.hProcess, 30000);

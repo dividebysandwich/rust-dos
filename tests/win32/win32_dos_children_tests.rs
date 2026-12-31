@@ -24,6 +24,7 @@ const BASE: u32 = 0x40_0000;
 const KERNEL32: &[&str] = &[
     "CloseHandle",
     "CreateFileA",
+    "CreatePipe",
     "CreateProcessA",
     "ExitProcess",
     "GetCommandLineA",
@@ -41,6 +42,7 @@ const KERNEL32: &[&str] = &[
     "lstrlenA",
 ];
 const USER32: &[&str] = &["CreateWindowExA"];
+const SHELL32: &[&str] = &["ShellExecuteA"];
 
 /// A Win32 program that logs "<name> <command line>|<current directory>|
 /// <PRB>", writes "out <name>" to its standard output, does what the
@@ -60,6 +62,11 @@ struct Program {
     environment: Option<&'static str>,
     /// Wait for that command.
     waits: bool,
+    /// Start it with ShellExecuteA, and don't wait for it.
+    shell: bool,
+    /// Give it a pipe as its standard output, and log what comes out of it
+    /// once the command has ended.
+    pipe: bool,
     /// End that command with TerminateProcess(9) after so many ms.
     kill_after: Option<i32>,
     ms: i32,
@@ -74,6 +81,8 @@ const CONSOLE: Program = Program {
     start: None,
     environment: None,
     waits: true,
+    shell: false,
+    pipe: false,
     kill_after: None,
     ms: 300,
     code: 5,
@@ -108,6 +117,7 @@ impl Program {
         const NEWLINE: u32 = 0x4C;
         const CLASS: u32 = 0x50;
         const DONE: u32 = 0x58;
+        const PIPE: u32 = 0x5C;
         const STARTUP: u32 = 0x60;
         const INFO: u32 = 0xB0;
         const COMMAND: u32 = 0xC0;
@@ -142,6 +152,7 @@ impl Program {
             .imports(&[
                 ("KERNEL32.DLL", names(KERNEL32).as_slice()),
                 ("USER32.DLL", names(USER32).as_slice()),
+                ("SHELL32.DLL", names(SHELL32).as_slice()),
             ])
             .concat();
         let flags = pe::SCN_INITIALIZED_DATA | pe::SCN_READ | pe::SCN_WRITE;
@@ -149,7 +160,7 @@ impl Program {
         let code_rva = b.next_rva();
         let mut a = CodeAssembler::new(32).unwrap();
         let import = |name: &str| {
-            let all = KERNEL32.iter().chain(USER32);
+            let all = KERNEL32.iter().chain(USER32).chain(SHELL32);
             dword_ptr(iat[all.clone().position(|n| *n == name).unwrap()])
         };
         let call = |a: &mut CodeAssembler, name: &str, args: &[i32]| {
@@ -222,8 +233,19 @@ impl Program {
             let window = [0, addr(CLASS), addr(CLASS), shown, 9, 9, 99, 99, 0, 0, 0, 0];
             call(&mut a, "CreateWindowExA", &window);
         }
-        if self.start.is_some() {
+        if self.shell {
+            call(&mut a, "ShellExecuteA", &[0, 0, addr(COMMAND), 0, 0, 1]);
+        } else if self.start.is_some() {
             let (startup, info) = (addr(STARTUP), addr(INFO));
+            if self.pipe {
+                // The read end and the write end, which goes in hStdOutput
+                // and hStdError, with STARTF_USESTDHANDLES.
+                let (read, write) = (addr(PIPE), addr(STARTUP + 60));
+                call(&mut a, "CreatePipe", &[read, write, 0, 0]);
+                a.mov(eax, dword_ptr(write)).unwrap();
+                a.mov(dword_ptr(write + 4), eax).unwrap();
+                a.mov(dword_ptr(addr(STARTUP + 44)), 0x100).unwrap();
+            }
             let block = self.environment.map_or(0, |_| addr(BLOCK));
             let create = [0, addr(COMMAND), 0, 0, 0, 0, block, 0, startup, info];
             call(&mut a, "CreateProcessA", &create);
@@ -234,7 +256,7 @@ impl Program {
                 a.call(import("TerminateProcess")).unwrap();
             }
         }
-        if self.start.is_some() && self.waits {
+        if self.start.is_some() && self.waits && !self.shell {
             let info = addr(INFO);
             a.push(-1).unwrap();
             a.push(dword_ptr(info)).unwrap();
@@ -248,6 +270,29 @@ impl Program {
             a.add(ax, 0x3030).unwrap();
             a.mov(word_ptr(addr(GOT + 6)), ax).unwrap();
             log(&mut a, GOT);
+        }
+        if self.pipe {
+            // Its own write end closed, a read finds the pipe's end once it
+            // is empty: there is one for each write that is left, so it
+            // reads until one fails.
+            a.push(dword_ptr(addr(STARTUP + 60))).unwrap();
+            a.call(import("CloseHandle")).unwrap();
+            let mut more = a.create_label();
+            let mut end = a.create_label();
+            a.set_label(&mut more).unwrap();
+            a.push(0).unwrap();
+            a.push(addr(DONE)).unwrap();
+            a.push(0x100).unwrap();
+            a.push(addr(TEXT)).unwrap();
+            a.push(dword_ptr(addr(PIPE))).unwrap();
+            a.call(import("ReadFile")).unwrap();
+            a.test(eax, eax).unwrap();
+            a.je(end).unwrap();
+            a.mov(eax, dword_ptr(addr(DONE))).unwrap();
+            a.mov(byte_ptr(eax + addr(TEXT)), 0).unwrap();
+            log(&mut a, TEXT);
+            a.jmp(more).unwrap();
+            a.set_label(&mut end).unwrap();
         }
         call(&mut a, "Sleep", &[self.ms]);
         log(&mut a, ENDS);
@@ -321,6 +366,40 @@ fn exec_com_with(program: &str, first: &[u8], key: Option<(i32, i32)>) -> Vec<u8
     put(block, &[0, 0, tail as u8, (tail >> 8) as u8]);
     put(log, b"C:\\LOG.TXT\0");
     put(text, b"X __\r\n");
+    com
+}
+
+/// A DOS program (a COM file) that waits until C:\FILE.TXT is there, for
+/// `ticks` of the timer at the most, and ends with 1 if it isn't then.
+fn wait_com(ticks: i32) -> Vec<u8> {
+    let name = 0x180;
+    let mut a = CodeAssembler::new(16).unwrap();
+    let mut again = a.create_label();
+    let mut found = a.create_label();
+    a.mov(ah, 0x4A).unwrap();
+    a.mov(bx, 0x20).unwrap();
+    a.int(0x21).unwrap();
+    a.mov(ax, 0x40).unwrap();
+    a.mov(es, ax).unwrap();
+    a.mov(si, word_ptr(0x6C).es()).unwrap();
+    a.set_label(&mut again).unwrap();
+    a.mov(ax, 0x4300).unwrap();
+    a.mov(dx, name).unwrap();
+    a.int(0x21).unwrap();
+    a.jnc(found).unwrap();
+    a.hlt().unwrap();
+    a.mov(ax, word_ptr(0x6C).es()).unwrap();
+    a.sub(ax, si).unwrap();
+    a.cmp(ax, ticks).unwrap();
+    a.jb(again).unwrap();
+    a.mov(ax, 0x4C01).unwrap();
+    a.int(0x21).unwrap();
+    a.set_label(&mut found).unwrap();
+    a.mov(ax, 0x4C00).unwrap();
+    a.int(0x21).unwrap();
+    let mut com = a.assemble(0x100).unwrap();
+    com.resize(name as usize - 0x100, 0);
+    com.extend_from_slice(b"C:\\FILE.TXT\0");
     com
 }
 
@@ -411,7 +490,7 @@ impl Machine {
 fn errorlevel(level: u8) -> [String; 2] {
     [
         format!("if errorlevel {level} echo at least {level}>>C:\\LOG.TXT"),
-        format!("if errorlevel {} echo more>>C:\\LOG.TXT", level + 1),
+        format!("if errorlevel {} echo more>>C:\\LOG.TXT", level as u16 + 1),
     ]
 }
 
@@ -903,16 +982,30 @@ fn without_dll(program: Program) -> Vec<u8> {
 }
 
 /// A program that needs a DLL that isn't there gives 8 as ERRORLEVEL, one
-/// with windows 255, and a file for another processor 1 (cases x3 to x5).
+/// with windows 255, and a Windows 3.1 program with only its headers too
+/// (cases x21, x22 and x26). A file for another processor runs its DOS stub,
+/// which ends with 5 here (case x19), and one marked as a library starts and
+/// ends with its own code (case x14).
 #[test]
 fn a_program_that_cant_start_gives_windows_exit_code() {
     let mut alpha = CONSOLE.build();
     let pe = u32::from_le_bytes(alpha[0x3C..0x40].try_into().unwrap()) as usize;
     alpha[pe + 4..pe + 6].copy_from_slice(&[0x84, 0x01]);
+    let ends = [0xB8, 0x01, 0x4C, 0xCD, 0x21];
+    let stub = alpha.windows(5).position(|code| code == ends).unwrap();
+    alpha[stub + 1] = 5;
+    let mut library = CONSOLE.build();
+    library[pe + 23] |= 0x20;
+    // The MZ header, and an NE header for Windows whose tables are missing.
+    let mut cut = alpha[..pe].to_vec();
+    cut.resize(pe + 0x40, 0);
+    cut[pe..pe + 2].copy_from_slice(b"NE");
+    cut[pe + 0x1C] = 9;
+    cut[pe + 0x36] = 2;
     let mut lines = Vec::new();
-    for name in ["ALPHA", "NODLL", "NODLLG"] {
+    for name in ["ALPHA", "NODLL", "NODLLG", "CUT", "LIB"] {
         lines.push(name.to_string());
-        for level in [1, 2, 8, 9, 255] {
+        for level in [5, 6, 8, 9, 255] {
             lines.push(format!("if errorlevel {level} echo {name} {level}>>LOG.TXT"));
         }
     }
@@ -921,19 +1014,29 @@ fn a_program_that_cant_start_gives_windows_exit_code() {
         ("ALPHA.EXE", alpha),
         ("NODLL.EXE", without_dll(CONSOLE)),
         ("NODLLG.EXE", without_dll(GUI)),
+        ("CUT.EXE", cut),
+        ("LIB.EXE", library),
         ("B.BAT", batch(&lines)),
     ];
     let log = machine("dos_child_cant_start", starter("C:\\B.BAT"), &files).finish();
     let expected = [
-        "ALPHA 1",
-        "NODLL 1",
-        "NODLL 2",
+        "ALPHA 5",
+        "NODLL 5",
+        "NODLL 6",
         "NODLL 8",
-        "NODLLG 1",
-        "NODLLG 2",
+        "NODLLG 5",
+        "NODLLG 6",
         "NODLLG 8",
         "NODLLG 9",
         "NODLLG 255",
+        "CUT 5",
+        "CUT 6",
+        "CUT 8",
+        "CUT 9",
+        "CUT 255",
+        "C C:\\LIB.EXE |C:\\|",
+        "C ends",
+        "LIB 5",
         "T got 00",
         "T ends",
     ];
@@ -1083,4 +1186,144 @@ fn the_desktop_is_painted_after_a_dos_programs_vesa_mode() {
         "{painted} pixels that aren't black"
     );
     machine.finish();
+}
+
+/// Two DOS boxes run at once (case m1): a batch file waits for a file that
+/// one of a program that it started writes. On main the second starts only
+/// once the first has given up.
+#[test]
+fn a_batch_file_waits_for_another_dos_boxs_file() {
+    let other = Program {
+        name: 'O',
+        console: false,
+        start: Some("C:\\B2.BAT"),
+        ms: 0,
+        ..CONSOLE
+    };
+    let files = [
+        ("O.EXE", other.build()),
+        ("WAIT.COM", wait_com(180)),
+        ("B.BAT", batch(&["O", "WAIT", "if not errorlevel 1 echo came>>C:\\LOG.TXT"])),
+        ("B2.BAT", batch(&["echo there>C:\\FILE.TXT"])),
+    ];
+    let log = machine("dos_child_two_boxes", starter("C:\\B.BAT"), &files).finish();
+    assert!(log.iter().any(|line| line == "came"), "{log:?}");
+}
+
+/// TerminateProcess of a DOS program that a console program started in its
+/// DOS box gives it the exit code at once, but the program runs to its end,
+/// and the batch file of the box goes on after that (case r8).
+#[test]
+fn a_dos_program_in_its_starters_box_runs_to_its_end() {
+    let kills = Program {
+        name: 'K',
+        start: Some("C:\\B2.BAT"),
+        kill_after: Some(200),
+        ms: 0,
+        ..CONSOLE
+    };
+    let files = [
+        ("K.EXE", kills.build()),
+        ("WAIT.COM", wait_com(27)),
+        ("B.BAT", batch(&["K", "echo box>>C:\\LOG.TXT"])),
+        ("B2.BAT", batch(&["WAIT", "echo inner>>C:\\LOG.TXT"])),
+    ];
+    let log = machine("dos_child_runs_on", starter("C:\\B.BAT"), &files).finish();
+    let expected = ["K got 09", "K ends", "inner", "box", "T got 00", "T ends"];
+    assert_eq!(log[1..], expected);
+}
+
+/// A pipe that CreateProcessA gives as the standard output gets what a batch
+/// file, and the console program that this starts, write, and its reader
+/// finds the end once they have ended (cases h6 and h8). A DOS program's
+/// output goes to the file that its starter's own does (case hb).
+#[test]
+fn a_dos_program_has_the_standard_handles_of_its_starter() {
+    let t = Program {
+        pipe: true,
+        ..starter("C:\\B.BAT")
+    };
+    let inner = Program {
+        name: 'N',
+        start: Some("C:\\B2.BAT"),
+        ms: 0,
+        ..CONSOLE
+    };
+    let files = [
+        ("C.EXE", CONSOLE.build()),
+        ("N.EXE", inner.build()),
+        ("B.BAT", batch(&["echo first", "C", "N>OUT.TXT"])),
+        ("B2.BAT", batch(&["echo second"])),
+    ];
+    let mut machine = machine("dos_child_pipe", t, &files);
+    assert!(!machine.run_until(|_| false));
+    let log = machine.log();
+    assert!(log.contains("T got 00\r\nfirst\r\nout C\r\nT ends"), "{log}");
+    assert_eq!(machine.file("OUT.TXT"), "out N\r\nsecond\r\n");
+}
+
+/// What a console program writes to NUL isn't on the screen (case z5).
+#[test]
+fn a_console_programs_output_to_nul_isnt_on_the_screen() {
+    // PAUSE keeps the text on the screen.
+    let lines = ["C>NUL", "echo shown", "echo done>>C:\\LOG.TXT", "pause"];
+    let files = [("C.EXE", CONSOLE.build()), ("B.BAT", batch(&lines))];
+    let mut machine = machine("dos_child_nul", starter("C:\\B.BAT"), &files);
+    assert!(machine.run_until(|m| m.log().contains("done")));
+    let text = machine.text();
+    assert!(text.contains("shown") && !text.contains("out C"), "{text}");
+}
+
+/// START starts a program and goes on, with /W it waits and gives the exit
+/// code, and it gives 255 for a program that isn't there (cases b5, st1 and
+/// st3).
+#[test]
+fn start_starts_programs_from_a_batch_file() {
+    let (of_g, of_c, of_none) = (errorlevel(0), errorlevel(5), errorlevel(255));
+    let lines = [
+        "START C:\\G",
+        &of_g[1],
+        "START /MIN /W C x",
+        &of_c[0],
+        &of_c[1],
+        "START NOSUCH",
+        &of_none[0],
+    ];
+    let files = [
+        ("C.EXE", CONSOLE.build()),
+        ("G.EXE", Program { ms: 4000, ..GUI }.build()),
+        ("B.BAT", batch(&lines)),
+    ];
+    let mut log = machine("dos_child_start", starter("C:\\B.BAT"), &files).finish();
+    let at = log.iter().position(|line| line.starts_with("G \""));
+    log.remove(at.unwrap());
+    let expected = [
+        "C \"C:\\C.exe\" x|C:\\|",
+        "C ends",
+        "at least 5",
+        "at least 255",
+        "T got 00",
+        "T ends",
+        "G ends",
+    ];
+    assert_eq!(log, expected);
+}
+
+/// A batch file that a console program starts with ShellExecuteA has a
+/// console of its own, with the system's variables (case k10).
+#[test]
+fn shell_execute_gives_a_batch_file_a_dos_box_of_its_own() {
+    let shell = Program {
+        start: Some("C:\\B2.BAT"),
+        shell: true,
+        ms: 1500,
+        ..CONSOLE
+    };
+    let files = [
+        ("C.EXE", shell.build()),
+        ("B.BAT", batch(&["set MARK=box", "C"])),
+        ("B2.BAT", batch(&["echo [%MARK%]>>C:\\LOG.TXT"])),
+    ];
+    let log = machine("dos_child_shell", starter("C:\\B.BAT"), &files).finish();
+    assert!(log.iter().any(|line| line == "[]"), "{log:?}");
 }

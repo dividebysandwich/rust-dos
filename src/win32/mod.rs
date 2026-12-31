@@ -96,6 +96,7 @@ pub(crate) mod registry;
 pub(crate) mod riched32;
 mod rpcrt4;
 mod rundll32;
+mod start;
 mod screen;
 pub(crate) mod seh;
 mod setupapi;
@@ -1670,8 +1671,13 @@ pub fn is_win16(bytes: &[u8]) -> bool {
 pub fn prepare(cpu: &mut Cpu, filename: &str, bytes: &[u8]) -> bool {
     // OS/2 programs, Borland's DPMI16 (RTM) ones among them, and files
     // that don't parse run their DOS stub.
+    // As does a file for another processor, on Windows 98 SE too (cases x18
+    // to x20 of fixtures/probe-dos-starts-windows). A Windows 3.1 program of
+    // which a part is missing fails there without its stub (case x26),
+    // which a DOS program that a Windows program started finds here.
     let pe = rust_dos_pe::is_pe(bytes);
-    if !pe && !launcher::is_win16(bytes) {
+    let cut = dosvm::dos_turn(&cpu.bus.win32) && launcher::is_cut_win16(bytes);
+    if pe && !launcher::is_for_386(bytes) || !pe && !cut && !launcher::is_win16(bytes) {
         return false;
     }
     let name = dos_file_name(filename);
@@ -1854,7 +1860,7 @@ pub fn accepts(cpu: &Cpu, phys_ip: usize, id: u32) -> bool {
                 let free = !win32.active() || dosvm::dos_turn(win32);
                 cpu.dos_mode() && win32.pending.is_some() && free
             }
-            ID_DOS_WAIT => cpu.dos_mode() && dosvm::children::waits(win32),
+            ID_DOS_WAIT => cpu.dos_mode() && dosvm::children::at_wait(win32),
             ID_REAL_RETURN => cpu.dos_mode() && realmode::in_call(cpu),
             _ if id & SYSTEM_KIND == ID_CALLBACK => {
                 cpu.dos_mode() && crate::win16::dpmi::has_callback(cpu, id as u8 as usize)

@@ -1803,13 +1803,36 @@ pub fn print_string(cpu: &mut Cpu, s: &str) {
 /// Print code page 437 text as COMMAND.COM and programs write it to
 /// standard output: through DOS's console, which takes ANSI.SYS's
 /// sequences (`console_write`), or into the file a built-in command's
-/// output is redirected to.
+/// output, or its shell's, is redirected to.
 pub fn print_console(cpu: &mut Cpu, text: &[u8]) {
     if let Some(captured) = cpu.stdout_capture.as_mut() {
         captured.extend_from_slice(text);
         return;
     }
-    console_write(cpu, text);
+    if !print_to_shells_file(cpu, 1, text) {
+        console_write(cpu, text);
+    }
+}
+
+/// Print `s` as COMMAND.COM writes to its standard error, which a `>` on
+/// the command line leaves alone.
+pub fn print_error(cpu: &mut Cpu, s: &str) {
+    let text: Vec<u8> = s.chars().map(|c| c as u8).collect();
+    if !print_to_shells_file(cpu, 2, &text) {
+        console_write(cpu, &text);
+    }
+}
+
+/// Write `text` to the running secondary COMMAND.COM's standard output (1)
+/// or error (2): false if that is the console (`Cpu::shell_output`).
+fn print_to_shells_file(cpu: &mut Cpu, handle: u16, text: &[u8]) -> bool {
+    let Some(sft) = cpu.shell_output[handle as usize - 1] else {
+        return false;
+    };
+    if !text.is_empty() {
+        let _ = crate::interrupts::int21::write_open_file(cpu, handle, sft, text);
+    }
+    true
 }
 
 /// Print code page 437 characters in the colors of `attr`, as
@@ -2070,6 +2093,11 @@ fn print_cells(cpu: &mut Cpu, text: impl Iterator<Item = u8>, attr: u8) {
     // A built-in command's output redirected to a file.
     if let Some(captured) = cpu.stdout_capture.as_mut() {
         captured.extend(text);
+        return;
+    }
+    if cpu.shell_output[0].is_some() {
+        let text: Vec<u8> = text.collect();
+        print_to_shells_file(cpu, 1, &text);
         return;
     }
     if through_video_bios(cpu) {

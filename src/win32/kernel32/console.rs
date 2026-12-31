@@ -48,6 +48,15 @@ fn modes(cpu: &Cpu) -> (u32, u32) {
 /// GetConsoleMode(handle, mode): fails for a handle that isn't the
 /// console's, which C runtimes ask to tell the console from files.
 pub(super) fn get_console_mode(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let sent_away = object::resolve(cpu, args[0]).is_some_and(|id| {
+        let kind = object::objects(cpu).get(id).map(|object| &object.kind);
+        matches!(kind, Some(object::Kind::File { share, .. }) if share & object::CONSOLE_DEVICE != 0)
+    });
+    if sent_away {
+        let (_, output) = modes(cpu);
+        cpu.bus.guest_write_32(args[1], output);
+        return Some(TRUE);
+    }
     let Some(open) = console_of(cpu, args[0]) else {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(FALSE);

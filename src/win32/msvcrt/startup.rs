@@ -2504,6 +2504,7 @@ pub fn system(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// _spawn's modes.
 const P_WAIT: u32 = 0;
+const P_DETACH: u32 = 4;
 const P_NOWAIT: u32 = 1;
 const P_OVERLAY: u32 = 2;
 
@@ -2619,8 +2620,21 @@ fn spawn(
     let mut startup = vec![0u8; size as usize];
     startup[..4].copy_from_slice(&size.to_le_bytes());
     startup.extend(inherit_block(cpu));
-    let started =
-        super::super::kernel32::spawn(cpu, Some(&path), Some(&line), environment, true, 0, startup);
+    // A program that _P_DETACH starts has no console of the caller's.
+    let flags = if mode == P_DETACH {
+        super::super::kernel32::DETACHED_PROCESS
+    } else {
+        0
+    };
+    let started = super::super::kernel32::spawn(
+        cpu,
+        Some(&path),
+        Some(&line),
+        environment,
+        true,
+        flags,
+        startup,
+    );
     let [process, thread, _, _] = match started {
         Ok(info) => info,
         Err(code) => {

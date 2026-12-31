@@ -18,8 +18,8 @@ const ERROR_NOACCESS: u32 = 998;
 const ERROR_DLL_NOT_FOUND: u32 = 1157;
 
 const CREATE_SUSPENDED: u32 = 4;
-const DETACHED_PROCESS: u32 = 8;
-const CREATE_NEW_CONSOLE: u32 = 16;
+pub(crate) const DETACHED_PROCESS: u32 = 8;
+pub(crate) const CREATE_NEW_CONSOLE: u32 = 16;
 const STARTF_USESHOWWINDOW: u32 = 1;
 const STARTF_USESTDHANDLES: u32 = 0x100;
 const SW_SHOWNORMAL: u16 = 1;
@@ -422,7 +422,17 @@ fn spawn_in(
         let shares = !own_console && crate::win16::current_task(cpu).is_none();
         let console = process(cpu).console.0.filter(|_| shares);
         let given = &environment;
-        let spawned = dosvm::spawn(cpu, &path, arguments, given, directory, console)?;
+        // Those of STARTUPINFO, or else the caller's own; none for a Win16
+        // task's DOS program.
+        let std = if gives_std_handles(&startup) {
+            [0, 1, 2].map(|i| startup_handle(&startup, i))
+        } else if crate::win16::in_win16(cpu) {
+            [0; 3]
+        } else {
+            process(cpu).std
+        };
+        let std = std.map(|handle| object::resolve(cpu, handle));
+        let spawned = dosvm::spawn(cpu, &path, arguments, given, directory, console, std)?;
         cpu.almanac.last_program = Some(path);
         return Ok(handles(cpu, spawned.process, spawned.thread));
     }
@@ -697,9 +707,9 @@ pub(crate) fn startup_showing(show: u16) -> Vec<u8> {
 /// The STARTUPINFOA of a program that a DOS program started, as Windows 98
 /// SE gives it (fixtures/probe-dos-starts-windows). One with windows has
 /// 401h for its flags (the meaning of 400h isn't documented) and
-/// SW_SHOWNORMAL; with its output sent to a file it has a value in
-/// hStdOutput too, which isn't its handle's
-/// (fixtures/probe-gui-std-handles) and is left 0 here. A console program (`console`) has none, or
+/// SW_SHOWNORMAL. Its hStdOutput had 11A2h there, whether or not its output
+/// went to a file, which is no handle of it (fixtures/probe-gui-std-handles),
+/// and is left 0 here. A console program (`console`) has no flags, or
 /// STARTF_USESTDHANDLES if DOS gave it a handle that isn't the console's
 /// (`redirected`), and then its standard handles `std` in the fields for
 /// them, which the probe didn't read.

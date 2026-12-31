@@ -23,9 +23,13 @@ result and the exit code. All the programs add their lines to
   that isn't there, `NOFUNC.EXE` a function that the DLL lacks,
   `ALPHA.EXE` is for another processor, `HALF.EXE` is cut to 4 KB, and
   `BAD.EXE` is marked as a library. With a `G` after their names they are
-  `CHG.EXE`'s, and `HALFW.EXE` is `CHW.EXE`'s.
+  `CHG.EXE`'s, and `HALFW.EXE` is `CHW.EXE`'s. `ALPHA5.EXE` is `ALPHA.EXE`
+  with a DOS stub that ends with 5, and `QPIF.PIF` is a PIF of `QS.BAT`.
 - `chw.c` (`CHW.EXE`) is a Windows 3.1 one. `/x` has it start another
-  program with WinExec.
+  program with WinExec, and `/+` with LoadModule, INT 21h AX=4B00h or
+  WinExec, with no environment (0), one of its own (1), one whose selector
+  it has freed (2) or an empty one (3). `SELFP16.EXE` is
+  `fixtures/probe-win16-self-loading`'s, which loads its own segments.
 - `tk.c` (`TK.EXE`), a DOS program, logs a line for a batch file, and
   looks for a text on the text screen.
 - `dex.c` (`DEX.EXE`), a DOS program, starts a program with INT 21h
@@ -75,12 +79,33 @@ result and the exit code. All the programs add their lines to
 | u1 to u4 | LoadModule (u1, u2) and INT 21h AX=4B00h (u3, u4) in a Win16 program, without and with an environment of their own |
 | e4, e5 | EXEC, a console program that ends with TerminateProcess and one that crashes |
 | x6 to x11 | EXEC, `ALPHAG.EXE`, `NOFUNC.EXE`, `NOFUNCG.EXE`, `HALF.EXE`, `HALFG.EXE` and `HALFW.EXE` |
+| z5, z6 | a batch file, `> NUL`, looking at the screen, and a program with windows |
+| z4, z7, z8 | a batch file, `> NUL` for a program with windows, and `< NUL` with keys typed |
+| d6 to d9, da, db | a batch file, `> PRN`, `> LPT1`, `> COM1`, `> CON`, `> AUX` and `< CON` |
+| o4 | EXEC, COMMAND.COM whose EXIT follows a program that failed: with /C, typed, and with /K |
+| u5, u6 | LoadModule and AX=4B00h, a Win16 and a Win32 program that take their time |
+| u7 to u9 | LoadModule, AX=4B00h and WinExec, with a program that gets no message for 5 s (n), one that sleeps before its window (s) and a console one (c) |
+| y1 to y6 | LoadModule and AX=4B00h, a DOS program and a batch file |
+| l0 to l3, i1, i2 and y7 to yd | LoadModule and AX=4B00h with each kind of environment |
+| k10 to k13 | a batch file started with ShellExecuteA, after AllocConsole, after FreeConsole and after both |
+| k15 to k17, k20 | with `_P_DETACH`, `_P_NOWAIT` and SEE_MASK_NO_CONSOLE; k20 opens NUL |
+| k14, k18, k19 | a PIF, from a console program with CreateProcessA and with ShellExecuteA, and from WSX |
+| k21 | a console program that starts two DOS programs at once |
+| x12 to x26 | EXEC, the programs that aren't right again, and how many rows of the screen have text; x13 to x15 `BAD.EXE` |
+| a1 to a4 | two DOS boxes at once; a4 ends one with TerminateProcess |
+| r4 to r9 | TerminateProcess of a DOS program or batch file that a console program started (r4, r5, r8), and of the box while one runs (r6, r7, r9) |
+| h3 to h9, ha | standard handles that are files and pipes; h9 without bInheritHandles, ha a handle that can't be inherited |
+| hb | a DOS program that a console program starts, whose output goes to a file |
+| st1 to st6 | a batch file, START: /W, /MIN, /MAX, a batch file, a program that isn't there, an unknown switch, and nothing to start |
 
 WIN.INI's `run=`, which starts the probe, takes no arguments, so the name
-of `WSX.EXE`'s copy says which of the nine parts runs: `WSX2.EXE` for e1
+of `WSX.EXE`'s copy says which of the sixteen parts runs: `WSX2.EXE` for e1
 to f5, `WSX3.EXE` for g1 to g3, `WSX4.EXE` for t3 to x1, `WSX5.EXE` for s2
 to x2, `WSX6.EXE` for p1 to x5, `WSX7.EXE` for v2 to q6, `WSX8.EXE` for i1
-to r3 and `WSX9.EXE` for u1 to x11. o3 is a run of `O3.BAT` with `--kind
+to r3, `WSX9.EXE` for u1 to x11, `WSX10.EXE` for z5 to x12, `WSX11.EXE` for
+k12 to yd, `WSX12.EXE` for a1 to x15, `WSX13.EXE` for t9 to db, `WSX14.EXE`
+for r8 to r9, `WSX15.EXE` for the PIF and `WSX16.EXE` for k21 and st6. o3
+is a run of `O3.BAT` with `--kind
 dos`, on a copy of the image that starts in Windows 98 SE's DOS.
 
 ## The runs

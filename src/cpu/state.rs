@@ -95,7 +95,7 @@ crate::state_fields!(Cpu {
     exception_places_per_vector,
     // Only set while a command runs, never between the batches a state
     // is saved in.
-    secondary, stdout_capture, stdin_redirect,
+    secondary, stdout_capture, shell_output, stdin_redirect,
     // The host's terminal, and the configuration's POST.
     host_console, post_mode,
     // The session's, as the launched game it is compared with, and the

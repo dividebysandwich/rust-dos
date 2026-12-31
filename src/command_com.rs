@@ -35,9 +35,9 @@ const FCB2: u16 = 0x0320;
 const LINE: u16 = 0x0340;
 const STACK: u16 = 0x0500;
 /// The largest environment, in bytes, as of COMMAND.COM's /E. A shell's own
-/// grows up to it whatever /E says, which is our choice: on Windows 98 SE a
-/// SET there fails with less than 180 more bytes when no /E made room
-/// (cases j1 to j3 of fixtures/probe-dos-starts-windows).
+/// grows up to it whatever /E says, which is our choice: on Windows 98 SE,
+/// without /E, there was room for one more variable of 97 bytes and not for
+/// two (cases j1 to j3 of fixtures/probe-dos-starts-windows).
 pub const MAX_ENVIRONMENT: usize = 0x8000;
 /// The CPU section's version that added a shell's environment.
 pub const ENVIRONMENT_SAVED: u16 = 5;
@@ -252,6 +252,23 @@ pub fn service(cpu: &mut Cpu) {
         return;
     }
     let psp = cpu.current_psp;
+    cpu.shell_output = [output(cpu, psp, 1), output(cpu, psp, 2)];
+    go_on(cpu, psp);
+    cpu.shell_output = [None; 2];
+}
+
+/// The entry in DOS's file table for the shell `psp`'s `handle`, unless that
+/// is the console. On Windows 98 SE the built-in commands of a batch file
+/// write to the file that its COMMAND.COM has as its standard output (case
+/// h5 of fixtures/probe-dos-starts-windows).
+fn output(cpu: &mut Cpu, psp: u16, handle: u16) -> Option<u16> {
+    let sft = crate::dos_files::sft_of(&mut cpu.bus, psp, handle)?;
+    let device = cpu.bus.disk.handle_device(sft);
+    (device != Some(crate::disk::CharDevice::Con)).then_some(sft)
+}
+
+/// `service` of the shell `psp`.
+fn go_on(cpu: &mut Cpu, psp: u16) {
     let at = cpu.psp_address(psp);
     let found = cpu.secondary_shells.iter().rposition(|s| s.psp == psp && s.at == at);
     let mut shell = match found {

@@ -1673,7 +1673,7 @@ fn caller_environment(cpu: &Cpu) -> Vec<String> {
 
 /// The strings of the environment that starts the segment of the selector
 /// `block`.
-pub(super) fn environment_at(cpu: &Cpu, block: u16) -> Vec<String> {
+fn environment_at(cpu: &Cpu, block: u16) -> Vec<String> {
     // An environment is at most 32 KB.
     let bytes = super::peek_upto(cpu, super::lin(cpu, block, 0), 0x8000);
     bytes
@@ -1681,6 +1681,14 @@ pub(super) fn environment_at(cpu: &Cpu, block: u16) -> Vec<String> {
         .take_while(|entry| !entry.is_empty())
         .map(crate::dosstr::from_bytes)
         .collect()
+}
+
+/// The environment that LoadModule's or EXEC's parameter block gives a
+/// Win16 program with `selector`: None for 0, and for a selector that isn't
+/// there, which is our choice.
+pub(super) fn given_environment(cpu: &Cpu, selector: u16) -> Option<Vec<String>> {
+    let there = super::segment_room(cpu, (selector as u32) << 16) != 0;
+    (selector != 0 && there).then(|| environment_at(cpu, selector))
 }
 
 /// The environment of a Win16 program that a task with `environment` starts:
@@ -1747,7 +1755,13 @@ pub fn exec(
     // GetModuleFileName gives and the module's DLLs are looked for by.
     let path = cpu.bus.disk.qualify_path(&path).unwrap_or(path);
     // A DOS program starts in a DOS machine, as CreateProcessA starts
-    // one (win32/dosvm.rs).
+    // one (win32/dosvm.rs), but not with LoadModule, which gives 22 on
+    // Windows 98 SE (cases y1, y2 and Y5 of
+    // fixtures/probe-dos-starts-windows).
+    let by_load_module = caller == EXEC_BY_KERNEL && !pe::is_pe(&file);
+    if by_load_module && crate::win32::dosvm::is_program(&path, &file) {
+        return Err(22);
+    }
     if pe::is_pe(&file) || crate::win32::dosvm::is_program(&path, &file) {
         let (process, thread, pid) = exec_win32(cpu, &path, arguments, show, environment)?;
         let instance = if pe::is_pe(&file) {
@@ -1774,6 +1788,7 @@ pub fn exec(
             process: None,
         });
     }
+    let own_given = own.is_some();
     let environment = own.unwrap_or_else(|| system_environment(cpu, environment));
     let made = match ensure_process(cpu, environment.clone()) {
         Ok(made) => made,
@@ -1791,7 +1806,12 @@ pub fn exec(
     };
     let module = cpu.bus.win32.win16.modules[index].handle;
     if module::needs_boot(cpu, module) {
-        let mut data = vec![caller, show as u32, parent as u32, module as u32];
+        // A program that loads its own segments gets its starter's
+        // environment for one that LoadModule or EXEC was given, not that
+        // one, and the system's without (cases l0, l1, i1 and l3 of
+        // SELFP16.EXE in fixtures/probe-dos-starts-windows).
+        let show = show as u32 | (own_given as u32) << 16;
+        let mut data = vec![caller, show, parent as u32, module as u32];
         data.push(inits.len() as u32);
         data.extend(inits.iter().map(|&h| h as u32));
         data.extend(crate::dosstr::to_bytes(arguments).into_iter().map(u32::from));
@@ -1854,20 +1874,25 @@ pub fn then_exec_booted(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Conte
         return if caller == EXEC_BY_DOS {
             super::dos::exec_done(cpu, ctx, started).then_some(ctx.gpr[EAX])
         } else {
-            super::kernel::exec_result(cpu, *ctx, started, false)
+            super::kernel::exec_result(cpu, *ctx, started)
         };
     }
     let inits_end = (5 + count as usize).min(data.len());
     let inits: Vec<u16> = data[5..inits_end].iter().map(|&h| h as u16).collect();
     let bytes: Vec<u8> = data[inits_end..].iter().map(|&b| b as u8).collect();
     let arguments = crate::dosstr::from_bytes(&bytes);
+    let own_given = show >> 16 != 0;
     let (module, show, parent) = (module as u16, show as u16, parent as u16);
     let caller_task = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].handle);
     let (path, created) = match super::module_index(cpu, module) {
         Some(index) => {
             let path = cpu.bus.win32.win16.modules[index].path.clone();
             let environment = caller_environment(cpu);
-            let environment = system_environment(cpu, environment);
+            let environment = if own_given {
+                environment
+            } else {
+                system_environment(cpu, environment)
+            };
             let created = with_environment(cpu, environment, |cpu| {
                 create_task(cpu, index, &inits, &arguments, show, parent)
             });
@@ -1888,7 +1913,7 @@ pub fn then_exec_booted(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Conte
     if caller == EXEC_BY_DOS {
         super::dos::exec_done(cpu, ctx, started).then_some(ctx.gpr[EAX])
     } else {
-        super::kernel::exec_result(cpu, *ctx, started, false)
+        super::kernel::exec_result(cpu, *ctx, started)
     }
 }
 

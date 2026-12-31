@@ -167,6 +167,9 @@ pub(crate) fn on_screen(cpu: &mut Cpu, handle: u16) -> bool {
 /// reads nothing and doesn't reach the drive. A file that a game fix
 /// patches as it is read (`game_fixes::Kind::FileAtRead`) reads patched.
 pub(crate) fn read_open_file(cpu: &mut Cpu, sft: u16, count: usize) -> Result<Vec<u8>, u16> {
+    if cpu.bus.disk.handle_device(sft) == Some(CharDevice::Pipe) {
+        return Ok(crate::win32::dosvm::standard::read(cpu, sft, count).unwrap_or_default());
+    }
     let mut bytes = cpu.bus.disk.read_file(sft, count)?;
     if !bytes.is_empty() {
         patch_read(&mut cpu.bus, sft, &mut bytes);
@@ -290,6 +293,9 @@ pub(crate) fn write_open_file(cpu: &mut Cpu, handle: u16, sft: u16, data: &[u8])
         for &byte in data {
             cpu.bus.serial_send(n, byte);
         }
+        Ok(count as u16)
+    } else if device == Some(CharDevice::Pipe) {
+        crate::win32::dosvm::standard::write(cpu, sft, data);
         Ok(count as u16)
     } else if device == Some(CharDevice::Prn) {
         // The printer, or nowhere without one.
@@ -904,7 +910,8 @@ fn io_status(cpu: &mut Cpu, sft: u16, device: Option<CharDevice>, output: bool) 
                 None => (false, 0x1A),
             }
         }
-        Some(CharDevice::Con) if output => (true, 0),
+        Some(CharDevice::Con | CharDevice::Pipe) if output => (true, 0),
+        Some(CharDevice::Pipe) => (crate::win32::dosvm::standard::ready(cpu, sft), 0),
         Some(CharDevice::Con) => {
             let key = crate::keyboard::peek_keystroke(&mut cpu.bus);
             let key = key.map(|key| if extended_key(key) { 0 } else { key as u8 });
@@ -1393,6 +1400,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                         context.child = load_segment;
                         context.child_at = child_at;
                     }
+                    crate::win32::dosvm::loaded(cpu, load_segment);
                     // Patch the MCB we allocated above with placeholder owner
                     // 0xFFFF so it reflects the child's real PSP segment.
                     let mcb_seg = load_segment.wrapping_sub(1);
@@ -1869,6 +1877,13 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                 cpu.bus.guest_write_bytes(buf_addr, &taken);
                 cpu.set_ax(taken.len() as u16);
                 cpu.set_cpu_flag(CpuFlags::CF, false);
+            } else if device == Some(CharDevice::Pipe) {
+                // Until something comes or its writers have gone.
+                let Some(bytes) = crate::win32::dosvm::standard::read(cpu, sft, count) else {
+                    return cpu.hle_wait();
+                };
+                cpu.bus.guest_write_bytes(buf_addr, &bytes);
+                set_result(cpu, Ok(bytes.len() as u16));
             } else if let Some(n) = device.and_then(CharDevice::com_port)
                 && cpu.bus.serial.ports[n].is_some()
             {

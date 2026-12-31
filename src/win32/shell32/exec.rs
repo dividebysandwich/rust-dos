@@ -57,6 +57,7 @@ const SEE_MASK_CLASSALL: u32 = 0x3;
 const SEE_MASK_IDLIST: u32 = 0x4;
 const SEE_MASK_NOCLOSEPROCESS: u32 = 0x40;
 const SEE_MASK_DOENVSUBST: u32 = 0x200;
+const SEE_MASK_NO_CONSOLE: u32 = 0x8000;
 
 /// The extensions of files that are programs, as win.ini's
 /// [windows] programs= lists them.
@@ -303,7 +304,11 @@ fn find_command(
 /// Run the command line `line` in `directory`, if that is one: the
 /// process's handle, or the SE_ERR_ code. The caller's current drive
 /// and its directories on every drive are as they were afterwards.
-fn run(cpu: &mut Cpu, line: &str, directory: &str, show: u32) -> Result<u32, u32> {
+///
+/// A console program or a DOS program gets a console of its own, unless
+/// `mask` has SEE_MASK_NO_CONSOLE (cases k10 and k17 of
+/// fixtures/probe-dos-starts-windows, on Windows 98 SE).
+fn run(cpu: &mut Cpu, line: &str, directory: &str, show: u32, mask: u32) -> Result<u32, u32> {
     let before = Directories::now(cpu);
     // With a directory that isn't there the program starts in the root of
     // its drive, and with a drive that isn't there not at all
@@ -319,7 +324,7 @@ fn run(cpu: &mut Cpu, line: &str, directory: &str, show: u32) -> Result<u32, u32
     let moved = !directory.is_empty() && files::change_directory(cpu, &directory).is_ok();
     cpu.bus
         .log_string(&format!("[W32] ShellExecute runs {}", line));
-    let started = files::run(cpu, line, show);
+    let started = files::run(cpu, line, show, mask & SEE_MASK_NO_CONSOLE == 0);
     if moved {
         directories::put_back(cpu, before);
     }
@@ -434,7 +439,7 @@ fn execute(cpu: &mut Cpu, mut request: Request) -> (u32, Option<u32>) {
             (a, p) => format!("{} {}", a, p),
         };
         let inner = Request {
-            mask: request.mask & SEE_MASK_NOCLOSEPROCESS,
+            mask: request.mask & (SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NO_CONSOLE),
             verb: None,
             file: format!("\"{}\"", data.path),
             parameters,
@@ -542,7 +547,7 @@ fn url(cpu: &mut Cpu, scheme: &str, request: &Request) -> (u32, Option<u32>) {
 }
 
 fn finish(cpu: &mut Cpu, line: &str, request: &Request) -> (u32, Option<u32>) {
-    match run(cpu, line, &request.directory, request.show) {
+    match run(cpu, line, &request.directory, request.show, request.mask) {
         Ok(process) if request.mask & SEE_MASK_NOCLOSEPROCESS != 0 => (STARTED, Some(process)),
         Ok(process) => {
             files::close(cpu, process);
@@ -567,6 +572,27 @@ pub(super) fn open_shortcut(cpu: &mut Cpu, file: String) {
         ..Request::default()
     };
     execute(cpu, request);
+}
+
+/// What START.EXE does with its command line (start.rs): the process's
+/// handle, for a program that was started and has one, or the error.
+pub(in crate::win32) fn start(
+    cpu: &mut Cpu,
+    file: &str,
+    parameters: &str,
+    show: u32,
+) -> Result<Option<u32>, u32> {
+    let request = Request {
+        mask: SEE_MASK_NOCLOSEPROCESS,
+        file: file.to_string(),
+        parameters: parameters.to_string(),
+        show,
+        ..Request::default()
+    };
+    match execute(cpu, request) {
+        (code, _) if code <= 32 => Err(plain_code(code)),
+        (_, process) => Ok(process),
+    }
 }
 
 /// ShellExecuteA(window, verb, file, parameters, directory, show).

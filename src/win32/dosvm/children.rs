@@ -23,11 +23,9 @@
 //! gives the Windows threads all the time until the program ends, and
 //! then ends with its exit code (`wait`).
 //!
-//! While the DOS program waits so, a DOS program that a Windows program
-//! starts runs over it (`State::under`): the console program may be a
-//! shell or a setup that waits for one of its own. The one below goes on
-//! when the upper one has ended. On Windows 98 SE they share the DOS box
-//! as well.
+//! While the DOS program waits so, the console program can start a DOS
+//! program in the same DOS box: it may be a shell or a setup that waits for
+//! one of its own. The waiting one goes on when the other has ended too.
 //!
 //! The DOS program has the screen, full screen. When it can do nothing
 //! until a Windows program ends, or waits for a key, a Windows program
@@ -49,16 +47,15 @@ pub const CHILDREN_SAVED: u16 = 268;
 const WAITING_PARAGRAPHS: u16 = 0x20;
 
 /// What the DOS process in a stub's place ends with when the Windows program
-/// can't start, as on Windows 98 SE (cases x3 to x10 of
+/// can't start, as on Windows 98 SE (cases x21 to x26 of
 /// fixtures/probe-dos-starts-windows): a console program that lacks a DLL,
-/// a function of one or a part of its file, one with windows, a Win16 one
-/// too, and a file of either kind that is for another processor. There is no
-/// probe for other reasons, such as too little memory, which give the same.
+/// a function of one or a part of its file, and one with windows, a Win16
+/// one too. There is no probe for other reasons, such as too little memory,
+/// which give the same.
 const FAILED_CONSOLE: u8 = 8;
 const FAILED_WINDOWS: u8 = 0xFF;
-const NOT_STARTED: u8 = 1;
-/// A PE file's processor, at 4 in its header: the 80386.
-const I386: [u8; 2] = [0x4C, 0x01];
+/// The same for a file that can't be read, which is our choice.
+const NOT_READ: u8 = 1;
 
 /// The Windows programs a DOS program started.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -113,19 +110,19 @@ fn runs(objects: &object::Objects, id: u32) -> bool {
     )
 }
 
-/// Whether the DOS program running waits for a Windows program it
-/// started, in the Windows threads' turn, which then lasts until that
-/// ends, or, if it stands aside, until none of them shows a window.
+/// Whether each DOS program that has started waits for a Windows program it
+/// started, in the Windows threads' turn, which then lasts until one of
+/// those ends, or, if one stands aside, until none of them shows a window.
 pub fn blocked(win32: &crate::win32::Win32) -> bool {
-    let vm = &win32.dosvm;
-    let session = vm.running.as_ref().filter(|_| vm.parked.is_some());
-    session.is_some_and(|session| {
-        let children = &session.children;
-        children
-            .waits_for
-            .is_some_and(|id| runs(&win32.objects, id))
-            || children.aside && child_shows_window(win32)
-    })
+    windows_turn(win32) && started(win32).all(|session| stands(win32, session))
+}
+
+/// Whether the DOS program `session` waits for a Windows program it
+/// started, or stands aside for one.
+pub(super) fn waits(win32: &crate::win32::Win32, session: &Session) -> bool {
+    let children = &session.children;
+    (children.waits_for).is_some_and(|id| runs(&win32.objects, id))
+        || children.aside && child_shows_window(win32, session)
 }
 
 /// Whether the DOS program that has its turn can start a Windows program
@@ -138,7 +135,7 @@ pub fn can_start(cpu: &Cpu) -> bool {
 
 /// Whether the trap of `DOS_WAIT` is the one of a DOS program that waits
 /// for a console program.
-pub fn waits(win32: &crate::win32::Win32) -> bool {
+pub fn at_wait(win32: &crate::win32::Win32) -> bool {
     let session = win32.dosvm.running.as_ref();
     dos_turn(win32) && session.is_some_and(|s| s.children.waits_for.is_some())
 }
@@ -235,6 +232,19 @@ pub fn wait(cpu: &mut Cpu) {
     };
     if let Some(code) = code {
         session.children.waits_for = None;
+        // The programs with windows that it started, as START does, are
+        // among those the player may have to get at.
+        let pid = id_of(win32, object);
+        let started = win32.processes.iter().filter(|p| Some(p.parent) == pid);
+        let left: Vec<u32> = (started.filter(|p| p.console.0.is_none()))
+            .map(|p| p.object)
+            .collect();
+        for &id in &left {
+            win32.objects.hold(id);
+        }
+        if let Some(session) = win32.dosvm.running.as_mut() {
+            session.children.windowed.extend(left);
+        }
         win32.objects.release(object);
         lend_again(cpu);
         return leave(cpu, code as u8);
@@ -320,7 +330,7 @@ fn make(cpu: &mut Cpu, mut program: boot::Program) -> Result<(u32, bool), (Strin
     let file = cpu.read_module_file(&path);
     let made = match file {
         Some(file) => make_pe(cpu, psp, &path, &line, &file, environment),
-        None => Err((format!("{path} can't be read."), NOT_STARTED)),
+        None => Err((format!("{path} can't be read."), NOT_READ)),
     };
     cpu.bus.disk.set_long_name_call(was);
     // The settings window asks the almanac about it, as about a program that
@@ -362,16 +372,12 @@ fn make_pe(
     for id in std.into_iter().flatten() {
         cpu.bus.win32.objects.release(id);
     }
-    let created = created.map_err(|message| {
-        let header = (file.get(0x3C..0x40)).map(|at| u32::from_le_bytes(at.try_into().unwrap()));
-        let machine = header.and_then(|at| file.get(at as usize + 4..)?.get(..2));
-        let code = match machine {
-            Some(machine) if machine != I386 => NOT_STARTED,
-            _ if console => FAILED_CONSOLE,
-            _ => FAILED_WINDOWS,
-        };
-        (message, code)
-    })?;
+    let failed = if console {
+        FAILED_CONSOLE
+    } else {
+        FAILED_WINDOWS
+    };
+    let created = created.map_err(|message| (message, failed))?;
     let win32 = &mut cpu.bus.win32;
     win32.objects.hold(created.process.0);
     let pid = created.process.1;
@@ -387,10 +393,15 @@ fn make_pe(
 
 /// The object of the standard handle `handle` for a program started from
 /// the DOS process `psp`: the file or device that the DOS process has
-/// there, which stays open for it after the DOS process has ended. None
-/// for a device: a program with windows has no handle of it (case z2), and a
-/// console program then gets the system's own, which is the same screen
-/// and keyboard, unless the system's DOS process has something else there.
+/// there, which stays open for it after the DOS process has ended.
+///
+/// A program with windows has no handle of a device (cases z2 and z4). To a
+/// console program one is the console: it reads keys whatever device its
+/// standard input is (cases z7 and db), and what it writes goes to the
+/// device (cases z5, d6 and d7 for NUL, PRN and LPT1). For the console
+/// itself it is None: the program gets the system's own handle, which is
+/// the same screen and keyboard, unless the system's DOS process has
+/// something else there.
 fn std_object(cpu: &mut Cpu, psp: u16, handle: u16, console: bool) -> Option<u32> {
     use super::super::kernel32::{GENERIC_READ, GENERIC_WRITE};
     use crate::disk::CharDevice;
@@ -398,9 +409,16 @@ fn std_object(cpu: &mut Cpu, psp: u16, handle: u16, console: bool) -> Option<u32
     let sft = crate::dos_files::sft_of(&mut cpu.bus, psp, handle)?;
     let device = cpu.bus.disk.handle_device(sft);
     let mut access = GENERIC_READ | GENERIC_WRITE;
-    // NUL is the console to a console program: what it writes comes on the
-    // screen, and it reads keys (cases z1 and z3).
-    if device.is_some() && !console || device == Some(CharDevice::Nul) {
+    let share = match device {
+        Some(_) => 3 | object::CONSOLE_DEVICE,
+        None => 3,
+    };
+    if device == Some(CharDevice::Pipe) {
+        let pipe = standard::pipe(cpu, sft)?;
+        cpu.bus.win32.objects.hold(pipe);
+        return Some(pipe);
+    }
+    if device.is_some() && (!console || handle == 0 && device != Some(CharDevice::Con)) {
         return None;
     }
     if device == Some(CharDevice::Con) {
@@ -419,7 +437,7 @@ fn std_object(cpu: &mut Cpu, psp: u16, handle: u16, console: bool) -> Option<u32
         let kind = object::Kind::File {
             sft,
             access,
-            share: 3,
+            share,
             old_locks: Default::default(),
         };
         cpu.bus.win32.objects.add(kind, None)
@@ -439,11 +457,14 @@ fn launched(cpu: &mut Cpu, pid: u32) {
 pub fn process_ended(cpu: &mut Cpu, object: u32) {
     let now = cpu.bus.clock.now_micros();
     let vm = &mut *cpu.bus.win32.dosvm;
-    let Some(session) = vm.running.as_ref().filter(|_| vm.parked.is_some()) else {
+    if vm.parked.is_none() {
         return;
-    };
-    let children = &*session.children;
-    if children.waits_for == Some(object) || children.windowed.contains(&object) {
+    }
+    let mut sessions = (vm.under.iter().map(|(session, _)| session)).chain(vm.running.as_ref());
+    if sessions.any(|session| {
+        let children = &*session.children;
+        children.waits_for == Some(object) || children.windowed.contains(&object)
+    }) {
         *vm.turn_due = now.max(1);
         cpu.bus.reschedule_timers();
     }
@@ -455,10 +476,12 @@ pub fn process_ended(cpu: &mut Cpu, object: u32) {
 pub fn stand_aside(cpu: &mut Cpu) -> bool {
     let waits = cpu.waiting_service() == Some(true)
         || crate::command_com::waits_for_key(cpu, cpu.current_psp);
+    let win32 = &cpu.bus.win32;
+    let shown = win32.dosvm.running.as_ref().is_some_and(|s| child_shows_window(win32, s));
     if !waits
         || !*cpu.bus.win32.dosvm.desktop_wanted
         || !cpu.bus.video_mode.is_text()
-        || !child_shows_window(&cpu.bus.win32)
+        || !shown
     {
         return false;
     }
@@ -473,18 +496,15 @@ pub fn stand_aside(cpu: &mut Cpu) -> bool {
     true
 }
 
-/// Whether a program with windows that the DOS program running started and
+/// Whether a program with windows that the DOS program `session` started and
 /// that still runs shows a window, or a program started since, which it may
 /// have started in turn, as a setup's launcher does. The windows of the
 /// programs from before don't count: beside one that works in the
 /// background and shows none, the player has only the DOS program to go on
 /// with. Ids go up, so the threads from the first of the programs on are
 /// those of them all.
-fn child_shows_window(win32: &crate::win32::Win32) -> bool {
+fn child_shows_window(win32: &crate::win32::Win32, session: &Session) -> bool {
     use crate::win32::user32::window::WS_VISIBLE;
-    let Some(session) = win32.dosvm.running.as_ref() else {
-        return false;
-    };
     let running = (session.children.windowed.iter()).filter(|&&id| runs(&win32.objects, id));
     let Some(first) = running.filter_map(|&id| first_thread(win32, id)).min() else {
         return false;

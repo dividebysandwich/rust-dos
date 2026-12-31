@@ -483,7 +483,7 @@ const PAUSE_PROMPT: &str = "Press any key to continue . . .";
 /// Print DIR's lines: all of them, or with /P (unless the output goes to a
 /// file) a screenful, and the shell waits for a key for the next.
 fn show_dir(cpu: &mut Cpu, lines: Vec<String>, pause: bool, continuing: Option<String>) {
-    if !pause || cpu.stdout_capture.is_some() {
+    if !pause || cpu.stdout_capture.is_some() || cpu.shell_output[0].is_some() {
         for line in &lines {
             print_string(cpu, &format!("{}\r\n", line));
         }

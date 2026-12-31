@@ -1157,9 +1157,7 @@ pub fn bad_command(cpu: &mut Cpu) {
         console.not_found = true;
     }
     // On the screen, also for a CALL with its output in a file.
-    let capture = cpu.stdout_capture.take();
-    crate::video::print_string(cpu, "Bad command or file name.\r\n");
-    cpu.stdout_capture = capture;
+    crate::video::print_error(cpu, "Bad command or file name.\r\n");
     if let Some(console) = cpu.host_console.as_mut() {
         console.to_stderr = false;
     }
@@ -1248,7 +1246,11 @@ pub fn find_program(cpu: &Cpu, command: &str) -> Option<String> {
         return None;
     }
     let path = cpu.get_env("PATH").unwrap_or("");
-    path.split(';').map(str::trim).filter(|dir| !dir.is_empty()).find_map(|dir| {
+    // Windows starts DOS with its own folders in PATH, for NOTEPAD and
+    // START, say. PATH here is the user's, so they come after it.
+    let windows = if cpu.bus.win32.enabled { "C:\\WINDOWS;C:\\WINDOWS\\COMMAND" } else { "" };
+    let dirs = path.split(';').chain(windows.split(';'));
+    dirs.map(str::trim).filter(|dir| !dir.is_empty()).find_map(|dir| {
         if dir.ends_with(['\\', ':']) { find(dir) } else { find(&format!("{}\\", dir)) }
     })
 }

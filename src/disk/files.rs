@@ -88,6 +88,17 @@ impl DiskController {
         (device_name(filename)? == "EMMXXXX0").then_some(CharDevice::Emm)
     }
 
+    /// Open an end of a pipe (`CharDevice::Pipe`): its entry in the file
+    /// table.
+    pub fn open_pipe(&mut self, owner: u16) -> Result<u16, u8> {
+        let sft = self.free_handle()?;
+        let data = OpenData::Device(CharDevice::Pipe);
+        let drive = self.current_drive;
+        let file = self.opened(data, drive, owner, FileId::Device, "PIPE", 2);
+        self.insert(sft, file);
+        Ok(sft)
+    }
+
     // INT 21h, AH=3Dh: Open File. `owner` is the PSP of the calling process.
     pub fn open_file(&mut self, filename: &str, mode: u8, owner: u16) -> Result<u16, u8> {
         self.open_or_create(filename, mode, owner, false)

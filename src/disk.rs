@@ -1295,6 +1295,9 @@ pub enum CharDevice {
     Com4,
     /// PRN and LPT1: writes go to the printer. Without one, it is NUL.
     Prn,
+    /// An end of a pipe that a Windows program gave a DOS program as a
+    /// standard handle (win32/dosvm/standard.rs). No name opens it.
+    Pipe,
 }
 
 impl CharDevice {

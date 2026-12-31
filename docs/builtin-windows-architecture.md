@@ -1265,10 +1265,11 @@ ratio of the two. Against Windows 98 SE on the 486:
 
 ## DOS programs
 
-A Windows program can start a DOS program: WinExec, LoadModule,
-CreateProcessA, ShellExecute and the C runtime's spawn functions of an
-MZ file that is neither a PE file nor a Windows 3.1 program, a COM file,
-a batch file or a PIF (`src/win32/dosvm.rs`). Setups do it to run a DOS
+A Windows program can start a DOS program: WinExec, INT 21h AX=4B00h of a
+Win16 program, CreateProcessA, ShellExecute and the C runtime's spawn
+functions of an MZ file that is neither a PE file nor a Windows 3.1
+program, a COM file, a batch file or a PIF (`src/win32/dosvm.rs`).
+LoadModule gives 22 for one, as on Windows 98 SE. Setups do it to run a DOS
 installer or a sound setup program. Windows 98 runs the program in a
 virtual DOS machine of its own: the VMM gives it a copy of the first
 megabyte as DOS was when Windows started, with its own vector table,
@@ -1331,7 +1332,15 @@ the system's, the first program's (`dosvm::system_environment`), whatever
 the caller has or gives CreateProcessA, as a new DOS box has it on
 Windows 98 SE (`fixtures/probe-dos-starts-windows`). A console program's
 DOS program runs in its console and gets the environment that
-CreateProcessA gives. The pages of the
+CreateProcessA gives, but not with ShellExecute, `_P_DETACH`,
+CREATE_NEW_CONSOLE or DETACHED_PROCESS, which make a new DOS box.
+
+The files and pipes that STARTF_USESTDHANDLES names, or that the caller has
+as its own standard handles, are the DOS program's handles 0 to 2, and so
+those of a batch file's commands and programs
+(`src/win32/dosvm/standard.rs`). A pipe is a device in DOS's file table
+(`CharDevice::Pipe`), and a DOS program that reads one waits until something
+comes or no writer is left. The pages of the
 Windows programs' memory pool that no program has used yet go back to the
 XMS pool while the program runs, for its DPMI host and XMS memory (a DOS
 extender such as DOS/4GW needs some), as Windows 98's VMM gives a DOS
@@ -1401,18 +1410,27 @@ table entry, so both have one file position.
   caller gets from AH=4Dh.
 
 A program that can't start writes the reason on the DOS screen. Its stub's
-process ends with 8 for a console program, FFh for one with windows and 1
-for one that is for another processor.
+process ends with 8 for a console program and FFh for one with windows, a
+Windows 3.1 one too. A file for another processor runs its DOS stub. START
+is a program of the built-in Windows (`src/win32/start.rs`,
+`C:\WINDOWS\COMMAND\START.EXE`).
 
-A DOS program that a Windows program starts while the session's DOS program
-waits for its console program runs over it (`State::under`), and the one
-below goes on after its end. The memory lent to the DOS program is taken
-back for the Windows program as far as it is still free. It is lent again
-after a console program, and half of it beside a program with windows.
-TerminateProcess of the DOS program ends its console program too, and the
-DOS programs that this started in the same DOS box (`Session::dos_box`). If
-one of another box runs over it, that goes on, and the terminated one's DOS
-process ends when its turn comes (`Session::ends`).
+**Several DOS boxes** run at once, in turns (`rotate`), as on Windows 98 SE.
+`State::under` has the DOS programs whose turn it isn't. They share the first
+megabyte and the screen here, so one starts beside another only while that
+is in a text mode, in real mode without a DPMI host, and leaves 256 KB of
+conventional memory (`fits_beside`). Else it starts when the other has
+ended, or waits for a console program. In one DOS box one DOS program runs
+at a time: the one started last (`Session::dos_box`, `is_last`).
+
+The memory lent to a DOS program is taken back for a Windows program that it
+starts, as far as it is still free. It is lent again after a console
+program, and half of it beside a program with windows.
+
+TerminateProcess of a DOS box ends its DOS program and the console program
+this waits for. A DOS program that a console program started in its own box
+gets the exit code at once but runs to its end, and the box goes on after
+it, or ends then if it was itself terminated (`Session::ends`).
 
 The DOS program keeps the screen beside a program with windows until it
 ends, or waits for a key while that program, or one started since, shows a
@@ -1424,14 +1442,14 @@ desktop. A DOS program in a graphics mode keeps the screen.
 
 ### What is missing
 
-This is what a full-screen DOS box does on Windows 98, but for the
-Windows programs, which run on there behind it. Running them side by
-side, a window for the DOS program, and a first megabyte of its own for
-it need what the VMM keeps for each machine: a second copy of the first
-megabyte and of DOS's state, switched with the processor's context. The
-real-mode frame and the session's state are the place for that: a
-scheduler that switches between the frame's DOS program and the Windows
-threads, and a session that holds the machine's own memory.
+A DOS program has the whole screen, and no window of its own on the desktop.
+Two that run at once draw on one text screen. A DOS program that is in a
+graphics mode, in protected mode or takes nearly all of conventional memory
+runs alone, and other DOS programs wait for its end. A first megabyte and a
+screen of its own for each need what the VMM keeps for each machine: a
+second copy of the first megabyte, of DOS's state and of the video card's,
+switched with the processor's context. The sessions that `State::under`
+keeps, and the switch between them, are the place for that.
 
 ## Timing
 

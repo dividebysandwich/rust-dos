@@ -1,8 +1,9 @@
 /* WSX.EXE, the Windows program that starts the probe's DOS programs and
  * batch files, each in a DOS box of its own, waits for each and logs its
- * exit code. WSX2.EXE to WSX9.EXE are the same program, for the other
+ * exit code. WSX2.EXE to WSX16.EXE are the same program, for the other
  * sessions. */
 #include <windows.h>
+#include <tlhelp32.h>
 #include <stdio.h>
 #include <string.h>
 #include "log.h"
@@ -306,6 +307,336 @@ static void ninth(void)
     }
 }
 
+/* The tenth session: the screen after > NUL, EXIT, when LoadModule and
+ * AX=4B00h return, other ways to start a batch file from a console, and a
+ * program for another processor whose DOS stub ends with 5. */
+static void tenth(void)
+{
+    run("z5", "COMMAND.COM /C C:\\WS\\Z5.BAT", 0, 0);
+    run("z6", "COMMAND.COM /C C:\\WS\\Z6.BAT", 0, 0);
+    run("o4", "COMMAND.COM /C C:\\WS\\O4.BAT", 0, 0);
+    run("u5", "C:\\WS\\CHW.EXE u5 9000 0 /l0 /t", 0, 0);
+    run("u6", "C:\\WS\\CHW.EXE u6 9000 0 /i0 /t", 0, 0);
+    run("k10", "C:\\WS\\CHC.EXE k10 5000 0 /v /sh /x C:\\WS\\QS.BAT", 0, 0);
+    show("QS.OUT");
+    run("k11", "C:\\WS\\CHG.EXE k11 0 0 /v /ac /x C:\\WS\\Q.BAT K11", 0, 0);
+    show("K11.OUT");
+    dialogs = TRUE;
+    run("x12", "C:\\WS\\DEX.EXE x12 n C:\\WS\\ALPHA5.EXE x12 0 7", 0, 0);
+}
+
+/* The programs of C:\\WS that run, and the DOS boxes, by Toolhelp. */
+static void processes(const char *when)
+{
+    HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    PROCESSENTRY32 p = { sizeof p };
+    BOOL ok;
+    for (ok = Process32First(all, &p); ok; ok = Process32Next(all, &p)) {
+        char *name = strrchr(p.szExeFile, '\\');
+        name = name ? name + 1 : p.szExeFile;
+        if (strstr(p.szExeFile, "\\WS\\") || !lstrcmpiA(name, "WINOA386.MOD"))
+            logf_("  %s: process %s", when, name);
+    }
+    CloseHandle(all);
+}
+
+/* As `run` for a box that may never end: after 25 s its process is ended. */
+static void short_run(const char *tag, const char *command)
+{
+    PROCESS_INFORMATION pi;
+    STARTUPINFOA si = { sizeof si };
+    char line[256];
+    DWORD code = 0, wait;
+    strcpy(line, command);
+    logf_("== %s: %s", tag, command);
+    if (!CreateProcessA(0, line, 0, 0, FALSE, 0, environment, "C:\\WS", &si,
+                        &pi)) {
+        logf_("wsx %s: CreateProcessA fails with %lu", tag, GetLastError());
+        return;
+    }
+    if (dialogs && WaitForSingleObject(pi.hProcess, 8000))
+        EnumWindows(press, 0);
+    wait = WaitForSingleObject(pi.hProcess, 25000);
+    GetExitCodeProcess(pi.hProcess, &code);
+    logf_("wsx %s: wait=%lX exit code=%lX", tag, wait, code);
+    if (wait) {
+        EnumWindows(title, 0);
+        processes(tag);
+        logf_("wsx %s: TerminateProcess=%d", tag,
+              TerminateProcess(pi.hProcess, 0x77));
+        Sleep(3000);
+        processes("afterwards");
+    }
+    CloseHandle(pi.hProcess);
+    CloseHandle(pi.hThread);
+    Sleep(SETTLE);
+}
+
+/* As `short_run`, for a batch file. */
+static void batch(const char *tag, const char *name)
+{
+    char line[64];
+    sprintf(line, "COMMAND.COM /C C:\\WS\\%s.BAT", name);
+    short_run(tag, line);
+}
+
+/* The eleventh session: how LoadModule, AX=4B00h and WinExec of a Windows
+ * 3.1 program wait, the environment they give, and the other ways in which
+ * a console program starts a batch file. */
+static void eleventh(void)
+{
+    static const char *const load[] = {
+        "l0:CHG.EXE:u7n_5000_0_/n", "l0:CHG.EXE:u7s_1000_0_/s",
+        "l0:CHC.EXE:u7c_5000_0", "i0:CHG.EXE:u8n_5000_0_/n",
+        "i0:CHG.EXE:u8s_1000_0_/s", "i0:CHC.EXE:u8c_5000_0",
+        "w0:CHG.EXE:u9n_5000_0_/n", "w0:CHG.EXE:u9s_1000_0_/s",
+        "w0:CHC.EXE:u9c_5000_0", "l0:TK.EXE:y1_/v_/p", "l1:TK.EXE:y2_/v",
+        "i0:TK.EXE:y3_/v_/p", "i1:TK.EXE:y4_/v", "l1:Q.BAT:Y5",
+        "i1:Q.BAT:Y6", "l0:SELFP16.EXE:", "l1:SELFP16.EXE:",
+        "i1:SELFP16.EXE:", "l3:CHW.EXE:y7_0_0", "l3:CHG.EXE:y8_0_0",
+        "l3:TK.EXE:y9_/v", "l3:SELFP16.EXE:", "l2:CHW.EXE:ya_0_0",
+        "l2:CHG.EXE:yb_0_0", "l2:TK.EXE:yc_/v", "i2:CHW.EXE:yd_0_0",
+        "l2:SELFP16.EXE:" };
+    static const char *const start[] = {
+        "k12 0 0 /v /fc /x C:\\WS\\Q.BAT K12",
+        "k13 0 0 /v /fc /ac /x C:\\WS\\Q.BAT K13",
+        "k15 5000 0 /v /pd /x C:\\WS\\QS.BAT",
+        "k16 5000 0 /v /pn /x C:\\WS\\QS.BAT",
+        "k17 5000 0 /v /shn /x C:\\WS\\QS.BAT", "k20 0 0 /nul" };
+    static char block[] = "PATH=C:\\WINDOWS;C:\\WINDOWS\\COMMAND\0"
+                          "PRBVAR=given\0";
+    char line[128];
+    int i;
+    dialogs = TRUE;
+    for (i = 0; i < 6; i++) {
+        DeleteFileA("C:\\WS\\QS.OUT");
+        sprintf(line, "C:\\WS\\CHC.EXE %s", start[i]);
+        short_run("k", line);
+        show(i == 0 ? "K12.OUT" : i == 1 ? "K13.OUT" : "QS.OUT");
+    }
+    for (i = 0; i < 27; i++) {
+        environment = i > 8 ? block : 0;
+        sprintf(line, "C:\\WS\\CHW.EXE u 7000 0 /+%s", load[i]);
+        short_run("u", line);
+    }
+    environment = 0;
+    show("Y5.OUT");
+    show("Y6.OUT");
+}
+
+/* Starts `first`, and `second` 1.5 s later, and waits for both. */
+static void both(const char *tag, const char *first, const char *second)
+{
+    PROCESS_INFORMATION a, b;
+    STARTUPINFOA si = { sizeof si };
+    char line[128];
+    DWORD code = 0, wait;
+    logf_("== %s: %s and %s", tag, first, second);
+    strcpy(line, first);
+    CreateProcessA(0, line, 0, 0, FALSE, 0, 0, 0, &si, &a);
+    Sleep(1500);
+    strcpy(line, second);
+    CreateProcessA(0, line, 0, 0, FALSE, 0, 0, 0, &si, &b);
+    wait = WaitForSingleObject(b.hProcess, 30000);
+    GetExitCodeProcess(b.hProcess, &code);
+    logf_("wsx %s: the second: wait=%lX exit code=%lX", tag, wait, code);
+    wait = WaitForSingleObject(a.hProcess, 30000);
+    GetExitCodeProcess(a.hProcess, &code);
+    logf_("wsx %s: the first: wait=%lX exit code=%lX", tag, wait, code);
+    Sleep(SETTLE);
+}
+
+/* Starts `command` with `in`, `out` and `err` as its standard handles. */
+static void redirected(const char *tag, const char *command, HANDLE in,
+                       HANDLE out, HANDLE err, BOOL inherit)
+{
+    PROCESS_INFORMATION pi;
+    STARTUPINFOA si = { sizeof si };
+    char line[128];
+    DWORD code = 0, wait;
+    logf_("== %s: %s", tag, command);
+    strcpy(line, command);
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = in;
+    si.hStdOutput = out;
+    si.hStdError = err;
+    if (!CreateProcessA(0, line, 0, 0, inherit, 0, 0, 0, &si, &pi)) {
+        logf_("wsx %s: CreateProcessA fails with %lu", tag, GetLastError());
+        return;
+    }
+    wait = WaitForSingleObject(pi.hProcess, 25000);
+    GetExitCodeProcess(pi.hProcess, &code);
+    logf_("wsx %s: wait=%lX exit code=%lX", tag, wait, code);
+    if (wait) {
+        EnumWindows(title, 0);
+        TerminateProcess(pi.hProcess, 0x77);
+    }
+    Sleep(SETTLE);
+}
+
+static HANDLE input(void)
+{
+    SECURITY_ATTRIBUTES sa = { sizeof sa, 0, TRUE };
+    return CreateFileA("C:\\WS\\IN.TXT", GENERIC_READ, 3, &sa, OPEN_EXISTING,
+                       0, 0);
+}
+
+/* What a pipe holds, and whether its other ends are closed. */
+static void drain(const char *tag, HANDLE from)
+{
+    char text[300];
+    DWORD n = 0, i, there = 0;
+    BOOL ok = PeekNamedPipe(from, 0, 0, 0, &there, 0);
+    if (ok && there)
+        ReadFile(from, text, sizeof text - 1, &n, 0);
+    text[n] = 0;
+    for (i = 0; i < n; i++)
+        if (text[i] < 32)
+            text[i] = text[i] == '\n' ? '|' : ' ';
+    logf_("wsx %s: the pipe has [%s]", tag, text);
+    CloseHandle(from);
+}
+
+/* The twelfth session: two DOS boxes at once, the end of a DOS box and of
+ * the programs in it, CreateProcessA's standard handles, and START. */
+static void twelfth(void)
+{
+    SECURITY_ATTRIBUTES sa = { sizeof sa, 0, TRUE };
+    HANDLE in, out, err, r, w;
+    DWORD n;
+    both("a1", "C:\\WS\\TK.EXE a1a /l", "C:\\WS\\TK.EXE a1b /l");
+    both("a2", "C:\\WS\\TK.EXE a2a /l", "COMMAND.COM /C C:\\WS\\A2.BAT");
+    both("a3", "C:\\WS\\TK.EXE a3a /wC:\\WS\\A3.OUT",
+         "COMMAND.COM /C C:\\WS\\Q.BAT A3");
+    two("a4", "C:\\WS\\TK.EXE a4a /l", "C:\\WS\\TK.EXE a4b /l");
+    batch("r4", "R4");
+    batch("r5", "R5");
+    logf_("== r6: R6.BAT, ended after 2.5 s");
+    run("r6", "COMMAND.COM /C C:\\WS\\R6.BAT", 2500, 0);
+    processes("r6");
+    Sleep(5000);
+    run("r7", "COMMAND.COM /C C:\\WS\\R7.BAT", 3500, 0);
+    processes("r7");
+    Sleep(9000);
+    processes("r7, later");
+    in = input();
+    out = file("C:\\WS\\H3.OUT");
+    redirected("h3", "C:\\WS\\TK.EXE h3 /r /o", in, out, out, TRUE);
+    CloseHandle(in);
+    CloseHandle(out);
+    show("H3.OUT");
+    in = input();
+    out = file("C:\\WS\\H4.OUT");
+    err = file("C:\\WS\\H4E.OUT");
+    redirected("h4", "COMMAND.COM /C C:\\WS\\CHC.EXE h4 0 0 /r /err", in, out,
+               err, TRUE);
+    CloseHandle(in);
+    CloseHandle(out);
+    CloseHandle(err);
+    show("H4.OUT");
+    show("H4E.OUT");
+    out = file("C:\\WS\\H5.OUT");
+    err = file("C:\\WS\\H5E.OUT");
+    redirected("h5", "COMMAND.COM /C C:\\WS\\H5.BAT", 0, out, err, TRUE);
+    CloseHandle(out);
+    CloseHandle(err);
+    show("H5.OUT");
+    show("H5E.OUT");
+    CreatePipe(&r, &w, &sa, 0);
+    redirected("h6", "C:\\WS\\TK.EXE h6 /o", 0, w, w, TRUE);
+    CloseHandle(w);
+    drain("h6", r);
+    CreatePipe(&r, &w, &sa, 0);
+    redirected("h7", "COMMAND.COM /C C:\\WS\\H5.BAT", 0, w, w, TRUE);
+    CloseHandle(w);
+    drain("h7", r);
+    CreatePipe(&r, &w, &sa, 0);
+    WriteFile(w, "piped\r\n", 7, &n, 0);
+    out = file("C:\\WS\\H8.OUT");
+    redirected("h8", "C:\\WS\\TK.EXE h8 /r /o", r, out, out, TRUE);
+    CloseHandle(r);
+    CloseHandle(w);
+    CloseHandle(out);
+    show("H8.OUT");
+    out = file("C:\\WS\\H9.OUT");
+    redirected("h9", "C:\\WS\\TK.EXE h9 /o", 0, out, out, FALSE);
+    CloseHandle(out);
+    show("H9.OUT");
+    out = CreateFileA("C:\\WS\\HA.OUT", GENERIC_WRITE, 3, 0, CREATE_ALWAYS, 0,
+                      0);
+    redirected("ha", "C:\\WS\\TK.EXE ha /o", 0, out, out, TRUE);
+    CloseHandle(out);
+    show("HA.OUT");
+    batch("hb", "HB");
+    show("HB.OUT");
+    batch("st1", "ST1");
+    batch("st2", "ST2");
+    show("ST2.OUT");
+    dialogs = TRUE;
+    batch("st3", "ST3");
+    batch("st4", "ST4");
+    short_run("x13", "C:\\WS\\BAD.EXE x13 0 7");
+    batch("x14", "X14");
+    short_run("x15", "C:\\WS\\DEX.EXE x15 n C:\\WS\\BAD.EXE x15 0 7");
+}
+
+/* The thirteenth session: what a DOS box's screen has after a program that
+ * can't start, and the devices as standard handles. */
+static void thirteenth(void)
+{
+    static const char *const bad[] = { "CHG", "CHC", "ALPHA", "ALPHA5",
+        "ALPHAG", "NODLL", "NODLLG", "NOFUNC", "HALF", "HALFG", "HALFW" };
+    static const char *const box[] = { "Z7", "Z8", "Z4", "D9", "D6", "D7",
+                                       "D8", "DA", "DB" };
+    char line[80];
+    int i;
+    dialogs = TRUE;
+    short_run("t9", "C:\\WS\\DEX.EXE t9 s C:\\WS\\CHC.EXE t9 0 7 /q");
+    for (i = 0; i < 11; i++) {
+        sprintf(line, "C:\\WS\\DEX.EXE x%d s C:\\WS\\%s.EXE x%d 0 7", i + 16,
+                bad[i], i + 16);
+        short_run(bad[i], line);
+    }
+    for (i = 0; i < 9; i++)
+        batch(box[i], box[i]);
+}
+
+/* The fourteenth session: when the end of a DOS program that a console
+ * program started comes, and what START's programs get. */
+static void fourteenth(void)
+{
+    DWORD from;
+    batch("r8", "R4");
+    batch("st5", "ST5");
+    from = GetTickCount();
+    run("r9", "COMMAND.COM /C C:\\WS\\R6.BAT", 2500, 0);
+    from = GetTickCount() - from;
+    logf_("wsx r9: all that took %s", from < 9000 ? "less than 9 s" :
+          "more than 9 s");
+    processes("r9");
+}
+
+/* The fifteenth session: a program information file. */
+static void fifteenth(void)
+{
+    short_run("k19", "C:\\WS\\QPIF.PIF");
+    show("QS.OUT");
+    DeleteFileA("C:\\WS\\QS.OUT");
+    short_run("k18", "C:\\WS\\CHC.EXE k18 5000 0 /v /sh /x C:\\WS\\QPIF.PIF");
+    show("QS.OUT");
+    DeleteFileA("C:\\WS\\QS.OUT");
+    short_run("k14", "C:\\WS\\CHC.EXE k14 0 0 /v /x C:\\WS\\QPIF.PIF K14");
+    show("QS.OUT");
+}
+
+/* The sixteenth session: two DOS programs that one console program starts,
+ * and START without a program. */
+static void sixteenth(void)
+{
+    short_run("k21", "C:\\WS\\CHC.EXE k21 0 0 /2 /x C:\\WS\\TK.EXE k21t /l /e");
+    batch("st6", "ST6");
+}
+
 int main(int argc, char **argv)
 {
     HANDLE h;
@@ -314,6 +645,30 @@ int main(int argc, char **argv)
     logf_("GetVersion=%lX", GetVersion());
     if (strstr(argv[0], "WSX2")) {
         second();
+        logf_("done");
+        return 0;
+    }
+    if (strstr(argv[0], "WSX11") || strstr(argv[0], "WSX12") ||
+        strstr(argv[0], "WSX13") || strstr(argv[0], "WSX14") ||
+        strstr(argv[0], "WSX15") || strstr(argv[0], "WSX16")) {
+        SetCurrentDirectoryA("C:\\WS");
+        if (strstr(argv[0], "WSX11"))
+            eleventh();
+        else if (strstr(argv[0], "WSX12"))
+            twelfth();
+        else if (strstr(argv[0], "WSX13"))
+            thirteenth();
+        else if (strstr(argv[0], "WSX14"))
+            fourteenth();
+        else if (strstr(argv[0], "WSX15"))
+            fifteenth();
+        else
+            sixteenth();
+        logf_("done");
+        return 0;
+    }
+    if (strstr(argv[0], "WSX10")) {
+        tenth();
         logf_("done");
         return 0;
     }

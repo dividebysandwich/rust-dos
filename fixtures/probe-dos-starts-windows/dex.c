@@ -1,7 +1,9 @@
 /* DEX TAG MODE PROGRAM TAIL: a DOS program that starts PROGRAM with INT
  * 21h AX=4B00h, logs what it got back and INT 21h AH=4Dh's answer, and
  * ends with AL of that. Mode n gives the child DEX's own environment and
- * handles; mode e an environment of its own, and a file as handle 1. */
+ * handles; mode e an environment of its own, and a file as handle 1. Mode
+ * s logs how many rows of the text screen have text afterwards, and adds
+ * them to SCREEN.TXT. */
 #include "doslog.h"
 
 static struct {
@@ -65,6 +67,26 @@ int main(int argc, char **argv)
         _dos_write(1, "after\r\n", 7, &n);
         dup2(saved, 1);
         _dos_close(file);
+    }
+    if (argv[2][0] == 's') {
+        const char __far *screen = MK_FP(0xB800, 0);
+        int row, col, rows = 0;
+        FILE *f = fopen("C:\\WS\\SCREEN.TXT", "a");
+        fprintf(f, "== %s\n", argv[1]);
+        for (row = 0; row < 25; row++) {
+            char text[81];
+            for (col = 0; col < 80; col++)
+                text[col] = screen[(row * 80 + col) * 2];
+            while (col && (text[col - 1] == ' ' || !text[col - 1]))
+                col--;
+            text[col] = 0;
+            if (col) {
+                rows++;
+                fprintf(f, "%s\n", text);
+            }
+        }
+        fclose(f);
+        logf_("  dos %s: rows with text: %d", argv[1], rows);
     }
     if (cf)
         logf_("dos %s: EXEC fails with %X", argv[1], ax);

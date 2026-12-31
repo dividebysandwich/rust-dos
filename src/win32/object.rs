@@ -18,6 +18,13 @@ use crate::savestate::Until;
 pub const CURRENT_PROCESS: u32 = 0x7FFF_FFFF;
 pub const CURRENT_THREAD: u32 = 0xFFFF_FFFE;
 
+/// A bit beside the FILE_SHARE_* ones in `Kind::File::share`: a device that
+/// a DOS command line sent a console program's output to (NUL, PRN), whose
+/// handle GetConsoleMode takes as the console's on Windows 98 SE (cases z1,
+/// z5 and d6 of fixtures/probe-dos-starts-windows), though not that of NUL
+/// opened with CreateFileA (case k20).
+pub const CONSOLE_DEVICE: u32 = 0x8000_0000;
+
 /// What an object is, and its state.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Kind {

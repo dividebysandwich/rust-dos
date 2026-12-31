@@ -94,6 +94,8 @@ const RECORD_HEADERS_AT: u32 = 0x180;
 /// which the search for a DLL goes through.
 pub(crate) const WINDOWS_DIR: &str = "C:\\WINDOWS";
 pub(crate) const SYSTEM_DIR: &str = "C:\\WINDOWS\\SYSTEM";
+/// The folder of START.EXE, which shows while the built-in Windows is on.
+pub(crate) const COMMAND_DIR: &str = "C:\\WINDOWS\\COMMAND";
 /// The fonts folder, which shows while the built-in Windows is on.
 pub(crate) const FONTS_DIR: &str = "C:\\WINDOWS\\FONTS";
 /// The INF folder, which shows while the built-in Windows is on.
@@ -253,9 +255,6 @@ pub fn load(
         .to_string();
     let mut image =
         pe::Image::load(file).map_err(|e| format!("{} can't be loaded: {}.", name, e))?;
-    if image.headers.is_dll() {
-        return Err(format!("{} is a DLL, not a program.", name));
-    }
     let imports = image
         .imports()
         .map_err(|e| format!("{}'s imports can't be read: {}.", name, e))?;
