@@ -34,7 +34,10 @@ const PATIENCE: i64 = HZ / 10;
 /// film's own times only grow.
 const CUT: i64 = HZ;
 
-/// How far the sound may be from its time stamps before it is set right.
+/// How far the sound may be from its time stamps before it is set right. A
+/// stamp that is off by more than `CUT` isn't believed, and the sound goes
+/// on as it was. Both are our choice, and so is the silence where sound is
+/// missing: what the card does there isn't known.
 const ASTRAY: i64 = HZ / 20;
 
 /// The most pictures that wait for their time. Where the time stamps are
@@ -414,6 +417,9 @@ impl Film {
                         None => self.time = Some(due),
                         Some(before) if due < before || due - before > CUT => {
                             self.shift(due - before);
+                            // The end of the sound's last frame doesn't
+                            // come any more.
+                            self.audio.clear();
                         }
                         _ => {}
                     }

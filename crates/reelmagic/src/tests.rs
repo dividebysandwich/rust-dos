@@ -291,7 +291,7 @@ fn a_later_time_stamp_sets_the_sound_right() {
     assert!(got.abs_diff(end) < at(0.001), "{got} for {end}");
 }
 
-/// Return to Zork's introduction has a frame in every 15 or so that says
+/// Return to Zork's introduction has a frame in every 16 or so that says
 /// it is a byte longer than it is. The next one begins with that byte, and
 /// is heard too.
 #[test]
@@ -311,6 +311,25 @@ fn a_frame_shorter_than_its_header_says_loses_no_sound() {
     let mut film = whole(&sound_film(&tone, &starts, usize::MAX));
     let sound = heard(&mut film, 12.0);
     assert_eq!(sounding(&sound), (1..120).collect::<Vec<_>>());
+}
+
+/// A film that ends within a sound frame, with another joined on: the
+/// second one's first frame isn't taken for the end of that one, so its
+/// sound comes when its stamps say.
+#[test]
+fn a_joined_films_sound_starts_with_its_first_frame() {
+    let tone = sample::tone(4.0);
+    let starts: Vec<_> = frames(&tone).iter().map(|f| f.0).zip(0..).collect();
+    let torn = &tone[..starts[100].0 + 300];
+    let one = sound_film(torn, &starts[..=100], 0);
+    let mut film = whole(&[one, sound_film(&tone, &starts, 0)].concat());
+    film.run(0, true);
+    film.advance(at(9.0));
+    // The joined film's first pack is due with the last one before it.
+    let packs = torn.len().div_ceil(700);
+    let end = length(packs - 1) + LEAD + length(starts.len());
+    let (got, end) = (film.ends_at().unwrap(), at(end as f64 / HZ as f64));
+    assert!(got.abs_diff(end) < at(0.001), "{got} for {end}");
 }
 
 /// Where frames are missing, the sound after them still comes at the time
