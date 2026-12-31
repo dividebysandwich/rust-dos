@@ -1542,7 +1542,9 @@ fn a_blit_that_draws_nothing_takes_the_calls_time() {
 }
 
 /// SetDIBitsToDevice given a band of a DIB's scan lines draws those
-/// only, and takes their time, not the whole rectangle's.
+/// only, and takes their time. It gives the DIB's height, as Windows 98
+/// SE does on a desktop of 8 bits (fixtures/probe-dib-band-place, "desktop
+/// of 8, 24 bits bottom-up: ... 0,6,0,3 6").
 #[test]
 fn a_band_of_scan_lines_takes_the_bands_time() {
     let colors = game_colors();
@@ -1557,7 +1559,7 @@ fn a_band_of_scan_lines_takes_the_bands_time() {
     let band = emulated_ns(&mut cpu, |cpu| {
         // Scan lines 0 to 15 of the 64 the rectangle has.
         let args = [screen, 0, 0, 64, 64, 0, 0, 0, 16, bits, info, 0];
-        assert_eq!(bitmap::set_di_bits_to_device(cpu, &args), Some(16));
+        assert_eq!(bitmap::set_di_bits_to_device(cpu, &args), Some(64));
     });
     let want = 12_500 + 64 * 16 * 18;
     assert!(band.abs_diff(want) < want / 100, "{band} ns, {want} wanted");
@@ -2179,6 +2181,8 @@ fn a_band_of_scan_lines_lands_where_windows_98_puts_it() {
         cpu.bus
             .guest_write_bytes(rle + 4 * at, &[8, pixel(line), 0, end]);
     }
+    // The last error is in the thread's block.
+    crate::win32::process(&mut cpu).tib = SCRATCH + 0x5000;
     // The probe's 16-bit DIBs came first, so the section's DC had its first
     // stretch, which leaves no error (`first_stretch`), behind it.
     super::dc::first_stretch(&mut cpu, mem);

@@ -1,22 +1,21 @@
-bitmap at 16 bits, 16 bits bottom-up, ys 20 cy 4 start 8 lines 8: -4 err 87, row -3 x1 line -17 row -2 x1 line 29 row -1 x1 line -24 row 0 x1 line 7
-bitmap at 16 bits, 16 bits bottom-up, ys 20 cy 4 start 0 lines 16: -4 err 87, row -3 x1 line -17 row -1 x1 line -24
-bitmap at 16 bits, 16 bits top-down, ys 20 cy 4 start 8 lines 8: -4 err 87, row -3 x1 line -17 row -1 x1 line -24 row 0 x1 line 0
-bitmap at 16 bits, 16 bits top-down, ys 20 cy 4 start 0 lines 16: -4 err 87, row -3 x1 line -17 row -1 x1 line -24
+bitmap at 16 bits, 16 bits bottom-up, ys 20 cy 4 start 8 lines 8: -4 err 87, row -2 x1 line -24 row -1 x1 line -8 row 0 x1 line 7
+bitmap at 16 bits, 16 bits bottom-up, ys 20 cy 4 start 0 lines 16: -4 err 87, row -1 x1 line -24
+bitmap at 16 bits, 16 bits top-down, ys 20 cy 4 start 8 lines 8: -4 err 87, row -1 x1 line -24 row 0 x1 line 0
+bitmap at 16 bits, 16 bits top-down, ys 20 cy 4 start 0 lines 16: -4 err 87, row -1 x1 line -24
 bitmap at 16 bits, 24 bits bottom-up, ys 20 cy 4 start 8 lines 8: -4 err 87, row -1 x1 line -24 row 0 x1 line 7
 bitmap at 16 bits, 24 bits bottom-up, ys 20 cy 4 start 0 lines 16: -4 err 87, row -1 x1 line -24
 bitmap at 16 bits, 24 bits top-down, ys 20 cy 4 start 8 lines 8: -4 err 87, row -1 x1 line -24 row 0 x1 line 0
 bitmap at 16 bits, 24 bits top-down, ys 20 cy 4 start 0 lines 16: -4 err 87, row -1 x1 line -24
-bitmap at 16 bits, 8 bits bottom-up, ys 20 cy 4 start 8 lines 8: -4 err 87, row -3 x1 line -24 row -2 x1 line 0 row -1 x1 line -24 row 0 x1 line 7
-bitmap at 16 bits, 8 bits bottom-up, ys 20 cy 4 start 0 lines 16: -4 err 87, row -3 x1 line -24 row -2 x1 line -16 row -1 x1 line -24 row 0 x1 line -11
-bitmap at 16 bits, 8 bits top-down, ys 20 cy 4 start 0 lines 16: -4 err 87, row -3 x1 line -24 row -2 x1 line -16 row -1 x1 line -24 row 0 x1 line -11
-bitmap at 16 bits, 4 bits bottom-up, ys 20 cy 4 start 8 lines 8: -4 err 87, row -3 x1 line -13 row -2 x2 line -13 to -12 row 0 x1 line -9
-bitmap at 16 bits, 4 bits bottom-up, ys 20 cy 4 start 0 lines 16: -4 err 87, row -3 x1 line -13 row -2 x2 line -13 to -12 row 0 x1 line -12
-bitmap at 16 bits, 4 bits top-down, ys 20 cy 4 start 8 lines 8: -4 err 87, row -3 x1 line -13 row -2 x2 line -13 to -12 row 0 x1 line -16
-bitmap at 16 bits, 4 bits top-down, ys 20 cy 4 start 0 lines 16: -4 err 87, row -3 x1 line -13 row -2 x2 line -13 to -12 row 0 x1 line -12
-bitmap at 16 bits, 32 bits bottom-up, ys 20 cy 4 start 8 lines 8: -4 err 87, row 0 x1 line 7
-bitmap at 16 bits, 32 bits bottom-up, ys 20 cy 4 start 0 lines 16: -4 err 87, row -1 x1 line 4 row 0 x1 line -10
-bitmap at 16 bits, 32 bits top-down, ys 20 cy 4 start 8 lines 8: -4 err 87, row -1 x1 line 4 row 0 x1 line 0
-bitmap at 16 bits, 32 bits top-down, ys 20 cy 4 start 0 lines 16: -4 err 87, row -1 x1 line 3 row 0 x1 line -10
+bitmap at 16 bits, 8 bits bottom-up, ys 20 cy 4 start 8 lines 8: -4 err 87, row -3 x1 line 16 row -2 x1 line -16 row -1 x1 line -24 row 0 x1 line 7
+bitmap at 16 bits, 8 bits bottom-up, ys 20 cy 4 start 0 lines 16: -4 err 87, row -3 x1 line 8 row -2 x1 line -24 row -1 x1 line 4 row 0 x1 line 8
+bitmap at 16 bits, 8 bits top-down, ys 20 cy 4 start 0 lines 16: -4 err 87, row -3 x1 line 8 row -2 x1 line -24 row -1 x1 line 3 row 0 x1 line 8
+bitmap at 16 bits, 4 bits bottom-up, ys 20 cy 4 start 0 lines 16: -4 err 87, row -3 x1 line -11 row -2 x2 line -13 to -12 row 0 x1 line -12
+bitmap at 16 bits, 4 bits top-down, ys 20 cy 4 start 8 lines 8: -4 err 87, row -3 x1 line -11 row -2 x2 line -13 to -12 row 0 x1 line -16
+bitmap at 16 bits, 4 bits top-down, ys 20 cy 4 start 0 lines 16: -4 err 87, row -3 x1 line -11 row -2 x2 line -13 to -12 row 0 x1 line -12
+bitmap at 16 bits, 32 bits bottom-up, ys 20 cy 4 start 8 lines 8: -4 err 87, row -2 x1 line -10 row 0 x1 line 7
+bitmap at 16 bits, 32 bits bottom-up, ys 20 cy 4 start 0 lines 16: -4 err 87, row -2 x1 line -10 row -1 x1 line 4 row 0 x1 line -10
+bitmap at 16 bits, 32 bits top-down, ys 20 cy 4 start 8 lines 8: -4 err 87, row -2 x1 line -10 row -1 x1 line 4 row 0 x1 line 0
+bitmap at 16 bits, 32 bits top-down, ys 20 cy 4 start 0 lines 16: -4 err 87, row -2 x1 line -10 row -1 x1 line 3 row 0 x1 line -10
 window at 16 bits, 16 bits bottom-up, ys 20 cy 4 start 0 lines 16: -4 err 87, row -3 x1 line -16 row -1 x1 line -24
 window at 16 bits, 16 bits top-down, ys 8 cy 8 start 8 lines 8: 1 err 0, row 0 x8 line 0 to 7
 window at 16 bits, 16 bits top-down, ys 8 cy 4 start 8 lines 8: 1 err 0, row 0 x4 line 4 to 7
@@ -69,7 +68,7 @@ window at 16 bits, 24 bits bottom-up, ys 20 cy 4 start 8 lines 8: -4 err 87, row
 window at 16 bits, 24 bits bottom-up, ys 20 cy 4 start 0 lines 16: -4 err 87, row -2 x1 line -5 row -1 x1 line -24
 window at 16 bits, 24 bits top-down, ys 20 cy 4 start 8 lines 8: -4 err 87, row -2 x1 line -5 row -1 x1 line -24 row 0 x1 line 0
 window at 16 bits, 24 bits top-down, ys 20 cy 4 start 0 lines 16: -4 err 87, row -2 x1 line -5 row -1 x1 line -24
-window at 16 bits, 8 bits bottom-up, ys 20 cy 4 start 8 lines 8: -4 err 87, row -3 x1 line -24 row -2 x1 line 0 row -1 x1 line -24 row 0 x1 line 7
+window at 16 bits, 8 bits bottom-up, ys 20 cy 4 start 8 lines 8: -4 err 87, row -3 x1 line 16 row -2 x1 line -16 row -1 x1 line -24 row 0 x1 line 7
 window at 16 bits, 8 bits bottom-up, ys 8 cy 4 start 0 lines 16: 8 err 0,
 window at 16 bits, 8 bits bottom-up, ys 8 cy 8 start 0 lines 16: 8 err 0,
 window at 16 bits, 8 bits bottom-up, ys 0 cy 16 start 0 lines 16: 8 err 0, row 8 x8 line 15 to 8
@@ -78,7 +77,7 @@ window at 16 bits, 8 bits bottom-up, ys 0 cy 10 start 0 lines 12: 8 err 0, row 2
 window at 16 bits, 8 bits bottom-up, ys 4 cy 8 start 0 lines 12: 8 err 0, row 4 x4 line 11 to 8
 window at 16 bits, 8 bits bottom-up, ys 0 cy 16 start 4 lines 16: 8 err 0, row -4 x8 line 15 to 8
 window at 16 bits, 8 bits bottom-up, ys 12 cy 8 start 4 lines 16: 8 err 0,
-window at 16 bits, 8 bits bottom-up, ys 20 cy 4 start 0 lines 16: -4 err 87, row -3 x1 line -24 row -2 x1 line -16 row -1 x1 line -24 row 0 x1 line -11
+window at 16 bits, 8 bits bottom-up, ys 20 cy 4 start 0 lines 16: -4 err 87, row -3 x1 line 8 row -2 x1 line -24 row -1 x1 line 4 row 0 x1 line 8
 window at 16 bits, 8 bits top-down, ys 8 cy 1 start 8 lines 1: 0 err 87, row 0 x1 line 0
 window at 16 bits, 8 bits top-down, ys 8 cy 4 start 0 lines 16: 4 err 0, row 0 x4 line -4 to -1
 window at 16 bits, 8 bits top-down, ys 8 cy 8 start 0 lines 16: 8 err 0, row 0 x8 line -8 to -1
@@ -88,8 +87,7 @@ window at 16 bits, 8 bits top-down, ys 0 cy 10 start 0 lines 12: 10 err 0, row 0
 window at 16 bits, 8 bits top-down, ys 4 cy 8 start 0 lines 12: 8 err 0, row 0 x8 line -4 to 3
 window at 16 bits, 8 bits top-down, ys 0 cy 16 start 4 lines 16: 16 err 0, row -12 x16 line -8 to 7
 window at 16 bits, 8 bits top-down, ys 12 cy 8 start 4 lines 16: 8 err 0, row 0 x8 line -8 to -1
-window at 16 bits, 8 bits top-down, ys 20 cy 4 start 0 lines 16: -4 err 87, row -3 x1 line -24 row -2 x1 line -16 row -1 x1 line -24 row 0 x1 line -11
-window at 16 bits, 4 bits bottom-up, ys 20 cy 4 start 8 lines 8: -4 err 87, row -3 x1 line -13 row -2 x2 line -13 to -12 row 0 x1 line -9
+window at 16 bits, 8 bits top-down, ys 20 cy 4 start 0 lines 16: -4 err 87, row -3 x1 line 8 row -2 x1 line -24 row -1 x1 line 3 row 0 x1 line 8
 window at 16 bits, 4 bits bottom-up, ys 8 cy 4 start 0 lines 16: 8 err 0,
 window at 16 bits, 4 bits bottom-up, ys 8 cy 8 start 0 lines 16: 8 err 0,
 window at 16 bits, 4 bits bottom-up, ys 0 cy 16 start 0 lines 16: 8 err 0, row 8 x8 line -17 to -24
@@ -98,8 +96,8 @@ window at 16 bits, 4 bits bottom-up, ys 0 cy 10 start 0 lines 12: 8 err 0, row 2
 window at 16 bits, 4 bits bottom-up, ys 4 cy 8 start 0 lines 12: 8 err 0, row 4 x4 line -21 to -24
 window at 16 bits, 4 bits bottom-up, ys 0 cy 16 start 4 lines 16: 8 err 0, row -4 x8 line -17 to -24
 window at 16 bits, 4 bits bottom-up, ys 12 cy 8 start 4 lines 16: 8 err 0,
-window at 16 bits, 4 bits bottom-up, ys 20 cy 4 start 0 lines 16: -4 err 87, row -3 x1 line -13 row -2 x2 line -13 to -12 row 0 x1 line -12
-window at 16 bits, 4 bits top-down, ys 20 cy 4 start 8 lines 8: -4 err 87, row -3 x1 line -13 row -2 x2 line -13 to -12 row 0 x1 line -16
+window at 16 bits, 4 bits bottom-up, ys 20 cy 4 start 0 lines 16: -4 err 87, row -3 x1 line -11 row -2 x2 line -13 to -12 row 0 x1 line -12
+window at 16 bits, 4 bits top-down, ys 20 cy 4 start 8 lines 8: -4 err 87, row -3 x1 line -11 row -2 x2 line -13 to -12 row 0 x1 line -16
 window at 16 bits, 4 bits top-down, ys 8 cy 4 start 0 lines 16: 4 err 0, row 0 x4 line -20 to -17
 window at 16 bits, 4 bits top-down, ys 8 cy 8 start 0 lines 16: 8 err 0, row 0 x8 line -24 to -17
 window at 16 bits, 4 bits top-down, ys 0 cy 16 start 0 lines 16: 16 err 0, row 0 x16 line -24 to -9
@@ -108,13 +106,24 @@ window at 16 bits, 4 bits top-down, ys 0 cy 10 start 0 lines 12: 10 err 0, row 0
 window at 16 bits, 4 bits top-down, ys 4 cy 8 start 0 lines 12: 8 err 0, row 0 x8 line -20 to -13
 window at 16 bits, 4 bits top-down, ys 0 cy 16 start 4 lines 16: 16 err 0, row -12 x16 line -24 to -9
 window at 16 bits, 4 bits top-down, ys 12 cy 8 start 4 lines 16: 8 err 0, row 0 x8 line -24 to -17
-window at 16 bits, 4 bits top-down, ys 20 cy 4 start 0 lines 16: -4 err 87, row -3 x1 line -13 row -2 x2 line -13 to -12 row 0 x1 line -12
-window at 16 bits, 32 bits bottom-up, ys 20 cy 4 start 0 lines 16: -4 err 87, row -1 x1 line 4 row 0 x1 line -10
-window at 16 bits, 32 bits top-down, ys 20 cy 4 start 8 lines 8: -4 err 87, row -1 x1 line 4 row 0 x1 line 0
-window at 16 bits, 32 bits top-down, ys 20 cy 4 start 0 lines 16: -4 err 87, row -1 x1 line 3 row 0 x1 line -10
+window at 16 bits, 4 bits top-down, ys 20 cy 4 start 0 lines 16: -4 err 87, row -3 x1 line -11 row -2 x2 line -13 to -12 row 0 x1 line -12
+window at 16 bits, 32 bits bottom-up, ys 20 cy 4 start 8 lines 8: -4 err 87, row -2 x1 line -10 row 0 x1 line 7
+window at 16 bits, 32 bits bottom-up, ys 20 cy 4 start 0 lines 16: -4 err 87, row -2 x1 line -10 row -1 x1 line 4 row 0 x1 line -10
+window at 16 bits, 32 bits top-down, ys 20 cy 4 start 8 lines 8: -4 err 87, row -2 x1 line -10 row -1 x1 line 4 row 0 x1 line 0
+window at 16 bits, 32 bits top-down, ys 20 cy 4 start 0 lines 16: -4 err 87, row -2 x1 line -10 row -1 x1 line 3 row 0 x1 line -10
 16 by 6 top-down into a window, ys 0 cy 6 start 0 lines 6: 1 err 0
 16 by 6 top-down into a window, ys 0 cy 2 start 0 lines 6: 1 err 0
 16 by 6 top-down into a window, ys 1 cy 3 start 0 lines 6: 1 err 0
 16 by 6 top-down into a window, ys 0 cy 6 start 0 lines 3: 1 err 0
 16 by 6 top-down into a window, ys 0 cy 3 start 3 lines 3: 1 err 0
 film into the back buffer: 480, row 0 10EC80 row 1 10EC78 row 100 10BC60 row 239 107C00 row 240 107480 row 478 100010 row 479 100000
+desktop of 16, 8 bits bottom-up: 0,6,0,6 6 err 0 1,3,0,6 6 err 0 0,6,0,3 6 err 0 0,6,6,6 6 err 0 0,12,0,12 6 err 0 6,6,0,12 6 err 0
+desktop of 16, 16 bits top-down: 0,6,0,6 1 err 0 1,3,0,6 1 err 0 0,6,0,3 1 err 0 0,6,6,6 6 err 0 0,12,0,12 1 err 0 6,6,0,12 1 err 0
+desktop of 24 bits: -2, now 16
+desktop of 32 bits: 0, now 32
+desktop of 32, 8 bits bottom-up: 0,6,0,6 6 err 0 1,3,0,6 6 err 0 0,6,0,3 6 err 0 0,6,6,6 6 err 0 0,12,0,12 6 err 0 6,6,0,12 6 err 0
+desktop of 32, 8 bits top-down: 0,6,0,6 6 err 0 1,3,0,6 3 err 0 0,6,0,3 3 err 0 0,6,6,6 6 err 0 0,12,0,12 12 err 0 6,6,0,12 6 err 0
+desktop of 32, 16 bits bottom-up: 0,6,0,6 6 err 0 1,3,0,6 6 err 0 0,6,0,3 6 err 0 0,6,6,6 6 err 0 0,12,0,12 6 err 0 6,6,0,12 0 err 87
+desktop of 32, 16 bits top-down: 0,6,0,6 6 err 0 1,3,0,6 3 err 0 0,6,0,3 3 err 0 0,6,6,6 6 err 0 0,12,0,12 12 err 0 6,6,0,12 6 err 0
+desktop of 32, 24 bits bottom-up: 0,6,0,6 6 err 0 1,3,0,6 6 err 0 0,6,0,3 6 err 0 0,6,6,6 6 err 0 0,12,0,12 6 err 0 6,6,0,12 0 err 87
+desktop of 32, 24 bits top-down: 0,6,0,6 6 err 0 1,3,0,6 3 err 0 0,6,0,3 3 err 0 0,6,6,6 6 err 0 0,12,0,12 12 err 0 6,6,0,12 6 err 0

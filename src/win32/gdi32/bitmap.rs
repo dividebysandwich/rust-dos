@@ -2146,8 +2146,8 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if n > 0 {
         // Only these are read, so that a band whose memory ends before its
         // scan lines do gives no fault. No probe shows whether Windows
-        // reads the others. RLE codes are read whole. (Rows above a band of no scan lines start at the
-        // line before `bits`, which is left out.)
+        // reads the others. RLE codes are read whole. (Rows above a band of
+        // no scan lines start at the line before `bits`, which is left out.)
         let (skip, read) = match info.compression {
             BI_RLE8 | BI_RLE4 => (0, first + n),
             _ => (first.max(0), n + first.min(0)),

@@ -16,6 +16,9 @@ and the lines they show, counted from the pointer:
     section, 16 bits bottom-up, ys 8 cy 8 start 8 lines 8: 8 err 0, row 0 x8 line 7 to 0
 
 The "16 by 6" lines are the results for a DIB of 16 by 6 into the window.
+The "desktop of" lines have more of them, of DIBs of 8, 16 and 24 bits on
+desktops of each depth that the card has: ys, cy, start and lines, then the
+result and the error.
 The last line is the call of Tarmanian Tactics' film player: a film of
 640 by 480 with `ys`, `start` and `lines` all 480, into the back buffer.
 
@@ -58,13 +61,15 @@ A window's result is the display driver's. On the ViRGE a bottom-up DIB
 gives the DIB's height, whatever rows of the band were drawn, and 0 with
 error 87 where all the rows are of lines that aren't there ("ys 8 cy 8
 start 0 lines 16"). A top-down one gives the rows, as elsewhere. An RLE DIB
-leaves no error there. The emulator follows this on every card.
+leaves no error there. Desktops of 8, 16 and 24 bits give the same. The
+emulator follows this on every card and desktop.
 
 ## What the emulator leaves out
 
-- The Voodoo 3's driver gives 1 for a top-down DIB of 16 bits, the
-  display's depth, and 8 for a bottom-up one of 4 or 8 bits whose rows
-  aren't there.
+- The Voodoo 3's driver gives 1 for a top-down DIB of 16 bits on a desktop
+  of 16, and on desktops of 16 and 32 bits the DIB's height for a bottom-up
+  one of 4 or 8 bits whose rows aren't there. Its other results are the
+  ViRGE's.
 - For a band of more than H scan lines the Voodoo 3's driver draws other
   rows in a window than the section's. Of a top-down DIB of 4, 8 or 16 bits
   it draws the rows that aren't there too, from the memory before the
@@ -84,4 +89,5 @@ leaves no error there. The emulator follows this on every card.
   emulator doesn't, so a band whose memory ends early gives no fault.
 - RLE4 codes, and codes that skip pixels. The emulator takes them as it
   does the probe's: the band's own, from its first scan line on.
-- A window on a desktop of another depth, and Windows for Workgroups.
+- Which rows a window shows on a desktop that isn't of 16 bits, and Windows
+  for Workgroups.

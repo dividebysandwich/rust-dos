@@ -211,6 +211,52 @@ static void results(HDC dc)
         }
 }
 
+/* The same DIB's results at 8, 16 and 24 bits, on desktops of 8, 16, 24 and
+   32 bits, into a window. The last two cases ask for rows that aren't
+   there. */
+static void desktops(HWND w)
+{
+    static const int cases[][4] = {{0, 6, 0, 6}, {1, 3, 0, 6}, {0, 6, 0, 3}, {0, 6, 6, 6},
+                                   {0, 12, 0, 12}, {6, 6, 0, 12}};
+    static BYTE px[16 * 18 * 3];
+    static const int desktop[] = {8, 16, 24, 32}, depth[] = {8, 16, 24};
+    unsigned k, i, j;
+    int top;
+    for (k = 0; k < sizeof desktop / sizeof *desktop; k++) {
+        DEVMODEA m = {0};
+        HDC dc;
+        LONG changed;
+        m.dmSize = sizeof m;
+        m.dmBitsPerPel = desktop[k];
+        m.dmFields = DM_BITSPERPEL;
+        changed = ChangeDisplaySettingsA(&m, 0);
+        dc = GetDC(w);
+        fprintf(out, "desktop of %d bits: %ld, now %d\n", desktop[k], changed,
+                GetDeviceCaps(dc, BITSPIXEL));
+        for (j = 0; changed == DISP_CHANGE_SUCCESSFUL && j < 3; j++)
+            for (top = 0; top < 2; top++) {
+                set_info(depth[j], top);
+                info.h.biWidth = 16;
+                info.h.biHeight = top ? -6 : 6;
+                fprintf(out, "desktop of %d, %d bits %s:", desktop[k], depth[j],
+                        top ? "top-down" : "bottom-up");
+                for (i = 0; i < sizeof cases / sizeof *cases; i++) {
+                    const int *c = cases[i];
+                    int got;
+                    SetLastError(0);
+                    got = SetDIBitsToDevice(dc, 0, 0, 16, c[1], 0, c[0], c[2], c[3], px,
+                                            (BITMAPINFO *)&info, DIB_RGB_COLORS);
+                    fprintf(out, " %d,%d,%d,%d %d err %lu", c[0], c[1], c[2], c[3], got,
+                            GetLastError());
+                }
+                fputc('\n', out);
+                fflush(out);
+            }
+        ReleaseDC(w, dc);
+    }
+    ChangeDisplaySettingsA(NULL, 0);
+}
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     HDC screen = GetDC(NULL), dc = CreateCompatibleDC(screen);
@@ -255,6 +301,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
         IDirectDraw_RestoreDisplayMode(dd);
     } else
         fprintf(out, "no DirectDraw\n");
+    desktops(w);
     fprintf(out, "done\n");
     fclose(out);
     return 0;
