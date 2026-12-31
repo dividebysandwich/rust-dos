@@ -1156,13 +1156,25 @@ fn sys_alloc_string_byte_len(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// SysReAllocString(place, text): a new BSTR at `place`, the old freed.
+/// With no text (NULL) it leaves none there
+/// (`fixtures/probe-bstr-realloc`).
 fn sys_realloc_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[place, text] = args else { unreachable!() };
-    let n = if text == 0 { 0 } else { wide_len(cpu, text) };
+    if text == 0 && place != 0 && cpu.bus.guest_probe(place, 4, true) {
+        let old = cpu.bus.guest_read_32(place);
+        free(cpu, old);
+        cpu.bus.guest_write_32(place, 0);
+        return Some(1);
+    }
+    let n = wide_len(cpu, text);
     realloc(cpu, place, text, n)
 }
 
-/// SysReAllocStringLen(place, text, characters).
+/// SysReAllocStringLen(place, text, characters). With no text (NULL), the
+/// string keeps its own, as far as the new length goes
+/// (`fixtures/probe-bstr-realloc`): Visual Basic 5 shortens the value of an
+/// environment variable that way, and its setup program asked for the free
+/// space of a drive without a letter (#4356).
 fn sys_realloc_string_len(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[place, text, n] = args else {
         unreachable!()
@@ -1182,6 +1194,14 @@ fn realloc(cpu: &mut Cpu, place: u32, text: u32, n: u32) -> Option<u32> {
         return Some(0);
     }
     let old = cpu.bus.guest_read_32(place);
+    if text == 0 && old != 0 {
+        let kept = byte_len(cpu, old).min(2 * n);
+        if cpu.bus.guest_probe(old, kept as usize, false) {
+            let mut bytes = vec![0; kept as usize];
+            cpu.bus.guest_read_bytes(old, &mut bytes);
+            cpu.bus.guest_write_bytes(new, &bytes);
+        }
+    }
     free(cpu, old);
     cpu.bus.guest_write_32(place, new);
     Some(1)

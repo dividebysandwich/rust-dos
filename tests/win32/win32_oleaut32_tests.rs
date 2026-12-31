@@ -240,6 +240,59 @@ fn halves(f: f64) -> (i32, i32) {
     (b as u32 as i32, (b >> 32) as u32 as i32)
 }
 
+/// SysReAllocStringLen without a text keeps the string's own, as Windows 98
+/// SE does (fixtures/probe-bstr-realloc, "Len, NULL, 4" and "Len, NULL,
+/// 12"). It gave a string of zeros: the Visual Basic 5 runtime shortens an
+/// environment variable's value so, and the setup of UnrealEdFix4 then
+/// asked for the free space of a drive without a letter (#4356).
+/// SysReAllocString leaves no string ("String, NULL").
+#[test]
+fn a_string_reallocated_without_a_text_keeps_its_own() {
+    // 0x00: "ABCDEFGH", 0x20: the BSTR.
+    let mut data = vec![0u8; 0x24];
+    put(&mut data, 0, &wide("ABCDEFGH"));
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        (
+            "OLEAUT32.dll",
+            &[
+                "SysAllocString",
+                "SysReAllocStringLen",
+                "SysStringLen",
+                "SysReAllocString",
+            ],
+        ),
+    ];
+    let code = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[l.at(0)])?;
+        a.mov(l.var(0x20), eax)?;
+        // Shorter, then longer than it was.
+        for (n, len) in [(1, 4), (10, 12)] {
+            call(a, l.import(2), &[l.at(0x20), 0, len])?;
+            expect_eax(a, 1, n)?;
+            a.push(l.var(0x20))?;
+            a.call(l.import(3))?;
+            expect_eax(a, len, n + 1)?;
+            a.mov(esi, l.var(0x20))?;
+            a.mov(eax, dword_ptr(esi))?;
+            expect_eax(a, 0x0042_0041, n + 2)?;
+            a.mov(eax, dword_ptr(esi + 4))?;
+            expect_eax(a, 0x0044_0043, n + 3)?;
+            expect_word(a, word_ptr(esi + 2 * len), 0, n + 4)?;
+        }
+        call(a, l.import(4), &[l.at(0x20), 0])?;
+        expect_eax(a, 1, 20)?;
+        a.mov(eax, l.var(0x20))?;
+        expect_eax(a, 0, 21)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let (code, text) = run("realloc", core, &code);
+        assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
+    }
+}
+
 /// Val() of the Visual Basic 5 runtime: VarParseNumFromStr with the
 /// NUMPARSE it fills (30 digits of room, dwInFlags 954h) and
 /// LOCALE_NOUSEROVERRIDE as the flags, then VarNumFromParseNum with
