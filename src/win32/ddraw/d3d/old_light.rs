@@ -4,19 +4,19 @@
 //! lights are of two kinds, by the structure SetLight was given:
 //!
 //! - Direct3D 3's D3DLIGHT is taken into the object's space, with the
-//!   world matrix's inverse. It has no range, and fades by 1 / (a0 + a1 * d
-//!   + a2 * d * d), with d in that space, or not at all where that sum is
-//!   0. Its highlight is of one half-way vector for the whole object, made
-//!   of the ways from the object's origin to the light and to the eye, and
-//!   that of a point or spot light is divided by d. A type that isn't one
-//!   of the other three's is a point light. An object that the world
-//!   matrix flattens gets no light from it.
+//!   world matrix's inverse. It has no range. With d the distance in that
+//!   space, it fades by `1 / (a0 + a1 * d + a2 * d * d)`, or not at all
+//!   where that sum is 0. Its highlight is of one half-way vector for the
+//!   whole object, made of the ways from the object's origin to the light
+//!   and to the eye, and that of a point or spot light is divided by d. A
+//!   type that isn't one of the other three's is a point light. An object
+//!   that the world matrix flattens gets no light from it.
 //! - Direct3D 5's D3DLIGHT2 shines on the vertex where it is in the world,
 //!   and the ways to the light and the eye are turned back by the world
-//!   matrix's rows, brought to a length of 1. It fades by a0 + a1 * n + a2
-//!   * n * n, with n the share of its range left, (range - d) / range. A
-//!   range of 0 leaves it no light. Its highlight has a half-way vector
-//!   for each vertex.
+//!   matrix's rows, brought to a length of 1. With n the share of its range
+//!   left, `(range - d) / range`, it fades by `a0 + a1 * n + a2 * n * n`. A
+//!   range of 0 leaves it no light. Its highlight has a half-way vector for
+//!   each vertex.
 //!
 //! The eye's place comes from the transpose of the matrix to camera space,
 //! where the inverse would be right for one that scales too.
