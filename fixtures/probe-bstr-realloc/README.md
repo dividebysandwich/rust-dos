@@ -20,7 +20,8 @@ it installs. Both DLLs give the same.
   the new length goes, and ends it with a 0. The Visual Basic 5 runtime
   relies on it: it reads an environment variable into a longer string and
   shortens that.
-- **SysReAllocString without a text** frees the string and leaves NULL.
+- **SysReAllocString without a text** leaves NULL. The probe doesn't show
+  whether it frees the string. rust-dos does.
 - Both give 1.
 
 A line has the call, its result, the string's length, its first characters

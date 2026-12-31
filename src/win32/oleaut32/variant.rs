@@ -1008,15 +1008,30 @@ pub fn var_date_from_str(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     })
 }
 
-/// The date that `units`, the text of a BSTR, has in the locale `lcid`.
+/// The date that `units`, the text of a BSTR, has in the locale `lcid`:
+/// up to its first NUL, as VarDateFromStr, which gets no length, reads it.
 pub(super) fn date_from_units(
     cpu: &Cpu,
     units: &[u16],
     lcid: u32,
     flags: u32,
 ) -> Result<f64, u32> {
-    let text = String::from_utf16_lossy(units);
+    let text = String::from_utf16_lossy(to_nul(units));
     date_from_text(cpu, &text, lcid, flags, Automation::Win32)
+}
+
+/// The locale in whose formats a date of the locale `lcid` is read and
+/// written: for two that Windows 98 SE takes (the rows 0C09 and 0C0A of
+/// `fixtures/probe-oleaut32-date`) and `nls` has no table of, the one of
+/// their language that has the day first too.
+pub(super) fn date_lcid(lcid: u32) -> u32 {
+    match lcid {
+        // English (Australia) as English (United Kingdom).
+        0x0C09 => 0x0809,
+        // Spanish, modern sort, as the traditional sort.
+        0x0C0A => 0x040A,
+        _ => lcid,
+    }
 }
 
 /// VarR8FromCy(value, out): the currency's value, a 64-bit integer
@@ -1285,13 +1300,7 @@ pub(crate) fn date_from_text(
     use crate::win32::nls;
     use chrono::NaiveDate;
 
-    let locale = match lcid {
-        // Australian English has the same date order, month names
-        // and clock markers as en-GB.
-        0x0C09 => nls::locale_of(cpu, 0x0809),
-        _ => nls::locale_of(cpu, lcid),
-    }
-    .ok_or(match library {
+    let locale = nls::locale_of(cpu, date_lcid(lcid)).ok_or(match library {
         Automation::Win16 => OLE16_E_UNKNOWNLCID,
         Automation::Win32 => super::font::E_FAIL,
     })?;
@@ -1315,6 +1324,17 @@ pub(crate) fn date_from_text(
             && word.contains(info.time_separator)
         {
             Some(info.time_separator)
+        } else if word.contains('.')
+            && !info.date_separator.contains('.')
+            && word
+                .split('.')
+                .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
+        {
+            // Points part a time where they don't part a date: "1.5" is
+            // 1:05 in English and 1 May in German, and "10.01.1996" is no
+            // date in English (`fixtures/probe-oleaut32-date`, "number", in
+            // both libraries).
+            Some(".")
         } else {
             None
         }
@@ -1660,6 +1680,31 @@ mod tests {
         assert_eq!(date(1899, 12, 29, 6), Some(-1.25));
         assert_eq!(date(99, 12, 31, 0), None);
         assert_eq!(date(9999, 12, 31, 0), Some(2_958_465.0));
+    }
+
+    /// Points part a time where the locale's dates have none, and a comma
+    /// parts a date: OLE2DISP's rows from Windows 98 SE. "1.5" in English
+    /// was 5 January.
+    #[test]
+    fn points_part_a_time_or_a_date_as_the_locale_has_them() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let now = chrono::NaiveDate::from_ymd_opt(2026, 6, 25).unwrap();
+        cpu.bus.cmos.set_now(now.and_hms_opt(12, 0, 0).unwrap());
+        let rows = include_str!("../../../fixtures/probe-oleaut32-date/dots16-win98se-86box.txt");
+        let hex = |s: &str| u64::from_str_radix(s, 16).unwrap();
+        let mut count = 0;
+        for row in rows.lines().filter(|l| l.starts_with("number ")) {
+            let fields: Vec<&str> = row.split(' ').collect();
+            let (text, lcid) = (fields[1], hex(fields[2]) as u32);
+            let wanted = match hex(fields[3]) as u32 {
+                0 => Ok(hex(fields[4])),
+                error => Err(error),
+            };
+            let date = date_from_text(&cpu, text, lcid, 0, Automation::Win16);
+            assert_eq!(date.map(f64::to_bits), wanted, "{row}");
+            count += 1;
+        }
+        assert_eq!(count, 14);
     }
 
     #[test]

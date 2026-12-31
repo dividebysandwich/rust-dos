@@ -17,6 +17,7 @@ use super::variant::{self, DISP_E_OVERFLOW, DISP_E_TYPEMISMATCH, Out, Val};
 use crate::cpu::Cpu;
 use crate::win32::com::{E_INVALIDARG, E_OUTOFMEMORY, S_OK};
 use crate::win32::kernel32::{self, NumberStyle};
+use crate::win32::nls;
 
 const VT_NULL: u16 = 1;
 const VT_DATE: u16 = 7;
@@ -885,11 +886,12 @@ pub(super) fn change_value(
         // about dates (Microsoft's VariantChangeType page). Only
         // VARIANT_USE_NLS goes on, as LOCALE_USE_NLS, the way Wine's
         // VariantChangeType passes it; no probe has checked that yet.
-        let nls = if flags & VARIANT_USE_NLS != 0 { LOCALE_USE_NLS } else { 0 };
-        if crate::win32::nls::locale_of(cpu, lcid).is_none() {
-            return Err(super::font::E_FAIL);
-        }
-        return date_text(cpu, *d, lcid, nls).map(Out::Str);
+        let use_nls = if flags & VARIANT_USE_NLS != 0 {
+            LOCALE_USE_NLS
+        } else {
+            0
+        };
+        return date_text(cpu, *d, lcid, use_nls).map(Out::Str);
     }
     if let (Val::Str(s), VT_DATE) = (v, vt) {
         return variant::date_from_units(cpu, s, lcid, 0)
@@ -901,9 +903,21 @@ pub(super) fn change_value(
 /// VarBstrFromDate's text of `date`: the locale's short date, then its
 /// time, without the time at midnight or the date on 30 December 1899
 /// (with LOCALE_USE_NLS both), or only one with VAR_TIMEVALUEONLY or
-/// VAR_DATEVALUEONLY. E_INVALIDARG for a date outside 100 to 9999.
+/// VAR_DATEVALUEONLY. E_INVALIDARG for a date outside 100 to 9999, and
+/// E_FAIL for a locale that isn't there (`fixtures/probe-oleaut32-date`,
+/// "written").
 pub(super) fn date_text(cpu: &Cpu, date: f64, lcid: u32, mut flags: u32) -> Result<Vec<u16>, u32> {
     let st = variant::date_to_system_time(date).ok_or(E_INVALIDARG)?;
+    let mut lcid = variant::date_lcid(lcid);
+    if nls::locale_of(cpu, lcid).is_none() {
+        // Windows has formats for another country's locale of a language,
+        // such as English (Canada). There is no table of them here, so the
+        // user's stand in.
+        if nls::by_lcid(lcid & 0x3FF | 1 << 10).is_none() {
+            return Err(super::font::E_FAIL);
+        }
+        lcid = LOCALE_USER_DEFAULT;
+    }
     if flags & LOCALE_USE_NLS != 0 {
         flags &= !(VAR_TIMEVALUEONLY | VAR_DATEVALUEONLY);
     } else {
@@ -1252,9 +1266,11 @@ fn format_date(
     let (date, sec) = if matches!(v, Val::Empty | Val::Null) {
         (0.0, section(tokens, NEGATIVE))
     } else {
-        // A text is read as a date, or else as a number that is one: the
-        // probe's "format 35074".
-        let changed = change_value(cpu, v, given, VT_DATE, 0, LCID_US)
+        // A text is read as a date in the locale the format is written
+        // in, or else as a number that is one: the probe's "format
+        // 35074". VarFormat's locale is the user's (Microsoft's VarFormat
+        // page, "Remarks"), as VariantChangeType's is.
+        let changed = change_value(cpu, v, given, VT_DATE, 0, lcid)
             .or_else(|_| variant::change_typed(v, given, VT_DATE, 0))?;
         let d = match changed {
             Out::Bits(_, b) => f64::from_bits(b),
@@ -1854,6 +1870,7 @@ pub fn var_bstr_from_date(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::win32::nls::Win32Locale;
 
     fn w(s: &str) -> Vec<u16> {
         s.encode_utf16().collect()
@@ -1878,6 +1895,75 @@ mod tests {
         assert_eq!(tokenize(&w("0.00"), 5, 0, 0), Err(TYPE_E_BUFFERTOOSMALL));
         assert_eq!(tokenize(&w("a;b;c;d;e"), 255, 0, 0), Err(E_INVALIDARG));
         assert_eq!(tokenize(&[], 255, 0, 0), Ok(vec![FMT_TO_STRING]));
+    }
+
+    /// VarFormat's text of the text `text` in a date's format, on a
+    /// built-in Windows of the locale `locale`.
+    fn text_as_date(text: &str, locale: Win32Locale) -> String {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.bus.win32.os_locale = locale;
+        let format = w("yyyy-mm-dd hh:nn");
+        let tokens = tokenize(&format, 256, 0, 0).unwrap();
+        let v = Val::Str(w(text));
+        let lcid = LOCALE_USER_DEFAULT;
+        let out = format_tokens(&mut cpu, &v, VT_BSTR, &format, &tokens, 0, lcid);
+        String::from_utf16(&out.unwrap().unwrap()).unwrap()
+    }
+
+    /// The rows "format" of fixtures/probe-oleaut32-date, from Windows 98
+    /// SE. A date's text stayed as it was.
+    #[test]
+    fn a_text_is_formatted_as_the_date_it_gives() {
+        for (text, date) in [
+            ("1/10/1996", "1996-01-10 00:00"),
+            ("13/2/30", "1930-02-13 00:00"),
+            ("35074", "1996-01-10 00:00"),
+            ("0", "1899-12-30 00:00"),
+            ("8:30 PM", "1899-12-30 20:30"),
+            ("1.5", "1899-12-30 01:05"),
+            ("13.50", "1899-12-30 13:50"),
+            ("1,234", "0234-01-01 00:00"),
+            ("10.01.1996", "10.01.1996"),
+            ("x", "x"),
+        ] {
+            assert_eq!(text_as_date(text, Win32Locale::EnUs), date, "{text}");
+        }
+    }
+
+    /// A text's day and month are in the user's order, as
+    /// VariantChangeType reads them: read as English (United States),
+    /// this one was 1 October.
+    #[test]
+    fn a_text_is_read_as_a_date_of_the_users_locale() {
+        let date = "1996-01-10 00:00";
+        assert_eq!(text_as_date("10.01.1996", Win32Locale::DeDe), date);
+    }
+
+    /// VariantChangeTypeEx's text of a date: the rows "text" 0409 and 1234
+    /// of fixtures/probe-oleaut32-date. A locale of Windows' that has no
+    /// table here isn't one that isn't there: Spanish's modern sort has
+    /// the day first, as VarDateFromStr reads it. English (Canada) gets
+    /// the user's formats, where Windows has some of its own.
+    #[test]
+    fn a_dates_text_is_in_the_locales_formats() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let v = Val::Date(35_074.854_456_018_52);
+        let mut text =
+            |lcid| as_text(&mut cpu, &v, VT_DATE, lcid, 0).map(|t| String::from_utf16(&t).unwrap());
+        let us = "1/10/96 8:30:25 PM".to_string();
+        assert_eq!(text(0x0409), Ok(us.clone()));
+        assert_eq!(text(0x1009), Ok(us));
+        assert_eq!(text(0x1234), Err(super::super::font::E_FAIL));
+        assert_eq!(text(0x0C0A), text(0x040A));
+        assert!(text(0x0C0A).unwrap().starts_with("10/01/"));
+    }
+
+    /// A BSTR may hold characters after a NUL (a buffer's rest). The
+    /// conversions from a text stop at it, that to a date too.
+    #[test]
+    fn a_dates_text_ends_at_its_nul() {
+        let date = "1996-01-10 00:00";
+        assert_eq!(text_as_date("1/10/1996\0rest", Win32Locale::EnUs), date);
     }
 
     #[test]

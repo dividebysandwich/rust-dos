@@ -297,9 +297,10 @@ fn a_string_reallocated_without_a_text_keeps_its_own() {
 }
 
 /// VarDateFromStr, and VariantChangeTypeEx from a text to a date, give what
-/// Windows 98 SE gives for the probe's texts. The rows of Japanese, which
-/// that Windows didn't have, are left out. The function was missing: the
-/// setup of UnrealEdFix4 stopped at it (#4356).
+/// Windows 98 SE gives for the probe's texts, and VarDateFromStr takes the
+/// locales that both have. The rows of Japanese, which that Windows didn't
+/// have, are left out. The function was missing: the setup of UnrealEdFix4
+/// stopped at it (#4356).
 #[test]
 fn dates_read_from_texts_match_windows_98_se() {
     let results = include_str!("../../fixtures/probe-oleaut32-date/results-win98se-86box.txt");
@@ -333,6 +334,23 @@ fn dates_read_from_texts_match_windows_98_se() {
         checks.push((row, date, at, lcid, flags, hr, bits));
     }
     assert_eq!(checks.len(), 162);
+    // "5/6/1996" in the locales Windows had, but Hindi (0439h), which
+    // rust-dos doesn't have, and in 1234h, which isn't one.
+    let at = data.len() as u32;
+    data.extend(wide("5/6/1996"));
+    for row in results.lines().filter(|l| l.starts_with("locale ")) {
+        let fields: Vec<&str> = row.split_ascii_whitespace().collect();
+        let (lcid, hr) = (hex(fields[1]) as i32, hex(fields[2]) as i32);
+        if lcid != 0x1234 && (row.ends_with("installed 0") || lcid == 0x439) {
+            continue;
+        }
+        let bits = match hr {
+            0 => fields[3].parse::<f64>().unwrap().to_bits(),
+            _ => 0x2222_2222_1111_1111,
+        };
+        checks.push((row, true, at, lcid, 0, hr, bits));
+    }
+    assert_eq!(checks.len(), 181);
     let imports: &[(&str, &[&str])] = &[
         ("KERNEL32.dll", &["ExitProcess"]),
         (

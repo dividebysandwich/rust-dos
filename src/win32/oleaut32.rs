@@ -384,7 +384,6 @@ static APIS: &[Api] = &[
     stdcall("VarI4FromStr", 64, 4, variant::var_i4_from_str),
     stdcall("VarR4FromStr", 74, 4, variant::var_r4_from_str),
     stdcall("VarR8FromStr", 84, 4, variant::var_r8_from_str),
-    stdcall("VarDateFromStr", 94, 4, variant::var_date_from_str),
     stdcall("VarCyFromI4", 100, 2, variant::var_cy_from_i4),
     stdcall("VarCyFromStr", 104, 4, variant::var_cy_from_str),
     stdcall("VarBstrFromI2", 109, 4, variant::var_bstr_from_i2),
@@ -528,6 +527,7 @@ static APIS: &[Api] = &[
     stdcall("VarR8FromDec", 220, 2, decimal::var_r8_from_dec),
     stdcall("VarI1FromI2", 245, 2, variant::var_i1_from_i2),
     stdcall("OleCreatePropertyFrame", 417, 11, ole_create_property_frame),
+    stdcall("VarDateFromStr", 94, 4, variant::var_date_from_str),
 ];
 
 /// OleCreatePropertyFrame(...): a stand-in for the dialog with an
@@ -1163,8 +1163,8 @@ fn sys_realloc_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[place, text] = args else { unreachable!() };
     if text == 0 && place != 0 && cpu.bus.guest_probe(place, 4, true) {
         let old = cpu.bus.guest_read_32(place);
-        free(cpu, old);
         cpu.bus.guest_write_32(place, 0);
+        free(cpu, old);
         return Some(1);
     }
     let n = wide_len(cpu, text);
@@ -1190,21 +1190,30 @@ fn realloc(cpu: &mut Cpu, place: u32, text: u32, n: u32) -> Option<u32> {
     if place == 0 || !cpu.bus.guest_probe(place, 4, true) {
         return Some(0);
     }
+    let old = cpu.bus.guest_read_32(place);
+    let mut kept = Vec::new();
+    if text == 0 && old != 0 {
+        let len = byte_len(cpu, old).min(2 * n) as usize;
+        if !cpu.bus.guest_probe(old, len, false) {
+            return None;
+        }
+        kept.resize(len, 0);
+        cpu.bus.guest_read_bytes(old, &mut kept);
+    }
     let new = alloc(cpu, text, 2 * n);
     if new == 0 {
         return Some(0);
     }
-    let old = cpu.bus.guest_read_32(place);
-    if text == 0 && old != 0 {
-        let kept = byte_len(cpu, old).min(2 * n);
-        if cpu.bus.guest_probe(old, kept as usize, false) {
-            let mut bytes = vec![0; kept as usize];
-            cpu.bus.guest_read_bytes(old, &mut bytes);
-            cpu.bus.guest_write_bytes(new, &bytes);
-        }
+    cpu.bus.guest_write_bytes(new, &kept);
+    cpu.bus.guest_write_32(place, new);
+    // A page the system has to bring in makes the call run again, which
+    // has to find the old string at `place`: it is freed only once every
+    // page was there.
+    if cpu.bus.guest_faulted() {
+        free(cpu, new);
+        return None;
     }
     free(cpu, old);
-    cpu.bus.guest_write_32(place, new);
     Some(1)
 }
 
