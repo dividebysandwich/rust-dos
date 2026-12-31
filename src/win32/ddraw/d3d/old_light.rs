@@ -327,6 +327,10 @@ mod tests {
         for line in results.lines() {
             let line = line.trim();
             let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
+            // The second round has tests of its own.
+            if ["view", "tilted,", "facing,", "lights", "set", "version"].contains(&word) {
+                continue;
+            }
             let (what, colours) = match rest.split_once(": ") {
                 Some(two) if line.contains("D3DLIGHT") && line.contains(" type ") => two,
                 _ => continue,
@@ -470,6 +474,28 @@ mod tests {
         }
         assert_eq!((checked, refused), (760, 20));
         assert!(sevens > 0);
+    }
+
+    /// SetLight takes what it does there in the lines of the second round
+    /// that try structures, types and ranges ("set").
+    #[test]
+    fn set_light_takes_what_windows_98_takes() {
+        let results = include_str!(
+            "../../../../fixtures/probe-d3d-old-lights/results-voodoo3-win98se-86box.txt"
+        );
+        let mut taken = [0; 2];
+        for line in results.lines().filter(|l| l.starts_with("  set ")) {
+            let (what, result) = line.split_once(": ").unwrap();
+            let n = numbers(what);
+            // SetLight itself looks at the size.
+            if ![76.0, 80.0].contains(&n[0]) {
+                continue;
+            }
+            let takes = light::takes(n[0] as u32, n[1] as u32, n[2]);
+            assert_eq!(takes, result.starts_with("00000000,"), "{line}");
+            taken[takes as usize] += 1;
+        }
+        assert_eq!(taken, [9, 13]);
     }
 
     /// A light at 0, 0, -5.

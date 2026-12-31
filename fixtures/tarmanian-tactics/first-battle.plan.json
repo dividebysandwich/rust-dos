@@ -1,0 +1,710 @@
+{
+ "cycles": 150000,
+ "start_time": "1999-06-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "click_settle_ms": 50,
+ "setups": {
+  "voodoo3": {
+   "window": "hidden",
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "icount",
+     "video.voodoo.triangles"
+    ]
+   }
+  },
+  "toadforce": {
+   "window": "hidden",
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.mode",
+     "icount",
+     "video.toadforce.commands"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 8000,
+   "shot": "setup",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 467,
+     "y": 456,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 14000,
+   "shot": "logo-film"
+  },
+  {
+   "ms": 30000,
+   "shot": "opening-film"
+  },
+  {
+   "ms": 32000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 34000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 36000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 42000,
+   "shot": "title",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 320,
+     "y": 226,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 48000,
+   "shot": "film-new"
+  },
+  {
+   "ms": 50000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 52000,
+   "input": [
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 58000,
+   "shot": "talk",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 59500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 61000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 62500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 64000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 65500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 67000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 68500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 70000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 71500,
+   "shot": "talk08",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 73000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 74500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 76000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 77500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 79000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 80500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 82000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 83500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 85000,
+   "shot": "talk17",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 86500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 88000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 89500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 91000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 92500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 94000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 95500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 97000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 98500,
+   "shot": "talk26",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 100000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 101500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 103000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 104500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 106000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 107500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 109000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 110500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 112000,
+   "shot": "talk35",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 113500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 115000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 116500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 118000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 119500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 121000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 122500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 124000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 125500,
+   "shot": "talk44",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 420,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 131500,
+   "shot": "battle",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 534,
+     "y": 200,
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 135500,
+   "shot": "hero"
+  }
+ ]
+}
