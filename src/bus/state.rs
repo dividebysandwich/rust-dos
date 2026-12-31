@@ -211,12 +211,14 @@ const WIN32_VERSION: u16 = 267;
 /// (`d3d8::cursor::CURSORS_SAVED`).
 /// Threads through 265 keep their old startup frame
 /// (`win32::thread::WORKER_FRAME_SAVED`).
+/// Whether a serial port's transmit queue was taken away is missing
+/// through 266 (`win32::kernel32::comm::Port::no_out`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 124] = [
+const WIN32_LOADS: [u16; 125] = [
     136,
     137,
     138,
