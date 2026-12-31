@@ -221,17 +221,7 @@ impl Lighting {
         specular: Option<[f32; 4]>,
         back: bool,
     ) -> ([f32; 4], [f32; 4]) {
-        let sources = &self.sources[back as usize];
-        let of = |which: usize, material: [f32; 4]| match sources[which] {
-            Source::Diffuse => diffuse.unwrap_or(material),
-            Source::Specular => specular.unwrap_or(material),
-            Source::Material => material,
-        };
         let m = &self.materials[back as usize];
-        let m_diffuse = of(0, m.diffuse);
-        let m_specular = of(1, m.specular);
-        let m_ambient = of(2, m.ambient);
-        let m_emissive = of(3, m.emissive);
         let mut ambient = self.ambient;
         let mut lit = [0.0f32; 3];
         let mut shine = [0.0f32; 3];
@@ -309,6 +299,38 @@ impl Lighting {
                 }
             }
         }
+        self.coloured(ambient, lit, shine, diffuse, specular, back)
+    }
+
+    /// The ambient light, without the lights'.
+    pub fn ambient(&self) -> [f32; 3] {
+        self.ambient
+    }
+
+    /// The colours `light` gives for the ambient light, the lights'
+    /// included, and the sums of their diffuse and specular light.
+    /// Direct3D's pipeline works these out itself for the lights before
+    /// Direct3D 7.
+    pub fn coloured(
+        &self,
+        ambient: [f32; 3],
+        lit: [f32; 3],
+        shine: [f32; 3],
+        diffuse: Option<[f32; 4]>,
+        specular: Option<[f32; 4]>,
+        back: bool,
+    ) -> ([f32; 4], [f32; 4]) {
+        let sources = &self.sources[back as usize];
+        let of = |which: usize, material: [f32; 4]| match sources[which] {
+            Source::Diffuse => diffuse.unwrap_or(material),
+            Source::Specular => specular.unwrap_or(material),
+            Source::Material => material,
+        };
+        let m = &self.materials[back as usize];
+        let m_diffuse = of(0, m.diffuse);
+        let m_specular = of(1, m.specular);
+        let m_ambient = of(2, m.ambient);
+        let m_emissive = of(3, m.emissive);
         let mut out_d = [0.0; 4];
         let mut out_s = [0.0, 0.0, 0.0, 1.0];
         for c in 0..3 {

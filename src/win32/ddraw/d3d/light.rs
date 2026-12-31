@@ -3,9 +3,10 @@
 //! 3's D3DLIGHT is always on; Direct3D 5's D3DLIGHT2 has a flag for it.
 
 use super::super::{DDERR_ALREADYINITIALIZED, DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS};
-use super::pipeline::{LIGHT_GLSPOT, LIGHT_SPOT, Light};
+use super::pipeline::{Law, Light};
 use super::{D3D_OK, probe, read_dwords, write_dwords};
 use crate::cpu::Cpu;
+use crate::savestate::Since;
 
 /// A light.
 #[derive(Clone, Debug, Default)]
@@ -18,13 +19,21 @@ pub struct LightObject {
     pub data: [u32; 19],
     /// The viewport it is in.
     pub viewport: u32,
+    /// Whether SetLight was given a D3DLIGHT, which lights in its own way
+    /// (`old_light`).
+    pub first: Since<FIRST_SAVED, bool>,
 }
+
+/// The W32 save-state version from which a light knows whether it is a
+/// D3DLIGHT.
+pub const FIRST_SAVED: u16 = 268;
 
 crate::state_fields!(LightObject {
     version,
     set,
     data,
-    viewport
+    viewport,
+    first
 });
 
 const D3DLIGHT_ACTIVE: u32 = 0x1;
@@ -67,11 +76,7 @@ pub fn lights_of(cpu: &mut Cpu, viewport: u32) -> Vec<Light> {
         let f = |i: usize| f32::from_bits(w[i]);
         let color = [f(1), f(2), f(3), f(4)];
         out.push(Light {
-            kind: if w[0] == LIGHT_GLSPOT {
-                LIGHT_SPOT
-            } else {
-                w[0]
-            },
+            kind: w[0],
             diffuse: color,
             specular: if w[18] & D3DLIGHT_NO_SPECULAR != 0 {
                 [0.0; 4]
@@ -81,13 +86,12 @@ pub fn lights_of(cpu: &mut Cpu, viewport: u32) -> Vec<Light> {
             ambient: [0.0; 4],
             position: [f(5), f(6), f(7)],
             direction: [f(8), f(9), f(10)],
-            // A light of before Direct3D 7 with a range of 0 has no
-            // limit.
-            range: if f(11) > 0.0 { f(11) } else { f32::MAX },
+            range: f(11),
             falloff: f(12),
             attenuation: [f(13), f(14), f(15)],
             theta: f(16),
             phi: f(17),
+            law: if *l.first { Law::Light1 } else { Law::Light2 },
         });
     }
     out
@@ -121,6 +125,7 @@ pub fn set_light(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Some(l) = get(cpu, id) {
         l.data = data;
         l.set = true;
+        l.first = Since(size == SIZE1);
     }
     Some(D3D_OK)
 }

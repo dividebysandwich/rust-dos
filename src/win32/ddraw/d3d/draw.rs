@@ -138,6 +138,7 @@ pub fn light7(w: &[u32; 26]) -> Light {
         attenuation: [f(21), f(22), f(23)],
         theta: f(24),
         phi: f(25),
+        law: pipeline::Law::Light7,
     }
 }
 
@@ -482,7 +483,7 @@ fn setup_of(
             (lights, m)
         };
         let a = pipeline::rgba(s(RS_AMBIENT));
-        Some(Lighting {
+        let mut lighting = Lighting {
             lights,
             material,
             ambient: [a[0], a[1], a[2], 0.0],
@@ -495,7 +496,18 @@ fn setup_of(
                 s(RS_AMBIENTMATERIALSOURCE),
                 s(RS_EMISSIVEMATERIALSOURCE),
             ],
-        })
+            old: version < 7,
+        };
+        // Those that light as Direct3D 7's go its way, which a card can
+        // take.
+        let (world, view) = (&d.transforms[1], &d.transforms[2]);
+        if lighting.old
+            && let Some(lights) = super::old_light::as_seven(&lighting, world, view)
+        {
+            lighting.lights = lights;
+            lighting.old = false;
+        }
+        Some(lighting)
     } else {
         None
     };

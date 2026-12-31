@@ -44,7 +44,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 267;
+const WIN32_VERSION: u16 = 268;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -218,7 +218,9 @@ const WIN32_VERSION: u16 = 267;
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 125] = [
+/// Versions through 267 don't know which lights before Direct3D 7 are a
+/// D3DLIGHT (`ddraw::d3d::light::FIRST_SAVED`).
+const WIN32_LOADS: [u16; 126] = [
     136,
     137,
     138,
@@ -343,6 +345,7 @@ const WIN32_LOADS: [u16; 125] = [
     264,
     265,
     266,
+    267,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;

@@ -429,6 +429,18 @@ pub struct Light {
     pub attenuation: [f32; 3],
     pub theta: f32,
     pub phi: f32,
+    pub law: Law,
+}
+
+/// How a light fades and shines: Direct3D 7's D3DLIGHT7 and Direct3D 8's
+/// lights, or in the ways of Direct3D 3's D3DLIGHT and Direct3D 5's
+/// D3DLIGHT2 (`old_light`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Law {
+    Light1,
+    Light2,
+    #[default]
+    Light7,
 }
 
 pub const LIGHT_SPOT: u32 = 2;
@@ -485,6 +497,9 @@ pub struct Lighting {
     /// for each of diffuse, specular, ambient and emissive (`MCS_`).
     pub color_vertex: bool,
     pub sources: [u32; 4],
+    /// Whether the lights light as those before Direct3D 7 do, in the
+    /// object's space (`old_light`), which a card doesn't.
+    pub old: bool,
 }
 
 /// D3DFOG_ modes.
@@ -1121,6 +1136,8 @@ pub fn process(setup: &Setup, input: &[Vertex], layout: &Layout) -> Vec<Processe
         .lighting
         .as_ref()
         .map(|l| lighting(l, setup, &placer.world_view));
+    let old = setup.lighting.as_ref().filter(|l| l.old);
+    let old = old.map(|l| super::old_light::Lamps::of(l, &setup.world, &setup.view));
     let tween = match setup.blend {
         Some(Blend::Tween(f)) => Some(f),
         _ => None,
@@ -1153,8 +1170,15 @@ pub fn process(setup: &Setup, input: &[Vertex], layout: &Layout) -> Vec<Processe
             };
             match &lighting {
                 Some(l) => {
-                    let (d, s) =
-                        l.light(eye, n, v.diffuse.map(rgba), v.specular.map(rgba), false);
+                    let own = (v.diffuse.map(rgba), v.specular.map(rgba));
+                    let (d, s) = match &old {
+                        Some(lamps) => {
+                            let [x, y, z, _] = v.position;
+                            let (lit, shine) = lamps.light([x, y, z], v.normal);
+                            l.coloured(l.ambient(), lit, shine, own.0, own.1, false)
+                        }
+                        None => l.light(eye, n, own.0, own.1, false),
+                    };
                     out.diffuse = d;
                     out.specular = s;
                 }

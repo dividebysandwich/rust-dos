@@ -2411,7 +2411,8 @@ fn can_transform(d: &Device, setup: &Setup, layout: &Layout) -> bool {
         .all(|matrix| finite(matrix));
     let lighting = setup.lighting.as_ref().is_none_or(|l| {
         let m = &l.material;
-        l.lights.len() <= LIGHTS
+        !l.old
+            && l.lights.len() <= LIGHTS
             && finite(&[m.diffuse, m.ambient, m.specular, m.emissive].concat())
             && m.power.is_finite()
             && l.lights.iter().all(|light| {
