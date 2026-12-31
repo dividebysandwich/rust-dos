@@ -1,6 +1,7 @@
 /* WSX.EXE, the Windows program that starts the probe's DOS programs and
  * batch files, each in a DOS box of its own, waits for each and logs its
- * exit code. WSX2.EXE is the same program, for the second session. */
+ * exit code. WSX2.EXE to WSX7.EXE are the same program, for the other
+ * sessions. */
 #include <windows.h>
 #include <stdio.h>
 #include <string.h>
@@ -17,6 +18,23 @@ static BOOL CALLBACK title(HWND w, LPARAM l)
     return TRUE;
 }
 
+/* Presses OK in each dialog box. */
+static BOOL CALLBACK press(HWND w, LPARAM l)
+{
+    char name[64], text[128] = "";
+    if (IsWindowVisible(w) && GetClassNameA(w, name, sizeof name) &&
+        !strcmp(name, "#32770")) {
+        GetWindowTextA(w, text, sizeof text);
+        logf_("  dialog box [%s]: OK", text);
+        PostMessageA(w, WM_COMMAND, IDOK, 0);
+        PostMessageA(w, WM_COMMAND, IDCANCEL, 0);
+    }
+    return TRUE;
+}
+
+static BOOL dialogs;
+static char *environment;
+
 static void run(const char *tag, const char *command, DWORD kill, HANDLE out)
 {
     PROCESS_INFORMATION pi;
@@ -32,7 +50,8 @@ static void run(const char *tag, const char *command, DWORD kill, HANDLE out)
         si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
         si.hStdOutput = si.hStdError = out;
     }
-    ok = CreateProcessA(0, line, 0, 0, out != 0, 0, 0, 0, &si, &pi);
+    ok = CreateProcessA(0, line, 0, 0, out != 0, 0, environment, 0,
+                        &si, &pi);
     if (!ok) {
         logf_("wsx %s: CreateProcessA fails with %lu", tag, GetLastError());
         return;
@@ -42,6 +61,8 @@ static void run(const char *tag, const char *command, DWORD kill, HANDLE out)
         ok = TerminateProcess(pi.hProcess, 0x77);
         logf_("wsx %s: TerminateProcess=%d", tag, ok);
     }
+    if (dialogs && WaitForSingleObject(pi.hProcess, 10000))
+        EnumWindows(press, 0);
     wait = WaitForSingleObject(pi.hProcess, 60000);
     GetExitCodeProcess(pi.hProcess, &code);
     logf_("wsx %s: wait=%lX exit code=%lX", tag, wait, code);
@@ -111,6 +132,82 @@ static void third(void)
     run("g3", "COMMAND.COM /C C:\\WS\\CHG.EXE", 0, 0);
 }
 
+/* The fourth session: the end of a DOS box with programs of both kinds,
+ * a variable named in small letters, a Windows 3.1 program that starts
+ * a DOS program, and a program that can't start. */
+static void fourth(void)
+{
+    run("t3", "COMMAND.COM /C C:\\WS\\T3.BAT", 5000, 0);
+    Sleep(10000);
+    SetEnvironmentVariableA("prbsmall", "1");
+    run("s1", "COMMAND.COM /C C:\\WS\\S1.BAT", 0, 0);
+    show("S1.OUT");
+    run("w1", "C:\\WS\\CHW.EXE w1 12000 3 /x C:\\WS\\W1.BAT", 0, 0);
+    run("w2", "COMMAND.COM /C C:\\WS\\W2.BAT", 0, 0);
+    Sleep(6000);
+    run("x1", "COMMAND.COM /C C:\\WS\\X1.BAT", 0, 0);
+}
+
+/* The fifth session: the environment of a DOS box, the caller's own and
+ * one it gives, and a program that needs a DLL that isn't there. */
+static void fifth(void)
+{
+    static char block[] = "PATH=C:\\WINDOWS;C:\\WINDOWS\\COMMAND\0"
+                          "PRBVAR=given\0prblow=given\0";
+    SetEnvironmentVariableA("PRBVAR", "changed");
+    SetEnvironmentVariableA("prblow", "changed");
+    run("s2", "COMMAND.COM /C C:\\WS\\S2.BAT s2", 0, 0);
+    show("S2.OUT");
+    environment = block;
+    run("s3", "COMMAND.COM /C C:\\WS\\S2.BAT s3", 0, 0);
+    show("S2.OUT");
+    run("s4", "C:\\WS\\CHG.EXE s4 0 0", 0, 0);
+    environment = 0;
+    dialogs = TRUE;
+    run("x2", "COMMAND.COM /C C:\\WS\\X2.BAT", 0, 0);
+}
+
+/* The sixth session: the environment again, for a DOS program, windir in a
+ * batch file, and what EXEC gives for programs that can't start. */
+static void sixth(void)
+{
+    static char block[] = "PATH=C:\\WINDOWS;C:\\WINDOWS\\COMMAND\0"
+                          "PRBVAR=given\0";
+    environment = block;
+    run("p1", "C:\\WS\\DEX.EXE p1 n C:\\WS\\CHG.EXE p1 0 0", 0, 0);
+    environment = 0;
+    run("v1", "COMMAND.COM /C C:\\WS\\V1.BAT", 0, 0);
+    show("V1.OUT");
+    dialogs = TRUE;
+    run("x3", "C:\\WS\\DEX.EXE x3 n C:\\WS\\NODLL.EXE x3 0 7", 0, 0);
+    run("x4", "C:\\WS\\DEX.EXE x4 n C:\\WS\\NODLLG.EXE x4 0 7", 0, 0);
+    run("x5", "C:\\WS\\DEX.EXE x5 n C:\\WS\\ALPHA.EXE x5 0 7", 0, 0);
+}
+
+/* The seventh session: the environment of what the programs of a DOS box
+ * and Windows 3.1 programs start, and SET of windir again. */
+static void seventh(void)
+{
+    static char block[] = "PATH=C:\\WINDOWS;C:\\WINDOWS\\COMMAND\0"
+                          "PRBVAR=given\0";
+    run("v2", "COMMAND.COM /C C:\\WS\\V2.BAT", 0, 0);
+    show("V2.OUT");
+    run("q1", "COMMAND.COM /C C:\\WS\\Q1.BAT", 0, 0);
+    show("Q1C.OUT");
+    show("Q1G.OUT");
+    environment = block;
+    run("q2", "C:\\WS\\CHW.EXE q2 3000 0 /x C:\\WS\\CHG.EXE q2g 0 0", 0, 0);
+    run("q3", "C:\\WS\\CHW.EXE q3 3000 0 /x C:\\WS\\CHW.EXE q3w 0 0", 0, 0);
+    run("q4", "C:\\WS\\CHW.EXE q4 9000 0 /x C:\\WS\\Q.BAT Q4", 0, 0);
+    show("Q4.OUT");
+    environment = 0;
+    run("q5", "COMMAND.COM /C C:\\WS\\Q5.BAT", 0, 0);
+    Sleep(9000);
+    show("Q5.OUT");
+    run("q6", "COMMAND.COM /C C:\\WS\\Q6.BAT", 0, 0);
+    show("Q6.OUT");
+}
+
 int main(int argc, char **argv)
 {
     HANDLE h;
@@ -119,6 +216,26 @@ int main(int argc, char **argv)
     logf_("GetVersion=%lX", GetVersion());
     if (strstr(argv[0], "WSX2")) {
         second();
+        logf_("done");
+        return 0;
+    }
+    if (strstr(argv[0], "WSX7")) {
+        seventh();
+        logf_("done");
+        return 0;
+    }
+    if (strstr(argv[0], "WSX6")) {
+        sixth();
+        logf_("done");
+        return 0;
+    }
+    if (strstr(argv[0], "WSX5")) {
+        fifth();
+        logf_("done");
+        return 0;
+    }
+    if (strstr(argv[0], "WSX4")) {
+        fourth();
         logf_("done");
         return 0;
     }

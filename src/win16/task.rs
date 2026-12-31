@@ -1655,9 +1655,10 @@ pub const EXEC_BY_WIN_EXEC: u32 = 2;
 pub const EXEC_BOOTING: u16 = 0xFFFF;
 
 /// The environment of the running task, from the block that its PDB names
-/// at 2Ch (GetDOSEnvironment's): a program it starts gets a duplicate of
-/// it, as the Windows 3.1 SDK's LoadModule says of a LOADPARMS whose segEnv
-/// is 0. The Win16 process's where there is no task or block.
+/// at 2Ch (GetDOSEnvironment's), which a Win32 program that it starts gets,
+/// as on Windows 98 SE (cases q2 and q5 of
+/// fixtures/probe-dos-starts-windows). The Win16 process's where there is no
+/// task or block.
 fn caller_environment(cpu: &Cpu) -> Vec<String> {
     let psp = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].psp);
     let block = match psp {
@@ -1674,6 +1675,13 @@ fn caller_environment(cpu: &Cpu) -> Vec<String> {
         .take_while(|entry| !entry.is_empty())
         .map(crate::dosstr::from_bytes)
         .collect()
+}
+
+/// The environment of a Win16 program that a task with `environment` starts:
+/// the system's, as on Windows 98 SE (cases w2 and q3 of
+/// fixtures/probe-dos-starts-windows).
+fn system_environment(cpu: &Cpu, environment: Vec<String>) -> Vec<String> {
+    crate::win32::dosvm::system_environment(&cpu.bus.win32, &environment).to_vec()
 }
 
 /// WinExec and EXEC from the running task: the program at `path`, or
@@ -1753,6 +1761,7 @@ pub fn exec(
             process: None,
         });
     }
+    let environment = system_environment(cpu, environment);
     let made = match ensure_process(cpu, environment.clone()) {
         Ok(made) => made,
         Err(message) => return Err(exec_error(cpu, &path, &message)),
@@ -1845,6 +1854,7 @@ pub fn then_exec_booted(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Conte
         Some(index) => {
             let path = cpu.bus.win32.win16.modules[index].path.clone();
             let environment = caller_environment(cpu);
+            let environment = system_environment(cpu, environment);
             let created = with_environment(cpu, environment, |cpu| {
                 create_task(cpu, index, &inits, &arguments, show, parent)
             });

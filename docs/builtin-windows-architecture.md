@@ -1326,15 +1326,18 @@ with it. The files it wrote are on the same drives.
 Before EXEC, the DOS process's memory block is cut down to what it uses
 (its PSP, its DOS stub and its stack), so the program gets the rest of
 conventional memory, and EXEC's parameter block, the command tail, the
-path and the environment of the caller go in a block of their own. The
-pages of the Windows programs' memory pool that no program has used yet
-go back to the XMS pool while the program runs, for its DPMI host and
-XMS memory (a DOS extender such as DOS/4GW needs some), as Windows 98's
-VMM gives a DOS machine memory from what the system has free; the pool
-takes them back when the program ends. The program gets its 8.3 path,
-as on Windows 98. A batch file runs in `COMMAND.COM /C`. INT 2Fh
-AX=1600h and 160Ah answer from the program as in a DOS box: Windows 4.x
-in enhanced mode, 4.0 for Windows 95 and 4.10 for 98.
+path and the environment go in a block of their own. The environment is
+the system's, the first program's (`dosvm::system_environment`), whatever
+the caller has or gives CreateProcessA, as a new DOS box has it on
+Windows 98 SE (`fixtures/probe-dos-starts-windows`). The pages of the
+Windows programs' memory pool that no program has used yet go back to the
+XMS pool while the program runs, for its DPMI host and XMS memory (a DOS
+extender such as DOS/4GW needs some), as Windows 98's VMM gives a DOS
+machine memory from what the system has free; the pool takes them back
+when the program ends. The program gets its 8.3 path, as on Windows 98. A
+batch file runs in `COMMAND.COM /C`. INT 2Fh AX=1600h and 160Ah answer
+from the program as in a DOS box: Windows 4.x in enhanced mode, 4.0 for
+Windows 95 and 4.10 for 98.
 
 The program starts in a folder the session keeps: CreateProcessA's
 lpCurrentDirectory, or the caller's current folder when it was started.
@@ -1392,7 +1395,13 @@ table entry, so both have one file position.
   down to its PSP and a stack, stays in a loop in the ROM (`DOS_WAIT`), whose
   trap gives the Windows threads all the time until the program has ended.
   Then it ends with the low byte of the program's exit code, which EXEC's
-  caller gets from AH=4Dh.
+  caller gets from AH=4Dh. A DOS program that the console program starts
+  gets the environment that it gives CreateProcessA, since both run in the
+  one DOS box.
+
+A program that can't start writes the reason on the DOS screen. Its stub's
+process ends with 8 (a console program that needs a DLL that isn't there),
+FFh (one with windows) or 1.
 
 A DOS program that a Windows program starts while the session's DOS program
 waits for its console program runs over it (`State::under`), and the one

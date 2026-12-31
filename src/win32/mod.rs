@@ -2137,6 +2137,7 @@ fn start_program(cpu: &mut Cpu, mut program: boot::Program) -> Result<u32, Strin
         program.path = short_path(cpu, &program.path);
     }
     let environment = boot::with_boot_variables(dos_environment(cpu, cpu.current_psp));
+    dosvm::set_system_environment(cpu, &environment);
     let line = command_line(cpu, &program);
     let by_dos = program.line.is_none() && program.engine_arguments.is_none();
     let mut path = program.path;
@@ -2224,6 +2225,7 @@ fn create_process(
         false,
         ConsoleLaunch::Inherit(0, None),
     )
+    .map_err(String::from)
 }
 
 /// The program or DLL file `file`, read from `path`, as the game fixes for
@@ -2489,7 +2491,7 @@ pub(crate) fn create_process_from(
     suspended: bool,
     win16: bool,
     console_launch: ConsoleLaunch<'_>,
-) -> Result<Created, String> {
+) -> Result<Created, loader::LoadError> {
     cpu.guest_runs();
     if cpu.bus.win32.pool.is_none() {
         cpu.bus.win32.pool = memory::Pool::take(&mut cpu.bus, loader::MIN_MEMORY);
@@ -2515,7 +2517,7 @@ pub(crate) fn create_process_from(
     let title = if !win16 && title_at != 0 {
         let title = cpu.bus.guest_read_asciiz(title_at, kernel32::console::STARTUP_TITLE_CAPACITY);
         if cpu.bus.guest_faulted() {
-            return Err("The console title could not be read.".into());
+            return Err("The console title could not be read.".to_string().into());
         }
         Some(title)
     } else {
@@ -2641,7 +2643,8 @@ pub(crate) fn create_process_from(
         return Err(format!(
             "There isn't enough extended memory to run {}.",
             process.name
-        ));
+        )
+        .into());
     }
     let win32 = &mut cpu.bus.win32;
     let objects = &mut win32.objects;

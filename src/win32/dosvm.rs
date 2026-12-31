@@ -598,6 +598,23 @@ pub struct State {
     /// of which started the DOS program after them, or that running
     /// (children.rs): each goes on when the one after it has ended.
     under: crate::savestate::Since<{ children::CHILDREN_SAVED }, Vec<(Session, Turn)>>,
+    /// The system's environment, which a DOS box and a Win16 task's Win16
+    /// program get (`system_environment`): the first program's. Empty in a
+    /// state from before CHILDREN_SAVED.
+    environment: crate::savestate::Since<{ children::CHILDREN_SAVED }, Vec<String>>,
+}
+
+/// Windows has started, and `environment` is the system's.
+pub fn set_system_environment(cpu: &mut Cpu, environment: &[String]) {
+    *cpu.bus.win32.dosvm.environment = environment.to_vec();
+}
+
+/// The system's environment, or `given` in a session that doesn't know it.
+pub fn system_environment<'a>(win32: &'a super::Win32, given: &'a [String]) -> &'a [String] {
+    match win32.dosvm.environment.as_slice() {
+        [] => given,
+        system => system,
+    }
 }
 
 /// Whether the Windows threads have their turn while a DOS program runs.
@@ -1424,6 +1441,12 @@ pub struct Spawned {
 /// process's and thread's objects, which the session holds; or the
 /// error: ERROR_NOT_ENOUGH_MEMORY when there is no conventional memory
 /// for what EXEC is given.
+///
+/// The program gets `environment`, CreateProcessA's, only from a console
+/// program that a DOS program waits for, in whose DOS box it runs. A new
+/// DOS box has the system's environment, whatever its starter's is or
+/// gives, as on Windows 98 SE (cases s2, s3, p1, q1, q4 and q5 of
+/// fixtures/probe-dos-starts-windows).
 pub fn spawn(
     cpu: &mut Cpu,
     path: &str,
@@ -1480,6 +1503,11 @@ pub fn spawn(
         ));
         tail.truncate(MAX_TAIL);
     }
+    let environment = if children::in_dos_box(cpu) {
+        environment
+    } else {
+        system_environment(&cpu.bus.win32, environment)
+    };
     let mut env = Vec::new();
     for s in environment {
         env.extend(crate::dosstr::to_bytes(s));
@@ -2035,4 +2063,5 @@ crate::state_fields!(State {
     screen,
     desktop_wanted,
     under,
+    environment,
 });

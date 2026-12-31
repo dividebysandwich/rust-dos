@@ -37,14 +37,15 @@ const MAX_PATH: usize = 128 + 3;
 /// (`Cpu::waits_at`).
 pub const WAITS_SAVED: u16 = 5;
 
-/// The value of the variable `name`, in any case, in `environment`: of the
-/// one SET makes, whose name is in capitals, before one whose name a
-/// Windows program gave in small letters, which SET leaves as it is.
+/// The value of the first variable `name`, in any case, in `environment`.
+/// SET adds its own, in capitals, after one that Windows names in small
+/// letters: on Windows 98 SE `%WINDIR%` stays Windows' folder after
+/// `SET WINDIR=C:\X` in a DOS box (cases v1 and v2 of
+/// fixtures/probe-dos-starts-windows).
 pub fn variable<'a>(environment: &'a [(String, String)], name: &str) -> Option<&'a str> {
-    let capitals = name.to_ascii_uppercase();
-    let set = environment.iter().find(|(n, _)| *n == capitals);
-    let given = || (environment.iter()).find(|(n, _)| n.eq_ignore_ascii_case(name));
-    set.or_else(given).map(|(_, value)| value.as_str())
+    let mut variables = environment.iter();
+    let found = variables.find(|(n, _)| n.eq_ignore_ascii_case(name));
+    found.map(|(_, value)| value.as_str())
 }
 
 /// Where a program goes (see `load_executable`).

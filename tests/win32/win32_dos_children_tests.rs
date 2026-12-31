@@ -418,13 +418,14 @@ fn errorlevel(level: u8) -> [String; 2] {
 /// A batch file waits for a console program and gets the low byte of its
 /// exit code as ERRORLEVEL. The program has the batch file's current
 /// directory and environment, and its command line. The batch file has the
-/// variables CreateProcessA gave it (#4448). The DOS box's own exit code is
-/// COMMAND.COM's, 0 (probe cases b1, b6, c1 and e2).
+/// system's variables, and none that CreateProcessA gave (s3, #4448). The
+/// DOS box's own exit code is COMMAND.COM's, 0 (probe cases b1, b6, c1 and
+/// e2).
 #[test]
 fn a_batch_file_waits_for_a_console_program() {
     let [at_least, more] = errorlevel(5);
     let lines = [
-        "echo %MARK%>>C:\\LOG.TXT",
+        "echo %MARK%%windir%>>C:\\LOG.TXT",
         "set PRB=one",
         "cd \\SUB",
         "..\\C.EXE a  b",
@@ -442,7 +443,7 @@ fn a_batch_file_waits_for_a_console_program() {
     };
     let log = machine("dos_child_console", t, &files).finish();
     let expected = [
-        "given",
+        "C:\\WINDOWS",
         "C C:\\C.EXE a  b|C:\\SUB|one",
         "C ends",
         "at least 5",
@@ -517,11 +518,11 @@ fn a_windows_31_programs_batch_file_starts_windows_programs() {
     assert_eq!(ends, ["N ends", "C ends", "at least 5", "G ends"], "{log}");
 }
 
-/// A Windows 3.1 program that a batch file starts has the batch file's
-/// variables, and so have the programs it starts, 16-bit and 32-bit ones,
-/// though they run in the one Win16 process.
+/// A Win32 program that a batch file's Windows 3.1 program starts has the
+/// batch file's variables (case q5). One that a second Windows 3.1 program
+/// starts hasn't: that has the system's (cases w2 and q3).
 #[test]
-fn a_batch_files_variables_reach_the_programs_of_a_windows_31_program() {
+fn a_batch_files_variables_reach_a_windows_31_programs_win32_program() {
     let starts = |name: &str, command: &str| {
         let mut code = win16::Code::new();
         let at = code.here() + 2;
@@ -532,17 +533,17 @@ fn a_batch_files_variables_reach_the_programs_of_a_windows_31_program() {
         win16::program_named(name, &code, win16::CODE)
     };
     let files = [
-        ("A16.EXE", starts("A16", "C:\\B16.EXE\0")),
-        ("B16.EXE", starts("B16", "C:\\G.EXE\0")),
+        ("A16.EXE", starts("A16", "C:\\G.EXE\0")),
+        ("B16.EXE", starts("B16", "C:\\A16.EXE\0")),
         ("G.EXE", GUI.build()),
         (
             "B.BAT",
-            batch(&["set PRB=one", "A16", "set PRB=two", "A16"]),
+            batch(&["set PRB=one", "A16", "set PRB=two", "B16"]),
         ),
     ];
     let log = machine("dos_child_env16", starter("C:\\B.BAT"), &files).finish();
     let got = |value: &str| log.iter().filter(|l| l.ends_with(value)).count();
-    assert_eq!((got("|one"), got("|two")), (1, 1), "{log:?}");
+    assert_eq!((got("|one"), got("|two"), got("|")), (1, 0, 1), "{log:?}");
 }
 
 /// The files that a command line gives the program for its standard input
@@ -882,22 +883,89 @@ fn a_dos_program_has_its_key_beside_a_program_that_shows_no_window() {
     assert_eq!(log, expected);
 }
 
-/// SET in a batch file changes a variable whose name the program that
-/// started the batch file gave in small letters: what it set is what a
-/// later line gets.
+/// SET in a batch file adds a variable after the one that Windows names in
+/// small letters, whose value a later line still gets (cases v1 and v2).
 #[test]
-fn a_batch_file_sets_a_variable_it_got_in_small_letters() {
-    let t = Program {
-        environment: Some("Mixed=1\0\0"),
-        ..starter("C:\\B.BAT")
-    };
-    let lines = [
-        "echo %mixed%>>C:\\LOG.TXT",
-        "set MIXED=2",
-        "echo %mixed%>>C:\\LOG.TXT",
+fn a_batch_files_windir_stays_windows_folder() {
+    let lines = ["set windir=C:\\X", "echo %WINDIR%>>C:\\LOG.TXT"];
+    let files = [("B.BAT", batch(&lines))];
+    let log = machine("dos_child_windir", starter("C:\\B.BAT"), &files).finish();
+    assert_eq!(log, ["C:\\WINDOWS", "T got 00", "T ends"]);
+}
+
+/// `program` with a DLL that isn't there in the place of KERNEL32.DLL.
+fn without_dll(program: Program) -> Vec<u8> {
+    let mut file = program.build();
+    let name = b"KERNEL32.DLL\0";
+    let at = file.windows(name.len()).position(|w| w == name).unwrap();
+    file[at..at + 8].copy_from_slice(b"KERNELXX");
+    file
+}
+
+/// A program that needs a DLL that isn't there gives 8 as ERRORLEVEL, one
+/// with windows 255, and a file for another processor 1 (cases x3 to x5).
+#[test]
+fn a_program_that_cant_start_gives_windows_exit_code() {
+    let mut alpha = CONSOLE.build();
+    let pe = u32::from_le_bytes(alpha[0x3C..0x40].try_into().unwrap()) as usize;
+    alpha[pe + 4..pe + 6].copy_from_slice(&[0x84, 0x01]);
+    let mut lines = Vec::new();
+    for name in ["ALPHA", "NODLL", "NODLLG"] {
+        lines.push(name.to_string());
+        for level in [1, 2, 8, 9, 255] {
+            lines.push(format!("if errorlevel {level} echo {name} {level}>>LOG.TXT"));
+        }
+    }
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let files = [
+        ("ALPHA.EXE", alpha),
+        ("NODLL.EXE", without_dll(CONSOLE)),
+        ("NODLLG.EXE", without_dll(GUI)),
+        ("B.BAT", batch(&lines)),
     ];
-    let log = machine("dos_child_mixed_case", t, &[("B.BAT", batch(&lines))]).finish();
-    assert_eq!(log, ["1", "2", "T got 00", "T ends"]);
+    let log = machine("dos_child_cant_start", starter("C:\\B.BAT"), &files).finish();
+    let expected = [
+        "ALPHA 1",
+        "NODLL 1",
+        "NODLL 2",
+        "NODLL 8",
+        "NODLLG 1",
+        "NODLLG 2",
+        "NODLLG 8",
+        "NODLLG 9",
+        "NODLLG 255",
+        "T got 00",
+        "T ends",
+    ];
+    assert_eq!(log, expected);
+}
+
+/// A console program that a batch file waits for gives the batch file it
+/// starts the variables that it gives CreateProcessA, as it runs in the
+/// same DOS box (case q6). One with windows gives it none: that has a DOS
+/// box of its own (case q1).
+#[test]
+fn a_console_programs_batch_file_has_its_variables() {
+    let starts = |console| Program {
+        name: 'N',
+        console,
+        start: Some("C:\\B2.BAT"),
+        environment: Some("MARK=own\0\0"),
+        ms: 0,
+        ..CONSOLE
+    };
+    for (test, console, expected) in [
+        ("dos_child_box_console", true, "[own]"),
+        ("dos_child_box_windows", false, "[]"),
+    ] {
+        let files = [
+            ("N.EXE", starts(console).build()),
+            ("B.BAT", batch(&["N"])),
+            ("B2.BAT", batch(&["echo [%MARK%]>>C:\\LOG.TXT"])),
+        ];
+        let log = machine(test, starter("C:\\B.BAT"), &files).finish();
+        assert!(log.iter().any(|l| l == expected), "{test}: {log:?}");
+    }
 }
 
 /// A DOS program (a COM file) that ends with 1 if the XMS driver has a free
@@ -920,14 +988,11 @@ fn has_xms_com() -> Vec<u8> {
 /// as every DOS box of Windows 98 has.
 #[test]
 fn a_batch_files_dos_programs_keep_extended_memory() {
-    let mut library = CONSOLE.build();
-    let pe = u32::from_le_bytes(library[0x3C..0x40].try_into().unwrap()) as usize;
-    library[pe + 23] |= 0x20; // IMAGE_FILE_DLL: it can't start.
     for (test, first) in [("dos_child_xms_gui", "G"), ("dos_child_xms_failed", "BAD")] {
         let lines = [first, "XMS", "if errorlevel 1 echo memory>>C:\\LOG.TXT"];
         let files = [
             ("G.EXE", GUI.build()),
-            ("BAD.EXE", library.clone()),
+            ("BAD.EXE", without_dll(CONSOLE)),
             ("XMS.COM", has_xms_com()),
             ("B.BAT", batch(&lines)),
         ];

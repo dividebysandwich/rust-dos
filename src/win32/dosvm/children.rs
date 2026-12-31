@@ -48,6 +48,15 @@ pub const CHILDREN_SAVED: u16 = 268;
 /// a stack.
 const WAITING_PARAGRAPHS: u16 = 0x20;
 
+/// What the DOS process in a stub's place ends with when the Windows program
+/// can't start, as on Windows 98 SE (cases x3 to x5 of
+/// fixtures/probe-dos-starts-windows): a console program that needs a DLL
+/// that isn't there, one with windows, and a file that isn't for this
+/// processor, which stands for every other reason.
+const NO_DLL_CONSOLE: u8 = 8;
+const NO_DLL: u8 = 0xFF;
+const NOT_STARTED: u8 = 1;
+
 /// The Windows programs a DOS program started.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Children {
@@ -116,6 +125,21 @@ pub fn blocked(win32: &crate::win32::Win32) -> bool {
     })
 }
 
+/// Whether the running Windows program runs in the DOS box of the DOS
+/// program running: a console program that waits for it, or one on the same
+/// console.
+pub fn in_dos_box(cpu: &Cpu) -> bool {
+    let win32 = &cpu.bus.win32;
+    let session = win32.dosvm.running.as_ref();
+    let Some(object) = session.and_then(|s| s.children.waits_for) else {
+        return false;
+    };
+    let waited = win32.processes.iter().find(|p| p.object == object);
+    let console = waited.and_then(|p| *p.console);
+    let caller = win32.processes.get(win32.running);
+    console.is_some() && caller.is_some_and(|p| *p.console == console)
+}
+
 /// Whether the DOS program that has its turn can start a Windows program
 /// now, as `can_pause`: at the start of the program's DOS stub the
 /// Windows threads can have the processor, unless a handler of a hardware
@@ -153,13 +177,13 @@ pub fn start(cpu: &mut Cpu) {
     cpu.bus.drop_cd_time();
     let (object, console) = match made {
         Ok(made) => made,
-        Err(message) => {
+        Err((message, code)) => {
             lend_again(cpu);
             cpu.bus.log_string(&format!("[W32] {message}"));
             let mut bytes = crate::dosstr::to_bytes(&message);
             bytes.extend_from_slice(b"\r\n");
             let _ = crate::interrupts::int21::write_handle(cpu, 2, &bytes);
-            return leave(cpu, 1);
+            return leave(cpu, code);
         }
     };
     let now = cpu.bus.clock.now_micros();
@@ -275,14 +299,15 @@ fn flush_moved(cpu: &mut Cpu) {
 /// line, the current directories and the standard handles of the DOS
 /// process in its stub's place: its process object, which the caller holds,
 /// and whether it is a console program. Or a message for the user.
-fn make(cpu: &mut Cpu, mut program: boot::Program) -> Result<(u32, bool), String> {
+fn make(cpu: &mut Cpu, mut program: boot::Program) -> Result<(u32, bool), (String, u8)> {
     let psp = cpu.current_psp;
     let environment = crate::win32::dos_environment(cpu, psp);
     if program.win16 {
         let path = crate::win32::short_path(cpu, &program.path);
         let tail = loader::dos_command_tail(cpu);
         let arguments = tail.trim_start();
-        let task = crate::win16::task::spawn(cpu, &path, arguments, 1, 0, environment)?;
+        let task = crate::win16::task::spawn(cpu, &path, arguments, 1, 0, environment)
+            .map_err(|message| (message, NOT_STARTED))?;
         cpu.bus.win32.objects.hold(task.process.0);
         let win16 = cpu.bus.win32.win16.pid;
         launched(cpu, win16);
@@ -298,7 +323,7 @@ fn make(cpu: &mut Cpu, mut program: boot::Program) -> Result<(u32, bool), String
     let file = cpu.read_module_file(&path);
     let made = match file {
         Some(file) => make_pe(cpu, psp, &path, &line, &file, environment),
-        None => Err(format!("{path} can't be read.")),
+        None => Err((format!("{path} can't be read."), NOT_STARTED)),
     };
     cpu.bus.disk.set_long_name_call(was);
     // The settings window asks the almanac about it, as about a program that
@@ -318,7 +343,7 @@ fn make_pe(
     line: &str,
     file: &[u8],
     environment: Vec<String>,
-) -> Result<(u32, bool), String> {
+) -> Result<(u32, bool), (String, u8)> {
     let console = rust_dos_pe::Headers::parse(file)
         .is_ok_and(|h| h.subsystem == rust_dos_pe::SUBSYSTEM_CONSOLE);
     let std = [0, 1, 2].map(|handle| std_object(cpu, psp, handle, console));
@@ -340,7 +365,14 @@ fn make_pe(
     for id in std.into_iter().flatten() {
         cpu.bus.win32.objects.release(id);
     }
-    let created = created?;
+    let created = created.map_err(|error| {
+        let code = match error.code {
+            loader::ERROR_DLL_NOT_FOUND if console => NO_DLL_CONSOLE,
+            loader::ERROR_DLL_NOT_FOUND => NO_DLL,
+            _ => NOT_STARTED,
+        };
+        (error.message, code)
+    })?;
     let win32 = &mut cpu.bus.win32;
     win32.objects.hold(created.process.0);
     let pid = created.process.1;

@@ -573,8 +573,8 @@ fn spawn_windows(
         false,
         console,
     )
-    .map_err(|message| {
-        cpu.bus.log_string(&format!("[W32] {}", message));
+    .map_err(|error| {
+        cpu.bus.log_string(&format!("[W32] {}", error.message));
         ERROR_BAD_EXE_FORMAT
     })?;
     // The program Explorer, a game's launcher or its autorun started is

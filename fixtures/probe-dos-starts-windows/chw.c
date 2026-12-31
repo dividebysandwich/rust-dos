@@ -1,4 +1,5 @@
-/* CHW TAG MS CODE: the Windows 3.1 program that a DOS program starts. */
+/* CHW TAG MS CODE [/x COMMAND...]: the Windows 3.1 program that a DOS
+ * program starts. /x starts COMMAND with WinExec. */
 #include <windows.h>
 #include <direct.h>
 #include <dos.h>
@@ -38,6 +39,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR line, int show)
     char near_line[128];
     LPSTR env = GetDOSEnvironment();
     MSG m;
+    char *x;
 
     _fstrcpy(near_line, line);
     sscanf(near_line, "%31s %u %u", tag, &ms, &code);
@@ -48,6 +50,11 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR line, int show)
             _fstrcpy(var, env + 7);
     logf_("win16 %s starts: line=[%s] module=[%s]", tag, near_line, module);
     logf_("  %s: cwd=[%s] PRBVAR=[%s] show=%d", tag, cwd, var, show);
+    x = strstr(near_line, "/x ");
+    if (x) {
+        unsigned got = WinExec(x + 3, SW_SHOWNORMAL);
+        logf_("  %s: WinExec gives %s", tag, got > 32 ? "over 32" : "an error");
+    }
     while (GetTickCount() - start < ms)
         if (PeekMessage(&m, 0, 0, 0, PM_REMOVE))
             DispatchMessage(&m);

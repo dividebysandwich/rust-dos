@@ -1,10 +1,10 @@
 /* The Windows program that a DOS program starts: CHC.EXE as a console
  * program, CHG.EXE as one with a window (GUI subsystem).
- * CHC TAG MS CODE [/r] [/d DIR] [/x COMMAND...]
+ * CHC TAG MS CODE [/r | /v | /d DIR] [/x COMMAND...]
  * logs what it was given, writes a line to its standard output, runs for
  * MS ms and ends with CODE. /r reads its standard input, /d makes DIR
- * its current directory, /x starts COMMAND with CreateProcessA and waits
- * for it. */
+ * its current directory, /v sets PRBVAR to "own", /x starts COMMAND with
+ * CreateProcessA and waits for it. */
 #include <windows.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -78,6 +78,8 @@ int main(int argc, char **argv)
     }
     if (argc > 5 && !strcmp(argv[4], "/d"))
         logf_("  %s: SetCurrentDirectoryA=%d", tag, SetCurrentDirectoryA(argv[5]));
+    if (argc > 4 && !strcmp(argv[4], "/v"))
+        SetEnvironmentVariableA("PRBVAR", "own");
     x = strstr(GetCommandLineA(), " /x ");
     if (x) {
         PROCESS_INFORMATION pi;
