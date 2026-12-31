@@ -745,6 +745,19 @@ fn jungle_jacks_fm_driver_isnt_patched_through_the_second_bank_or_with_the_fixes
     assert_eq!(write_opl(&mut cpu, 0xB0, 0x31).len(), 2);
 }
 
+#[test]
+fn orpheo_always_branches_to_its_vesa_scanline_length_call() {
+    use iced_x86::{Decoder, DecoderOptions, Mnemonic};
+
+    let fix = by_name("orpheo-vesa-pitch").unwrap();
+    let branch_offset = 0x68A19;
+    let mut branch = [0xE3, 0x27];
+    rust_dos::game_fixes::patch_read(fix, branch_offset, &mut branch);
+    let instruction = Decoder::with_ip(32, &branch, branch_offset, DecoderOptions::NONE).decode();
+    assert_eq!(instruction.mnemonic(), Mnemonic::Jmp);
+    assert_eq!(instruction.near_branch_target(), 0x68A42);
+}
+
 /// The code `rebel2-gus-port` patches RA2.EXE with as DOS reads it.
 fn rebel2_code() -> (&'static str, usize, &'static CodePatch) {
     let Kind::FileAtRead {
