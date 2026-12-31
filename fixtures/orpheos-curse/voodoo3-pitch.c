@@ -18,8 +18,17 @@ int main(void)
     if (regs.x.ax != 0x004F)
         return 1;
 
+#ifdef USE_VBE_SCANLINE
+    regs.x.ax = 0x4F06;
+    regs.x.bx = 0;
+    regs.x.cx = 1024;
+    int86(0x10, &regs, &regs);
+    if (regs.x.ax != 0x004F || regs.x.bx != 1024)
+        return 2;
+#else
     outp(0x3D4, 0x13);
     outp(0x3D5, 0x80);
+#endif
     outp(0x3C8, 1);
     outp(0x3C9, 0);
     outp(0x3C9, 63);

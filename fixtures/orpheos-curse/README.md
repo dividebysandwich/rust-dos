@@ -6,9 +6,11 @@ later releases, or in the R2 patches bucket under the title or Orpheo.
 `AFRAID.EXE` is 573,163 bytes (SHA-256
 `8041d1764e6dad654e6d48e97290601f9c8917ab68063890baed81167701eb4f`).
 
-Run the disc's installer to create `C:\VNM\AFRAID\AFRAID.BAT`. Give the
-runner the resulting drive C folder as `game` and the original disc
-image as `disc`. The two intro frames are in banked VESA mode 101h.
+Run the disc's installer to create `C:\VNM\AFRAID\AFRAID.BAT`. The
+batch file starts the executable on the CD. Give the runner the
+resulting drive C folder as `game` and the original disc image as
+`disc`. The plan waits for the game's first 640×480 mode and captures
+two frames in banked VESA mode 101h.
 
 ```sh
 python fixtures/run.py fixtures/orpheos-curse/intro.plan.json \
@@ -40,7 +42,9 @@ Build the probe with Open Watcom
 `tools/guest_probe.py --kind dos` from a private bootable DOS floppy
 under the shared run lock. Select `Video.gfxcard=voodoo3_3k_pci`,
 put and run `A:\PITCH.EXE`, and capture the window after
-`A:\PITCH.TXT` says `ready`.
+`A:\PITCH.TXT` says `ready`. Build a second time with
+`-dUSE_VBE_SCANLINE` and repeat to try the BIOS call. It shows one
+128×64 green rectangle in the upper left.
 
 The existing `tests/video/data/vesa-offset-register.c` probe reported
 CRTC Offset 50h when setting mode 101h. VBE 4F06h set a 1024-byte

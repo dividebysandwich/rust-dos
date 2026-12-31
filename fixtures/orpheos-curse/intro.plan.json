@@ -10,16 +10,22 @@
     "voodoo3": {
       "window": "none",
       "renderer": ["video.adapter", "svga_voodoo3"],
-      "answers": {"/api/status": ["video.vbe.mode", "video.vbe.pitch"]}
+      "answers": {"/api/status": ["video.mode"]}
     },
     "svga": {
       "window": "none",
       "renderer": ["video.adapter", "svga"],
-      "answers": {"/api/status": ["video.vbe.mode", "video.vbe.pitch"]}
+      "answers": {"/api/status": ["video.mode"]}
     }
   },
   "stops": [
-    {"ms": 20000, "shot": "campfire"},
-    {"ms": 28000, "shot": "orpheo"}
+    {
+      "ms": 1,
+      "input": [
+        {"type": "wait_mode", "width": 640, "height": 480, "label": "vesa", "timeout_ms": 30000}
+      ]
+    },
+    {"after": {"wait": "vesa", "ms": 17000, "limit_ms": 70000}, "shot": "campfire"},
+    {"after": {"wait": "vesa", "ms": 25000, "limit_ms": 95000}, "shot": "orpheo"}
   ]
 }
