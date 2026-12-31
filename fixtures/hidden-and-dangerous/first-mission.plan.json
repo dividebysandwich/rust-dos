@@ -1,0 +1,542 @@
+{
+ "cycles": 300000,
+ "start_time": "1999-09-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height",
+     "video.voodoo.triangles",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 8000,
+   "shot": "s008000"
+  },
+  {
+   "ms": 12000,
+   "shot": "s012000",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "press"
+    }
+   ]
+  },
+  {
+   "ms": 28000,
+   "shot": "s028000"
+  },
+  {
+   "ms": 32000,
+   "shot": "s032000",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "press"
+    }
+   ]
+  },
+  {
+   "ms": 35000,
+   "shot": "s035000",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "press"
+    }
+   ]
+  },
+  {
+   "ms": 38000,
+   "shot": "s038000",
+   "input": [
+    {
+     "type": "type",
+     "text": "probe"
+    }
+   ]
+  },
+  {
+   "ms": 40000,
+   "shot": "s040000",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "press"
+    }
+   ]
+  },
+  {
+   "ms": 42000,
+   "shot": "s042000",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "action": "press"
+    }
+   ]
+  },
+  {
+   "ms": 47000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 28,
+     "dy": 22
+    }
+   ]
+  },
+  {
+   "ms": 47300,
+   "shot": "s047300",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 47500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 51000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 210,
+     "dy": 204
+    }
+   ]
+  },
+  {
+   "ms": 51300,
+   "shot": "s051300",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 51500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 54000,
+   "shot": "s054000"
+  },
+  {
+   "ms": 58000,
+   "shot": "s058000"
+  },
+  {
+   "ms": 62000,
+   "shot": "s062000"
+  },
+  {
+   "ms": 66000,
+   "shot": "s066000"
+  },
+  {
+   "ms": 70000,
+   "shot": "s070000"
+  },
+  {
+   "ms": 74000,
+   "shot": "s074000"
+  },
+  {
+   "ms": 78000,
+   "shot": "s078000"
+  },
+  {
+   "ms": 82000,
+   "shot": "s082000"
+  },
+  {
+   "ms": 86000,
+   "shot": "s086000"
+  },
+  {
+   "ms": 97000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 52,
+     "dy": 0
+    }
+   ]
+  },
+  {
+   "ms": 97300,
+   "shot": "s097300",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 97500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 101000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -263,
+     "dy": -204
+    }
+   ]
+  },
+  {
+   "ms": 101300,
+   "shot": "s101300",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 101500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 105000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 263,
+     "dy": 204
+    }
+   ]
+  },
+  {
+   "ms": 105300,
+   "shot": "s105300",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 105500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 109000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -52,
+     "dy": 0
+    }
+   ]
+  },
+  {
+   "ms": 109300,
+   "shot": "s109300",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 109500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 121000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 52,
+     "dy": 0
+    }
+   ]
+  },
+  {
+   "ms": 121300,
+   "shot": "s121300",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 121500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 125000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -52,
+     "dy": 0
+    }
+   ]
+  },
+  {
+   "ms": 125300,
+   "shot": "s125300",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 125500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 137000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 52,
+     "dy": 0
+    }
+   ]
+  },
+  {
+   "ms": 137300,
+   "shot": "s137300",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 137500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 143000,
+   "shot": "s143000"
+  },
+  {
+   "ms": 149000,
+   "shot": "s149000"
+  },
+  {
+   "ms": 157000,
+   "shot": "s157000"
+  },
+  {
+   "ms": 167000,
+   "shot": "s167000"
+  },
+  {
+   "ms": 199000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": -52,
+     "dy": 0
+    }
+   ]
+  },
+  {
+   "ms": 199300,
+   "shot": "s199300",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 199500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 211000,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 52,
+     "dy": 0
+    }
+   ]
+  },
+  {
+   "ms": 211300,
+   "shot": "s211300",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 211500,
+   "input": [
+    {
+     "type": "mouse",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "ms": 221000,
+   "shot": "s221000"
+  },
+  {
+   "ms": 226000,
+   "shot": "s226000",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "ms": 229000,
+   "shot": "s229000",
+   "input": [
+    {
+     "type": "key",
+     "key": "up",
+     "action": "up"
+    },
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 150,
+     "dy": 0
+    }
+   ]
+  },
+  {
+   "ms": 230000,
+   "shot": "s230000",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "move",
+     "dx": 150,
+     "dy": -40
+    }
+   ]
+  },
+  {
+   "ms": 231000,
+   "shot": "s231000"
+  },
+  {
+   "ms": 233000,
+   "shot": "s233000"
+  },
+  {
+   "ms": 236000,
+   "shot": "s236000"
+  }
+ ]
+}
