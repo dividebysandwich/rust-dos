@@ -1473,7 +1473,7 @@ pub fn execute_bench_run(b: &ExecuteBench) -> u32 {
 /// A draw that uses few of a long range of transformed vertices, all of
 /// which count in the clip status's extents, as Project IGI makes
 /// thousands of a second. For the instruction-count benchmark of that
-/// count (`ddraw::d3d::draw::clip_codes_in_place`, `benches/icount.rs`).
+/// count (`ddraw::d3d::draw::count_in_place`, `benches/icount.rs`).
 #[doc(hidden)]
 pub struct ClipStatusBench {
     setup: ddraw::d3d::pipeline::Setup,
@@ -1481,14 +1481,13 @@ pub struct ClipStatusBench {
     /// The vertices, in the RAM that `pages` are of.
     ram: Vec<u8>,
     pages: crate::bus::guest::GuestPages,
-    kept: Vec<ddraw::d3d::pipeline::Processed>,
     count: usize,
 }
 
-/// A `ClipStatusBench` of `count` vertices, the first 64 of them used.
+/// A `ClipStatusBench` of `count` vertices.
 #[doc(hidden)]
 pub fn clip_status_bench(count: usize) -> ClipStatusBench {
-    use ddraw::d3d::pipeline::{self, Layout, Setup, Vertex};
+    use ddraw::d3d::pipeline::{self, Layout, Setup};
     let setup = Setup::default();
     let layout = Layout::of(pipeline::FVF_TLVERTEX).expect("a valid FVF");
     let ram: Vec<u8> = (0..count)
@@ -1503,19 +1502,11 @@ pub fn clip_status_bench(count: usize) -> ClipStatusBench {
         len: ram.len(),
         pages: (0..ram.len()).step_by(0x1000).collect(),
     };
-    let size = layout.size as usize;
-    let vertices: Vec<Vertex> = ram
-        .chunks(size)
-        .take(64)
-        .map(|b| layout.read(b))
-        .collect();
-    let kept = pipeline::process(&setup, &vertices, &layout);
     ClipStatusBench {
         setup,
         layout,
         ram,
         pages,
-        kept,
         count,
     }
 }
@@ -1523,7 +1514,7 @@ pub fn clip_status_bench(count: usize) -> ClipStatusBench {
 /// Take the vertices of `b` in once. Gives their extents.
 #[doc(hidden)]
 pub fn clip_status_bench_run(b: &ClipStatusBench) -> Option<[f32; 4]> {
-    ddraw::d3d::draw::clip_codes_in_place(&b.setup, &b.pages, &b.ram, &b.layout, &b.kept, b.count).1
+    ddraw::d3d::draw::count_in_place(&b.setup, &b.pages, &b.ram, &b.layout, b.count)
 }
 
 /// The vtables of the built-in DLL with the most of them, by address,

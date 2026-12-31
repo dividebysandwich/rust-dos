@@ -15,6 +15,7 @@ use super::super::{
     DDERR_ALREADYINITIALIZED, DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS, DDERR_NOPALETTEATTACHED,
     DDERR_UNSUPPORTED,
 };
+use super::clip_status;
 use super::device::{self, HANDLE_MATRIX, HANDLE_TEXTURE, device_of, get};
 use super::draw::setup_in;
 use super::pipeline::{self, Layout, Prim, Processed};
@@ -292,8 +293,16 @@ pub fn execute(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         } else {
             0
         },
+        extents: get(cpu, id).is_some_and(|d| d.keeps_clip_status()),
     };
     let result = run.go(cpu);
+    // The data's status is the device's, whatever SetExecuteData gave.
+    let view = super::device::lend(cpu, id, |cpu, d| {
+        super::draw::view_map(cpu, d, version, vid).rectangle()
+    });
+    if let (Some(view), Some(d)) = (view, get(cpu, id)) {
+        run.data[5..].copy_from_slice(&clip_status::executed(&d.clip_status, view));
+    }
     if let Some(e) = get_buffer(cpu, bid) {
         e.data = run.data;
     }
@@ -327,6 +336,8 @@ struct Run {
     /// The D3DDP_ flags the instructions process and draw with:
     /// D3DDP_DONOTCLIP for D3DEXECUTE_UNCLIPPED.
     flags: u32,
+    /// Whether the clip status's extents grow (`Run::count`).
+    extents: bool,
 }
 
 impl Run {
@@ -398,6 +409,7 @@ impl Run {
                 D3DOP_EXIT => return D3D_OK,
                 D3DOP_BRANCHFORWARD => {
                     let mut jumped = false;
+                    let status = get(cpu, self.id).map_or(0, |d| d.clip_status[1]);
                     for i in 0..count {
                         let b = at + i * size;
                         let (mask, value, negate, offset) = (
@@ -406,7 +418,7 @@ impl Run {
                             self.u32_at(b + 8),
                             self.u32_at(b + 12),
                         );
-                        let taken = (self.data[6] & mask == value) != (negate != 0);
+                        let taken = (status & mask == value) != (negate != 0);
                         if taken && offset != 0 {
                             at = current.saturating_add(offset as usize);
                             jumped = true;
@@ -419,8 +431,22 @@ impl Run {
                 }
                 D3DOP_SETSTATUS => {
                     for i in 0..count {
-                        for k in 0..6 {
-                            self.data[5 + k] = self.u32_at(at + i * size + 4 * k);
+                        // D3DSTATUS: flags, status and a rectangle of
+                        // whole numbers, which sets the device's.
+                        let b = at + i * size;
+                        let to = |k: usize| (self.u32_at(b + 4 * k) as i32 as f32).to_bits();
+                        let from = [
+                            self.u32_at(b),
+                            self.u32_at(b + 4),
+                            to(2),
+                            to(4),
+                            to(3),
+                            to(5),
+                            0,
+                            0,
+                        ];
+                        if let Some(d) = get(cpu, self.id) {
+                            clip_status::set(&mut d.clip_status, &from);
                         }
                     }
                     at += count * size;
@@ -517,6 +543,7 @@ impl Run {
         } else {
             super::draw::D3DDP_DONOTLIGHT
         };
+        self.extents |= flags & PV_UPDATEEXTENTS != 0;
         let flags = lighting | self.flags;
         let (id, version, viewport) = (self.id, self.version, self.viewport);
         let Some(mut setup) = setup_in(cpu, Pass::Process, id, version, &layout, flags, viewport)
@@ -536,23 +563,47 @@ impl Run {
             }
         }
         let out = pipeline::process(&setup, &input, &layout);
-        let (intersection, union) = pipeline::clip_union(&out);
-        self.data[6] |= union | intersection << 12;
-        if flags & PV_UPDATEEXTENTS != 0
-            && let Some(e) = pipeline::extents(&setup, &out)
-        {
-            let r = |v: f32| v as i32 as u32;
-            self.data[7] = r(e[0]);
-            self.data[8] = r(e[2]);
-            self.data[9] = r(e[1]);
-            self.data[10] = r(e[3]);
-        }
-        if let Some(d) = get(cpu, self.id) {
-            d.stats[4] = d.stats[4].wrapping_add(out.len() as u32);
-        }
+        self.count(cpu, &setup, &out, layout.rhw);
         for (i, v) in out.into_iter().enumerate() {
             if let Some(slot) = self.vertices.get_mut(dest + i) {
                 *slot = v;
+            }
+        }
+    }
+
+    /// Count the vertices `out` of a PROCESSVERTICES in the device's
+    /// statistics and clip status. Copied ones (`copied`) are inside
+    /// whatever side they are past, and don't widen the extents.
+    ///
+    /// The extents grow from the first instruction of an Execute that asks
+    /// for it with D3DPROCESSVERTICES_UPDATEEXTENTS, and always once the
+    /// program asked for the clip status. Windows grows them without
+    /// either too, so a program that then reads D3DEXECUTEDATA's rectangle
+    /// finds an empty one here. That saves every other program a pass over
+    /// its vertices.
+    fn count(&self, cpu: &mut Cpu, setup: &pipeline::Setup, out: &[Processed], copied: bool) {
+        let Some(d) = get(cpu, self.id) else {
+            return;
+        };
+        d.stats[4] = d.stats[4].wrapping_add(out.len() as u32);
+        if out.is_empty() {
+            return;
+        }
+        let codes = match setup.clip && !copied {
+            true => pipeline::clip_union(out),
+            false => (0, 0),
+        };
+        clip_status::add_codes(&mut d.clip_status, codes);
+        if !self.extents {
+            return;
+        }
+        let guard_band = super::hal::has_guard_band(cpu, self.id);
+        let left_out = clip_status::left_out(setup.clip && !copied, guard_band);
+        let e = pipeline::extents(setup, out, left_out);
+        if let Some(d) = get(cpu, self.id) {
+            clip_status::grow(&mut d.clip_status, e);
+            if !copied {
+                clip_status::widen(&mut d.clip_status, setup.view_map.rectangle());
             }
         }
     }
@@ -592,6 +643,16 @@ impl Run {
         };
         setup.restrict_affine(&prims);
         super::draw::draw_processed(cpu, self.id, &setup, &self.vertices, &prims);
+        // The corners a cut makes count in the extents, as with
+        // DrawPrimitive.
+        if setup.clip && self.extents {
+            let left_out = clip_status::left_out(true, super::hal::has_guard_band(cpu, id));
+            let copied = self.vertices.iter().any(|v| v.tl);
+            let cut = pipeline::cut_extents(&setup, copied, &self.vertices, &prims, left_out);
+            if let Some(d) = get(cpu, id) {
+                clip_status::grow(&mut d.clip_status, cut);
+            }
+        }
     }
 }
 
@@ -662,11 +723,55 @@ mod tests {
                 vertices: Vec::new(),
                 data: Default::default(),
                 flags: 0,
+                extents: false,
             };
             assert_eq!(run.go(&mut cpu), hr);
-            assert_eq!(run.data[5] != 0, hr == D3D_OK, "{hr:X}");
+            let status = get(&mut cpu, id).unwrap().clip_status[1];
+            assert_eq!(status != 0, hr == D3D_OK, "{hr:X}");
         }
         let no_palette = load_stops(DDERR_NOPALETTEATTACHED);
         assert_eq!(no_palette, Some(D3DERR_TEXTURE_LOAD_FAILED));
+    }
+
+    /// BRANCHFORWARD tests the device's status, and SETSTATUS sets it, the
+    /// members its flags name. They went by the execute data's own, which
+    /// a program leaves at 0.
+    #[test]
+    fn a_branch_goes_by_the_devices_clip_status() {
+        const ALL_OUTSIDE: u32 = 0x00FF_F000;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        for (before, after) in [(ALL_OUTSIDE, ALL_OUTSIDE), (0, 7)] {
+            let mut device = device::Device::default();
+            device.clip_status = [0, before, 1, 2, 3, 4, 0, 0];
+            let d3d = D3dObject {
+                device: Some(device),
+                ..Default::default()
+            };
+            let object = Object {
+                d3d: Some(d3d),
+                ..Default::default()
+            };
+            let id = add_object(&mut cpu, object);
+            // If the bits are all there, over the SETSTATUS to the EXIT.
+            let mut bytes = vec![D3DOP_BRANCHFORWARD, 16, 1, 0];
+            let words = |w: &[u32]| w.iter().flat_map(|w| w.to_le_bytes()).collect::<Vec<_>>();
+            bytes.extend(words(&[ALL_OUTSIDE, ALL_OUTSIDE, 0, 48]));
+            bytes.extend([D3DOP_SETSTATUS, 24, 1, 0]);
+            bytes.extend(words(&[1, 7, 9, 9, 9, 9]));
+            bytes.extend([D3DOP_EXIT, 0, 0, 0]);
+            let mut run = Run {
+                id,
+                version: 1,
+                viewport: 0,
+                bytes,
+                vertices: Vec::new(),
+                data: Default::default(),
+                flags: 0,
+                extents: false,
+            };
+            assert_eq!(run.go(&mut cpu), D3D_OK);
+            let status = get(&mut cpu, id).unwrap().clip_status;
+            assert_eq!(status[1..6], [after, 1, 2, 3, 4]);
+        }
     }
 }

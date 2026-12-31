@@ -10,6 +10,7 @@
 //! IDirect3DDevice7 has no TEXTUREHANDLE and TEXTUREMAPBLEND.
 
 use super::super::{DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS, V_TEXTURE2};
+use super::clip_status;
 use super::device::{
     self, Change, Device, LightSlot, RENDER_STATES, RS_AMBIENT, RS_COLORVERTEX, RS_FOGVERTEXMODE,
     RS_TEXTUREADDRESS, RS_TEXTUREADDRESSU, RS_TEXTUREADDRESSV, RS_TEXTUREHANDLE, RS_TEXTUREMAG,
@@ -657,43 +658,33 @@ pub fn get_clip_plane(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(D3D_OK)
 }
 
-/// What the device keeps in its clip status (its first word) once a
-/// program has set it or read it: D3DCLIPSTATUS_STATUS and
-/// D3DCLIPSTATUS_EXTENTS2. Each draw after that takes its vertices'
-/// clip codes and 2D extents in, unless it passes D3DDP_DONOTUPDATEEXTENTS
-/// (`draw::account`), as DirectX's documentation has it, whatever flags
-/// the program's structure had. The Sims reads the extents of each Sim
-/// it draws, then resets them with the structure GetClipStatus filled,
-/// whose flags were 0 when the flags of the last SetClipStatus decided
-/// what a draw kept: the extents never grew and the game left pieces of
-/// its Sims on the screen (#2882). A device that no program asked keeps
-/// nothing (`Device::keeps_clip_status`), so its draws don't work the
-/// codes and extents out.
-pub const KEPT: u32 = 3;
-
-/// SetClipStatus(this, status): the status and the extents, which the
-/// draws after it add to (`KEPT`).
+/// SetClipStatus(this, status): the status, the extents or both, as its
+/// flags say, which the draws after it add to (`clip_status`). Direct3D 6
+/// and 7 refuse flags other than D3DCLIPSTATUS_STATUS and EXTENTS2, and
+/// IDirect3DDevice2 passes over them.
 pub fn set_clip_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
     };
-    let (_, id) = hr!(device_of(cpu, this));
+    let (vtable, id) = hr!(device_of(cpu, this));
     if !probe(cpu, at, 32, false) {
         return Some(DDERR_INVALIDPARAMS);
     }
-    let mut s = read_dwords::<8>(cpu, at);
-    s[0] = KEPT;
+    let s = read_dwords::<8>(cpu, at);
+    if version(vtable) >= 3 && s[0] & !(clip_status::STATUS | clip_status::EXTENTS2) != 0 {
+        return Some(DDERR_INVALIDPARAMS);
+    }
     if let Some(d) = get(cpu, id) {
-        d.clip_status = s;
+        clip_status::set(&mut d.clip_status, &s);
+        d.clip_status[0] = clip_status::KEPT;
     }
     Some(D3D_OK)
 }
 
-/// GetClipStatus(this, status): the status and extents the draws since
-/// the last SetClipStatus left, with the flags of what the device
-/// keeps (`KEPT`), which it keeps from now on. A device that kept
-/// nothing until this call starts from an empty rectangle, so that the
-/// draws after it don't grow one that holds the origin.
+/// GetClipStatus(this, status): the status and the 2D extents that the
+/// last SetClipStatus set and the draws since added to, whatever flags
+/// the program's structure has. The device keeps both from now on
+/// (`Device::keeps_clip_status`).
 pub fn get_clip_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, at] = args[..] else {
         return Some(DDERR_INVALIDPARAMS);
@@ -702,16 +693,11 @@ pub fn get_clip_status(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !probe(cpu, at, 32, true) {
         return Some(DDERR_INVALIDPARAMS);
     }
-    let s = get(cpu, id).map_or([0; 8], |d| {
-        let first = !d.keeps_clip_status();
-        d.clip_status[0] = KEPT;
-        let s = d.clip_status;
-        if first {
-            let (low, high) = (f32::MAX.to_bits(), f32::MIN.to_bits());
-            d.clip_status[2..6].copy_from_slice(&[low, high, low, high]);
-        }
-        s
-    });
+    let Some(d) = get(cpu, id) else {
+        return Some(DDERR_INVALIDOBJECT);
+    };
+    let drawn = d.stats[4] != 0;
+    let s = clip_status::get(&mut d.clip_status, drawn);
     write_dwords(cpu, at, &s);
     Some(D3D_OK)
 }

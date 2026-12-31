@@ -8,6 +8,7 @@
 //! what comes out of the pipeline is only counted (`pipeline::Counter`).
 
 use super::super::{DDERR_INVALIDPARAMS, state};
+use super::clip_status::{self, ClipStatus};
 use super::device::{
     Begin, Device, RS_AMBIENT, RS_AMBIENTMATERIALSOURCE, RS_CLIPPING, RS_CLIPPLANEENABLE,
     RS_COLORVERTEX, RS_CULLMODE, RS_DIFFUSEMATERIALSOURCE, RS_EMISSIVEMATERIALSOURCE, RS_FILLMODE,
@@ -161,7 +162,7 @@ pub fn material(w: &[u32]) -> Material {
 /// part of it on the render target, as Wine has it (its
 /// WINED3D_LIMIT_VIEWPORT): a 640x480 viewport on a 128x128 target maps
 /// the view onto the 128x128.
-fn view_map(cpu: &mut Cpu, d: &Device, version: u32, viewport: u32) -> ViewMap {
+pub(super) fn view_map(cpu: &mut Cpu, d: &Device, version: u32, viewport: u32) -> ViewMap {
     if version < 7
         && let Some(m) = super::viewport::view_map(cpu, viewport)
     {
@@ -612,17 +613,19 @@ fn vertex_blend(d: &Device, version: u32, layout: &Layout) -> Option<Blend> {
     })
 }
 
-/// Count what was drawn, and the vertices' clip codes and extents, in
-/// the device's statistics and clip status.
-pub fn account(
-    cpu: &mut Cpu,
-    id: u32,
-    setup: &Setup,
-    verts: &[Processed],
-    drawn: pipeline::Drawn,
-    flags: u32,
-) {
-    account_with(cpu, id, setup, verts, None, drawn, flags);
+/// How the vertices of a draw or of ProcessVertices count in the clip
+/// status (`clip_status`), as `fixtures/probe-d3d-clip-status/` shows.
+#[derive(Clone, Copy)]
+pub enum Counted {
+    /// As those that DrawPrimitive and its kin draw with these D3DDP_
+    /// flags.
+    Drawn(u32),
+    /// Not at all: the transformed vertices of a vertex buffer, which
+    /// ProcessVertices counted if the program asked it to.
+    Buffered,
+    /// As ProcessVertices does: the status with D3DVOP_CLIP, and the
+    /// extents with D3DVOP_EXTENTS.
+    Processed { status: bool, extents: bool },
 }
 
 /// A draw's range of vertices: decoded already, or still the bytes of
@@ -654,6 +657,7 @@ impl Range<'_> {
     }
 
     /// The x, y and z of the vertex at `i`, the rest of it not decoded.
+    #[cfg(test)]
     fn position(&self, i: usize) -> [f32; 3] {
         match self {
             Range::Read(v) => {
@@ -667,17 +671,20 @@ impl Range<'_> {
         }
     }
 
-    /// The extents of all of them, transformed vertices.
-    fn transformed_extents(&self) -> Option<[f32; 4]> {
+    /// Where all of them are on the screen, transformed vertices, for a
+    /// draw into `view`.
+    fn on_screen(&self, view: Option<[f32; 4]>) -> OnScreen {
         match self {
-            Range::Read(v) => pipeline::transformed_extents(v.iter().map(|v| {
-                let [x, y, z, _] = v.position;
-                [x, y, z]
-            })),
-            Range::Bytes(b, layout) => pipeline::transformed_extents(
+            Range::Read(v) => OnScreen::of(view, || {
+                v.iter().map(|v| {
+                    let [x, y, z, _] = v.position;
+                    [x, y, z]
+                })
+            }),
+            Range::Bytes(b, layout) => OnScreen::of(view, || {
                 b.chunks_exact(layout.size.max(1) as usize)
-                    .map(Layout::position),
-            ),
+                    .map(Layout::position)
+            }),
         }
     }
 
@@ -718,159 +725,286 @@ fn positions<'a>(
         .flat_map(move |(whole, split)| whole.chunks_exact(size).map(Layout::position).chain(split))
 }
 
-/// What a draw's vertices that none of its primitives uses add to the
-/// clip status.
+/// The extents of a draw's transformed vertices.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct OnScreen {
+    /// Of all of them.
+    all: Option<[f32; 4]>,
+    /// Of those in the viewport, or of all where the draw doesn't leave
+    /// the others out.
+    inside: Option<[f32; 4]>,
+}
+
+impl OnScreen {
+    /// Of the vertices at the `positions`. With `view` the draw leaves
+    /// out those outside of that viewport, and they are gone through
+    /// again if there are any.
+    fn of<I: Iterator<Item = [f32; 3]>>(
+        view: Option<[f32; 4]>,
+        positions: impl Fn() -> I,
+    ) -> OnScreen {
+        let all = pipeline::transformed_extents(positions());
+        let inside = match view {
+            Some(view) if clip_status::screen_codes(all, view).1 != 0 => {
+                pipeline::transformed_extents(
+                    positions().filter(|p| clip_status::on_screen(view, p[0], p[1])),
+                )
+            }
+            _ => all,
+        };
+        OnScreen { all, inside }
+    }
+}
+
+/// What the vertices of a draw's range add to the clip status beyond
+/// the ones its primitives use.
 enum Rest<'a> {
-    Vertices(Unused<'a>),
-    /// Of `count` transformed ones, which add no clip codes: the extents
-    /// of the whole range, where the draw asks for them.
+    Unused(Unused<'a>),
+    /// Of a draw of transformed vertices: `count` it doesn't use, and
+    /// where all of its range is on the screen, if it counts.
     Transformed {
         count: usize,
-        extents: Option<[f32; 4]>,
+        on_screen: OnScreen,
     },
 }
 
 impl Rest<'_> {
     fn count(&self) -> usize {
         match self {
-            Rest::Vertices(u) => u.count,
+            Rest::Unused(u) => u.count,
             Rest::Transformed { count, .. } => *count,
         }
     }
 }
 
 /// The vertices of a draw's range that none of its primitives uses
-/// (`Sparse`), which count as the others do.
+/// (`Sparse`), which count as the others do. Direct3D transforms them.
 struct Unused<'a> {
     vertices: Range<'a>,
-    /// Whether they are transformed already.
-    rhw: bool,
     used: &'a [bool],
     count: usize,
 }
 
-/// `account`, the clip codes and extents of `unused` taken in too.
+/// What a draw takes the clip status's changes from.
+#[derive(Clone, Copy)]
+struct Counting {
+    /// Whether the status changes, and whether the vertices are clipped,
+    /// without which those that Direct3D transforms count as inside, and
+    /// transformed ones only in the extents.
+    status: bool,
+    clip: bool,
+    /// Whether the extents grow, and the clip codes of the vertices left
+    /// out of them then.
+    extents: Option<u32>,
+}
+
+/// How the draw or ProcessVertices with `setup`, whose vertices are
+/// `counted`, changes the clip status of the device `id`. None where it
+/// doesn't: so too while no program has asked for it
+/// (`Device::keeps_clip_status`).
+fn counting(cpu: &mut Cpu, id: u32, setup: &Setup, counted: Counted) -> Option<Counting> {
+    let d = get(cpu, id).filter(|d| d.keeps_clip_status())?;
+    let (status, clip, extents) = match counted {
+        Counted::Buffered => return None,
+        Counted::Drawn(flags) => {
+            // Direct3D 7 has the state alone: it passes over
+            // D3DDP_DONOTCLIP.
+            let clip = setup.clip || d.version >= 7 && d.state(RS_CLIPPING) != 0;
+            (true, clip, d.updates_extents(flags))
+        }
+        Counted::Processed { status, extents } => (status, status, extents),
+    };
+    let guard_band = !extents || super::hal::has_guard_band(cpu, id);
+    Some(Counting {
+        status,
+        clip,
+        extents: extents.then(|| clip_status::left_out(clip, guard_band)),
+    })
+}
+
+impl Counting {
+    /// Whether a draw's transformed vertices count, and with the viewport
+    /// of `setup` if the extents leave out what is outside of it.
+    fn transformed(&self, setup: &Setup) -> Option<Option<[f32; 4]>> {
+        let leaves = self
+            .extents
+            .is_some_and(|out| out & clip_status::SIDES & !clip_status::DEPTHS != 0);
+        (self.clip || self.extents.is_some()).then(|| leaves.then(|| setup.view_map.rectangle()))
+    }
+}
+
+/// Count what was drawn in the device's statistics, and its vertices as
+/// `counted` says in its clip status: `verts` and `rest`, of which it
+/// drew the primitives `prims` of `verts`.
+#[allow(clippy::too_many_arguments)]
 fn account_with(
     cpu: &mut Cpu,
     id: u32,
     setup: &Setup,
     verts: &[Processed],
-    unused: Option<Rest>,
+    prims: &[Prim],
+    rest: Option<Rest>,
     drawn: pipeline::Drawn,
-    flags: u32,
+    counted: Counted,
 ) {
     let Some(d) = get(cpu, id) else {
         return;
     };
-    let count = verts.len() + unused.as_ref().map_or(0, Rest::count);
+    let count = verts.len() + rest.as_ref().map_or(0, Rest::count);
     d.stats[0] = d.stats[0].wrapping_add(drawn.triangles);
     d.stats[1] = d.stats[1].wrapping_add(drawn.lines);
     d.stats[2] = d.stats[2].wrapping_add(drawn.points);
     d.stats[4] = d.stats[4].wrapping_add(count as u32);
-    if !d.keeps_clip_status() {
+    if count == 0 {
         return;
     }
-    let want_extents = flags & D3DDP_DONOTUPDATEEXTENTS == 0;
-    let ((intersection, union), extents) = clip_codes(setup, verts, unused, want_extents);
-    let cs = &mut d.clip_status;
-    // The status: the union and intersection of the codes.
-    cs[1] |= union | intersection << 12;
-    // The 2D extents: the rectangle grows to take them in.
-    if let Some(e) = extents {
-        let f = |w: u32| f32::from_bits(w);
-        cs[2] = f(cs[2]).min(e[0]).to_bits();
-        cs[3] = f(cs[3]).max(e[1]).to_bits();
-        cs[4] = f(cs[4]).min(e[2]).to_bits();
-        cs[5] = f(cs[5]).max(e[3]).to_bits();
+    let Some(counting) = counting(cpu, id, setup, counted) else {
+        return;
+    };
+    let Some(d) = get(cpu, id) else {
+        return;
+    };
+    let old = d.version < 7;
+    if matches!(rest, Some(Rest::Transformed { .. })) || verts.first().is_some_and(|v| v.tl) {
+        add_transformed(&mut d.clip_status, setup, verts, prims, rest, counting);
+    } else {
+        add_vertices(&mut d.clip_status, setup, verts, prims, rest, counting, old);
     }
 }
 
+/// Count vertices that Direct3D transforms in the clip status `cs`, as
+/// it does `before 7` or in 7.
+fn add_vertices(
+    cs: &mut ClipStatus,
+    setup: &Setup,
+    verts: &[Processed],
+    prims: &[Prim],
+    rest: Option<Rest>,
+    counting: Counting,
+    before_7: bool,
+) {
+    let ((intersection, union), extents) = clip_codes(setup, verts, rest, counting.extents);
+    if counting.status {
+        let codes = match counting.clip {
+            true => (intersection, union),
+            false => (0, 0),
+        };
+        clip_status::add_codes(cs, codes);
+    }
+    let Some(left_out) = counting.extents else {
+        return;
+    };
+    let cut = match union & left_out != 0 {
+        true => pipeline::cut_extents(setup, false, verts, prims, left_out),
+        false => None,
+    };
+    let view = setup.view_map.rectangle();
+    clip_status::grow(cs, extents);
+    // Direct3D 7 widens the rectangle by what a cut leaves too.
+    if before_7 {
+        clip_status::widen(cs, view);
+        clip_status::grow(cs, cut);
+    } else {
+        clip_status::grow(cs, cut);
+        clip_status::widen(cs, view);
+    }
+}
+
+/// Count a draw's transformed vertices in the clip status `cs`.
+fn add_transformed(
+    cs: &mut ClipStatus,
+    setup: &Setup,
+    verts: &[Processed],
+    prims: &[Prim],
+    rest: Option<Rest>,
+    counting: Counting,
+) {
+    let Some(left_out) = counting.transformed(setup) else {
+        return;
+    };
+    let on_screen = match rest {
+        Some(Rest::Transformed { on_screen, .. }) => on_screen,
+        Some(Rest::Unused(u)) => u.vertices.on_screen(left_out),
+        None => OnScreen::of(left_out, || {
+            verts.iter().map(|v| [v.clip[0], v.clip[1], v.clip[2]])
+        }),
+    };
+    let view = setup.view_map.rectangle();
+    let codes = clip_status::screen_codes(on_screen.all, view);
+    if counting.clip {
+        clip_status::add_codes(cs, codes);
+    }
+    if counting.extents.is_some() {
+        clip_status::grow(cs, on_screen.inside);
+        if left_out.is_some() && codes.1 != 0 {
+            let cut = pipeline::cut_extents(setup, true, verts, prims, clip_status::SIDES);
+            clip_status::grow(cs, cut);
+        }
+    }
+}
+
+/// Count vertices that ProcessVertices transformed, which `counted` says
+/// how to, in the device's statistics and clip status.
+pub fn account_processed(
+    cpu: &mut Cpu,
+    id: u32,
+    setup: &Setup,
+    verts: &[Processed],
+    counted: Counted,
+) {
+    let drawn = pipeline::Drawn::default();
+    account_with(cpu, id, setup, verts, &[], None, drawn, counted);
+}
+
 /// The intersection and the union of the clip codes of `verts` and
-/// `unused`, and with `want_extents` their extents: what a draw adds to
-/// the clip status.
+/// `rest`, which Direct3D transforms, and with `left_out` their extents
+/// without those with one of its codes.
 fn clip_codes(
     setup: &Setup,
     verts: &[Processed],
-    unused: Option<Rest>,
-    want_extents: bool,
+    rest: Option<Rest>,
+    left_out: Option<u32>,
 ) -> ((u32, u32), Option<[f32; 4]>) {
     let mut codes = (!verts.is_empty()).then(|| pipeline::clip_union(verts));
-    let mut extents = match want_extents {
-        true => pipeline::extents(setup, verts),
-        false => None,
-    };
-    let placed = unused.and_then(|u| {
+    let mut extents = left_out.and_then(|codes| pipeline::extents(setup, verts, codes));
+    if let Some(Rest::Unused(u)) = rest {
         let _profile = crate::profile::zone(crate::profile::Zone::D3dVertices);
-        let u = match u {
-            Rest::Vertices(u) => u,
-            Rest::Transformed { extents, .. } if want_extents => {
-                return extents.map(|e| (0, 0, Some(e)));
-            }
-            Rest::Transformed { .. } => return Some((0, 0, None)),
-        };
-        let unused = (0..u.used.len()).filter(|&k| !u.used[k]);
-        // Transformed vertices add only their x, y and z, so the rest of
-        // them isn't decoded.
-        if u.rhw {
-            // The used ones count too, so all of the range is read
-            // straight through, without asking of each whether it is
-            // used. Only a vertex drawn from what ProcessVertices kept
-            // (`at_clip_coordinates`) isn't where the range has it.
-            if want_extents && verts.iter().all(|v| v.tl) {
-                return u.vertices.transformed_extents().map(|e| (0, 0, Some(e)));
-            }
-            let positions = unused.map(|k| u.vertices.position(k));
-            return pipeline::transformed_clip_of(positions, want_extents);
+        let vertices = (0..u.used.len())
+            .filter(|&k| !u.used[k])
+            .map(|k| u.vertices.get(k));
+        if let Some((i, un, e)) = pipeline::clip_of(setup, vertices, left_out) {
+            codes = Some(match codes {
+                None => (i, un),
+                Some((ci, cu)) => (ci & i, cu | un),
+            });
+            extents = pipeline::merge_extents(extents, e);
         }
-        let vertices = unused.map(|k| u.vertices.get(k));
-        pipeline::clip_of(setup, false, vertices, want_extents)
-    });
-    if let Some((i, un, e)) = placed {
-        codes = Some(match codes {
-            None => (i, un),
-            Some((ci, cu)) => (ci & i, cu | un),
-        });
-        extents = pipeline::merge_extents(extents, e);
     }
     (codes.unwrap_or((0, 0)), extents)
 }
 
-/// What `ClipStatusBench` measures (`win32::clip_status_bench`): the
-/// clip codes and extents of a draw that uses the vertices `kept` of the
-/// `count` transformed ones that `pages` has in `ram` (`draw_in_place`).
-pub(in crate::win32) fn clip_codes_in_place(
+/// What `ClipStatusBench` measures (`win32::clip_status_bench`): what a
+/// draw of some of the `count` transformed vertices that `pages` has in
+/// `ram` adds to the clip status (`draw_in_place`), as its extents.
+pub(in crate::win32) fn count_in_place(
     setup: &Setup,
     pages: &GuestPages,
     ram: &[u8],
     layout: &Layout,
-    kept: &[Processed],
     count: usize,
-) -> ((u32, u32), Option<[f32; 4]>) {
-    let positions = positions(pages, ram, layout.size as usize, count);
+) -> Option<[f32; 4]> {
+    let mut cs = clip_status::NEW;
     let rest = Rest::Transformed {
-        count: count - kept.len(),
-        extents: pipeline::transformed_extents(positions),
+        count,
+        on_screen: OnScreen::of(None, || positions(pages, ram, layout.size as usize, count)),
     };
-    clip_codes(setup, kept, Some(rest), true)
-}
-
-/// The clip codes and extents of a draw that uses the vertices `kept` of
-/// the transformed ones in `bytes`, copied out of the program's memory.
-#[cfg(test)]
-fn sparse_clip_codes(
-    setup: &Setup,
-    bytes: &[u8],
-    layout: &Layout,
-    kept: &[Processed],
-    used: &[bool],
-) -> ((u32, u32), Option<[f32; 4]>) {
-    let unused = Unused {
-        vertices: Range::Bytes(bytes, layout),
-        rhw: layout.rhw,
-        used,
-        count: used.len() - kept.len(),
+    let counting = Counting {
+        status: true,
+        clip: true,
+        extents: Some(clip_status::DEPTHS),
     };
-    clip_codes(setup, kept, Some(Rest::Vertices(unused)), true)
+    add_transformed(&mut cs, setup, &[], &[], Some(rest), counting);
+    Some([cs[2], cs[3], cs[4], cs[5]].map(f32::from_bits))
 }
 
 /// Draw `kind` primitives of `vertices` (in the order `order`, or as
@@ -943,8 +1077,9 @@ fn draw_range(
     let vertices = vertices.all();
     let range = Range::Read(&vertices);
     let sparse = Sparse::of(&prims, range.len());
+    let counted = Counted::Drawn(flags);
     draw_set_up(
-        cpu, id, &mut setup, layout, range, clip, &prims, sparse, flags,
+        cpu, id, &mut setup, layout, range, clip, &prims, sparse, counted,
     );
     Ok(())
 }
@@ -1013,8 +1148,12 @@ fn draw_from(
     let count = from.count as usize;
     let prims = primitives(kind, order.as_deref(), count)?;
     let sparse = Sparse::of(&prims, count);
+    let counted = match buffered {
+        true => Counted::Buffered,
+        false => Counted::Drawn(flags),
+    };
     if let Some(sparse) = &sparse
-        && draw_in_place(cpu, id, &mut setup, layout, from, &prims, sparse, flags)
+        && draw_in_place(cpu, id, &mut setup, layout, from, &prims, sparse, counted)
     {
         return Ok(());
     }
@@ -1022,7 +1161,7 @@ fn draw_from(
     let bytes = read_bytes(cpu, from.at, layout.size * from.count);
     let range = Range::Bytes(&bytes, layout);
     draw_set_up(
-        cpu, id, &mut setup, layout, range, None, &prims, sparse, flags,
+        cpu, id, &mut setup, layout, range, None, &prims, sparse, counted,
     );
     Ok(())
 }
@@ -1087,16 +1226,15 @@ fn draw_in_place(
     from: &Source,
     prims: &[Prim],
     sparse: &Sparse,
-    flags: u32,
+    counted: Counted,
 ) -> bool {
     let (size, count) = (layout.size as usize, from.count as usize);
     let Some(pages) = cpu.bus.guest_ram_pages(from.at, size * count) else {
         return false;
     };
     setup.restrict_affine(prims);
-    let wants = flags & D3DDP_DONOTUPDATEEXTENTS == 0
-        && get(cpu, id).is_some_and(|d| d.keeps_clip_status());
-    let (processed, extents) = {
+    let wants = counting(cpu, id, setup, counted).and_then(|c| c.transformed(setup));
+    let (processed, on_screen) = {
         let _profile = crate::profile::zone(crate::profile::Zone::D3dVertices);
         let ram = cpu.bus.ram();
         let mut bytes = vec![0; size];
@@ -1108,17 +1246,18 @@ fn draw_in_place(
                 layout.read(&bytes)
             })
             .collect();
-        let extents = wants
-            .then(|| pipeline::transformed_extents(positions(&pages, ram, size, count)))
-            .flatten();
-        (pipeline::process(setup, &kept, layout), extents)
+        let on_screen = wants
+            .map(|view| OnScreen::of(view, || positions(&pages, ram, size, count)))
+            .unwrap_or_default();
+        (pipeline::process(setup, &kept, layout), on_screen)
     };
     let drawn = rasterize(cpu, id, setup, &processed, &sparse.prims);
     let rest = Rest::Transformed {
         count: count - processed.len(),
-        extents,
+        on_screen,
     };
-    account_with(cpu, id, setup, &processed, Some(rest), drawn, flags);
+    let prims = &sparse.prims;
+    account_with(cpu, id, setup, &processed, prims, Some(rest), drawn, counted);
     true
 }
 
@@ -1279,9 +1418,13 @@ fn draw_clipped(
         .then(|| Sparse::of(prims, vertices.len()))
         .flatten();
     let vertices = Range::Read(vertices);
+    let counted = match clip {
+        Some(_) => Counted::Buffered,
+        None => Counted::Drawn(flags),
+    };
     let clip = clip.map(Clip::D3d7);
     draw_set_up(
-        cpu, id, &mut setup, layout, vertices, clip, prims, sparse, flags,
+        cpu, id, &mut setup, layout, vertices, clip, prims, sparse, counted,
     );
     Ok(())
 }
@@ -1305,7 +1448,7 @@ fn draw_set_up(
     clip: Option<Clip<'_>>,
     prims: &[Prim],
     sparse: Option<Sparse>,
-    flags: u32,
+    counted: Counted,
 ) {
     setup.restrict_affine(prims);
     if let Some(sparse) = sparse {
@@ -1326,12 +1469,11 @@ fn draw_set_up(
         let drawn = rasterize(cpu, id, setup, &processed, &sparse.prims);
         let unused = Unused {
             vertices: range,
-            rhw: layout.rhw,
             used: &sparse.used,
             count: range.len() - kept.len(),
         };
-        let rest = Some(Rest::Vertices(unused));
-        account_with(cpu, id, setup, &processed, rest, drawn, flags);
+        let (prims, rest) = (&sparse.prims, Some(Rest::Unused(unused)));
+        account_with(cpu, id, setup, &processed, prims, rest, drawn, counted);
         return;
     }
     let vertices = range.all();
@@ -1357,16 +1499,7 @@ fn draw_set_up(
         }
     }
     let drawn = rasterize(cpu, id, setup, &processed, prims);
-    if matches!(clip, Some(Clip::D3d7(_))) {
-        // ProcessVertices put their clip codes in the clip status
-        // already. Drawn, they are screen vertices, which add none:
-        // counted again, a draw of some of them would add the codes
-        // that only those share.
-        for p in &mut processed {
-            p.code = 0;
-        }
-    }
-    account(cpu, id, setup, &processed, drawn, flags);
+    account_with(cpu, id, setup, &processed, prims, None, drawn, counted);
 }
 
 /// The primitives of a draw that uses fewer than half of its vertices,
@@ -2295,34 +2428,37 @@ mod tests {
             .map(|(_, p)| *p)
             .collect();
         let (intersection, union) = pipeline::clip_union(&unused);
-        assert_eq!(union != 0, !layout.rhw);
+        if layout.rhw {
+            return;
+        }
+        assert_ne!(union, 0);
         let rest = (0..input.len())
             .filter(|&i| !sparse.used[i])
             .map(|i| input[i]);
+        let out = clip_status::SIDES;
         assert_eq!(
-            pipeline::clip_of(&setup, layout.rhw, rest.clone(), true),
-            Some((intersection, union, pipeline::extents(&setup, &unused)))
+            pipeline::clip_of(&setup, rest.clone(), Some(out)),
+            Some((intersection, union, pipeline::extents(&setup, &unused, out)))
         );
         assert_eq!(
-            pipeline::clip_of(&setup, layout.rhw, rest, false),
+            pipeline::clip_of(&setup, rest, None),
             Some((intersection, union, None))
         );
         // The used and the unused together add to the clip status what
         // the whole range does, with the extents and without.
         let rest = || {
-            Rest::Vertices(Unused {
+            Rest::Unused(Unused {
                 vertices: range,
-                rhw: layout.rhw,
                 used: &sparse.used,
                 count: input.len() - kept.len(),
             })
         };
         assert_eq!(
-            clip_codes(&setup, &some, Some(rest()), true),
-            (pipeline::clip_union(&all), pipeline::extents(&setup, &all))
+            clip_codes(&setup, &some, Some(rest()), Some(0)),
+            (pipeline::clip_union(&all), pipeline::extents(&setup, &all, 0))
         );
         assert_eq!(
-            clip_codes(&setup, &some, Some(rest()), false),
+            clip_codes(&setup, &some, Some(rest()), None),
             (pipeline::clip_union(&all), None)
         );
     }
@@ -2391,87 +2527,27 @@ mod tests {
         (layout, bytes)
     }
 
-    #[test]
-    fn a_draws_extents_leave_out_vertices_that_are_not_finite() {
-        let (layout, bytes) = transformed_range();
-        let setup = Setup::default();
-        let all = pipeline::process(&setup, &Range::Bytes(&bytes, &layout).all(), &layout);
-        let used = [true, true, false, false, false, false];
-        let got = sparse_clip_codes(&setup, &bytes, &layout, &all[..2], &used);
-        assert_eq!(got, ((0, 0), pipeline::extents(&setup, &all)));
-        assert_eq!(got.1, Some([-5.0, 900.0, -2.0, 30.0]));
-    }
-
-    /// A vertex drawn from what ProcessVertices kept of it counts from
-    /// there, not from where the range has it.
-    #[test]
-    fn a_clipped_vertex_does_not_count_where_its_buffer_has_it() {
-        let (layout, bytes) = transformed_range();
-        let setup = Setup {
-            view_map: ViewMap::dx7(0, 0, 100, 100, 0.0, 1.0),
-            ..Setup::default()
-        };
-        let all = pipeline::process(&setup, &Range::Bytes(&bytes, &layout).all(), &layout);
-        // Left of the view volume, and in the middle of its height.
-        let clip = [-1.5, 0.0, 0.5, 1.0];
-        let kept = [pipeline::at_clip_coordinates(&setup, &all[0], clip, [0.0; 6])];
-        assert_ne!(kept[0].code, 0);
-        let used = [true, false, false, false, false, false];
-        let ((intersection, union), extents) =
-            sparse_clip_codes(&setup, &bytes, &layout, &kept, &used);
-        assert_eq!((intersection, union), (0, kept[0].code));
-        let rest = pipeline::extents(&setup, &all[1..]);
-        assert_eq!(rest, Some([-5.0, 60.0, -2.0, 30.0]));
-        let clipped = pipeline::extents(&setup, &kept);
-        assert_eq!(extents, pipeline::merge_extents(clipped, rest));
-        assert!(extents.unwrap()[1] < 900.0);
-    }
-
     /// The extents of transformed vertices, read from their x, y and z
     /// alone, are those `pipeline::extents` gives the vertices `process`
     /// makes of them whole: one with a coordinate that isn't finite is
-    /// left out.
+    /// left out. With a viewport those outside of it are too.
     #[test]
-    fn unused_transformed_vertices_extents_leave_out_those_not_finite() {
-        let layout = Layout::of(pipeline::FVF_TLVERTEX).unwrap();
-        let points = [
-            [10.0, 20.0, 0.5, 1.0],
-            [f32::NAN, 400.0, 0.5, 1.0],
-            [-5.0, 30.0, f32::INFINITY, 1.0],
-            [60.0, -2.0, 0.25, 0.5],
-        ];
-        let mut bytes = Vec::new();
-        for p in points {
-            for f in p {
-                bytes.extend_from_slice(&f.to_le_bytes());
-            }
-            bytes.extend_from_slice(&[0; 16]);
-        }
+    fn transformed_vertices_are_placed_from_their_bytes() {
+        let (layout, bytes) = transformed_range();
         let range = Range::Bytes(&bytes, &layout);
         let setup = Setup::default();
-        let of = |which: std::ops::Range<usize>, want_extents| {
-            let positions = which.map(|k| range.position(k));
-            pipeline::transformed_clip_of(positions, want_extents)
-        };
-        let processed = pipeline::process(&setup, &range.all(), &layout);
-        assert_eq!(
-            of(0..4, true),
-            Some((0, 0, pipeline::extents(&setup, &processed)))
-        );
-        assert_eq!(of(0..4, true), Some((0, 0, Some([10.0, 60.0, -2.0, 20.0]))));
-        assert_eq!(range.transformed_extents(), Some([10.0, 60.0, -2.0, 20.0]));
-        assert_eq!(
-            Range::Read(&range.all()).transformed_extents(),
-            Some([10.0, 60.0, -2.0, 20.0])
-        );
-        assert_eq!(
-            Range::Bytes(&bytes[32..96], &layout).transformed_extents(),
-            None
-        );
-        assert_eq!(Range::Bytes(&[], &layout).transformed_extents(), None);
-        assert_eq!(of(1..2, true), Some((0, 0, None)));
-        assert_eq!(of(0..4, false), Some((0, 0, None)));
-        assert_eq!(of(0..0, true), None);
+        let all = pipeline::process(&setup, &range.all(), &layout);
+        let whole = Some([-5.0, 900.0, -2.0, 30.0]);
+        assert_eq!(pipeline::extents(&setup, &all, 0), whole);
+        for range in [range, Range::Read(&range.all())] {
+            let placed = range.on_screen(None);
+            assert_eq!((placed.all, placed.inside), (whole, whole));
+            let placed = range.on_screen(Some([0.0, 100.0, 0.0, 100.0]));
+            let inside = Some([30.0, 30.0, 10.0, 10.0]);
+            assert_eq!((placed.all, placed.inside), (whole, inside));
+        }
+        let none = Range::Bytes(&[], &layout).on_screen(None);
+        assert_eq!(none, OnScreen::default());
     }
 
     #[test]
@@ -2510,30 +2586,9 @@ mod tests {
             pages.read(&ram, i * size, &mut vertex);
             assert_eq!(vertex, bytes[i * size..(i + 1) * size], "vertex {i}");
         }
-        // Transformed vertices add their extents and no clip codes.
-        let extents = pipeline::transformed_extents(found.into_iter());
-        assert_eq!(extents, range.transformed_extents());
-        let setup = Setup::default();
-        let prims = pipeline::assemble(pipeline::TRIANGLELIST, &[9, 10, 11]).unwrap();
-        let sparse = Sparse::of(&prims, count).unwrap();
-        let kept: Vec<Vertex> = sparse.kept.iter().map(|&i| range.get(i)).collect();
-        let kept = pipeline::process(&setup, &kept, &layout);
-        for want in [true, false] {
-            let old = Rest::Vertices(Unused {
-                vertices: range,
-                rhw: true,
-                used: &sparse.used,
-                count: count - kept.len(),
-            });
-            let new = Rest::Transformed {
-                count: count - kept.len(),
-                extents,
-            };
-            assert_eq!(old.count(), new.count());
-            assert_eq!(
-                clip_codes(&setup, &kept, Some(new), want),
-                clip_codes(&setup, &kept, Some(old), want)
-            );
-        }
+        assert_eq!(
+            OnScreen::of(None, || positions(&pages, &ram, size, count)),
+            range.on_screen(None)
+        );
     }
 }

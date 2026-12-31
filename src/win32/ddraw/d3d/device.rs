@@ -101,8 +101,8 @@ pub struct Begin {
 pub struct Device {
     drawn: Stamped<Drawn>,
     pub in_scene: bool,
-    /// D3DCLIPSTATUS's words.
-    pub clip_status: [u32; 8],
+    /// D3DCLIPSTATUS's words, as `clip_status` keeps them.
+    pub clip_status: super::clip_status::ClipStatus,
     /// D3DSTATS's counts: triangles, lines, points, spans, vertices.
     pub stats: [u32; 5],
     pub begin: Option<Begin>,
@@ -351,6 +351,10 @@ impl crate::savestate::State for Device {
         d.lights.load(r)?;
         d.planes.load(r)?;
         clip_status.load(r)?;
+        // A state from before a device started with D3DSTATUS_DEFAULT.
+        if *clip_status == [0; 8] {
+            *clip_status = super::clip_status::NEW;
+        }
         d.viewports.load(r)?;
         d.current.load(r)?;
         d.handles.load(r)?;
@@ -467,6 +471,7 @@ pub const RS_STENCILWRITEMASK: u32 = 59;
 pub const RS_TEXTUREFACTOR: u32 = 60;
 pub const RS_CLIPPING: u32 = 136;
 pub const RS_LIGHTING: u32 = 137;
+pub const RS_EXTENTS: u32 = 138;
 pub const RS_AMBIENT: u32 = 139;
 pub const RS_FOGVERTEXMODE: u32 = 140;
 pub const RS_COLORVERTEX: u32 = 141;
@@ -624,6 +629,7 @@ impl Device {
         d.derive_wrap();
         Device {
             drawn: Stamped::new(d),
+            clip_status: super::clip_status::NEW,
             ..Device::default()
         }
     }
@@ -679,10 +685,23 @@ impl Device {
 
     /// Whether a program has set or read the clip status, so that each
     /// draw adds its vertices' clip codes and extents to it
-    /// (`states::KEPT`). Its draws then go through the pipeline, which
+    /// (`clip_status::ClipStatus`). Its draws then go through the pipeline, which
     /// works those out.
     pub fn keeps_clip_status(&self) -> bool {
         self.clip_status[0] != 0
+    }
+
+    /// Whether a draw with DrawPrimitive's `flags` adds to the clip
+    /// status's extents. Direct3D 7 has a state for it, off until the
+    /// program sets it, and passes over the flag, and the versions
+    /// before have the flag and pass over the state
+    /// (`fixtures/probe-d3d-clip-status/`).
+    pub fn updates_extents(&self, flags: u32) -> bool {
+        if self.version >= 7 {
+            self.state(RS_EXTENTS) != 0
+        } else {
+            flags & super::draw::D3DDP_DONOTUPDATEEXTENTS == 0
+        }
     }
 
     pub fn stage(&self, stage: u32, kind: u32) -> u32 {
