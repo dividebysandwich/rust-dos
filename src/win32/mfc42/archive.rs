@@ -218,9 +218,9 @@ fn store_whole(cpu: &mut Cpu, ar: u32, bytes: &[u8]) -> Option<()> {
     store(cpu, ar, bytes)
 }
 
-// A full window stays until more comes. Windows then writes the whole
-// windows of the rest straight to the file and starts a new one, also
-// when nothing is left for it. See fixtures/probe-mfc42-string-list.
+// A full window stays until more comes. Then the whole windows of the rest
+// go to the file, and a new one starts, also when nothing is left for it.
+// See fixtures/probe-mfc42-string-list.
 fn store(cpu: &mut Cpu, ar: u32, bytes: &[u8]) -> Option<()> {
     check_store(cpu, ar)?;
     let size = get(cpu, ar + SIZE) as usize;

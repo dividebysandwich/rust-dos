@@ -1422,18 +1422,16 @@ fn on_app_exit(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
 
 fn app_dtor(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     if get(cpu, state() + 4) == cpu.ecx() {
-        let name = get(cpu, cpu.ecx().wrapping_add(APP_NAME));
-        if name != 0 {
-            msvcrt::heap_free(cpu, name);
+        // The fields keep the addresses of the texts that this frees
+        // (fixtures/probe-mfc42-profile-write).
+        for field in [APP_NAME, thread::REGISTRY_KEY, thread::PROFILE_NAME] {
+            let text = get(cpu, cpu.ecx().wrapping_add(field));
+            if text != 0 {
+                msvcrt::heap_free(cpu, text);
+            }
         }
         put(cpu, state() + MODULE_NAME, 0);
         clear_temporaries(cpu);
-        let own = cpu.ecx().wrapping_add(thread::REGISTRY_KEY);
-        let vendor = get(cpu, own);
-        if vendor != 0 {
-            msvcrt::heap_free(cpu, vendor);
-            put(cpu, own, 0);
-        }
         let key = state() + profile::OLD_KEY;
         release(cpu, key);
         put(cpu, key, 0);

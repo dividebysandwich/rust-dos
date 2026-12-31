@@ -13,6 +13,7 @@ class 3706
   CRgn size=8 schema=ffff create=0 ordinal=1914
   CGdiObject size=8 schema=ffff create=1 ordinal=1843
   CObject size=4 schema=ffff create=0 ordinal=1871
+made CPen class=1
 serial classes
   CRichEditCntrItem schema=0
   CDocItem schema=0
@@ -97,6 +98,10 @@ stored=384
 ReadCount 5 used=2 space=126 file=255
 ReadCount 12345 used=4 space=124 file=382
 ReadCount 6 used=2 space=1 file=384
+WriteCount 5 at the end
+  after: used=128 space=0 position=0 length=0 room=1024
+WriteCount 12345 at the end
+  after: used=128 space=0 position=0 length=0 room=1024
 Write, window 128
 Write 0 last=4242
   after: used=0 space=0 position=0 length=0 room=0
@@ -217,31 +222,77 @@ deleted before=0 last=0 fields=0 0
 still mapped=0
 MessageBox without a title
   box title=CALLS owner=top top enabled=0
-  Button 1 OK
+  active=box foreground=box
+  Button 2 OK
   Static 65535 Some text
   returns=1 last=0
+  box title=USER owner=top top enabled=0
+  active=box foreground=box
+  Button 2 OK
+  Static 65535 Some text
+  USER32 returns=1 last=0
 MessageBox with a title
   box title=A title owner=top top enabled=0
+  active=box foreground=box
   Button 6 &Yes
   Button 7 &No
   Static 65535 Some text
   returns=7 last=0
+  box title=A title owner=top top enabled=0
+  active=box foreground=box
+  Button 6 &Yes
+  Button 7 &No
+  Static 65535 Some text
+  USER32 returns=7 last=0
 MessageBox empty title
   box title= owner=top top enabled=0
+  active=box foreground=box
   Button 1 OK
   Button 2 Cancel
   Static 65535 Some text
   returns=2 last=0
+  box title= owner=top top enabled=0
+  active=box foreground=box
+  Button 1 OK
+  Button 2 Cancel
+  Static 65535 Some text
+  USER32 returns=2 last=0
 MessageBox of a child
   box title=A title owner=top top enabled=0
-  Button 1 OK
+  active=box foreground=box
+  Button 2 OK
   Static 65535 Some text
   returns=1 last=0
+  box title=A title owner=top top enabled=0
+  active=box foreground=box
+  Button 2 OK
+  Static 65535 Some text
+  USER32 returns=1 last=0
+MessageBox of a window that isn't there
+  returns=0 last=0
+  USER32 returns=0 last=4242
+MessageBox after another name at 124
+  box title=CALLS owner=top top enabled=0
+  active=box foreground=box
+  Button 2 OK
+  Static 65535 Some text
+  returns=1 last=0
+  box title=USER owner=top top enabled=0
+  active=box foreground=box
+  Button 2 OK
+  Static 65535 Some text
+  USER32 returns=1 last=0
 CListBox::Create=1 last=0 attached=1
 class=ListBox id=77 style=50000001 ex=0 parent=top
 rect=10 20 110 84
 text= items=0
-without a parent=0 attached=0
+without a parent=0 last=0 attached=0
+virtual Create class=LISTBOX name=(null) style=40000002 left=10 parent=1 id=78 context=0
+CListBox::Create=5
+Read 100 with 50 left and room for 60 returns=50 last=4242 wrong=0 used=0 space=0
+ReadCount with half a double word
+exception=e06d7363 count=3
+type=.PAVCArchiveException@@ cause=3 used=0 space=2
 ReadCount with a byte left
 ReadCount=5
 exception=e06d7363 count=3

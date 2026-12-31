@@ -746,6 +746,11 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             args.push(0);
             member(cpu, obj, CREATE, &args, 1)
         }
+        // A child without a parent isn't made, and leaves no error.
+        (LIST_BOX, _) if value == 0 && t.var(4) == 0 => {
+            set_last_error(cpu, 0);
+            Next::Done(0)
+        }
         (BUTTON | LIST_BOX, _) => Next::Done(value),
         _ => Next::Done(1),
     }

@@ -90,6 +90,15 @@ static void classes(void) {
   }
 }
 
+/* The class of a CPen that MFC's constructor made. */
+static void pen(void) {
+  static DWORD pen[8];
+  call(472, pen, 3, PS_SOLID, 1, 0, 0);
+  line("made CPen class=%d",
+       at(*(DWORD *)pen[0], pen, 0, 0, 0, 0, 0) == zero(3693, NULL));
+  zero(2414, pen);
+}
+
 /* The serial classes in the list of MFC's own library, the last one of the
    chain in the module's state. */
 static void serial_classes(void) {
@@ -336,7 +345,41 @@ static void split_counts(void) {
   zero(603, ar);
   zero(665, disk);
 }
+/* A count that fits exactly in the rest of the window. */
+static void exact_counts(void) {
+  static DWORD n[] = {5, 0x12345};
+  int i;
+  for (i = 0; i < 2; i++) {
+    store_start(128);
+    two(6383, ar, data, i ? 122 : 126);
+    one(6394, ar, n[i]);
+    line("WriteCount %x at the end", n[i]);
+    window("  after");
+    store_end(NULL, 0);
+  }
+}
+/* A Read of more than the file has left, into a buffer with room for what
+   there is. The page after the buffer isn't there. */
+static void short_buffer(void) {
+  BYTE *pages = VirtualAlloc(NULL, 0x2000, MEM_RESERVE, PAGE_READWRITE);
+  DWORD r, i, wrong = 0;
+  VirtualAlloc(pages, 0x1000, MEM_COMMIT, PAGE_READWRITE);
+  two(353, disk, "C:\\CALLS.BIN", 0x1001);
+  two(6385, disk, data, 178);
+  zero(665, disk);
+  two(353, disk, "C:\\CALLS.BIN", 0);
+  call(273, ar, 4, disk, 1, 128, 0);
+  two(5440, ar, back, 128);
+  r = two(5440, ar, pages + 0x1000 - 60, 100);
+  for (i = 0; i < r; i++)
+    wrong += pages[0x1000 - 60 + i] != data[128 + i];
+  line("Read 100 with 50 left and room for 60 returns=%d last=%d wrong=%d "
+       "used=%d space=%d", r, last, wrong, ar[9] - ar[11], ar[10] - ar[9]);
+  zero(603, ar);
+  zero(665, disk);
+}
 /* The last case: a count with one byte left throws. */
+static int child_run;
 static LONG WINAPI failed(EXCEPTION_POINTERS *ep) {
   EXCEPTION_RECORD *r = ep->ExceptionRecord;
   line("exception=%x count=%u", r->ExceptionCode, r->NumberParameters);
@@ -347,10 +390,22 @@ static LONG WINAPI failed(EXCEPTION_POINTERS *ep) {
          (char *)((DWORD *)types[1])[1] + 8, e[2], ar[9] - ar[11],
          ar[10] - ar[9]);
   }
-  line("done");
+  if (!child_run) line("done");
   CloseHandle(file);
   ExitProcess(0);
   return EXCEPTION_EXECUTE_HANDLER;
+}
+/* In a process of its own: the file ends after FFFFh and two bytes of the
+   four. */
+static void half_count(void) {
+  line("ReadCount with half a double word");
+  two(353, disk, "C:\\CALLS.BIN", 0x1001);
+  two(6385, disk, "\xff\xff\x01\x02", 4);
+  zero(665, disk);
+  two(353, disk, "C:\\CALLS.BIN", 0);
+  call(273, ar, 4, disk, 1, 128, 0);
+  SetUnhandledExceptionFilter(failed);
+  line("ReadCount=%x", zero(5450, ar));
 }
 static void count_at_end(void) {
   line("ReadCount with a byte left");
@@ -393,47 +448,81 @@ static void contexts(void) {
 }
 
 /* ---- CWnd::MessageBox and CListBox::Create ---- */
-static HHOOK hook;
 static DWORD answer;
 static HWND top, child;
 static char *name_of(HWND h) {
-  return !h ? "none" : h == top ? "top" : h == child ? "child" : "other";
+  char cls[40];
+  if (!h) return "none";
+  if (h == top) return "top";
+  if (h == child) return "child";
+  GetClassNameA(h, cls, sizeof cls);
+  return lstrcmpA(cls, "#32770") ? "other" : "box";
 }
-static LRESULT CALLBACK box_hook(int code, WPARAM w, LPARAM l) {
+/* The box's own message loop gives `top` the message that was posted before
+   the box came up. It looks at the box and posts the click that ends it. */
+static LRESULT CALLBACK top_proc(HWND w, UINT m, WPARAM wp, LPARAM lp) {
   char text[80], cls[40];
-  if (code == HCBT_ACTIVATE) {
-    HWND h = (HWND)w, k;
-    GetClassNameA(h, cls, sizeof cls);
-    if (!lstrcmpA(cls, "#32770") && answer) {
-      GetWindowTextA(h, text, sizeof text);
-      line("  box title=%s owner=%s top enabled=%d", text,
-           name_of(GetWindow(h, GW_OWNER)), IsWindowEnabled(top));
-      for (k = GetWindow(h, GW_CHILD); k; k = GetWindow(k, GW_HWNDNEXT)) {
-        GetClassNameA(k, cls, sizeof cls);
-        GetWindowTextA(k, text, sizeof text);
-        line("  %s %d %s", cls, GetDlgCtrlID(k), text);
-      }
-      PostMessageA(GetDlgItem(h, answer), BM_CLICK, 0, 0);
-      answer = 0;
+  if (m == WM_APP) {
+    HWND h = GetLastActivePopup(top), k;
+    if (h == top) h = GetActiveWindow();
+    GetWindowTextA(h, text, sizeof text);
+    line("  box title=%s owner=%s top enabled=%d", text,
+         name_of(GetWindow(h, GW_OWNER)), IsWindowEnabled(top));
+    line("  active=%s foreground=%s", name_of(GetActiveWindow()),
+         name_of(GetForegroundWindow()));
+    for (k = GetWindow(h, GW_CHILD); k; k = GetWindow(k, GW_HWNDNEXT)) {
+      GetClassNameA(k, cls, sizeof cls);
+      GetWindowTextA(k, text, sizeof text);
+      line("  %s %d %s", cls, GetDlgCtrlID(k), text);
     }
+    /* The only button of a box has the ID 2 by now, but returns 1. */
+    k = GetDlgItem(h, answer);
+    PostMessageA(k ? k : GetWindow(h, GW_CHILD), BM_CLICK, 0, 0);
+    SetLastError(4343);
+    return 0;
   }
-  return CallNextHookEx(hook, code, w, l);
+  return DefWindowProcA(w, m, wp, lp);
 }
 static void box(char *tag, DWORD *wnd, char *text, char *title, DWORD type,
                 DWORD reply) {
   DWORD r;
+  MSG m;
   line("MessageBox %s", tag);
   answer = reply;
+  if (reply) PostMessageA(top, WM_APP, 0, 0);
   r = call(4224, wnd, 3, text, title, type, 0);
   line("  returns=%d last=%d", r, last);
+  /* USER32's own, with the same arguments. */
+  if (reply) PostMessageA(top, WM_APP, 0, 0);
+  SetLastError(4242);
+  r = MessageBoxA((HWND)wnd[8], text, title ? title : "USER", type);
+  last = GetLastError();
+  line("  USER32 returns=%d last=%d", r, last);
+  while (PeekMessageA(&m, top, WM_APP, WM_APP, PM_REMOVE)) line("  left over");
+}
+/* The virtual Create, slot 23, in place of CWnd's. */
+static DWORD __fastcall own_create(DWORD *self, DWORD edx, char *cls,
+                                   char *name, DWORD style, RECT *rc,
+                                   DWORD *parent, DWORD id, void *context) {
+  line("virtual Create class=%s name=%s style=%x left=%d parent=%d id=%d "
+       "context=%d", cls, name ? name : "(null)", style, rc->left,
+       parent != NULL, id, context != NULL);
+  return 5;
 }
 static void windows(void) {
-  static DWORD wnd[32], kid[32], list[32];
+  static DWORD wnd[32], kid[32], list[32], gone[32], lv[64];
+  extern DWORD app[];
+  WNDCLASSA wc = {0};
+  DWORD own;
   RECT rc = {10, 20, 110, 90}, now;
   char cls[40];
   DWORD r, i;
   HWND h;
-  top = CreateWindowA("STATIC", "top", WS_OVERLAPPED | WS_VISIBLE, 0, 0, 300,
+  wc.lpfnWndProc = top_proc;
+  wc.hInstance = GetModuleHandleA(NULL);
+  wc.lpszClassName = "Top";
+  RegisterClassA(&wc);
+  top = CreateWindowA("Top", "top", WS_OVERLAPPED | WS_VISIBLE, 0, 0, 300,
                       200, NULL, NULL, GetModuleHandleA(NULL), NULL);
   child = CreateWindowA("STATIC", "child", WS_CHILD | WS_VISIBLE, 0, 0, 50, 50,
                         top, NULL, GetModuleHandleA(NULL), NULL);
@@ -441,12 +530,18 @@ static void windows(void) {
   zero(567, kid);
   one(1651, wnd, top);
   one(1651, kid, child);
-  hook = SetWindowsHookExA(WH_CBT, box_hook, NULL, GetCurrentThreadId());
+  zero(567, gone);
+  gone[8] = 0xbad0;
   box("without a title", wnd, "Some text", NULL, 0, IDOK);
   box("with a title", wnd, "Some text", "A title", MB_YESNO, IDNO);
   box("empty title", wnd, "Some text", "", MB_OKCANCEL, IDCANCEL);
   box("of a child", kid, "Some text", "A title", 0, IDOK);
-  UnhookWindowsHookEx(hook);
+  box("of a window that isn't there", gone, "Some text", "A title", 0, 0);
+  gone[8] = 0;
+  own = app[31];
+  app[31] = ptr("Another name");
+  box("after another name at 124", wnd, "Some text", NULL, 0, IDOK);
+  app[31] = own;
   zero(2463, kid);
 
   zero(567, list);
@@ -467,37 +562,68 @@ static void windows(void) {
     zero(2446, list);
   }
   r = call(2099, list, 4, WS_CHILD, &rc, NULL, 77);
-  line("without a parent=%d attached=%d", r, list[8] != 0);
+  line("without a parent=%d last=%d attached=%d", r, last, list[8] != 0);
+  for (i = 0; i < 64; i++) lv[i] = ((DWORD *)list[0])[i];
+  lv[23] = ptr(own_create);
+  i = list[0];
+  list[0] = ptr(lv);
+  r = call(2099, list, 4, WS_CHILD | LBS_SORT, &rc, wnd, 78);
+  line("CListBox::Create=%d", r);
+  list[0] = i;
   zero(818, list);
   zero(2463, wnd);
   DestroyWindow(top);
 }
 
-static DWORD app[256], av[41];
+DWORD app[256];
+static DWORD av[41];
+/* Run `command` to its end, which writes on in the same log. */
+static void run(char *command) {
+  static STARTUPINFOA si;
+  PROCESS_INFORMATION pi;
+  si.cb = sizeof si;
+  if (CreateProcessA(NULL, command, NULL, NULL, FALSE, 0, NULL, "C:\\", &si,
+                     &pi))
+    WaitForSingleObject(pi.hProcess, INFINITE);
+  SetFilePointer(file, 0, NULL, FILE_END);
+}
 static DWORD __fastcall init(DWORD *self) {
   DWORD i;
   for (i = 0; i < sizeof data; i++) data[i] = (BYTE)(i * 7 + i / 251);
+  if (child_run) {
+    half_count();
+    return FALSE;
+  }
   classes();
+  pen();
   serial_classes();
   strings();
   pointers();
   counts();
   split_counts();
+  exact_counts();
   write_blocks(128);
   read_blocks(128);
   write_blocks(4096);
   read_blocks(4096);
   contexts();
   windows();
+  short_buffer();
+  run("C:\\CALLS.EXE /half");
   count_at_end();
   return FALSE;
 }
 void start(void) {
   HMODULE exe = GetModuleHandleA(NULL);
+  char *p = GetCommandLineA();
   int i;
-  file = CreateFileA("C:\\CALLS.TXT", GENERIC_WRITE, FILE_SHARE_READ, NULL,
-                     CREATE_NEW, 0, NULL);
+  for (; *p; p++)
+    if (*p == '/') child_run = 1;
+  file = CreateFileA("C:\\CALLS.TXT", GENERIC_WRITE,
+                     FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
+                     child_run ? OPEN_EXISTING : CREATE_NEW, 0, NULL);
   if (file == INVALID_HANDLE_VALUE) ExitProcess(6);
+  SetFilePointer(file, 0, NULL, FILE_END);
   mfc = LoadLibraryA("MFC42.DLL");
   if (!mfc) ExitProcess(1);
   one(561, app, 0);

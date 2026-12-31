@@ -2577,7 +2577,7 @@ fn mfc42_keeps_the_applications_settings() {
         a.mov(edx, dword_ptr(text))?;
         a.cmp(word_ptr(edx), 0x6466)?;
         check(a, false, 1)?;
-        // SetRegistryKey frees the name, which has to be MFC's own.
+        // SetRegistryKey frees the name, and this one isn't from the heap.
         a.mov(dword_ptr(app + 148), 0)?;
         mfc42_call(a, l, 6117, app, &[l.at(0x30)])?;
         mfc42_call(a, l, 3521, app, &[section, entry, 71])?;
@@ -2634,6 +2634,91 @@ fn mfc42_removes_no_settings_without_a_sections_name() {
         Ok(())
     });
     assert_eq!(run("mfc42_unnamed_section", None, &[], exe), 15);
+}
+
+/// An application without a name keeps its settings in the vendor's key
+/// itself until AfxWinMain names it. Two backslashes in a row in a
+/// section's name are refused, and a lone one stands for the application's
+/// key. The destructor leaves its three texts' addresses
+/// (fixtures/probe-mfc42-profile-write).
+#[test]
+fn mfc42_keeps_settings_before_the_application_has_a_name() {
+    let exe = mfc42_program(|a, l| {
+        let app = l.at(0x200);
+        let (section, entry, slashes) = (l.at(0x10), l.at(0x20), l.at(0x100));
+        let read = |a: &mut CodeAssembler, section: u32, value: i32, bit: u32| {
+            mfc42_call(a, l, 3521, app, &[section, entry, 71])?;
+            a.cmp(eax, value)?;
+            check(a, false, bit)
+        };
+        mfc42_call(a, l, 561, app, &[0])?;
+        mfc42_call(a, l, 6117, app, &[l.at(0x30)])?;
+        mfc42_call(a, l, 6402, app, &[section, entry, 42])?;
+        read(a, section, 42, 0)?;
+        a.mov(dword_ptr(app + 148), l.at(0x20) as i32)?;
+        read(a, section, 71, 1)?;
+        // "a\\\\b"
+        a.mov(dword_ptr(slashes), i32::from_le_bytes(*b"a\\\\b"))?;
+        mfc42_call(a, l, 6402, app, &[slashes, entry, 42])?;
+        a.test(eax, eax)?;
+        check(a, false, 2)?;
+        read(a, slashes, 71, 3)?;
+        // "\\", whose removal takes the application's key.
+        a.mov(dword_ptr(slashes), i32::from(b'\\'))?;
+        mfc42_call(a, l, 6402, app, &[slashes, entry, 42])?;
+        read(a, l.at(0x40), 42, 4)?;
+        mfc42_call(a, l, 6403, app, &[slashes, 0, 0])?;
+        a.cmp(eax, 1)?;
+        check(a, false, 5)?;
+        read(a, l.at(0x40), 71, 6)?;
+        a.mov(esi, dword_ptr(app + 128))?;
+        mfc42_call(a, l, 815, app, &[])?;
+        a.cmp(dword_ptr(app + 128), esi)?;
+        check(a, false, 7)
+    });
+    assert_eq!(run("mfc42_early_settings", None, &[], exe), 255);
+}
+
+/// CArchive::Read near the end of the file needs room only for the bytes
+/// that there are, not for all it asks for: the page after the buffer
+/// isn't there (fixtures/probe-mfc42-string-list).
+#[test]
+fn mfc42_reads_the_rest_of_a_file_into_a_short_buffer() {
+    let exe = mfc42_program(|a, l| {
+        let (file, ar, back) = (l.at(0x100), l.at(0x200), l.at(0x400));
+        mfc42_call(a, l, 353, file, &[l.at(0x30), 0x1001])?;
+        mfc42_call(a, l, 6385, file, &[l.at(0), 178])?;
+        mfc42_call(a, l, 665, file, &[])?;
+        mfc42_call(a, l, 353, file, &[l.at(0x30), 0])?;
+        mfc42_call(a, l, 273, ar, &[file, 1, 128, 0])?;
+        mfc42_call(a, l, 5440, ar, &[back, 128])?;
+        call(a, l.import("VirtualAlloc"), &[0, 0x2000, 0x2000, 4])?;
+        a.mov(esi, eax)?;
+        a.push(4)?;
+        a.push(0x1000)?;
+        a.push(0x1000)?;
+        a.push(esi)?;
+        a.call(l.import("VirtualAlloc"))?;
+        a.push(5440)?;
+        a.push(edi)?;
+        a.call(l.import("GetProcAddress"))?;
+        a.push(100)?;
+        a.lea(edx, dword_ptr(esi + 0x1000 - 60))?;
+        a.push(edx)?;
+        a.mov(ecx, ar as i32)?;
+        a.call(eax)?;
+        a.cmp(eax, 50)?;
+        check(a, false, 0)?;
+        // A read leaves the last error alone, which Windows 9x keeps at
+        // offset 60h of the TIB.
+        a.mov(ecx, dword_ptr(0x18).fs())?;
+        a.mov(dword_ptr(ecx + 0x60), 4242)?;
+        mfc42_call(a, l, 5440, ar, &[back, 1])?;
+        a.mov(ecx, dword_ptr(0x18).fs())?;
+        a.cmp(dword_ptr(ecx + 0x60), 4242)?;
+        check(a, false, 1)
+    });
+    assert_eq!(run("mfc42_short_buffer", None, &[], exe), 3);
 }
 
 /// CStringList's nodes, and a count that an archive's window has no room

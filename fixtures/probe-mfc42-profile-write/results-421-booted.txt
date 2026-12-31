@@ -1,4 +1,13 @@
-title resource=0
+title resource=0 mode=-
+watching free
+WritePrivateProfileString makes a file: returns=1 last=2 attributes=20
+WritePrivateProfileString changes it: returns=1 last=4242 attributes=20
+WritePrivateProfileString changes nothing: returns=1 last=4242 attributes=20
+WritePrivateProfileString adds an entry: returns=1 last=4242 attributes=20
+WritePrivateProfileString removes an entry: returns=1 last=4242 attributes=20
+WritePrivateProfileString removes from no file: returns=1 last=2 attributes=20
+WritePrivateProfileSection makes a file: returns=1 last=2
+WritePrivateProfileStruct makes a file: returns=1 last=2
 names: application=PROFILE key=(null) profile=PROFILE.INI
 int new: returns=1 last=2
   file has length=2 42
@@ -28,6 +37,8 @@ string removed again: returns=1 last=4242
 string no section left: returns=1 last=4242
   file has length=6 (none)
 string no section there: returns=1 last=4242
+SetRegistryKey frees: application=0 key=1 profile=1
+SetRegistryKey changes: application=0 key=1 profile=1
 names: application=PROFILE key=Historical Writer profile=PROFILE
 string no section there: returns=0 last=4242
   0 key PROFILE
@@ -88,6 +99,8 @@ int under another profile name: returns=1 last=4242
   0 key Changed
   1 key Example
   2 value Score
+SetRegistryKey frees: application=0 key=1 profile=1
+SetRegistryKey changes: application=0 key=0 profile=0
 names: application=PROFILE key=Historical Writer\Second profile=PROFILE
 int under a second key: returns=1 last=4242
   0 key PROFILE
@@ -108,7 +121,111 @@ string empty section, no entry: returns=1 last=4242
   1 key Example
   2 value Score
   0 key Second
-title resource=1
+section NULL
+int number: returns=1 last=4242
+  GetProfileInt=5
+string text: returns=1 last=4242
+  GetProfileString length=3 text=Ada returned=1
+  0 key Second
+  1 key PROFILE
+  2 value Score
+  2 value Name
+string entry removed: returns=1 last=4242
+string section removed: returns=0 last=4242
+  GetProfileInt=5
+  0 key Second
+  1 key PROFILE
+  2 value Score
+section after a backslash
+int number: returns=1 last=4242
+  GetProfileInt=5
+string text: returns=1 last=4242
+  GetProfileString length=3 text=Ada returned=1
+  0 key Second
+  1 key PROFILE
+  2 value Score
+  2 key Lead
+  3 value Score
+  3 value Name
+string entry removed: returns=1 last=4242
+string section removed: returns=0 last=4242
+  GetProfileInt=5
+  0 key Second
+  1 key PROFILE
+  2 value Score
+  2 key Lead
+  3 value Score
+section before a backslash
+int number: returns=1 last=4242
+  GetProfileInt=5
+string text: returns=1 last=4242
+  GetProfileString length=3 text=Ada returned=1
+  0 key Second
+  1 key PROFILE
+  2 value Score
+  2 key Lead
+  3 value Score
+  2 key Trail
+  3 value Score
+  3 value Name
+string entry removed: returns=1 last=4242
+string section removed: returns=1 last=4242
+  GetProfileInt=71
+  0 key Second
+  1 key PROFILE
+  2 value Score
+  2 key Lead
+  3 value Score
+  2 key Trail
+section with two backslashes
+int number: returns=0 last=4242
+  GetProfileInt=71
+string text: returns=0 last=4242
+  GetProfileString length=7 text=missing returned=1
+  0 key Second
+  1 key PROFILE
+  2 value Score
+  2 key Lead
+  3 value Score
+  2 key Trail
+string entry removed: returns=0 last=4242
+string section removed: returns=0 last=4242
+  GetProfileInt=71
+  0 key Second
+  1 key PROFILE
+  2 value Score
+  2 key Lead
+  3 value Score
+  2 key Trail
+section of a backslash
+int number: returns=1 last=4242
+  GetProfileInt=5
+string text: returns=1 last=4242
+  GetProfileString length=3 text=Ada returned=1
+  0 key Second
+  1 key PROFILE
+  2 value Score
+  2 value Name
+  2 key Lead
+  3 value Score
+  2 key Trail
+string entry removed: returns=1 last=4242
+string section removed: returns=1 last=4242
+  GetProfileInt=71
+  0 key Second
+  1 key PROFILE
+~CWinApp frees: application=1 key=1 profile=1
+~CWinApp changes: application=0 key=0 profile=0
+title resource=1 mode=-
+watching free
+WritePrivateProfileString makes a file: returns=1 last=2 attributes=20
+WritePrivateProfileString changes it: returns=1 last=4242 attributes=20
+WritePrivateProfileString changes nothing: returns=1 last=4242 attributes=20
+WritePrivateProfileString adds an entry: returns=1 last=4242 attributes=20
+WritePrivateProfileString removes an entry: returns=1 last=4242 attributes=20
+WritePrivateProfileString removes from no file: returns=1 last=2 attributes=20
+WritePrivateProfileSection makes a file: returns=1 last=2
+WritePrivateProfileStruct makes a file: returns=1 last=2
 names: application=Titled Program key=(null) profile=TITLED.INI
 int new: returns=1 last=2
   file has length=2 42
@@ -138,6 +255,8 @@ string removed again: returns=1 last=4242
 string no section left: returns=1 last=4242
   file has length=6 (none)
 string no section there: returns=1 last=4242
+SetRegistryKey frees: application=0 key=1 profile=1
+SetRegistryKey changes: application=0 key=1 profile=0
 names: application=Titled Program key=Historical Writer profile=Titled Program
 string no section there: returns=0 last=4242
   0 key Titled Program
@@ -198,6 +317,8 @@ int under another profile name: returns=1 last=4242
   0 key Changed
   1 key Example
   2 value Score
+SetRegistryKey frees: application=0 key=1 profile=1
+SetRegistryKey changes: application=0 key=1 profile=0
 names: application=Titled Program key=Historical Writer\Second profile=Titled Program
 int under a second key: returns=1 last=4242
   0 key Titled Program
@@ -218,4 +339,199 @@ string empty section, no entry: returns=1 last=4242
   1 key Example
   2 value Score
   0 key Second
+section NULL
+int number: returns=1 last=4242
+  GetProfileInt=5
+string text: returns=1 last=4242
+  GetProfileString length=3 text=Ada returned=1
+  0 key Second
+  1 key Titled Program
+  2 value Score
+  2 value Name
+string entry removed: returns=1 last=4242
+string section removed: returns=0 last=4242
+  GetProfileInt=5
+  0 key Second
+  1 key Titled Program
+  2 value Score
+section after a backslash
+int number: returns=1 last=4242
+  GetProfileInt=5
+string text: returns=1 last=4242
+  GetProfileString length=3 text=Ada returned=1
+  0 key Second
+  1 key Titled Program
+  2 value Score
+  2 key Lead
+  3 value Score
+  3 value Name
+string entry removed: returns=1 last=4242
+string section removed: returns=0 last=4242
+  GetProfileInt=5
+  0 key Second
+  1 key Titled Program
+  2 value Score
+  2 key Lead
+  3 value Score
+section before a backslash
+int number: returns=1 last=4242
+  GetProfileInt=5
+string text: returns=1 last=4242
+  GetProfileString length=3 text=Ada returned=1
+  0 key Second
+  1 key Titled Program
+  2 value Score
+  2 key Lead
+  3 value Score
+  2 key Trail
+  3 value Score
+  3 value Name
+string entry removed: returns=1 last=4242
+string section removed: returns=1 last=4242
+  GetProfileInt=71
+  0 key Second
+  1 key Titled Program
+  2 value Score
+  2 key Lead
+  3 value Score
+  2 key Trail
+section with two backslashes
+int number: returns=0 last=4242
+  GetProfileInt=71
+string text: returns=0 last=4242
+  GetProfileString length=7 text=missing returned=1
+  0 key Second
+  1 key Titled Program
+  2 value Score
+  2 key Lead
+  3 value Score
+  2 key Trail
+string entry removed: returns=0 last=4242
+string section removed: returns=0 last=4242
+  GetProfileInt=71
+  0 key Second
+  1 key Titled Program
+  2 value Score
+  2 key Lead
+  3 value Score
+  2 key Trail
+section of a backslash
+int number: returns=1 last=4242
+  GetProfileInt=5
+string text: returns=1 last=4242
+  GetProfileString length=3 text=Ada returned=1
+  0 key Second
+  1 key Titled Program
+  2 value Score
+  2 value Name
+  2 key Lead
+  3 value Score
+  2 key Trail
+string entry removed: returns=1 last=4242
+string section removed: returns=1 last=4242
+  GetProfileInt=71
+  0 key Second
+  1 key Titled Program
+~CWinApp frees: application=1 key=1 profile=1
+~CWinApp changes: application=0 key=0 profile=0
+title resource=0 mode=e
+watching free
+names: application=(null) key=(null) profile=(null)
+SetRegistryKey frees: application=1 key=1 profile=1
+SetRegistryKey changes: application=0 key=1 profile=0
+names: application=(null) key=Historical Writer profile=(null)
+int before AfxWinMain: returns=1 last=4242
+  GetProfileInt=1
+  0 key Early
+  1 value Score
+names: application=PROFILE key=Historical Writer profile=PROFILE.INI
+  GetProfileInt=71
+int in InitInstance: returns=1 last=4242
+  0 key Early
+  1 value Score
+  0 key PROFILE.INI
+  1 key Early
+  1 key Later
+  2 value Score
+SetRegistryKey frees: application=0 key=1 profile=1
+SetRegistryKey changes: application=0 key=0 profile=1
+names: application=PROFILE key=Historical Writer profile=PROFILE
+int after a second SetRegistryKey: returns=1 last=4242
+  0 key Early
+  1 value Score
+  0 key PROFILE.INI
+  1 key Early
+  1 key Later
+  2 value Score
+  0 key PROFILE
+  1 key Last
+  2 value Score
+~CWinApp frees: application=1 key=1 profile=1
+~CWinApp changes: application=0 key=0 profile=0
+title resource=0 mode=n
+watching free
+names: application=Named Application key=(null) profile=(null)
+SetRegistryKey frees: application=0 key=1 profile=1
+SetRegistryKey changes: application=0 key=1 profile=1
+names: application=Named Application key=Historical Writer profile=Named Application
+int before AfxWinMain: returns=1 last=4242
+  GetProfileInt=1
+  0 key Named Application
+  1 key Early
+  2 value Score
+names: application=Named Application key=Historical Writer profile=Named Application
+  GetProfileInt=1
+int in InitInstance: returns=1 last=4242
+  0 key Named Application
+  1 key Early
+  2 value Score
+  1 key Later
+  2 value Score
+SetRegistryKey frees: application=0 key=1 profile=1
+SetRegistryKey changes: application=0 key=0 profile=0
+names: application=Named Application key=Historical Writer profile=Named Application
+int after a second SetRegistryKey: returns=1 last=4242
+  0 key Named Application
+  1 key Early
+  2 value Score
+  1 key Later
+  2 value Score
+  1 key Last
+  2 value Score
+~CWinApp frees: application=1 key=1 profile=1
+~CWinApp changes: application=0 key=0 profile=0
+title resource=1 mode=e
+watching free
+names: application=(null) key=(null) profile=(null)
+SetRegistryKey frees: application=1 key=1 profile=1
+SetRegistryKey changes: application=0 key=1 profile=0
+names: application=(null) key=Historical Writer profile=(null)
+int before AfxWinMain: returns=1 last=4242
+  GetProfileInt=1
+  0 key Early
+  1 value Score
+names: application=Titled Program key=Historical Writer profile=TITLED.INI
+  GetProfileInt=71
+int in InitInstance: returns=1 last=4242
+  0 key Early
+  1 value Score
+  0 key TITLED.INI
+  1 key Early
+  1 key Later
+  2 value Score
+SetRegistryKey frees: application=0 key=1 profile=1
+SetRegistryKey changes: application=0 key=0 profile=0
+names: application=Titled Program key=Historical Writer profile=Titled Program
+int after a second SetRegistryKey: returns=1 last=4242
+  0 key Early
+  1 value Score
+  0 key TITLED.INI
+  1 key Early
+  1 key Later
+  2 value Score
+  0 key Titled Program
+  1 key Last
+  2 value Score
+~CWinApp frees: application=1 key=1 profile=1
+~CWinApp changes: application=0 key=0 profile=0
 done

@@ -1,7 +1,7 @@
 //! Disk-backed CFile and buffered CArchive loads. See
 //! fixtures/probe-mfc42-disk for the Windows 98 SE observations.
 
-use super::super::{fatal, kernel32, seh};
+use super::super::{fatal, kernel32, last_error, seh, set_last_error};
 use super::exceptions::{self, Kind};
 use super::{Cpu, address, assign, empty, get, index, msvcrt, process, put, release, stubs};
 
@@ -327,6 +327,7 @@ fn check_load(cpu: &mut Cpu, ar: u32) -> Option<u32> {
     let end = get(cpu, ar + 40);
     if !is_disk(cpu, file)
         || get(cpu, ar + 20) != 1
+        || size == 0
         || cur < start
         || end < cur
         || end - start > size
@@ -374,11 +375,24 @@ pub(super) fn read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(0);
     }
     let file = check_load(cpu, ar)?;
-    // As for the window, before anything is taken.
-    if !cpu.bus.guest_probe(data, count as usize, true) {
+    let size = get(cpu, ar + 28);
+    // As for the window, before anything is taken: the part of the buffer
+    // that the call writes, which can be less than `count` at the file's
+    // end, and what ReadFile gets.
+    let left = get(cpu, ar + 40) - get(cpu, ar + 36);
+    let h = get(cpu, file + 4);
+    let error = last_error(cpu);
+    let at = kernel(cpu, "SetFilePointer", &[h, 0, 0, 1])?;
+    let there = left.saturating_add(length(cpu, file)?.saturating_sub(at));
+    set_last_error(cpu, error);
+    let direct = count.saturating_sub(left) / size * size;
+    let written = match direct {
+        0 => count.min(there),
+        direct => count.min(there).max(left + direct),
+    };
+    if !cpu.bus.guest_probe(data, written as usize, true) {
         return None;
     }
-    let size = get(cpu, ar + 28);
     let first = copy_window(cpu, ar, data, count)?;
     let rest = count - first;
     if rest == 0 {

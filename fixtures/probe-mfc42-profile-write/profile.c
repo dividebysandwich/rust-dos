@@ -52,10 +52,64 @@ static DWORD call(WORD ord, void *self, int argc, DWORD a, DWORD b, DWORD c,
 static DWORD app[256], av[41];
 static char longer[5001];
 
+static char *shown(DWORD text) { return text ? (char *)text : "(null)"; }
 static void names(void) {
-  line("names: application=%s key=%s profile=%s", (char *)app[APP_NAME],
-       app[REGISTRY_KEY] ? (char *)app[REGISTRY_KEY] : "(null)",
-       (char *)app[PROFILE_NAME]);
+  line("names: application=%s key=%s profile=%s", shown(app[APP_NAME]),
+       shown(app[REGISTRY_KEY]), shown(app[PROFILE_NAME]));
+}
+
+/* MFC42's own calls of MSVCRT's free, seen through its import table. The
+   built-in MFC42 has none. */
+static void(__cdecl *real_free)(void *);
+static DWORD freed[64];
+static int frees;
+static void __cdecl seen_free(void *p) {
+  if (frees < 64) freed[frees++] = ptr(p);
+  real_free(p);
+}
+static void watch_frees(void) {
+  BYTE *base = (BYTE *)mfc;
+  IMAGE_NT_HEADERS *nt = (void *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
+  DWORD at = nt->OptionalHeader.DataDirectory[1].VirtualAddress, old;
+  DWORD hook = ptr(seen_free), *slot;
+  IMAGE_IMPORT_DESCRIPTOR *d = (void *)(base + at);
+  real_free = (void(__cdecl *)(void *))GetProcAddress(
+      GetModuleHandleA("MSVCRT.DLL"), "free");
+  if (!at || !real_free) return;
+  for (; d->Name; d++)
+    for (slot = (DWORD *)(base + d->FirstThunk); *slot; slot++)
+      if (*slot == ptr(real_free)) {
+        VirtualProtect(slot, 4, PAGE_READWRITE, &old);
+        *slot = hook;
+        line("watching free");
+        return;
+      }
+}
+static int was_freed(DWORD p) {
+  int i;
+  for (i = 0; i < frees; i++)
+    if (freed[i] == p) return 1;
+  return 0;
+}
+/* What a call does with the texts that the three fields had before it. */
+static DWORD had[3];
+static void before(void) {
+  had[0] = app[APP_NAME];
+  had[1] = app[REGISTRY_KEY];
+  had[2] = app[PROFILE_NAME];
+  frees = 0;
+}
+static void after(char *tag) {
+  line("%s frees: application=%d key=%d profile=%d", tag, was_freed(had[0]),
+       was_freed(had[1]), was_freed(had[2]));
+  line("%s changes: application=%d key=%d profile=%d", tag,
+       app[APP_NAME] != had[0], app[REGISTRY_KEY] != had[1],
+       app[PROFILE_NAME] != had[2]);
+}
+static void set_key(char *key) {
+  before();
+  call(6117, app, 1, ptr(key), 0, 0, 0);
+  after("SetRegistryKey");
 }
 static void write_int(char *tag, char *section, char *entry, DWORD value) {
   DWORD r = call(6402, app, 3, ptr(section), ptr(entry), value, 0);
@@ -166,10 +220,41 @@ static void to_file(void) {
   ini("Example", "Score");
   write_text("no section there", "Absent", NULL, NULL);
 }
+/* KERNEL32's own call, for the last error of the one that makes a file. */
+static void made(char *tag, char *name, char *entry, char *text) {
+  DWORD r;
+  SetLastError(4242);
+  r = WritePrivateProfileStringA("Example", entry, text, name);
+  last = GetLastError();
+  line("WritePrivateProfileString %s: returns=%d last=%d attributes=%x", tag, r,
+       last, GetFileAttributesA(name));
+}
+static void files(void) {
+  static char one[] = "C:\\PROFILE1.INI", two[] = "C:\\PROFILE2.INI";
+  DWORD r;
+  made("makes a file", one, "Name", "Ada");
+  made("changes it", one, "Name", "Bob");
+  made("changes nothing", one, "Name", "Bob");
+  made("adds an entry", one, "Other", "Ada");
+  made("removes an entry", one, "Other", NULL);
+  made("removes from no file", two, "Name", NULL);
+  DeleteFileA(one);
+  DeleteFileA(two);
+  SetLastError(4242);
+  r = WritePrivateProfileSectionA("Example", "Name=Ada\0", one);
+  last = GetLastError();
+  line("WritePrivateProfileSection makes a file: returns=%d last=%d", r, last);
+  SetLastError(4242);
+  r = WritePrivateProfileStructA("Example", "Name", "Ada", 3, two);
+  last = GetLastError();
+  line("WritePrivateProfileStruct makes a file: returns=%d last=%d", r, last);
+  DeleteFileA(one);
+  DeleteFileA(two);
+}
 
 static void to_registry(void) {
   char vendor[] = "Historical Writer";
-  call(6117, app, 1, ptr(vendor), 0, 0, 0);
+  set_key(vendor);
   vendor[0] = 'X';
   names();
   write_text("no section there", "Absent", NULL, NULL);
@@ -219,10 +304,52 @@ static void entries(char *name) {
   write_text("no section, no entry", NULL, NULL, NULL);
   tree(vendor_key, 0);
 }
+/* Sections without a name, and with a backslash at an end. */
+static void odd_section(char *tag, char *section) {
+  line("section %s", tag);
+  write_int("number", section, "Score", 5);
+  read_int(section, "Score");
+  write_text("text", section, "Name", "Ada");
+  read_text(section, "Name", "missing");
+  tree(vendor_key, 0);
+  write_text("entry removed", section, "Name", NULL);
+  write_text("section removed", section, NULL, NULL);
+  read_int(section, "Score");
+  tree(vendor_key, 0);
+}
+static void odd_sections(void) {
+  odd_section("NULL", NULL);
+  odd_section("after a backslash", "\\Lead");
+  odd_section("before a backslash", "Trail\\");
+  odd_section("with two backslashes", "Up\\\\Down");
+  odd_section("of a backslash", "\\");
+}
+
+/* Calls before AfxWinMain, which names the application. */
+static void early(void) {
+  names();
+  set_key("Historical Writer");
+  names();
+  write_int("before AfxWinMain", "Early", "Score", 1);
+  read_int("Early", "Score");
+  tree(vendor_key, 0);
+}
+static DWORD __fastcall init_early(DWORD *self) {
+  names();
+  read_int("Early", "Score");
+  write_int("in InitInstance", "Later", "Score", 2);
+  tree(vendor_key, 0);
+  set_key("Historical Writer");
+  names();
+  write_int("after a second SetRegistryKey", "Last", "Score", 3);
+  tree(vendor_key, 0);
+  return FALSE;
+}
 static DWORD __fastcall init(DWORD *self) {
   int i;
   DWORD own;
   for (i = 0; i < 5000; i++) longer[i] = 'a' + i % 26;
+  files();
   to_file();
   to_registry();
   entries((char *)app[PROFILE_NAME]);
@@ -233,47 +360,59 @@ static DWORD __fastcall init(DWORD *self) {
   read_int("Example", "Score");
   app[PROFILE_NAME] = own;
   tree(vendor_key, 0);
-  call(6117, app, 1, ptr("Historical Writer\\Second"), 0, 0, 0);
+  set_key("Historical Writer\\Second");
   names();
   write_int("under a second key", "Example", "Score", 7);
   tree(vendor_key, 0);
   write_text("empty section, no entry", "", NULL, NULL);
   tree(vendor_key, 0);
+  RegDeleteKeyA(HKEY_CURRENT_USER, vendor_key);
+  odd_sections();
   return FALSE;
 }
 
+/* Run `command` to its end, which writes on in the same log. */
+static void run(char *command) {
+  static STARTUPINFOA si;
+  PROCESS_INFORMATION pi;
+  si.cb = sizeof si;
+  if (CreateProcessA(NULL, command, NULL, NULL, FALSE, 0, NULL, "C:\\", &si,
+                     &pi))
+    WaitForSingleObject(pi.hProcess, INFINITE);
+  SetFilePointer(file, 0, NULL, FILE_END);
+}
 void start(void) {
   HMODULE exe = GetModuleHandleA(NULL);
-  char path[MAX_PATH], *p;
+  char *p = GetCommandLineA();
   int i, titled;
-  DWORD n;
-  STARTUPINFOA si;
-  PROCESS_INFORMATION pi;
+  char mode = 0;
   titled = FindResourceA(exe, MAKEINTRESOURCEA(0xe01), RT_STRING) != NULL;
+  for (; *p; p++)
+    if (*p == '/') mode = p[1];
   file = CreateFileA("C:\\PROFILE.TXT", GENERIC_WRITE,
                      FILE_SHARE_READ | FILE_SHARE_WRITE, NULL,
-                     titled ? OPEN_EXISTING : CREATE_NEW, 0, NULL);
+                     titled || mode ? OPEN_EXISTING : CREATE_NEW, 0, NULL);
   if (file == INVALID_HANDLE_VALUE) ExitProcess(6);
   SetFilePointer(file, 0, NULL, FILE_END);
   mfc = LoadLibraryA("MFC42.DLL");
   if (!mfc) ExitProcess(1);
-  line("title resource=%d", titled);
-  call(561, app, 1, 0, 0, 0, 0);
+  line("title resource=%d mode=%c", titled, mode ? mode : '-');
+  watch_frees();
+  call(561, app, 1, mode == 'n' ? ptr("Named Application") : 0, 0, 0, 0);
   for (i = 0; i < 41; i++) av[i] = ((DWORD *)app[0])[i];
-  av[22] = ptr(init);
+  av[22] = mode ? ptr(init_early) : ptr(init);
   app[0] = ptr(av);
+  if (mode) early();
   ((DWORD(WINAPI *)(HMODULE, DWORD, char *, DWORD))fn(1576))(exe, 0, "", 1);
+  before();
   call(815, app, 0, 0, 0, 0, 0);
+  after("~CWinApp");
   RegDeleteKeyA(HKEY_CURRENT_USER, vendor_key);
-  if (!titled) {
-    for (n = 0; n < sizeof si; n++) ((BYTE *)&si)[n] = 0;
-    si.cb = sizeof si;
-    if (CreateProcessA("C:\\TITLED.EXE", NULL, NULL, NULL, FALSE, 0, NULL,
-                       "C:\\", &si, &pi))
-      WaitForSingleObject(pi.hProcess, INFINITE);
-    else
-      SetLastError(0);
-    SetFilePointer(file, 0, NULL, FILE_END);
+  if (!titled && !mode) {
+    run("C:\\TITLED.EXE");
+    run("C:\\PROFILE.EXE /early");
+    run("C:\\PROFILE.EXE /named");
+    run("C:\\TITLED.EXE /early");
     line("done");
   }
   CloseHandle(file);

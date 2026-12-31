@@ -808,6 +808,7 @@ fn store(
             return Some(FALSE);
         }
     };
+    let new = text.is_none();
     let old = text.as_deref().unwrap_or_default();
     let mut sections = parse(old);
     if !change(&mut sections) && text.is_some() {
@@ -823,7 +824,14 @@ fn store(
         .disk
         .long_name_call(|disk| disk.replace_whole_file(&path, &data));
     match file_trouble::note_dos(cpu, Asked::Create, &path, written) {
-        Ok(()) => Some(TRUE),
+        Ok(()) => {
+            // A call that makes the file succeeds, with the last error of
+            // looking for it (fixtures/probe-mfc42-profile-write).
+            if new {
+                set_error(cpu, ERROR_FILE_NOT_FOUND);
+            }
+            Some(TRUE)
+        }
         Err(code) => {
             set_error(cpu, code as u32);
             Some(FALSE)
@@ -1639,6 +1647,16 @@ mod tests {
             Some(TRUE)
         );
         assert!(std::fs::read(dir.join("SECT.INI")).unwrap().is_empty());
+        // Making the file leaves the error of looking for it, and a write
+        // to one that is there leaves the last error alone
+        // (fixtures/probe-mfc42-profile-write).
+        assert_eq!(crate::win32::last_error(&mut cpu), ERROR_FILE_NOT_FOUND);
+        set_error(&mut cpu, 4242);
+        assert_eq!(
+            write_private_profile_string_a(&mut cpu, &[section, key, section, file]),
+            Some(TRUE)
+        );
+        assert_eq!(crate::win32::last_error(&mut cpu), 4242);
 
         cpu.bus.guest_write_bytes(file, b"C:\\KEY.INI\0");
         assert_eq!(

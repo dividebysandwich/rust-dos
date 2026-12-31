@@ -6,7 +6,7 @@
 use super::super::registry::{self, HKEY_CURRENT_USER, Open, REG_DWORD, REG_SZ};
 use super::disk::kernel;
 use super::thread::{PROFILE_NAME, REGISTRY_KEY};
-use super::{APP_NAME, Cpu, assign, copy_name, empty, get, msvcrt, process, put, state};
+use super::{APP_NAME, Cpu, assign, copy_name, empty, get, msvcrt, put, state};
 use crate::dosstr::from_bytes;
 
 /// Where a machine saved by a version without the application's own field
@@ -58,18 +58,16 @@ fn app_key(cpu: &mut Cpu) -> Option<Option<String>> {
         return Some(None);
     }
     let vendor = from_bytes(&msvcrt::cstr(cpu, vendor)?);
-    // The program may have put another name there. Before AfxWinMain gives
-    // the application its name, there is none.
-    let name = match get(cpu, app.wrapping_add(field)) {
-        0 => {
-            let exe = &process(cpu).name;
-            exe.rsplit_once('.')
-                .map_or(exe.as_str(), |(stem, _)| stem)
-                .to_string()
+    // The program may have put another name there. Before AfxWinMain names
+    // an application that has no name of its own, there is none, and the
+    // sections are the vendor key's own.
+    Some(Some(match get(cpu, app.wrapping_add(field)) {
+        0 => format!("Software\\{vendor}"),
+        name => {
+            let name = from_bytes(&msvcrt::cstr(cpu, name)?);
+            format!("Software\\{vendor}\\{name}")
         }
-        name => from_bytes(&msvcrt::cstr(cpu, name)?),
-    };
-    Some(Some(format!("Software\\{vendor}\\{name}")))
+    }))
 }
 
 /// The key at `path` for the current user, made if it isn't there.
@@ -79,6 +77,17 @@ fn open_key(cpu: &mut Cpu, path: &str) -> Option<u32> {
         return None;
     };
     Some(registry.create(user, path).0)
+}
+
+/// The key of `section` in the application's key `app`, both made if they
+/// aren't there. A backslash at the name's start or end changes nothing,
+/// but Windows refuses two in a row, and makes only the application's key.
+fn section_key(cpu: &mut Cpu, app: &str, section: &str) -> Option<u32> {
+    let key = open_key(cpu, app)?;
+    if section.contains("\\\\") {
+        return None;
+    }
+    Some(registry::get(cpu).create(key, section).0)
 }
 
 /// A section or an entry's name, where NULL names a key's default value.
@@ -94,7 +103,7 @@ fn name(cpu: &mut Cpu, at: u32) -> Option<String> {
 fn read(cpu: &mut Cpu, app: &str, section: u32, entry: u32) -> Option<Option<Vec<u8>>> {
     let section = name(cpu, section)?;
     let entry = name(cpu, entry)?;
-    let Some(key) = open_key(cpu, &format!("{app}\\{section}")) else {
+    let Some(key) = section_key(cpu, app, &section) else {
         return Some(None);
     };
     let value = registry::get(cpu).value(key, &entry);
@@ -188,14 +197,16 @@ pub(super) fn write_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let Some(key) = open_key(cpu, &app) else {
             return Some(0);
         };
-        // An empty name stands for the application's own key, but
-        // RegDeleteKey refuses NULL and a name after a backslash.
-        let refused = null || section.starts_with('\\');
+        // An empty name or a lone backslash stands for the application's
+        // own key, but RegDeleteKey refuses NULL, a name after a backslash
+        // and two backslashes in a row.
+        let section = if section == "\\" { "" } else { &section };
+        let refused = null || section.starts_with('\\') || section.contains("\\\\");
         let registry = registry::get(cpu);
         let found = if refused {
             None
         } else {
-            registry.find(key, &section)
+            registry.find(key, section)
         };
         if let Some(section) = found {
             registry.delete(section);
@@ -203,7 +214,7 @@ pub(super) fn write_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         found.is_some()
     } else {
         let entry = name(cpu, entry)?;
-        let Some(key) = open_key(cpu, &format!("{app}\\{section}")) else {
+        let Some(key) = section_key(cpu, &app, &section) else {
             return Some(0);
         };
         registry::get(cpu).delete_value(key, &entry)
@@ -222,7 +233,7 @@ fn set(
 ) -> Option<u32> {
     let section = name(cpu, section)?;
     let entry = name(cpu, entry)?;
-    let Some(key) = open_key(cpu, &format!("{app}\\{section}")) else {
+    let Some(key) = section_key(cpu, app, &section) else {
         return Some(0);
     };
     registry::get(cpu).set_value(key, &entry, kind, data);

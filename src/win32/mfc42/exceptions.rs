@@ -321,10 +321,7 @@ pub(super) fn box_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let show = user32::address_of(cpu, "MessageBoxA");
                 Next::call(show, &t.vars[2..6], 1)
             }
-            _ => {
-                super::super::set_last_error(cpu, 0);
-                Next::Done(value)
-            }
+            _ => Next::Done(value),
         };
     }
     match t.step {
