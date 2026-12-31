@@ -5,7 +5,9 @@ looks for its CD, it checks through KERNEL32's module handle that
 KERNEL32 looks like Windows' own: how far into it the functions it
 imports are, and the SizeOfCode in its header. The built-in KERNEL32 was
 a few pages long, so the game never looked for the CD and said that it
-can't run without one.
+can't run without one. That was found by following the game's
+instructions from its call of GetModuleHandleA to where the runs on
+Windows 98 SE and on the built-in Windows part.
 
 `imgshape.c` logs, for KERNEL32, USER32, GDI32 and ADVAPI32 as they are
 in memory, the sizes in the header, the export and import directories'

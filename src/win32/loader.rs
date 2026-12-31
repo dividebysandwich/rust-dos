@@ -11,7 +11,8 @@
 use super::forwarders;
 use super::heap::Heap;
 use super::memory::{
-    GRANULARITY, Memory, PAGE, PAGE_READWRITE, PRIVATE, SHARED, SYSTEM, USER, WRITABLE,
+    GRANULARITY, Memory, PAGE, PAGE_READONLY, PAGE_READWRITE, PRIVATE, SHARED, SYSTEM, USER,
+    WRITABLE,
 };
 use super::stubs::{self, STUB};
 use super::system::{self, SYSTEM_BLOCK_PAGES};
@@ -1018,7 +1019,15 @@ fn attach_builtin(
         Some(bytes) => bytes.to_vec(),
         None => built.data.clone(),
     };
-    let size = built.headers.size_of_image.max(data.len() as u32);
+    // An older image also gets the pages of the variables added since.
+    // KERNEL32 has no variables, and an older one of it keeps the size its
+    // header gives: only the image of now has Windows' (`stubs::Shape`).
+    let size = if stubs::has_shape(dll) {
+        data.len() as u32
+    } else {
+        built.headers.size_of_image.max(data.len() as u32)
+    };
+    let zeros = |bytes: &[u8]| bytes.iter().all(|&b| b == 0);
     // Its own region, of an earlier load, starts at its base and has stub
     // pages. Anything else of the process's at this address keeps it, and
     // the load fails.
@@ -1036,15 +1045,18 @@ fn attach_builtin(
     }
     for page in (dll.base..dll.base + size).step_by(PAGE as usize) {
         if memory.entry(bus, page).is_none_or(|entry| entry == 0) {
-            memory.commit(bus, page, PAGE, USER)?;
-            // KERNEL32 has the size of Windows' (`stubs::Shape`), most of
-            // it empty: pages with no stub in them would only make the
-            // search for a call's page longer (`in_stub_page`).
+            // Most of KERNEL32's image is zeros, as it has the size of
+            // Windows' (`stubs::Shape`). Each process has an image of its
+            // own, so those pages take no physical memory until a program
+            // reads them. No call comes from one, so the search for a
+            // call's page (`in_stub_page`) leaves them out.
             let at = (page - dll.base) as usize;
-            let bytes = data.get(at..data.len().min(at + PAGE as usize));
-            if index != 0 || bytes.is_some_and(|b| b.iter().any(|&b| b != 0)) {
-                process.stub_pages.push(memory.translate(bus, page)? >> 12);
+            if stubs::has_shape(dll) && zeros(&data[at..data.len().min(at + PAGE as usize)]) {
+                memory.commit_paged(bus, page, PAGE, PAGE_READONLY)?;
+                continue;
             }
+            memory.commit(bus, page, PAGE, USER)?;
+            process.stub_pages.push(memory.translate(bus, page)? >> 12);
         }
     }
     // Read only but for its variables, which can be where an older image
@@ -1060,7 +1072,15 @@ fn attach_builtin(
     if dll.name == "D3DRM.DLL" {
         extend_d3drm(bus, memory, &mut process.stub_pages, dll.base, &data)?;
     }
-    memory.write(bus, dll.base, &data)?;
+    // A write to a page in the page file would keep its zeros there.
+    for (i, bytes) in data.chunks(PAGE as usize).enumerate() {
+        let page = dll.base + i as u32 * PAGE;
+        if zeros(bytes) {
+            memory.zero(bus, page, bytes.len() as u32);
+        } else {
+            memory.write(bus, page, bytes)?;
+        }
+    }
     super::stub_tables::attached(bus, process, index);
     process.modules.push(Module {
         name: dll.name.to_string(),
@@ -2382,6 +2402,46 @@ mod tests {
             assert_eq!(super::peek_32(bus, &memory, addr), Some(base + 0x4000));
             process.modules.clear();
         }
+    }
+
+    /// The pages of KERNEL32's image that are zeros, most of the size it
+    /// has as Windows' own has, take no physical memory from a process
+    /// until its program reads them. They read as zeros, and no call is
+    /// looked for in them.
+    #[test]
+    fn kernel32s_pages_of_zeros_take_no_memory_until_read() {
+        use super::super::memory::{self, Memory, PAGE, PAGE_READONLY, PageIn, Pool, protection};
+        use super::super::version::WindowsVersion;
+
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let bus = &mut cpu.bus;
+        bus.win32.pool = Pool::take(bus, 0x40_0000);
+        bus.win32.os = WindowsVersion::Win98Se;
+        let mut memory = Memory::new(bus).unwrap();
+        let mut process = super::Process::default();
+        let before = bus.win32.pool.as_ref().unwrap().available();
+        let base = super::attach_builtin(bus, &mut memory, &mut process, 0).unwrap();
+        let taken = before - bus.win32.pool.as_ref().unwrap().available();
+
+        let image = stubs::image(0, WindowsVersion::Win98Se).data;
+        let pages: Vec<&[u8]> = image.chunks(PAGE as usize).collect();
+        let zeros = |page: &&[u8]| page.iter().all(|&b| b == 0);
+        let used = pages.iter().filter(|page| !zeros(page)).count();
+        assert!(used < pages.len() / 4, "{used} pages used");
+        // The image's pages that aren't zeros, and a page table.
+        assert!(taken <= (used as u32 + 1) * PAGE, "{taken:X}h bytes taken");
+        assert_eq!(process.stub_pages.len(), used);
+        assert_eq!(process.modules[0].size, image.len() as u32);
+        assert!(super::peek(bus, &memory, base, image.len()).unwrap() == image);
+
+        let first = pages.iter().position(zeros).unwrap() as u32;
+        let page = base + first * PAGE;
+        let access =
+            |bus: &crate::bus::Bus, memory: &Memory| protection(memory.entry(bus, page).unwrap());
+        assert_eq!(access(bus, &memory), Some(PAGE_READONLY));
+        assert_eq!(memory::page_in(bus, memory.cr3, page), PageIn::Done);
+        assert_eq!(access(bus, &memory), Some(PAGE_READONLY));
+        assert_eq!(super::peek_32(bus, &memory, page), Some(0));
     }
 
     /// The lines of fixtures/probe-dos-command-line on Windows 98 SE: a

@@ -16,9 +16,10 @@
 //! ends, which `stub_tables.rs` holds them to.
 //!
 //! KERNEL32's image has the size and the place for its code that Windows'
-//! has (`Shape`), with the functions it exports there. Programs measure
-//! it: Monaco Grand Prix Racing Simulation 2 looks for its CD only when
-//! the functions it imports are as far into KERNEL32 as Windows' are.
+//! has (`Shape`), with the functions it exports there, though not at the
+//! addresses Windows has them at. Programs measure it: Monaco Grand Prix
+//! Racing Simulation 2 didn't look for its CD while the functions it
+//! imports were in KERNEL32's first pages.
 //!
 //! A few functions are x86 code instead (`Conv::Code`), as Windows has
 //! them: the code goes after the stubs and vtables, the export points at
@@ -289,14 +290,16 @@ fn shape(dll: &Dll, version: super::version::WindowsVersion) -> Option<Shape> {
 }
 
 /// Whether `dll` has a `Shape`. It can have no vtables or variables.
-fn has_shape(dll: &Dll) -> bool {
+pub(super) fn has_shape(dll: &Dll) -> bool {
     dll.name == "KERNEL32.DLL"
 }
 
-/// The address of the stub of function `api` of `dll` that its export
-/// points at, for a DLL that has two of each (`shape`).
-pub(super) fn exported_stub(dll: &Dll, api: usize) -> Option<u32> {
-    has_shape(dll).then(|| dll.base + TEXT_RVA + api as u32 * STUB)
+/// The address of the second stub of a function of `dll`, which its
+/// export points at, by the address `first` of the one in the first
+/// section (`stub_address`): for a DLL whose functions have two each
+/// (`shape`).
+pub(super) fn exported_stub(dll: &Dll, first: u32) -> Option<u32> {
+    has_shape(dll).then(|| first + (TEXT_RVA - CODE_RVA))
 }
 
 /// The built-in DLL a program's import of `name` names: "KERNEL32.DLL",
@@ -1270,10 +1273,10 @@ mod tests {
 
     /// A program that measures KERNEL32, as Monaco Grand Prix Racing
     /// Simulation 2 does before it looks for its CD, finds the size of
-    /// Windows' own in the header and each export where that has its code
-    /// (fixtures/probe-dll-image-layout). Each still runs its function,
-    /// and the stubs Rust knows the addresses of stay in the first page
-    /// of code.
+    /// Windows' own in the header and each export in `.text`, which ends
+    /// where that of Windows does (fixtures/probe-dll-image-layout). Each
+    /// still runs its function, and the stubs Rust knows the addresses of
+    /// stay in the first section.
     #[test]
     fn kernel32_has_the_shape_of_windows_own() {
         use super::super::version::WindowsVersion::*;
@@ -1291,8 +1294,7 @@ mod tests {
             for (i, api) in dll.apis.iter().enumerate() {
                 let low = (stub_address(0, i) - dll.base) as usize;
                 assert_eq!(low, 0x1000 + 8 * i);
-                if api.ordinal == 0
-                    || !super::super::version::exports(version, dll.name, api.name)
+                if api.ordinal == 0 || !super::super::version::exports(version, dll.name, api.name)
                 {
                     continue;
                 }
