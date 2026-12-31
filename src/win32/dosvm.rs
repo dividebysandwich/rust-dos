@@ -220,6 +220,9 @@ pub struct Session {
     /// The process id of the DOS program whose DOS box it runs in, started
     /// by a console program there; 0 in a DOS box of its own.
     dos_box: crate::savestate::Since<{ children::CHILDREN_SAVED }, u32>,
+    /// The console of the console program that started it, in which it runs;
+    /// 0 in one of its own.
+    console: crate::savestate::Since<{ children::CHILDREN_SAVED }, u32>,
     /// The PSP of the program that its EXEC started, by which its DOS
     /// processes are told from those of other DOS programs
     /// (`end_processes`). 0 until EXEC has loaded that.
@@ -1028,11 +1031,17 @@ pub(crate) fn stands(win32: &super::Win32, session: &Session) -> bool {
     children::waits(win32, session) || !is_last(win32, session)
 }
 
+/// Whether two DOS programs run in one DOS box, or in one console of a
+/// console program that a Windows program started.
+fn together(win32: &super::Win32, one: &Session, other: &Session) -> bool {
+    one.root(win32) == other.root(win32) || *one.console != 0 && *one.console == *other.console
+}
+
 /// Whether the DOS program `session` is the one started last of those that
-/// run in its DOS box. Ids go up.
+/// run in its DOS box or console. Ids go up.
 fn is_last(win32: &super::Win32, session: &Session) -> bool {
-    let (root, own) = (session.root(win32), id_of(win32, session.process));
-    let mut others = started(win32).filter(|other| other.root(win32) == root);
+    let own = id_of(win32, session.process);
+    let mut others = started(win32).filter(|other| together(win32, session, other));
     !others.any(|other| id_of(win32, other.process) > own)
 }
 
@@ -1842,6 +1851,7 @@ pub fn spawn(
         foreground: crate::savestate::Since(queue),
         foreground_window: crate::savestate::Since(window),
         dos_box: crate::savestate::Since(dos_box),
+        console: crate::savestate::Since(console.unwrap_or(0)),
         std: crate::savestate::Since(std),
         ..Session::default()
     });
@@ -1935,14 +1945,13 @@ fn can_start(win32: &super::Win32) -> bool {
 /// runs, in the Windows threads' turn (`shares`), with enough conventional
 /// memory: a program that has taken nearly all of it, as a game does, runs
 /// alone, and the other waits for its end. So does one of the same DOS box
-/// (`stands`).
+/// or console (`stands`), as on Windows 98 SE (case k21).
 fn fits_beside(cpu: &mut Cpu, session: usize) -> bool {
     let win32 = &cpu.bus.win32;
     let Some(session) = win32.dosvm.waiting.get(session) else {
         return false;
     };
-    let root = session.root(win32);
-    let in_box = started(win32).filter(|other| other.root(win32) == root);
+    let in_box = started(win32).filter(|other| together(win32, session, other));
     let box_waits = in_box.into_iter().all(|other| stands(win32, other));
     box_waits
         && windows_turn(&cpu.bus.win32)
@@ -2297,6 +2306,7 @@ crate::state_fields!(Session {
     exec_saved,
     children,
     dos_box,
+    console,
     child,
     std,
     ends,

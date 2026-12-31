@@ -382,7 +382,13 @@ fn make_pe(
     win32.objects.hold(created.process.0);
     let pid = created.process.1;
     if let Some(process) = win32.processes.iter_mut().find(|p| p.id == pid) {
-        let redirected = std.iter().any(Option::is_some);
+        // NUL and the other devices are the console's to it (cases z5, d6).
+        let objects = &win32.objects;
+        let redirected = std.iter().flatten().any(|&id| {
+            let kind = objects.get(id).map(|object| &object.kind);
+            !matches!(kind, Some(object::Kind::File { share, .. })
+                if share & object::CONSOLE_DEVICE != 0)
+        });
         process.startup = startup_for_dos_child(console, redirected, process.std);
     }
     if !console {

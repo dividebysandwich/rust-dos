@@ -58,6 +58,8 @@ const SEE_MASK_IDLIST: u32 = 0x4;
 const SEE_MASK_NOCLOSEPROCESS: u32 = 0x40;
 const SEE_MASK_DOENVSUBST: u32 = 0x200;
 const SEE_MASK_NO_CONSOLE: u32 = 0x8000;
+/// Not one of Windows': the request is START.EXE's (`start`).
+const FROM_START: u32 = 0x8000_0000;
 
 /// The extensions of files that are programs, as win.ini's
 /// [windows] programs= lists them.
@@ -324,7 +326,12 @@ fn run(cpu: &mut Cpu, line: &str, directory: &str, show: u32, mask: u32) -> Resu
     let moved = !directory.is_empty() && files::change_directory(cpu, &directory).is_ok();
     cpu.bus
         .log_string(&format!("[W32] ShellExecute runs {}", line));
-    let started = files::run(cpu, line, show, mask & SEE_MASK_NO_CONSOLE == 0);
+    let how = files::Start {
+        show,
+        apart: mask & SEE_MASK_NO_CONSOLE == 0,
+        from_start: mask & FROM_START != 0,
+    };
+    let started = files::run(cpu, line, how);
     if moved {
         directories::put_back(cpu, before);
     }
@@ -583,7 +590,7 @@ pub(in crate::win32) fn start(
     show: u32,
 ) -> Result<Option<u32>, u32> {
     let request = Request {
-        mask: SEE_MASK_NOCLOSEPROCESS,
+        mask: SEE_MASK_NOCLOSEPROCESS | FROM_START,
         file: file.to_string(),
         parameters: parameters.to_string(),
         show,

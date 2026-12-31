@@ -1506,12 +1506,24 @@ pub mod files {
             .map_err(|e| e as u32)
     }
 
-    /// CreateProcessA for the command line `line`, its first window
-    /// shown as `show` says, and with a console of its own if it is
-    /// `apart`: a handle of the new process, or the error.
-    pub fn run(cpu: &mut Cpu, line: &str, show: u32, apart: bool) -> Result<u32, u32> {
-        let startup = super::process::startup_showing(show as u16);
-        let flags = if apart {
+    /// How `run` starts a program: with its first window shown as `show`
+    /// says, with a console of its own if it is `apart`, and with
+    /// STARTUPINFO's flags of a program that START.EXE started, if
+    /// `from_start`.
+    pub struct Start {
+        pub show: u32,
+        pub apart: bool,
+        pub from_start: bool,
+    }
+
+    /// CreateProcessA for the command line `line`: a handle of the new
+    /// process, or the error.
+    pub fn run(cpu: &mut Cpu, line: &str, how: Start) -> Result<u32, u32> {
+        let mut startup = super::process::startup_showing(how.show as u16);
+        if how.from_start {
+            super::process::mark_from_dos(&mut startup);
+        }
+        let flags = if how.apart {
             super::process::CREATE_NEW_CONSOLE
         } else {
             0

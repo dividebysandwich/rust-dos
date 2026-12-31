@@ -1684,11 +1684,17 @@ fn environment_at(cpu: &Cpu, block: u16) -> Vec<String> {
 }
 
 /// The environment that LoadModule's or EXEC's parameter block gives a
-/// Win16 program with `selector`: None for 0, and for a selector that isn't
-/// there, which is our choice.
+/// Win16 program with `selector`: None for 0. A selector that isn't there
+/// stands for the system's, which is our choice. On Windows 98 SE a freed
+/// block still had its variables (cases ya and yd of
+/// fixtures/probe-dos-starts-windows).
 pub(super) fn given_environment(cpu: &Cpu, selector: u16) -> Option<Vec<String>> {
     let there = super::segment_room(cpu, (selector as u32) << 16) != 0;
-    (selector != 0 && there).then(|| environment_at(cpu, selector))
+    match (selector, there) {
+        (0, _) => None,
+        (_, true) => Some(environment_at(cpu, selector)),
+        (_, false) => Some(system_environment(cpu, Vec::new())),
+    }
 }
 
 /// The environment of a Win16 program that a task with `environment` starts:

@@ -1824,9 +1824,9 @@ pub fn print_error(cpu: &mut Cpu, s: &str) {
 }
 
 /// Write `text` to the running secondary COMMAND.COM's standard output (1)
-/// or error (2): false if that is the console (`Cpu::shell_output`).
+/// or error (2): false if that is the console (`Cpu::shell_files`).
 fn print_to_shells_file(cpu: &mut Cpu, handle: u16, text: &[u8]) -> bool {
-    let Some(sft) = cpu.shell_output[handle as usize - 1] else {
+    let Some(sft) = cpu.shell_files[handle as usize] else {
         return false;
     };
     if !text.is_empty() {
@@ -2095,7 +2095,7 @@ fn print_cells(cpu: &mut Cpu, text: impl Iterator<Item = u8>, attr: u8) {
         captured.extend(text);
         return;
     }
-    if cpu.shell_output[0].is_some() {
+    if cpu.shell_files[1].is_some() {
         let text: Vec<u8> = text.collect();
         print_to_shells_file(cpu, 1, &text);
         return;

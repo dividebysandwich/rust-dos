@@ -704,9 +704,18 @@ pub(crate) fn startup_showing(show: u16) -> Vec<u8> {
     startup
 }
 
+/// Give `startup` the flag of a program that was started from a DOS box,
+/// with START too, on Windows 98 SE (fixtures/probe-dos-starts-windows). Its
+/// meaning isn't documented.
+pub(crate) fn mark_from_dos(startup: &mut [u8]) {
+    startup[SI_FLAGS as usize + 1] |= (FROM_DOS >> 8) as u8;
+}
+
+const FROM_DOS: u32 = 0x400;
+
 /// The STARTUPINFOA of a program that a DOS program started, as Windows 98
 /// SE gives it (fixtures/probe-dos-starts-windows). One with windows has
-/// 401h for its flags (the meaning of 400h isn't documented) and
+/// 401h for its flags (`mark_from_dos`) and
 /// SW_SHOWNORMAL. Its hStdOutput had 11A2h there, whether or not its output
 /// went to a file, which is no handle of it (fixtures/probe-gui-std-handles),
 /// and is left 0 here. A console program (`console`) has no flags, or
@@ -720,7 +729,7 @@ pub(crate) fn startup_for_dos_child(console: bool, redirected: bool, std: [u32; 
     };
     put(0, STARTUPINFO_SIZE);
     if !console {
-        put(SI_FLAGS, STARTF_USESHOWWINDOW | 0x400);
+        put(SI_FLAGS, STARTF_USESHOWWINDOW | FROM_DOS);
         put(SI_SHOW_WINDOW, SW_SHOWNORMAL as u32);
     } else if redirected {
         put(SI_FLAGS, STARTF_USESTDHANDLES);

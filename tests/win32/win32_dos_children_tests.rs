@@ -444,7 +444,8 @@ impl Machine {
                 return false;
             }
         }
-        panic!("the programs didn't end:\n{}", self.log());
+        let lines = self.lines.lock().unwrap().join("\n");
+        panic!("the programs didn't end:\n{}\n{lines}", self.log());
     }
 
     /// Run to the end of the last program: the log's lines after T.EXE's
@@ -1252,7 +1253,7 @@ fn a_dos_program_has_the_standard_handles_of_its_starter() {
     let files = [
         ("C.EXE", CONSOLE.build()),
         ("N.EXE", inner.build()),
-        ("B.BAT", batch(&["echo first", "C", "N>OUT.TXT"])),
+        ("B.BAT", batch(&["echo first", "N>OUT.TXT", "C"])),
         ("B2.BAT", batch(&["echo second"])),
     ];
     let mut machine = machine("dos_child_pipe", t, &files);
@@ -1260,6 +1261,25 @@ fn a_dos_program_has_the_standard_handles_of_its_starter() {
     let log = machine.log();
     assert!(log.contains("T got 00\r\nfirst\r\nout C\r\nT ends"), "{log}");
     assert_eq!(machine.file("OUT.TXT"), "out N\r\nsecond\r\n");
+}
+
+/// A COMMAND.COM whose standard input is a file takes its command lines
+/// from there, until EXIT or the end of the file, and ends with 0 (case
+/// o4b). It waited for them to be typed.
+#[test]
+fn a_command_com_takes_its_command_lines_from_a_file() {
+    let typed = "echo one>>C:\\LOG.TXT\r\nC\r\n";
+    let files = [
+        ("C.EXE", CONSOLE.build()),
+        ("IN.TXT", format!("{typed}EXIT\r\necho two>>C:\\LOG.TXT\r\n").into_bytes()),
+        ("END.TXT", typed.as_bytes().to_vec()),
+        ("B.BAT", batch(&["COMMAND <IN.TXT", "COMMAND <END.TXT", "echo last>>C:\\LOG.TXT"])),
+    ];
+    let log = machine("dos_child_lines", starter("C:\\B.BAT"), &files).finish();
+    let once = ["one", "C C:\\C.EXE |C:\\|", "C ends"];
+    let mut expected = [once, once].concat();
+    expected.extend(["last", "T got 00", "T ends"]);
+    assert_eq!(log, expected);
 }
 
 /// What a console program writes to NUL isn't on the screen (case z5).

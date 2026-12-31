@@ -23,6 +23,7 @@
 use crate::asm16::Asm;
 use crate::batch::Batch;
 use crate::cpu::{Cpu, CpuFlags};
+use crate::disk::CharDevice;
 use crate::savestate::Since;
 use crate::shell::ShellWait;
 use crate::video::print_string;
@@ -43,12 +44,18 @@ pub const MAX_ENVIRONMENT: usize = 0x8000;
 pub const ENVIRONMENT_SAVED: u16 = 5;
 /// Paragraphs the program keeps.
 const PARAGRAPHS: u16 = STACK / 16;
+/// The characters of a line at most, and what stands for its length when
+/// there is no other line.
+const LINE_MAX: u8 = 127;
+const NO_LINE: u8 = 0xFF;
 
 /// What the code does next, in AL after SERVICE_COMMAND.
 const EXIT: u8 = 0;
 const EXEC: u8 = 1;
 const KEY: u8 = 2;
 const READ_LINE: u8 = 3;
+/// Read a line from the standard input, which is a file or a pipe.
+const READ_FILE: u8 = 5;
 const AGAIN: u8 = 4;
 
 /// The program: loop asking the emulator, and do what it says.
@@ -63,6 +70,8 @@ pub fn stub_code() -> Vec<u8> {
     a.jump(0x74, "KEY");
     a.op(&[0x3C, READ_LINE]);
     a.jump(0x74, "LINE");
+    a.op(&[0x3C, READ_FILE]);
+    a.jump(0x74, "FILE");
     a.op(&[0x3C, EXIT]);
     a.jump(0x75, "LOOP"); // JNE: AGAIN
     a.op(&[0x88, 0xD8, 0xB4, 0x4C, 0xCD, 0x21]); // MOV AL, BL; MOV AH, 4Ch; INT 21h
@@ -88,6 +97,37 @@ pub fn stub_code() -> Vec<u8> {
     a.op(&[0xBA, LINE as u8, (LINE >> 8) as u8]); // MOV DX, LINE
     a.op(&[0xB4, 0x0A, 0xCD, 0x21]); // MOV AH, 0Ah; INT 21h
     a.jump(0xEB, "LOOP");
+
+    // A line as AH=0Ah leaves it, without its CR, or the length NO_LINE at
+    // the end of the file.
+    let text = LINE + 2;
+    a.label("FILE");
+    a.op(&[0xBF, text as u8, (text >> 8) as u8]); // MOV DI, text
+    a.label("NEXT");
+    a.op(&[0x89, 0xFA, 0xB9, 1, 0, 0x31, 0xDB]); // MOV DX, DI; MOV CX, 1; XOR BX, BX
+    a.op(&[0xB4, 0x3F, 0xCD, 0x21]); // MOV AH, 3Fh; INT 21h
+    a.jump(0x72, "LAST"); // JC
+    a.op(&[0x09, 0xC0]); // OR AX, AX
+    a.jump(0x74, "LAST"); // JZ
+    a.op(&[0x80, 0x3D, 0x0A]); // CMP BYTE [DI], LF
+    a.jump(0x74, "DONE"); // JE
+    a.op(&[0x80, 0x3D, 0x0D]); // CMP BYTE [DI], CR
+    a.jump(0x74, "NEXT"); // JE
+    a.op(&[0x47]); // INC DI
+    let end = text + LINE_MAX as u16;
+    a.op(&[0x81, 0xFF, end as u8, (end >> 8) as u8]); // CMP DI, end
+    a.jump(0x72, "NEXT"); // JB
+    a.label("DONE");
+    a.op(&[0x89, 0xF8, 0x2D, text as u8, (text >> 8) as u8]); // MOV AX, DI; SUB AX, text
+    a.label("STORE");
+    a.op(&[0xA2, (LINE + 1) as u8, ((LINE + 1) >> 8) as u8]); // MOV [LINE+1], AL
+    a.address(&[0xB8], "LOOP"); // MOV AX, LOOP, too far for a short jump
+    a.op(&[0xFF, 0xE0]); // JMP AX
+    a.label("LAST");
+    a.op(&[0x81, 0xFF, text as u8, (text >> 8) as u8]); // CMP DI, text
+    a.jump(0x75, "DONE"); // JNE
+    a.op(&[0xB0, NO_LINE]); // MOV AL, NO_LINE
+    a.jump(0xEB, "STORE");
     a.finish()
 }
 
@@ -99,6 +139,8 @@ enum Asked {
     Exec,
     Key,
     Line,
+    /// A line of the standard input's file or pipe.
+    File,
 }
 
 /// A COMMAND.COM that runs, by the PSP of its program and where that is
@@ -122,6 +164,10 @@ pub struct SecondaryShell {
     environment: Since<ENVIRONMENT_SAVED, Option<Vec<(String, String)>>>,
     /// The block at its PSP's 2Ch doesn't have them yet.
     environment_changed: Since<ENVIRONMENT_SAVED, bool>,
+    /// Its own standard input and output while a program that it started
+    /// runs, whose command line can have redirected them
+    /// (`dos_files::keep_two`). None in a state saved without them.
+    own_files: Since<ENVIRONMENT_SAVED, Option<[Option<u16>; 2]>>,
 }
 
 /// What the command line running in a secondary shell asked for, which the
@@ -150,6 +196,7 @@ impl SecondaryShell {
             asked: Asked::Nothing,
             environment: Since(None),
             environment_changed: Since(false),
+            own_files: Since(None),
         };
         // A CR ends the tail, also one before a /C and one that the tail's
         // length counts, as on Windows 98 SE
@@ -252,19 +299,25 @@ pub fn service(cpu: &mut Cpu) {
         return;
     }
     let psp = cpu.current_psp;
-    cpu.shell_output = [output(cpu, psp, 1), output(cpu, psp, 2)];
+    note_files(cpu, psp);
     go_on(cpu, psp);
-    cpu.shell_output = [None; 2];
+    cpu.shell_files = [None; 3];
+}
+
+/// `Cpu::shell_files` for the shell `psp`, whose command line runs.
+fn note_files(cpu: &mut Cpu, psp: u16) {
+    cpu.shell_files = [0, 1, 2].map(|handle| file(cpu, psp, handle));
 }
 
 /// The entry in DOS's file table for the shell `psp`'s `handle`, unless that
 /// is the console. On Windows 98 SE the built-in commands of a batch file
 /// write to the file that its COMMAND.COM has as its standard output (case
-/// h5 of fixtures/probe-dos-starts-windows).
-fn output(cpu: &mut Cpu, psp: u16, handle: u16) -> Option<u16> {
+/// h5 of fixtures/probe-dos-starts-windows), and one with a file as its
+/// standard input takes its command lines from there (case o4b).
+fn file(cpu: &mut Cpu, psp: u16, handle: u16) -> Option<u16> {
     let sft = crate::dos_files::sft_of(&mut cpu.bus, psp, handle)?;
     let device = cpu.bus.disk.handle_device(sft);
-    (device != Some(crate::disk::CharDevice::Con)).then_some(sft)
+    (device != Some(CharDevice::Con)).then_some(sft)
 }
 
 /// `service` of the shell `psp`.
@@ -339,7 +392,9 @@ fn step(cpu: &mut Cpu, shell: &mut SecondaryShell) -> Result<u8, u8> {
         Asked::Exec => {
             // The files the program's command line redirected its input
             // and output to are closed.
-            crate::dos_files::restore_console(&mut cpu.bus, shell.psp);
+            let own = shell.own_files.take();
+            crate::dos_files::restore(&mut cpu.bus, shell.psp, own);
+            note_files(cpu, shell.psp);
             crate::dos_files::flush(&mut cpu.bus);
             if cpu.get_cpu_flag(CpuFlags::CF) {
                 crate::exec::bad_command(cpu);
@@ -368,23 +423,35 @@ fn step(cpu: &mut Cpu, shell: &mut SecondaryShell) -> Result<u8, u8> {
                 return Ok(next_action(cpu, shell));
             }
         }
-        Asked::Line => {
-            let len = cpu.bus.guest_read_8(base + LINE as u32 + 1) as usize;
-            let mut line = vec![0u8; len];
-            cpu.bus.guest_read_bytes(base + LINE as u32 + 2, &mut line);
-            let line = crate::dosstr::from_bytes(&line);
-            print_string(cpu, "\r\n");
-            match cpu.shell_wait.take() {
-                Some(ShellWait::Line(purpose)) => crate::time_commands::line_entered(cpu, purpose, &line),
-                _ => {
-                    run(cpu, shell, &line, false);
-                    return Ok(next_action(cpu, shell));
+        asked @ (Asked::Line | Asked::File) => {
+            let len = cpu.bus.guest_read_8(base + LINE as u32 + 1);
+            let from_file = asked == Asked::File;
+            if from_file && len == NO_LINE {
+                // The end of the file is an EXIT, which is our choice.
+                shell.once = true;
+                cpu.shell_wait = None;
+            } else {
+                let mut line = vec![0u8; len as usize];
+                cpu.bus.guest_read_bytes(base + LINE as u32 + 2, &mut line);
+                let line = crate::dosstr::from_bytes(&line);
+                if from_file {
+                    print_string(cpu, &line);
+                }
+                print_string(cpu, "\r\n");
+                match cpu.shell_wait.take() {
+                    Some(ShellWait::Line(purpose)) => {
+                        crate::time_commands::line_entered(cpu, purpose, &line)
+                    }
+                    _ => {
+                        run(cpu, shell, &line, false);
+                        return Ok(next_action(cpu, shell));
+                    }
                 }
             }
         }
     }
     if let Some(wait) = &cpu.shell_wait {
-        return Ok(wait_action(shell, wait));
+        return Ok(wait_action(cpu, shell, wait));
     }
     // The next command line: the /C or /K command, a batch line, or one
     // typed at the prompt.
@@ -412,14 +479,27 @@ fn step(cpu: &mut Cpu, shell: &mut SecondaryShell) -> Result<u8, u8> {
     if crate::rc_command::resume(cpu, Some(shell.psp))
         && let Some(wait) = &cpu.shell_wait
     {
-        return Ok(wait_action(shell, wait));
+        return Ok(wait_action(cpu, shell, wait));
     }
     if cpu.batch.echo {
         crate::shell::show_prompt(cpu);
     }
     cpu.bus.guest_write_8(base + LINE as u32, 128);
-    shell.asked = Asked::Line;
-    Ok(READ_LINE)
+    Ok(read_line(cpu, shell))
+}
+
+/// The program reads a line, typed or from the file or pipe that is its
+/// standard input.
+fn read_line(cpu: &Cpu, shell: &mut SecondaryShell) -> u8 {
+    let device = cpu.shell_files[0].map(|sft| cpu.bus.disk.handle_device(sft));
+    // A device that isn't CON, such as NUL, has no lines.
+    let from_file = device.is_some_and(|d| matches!(d, None | Some(CharDevice::Pipe)));
+    let (asked, action) = match from_file {
+        true => (Asked::File, READ_FILE),
+        false => (Asked::Line, READ_LINE),
+    };
+    shell.asked = asked;
+    action
 }
 
 /// Run a command line in the shell (a batch line's with `from_batch`).
@@ -428,6 +508,7 @@ fn run(cpu: &mut Cpu, shell: &mut SecondaryShell, line: &str, from_batch: bool) 
     cpu.batch.dispatching = from_batch;
     // A program started this shell, or can have.
     cpu.actor = crate::host_guard::Actor::Guest;
+    let own = crate::dos_files::keep_two(&mut cpu.bus, shell.psp);
     crate::exec::run_command_line(cpu, line);
     cpu.batch.dispatching = false;
     if from_batch {
@@ -441,6 +522,9 @@ fn run(cpu: &mut Cpu, shell: &mut SecondaryShell, line: &str, from_batch: bool) 
     if let Some((path, args)) = dispatch.exec {
         set_up_exec(cpu, shell.psp, &path, &args);
         shell.asked = Asked::Exec;
+        *shell.own_files = Some(own);
+    } else {
+        crate::dos_files::restore(&mut cpu.bus, shell.psp, Some(own));
     }
 }
 
@@ -451,15 +535,14 @@ fn next_action(cpu: &Cpu, shell: &mut SecondaryShell) -> u8 {
         return EXEC;
     }
     match &cpu.shell_wait {
-        Some(wait) => wait_action(shell, wait),
+        Some(wait) => wait_action(cpu, shell, wait),
         None => AGAIN,
     }
 }
 
-fn wait_action(shell: &mut SecondaryShell, wait: &ShellWait) -> u8 {
+fn wait_action(cpu: &Cpu, shell: &mut SecondaryShell, wait: &ShellWait) -> u8 {
     if matches!(wait, ShellWait::Line(_)) {
-        shell.asked = Asked::Line;
-        READ_LINE
+        read_line(cpu, shell)
     } else {
         shell.asked = Asked::Key;
         KEY
@@ -513,7 +596,7 @@ fn set_up_exec(cpu: &mut Cpu, psp: u16, path: &str, args: &str) {
     }
 }
 
-crate::state_enum!(Asked { Asked::Nothing, Asked::Exec, Asked::Key, Asked::Line });
+crate::state_enum!(Asked { Asked::Nothing, Asked::Exec, Asked::Key, Asked::Line, Asked::File });
 crate::state_fields!(SecondaryShell {
     psp,
     at,
@@ -525,6 +608,7 @@ crate::state_fields!(SecondaryShell {
     asked,
     environment,
     environment_changed,
+    own_files,
 });
 
 impl Default for SecondaryShell {

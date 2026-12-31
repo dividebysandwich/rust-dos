@@ -90,7 +90,7 @@ const MORE_PROMPT: &str = "-- More --";
 /// "-- More --", which is printed after them; the lines left, if there are
 /// any. Output redirected to a file takes them all.
 fn show_page(cpu: &mut Cpu, lines: Vec<Vec<u8>>) -> Option<Vec<Vec<u8>>> {
-    if cpu.stdout_capture.is_some() || cpu.shell_output[0].is_some() {
+    if cpu.stdout_capture.is_some() || cpu.shell_files[1].is_some() {
         lines.iter().for_each(|line| print_line(cpu, line));
         return None;
     }

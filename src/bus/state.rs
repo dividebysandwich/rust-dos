@@ -1945,7 +1945,7 @@ mod tests {
         (265, 0x5904_8029_5591_B866), // DirectShow Layer-3 transform
         (266, 0x194E_EAC5_7383_38AE), // Windows 98 SE worker startup frames
         (267, 0xC6A1_D8D3_46E9_A806), // whether a port's transmit queue was taken away
-        (268, 0x8BAD_9E4F_2001_BFE1), // the Windows programs a DOS program started
+        (268, 0x6F7A_4741_6EDC_E568), // the Windows programs a DOS program started
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
