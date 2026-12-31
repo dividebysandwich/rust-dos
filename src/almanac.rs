@@ -632,7 +632,8 @@ impl StoredLaunch {
         if !self.kind.as_deref().is_some_and(|k| k.eq_ignore_ascii_case("structured")) {
             return None;
         }
-        let mut lines = vec![("game".to_string(), self.game.clone()?)];
+        let game = self.game.clone().filter(|g| !g.trim().is_empty())?;
+        let mut lines = vec![("game".to_string(), game)];
         if let Some(installer) = self.installer.clone().filter(|i| !i.trim().is_empty()) {
             lines.push(("installer".to_string(), installer));
         }

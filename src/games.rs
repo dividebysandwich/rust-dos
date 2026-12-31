@@ -602,7 +602,8 @@ pub fn prepare_with_launcher(
         autoexec: own.autoexec,
         achievements: own.game_achievements,
         overlay: own.game_overlay,
-        input: own.game_input,
+        // They are the game's, and not for an installer that runs alone.
+        input: own.game_input.filter(|_| own.installs.is_none()),
         pad,
         touch,
         variants: own.game_variants,
@@ -1780,6 +1781,15 @@ pub fn add_package_in(dir: &Path, package: &Path, os: Option<&str>) -> Result<(S
                 text = set_game_key(&text, key, &value, false);
             }
         }
+        // So does the program that the player picked after the install,
+        // where the package's [launch] still has none.
+        if let (Some(launch), Some(waits)) = (&before.launch, &now.installs)
+            && launch.installer == waits.installer
+            && let crate::make_config::LaunchFit::Added(picked) =
+                crate::make_config::finish_install(&text, launch)
+        {
+            text = picked;
+        }
     }
     // So does "Never for this game".
     if let Some((_, before)) = made_before
@@ -1895,7 +1905,8 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
         // loose disc image goes in a drive, as in the browser. A DOS.YML
         // that mounts drives names them.
         let yml_drives = dosbox.as_ref().is_some_and(|d| d.drives.iter().any(|s| s.drive != crate::disk::DRIVE_C));
-        let launch = conf.launch.as_ref().map(|l| l.commands()).unwrap_or_default();
+        let launch = conf.launch.as_ref().or(conf.installs.as_ref());
+        let launch = launch.map(|l| l.commands()).unwrap_or_default();
         let own_mounts = mounts_itself(conf.autoexec.iter().chain(&launch));
         if !yml_drives && !own_mounts && !has_section(&own, "drives") && scan.mounts.is_empty() {
             match crate::disk::loose_image(&loose_candidates(&package, is_archive, &files)) {
@@ -1980,7 +1991,7 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
         Some(imported) => imported.settings_text(),
         // A [launch] that reads is written after the commands, below. One
         // with a mistake is copied, so that the profile reports it.
-        None if conf.launch.is_some() => {
+        None if conf.launch.is_some() || conf.installs.is_some() => {
             without_sections(&own, &["game", "gamepad", "touch", "drives", "autoexec", "launch"])
         }
         None => without_sections(&own, &["game", "gamepad", "touch", "drives", "autoexec"]),
@@ -2032,7 +2043,11 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
     // configuration's or a boot took their place. The profile keeps the
     // section, which makes them again, so they aren't written twice, and
     // the games list shows the game's program.
-    let launch = conf.launch.as_ref().filter(|launch| autoexec.ends_with(&launch.commands()));
+    let launch = conf
+        .launch
+        .as_ref()
+        .or(conf.installs.as_ref())
+        .filter(|launch| autoexec.ends_with(&launch.commands()));
     let own_lines = autoexec.len() - launch.map_or(0, |launch| launch.commands().len());
     for line in &autoexec[..own_lines] {
         text.push_str(line);
@@ -4343,6 +4358,64 @@ mod tests {
         let profile = config::parse(&text, &games, None);
         assert_eq!(profile.autoexec, ["C:", r"CD \", "MONSTER.EXE", "EXIT"], "{}", text);
         assert!(profile.launch.is_some(), "{}", text);
+    }
+
+    /// One whose [launch] has an installer and no game yet runs the
+    /// installer once, and keeps the section for the game's program. The
+    /// keys of its `input=` are the game's, so the installer gets none.
+    #[test]
+    fn a_package_without_a_game_yet_runs_its_installer_once() {
+        let dir = std::path::PathBuf::from("target/test_games_package_install");
+        let _ = std::fs::remove_dir_all(&dir);
+        let folder = dir.join("Monster");
+        std::fs::create_dir_all(&folder).unwrap();
+        let conf = "[game]\nname=Monster\ninput=(ESC)\n\n[launch]\ngame=\n\
+                    installer=C:\\SETUP.EXE\npatch=C:\\P.EXE\n";
+        std::fs::write(folder.join("rust-dos.conf"), conf).unwrap();
+        std::fs::write(folder.join("SETUP.EXE"), b"MZ").unwrap();
+        let games = dir.join("games");
+        let (id, _, _) = add_package(&games, &folder).unwrap();
+        let text = std::fs::read_to_string(games.join(format!("{}.conf", id))).unwrap();
+        let profile = config::parse(&text, &games, None);
+        assert_eq!(profile.autoexec, ["C:", r"CD \", "SETUP.EXE"], "{}", text);
+        assert_eq!(profile.installs.map(|l| l.patches.len()), Some(1), "{}", text);
+        assert!(crate::make_config::installer_only(&text).is_some(), "{}", text);
+        let prepared = prepare(&id, &Settings::default(), &text, &games, None).unwrap();
+        assert_eq!((prepared.input, prepared.game_command), (None, None));
+    }
+
+    /// Its profile, made again as the package has changed, keeps the
+    /// program that the player picked after the install: it would run the
+    /// installer again.
+    #[test]
+    fn a_package_made_again_keeps_the_game_picked() {
+        use crate::make_config::{LaunchFit, finish_install};
+        let dir = std::path::PathBuf::from("target/test_games_package_picked");
+        let _ = std::fs::remove_dir_all(&dir);
+        let folder = dir.join("Monster");
+        std::fs::create_dir_all(&folder).unwrap();
+        let own = folder.join("rust-dos.conf");
+        let conf = "[game]\nname=Monster\n\n[launch]\ngame=\ninstaller=C:\\SETUP.EXE\n";
+        std::fs::write(&own, conf).unwrap();
+        std::fs::write(folder.join("SETUP.EXE"), b"MZ").unwrap();
+        let games = dir.join("games");
+        let (id, _, _) = add_package(&games, &folder).unwrap();
+        let path = games.join(format!("{}.conf", id));
+        let launch = crate::launch::Launch {
+            game: r"C:\G\G.EXE".to_string(),
+            ..Default::default()
+        };
+        let text = std::fs::read_to_string(&path).unwrap();
+        let LaunchFit::Added(picked) = finish_install(&text, &launch) else {
+            panic!("no game in {text}");
+        };
+        std::fs::write(&path, picked).unwrap();
+        std::fs::write(&own, format!("{}\n[emulator]\ncycles=9000\n", conf)).unwrap();
+        assert_eq!(add_package(&games, &folder).unwrap().0, id);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("cycles=9000"), "{text}");
+        let again = config::parse(&text, &games, None);
+        assert_eq!(again.launch.map(|l| l.game), Some(launch.game), "{text}");
     }
 
     #[test]
