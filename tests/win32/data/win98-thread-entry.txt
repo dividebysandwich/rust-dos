@@ -1,7 +1,8 @@
-size=0 flags=0 suspended=0 entry=100
-size=0 flags=4 suspended=72 entry=100
-size=12288 flags=0 suspended=0 entry=100
-size=12288 flags=4 suspended=72 entry=100
-size=2097152 flags=0 suspended=0 entry=100
-size=2097152 flags=4 suspended=72 entry=100
+size=0 flags=0 change=none suspended=0 entry=100 arg=12345
+size=0 flags=4 change=none suspended=72 entry=100 arg=12345
+size=12288 flags=0 change=none suspended=0 entry=100 arg=12345
+size=12288 flags=4 change=none suspended=72 entry=100 arg=12345
+size=2097152 flags=0 change=none suspended=0 entry=100 arg=12345
+size=2097152 flags=4 change=none suspended=72 entry=100 arg=12345
+size=12288 flags=4 change=ebx suspended=72 entry=100 arg=12345
 done

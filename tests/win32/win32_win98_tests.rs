@@ -188,9 +188,10 @@ fn create_thread_leaves_room_for_the_windows_98_se_startup_frame() {
         "ResumeThread",
         "WaitForSingleObject",
         "GetExitCodeThread",
+        "SetThreadContext",
     ];
     for (version, suspended, entry) in [(Win98Se, 72, 100), (Win98, 8, 8), (Win95, 8, 8)] {
-        for flags in [0, 4] {
+        for (flags, change_ebx) in [(0, false), (4, false), (4, true)] {
             let exe = program(&[("KERNEL32.DLL", &names)], &[0; 0xD4], |a, l| {
                 let mut parent = a.create_label();
                 let mut finish = a.create_label();
@@ -213,10 +214,18 @@ fn create_thread_leaves_room_for_the_windows_98_se_startup_frame() {
                 a.call(l.import(0))?;
                 a.mov(edi, eax)?;
                 if flags != 0 {
-                    a.mov(dword_ptr(l.at(0)), 0x10001)?; // CONTEXT_CONTROL
+                    a.mov(dword_ptr(l.at(0)), 0x10003)?; // CONTROL | INTEGER
                     a.push(l.at(0) as i32)?;
                     a.push(edi)?;
                     a.call(l.import(1))?;
+                    if change_ebx {
+                        a.mov(dword_ptr(l.at(0)), 0x10002)?; // INTEGER
+                        a.mov(dword_ptr(l.at(0xA4)), 23456)?; // CONTEXT.Ebx
+                        a.push(l.at(0) as i32)?;
+                        a.push(edi)?;
+                        a.call(l.import(5))?;
+                        a.mov(esi, eax)?;
+                    }
                     a.push(edi)?;
                     a.call(l.import(2))?;
                 }
@@ -226,6 +235,14 @@ fn create_thread_leaves_room_for_the_windows_98_se_startup_frame() {
                 a.push(l.at(0xD0) as i32)?;
                 a.push(edi)?;
                 a.call(l.import(4))?;
+                if change_ebx {
+                    a.test(esi, esi)?;
+                    let mut set = a.create_label();
+                    a.jne(set)?;
+                    a.xor(eax, eax)?;
+                    a.ret()?;
+                    a.set_label(&mut set)?;
+                }
                 if flags != 0 {
                     a.mov(eax, dword_ptr(l.at(0xCC)))?;
                     a.sub(eax, dword_ptr(l.at(0xC4)))?; // CONTEXT.Esp
@@ -241,7 +258,8 @@ fn create_thread_leaves_room_for_the_windows_98_se_startup_frame() {
                 a.movzx(eax, al)?;
                 a.ret()
             });
-            assert_eq!(run(version, "thread_frame", exe).0, 1, "{version:?} {flags}");
+            let (code, _) = run(version, "thread_frame", exe);
+            assert_eq!(code, 1, "{version:?} {flags} {change_ebx}");
         }
     }
 }

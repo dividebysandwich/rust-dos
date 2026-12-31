@@ -1533,22 +1533,21 @@ pub fn selector_of(index: usize) -> u16 {
 /// Distances below the stack base on Windows 98 SE, before ResumeThread
 /// and at the thread procedure. See tests/win32/data/win98-thread-entry.md.
 pub const SUSPENDED_FRAME: u32 = 72;
-const ENTRY_FRAME: u32 = 100;
+pub const ENTRY_FRAME: u32 = 100;
 
 /// A new thread's start: the DLLs' entry points learn of it, then its
 /// function runs, its argument and return address on the stack.
 pub fn start(cpu: &mut Cpu) {
     let start = cpu.eax();
     let param = cpu.ebx();
-    if super::version::current(cpu) == crate::config::WindowsVersion::Win98Se {
-        let esp = cpu.esp().wrapping_sub(ENTRY_FRAME - SUSPENDED_FRAME);
-        if !cpu.bus.guest_probe(esp, 8, true) {
-            return;
-        }
-        cpu.bus
-            .guest_write_32(esp, super::kernel32::thread_return_address());
-        cpu.bus.guest_write_32(esp.wrapping_add(4), param);
-        cpu.set_esp(esp);
+    // Use the frame CreateThread prepared. Leave a stack the caller
+    // supplied with SetThreadContext alone.
+    if super::version::current(cpu) == crate::config::WindowsVersion::Win98Se
+        && let Some(top) = process(cpu).current_thread().map(|t| t.stack.1)
+        && top >= ENTRY_FRAME
+        && cpu.esp() == top - SUSPENDED_FRAME
+    {
+        cpu.set_esp(top - ENTRY_FRAME);
     }
     next_attach(cpu, start, param, 0);
 }
