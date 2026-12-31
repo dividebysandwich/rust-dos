@@ -5420,8 +5420,8 @@ Reign 2.
 
 You can mount such a folder yourself too, with
 `MOUNT D "C:\GAMES\GAME\Music" -t cdrom`: a folder that holds nothing but
-files named `Track02.ogg` and so on (Ogg Vorbis, FLAC, MP3 or WAVE) is
-an audio CD.
+files named `Track02.ogg` and so on (Ogg Vorbis, FLAC, MP3 or WAVE), and
+perhaps DxWnd's `tracklen.nfo`, is an audio CD.
 
 ## RetroAchievements
 
