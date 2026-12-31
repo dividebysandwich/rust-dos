@@ -124,10 +124,12 @@ A vertex at the eye gets no highlight from a point or spot light of
 directional or parallel point light. The emulator gives it one from all
 four. Nothing at the eye is drawn.
 
-The Ramp device shades by the steps of a material's ramp, so its pixels
-("version 3") are others than the emulator's, which lights as the RGB device
-does.
+The Ramp device has rules of its own ("version 3"). It shades by the steps
+of a material's ramp, and a `D3DLIGHT2` lights past its range there: at 10
+from the light, one with a range of 8 and an attenuation of 1 0 0 gives its
+full light. The emulator lights as the RGB device does.
 
-Not shown: whether light below 0 takes from the lights before it in the
-viewport, light colours below 0, and lights drawn with
-`D3DRENDERSTATE_SPECULARENABLE` off.
+Not shown: which way a spot of `D3DLIGHT2` points on an object whose world
+matrix has rows that aren't at right angles, whether light below 0 takes from
+the lights before it in the viewport, light colours below 0, and lights drawn
+with `D3DRENDERSTATE_SPECULARENABLE` off.
