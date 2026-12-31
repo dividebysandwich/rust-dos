@@ -755,9 +755,9 @@ which replaces the list.
 
 Releases for today's Windows, such as GOG's, put DLLs beside some games
 that stand in for parts of the old Windows: nGlide for a 3dfx card,
-ogg-winmm for the music CD, and others for DirectDraw. When this is
-**on** (the default), a Windows game gets Rust-DOS's own DLL in place of
-the ones that Rust-DOS knows, and the music that came with ogg-winmm
+ogg-winmm or DxWnd's for the music CD, and others for DirectDraw. When
+this is **on** (the default), a Windows game gets Rust-DOS's own DLL in
+place of the ones that Rust-DOS knows, and the music that came with one
 becomes an audio CD in a drive of its own, unless you mounted a CD. Other
 DLLs aren't touched, and nothing on your disk changes. With **off** there
 is no such CD, and without a 3dfx card a game that loads Glide gets the

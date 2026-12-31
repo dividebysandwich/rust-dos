@@ -8,8 +8,9 @@ use std::path::{Path, PathBuf};
 /// The files a disc's tracks can be in.
 const EXTENSIONS: [&str; 4] = ["ogg", "flac", "mp3", "wav"];
 
-/// Files that host systems leave in folders.
-const LEFT_BY_HOSTS: [&str; 2] = ["desktop.ini", "thumbs.db"];
+/// Files that aren't the disc's: those that host systems leave in folders,
+/// and the list of the tracks' lengths that DxWnd's CD player writes there.
+const NOT_THE_DISCS: [&str; 3] = ["desktop.ini", "thumbs.db", "tracklen.nfo"];
 
 /// The number of the track that a file called `name` holds: TrackNN with
 /// two digits and the extension of an audio file, in any case.
@@ -33,7 +34,7 @@ pub fn find(dir: &Path) -> Option<Vec<(u8, PathBuf)>> {
     let mut files: Vec<(u8, PathBuf)> = Vec::new();
     for entry in hostfs::read_dir(dir).ok()? {
         let name = entry.name.to_string_lossy();
-        if name.starts_with('.') || LEFT_BY_HOSTS.iter().any(|n| name.eq_ignore_ascii_case(n)) {
+        if name.starts_with('.') || NOT_THE_DISCS.iter().any(|n| name.eq_ignore_ascii_case(n)) {
             continue;
         }
         if entry.is_dir {
@@ -135,7 +136,8 @@ mod tests {
     fn a_folder_with_another_file_is_no_audio_disc() {
         let dir = folder("track_files_and_more");
         std::fs::write(dir.join("Track02.ogg"), b"").unwrap();
-        assert!(find(&dir).is_some());
+        std::fs::write(dir.join("tracklen.nfo"), b"").unwrap();
+        assert_eq!(find(&dir).unwrap().len(), 1);
         std::fs::write(dir.join("SETUP.EXE"), b"").unwrap();
         assert!(find(&dir).is_none());
     }
