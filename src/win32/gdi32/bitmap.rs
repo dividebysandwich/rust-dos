@@ -2110,6 +2110,19 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     }
     let r0 = start + lines - (ys + cy);
+    // No rows drawn: the conversion's time alone.
+    let nothing = dib_costs::Drawing {
+        draw: dib_costs::Draw::ToWindow,
+        start: start as u32,
+        lines: converted,
+        cols: w.unsigned_abs(),
+        from: start as u32,
+        rows: 0,
+        width: w.unsigned_abs(),
+        height: 0,
+        pixels: 0,
+        scaled: false,
+    };
     // The first destination row drawn, counted from the one asked for,
     // its row of the band, and how many are drawn.
     let (shift, j0, n) = if above {
@@ -2117,20 +2130,7 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     } else {
         let (j0, j1) = ((-r0).max(0), cy.min(lines - r0));
         if j1 <= j0 {
-            // No rows drawn: the conversion's time alone.
-            let drawn = dib_costs::Drawing {
-                draw: dib_costs::Draw::ToWindow,
-                start: start as u32,
-                lines: converted,
-                cols: w.unsigned_abs(),
-                from: start as u32,
-                rows: 0,
-                width: w.unsigned_abs(),
-                height: 0,
-                pixels: 0,
-                scaled: false,
-            };
-            take_win31_device_time(cpu, hdc, &info, bits, drawn, false);
+            take_win31_device_time(cpu, hdc, &info, bits, nothing, false);
             return Some(0);
         }
         (
@@ -2144,6 +2144,7 @@ pub fn set_di_bits_to_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let missing = (ys + cy - start - height - j0).clamp(0, n);
     let (shift, j0, n) = (shift + missing, j0 + missing, n - missing);
     if n == 0 {
+        take_win31_device_time(cpu, hdc, &info, bits, nothing, false);
         return Some(count as i32 as u32);
     }
     let (source, top) = if info.top_down() {
