@@ -908,15 +908,9 @@ pub(super) fn change_value(
 /// "written").
 pub(super) fn date_text(cpu: &Cpu, date: f64, lcid: u32, mut flags: u32) -> Result<Vec<u16>, u32> {
     let st = variant::date_to_system_time(date).ok_or(E_INVALIDARG)?;
-    let mut lcid = variant::date_lcid(lcid);
+    let lcid = variant::date_lcid(lcid);
     if nls::locale_of(cpu, lcid).is_none() {
-        // Windows has formats for another country's locale of a language,
-        // such as English (Canada). There is no table of them here, so the
-        // user's stand in.
-        if nls::by_lcid(lcid & 0x3FF | 1 << 10).is_none() {
-            return Err(super::font::E_FAIL);
-        }
-        lcid = LOCALE_USER_DEFAULT;
+        return Err(super::font::E_FAIL);
     }
     if flags & LOCALE_USE_NLS != 0 {
         flags &= !(VAR_TIMEVALUEONLY | VAR_DATEVALUEONLY);
@@ -1267,9 +1261,8 @@ fn format_date(
         (0.0, section(tokens, NEGATIVE))
     } else {
         // A text is read as a date in the locale the format is written
-        // in, or else as a number that is one: the probe's "format
-        // 35074". VarFormat's locale is the user's (Microsoft's VarFormat
-        // page, "Remarks"), as VariantChangeType's is.
+        // in, or else as a number that is one: "tokens" and "format
+        // 35074" in fixtures/probe-oleaut32-date.
         let changed = change_value(cpu, v, given, VT_DATE, 0, lcid)
             .or_else(|_| variant::change_typed(v, given, VT_DATE, 0))?;
         let d = match changed {
@@ -1368,7 +1361,8 @@ fn format_date(
             FMT_DATE_MON_LONG => locale(cpu, lcid, LOCALE_SMONTHNAME1 + month - 1, "?"),
             FMT_DATE_YEAR_DOY => num(u[8] as u32),
             FMT_DATE_YEAR_0 => num2(year % 100),
-            FMT_DATE_YEAR_LONG => num(year),
+            // Four digits: the probe's "format 1,234" is in the year 0234.
+            FMT_DATE_YEAR_LONG => wide(&format!("{year:04}")),
             FMT_DATE_MIN => num(minute),
             FMT_DATE_MIN_0 => num2(minute),
             FMT_DATE_SEC => num(second),
@@ -1939,11 +1933,10 @@ mod tests {
         assert_eq!(text_as_date("10.01.1996", Win32Locale::DeDe), date);
     }
 
-    /// VariantChangeTypeEx's text of a date: the rows "text" 0409 and 1234
-    /// of fixtures/probe-oleaut32-date. A locale of Windows' that has no
-    /// table here isn't one that isn't there: Spanish's modern sort has
-    /// the day first, as VarDateFromStr reads it. English (Canada) gets
-    /// the user's formats, where Windows has some of its own.
+    /// VariantChangeTypeEx's text of a date: the rows "written" of
+    /// fixtures/probe-oleaut32-date. A locale of Windows' that has no
+    /// table here isn't one that isn't there: English (Canada) and
+    /// Spanish's modern sort have the day first.
     #[test]
     fn a_dates_text_is_in_the_locales_formats() {
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
@@ -1951,9 +1944,12 @@ mod tests {
         let mut text =
             |lcid| as_text(&mut cpu, &v, VT_DATE, lcid, 0).map(|t| String::from_utf16(&t).unwrap());
         let us = "1/10/96 8:30:25 PM".to_string();
-        assert_eq!(text(0x0409), Ok(us.clone()));
-        assert_eq!(text(0x1009), Ok(us));
-        assert_eq!(text(0x1234), Err(super::super::font::E_FAIL));
+        assert_eq!(text(0x0409), Ok(us));
+        assert_eq!(text(0x1009), text(0x0809));
+        assert!(text(0x1009).unwrap().starts_with("10/01/"));
+        for none in [0x1234, 0x7C09] {
+            assert_eq!(text(none), Err(super::super::font::E_FAIL));
+        }
         assert_eq!(text(0x0C0A), text(0x040A));
         assert!(text(0x0C0A).unwrap().starts_with("10/01/"));
     }

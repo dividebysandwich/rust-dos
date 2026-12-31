@@ -1021,16 +1021,33 @@ pub(super) fn date_from_units(
 }
 
 /// The locale in whose formats a date of the locale `lcid` is read and
-/// written: for two that Windows 98 SE takes (the rows 0C09 and 0C0A of
-/// `fixtures/probe-oleaut32-date`) and `nls` has no table of, the one of
-/// their language that has the day first too.
+/// written. Windows has formats for more countries than `nls` has tables
+/// for, such as English (Canada): another country of the language stands in
+/// for those. A country that Windows doesn't have for the language, such as
+/// 7C09h's, stays as it is and isn't found
+/// (`fixtures/probe-oleaut32-date`, "written" and "number").
 pub(super) fn date_lcid(lcid: u32) -> u32 {
-    match lcid {
-        // English (Australia) as English (United Kingdom).
-        0x0C09 => 0x0809,
-        // Spanish, modern sort, as the traditional sort.
-        0x0C0A => 0x040A,
-        _ => lcid,
+    if crate::win32::nls::by_lcid(lcid).is_some() {
+        return lcid;
+    }
+    // How many countries Windows numbers for the language, from 1
+    // (Microsoft's list of locale identifiers), and the one here. Most
+    // English ones have the day first, as the United Kingdom.
+    let (countries, stand_in) = match lcid & 0x3FF {
+        0x07 => (5, 0x0407),
+        0x09 => (13, 0x0809),
+        0x0A => (20, 0x040A),
+        0x0C => (6, 0x040C),
+        0x10 => (2, 0x0410),
+        0x13 => (2, 0x0413),
+        0x14 => (2, 0x0414),
+        0x1D => (2, 0x041D),
+        _ => return lcid,
+    };
+    if (1..=countries).contains(&(lcid >> 10)) {
+        stand_in
+    } else {
+        lcid
     }
 }
 
@@ -1705,6 +1722,36 @@ mod tests {
             count += 1;
         }
         assert_eq!(count, 14);
+    }
+
+    /// The same rows of OLEAUT32, but two of French (Canada), which has
+    /// the year first and reads as French (France) here.
+    #[test]
+    fn oleaut32_reads_the_texts_that_could_be_numbers_as_windows_does() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let now = chrono::NaiveDate::from_ymd_opt(2026, 6, 25).unwrap();
+        cpu.bus.cmos.set_now(now.and_hms_opt(12, 0, 0).unwrap());
+        let rows = include_str!("../../../fixtures/probe-oleaut32-date/results-win98se-86box.txt");
+        let mut count = 0;
+        for row in rows.lines().filter(|l| l.starts_with("number ")) {
+            let (row, _) = row.split_once(", variant").unwrap();
+            // The date, its result, the locale, then "number" and the text.
+            let fields: Vec<&str> = row.rsplitn(4, ' ').collect();
+            let text = fields[3].strip_prefix("number ").unwrap();
+            let lcid = u32::from_str_radix(fields[2], 16).unwrap();
+            if lcid == 0x0C0C && text.starts_with("5/6/") {
+                continue;
+            }
+            let wanted = match u32::from_str_radix(fields[1], 16).unwrap() {
+                0 => Ok(fields[0].to_string()),
+                error => Err(error),
+            };
+            let units: Vec<u16> = text.encode_utf16().collect();
+            let date = date_from_units(&cpu, &units, lcid, 0);
+            assert_eq!(date.map(|d| format!("{d:.4}")), wanted, "{row}");
+            count += 1;
+        }
+        assert_eq!(count, 26);
     }
 
     #[test]

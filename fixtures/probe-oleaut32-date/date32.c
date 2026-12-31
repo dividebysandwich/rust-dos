@@ -173,12 +173,15 @@ int WINAPI WinMain(HINSTANCE current, HINSTANCE previous, LPSTR cmd, int show)
     }
     /* Numbers with a point or a comma, which could be dates. */
     {
-        static const struct { LPCWSTR text; LCID lcid; } in[] = {
+        static const struct { LPWSTR text; LCID lcid; } in[] = {
             {L"1.5", EN_US}, {L"13.50", EN_US}, {L"1,234", EN_US}, {L"1.5", DE_DE},
             {L"1,5", DE_DE}, {L"10.01.1996", EN_US}, {L"12.25.2010", EN_US},
             {L"10.01", EN_US}, {L"10.01", DE_DE}, {L"10,1", EN_US}, {L"1.5.", EN_US},
             {L"-1.5", EN_US}, {L"1.5E3", EN_US}, {L"$1.50", EN_US}, {L"1/5", DE_DE},
             {L"1-5", EN_US}, {L"Jan 5", EN_US}, {L"1.1996", EN_US}, {L"10.01.96", EN_GB},
+            {L"1.5 PM", EN_US}, {L"8.30PM", EN_US}, {L"1/10/1996 8.30", EN_US},
+            {L"5/6/1996", 0x1009}, {L"5/6/1996", 0x080A}, {L"5/6/1996", 0x0C0C},
+            {L"96-01-10", 0x0C0C}, {L"5/6/07", 0x0C0C}, {L"5/6/1996", 0x7C09},
         };
         for (i = 0; i < sizeof in / sizeof *in; i++) {
             VARIANT from, to;
@@ -279,6 +282,38 @@ int WINAPI WinMain(HINSTANCE current, HINSTANCE previous, LPSTR cmd, int show)
                 WideCharToMultiByte(1252, 0, to, -1, text, 80, NULL, NULL);
             fprintf(out, "format %ls %08lX \"%s\"\n", in[i], (DWORD)hr, text);
             VariantClear(&from);
+        }
+    }
+    /* A format in German: does it read the text in German too? */
+    {
+        typedef HRESULT(WINAPI *Tokenize)(LPOLESTR, LPBYTE, int, int, int, LCID, int *);
+        typedef HRESULT(WINAPI *FromTokens)(LPVARIANT, LPOLESTR, LPBYTE, ULONG, BSTR *, LCID);
+        HMODULE dll = GetModuleHandleA("OLEAUT32.DLL");
+        Tokenize tokenize = (Tokenize)GetProcAddress(dll, "VarTokenizeFormatString");
+        FromTokens format = (FromTokens)GetProcAddress(dll, "VarFormatFromTokens");
+        static const LCID in[] = {EN_US, EN_GB, DE_DE};
+        static const WCHAR *texts[] = {L"10.01.1996", L"1/10/1996"};
+        unsigned t;
+
+        for (i = 0; tokenize && format && i < 3; i++) {
+            for (t = 0; t < 2; t++) {
+                static WCHAR iso[] = L"yyyy-mm-dd";
+                BYTE tokens[256];
+                VARIANT from;
+                BSTR to = NULL;
+                char text[80] = "";
+                HRESULT hr = tokenize(iso, tokens, sizeof tokens, 0, 0, in[i], NULL);
+
+                VariantInit(&from);
+                V_VT(&from) = VT_BSTR;
+                V_BSTR(&from) = SysAllocString(texts[t]);
+                if (hr == S_OK)
+                    hr = format(&from, iso, tokens, 0, &to, in[i]);
+                if (hr == S_OK && to)
+                    WideCharToMultiByte(1252, 0, to, -1, text, 80, NULL, NULL);
+                fprintf(out, "tokens %04lX %ls %08lX \"%s\"\n", in[i], texts[t], (DWORD)hr, text);
+                VariantClear(&from);
+            }
         }
     }
     fprintf(out, "done\n");

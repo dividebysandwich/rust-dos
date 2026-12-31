@@ -41,7 +41,16 @@ first zero.
 "1.5" is 1:05 in English and 1 May in German, and "10.01.1996" is no date
 in English. A comma parts a date in both. OLE2DISP does the same.
 
-Where rust-dos differs: its short dates have four-digit years in most
-locales, as after Windows 98's year 2000 update (`tools/locales.txt`), and
-it has no formats of its own for English (Australia, Canada), Spanish
-(Mexico), French (Canada) and Hindi.
+**VarFormatFromTokens** reads a text in the locale it is given ("tokens").
+
+Where rust-dos differs:
+
+- Its short dates have four-digit years in most locales, a choice of
+  `tools/locales.txt`. This Windows has two digits in all of them.
+- English (Australia, Canada) and Spanish (Mexico) read and write dates as
+  English (United Kingdom) and Spanish (Spain) do. The day comes first as on
+  Windows, but the time has 24 hours.
+- French (Canada) goes by French (France), with the day first. Windows has
+  the year first there, so it reads "5/6/1996" as 6 May, and rust-dos as
+  5 June.
+- Hindi isn't there: 80004005h.
