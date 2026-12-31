@@ -1670,6 +1670,13 @@ mod tests {
             Some(TRUE)
         );
         assert_eq!(crate::win32::last_error(&mut cpu), 4242);
+        // A read that finds no file leaves the same error.
+        cpu.bus.guest_write_bytes(file, b"C:\\GONE.INI\0");
+        assert_eq!(
+            get_private_profile_int_a(&mut cpu, &[section, key, 71, file]),
+            Some(71)
+        );
+        assert_eq!(crate::win32::last_error(&mut cpu), ERROR_FILE_NOT_FOUND);
 
         cpu.bus.guest_write_bytes(file, b"C:\\KEY.INI\0");
         assert_eq!(

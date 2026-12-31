@@ -49,7 +49,7 @@ MFC42 follows 6.00.
   module's state: another text at 124 of the application changes nothing.
   The owner is the window, or for a child the window at its top. The last
   error is 0 afterwards, as after USER32's MessageBox, with an owner or
-  without, and ended by a click, EndDialog or WM_QUIT. For a window that
+  without, and ended by a click, EndDialog with 5 or WM_QUIT. For a window that
   isn't there both show no box, return 0 and keep the last error (4.21's
   MessageBox leaves 0).
 - **CListBox::Create** (2099) takes the style, rectangle, parent and ID,
@@ -79,8 +79,9 @@ compute them from the probe's own inputs. The DC is a memory DC, of which
 only the handle is used. MFC raises the exception with RaiseException.
 The page after the short buffer isn't there, and no call touches it, so
 the result rests on no fault. A buffer that is too short for whole windows
-wasn't tried, since what Windows does then would rest on one. The boxes
-have no icon and so no sound.
+wasn't tried, since what Windows does then would rest on one (issue
+#5770). Boxes with an icon weren't tried either, nor the last error of a
+CWnd::Create that PreCreateWindow refuses.
 
 ## Built-in comparison
 

@@ -221,9 +221,8 @@ static void to_file(void) {
   ini("Example", "Score");
   write_text("no section there", "Absent", NULL, NULL);
 }
-/* KERNEL32's own calls, for the last error of one that finds no file.
-   Windows keeps the last files in memory for a while, so each case has a
-   name of its own. */
+/* KERNEL32's own calls, for the last error of one that finds no file. Each
+   case has a name of its own, that no call had before. */
 static char *fresh(int titled) {
   static char name[40];
   static int n;

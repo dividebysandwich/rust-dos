@@ -55,12 +55,10 @@ Both runtimes gave the same log.
   which makes the .INI file and leaves 2.
 - **KERNEL32's private profile calls** (String, Section and Struct to
   write, Int, String, Section and SectionNames to read) leave 2 when they
-  find no file, also where the write then makes it. Otherwise the writes
-  keep the last error. Windows keeps the last files in memory for a while,
-  and leaves the last error alone when it doesn't look for the file again:
-  with a file that was deleted just before, two runs gave different
-  results. So the probe uses each name once. The built-in KERNEL32 always
-  looks, and leaves 2.
+  find no file, also where the write then makes it. A write to a file that
+  is there keeps the last error. Each case uses a file name that no call
+  had before. A name whose file was deleted wasn't settled, nor was a read
+  with a missing folder.
 - **ADVAPI32's own calls** (the lines with `key`) return 1010 for a name
   with two backslashes in a row. RegCreateKeyEx takes a name after a
   backslash, and RegOpenKeyEx and RegDeleteKey don't find it. A lone
@@ -120,8 +118,8 @@ probe can't see there. It watches MFC42's calls of MSVCRT's `free`
 through MFC42's import table, which the built-in one doesn't have, so
 the line `watching free` is missing and no text shows as freed. A new
 text can also have another address than the old one, which the lines with
-`changes` show. The lines with `key` differ too, since the built-in
-ADVAPI32 skips empty parts of a key's name (issue #5764), and so do two
+`changes` show. The lines with `key` differ too, for two backslashes in a
+row, a lone one, and NULL for RegDeleteKey (issue #5764), and so do two
 reads without a file: GetPrivateProfileSection makes one on Windows only,
 and GetPrivateProfileSectionNames returns 1 there and 0 here (issue
 #5769).
