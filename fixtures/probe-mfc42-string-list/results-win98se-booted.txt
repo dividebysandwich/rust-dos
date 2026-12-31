@@ -1,0 +1,356 @@
+class 3584
+  CCriticalSection size=32 schema=ffff create=0 ordinal=1804
+  CSyncObject size=8 schema=ffff create=0 ordinal=1936
+  CObject size=4 schema=ffff create=0 ordinal=1871
+class 3693
+  CPen size=8 schema=ffff create=0 ordinal=1901
+  CGdiObject size=8 schema=ffff create=1 ordinal=1843
+  CObject size=4 schema=ffff create=0 ordinal=1871
+class 3702
+  CPtrList size=28 schema=ffff create=0 ordinal=1910
+  CObject size=4 schema=ffff create=0 ordinal=1871
+class 3706
+  CRgn size=8 schema=ffff create=0 ordinal=1914
+  CGdiObject size=8 schema=ffff create=1 ordinal=1843
+  CObject size=4 schema=ffff create=0 ordinal=1871
+made CPen class=1
+serial classes
+  CRichEditCntrItem schema=0
+  CDocItem schema=0
+  CDockState schema=0
+  CMapWordToOb schema=0
+  CMapStringToString schema=0
+  CMapStringToOb schema=0
+  CStringList schema=0
+  CObList schema=0
+  CWordArray schema=0
+  CStringArray schema=0
+  CObArray schema=0
+  CDWordArray schema=0
+  CByteArray schema=0
+CStringList returns=1 last=4242 after=75757575
+class CStringList
+  CStringList size=28 schema=0 create=1 ordinal=1935
+  CObject size=4 schema=ffff create=0 ordinal=1871
+created CStringList class=1
+  4 0
+  8 0
+  12 0
+  16 0
+  20 0
+  24 a
+new: head=-1 tail=-1 count=0 free=-1 blocks=0 size=2
+AddTail returns=1 last=4242
+one: head=0 tail=0 count=1 free=1 blocks=1 size=2
+  0 prev=-1 refs=1 length=5 room=64 first
+four: head=0 tail=101 count=4 free=-1 blocks=1 size=2
+  0 prev=-1 refs=1 length=5 room=64 first
+  1 prev=0 refs=-1 length=0 room=0 
+  100 prev=1 refs=-1 length=0 room=0 
+  101 prev=100 refs=1 length=81 room=128 a text longer than t
+RemoveAll last=4242 table=1
+removed: head=-1 tail=-1 count=0 free=-1 blocks=0 size=2
+again: head=0 tail=0 count=1 free=1 blocks=1 size=2
+  0 prev=-1 refs=1 length=5 room=64 again
+~CStringList last=4242 table changed=1 fields=0 0 0 0 0 2
+same table as ~CPtrList=1
+CPtrList AddTail returns=1 last=4242
+one: head=0 tail=0 count=1 free=1 blocks=1 size=3
+  0 prev=-1 data=11
+four: head=1 tail=100 count=4 free=101 blocks=1 size=3
+  1 prev=-1 data=22
+  0 prev=1 data=11
+  2 prev=0 data=33
+  100 prev=2 data=0
+RemoveAll last=4242
+removed: head=-1 tail=-1 count=0 free=-1 blocks=0 size=3
+again: head=0 tail=0 count=1 free=1 blocks=1 size=3
+  0 prev=-1 data=44
+WriteCount 0 last=4242
+  after: used=2 space=126 position=0 length=0 room=1024
+WriteCount 1 last=4242
+  after: used=4 space=124 position=0 length=0 room=1024
+WriteCount fffe last=4242
+  after: used=6 space=122 position=0 length=0 room=1024
+WriteCount ffff last=4242
+  after: used=12 space=116 position=0 length=0 room=1024
+WriteCount 10000 last=4242
+  after: used=18 space=110 position=0 length=0 room=1024
+WriteCount ffffffff last=4242
+  after: used=24 space=104 position=0 length=0 room=1024
+  00 00 01 00 fe ff
+  ff ff ff ff 00 00
+  ff ff 00 00 01 00
+  ff ff ff ff ff ff
+ReadCount 0 last=4242 used=2 space=22
+ReadCount 1 last=4242 used=4 space=20
+ReadCount fffe last=4242 used=6 space=18
+ReadCount ffff last=4242 used=12 space=12
+ReadCount 10000 last=4242 used=18 space=6
+ReadCount ffffffff last=4242 used=24 space=0
+string of 127: used=128 space=0 position=0 length=0 room=1024
+counts at a window's end
+  5 after 127: used=2 space=126 position=127 length=127 room=1024
+  123 more: used=125 space=3 position=127 length=127 room=1024
+  12345: used=4 space=124 position=254 length=254 room=1024
+  6: used=2 space=126 position=381 length=381 room=1024
+stored=384
+ReadCount 5 used=2 space=126 file=255
+ReadCount 12345 used=4 space=124 file=382
+ReadCount 6 used=2 space=1 file=384
+WriteCount 5 at the end
+  after: used=128 space=0 position=0 length=0 room=1024
+WriteCount 12345 at the end
+  after: used=128 space=0 position=0 length=0 room=1024
+Write, window 128
+Write 0 last=4242
+  after: used=0 space=0 position=0 length=0 room=0
+Write 5 last=4242
+  after: used=5 space=123 position=0 length=0 room=1024
+Write 122 last=4242
+  after: used=127 space=1 position=0 length=0 room=1024
+Write 1 last=4242
+  after: used=128 space=0 position=0 length=0 room=1024
+Write 127 last=4242
+  after: used=127 space=1 position=128 length=128 room=1024
+Write 128 last=4242
+  after: used=127 space=1 position=256 length=256 room=1024
+Write 300 last=4242
+  after: used=43 space=85 position=640 length=640 room=1024
+Write 4096 last=4242
+  after: used=43 space=85 position=4736 length=4736 room=5120
+Write 10000 last=4242
+  after: used=59 space=69 position=14720 length=14720 room=15360
+Write 3 last=4242
+  after: used=62 space=66 position=14720 length=14720 room=15360
+Write 66 last=4242
+  after: used=128 space=0 position=14720 length=14720 room=15360
+Write 128 last=4242
+  after: used=0 space=128 position=14976 length=14976 room=15360
+Write 256 last=4242
+  after: used=0 space=128 position=15232 length=15232 room=15360
+Write 1152 last=4242
+  after: used=0 space=128 position=16384 length=16384 room=17408
+Write 4096 last=4242
+  after: used=0 space=128 position=20480 length=20480 room=21504
+Write 8192 last=4242
+  after: used=0 space=128 position=28672 length=28672 room=29696
+Write 1 last=4242
+  after: used=1 space=127 position=28672 length=28672 room=29696
+stored=28673 expected=28673 wrong=0
+Read, window 128
+Read 0 returns=0 last=4242 wrong=0 beyond=ee used=128 space=0 file=0
+Read 5 returns=5 last=4242 wrong=0 beyond=ee used=5 space=123 file=128
+Read 122 returns=122 last=4242 wrong=0 beyond=ee used=127 space=1 file=128
+Read 1 returns=1 last=4242 wrong=0 beyond=ee used=128 space=0 file=128
+Read 127 returns=127 last=4242 wrong=0 beyond=ee used=127 space=1 file=256
+Read 128 returns=128 last=4242 wrong=0 beyond=ee used=127 space=1 file=384
+Read 300 returns=300 last=4242 wrong=0 beyond=ee used=43 space=85 file=768
+Read 4096 returns=4096 last=4242 wrong=0 beyond=ee used=43 space=85 file=4864
+Read 10000 returns=10000 last=4242 wrong=0 beyond=ee used=59 space=69 file=14848
+Read 3 returns=3 last=4242 wrong=0 beyond=ee used=62 space=66 file=14848
+Read 66 returns=66 last=4242 wrong=0 beyond=ee used=128 space=0 file=14848
+Read 128 returns=128 last=4242 wrong=0 beyond=ee used=0 space=128 file=15104
+Read 256 returns=256 last=4242 wrong=0 beyond=ee used=0 space=128 file=15360
+Read 1152 returns=1152 last=4242 wrong=0 beyond=ee used=0 space=128 file=16512
+Read 4096 returns=4096 last=4242 wrong=0 beyond=ee used=0 space=128 file=20608
+Read 5000 returns=5000 last=4242 wrong=0 beyond=ee used=8 space=120 file=25600
+Read 5000 returns=3193 last=4242 wrong=0 beyond=ee used=128 space=0 file=28673
+Read 7 returns=0 last=4242 wrong=0 beyond=ee used=0 space=0 file=28673
+Read 0 returns=0 last=4242 wrong=0 beyond=ee used=0 space=0 file=28673
+Write, window 4096
+Write 0 last=4242
+  after: used=0 space=0 position=0 length=0 room=0
+Write 5 last=4242
+  after: used=5 space=4091 position=0 length=0 room=4096
+Write 122 last=4242
+  after: used=127 space=3969 position=0 length=0 room=4096
+Write 1 last=4242
+  after: used=128 space=3968 position=0 length=0 room=4096
+Write 127 last=4242
+  after: used=255 space=3841 position=0 length=0 room=4096
+Write 128 last=4242
+  after: used=383 space=3713 position=0 length=0 room=4096
+Write 300 last=4242
+  after: used=683 space=3413 position=0 length=0 room=4096
+Write 4096 last=4242
+  after: used=683 space=3413 position=4096 length=4096 room=8192
+Write 10000 last=4242
+  after: used=2491 space=1605 position=12288 length=12288 room=16384
+Write 3 last=4242
+  after: used=2494 space=1602 position=12288 length=12288 room=16384
+Write 66 last=4242
+  after: used=2560 space=1536 position=12288 length=12288 room=16384
+Write 128 last=4242
+  after: used=2688 space=1408 position=12288 length=12288 room=16384
+Write 256 last=4242
+  after: used=2944 space=1152 position=12288 length=12288 room=16384
+Write 1152 last=4242
+  after: used=4096 space=0 position=12288 length=12288 room=16384
+Write 4096 last=4242
+  after: used=0 space=4096 position=20480 length=20480 room=24576
+Write 8192 last=4242
+  after: used=0 space=4096 position=28672 length=28672 room=32768
+Write 1 last=4242
+  after: used=1 space=4095 position=28672 length=28672 room=32768
+stored=28673 expected=28673 wrong=0
+Read, window 4096
+Read 0 returns=0 last=4242 wrong=0 beyond=ee used=4096 space=0 file=0
+Read 5 returns=5 last=4242 wrong=0 beyond=ee used=5 space=4091 file=4096
+Read 122 returns=122 last=4242 wrong=0 beyond=ee used=127 space=3969 file=4096
+Read 1 returns=1 last=4242 wrong=0 beyond=ee used=128 space=3968 file=4096
+Read 127 returns=127 last=4242 wrong=0 beyond=ee used=255 space=3841 file=4096
+Read 128 returns=128 last=4242 wrong=0 beyond=ee used=383 space=3713 file=4096
+Read 300 returns=300 last=4242 wrong=0 beyond=ee used=683 space=3413 file=4096
+Read 4096 returns=4096 last=4242 wrong=0 beyond=ee used=683 space=3413 file=8192
+Read 10000 returns=10000 last=4242 wrong=0 beyond=ee used=2491 space=1605 file=16384
+Read 3 returns=3 last=4242 wrong=0 beyond=ee used=2494 space=1602 file=16384
+Read 66 returns=66 last=4242 wrong=0 beyond=ee used=2560 space=1536 file=16384
+Read 128 returns=128 last=4242 wrong=0 beyond=ee used=2688 space=1408 file=16384
+Read 256 returns=256 last=4242 wrong=0 beyond=ee used=2944 space=1152 file=16384
+Read 1152 returns=1152 last=4242 wrong=0 beyond=ee used=4096 space=0 file=16384
+Read 4096 returns=4096 last=4242 wrong=0 beyond=ee used=0 space=4096 file=24576
+Read 5000 returns=5000 last=4242 wrong=0 beyond=ee used=904 space=3192 file=28672
+Read 5000 returns=3193 last=4242 wrong=0 beyond=ee used=1 space=0 file=28673
+Read 7 returns=0 last=4242 wrong=0 beyond=ee used=0 space=0 file=28673
+Read 0 returns=0 last=4242 wrong=0 beyond=ee used=0 space=0 file=28673
+DeleteDC without a DC=0 last=4242
+attached=1 type=10
+DeleteDC=1 last=0 fields=0 0 0 type=0
+again=0 last=4242
+deleted before=0 last=0 fields=0 0
+still mapped=0
+MessageBox without a title
+  box title=CALLS owner=top top enabled=0
+  active=box foreground=box
+  Button 2 OK
+  Static 65535 Some text
+  returns=1 last=0
+  box title=USER owner=top top enabled=0
+  active=box foreground=box
+  Button 2 OK
+  Static 65535 Some text
+  USER32 returns=1 last=0
+MessageBox with a title
+  box title=A title owner=top top enabled=0
+  active=box foreground=box
+  Button 6 &Yes
+  Button 7 &No
+  Static 65535 Some text
+  returns=7 last=0
+  box title=A title owner=top top enabled=0
+  active=box foreground=box
+  Button 6 &Yes
+  Button 7 &No
+  Static 65535 Some text
+  USER32 returns=7 last=0
+MessageBox empty title
+  box title= owner=top top enabled=0
+  active=box foreground=box
+  Button 1 OK
+  Button 2 Cancel
+  Static 65535 Some text
+  returns=2 last=0
+  box title= owner=top top enabled=0
+  active=box foreground=box
+  Button 1 OK
+  Button 2 Cancel
+  Static 65535 Some text
+  USER32 returns=2 last=0
+MessageBox of a child
+  box title=A title owner=top top enabled=0
+  active=box foreground=box
+  Button 2 OK
+  Static 65535 Some text
+  returns=1 last=0
+  box title=A title owner=top top enabled=0
+  active=box foreground=box
+  Button 2 OK
+  Static 65535 Some text
+  USER32 returns=1 last=0
+MessageBox of a window that isn't there
+  returns=0 last=4242
+  USER32 returns=0 last=4242
+MessageBox without an owner
+  box title=A title owner=none top enabled=1
+  active=box foreground=box
+  Button 6 &Yes
+  Button 7 &No
+  Static 65535 Some text
+  returns=7 last=0
+  box title=A title owner=none top enabled=1
+  active=box foreground=box
+  Button 6 &Yes
+  Button 7 &No
+  Static 65535 Some text
+  USER32 returns=7 last=0
+MessageBox ended by EndDialog
+  box title=A title owner=top top enabled=0
+  active=box foreground=box
+  Button 6 &Yes
+  Button 7 &No
+  Static 65535 Some text
+  returns=5 last=0
+  box title=A title owner=top top enabled=0
+  active=box foreground=box
+  Button 6 &Yes
+  Button 7 &No
+  Static 65535 Some text
+  USER32 returns=5 last=0
+MessageBox without an owner, ended by EndDialog
+  box title=A title owner=none top enabled=1
+  active=box foreground=box
+  Button 2 OK
+  Static 65535 Some text
+  returns=1 last=0
+  box title=A title owner=none top enabled=1
+  active=box foreground=box
+  Button 2 OK
+  Static 65535 Some text
+  USER32 returns=1 last=0
+MessageBox ended by WM_QUIT
+  box title=A title owner=top top enabled=0
+  active=box foreground=box
+  Button 6 &Yes
+  Button 7 &No
+  Static 65535 Some text
+  returns=6 last=0
+  WM_QUIT with 9
+  box title=A title owner=top top enabled=0
+  active=box foreground=box
+  Button 6 &Yes
+  Button 7 &No
+  Static 65535 Some text
+  USER32 returns=6 last=0
+  WM_QUIT with 9
+MessageBox after another name at 124
+  box title=CALLS owner=top top enabled=0
+  active=box foreground=box
+  Button 2 OK
+  Static 65535 Some text
+  returns=1 last=0
+  box title=USER owner=top top enabled=0
+  active=box foreground=box
+  Button 2 OK
+  Static 65535 Some text
+  USER32 returns=1 last=0
+CListBox::Create=1 last=0 attached=1
+class=ListBox id=77 style=50000001 ex=0 parent=top
+rect=10 20 110 84
+text= items=0
+without a parent=0 last=0 attached=0
+CreateWindowEx without a parent=0 last=4242
+CreateWindowEx without a class=0 last=4242
+CWnd::Create without a parent=0 last=0
+CWnd::Create without a class=0 last=0
+virtual Create class=LISTBOX name=(null) style=40000002 left=10 parent=1 id=78 context=0
+CListBox::Create=5
+Read 100 with 50 left and room for 60 returns=50 last=4242 wrong=0 used=0 space=0
+ReadCount with half a double word
+exception=e06d7363 count=3
+type=.PAVCArchiveException@@ cause=3 used=0 space=2
+ReadCount with a byte left
+ReadCount=5
+exception=e06d7363 count=3
+type=.PAVCArchiveException@@ cause=3 used=0 space=1
+done

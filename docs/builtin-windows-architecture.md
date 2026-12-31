@@ -650,11 +650,16 @@ against that DLL's results in `undname_vc6.txt`).
   Detach. The temporary classes follow the 6.00 runtime. Their reported
   identities differ on 4.21.
 
+  A program's settings (`mfc42/profile.rs`) go into the registry under
+  the key that it named with SetRegistryKey, and before that into its
+  .INI file through KERNEL32's functions. See
+  `fixtures/probe-mfc42-profile-write`.
+
   The remaining `fixtures/probe-mfc42-*` probes check field offsets,
-  handle ownership and lookup, string buffers, lists, registry-backed
-  integer settings and class registration. The fallback follows the
-  Windows 98 SE runtime's CString capacities and sharing. The older
-  4.21 runtime uses exact capacities and copies some whole strings.
+  handle ownership and lookup, string buffers, lists, archives and class
+  registration. The fallback follows the Windows 98 SE runtime's CString
+  capacities and sharing. The older 4.21 runtime uses exact capacities
+  and copies some whole strings.
 
   `CRTDLL.DLL`, `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another
   kind (`forwarders.rs`): no stubs, only an export directory whose every

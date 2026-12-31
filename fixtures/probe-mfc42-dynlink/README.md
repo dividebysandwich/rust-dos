@@ -16,9 +16,9 @@ at the front of its list at offset 4168. The extension's own class
 list stays in place. No helper registers OLE factories.
 
 MFC42 itself is the original system library. The probe checks the
-relative order of the two serial classes the built-in DLL implements
-in that list, CObList followed by CObArray. The built-in list only
-covers those two.
+relative order of two serial classes in that list, CObList followed by
+CObArray. The built-in list has CStringList before them
+(fixtures/probe-mfc42-string-list) and no others.
 
 The middle DLL registers a system node and a second node with the
 system flag clear. FreeLibrary unloads that DLL, then the third. Each
