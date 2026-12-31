@@ -1,13 +1,13 @@
 GetVersion=C0000A04
 == p1: C:\WS\DEX.EXE p1 n C:\WS\CHG.EXE p1 0 0
-dos p1: EXEC returns after less than 1 s, AH=4Dh gives 0000
-wsx p1: wait=0 exit code=0
 gui p1 starts: line=["C:\WS\CHG.EXE" p1 0 0] module=[C:\WS\CHG.EXE]
   p1: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
   p1: in=invalid out=invalid err=invalid flags=401 show=1
   p1: window=1
   p1: WriteFile to stdout=0 wrote=0 error=6
 gui p1 ends with 0
+dos p1: EXEC returns after less than 1 s, AH=4Dh gives 0000
+wsx p1: wait=0 exit code=0
 == v1: COMMAND.COM /C C:\WS\V1.BAT
 wsx v1: wait=0 exit code=0
 file V1.OUT: [[C:\WINDOWS] [C:\WINDOWS] |[C:\WINDOWS] |windir=C:\WINDOWS |WINDIR=C:\X |]

@@ -12,23 +12,23 @@ dos b1-end
 wsx b1: wait=0 exit code=0
 == b2: COMMAND.COM /C C:\WS\B2.BAT
 dos b2-before
-dos b2:ERRORLEVEL=0
-  dos: out-b2 on the text screen: no
-dos b2-end
-wsx b2: wait=0 exit code=0
 gui b2 starts: line=["C:\WS\CHG.EXE" b2 2000 5 "two words" tail] module=[C:\WS\CHG.EXE]
   b2: cwd=[C:\WS\SUB] PRBVAR=[set-in-batch] windir=[C:\WINDOWS]
   b2: in=invalid out=invalid err=invalid flags=401 show=1
   b2: window=1
   b2: WriteFile to stdout=0 wrote=0 error=6
+dos b2:ERRORLEVEL=0
+  dos: out-b2 on the text screen: no
+dos b2-end
+wsx b2: wait=0 exit code=0
 gui b2 ends with 5
 == b3: C:\WS\B3.BAT
 dos b3-before
+win16 b3 starts: line=[b3 2000 5 "two words" tail] module=[C:\WS\CHW.EXE]
+  b3: cwd=[C:\WS\SUB] PRBVAR=[set-in-batch] show=1
 dos b3:ERRORLEVEL=0
 dos b3-end
 wsx b3: wait=0 exit code=0
-win16 b3 starts: line=[b3 2000 5 "two words" tail] module=[C:\WS\CHW.EXE]
-  b3: cwd=[C:\WS\SUB] PRBVAR=[set-in-batch] show=1
 win16 b3 ends with 5
 == b4: C:\WS\B4.BAT
 console b4a starts: line=[C:\WS\CHC.EXE b4a 0 0 ] module=[C:\WS\CHC.EXE]
@@ -47,15 +47,15 @@ console b4c starts: line=[C:\WS\CHC.EXE b4c 0 0 ] module=[C:\WS\CHC.EXE]
   b4c: in=type2+console out=type1 err=type2+console flags=100 show=0
   b4c: WriteFile to stdout=1 wrote=9 error=0
 console b4c ends with 0
-  dos: out-b4b on the text screen: yes
-dos b4-end
-wsx b4: wait=0 exit code=0
 gui b4d starts: line=["C:\WS\CHG.EXE" b4d 0 0 ] module=[C:\WS\CHG.EXE]
   b4d: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
   b4d: in=invalid out=type1 err=invalid flags=401 show=1
   b4d: window=1
   b4d: WriteFile to stdout=1 wrote=9 error=0
 gui b4d ends with 0
+  dos: out-b4b on the text screen: yes
+dos b4-end
+wsx b4: wait=0 exit code=0
 file B4A.OUT: [first |out-b4a |last |out-b4d |]
 file B4C.OUT: [out-b4c |]
 == b5: C:\WS\B5.BAT
@@ -91,12 +91,12 @@ console b6c ends with FFFFFFFF
 dos b6c:ERRORLEVEL=255
 wsx b6: wait=0 exit code=0
 == b7: C:\WS\B7.BAT
-wsx b7: wait=0 exit code=0
 gui b7 starts: line=["C:\WS\CHG.EXE" b7 3000 5] module=[C:\WS\CHG.EXE]
   b7: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
   b7: in=invalid out=invalid err=invalid flags=401 show=1
   b7: window=1
   b7: WriteFile to stdout=0 wrote=0 error=6
+wsx b7: wait=0 exit code=0
 gui b7 ends with 5
 == b8: C:\WS\B8.BAT
 console b8 starts: line=[C:\WS\CHC.EXE b8 500 5] module=[C:\WS\CHC.EXE]
@@ -113,12 +113,12 @@ console c1 starts: line=[C:\WS\CHC.EXE c1 500 5] module=[C:\WS\CHC.EXE]
 console c1 ends with 5
 wsx c1: wait=0 exit code=0
 == c2: COMMAND.COM /C C:\WS\CHG.EXE c2 2000 5
-wsx c2: wait=0 exit code=0
 gui c2 starts: line=["C:\WS\CHG.EXE" c2 2000 5] module=[C:\WS\CHG.EXE]
   c2: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
   c2: in=invalid out=invalid err=invalid flags=401 show=1
   c2: window=1
   c2: WriteFile to stdout=0 wrote=0 error=6
+wsx c2: wait=0 exit code=0
 gui c2 ends with 5
 == d1: C:\WS\DEX.EXE d1 n C:\WS\CHC.EXE d1 2000 5 tail
 console d1 starts: line=[C:\WS\CHC.EXE d1 2000 5 tail] module=[C:\WS\CHC.EXE]
@@ -129,19 +129,19 @@ console d1 ends with 5
 dos d1: EXEC returns after more than 1 s, AH=4Dh gives 0005
 wsx d1: wait=0 exit code=5
 == d2: C:\WS\DEX.EXE d2 n C:\WS\CHG.EXE d2 2000 5 tail
-dos d2: EXEC returns after less than 1 s, AH=4Dh gives 0000
-wsx d2: wait=0 exit code=0
 gui d2 starts: line=["C:\WS\CHG.EXE" d2 2000 5 tail] module=[C:\WS\CHG.EXE]
   d2: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
   d2: in=invalid out=invalid err=invalid flags=401 show=1
   d2: window=1
   d2: WriteFile to stdout=0 wrote=0 error=6
+dos d2: EXEC returns after less than 1 s, AH=4Dh gives 0000
+wsx d2: wait=0 exit code=0
 gui d2 ends with 5
 == d3: C:\WS\DEX.EXE d3 n C:\WS\CHW.EXE d3 2000 5 tail
-dos d3: EXEC returns after less than 1 s, AH=4Dh gives 0000
-wsx d3: wait=0 exit code=0
 win16 d3 starts: line=[d3 2000 5 tail] module=[C:\WS\CHW.EXE]
   d3: cwd=[C:\WS] PRBVAR=[] show=1
+dos d3: EXEC returns after less than 1 s, AH=4Dh gives 0000
+wsx d3: wait=0 exit code=0
 win16 d3 ends with 5
 == d4: C:\WS\DEX.EXE d4 e C:\WS\CHC.EXE d4 2000 5
 console d4 starts: line=[C:\WS\CHC.EXE d4 2000 5] module=[C:\WS\CHC.EXE]

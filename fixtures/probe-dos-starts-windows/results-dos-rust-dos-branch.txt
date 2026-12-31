@@ -1,0 +1,11 @@
+start
+dos o3a
+dos o3a: EXEC returns after less than 1 s, AH=4Dh gives 0000
+dos o3b: EXEC returns after less than 1 s, AH=4Dh gives 0000
+dos o3c: EXEC returns after less than 1 s, AH=4Dh gives 0000
+dos o1f
+dos o3d: EXEC returns after less than 1 s, AH=4Dh gives 0000
+dos o3e
+dos o3f
+dos o3f:ERRORLEVEL=0
+dos done

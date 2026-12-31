@@ -104,7 +104,7 @@ python tools/guest_probe.py --kind windows --image w98se.img \
 The results of the parts after the first have `-end`, `-shell`, `-box`,
 `-environment`, `-errors`, `-tasks`, `-boxes` and `-ends` in their names,
 and those of o3 `-dos`. The rust-dos ones
-are of the branch of #5762 at SHASHA and, for the first three parts, of
+are of the branch of #5762 at d84ccb698 and, for the first three parts, of
 main at 265f399a9, where each program's DOS stub ran.
 
 The branch gives what Windows 98 SE gives, but for:
@@ -122,8 +122,12 @@ The branch gives what Windows 98 SE gives, but for:
 - `NOFUNC.EXE` and `NOFUNCG.EXE` (x7, x8), which start, as any program
   does that needs a function the built-in Windows lacks, and end when they
   call it;
+- `HALFW.EXE`, whose DOS stub runs and gives 1 (x11);
 - a DOS box beside one whose DOS program is busy, which starts after it
   (m1, #5772);
+- a console program that waits for a key, during which the other Windows
+  programs stand still (z3). `Z1.BAT` had no line for z3 in the branch's
+  run of that part, since nobody pressed one;
 - a Win16 program that keeps the processor, which its DOS box doesn't wait
   for (i3, i7), and WinExec of a DOS program, which returns a little later
   (w1);

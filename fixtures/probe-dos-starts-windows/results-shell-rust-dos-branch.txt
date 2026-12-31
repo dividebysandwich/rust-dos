@@ -24,11 +24,11 @@ console none starts: line=[C:\WS\CHC.EXE ] module=[C:\WS\CHC.EXE]
 console none ends with 0
 wsx g2: wait=0 exit code=0
 == g3: COMMAND.COM /C C:\WS\CHG.EXE
-wsx g3: wait=0 exit code=0
 gui none starts: line=["C:\WS\CHG.EXE" ] module=[C:\WS\CHG.EXE]
   none: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
   none: in=invalid out=invalid err=invalid flags=401 show=1
   none: window=1
   none: WriteFile to stdout=0 wrote=0 error=6
 gui none ends with 0
+wsx g3: wait=0 exit code=0
 done

@@ -26,17 +26,16 @@ console w1c starts: line=[C:\WS\CHC.EXE w1c 3000 5] module=[C:\WS\CHC.EXE]
   w1c: WriteFile to stdout=1 wrote=9 error=0
 console w1c ends with 5
 dos w1c:ERRORLEVEL=5
-dos w1-end
 gui w1g starts: line=["C:\WS\CHG.EXE" w1g 1000 5] module=[C:\WS\CHG.EXE]
   w1g: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
   w1g: in=invalid out=invalid err=invalid flags=401 show=1
   w1g: window=1
   w1g: WriteFile to stdout=0 wrote=0 error=6
+dos w1-end
 gui w1g ends with 5
 win16 w1 ends with 3
 wsx w1: wait=0 exit code=3
 == w2: COMMAND.COM /C C:\WS\W2.BAT
-wsx w2: wait=0 exit code=0
 win16 w2a starts: line=[w2a 3000 0 /x C:\WS\CHW.EXE w2b 500 0] module=[C:\WS\CHW.EXE]
   w2a: cwd=[C:\WS] PRBVAR=[one] show=1
 win16 w2b starts: line=[w2b 500 0] module=[C:\WS\CHW.EXE]
@@ -44,11 +43,12 @@ win16 w2b starts: line=[w2b 500 0] module=[C:\WS\CHW.EXE]
   w2a: WinExec gives over 32
 win16 w2c starts: line=[w2c 500 0] module=[C:\WS\CHW.EXE]
   w2c: cwd=[C:\WS] PRBVAR=[two] show=1
+wsx w2: wait=0 exit code=0
 win16 w2b ends with 0
 win16 w2c ends with 0
 win16 w2a ends with 0
 == x1: COMMAND.COM /C C:\WS\X1.BAT
-dos x1:ERRORLEVEL=1
+dos x1:ERRORLEVEL=5
 dos x1-end
 wsx x1: wait=0 exit code=0
 done
