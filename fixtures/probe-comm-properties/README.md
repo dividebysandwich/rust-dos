@@ -40,9 +40,10 @@ GetCommProperties gives it back exactly. The `sequence` cases each open
 the port anew. A transmit queue can be changed for a larger, a smaller or
 an equal one, and asked for after calls that asked for none. Once a call
 has taken one away with a size of 0, each later one that asks for a
-transmit queue fails with error 6, though it sets the receive queue, and
-a write of 4 bytes with a timeout of a second then fails with error 1121
-and writes none. The built-in port still writes there (#5747).
+transmit queue fails with error 6, though it sets the receive queue.
+After two such calls, a write of 4 bytes with a timeout of a second fails
+with error 1121 and writes none. A write with the queue taken away and no
+call after it wasn't tried. The built-in port still writes (#5747).
 
 The name resolves. The reference DLL's PE ordinal is 326 according to
 src/win32/ordinals/kernel32_dll.txt. GetProcAddress by number on KERNEL32
@@ -50,5 +51,7 @@ returns NULL with error 50 (ERROR_NOT_SUPPORTED) for every ordinal from
 1 to 1000, with a name on Windows 98 SE or without, and for 0, 5000 and
 65535. `ord16.c` asks from a 16-bit program with GetProcAddress32W, and
 gets 0 for each of its seven ordinals, but GetVersion's address by its
-name; its logs are `results-ord16-*`. These probes never call a numeric
+name; its logs are `results-ord16-*`. They are the same on both systems,
+the version included, as KERNEL's GetVersion is. It asks no other DLL, so
+it says nothing about ordinals there. These probes never call a numeric
 lookup's result.
