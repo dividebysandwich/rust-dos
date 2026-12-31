@@ -1,0 +1,331 @@
+screen=00000000
+device=00000000
+viewport=00000000
+# all
+frame: 1 refs=1
+ GetClassName(40)=00000000 6 "Frame"
+ GetClassName(0, null)=00000000 6 ""
+ GetClassName(3)=80070057 3 "########################"
+ GetClassName(null)=80070057
+ new GetName(40)=00000000 0 ""
+ new GetName(40, null)=00000000 0 ""
+ SetName(Abcd)=00000000 refs=1
+ named GetName(40)=00000000 5 "Abcd"
+ named GetName(0, null)=00000000 5 ""
+ named GetName(5)=00000000 5 "Abcd"
+ named GetName(4)=80070057 4 "########################"
+ named GetName(0)=80070057 0 "########################"
+ GetName(null)=80070057
+ SetName(Efghijk)=00000000 refs=1
+ renamed GetName(40)=00000000 8 "Efghijk"
+ Object2=00000000
+ Object2 GetName=00000000 8 "Efghijk"
+ Object2 SetName=00000000
+ by Object2 GetName(40)=00000000 7 "Second"
+ SetName()=00000000 refs=1
+ empty GetName(40)=00000000 1 ""
+ SetName(Again)=00000000 refs=1
+ SetName(null)=00000000 refs=1
+ null GetName(40)=00000000 0 ""
+ SetName(llllllllllllllllllll)=00000000 refs=1
+ 300 GetName(0, null)=00000000 301 ""
+ 300 GetName(301)=00000000 301 "llllllllllllllllllllllll"
+ SetName(Last)=00000000 refs=1
+ its Frame3 GetName(40)=00000000 5 "Last"
+ SetName(Last)=00000000 refs=2
+ a second frame GetName(40)=00000000 5 "Last"
+ the first GetName(40)=00000000 5 "Last"
+light: 1 refs=1
+ GetClassName(40)=00000000 6 "Light"
+ GetClassName(0, null)=00000000 6 ""
+ GetClassName(3)=80070057 3 "########################"
+ GetClassName(null)=80070057
+ new GetName(40)=00000000 0 ""
+ new GetName(40, null)=00000000 0 ""
+ SetName(Abcd)=00000000 refs=1
+ named GetName(40)=00000000 5 "Abcd"
+ named GetName(0, null)=00000000 5 ""
+ named GetName(5)=00000000 5 "Abcd"
+ named GetName(4)=80070057 4 "########################"
+ named GetName(0)=80070057 0 "########################"
+ GetName(null)=80070057
+ SetName(Efghijk)=00000000 refs=1
+ renamed GetName(40)=00000000 8 "Efghijk"
+ Object2=00000000
+ Object2 GetName=00000000 8 "Efghijk"
+ Object2 SetName=00000000
+ by Object2 GetName(40)=00000000 7 "Second"
+ SetName()=00000000 refs=1
+ empty GetName(40)=00000000 1 ""
+ SetName(Again)=00000000 refs=1
+ SetName(null)=00000000 refs=1
+ null GetName(40)=00000000 0 ""
+ SetName(llllllllllllllllllll)=00000000 refs=1
+ 300 GetName(0, null)=00000000 301 ""
+ 300 GetName(301)=00000000 301 "llllllllllllllllllllllll"
+ SetName(Last)=00000000 refs=1
+device: 1 refs=1
+ GetClassName(40)=00000000 7 "Device"
+ GetClassName(0, null)=00000000 7 ""
+ GetClassName(3)=80070057 3 "########################"
+ GetClassName(null)=80070057
+ new GetName(40)=00000000 0 ""
+ new GetName(40, null)=00000000 0 ""
+ SetName(Abcd)=00000000 refs=1
+ named GetName(40)=00000000 5 "Abcd"
+ named GetName(0, null)=00000000 5 ""
+ named GetName(5)=00000000 5 "Abcd"
+ named GetName(4)=80070057 4 "########################"
+ named GetName(0)=80070057 0 "########################"
+ GetName(null)=80070057
+ SetName(Efghijk)=00000000 refs=1
+ renamed GetName(40)=00000000 8 "Efghijk"
+ Object2=00000000
+ Object2 GetName=00000000 8 "Efghijk"
+ Object2 SetName=00000000
+ by Object2 GetName(40)=00000000 7 "Second"
+ SetName()=00000000 refs=1
+ empty GetName(40)=00000000 1 ""
+ SetName(Again)=00000000 refs=1
+ SetName(null)=00000000 refs=1
+ null GetName(40)=00000000 0 ""
+ SetName(llllllllllllllllllll)=00000000 refs=1
+ 300 GetName(0, null)=00000000 301 ""
+ 300 GetName(301)=00000000 301 "llllllllllllllllllllllll"
+ SetName(Last)=00000000 refs=1
+viewport: 1 refs=1
+ GetClassName(40)=00000000 9 "Viewport"
+ GetClassName(0, null)=00000000 9 ""
+ GetClassName(3)=80070057 3 "########################"
+ GetClassName(null)=80070057
+ new GetName(40)=00000000 0 ""
+ new GetName(40, null)=00000000 0 ""
+ SetName(Abcd)=00000000 refs=1
+ named GetName(40)=00000000 5 "Abcd"
+ named GetName(0, null)=00000000 5 ""
+ named GetName(5)=00000000 5 "Abcd"
+ named GetName(4)=80070057 4 "########################"
+ named GetName(0)=80070057 0 "########################"
+ GetName(null)=80070057
+ SetName(Efghijk)=00000000 refs=1
+ renamed GetName(40)=00000000 8 "Efghijk"
+ Object2=00000000
+ Object2 GetName=00000000 8 "Efghijk"
+ Object2 SetName=00000000
+ by Object2 GetName(40)=00000000 7 "Second"
+ SetName()=00000000 refs=1
+ empty GetName(40)=00000000 1 ""
+ SetName(Again)=00000000 refs=1
+ SetName(null)=00000000 refs=1
+ null GetName(40)=00000000 0 ""
+ SetName(llllllllllllllllllll)=00000000 refs=1
+ 300 GetName(0, null)=00000000 301 ""
+ 300 GetName(301)=00000000 301 "llllllllllllllllllllllll"
+ SetName(Last)=00000000 refs=1
+mesh: 1 refs=1
+ GetClassName(40)=00000000 5 "Mesh"
+ GetClassName(0, null)=00000000 5 ""
+ GetClassName(3)=80070057 3 "########################"
+ GetClassName(null)=80070057
+ new GetName(40)=00000000 0 ""
+ new GetName(40, null)=00000000 0 ""
+ SetName(Abcd)=00000000 refs=1
+ named GetName(40)=00000000 5 "Abcd"
+ named GetName(0, null)=00000000 5 ""
+ named GetName(5)=00000000 5 "Abcd"
+ named GetName(4)=80070057 4 "########################"
+ named GetName(0)=80070057 0 "########################"
+ GetName(null)=80070057
+ SetName(Efghijk)=00000000 refs=1
+ renamed GetName(40)=00000000 8 "Efghijk"
+ Object2=00000000
+ Object2 GetName=00000000 8 "Efghijk"
+ Object2 SetName=00000000
+ by Object2 GetName(40)=00000000 7 "Second"
+ SetName()=00000000 refs=1
+ empty GetName(40)=00000000 1 ""
+ SetName(Again)=00000000 refs=1
+ SetName(null)=00000000 refs=1
+ null GetName(40)=00000000 0 ""
+ SetName(llllllllllllllllllll)=00000000 refs=1
+ 300 GetName(0, null)=00000000 301 ""
+ 300 GetName(301)=00000000 301 "llllllllllllllllllllllll"
+ SetName(Last)=00000000 refs=1
+clone=00000000
+ the clone GetName(40)=00000000 0 ""
+texture=00000000
+texture: 1 refs=1
+ GetClassName(40)=00000000 8 "Texture"
+ GetClassName(0, null)=00000000 8 ""
+ GetClassName(3)=80070057 3 "########################"
+ GetClassName(null)=80070057
+ new GetName(40)=00000000 0 ""
+ new GetName(40, null)=00000000 0 ""
+ SetName(Abcd)=00000000 refs=1
+ named GetName(40)=00000000 5 "Abcd"
+ named GetName(0, null)=00000000 5 ""
+ named GetName(5)=00000000 5 "Abcd"
+ named GetName(4)=80070057 4 "########################"
+ named GetName(0)=80070057 0 "########################"
+ GetName(null)=80070057
+ SetName(Efghijk)=00000000 refs=1
+ renamed GetName(40)=00000000 8 "Efghijk"
+ Object2=00000000
+ Object2 GetName=00000000 8 "Efghijk"
+ Object2 SetName=00000000
+ by Object2 GetName(40)=00000000 7 "Second"
+ SetName()=00000000 refs=1
+ empty GetName(40)=00000000 1 ""
+ SetName(Again)=00000000 refs=1
+ SetName(null)=00000000 refs=1
+ null GetName(40)=00000000 0 ""
+ SetName(llllllllllllllllllll)=00000000 refs=1
+ 300 GetName(0, null)=00000000 301 ""
+ 300 GetName(301)=00000000 301 "llllllllllllllllllllllll"
+ SetName(Last)=00000000 refs=1
+material: 1 refs=1
+ GetClassName(40)=00000000 9 "Material"
+ GetClassName(0, null)=00000000 9 ""
+ GetClassName(3)=80070057 3 "########################"
+ GetClassName(null)=80070057
+ new GetName(40)=00000000 0 ""
+ new GetName(40, null)=00000000 0 ""
+ SetName(Abcd)=00000000 refs=1
+ named GetName(40)=00000000 5 "Abcd"
+ named GetName(0, null)=00000000 5 ""
+ named GetName(5)=00000000 5 "Abcd"
+ named GetName(4)=80070057 4 "########################"
+ named GetName(0)=80070057 0 "########################"
+ GetName(null)=80070057
+ SetName(Efghijk)=00000000 refs=1
+ renamed GetName(40)=00000000 8 "Efghijk"
+ Object2=00000000
+ Object2 GetName=00000000 8 "Efghijk"
+ Object2 SetName=00000000
+ by Object2 GetName(40)=00000000 7 "Second"
+ SetName()=00000000 refs=1
+ empty GetName(40)=00000000 1 ""
+ SetName(Again)=00000000 refs=1
+ SetName(null)=00000000 refs=1
+ null GetName(40)=00000000 0 ""
+ SetName(llllllllllllllllllll)=00000000 refs=1
+ 300 GetName(0, null)=00000000 301 ""
+ 300 GetName(301)=00000000 301 "llllllllllllllllllllllll"
+ SetName(Last)=00000000 refs=1
+builder: 1 refs=1
+ GetClassName(40)=00000000 8 "Builder"
+ GetClassName(0, null)=00000000 8 ""
+ GetClassName(3)=80070057 3 "########################"
+ GetClassName(null)=80070057
+ new GetName(40)=00000000 0 ""
+ new GetName(40, null)=00000000 0 ""
+ SetName(Abcd)=00000000 refs=1
+ named GetName(40)=00000000 5 "Abcd"
+ named GetName(0, null)=00000000 5 ""
+ named GetName(5)=00000000 5 "Abcd"
+ named GetName(4)=80070057 4 "########################"
+ named GetName(0)=80070057 0 "########################"
+ GetName(null)=80070057
+ SetName(Efghijk)=00000000 refs=1
+ renamed GetName(40)=00000000 8 "Efghijk"
+ Object2=00000000
+ Object2 GetName=00000000 8 "Efghijk"
+ Object2 SetName=00000000
+ by Object2 GetName(40)=00000000 7 "Second"
+ SetName()=00000000 refs=1
+ empty GetName(40)=00000000 1 ""
+ SetName(Again)=00000000 refs=1
+ SetName(null)=00000000 refs=1
+ null GetName(40)=00000000 0 ""
+ SetName(llllllllllllllllllll)=00000000 refs=1
+ 300 GetName(0, null)=00000000 301 ""
+ 300 GetName(301)=00000000 301 "llllllllllllllllllllllll"
+ SetName(Last)=00000000 refs=1
+user visual: 1 refs=1
+ GetClassName(40)=00000000 11 "UserVisual"
+ GetClassName(0, null)=00000000 11 ""
+ GetClassName(3)=80070057 3 "########################"
+ GetClassName(null)=80070057
+ new GetName(40)=00000000 0 ""
+ new GetName(40, null)=00000000 0 ""
+ SetName(Abcd)=00000000 refs=1
+ named GetName(40)=00000000 5 "Abcd"
+ named GetName(0, null)=00000000 5 ""
+ named GetName(5)=00000000 5 "Abcd"
+ named GetName(4)=80070057 4 "########################"
+ named GetName(0)=80070057 0 "########################"
+ GetName(null)=80070057
+ SetName(Efghijk)=00000000 refs=1
+ renamed GetName(40)=00000000 8 "Efghijk"
+ Object2=00000000
+ Object2 GetName=00000000 8 "Efghijk"
+ Object2 SetName=00000000
+ by Object2 GetName(40)=00000000 7 "Second"
+ SetName()=00000000 refs=1
+ empty GetName(40)=00000000 1 ""
+ SetName(Again)=00000000 refs=1
+ SetName(null)=00000000 refs=1
+ null GetName(40)=00000000 0 ""
+ SetName(llllllllllllllllllll)=00000000 refs=1
+ 300 GetName(0, null)=00000000 301 ""
+ 300 GetName(301)=00000000 301 "llllllllllllllllllllllll"
+ SetName(Last)=00000000 refs=1
+face: 1 refs=1
+ GetClassName(40)=00000000 5 "Face"
+ GetClassName(0, null)=00000000 5 ""
+ GetClassName(3)=80070057 3 "########################"
+ GetClassName(null)=80070057
+ new GetName(40)=00000000 0 ""
+ new GetName(40, null)=00000000 0 ""
+ SetName(Abcd)=00000000 refs=1
+ named GetName(40)=00000000 5 "Abcd"
+ named GetName(0, null)=00000000 5 ""
+ named GetName(5)=00000000 5 "Abcd"
+ named GetName(4)=80070057 4 "########################"
+ named GetName(0)=80070057 0 "########################"
+ GetName(null)=80070057
+ SetName(Efghijk)=00000000 refs=1
+ renamed GetName(40)=00000000 8 "Efghijk"
+ Object2=00000000
+ Object2 GetName=00000000 8 "Efghijk"
+ Object2 SetName=00000000
+ by Object2 GetName(40)=00000000 7 "Second"
+ SetName()=00000000 refs=1
+ empty GetName(40)=00000000 1 ""
+ SetName(Again)=00000000 refs=1
+ SetName(null)=00000000 refs=1
+ null GetName(40)=00000000 0 ""
+ SetName(llllllllllllllllllll)=00000000 refs=1
+ 300 GetName(0, null)=00000000 301 ""
+ 300 GetName(301)=00000000 301 "llllllllllllllllllllllll"
+ SetName(Last)=00000000 refs=1
+# carried
+ SetName(Builder1)=00000000 refs=1
+ SetName(Face1)=00000000 refs=1
+AddFace=00000000
+ the face GetName(40)=00000000 6 "Face1"
+CreateMesh=00000000
+ the mesh GetName(40)=00000000 0 ""
+# from a file
+Load 0=00000000
+ loaded GetName(40)=00000000 9 "FromFile"
+ SetName(null)=00000000 refs=1
+ taken away GetName(40)=00000000 0 ""
+Load again=00000000
+ again GetName(40)=00000000 9 "FromFile"
+ SetName(Mine)=00000000 refs=1
+Load 1=00000000
+ loaded GetName(40)=00000000 9 "FromFile"
+ SetName(null)=00000000 refs=1
+ taken away GetName(40)=00000000 0 ""
+Load again=00000000
+ again GetName(40)=00000000 9 "FromFile"
+ SetName(Mine)=00000000 refs=1
+ SetName(null)=00000000 refs=1
+Load 2=00000000
+ loaded GetName(40)=00000000 9 "FromFile"
+ SetName(null)=00000000 refs=1
+ taken away GetName(40)=00000000 0 ""
+Load again=00000000
+ again GetName(40)=00000000 9 "FromFile"
+done

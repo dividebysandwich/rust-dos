@@ -19,7 +19,11 @@ each render mode, on new devices and after another mode. Its log is
 the states of groups out of the view. Its log is `keeps-win98se.txt`.
 `flags.c` asks more of the same, and which semicolons a text file can leave
 out. Its log is `flags-win98se.txt`. `faces.c` makes faces by themselves and
-adds them to builders. Its log is `faces-win98se.txt`.
+adds them to builders. Its log is `faces-win98se.txt`. `facelist.c` has the
+faces that a builder makes and hands out. Its log is
+`facelist-win98se.txt`. `outside.c` gives AddFaces numbers that aren't
+there. Its log is `outside-win98se.txt`, and `outside-dx3.txt` is that of the
+same machine with DirectX 3's D3DRM.DLL 4.4.0.68 beside the program.
 
 ## Build and run
 
@@ -30,12 +34,13 @@ i686-w64-mingw32-gcc-win32 -O1 -ffloat-store -mwindows -o "$build/builder.exe" b
 rust-dos-lock shared --name builder-probe -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --set Video.gfxcard=voodoo3_3k_pci --put "$build/builder.exe=C:\BUILDER.EXE" --run 'C:\BUILDER.EXE' --log 'C:\BUILDER.TXT' --done done --work $work --out "$build/builder.txt"
 ```
 
-`unlit.c`, `again.c`, `odd.c`, `modes.c`, `keeps.c`, `flags.c` and `faces.c`
-build and run in the same way and log to `C:\UNLIT.TXT`, `C:\AGAIN.TXT`,
-`C:\ODD.TXT`, `C:\MODES.TXT`, `C:\KEEPS.TXT`, `C:\FLAGS.TXT` and
-`C:\FACES.TXT`. With `-DBUILTIN`,
+`unlit.c`, `again.c`, `odd.c`, `modes.c`, `keeps.c`, `flags.c`, `faces.c`,
+`facelist.c` and `outside.c` (with `-lversion`) build and run in the same way
+and log to `C:\UNLIT.TXT`, `C:\AGAIN.TXT`, `C:\ODD.TXT`, `C:\MODES.TXT`,
+`C:\KEEPS.TXT`, `C:\FLAGS.TXT`, `C:\FACES.TXT`, `C:\FACELIST.TXT` and
+`C:\OUTSIDE.TXT`. With `-DBUILTIN`,
 `builder.c` leaves out the face array of AddFaces and `flags.c` leaves out
-SetName, which the built-in Windows doesn't have.
+SetName, for builds of rust-dos from before it had them.
 
 MinGW-w64's macros for Translate, SetColorSource and AddMeshBuilder of
 the third interface don't compile, so those are called through the vtable.
@@ -222,6 +227,39 @@ Faces (`faces.c`):
 - CreateFace of the third version gives IDirect3DRMFace2, and that of the
   other two IDirect3DRMFace.
 
+Faces that a builder makes and lists (`facelist.c`):
+
+- CreateFace gives a face without corners that is in the builder already, as
+  the version of the face that the builder's own version has. AddFace of it
+  gives 0x88760310, also in another builder.
+- The builder holds no reference of a face, and neither does the face of the
+  builder. When the program gives its last one up, the face's object goes
+  with its app data, and its destroy callback is called, while the face
+  stays in the builder.
+- GetFaces lists all faces, with a reference of each. A face that has an
+  object is that one, and the others get a new one. The list gives first
+  versions. A face added later isn't in it, and it keeps its faces when the
+  builder is emptied or goes.
+- GetFace of the third version gives 0x88760316 and null past the last face.
+  The second version gives 0 and a pointer to something else, and GetFaces
+  of that builder then didn't return.
+- GetFaces without an output gives 0. GetElement past the end, and one
+  without an output, give 0x88760316.
+- AddFaces gives an array of the new faces alone, also when there are none.
+
+Numbers that aren't there in AddFaces' data (`outside.c`):
+
+- The root that made the builder decides, not the interface that is called.
+  A builder of the third root refuses a point or a normal past the end with
+  0x88760316 and has nothing new after that. It takes the normal -1.
+- One of the first two roots takes any normal, in DirectX 3 too. The mesh
+  and the face then have what is in the memory behind the list, floats next
+  to 0 in all runs. A normal that is added later and gets that number is
+  the one they use from then on. The number counts from the first of the
+  new normals, so -1 is the last one that was there before.
+- They take a point past the end too, and spoil the heap: later calls fault.
+- AddVertexAndNormalIndexed refuses both with 0x88760316 in every version.
+
 ## What rust-dos does differently
 
 On the built-in Windows `builder.exe`, `unlit.exe`, `again.exe`, `odd.exe`,
@@ -239,9 +277,12 @@ for these:
 - After two loads of one file into a builder, CreateMesh gives two groups
   where Windows gives one, whose vertices the faces share ("two loads").
   Both draw the same.
-- AddFaces with an array for the new faces, and Load by a name or a
-  position, end the program with the message for functions that aren't
-  written yet.
+- Load by a name or a position ends the program with the message for
+  functions that aren't written yet.
+- GetFace of the second version fails past the last face as that of the
+  third one does.
+- AddFaces refuses a point past the end for builders of every root, and a
+  normal past the end that a builder takes is 0.
 - Points without coordinates in a list that ends early keep theirs, where
   Windows reads what is behind the list. The faces behind the end of
   MeshFaceWraps, and all faces with a material list without numbers, are the

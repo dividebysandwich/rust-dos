@@ -1,0 +1,417 @@
+screen=00000000
+# kinds
+ before root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 1 HAL flags 0=00000000 null=0 kept=0
+ with root=3,1,1 dd=4 (dd2=1 d3d=6 d3d2=6, each held) surface=3
+ with depth buffer 128x96 bits=16 flags=4f caps=10024000 refs=2
+ is Device 1, Device2 0, Device3 0
+ refs=1 width=128 height=96 quality=88 shades=32 dither=1 texture quality=0 buffers=1 model=1
+ GetDirect3DDevice=00000000 null=0
+  refs=4 surface=4
+ GetDirect3DDevice2=00000000 null=1
+ left=0
+ after root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+ after depth buffer 128x96 bits=16 flags=4f caps=10024000 refs=1
+surface left=0
+ before root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 1 RGB flags 0=00000000 null=0 kept=0
+ with root=3,1,1 dd=4 (dd2=1 d3d=6 d3d2=6, each held) surface=3
+ with depth buffer 128x96 bits=16 flags=4f caps=20800 refs=2
+ is Device 1, Device2 0, Device3 0
+ refs=1 width=128 height=96 quality=88 shades=32 dither=1 texture quality=0 buffers=1 model=2
+ GetDirect3DDevice=00000000 null=0
+  refs=4 surface=4
+ GetDirect3DDevice2=00000000 null=1
+ left=0
+ after root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+ after depth buffer 128x96 bits=16 flags=4f caps=20800 refs=1
+surface left=0
+ before root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 1 ramp flags 0=00000000 null=0 kept=0
+ with root=3,1,1 dd=4 (dd2=1 d3d=6 d3d2=6, each held) surface=3
+ with depth buffer 128x96 bits=16 flags=4f caps=20800 refs=2
+ is Device 1, Device2 0, Device3 0
+ refs=1 width=128 height=96 quality=88 shades=32 dither=1 texture quality=0 buffers=1 model=1
+ GetDirect3DDevice=00000000 null=0
+  refs=4 surface=4
+ GetDirect3DDevice2=00000000 null=1
+ left=0
+ after root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+ after depth buffer 128x96 bits=16 flags=4f caps=20800 refs=1
+surface left=0
+ before root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 1 null flags 0=00000000 null=0 kept=0
+ with root=3,1,1 dd=4 (dd2=1 d3d=6 d3d2=6, each held) surface=3
+ with depth buffer 128x96 bits=16 flags=4f caps=20800 refs=2
+ is Device 1, Device2 0, Device3 0
+ refs=1 width=128 height=96 quality=88 shades=32 dither=1 texture quality=0 buffers=1 model=1
+ GetDirect3DDevice=00000000 null=0
+  refs=4 surface=4
+ GetDirect3DDevice2=00000000 null=1
+ left=0
+ after root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+ after depth buffer 128x96 bits=16 flags=4f caps=20800 refs=1
+surface left=0
+ before root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 1 unknown flags 0=80004005 null=1 kept=0
+ with root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+ with depth buffer=887600ff
+surface left=0
+ before root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 2 HAL flags 0=00000000 null=0 kept=0
+ with root=3,1,1 dd=5 (dd2=1 d3d=7 d3d2=7, each held) surface=3
+ with depth buffer 128x96 bits=16 flags=4f caps=10024000 refs=3
+ is Device 0, Device2 1, Device3 0
+ refs=1 width=128 height=96 quality=88 shades=32 dither=1 texture quality=0 buffers=1 model=1
+ GetDirect3DDevice=00000000 null=0
+  refs=3 surface=3
+ GetDirect3DDevice2=00000000 null=0
+  refs=3 surface=3
+ states 1:0 4:0 7:1 8:3 9:2 14:1 15:0 16:1 17:1 18:1 19:2 20:1 21:2 22:3 23:4 24:0 25:8 26:0 27:0 28:0 29:1 41:0 42:ffffffff
+ left=0
+ after root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+ after depth buffer 128x96 bits=16 flags=4f caps=10024000 refs=1
+surface left=0
+ before root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 2 RGB flags 0=00000000 null=0 kept=0
+ with root=3,1,1 dd=5 (dd2=1 d3d=7 d3d2=7, each held) surface=3
+ with depth buffer 128x96 bits=16 flags=4f caps=20800 refs=3
+ is Device 0, Device2 1, Device3 0
+ refs=1 width=128 height=96 quality=88 shades=32 dither=1 texture quality=0 buffers=1 model=2
+ GetDirect3DDevice=00000000 null=0
+  refs=3 surface=3
+ GetDirect3DDevice2=00000000 null=0
+  refs=3 surface=3
+ states 1:0 4:0 7:1 8:3 9:2 14:1 15:0 16:1 17:1 18:1 19:2 20:1 21:2 22:3 23:4 24:0 25:8 26:0 27:0 28:0 29:1 41:0 42:ffffffff
+ left=0
+ after root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+ after depth buffer 128x96 bits=16 flags=4f caps=20800 refs=1
+surface left=0
+ before root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 2 ramp flags 0=00000000 null=0 kept=0
+ with root=3,1,1 dd=5 (dd2=1 d3d=7 d3d2=7, each held) surface=3
+ with depth buffer 128x96 bits=16 flags=4f caps=20800 refs=3
+ is Device 0, Device2 1, Device3 0
+ refs=1 width=128 height=96 quality=88 shades=32 dither=1 texture quality=0 buffers=1 model=1
+ GetDirect3DDevice=00000000 null=0
+  refs=3 surface=3
+ GetDirect3DDevice2=00000000 null=0
+  refs=3 surface=3
+ states 1:0 4:0 7:1 8:3 9:2 14:1 15:0 16:1 17:1 18:1 19:2 20:1 21:2 22:3 23:4 24:0 25:8 26:0 27:0 28:0 29:1 41:0 42:ffffffff
+ left=0
+ after root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+ after depth buffer 128x96 bits=16 flags=4f caps=20800 refs=1
+surface left=0
+ before root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 2 null flags 0=00000000 null=0 kept=0
+ with root=3,1,1 dd=5 (dd2=1 d3d=7 d3d2=7, each held) surface=3
+ with depth buffer 128x96 bits=16 flags=4f caps=20800 refs=3
+ is Device 0, Device2 1, Device3 0
+ refs=1 width=128 height=96 quality=88 shades=32 dither=1 texture quality=0 buffers=1 model=1
+ GetDirect3DDevice=00000000 null=0
+  refs=3 surface=3
+ GetDirect3DDevice2=00000000 null=0
+  refs=3 surface=3
+ states 1:0 4:0 7:1 8:3 9:2 14:1 15:0 16:1 17:1 18:1 19:2 20:1 21:2 22:3 23:4 24:0 25:8 26:0 27:0 28:0 29:1 41:0 42:ffffffff
+ left=0
+ after root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+ after depth buffer 128x96 bits=16 flags=4f caps=20800 refs=1
+surface left=0
+ before root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 2 unknown flags 0=80004005 null=1 kept=0
+ with root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+ with depth buffer=887600ff
+surface left=0
+ before root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 3 HAL flags 0=00000000 null=0 kept=0
+ with root=3,1,1 dd=6 (dd2=1 d3d=8 d3d2=8, each held) surface=2
+ with depth buffer 128x96 bits=16 flags=4f caps=10024000 refs=3
+ is Device 0, Device2 0, Device3 1
+ refs=1 width=128 height=96 quality=88 shades=32 dither=1 texture quality=0 buffers=1 model=1
+ GetDirect3DDevice=00000000 null=0
+  refs=4 surface=2
+ GetDirect3DDevice2=00000000 null=0
+  refs=4 surface=2
+ states 1:0 4:1 7:1 8:3 9:2 14:1 15:0 16:1 17:1 18:1 19:2 20:1 21:2 22:3 23:4 24:0 25:8 26:0 27:0 28:0 29:0 41:0 42:ffffffff
+ left=0
+ after root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+ after depth buffer=887600ff
+surface left=0
+ before root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 3 RGB flags 0=00000000 null=0 kept=0
+ with root=3,1,1 dd=6 (dd2=1 d3d=8 d3d2=8, each held) surface=2
+ with depth buffer 128x96 bits=16 flags=4f caps=20800 refs=3
+ is Device 0, Device2 0, Device3 1
+ refs=1 width=128 height=96 quality=88 shades=32 dither=1 texture quality=0 buffers=1 model=2
+ GetDirect3DDevice=00000000 null=0
+  refs=4 surface=2
+ GetDirect3DDevice2=00000000 null=0
+  refs=4 surface=2
+ states 1:0 4:1 7:1 8:3 9:2 14:1 15:0 16:1 17:1 18:1 19:2 20:1 21:2 22:3 23:4 24:0 25:8 26:0 27:0 28:0 29:0 41:0 42:ffffffff
+ left=0
+ after root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+ after depth buffer=887600ff
+surface left=0
+ before root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 3 ramp flags 0=00000000 null=0 kept=0
+ with root=3,1,1 dd=5 (dd2=1 d3d=7 d3d2=7, each held) surface=3
+ with depth buffer 128x96 bits=16 flags=4f caps=20800 refs=3
+ is Device 0, Device2 0, Device3 1
+ refs=1 width=128 height=96 quality=88 shades=32 dither=1 texture quality=0 buffers=1 model=1
+ GetDirect3DDevice=00000000 null=0
+  refs=3 surface=3
+ GetDirect3DDevice2=00000000 null=0
+  refs=3 surface=3
+ states 1:0 4:0 7:1 8:3 9:2 14:1 15:0 16:1 17:1 18:1 19:2 20:1 21:2 22:3 23:4 24:0 25:8 26:0 27:0 28:0 29:1 41:0 42:ffffffff
+ left=0
+ after root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+ after depth buffer=887600ff
+surface left=0
+ before root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 3 null flags 0=00000000 null=0 kept=0
+ with root=3,1,1 dd=5 (dd2=1 d3d=7 d3d2=7, each held) surface=3
+ with depth buffer 128x96 bits=16 flags=4f caps=20800 refs=3
+ is Device 0, Device2 0, Device3 1
+ refs=1 width=128 height=96 quality=88 shades=32 dither=1 texture quality=0 buffers=1 model=1
+ GetDirect3DDevice=00000000 null=0
+  refs=3 surface=3
+ GetDirect3DDevice2=00000000 null=0
+  refs=3 surface=3
+ states 1:0 4:0 7:1 8:3 9:2 14:1 15:0 16:1 17:1 18:1 19:2 20:1 21:2 22:3 23:4 24:0 25:8 26:0 27:0 28:0 29:1 41:0 42:ffffffff
+ left=0
+ after root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+ after depth buffer=887600ff
+surface left=0
+ before root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 3 unknown flags 0=80070057 null=1 kept=0
+ with root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+ with depth buffer 128x96 bits=16 flags=4f caps=20800 refs=1
+surface left=0
+# with a depth buffer
+attach=00000000
+ before root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 1 HAL flags 0=00000000 null=0 kept=0
+ with root=3,1,1 dd=4 (dd2=1 d3d=6 d3d2=6, each held) surface=3
+ with depth buffer 128x96 bits=16 flags=4f caps=10024000 refs=2
+ is Device 1, Device2 0, Device3 0
+ refs=1 width=128 height=96 quality=88 shades=32 dither=1 texture quality=0 buffers=1 model=1
+ GetDirect3DDevice=00000000 null=0
+  refs=4 surface=4
+ GetDirect3DDevice2=00000000 null=1
+ left=0
+ after root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+ after depth buffer 128x96 bits=16 flags=4f caps=10024000 refs=1
+surface left=0
+attach=00000000
+ before root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 2 HAL flags 0=00000000 null=0 kept=0
+ with root=3,1,1 dd=5 (dd2=1 d3d=7 d3d2=7, each held) surface=3
+ with depth buffer 128x96 bits=16 flags=4f caps=10024000 refs=3
+ is Device 0, Device2 1, Device3 0
+ refs=1 width=128 height=96 quality=88 shades=32 dither=1 texture quality=0 buffers=1 model=1
+ GetDirect3DDevice=00000000 null=0
+  refs=3 surface=3
+ GetDirect3DDevice2=00000000 null=0
+  refs=3 surface=3
+ states 1:0 4:0 7:1 8:3 9:2 14:1 15:0 16:1 17:1 18:1 19:2 20:1 21:2 22:3 23:4 24:0 25:8 26:0 27:0 28:0 29:1 41:0 42:ffffffff
+ left=0
+ after root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+ after depth buffer 128x96 bits=16 flags=4f caps=10024000 refs=1
+surface left=0
+attach=00000000
+ before root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 3 HAL flags 0=00000000 null=0 kept=0
+ with root=3,1,1 dd=6 (dd2=1 d3d=8 d3d2=8, each held) surface=2
+ with depth buffer 128x96 bits=16 flags=4f caps=10024000 refs=3
+ is Device 0, Device2 0, Device3 1
+ refs=1 width=128 height=96 quality=88 shades=32 dither=1 texture quality=0 buffers=1 model=1
+ GetDirect3DDevice=00000000 null=0
+  refs=4 surface=2
+ GetDirect3DDevice2=00000000 null=0
+  refs=4 surface=2
+ states 1:0 4:1 7:1 8:3 9:2 14:1 15:0 16:1 17:1 18:1 19:2 20:1 21:2 22:3 23:4 24:0 25:8 26:0 27:0 28:0 29:0 41:0 42:ffffffff
+ left=0
+ after root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+ after depth buffer 128x96 bits=16 flags=4f caps=10024000 refs=1
+surface left=0
+# flags
+ before root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 3 HAL flags 1=00000000 null=0 kept=0
+ with root=3,1,1 dd=6 (dd2=1 d3d=8 d3d2=8, each held) surface=2
+ with depth buffer=887600ff
+ is Device 0, Device2 0, Device3 1
+ refs=1 width=128 height=96 quality=88 shades=32 dither=1 texture quality=0 buffers=1 model=1
+ GetDirect3DDevice=00000000 null=0
+  refs=4 surface=2
+ GetDirect3DDevice2=00000000 null=0
+  refs=4 surface=2
+ states 1:0 4:1 7:0 8:3 9:2 14:1 15:0 16:1 17:1 18:1 19:2 20:1 21:2 22:3 23:4 24:0 25:8 26:0 27:0 28:0 29:0 41:0 42:ffffffff
+ left=0
+ after root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+ after depth buffer=887600ff
+ before root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 3 HAL flags 2=80070057 null=0 kept=1
+ with root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+ with depth buffer=887600ff
+ before root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 3 HAL flags ffffffff=80070057 null=0 kept=1
+ with root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+ with depth buffer=887600ff
+# drawn
+version 1 on the back buffer=00000000
+ on the back buffer root=3,1,1 dd=4 (dd2=1 d3d=6 d3d2=6, each held) surface=4
+ on the back buffer depth buffer 640x480 bits=16 flags=4f caps=10024000 refs=2
+viewport=00000000
+green before red 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+again 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+update=00000000
+light left=0 viewport left=0 body=1 cam=1 scene=0
+device left=0
+ gone root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=2
+ gone depth buffer 640x480 bits=16 flags=4f caps=10024000 refs=1
+taken off=00000000 left=0
+version 2 on the back buffer=00000000
+ on the back buffer root=3,1,1 dd=5 (dd2=1 d3d=7 d3d2=7, each held) surface=4
+ on the back buffer depth buffer 640x480 bits=16 flags=4f caps=10024000 refs=3
+viewport=00000000
+green before red 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+again 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+update=00000000
+ states 1:0 4:0 7:1 8:3 9:2 14:1 15:0 16:1 17:1 18:1 19:2 20:1 21:2 22:3 23:4 24:0 25:8 26:0 27:0 28:0 29:0 41:0 42:ffffffff
+light left=0 viewport left=0 body=1 cam=1 scene=0
+device left=0
+ gone root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=2
+ gone depth buffer 640x480 bits=16 flags=4f caps=10024000 refs=1
+taken off=00000000 left=0
+version 3 on the back buffer=00000000
+ on the back buffer root=3,1,1 dd=6 (dd2=1 d3d=8 d3d2=8, each held) surface=3
+ on the back buffer depth buffer 640x480 bits=16 flags=4f caps=10024000 refs=3
+viewport=00000000
+green before red 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+again 07e0 07e0 07e0 07e0 07e0 07e0 07e0 0000 0000
+update=00000000
+ states 1:0 4:0 7:1 8:3 9:2 14:1 15:0 16:1 17:1 18:1 19:2 20:1 21:2 22:3 23:4 24:0 25:8 26:0 27:0 28:0 29:0 41:0 42:ffffffff
+light left=0 viewport left=0 body=1 cam=1 scene=0
+device left=0
+ gone root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=2
+ gone depth buffer=887600ff
+# wrapped
+HAL device=00000000
+ model=1
+RGB device=00000000
+ model=2
+ramp device=00000000
+ model=1
+# errors
+version 1 not for 3D=88760064 null=1 kept=0
+ not for 3D depth buffer 128x96 bits=16 flags=4f caps=10024000 refs=1
+ HAL in system memory=8876000a null=1 kept=0
+ system memory depth buffer=887600ff
+ no DirectDraw=88760315 null=1 kept=0
+ no surface=88760315 null=1 kept=0
+ no output=88760316
+ after the errors root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 2 not for 3D=88760064 null=1 kept=0
+ not for 3D depth buffer 128x96 bits=16 flags=4f caps=10024000 refs=1
+ HAL in system memory=8876000a null=1 kept=0
+ system memory depth buffer=887600ff
+ no DirectDraw=88760315 null=1 kept=0
+ no surface=88760315 null=1 kept=0
+ no output=88760316
+ after the errors root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 3 not for 3D=88760064 null=1 kept=0
+ not for 3D depth buffer 128x96 bits=16 flags=4f caps=10024000 refs=1
+ HAL in system memory=8876000a null=1 kept=0
+ system memory depth buffer=887600ff
+ no DirectDraw=88760315 null=1 kept=0
+ no surface=88760315 null=1 kept=0
+ no output=88760316
+ after the errors root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+# callbacks
+version 1 callbacks 0
+ null=88760316
+ add 1=00000000
+ add 2=00000000
+ add 1=00000000
+ add 3=00000000
+ refs=1
+  asks 3 width=128
+  told 1, the device=1
+  told 2, the device=1
+  told 1, the device=1
+ left=0
+ gone root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 1 callbacks 1
+ add 1=00000000
+ add 2=00000000
+ add 3=00000000
+ add 1=00000000
+ delete=00000000 none=00000000 another=00000000 null=88760316
+  told 3, the device=1
+  told 2, the device=1
+  told 1, the device=1
+ left=0
+ gone root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 1 callbacks 2
+ by Device3=00000000
+ left=1
+  told 4, the device=1
+ left=0
+ gone root=1,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 1 callbacks 3
+ viewport=00000000
+ add=00000000 00000000
+  told 5, the device=1
+ left=0
+  viewport told 6
+ viewport left=0
+ gone root=3,1,1 dd=1 (dd2=1 d3d=3 d3d2=3, each held) surface=1
+version 1 callbacks 4
+ add 1=00000000
+ add 1=00000000
+  deletes 1=00000000
+callbacks faults
+version 3 callbacks 0
+ null=88760316
+ add 1=00000000
+ add 2=00000000
+ add 1=00000000
+ add 3=00000000
+ refs=1
+  asks 3 width=128
+  told 1, the device=1
+  told 2, the device=1
+  told 1, the device=1
+ left=0
+ gone root=5,1,1 dd=4 (dd2=1 d3d=6 d3d2=6, each held) surface=1
+version 3 callbacks 1
+ add 1=00000000
+ add 2=00000000
+ add 3=00000000
+ add 1=00000000
+ delete=00000000 none=00000000 another=00000000 null=88760316
+  told 3, the device=1
+  told 2, the device=1
+  told 1, the device=1
+ left=0
+ gone root=5,1,1 dd=4 (dd2=1 d3d=6 d3d2=6, each held) surface=1
+version 3 callbacks 2
+ by Device3=00000000
+ left=1
+  told 4, the device=1
+ left=0
+ gone root=5,1,1 dd=4 (dd2=1 d3d=6 d3d2=6, each held) surface=1
+version 3 callbacks 3
+ viewport=00000000
+ add=00000000 00000000
+  told 5, the device=1
+ left=0
+  viewport told 6
+ viewport left=0
+ gone root=6,1,1 dd=4 (dd2=1 d3d=6 d3d2=6, each held) surface=1
+version 3 callbacks 4
+ add 1=00000000
+ add 1=00000000
+  deletes 1=00000000
+callbacks faults
+done

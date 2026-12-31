@@ -6,7 +6,7 @@ use crate::win32::{ddraw, stubs};
 
 const FIRST: usize = 8;
 const VIEWS: u32 = 6;
-const REFS: u32 = VIEWS * com::HEADER;
+pub(super) const REFS: u32 = VIEWS * com::HEADER;
 const ROOT: u32 = REFS + 4;
 const D3D: u32 = ROOT + 4;
 const DEVICE: u32 = D3D + 4;
@@ -331,6 +331,143 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(0)
 }
 
+/// D3DRMDEVICE_NOZBUFFER, the one flag of the third version.
+const NO_DEPTH: u32 = 1;
+/// D3DRMERR_BADDEVICE: MAKE_DDHRESULT(789).
+const BAD_DEVICE: u32 = 0x8876_0315;
+/// E_FAIL.
+const FAILED: u32 = 0x8000_4005;
+
+/// CreateDeviceFromSurface(guid, draw, surface, out), and with flags before
+/// `out` in the third version: a device of immediate mode on the program's
+/// surface, and its wrapper. A surface without a depth buffer gets one
+/// (onsurface-win98se.txt in fixtures/probe-d3drm-device), which stays there
+/// when no device could be made. The first two versions also leave it there
+/// when the device goes, and the third takes it off again.
+pub(super) fn from_surface(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let (this, guid, draw, surface, flags, out) = match args[..] {
+        [this, guid, draw, surface, out] => (this, guid, draw, surface, 0, out),
+        [this, guid, draw, surface, flags, out] => (this, guid, draw, surface, flags, out),
+        _ => return Some(D3DRMERR_BADVALUE),
+    };
+    if super::root(cpu, this).is_none() {
+        return Some(D3DRMERR_BADVALUE);
+    }
+    let version = com::interface_of(cpu, dll_index(), this)?.0 as u32 + 1;
+    if flags & !NO_DEPTH != 0 {
+        return Some(com::E_INVALIDARG);
+    }
+    if !com::write_out(cpu, out, 0) {
+        return Some(super::BAD_VALUE);
+    }
+    let guid = match guid {
+        0 => ddraw::d3d::IID_RAMP,
+        at => match Guid::read(cpu, at) {
+            Some(guid) => guid,
+            None => return Some(super::BAD_VALUE),
+        },
+    };
+    let (Some((_, dd)), Some((_, id))) = (ddraw::this(cpu, draw), ddraw::this(cpu, surface)) else {
+        return Some(BAD_DEVICE);
+    };
+    if ddraw::state(cpu).surface(id).is_none() {
+        return Some(BAD_DEVICE);
+    }
+    // The first two versions look the device up before anything else.
+    if version != 3 && !ddraw::d3d::direct3d::lists(cpu, dd, &guid, version) {
+        return Some(FAILED);
+    }
+    let wants = flags & NO_DEPTH == 0 && ddraw::d3d::device::z_buffer(cpu, id).is_none();
+    let made = match wants.then(|| depth_buffer(cpu, dd, id, guid == ddraw::d3d::IID_HAL)) {
+        Some(Err(error)) => return Some(error),
+        Some(Ok(depth)) => Some(depth),
+        None => None,
+    };
+    let result = on_surface(cpu, [this, dd, id, out], version, &guid);
+    let mut depth = made.unwrap_or(0);
+    let device = match result {
+        0 => cpu.bus.guest_read_32(out),
+        _ => 0,
+    };
+    if version != 3 || device == 0 {
+        // The surface keeps it.
+        ddraw::release(cpu, depth);
+        depth = 0;
+    }
+    if let Some(at) = base(cpu, device) {
+        super::scene::state(cpu, |s| s.on_surface.insert(at, depth));
+        if version == 1 {
+            // `create` took two references of it, which this device's own
+            // stand for.
+            let target = cpu.bus.guest_read_32(at + TARGET);
+            ddraw::release(cpu, target);
+            ddraw::release(cpu, target);
+        }
+    }
+    Some(result)
+}
+
+/// Attach a new depth buffer of 16 bits to the surface `id`, in video
+/// memory for the card's device: its interface, with a reference beside the
+/// surface's.
+fn depth_buffer(cpu: &mut Cpu, dd: u32, id: u32, card: bool) -> Result<u32, u32> {
+    use ddraw::surface as surfaces;
+    let size = ddraw::state(cpu).surface(id).map(|s| (s.width, s.height));
+    let (width, height) = size.ok_or(super::BAD_VALUE)?;
+    let place = match card {
+        true => surfaces::DDSCAPS_VIDEOMEMORY,
+        false => surfaces::DDSCAPS_SYSTEMMEMORY,
+    };
+    let made = surfaces::make_depth(cpu, dd, [width, height], place)?;
+    let depth = ddraw::iface(cpu, made, ddraw::V_SURFACE1);
+    let target = ddraw::iface(cpu, id, ddraw::V_SURFACE1);
+    if depth == 0 || target == 0 {
+        ddraw::destroy(cpu, made);
+        return Err(E_OUTOFMEMORY);
+    }
+    ddraw::add_ref(cpu, depth);
+    match surfaces::add_attached_surface(cpu, &[target, depth]) {
+        Some(0) => Ok(depth),
+        failed => {
+            ddraw::release(cpu, depth);
+            Err(failed.unwrap_or(super::BAD_VALUE))
+        }
+    }
+}
+
+/// The device of `guid` on the surface `id` of the DirectDraw object `dd`,
+/// and its wrapper at `out`: the first version asks the surface for it,
+/// the second IDirect3D2, and the third IDirect3D3, which has no ramp
+/// device, so that is one of IDirect3D2 too.
+fn on_surface(cpu: &mut Cpu, places: [u32; 4], version: u32, guid: &Guid) -> u32 {
+    use ddraw::d3d::direct3d;
+    let [this, dd, id, out] = places;
+    let kind = match (version, *guid) {
+        (3, ddraw::d3d::IID_RAMP) => 2,
+        (version, _) => version,
+    };
+    let made = match kind {
+        1 => direct3d::surface_device(cpu, id, ddraw::V_SURFACE1, guid, out),
+        kind => direct3d::device_on(cpu, dd, kind, guid, id, out),
+    };
+    if made != 0 {
+        com::write_out(cpu, out, 0);
+        return made;
+    }
+    let own = cpu.bus.guest_read_32(out);
+    let (d3d, view) = match version {
+        1 => (ddraw::V_D3D1, ddraw::V_DEVICE1),
+        _ => (ddraw::V_D3D2, ddraw::V_DEVICE2),
+    };
+    let d3d = ddraw::iface(cpu, dd, d3d);
+    let device = ddraw::this(cpu, own).map(|(_, id)| id);
+    let device = device.map_or(0, |id| ddraw::iface(cpu, id, view));
+    let result = create(cpu, &[this, d3d, device, out]);
+    // The wrapper has its own references.
+    ddraw::release(cpu, own);
+    result.unwrap_or(E_OUTOFMEMORY)
+}
+
 pub(super) fn query(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(at) = base(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
@@ -367,23 +504,17 @@ pub(super) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(increment(cpu, at))
 }
 
-pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some(at) = base(cpu, args[0]) else {
-        return Some(D3DRMERR_BADVALUE);
-    };
-    let count = cpu.bus.guest_read_32(at + REFS).saturating_sub(1);
-    if count != 0 {
-        cpu.bus.guest_write_32(at + REFS, count);
-        return Some(count);
-    }
+/// The device at `at` goes, after the program's functions for its end
+/// (`viewport::destroy`): what its last Release returns.
+pub(super) fn finish(cpu: &mut Cpu, at: u32) -> u32 {
     // Read the settings pointer before dropping any references.
     // The final release also clears the views and their count.
     if !cpu.bus.guest_probe(at, SIZE as usize, true) {
-        return Some(D3DRMERR_BADVALUE);
+        return D3DRMERR_BADVALUE;
     }
     let block = settings(cpu, at);
     if !super::viewport::detach(cpu, at) {
-        return Some(D3DRMERR_BADVALUE);
+        return D3DRMERR_BADVALUE;
     }
     cpu.bus.guest_write_32(at + REFS, 0);
     super::scene::state(cpu, |s| {
@@ -395,14 +526,24 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let d3d = cpu.bus.guest_read_32(at + D3D);
     let immediate = cpu.bus.guest_read_32(at + DEVICE);
     let target = cpu.bus.guest_read_32(at + TARGET);
-    ddraw::release(cpu, target);
+    let legacy = matches!(ddraw::this(cpu, d3d), Some((ddraw::V_D3D1, _)));
+    let depth = super::scene::state(cpu, |s| s.on_surface.remove(&at));
+    // The first version's device on a surface holds that by itself.
+    let held = match (legacy, depth) {
+        (true, Some(_)) => 0,
+        (true, None) => 2,
+        (false, _) => 1,
+    };
+    if let Some(depth) = depth.filter(|&depth| depth != 0) {
+        ddraw::surface::delete_attached_surface(cpu, &[target, 0, depth]);
+        ddraw::release(cpu, depth);
+    }
+    for _ in 0..held {
+        ddraw::release(cpu, target);
+    }
     for _ in 0..2 {
         ddraw::release(cpu, immediate);
         super::release(cpu, &[owner]);
-    }
-    let legacy = matches!(ddraw::this(cpu, d3d), Some((ddraw::V_D3D1, _)));
-    if legacy {
-        ddraw::release(cpu, target);
     }
     drop_draw(cpu, d3d, legacy);
     for i in 1..VIEWS {
@@ -411,8 +552,9 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Some(block) = block {
         super::super::with_process(cpu, |p, bus| p.heap.free(&p.memory, bus, block));
     }
+    super::names::forget(cpu, at);
     com::free_interface(cpu, at);
-    Some(0)
+    0
 }
 
 fn dimension(cpu: &mut Cpu, this: u32, field: u32) -> Option<u32> {
@@ -424,6 +566,32 @@ fn dimension(cpu: &mut Cpu, this: u32, field: u32) -> Option<u32> {
 
 pub(super) fn width(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     dimension(cpu, args[0], WIDTH)
+}
+
+/// GetTrianglesDrawn: those of every Render to the immediate device, so
+/// another wrapper of the same one goes on counting
+/// (triangles-win98se.txt).
+pub(super) fn triangles(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(at) = base(cpu, args[0]) else {
+        return Some(0);
+    };
+    let id = immediate_id(cpu, at)?;
+    let device = ddraw::d3d::object(cpu, id).and_then(|o| o.device.as_ref());
+    Some(device.map_or(0, |d| *d.retained))
+}
+
+/// GetColorModel: D3DCOLOR_RGB (2) for the software device of that model
+/// alone. The card's device gives D3DCOLOR_MONO (1), as the ramp one does.
+pub(super) fn color_model(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(at) = base(cpu, args[0]) else {
+        return Some(0);
+    };
+    let id = immediate_id(cpu, at)?;
+    let model = ddraw::d3d::object(cpu, id).and_then(|o| Some(o.device.as_ref()?.model));
+    Some(match model {
+        Some(ddraw::d3d::hal::software::MODEL_RGB) => 2,
+        _ => 1,
+    })
 }
 
 pub(super) fn height(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

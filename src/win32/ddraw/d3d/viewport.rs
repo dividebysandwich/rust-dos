@@ -132,6 +132,60 @@ pub fn set_area(cpu: &mut Cpu, id: u32, area: [u32; 4], most: [f32; 2]) {
     }
 }
 
+/// Give the viewport `id` these lights, each D3DLIGHT's words after its
+/// size, for Retained Mode. `ours` are the ones that it had from here
+/// before, which are used again. The program's own stay, after these. The
+/// ids of the lights.
+pub fn set_lights(cpu: &mut Cpu, id: u32, ours: &[u32], lights: &[[u32; 18]]) -> Vec<u32> {
+    let Some(v) = get(cpu, id) else {
+        return Vec::new();
+    };
+    let list = std::mem::take(&mut v.lights);
+    let (old, others): (Vec<_>, Vec<_>) = list.into_iter().partition(|l| ours.contains(&l.0));
+    let mut old = old.into_iter();
+    let mut now = Vec::with_capacity(lights.len() + others.len());
+    for light in lights {
+        let (lid, held) = old.next().unwrap_or_else(|| new_light(cpu, id));
+        super::light::put(cpu, lid, light);
+        now.push((lid, held));
+    }
+    for (lid, held) in old {
+        if let Some(l) = super::object(cpu, lid).and_then(|o| o.light.as_mut()) {
+            l.viewport = 0;
+        }
+        super::super::release(cpu, held);
+    }
+    let ids = now.iter().map(|l| l.0).collect();
+    now.extend(others);
+    if let Some(v) = get(cpu, id) {
+        v.lights = now;
+    }
+    ids
+}
+
+/// A new light for the viewport `id`: its id, and its interface with a
+/// reference.
+fn new_light(cpu: &mut Cpu, id: u32) -> (u32, u32) {
+    let owner = super::super::state(cpu).object(id).map_or(0, |o| o.owner);
+    let made = super::D3dObject {
+        light: Some(super::LightObject {
+            version: 1,
+            viewport: id,
+            ..Default::default()
+        }),
+        ..super::D3dObject::default()
+    };
+    let object = super::super::Object {
+        owner,
+        d3d: Some(made),
+        ..super::super::Object::default()
+    };
+    let lid = super::super::add_object(cpu, object);
+    let held = super::super::iface(cpu, lid, V_LIGHT);
+    super::super::add_ref(cpu, held);
+    (lid, held)
+}
+
 /// Take the viewport `id` from the device `device`, which gives its
 /// references up. The viewport can be on another device too.
 pub fn take_from_device(cpu: &mut Cpu, id: u32, device: u32) {

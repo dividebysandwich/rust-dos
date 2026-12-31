@@ -9,6 +9,7 @@ use super::visual::{Group, Texture};
 use super::{
     BAD_VALUE, Cpu, D3DRMERR_BADVALUE, builder, com, device, frame, light, scene, viewport, visual,
 };
+use crate::savestate::Since;
 use crate::win32::ddraw;
 use crate::win32::ddraw::d3d::device as d3d;
 use crate::win32::ddraw::d3d::pipeline::{self, Vertex};
@@ -301,6 +302,9 @@ struct Lamp {
     cone: [f32; 2],
     /// What the constant, linear and quadratic attenuation divide by.
     fade: [f32; 3],
+    range: Since<{ scene::NAMES_SAVED }, f32>,
+    /// The color as the program gave it, for immediate mode.
+    given: Since<{ scene::NAMES_SAVED }, [f32; 3]>,
 }
 
 crate::state_fields!(Lamp {
@@ -309,7 +313,9 @@ crate::state_fields!(Lamp {
     position,
     direction,
     cone,
-    fade
+    fade,
+    range,
+    given
 });
 
 impl Lamp {
@@ -322,6 +328,29 @@ impl Lamp {
         let square = dot(own, own);
         let by = constant + linear * square.sqrt() + quadratic * square;
         if by > 1.0 { 1.0 / by } else { 1.0 }
+    }
+
+    /// The words of its D3DLIGHT after the size, for immediate mode: the
+    /// type, color, position, direction, range, falloff, attenuation, umbra
+    /// and penumbra (lit-win98se.txt in fixtures/probe-d3drm-user).
+    fn immediate(&self) -> [u32; 18] {
+        let [r, g, b] = *self.given;
+        let [x, y, z] = self.position;
+        let [dx, dy, dz] = self.direction;
+        let [constant, linear, quadratic] = self.fade;
+        let [umbra, penumbra] = self.cone;
+        let reach = [*self.range, 0.0, constant, linear, quadratic];
+        // Any other type lights as a point does.
+        let mut words = [match self.kind {
+            kind @ ..=PARALLEL_POINT => kind,
+            _ => 1,
+        }; 18];
+        let values = [r, g, b, 1.0, x, y, z, dx, dy, dz];
+        let values = values.iter().chain(&reach).chain([&umbra, &penumbra]);
+        for (word, value) in words[1..].iter_mut().zip(values) {
+            *word = value.to_bits();
+        }
+        words
     }
 
     fn fades(&self) -> bool {
@@ -380,7 +409,7 @@ pub(super) fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return start(cpu, false, vec![(at, top)]);
     }
     give_up(cpu, 0);
-    let saved = begin(cpu, at, &scene.view);
+    let saved = begin(cpu, at, &scene);
     scene.draw(cpu, at, &shown);
     if let Some(saved) = saved {
         end(cpu, &scene.view, saved);
@@ -524,7 +553,7 @@ pub(in crate::win32) fn step(cpu: &mut Cpu, task: &mut Task, answer: u32) -> Nex
     // Renders in the function that never came to their end.
     give_up(cpu, id);
     let Some(mut drawing) = scene::state(cpu, |s| s.drawing.remove(&id)) else {
-        return next_view(cpu, task);
+        return next_view(task);
     };
     if let Some(d) = d3d::get(cpu, drawing.scene.view.device) {
         drawing.saved.current = std::mem::take(&mut d.current);
@@ -540,7 +569,7 @@ pub(in crate::win32) fn step(cpu: &mut Cpu, task: &mut Task, answer: u32) -> Nex
     if task.step == DRAWN && (answer as i32) < 0 {
         drawing.saved.in_scene = task.var(V_CLEARS) == 0;
         end(cpu, &drawing.scene.view, drawing.saved);
-        return next_view(cpu, task);
+        return next_view(task);
     }
     set_up(cpu, &drawing.scene.view);
     let next = (task.var(V_NODE) as usize, task.var(V_AT) as usize + 1);
@@ -554,14 +583,18 @@ fn begin_view(cpu: &mut Cpu, task: &mut Task) -> Next {
     let Some(scene) = there.then(|| Scene::of(cpu, at, top)).flatten() else {
         // The function for the viewport before took the frame away.
         cpu.bus.take_access_violation();
-        return next_view(cpu, task);
+        return next_view(task);
     };
     if task.var(V_CLEARS) != 0 {
         scene.clear(cpu, at);
     }
     let id = give_up(cpu, 0);
-    let Some(saved) = begin(cpu, at, &scene.view) else {
-        return next_view(cpu, task);
+    // A user visual's function finds the lights in this one.
+    if scene::state(cpu, |s| !s.users.is_empty()) {
+        viewport::make_immediate(cpu, at, &scene.view);
+    }
+    let Some(saved) = begin(cpu, at, &scene) else {
+        return next_view(task);
     };
     task.set(V_DRAWING, id);
     go_on(cpu, task, Drawing { scene, saved }, (0, 0))
@@ -581,7 +614,7 @@ fn go_on(cpu: &mut Cpu, task: &mut Task, mut drawing: Drawing, from: (usize, usi
     });
     let Some((node, at, visual, (target, context))) = user else {
         end(cpu, &drawing.scene.view, drawing.saved);
-        return next_view(cpu, task);
+        return next_view(task);
     };
     for (i, value) in [
         (V_NODE, node as u32),
@@ -613,20 +646,19 @@ fn call(task: &Task, reason: u32, step: u16) -> Next {
 }
 
 /// Go on with the task's next viewport, or end it.
-fn next_view(cpu: &mut Cpu, task: &mut Task) -> Next {
+fn next_view(task: &mut Task) -> Next {
     let next = task.var(V_NEXT) + 1;
     if V_VIEWS + 3 * (next as usize) < task.vars.len() {
         task.set(V_NEXT, next);
         return Next::call(0, &[], BEGIN);
     }
     let held = task.vars.split_off(V_VIEWS);
-    for view in held.as_chunks::<3>().0 {
-        device::release(cpu, &[view[1]]);
-    }
-    // This task gives the viewports up, and ends the visuals whose last
-    // reference went during their function.
+    // This task gives the devices and the viewports up, and ends the visuals
+    // whose last reference went during their function.
     task.kind = task::VIEWPORT_DESTROY;
-    task.vars = held.as_chunks::<3>().0.iter().map(|view| view[0]).collect();
+    let views = held.as_chunks::<3>().0;
+    let devices = views.iter().map(|view| view[1]);
+    task.vars = devices.chain(views.iter().map(|view| view[0])).collect();
     Next::call(0, &[], 0)
 }
 
@@ -698,6 +730,23 @@ struct Scene {
 crate::state_fields!(Scene { view, lamps, nodes });
 
 impl Scene {
+    /// D3DLIGHTSTATE_AMBIENT for the scene's ambient lights: their sum,
+    /// with its brightness as the alpha. These weights and the rounding give
+    /// each value in lit-win98se.txt (fixtures/probe-d3drm-user).
+    fn ambient(&self) -> u32 {
+        let mut sum = [0.0f32; 3];
+        for lamp in self.lamps.iter().filter(|l| l.kind == AMBIENT) {
+            for (sum, color) in sum.iter_mut().zip(*lamp.given) {
+                *sum += color;
+            }
+        }
+        let [r, g, b] = sum;
+        let brightness = 0.3 * r + 0.59 * g + 0.11 * b;
+        [brightness, r, g, b]
+            .into_iter()
+            .fold(0, |all, v| all << 8 | (256.0 * v).clamp(0.0, 255.0) as u32)
+    }
+
     /// None if a page has to come in first.
     fn of(cpu: &mut Cpu, at: u32, top: u32) -> Option<Scene> {
         // Render brings every place in the scene up to date.
@@ -715,9 +764,9 @@ impl Scene {
         let there = places(cpu, &lit, IDENTITY)?;
         for (&(node, _), place) in lit.iter().zip(&there) {
             for lamp in light::lights_of(cpu, node) {
-                let (kind, color) = light::kind_and_color(cpu, lamp);
+                let (kind, [color, given]) = light::kind_and_colors(cpu, lamp);
                 let cone = light::cone(cpu, lamp);
-                let [_, fade @ ..] = light::reach_of(cpu, lamp);
+                let [range, fade @ ..] = light::reach_of(cpu, lamp);
                 lamps.push(Lamp {
                     kind,
                     color,
@@ -725,6 +774,8 @@ impl Scene {
                     direction: normal([place[8], place[9], place[10]]),
                     cone,
                     fade,
+                    range: Since(range),
+                    given: Since(given),
                 });
             }
         }
@@ -1131,7 +1182,8 @@ fn set_state(cpu: &mut Cpu, device: u32, state: u32, value: u32) {
     states::set(cpu, device, states::render_change(state, value));
 }
 
-fn begin(cpu: &mut Cpu, at: u32, view: &View) -> Option<Saved> {
+fn begin(cpu: &mut Cpu, at: u32, scene: &Scene) -> Option<Saved> {
+    let view = &scene.view;
     let d = d3d::get(cpu, view.device)?;
     let saved = Saved {
         fog_mode: d.state(d3d::RS_FOGVERTEXMODE),
@@ -1167,8 +1219,12 @@ fn begin(cpu: &mut Cpu, at: u32, view: &View) -> Option<Saved> {
         // though, and then the fog goes by its own numbers.
         set_state(cpu, view.device, d3d::RS_FOGVERTEXMODE, pipeline::FOG_NONE);
     }
+    // The lights that the program's functions draw with. The light state of
+    // the material stays (lit-win98se.txt in fixtures/probe-d3drm-user).
+    set_state(cpu, view.device, d3d::RS_AMBIENT, scene.ambient());
     set_up(cpu, view);
-    viewport::renew(cpu, at, view);
+    let lights = scene.lamps.iter().filter(|l| l.kind != AMBIENT);
+    viewport::renew(cpu, at, view, lights.map(Lamp::immediate));
     Some(saved)
 }
 
@@ -1565,6 +1621,9 @@ fn send(cpu: &mut Cpu, view: &View, vertices: &[Vertex], order: &[u32], look: Lo
     prepare(cpu, view, &look);
     if let Some(d) = d3d::get(cpu, view.device) {
         d.transforms[1] = IDENTITY;
+        // Those that face away count too. What is out of the view doesn't
+        // get here.
+        *d.retained = d.retained.wrapping_add(order.len() as u32 / 3);
     }
     let mut format = pipeline::FVF_XYZ | pipeline::FVF_DIFFUSE | FVF_TEX1;
     if look.specular {

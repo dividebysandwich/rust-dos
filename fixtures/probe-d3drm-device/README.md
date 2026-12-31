@@ -101,3 +101,67 @@ rust-dos-lock shared --name device-build -- cmd.exe /c "$root/fixtures/probe-d3d
 Pop-Location
 rust-dos-lock shared --name device-test -- python "$root/tools/guest_probe.py" --kind windows --image $image --set Video.gfxcard=voodoo3_3k_pci --86box $box --put "$build/device.exe=C:\DEVICE.EXE" --run 'C:\DEVICE.EXE' --log 'C:\DEVICE.TXT' --done done --work $work --out "$build/results.txt"
 ```
+
+## Devices on a surface, their end, and triangles
+
+`onsurface.c` has CreateDeviceFromSurface of the three roots and the
+functions that a device calls when it goes, and `triangles.c` has
+GetTrianglesDrawn, with ReserveSpace of mesh builders. They ran on the same
+machine, and use `render.c` of `fixtures/probe-d3drm-render`. The logs are
+`onsurface-win98se.txt` and `triangles-win98se.txt`. In this folder, with
+MinGW-w64, and `triangles.c` in the same way with `C:\TRIS.TXT`:
+
+```sh
+i686-w64-mingw32-gcc-win32 -O1 -ffloat-store -mwindows -o "$build/onsurf.exe" onsurface.c -luuid
+rust-dos-lock shared --name onsurface-probe -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --set Video.gfxcard=voodoo3_3k_pci --put "$build/onsurf.exe=C:\ONSURF.EXE" --run 'C:\ONSURF.EXE' --log 'C:\ONSURF.TXT' --done done --work $work --out "$build/onsurf.txt"
+```
+
+CreateDeviceFromSurface:
+
+- A surface without a depth buffer gets one of its size with 16 bits, in
+  the card's memory for the HAL and in system memory for a software device.
+  It stays on the surface when the device goes, except with the third
+  version, which takes off the one that it made. That version's flag 1
+  leaves it out, and any other flag gives 0x80070057 and leaves the output
+  as it was.
+- Without a GUID the device is the ramp one. An unknown one gives
+  0x80004005 with the first two versions and 0x80070057 with the third.
+- The third version makes a device of IDirect3D3 for the HAL and the RGB
+  device, which shows in the count of the surface.
+- Without a DirectDraw object or a surface it gives 0x88760315, and without
+  an output 0x88760316. An error of the surface or the device is the
+  answer, and the output is null.
+- GetColorModel is 2 for the RGB device and 1 for the others, the HAL's
+  included, also for a device made by CreateDeviceFromD3D.
+
+Destroy callbacks:
+
+- The last one added is called first, with the first interface of the
+  device and its argument, before the device is changed. The same pair can be
+  there more than once.
+- DeleteDestroyCallback takes the newest of a pair, and gives 0 without
+  one. Both calls give 0x88760316 for a null function.
+- The device's functions are called before a viewport's of it, which
+  outlives the device.
+- One that deletes another from the list faults, and one that adds
+  another doesn't return. rust-dos does what the calls ask for.
+
+GetTrianglesDrawn:
+
+- It counts the triangles of each group that a Render or a Tick draws, a
+  face of n corners as n - 2, in every fill mode, and 2 for a texture among
+  the visuals. Those that face away or are hidden count too. A group out of
+  the view doesn't, and one that is partly in it counts whole.
+- The count belongs to the immediate mode device: a new wrapper of the
+  same one goes on from it. Update doesn't change it.
+
+ReserveSpace gives 0 and leaves the builder's counts as they are.
+SetVertex then takes a number below the reserved ones, which rust-dos
+refuses.
+
+What rust-dos gives differs in these: the depth buffer's count has none of
+the device's references, the description of a depth buffer has its pixel
+format, a device of the third version has one reference less of the
+immediate mode device and of the DirectDraw object, one on the ramp device
+of the first version doesn't share the surface's count, and render states 4,
+29 and 42 of a new second version's device start as 1, 0 and 0.

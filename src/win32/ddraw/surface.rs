@@ -1267,6 +1267,26 @@ pub fn make(
     make_for(cpu, dd, version, level, desc, false)
 }
 
+/// A depth buffer of 16 bits for Retained Mode, with the caps `place` for
+/// where it goes: its id.
+pub fn make_depth(
+    cpu: &mut Cpu,
+    dd: u32,
+    [width, height]: [u32; 2],
+    place: u32,
+) -> Result<u32, u32> {
+    let level = super::directdraw::ddraw(cpu, dd).map_or(0, |d| d.level);
+    let desc = Desc {
+        flags: DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_ZBUFFERBITDEPTH,
+        width,
+        height,
+        mipmaps: 16,
+        caps: [DDSCAPS_ZBUFFER | place, 0, 0, 0],
+        ..Desc::default()
+    };
+    Ok(make(cpu, dd, 1, level, &desc)?[0])
+}
+
 /// `make`, for CreateSurface with `program`: the pixels of a surface
 /// that asks for system memory (`asks_system`) are then in the process
 /// heap, except on the 3dfx device. The surfaces' own caps can't tell:

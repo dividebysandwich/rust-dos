@@ -10,9 +10,13 @@ the Voodoo3 3000 PCI driver 4.11.01.1151 in 86Box. The logs are
 `fixtures/probe-d3drm-render`, whose README says which nine points of the
 back buffer a line shows. The calls are those of LEGO Island.
 
+`names.c` gives each kind of object a name, on the same machine, with the
+screen of `fixtures/probe-d3drm-builder`. Its log is `names-win98se.txt`.
+Agile Warrior F-111X names its frames, meshes, faces, lights and textures.
+
 ## Build and run
 
-In this folder, with MinGW-w64, and the same with the other three:
+In this folder, with MinGW-w64, and the same with the other four:
 
 ```sh
 i686-w64-mingw32-gcc-win32 -O1 -ffloat-store -mwindows -o "$build/objects.exe" objects.c -luuid
@@ -20,6 +24,20 @@ rust-dos-lock shared --name objects-probe -- python "$root/tools/guest_probe.py"
 ```
 
 ## What the logs show
+
+Names (`names.c`), the same for a frame, a light, a device, a viewport, a
+mesh, a texture, a material, a mesh builder, a user visual and a face:
+
+- SetName copies the text. A null pointer takes the name away. An empty
+  text is a name.
+- GetName gives the text and its size with the 0, and only the size
+  without a buffer. A size that is too small gives 0x80070057 and changes
+  nothing, and so does a null size. Without a name it gives the size 0 and
+  an empty text. GetClassName does the same with its text.
+- All interfaces of an object share the name, Object2 included. A mesh's
+  copy and a mesh from a builder have none.
+- A file that a builder loads gives it the name of its mesh, over the
+  program's, and SetName replaces that one again.
 
 The material object:
 

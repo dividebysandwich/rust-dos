@@ -93,6 +93,15 @@ pub fn lights_of(cpu: &mut Cpu, viewport: u32) -> Vec<Light> {
     out
 }
 
+/// Give the light `id` a D3DLIGHT: its words after the size. It is on.
+pub fn put(cpu: &mut Cpu, id: u32, light: &[u32; 18]) {
+    if let Some(l) = get(cpu, id) {
+        l.data[..18].copy_from_slice(light);
+        l.data[18] = D3DLIGHT_ACTIVE;
+        l.set = true;
+    }
+}
+
 /// Initialize(this, d3d): it was.
 pub fn initialize(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(DDERR_ALREADYINITIALIZED)
