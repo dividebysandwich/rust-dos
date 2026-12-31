@@ -1583,7 +1583,7 @@ pub fn start(cpu: &mut Cpu) {
 }
 
 /// Tell the DLL `from` on in the list that the thread started, or with
-/// none left, run its function. A fault on the entry frame leaves
+/// none left, run its function. A fault on a worker frame leaves
 /// the current service to retry.
 fn next_attach(cpu: &mut Cpu, start: u32, param: u32, from: usize) -> bool {
     let dlls = process(cpu).entry_points();
@@ -1603,6 +1603,9 @@ fn next_attach(cpu: &mut Cpu, start: u32, param: u32, from: usize) -> bool {
                 resume,
                 data,
             ) {
+                if cpu.bus.guest_faulted() && worker_top(cpu).is_some() {
+                    return false;
+                }
                 super::fatal(cpu, "a thread's stack isn't there", None);
             }
         }
@@ -1624,15 +1627,16 @@ fn next_attach(cpu: &mut Cpu, start: u32, param: u32, from: usize) -> bool {
 }
 
 /// A DLL's entry point learned of a new thread.
-pub fn attached(cpu: &mut Cpu, _: u32, call: call::Call) {
+pub fn attached(cpu: &mut Cpu, _: u32, mut call: call::Call) {
     let &[start, param, next] = call.data.as_slice() else {
         return;
     };
     cpu.set_esp(call.resume.1);
     if !next_attach(cpu, start, param, next as usize) {
-        // CallReturn popped this continuation. Put it back so a retry
-        // can finish startup without calling the DLL again.
-        cpu.set_esp(call.esp);
+        // Keep the popped continuation up to the worker's entry ESP.
+        // That way an exception handler resuming at the lower DLL
+        // return ESP leaves it in place for CallReturn to retry.
+        call.esp = call.resume.1;
         process(cpu).current_thread_mut().unwrap().calls.push(call);
     }
 }
