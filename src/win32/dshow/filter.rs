@@ -94,9 +94,9 @@ const PINDIR_INPUT: u32 = 0;
 const PINDIR_OUTPUT: u32 = 1;
 
 /// The methods' places in their vtables.
-const RELEASE: u32 = 2;
-const ADD_REF: u32 = 1;
-const QUERY_INTERFACE: u32 = 0;
+pub(super) const RELEASE: u32 = 2;
+pub(super) const ADD_REF: u32 = 1;
+pub(super) const QUERY_INTERFACE: u32 = 0;
 const FILTER_STOP: u32 = 4;
 const FILTER_PAUSE: u32 = 5;
 const FILTER_RUN: u32 = 6;
@@ -105,28 +105,28 @@ const FILTER_ENUM_PINS: u32 = 10;
 const FILTER_JOIN_FILTER_GRAPH: u32 = 13;
 const ENUM_NEXT: u32 = 3;
 const PIN_CONNECT: u32 = 3;
-const PIN_RECEIVE_CONNECTION: u32 = 4;
-const PIN_DISCONNECT: u32 = 5;
+pub(super) const PIN_RECEIVE_CONNECTION: u32 = 4;
+pub(super) const PIN_DISCONNECT: u32 = 5;
 const PIN_CONNECTED_TO: u32 = 6;
 const PIN_QUERY_PIN_INFO: u32 = 8;
-const PIN_QUERY_DIRECTION: u32 = 9;
+pub(super) const PIN_QUERY_DIRECTION: u32 = 9;
 const PIN_ENUM_MEDIA_TYPES: u32 = 12;
-const PIN_END_OF_STREAM: u32 = 14;
-const PIN_NEW_SEGMENT: u32 = 17;
-const INPUT_GET_ALLOCATOR: u32 = 3;
-const INPUT_NOTIFY_ALLOCATOR: u32 = 4;
-const INPUT_GET_ALLOCATOR_REQUIREMENTS: u32 = 5;
-const INPUT_RECEIVE: u32 = 6;
-const ALLOCATOR_SET_PROPERTIES: u32 = 3;
-const ALLOCATOR_COMMIT: u32 = 5;
-const ALLOCATOR_DECOMMIT: u32 = 6;
-const ALLOCATOR_GET_BUFFER: u32 = 7;
-const SAMPLE_GET_POINTER: u32 = 3;
-const SAMPLE_GET_SIZE: u32 = 4;
-const SAMPLE_SET_TIME: u32 = 6;
-const SAMPLE_SET_SYNC_POINT: u32 = 8;
-const SAMPLE_SET_ACTUAL_DATA_LENGTH: u32 = 12;
-const SAMPLE_SET_DISCONTINUITY: u32 = 16;
+pub(super) const PIN_END_OF_STREAM: u32 = 14;
+pub(super) const PIN_NEW_SEGMENT: u32 = 17;
+pub(super) const INPUT_GET_ALLOCATOR: u32 = 3;
+pub(super) const INPUT_NOTIFY_ALLOCATOR: u32 = 4;
+pub(super) const INPUT_GET_ALLOCATOR_REQUIREMENTS: u32 = 5;
+pub(super) const INPUT_RECEIVE: u32 = 6;
+pub(super) const ALLOCATOR_SET_PROPERTIES: u32 = 3;
+pub(super) const ALLOCATOR_COMMIT: u32 = 5;
+pub(super) const ALLOCATOR_DECOMMIT: u32 = 6;
+pub(super) const ALLOCATOR_GET_BUFFER: u32 = 7;
+pub(super) const SAMPLE_GET_POINTER: u32 = 3;
+pub(super) const SAMPLE_GET_SIZE: u32 = 4;
+pub(super) const SAMPLE_SET_TIME: u32 = 6;
+pub(super) const SAMPLE_SET_SYNC_POINT: u32 = 8;
+pub(super) const SAMPLE_SET_ACTUAL_DATA_LENGTH: u32 = 12;
+pub(super) const SAMPLE_SET_DISCONTINUITY: u32 = 16;
 const SAMPLE_SET_MEDIA_TIME: u32 = 18;
 
 /// The decoder's name and its output pin's, as Windows' MPEG video
@@ -149,7 +149,7 @@ const FORMAT_VIDEO_INFO: Guid = Guid::new(
 );
 
 /// The subtype {fourcc-0000-0010-8000-00AA00389B71} of a FOURCC.
-const fn fourcc_subtype(fourcc: u32) -> Guid {
+pub(super) const fn fourcc_subtype(fourcc: u32) -> Guid {
     Guid::new(fourcc, 0, 0x10, [0x80, 0, 0, 0xAA, 0, 0x38, 0x9B, 0x71])
 }
 
@@ -458,6 +458,7 @@ const JOB_LIST: u32 = 2;
 const JOB_STREAM: u32 = 3;
 const JOB_SAMPLE: u32 = 4;
 pub(super) const JOB_AMSTREAM: u32 = 5;
+pub(super) const JOB_LAYER3: u32 = 6;
 
 /// The DSHOW task's steps (task.rs).
 pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
@@ -467,6 +468,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         JOB_STREAM => stream_step(cpu, t, value),
         JOB_SAMPLE => sample_step(cpu, t, value),
         JOB_AMSTREAM => super::stream::task_step(cpu, t, value),
+        JOB_LAYER3 => super::layer3::step(cpu, t, value),
         _ => Next::Done(E_FAIL),
     }
 }
@@ -1902,7 +1904,7 @@ pub fn read_media_type(cpu: &mut Cpu, at: u32) -> Option<MediaType> {
 /// Write the media type `mt` at `at`, its format block in a new block
 /// of the task heap (CoTaskMemAlloc), as CopyMediaType does: false when
 /// the heap is full.
-fn write_media_type(cpu: &mut Cpu, at: u32, head: &[u8], format: &[u8]) -> bool {
+pub(super) fn write_media_type(cpu: &mut Cpu, at: u32, head: &[u8], format: &[u8]) -> bool {
     let mut head = head.to_vec();
     let block = if format.is_empty() {
         0
@@ -2125,7 +2127,7 @@ fn release_then(t: &mut Task, this: u32, then: u16) -> Next {
 }
 
 /// Call the method `index` of `this` with `args` after it.
-fn call_method(cpu: &mut Cpu, this: u32, index: u32, args: &[u32], then: u16) -> Next {
+pub(super) fn call_method(cpu: &mut Cpu, this: u32, index: u32, args: &[u32], then: u16) -> Next {
     let Some(target) = method(cpu, this, index) else {
         // Not an interface: the call fails.
         return Next::call(0, &[], then);

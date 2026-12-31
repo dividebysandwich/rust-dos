@@ -505,6 +505,7 @@ fn mend_process(bus: &mut Bus, process: &mut Process, w32_version: Option<u16>) 
                 | "DPLAYX.DLL"
                 | "RPCRT4.DLL"
                 | "QUARTZ.DLL"
+                | "AMSTREAM.DLL"
                 | "RICHED32.DLL"
                 | "RICHED20.DLL"
                 | "OLEAUT32.DLL"
@@ -641,8 +642,8 @@ fn mend_mfc42_callbacks(bus: &mut Bus, process: &mut Process, d: usize) -> Resul
 }
 
 /// Give a saved OLE32, D3DRM, AVIFIL32, DPNET, DINPUT, DPLAYX, RPCRT4,
-/// QUARTZ, RICHED32, RICHED20 or OLEAUT32 image its appended stubs, and
-/// the vtables after them. Leave an earlier code layout alone. A later load
+/// QUARTZ, AMSTREAM, RICHED32, RICHED20 or OLEAUT32 image its appended
+/// stubs and vtables. Leave an earlier code layout alone. A later load
 /// of a mended image has the same section size, so leave a stub's bytes
 /// if already set. The code is written a stub's length at a time, the
 /// last piece shorter where a vtable's length isn't a multiple of it
@@ -1533,11 +1534,12 @@ mod tests {
     /// A process restored from a state saved before DINPUT and DPLAYX had
     /// DllRegisterServer, before RPCRT4 had UuidEqual, before OLE32 had
     /// CreateBindCtx, before OLEAUT32 had OleCreatePropertyFrame, or before
-    /// QUARTZ had IEnumFilters and IOverlay, keeps its images' code, vtables
-    /// included, and gets the functions added since after it. It finds
-    /// those exported through GetProcAddress, as DirectX 9's setup asks for
-    /// the registration functions from a process that may have mapped the
-    /// DLL before the save. QUARTZ's are methods, which aren't exported.
+    /// QUARTZ had IEnumFilters and IOverlay and AMSTREAM the Layer-3
+    /// transform, keeps its images' code and vtables and gets the new
+    /// functions after them. It finds exports through GetProcAddress,
+    /// as DirectX 9's setup asks for the registration functions from a
+    /// process that may have mapped the DLL before the save. QUARTZ
+    /// and AMSTREAM add only methods, which aren't exported.
     #[test]
     fn restored_dlls_get_the_functions_added_since() {
         use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
@@ -1556,6 +1558,7 @@ mod tests {
             ("OLE32.DLL", ole),
             ("OLEAUT32.DLL", property_frame),
             ("QUARTZ.DLL", methods),
+            ("AMSTREAM.DLL", methods),
         ] {
             let d = stubs::find_dll(name).unwrap();
             let base = stubs::DLLS[d].base;

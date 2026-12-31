@@ -309,6 +309,8 @@ pub fn let_go(cpu: &mut Cpu, kind: &Kind) {
         | Kind::RendererPin { .. }
         | Kind::PinEnum { .. }
         | Kind::RegEnum { .. }
+        | Kind::Layer3 { .. }
+        | Kind::Layer3Enum { .. }
         | Kind::FilterEnum { .. } => {}
     }
 }

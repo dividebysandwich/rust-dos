@@ -75,7 +75,7 @@ pub const APCS: u16 = 138;
 pub const PLACE_SAVED: u16 = 236;
 
 /// The first W32 section with the Windows 98 SE worker frame flag.
-pub const WORKER_FRAME_SAVED: u16 = 265;
+pub const WORKER_FRAME_SAVED: u16 = 266;
 
 /// DllMain's reason for a thread that starts.
 const DLL_THREAD_ATTACH: u32 = 2;
