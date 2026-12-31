@@ -737,12 +737,17 @@ fn unpatched(bytes: &mut [u8], d: usize, older: &OlderImage) {
         let Some(at) = older.stubs.get(api).copied().flatten() else {
             continue;
         };
-        let at = (at - dll.base) as usize;
-        if function.conv.is_trap()
-            && let Some(stub) = bytes.get_mut(at..at + stubs::STUB as usize)
-        {
-            let id = stubs::id(d, api);
-            stub.copy_from_slice(&stubs::stub(id, function.args, function.conv));
+        // An image whose exports have stubs of their own has all its
+        // functions in the table's order. One from before that ends
+        // where those stubs start.
+        for at in [Some(at), stubs::exported_stub(dll, api)].into_iter().flatten() {
+            let at = (at - dll.base) as usize;
+            if function.conv.is_trap()
+                && let Some(stub) = bytes.get_mut(at..at + stubs::STUB as usize)
+            {
+                let id = stubs::id(d, api);
+                stub.copy_from_slice(&stubs::stub(id, function.args, function.conv));
+            }
         }
     }
 }
@@ -1131,6 +1136,80 @@ mod tests {
         let bytes = loader::peek(&cpu.bus, &memory, base, image.data.len()).unwrap();
         assert!(bytes == image.data, "the image isn't whole");
         assert_eq!(process.stub_pages.len(), (size / 0x1000) as usize);
+    }
+
+    /// The KERNEL32 image of a state saved before its exports had stubs of
+    /// their own (`stubs::exported_stub`) stays as it is, and its program
+    /// goes on calling the stubs it was bound to. One that lacks functions
+    /// is shared without its program's hooks, whichever stubs they are in.
+    #[test]
+    fn a_kernel32_image_of_either_layout_loads() {
+        use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
+        use super::super::version::WindowsVersion;
+        use rust_dos_pe::{Builder, Image as PeImage, SCN_CODE, SCN_EXECUTE, SCN_READ};
+
+        let dll = stubs::DLLS[0];
+        let now = stubs::image(0, WindowsVersion::Win98Se);
+        let all = dll.apis.len();
+        let hooked = dll.apis.iter().position(|a| a.name == "GetTickCount").unwrap();
+        let low = (stubs::stub_address(0, hooked) - dll.base) as usize;
+        let high = (stubs::exported_stub(dll, hooked).unwrap() - dll.base) as usize;
+        for (older, count) in [(true, all), (true, all - 1), (false, all), (false, all - 1)] {
+            let end = 0x1000 + count * stubs::STUB as usize;
+            let mut data = if older {
+                let mut b = Builder::dll(dll.base, dll.name);
+                let flags = SCN_CODE | SCN_EXECUTE | SCN_READ;
+                b.section(".text", &now.data[0x1000..end], flags);
+                for (i, api) in dll.apis[..count].iter().enumerate() {
+                    if api.ordinal != 0 && api.conv.is_trap() {
+                        let rva = 0x1000 + i as u32 * stubs::STUB;
+                        b.export(Some(api.name), api.ordinal, rva);
+                    }
+                }
+                PeImage::load(&b.build()).unwrap().data
+            } else {
+                let mut data = now.data.clone();
+                data[end..0x1000 + all * stubs::STUB as usize].fill(0);
+                data
+            };
+            let patched = if older { low } else { high };
+            data[patched] = 0xE9;
+
+            let mut cpu = Cpu::new(PathBuf::from("."));
+            cpu.bus.win32.pool = Pool::take(&mut cpu.bus, 0x40_0000);
+            cpu.bus.win32.os = WindowsVersion::Win98Se;
+            let mut process = Process {
+                memory: Memory::new(&mut cpu.bus).unwrap(),
+                ..Default::default()
+            };
+            let size = data.len() as u32;
+            let memory = &mut process.memory;
+            memory.reserve_image(Some(dll.base), size, SHARED, SYSTEM).unwrap();
+            memory.commit(&mut cpu.bus, dll.base, size, USER).unwrap();
+            memory.write(&mut cpu.bus, dll.base, &data).unwrap();
+            process.modules.push(super::super::Module {
+                name: dll.name.into(),
+                base: dll.base,
+                size,
+                flags: loader::BUILTIN,
+                ..Default::default()
+            });
+
+            mend_process(&mut cpu.bus, &mut process, None).unwrap();
+            let what = format!("older {older}, {count} functions");
+            let bytes = loader::peek(&cpu.bus, &process.memory, dll.base, data.len()).unwrap();
+            assert_eq!(bytes[patched], 0xE9, "{what}: the program's hook stays");
+            assert_eq!(process.older_images.len(), all - count, "{what}");
+            assert_eq!(cpu.bus.win32.older_images.len(), all - count, "{what}");
+            if let Some(shared) = cpu.bus.win32.older_images.first() {
+                assert_eq!(shared.bytes[patched], 0xFE, "{what}");
+                let last = stubs::stub_address(0, all - 1);
+                assert_eq!(stub_address_in(&process, 0, all - 1), Some(last), "{what}");
+                let at = (last - dll.base) as usize;
+                let stub = &now.data[at..at + stubs::STUB as usize];
+                assert_eq!(&bytes[at..at + stub.len()], stub, "{what}");
+            }
+        }
     }
 
     #[test]

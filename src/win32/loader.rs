@@ -1037,7 +1037,14 @@ fn attach_builtin(
     for page in (dll.base..dll.base + size).step_by(PAGE as usize) {
         if memory.entry(bus, page).is_none_or(|entry| entry == 0) {
             memory.commit(bus, page, PAGE, USER)?;
-            process.stub_pages.push(memory.translate(bus, page)? >> 12);
+            // KERNEL32 has the size of Windows' (`stubs::Shape`), most of
+            // it empty: pages with no stub in them would only make the
+            // search for a call's page longer (`in_stub_page`).
+            let at = (page - dll.base) as usize;
+            let bytes = data.get(at..data.len().min(at + PAGE as usize));
+            if index != 0 || bytes.is_some_and(|b| b.iter().any(|&b| b != 0)) {
+                process.stub_pages.push(memory.translate(bus, page)? >> 12);
+            }
         }
     }
     // Read only but for its variables, which can be where an older image

@@ -135,6 +135,15 @@ Sleep:         FE 3E 05 00 00
                C2 04 00        ret 4     (stdcall, one argument)
 ```
 
+KERNEL32's image also has the measures of Windows' own (`stubs::Shape`,
+from `fixtures/probe-dll-image-layout`): the header's SizeOfCode and
+SizeOfImage, and exports that point into a `.text` section where Windows
+has its code. Monaco Grand Prix Racing Simulation 2 measures these
+before it looks for its CD. Each exported function so has two stubs with
+the same id: the one its export points at, and one in the first section,
+`_FREQASM`, whose address Rust works out and which has the same place in
+older saved states.
+
 The trap reads the arguments off the guest stack, runs the Rust
 function, sets EAX (and EDX), and execution continues with the `RET`.
 Its id is the three bytes after `FE 3E`, low byte first, in ranges set

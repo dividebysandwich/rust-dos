@@ -15,6 +15,11 @@
 //! states keep the stubs in memory, so tables are only added to at their
 //! ends, which `stub_tables.rs` holds them to.
 //!
+//! KERNEL32's image has the size and the place for its code that Windows'
+//! has (`Shape`), with the functions it exports there. Programs measure
+//! it: Monaco Grand Prix Racing Simulation 2 looks for its CD only when
+//! the functions it imports are as far into KERNEL32 as Windows' are.
+//!
 //! A few functions are x86 code instead (`Conv::Code`), as Windows has
 //! them: the code goes after the stubs and vtables, the export points at
 //! it, and the function's stub jumps to it. Called many times a frame, a
@@ -240,6 +245,59 @@ pub static DLLS: &[&Dll] = &[
 pub const STUB: u32 = 8;
 /// Where the stubs start in a built-in DLL: its first section.
 const CODE_RVA: u32 = 0x1000;
+
+/// The measures of the image of Windows' own DLL that the built-in one
+/// has too, from fixtures/probe-dll-image-layout.
+struct Shape {
+    /// Where its section `.text` ends.
+    text_end: u32,
+    /// Its header's SizeOfCode and SizeOfImage.
+    code: u32,
+    image: u32,
+}
+
+/// Where the exports of a DLL with a `Shape` start: where Windows 98 SE's
+/// KERNEL32 has its section `.text`, and a page into Windows 95's.
+const TEXT_RVA: u32 = 0x9000;
+/// Where the functions given as code start in a DLL with a `Shape`:
+/// after the most exported stubs it can have, so that a function added
+/// later moves none of them.
+const TEXT_CODE_RVA: u32 = TEXT_RVA + MAX_APIS as u32 * STUB;
+
+/// The shape of the DLL's image, if it has Windows' own. Its exports then
+/// point into `.text`: at a second stub of each function, or at its code.
+/// The stubs in the first section, which Rust and older saved states
+/// know the addresses of, stay where every built-in DLL has them.
+fn shape(dll: &Dll, version: super::version::WindowsVersion) -> Option<Shape> {
+    use super::version::WindowsVersion;
+    if !has_shape(dll) {
+        return None;
+    }
+    Some(match version {
+        WindowsVersion::Win95 => Shape {
+            text_end: 0x4_9548,
+            code: 0x4_A200,
+            image: 0x6_8000,
+        },
+        // Windows 98's first edition hasn't been measured.
+        WindowsVersion::Win98 | WindowsVersion::Win98Se => Shape {
+            text_end: 0x5_5905,
+            code: 0x5_6000,
+            image: 0x7_3000,
+        },
+    })
+}
+
+/// Whether `dll` has a `Shape`. It can have no vtables or variables.
+fn has_shape(dll: &Dll) -> bool {
+    dll.name == "KERNEL32.DLL"
+}
+
+/// The address of the stub of function `api` of `dll` that its export
+/// points at, for a DLL that has two of each (`shape`).
+pub(super) fn exported_stub(dll: &Dll, api: usize) -> Option<u32> {
+    has_shape(dll).then(|| dll.base + TEXT_RVA + api as u32 * STUB)
+}
 
 /// The built-in DLL a program's import of `name` names: "KERNEL32.DLL",
 /// "kernel32.dll" and "KERNEL32" all do, and a driver's full name,
@@ -484,7 +542,11 @@ fn stubs_size(dll: &Dll) -> u32 {
 /// The code of each function of `dll` given as code (`Conv::Code`): its
 /// place in `apis`, its offset in the code section, and the code.
 fn functions_as_code(dll: &Dll) -> impl Iterator<Item = (usize, u32, &'static [u8])> + '_ {
-    let mut at = stubs_size(dll);
+    let mut at = if has_shape(dll) {
+        TEXT_CODE_RVA - CODE_RVA
+    } else {
+        stubs_size(dll)
+    };
     dll.apis.iter().enumerate().filter_map(move |(i, api)| {
         let (code, _) = api.conv.code()?;
         let offset = at;
@@ -751,6 +813,18 @@ fn code_and_entries(index: usize) -> (Vec<u8>, Vec<u32>) {
         let at = offset as usize;
         code[at..at + bytes.len()].copy_from_slice(&bytes);
     }
+    if has_shape(dll) {
+        // The exported functions' second stubs, then the code.
+        code.resize((TEXT_CODE_RVA - CODE_RVA) as usize, 0);
+        for (i, api) in dll.apis.iter().enumerate() {
+            if api.ordinal != 0 && api.conv.is_trap() {
+                entries[i] = TEXT_RVA + i as u32 * STUB;
+                let at = (entries[i] - CODE_RVA) as usize;
+                let bytes = stub(id(index, i), api.args, api.conv);
+                code[at..at + bytes.len()].copy_from_slice(&bytes);
+            }
+        }
+    }
     for (i, vtable) in dll.vtables.iter().enumerate() {
         let start = vtable_offset(dll, i) as usize;
         for (n, &name) in vtable.methods.iter().enumerate() {
@@ -787,11 +861,24 @@ fn builder(index: usize, version: super::version::WindowsVersion) -> pe::Builder
     let executable = pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ;
     let first = if dll.name == "D3DRM.DLL" {
         &code[..RM_FIRST_SIZE as usize]
+    } else if has_shape(dll) {
+        &code[..stubs_size(dll) as usize]
     } else {
         &code
     };
-    let rva = b.section(".text", first, executable);
+    let shape = shape(dll, version);
+    // Windows' KERNEL32 calls its first section, of code too, this.
+    let name = if shape.is_some() { "_FREQASM" } else { ".text" };
+    let rva = b.section(name, first, executable);
     debug_assert_eq!(rva, CODE_RVA);
+    if let Some(shape) = shape {
+        let text = &code[(TEXT_RVA - CODE_RVA) as usize..];
+        let size = shape.text_end - TEXT_RVA;
+        debug_assert!(text.len() <= size as usize);
+        b.skip_to(TEXT_RVA);
+        b.section_sized(".text", text, size, executable);
+        b.size_of_code(shape.code).size_of_image(shape.image);
+    }
     for (i, api) in dll.apis.iter().enumerate() {
         if api.ordinal != 0 && super::version::exports(version, dll.name, api.name) {
             // MFC42's internal dispatch labels are not PE exports.
@@ -1179,6 +1266,47 @@ mod tests {
         assert_eq!(stub as u32 + 5 + rel, rva);
         // The variables start after it.
         assert!(data_rva(dll) >= rva + code.len() as u32);
+    }
+
+    /// A program that measures KERNEL32, as Monaco Grand Prix Racing
+    /// Simulation 2 does before it looks for its CD, finds the size of
+    /// Windows' own in the header and each export where that has its code
+    /// (fixtures/probe-dll-image-layout). Each still runs its function,
+    /// and the stubs Rust knows the addresses of stay in the first page
+    /// of code.
+    #[test]
+    fn kernel32_has_the_shape_of_windows_own() {
+        use super::super::version::WindowsVersion::*;
+        let dll = DLLS[0];
+        for (version, code, size, text_end) in [
+            (Win95, 0x4_A200, 0x6_8000, 0x4_9548),
+            (Win98Se, 0x5_6000, 0x7_3000, 0x5_5905),
+        ] {
+            let image = image(0, version);
+            let pe = image.u32_at(0x3C).unwrap();
+            assert_eq!(image.u32_at(pe + 0x1C).unwrap(), code);
+            assert_eq!(image.headers.size_of_image, size);
+            assert_eq!(image.data.len(), size as usize);
+            let exports = image.exports().unwrap().unwrap();
+            for (i, api) in dll.apis.iter().enumerate() {
+                let low = (stub_address(0, i) - dll.base) as usize;
+                assert_eq!(low, 0x1000 + 8 * i);
+                if api.ordinal == 0
+                    || !super::super::version::exports(version, dll.name, api.name)
+                {
+                    continue;
+                }
+                let pe::ExportTarget::Rva(rva) = exports.by_name(api.name).unwrap().target else {
+                    panic!("{} is forwarded", api.name);
+                };
+                assert!((0x9000..text_end).contains(&rva), "{} at {rva:X}", api.name);
+                let bytes = &image.data[rva as usize..];
+                match api.conv.code() {
+                    Some((code, _)) => assert_eq!(&bytes[..code.len()], code, "{}", api.name),
+                    None => assert_eq!(bytes[..8], image.data[low..low + 8], "{}", api.name),
+                }
+            }
+        }
     }
 
     #[test]
