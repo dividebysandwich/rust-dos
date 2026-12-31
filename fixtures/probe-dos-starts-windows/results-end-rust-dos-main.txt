@@ -1,0 +1,24 @@
+GetVersion=C0000A04
+== e1: COMMAND.COM /C C:\WS\TK.EXE e1 /e9
+dos e1
+wsx e1: wait=0 exit code=9
+== e2: C:\WS\E2.BAT
+dos e2
+wsx e2: wait=0 exit code=9
+== e3: C:\WS\TK.EXE e3 /e9
+dos e3
+wsx e3: wait=0 exit code=9
+== f1: C:\WS\F1.BAT
+wsx f1: wait=0 exit code=1
+== f2: C:\WS\F2.BAT
+dos f2-end
+wsx f2: wait=0 exit code=7
+== f3: COMMAND.COM /C C:\WS\F3.BAT
+wsx f3: wait=0 exit code=1
+== f4: C:\WS\DEX.EXE f4 n C:\WS\CHC.EXE f4 2000 5
+dos f4: EXEC returns after less than 1 s, AH=4Dh gives 0001
+wsx f4: wait=0 exit code=1
+== f5: C:\WS\F5.BAT
+wsx f5: wait=0 exit code=1
+file F5.OUT: [C:\WS |]
+done
