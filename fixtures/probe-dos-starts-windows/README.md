@@ -85,7 +85,7 @@ python tools/guest_probe.py --kind windows --image w98se.img \
 
 The results of the parts after the first have `-end`, `-shell`, `-box`,
 `-environment`, `-errors` and `-tasks` in their names. The rust-dos ones
-are of the branch of #5762 at BRANCHSHA and, for the first three parts, of
+are of the branch of #5762 at f8a91c35b and, for the first three parts, of
 main at 265f399a9, where each program's DOS stub ran.
 
 The branch gives what Windows 98 SE gives, but for:
