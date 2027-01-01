@@ -1,0 +1,611 @@
+system: C0000A04
+Arial 16, weight 400, italic 0, charset 1: Arial, language info 40008
+  placement text, max 0, flags 0 = 100064 error 48879, glyphs 14 fit 14
+    glyph 0025 0052 0045 0003 0024 0039 0024 0003 0037 0052 0003 0070 00BC 0000
+    dx    9 7 7 4 9 9 9 4 7 7 4 7 7 10
+    caret 0 9 16 23 27 36 45 54 58 65 72 76 83 90
+    order 0 1 2 3 4 5 6 7 8 9 10 11 12 13
+    class 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+    text  42 6F 62 20 41 56 41 20 54 6F 20 E9 80 81
+  placement text, max 0, flags 8 = 100061 error 48879, glyphs 14 fit 14
+    glyph 0025 0052 0045 0003 0024 0039 0024 0003 0037 0052 0003 0070 00BC 0000
+    dx    9 7 7 4 8 8 9 4 6 7 4 7 7 10
+    caret 0 9 16 23 27 35 43 52 56 62 69 73 80 87
+    order 0 1 2 3 4 5 6 7 8 9 10 11 12 13
+    class 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+    text  42 6F 62 20 41 56 41 20 54 6F 20 E9 80 81
+  placement text, max 40, flags 100000 = 100024 error 48879, glyphs 5 fit 5
+    glyph 0025 0052 0045 0003 0024 0000 0000 0000 0000 0000 0000 0000 0000 0000
+    dx    9 7 7 4 9 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154
+    caret 0 9 16 23 27 61166 61166 61166 61166 61166 61166 61166 61166 61166
+    order 0 1 2 3 4 61166 61166 61166 61166 61166 61166 61166 61166 61166
+    class 1 1 1 1 1 0 0 0 0 0 0 0 0 0
+    text  42 6F 62 20 41 00 00 00 00 00 00 00 00 00
+  placement nothing, max 0, flags 0 = 0 error 48879, glyphs 0 fit 0
+  placement, room for 5 = 100024, glyphs 5 fit 5: 0003 0024 0000
+  placement, max 22 = 100010, glyphs 2 fit 2
+  placement, max 23 = 100017, glyphs 3 fit 3
+  placement, max 24 = 100017, glyphs 3 fit 3
+  placement, no arrays, room for 0 = 0, glyphs 14 fit 14
+  placement, no arrays, room for 5 = 100024, glyphs 5 fit 5
+  outline 0042 format 00 = 0, box 7x10 at 1,10, cell 9,0, bits 00000000
+  outline 0025 format 80 = 0, box 7x10 at 1,10, cell 9,0, bits 00000000
+  outline 0042 format 01 = 40, box 7x10 at 1,10, cell 9,0, bits 4DD6C3FB
+  outline 0025 format 81 = 40, box 7x10 at 1,10, cell 9,0, bits 4DD6C3FB
+  outline 0042 format 04 = 80, box 7x10 at 1,10, cell 9,0, bits 8267366D
+  outline 0025 format 84 = 80, box 7x10 at 1,10, cell 9,0, bits 8267366D
+  outline 0042 format 05 = 80, box 7x10 at 1,10, cell 9,0, bits 500D53CA
+  outline 0025 format 85 = 80, box 7x10 at 1,10, cell 9,0, bits 500D53CA
+  outline 0042 format 06 = 80, box 7x10 at 1,10, cell 9,0, bits E32950D5
+  outline 0025 format 86 = 80, box 7x10 at 1,10, cell 9,0, bits E32950D5
+  outline 0003 format 86 = 0, box 0x0 at 0,0, cell 4,0, bits 00000000
+  outline 00E9 format 06 = 80, box 5x10 at 1,10, cell 7,0, bits 229F0462
+  outline 0070 format 86 = 80, box 5x10 at 1,10, cell 7,0, bits 229F0462
+  outline 0042 format 02 = 428, box 7x10 at 1,10, cell 9,0, bits A21FD2E5
+  outline 0025 format 82 = 428, box 7x10 at 1,10, cell 9,0, bits A21FD2E5
+  outline 0000 format 81 = 36, box 7x9 at 1,9, cell 10,0, bits 3E39E3B7
+  outline 0001 format 81 = 0, box 0x0 at 0,0, cell 0,0, bits 00000000
+  outline 0002 format 81 = 0, box 0x0 at 0,0, cell 4,0, bits 00000000
+  outline 0003 format 81 = 0, box 0x0 at 0,0, cell 4,0, bits 00000000
+  outline 0004 format 81 = 40, box 1x10 at 1,10, cell 3,0, bits F3455F65
+  outline 0064 format 81 = 52, box 7x13 at 1,10, cell 9,0, bits 6B5E44F5
+  outline 00C8 format 81 = 52, box 9x13 at 0,13, cell 9,0, bits F7B31D0B
+  outline 0190 format 81 = 40, box 4x10 at 0,10, cell 5,0, bits 66151BB5
+  outline 0258 format 81 = 40, box 11x10 at 1,10, cell 13,0, bits E79D1795
+  outline 1388 format 81 = error 87
+  outline FFFF format 81 = error 87
+  outline 10024 format 81 = 40, box 9x10 at 0,10, cell 9,0, bits ED147257
+  ExtTextOutA the text, options 0 = 1, 243 pixels, 8163DE4C
+  ExtTextOutA its glyphs, options 10 = 1, 243 pixels, 8163DE4C
+  ExtTextOutA the first as a character, options 0 = 1, 32 pixels, 0AD84EF5
+  ExtTextOutA the first as a glyph, options 10 = 1, 32 pixels, 0AD84EF5
+  ExtTextOutA glyph 0000, options 10 = 1, 28 pixels, 1D05ABC5
+  ExtTextOutA glyph 0001, options 10 = 1, 0 pixels, 1EA808C5
+  ExtTextOutA glyph 0002, options 10 = 1, 0 pixels, FE5285C5
+  ExtTextOutA glyph 0003, options 10 = 1, 0 pixels, FE5285C5
+  ExtTextOutA glyph 0004, options 10 = 1, 9 pixels, 435CBD4C
+  ExtTextOutA glyph 0064, options 10 = 1, 23 pixels, 133FC5D4
+  ExtTextOutA glyph 00C8, options 10 = 1, 26 pixels, 240C00FD
+  ExtTextOutA glyph 0190, options 10 = 1, 20 pixels, 8A23D4C5
+  ExtTextOutA glyph 0258, options 10 = 1, 36 pixels, 8CDBC9ED
+  ExtTextOutA glyph 1388, options 10 = 0, 0 pixels, 1EA808C5
+  ExtTextOutA glyph FFFF, options 10 = 0, 0 pixels, 1EA808C5
+  ExtTextOutW its glyphs = 1, 8163DE4C
+Arial 24, weight 700, italic 0, charset 1: Arial, language info 40008
+  placement text, max 0, flags 0 = 18009D error 48879, glyphs 14 fit 14
+    glyph 0025 0052 0045 0003 0024 0039 0024 0003 0037 0052 0003 0070 00BC 0000
+    dx    14 12 12 6 13 13 13 6 13 12 6 11 11 15
+    caret 0 14 26 38 44 57 70 83 89 102 114 120 131 142
+    order 0 1 2 3 4 5 6 7 8 9 10 11 12 13
+    class 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+    text  42 6F 62 20 41 56 41 20 54 6F 20 E9 80 81
+  placement text, max 0, flags 8 = 18009A error 48879, glyphs 14 fit 14
+    glyph 0025 0052 0045 0003 0024 0039 0024 0003 0037 0052 0003 0070 00BC 0000
+    dx    14 12 12 6 12 12 13 6 12 12 6 11 11 15
+    caret 0 14 26 38 44 56 68 81 87 99 111 117 128 139
+    order 0 1 2 3 4 5 6 7 8 9 10 11 12 13
+    class 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+    text  42 6F 62 20 41 56 41 20 54 6F 20 E9 80 81
+  placement text, max 40, flags 100000 = 180026 error 48879, glyphs 3 fit 3
+    glyph 0025 0052 0045 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+    dx    14 12 12 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154
+    caret 0 14 26 61166 61166 61166 61166 61166 61166 61166 61166 61166 61166 61166
+    order 0 1 2 61166 61166 61166 61166 61166 61166 61166 61166 61166 61166 61166
+    class 1 1 1 0 0 0 0 0 0 0 0 0 0 0
+    text  42 6F 62 00 00 00 00 00 00 00 00 00 00 00
+  placement nothing, max 0, flags 0 = 0 error 48879, glyphs 0 fit 0
+  placement, room for 5 = 180039, glyphs 5 fit 5: 0003 0024 0000
+  outline 0042 format 00 = 0, box 12x15 at 1,15, cell 14,0, bits 00000000
+  outline 0025 format 80 = 0, box 12x15 at 1,15, cell 14,0, bits 00000000
+  outline 0042 format 01 = 60, box 12x15 at 1,15, cell 14,0, bits 1BD410CA
+  outline 0025 format 81 = 60, box 12x15 at 1,15, cell 14,0, bits 1BD410CA
+  outline 0042 format 04 = 180, box 12x15 at 1,15, cell 14,0, bits 4191866B
+  outline 0025 format 84 = 180, box 12x15 at 1,15, cell 14,0, bits 4191866B
+  outline 0042 format 05 = 180, box 12x15 at 1,15, cell 14,0, bits AABD6A96
+  outline 0025 format 85 = 180, box 12x15 at 1,15, cell 14,0, bits AABD6A96
+  outline 0042 format 06 = 180, box 12x15 at 1,15, cell 14,0, bits 14BF041F
+  outline 0025 format 86 = 180, box 12x15 at 1,15, cell 14,0, bits 14BF041F
+  outline 0003 format 86 = 0, box 0x0 at 0,0, cell 6,0, bits 00000000
+  outline 00E9 format 06 = 180, box 9x15 at 1,15, cell 11,0, bits 7D0D2025
+  outline 0070 format 86 = 180, box 9x15 at 1,15, cell 11,0, bits 7D0D2025
+  outline 0042 format 02 = 448, box 12x15 at 1,15, cell 14,0, bits F17FB345
+  outline 0025 format 82 = 448, box 12x15 at 1,15, cell 14,0, bits F17FB345
+  outline 0000 format 81 = 52, box 11x13 at 2,13, cell 15,0, bits 3DD316F5
+  outline 0001 format 81 = 0, box 0x0 at 0,0, cell 0,0, bits 00000000
+  outline 0002 format 81 = 0, box 0x0 at 0,0, cell 6,0, bits 00000000
+  outline 0003 format 81 = 0, box 0x0 at 0,0, cell 6,0, bits 00000000
+  outline 0004 format 81 = 60, box 3x15 at 2,15, cell 7,0, bits AB679135
+  outline 0064 format 81 = 76, box 12x19 at 1,15, cell 14,0, bits 624C6475
+  outline 00C8 format 81 = 76, box 13x19 at 0,19, cell 14,0, bits EE23CA56
+  outline 0190 format 81 = 60, box 9x15 at 0,15, cell 10,0, bits 7B11CC9F
+  outline 0258 format 81 = 60, box 19x15 at 1,15, cell 21,0, bits 506675F2
+  outline 1388 format 81 = error 87
+  outline FFFF format 81 = error 87
+  outline 10024 format 81 = 60, box 13x15 at 0,15, cell 13,0, bits 4C38A1E0
+  ExtTextOutA the text, options 0 = 1, 910 pixels, 43B8DA95
+  ExtTextOutA its glyphs, options 10 = 1, 910 pixels, 43B8DA95
+  ExtTextOutA the first as a character, options 0 = 1, 130 pixels, FBE51F75
+  ExtTextOutA the first as a glyph, options 10 = 1, 130 pixels, FBE51F75
+  ExtTextOutA glyph 0000, options 10 = 1, 44 pixels, 593273C5
+  ExtTextOutA glyph 0001, options 10 = 1, 0 pixels, 1EA808C5
+  ExtTextOutA glyph 0002, options 10 = 1, 0 pixels, 872E3285
+  ExtTextOutA glyph 0003, options 10 = 1, 0 pixels, 872E3285
+  ExtTextOutA glyph 0004, options 10 = 1, 38 pixels, 522BB765
+  ExtTextOutA glyph 0064, options 10 = 1, 100 pixels, 8569CFE5
+  ExtTextOutA glyph 00C8, options 10 = 1, 106 pixels, DEA062A5
+  ExtTextOutA glyph 0190, options 10 = 1, 72 pixels, 1E7035F5
+  ExtTextOutA glyph 0258, options 10 = 1, 169 pixels, 79E62504
+  ExtTextOutA glyph 1388, options 10 = 0, 0 pixels, 1EA808C5
+  ExtTextOutA glyph FFFF, options 10 = 0, 0 pixels, 1EA808C5
+  ExtTextOutW its glyphs = 1, 43B8DA95
+Arial 16, weight 400, italic 1, charset 1: Arial, language info 40008
+  placement text, max 0, flags 0 = 100066 error 48879, glyphs 14 fit 14
+    glyph 0025 0052 0045 0003 0024 0039 0024 0003 0037 0052 0003 0070 00BC 0000
+    dx    9 7 8 4 9 9 9 4 8 7 4 7 7 10
+    caret 0 9 16 24 28 37 46 55 59 67 74 78 85 92
+    order 0 1 2 3 4 5 6 7 8 9 10 11 12 13
+    class 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+    text  42 6F 62 20 41 56 41 20 54 6F 20 E9 80 81
+  placement text, max 0, flags 8 = 100063 error 48879, glyphs 14 fit 14
+    glyph 0025 0052 0045 0003 0024 0039 0024 0003 0037 0052 0003 0070 00BC 0000
+    dx    9 7 8 4 8 8 9 4 7 7 4 7 7 10
+    caret 0 9 16 24 28 36 44 53 57 64 71 75 82 89
+    order 0 1 2 3 4 5 6 7 8 9 10 11 12 13
+    class 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+    text  42 6F 62 20 41 56 41 20 54 6F 20 E9 80 81
+  placement text, max 40, flags 100000 = 100025 error 48879, glyphs 5 fit 5
+    glyph 0025 0052 0045 0003 0024 0000 0000 0000 0000 0000 0000 0000 0000 0000
+    dx    9 7 8 4 9 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154
+    caret 0 9 16 24 28 61166 61166 61166 61166 61166 61166 61166 61166 61166
+    order 0 1 2 3 4 61166 61166 61166 61166 61166 61166 61166 61166 61166
+    class 1 1 1 1 1 0 0 0 0 0 0 0 0 0
+    text  42 6F 62 20 41 00 00 00 00 00 00 00 00 00
+  placement nothing, max 0, flags 0 = 0 error 48879, glyphs 0 fit 0
+  placement, room for 5 = 100025, glyphs 5 fit 5: 0003 0024 0000
+  outline 0042 format 00 = 0, box 8x10 at 1,10, cell 9,0, bits 00000000
+  outline 0025 format 80 = 0, box 8x10 at 1,10, cell 9,0, bits 00000000
+  outline 0042 format 01 = 40, box 8x10 at 1,10, cell 9,0, bits 02008CFB
+  outline 0025 format 81 = 40, box 8x10 at 1,10, cell 9,0, bits 02008CFB
+  outline 0042 format 04 = 80, box 8x10 at 1,10, cell 9,0, bits C17F3437
+  outline 0025 format 84 = 80, box 8x10 at 1,10, cell 9,0, bits C17F3437
+  outline 0042 format 05 = 80, box 8x10 at 1,10, cell 9,0, bits 4CA6F5BD
+  outline 0025 format 85 = 80, box 8x10 at 1,10, cell 9,0, bits 4CA6F5BD
+  outline 0042 format 06 = 80, box 8x10 at 1,10, cell 9,0, bits E8900E67
+  outline 0025 format 86 = 80, box 8x10 at 1,10, cell 9,0, bits E8900E67
+  outline 0003 format 86 = 0, box 0x0 at 0,0, cell 4,0, bits 00000000
+  outline 00E9 format 06 = 80, box 6x10 at 1,10, cell 7,0, bits 1E7A7901
+  outline 0070 format 86 = 80, box 6x10 at 1,10, cell 7,0, bits 1E7A7901
+  outline 0042 format 02 = 412, box 8x10 at 1,10, cell 9,0, bits 32D5A51A
+  outline 0025 format 82 = 412, box 8x10 at 1,10, cell 9,0, bits 32D5A51A
+  outline 0000 format 81 = 36, box 7x9 at 1,9, cell 10,0, bits 3E39E3B7
+  outline 0001 format 81 = 0, box 0x0 at 0,0, cell 0,0, bits 00000000
+  outline 0002 format 81 = 0, box 0x0 at 0,0, cell 4,0, bits 00000000
+  outline 0003 format 81 = 0, box 0x0 at 0,0, cell 4,0, bits 00000000
+  outline 0004 format 81 = 40, box 3x10 at 1,10, cell 4,0, bits 12CB9D85
+  outline 0064 format 81 = 52, box 8x13 at 1,10, cell 9,0, bits FBC6EA36
+  outline 00C8 format 81 = 52, box 8x13 at 0,13, cell 9,0, bits 747CBE8B
+  outline 0190 format 81 = 40, box 6x10 at 0,10, cell 4,0, bits 928A5311
+  outline 0258 format 81 = 40, box 12x10 at 1,10, cell 13,0, bits E7852155
+  outline 1388 format 81 = error 87
+  outline FFFF format 81 = error 87
+  outline 10024 format 81 = 40, box 8x10 at 0,10, cell 9,0, bits 584E6A9D
+  ExtTextOutA the text, options 0 = 1, 240 pixels, F73AC3C5
+  ExtTextOutA its glyphs, options 10 = 1, 240 pixels, F73AC3C5
+  ExtTextOutA the first as a character, options 0 = 1, 31 pixels, D79A71D4
+  ExtTextOutA the first as a glyph, options 10 = 1, 31 pixels, D79A71D4
+  ExtTextOutA glyph 0000, options 10 = 1, 28 pixels, 1D05ABC5
+  ExtTextOutA glyph 0001, options 10 = 1, 0 pixels, 1EA808C5
+  ExtTextOutA glyph 0002, options 10 = 1, 0 pixels, FE5285C5
+  ExtTextOutA glyph 0003, options 10 = 1, 0 pixels, FE5285C5
+  ExtTextOutA glyph 0004, options 10 = 1, 9 pixels, 4D9326FC
+  ExtTextOutA glyph 0064, options 10 = 1, 27 pixels, ED5A5B9C
+  ExtTextOutA glyph 00C8, options 10 = 1, 25 pixels, B2958EBC
+  ExtTextOutA glyph 0190, options 10 = 1, 19 pixels, 1B16290C
+  ExtTextOutA glyph 0258, options 10 = 1, 35 pixels, F05180B4
+  ExtTextOutA glyph 1388, options 10 = 0, 0 pixels, 1EA808C5
+  ExtTextOutA glyph FFFF, options 10 = 0, 0 pixels, 1EA808C5
+  ExtTextOutW its glyphs = 1, F73AC3C5
+Arial 16, weight 400, italic 0, charset 204: Arial, language info 40008
+  placement text, max 0, flags 0 = 100065 error 48879, glyphs 14 fit 14
+    glyph 0025 0052 0045 0003 0024 0039 0024 0003 0037 0052 0003 0263 022D 022E
+    dx    9 7 7 4 9 9 9 4 7 7 4 7 11 7
+    caret 0 9 16 23 27 36 45 54 58 65 72 76 83 94
+    order 0 1 2 3 4 5 6 7 8 9 10 11 12 13
+    class 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+    text  42 6F 62 20 41 56 41 20 54 6F 20 E9 80 81
+  placement text, max 0, flags 8 = 100062 error 48879, glyphs 14 fit 14
+    glyph 0025 0052 0045 0003 0024 0039 0024 0003 0037 0052 0003 0263 022D 022E
+    dx    9 7 7 4 8 8 9 4 6 7 4 7 11 7
+    caret 0 9 16 23 27 35 43 52 56 62 69 73 80 91
+    order 0 1 2 3 4 5 6 7 8 9 10 11 12 13
+    class 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+    text  42 6F 62 20 41 56 41 20 54 6F 20 E9 80 81
+  placement text, max 40, flags 100000 = 100024 error 48879, glyphs 5 fit 5
+    glyph 0025 0052 0045 0003 0024 0000 0000 0000 0000 0000 0000 0000 0000 0000
+    dx    9 7 7 4 9 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154
+    caret 0 9 16 23 27 61166 61166 61166 61166 61166 61166 61166 61166 61166
+    order 0 1 2 3 4 61166 61166 61166 61166 61166 61166 61166 61166 61166
+    class 1 1 1 1 1 0 0 0 0 0 0 0 0 0
+    text  42 6F 62 20 41 00 00 00 00 00 00 00 00 00
+  placement nothing, max 0, flags 0 = 0 error 48879, glyphs 0 fit 0
+  placement, room for 5 = 100024, glyphs 5 fit 5: 0003 0024 0000
+  outline 0042 format 00 = 0, box 7x10 at 1,10, cell 9,0, bits 00000000
+  outline 0025 format 80 = 0, box 7x10 at 1,10, cell 9,0, bits 00000000
+  outline 0042 format 01 = 40, box 7x10 at 1,10, cell 9,0, bits 4DD6C3FB
+  outline 0025 format 81 = 40, box 7x10 at 1,10, cell 9,0, bits 4DD6C3FB
+  outline 0042 format 04 = 80, box 7x10 at 1,10, cell 9,0, bits 8267366D
+  outline 0025 format 84 = 80, box 7x10 at 1,10, cell 9,0, bits 8267366D
+  outline 0042 format 05 = 80, box 7x10 at 1,10, cell 9,0, bits 500D53CA
+  outline 0025 format 85 = 80, box 7x10 at 1,10, cell 9,0, bits 500D53CA
+  outline 0042 format 06 = 80, box 7x10 at 1,10, cell 9,0, bits E32950D5
+  outline 0025 format 86 = 80, box 7x10 at 1,10, cell 9,0, bits E32950D5
+  outline 0003 format 86 = 0, box 0x0 at 0,0, cell 4,0, bits 00000000
+  outline 00E9 format 06 = 80, box 5x10 at 1,10, cell 7,0, bits 4BACE435
+  outline 0263 format 86 = 80, box 5x10 at 1,10, cell 7,0, bits 4BACE435
+  outline 0042 format 02 = 428, box 7x10 at 1,10, cell 9,0, bits A21FD2E5
+  outline 0025 format 82 = 428, box 7x10 at 1,10, cell 9,0, bits A21FD2E5
+  outline 0000 format 81 = 36, box 7x9 at 1,9, cell 10,0, bits 3E39E3B7
+  outline 0001 format 81 = 0, box 0x0 at 0,0, cell 0,0, bits 00000000
+  outline 0002 format 81 = 0, box 0x0 at 0,0, cell 4,0, bits 00000000
+  outline 0003 format 81 = 0, box 0x0 at 0,0, cell 4,0, bits 00000000
+  outline 0004 format 81 = 40, box 1x10 at 1,10, cell 3,0, bits F3455F65
+  outline 0064 format 81 = 52, box 7x13 at 1,10, cell 9,0, bits 6B5E44F5
+  outline 00C8 format 81 = 52, box 9x13 at 0,13, cell 9,0, bits F7B31D0B
+  outline 0190 format 81 = 40, box 4x10 at 0,10, cell 5,0, bits 66151BB5
+  outline 0258 format 81 = 40, box 11x10 at 1,10, cell 13,0, bits E79D1795
+  outline 1388 format 81 = error 87
+  outline FFFF format 81 = error 87
+  outline 10024 format 81 = 40, box 9x10 at 0,10, cell 9,0, bits ED147257
+  ExtTextOutA the text, options 0 = 1, 236 pixels, 8EAD114D
+  ExtTextOutA its glyphs, options 10 = 1, 236 pixels, 8EAD114D
+  ExtTextOutA the first as a character, options 0 = 1, 32 pixels, 0AD84EF5
+  ExtTextOutA the first as a glyph, options 10 = 1, 32 pixels, 0AD84EF5
+  ExtTextOutA glyph 0000, options 10 = 1, 28 pixels, 1D05ABC5
+  ExtTextOutA glyph 0001, options 10 = 1, 0 pixels, 1EA808C5
+  ExtTextOutA glyph 0002, options 10 = 1, 0 pixels, FE5285C5
+  ExtTextOutA glyph 0003, options 10 = 1, 0 pixels, FE5285C5
+  ExtTextOutA glyph 0004, options 10 = 1, 9 pixels, 435CBD4C
+  ExtTextOutA glyph 0064, options 10 = 1, 23 pixels, 133FC5D4
+  ExtTextOutA glyph 00C8, options 10 = 1, 26 pixels, 240C00FD
+  ExtTextOutA glyph 0190, options 10 = 1, 20 pixels, 8A23D4C5
+  ExtTextOutA glyph 0258, options 10 = 1, 36 pixels, 8CDBC9ED
+  ExtTextOutA glyph 1388, options 10 = 0, 0 pixels, 1EA808C5
+  ExtTextOutA glyph FFFF, options 10 = 0, 0 pixels, 1EA808C5
+  ExtTextOutW its glyphs = 1, 8EAD114D
+Times New Roman 24, weight 400, italic 0, charset 1: Times New Roman, language info 40008
+  placement text, max 0, flags 0 = 170098 error 48879, glyphs 14 fit 14
+    glyph 0025 0052 0045 0003 0024 0039 0024 0003 0037 0052 0003 0070 00BC 0000
+    dx    14 11 10 5 14 15 14 5 12 11 5 9 11 16
+    caret 0 14 25 35 40 54 69 83 88 100 111 116 125 136
+    order 0 1 2 3 4 5 6 7 8 9 10 11 12 13
+    class 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+    text  42 6F 62 20 41 56 41 20 54 6F 20 E9 80 81
+  placement text, max 0, flags 8 = 170091 error 48879, glyphs 14 fit 14
+    glyph 0025 0052 0045 0003 0024 0039 0024 0003 0037 0052 0003 0070 00BC 0000
+    dx    14 11 10 5 11 12 14 5 11 11 5 9 11 16
+    caret 0 14 25 35 40 51 63 77 82 93 104 109 118 129
+    order 0 1 2 3 4 5 6 7 8 9 10 11 12 13
+    class 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+    text  42 6F 62 20 41 56 41 20 54 6F 20 E9 80 81
+  placement text, max 40, flags 100000 = 170028 error 48879, glyphs 4 fit 4
+    glyph 0025 0052 0045 0003 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
+    dx    14 11 10 5 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154
+    caret 0 14 25 35 61166 61166 61166 61166 61166 61166 61166 61166 61166 61166
+    order 0 1 2 3 61166 61166 61166 61166 61166 61166 61166 61166 61166 61166
+    class 1 1 1 1 0 0 0 0 0 0 0 0 0 0
+    text  42 6F 62 20 00 00 00 00 00 00 00 00 00 00
+  placement nothing, max 0, flags 0 = 0 error 48879, glyphs 0 fit 0
+  placement, room for 5 = 170036, glyphs 5 fit 5: 0003 0024 0000
+  outline 0042 format 00 = 0, box 13x14 at 0,14, cell 14,0, bits 00000000
+  outline 0025 format 80 = 0, box 13x14 at 0,14, cell 14,0, bits 00000000
+  outline 0042 format 01 = 56, box 13x14 at 0,14, cell 14,0, bits E25F982A
+  outline 0025 format 81 = 56, box 13x14 at 0,14, cell 14,0, bits E25F982A
+  outline 0042 format 04 = 224, box 13x14 at 0,14, cell 14,0, bits EB365D40
+  outline 0025 format 84 = 224, box 13x14 at 0,14, cell 14,0, bits EB365D40
+  outline 0042 format 05 = 224, box 13x14 at 0,14, cell 14,0, bits 65BAE58C
+  outline 0025 format 85 = 224, box 13x14 at 0,14, cell 14,0, bits 65BAE58C
+  outline 0042 format 06 = 224, box 13x14 at 0,14, cell 14,0, bits 66F6B656
+  outline 0025 format 86 = 224, box 13x14 at 0,14, cell 14,0, bits 66F6B656
+  outline 0003 format 86 = 0, box 0x0 at 0,0, cell 5,0, bits 00000000
+  outline 00E9 format 06 = 112, box 8x14 at 1,14, cell 9,0, bits FD5BBA50
+  outline 0070 format 86 = 112, box 8x14 at 1,14, cell 9,0, bits FD5BBA50
+  outline 0042 format 02 = 572, box 13x14 at 0,14, cell 14,0, bits D409C1A1
+  outline 0025 format 82 = 572, box 13x14 at 0,14, cell 14,0, bits D409C1A1
+  outline 0000 format 81 = 56, box 10x14 at 3,14, cell 16,0, bits 1E6C93F5
+  outline 0001 format 81 = 0, box 0x0 at 0,0, cell 0,0, bits 00000000
+  outline 0002 format 81 = 0, box 0x0 at 0,0, cell 5,0, bits 00000000
+  outline 0003 format 81 = 0, box 0x0 at 0,0, cell 5,0, bits 00000000
+  outline 0004 format 81 = 56, box 2x14 at 2,14, cell 6,0, bits 26A32C25
+  outline 0064 format 81 = 72, box 12x18 at 1,14, cell 14,0, bits 03E1A5D4
+  outline 00C8 format 81 = 72, box 14x18 at 0,18, cell 14,0, bits 0AFDFDDA
+  outline 0190 format 81 = 56, box 8x14 at 1,14, cell 10,0, bits BD4A7E7C
+  outline 0258 format 81 = 56, box 21x14 at 0,14, cell 22,0, bits 5D8C8337
+  outline 1388 format 81 = error 87
+  outline FFFF format 81 = error 87
+  outline 10024 format 81 = 56, box 14x14 at 0,14, cell 14,0, bits 54C2AF0A
+  ExtTextOutA the text, options 0 = 1, 546 pixels, 96C42AF5
+  ExtTextOutA its glyphs, options 10 = 1, 546 pixels, 96C42AF5
+  ExtTextOutA the first as a character, options 0 = 1, 75 pixels, 14F00EA4
+  ExtTextOutA the first as a glyph, options 10 = 1, 75 pixels, 14F00EA4
+  ExtTextOutA glyph 0000, options 10 = 1, 44 pixels, BCA75BA5
+  ExtTextOutA glyph 0001, options 10 = 1, 0 pixels, 1EA808C5
+  ExtTextOutA glyph 0002, options 10 = 1, 0 pixels, B1FBCD70
+  ExtTextOutA glyph 0003, options 10 = 1, 0 pixels, B1FBCD70
+  ExtTextOutA glyph 0004, options 10 = 1, 20 pixels, 527E117D
+  ExtTextOutA glyph 0064, options 10 = 1, 53 pixels, 26962BF4
+  ExtTextOutA glyph 00C8, options 10 = 1, 57 pixels, 9E465E84
+  ExtTextOutA glyph 0190, options 10 = 1, 40 pixels, E3E532AD
+  ExtTextOutA glyph 0258, options 10 = 1, 97 pixels, 13A670C4
+  ExtTextOutA glyph 1388, options 10 = 0, 0 pixels, 1EA808C5
+  ExtTextOutA glyph FFFF, options 10 = 0, 0 pixels, 1EA808C5
+  ExtTextOutW its glyphs = 1, 96C42AF5
+Courier New 16, weight 400, italic 0, charset 1: Courier New, language info 40000
+  placement text, max 0, flags 0 = 100070 error 48879, glyphs 14 fit 14
+    glyph 0025 0052 0045 0003 0024 0039 0024 0003 0037 0052 0003 0070 00BC 0000
+    dx    8 8 8 8 8 8 8 8 8 8 8 8 8 8
+    caret 0 8 16 24 32 40 48 56 64 72 80 88 96 104
+    order 0 1 2 3 4 5 6 7 8 9 10 11 12 13
+    class 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+    text  42 6F 62 20 41 56 41 20 54 6F 20 E9 80 81
+  placement text, max 0, flags 8 = 100070 error 48879, glyphs 14 fit 14
+    glyph 0025 0052 0045 0003 0024 0039 0024 0003 0037 0052 0003 0070 00BC 0000
+    dx    8 8 8 8 8 8 8 8 8 8 8 8 8 8
+    caret 0 8 16 24 32 40 48 56 64 72 80 88 96 104
+    order 0 1 2 3 4 5 6 7 8 9 10 11 12 13
+    class 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+    text  42 6F 62 20 41 56 41 20 54 6F 20 E9 80 81
+  placement text, max 40, flags 100000 = 100028 error 48879, glyphs 5 fit 5
+    glyph 0025 0052 0045 0003 0024 0000 0000 0000 0000 0000 0000 0000 0000 0000
+    dx    8 8 8 8 8 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154
+    caret 0 8 16 24 32 61166 61166 61166 61166 61166 61166 61166 61166 61166
+    order 0 1 2 3 4 61166 61166 61166 61166 61166 61166 61166 61166 61166
+    class 1 1 1 1 1 0 0 0 0 0 0 0 0 0
+    text  42 6F 62 20 41 00 00 00 00 00 00 00 00 00
+  placement nothing, max 0, flags 0 = 0 error 48879, glyphs 0 fit 0
+  placement, room for 5 = 100028, glyphs 5 fit 5: 0003 0024 0000
+  outline 0042 format 00 = 0, box 6x8 at 1,8, cell 8,0, bits 00000000
+  outline 0025 format 80 = 0, box 6x8 at 1,8, cell 8,0, bits 00000000
+  outline 0042 format 01 = 32, box 6x8 at 1,8, cell 8,0, bits A3FEAFF9
+  outline 0025 format 81 = 32, box 6x8 at 1,8, cell 8,0, bits A3FEAFF9
+  outline 0042 format 04 = 64, box 6x8 at 1,8, cell 8,0, bits 7C3765CD
+  outline 0025 format 84 = 64, box 6x8 at 1,8, cell 8,0, bits 7C3765CD
+  outline 0042 format 05 = 64, box 6x8 at 1,8, cell 8,0, bits BDD8E1F2
+  outline 0025 format 85 = 64, box 6x8 at 1,8, cell 8,0, bits BDD8E1F2
+  outline 0042 format 06 = 64, box 6x8 at 1,8, cell 8,0, bits E7AB3E6A
+  outline 0025 format 86 = 64, box 6x8 at 1,8, cell 8,0, bits E7AB3E6A
+  outline 0003 format 86 = 0, box 0x0 at 0,0, cell 8,0, bits 00000000
+  outline 00E9 format 06 = 72, box 6x9 at 1,9, cell 8,0, bits BC000E79
+  outline 0070 format 86 = 72, box 6x9 at 1,9, cell 8,0, bits BC000E79
+  outline 0042 format 02 = 448, box 6x8 at 1,8, cell 8,0, bits BFA1FF29
+  outline 0025 format 82 = 448, box 6x8 at 1,8, cell 8,0, bits BFA1FF29
+  outline 0000 format 81 = 32, box 7x8 at 0,8, cell 8,0, bits CC74DDA5
+  outline 0001 format 81 = 0, box 0x0 at 0,0, cell 0,0, bits 00000000
+  outline 0002 format 81 = 0, box 0x0 at 0,0, cell 8,0, bits 00000000
+  outline 0003 format 81 = 0, box 0x0 at 0,0, cell 8,0, bits 00000000
+  outline 0004 format 81 = 32, box 1x8 at 4,8, cell 8,0, bits 13196D45
+  outline 0064 format 81 = 44, box 6x11 at 1,8, cell 8,0, bits F2A3FFF1
+  outline 00C8 format 81 = 44, box 7x11 at 1,11, cell 8,0, bits 437D9B17
+  outline 0190 format 81 = 32, box 4x8 at 2,8, cell 8,0, bits ED4C4055
+  outline 0258 format 81 = 32, box 8x8 at 0,8, cell 8,0, bits 7951CA25
+  outline 1388 format 81 = error 87
+  outline FFFF format 81 = error 87
+  outline 10024 format 81 = 32, box 7x8 at 1,8, cell 8,0, bits A3C0993F
+  ExtTextOutA the text, options 0 = 1, 229 pixels, 00ECF5FC
+  ExtTextOutA its glyphs, options 10 = 1, 229 pixels, 00ECF5FC
+  ExtTextOutA the first as a character, options 0 = 1, 24 pixels, 51FD1CE5
+  ExtTextOutA the first as a glyph, options 10 = 1, 24 pixels, 51FD1CE5
+  ExtTextOutA glyph 0000, options 10 = 1, 26 pixels, 96036505
+  ExtTextOutA glyph 0001, options 10 = 1, 0 pixels, 1EA808C5
+  ExtTextOutA glyph 0002, options 10 = 1, 0 pixels, CD9342C5
+  ExtTextOutA glyph 0003, options 10 = 1, 0 pixels, CD9342C5
+  ExtTextOutA glyph 0004, options 10 = 1, 6 pixels, 40EB5585
+  ExtTextOutA glyph 0064, options 10 = 1, 20 pixels, EE9D5B95
+  ExtTextOutA glyph 00C8, options 10 = 1, 22 pixels, 736EF085
+  ExtTextOutA glyph 0190, options 10 = 1, 14 pixels, 992C9C25
+  ExtTextOutA glyph 0258, options 10 = 1, 30 pixels, E2C65DD5
+  ExtTextOutA glyph 1388, options 10 = 0, 0 pixels, 1EA808C5
+  ExtTextOutA glyph FFFF, options 10 = 0, 0 pixels, 1EA808C5
+  ExtTextOutW its glyphs = 1, 00ECF5FC
+Symbol 16, weight 400, italic 0, charset 2: Symbol, language info 40000
+  placement text, max 0, flags 0 = 10005A error 48879, glyphs 14 fit 14
+    glyph 0025 0052 0045 0003 0024 0039 0024 0003 0037 0052 0003 00AA 0000 0000
+    dx    9 7 7 3 9 5 9 3 7 7 3 5 8 8
+    caret 0 9 16 23 26 35 40 49 52 59 66 69 74 82
+    order 0 1 2 3 4 5 6 7 8 9 10 11 12 13
+    class 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+    text  42 6F 62 20 41 56 41 20 54 6F 20 E9 80 81
+  placement text, max 0, flags 8 = 10005A error 48879, glyphs 14 fit 14
+    glyph 0025 0052 0045 0003 0024 0039 0024 0003 0037 0052 0003 00AA 0000 0000
+    dx    9 7 7 3 9 5 9 3 7 7 3 5 8 8
+    caret 0 9 16 23 26 35 40 49 52 59 66 69 74 82
+    order 0 1 2 3 4 5 6 7 8 9 10 11 12 13
+    class 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+    text  42 6F 62 20 41 56 41 20 54 6F 20 E9 80 81
+  placement text, max 40, flags 100000 = 100028 error 48879, glyphs 6 fit 6
+    glyph 0025 0052 0045 0003 0024 0039 0000 0000 0000 0000 0000 0000 0000 0000
+    dx    9 7 7 3 9 5 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154
+    caret 0 9 16 23 26 35 61166 61166 61166 61166 61166 61166 61166 61166
+    order 0 1 2 3 4 5 61166 61166 61166 61166 61166 61166 61166 61166
+    class 1 1 1 1 1 1 0 0 0 0 0 0 0 0
+    text  42 6F 62 20 41 56 00 00 00 00 00 00 00 00
+  placement nothing, max 0, flags 0 = 0 error 48879, glyphs 0 fit 0
+  placement, room for 5 = 100023, glyphs 5 fit 5: 0003 0024 0000
+  outline 0042 format 00 = 0, box 8x9 at 0,9, cell 9,0, bits 00000000
+  outline 0025 format 80 = 0, box 8x9 at 0,9, cell 9,0, bits 00000000
+  outline 0042 format 01 = 36, box 8x9 at 0,9, cell 9,0, bits 4848E3EB
+  outline 0025 format 81 = 36, box 8x9 at 0,9, cell 9,0, bits 4848E3EB
+  outline 0042 format 04 = 72, box 8x9 at 0,9, cell 9,0, bits 8A8678EF
+  outline 0025 format 84 = 72, box 8x9 at 0,9, cell 9,0, bits 8A8678EF
+  outline 0042 format 05 = 72, box 8x9 at 0,9, cell 9,0, bits D538DC16
+  outline 0025 format 85 = 72, box 8x9 at 0,9, cell 9,0, bits D538DC16
+  outline 0042 format 06 = 72, box 8x9 at 0,9, cell 9,0, bits 911B48D2
+  outline 0025 format 86 = 72, box 8x9 at 0,9, cell 9,0, bits 911B48D2
+  outline 0003 format 86 = 0, box 0x0 at 0,0, cell 3,0, bits 00000000
+  outline 00E9 format 06 = 52, box 4x13 at 0,12, cell 5,0, bits 07B95D55
+  outline 00AA format 86 = 52, box 4x13 at 0,12, cell 5,0, bits 07B95D55
+  outline 0042 format 02 = 468, box 8x9 at 0,9, cell 9,0, bits A90B2D7B
+  outline 0025 format 82 = 468, box 8x9 at 0,9, cell 9,0, bits A90B2D7B
+  outline 0000 format 81 = 36, box 7x9 at 0,9, cell 8,0, bits 3E39E3B7
+  outline 0001 format 81 = 0, box 0x0 at 0,0, cell 0,0, bits 00000000
+  outline 0002 format 81 = 0, box 0x0 at 0,0, cell 2,0, bits 00000000
+  outline 0003 format 81 = 0, box 0x0 at 0,0, cell 3,0, bits 00000000
+  outline 0004 format 81 = 36, box 1x9 at 1,9, cell 3,0, bits 23A7EA95
+  outline 0064 format 81 = 36, box 6x9 at 0,9, cell 7,0, bits 5F2E1C09
+  outline 00C8 format 81 = error 87
+  outline 0190 format 81 = error 87
+  outline 0258 format 81 = error 87
+  outline 1388 format 81 = error 87
+  outline FFFF format 81 = error 87
+  outline 10024 format 81 = 36, box 9x9 at 0,9, cell 9,0, bits EA108585
+  ExtTextOutA the text, options 0 = 1, 241 pixels, F406694C
+  ExtTextOutA its glyphs, options 10 = 1, 241 pixels, F406694C
+  ExtTextOutA the first as a character, options 0 = 1, 32 pixels, 50F25BF5
+  ExtTextOutA the first as a glyph, options 10 = 1, 32 pixels, 50F25BF5
+  ExtTextOutA glyph 0000, options 10 = 1, 28 pixels, 88B481C5
+  ExtTextOutA glyph 0001, options 10 = 1, 0 pixels, 1EA808C5
+  ExtTextOutA glyph 0002, options 10 = 1, 0 pixels, FC7EA845
+  ExtTextOutA glyph 0003, options 10 = 1, 0 pixels, D7356CC5
+  ExtTextOutA glyph 0004, options 10 = 1, 8 pixels, D47C278D
+  ExtTextOutA glyph 0064, options 10 = 1, 17 pixels, 4212694C
+  ExtTextOutA glyph 00C8, options 10 = 0, 0 pixels, 1EA808C5
+  ExtTextOutA glyph 0190, options 10 = 0, 0 pixels, 1EA808C5
+  ExtTextOutA glyph 0258, options 10 = 0, 0 pixels, 1EA808C5
+  ExtTextOutA glyph 1388, options 10 = 0, 0 pixels, 1EA808C5
+  ExtTextOutA glyph FFFF, options 10 = 0, 0 pixels, 1EA808C5
+  ExtTextOutW its glyphs = 1, F406694C
+MS Sans Serif 13, weight 400, italic 0, charset 1: MS Sans Serif, language info 0
+  placement text, max 0, flags 0 = D004D error 48879, glyphs 14 fit 14
+    glyph 0042 006F 0062 0020 0041 0056 0041 0020 0054 006F 0020 00E9 0080 0081
+    dx    7 6 6 3 7 7 7 3 7 6 3 6 6 3
+    caret 0 7 13 19 22 29 36 43 46 53 59 62 68 74
+    order 0 1 2 3 4 5 6 7 8 9 10 11 12 13
+    class 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+    text  42 6F 62 20 41 56 41 20 54 6F 20 E9 80 81
+  placement text, max 0, flags 8 = D004D error 48879, glyphs 14 fit 14
+    glyph 0042 006F 0062 0020 0041 0056 0041 0020 0054 006F 0020 00E9 0080 0081
+    dx    7 6 6 3 7 7 7 3 7 6 3 6 6 3
+    caret 0 7 13 19 22 29 36 43 46 53 59 62 68 74
+    order 0 1 2 3 4 5 6 7 8 9 10 11 12 13
+    class 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+    text  42 6F 62 20 41 56 41 20 54 6F 20 E9 80 81
+  placement text, max 40, flags 100000 = D0024 error 48879, glyphs 6 fit 6
+    glyph 0042 006F 0062 0020 0041 0056 0000 0000 0000 0000 0000 0000 0000 0000
+    dx    7 6 6 3 7 7 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154
+    caret 0 7 13 19 22 29 61166 61166 61166 61166 61166 61166 61166 61166
+    order 0 1 2 3 4 5 61166 61166 61166 61166 61166 61166 61166 61166
+    class 1 1 1 1 1 1 0 0 0 0 0 0 0 0
+    text  42 6F 62 20 41 56 00 00 00 00 00 00 00 00
+  placement nothing, max 0, flags 0 = 0 error 48879, glyphs 0 fit 0
+  placement, room for 5 = D001D, glyphs 5 fit 5: 0020 0041 0000
+  outline 0042 format 00 = error 87
+  outline 0042 format 80 = error 87
+  outline 0042 format 01 = error 87
+  outline 0042 format 81 = error 87
+  outline 0042 format 04 = error 87
+  outline 0042 format 84 = error 87
+  outline 0042 format 05 = error 87
+  outline 0042 format 85 = error 87
+  outline 0042 format 06 = error 87
+  outline 0042 format 86 = error 87
+  outline 0020 format 86 = error 87
+  outline 00E9 format 06 = error 87
+  outline 00E9 format 86 = error 87
+  outline 0042 format 02 = error 87
+  outline 0042 format 82 = error 87
+  outline 0000 format 81 = error 87
+  outline 0001 format 81 = error 87
+  outline 0002 format 81 = error 87
+  outline 0003 format 81 = error 87
+  outline 0004 format 81 = error 87
+  outline 0064 format 81 = error 87
+  outline 00C8 format 81 = error 87
+  outline 0190 format 81 = error 87
+  outline 0258 format 81 = error 87
+  outline 1388 format 81 = error 87
+  outline FFFF format 81 = error 87
+  outline 10024 format 81 = error 87
+  ExtTextOutA the text, options 0 = 1, 196 pixels, 83293320
+  ExtTextOutA its glyphs, options 10 = 1, 196 pixels, 83293320
+  ExtTextOutA the first as a character, options 0 = 1, 24 pixels, 84645EC8
+  ExtTextOutA the first as a glyph, options 10 = 1, 24 pixels, 84645EC8
+  ExtTextOutA glyph 0000, options 10 = 1, 18 pixels, 4EFB6D68
+  ExtTextOutA glyph 0001, options 10 = 1, 18 pixels, 4EFB6D68
+  ExtTextOutA glyph 0002, options 10 = 1, 18 pixels, 4EFB6D68
+  ExtTextOutA glyph 0003, options 10 = 1, 18 pixels, 4EFB6D68
+  ExtTextOutA glyph 0004, options 10 = 1, 18 pixels, 4EFB6D68
+  ExtTextOutA glyph 0064, options 10 = 1, 19 pixels, EAD0D604
+  ExtTextOutA glyph 00C8, options 10 = 1, 22 pixels, 87E39500
+  ExtTextOutA glyph 0190, options 10 = 1, 18 pixels, 4EFB6D68
+  ExtTextOutA glyph 0258, options 10 = 1, 17 pixels, 93DF9141
+  ExtTextOutA glyph 1388, options 10 = 1, 18 pixels, 4EFB6D68
+  ExtTextOutA glyph FFFF, options 10 = 1, 16 pixels, E0EC0158
+  ExtTextOutW its glyphs = 1, 83293320
+System 16, weight 700, italic 0, charset 1: System, language info 0
+  placement text, max 0, flags 0 = 10005E error 48879, glyphs 14 fit 14
+    glyph 0042 006F 0062 0020 0041 0056 0041 0020 0054 006F 0020 00E9 0080 0081
+    dx    10 8 8 4 8 8 8 4 8 8 4 8 4 4
+    caret 0 10 18 26 30 38 46 54 58 66 74 78 86 90
+    order 0 1 2 3 4 5 6 7 8 9 10 11 12 13
+    class 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+    text  42 6F 62 20 41 56 41 20 54 6F 20 E9 80 81
+  placement text, max 0, flags 8 = 10005E error 48879, glyphs 14 fit 14
+    glyph 0042 006F 0062 0020 0041 0056 0041 0020 0054 006F 0020 00E9 0080 0081
+    dx    10 8 8 4 8 8 8 4 8 8 4 8 4 4
+    caret 0 10 18 26 30 38 46 54 58 66 74 78 86 90
+    order 0 1 2 3 4 5 6 7 8 9 10 11 12 13
+    class 1 1 1 1 1 1 1 1 1 1 1 1 1 1
+    text  42 6F 62 20 41 56 41 20 54 6F 20 E9 80 81
+  placement text, max 40, flags 100000 = 100026 error 48879, glyphs 5 fit 5
+    glyph 0042 006F 0062 0020 0041 0000 0000 0000 0000 0000 0000 0000 0000 0000
+    dx    10 8 8 4 8 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154 -286331154
+    caret 0 10 18 26 30 61166 61166 61166 61166 61166 61166 61166 61166 61166
+    order 0 1 2 3 4 61166 61166 61166 61166 61166 61166 61166 61166 61166
+    class 1 1 1 1 1 0 0 0 0 0 0 0 0 0
+    text  42 6F 62 20 41 00 00 00 00 00 00 00 00 00
+  placement nothing, max 0, flags 0 = 0 error 48879, glyphs 0 fit 0
+  placement, room for 5 = 100026, glyphs 5 fit 5: 0020 0041 0000
+  outline 0042 format 00 = error 87
+  outline 0042 format 80 = error 87
+  outline 0042 format 01 = error 87
+  outline 0042 format 81 = error 87
+  outline 0042 format 04 = error 87
+  outline 0042 format 84 = error 87
+  outline 0042 format 05 = error 87
+  outline 0042 format 85 = error 87
+  outline 0042 format 06 = error 87
+  outline 0042 format 86 = error 87
+  outline 0020 format 86 = error 87
+  outline 00E9 format 06 = error 87
+  outline 00E9 format 86 = error 87
+  outline 0042 format 02 = error 87
+  outline 0042 format 82 = error 87
+  outline 0000 format 81 = error 87
+  outline 0001 format 81 = error 87
+  outline 0002 format 81 = error 87
+  outline 0003 format 81 = error 87
+  outline 0004 format 81 = error 87
+  outline 0064 format 81 = error 87
+  outline 00C8 format 81 = error 87
+  outline 0190 format 81 = error 87
+  outline 0258 format 81 = error 87
+  outline 1388 format 81 = error 87
+  outline FFFF format 81 = error 87
+  outline 10024 format 81 = error 87
+  ExtTextOutA the text, options 0 = 1, 342 pixels, 18044285
+  ExtTextOutA its glyphs, options 10 = 1, 342 pixels, 18044285
+  ExtTextOutA the first as a character, options 0 = 1, 49 pixels, 1F9F173C
+  ExtTextOutA the first as a glyph, options 10 = 1, 49 pixels, 1F9F173C
+  ExtTextOutA glyph 0000, options 10 = 1, 18 pixels, 58481635
+  ExtTextOutA glyph 0001, options 10 = 1, 18 pixels, 58481635
+  ExtTextOutA glyph 0002, options 10 = 1, 18 pixels, 58481635
+  ExtTextOutA glyph 0003, options 10 = 1, 18 pixels, 58481635
+  ExtTextOutA glyph 0004, options 10 = 1, 18 pixels, 58481635
+  ExtTextOutA glyph 0064, options 10 = 1, 36 pixels, 1F8A5EB5
+  ExtTextOutA glyph 00C8, options 10 = 1, 41 pixels, 0DDBF8B4
+  ExtTextOutA glyph 0190, options 10 = 1, 18 pixels, 58481635
+  ExtTextOutA glyph 0258, options 10 = 1, 38 pixels, 40D0BA7D
+  ExtTextOutA glyph 1388, options 10 = 1, 18 pixels, 58481635
+  ExtTextOutA glyph FFFF, options 10 = 1, 40 pixels, 8D469FA5
+  ExtTextOutW its glyphs = 1, 18044285
+a read-only matrix: FFFFFFFF
+done
