@@ -24,6 +24,7 @@
 
 use crate::config::{self, SettingKey, Settings};
 use crate::cpu::Cpu;
+use crate::diskio::CdPregap;
 use crate::launch::Launch;
 use crate::speedrange::SpeedRange;
 use crate::touch::Touch;
@@ -595,6 +596,9 @@ fn range_or_none<'de, D: serde::Deserializer<'de>>(
     Ok(serde_json::from_value(range).ok())
 }
 
+/// How CD drives read a first pregap that the image lacks.
+const PREGAP: SettingKey = ("emulator", "cd_pregap");
+
 /// The setting that a speed range is, and whether `setting` is one.
 const CYCLES: SettingKey = ("emulator", "cycles");
 
@@ -877,13 +881,17 @@ pub fn range_of(speed: CpuSpeed) -> Option<SpeedRange> {
 /// `chosen_only`). A value that equals the default is sent if it was
 /// chosen (`Settings::chosen`). A speed range goes as `cycles=auto`, which
 /// every almanac takes, and has a field of its own (`About::speed_range`).
+/// `cd_pregap=auto` is never sent: it says nothing of the game, and the
+/// almanac, which knows `zeros` and `unreadable`, turns down a report with
+/// a value that it doesn't know.
 pub fn report_settings(
     settings: &Settings,
     home: Option<&Path>,
 ) -> BTreeMap<String, BTreeMap<String, String>> {
     let mut map: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
     for (section, key, value) in config::chosen_values(settings, home) {
-        if known(section, key) {
+        let auto_pregap = (section, key) == PREGAP && settings.disk.cd_pregap == CdPregap::Auto;
+        if known(section, key) && !auto_pregap {
             let ranged = (section, key) == CYCLES && range_of(settings.cycles).is_some();
             let value = if ranged { "auto".to_string() } else { value };
             map.entry(section.to_string())
@@ -895,22 +903,19 @@ pub fn report_settings(
 }
 
 /// `settings` with the `-pregap` that a CD drive of `drives` has as their
-/// `cd_pregap`, `unreadable` before `zeros` where the drives differ: the
-/// almanac takes no drives, and a profile may set the pregap on the
-/// drive's line alone. A `cd_pregap` of `zeros` or `unreadable` stays where
-/// the drives say nothing else than `zeros`.
+/// `cd_pregap`: the almanac takes no drives, and a profile may set the
+/// pregap on the drive's line alone. It replaces the `cd_pregap` that they
+/// have, as the drive's own wins in the machine, `auto` too. Where the
+/// drives differ, `unreadable` goes before `zeros`, and that before `auto`.
 pub fn with_drives_pregap<'a>(
     settings: &Settings,
     drives: impl IntoIterator<Item = &'a crate::disk::MountOptions>,
 ) -> Settings {
-    use crate::diskio::CdPregap;
+    let own: Vec<CdPregap> = drives.into_iter().filter_map(|drive| drive.pregap).collect();
+    let order = [CdPregap::Unreadable, CdPregap::Zeros, CdPregap::Auto];
     let mut settings = settings.clone();
-    for drive in drives {
-        match (drive.pregap, settings.disk.cd_pregap) {
-            (Some(CdPregap::Unreadable), _) => settings.disk.cd_pregap = CdPregap::Unreadable,
-            (Some(CdPregap::Zeros), CdPregap::Auto) => settings.disk.cd_pregap = CdPregap::Zeros,
-            _ => {}
-        }
+    if let Some(pregap) = order.into_iter().find(|pregap| own.contains(pregap)) {
+        settings.disk.cd_pregap = pregap;
     }
     settings
 }
@@ -1953,10 +1958,12 @@ mod tests {
     }
 
     /// Each setting goes to the almanac by the value it comes back with.
+    /// `cd_pregap` at its default, `auto`, doesn't go (`report_settings`).
     #[test]
     fn a_reported_setting_comes_back_as_it_was() {
         for (section, key, value) in config::setting_entries(&Settings::default(), None) {
-            let Some(value) = value.filter(|_| known(section, key)) else { continue };
+            let goes = known(section, key) && (section, key) != PREGAP;
+            let Some(value) = value.filter(|_| goes) else { continue };
             let sent = Setting { section: section.into(), key: key.into(), value: value.clone() };
             let back = layer(&Settings::default(), &[&sent], None);
             assert_eq!(report_settings(&back, None)[section][key], value, "{key}");
@@ -2166,7 +2173,6 @@ mod tests {
     #[test]
     fn cd_pregap_goes_to_the_almanac_and_back() {
         use crate::disk::MountOptions;
-        use crate::diskio::CdPregap;
         let setting = |value: &str| Setting {
             section: "emulator".into(),
             key: "cd_pregap".into(),
@@ -2195,10 +2201,21 @@ mod tests {
         assert_eq!(reported["emulator"]["cd_pregap"], "unreadable");
         let drives = [line(None), line(Some(CdPregap::Zeros))];
         assert_eq!(with_drives_pregap(&default, &drives).disk.cd_pregap, CdPregap::Zeros);
-        // `auto` says nothing that the almanac needs to hear.
-        let drives = [line(None), line(Some(CdPregap::Auto))];
-        let reported = report_settings(&with_drives_pregap(&default, &drives), None);
-        assert!(reported.get("emulator").is_none_or(|e| !e.contains_key("cd_pregap")));
+        // The almanac takes no `auto`, and would turn down a report that
+        // has it: it isn't sent, even where somebody chose it.
+        let auto = [line(None), line(Some(CdPregap::Auto))];
+        assert!(report_settings(&with_drives_pregap(&default, &auto), None).is_empty());
+        let chosen = layer(&default, &[&setting("auto")], None);
+        assert!(!chosen.follows_default(&[PREGAP]));
+        assert!(report_settings(&chosen, None).is_empty());
+        // A drive's own wins over the configuration's, as in the machine.
+        let mut base = Settings::default();
+        base.disk.cd_pregap = CdPregap::Unreadable;
+        assert!(report_settings(&with_drives_pregap(&base, &auto), None).is_empty());
+        let reported = report_settings(&with_drives_pregap(&base, &drives), None);
+        assert_eq!(reported["emulator"]["cd_pregap"], "zeros");
+        let reported = report_settings(&with_drives_pregap(&base, &[line(None)]), None);
+        assert_eq!(reported["emulator"]["cd_pregap"], "unreadable");
     }
 
     #[test]

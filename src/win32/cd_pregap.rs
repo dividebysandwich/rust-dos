@@ -93,7 +93,8 @@ pub(super) fn log(cpu: &mut Cpu, drive: u8) {
              sectors read as errors"
         ),
         Some(mark) => format!(
-            "{name} has {mark}, whose discs are empty there, so those sectors read as zeros"
+            "{name} has {mark}, whose discs are taken to be empty there, so those sectors \
+             read as zeros"
         ),
         None => format!(
             "{name} has no mark of SafeDisc that tells what its disc holds there, so those \

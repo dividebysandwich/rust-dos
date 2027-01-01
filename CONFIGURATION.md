@@ -7340,8 +7340,9 @@ sent, nor a mapping that the almanac would refuse, which `report` tells you.
 Of the settings, the report has the ones that you, the profile or the
 almanac chose, and says that the game ran with the defaults besides ([a
 setting's value, its default, or
-nothing](#a-settings-value-its-default-or-nothing)). A CD drive's `-pregap
-zeros` or `-pregap unreadable` goes as `cd_pregap`.
+nothing](#a-settings-value-its-default-or-nothing)). A CD drive's `-pregap`
+goes as `cd_pregap`, in place of the setting's own value. The almanac takes
+`zeros` and `unreadable` for it, so `auto` isn't sent.
 
 ```sh
 rust-dos --game "Lands of Lore 2" report /games/lol2/LOLG.EXE
