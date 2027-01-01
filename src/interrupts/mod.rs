@@ -139,11 +139,15 @@ pub fn return_from_hle(cpu: &mut Cpu, vector: u8) {
 /// requests of the same or a lower priority than one in service (Intel's
 /// 8259A data sheet, "Fully Nested Mode"): a timer's handler that calls
 /// DOS before that isn't interrupted by them.
+///
+/// Under a V86 monitor of the guest's own, only with IOPL 3, where the
+/// processor's interrupt flag is the program's. Below that the monitor
+/// keeps the program's flag, and the processor's isn't DOS's to change.
 pub fn let_interrupts_in(cpu: &mut Cpu) -> bool {
     let bus = &cpu.bus;
     if !bus.interrupt_requested()
         || (bus.pic.pending().is_none() && !bus.pic.outranks_service(12))
-        || !cpu.dos_mode()
+        || !(cpu.dos_mode() || (cpu.guest_v86() && cpu.iopl() == 3))
         || (cpu.cs(), cpu.ip()) == (0xF000, crate::bios::DOS_ENTRY_TRAP)
         || !int21::runs_with_interrupts_on(cpu.get_ah(), cpu.bus.dos_version)
     {

@@ -1081,6 +1081,44 @@ fn closing_a_client_gives_its_hooked_vectors_back() {
     assert_eq!(cpu.bus.pic.master.isr, 0, "an IRQ stayed in service");
 }
 
+/// A client that waits with interrupts off for a key, asking the BIOS
+/// (INT 16h AH=01h) or DOS (INT 21h AH=0Bh) from protected mode: each lets
+/// the key's IRQ 1 in, as on a PC, and the client gets the key.
+#[test]
+fn a_client_that_looks_for_a_key_with_interrupts_off_gets_it() {
+    for (vector, function) in [(0x16, 0x01), (0x21, 0x0B)] {
+        let main = asm16(0x100, |a| {
+            let mut fail = a.create_label();
+            let mut again = a.create_label();
+            enter(a, false, fail)?;
+            step(a, 50)?;
+            a.set_label(&mut again)?;
+            a.cli()?;
+            a.mov(ah, function)?;
+            a.int(vector)?;
+            if vector == 0x21 {
+                a.test(al, al)?;
+            }
+            a.jz(again)?;
+            step(a, 51)?;
+            a.sti()?;
+            exit(a, 0)?;
+            a.set_label(&mut fail)?;
+            exit(a, 0xEE)
+        });
+        for ems in [false, true] {
+            let files = [("K.COM", com(&[(0x100, main.clone())]))];
+            let test = format!("key_poll_{vector:02X}_{ems}");
+            let (mut cpu, psp) = machine_with(&test, &files, "K.COM", ems);
+            assert!(!run_to_exit(&mut cpu, 20), "it waits for a key");
+            assert_eq!(word(&cpu, psp, STEP), 50);
+            rust_dos::keyboard::key_event(&mut cpu.bus, 0x39, false, true, None);
+            let ended = run_to_exit(&mut cpu, 20);
+            assert!(ended, "INT {vector:02X}h, expanded memory {ems}: no key");
+        }
+    }
+}
+
 /// A client that sets a protected-mode timer handler, chains a real-mode
 /// one in front of the host's stub and stays resident (AH=31h) with it in
 /// the vector.

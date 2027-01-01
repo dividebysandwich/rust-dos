@@ -591,3 +591,47 @@ fn windows_init_broadcast_switch_only_for_enhanced_mode() {
     assert_eq!(cpu.bus.read_8(0x2000C), 1, "AX=0002h: CF set");
     assert!(cpu.v86(), "still under the monitor");
 }
+
+/// Under a V86 monitor that isn't the built-in one, such as a VCPI client's
+/// own, a program that looks for a key with interrupts off gets it too: DOS
+/// lets the waiting IRQ 1 in where the processor's interrupt flag is the
+/// program's (IOPL 3), and leaves the flag alone where the monitor keeps
+/// the program's. INT 16h AH=01h returns with interrupts on.
+#[test]
+fn a_key_comes_under_another_v86_monitor_with_interrupts_off() {
+    use rust_dos::bios::{DOS_ENTRY, IRET_HANDLER, hle_trap};
+    use rust_dos::cpu::CpuFlags;
+    let call = |vector: u8, function: u16, iopl: u16| {
+        let mut cpu = machine(true);
+        cpu.bus.io_write(0x21, 0xFD);
+        // Another monitor's IDT.
+        cpu.idtr.base = 0x3_0000;
+        assert!(cpu.guest_v86());
+        cpu.set_cpu_flag(CpuFlags::IOPL, iopl == 3);
+        cpu.set_cpu_flag(CpuFlags::IF, false);
+        rust_dos::keyboard::key_event(&mut cpu.bus, 0x1E, false, true, None);
+        assert_eq!(cpu.bus.pic.pending(), Some(1));
+        cpu.set_ss(STACK_SEG);
+        cpu.set_sp(0x1000);
+        for word in [iopl << 12 | 2, CODE_SEG, 0] {
+            cpu.push(word);
+        }
+        cpu.set_ax(function << 8);
+        cpu.set_cs(0xF000);
+        cpu.set_ip(hle_trap(vector));
+        cpu.step();
+        cpu
+    };
+    let cpu = call(0x21, 0x0B, 3);
+    assert_eq!((cpu.ip(), cpu.iopl()), (DOS_ENTRY, 3));
+    assert!(cpu.get_cpu_flag(CpuFlags::IF), "DOS turned interrupts on");
+    let cpu = call(0x21, 0x0B, 0);
+    assert_eq!(cpu.ip(), IRET_HANDLER, "the function ran");
+    assert!(!cpu.get_cpu_flag(CpuFlags::IF), "the monitor's flag stays");
+    for iopl in [0, 3] {
+        let cpu = call(0x16, 0x01, iopl);
+        assert_eq!(cpu.ip(), IRET_HANDLER);
+        let stacked = cpu.bus.read_16((STACK_SEG as usize) * 16 + 0xFFE);
+        assert_ne!(stacked & 0x200, 0, "on again through the BIOS's IRET");
+    }
+}

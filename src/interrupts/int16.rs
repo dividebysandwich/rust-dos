@@ -7,9 +7,11 @@ const BDA_SHIFT_FLAGS: usize = 0x0417;
 /// whatever the caller had (fixtures/probe-keystroke-irq1), so a program
 /// that looks for a key with interrupts off gets it: `flags` is where the
 /// caller's INT left its flags on the stack. Under a V86 monitor of the
-/// guest's own, which keeps the flag for its machine, nothing changes.
+/// guest's own too: the service ends with the BIOS's IRET there
+/// (`return_from_hle`), which takes the flag from the stack, or has the
+/// monitor take it where the monitor traps the IRET.
 pub fn return_with_interrupts_on(cpu: &mut Cpu, flags: u32) {
-    if !matches!(cpu.get_ah(), 0x01 | 0x11) || cpu.guest_v86() {
+    if !matches!(cpu.get_ah(), 0x01 | 0x11) {
         return;
     }
     let on = CpuFlags::IF.bits() as u16;
