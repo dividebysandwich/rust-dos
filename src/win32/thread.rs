@@ -1315,8 +1315,6 @@ pub(crate) fn wait_due(win32: &Win32, now: u64) -> Option<u64> {
         .flatten()
         // An ASPI request ends a wait on its event when the drive is done.
         .chain(super::wnaspi32::due(&win32.wnaspi32))
-        // So does a serial port's event.
-        .chain(super::kernel32::comm::due(win32, now))
         .filter(|&d| d > now)
         .min()
 }

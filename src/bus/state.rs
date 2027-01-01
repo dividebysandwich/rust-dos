@@ -1956,7 +1956,7 @@ mod tests {
         (267, 0xC6A1_D8D3_46E9_A806), // whether a port's transmit queue was taken away
         (268, 0x2F0E_10FC_7E88_B707), // Retained Mode's names, devices on a surface and lights
         (269, 0xE9E5_0EBC_A226_7D87), // the Windows programs a DOS program started
-        (270, 0x981D_2407_DB95_8885), // waits for a port's events and a change of address
+        (270, 0xA8DF_2E9E_4D86_EE74), // waits for a port's events and a change of address
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

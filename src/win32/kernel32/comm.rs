@@ -223,6 +223,9 @@ pub(crate) struct EventWait {
     event: Option<u32>,
     /// What a thread's wait ended with, which it returns once it runs.
     ended: Option<u32>,
+    /// When `tick` next looks for an overlapped one's events, by the
+    /// clock's microseconds.
+    look_at: u64,
 }
 
 crate::state_fields!(EventWait {
@@ -233,6 +236,7 @@ crate::state_fields!(EventWait {
     overlapped,
     event,
     ended,
+    look_at,
 });
 
 /// Whether a Win32 program has port `n` open.
@@ -716,6 +720,7 @@ pub(super) fn wait_comm_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         drop_wait(&mut cpu.bus, wait);
     }
     let owner = process(cpu).id;
+    let look_at = cpu.bus.clock.now_micros() + READ_POLL;
     let waits = &mut cpu.bus.win32.comm_waits;
     waits.push(EventWait {
         sft: Some(sft),
@@ -725,11 +730,13 @@ pub(super) fn wait_comm_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         overlapped,
         event,
         ended: None,
+        look_at,
     });
     let at = waits.len() - 1;
     if overlapped == 0 {
         return go_on_waiting(cpu, at);
     }
+    cpu.bus.reschedule_timers();
     if let Some(event) = event {
         object::objects(cpu).hold(event);
         set_signaled(cpu, event, false);
@@ -964,28 +971,34 @@ pub(super) fn set_comm_config(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(u32::from(set))
 }
 
-/// Look for the events that WaitCommEvents wait for. Called on every
-/// scheduler tick.
-pub(crate) fn tick(cpu: &mut Cpu) {
+/// Look for the events that WaitCommEvents wait for, and whether an
+/// overlapped one ended. Called on every scheduler tick, and when `due`.
+pub(crate) fn tick(cpu: &mut Cpu) -> bool {
     if cpu.bus.win32.comm_waits.is_empty() {
-        return;
+        return false;
     }
+    let before = overlapped_waits(&cpu.bus.win32).count();
     for i in 0..cpu.bus.win32.comm.len() {
         if wait_on(cpu, cpu.bus.win32.comm[i].sft).is_some() {
             pump(cpu, i, 0);
         }
     }
+    let next = cpu.bus.clock.now_micros() + READ_POLL;
+    for wait in cpu.bus.win32.comm_waits.iter_mut() {
+        wait.look_at = next;
+    }
+    overlapped_waits(&cpu.bus.win32).count() < before
 }
 
-/// When `tick` has to look next: while a WaitCommEvent is under way on an
-/// open port, as often as a waiting ReadFile looks.
-pub(crate) fn due(win32: &crate::win32::Win32, now: u64) -> Option<u64> {
-    let under_way = |w: &EventWait| w.sft.is_some() && w.ended.is_none();
-    win32
-        .comm_waits
-        .iter()
-        .any(under_way)
-        .then_some(now + READ_POLL)
+/// When `tick` has to look next: while an overlapped WaitCommEvent is
+/// under way, as often as a waiting ReadFile looks. A thread that waits
+/// in the call looks by itself (`go_on_waiting`).
+pub(crate) fn due(win32: &crate::win32::Win32) -> Option<u64> {
+    overlapped_waits(win32).map(|w| w.look_at).min()
+}
+
+fn overlapped_waits(win32: &crate::win32::Win32) -> impl Iterator<Item = &EventWait> {
+    win32.comm_waits.iter().filter(|w| w.overlapped != 0)
 }
 
 /// GetCommMask(handle, mask): SetCommMask's events to `*mask`.
@@ -1277,6 +1290,30 @@ mod tests {
         // Windows 98 SE takes this, and 5 data bits with 2 stop bits.
         assert!(dcb_line(&same).is_some());
         assert!(dcb_line(&dcb(9600, 5, 0, 2)).is_some());
+    }
+
+    /// A port is looked at again a while after the last look, which isn't
+    /// a thread's wait that is overdue: a DOS program's turn would end for
+    /// it each time. A thread that ended waits no more.
+    #[test]
+    fn an_overlapped_wait_has_a_time_to_look_at_its_port() {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let wait = |thread, overlapped| EventWait {
+            sft: Some(5),
+            thread,
+            overlapped,
+            ..EventWait::default()
+        };
+        cpu.bus.win32.comm_waits.push(wait(7, 0));
+        assert_eq!(due(&cpu.bus.win32), None);
+        cpu.bus.win32.comm_waits.push(wait(7, 0x1000));
+        assert!(!tick(&mut cpu));
+        let next = cpu.bus.clock.now_micros() + READ_POLL;
+        assert_eq!(due(&cpu.bus.win32), Some(next));
+        assert_eq!(crate::win32::thread::wait_due(&cpu.bus.win32, 0), None);
+        thread_ended(&mut cpu.bus.win32, 7);
+        assert_eq!(cpu.bus.win32.comm_waits.len(), 1);
+        assert_eq!(due(&cpu.bus.win32), Some(next));
     }
 
     #[test]
