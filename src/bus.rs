@@ -566,6 +566,9 @@ pub struct Bus {
     /// `cycles=auto` left out of its estimate of the host, and that time
     /// (`Pacer::end_cpu_frame`). The host's, and left out of save states.
     pub host_blocked: crate::hostio::Kept,
+    /// What `cycles=max` did with the host's measurements since start.
+    /// The host's, and left out of save states.
+    pub max_counts: crate::timer::MaxCounts,
     /// Writes logged so far to each port nothing emulates: a program
     /// polling for hardware that isn't there would flood the log.
     unhandled_writes: Vec<u8>,
