@@ -85,10 +85,38 @@ fn scan(index: u32) -> &'static [u8] {
 }
 
 /// Why a frame didn't decode.
-pub type Error = String;
+/// Why a frame gives no picture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Error {
+    /// It lacks a reference.
+    Refused(&'static str),
+    /// It is damaged, or of a form that isn't supported.
+    Failed(&'static str),
+    /// It isn't a key frame, and has another layout than the last one.
+    Layout,
+}
 
-fn bad<T>(what: &str) -> Result<T, Error> {
-    Err(what.to_string())
+impl std::fmt::Display for Error {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Error::Refused(what) | Error::Failed(what) => what,
+            Error::Layout => "another layout than the key frame's",
+        })
+    }
+}
+
+impl From<&'static str> for Error {
+    fn from(what: &'static str) -> Error {
+        Error::Failed(what)
+    }
+}
+
+fn bad<T>(what: &'static str) -> Result<T, Error> {
+    Err(Error::Failed(what))
+}
+
+fn refused<T>(what: &'static str) -> Result<T, Error> {
+    Err(Error::Refused(what))
 }
 
 /// A reader of bits, from the low bit of each byte up, as Indeo's are
@@ -232,7 +260,7 @@ fn read_huffman(b: &mut Bits, coded: bool, blocks: bool) -> Result<Arc<Vlc>, Err
     }
     Vlc::new(&desc)
         .map(Arc::new)
-        .ok_or_else(|| "invalid custom Huffman table".to_string())
+        .ok_or(Error::Failed("invalid custom Huffman table"))
 }
 
 /// The value of a code whose sign is its low bit.
@@ -396,17 +424,18 @@ struct Reference {
 ///   in its packet, which becomes the newer one and isn't shown yet;
 /// - an inter frame sent ahead is made from the newer one, which then
 ///   becomes the older one and is shown in its place. Any other inter
-///   frame becomes both and is shown;
+///   frame is made from the older one, becomes both and is shown;
 /// - a bidirectional frame is made from both and shown. It is refused
 ///   when they are the same;
 /// - an inter frame that isn't a reference is made from the older one and
 ///   shown. The newer one is dropped;
 /// - NULL_LAST shows the newer one, which becomes the older one too. When
 ///   they are the same already it is refused, and so is every frame after
-///   it up to the next key frame.
+///   it up to the next key frame;
+/// - a frame that isn't a key frame and has another layout in its header is
+///   refused, and changes nothing.
 ///
-/// INTRA1 goes as an inter frame does, which plays Civilization II's films.
-/// The probe has no film with one.
+/// INTRA1 goes as an inter frame does, as in a film of Civilization II's.
 #[derive(Clone)]
 struct References {
     older: Reference,
@@ -434,11 +463,22 @@ pub struct Decoder {
     /// but has no picture to show for them.
     paired: bool,
     picture: Option<Arc<Picture>>,
+    /// What ICDecompress answers for the last frame: 0, or for one that
+    /// shows nothing what ir41_32.ax gives.
+    answer: i32,
 }
 
 impl Decoder {
     pub fn new() -> Decoder {
         Decoder::default()
+    }
+
+    /// ir41_32.ax's answer to ICDecompress for the last frame: 0 when it
+    /// gave a picture, 1 (ICERR_DONTDRAW) for a frame that lacks a
+    /// reference, -100 for one that fails and -201 for one of another
+    /// layout.
+    pub fn answer(&self) -> i32 {
+        self.answer
     }
 
     /// The picture the frames so far show.
@@ -461,7 +501,14 @@ impl Decoder {
         if self.rvmaps.is_none() {
             self.rvmaps = Some(Box::new(tables::RVMAPS));
         }
-        self.picture = Some(self.frame(data)?);
+        let frame = self.frame(data);
+        self.answer = match &frame {
+            Ok(_) => 0,
+            Err(Error::Refused(_)) => 1,
+            Err(Error::Failed(_)) => -100,
+            Err(Error::Layout) => -201,
+        };
+        self.picture = Some(frame?);
         Ok(())
     }
 
@@ -482,14 +529,14 @@ impl Decoder {
                     older: key.clone(),
                     newer: key.clone(),
                 });
-                self.paired = self.frame_in_packet(&mut b, data)?;
+                self.paired = self.frame_in_packet(&mut b, data);
                 Ok(key.picture)
             }
             BIDIR => {
                 let refs = self.references()?;
                 let (older, newer) = (refs.older.buffer, refs.newer.buffer);
                 if older == newer {
-                    return bad("a bidirectional frame without its second reference");
+                    return refused("a bidirectional frame without its second reference");
                 }
                 let free = free_buffer(older, newer);
                 Ok(self.coded(&mut b, free, (older, Some(newer)))?.picture)
@@ -504,27 +551,32 @@ impl Decoder {
             NULL_FIRST => self
                 .picture
                 .clone()
-                .ok_or_else(|| "a null frame before any picture".to_string()),
+                .ok_or(Error::Refused("a null frame before any picture")),
             NULL_LAST => {
                 let refs = self.references()?;
                 if refs.older.buffer == refs.newer.buffer {
                     self.references = None;
-                    return bad("a null frame without a picture to show");
+                    return refused("a null frame without a picture to show");
                 }
                 refs.older = refs.newer.clone();
                 Ok(refs.older.picture.clone())
             }
             INTRA1 | INTER => {
-                let shown = self.inter(&mut b)?;
-                if !self.ahead {
-                    let refs = self.references()?;
-                    refs.older = refs.newer.clone();
-                    return Ok(refs.newer.picture.clone());
+                if self.ahead {
+                    let shown = self.inter(&mut b)?;
+                    if !self.paired {
+                        return bad("an inter frame sent ahead with no picture to show");
+                    }
+                    return Ok(shown);
                 }
-                if !self.paired {
-                    return bad("an inter frame sent ahead with no picture to show");
-                }
-                Ok(shown)
+                let older = self.references()?.older.buffer;
+                let frame = self.coded(&mut b, free_buffer(older, older), (older, None))?;
+                let picture = frame.picture.clone();
+                self.references = Some(References {
+                    older: frame.clone(),
+                    newer: frame,
+                });
+                Ok(picture)
             }
             _ => bad("invalid frame type"),
         }
@@ -545,7 +597,7 @@ impl Decoder {
     fn references(&mut self) -> Result<&mut References, Error> {
         self.references
             .as_mut()
-            .ok_or_else(|| "no key frame yet".to_string())
+            .ok_or(Error::Refused("no key frame yet"))
     }
 
     /// Decodes the planes of the frame whose header `b` is past into the
@@ -573,21 +625,21 @@ impl Decoder {
 
     /// Decodes the inter frame that follows the key frame in its packet,
     /// and says whether there is one. `b` is past the key frame's planes.
-    fn frame_in_packet(&mut self, b: &mut Bits, data: &[u8]) -> Result<bool, Error> {
+    fn frame_in_packet(&mut self, b: &mut Bits, data: &[u8]) -> bool {
         // The version string, then padding to 64 bits.
         while b.read(8) != 0 {
             if b.left() < 8 {
-                return bad("unterminated version string");
+                return false;
             }
         }
         let left = b.count() & 0x18;
         b.skip(64 - left);
         if b.left() <= 18 || b.peek(21) != 0xB_FFF8 {
-            return Ok(false);
+            return false;
         }
         let mut b = Bits::new(&data[(b.count() / 8).min(data.len())..]);
         // The key frame is shown even when this one fails.
-        Ok(self.picture_header(&mut b).is_ok() && self.inter(&mut b).is_ok())
+        self.picture_header(&mut b).is_ok() && self.inter(&mut b).is_ok()
     }
 
     fn picture_header(&mut self, b: &mut Bits) -> Result<(), Error> {
@@ -644,6 +696,9 @@ impl Decoder {
             chroma_bands,
         };
         if layout != self.layout {
+            if self.frame_type != INTRA && self.references.is_some() {
+                return Err(Error::Layout);
+            }
             self.init(layout)?;
         }
         if b.bit() {
@@ -1337,11 +1392,11 @@ fn motion(
     let pitch = band.pitch as i32;
     let at = |(x, y, _): (i32, i32, u32)| -> Result<usize, Error> {
         let r = offs as i32 + y * pitch + x;
-        usize::try_from(r).map_err(|_| "motion vector before the buffer".to_string())
+        usize::try_from(r).map_err(|_| Error::Failed("motion vector before the buffer"))
     };
     let pred = |buf: usize, v: (i32, i32, u32)| -> Result<[i16; 64], Error> {
         dsp::predict(&band.bufs[buf], at(v)?, band.pitch, n, v.2)
-            .ok_or_else(|| "motion vector past the buffer".to_string())
+            .ok_or(Error::Failed("motion vector past the buffer"))
     };
     let block = match (first, mv2) {
         (true, None) => pred(ref1, mv)?,
@@ -2089,6 +2144,52 @@ mod tests {
         ];
         let levels = [1, 2, 0, 0, 0, 4, 5].map(|l| (l != 0).then_some(l));
         assert_eq!(shown(&packets), levels);
+    }
+
+    #[test]
+    fn an_inter_frame_not_sent_ahead_is_made_from_the_older_reference() {
+        for field in [None, Some(0)] {
+            let packets = [
+                key(1, Some(2)),
+                frame(INTER, field, Block::Reference),
+                // It is both references now.
+                droppable(),
+                bidir(Block::Second),
+            ];
+            let levels = [Some(1), Some(1), Some(1), None];
+            assert_eq!(shown(&packets), levels, "{field:?}");
+        }
+    }
+
+    #[test]
+    fn a_frame_without_a_picture_has_the_codec_s_answer() {
+        let mut d = Decoder::new();
+        let mut answer = |packet: &[u8]| {
+            let _ = d.decode(packet);
+            d.answer()
+        };
+        assert_eq!(answer(&key(1, None)), 0);
+        assert_eq!(answer(&bidir(Block::Second)), 1);
+        // With no picture sent ahead of it, this one has none to show.
+        assert_eq!(answer(&ahead(2)), -100);
+        // A height of 24, 16 bits after the 30 of the header before it.
+        let mut larger = ahead(3);
+        larger[3] ^= 0b0010_0000;
+        assert_eq!(answer(&larger), -201);
+        // That one changed nothing.
+        assert_eq!(answer(&bidir(Block::Second)), 0);
+        assert_eq!(answer(&[0; 20]), -100);
+        assert_eq!(answer(&null_last()), 0);
+        assert_eq!(answer(&null_last()), 1);
+    }
+
+    #[test]
+    fn a_key_frame_shows_without_the_end_of_its_version_string() {
+        let mut packet = key(1, None);
+        let end = packet.len() - 8;
+        packet.truncate(end);
+        packet.extend([0xFF; 24]);
+        assert_eq!(shown(&[packet, droppable()]), [Some(1), Some(1)]);
     }
 
     #[test]

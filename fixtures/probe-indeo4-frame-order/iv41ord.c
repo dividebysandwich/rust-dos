@@ -3,23 +3,120 @@
 
    C:\X\INTRO.PKT and the others hold a film's packets, as films.py writes
    them: width, height, count, then for each packet its length, its index
-   flag (1 for a key frame) and its data.
-   C:\X\IV41ORD.TXT gets a line for each call, and C:\X\FRAMES.RAW the
-   pictures of INTRO's packets from 75 on, which pixels.py compares. */
+   flag (1 for a key frame), a field of its header (9 without one) and its
+   data. C:\X\IV41ORD.TXT gets a line for each call, and C:\X\PICTURES.RAW
+   each new picture of the first codec in the order they appear, which
+   pixels.py compares. */
 #include <windows.h>
 #include <vfw.h>
+#include <setjmp.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-static FILE *out, *frames;
-static DWORD table[256], *film, count;
+static FILE *out, *raw;
+static DWORD table[256], count, seen[4096], known;
 static BYTE **packet;
-static DWORD *length, *key;
+static DWORD *length, *key, *field;
 static BITMAPINFOHEADER in, o;
-static BYTE *px;
-static HMODULE lib;
+static BYTE *px, *work;
+#define WORK (1 << 18)
 static char path[MAX_PATH];
+static jmp_buf next;
+
+/* The cases: a film, and its packets in the order they are decoded. After
+   a packet or a range, p is ICDECOMPRESS_PREROLL, h ICDECOMPRESS_HURRYUP,
+   k the flags of a key frame, and x ICDecompressEx. R is ICDecompressEnd
+   and ICDecompressBegin on the same handle, and 16 bits stands for an
+   output of 16 bits a pixel, in place of 24.
+
+   INTRO's groups have 15 packets: 45 is the key frame, 48, 51 and 54 inter
+   frames, 57 a null frame, 58 and 59 inter frames that no other is made
+   from, the others bidirectional.
+
+   MIX: 0 to 14 are INTRO's 45 to 59. 15 is a null frame of LOGO1's that
+   repeats a picture (type 5). 16 to 31 are made from these:
+     16 the key frame with its type changed from 0 to 1
+     17 the key frame without the inter frame inside its packet
+     18 the inter frame 3 damaged from its byte 2000 on
+     19, 20, 21 the inter frame 3 with the field 0, 1, and without it
+     22 the key frame damaged from its byte 2000 on
+     23 the key frame without a start code
+     24 the key frame, the inter frame inside its packet damaged
+     25 the bidirectional frame 4 damaged
+     26 the type 4 frame 13 damaged
+     27 a key frame whose tiles are all empty
+     28 the inter frame 3 with another picture size in its header
+     29 the key frame 17 without the end of its version string
+     30 a bidirectional frame whose tiles are all empty
+     31 the key frame 17 with its last band's tiles empty
+   LOGO1's 60 is its inter frame 8 with the field 2. */
+static const char *const cases[] = {
+    "LOGO1 0-59",
+    "LOGO2 0-59",
+    "BAB1 0-59",
+    "WONDER00 0-59",
+    "INTRO 0-104",
+    "INTRO 0-49 75-89",
+    "INTRO 45-52p 53-59",
+    "INTRO 45-52h 53-59",
+    "INTRO 45-50 57-59",
+    "INTRO 45-47 57-59",
+    "INTRO 45 57-59",
+    "INTRO 45-53 57",
+    "INTRO 45 48 51 54 57-59",
+    "INTRO 45-57 57-58 57 59",
+    "INTRO 45-50 60-64",
+    "INTRO 45-50 45-50",
+    "INTRO 45-54 45 57-59",
+    "INTRO 45-59 48-51",
+    "INTRO 45-59 49 48",
+    "INTRO 45-47 58 48-51",
+    "INTRO 46 48 57-58 45-47",
+    "INTRO 45-50 R 51-59",
+    "INTRO 45-57x 57x 45x",
+    "INTRO 16 bits 45-57 57 45",
+    "INTRO 16 bits 45-57x 57x",
+    "MIX 0 15 1-2 15 3 15 4-12 15 13",
+    "MIX 15 0",
+    "MIX 17 3 15 4",
+    "MIX 0-12 12 15 0",
+    "MIX 0-2 16 4 12-13",
+    "MIX 0-2 16k 1 3 12",
+    "MIX 17 1 3",
+    "MIX 17 3-7 12-13",
+    "MIX 17 3 6 9",
+    "MIX 17 3 12 6 12",
+    "MIX 17 12-13 0-1",
+    "MIX 17 13-14 3 12-13",
+    "MIX 0-2 18 4-7 12-13 0-1",
+    "MIX 0-2 18 12-13 0-1",
+    "MIX 0-2 18 6-7 12",
+    "MIX 0-2 13 12 14 0-1",
+    "MIX 0-12 12 3-4 6 12",
+    "MIX 0-12 12 0-1",
+    "MIX 0-12 1 13 3-4 6",
+    "MIX 0-2 19 4-7 12-13",
+    "MIX 0-2 20 4-7 12-13",
+    "MIX 0-2 21 4-7 12-13",
+    "LOGO1 0 60 9-11",
+    "MIX 0-2 22 4 3 12-13 0-1",
+    "MIX 0-2 23 4-7 12-13",
+    "MIX 24 1 3-4 12-13",
+    "MIX 0-3 25 5-7 12-13",
+    "MIX 0-2 26 1 3-4 12-13",
+    "MIX 27 13",
+    "MIX 0-2 27 1 3-4",
+    "MIX 0-3 27 13",
+    "MIX 0-2 22 27 13",
+    "MIX 0-2 28 4 3 0-1",
+    "MIX 0-2 29 1 3-4 12",
+    "MIX 0 30",
+    "MIX 0-3 30 4",
+    "MIX 31 13",
+    "MIX 0-2 31 1 13",
+    "MIX 0-3 31 13",
+};
 
 static DWORD crc(const BYTE *p, DWORD n)
 {
@@ -28,87 +125,154 @@ static DWORD crc(const BYTE *p, DWORD n)
     return ~c;
 }
 
-static HIC open_codec(void)
-{
-    return ICOpen(ICTYPE_VIDEO, mmioFOURCC('I','V','4','1'), ICMODE_DECOMPRESS);
-}
-
-/* Decodes the packets first to last - 1, each with `extra` in its flags,
-   and logs the picture after each. */
-static void play(HIC ic, DWORD first, DWORD last, DWORD extra)
-{
-    DWORD i;
-    for (i = first; i < last && i < count; i++) {
-        LRESULT r;
-        DWORD type = 9;
-        BYTE *d = packet[i];
-        in.biSizeImage = length[i];
-        if (length[i] >= 3) type = d[2] >> 2 & 7;
-        memset(px, 0x55, o.biSizeImage);
-        r = ICDecompress(ic, extra | (length[i] == 0 ? ICDECOMPRESS_NULLFRAME : key[i] ? 0 : ICDECOMPRESS_NOTKEYFRAME),
-                         &in, d, &o, px);
-        fprintf(out, "%lu key %lu type %lu len %lu ret %ld crc %08lX\n", i, key[i], type, length[i], (long)r, crc(px, o.biSizeImage));
-        if (frames && i >= 75) fwrite(px, 1, o.biSizeImage, frames);
-    }
-}
-
-static HIC start(const char *what)
-{
-    HIC ic = open_codec();
-    fprintf(out, "== %s: open %d", what, ic != 0);
-    if (ic) fprintf(out, " query %ld begin %ld", (long)ICDecompressQuery(ic, &in, &o), (long)ICDecompressBegin(ic, &in, &o));
-    fprintf(out, "\n");
-    return ic;
-}
-
-static void stop(HIC ic) { if (ic) { ICDecompressEnd(ic); ICClose(ic); } fflush(out); }
-
 static void version(void)
 {
-    static BYTE v[8192]; DWORD h, n; VS_FIXEDFILEINFO *f; UINT len;
-    n = GetFileVersionInfoSizeA(path, &h);
-    if (n && n < sizeof v && GetFileVersionInfoA(path, 0, n, v) && VerQueryValueA(v, "\\", (void **)&f, &len))
-        fprintf(out, " version %u.%u.%u.%u", HIWORD(f->dwFileVersionMS), LOWORD(f->dwFileVersionMS), HIWORD(f->dwFileVersionLS), LOWORD(f->dwFileVersionLS));
+    static BYTE v[8192];
+    DWORD h, n = GetFileVersionInfoSizeA(path, &h), m, l;
+    VS_FIXEDFILEINFO *f;
+    UINT len;
+    if (!n || n > sizeof v || !GetFileVersionInfoA(path, 0, n, v) ||
+        !VerQueryValueA(v, "\\", (void **)&f, &len))
+        return;
+    m = f->dwFileVersionMS;
+    l = f->dwFileVersionLS;
+    fprintf(out, " version %u.%u.%u.%u", HIWORD(m), LOWORD(m), HIWORD(l), LOWORD(l));
 }
 
-static void sequence(const char *what, const int *s, int n)
+static void back(void)
 {
-    HIC ic = start(what);
-    if (ic) for (; n; n -= 3, s += 3) play(ic, s[0], s[1], s[2]);
-    stop(ic);
+    longjmp(next, 1);
 }
-#define SEQ(what, ...) { static const int s[] = {__VA_ARGS__}; sequence(what, s, sizeof s / sizeof *s); }
 
-static void load(const char *name)
+/* A codec that crashes on a damaged packet ends the case, and the thread
+   goes on with the next one. */
+static LONG WINAPI crash(EXCEPTION_POINTERS *e)
 {
-    DWORD size, got, k; BYTE *p; char file[64]; HANDLE f;
-    sprintf(file, "C:\\X\\%s.PKT", name);
-    f = CreateFileA(file, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
-    count = 0;
-    if (f == INVALID_HANDLE_VALUE) { fprintf(out, "film %s: no file\n", name); return; }
-    size = GetFileSize(f, 0);
-    film = VirtualAlloc(0, size + 64, MEM_COMMIT, PAGE_READWRITE);
-    ReadFile(f, film, size, &got, 0); CloseHandle(f);
-    count = film[2];
-    packet = calloc(count, sizeof *packet); length = calloc(count, 4); key = calloc(count, 4);
-    for (k = 0, p = (BYTE *)(film + 3); k < count; k++) {
-        length[k] = ((DWORD *)p)[0]; key[k] = ((DWORD *)p)[1]; packet[k] = p + 8; p += 8 + ((length[k] + 3) & ~3u);
-    }
-    in.biSize = sizeof in; in.biWidth = film[0]; in.biHeight = film[1]; in.biPlanes = 1; in.biBitCount = 24;
-    in.biCompression = mmioFOURCC('I','V','4','1');
-    o = in; o.biCompression = BI_RGB; o.biSizeImage = ((o.biWidth * 3 + 3) & ~3) * o.biHeight;
-    px = VirtualAlloc(0, o.biSizeImage + 65536, MEM_COMMIT, PAGE_READWRITE);
-    fprintf(out, "film %s: %lu by %lu, %lu packets\n", name, film[0], film[1], count);
+    fprintf(out, "crash %08lX\n", e->ExceptionRecord->ExceptionCode);
+    e->ContextRecord->Eip = (DWORD)back;
+    e->ContextRecord->Esp = ((e->ContextRecord->Esp - 64) & ~15u) - 4;
+    return EXCEPTION_CONTINUE_EXECUTION;
+}
+
+static void begin(HIC ic)
+{
+    LONG query = ICDecompressQuery(ic, &in, &o);
+    fprintf(out, "query %ld begin %ld\n", query, (LONG)ICDecompressBegin(ic, &in, &o));
+}
+
+/* Decodes the packet i and logs the picture after it. */
+static void decode(HIC ic, DWORD i, char how)
+{
+    DWORD flags = key[i] || how == 'k' ? 0 : ICDECOMPRESS_NOTKEYFRAME, type = 9, sum, k;
+    BYTE *d = work;
+    LONG r;
+    /* The codec reads past the end of a damaged packet, here to zeros. */
+    memset(work, 0, WORK);
+    memcpy(work, packet[i], length[i]);
+    if (length[i] == 0) flags = ICDECOMPRESS_NULLFRAME;
+    if (length[i] >= 3) type = d[2] >> 2 & 7;
+    if (how == 'p') flags |= ICDECOMPRESS_PREROLL;
+    if (how == 'h') flags |= ICDECOMPRESS_HURRYUP;
+    in.biSizeImage = length[i];
     memset(px, 0x55, o.biSizeImage);
-    fprintf(out, "unwritten %08lX\n", crc(px, o.biSizeImage));
+    if (how == 'x')
+        r = ICDecompressEx(ic, flags, &in, d, 0, 0, in.biWidth, in.biHeight, &o, px, 0, 0,
+                           in.biWidth, in.biHeight);
+    else
+        r = ICDecompress(ic, flags, &in, d, &o, px);
+    sum = crc(px, o.biSizeImage);
+    fprintf(out, "%lu%c type %lu field %lu len %lu ret %ld crc %08lX\n", i, how, type, field[i],
+            length[i], r, sum);
+    for (k = 0; k < known && seen[k] != sum; k++);
+    if (k == known && known < 4096) {
+        seen[known++] = sum;
+        if (raw) fwrite(px, 1, o.biSizeImage, raw);
+    }
+}
+
+static int load(const char *name)
+{
+    static char now[16];
+    static DWORD *film;
+    static HANDLE f;
+    DWORD size, got, k;
+    BYTE *p;
+    char file[64];
+    if (strcmp(name, now)) {
+        sprintf(file, "C:\\X\\%s.PKT", name);
+        f = CreateFileA(file, GENERIC_READ, FILE_SHARE_READ, 0, OPEN_EXISTING, 0, 0);
+        if (f == INVALID_HANDLE_VALUE) return 0;
+        strcpy(now, name);
+        size = GetFileSize(f, 0);
+        film = VirtualAlloc(0, size + 64, MEM_COMMIT, PAGE_READWRITE);
+        ReadFile(f, film, size, &got, 0);
+        CloseHandle(f);
+        count = film[2];
+        packet = calloc(count, sizeof *packet);
+        length = calloc(count, 4);
+        key = calloc(count, 4);
+        field = calloc(count, 4);
+        for (k = 0, p = (BYTE *)(film + 3); k < count; k++) {
+            length[k] = ((DWORD *)p)[0];
+            key[k] = ((DWORD *)p)[1];
+            field[k] = ((DWORD *)p)[2];
+            packet[k] = p + 12;
+            p += 12 + ((length[k] + 3) & ~3u);
+        }
+    }
+    memset(&in, 0, sizeof in);
+    in.biSize = sizeof in;
+    in.biWidth = film[0];
+    in.biHeight = film[1];
+    in.biPlanes = 1;
+    in.biBitCount = 24;
+    in.biCompression = mmioFOURCC('I','V','4','1');
+    return 1;
+}
+
+static void run(const char *text)
+{
+    char name[16], how;
+    int used, bits = 24;
+    DWORD first, last;
+    HIC ic;
+    sscanf(text, "%15s%n", name, &used);
+    fprintf(out, "== %s: ", text);
+    if (!load(name)) { fprintf(out, "no file\n"); return; }
+    text += used;
+    if (!strncmp(text, " 16 bits", 8)) { bits = 16; text += 8; }
+    o = in;
+    o.biBitCount = bits;
+    o.biCompression = BI_RGB;
+    o.biSizeImage = ((o.biWidth * bits / 8 + 3) & ~3) * o.biHeight;
+    memset(px, 0x55, o.biSizeImage);
+    fprintf(out, "unwritten %08lX ", crc(px, o.biSizeImage));
+    ic = ICOpen(ICTYPE_VIDEO, in.biCompression, ICMODE_DECOMPRESS);
+    if (!ic) { fprintf(out, "no codec\n"); return; }
+    begin(ic);
+    while (*text) {
+        text++;
+        if (*text == 'R') {
+            fprintf(out, "end %ld ", (LONG)ICDecompressEnd(ic));
+            begin(ic);
+            text++;
+            continue;
+        }
+        sscanf(text, "%lu%n", &first, &used);
+        text += used;
+        last = first;
+        if (*text == '-') { sscanf(text + 1, "%lu%n", &last, &used); text += used + 1; }
+        how = *text && *text != ' ' ? *text++ : ' ';
+        for (; first <= last && first < count; first++) decode(ic, first, how);
+    }
+    ICDecompressEnd(ic);
+    ICClose(ic);
 }
 
 static void all(const char *driver)
 {
-    static const char *const films[] = {"LOGO1", "LOGO2", "BAB1", "INTRO"};
-    static int dumped;
-    int i;
-    lib = 0;
+    HMODULE lib = 0;
+    DWORD i;
     if (driver) {
         WritePrivateProfileStringA("drivers32", "VIDC.IV41", driver, "SYSTEM.INI");
         lib = LoadLibraryA(driver);
@@ -116,62 +280,40 @@ static void all(const char *driver)
     fprintf(out, "codec %s:", driver ? driver : "built in");
     if (lib) { GetModuleFileNameA(lib, path, sizeof path); version(); }
     fprintf(out, "\n");
-    for (i = 0; i < 4; i++) {
-        load(films[i]);
-        /* The pictures of the first codec. */
-        if (i == 3 && !dumped) frames = fopen("C:\\X\\FRAMES.RAW", "wb");
-        SEQ("all packets in order", 0, 100000, 0);
-        if (frames) { fclose(frames); frames = 0; dumped = 1; }
+    known = 0;
+    for (i = 0; i < sizeof cases / sizeof *cases; i++) {
+        if (!setjmp(next)) run(cases[i]);
+        fclose(out);
+        out = fopen("C:\\X\\IV41ORD.TXT", "a");
     }
-    /* INTRO's groups of 15: 45 is the key frame, 48, 51 and 54 inter
-       frames, 57 a null frame, 58 and 59 droppable inter frames, the
-       others bidirectional. */
-    SEQ("0 to 49, then 75 to 89", 0, 50, 0, 75, 90, 0);
-    SEQ("from the key frame 45", 45, 60, 0);
-    SEQ("45 to 52 as preroll, then 53 to 59", 45, 53, ICDECOMPRESS_PREROLL, 53, 60, 0);
-    SEQ("45 to 52 hurried, then 53 to 59", 45, 53, ICDECOMPRESS_HURRYUP, 53, 60, 0);
-    SEQ("45 to 50, then from the null frame 57", 45, 51, 0, 57, 60, 0);
-    SEQ("45 to 47, then from the null frame 57", 45, 48, 0, 57, 60, 0);
-    SEQ("the key frame 45, then from the null frame 57", 45, 46, 0, 57, 60, 0);
-    SEQ("45, 48, 51, 54 and from 57", 45, 46, 0, 48, 49, 0, 51, 52, 0, 54, 55, 0, 57, 60, 0);
-    SEQ("45 to 57, 57 again, 58, 57, 59", 45, 58, 0, 57, 59, 0, 57, 58, 0, 59, 60, 0);
-    SEQ("45 to 50, 60 to 64", 45, 51, 0, 60, 65, 0);
-    SEQ("45 to 50, then 45 to 50 again", 45, 51, 0, 45, 51, 0);
-    SEQ("45 to 54, then the key frame 45, then from 57", 45, 55, 0, 45, 46, 0, 57, 60, 0);
-    SEQ("45 to 59, then 48 to 51", 45, 60, 0, 48, 52, 0);
-    SEQ("45 to 59, then 49, 48", 45, 60, 0, 49, 50, 0, 48, 49, 0);
-    SEQ("45 to 47, 58, then from 48", 45, 48, 0, 58, 59, 0, 48, 52, 0);
-    SEQ("46, 48, 57 and 58 before any key frame, then 45 to 47", 46, 47, 0, 48, 49, 0, 57, 59, 0, 45, 48, 0);
-    /* MIX: 0 to 14 are INTRO's 45 to 59, 15 a null frame of LOGO1's that
-       repeats a picture (type 5), 16 the key frame with its type changed
-       from 0 to 1, 17 the key frame without the inter frame inside its
-       packet, 18 the inter frame 3 with FFh from its byte 2000 on. */
-    load("MIX");
-    SEQ("0, null 15, 1, 2, null 15, 3, null 15, 4 to 12, null 15, 13", 0, 1, 0, 15, 16, 0, 1, 3, 0, 15, 16, 0, 3, 4, 0, 15, 16, 0, 4, 13, 0, 15, 16, 0, 13, 14, 0);
-    SEQ("0 to 2, type 1, 4, 12, 13", 0, 3, 0, 16, 17, 0, 4, 5, 0, 12, 14, 0);
-    SEQ("17, 1, 3", 17, 18, 0, 1, 2, 0, 3, 4, 0);
-    SEQ("17, 3 to 5, 12, 13", 17, 18, 0, 3, 6, 0, 12, 14, 0);
-    SEQ("17, 3, 6, 9", 17, 18, 0, 3, 4, 0, 6, 7, 0, 9, 10, 0);
-    SEQ("17, 13, 14, 3, 12, 13", 17, 18, 0, 13, 15, 0, 3, 4, 0, 12, 14, 0);
-    SEQ("0 to 2, damaged 18, 4 to 7, 12, 13, 0, 1", 0, 3, 0, 18, 19, 0, 4, 8, 0, 12, 14, 0, 0, 2, 0);
-    SEQ("0 to 12, 12, 3, 4, 6, 12", 0, 13, 0, 12, 13, 0, 3, 5, 0, 6, 7, 0, 12, 13, 0);
-    SEQ("0 to 12, 1, 13, 3, 4, 6", 0, 13, 0, 1, 2, 0, 13, 14, 0, 3, 5, 0, 6, 7, 0);
+    if (raw) { fclose(raw); raw = 0; }
     if (lib) FreeLibrary(lib);
 }
 
 int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR line, int d)
 {
-    DWORD k, r; int j;
-    for (k = 0; k < 256; k++) { r = k; for (j = 0; j < 8; j++) r = r & 1 ? 0xEDB88320 ^ r >> 1 : r >> 1; table[k] = r; }
+    DWORD k, r;
+    int j;
+    for (k = 0; k < 256; k++) {
+        for (r = k, j = 0; j < 8; j++) r = r & 1 ? 0xEDB88320 ^ r >> 1 : r >> 1;
+        table[k] = r;
+    }
+    SetUnhandledExceptionFilter(crash);
+    px = VirtualAlloc(0, 1 << 22, MEM_COMMIT, PAGE_READWRITE);
+    work = VirtualAlloc(0, WORK, MEM_COMMIT, PAGE_READWRITE);
     out = fopen("C:\\X\\IV41ORD.TXT", "w");
+    raw = fopen("C:\\X\\PICTURES.RAW", "wb");
     /* Windows 98 SE has ir41_32.ax but lists no IV41 driver, so the probe
-       lists one in SYSTEM.INI, as a game's setup does. A codec opened with
-       ICOpenFunction refuses every frame. rust-dos's built-in MSVFW32 has
-       no ICOpenFunction, and its ICOpen gives its own codec. */
+       lists one in SYSTEM.INI, as a game's setup does. rust-dos's built-in
+       MSVFW32 has no ICOpenFunction, and its ICOpen gives its own codec. */
     if (GetProcAddress(GetModuleHandleA("MSVFW32.DLL"), "ICOpenFunction")) {
+        /* The game's own, under another name: a second DLL of the name of
+           one that is loaded isn't loaded from another folder. */
+        all("C:\\X\\GAME41.AX");
         all("IR41_32.AX");
         all("C:\\X\\IR41_32.DLL");
     } else all(0);
-    fprintf(out, "done\n"); fclose(out);
+    fprintf(out, "done\n");
+    fclose(out);
     return 0;
 }

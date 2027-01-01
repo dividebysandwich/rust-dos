@@ -7,65 +7,63 @@ order of the pictures in two logs.
 
 A picture has the name of the packet of INTRO (45 to 59 for MIX's 0 to
 14) after which the codec first gave it when it decoded that film in
-order, or `new`. Two codecs convert a picture's colours differently, so
-their CRCs differ for the same one. The comparison gives each codec's
-pictures numbers as they first appear in its log, and compares those.
+order, or `new` and a number. `-` is an output that the codec left alone.
+An answer other than 0 follows in brackets.
 
-Where Intel's codec refuses a packet it writes nothing and returns
-another code than 0. rust-dos returns 0 and gives the picture before
-again, or nothing before the first. The comparison takes those as equal,
-and leaves out the packets decoded as preroll, which Intel's codec doesn't
-write and rust-dos does.
+Two codecs convert a picture's colours differently, so their CRCs differ
+for the same one. The comparison gives each codec's pictures numbers as
+they first appear in its log, and compares those: whether the codecs give
+the same one of their pictures again, or a new one. pixels.py compares
+what is in the pictures. It compares the answers too.
 """
 
+import re
 import sys
 
-FILL = None  # the CRC of an output that wasn't written
+CALL = re.compile(r"(\d+)(.) type (\d) field (\d) len (\d+) ret (-?\d+) crc (\w+)")
 
 
 def load(path):
-    """The codecs of a log: {name: [(film and case, [(packet, type, code,
-    crc)])]}."""
-    codecs, film = {}, None
+    """The codecs of a log: {name: {case: [(packet, type, answer, CRC or
+    None)]}}."""
+    codecs = {}
     for line in open(path):
-        words = line.split()
         if line.startswith("codec"):
-            cases = codecs.setdefault(line[6:].strip(), [])
-        elif line.startswith("film"):
-            film = words[1].strip(":")
+            cases = codecs.setdefault(line[6:].strip(), {})
         elif line.startswith("=="):
-            cases.append((f"{film}, {line[3:].split(': open')[0]}", []))
-        elif line.startswith("unwritten"):
-            global FILL
-            FILL = words[1]
-        elif words and words[0].isdigit():
-            cases[-1][1].append((int(words[0]), words[4], int(words[8]), words[10]))
+            name, rest = line[3:].split(": ", 1)
+            calls = cases.setdefault(name, [])
+            unwritten = rest.split()[1]
+        elif m := CALL.match(line):
+            packet, how, kind, _, _, answer, crc = m.groups()
+            crc = None if crc == unwritten else crc
+            calls.append((packet + how.strip(), kind, int(answer), crc))
     return codecs
 
 
 def show(cases):
     names = {}
-    for packet, _, _, crc in next(c for n, c in cases if n == "INTRO, all packets in order"):
-        names.setdefault(crc, str(packet))
-    for name, calls in cases:
-        if "all packets" in name:
+    for packet, _, _, crc in cases["INTRO 0-104"]:
+        names.setdefault(crc, packet)
+    names[None] = "-"
+    for name, calls in cases.items():
+        if re.fullmatch(r"\w+ 0-\d+", name):
             continue
-        print(f"{name}\n   ", end="")
-        for packet, kind, code, crc in calls:
-            picture = f"refused {code}" if crc == FILL else names.get(crc, "new")
-            print(f" {packet}/{kind}:{picture}", end="")
-        print()
+        out = []
+        for packet, kind, answer, crc in calls:
+            picture = names.setdefault(crc, f"new{len(names)}")
+            out.append(f"{packet}/{kind}:{picture}" + (f"({answer})" if answer else ""))
+        print(f"{name}\n    {' '.join(out)}")
 
 
 def numbered(cases):
-    seen, out = {}, {}
-    for name, calls in cases:
-        last = None
-        for at, (packet, kind, code, crc) in enumerate(calls):
-            if crc != FILL:
-                last = seen.setdefault(crc, len(seen))
-            out[name, at, packet, kind] = last, code
-    return out
+    """{(case, place, packet, type): (the picture's number, the answer)}"""
+    seen = {None: None}
+    return {
+        (name, at, packet, kind): (seen.setdefault(crc, len(seen)), answer)
+        for name, calls in cases.items()
+        for at, (packet, kind, answer, crc) in enumerate(calls)
+    }
 
 
 def main():
@@ -83,11 +81,20 @@ def main():
         real = numbered(cases)
         if real.keys() != ours.keys():
             sys.exit("the logs aren't of the same calls")
-        preroll = {k for k in real if "preroll" in k[0] and real[k][1] == 1}
-        bad = [k for k in real if k not in preroll and real[k][0] != ours[k][0]]
-        print(f"codec {codec}: {len(bad)} of {len(real) - len(preroll)} packets give another picture")
-        for name, _, packet, kind in bad[:40]:
-            print(f"    {name}: packet {packet}, type {kind}")
+        pictures = [k for k in real if real[k][0] != ours[k][0]]
+        answers = [k for k in real if real[k][1] != ours[k][1]]
+        print(
+            f"codec {codec}: of {len(real)} packets, {len(pictures)} give another "
+            f"picture and {len(answers)} another answer"
+        )
+        for key in real:
+            if real[key] != ours[key]:
+                name, _, packet, kind = key
+                print(
+                    f"    {name}: packet {packet}, type {kind}: picture and answer "
+                    f"{real[key]} there, {ours[key]} here"
+                )
 
 
-main()
+if __name__ == "__main__":
+    main()

@@ -511,6 +511,7 @@ const ICM_DECOMPRESS_END: u32 = 0x400E;
 const ICM_DECOMPRESS_SET_PALETTE: u32 = 0x401D;
 pub(super) const ICM_DECOMPRESS_GET_PALETTE: u32 = 0x401E;
 /// ICERR_UNSUPPORTED, ICERR_BADFORMAT and ICERR_BADPARAM.
+const ICERR_DONTDRAW: u32 = 1;
 const ICERR_UNSUPPORTED: u32 = -1i32 as u32;
 const ICERR_BADFORMAT: u32 = -2i32 as u32;
 const ICERR_BADPARAM: u32 = -6i32 as u32;
@@ -800,6 +801,7 @@ pub(crate) fn ic_send_message(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 const ICM_SETSTATE: u32 = 0x5001;
 /// ICERR_BADFLAGS.
 const ICERR_BADFLAGS: u32 = -5i32 as u32;
+const ICERR_INTERNAL: u32 = -100i32 as u32;
 
 /// ICM_SETSTATE(pv, cb) of the codec `fourcc` open as `hic`. Only two
 /// of Indeo 4's structures are known, from what Civilization II:
@@ -857,6 +859,10 @@ pub(crate) fn ic_decompress(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// and the picture stays as it is: an AVI's empty chunk, for one, whose
 /// `lpInput` may still hold the frame before.
 const ICDECOMPRESS_NULLFRAME: u32 = 0x1000_0000;
+
+/// ICDECOMPRESS_PREROLL: the program wants the frame decoded and not
+/// drawn.
+const ICDECOMPRESS_PREROLL: u32 = 0x2000_0000;
 
 /// A frame to decompress: ICDECOMPRESS's dwFlags and lpInput.
 #[derive(Clone, Copy)]
@@ -1282,11 +1288,12 @@ fn decompress(cpu: &mut Cpu, input: u32, frame: Frame, output: u32, bits: u32) -
 /// picture between frames, as the codecs' drivers do, so a frame that
 /// changes part of it gives the whole picture. A frame the decoder
 /// refuses is logged, and the DIB gets the picture as it stands, as it
-/// does for a null frame; with no picture yet (after a restore, before a
-/// key frame) the DIB is left as it is. With `at`, the output may be
-/// larger than the frame, which goes to that place of it, zoomed or not
-/// (ICM_DECOMPRESSEX, which `ex_place` checked); the rest of the DIB
-/// keeps what it has.
+/// does for a null frame, but for Indeo 4, whose driver answers with a
+/// code and leaves the DIB alone. With no picture yet (after a restore,
+/// before a key frame) the DIB is left as it is. With `at`, the output may
+/// be larger than the frame, which goes to that place of it, zoomed or not
+/// (ICM_DECOMPRESSEX, which `ex_place` checked); the rest of the DIB keeps
+/// what it has.
 #[allow(clippy::too_many_arguments)]
 fn decompress_picture(
     cpu: &mut Cpu,
@@ -1327,7 +1334,7 @@ fn decompress_picture(
         0 => codec::dib_size(24, width, height).unwrap_or(0),
         size => size,
     };
-    let data = frame.data;
+    let Frame { flags, data } = frame;
     let mut frame = vec![0; readable(cpu, data, most) as usize];
     cpu.bus.guest_read_bytes(data, &mut frame);
     let slot = hic as usize - 1;
@@ -1353,6 +1360,20 @@ fn decompress_picture(
     };
     if let Err(e) = decoded {
         cpu.bus.log_string(&format!("[W32] ICDecompress: {e}"));
+    }
+    // Indeo 4's driver leaves the DIB alone for a frame that gives no
+    // picture, an empty one too, and for one the program only wants
+    // decoded (fixtures/probe-indeo4-frame-order).
+    let decoder = &crate::win32::process(cpu).vfw.decoders[slot];
+    let answer = decoder.indeo_4_answer().map(|answer| match answer {
+        _ if frame.is_empty() => ICERR_INTERNAL,
+        0 if flags & ICDECOMPRESS_PREROLL != 0 => ICERR_DONTDRAW,
+        answer => answer as u32,
+    });
+    if let Some(answer) = answer
+        && answer != ICERR_OK
+    {
+        return answer;
     }
     // Indeo 4's driver writes indexes of its own palette in 8 bits,
     // whatever the DIB's colours, or dithers to the one the program gave
