@@ -1951,7 +1951,7 @@ mod tests {
         (266, 0x194E_EAC5_7383_38AE), // Windows 98 SE worker startup frames
         (267, 0xC6A1_D8D3_46E9_A806), // whether a port's transmit queue was taken away
         (268, 0x2F0E_10FC_7E88_B707), // Retained Mode's names, devices on a surface and lights
-        (270, 0), // waits for a port's events and a change of address
+        (270, 0xE39E_5E35_36B6_D745), // waits for a port's events and a change of address
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
