@@ -571,7 +571,7 @@ fn write_target(cpu: &mut Cpu, source: &str, target: &str, mut data: Vec<u8>, as
     }
     match crate::disk::char_device(target) {
         Some(crate::disk::CharDevice::Con) => {
-            crate::video::print_console(cpu, &data);
+            crate::video::on_console(cpu, |cpu| crate::video::print_console(cpu, &data));
             return true;
         }
         Some(device) => {

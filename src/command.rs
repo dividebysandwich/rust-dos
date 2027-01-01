@@ -725,6 +725,8 @@ impl ShellCommand for ClsCommand {
         // ESC[2J there, and the screen stays as it is.
         if let Some(captured) = cpu.stdout_capture.as_mut() {
             captured.extend_from_slice(b"\x1B[2J");
+        } else if cpu.shell_files[1].is_some() {
+            crate::video::print_console(cpu, b"\x1B[2J");
         } else {
             crate::video::console_clear(cpu);
         }

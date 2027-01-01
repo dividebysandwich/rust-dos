@@ -2115,7 +2115,8 @@ fn win_exec(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// How long WinExec waits for a Win32 program it started to be idle, in
-/// milliseconds: the 10 seconds of Wine's WINOLDAP.
+/// milliseconds: 9 to 12 seconds on Windows 98 SE (case u12 of
+/// fixtures/probe-dos-starts-windows).
 const EXEC_IDLE_MS: u32 = 10_000;
 
 /// What WinExec and LoadModule give: the instance, or the error below
@@ -2123,12 +2124,12 @@ const EXEC_IDLE_MS: u32 = 10_000;
 /// when the new task yields (`task::after_exec`). For a Win32 program they
 /// return once the program waits for input or has ended, or after 10
 /// seconds, and for a console program at once, as on Windows 98 SE, where
-/// AX=4B00h does the same (cases u7 to u9 of
-/// fixtures/probe-dos-starts-windows; the 10 seconds are those of Wine's
-/// WinExec16, whose task WINOLDAP waits so). Here the caller waits in
-/// WaitForInputIdle itself, and the
-/// other tasks run meanwhile, as a task that waits leaves the Win16
-/// lock free (`task::may_run`). The caller then finds the program's
+/// AX=4B00h does the same (cases u5, u6 and u11 for the wait for input, u7n
+/// to u9n for the end, u7c to u9c, and u12, of
+/// fixtures/probe-dos-starts-windows). Here the caller waits in
+/// WaitForInputIdle itself, and the other tasks run meanwhile, as a task
+/// that waits leaves the Win16 lock free (`task::may_run`). The caller then
+/// finds the program's
 /// first window, as a setup that waits for an installer to close needs
 /// (`post_win_exec`). A DOS program takes the same path: it runs to its
 /// end in its DOS machine first (win32/dosvm.rs), and the wait for it

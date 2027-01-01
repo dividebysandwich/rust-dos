@@ -657,6 +657,38 @@ pub fn feed_wait(cpu: &mut Cpu, input: &[u8]) {
     }
 }
 
+/// The same for a built-in of a COMMAND.COM whose own standard input is the
+/// open file `sft`, from which it takes only what it needs. While a pipe has
+/// nothing yet, it waits for a key.
+pub fn feed_from_file(cpu: &mut Cpu, sft: u16) {
+    let pipe = cpu.bus.disk.handle_device(sft) == Some(crate::disk::CharDevice::Pipe);
+    let mut line = Vec::new();
+    loop {
+        let lines = match cpu.shell_wait {
+            Some(
+                ShellWait::Pause | ShellWait::Choice(_) | ShellWait::MakeImg(_) | ShellWait::Dir(_),
+            ) => false,
+            Some(ShellWait::Line(_)) => true,
+            _ => return,
+        };
+        if pipe && line.is_empty() && !crate::win32::dosvm::standard::ready(cpu, sft) {
+            return;
+        }
+        let read = crate::interrupts::int21::read_open_file(cpu, sft, 1).unwrap_or_default();
+        let Some(&byte) = read.first().filter(|&&byte| byte != 0x1A) else {
+            return feed_wait(cpu, &line);
+        };
+        if lines {
+            line.push(byte);
+            if byte == b'\n' {
+                feed_wait(cpu, &std::mem::take(&mut line));
+            }
+        } else {
+            take_key(cpu, byte as u16);
+        }
+    }
+}
+
 /// The key a CHOICE takes once its time is up, if it is, and 0 once what
 /// LAN or CONFIG -SET waits for happened.
 pub fn timed_out_key(cpu: &Cpu) -> Option<u8> {

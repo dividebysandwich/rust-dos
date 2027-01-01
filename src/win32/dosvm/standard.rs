@@ -10,9 +10,12 @@
 //!
 //! A pipe is a device of DOS's (`CharDevice::Pipe`) that stands for the
 //! pipe's object (`State::pipes`). A read waits until there is something or
-//! no writer is left. What a DOS program writes goes into the pipe whatever
-//! its size, which is our choice: how Windows 98 has a DOS program wait for
-//! a reader isn't known.
+//! no writer is left, and then fails with access denied, as on Windows 98 SE
+//! (cases p3 and p4 of fixtures/probe-dos-starts-windows). What a DOS
+//! program writes goes into the pipe whatever its size, which is our choice:
+//! how Windows 98 has a DOS program wait for a reader isn't known. The
+//! reader finds the pipe's end when the DOS programs have ended. On Windows
+//! 98 SE it didn't, though the DOS box had gone (case p1).
 
 use crate::cpu::Cpu;
 use crate::disk::CharDevice;
@@ -50,6 +53,8 @@ fn entry(cpu: &mut Cpu, object: u32) -> Option<u16> {
         }
         Kind::PipeRead { .. } | Kind::PipeWrite { .. } => {
             let sft = cpu.bus.disk.open_pipe(psp).ok()?;
+            // A pipe that had the entry before has gone from it.
+            let_go(cpu, |at, _| at != sft);
             cpu.bus.win32.objects.hold(object);
             cpu.bus.win32.dosvm.pipes.push((sft, object));
             return Some(sft);
@@ -79,9 +84,20 @@ pub(super) fn drop_unused(cpu: &mut Cpu, session: &Session) {
     for &sft in session.std.iter().flatten() {
         cpu.bus.disk.close_file(sft);
     }
+    drop_closed(cpu);
+}
+
+/// Let go of the pipes that no DOS program has open any more.
+pub(super) fn drop_closed(cpu: &mut Cpu) {
+    let_go(cpu, |sft, device| device(sft) == Some(CharDevice::Pipe));
+}
+
+/// Let go of the pipes for whose entry `keep` is false.
+fn let_go(cpu: &mut Cpu, keep: impl Fn(u16, &dyn Fn(u16) -> Option<CharDevice>) -> bool) {
     let pipes = std::mem::take(&mut *cpu.bus.win32.dosvm.pipes);
     for (sft, object) in pipes {
-        if cpu.bus.disk.handle_device(sft) == Some(CharDevice::Pipe) {
+        let disk = &cpu.bus.disk;
+        if keep(sft, &|sft| disk.handle_device(sft)) {
             cpu.bus.win32.dosvm.pipes.push((sft, object));
         } else {
             cpu.bus.win32.objects.release(object);
@@ -116,6 +132,16 @@ pub(crate) fn read(cpu: &mut Cpu, sft: u16, count: usize) -> Option<Vec<u8>> {
         *head = 0;
     }
     Some(taken)
+}
+
+/// AX=4400h's word for the pipe at `sft`, as on Windows 98 SE for a
+/// program's handles 0 and 1 (cases p1 and p3). Handle 2 had 80A0h there.
+pub(crate) fn device_word(cpu: &Cpu, sft: u16) -> u16 {
+    let object = pipe(cpu, sft).and_then(|id| cpu.bus.win32.objects.get(id));
+    match object.map(|object| &object.kind) {
+        Some(Kind::PipeRead { .. }) => 0x80A1,
+        _ => 0x80E2,
+    }
 }
 
 /// Whether a read of the pipe at `sft` wouldn't wait.

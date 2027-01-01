@@ -111,12 +111,16 @@ pub fn stub_code() -> Vec<u8> {
     a.jump(0x74, "LAST"); // JZ
     a.op(&[0x80, 0x3D, 0x0A]); // CMP BYTE [DI], LF
     a.jump(0x74, "DONE"); // JE
+    a.op(&[0x80, 0x3D, 0x1A]); // CMP BYTE [DI], ^Z
+    a.jump(0x74, "LAST"); // JE
     a.op(&[0x80, 0x3D, 0x0D]); // CMP BYTE [DI], CR
     a.jump(0x74, "NEXT"); // JE
-    a.op(&[0x47]); // INC DI
+    // Those past the longest line go.
     let end = text + LINE_MAX as u16;
     a.op(&[0x81, 0xFF, end as u8, (end >> 8) as u8]); // CMP DI, end
-    a.jump(0x72, "NEXT"); // JB
+    a.jump(0x74, "NEXT"); // JE
+    a.op(&[0x47]); // INC DI
+    a.jump(0xEB, "NEXT");
     a.label("DONE");
     a.op(&[0x89, 0xF8, 0x2D, text as u8, (text >> 8) as u8]); // MOV AX, DI; SUB AX, text
     a.label("STORE");
@@ -491,10 +495,8 @@ fn step(cpu: &mut Cpu, shell: &mut SecondaryShell) -> Result<u8, u8> {
 /// The program reads a line, typed or from the file or pipe that is its
 /// standard input.
 fn read_line(cpu: &Cpu, shell: &mut SecondaryShell) -> u8 {
-    let device = cpu.shell_files[0].map(|sft| cpu.bus.disk.handle_device(sft));
-    // A device that isn't CON, such as NUL, has no lines.
-    let from_file = device.is_some_and(|d| matches!(d, None | Some(CharDevice::Pipe)));
-    let (asked, action) = match from_file {
+    // NUL has no lines, so the shell ends at once.
+    let (asked, action) = match cpu.shell_files[0].is_some() {
         true => (Asked::File, READ_FILE),
         false => (Asked::Line, READ_LINE),
     };
@@ -510,6 +512,9 @@ fn run(cpu: &mut Cpu, shell: &mut SecondaryShell, line: &str, from_batch: bool) 
     cpu.actor = crate::host_guard::Actor::Guest;
     let own = crate::dos_files::keep_two(&mut cpu.bus, shell.psp);
     crate::exec::run_command_line(cpu, line);
+    if let Some(sft) = cpu.shell_files[0] {
+        crate::shell::feed_from_file(cpu, sft);
+    }
     cpu.batch.dispatching = false;
     if from_batch {
         cpu.batch.settle();
@@ -555,7 +560,12 @@ fn wait_action(cpu: &Cpu, shell: &mut SecondaryShell, wait: &ShellWait) -> u8 {
 /// the same place later starts afresh instead of going on with them.
 pub fn process_ended(cpu: &mut Cpu, psp: u16) {
     let at = cpu.psp_address(psp);
-    cpu.secondary_shells.retain(|s| s.psp != psp || s.at != at);
+    let ended = |s: &mut SecondaryShell| s.psp == psp && s.at == at;
+    let ended: Vec<SecondaryShell> = cpu.secondary_shells.extract_if(.., ended).collect();
+    let files = ended.into_iter().filter_map(|mut shell| shell.own_files.take());
+    for sft in files.flatten().flatten() {
+        cpu.bus.disk.close_file(sft);
+    }
 }
 
 /// Whether the COMMAND.COM of the process `psp` runs and waits for a key

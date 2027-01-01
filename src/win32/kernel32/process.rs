@@ -422,11 +422,13 @@ fn spawn_in(
         let shares = !own_console && crate::win16::current_task(cpu).is_none();
         let console = process(cpu).console.0.filter(|_| shares);
         let given = &environment;
-        // Those of STARTUPINFO, or else the caller's own; none for a Win16
-        // task's DOS program.
+        // Those of STARTUPINFO, or else the caller's own, but not in a
+        // console of its own (cases c1 to c8 of
+        // fixtures/probe-dos-starts-windows); none for a Win16 task's DOS
+        // program.
         let std = if gives_std_handles(&startup) {
             [0, 1, 2].map(|i| startup_handle(&startup, i))
-        } else if crate::win16::in_win16(cpu) {
+        } else if own_console || crate::win16::in_win16(cpu) {
             [0; 3]
         } else {
             process(cpu).std

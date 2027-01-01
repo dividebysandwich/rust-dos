@@ -280,6 +280,9 @@ fn get_exit_code(cpu: &mut Cpu, args: &[u32], process: bool) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_HANDLE);
         return Some(FALSE);
     };
+    let object = object::resolve(cpu, args[0]);
+    let ends = object.and_then(|id| crate::win32::dosvm::ending(&cpu.bus.win32, id));
+    let code = code.or(ends.filter(|_| process));
     cpu.bus
         .guest_write_32(args[1], code.unwrap_or(STILL_ACTIVE));
     if cpu.bus.guest_faulted() {

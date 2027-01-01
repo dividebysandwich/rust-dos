@@ -69,12 +69,12 @@ pub struct Children {
     aside: bool,
     /// The text it had on the screen, while the Windows programs have
     /// that.
-    text: Option<TextScreen>,
+    pub(super) text: Option<TextScreen>,
 }
 
 /// A text mode's screen.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-struct TextScreen {
+pub(super) struct TextScreen {
     mode: u8,
     /// The rows, less one, and the lines of a character.
     rows: u8,
@@ -416,8 +416,8 @@ fn std_object(cpu: &mut Cpu, psp: u16, handle: u16, console: bool) -> Option<u32
     let device = cpu.bus.disk.handle_device(sft);
     let mut access = GENERIC_READ | GENERIC_WRITE;
     let share = match device {
+        Some(CharDevice::Con) | None => 3,
         Some(_) => 3 | object::CONSOLE_DEVICE,
-        None => 3,
     };
     if device == Some(CharDevice::Pipe) {
         let pipe = standard::pipe(cpu, sft)?;
@@ -488,6 +488,8 @@ pub fn stand_aside(cpu: &mut Cpu) -> bool {
         || !*cpu.bus.win32.dosvm.desktop_wanted
         || !cpu.bus.video_mode.is_text()
         || !shown
+        // Another DOS program that runs keeps the screen (`give_screen`).
+        || other(&cpu.bus.win32).is_some()
     {
         return false;
     }
@@ -672,11 +674,14 @@ pub fn take_screen(cpu: &mut Cpu) -> Option<bool> {
 
 impl Session {
     /// The DOS program ended: the objects of the Windows programs it
-    /// started go.
+    /// started go, and the console it ran in.
     pub(super) fn let_go(&mut self, win32: &mut crate::win32::Win32) {
         let children = std::mem::take(&mut *self.children);
         for id in children.waits_for.into_iter().chain(children.windowed) {
             win32.objects.release(id);
+        }
+        if let Some(console) = self.console.take() {
+            win32.objects.release(console);
         }
     }
 

@@ -1814,6 +1814,15 @@ pub fn print_console(cpu: &mut Cpu, text: &[u8]) {
     }
 }
 
+/// Run `print` with the shell's standard output on the console, as for a
+/// built-in command whose output goes to CON.
+pub fn on_console<T>(cpu: &mut Cpu, print: impl FnOnce(&mut Cpu) -> T) -> T {
+    let output = cpu.shell_files[1].take();
+    let result = print(cpu);
+    cpu.shell_files[1] = output;
+    result
+}
+
 /// Print `s` as COMMAND.COM writes to its standard error, which a `>` on
 /// the command line leaves alone.
 pub fn print_error(cpu: &mut Cpu, s: &str) {

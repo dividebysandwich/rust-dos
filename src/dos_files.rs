@@ -406,8 +406,7 @@ pub fn device_info(device: CharDevice, sft: u16) -> u16 {
         CharDevice::Nul if sft == SFT_PRN => 0xA0C0,
         CharDevice::Prn => 0xA0C0,
         CharDevice::Nul => 0x80C4,
-        // A file that isn't written, on C:.
-        CharDevice::Pipe => 0x0042,
+        CharDevice::Pipe => 0x80E0,
         CharDevice::Com1 | CharDevice::Com2 | CharDevice::Com3 | CharDevice::Com4 => 0x80C0,
     }
 }

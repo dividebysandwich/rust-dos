@@ -403,6 +403,44 @@ fn wait_com(ticks: i32) -> Vec<u8> {
     com
 }
 
+/// A DOS program (a COM file) that writes "2" with AH=02h, "6" with AH=06h
+/// and "9" with AH=09h.
+fn puts_com() -> Vec<u8> {
+    vec![
+        0xB2, b'2', 0xB4, 0x02, 0xCD, 0x21, // MOV DL, '2'; AH=02h
+        0xB2, b'6', 0xB4, 0x06, 0xCD, 0x21, // MOV DL, '6'; AH=06h
+        0xBA, 0x15, 0x01, 0xB4, 0x09, 0xCD, 0x21, // MOV DX, 115h; AH=09h
+        0xCD, 0x20, // INT 20h
+        b'9', b'$',
+    ]
+}
+
+/// A DOS program (a COM file) that writes, with AH=02h, the characters that
+/// AH=08h, 07h and 06h give it, after "1" if AH=0Bh finds one, and reads one
+/// with AH=01h and a line with AH=0Ah.
+fn keys_com() -> Vec<u8> {
+    let mut a = CodeAssembler::new(16).unwrap();
+    for function in [0x0B, 0x08, 0x07, 0x06] {
+        a.mov(dl, 0xFF).unwrap();
+        a.mov(ah, function).unwrap();
+        a.int(0x21).unwrap();
+        a.mov(dl, al).unwrap();
+        if function == 0x0B {
+            a.add(dl, b'2' as i32).unwrap();
+        }
+        a.mov(ah, 2).unwrap();
+        a.int(0x21).unwrap();
+    }
+    a.mov(ah, 1).unwrap();
+    a.int(0x21).unwrap();
+    a.mov(byte_ptr(0x200), 20).unwrap();
+    a.mov(dx, 0x200).unwrap();
+    a.mov(ah, 0x0A).unwrap();
+    a.int(0x21).unwrap();
+    a.int(0x20).unwrap();
+    a.assemble(0x100).unwrap()
+}
+
 /// A batch file of `lines`, with ECHO off.
 fn batch(lines: &[&str]) -> Vec<u8> {
     format!("@echo off\r\n{}\r\n", lines.join("\r\n")).into_bytes()
@@ -1213,7 +1251,8 @@ fn a_batch_file_waits_for_another_dos_boxs_file() {
 
 /// TerminateProcess of a DOS program that a console program started in its
 /// DOS box gives it the exit code at once, but the program runs to its end,
-/// and the batch file of the box goes on after that (case r8).
+/// and the batch file of the box goes on after that (cases r5, r8 and
+/// r10).
 #[test]
 fn a_dos_program_in_its_starters_box_runs_to_its_end() {
     let kills = Program {
@@ -1236,7 +1275,8 @@ fn a_dos_program_in_its_starters_box_runs_to_its_end() {
 
 /// A pipe that CreateProcessA gives as the standard output gets what a batch
 /// file, and the console program that this starts, write, and its reader
-/// finds the end once they have ended (cases h6 and h8). A DOS program's
+/// finds the end once they have ended (cases h6 and h8). So does what a DOS
+/// program writes with AH=02h, 06h and 09h (case p1). A DOS program's
 /// output goes to the file that its starter's own does (case hb).
 #[test]
 fn a_dos_program_has_the_standard_handles_of_its_starter() {
@@ -1253,13 +1293,14 @@ fn a_dos_program_has_the_standard_handles_of_its_starter() {
     let files = [
         ("C.EXE", CONSOLE.build()),
         ("N.EXE", inner.build()),
-        ("B.BAT", batch(&["echo first", "N>OUT.TXT", "C"])),
+        ("PUTS.COM", puts_com()),
+        ("B.BAT", batch(&["echo first", "PUTS", "N>OUT.TXT", "C"])),
         ("B2.BAT", batch(&["echo second"])),
     ];
     let mut machine = machine("dos_child_pipe", t, &files);
     assert!(!machine.run_until(|_| false));
     let log = machine.log();
-    assert!(log.contains("T got 00\r\nfirst\r\nout C\r\nT ends"), "{log}");
+    assert!(log.contains("T got 00\r\nfirst\r\n269out C\r\nT ends"), "{log}");
     assert_eq!(machine.file("OUT.TXT"), "out N\r\nsecond\r\n");
 }
 
@@ -1346,4 +1387,108 @@ fn shell_execute_gives_a_batch_file_a_dos_box_of_its_own() {
     ];
     let log = machine("dos_child_shell", starter("C:\\B.BAT"), &files).finish();
     assert!(log.iter().any(|line| line == "[]"), "{log:?}");
+}
+
+/// DOS's console input functions read the file that is the standard input,
+/// and echo to the standard output (case i1). They read the keyboard, which
+/// has nothing here.
+#[test]
+fn dos_console_input_reads_the_standard_input() {
+    let files = [
+        ("KEYS.COM", keys_com()),
+        ("IN.TXT", b"abcdline\r\n".to_vec()),
+        ("B.BAT", batch(&["KEYS<IN.TXT>OUT.TXT"])),
+    ];
+    let mut machine = machine("dos_child_keys", starter("C:\\B.BAT"), &files);
+    assert!(!machine.run_until(|_| false));
+    assert_eq!(machine.file("OUT.TXT"), "1abcdline\r");
+}
+
+/// The commands of a COMMAND.COM with files as its standard handles: CON is
+/// the screen all the same, CLS leaves that alone, PAUSE and SORT read the
+/// file that the lines come from, and what a line has past its longest
+/// length goes. A Ctrl+Z ends the lines.
+#[test]
+fn a_command_coms_built_ins_use_its_files() {
+    let long = format!("rem {}echo tail>>C:\\LOG.TXT\r\n", "x".repeat(130));
+    let lines = [
+        "@echo off\r\necho shown>CON\r\ncls\r\npause\r\nkecho after\r\n",
+        &long,
+        "sort\r\nzz\r\nyy\r\n\x1Aecho never\r\n",
+    ];
+    let files = [
+        ("IN.TXT", lines.concat().into_bytes()),
+        ("B.BAT", batch(&["COMMAND <IN.TXT >OUT.TXT", "echo done>>C:\\LOG.TXT", "pause"])),
+    ];
+    let mut machine = machine("dos_child_built_ins", starter("C:\\B.BAT"), &files);
+    assert!(machine.run_until(|m| m.log().contains("done")));
+    let (text, out) = (machine.text(), machine.file("OUT.TXT"));
+    assert!(text.contains("shown") && !text.contains("after"), "{text}");
+    assert!(!out.contains("\r\nshown") && out.contains("\x1B[2J"), "{out:?}");
+    assert!(out.contains("after\r\n"), "{out:?}");
+    assert!(out.contains("yy\r\nzz\r\n") && !out.contains("never"), "{out:?}");
+    assert!(!machine.log().contains("tail"));
+}
+
+/// Two DOS boxes go on taking turns after the last Windows program has
+/// ended: one waits for the other's file.
+#[test]
+fn dos_boxes_take_turns_after_the_last_windows_program() {
+    let leaves = |name, command| Program {
+        name,
+        console: false,
+        start: Some(command),
+        waits: false,
+        ms: 0,
+        ..CONSOLE
+    };
+    let files = [
+        ("O.EXE", leaves('O', "C:\\B2.BAT").build()),
+        ("WAIT.COM", wait_com(180)),
+        ("B.BAT", batch(&["O", "WAIT", "if not errorlevel 1 echo came>>C:\\LOG.TXT"])),
+        ("B2.BAT", batch(&["echo there>C:\\FILE.TXT"])),
+    ];
+    let log = machine("dos_child_alone", leaves('T', "C:\\B.BAT"), &files).finish();
+    assert!(log.iter().any(|line| line == "came"), "{log:?}");
+}
+
+/// TerminateProcess of a DOS box whose text gave way to the window of its
+/// program, while another box waits for a console program too: the text
+/// screen is there again for that one.
+#[test]
+fn the_end_of_a_dos_box_beside_another_gives_the_screen_back() {
+    let other = Program {
+        name: 'O',
+        console: false,
+        start: Some("C:\\B2.BAT"),
+        kill_after: Some(2000),
+        waits: false,
+        ms: 0,
+        ..CONSOLE
+    };
+    let shows = Program {
+        name: 'S',
+        window: true,
+        ms: 9000,
+        ..CONSOLE
+    };
+    let starts = Program {
+        start: Some("C:\\O.EXE"),
+        waits: false,
+        ms: 4000,
+        ..CONSOLE
+    };
+    let files = [
+        ("C.EXE", starts.build()),
+        ("O.EXE", other.build()),
+        ("S.EXE", shows.build()),
+        ("B.BAT", batch(&["C", "echo first box", "echo done>>C:\\LOG.TXT", "pause"])),
+        ("B2.BAT", batch(&["S"])),
+    ];
+    let mut machine = machine("dos_child_text_back", starter("C:\\B.BAT"), &files);
+    assert!(machine.run_until(|m| m.log().contains("S C:") && m.shows_windows()));
+    assert!(machine.run_until(|m| m.log().contains("done")));
+    machine.run_for(300);
+    assert!(machine.cpu.bus.video_mode.is_text());
+    assert!(machine.text().contains("first box"), "{}", machine.text());
 }

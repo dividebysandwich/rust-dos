@@ -1338,9 +1338,13 @@ CREATE_NEW_CONSOLE or DETACHED_PROCESS, which make a new DOS box.
 The files and pipes that STARTF_USESTDHANDLES names, or that the caller has
 as its own standard handles, are the DOS program's handles 0 to 2, and so
 those of a batch file's commands and programs
-(`src/win32/dosvm/standard.rs`). A pipe is a device in DOS's file table
-(`CharDevice::Pipe`), and a DOS program that reads one waits until something
-comes or no writer is left. The pages of the
+(`src/win32/dosvm/standard.rs`). A program in a new DOS box
+(CREATE_NEW_CONSOLE, DETACHED_PROCESS, ShellExecute, START) doesn't get the
+caller's own. A pipe is a device in DOS's file table (`CharDevice::Pipe`),
+and a DOS program that reads one waits until something comes or no writer is
+left. DOS's console input functions read the file or pipe that is handle 0.
+
+The pages of the
 Windows programs' memory pool that no program has used yet go back to the
 XMS pool while the program runs, for its DPMI host and XMS memory (a DOS
 extender such as DOS/4GW needs some), as Windows 98's VMM gives a DOS
@@ -1418,10 +1422,14 @@ is a program of the built-in Windows (`src/win32/start.rs`,
 **Several DOS boxes** run at once, in turns (`rotate`), as on Windows 98 SE.
 `State::under` has the DOS programs whose turn it isn't. They share the first
 megabyte and the screen here, so one starts beside another only while that
-is in a text mode, in real mode without a DPMI host, and leaves 256 KB of
-conventional memory (`fits_beside`). Else it starts when the other has
-ended, or waits for a console program. In one DOS box one DOS program runs
-at a time: the one started last (`Session::dos_box`, `is_last`).
+is in a text mode, in real mode without a DPMI host or an EMS page mapped,
+and leaves 256 KB of conventional memory (`fits_beside`). Else it starts
+when the other has ended. At most five run (`MOST_BOXES`). In one DOS box
+one DOS program runs at a time (`Session::dos_box`): one that the console
+program of another started runs while that waits (`is_last`), and a second
+one that a console program starts begins after the first has ended
+(`held_back`). They go on in turns when the last Windows program has ended
+(`turn_alone`).
 
 The memory lent to a DOS program is taken back for a Windows program that it
 starts, as far as it is still free. It is lent again after a console

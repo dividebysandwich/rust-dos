@@ -793,7 +793,11 @@ pub fn run_command_line(cpu: &mut Cpu, cmd: &str) {
     };
     // A built-in that runs another command line hands on all of it.
     let given = if crate::command::runs_a_line(command) { tail } else { args };
-    let builtin = CommandDispatcher::new().dispatch(cpu, command, given);
+    let run = |cpu: &mut Cpu| CommandDispatcher::new().dispatch(cpu, command, given);
+    let builtin = match to_console {
+        true => crate::video::on_console(cpu, run),
+        false => run(cpu),
+    };
     cpu.bus.log_listing_notes();
     if builtin
         && redirect.input.is_some()
@@ -1007,7 +1011,11 @@ fn split_redirections(line: &str) -> (String, Redirections) {
 fn write_redirected(cpu: &mut Cpu, redirect: &Redirections, captured: &[u8]) {
     let Some((path, append)) = &redirect.output else { return };
     match crate::disk::char_device(path) {
-        Some(crate::disk::CharDevice::Con) => return crate::video::print_console(cpu, captured),
+        Some(crate::disk::CharDevice::Con) => {
+            return crate::video::on_console(cpu, |cpu| {
+                crate::video::print_console(cpu, captured)
+            });
+        }
         Some(device) => {
             if let Some(n) = device.com_port() {
                 for &byte in captured {
@@ -1247,7 +1255,8 @@ pub fn find_program(cpu: &Cpu, command: &str) -> Option<String> {
     }
     let path = cpu.get_env("PATH").unwrap_or("");
     // Windows starts DOS with its own folders in PATH, for NOTEPAD and
-    // START, say. PATH here is the user's, so they come after it.
+    // START, say (case CP.OUT of fixtures/probe-dos-starts-windows). PATH
+    // here is the user's, so they come after it.
     let windows = if cpu.bus.win32.enabled { "C:\\WINDOWS;C:\\WINDOWS\\COMMAND" } else { "" };
     let dirs = path.split(';').chain(windows.split(';'));
     dirs.map(str::trim).filter(|dir| !dir.is_empty()).find_map(|dir| {

@@ -155,7 +155,8 @@ fn write(cpu: &mut Cpu, id: u32, buffer: u32, n: u32) -> Option<Result<u32, u32>
     else {
         unreachable!()
     };
-    let space = *capacity - (data.len() as u32 - *head);
+    // A DOS program puts all that it writes there (dosvm/standard.rs).
+    let space = capacity.saturating_sub(data.len() as u32 - *head);
     let count = space.min(n.saturating_sub(sent)).min(file::CHUNK);
     if count == 0 {
         return wait(cpu);
