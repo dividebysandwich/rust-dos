@@ -173,7 +173,7 @@ fn send(args: &Args, report: ReportArgs) -> Result<(), String> {
     let touch_lines: String = (about.touch.lines().iter())
         .map(|(key, value)| format!("\n{key}={value}"))
         .collect();
-    // A CD drive's `-pregap unreadable` goes as `cd_pregap`.
+    // A CD drive's `-pregap` goes as `cd_pregap`.
     let settings = almanac::with_drives_pregap(&settings, drives.iter().map(|d| &d.opts));
     let settings = almanac::report_settings(&settings, home.as_deref());
     if report.dry_run {

@@ -199,7 +199,11 @@ fn a_file_1_11_0_wrote_whole_keeps_its_values() {
         let before = config(text);
         assert!(before.errors.is_empty(), "{:?}", before.errors);
         let warnings = before.warnings.clone();
-        let raw_before = entries(&Settings::from_config(&before), None);
+        let mut raw_before = entries(&Settings::from_config(&before), None);
+        // The one default that is another since: the file's `zeros` was
+        // nobody's choice, and follows it.
+        let pregap = raw_before.iter_mut().find(|e| e.1 == "cd_pregap").unwrap();
+        assert_eq!(pregap.2.replace("auto".to_string()).as_deref(), Some("zeros"));
         let loaded = Settings::from_config(&before.as_main(""));
         assert_eq!(entries(&loaded, None), raw_before);
         assert!(loaded.chosen.0.is_empty(), "{:?}", loaded.chosen);
@@ -222,6 +226,11 @@ fn a_file_1_11_0_wrote_whole_keeps_its_values() {
             assert_eq!(has_key(&file, section, key), !unwritten, "{key}: {saved}");
         }
     }
+
+    // Chosen after the file, it stays.
+    let over = "[emulator]\ncd_pregap=zeros\n";
+    let chosen = Settings::from_config(&config(&format!("{plain}\n{over}")).as_main(over));
+    assert_eq!(chosen.disk.cd_pregap, crate::diskio::CdPregap::Zeros);
 
     // One setting saved on its own leaves the others unchosen too.
     let loaded = Settings::from_config(&config(plain).as_main(""));

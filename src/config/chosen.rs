@@ -310,10 +310,17 @@ impl Config {
     /// that an earlier rust-dos wrote whole, the settings that equal the
     /// default count as chosen by nobody, though somebody may have picked
     /// one: the file doesn't say. A card that another left no room for
-    /// isn't at the default in the file (`no_room`).
+    /// isn't at the default in the file (`no_room`). `cd_pregap` was
+    /// written as `zeros`, its default until 1.11.2, so that follows
+    /// today's default too.
     pub fn as_main(mut self, over: &str) -> Config {
         if self.whole_before_default(over) {
             let chosen = &said_in(over) | &self.no_room;
+            use crate::diskio::CdPregap;
+            let pregap = ("emulator", "cd_pregap");
+            if self.disk.cd_pregap == CdPregap::Zeros && !chosen.contains(&pregap) {
+                self.disk.cd_pregap = CdPregap::default();
+            }
             self.named = &self.named & &chosen;
         }
         self

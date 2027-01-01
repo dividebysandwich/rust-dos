@@ -894,18 +894,23 @@ pub fn report_settings(
     map
 }
 
-/// `settings` with `cd_pregap=unreadable` where a CD drive of `drives`
-/// has `-pregap unreadable` and they don't say so themselves: the almanac
-/// takes no drives, and a profile may set the pregap on the drive's line
-/// alone.
+/// `settings` with the `-pregap` that a CD drive of `drives` has as their
+/// `cd_pregap`, `unreadable` before `zeros` where the drives differ: the
+/// almanac takes no drives, and a profile may set the pregap on the
+/// drive's line alone. A `cd_pregap` of `zeros` or `unreadable` stays where
+/// the drives say nothing else than `zeros`.
 pub fn with_drives_pregap<'a>(
     settings: &Settings,
     drives: impl IntoIterator<Item = &'a crate::disk::MountOptions>,
 ) -> Settings {
     use crate::diskio::CdPregap;
     let mut settings = settings.clone();
-    if drives.into_iter().any(|o| o.pregap == Some(CdPregap::Unreadable)) {
-        settings.disk.cd_pregap = CdPregap::Unreadable;
+    for drive in drives {
+        match (drive.pregap, settings.disk.cd_pregap) {
+            (Some(CdPregap::Unreadable), _) => settings.disk.cd_pregap = CdPregap::Unreadable,
+            (Some(CdPregap::Zeros), CdPregap::Auto) => settings.disk.cd_pregap = CdPregap::Zeros,
+            _ => {}
+        }
     }
     settings
 }
@@ -2169,7 +2174,7 @@ mod tests {
         };
         let default = Settings::default();
         for p in [CdPregap::Zeros, CdPregap::Unreadable] {
-            let other = if p == CdPregap::Zeros { CdPregap::Unreadable } else { CdPregap::Zeros };
+            let other = if p == CdPregap::Zeros { CdPregap::Unreadable } else { CdPregap::Auto };
             let mut base = Settings::default();
             base.disk.cd_pregap = other;
             let layered = layer(&base, &[&setting(p.name())], None);
@@ -2178,7 +2183,7 @@ mod tests {
             assert_eq!(reported["emulator"]["cd_pregap"], p.name());
         }
         let bad = setting("ones");
-        assert_eq!(layer(&default, &[&bad], None).disk.cd_pregap, CdPregap::Zeros);
+        assert_eq!(layer(&default, &[&bad], None).disk.cd_pregap, CdPregap::Auto);
         // A profile that sets it on a CD drive's line alone reports it.
         let line = |pregap| MountOptions {
             pregap,
@@ -2190,6 +2195,10 @@ mod tests {
         assert_eq!(reported["emulator"]["cd_pregap"], "unreadable");
         let drives = [line(None), line(Some(CdPregap::Zeros))];
         assert_eq!(with_drives_pregap(&default, &drives).disk.cd_pregap, CdPregap::Zeros);
+        // `auto` says nothing that the almanac needs to hear.
+        let drives = [line(None), line(Some(CdPregap::Auto))];
+        let reported = report_settings(&with_drives_pregap(&default, &drives), None);
+        assert!(reported.get("emulator").is_none_or(|e| !e.contains_key("cd_pregap")));
     }
 
     #[test]
