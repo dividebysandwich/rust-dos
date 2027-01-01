@@ -211,6 +211,36 @@ fn a_mode_set_at_the_prompt_leaves_the_shell_alone() {
 }
 
 #[test]
+fn a_program_ending_mid_batch_leaves_its_mode_to_the_next_command() {
+    // 688 Attack Sub: TITLE.EXE sets the chosen mode (13h for VGA) and
+    // exits with it as its exit code; 688.BAT runs GAME next, which
+    // never sets a mode and draws to A000h as it finds it. DOS keeps
+    // the mode a program ended in, so the shell's return must leave it
+    // while batch lines remain, and only the prompt resets it.
+    let base = scratch("mode_inherit", &["c"]);
+    let mut cpu = Cpu::new(base.join("c"));
+    cpu.load_shell();
+    cpu.batch.append_lines(["GAME 4", "EXIT"]);
+    rust_dos::interrupts::int10::set_mode(&mut cpu, 0x13);
+    assert_eq!(cpu.bus.video_mode, rust_dos::video::VideoMode::Graphics320x200);
+    assert_eq!(cpu.bus.read_8(0x0449), 0x13);
+
+    cpu.load_shell();
+    assert_eq!(
+        cpu.bus.video_mode,
+        rust_dos::video::VideoMode::Graphics320x200,
+        "the batch file's next command inherits the mode"
+    );
+    assert_eq!(cpu.bus.read_8(0x0449), 0x13);
+
+    // With the batch file over, the prompt is shown in text mode again.
+    cpu.batch.clear();
+    rust_dos::shell::prompt(&mut cpu);
+    assert_eq!(cpu.bus.video_mode, rust_dos::video::VideoMode::Text80x25Color);
+    assert_eq!(cpu.bus.read_8(0x0449), 0x03);
+}
+
+#[test]
 fn another_video_card_keeps_the_prompt_where_it_was() {
     use rust_dos::video::adapter::{Adapter, VideoSetup};
     let base = scratch("switch", &["c"]);
