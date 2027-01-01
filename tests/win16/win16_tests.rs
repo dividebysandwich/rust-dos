@@ -318,20 +318,6 @@ fn a_real_mode_handler_a_task_set_runs_for_its_int() {
     assert_eq!(exit, 0x42, "{log}");
 }
 
-#[test]
-fn an_int_0_instruction_of_a_task_doesnt_run_doss_handler() {
-    // DOS's handler is in low memory, where a program's would be. It ends
-    // the running DOS program, and with it Windows.
-    let mut code = Code::new();
-    code.emit(&[
-        0xCD, 0x00, // int 0
-        0xB0, 0x07, // mov al,7
-    ])
-    .exit_al();
-    let (exit, log) = run("int_0", program(&code, CODE));
-    assert_eq!(exit, 7, "{log}");
-}
-
 /// A program with the module flags `module_flags` that calls its
 /// exported function through MakeProcInstance's thunk, kept at 10h of
 /// its data segment, with DS 0. It passes MakeProcInstance its instance

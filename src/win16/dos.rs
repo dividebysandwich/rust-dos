@@ -379,11 +379,10 @@ pub fn interrupt(cpu: &mut Cpu, vector: u8, mut ctx: Context) {
 /// Whether the real-mode vector table's handler of `vector` is in RAM,
 /// in conventional memory or an upper memory block: a DOS program's, a
 /// driver's or a task's own (through __0000H), which only runs in real
-/// mode. The built-in BIOS's and DOS's handlers are in the ROMs, apart
-/// from that of INT 00h in DOS's data segment, and their services are
-/// called here directly. Windows reflects every software interrupt its
-/// protected-mode code doesn't handle to the vector table; only those of
-/// programs are reflected here.
+/// mode. The built-in BIOS's and DOS's handlers are in the ROMs, and
+/// their services are called here directly. Windows reflects every
+/// software interrupt its protected-mode code doesn't handle to the
+/// vector table; only those of programs are reflected here.
 ///
 /// Windows translates the services whose buffers are in segment
 /// registers (the video BIOS, the disk, INT 15h, the mouse, VDS) and
@@ -398,8 +397,7 @@ fn hooked_in_real_mode(cpu: &Cpu, vector: u8) -> bool {
     let handler = cpu.bus.read_32(vector as usize * 4);
     let linear = ((handler >> 16) * 16 + (handler & 0xFFFF)) as usize;
     let video = 0xA0000..0xC0000;
-    let doss = linear == crate::dos_data::address(crate::dos_data::DIVIDE_ENTRY);
-    handler != 0 && !doss && !video.contains(&linear) && !crate::bus::Bus::is_rom(linear)
+    handler != 0 && !video.contains(&linear) && !crate::bus::Bus::is_rom(linear)
 }
 
 /// Go on with the task's context `ctx`, at level 3.
