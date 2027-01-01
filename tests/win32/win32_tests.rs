@@ -34582,9 +34582,8 @@ fn wnaspi32_reads_a_lost_pregap_by_the_program_s_safedisc() {
         ("new", one(&new), None, FAILS),
         ("new_zeros", one(&new), Some(Zeros), READS),
         ("old_unreadable", one(&old), Some(Unreadable), FAILS),
-        // A helper that the protected program starts goes by that one, and
-        // a protected program by its own version.
-        ("helper", two(&new, &[]), None, FAILS),
+        // Each goes by its own file, whatever started it.
+        ("child", two(&new, &[]), None, READS),
         ("launched", two(&[], &new), None, FAILS),
         ("own", two(&new, &old), None, READS),
     ];

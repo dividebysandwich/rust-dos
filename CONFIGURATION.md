@@ -5761,18 +5761,18 @@ drive whose line doesn't have `-pregap`. Both take:
   they did from the pressed disc that a real drive was tested with.
 * `unreadable`: they fail, as other sectors a drive can't read do.
 * `auto`, the default: the program that reads them decides. The discs of
-  SafeDisc 2.80 and later hold data there, which the image lost, so they
-  fail for a game with that protection (The Sims 2, IGI 2: Covert
-  Strike). They read as zeros for a game with an earlier SafeDisc and for
-  every other program. An image that keeps some of the pregap decides by
+  SafeDisc 2.80 and later are taken to hold data there, which the image
+  lost, so they fail for a game with that protection (The Sims 2, IGI 2:
+  Covert Strike). They read as zeros for a game with an earlier SafeDisc
+  and for every other program. An image that keeps some of the pregap decides by
   itself: the sectors before those it keeps read as zeros.
 
 With `auto`, the log file says what a program got and why, once it reads
 the pregap. Rust-DOS finds the version in the program that the built-in
 Windows starts, so `auto` is the same as `zeros` in a booted system, such
-as a Windows 98 image, and for DOS programs: set `unreadable` there if a
-game with SafeDisc 2.80 or later crashes as it starts or asks for its
-disc.
+as a Windows 98 image, and for DOS programs. If a game with SafeDisc 2.80
+or later crashes as it starts or asks for its disc there, try
+`unreadable`.
 
 ```ini
 [drives]

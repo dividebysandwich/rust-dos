@@ -496,7 +496,7 @@ pub struct Process {
     pub(crate) shfolder_newer: Option<bool>,
     /// What it gets for a first pregap that a CD image lacks, decided at
     /// its first command to such a disc (cd_pregap.rs). A save state
-    /// doesn't keep it: the program's file gives it again.
+    /// doesn't keep it: the program's file says it again.
     cd_pregap: Option<cd_pregap::Reader>,
     /// The version of Windows its header says it was made for, as
     /// major << 16 | minor.

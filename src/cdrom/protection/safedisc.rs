@@ -22,25 +22,26 @@
 //! name at the start of the field ("ImgBurn v2.5.8.0"), and so does a copy
 //! burned from it: no drive or emulator can make such an image pass.
 //!
-//! SafeDisc 2.80 and later also read data mastered in the first track's
-//! pregap, before sector 0. On IGI 2: Covert Strike's first disc (SafeDisc
-//! 2.80.010), 24 sectors from LBA -72 to -3 have their last data byte set
-//! and valid EDCs. The protection reads LBA -73 to -3 with READ CD MSF, one
-//! sector at a time, and with zeros there, as a drive reads a pressed
-//! disc's empty pregap, its loader fails: the game crashes at start or asks
-//! for its disc (#4223). Disc images leave that pregap out. redumper reads
-//! it and writes it as `<name> (Track 0).bin`, which rust-dos reads beside
-//! a CUE sheet of the same name (`CdImage`). Devastation's disc (2.90.040)
-//! has data there too. With an image that lost it, both games and The Sims
-//! 2 (3.20.024) end with a page fault when those sectors read as zeros, and
-//! start when they fail. An earlier version's loader reads them too: Black
-//! & White's (2.10.030) faults when they fail and starts with zeros
-//! (#3323), and redumper read the pregap of Sanity's disc (1.50.020) from
-//! LBA -134 on and found only zeros there. So the program's version says
-//! what an image without the pregap lost (`Mark`, `win32::cd_pregap`). The
-//! newest version known to run with zeros is 2.51.021 (Renegade), and no
-//! disc of one between that and 2.80 has been looked at: those are taken
-//! for earlier ones.
+//! SafeDisc 2.80 and later also read the first track's pregap, before
+//! sector 0, where its mastering put data. On IGI 2: Covert Strike's first
+//! disc (SafeDisc 2.80.010), 24 sectors from LBA -72 to -3 have their last
+//! data byte set and valid EDCs. The protection reads LBA -73 to -3 with
+//! READ CD MSF, one sector at a time, and with zeros there its loader
+//! fails: the game crashes at start or asks for its disc (#4223). Disc
+//! images leave that pregap out. redumper reads it and writes it as `<name>
+//! (Track 0).bin`, which rust-dos reads beside a CUE sheet of the same name
+//! (`CdImage`).
+//!
+//! What is known of the versions' discs
+//! (`tests/devices/data/cd-pregap-rips.md`): those of 2.80.010 and of
+//! 2.90.040 (Devastation) have data there, and that of 1.50.020 (Sanity:
+//! Aiken's Artifact) is empty. No other version's disc has been read, so
+//! the line at 2.80 is drawn by how games run from images without the
+//! pregap: with 2.80.010, 2.90.040 and 3.20.024 (The Sims 2) they end with
+//! a page fault when those sectors read as zeros, and start when they fail,
+//! while Black & White (2.10.030) starts with zeros and faults when they
+//! fail (#3323). A version between those of Black & White and IGI 2 is
+//! taken for an earlier one (`Mark`, `win32::cd_pregap`).
 
 use super::Pregap;
 use crate::cdrom::DATA_SECTOR;
@@ -55,16 +56,19 @@ const VERSION_AT: [usize; 2] = [20, 32];
 /// The sections SafeDisc 2 and later add to the program
 /// (`Protection/Macrovision.SafeDisc.cs`).
 const SECTIONS: [&str; 2] = ["stxt774", "stxt371"];
-/// The first version whose discs are known to hold data in the first
-/// track's pregap.
+/// The first version whose discs are taken to hold data in the first
+/// track's pregap (see the module comment).
 const PREGAP_DATA: (u32, u32, u32) = (2, 80, 0);
 
 /// What a program file says of the SafeDisc that protects it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mark {
     Version(u32, u32, u32),
-    /// SafeDisc's sections without the signature, which later versions
-    /// left out.
+    /// SafeDisc's two sections without the signature. One program is known
+    /// to be so, Need for Speed Underground 2's of 2004, and it starts as
+    /// those of the later versions do. Every other program looked at that
+    /// has the sections, of versions from 2.05.030 to 3.20.024, has the
+    /// signature too.
     NoVersion,
 }
 
@@ -83,12 +87,12 @@ impl Mark {
                 }
             }
         }
-        let marked = headers.sections.iter().any(|s| SECTIONS.contains(&s.name.as_str()));
-        marked.then_some(Mark::NoVersion)
+        let marked = |name: &&str| headers.sections.iter().any(|s| s.name == *name);
+        SECTIONS.iter().all(marked).then_some(Mark::NoVersion)
     }
 
-    /// Whether the discs of this version hold data in the first track's
-    /// pregap.
+    /// Whether the discs of this version are taken to hold data in the
+    /// first track's pregap.
     pub fn has_pregap_data(self) -> bool {
         match self {
             Mark::Version(major, minor, build) => (major, minor, build) >= PREGAP_DATA,
@@ -103,7 +107,7 @@ impl std::fmt::Display for Mark {
             Mark::Version(major, minor, build) => {
                 write!(f, "SafeDisc {major}.{minor:02}.{build:03}")
             }
-            Mark::NoVersion => f.write_str("a later SafeDisc, which names no version"),
+            Mark::NoVersion => f.write_str("a SafeDisc that names no version, as later ones do"),
         }
     }
 }
@@ -234,7 +238,7 @@ mod tests {
 
     #[test]
     fn a_program_s_version_tells_of_the_pregap() {
-        // Versions of games, each with what their discs hold there.
+        // Versions of games, and whether their discs are taken to hold data.
         let versions = [
             ([1, 50, 20], 20, false, "SafeDisc 1.50.020"),
             ([2, 10, 30], 32, false, "SafeDisc 2.10.030"),
@@ -248,7 +252,7 @@ mod tests {
             assert_eq!(mark, Mark::Version(numbers[0], numbers[1], numbers[2]));
             assert_eq!((mark.has_pregap_data(), mark.to_string().as_str()), (data, name));
         }
-        // Its sections without a version are a later one's.
+        // Its two sections without a version are taken for a later one's.
         let mark = Mark::of(&protected(None, true)).unwrap();
         assert!(mark == Mark::NoVersion && mark.has_pregap_data());
         assert_eq!(Mark::of(&protected(None, false)), None);

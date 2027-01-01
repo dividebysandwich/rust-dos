@@ -194,8 +194,8 @@ impl CdSpeed {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CdPregap {
     /// By the program that reads them (`win32::cd_pregap`): as sectors a
-    /// drive can't read for one whose disc holds data there, which the
-    /// image lost, and as zeros for any other.
+    /// drive can't read for one whose disc is taken to hold data there,
+    /// which the image lost, and as zeros for any other.
     #[default]
     Auto,
     /// As a pressed disc's sectors of zeros.

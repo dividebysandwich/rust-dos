@@ -23,7 +23,7 @@ keep a disc as it is.
    SafeDisc 2.80 and later, mount the `.cue` with the file redumper wrote
    as `archival/<name> (Track 0).bin` copied beside it, where there is
    one and `bincue-split` leaves it out. On the built-in Windows the
-   check passes without that file too.
+   games tried pass the check without that file too.
 4. Start the game. If the check fails, see [When the check
    fails](#when-the-check-fails).
 
@@ -87,27 +87,27 @@ What each image keeps:
   keeps it, even one that writes an ISO. An image built from the disc's
   files, as a burning tool makes one from a folder, doesn't (see [When
   the check fails](#when-the-check-fails)).
-- SafeDisc 2.80 and later also read data mastered in the first track's
-  pregap, the sectors before sector 0, which most disc images leave out (IGI
-  2: Covert Strike, #4223). Given zeros there, the game crashes at start or
-  asks for its disc. On the built-in Windows, rust-dos finds SafeDisc's
-  version in the program that reads the pregap, and where the image says
-  nothing of it, those sectors read as errors for 2.80 and later, with which
-  the games known to read them start. For earlier versions, whose discs are
-  taken to be empty there, they read as zeros, which Black & White (2.10)
-  needs ([CD images](../CONFIGURATION.md#cd-images)). An image that keeps
-  the data is still the better one, and the one that works everywhere.
-  redumper writes what it read there as `<name> (Track 0).bin` beside its
-  BIN and CUE, and rust-dos reads that file beside a CUE sheet of the same
-  name: `disc.cue` reads `disc (Track 0).bin`, so rename it with the sheet.
-  redumper writes the file only when the drive read data there: a disc with
-  nothing there has none, and nor does a rip from a drive that can't read
-  the pregap. disc-archiver keeps it in `archival/` and leaves it out of
-  `bincue-split`, and `redumper split` writes it again from the `.scram`
-  file of a rip that read it, without the disc. rust-dos reads it beside no
-  other image, and a CHD file can't keep it. When an image of a SafeDisc
-  disc keeps no pregap, the log says so, and once a program reads it, what
-  it got and why.
+- SafeDisc 2.80 and later also read the first track's pregap, the sectors
+  before sector 0, which most disc images leave out (IGI 2: Covert Strike,
+  #4223). Their discs hold data there, as far as discs have been read. Given
+  zeros there, the game crashes at start or asks for its disc. On the
+  built-in Windows, rust-dos finds SafeDisc's version in the program that
+  reads the pregap, and where the image says nothing of it, those sectors
+  read as errors for 2.80 and later, with which the games known to read them
+  start. For earlier versions, whose discs are taken to be empty there, they
+  read as zeros, which Black & White (2.10) needs ([CD
+  images](../CONFIGURATION.md#cd-images)). An image that keeps the data is
+  still the better one, and the one that works everywhere. redumper writes
+  what it read there as `<name> (Track 0).bin` beside its BIN and CUE, and
+  rust-dos reads that file beside a CUE sheet of the same name: `disc.cue`
+  reads `disc (Track 0).bin`, so rename it with the sheet. redumper writes
+  the file only when the drive read data there: a disc with nothing there
+  has none, and nor does a rip from a drive that can't read the pregap.
+  disc-archiver keeps it in `archival/` and leaves it out of `bincue-split`,
+  and `redumper split` writes it again from the `.scram` file of a rip that
+  read it, without the disc. rust-dos reads it beside no other image, and a
+  CHD file can't keep it. When an image of a SafeDisc disc keeps no pregap,
+  the log says so, and once a program reads it, what it got and why.
 - A CopyLok disc has a band of sectors a drive can't read, and the game
   runs only when reading them fails. redumper writes each sector it
   couldn't read with an error-detection code that doesn't match, so
@@ -286,13 +286,13 @@ label](../CONFIGURATION.md#the-cds-drive-letter-and-label)).
    descriptor. The log file says which subchannel or Track 0 pregap file is
    read, the sectors it has, and why any other one found isn't read.
 5. **The first track's pregap:** most images don't keep the two seconds
-   before sector 0, where discs of SafeDisc 2.80 and later have data. On
+   before sector 0, where SafeDisc 2.80 and later look for data. On
    the built-in Windows, rust-dos chooses by the program what those
    sectors read as, and the log says what and why. On a Windows image it
    can't see the program, and they read as zeros: put redumper's `(Track
    0).bin` beside the CUE sheet under the sheet's name (see [the image
    each protection needs](#the-image-each-protection-needs)), or, without
-   that file, add `-pregap unreadable` to the drive's line ([CD
+   that file, try `-pregap unreadable` to the drive's line ([CD
    images](../CONFIGURATION.md#cd-images)). A profile or a configuration
    that sets `cd_pregap=zeros` or `-pregap zeros` turns the choice off.
 6. **The other Windows:** a game that fails on the built-in Windows may
