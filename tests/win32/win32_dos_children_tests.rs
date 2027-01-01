@@ -1384,9 +1384,55 @@ fn nested_dos_programs_end_when_no_more_fit() {
     assert_eq!(log.last().map(String::as_str), Some("T ends"));
 }
 
+/// A DOS program (a COM file) that fills 20 KB of memory, waits for
+/// C:\FILE.TXT and ends with 1 if the memory has changed.
+fn keep_com() -> Vec<u8> {
+    let name = 0x180;
+    let mut a = CodeAssembler::new(16).unwrap();
+    let mut again = a.create_label();
+    let mut found = a.create_label();
+    let mut same = a.create_label();
+    a.mov(ah, 0x4A).unwrap();
+    a.mov(bx, 0x20).unwrap();
+    a.mov(sp, 0x200).unwrap();
+    a.int(0x21).unwrap();
+    a.mov(ah, 0x48).unwrap();
+    a.mov(bx, 0x500).unwrap();
+    a.int(0x21).unwrap();
+    a.mov(es, ax).unwrap();
+    a.cld().unwrap();
+    a.xor(di, di).unwrap();
+    a.mov(cx, 0x2800).unwrap();
+    a.mov(ax, 0xCCCC).unwrap();
+    a.rep().stosw().unwrap();
+    a.set_label(&mut again).unwrap();
+    a.mov(ax, 0x4300).unwrap();
+    a.mov(dx, name).unwrap();
+    a.int(0x21).unwrap();
+    a.jnc(found).unwrap();
+    a.hlt().unwrap();
+    a.jmp(again).unwrap();
+    a.set_label(&mut found).unwrap();
+    a.xor(di, di).unwrap();
+    a.mov(cx, 0x2800).unwrap();
+    a.mov(ax, 0xCCCC).unwrap();
+    a.repe().scasw().unwrap();
+    a.mov(ax, 0x4C00).unwrap();
+    a.je(same).unwrap();
+    a.mov(al, 1).unwrap();
+    a.set_label(&mut same).unwrap();
+    a.int(0x21).unwrap();
+    let mut com = a.assemble(0x100).unwrap();
+    assert!(com.len() <= name as usize - 0x100);
+    com.resize(name as usize - 0x100, 0);
+    com.extend_from_slice(b"C:\\FILE.TXT\0");
+    com
+}
+
 /// Nine DOS boxes, each started by a program of the one before, which has
-/// ended: each runs to its end. The EXEC of each waited on one stack, which
-/// had no room for so many.
+/// ended, all run at once: each runs to its end, and its program's memory
+/// stays as it is. The EXEC of each waited on one stack, which had no room
+/// for so many and went on into that memory.
 #[test]
 fn nine_dos_boxes_run_to_their_ends() {
     const STARTS: [&str; 9] = [
@@ -1406,14 +1452,21 @@ fn nine_dos_boxes_run_to_their_ends() {
     };
     let mut names = Vec::new();
     for n in 1..=9 {
-        let next = if n < 9 { format!("O{}", n + 1) } else { "rem".to_string() };
-        let lines = [&next, "WAIT", &format!("echo box {n}>>C:\\LOG.TXT")];
+        let next = format!("O{}", n + 1);
+        let mut lines = vec![next.as_str(), "KEEP"];
+        if n == 9 {
+            lines = vec!["echo there>C:\\FILE.TXT", "KEEP"];
+        }
+        lines.push("if errorlevel 1 echo changed>>C:\\LOG.TXT");
+        let end = format!("echo box {n}>>C:\\LOG.TXT");
+        lines.push(&end);
         names.push((format!("B{n}.BAT"), batch(&lines)));
         names.push((format!("O{n}.EXE"), leaves(STARTS[n - 1]).build()));
     }
-    names.push(("WAIT.COM".to_string(), wait_com(60)));
+    names.push(("KEEP.COM".to_string(), keep_com()));
     let files: Vec<_> = names.iter().map(|(name, bytes)| (name.as_str(), bytes.clone())).collect();
     let log = machine("dos_child_many_boxes", leaves(STARTS[0]), &files).finish();
+    assert!(!log.iter().any(|line| line == "changed"), "{log:?}");
     for n in 1..=9 {
         let line = format!("box {n}");
         assert_eq!(log.iter().filter(|l| **l == line).count(), 1, "{line}: {log:?}");

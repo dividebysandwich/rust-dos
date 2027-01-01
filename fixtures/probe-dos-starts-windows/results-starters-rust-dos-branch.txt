@@ -69,7 +69,7 @@ console c8 starts: line=[C:\WS\CHC.EXE c8 0 0 /ni /x C:\WS\TK.EXE c8t /o ] modul
 dos c8t
   c8: its child: wait=0 exit code=0
 console c8 ends with 0
-console c9 starts: line=["C:\WS\CHC.EXE" c9 0 5] module=[C:\WS\CHC.EXE]
+console c9 starts: line=["C:\WS\CHC.EXE" c9 0 5 ] module=[C:\WS\CHC.EXE]
   c9: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
   c9: in=type2+console out=type1 err=type2+console flags=401 show=1
   c9: WriteFile to stdout=1 wrote=8 error=0
