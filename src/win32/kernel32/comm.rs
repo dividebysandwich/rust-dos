@@ -33,44 +33,44 @@ use crate::win32::process;
 use std::collections::VecDeque;
 
 /// The DCB's size and its fields' places.
-const DCB_SIZE: usize = 28;
-const DCB_LENGTH: usize = 0;
-const DCB_BAUD: usize = 4;
-const DCB_FLAGS: usize = 8;
-const DCB_BYTESIZE: usize = 18;
-const DCB_PARITY: usize = 19;
-const DCB_STOPBITS: usize = 20;
+pub(crate) const DCB_SIZE: usize = 28;
+pub(crate) const DCB_LENGTH: usize = 0;
+pub(crate) const DCB_BAUD: usize = 4;
+pub(crate) const DCB_FLAGS: usize = 8;
+pub(crate) const DCB_BYTESIZE: usize = 18;
+pub(crate) const DCB_PARITY: usize = 19;
+pub(crate) const DCB_STOPBITS: usize = 20;
 const DCB_XONCHAR: usize = 21;
 const DCB_XOFFCHAR: usize = 22;
 const DCB_EVTCHAR: usize = 25;
 
 /// A COMMCONFIG's size, and its DCB's place.
-const COMMCONFIG: u32 = 52;
-const CONFIG_DCB: u32 = 8;
+pub(crate) const COMMCONFIG: u32 = 52;
+pub(crate) const CONFIG_DCB: u32 = 8;
 
 pub(super) const ERROR_IO_PENDING: u32 = 997;
 const ERROR_IO_INCOMPLETE: u32 = 996;
 
 /// The DCB's flags.
 const F_BINARY: u32 = 0x0001;
-const F_PARITY: u32 = 0x0002;
-const F_OUTX_CTS_FLOW: u32 = 0x0004;
-const F_OUTX_DSR_FLOW: u32 = 0x0008;
-const F_OUTX: u32 = 0x0100;
-const F_INX: u32 = 0x0200;
+pub(crate) const F_PARITY: u32 = 0x0002;
+pub(crate) const F_OUTX_CTS_FLOW: u32 = 0x0004;
+pub(crate) const F_OUTX_DSR_FLOW: u32 = 0x0008;
+pub(crate) const F_OUTX: u32 = 0x0100;
+pub(crate) const F_INX: u32 = 0x0200;
 /// fDtrControl, two bits: DTR_CONTROL_DISABLE, _ENABLE, _HANDSHAKE.
-const DTR_CONTROL_SHIFT: u32 = 4;
+pub(crate) const DTR_CONTROL_SHIFT: u32 = 4;
 const DTR_CONTROL_ENABLE: u32 = 1;
 const DTR_CONTROL_HANDSHAKE: u32 = 2;
 /// fRtsControl, two bits: RTS_CONTROL_DISABLE, _ENABLE, _HANDSHAKE,
 /// _TOGGLE.
-const RTS_CONTROL_SHIFT: u32 = 12;
+pub(crate) const RTS_CONTROL_SHIFT: u32 = 12;
 const RTS_CONTROL_ENABLE: u32 = 1;
-const RTS_CONTROL_HANDSHAKE: u32 = 2;
+pub(crate) const RTS_CONTROL_HANDSHAKE: u32 = 2;
 
 /// The XON and XOFF characters a port starts with.
-const XON: u8 = 0x11;
-const XOFF: u8 = 0x13;
+pub(crate) const XON: u8 = 0x11;
+pub(crate) const XOFF: u8 = 0x13;
 
 /// The receive queue before SetupComm. The transmit queue starts at 0.
 const QUEUE: u32 = 4096;
@@ -432,11 +432,11 @@ fn pump(cpu: &mut Cpu, i: usize, want: usize) {
     }
 }
 
-fn get_32(bytes: &[u8], at: usize) -> u32 {
+pub(super) fn get_32(bytes: &[u8], at: usize) -> u32 {
     u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap())
 }
 
-fn put_32(bytes: &mut [u8], at: usize, value: u32) {
+pub(super) fn put_32(bytes: &mut [u8], at: usize, value: u32) {
     bytes[at..at + 4].copy_from_slice(&value.to_le_bytes());
 }
 

@@ -677,6 +677,11 @@ GetCommProperties
 WaitCommEvent
 GetCommConfig
 SetCommConfig
+BuildCommDCBA
+BuildCommDCBAndTimeoutsA
+GetDefaultCommConfigA
+SetDefaultCommConfigA
+CommConfigDialogA
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
@@ -3721,6 +3726,7 @@ PrintDlgProc
 PrintDlg16
 FontDlgProc
 ChooseFont16
+CommConfigDlgProc
 
 DLL WSOCK32.DLL
 accept
