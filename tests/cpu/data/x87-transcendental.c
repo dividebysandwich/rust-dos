@@ -60,6 +60,33 @@ static void empty(const char *op, int which, Reg x, Reg y) {
     printf("= %04X.%016llX %04X\n", r.top, r.mant, sw & 0x027F);
 }
 
+/* One with C1 set before it. ST(0) (1), ST(1) (2) or both (3) can be
+   empty. The status word has TOP too, and the tag word follows it. */
+static void state(const char *op, int which, Reg x, Reg y) {
+    struct {
+        unsigned int cw, sw, tags, rest[4];
+    } before, after;
+    u16 old, cw = 0x37F;
+    Reg r;
+    __asm__ volatile("fnstcw %0\n fninit\n fldcw %1" : "=m"(old) : "m"(cw));
+    __asm__ volatile("fldt %0\n fldt %1" : : "m"(y), "m"(x));
+    if (which & 1) __asm__ volatile("ffree %st(0)");
+    if (which & 2) __asm__ volatile("ffree %st(1)");
+    __asm__ volatile("fnclex\n fnstenv %0" : "=m"(before));
+    before.sw |= 0x200;
+    __asm__ volatile("fldenv %0" : : "m"(before));
+    if (!strcmp(op, "F2XM1")) __asm__ volatile("f2xm1");
+    else if (!strcmp(op, "FYL2X")) __asm__ volatile("fyl2x");
+    else __asm__ volatile("fyl2xp1");
+    __asm__ volatile("fnstenv %0\n fstpt %1\n fninit\n fldcw %2" : "=m"(after), "=m"(r) : "m"(old));
+    printf("STATE %s ", op);
+    if (which & 1) printf("- ");
+    else printf("%04X.%016llX ", x.top, x.mant);
+    if (which & 2) printf("- ");
+    else printf("%04X.%016llX ", y.top, y.mant);
+    printf("= %04X.%016llX %04X %04X\n", r.top, r.mant, after.sw & 0x3A7F, after.tags & 0xFFFF);
+}
+
 /* x^y as pow_of_whole_numbers_is_exact works it out. */
 static void power(double dx, double dy) {
     u16 sw, old, cw = 0x27F;
@@ -226,6 +253,47 @@ int main(void) {
             {12, 5}, {100, 4}, {17, 6}, {3, 20}, {1.5, 7},
         };
         for (i = 0; i < 12; i++) power(pairs[i][0], pairs[i][1]);
+    }
+    {
+        static const u16 others[] = {0x67F, 0xA7F, 0xE7F, 0x47F, 0x87F, 0xC7F};
+        static const char *ops[] = {"F2XM1", "FYL2X", "FYL2XP1"};
+        const Reg half = reg(0, 0x3FFE, TOP), least = reg(0, 0, 1), two = reg(0, 0x4000, TOP),
+                  nan = reg(0, 0x7FFF, 0xC000000000001234ull), bad = reg(0, 0x3FFF, 0x4000000000000000ull);
+        for (k = 0; k < 6; k++)
+            for (i = 0; i < 8; i++) {
+                u16 cw = others[k];
+                show("F2XM1", cw, reg(i & 1, 0x3FFE - i, next() | TOP), none, 0);
+                show("FYL2X", cw, reg(0, 0x3FF8 + 2 * i, next() | TOP), reg(i & 1, 0x3FFF, next() | TOP), 1);
+                show("FYL2XP1", cw, reg(i & 1, 0x3FFD - i, next() | TOP), reg(0, 0x3FFF, next() | TOP), 1);
+            }
+        for (k = 0; k < 6; k++) {
+            /* Too small for a denormal, in both signs, and FYL2XP1 of -1
+               and less. */
+            u16 cw = words[k];
+            for (i = 0; i < 2; i++) {
+                show("F2XM1", cw, reg(i, 0, 1), none, 0);
+                show("FYL2X", cw, reg(0, 0x3FFF, TOP | 1), reg(i, 0, 0x1234), 1);
+                show("FYL2X", cw, reg(0, 0x3FFF, TOP | 1), reg(i, 1, TOP), 1);
+                show("FYL2XP1", cw, reg(i, 0x3F00, TOP | 5), reg(0, 0x0040, TOP), 1);
+                show("FYL2XP1", cw, reg(i, 0, 1), least, 1);
+                show("FYL2XP1", cw, reg(1, 0x3FFF + i, 0xC000000000000000ull), three, 1);
+                show("FYL2XP1", cw, reg(1, 0x3FFF, TOP), reg(i, 0x3FFF, TOP), 1);
+            }
+        }
+        for (i = 0; i < 3; i++) {
+            state(ops[i], 0, half, three);
+            state(ops[i], 0, one, three);
+            state(ops[i], 0, reg(0, 0, 0), three);
+            state(ops[i], 0, two, reg(0, 0x7FFE, ~0ull));
+            state(ops[i], 0, reg(1, 0x7FFF, TOP), three);
+            state(ops[i], 0, nan, three);
+            state(ops[i], 0, bad, three);
+            for (j = 1; j < 4; j++) {
+                state(ops[i], j, half, three);
+                state(ops[i], j, nan, nan);
+                state(ops[i], j, bad, bad);
+            }
+        }
     }
     return 0;
 }

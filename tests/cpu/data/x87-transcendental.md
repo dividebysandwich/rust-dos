@@ -3,13 +3,17 @@
 `x87-transcendental.c` runs the three instructions, and FSQRT, FSIN,
 FCOS, FPTAN and FPATAN at 64 bits of precision, on operands of its own:
 
-- whole numbers, and random ones in each instruction's range and beyond
-  it, at every precision and rounding of the control word, with results
-  that are exact, denormal, too small and too large;
+- whole numbers, and random ones in each instruction's range, at every
+  precision and rounding of the control word, and at 64 bits of precision
+  under each rounding also numbers beyond the range and results that are
+  exact, denormal, too small and too large;
 - every pair of zeros, denormals, the least and greatest normal numbers,
   numbers beside 1, infinities, NaNs and an unsupported format;
 - pseudo-denormals, pseudo-infinities and pseudo-NaNs, NaNs of one
   payload, and empty registers;
+- the same kinds with C1 set beforehand, the STATE lines, which also have
+  the top of the register stack (in the status word) and the tag word
+  after the instruction;
 - and whole numbers to whole powers, the POW lines, with the instructions
   of `pow_of_whole_numbers_is_exact` in `tests/cpu/fpu_arithmetic_tests.rs`.
 
@@ -39,6 +43,6 @@ instructions' lines. Two things it allows for:
 
 Outside an instruction's range the manual leaves the result undefined
 (volume 2, "F2XM1" and "FYL2XP1"), and the lines show what this CPU does
-there. Rust-dos does the same on every CPU it emulates. No older one was
-measured, and the manual says that those before the Pentium were less
+there. Rust-dos does the same on every CPU it emulates. None of those was
+measured, and the manual says that the ones before the Pentium were less
 exact.

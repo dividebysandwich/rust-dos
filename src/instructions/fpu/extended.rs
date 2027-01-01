@@ -7,7 +7,7 @@
 //! bits. That is too few for a program that puts a power of whole numbers
 //! together from FYL2X, FRNDINT, F2XM1 and FSCALE and rounds it to a
 //! double: 10^2 came out as 99.99999999999997, which a conversion to an
-//! integer cuts to 99, where a real CPU gives 100.
+//! integer cuts to 99, where a Ryzen gives 100.
 //!
 //! The work is done on pairs of doubles (double-double arithmetic, about
 //! 104 bits), with additions, multiplications and divisions only, so
@@ -224,8 +224,8 @@ fn cubic(z: Dd, half: f64, rest: f64) -> Dd {
 
 /// The logarithm to base 2 of 1 + `z`, |z| <= 2^-7.
 fn log2_1p(z: Dd) -> Dd {
-    // 1/3 - z/4 + z^2/5 and so on. The next term is below 2^-70 of z.
-    const C: [f64; 7] = [
+    // 1/3 - z/4 + z^2/5 and so on. The next term is below 2^-73 of z.
+    const C: [f64; 8] = [
         1.0 / 3.0,
         -1.0 / 4.0,
         1.0 / 5.0,
@@ -233,6 +233,7 @@ fn log2_1p(z: Dd) -> Dd {
         1.0 / 7.0,
         -1.0 / 8.0,
         1.0 / 9.0,
+        -1.0 / 10.0,
     ];
     let rest = C.iter().rev().fold(0.0, |sum, c| sum * z.0 + c);
     cubic(z, -0.5, rest).mul(LOG2E)
@@ -452,7 +453,7 @@ pub fn ylog2x(x: Ext, y: Ext, rc: u16) -> Option<Rounded> {
 }
 
 /// FYL2XP1: `y` * log2(`x` + 1). None for an `x` of -1 and less. The
-/// instruction is for |x| < 1 - sqrt(2) / 2, and a real CPU goes on past
+/// instruction is for |x| < 1 - sqrt(2) / 2, and a Ryzen goes on past
 /// that.
 pub fn ylog2xp1(x: Ext, y: Ext, rc: u16) -> Option<Rounded> {
     if x.neg && x.exp >= 0 {
@@ -473,7 +474,9 @@ pub fn ylog2xp1(x: Ext, y: Ext, rc: u16) -> Option<Rounded> {
     }
     let v = sign(mant_dd(x.mant).scale(x.exp));
     if x.exp < -7 {
-        return Some(times(log2_1p(v), y, rc));
+        // `log2_1p` wants the low part within half a last place.
+        let (h, l) = quick_two_sum(v.0, v.1);
+        return Some(times(log2_1p(Dd(h, l)), y, rc));
     }
     let sum = v.add(Dd(1.0, 0.0));
     let e = (sum.0.to_bits() >> 52) as i32 - 1023;

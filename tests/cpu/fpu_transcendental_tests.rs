@@ -156,13 +156,19 @@ fn a_real_cpus_transcendental_results() {
     };
     let (mut same, mut lines) = (0, 0);
     for line in include_str!("data/x87-transcendental.txt").lines() {
-        let fields: Vec<&str> = line.split(' ').collect();
+        // A STATE line has its control word, 37F, left out, both registers
+        // for every instruction, and the tag word at its end.
+        let state = line.starts_with("STATE ");
+        let plain = line.strip_prefix("STATE ").map(|rest| rest.replacen(' ', " 37F ", 1));
+        let mut fields: Vec<&str> = plain.as_deref().unwrap_or(line).split(' ').collect();
+        let tags = state.then(|| u16::from_str_radix(fields.pop().unwrap(), 16).unwrap());
         let (code, two) = match fields[0] {
             "F2XM1" => ([0xD9, 0xF0], false),
             "FYL2X" => ([0xD9, 0xF1], true),
             "FYL2XP1" => ([0xD9, 0xF9], true),
             _ => continue,
         };
+        let two = two || state;
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         cpu.fpu_control = u16::from_str_radix(fields[1], 16).unwrap();
         // An empty register is a -.
@@ -182,6 +188,8 @@ fn a_real_cpus_transcendental_results() {
         if two && empty[3] {
             testrunners::run_fpu_code(&mut cpu, &[0xDD, 0xC1]); // ffree st(1)
         }
+        // C1 is cleared where it isn't set.
+        cpu.set_fpu_flag(FpuFlags::C1, true);
         testrunners::run_fpu_code(&mut cpu, &code);
         let want = register(fields[fields.len() - 2]);
         let flags = u16::from_str_radix(fields[fields.len() - 1], 16).unwrap();
@@ -195,9 +203,18 @@ fn a_real_cpus_transcendental_results() {
         let compared = if flags & 0x20 == 0 { 0x27F } else { 0x7F };
         let status = cpu.get_fpu_flags().bits();
         assert_eq!(status & compared, flags & compared, "{line}: status {status:04X}");
+        if let Some(tags) = tags {
+            // What was popped, and that the result's register is in use.
+            let top = flags >> 11 & 7;
+            assert_eq!(cpu.fpu_top as u16 & 7, top, "{line}");
+            for i in 0..8 {
+                let empty = tags >> (2 * ((top + i) & 7)) & 3 == 3;
+                assert_eq!(cpu.fpu_is_empty(i as usize), empty, "{line}: ST({i})");
+            }
+        }
         same += (apart == 0) as u32;
         lines += 1;
     }
-    assert_eq!(lines, 2486);
+    assert_eq!(lines, 2762);
     assert!(same * 100 > lines * 98, "{same} of {lines} are the same");
 }
