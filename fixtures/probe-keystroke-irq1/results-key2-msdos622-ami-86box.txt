@@ -1,0 +1,29 @@
+PE 0 IOPL 3 INT16 F000:E82E INT21 0358:0498 command byte 0055
+off 2101 K 0020 1 0 n 0.
+off 4406 K 00FF 1 0 n 0.
+off 0C06 - 0000 1 0 n 0.
+ent 210A K 0D00 1 0 n 0.
+ent 213F K 0002 1 0 n 0.
+msk 1600 K 3920 1 1 y 0.
+msk 1610 K 3920 1 1 y 0.
+msk 2107 K 0020 1 1 y 0.
+msk 2108 K 0020 1 1 y 0.
+msk 2101 K 0020 1 1 y 0.
+own 1600 K 3920 2 1 y 0.
+own 1610 K 3920 2 1 y 0.
+own 2107 K 0020 2 1 y 0.
+own 2108 K 0020 2 1 y 0.
+own 2101 K 0020 2 1 y 0.
+two 1601 K 3920 1 1 n 0.
+two 1611 K 3920 1 1 n 0.
+two 210B K 00FF 1 0 n 0.
+two 2106 - 0000 1 0 n 0.
+buf 1601 K 3920 1 1 n 0.
+buf 1611 K 3920 1 1 n 0.
+buf 1600 K 3920 1 0 n 0.
+buf 1610 K 3920 1 0 n 0.
+buf 210B K 00FF 1 0 n 0.
+buf 2106 K 0020 1 0 n 0.
+brk 210B - 0000 1 0 n 11
+irq 1601 - 0000 0 1 0 0.
+done
