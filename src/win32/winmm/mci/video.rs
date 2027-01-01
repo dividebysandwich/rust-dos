@@ -1314,6 +1314,11 @@ fn status(cpu: &mut Cpu, i: usize, flags: u32, p: &mut Parms) -> u32 {
         }
         MCI_STATUS_MEDIA_PRESENT | MCI_STATUS_READY => (TRUE, Ret::Bool),
         MCI_STATUS_TIME_FORMAT => (device(cpu, i).time_format, Ret::TimeFormat),
+        // MPEGVideo has no window for sound alone
+        // (fixtures/probe-dshow-render-pin).
+        MCI_DGV_STATUS_HWND if is_mpeg(cpu, i) && media(cpu, i).is_some_and(|m| m.frames == 0) => {
+            return MCIERR_UNSUPPORTED_FUNCTION;
+        }
         MCI_DGV_STATUS_HWND => (video(cpu, i).hwnd, Ret::Int),
         MCI_DGV_STATUS_HPAL => (status_palette(cpu, i), Ret::Int),
         MCI_DGV_STATUS_WINDOW_VISIBLE

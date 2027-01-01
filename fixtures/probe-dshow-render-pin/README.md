@@ -65,13 +65,35 @@ DirectSoundCreate answer. `--set Sound.sndcard=sb16 --set 'Sound Blaster
   answers 40242 (VFW_S_PARTIAL_RENDER) for unknown sound and 40257
   (VFW_S_VIDEO_NOT_RENDERED) for unknown pictures.
 
+  RenderFile answers 0 for A-law, u-law, TrueSpeech and GSM 6.10 sound,
+  and 40242 for MPEG audio of layer I.
+- A graph that plays sound alone shows no window. One with the caption of
+  the video renderer's exists, hidden. An MP3 that MCI's MPEGVideo plays
+  shows none either, and `status window handle` answers error 274.
+- A stream that ends before its Length plays what it has.
+- While the graph runs, RemoveFilter of the source answers 80040224
+  (VFW_E_NOT_STOPPED) and changes nothing. The graph's Release stops the
+  source, disconnects its pin and lets go of it.
+- A free pin rendered while the graph runs gives 0, and the source goes
+  to the running state. WaitForCompletion then answers 80040227
+  (VFW_E_WRONG_STATE), after another Run too. After Stop and Run the
+  stream plays to its end.
+- RenderFile after Render adds the file to the graph. Once the source is
+  removed, the file plays alone.
+- Reconnect of the source's pin answers 0 and connects it to the splitter
+  again, but leaves the splitter's output free: GetDuration answers
+  80004001, and the graph is silent. Reconnect answers 0 while that graph
+  runs too.
+
 ## What rust-dos does differently
 
-- For the partly playable AVI, Render answers as RenderFile does.
+- For the partly playable AVI, Render answers as RenderFile does. A film
+  whose sound Windows plays and rust-dos doesn't is silent here, with the
+  same answer of 0.
 - The splitter reads the whole stream while it connects, on the thread
   that calls Render, and the graph's enumerator doesn't list the
   splitter, the decoder or the renderer.
-- A graph plays one stream.
+- A graph plays one stream: RenderFile after Render takes its place.
 - A pin that pushes sound (MEDIATYPE_Audio) gets 80040218: the graph has
   no renderer for it.
 - RenderFile answers 80040240 for the AVI of which nothing plays, where

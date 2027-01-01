@@ -465,8 +465,333 @@ a pin that pushes MP3
     filter SetSyncSource(0)
   the graph's Release = 0
   the source: 1 references, connected 0, in a graph 0
+MP3, shorter than Length says by 5000 bytes
+  AddFilter = 0
+    pin EnumMediaTypes
+    pin QueryInterface(IStreamBuilder) = 80004002
+    pin ConnectedTo = 80040209
+    pin Connect("Input" of "MPEG-I Stream Splitter" 336475D0, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+    reader RequestAllocator(one preferred)
+    reader Length
+    reader Length
+    reader Length
+    reader Length
+    reader SyncRead, the first read
+      ReceiveConnection = 0
+    pin ConnectedTo = 0
+  Render = 0
+    pin ConnectedTo = 0
+  filter "Default DirectSound Device" 79376820: in "Audio Input pin (rendered)" Audio/PCM
+  filter "MPEG Layer-3 Decoder" 38BE3000: in "XForm In" Audio/0055 out "XForm Out" Audio/PCM
+  filter "MPEG-I Stream Splitter" 336475D0: in "Input" Stream/MPEG1Audio out "Audio" Audio/0055
+  filter "Source" 11111111: out "Output" Stream/MPEG1Audio
+  GetDuration = 0, 680 ms
+  get_Volume = 0, 0
+    filter SetSyncSource(a clock)
+    filter Pause
+  Run = 0
+    pin EnumMediaTypes
+    pin QueryInterface(IStreamBuilder) = 80004002
+    pin Connect("Input" of "MPEG-I Stream Splitter 00001" 336475D0, direction 0; no type)
+  Render while it runs = 80040204
+  WaitForCompletion = 0, event 1; the source was read: 1, by another thread: 1
+    filter Pause
+    reader BeginFlush
+    reader EndFlush
+    filter Run
+  SetPositions(0) = 0
+  WaitForCompletion = 0, event 1
+    filter Pause
+    reader BeginFlush
+    reader EndFlush
+    filter Stop
+  Stop = 0
+    filter SetSyncSource(0)
+    pin Disconnect = 0
+    pin ConnectedTo = 80040209
+    filter SetSyncSource(0)
+  the graph's Release = 0
+  the source: 1 references, connected 0, in a graph 0
+WAV, shorter than Length says by 5000 bytes
+  AddFilter = 0
+    pin EnumMediaTypes
+    pin QueryInterface(IStreamBuilder) = 80004002
+    pin ConnectedTo = 80040209
+    pin Connect("input pin" of "Wave Parser" D51BD5A1, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+    pin QueryInterface(IAsyncReader) = 0
+    reader SyncRead, the first read
+    reader RequestAllocator(one preferred)
+    reader Length
+      ReceiveConnection = 0
+    pin ConnectedTo = 0
+  Render = 0
+    pin ConnectedTo = 0
+  filter "Default DirectSound Device" 79376820: in "Audio Input pin (rendered)" Audio/PCM
+  filter "Wave Parser" D51BD5A1: out "output" Audio/PCM in "input pin" Stream/WAVE
+  filter "Source" 11111111: out "Output" Stream/WAVE
+  GetDuration = 0, 300 ms
+  get_Volume = 0, 0
+    filter SetSyncSource(a clock)
+    filter Pause
+  Run = 0
+    pin EnumMediaTypes
+    pin QueryInterface(IStreamBuilder) = 80004002
+    pin Connect("input pin" of "Wave Parser 00001" D51BD5A1, direction 0; no type)
+  Render while it runs = 80040204
+  WaitForCompletion = 0, event 3; the source was read: 1, by another thread: 1
+    reader BeginFlush
+    reader EndFlush
+  SetPositions(0) = 0
+  WaitForCompletion = 0, event 1
+    filter Pause
+    reader BeginFlush
+    reader EndFlush
+    filter Stop
+    reader BeginFlush
+    reader EndFlush
+  Stop = 0
+    filter SetSyncSource(0)
+    pin Disconnect = 0
+    pin ConnectedTo = 80040209
+    filter SetSyncSource(0)
+  the graph's Release = 0
+  the source: 1 references, connected 0, in a graph 0
+a graph released while it runs
+    pin EnumMediaTypes
+    pin QueryInterface(IStreamBuilder) = 80004002
+    pin ConnectedTo = 80040209
+    pin Connect("Input" of "MPEG-I Stream Splitter" 336475D0, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+    reader RequestAllocator(one preferred)
+    reader Length
+    reader Length
+    reader Length
+    reader Length
+    reader SyncRead, the first read
+      ReceiveConnection = 0
+    pin ConnectedTo = 0
+  Render = 0
+  after Render: a window exists, visible 0
+    pin ConnectedTo = 0
+    filter SetSyncSource(a clock)
+    filter Pause
+  Run = 0
+  while it runs: a window exists, visible 0
+    reader BeginFlush
+    reader EndFlush
+    filter Stop
+    filter SetSyncSource(0)
+    pin Disconnect = 0
+    pin ConnectedTo = 80040209
+    filter SetSyncSource(0)
+  the graph's Release = 0
+  the source: 1 references, connected 0, in a graph 0, state 0
+the source removed while the graph runs
+    pin EnumMediaTypes
+    pin QueryInterface(IStreamBuilder) = 80004002
+    pin ConnectedTo = 80040209
+    pin Connect("Input" of "MPEG-I Stream Splitter" 336475D0, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+    reader RequestAllocator(one preferred)
+    reader Length
+    reader Length
+    reader Length
+    reader Length
+    reader SyncRead, the first read
+      ReceiveConnection = 0
+    pin ConnectedTo = 0
+  Render = 0
+    pin ConnectedTo = 0
+    filter SetSyncSource(a clock)
+    filter Pause
+  Run = 0
+    pin ConnectedTo = 0
+  RemoveFilter = 80040224
+  the source: 4 references, connected 1, in a graph 1, state 1
+    pin ConnectedTo = 0
+  filter "Default DirectSound Device" 79376820: in "Audio Input pin (rendered)" Audio/PCM
+  filter "MPEG Layer-3 Decoder" 38BE3000: in "XForm In" Audio/0055 out "XForm Out" Audio/PCM
+  filter "MPEG-I Stream Splitter" 336475D0: in "Input" Stream/MPEG1Audio out "Audio" Audio/0055
+  filter "Source" 11111111: out "Output" Stream/MPEG1Audio
+    filter SetSyncSource(a clock)
+  AddFilter = 4022D
+    pin EnumMediaTypes
+    pin QueryInterface(IStreamBuilder) = 80004002
+    pin ConnectedTo = 0
+    pin ConnectedTo = 0
+    pin Connect("Input" of "MPEG-I Stream Splitter 00002" 336475D0, direction 0; no type)
+  Render again = 80040204
+    filter Stop
+    reader BeginFlush
+    reader EndFlush
+    filter Stop
+  Stop = 0
+    filter SetSyncSource(0)
+    filter SetSyncSource(0)
+    pin ConnectedTo = 0
+    pin Disconnect = 0
+    filter SetSyncSource(0)
+    pin ConnectedTo = 80040209
+    filter SetSyncSource(0)
+  the graph's Release = 0
+  the source: 1 references, connected 0, in a graph 0, state 0
+a free pin rendered while the graph runs
+    pin ConnectedTo = 80040209
+    filter SetSyncSource(a clock)
+    filter Pause
+    filter Run
+  Run = 0
+    pin EnumMediaTypes
+    pin QueryInterface(IStreamBuilder) = 80004002
+    pin Connect("Input" of "MPEG-I Stream Splitter" 336475D0, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+    reader RequestAllocator(one preferred)
+    reader Length
+    reader Length
+    reader Length
+    reader Length
+    reader SyncRead, the first read
+      ReceiveConnection = 0
+    pin ConnectedTo = 0
+  Render = 0
+    pin ConnectedTo = 0
+  filter "Default DirectSound Device" 79376820: in "Audio Input pin (rendered)" Audio/PCM
+  filter "MPEG Layer-3 Decoder" 38BE3000: in "XForm In" Audio/0055 out "XForm Out" Audio/PCM
+  filter "MPEG-I Stream Splitter" 336475D0: in "Input" Stream/MPEG1Audio out "Audio" Audio/0055
+  filter "Source" 11111111: out "Output" Stream/MPEG1Audio
+  WaitForCompletion = 80040227, event 0
+  the source: 4 references, connected 1, in a graph 1, state 2
+  Run = 0
+  WaitForCompletion = 80040227, event 0
+    filter Pause
+    reader BeginFlush
+    reader EndFlush
+    filter Stop
+  Stop = 0
+    filter Pause
+  Run = 0
+  WaitForCompletion = 0, event 1
+    reader BeginFlush
+    reader EndFlush
+    filter Stop
+    pin Disconnect = 0
+    pin ConnectedTo = 80040209
+    filter SetSyncSource(0)
+RenderFile after Render, and the source removed
+    pin EnumMediaTypes
+    pin QueryInterface(IStreamBuilder) = 80004002
+    pin ConnectedTo = 80040209
+    pin Connect("Input" of "MPEG-I Stream Splitter" 336475D0, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+    reader RequestAllocator(one preferred)
+    reader Length
+    reader Length
+    reader Length
+    reader Length
+    reader SyncRead, the first read
+      ReceiveConnection = 0
+    pin ConnectedTo = 0
+  Render = 0
+    pin ConnectedTo = 0
+  RenderFile = 0
+    pin ConnectedTo = 0
+  filter "Default DirectSound Device 00001" 79376820: in "Audio Input pin (rendered)" Audio/PCM
+  filter "Default DirectSound Device" 79376820: in "Audio Input pin (rendered)" Audio/PCM
+  filter "Wave Parser" D51BD5A1: out "output" Audio/PCM in "input pin" Stream/WAVE
+  filter "MPEG Layer-3 Decoder" 38BE3000: in "XForm In" Audio/0055 out "XForm Out" Audio/PCM
+  filter "C:\PRB\TONE.WAV" E436EBB5: out "Output" Stream/WAVE
+  filter "MPEG-I Stream Splitter" 336475D0: in "Input" Stream/MPEG1Audio out "Audio" Audio/0055
+  filter "Source" 11111111: out "Output" Stream/MPEG1Audio
+    pin ConnectedTo = 0
+    pin Disconnect = 0
+    filter SetSyncSource(0)
+  RemoveFilter = 0
+  the source: 1 references, connected 0, in a graph 0, state 0
+  filter "Default DirectSound Device 00001" 79376820: in "Audio Input pin (rendered)" Audio/PCM
+  filter "Default DirectSound Device" 79376820: in "Audio Input pin (rendered)" Audio/PCM
+  filter "MPEG-I Stream Splitter" 336475D0: in "Input" free
+  filter "Wave Parser" D51BD5A1: out "output" Audio/PCM in "input pin" Stream/WAVE
+  filter "MPEG Layer-3 Decoder" 38BE3000: in "XForm In" free out "XForm Out" Audio/PCM
+  filter "C:\PRB\TONE.WAV" E436EBB5: out "Output" Stream/WAVE
+  GetDuration = 0, 300 ms
+  Run = 0
+  WaitForCompletion = 0, event 1
+Reconnect of the pin
+    pin EnumMediaTypes
+    pin QueryInterface(IStreamBuilder) = 80004002
+    pin ConnectedTo = 80040209
+    pin Connect("Input" of "MPEG-I Stream Splitter" 336475D0, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+    reader RequestAllocator(one preferred)
+    reader Length
+    reader Length
+    reader Length
+    reader Length
+    reader SyncRead, the first read
+      ReceiveConnection = 0
+    pin ConnectedTo = 0
+  Render = 0
+    pin ConnectedTo = 0
+    pin ConnectedTo = 0
+    pin Disconnect = 0
+    pin Connect("Input" of "MPEG-I Stream Splitter" 336475D0, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+    reader RequestAllocator(one preferred)
+    reader Length
+    reader Length
+    reader Length
+    reader Length
+      ReceiveConnection = 0
+  Reconnect = 0
+    pin ConnectedTo = 0
+  filter "Default DirectSound Device" 79376820: in "Audio Input pin (rendered)" Audio/PCM
+  filter "MPEG-I Stream Splitter" 336475D0: in "Input" Stream/MPEG1Audio out "Audio" free
+  filter "MPEG Layer-3 Decoder" 38BE3000: in "XForm In" free out "XForm Out" Audio/PCM
+  filter "Source" 11111111: out "Output" Stream/MPEG1Audio
+  GetDuration = 80004001, 0 ms
+    filter SetSyncSource(a clock)
+    filter Pause
+    filter Run
+  Run = 0
+    pin ConnectedTo = 0
+    pin ConnectedTo = 0
+    pin Disconnect = 0
+    pin Connect("Input" of "MPEG-I Stream Splitter" 336475D0, direction 0; no type)
+      ReceiveConnection = 80040204
+  Reconnect while it runs = 0
+  WaitForCompletion = 0, event 1
+    reader BeginFlush
+    reader EndFlush
+    filter Stop
+    filter SetSyncSource(0)
+    pin Disconnect = 1
+    pin ConnectedTo = 80040209
+    filter SetSyncSource(0)
+MCI's MPEGVideo with an MP3
+  open = 0
+  play = 0
+  status window handle = 274
+  the handle is 0, visible 0
+  while it plays: a window exists, visible 0
 RenderFile, AVI with sound
   RenderFile = 0
+  the graph's Release = 0
+RenderFile, AVI with A-law sound
+  RenderFile = 0
+  the graph's Release = 0
+RenderFile, AVI with u-law sound
+  RenderFile = 0
+  the graph's Release = 0
+RenderFile, AVI with TrueSpeech sound
+  RenderFile = 0
+  the graph's Release = 0
+RenderFile, AVI with GSM 6.10 sound
+  RenderFile = 0
+  the graph's Release = 0
+RenderFile, AVI with MPEG layer I sound
+  RenderFile = 40242
   the graph's Release = 0
 RenderFile, AVI whose sound no codec takes
   RenderFile = 40242
@@ -491,9 +816,9 @@ AVI whose sound no codec takes
       ReceiveConnection = 0
     pin ConnectedTo = 0
     pin Disconnect = 0
-fault C0000005 at 7868B497, address C90FAA, thread main
+fault C0000005 at 7868B490, address FFFFFFFF, thread main
   in C:\WINDOWS\SYSTEM\QUARTZ.DLL
-  stack +236: 403002
-  stack +248: 40C080
-  stack +252: 410428
+  stack +228: 40322D
+  stack +240: 40D060
+  stack +244: 411888
 done

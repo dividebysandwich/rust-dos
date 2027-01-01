@@ -82,7 +82,7 @@ typedef struct {
     AM_MEDIA_TYPE type;
     WAVEFORMATEX wf;
     unsigned char *data;
-    LONG size;
+    LONG size, more; /* more: what Length says above it */
     IPin *peer;
     IMemInputPin *input;
     IFilterGraph *graph;
@@ -430,7 +430,7 @@ static HRESULT __stdcall r_sync(IAsyncReader *t, LONGLONG at, LONG n, BYTE *b) {
 }
 static HRESULT __stdcall r_length(IAsyncReader *t, LONGLONG *a, LONGLONG *b) {
     LOG("    reader Length");
-    *a = *b = FROM(r, t)->size;
+    *a = *b = FROM(r, t)->size + FROM(r, t)->more;
     return S_OK;
 }
 static HRESULT __stdcall r_bf(IAsyncReader *t) { LOG("    reader BeginFlush"); FROM(r, t)->flushing = 1; SetEvent(FROM(r, t)->wake); return S_OK; }
@@ -602,6 +602,136 @@ static void run(const char *title, Source *s, int flags) {
     say("  the source: %ld references, connected %d, in a graph %d", s->refs, s->peer != 0, s->graph != 0);
 }
 
+static void window(const char *when) {
+    HWND w = FindWindowA(NULL, "ActiveMovie Window");
+    say("  %s: a window %s, visible %d", when, w ? "exists" : "doesn't exist", w ? IsWindowVisible(w) : 0);
+}
+
+static void left(Source *s) {
+    say("  the source: %ld references, connected %d, in a graph %d, state %d", s->refs, s->peer != 0, s->graph != 0, s->state);
+}
+
+static IGraphBuilder *with(Source *s, IMediaControl **c, IMediaEventEx **ev) {
+    IGraphBuilder *g = NULL;
+    CoCreateInstance(&CLSID_FilterGraph, 0, CLSCTX_INPROC_SERVER, &IID_IGraphBuilder, (void **)&g);
+    IGraphBuilder_AddFilter(g, &s->f, L"Source");
+    IGraphBuilder_QueryInterface(g, &IID_IMediaControl, (void **)c);
+    IGraphBuilder_QueryInterface(g, &IID_IMediaEventEx, (void **)ev);
+    return g;
+}
+
+static void ends(IMediaEventEx *ev) {
+    long code = 0;
+    HRESULT hr = IMediaEventEx_WaitForCompletion(ev, 20000, &code);
+    say("  WaitForCompletion = %lX, event %ld", hr, code);
+}
+
+static void duration(IGraphBuilder *g) {
+    IMediaSeeking *sk = NULL;
+    LONGLONG d = -1;
+    HRESULT hr;
+    IGraphBuilder_QueryInterface(g, &IID_IMediaSeeking, (void **)&sk);
+    hr = IMediaSeeking_GetDuration(sk, &d);
+    say("  GetDuration = %lX, %ld ms", hr, (long)(d / 10000));
+    IMediaSeeking_Release(sk);
+}
+
+#define MP3 source("C:\\PRB\\TONE.MP3", &MEDIATYPE_Stream, &SUB_MPEG1AUDIO, 1)
+
+/* What happens to a graph that plays through a pin, other than Stop. */
+static void while_it_plays(void) {
+    IMediaControl *c;
+    IMediaEventEx *ev;
+    IGraphBuilder *g;
+    char answer[64];
+    Source *s = MP3;
+    say("a graph released while it runs");
+    g = with(s, &c, &ev);
+    say("  Render = %lX", IGraphBuilder_Render(g, &s->p));
+    window("after Render");
+    say("  Run = %lX", IMediaControl_Run(c) & ~1);
+    Sleep(300);
+    window("while it runs");
+    IMediaEventEx_Release(ev);
+    IMediaControl_Release(c);
+    say("  the graph's Release = %lu", IGraphBuilder_Release(g));
+    left(s);
+
+    say("the source removed while the graph runs");
+    s = MP3;
+    g = with(s, &c, &ev);
+    say("  Render = %lX", IGraphBuilder_Render(g, &s->p));
+    say("  Run = %lX", IMediaControl_Run(c) & ~1);
+    say("  RemoveFilter = %lX", IGraphBuilder_RemoveFilter(g, &s->f));
+    left(s);
+    filters(g);
+    say("  AddFilter = %lX", IGraphBuilder_AddFilter(g, &s->f, L"Source"));
+    say("  Render again = %lX", IGraphBuilder_Render(g, &s->p));
+    say("  Stop = %lX", IMediaControl_Stop(c));
+    IMediaEventEx_Release(ev);
+    IMediaControl_Release(c);
+    say("  the graph's Release = %lu", IGraphBuilder_Release(g));
+    left(s);
+
+    say("a free pin rendered while the graph runs");
+    s = MP3;
+    g = with(s, &c, &ev);
+    say("  Run = %lX", IMediaControl_Run(c) & ~1);
+    say("  Render = %lX", IGraphBuilder_Render(g, &s->p));
+    filters(g);
+    s->reads = 0;
+    ends(ev);
+    left(s);
+    say("  Run = %lX", IMediaControl_Run(c) & ~1);
+    ends(ev);
+    say("  Stop = %lX", IMediaControl_Stop(c));
+    say("  Run = %lX", IMediaControl_Run(c) & ~1);
+    ends(ev);
+    IMediaEventEx_Release(ev);
+    IMediaControl_Release(c);
+    IGraphBuilder_Release(g);
+
+    say("RenderFile after Render, and the source removed");
+    s = MP3;
+    g = with(s, &c, &ev);
+    say("  Render = %lX", IGraphBuilder_Render(g, &s->p));
+    say("  RenderFile = %lX", IGraphBuilder_RenderFile(g, L"C:\\PRB\\TONE.WAV", NULL));
+    filters(g);
+    say("  RemoveFilter = %lX", IGraphBuilder_RemoveFilter(g, &s->f));
+    left(s);
+    filters(g);
+    duration(g);
+    say("  Run = %lX", IMediaControl_Run(c) & ~1);
+    ends(ev);
+    IMediaEventEx_Release(ev);
+    IMediaControl_Release(c);
+    IGraphBuilder_Release(g);
+
+    say("Reconnect of the pin");
+    s = MP3;
+    g = with(s, &c, &ev);
+    say("  Render = %lX", IGraphBuilder_Render(g, &s->p));
+    say("  Reconnect = %lX", IGraphBuilder_Reconnect(g, &s->p));
+    filters(g);
+    duration(g);
+    say("  Run = %lX", IMediaControl_Run(c) & ~1);
+    say("  Reconnect while it runs = %lX", IGraphBuilder_Reconnect(g, &s->p));
+    ends(ev);
+    IMediaEventEx_Release(ev);
+    IMediaControl_Release(c);
+    IGraphBuilder_Release(g);
+
+    say("MCI's MPEGVideo with an MP3");
+    say("  open = %lu", mciSendStringA("open C:\\PRB\\TONE.MP3 type mpegvideo alias m", NULL, 0, NULL));
+    say("  play = %lu", mciSendStringA("play m", NULL, 0, NULL));
+    Sleep(300);
+    strcpy(answer, "");
+    say("  status window handle = %lu", mciSendStringA("status m window handle", answer, sizeof answer, NULL));
+    say("  the handle is %s, visible %d", atoi(answer) ? "a window" : "0", IsWindowVisible((HWND)atoi(answer)));
+    window("while it plays");
+    mciSendStringA("close m", NULL, 0, NULL);
+}
+
 /* The input pin of a filter of Windows', rendered. */
 static void input_pin(void) {
     IGraphBuilder *g = NULL;
@@ -699,7 +829,19 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
     s = source(NULL, &MEDIATYPE_Audio, &SUB_MP3, 0);
     audio_type(s, 0x55);
     run("a pin that pushes MP3", s, DONT_PLAY);
+    s = source("C:\\PRB\\TONE.MP3", &MEDIATYPE_Stream, &SUB_MPEG1AUDIO, 1);
+    s->more = 5000;
+    run("MP3, shorter than Length says by 5000 bytes", s, 0);
+    s = source("C:\\PRB\\TONE.WAV", &MEDIATYPE_Stream, &SUB_WAVE, 1);
+    s->more = 5000;
+    run("WAV, shorter than Length says by 5000 bytes", s, 0);
+    while_it_plays();
     file("RenderFile, AVI with sound", L"C:\\PRB\\BOTH.AVI");
+    file("RenderFile, AVI with A-law sound", L"C:\\PRB\\ALAW.AVI");
+    file("RenderFile, AVI with u-law sound", L"C:\\PRB\\ULAW.AVI");
+    file("RenderFile, AVI with TrueSpeech sound", L"C:\\PRB\\TRUE.AVI");
+    file("RenderFile, AVI with GSM 6.10 sound", L"C:\\PRB\\GSM.AVI");
+    file("RenderFile, AVI with MPEG layer I sound", L"C:\\PRB\\MPA1.AVI");
     file("RenderFile, AVI whose sound no codec takes", L"C:\\PRB\\PICT.AVI");
     file("RenderFile, AVI whose pictures no codec takes, with sound", L"C:\\PRB\\PART.AVI");
     file("RenderFile, AVI whose pictures no codec takes, alone", L"C:\\PRB\\NONE.AVI");

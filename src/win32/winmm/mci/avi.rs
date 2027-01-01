@@ -143,18 +143,11 @@ fn le32(b: &[u8], at: usize) -> Option<u32> {
 const WAVE_FORMAT_MPEG: u16 = 0x0050;
 const WAVE_FORMAT_MPEGLAYER3: u16 = 0x0055;
 
-/// The sound that DirectShow plays on Windows 98 SE, whether it plays here
-/// or not: CCITT G.711's A-law and u-law, TrueSpeech and GSM 6.10, by the
-/// ACM codecs that its setup installs, and MPEG audio of every layer. For a
-/// film with such sound RenderFile answers S_OK there.
-const WINDOWS_PLAYS: [u16; 6] = [
-    0x0006,
-    0x0007,
-    0x0022,
-    0x0031,
-    WAVE_FORMAT_MPEG,
-    WAVE_FORMAT_MPEGLAYER3,
-];
+/// Sound that DirectShow plays on Windows 98 SE, whether it plays here or
+/// not: CCITT G.711's A-law and u-law, TrueSpeech and GSM 6.10. For a film
+/// with such sound RenderFile answers S_OK there, and 40242h for one with
+/// MPEG audio of layer I (fixtures/probe-dshow-render-pin).
+const WINDOWS_PLAYS: [u16; 5] = [0x0006, 0x0007, 0x0022, 0x0031, WAVE_FORMAT_MPEGLAYER3];
 
 /// The bytes of `c` in the file `d`.
 fn bytes<'a>(d: &'a [u8], c: &Chunk) -> &'a [u8] {
@@ -715,7 +708,12 @@ pub mod tests {
     fn a_film_lacks_only_the_sound_that_windows_lacks() {
         let frames = [(flat(6, 4, [0, 0, 255]), true)];
         let bih = bitmap_info(6, 4, 24, BI_RGB, &[]);
-        for (tag, lacks) in [(0x0031u16, false), (0x1234, true), (WAVE_FORMAT_PCM, false)] {
+        for (tag, lacks) in [
+            (0x0031u16, false),
+            (WAVE_FORMAT_MPEG, true),
+            (0x1234, true),
+            (WAVE_FORMAT_PCM, false),
+        ] {
             let mut wf = pcm_format();
             wf[..2].copy_from_slice(&tag.to_le_bytes());
             let file = avi_file(&bih, &frames, &wf, &[0x80; 65], false);

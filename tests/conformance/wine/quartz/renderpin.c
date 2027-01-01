@@ -496,6 +496,9 @@ static void test_release_running(void)
     hr = IMediaControl_Run(control);
     ok(SUCCEEDED(hr), "Run failed with %08x\n", hr);
     ok(!IsWindowVisible(FindWindowA(NULL, "ActiveMovie Window")), "a window shows\n");
+    hr = IGraphBuilder_RemoveFilter(graph, &s.f);
+    ok(hr == VFW_E_NOT_STOPPED, "RemoveFilter gave %08x\n", hr);
+    ok(s.peer != NULL, "the pin isn't connected\n");
     IMediaControl_Release(control);
     IGraphBuilder_Release(graph);
     ok(s.state == State_Stopped, "the source's state is %d\n", s.state);

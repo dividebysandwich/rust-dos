@@ -740,6 +740,15 @@ pub fn remove_filter(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(k) = g.filters.iter().position(|f| f.iface == filter) else {
         return Some(E_FAIL);
     };
+    // The splitter's pin can't be let go of while the graph plays through
+    // it, and everything stays (fixtures/probe-dshow-render-pin).
+    if g.state != STATE_STOPPED
+        && let Some(j) = g.joints.iter().find(|j| j.from == filter).cloned()
+        && super::render::plays_through(cpu, id, &j)
+    {
+        return Some(VFW_E_NOT_STOPPED);
+    }
+    let g = graph(cpu, id)?;
     if k + *g.newer as usize >= g.filters.len() {
         *g.newer -= 1;
     }
@@ -2867,7 +2876,9 @@ fn put_type(cpu: &mut Cpu, s: u32, head: &[u8], format: &[u8]) {
 /// again the same way, with the output pin's own IPin::Connect, so that
 /// a second transform-in-place filter's ReconnectPin works too.
 /// The connection to the splitter that the graph plays a stream through
-/// (render.rs) stays as it is, since the splitter has read the stream.
+/// (render.rs) is there again too, but the filters after the splitter are
+/// not, and the graph is silent from then on
+/// (fixtures/probe-dshow-render-pin).
 /// VFW_E_NOT_CONNECTED for a pin of neither, VFW_E_NOT_STOPPED while the
 /// graph plays.
 pub fn reconnect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -2882,18 +2893,25 @@ pub fn reconnect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(g) = graph(cpu, id) else {
         return Some(E_POINTER);
     };
-    if g.state != STATE_STOPPED {
-        return Some(VFW_E_NOT_STOPPED);
-    }
+    let stopped = g.state == STATE_STOPPED;
     let joint = g
         .joints
         .iter()
         .find(|j| j.out == pin || j.input == pin)
         .cloned();
+    let streams = joint
+        .as_ref()
+        .is_some_and(|j| super::render::plays_through(cpu, id, j));
+    // Once the sound is gone, a graph that runs doesn't refuse either.
+    if streams && (stopped || crate::win32::winmm::mci::graph_device(cpu, id).is_none()) {
+        super::graph::close_player(cpu, id);
+        return Some(S_OK);
+    }
+    if !stopped {
+        return Some(VFW_E_NOT_STOPPED);
+    }
+    let g = graph(cpu, id)?;
     if let Some(j) = joint {
-        if super::render::plays_through(cpu, id, &j) {
-            return Some(S_OK);
-        }
         // The joint keeps its references on both pins, and stays when the
         // connection isn't made again: undoing it then disconnects pins
         // already free, which tells them nothing.
