@@ -732,6 +732,79 @@ fn a_psp_made_from_the_vector_exec_set_ends_at_the_shell_however_deep() {
 }
 
 #[test]
+fn a_divide_overflow_ends_the_child_and_not_its_parent() {
+    // MS-DOS 6.22 and Windows 98 SE go on in the parent, and AH=4Dh gives
+    // it 0100h, the termination type of Ctrl+C. The child's memory is free
+    // again (fixtures/probe-dos-int0-vector).
+    #[rustfmt::skip]
+    let parent = [
+        0xB4, 0x4A,             // MOV AH,4Ah: shrink to 1000h paragraphs
+        0xBB, 0x00, 0x10,       // MOV BX,1000h
+        0xCD, 0x21,             // INT 21h
+        0xB8, 0x00, 0x4B,       // MOV AX,4B00h
+        0xBB, 0x00, 0x02,       // MOV BX,0200h
+        0xBA, 0x00, 0x03,       // MOV DX,0300h
+        0xCD, 0x21,             // INT 21h
+        0x72, 0x04,             // JC +4: to the HLT
+        0xB4, 0x4D,             // MOV AH,4Dh
+        0xCD, 0x21,             // INT 21h
+        0xF4,                   // HLT
+    ];
+    // XOR CX,CX; DIV CX; HLT.
+    let child = [0x31, 0xC9, 0xF7, 0xF1, 0xF4];
+    let dir = scratch("divide_child", &[("PARENT.COM", &parent), ("CHILD.COM", &child)]);
+    let mut cpu = Cpu::new(dir);
+    assert!(cpu.load_executable("PARENT.COM", None));
+    let psp = cpu.current_psp;
+    exec_child_com(&mut cpu, psp);
+    // As if the overflow came in an interrupt during a read of a line.
+    cpu.con_line = Some(Default::default());
+    run_to_hlt_where(&mut cpu, |_| true);
+    assert_eq!(cpu.con_line, None, "the line of the read that never ends");
+    assert_eq!(cpu.current_psp, psp, "back in the parent");
+    assert_eq!(cpu.cs(), psp);
+    assert_eq!(cpu.ax(), 0x0100);
+    assert_eq!(cpu.state, CpuState::Running);
+    let blocks = rust_dos::mcb::walk(&mut cpu.bus);
+    assert!(blocks.iter().all(|(_, m)| m.is_free() || m.owner == psp), "the child's are free");
+    // For the debugger, the child ended without an exit of its own.
+    assert_eq!(cpu.programs.last_exit.as_ref().unwrap().code, None);
+}
+
+#[test]
+fn a_divide_overflow_in_a_psp_a_program_made_goes_back_to_the_program() {
+    // At the terminate address in the PSP, with AH=4Dh at 0100h, as on
+    // MS-DOS 6.22 and Windows 98 SE (fixtures/probe-dos-int0-vector).
+    #[rustfmt::skip]
+    let maker = [
+        0x8C, 0xCA,             // MOV DX,CS
+        0x81, 0xC2, 0x00, 0x10, // ADD DX,1000h
+        0x52,                   // PUSH DX
+        0xBE, 0x00, 0xA0,       // MOV SI,A000h
+        0xB4, 0x55,             // MOV AH,55h: make a PSP at DX
+        0xCD, 0x21,             // INT 21h
+        0x07,                   // POP ES
+        0x26, 0xC7, 0x06, 0x0A, 0x00, 0x25, 0x01, // MOV WORD ES:[0Ah],0125h
+        0x26, 0x8C, 0x0E, 0x0C, 0x00, // MOV ES:[0Ch],CS
+        0x8C, 0xC3,             // MOV BX,ES
+        0xB4, 0x50,             // MOV AH,50h: it is the current process
+        0xCD, 0x21,             // INT 21h
+        0x31, 0xC9,             // XOR CX,CX
+        0xF7, 0xF1,             // DIV CX
+        0xB4, 0x4D,             // 0125h: MOV AH,4Dh
+        0xCD, 0x21,             // INT 21h
+        0xF4,                   // HLT
+    ];
+    assert_eq!(maker[0x25..0x27], [0xB4, 0x4D]);
+    let mut cpu = Cpu::new(scratch("divide_made", &[("MAKER.COM", &maker)]));
+    assert!(cpu.load_executable("MAKER.COM", None));
+    let psp = cpu.current_psp;
+    run_to_hlt_where(&mut cpu, |_| true);
+    assert_eq!((cpu.cs(), cpu.current_psp), (psp, psp));
+    assert_eq!(cpu.ax(), 0x0100);
+}
+
+#[test]
 fn int_20h_frees_the_memory_of_a_child_program() {
     #[rustfmt::skip]
     let parent = [

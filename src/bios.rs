@@ -259,6 +259,10 @@ pub fn default_ivt() -> [u32; 256] {
     for vector in [0x01, 0x03, 0x04] {
         ivt[vector] = crate::shell::dos_iret();
     }
+    // DOS's divide overflow handler is in its data segment, as MS-DOS's is.
+    // Its trap in the ROM stays, for save states and programs that kept its
+    // address.
+    ivt[0x00] = crate::interrupts::int00::vector();
     // The mouse driver's handler is in low memory, where a mouse driver's
     // resident code is. Its trap in the ROM stays, for save states and
     // programs that kept its address.
@@ -765,14 +769,21 @@ pub fn windows_keyboard(bus: &mut Bus, on: bool) {
 /// else. A vector that points at the BIOS's or the video BIOS's ROM still
 /// leads to code and stays, as in DOS: Rob Northen's CDPATCH moves DOS's
 /// INT 21h entry (F000:1030) to INT 6Fh and chains to it from its own
-/// INT 21h hook.
+/// INT 21h hook. A vector at one of DOS's handlers in low memory stays too,
+/// whatever program left it there: that of INT 00h and the mouse driver's of
+/// INT 33h in DOS's data segment, and the IRET of INT 01h, 03h and 04h in
+/// the shell's code. The shell never takes that memory back.
 pub fn restore_ivt(bus: &mut Bus, keep: &[std::ops::Range<usize>]) {
+    use crate::dos_data::{DIVIDE_ENTRY, MOUSE_ENTRY, address};
+    let iret = crate::shell::dos_iret();
+    let iret = ((iret >> 16) as usize) * 16 + (iret as u16) as usize;
+    let dos_handlers = [address(DIVIDE_ENTRY), address(MOUSE_ENTRY), iret];
     let upper = crate::mcb::UMB_START as usize * 16..crate::mcb::UMB_END as usize * 16;
     for (vector, &entry) in default_ivt().iter().enumerate() {
         let offset = bus.read_16(vector * 4) as usize;
         let segment = bus.read_16(vector * 4 + 2) as usize;
         let at = (segment << 4) + offset;
-        let taken_back = at < 0xA0000 || upper.contains(&at);
+        let taken_back = (at < 0xA0000 && !dos_handlers.contains(&at)) || upper.contains(&at);
         if !taken_back || keep.iter().any(|range| range.contains(&at)) {
             continue;
         }

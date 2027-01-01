@@ -51,7 +51,7 @@ fn save_caller(cpu: &mut Cpu) {
 /// `kind` (0 normal, 1 Ctrl+C), kept for the parent to retrieve (AH=4Dh)
 /// or as the ERRORLEVEL. A process a program made returns with the
 /// registers its parent saved.
-fn exit_process(cpu: &mut Cpu, code: u8, kind: u8) {
+pub(super) fn exit_process(cpu: &mut Cpu, code: u8, kind: u8) {
     if !cpu.started_by_exec(cpu.current_psp) {
         cpu.terminate(code);
     } else if cpu.terminate(code) {

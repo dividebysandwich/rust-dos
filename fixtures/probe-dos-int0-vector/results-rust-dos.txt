@@ -1,0 +1,31 @@
+p INT 00h at 0160:1CE0, DOS data segment 0160, first MCB 05A9, dword at 0 positive
+p 00: D 7 R 7 7 R R R R R R R R R R R
+p 10: R R R R R R R R R R R R R R R R
+p 20: R R R R R R R R R R R R R R R R
+p 30: R R R D R R R R R R R R R R R R
+d INT 00h at 0160:1CE0, DOS data segment 0160, first MCB 05A9, dword at 0 positive
+d 00: D 7 R 7 7 R R R R R R R R R R R
+d 10: R R R R R R R R R R R R R R R R
+d 20: R R R R R R R R R R R R R R R R
+d 30: R R R D R R R R R R R R R R R R
+c INT 00h at 0160:1CE0, DOS data segment 0160, first MCB 05A9, dword at 0 positive
+c 00: D 7 R 7 7 R R R R R R R R R R R
+c 10: R R R R R R R R R R R R R R R R
+c 20: R R L R R R R R R R R R R R R R
+c 30: R R R D R R R R R R R R R R R R
+f INT 00h at 0160:1CE0, DOS data segment 0160, first MCB 05A9, dword at 0 positive
+f 00: D 7 R 7 7 R R R R R R R R R R R
+f 10: R R R R R R R R R R R R R R R R
+f 20: R R R R R R R R R R R R R R R R
+f 30: R R R D R R R R R R R R R R R R
+h INT 00h at 0160:1CE0, DOS data segment 0160, first MCB 05A9, dword at 0 positive
+h 00: D 7 R 7 7 R R R R R R R R R R R
+h 10: R R R R R R R R R R R R R R R R
+h 20: R R R R R R R R R R R R R R R R
+h 30: R R R D R R R R R R R R R R R R
+k INT 00h at 0160:1CE0, DOS data segment 0160, first MCB 05A9, dword at 0 positive
+k 00: D 7 R 7 7 R R R R R R R R R R R
+k 10: R R R R R R R R R R R R R R R R
+k 20: R R R R R R R R R R R R R R R R
+k 30: R R R D R R R R R R R R R R R R
+done

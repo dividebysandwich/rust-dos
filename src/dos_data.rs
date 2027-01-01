@@ -87,6 +87,9 @@ const DISK_BUFFER: u16 = CDS + LASTDRIVE as u16 * CDS_SIZE;
 /// programs load stay as they were.
 pub const DBCS_TABLE: u16 = DISK_BUFFER + 0x14 + 0x200;
 const DBCS_TABLE_SIZE: u16 = 4;
+/// DOS's INT 00h handler (`int00::install_entry`), here as in MS-DOS with
+/// DOS=HIGH (fixtures/probe-dos-int0-vector).
+pub const DIVIDE_ENTRY: u16 = MOUSE_ENTRY - 0x10;
 /// The mouse driver's INT 33h handler (`mouse::install_entry`), in low
 /// memory as a mouse driver's resident code is. Programs look at the
 /// vector before they call the driver, and some, such as Wasteland, take
@@ -100,7 +103,7 @@ pub const EMM_IMPORT: u16 = 0x1D00;
 pub const XMS_ENTRY: u16 = EMM_IMPORT + 0x200;
 const END: u16 = XMS_ENTRY + 0x10;
 
-const _: () = assert!(DBCS_TABLE + DBCS_TABLE_SIZE <= MOUSE_ENTRY);
+const _: () = assert!(DBCS_TABLE + DBCS_TABLE_SIZE <= DIVIDE_ENTRY);
 // Neither half of the INT 33h vector may have a zero low byte (Wasteland).
 const _: () = assert!(SEGMENT & 0xFF != 0 && MOUSE_ENTRY & 0xFF != 0);
 
@@ -219,14 +222,16 @@ pub const fn dpb(drive: u8) -> u16 {
 /// The NUL device's header, in the List of Lists.
 pub const NUL_DEVICE: u16 = SYSVARS + 0x22;
 
-/// Write the code the built-in drivers keep in DOS's data segment, as
-/// resident drivers keep theirs in low memory: the XMS driver's entry
-/// (`xms::install_entry`) and the mouse driver's INT 33h handler
-/// (`mouse::install_entry`). Called with DOS's memory set up afresh, not
-/// while a program runs, which may have hooked either.
+/// Write the code that DOS and the built-in drivers keep in DOS's data
+/// segment, as resident drivers keep theirs in low memory: the XMS driver's
+/// entry (`xms::install_entry`), the mouse driver's INT 33h handler
+/// (`mouse::install_entry`) and DOS's INT 00h handler
+/// (`int00::install_entry`). Called with DOS's memory set up afresh, not
+/// while a program runs, which may have hooked one of them.
 pub fn write_driver_code(bus: &mut Bus) {
     crate::xms::install_entry(bus);
     crate::mouse::install_entry(bus);
+    crate::interrupts::int00::install_entry(bus);
 }
 
 /// Write the drivers' code that isn't there. A state of an older build may
@@ -238,6 +243,9 @@ pub fn write_missing_driver_code(bus: &mut Bus) {
     }
     if bus.read_32(address(MOUSE_ENTRY)) == 0 {
         crate::mouse::install_entry(bus);
+    }
+    if bus.read_32(address(DIVIDE_ENTRY)) == 0 {
+        crate::interrupts::int00::install_entry(bus);
     }
 }
 

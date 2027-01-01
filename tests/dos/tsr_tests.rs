@@ -231,6 +231,41 @@ fn a_vector_a_tsr_points_at_a_service_entry_survives_the_shell() {
 }
 
 #[test]
+fn a_vector_a_tsr_points_at_doss_low_handlers_survives_the_shell() {
+    // DOS's INT 00h handler, its IRET for INT 01h and the mouse driver's
+    // INT 33h handler are in low memory that the shell never takes back. A
+    // resident program that moves one to another vector, to chain to it
+    // from its own hook, still finds it there, as CDPATCH does DOS's
+    // INT 21h entry.
+    let base = scratch(
+        "chained_low",
+        &[("TSR.COM", &[0xEB, 0xFE]), ("APP.COM", &[0xEB, 0xFE])],
+    );
+    let mut cpu = Cpu::new(base);
+    cpu.load_shell();
+    let handlers = [0x00, 0x01, 0x33].map(|vector| ivt(&cpu, vector));
+    let moved = [0x60, 0x61, 0x62];
+
+    assert!(cpu.load_executable("TSR.COM", None));
+    let tsr = cpu.current_psp;
+    for (vector, (segment, offset)) in moved.into_iter().zip(handlers) {
+        assert_eq!(ivt(&cpu, vector), (0, 0));
+        set_ivt(&mut cpu, vector, segment, offset);
+    }
+    set_ivt(&mut cpu, 0x00, tsr, 0x0180);
+    cpu.set_dx(0x20);
+    cpu.set_reg8(Register::AL, 0);
+    int21(&mut cpu, 0x31);
+    cpu.load_shell();
+    assert_eq!(ivt(&cpu, 0x00), (tsr, 0x0180));
+    assert_eq!(moved.map(|vector| ivt(&cpu, vector)), handlers);
+
+    // The next program's start leaves them too.
+    assert!(cpu.load_executable("APP.COM", None));
+    assert_eq!(moved.map(|vector| ivt(&cpu, vector)), handlers);
+}
+
+#[test]
 fn tsr_started_from_shell_gives_up_its_ctrl_break_and_critical_error_handlers() {
     // DOS sets INT 22h, 23h and 24h from the PSP for a process that stays
     // resident too, so handlers it pointed into its own memory go: a TSR
