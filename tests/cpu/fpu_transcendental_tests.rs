@@ -165,15 +165,23 @@ fn a_real_cpus_transcendental_results() {
         };
         let mut cpu = Cpu::new(std::path::PathBuf::from("."));
         cpu.fpu_control = u16::from_str_radix(fields[1], 16).unwrap();
+        // An empty register is a -.
+        let empty: Vec<bool> = fields.iter().map(|&text| text == "-").collect();
         let mut push = |text: &str| {
             let mut value = F80::new();
-            value.set(register(text));
+            value.set(if text == "-" { 0 } else { register(text) });
             cpu.fpu_push(value);
         };
         if two {
             push(fields[3]);
         }
         push(fields[2]);
+        if empty[2] {
+            testrunners::run_fpu_code(&mut cpu, &[0xDD, 0xC0]); // ffree st(0)
+        }
+        if two && empty[3] {
+            testrunners::run_fpu_code(&mut cpu, &[0xDD, 0xC1]); // ffree st(1)
+        }
         testrunners::run_fpu_code(&mut cpu, &code);
         let want = register(fields[fields.len() - 2]);
         let flags = u16::from_str_radix(fields[fields.len() - 1], 16).unwrap();
@@ -183,11 +191,13 @@ fn a_real_cpus_transcendental_results() {
         // Only a result that was rounded may differ.
         let allowed = (flags & 0x20 != 0) as i128;
         assert!(apart <= allowed, "{line}: {got:020X}");
+        // The exception flags and SF, and C1 where nothing was rounded.
+        let compared = if flags & 0x20 == 0 { 0x27F } else { 0x7F };
         let status = cpu.get_fpu_flags().bits();
-        assert_eq!(status & 0x3F, flags & 0x3F, "{line}: status {status:04X}");
+        assert_eq!(status & compared, flags & compared, "{line}: status {status:04X}");
         same += (apart == 0) as u32;
         lines += 1;
     }
-    assert_eq!(lines, 2023);
+    assert_eq!(lines, 2486);
     assert!(same * 100 > lines * 98, "{same} of {lines} are the same");
 }

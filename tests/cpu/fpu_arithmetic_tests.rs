@@ -995,12 +995,11 @@ fn narrow_sums_take_every_rounding_at_the_edges() {
     );
 }
 
-/// A whole number to a whole power, as a C runtime's `pow` puts it
-/// together at 53 bits of precision (FYL2X, FRNDINT, FSUBR, F2XM1, FLD1,
-/// FADDP, FSCALE): a 387 gives the exact power, because FYL2X and F2XM1
-/// fill the register's 64 bits. From a host's doubles, 10^2 was
-/// 99.99999999999997, which a program's conversion to an integer cut to
-/// 99.
+/// A whole number to a whole power, put together at 53 bits of precision
+/// from FYL2X, FRNDINT, FSUBR, F2XM1, FLD1, FADDP and FSCALE: a real CPU
+/// gives the exact power (the POW lines of data/x87-transcendental.txt).
+/// From a host's doubles, 10^2 was 99.99999999999997, which a program's
+/// conversion to an integer cut to 99.
 #[test]
 fn pow_of_whole_numbers_is_exact() {
     const POW: [[u8; 2]; 11] = [

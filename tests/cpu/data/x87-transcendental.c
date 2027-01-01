@@ -1,5 +1,5 @@
 /* What a real CPU's F2XM1, FYL2X and FYL2XP1 give: the register's 80 bits
-   and the status word (C0 and C3 left out, which are undefined). Also the
+   and the status word's exception flags, SF and C1. Also the
    other instructions that round a result of many bits, at 64 bits of
    precision. x87-transcendental.md says how the results beside it were
    made. */
@@ -35,7 +35,45 @@ static void show(const char *op, u16 cw, Reg x, Reg y, int two) {
     __asm__ volatile("fnstsw %0\n fstpt %1\n fninit\n fldcw %2" : "=m"(sw), "=m"(r) : "m"(old));
     printf("%s %03X %04X.%016llX ", op, cw, x.top, x.mant);
     if (two) printf("%04X.%016llX ", y.top, y.mant);
-    printf("= %04X.%016llX %04X\n", r.top, r.mant, sw & 0x023F);
+    printf("= %04X.%016llX %04X\n", r.top, r.mant, sw & 0x027F);
+}
+
+/* The same with ST(0) (1), ST(1) (2) or both (3) empty, shown as -. */
+static void empty(const char *op, int which, Reg x, Reg y) {
+    u16 sw, old, cw = 0x37F;
+    Reg r;
+    __asm__ volatile("fnstcw %0\n fninit\n fldcw %1" : "=m"(old) : "m"(cw));
+    __asm__ volatile("fldt %0\n fldt %1" : : "m"(y), "m"(x));
+    if (which & 1) __asm__ volatile("ffree %st(0)");
+    if (which & 2) __asm__ volatile("ffree %st(1)");
+    __asm__ volatile("fnclex");
+    if (!strcmp(op, "F2XM1")) __asm__ volatile("f2xm1");
+    else if (!strcmp(op, "FYL2X")) __asm__ volatile("fyl2x");
+    else __asm__ volatile("fyl2xp1");
+    __asm__ volatile("fnstsw %0\n fstpt %1\n fninit\n fldcw %2" : "=m"(sw), "=m"(r) : "m"(old));
+    printf("%s %03X ", op, cw);
+    if (which & 1) printf("- ");
+    else printf("%04X.%016llX ", x.top, x.mant);
+    if (!strcmp(op, "F2XM1")) ;
+    else if (which & 2) printf("- ");
+    else printf("%04X.%016llX ", y.top, y.mant);
+    printf("= %04X.%016llX %04X\n", r.top, r.mant, sw & 0x027F);
+}
+
+/* x^y as pow_of_whole_numbers_is_exact works it out. */
+static void power(double dx, double dy) {
+    u16 sw, old, cw = 0x27F;
+    long double lx = dx, ly = dy;
+    Reg r, x = {0}, y = {0};
+    memcpy(&x, &lx, 10);
+    memcpy(&y, &ly, 10);
+    __asm__ volatile("fnstcw %0\n fninit\n fldcw %1" : "=m"(old) : "m"(cw));
+    __asm__ volatile("fldt %0\n fldt %1" : : "m"(y), "m"(x));
+    __asm__ volatile("fyl2x\n fld %st(0)\n frndint\n .byte 0xDC, 0xE1\n fxch\n fchs\n"
+                     "f2xm1\n fld1\n faddp\n fscale\n fstp %st(1)");
+    __asm__ volatile("fnstsw %0\n fstpt %1\n fninit\n fldcw %2" : "=m"(sw), "=m"(r) : "m"(old));
+    printf("POW %03X %04X.%016llX %04X.%016llX = %04X.%016llX %04X\n", cw, x.top, x.mant, y.top,
+           y.mant, r.top, r.mant, sw & 0x027F);
 }
 
 static u64 seed = 0x9E3779B97F4A7C15ull;
@@ -125,6 +163,69 @@ int main(void) {
             show("FYL2XP1", 0x37F, out[j], three, 1);
             show("FYL2XP1", 0x37F, out[j], reg(1, 0x3FFE, TOP), 1);
         }
+    }
+    for (i = 0; i < 2; i++)
+        for (j = 0; j < edges; j++)
+            show("FYL2XP1", 0x37F, reg(1, 0x3FFF + i, i ? TOP : 0xC000000000000000ull), edge[j], 1);
+    for (i = 0; i < 24; i++) {
+        /* |x| from 1/4 to 1. */
+        Reg x = reg(i & 1, 0x3FFD + (i >> 1 & 1), next() | TOP);
+        show("FYL2XP1", words[i % 6], x, reg(0, 0x3FFF, next() | TOP), 1);
+    }
+    {
+        /* Exact results, under each rounding. */
+        const Reg half = reg(0, 0x3FFE, TOP), two = reg(0, 0x4000, TOP), eight = reg(0, 0x4002, TOP),
+                  minus = reg(1, 0x3FFF, TOP), less = reg(1, 0x3FFE, TOP);
+        /* Formats that no instruction makes now: pseudo-denormals,
+           pseudo-infinities and pseudo-NaNs, and NaNs of one payload. */
+        const Reg odd[] = {
+            reg(0, 0, TOP), reg(1, 0, TOP | 5), reg(0, 0x7FFF, 0), reg(1, 0x7FFF, 0),
+            reg(0, 0x7FFF, 0x4000000000000001ull), reg(1, 0x7FFF, 0xC000000000001234ull),
+            reg(0, 0x7FFF, 0xC000000000001234ull), reg(0, 0x7FFF, 0x8000000000000001ull),
+            reg(1, 0x7FFF, 0x8000000000000001ull), reg(1, 0x7FFF, 0x8000000000000777ull),
+        };
+        for (k = 0; k < 6; k++) {
+            u16 cw = words[k];
+            show("F2XM1", cw, one, none, 0);
+            show("F2XM1", cw, minus, none, 0);
+            show("FYL2X", cw, one, three, 1);
+            show("FYL2X", cw, one, less, 1);
+            show("FYL2X", cw, two, one, 1);
+            show("FYL2X", cw, eight, three, 1);
+            show("FYL2X", cw, half, one, 1);
+            show("FYL2XP1", cw, one, one, 1);
+            show("FYL2XP1", cw, one, less, 1);
+            show("FYL2XP1", cw, less, three, 1);
+            for (i = 0; i < 4; i++) {
+                /* Denormal results and ones too large. */
+                show("FYL2XP1", cw, reg(i & 1, 0x3F00, next() | TOP), reg(0, 0x00F0 - i * 8, next() | TOP), 1);
+                show("F2XM1", cw, reg(i & 1, 0, next() >> (1 + i * 12)), none, 0);
+                show("FYL2XP1", cw, reg(0, 0x4005, next() | TOP), reg(i & 1, 0x7FFE, next() | TOP), 1);
+            }
+        }
+        for (i = 0; i < 10; i++) {
+            show("F2XM1", 0x37F, odd[i], none, 0);
+            for (j = 0; j < 10; j++) {
+                show("FYL2X", 0x37F, odd[i], odd[j], 1);
+                show("FYL2XP1", 0x37F, odd[i], odd[j], 1);
+            }
+            show("FYL2X", 0x37F, odd[i], three, 1);
+            show("FYL2X", 0x37F, three, odd[i], 1);
+            show("FYL2XP1", 0x37F, odd[i], three, 1);
+            show("FYL2XP1", 0x37F, half, odd[i], 1);
+        }
+        for (i = 1; i < 4; i++) {
+            empty("F2XM1", i, half, three);
+            empty("FYL2X", i, three, three);
+            empty("FYL2XP1", i, half, three);
+        }
+    }
+    {
+        static const double pairs[][2] = {
+            {10, 2}, {10, 3}, {10, 15}, {33, 3}, {3, 5}, {7, 3}, {6, 4},
+            {12, 5}, {100, 4}, {17, 6}, {3, 20}, {1.5, 7},
+        };
+        for (i = 0; i < 12; i++) power(pairs[i][0], pairs[i][1]);
     }
     return 0;
 }

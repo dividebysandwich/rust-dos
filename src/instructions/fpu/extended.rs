@@ -1,13 +1,13 @@
 //! FYL2X, FYL2XP1 and F2XM1 to the 64 bits of an x87 register.
 //!
-//! A Pentium and later give these results to within one unit in the last
-//! of the register's 64 bits, whatever precision the control word asks for
-//! (Intel SDM volume 1, 8.3.10, "Transcendental Instruction Accuracy"). A
-//! host double has 53, and a program that puts the instructions together
-//! to a power of whole numbers, as C runtimes' `pow` do (FYL2X, FRNDINT,
-//! F2XM1, FSCALE), rounds the 64 bits to a double and expects the exact
-//! power: 10^2 from doubles is 99.99999999999997, which a conversion to an
-//! integer cuts to 99.
+//! Intel gives the error of a Pentium's and later ones' results, rounding
+//! to nearest, as less than 1 unit in the last of the register's 64 bits,
+//! and as up to 1.35 for FYL2X and FYL2XP1 where y isn't 1 (SDM volume 1,
+//! 8.3.10, "Transcendental Instruction Accuracy"). A host double has 53
+//! bits. That is too few for a program that puts a power of whole numbers
+//! together from FYL2X, FRNDINT, F2XM1 and FSCALE and rounds it to a
+//! double: 10^2 came out as 99.99999999999997, which a conversion to an
+//! integer cuts to 99, where a real CPU gives 100.
 //!
 //! The work is done on pairs of doubles (double-double arithmetic, about
 //! 104 bits), with additions, multiplications and divisions only, so

@@ -845,8 +845,8 @@ fn signed(neg: bool, magnitude: u128) -> F80 {
 const INFINITY: u128 = 0x7FFF_8000_0000_0000_0000;
 
 /// A result of `extended`'s functions as a register, with its flags. PE is
-/// set for an exact one too, as a real CPU's transcendental instructions
-/// do (tests/cpu/data/x87-transcendental.txt).
+/// set for an exact one too, as a Ryzen's transcendental instructions do
+/// (tests/cpu/data/x87-transcendental.txt).
 fn transcendental(cpu: &mut Cpu, result: Rounded) -> F80 {
     let mut flags = FpuFlags::PE;
     if result.overflow {
@@ -986,8 +986,8 @@ fn fyl2x_numbers(cpu: &mut Cpu, x: F80, y: F80) -> F80 {
 // FYL2XP1: y * log2(x + 1)
 /// To the register's 64 bits (`extended::ylog2xp1`), also for an x above
 /// the instruction's range, |x| < 1 - sqrt(2) / 2, outside which Intel's
-/// manual leaves the result undefined. A Ryzen gives an x of -1, and here
-/// any below, back.
+/// manual leaves the result undefined. A Ryzen gives an x of -1 and less
+/// back, unless y is a zero, an infinity or a NaN.
 pub fn fyl2xp1(cpu: &mut Cpu) {
     let value = match operands(cpu, 2) {
         Err(result) => result,
