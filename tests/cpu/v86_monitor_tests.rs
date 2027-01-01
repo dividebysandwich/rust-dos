@@ -595,10 +595,9 @@ fn windows_init_broadcast_switch_only_for_enhanced_mode() {
 /// Under a V86 monitor that isn't the built-in one, such as a VCPI client's
 /// own, a program that looks for a key with interrupts off gets it too: DOS
 /// lets the waiting IRQ 1 in where the processor's interrupt flag is the
-/// program's (IOPL 3). INT 16h AH=01h returns with
-/// interrupts on. Where the monitor keeps the program's flag, INT 21h's
-/// function runs at once, which is rust-dos's own choice (no probe tried
-/// it).
+/// program's (IOPL 3). INT 16h AH=01h returns with interrupts on. Where the
+/// monitor keeps the program's flag, INT 21h's function runs at once, which
+/// is rust-dos's own choice (no probe tried it).
 #[test]
 fn a_key_comes_under_another_v86_monitor_with_interrupts_off() {
     use rust_dos::bios::{DOS_ENTRY, IRET_HANDLER, hle_trap};

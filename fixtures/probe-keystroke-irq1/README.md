@@ -88,9 +88,9 @@ Windows 98's IO.SYS (0070h) under its DOS. They differ in two points:
 rust-dos follows the Award BIOS, that of `docs/guest-probes.md`'s standard
 machine, whatever its `dos_version`.
 
-Not tried: a V86 monitor with a lower IOPL and a DPMI client. In a DOS box
-of Windows 98 SE, KEY.COM hangs in its first case, as Windows doesn't give
-the box the key that command D2h puts in the controller (#5801).
+Not tried: a V86 monitor with a lower IOPL, a DPMI client and a PCjr. In a
+DOS box of Windows 98 SE, KEY.COM hung after OFF.COM had run there, for a
+reason that isn't known (#5801).
 
 ## Files
 
