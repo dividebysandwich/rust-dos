@@ -1,0 +1,31 @@
+p INT 00h at 0019:9257, DOS data segment 0116, first MCB 0B8A, dword at 0 positive
+p 00: L 7 L 7 7 R R R L L R R R R L 7
+p 10: R R R 7 R 7 R R R 7 R 7 R R L R
+p 20: L L L L L L L L L 7 L L L L L L
+p 30: L R L L L L L L L L L L L L L L
+d INT 00h at 0019:9257, DOS data segment 0116, first MCB 0B8A, dword at 0 positive
+d 00: L 7 L 7 7 R R R L L R R R R L 7
+d 10: R R R 7 R 7 R R R 7 R 7 R R L R
+d 20: L L L L L L L L L 7 L L L L L L
+d 30: L R L L L L L L L L L L L L L L
+c INT 00h at 0019:9257, DOS data segment 0116, first MCB 0B8A, dword at 0 positive
+c 00: L 7 L 7 7 R R R L L R R R R L 7
+c 10: R R R 7 R 7 R R R 7 R 7 R R L R
+c 20: L L L L L L L L L 7 L L L L L L
+c 30: L R L L L L L L L L L L L L L L
+f INT 00h at 0019:9257, DOS data segment 0116, first MCB 0B8A, dword at 0 positive
+f 00: L 7 L 7 7 R R R L L R R R R L 7
+f 10: R R R 7 R 7 R R R 7 R 7 R R L R
+f 20: L L L L L L L L L 7 L L L L L L
+f 30: L R L L L L L L L L L L L L L L
+h INT 00h at 0019:9257, DOS data segment 0116, first MCB 0B8A, dword at 0 positive
+h 00: L 7 L 7 7 R R R L L R R R R L 7
+h 10: R R R 7 R 7 R R R 7 R 7 R R L R
+h 20: L L L L L L L L L 7 L L L L L L
+h 30: L R L L L L L L L L L L L L L L
+k INT 00h at 0FEF:01BB, DOS data segment 0116, first MCB 0B8A, dword at 0 positive
+k 00: L 7 L 7 7 R R R L L R R R R L 7
+k 10: R R R 7 R 7 R R R 7 R 7 R R L R
+k 20: L L L L L L L L L 7 L L L L L L
+k 30: L R L L L L L L L L L L L L L L
+done
