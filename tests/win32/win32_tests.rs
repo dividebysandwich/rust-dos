@@ -37404,16 +37404,25 @@ fn icdecompress_leaves_the_dib_alone_for_an_indeo_4_frame_without_a_picture() {
             (NOT_KEY, NO_FRAME, -100),
             (NULL_FRAME, KEY, 0),
         ];
-        for (bit, (flags, frame, answer)) in (0..).step_by(2).zip(calls) {
+        for (bit, (flags, frame, answer)) in (0..).zip(calls) {
             a.mov(pixels, MARK)?;
             push_args(a, &[0, flags, at(0), at(frame), at(OUT), at(BITS)])?;
             a.mov(dword_ptr(esp), esi)?;
             a.call(f("ICDecompress"))?;
             a.add(esp, 24)?;
-            a.cmp(eax, answer)?;
+            a.sub(eax, answer)?;
+            a.mov(ecx, pixels)?;
+            a.xor(ecx, MARK)?;
+            if answer != 0 {
+                // Both the answer and the DIB left alone.
+                a.or(eax, ecx)?;
+            }
+            a.cmp(eax, 0)?;
             bit_if_equal(a, bit)?;
-            a.cmp(pixels, MARK)?;
-            bit_if_equal(a, bit + 1)?;
+            if answer == 0 {
+                a.cmp(pixels, MARK)?;
+                bit_if_equal(a, 5 + bit / 4)?;
+            }
         }
         a.push(esi)?;
         a.call(f("ICClose"))?;
@@ -37422,8 +37431,8 @@ fn icdecompress_leaves_the_dib_alone_for_an_indeo_4_frame_without_a_picture() {
         a.int3()
     });
     let code = run_family("icdecompress_iv41_answers", &[("T.EXE", program)]);
-    // Only the first and the last one draw.
-    assert_eq!(code, 0b01_1111_1101, "{code:010b}");
+    // Bits 5 and 6 are for a DIB left alone by the first and the last call.
+    assert_eq!(code, 0b001_1111, "{code:07b}");
 }
 
 /// DrawDibDraw reads a Cinepak frame to the length in its own header too,

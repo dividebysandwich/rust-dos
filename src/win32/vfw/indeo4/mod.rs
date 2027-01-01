@@ -2262,7 +2262,13 @@ mod tests {
         // A height of 24, as above.
         let mut larger = key(3, None);
         larger[3] ^= 0b0010_0000;
-        let packets = [key(1, Some(2)), larger, bidir(Block::Second), null_last(), key(4, None)];
+        let packets = [
+            key(1, Some(2)),
+            larger,
+            bidir(Block::Second),
+            null_last(),
+            key(4, None),
+        ];
         let answers = packets.map(|p| {
             let _ = d.decode(&p);
             d.answer()
