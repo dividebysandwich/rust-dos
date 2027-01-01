@@ -20,11 +20,11 @@ it opens the built-in codec.
 
 Five films play in order from their starts. Then come the cases that the
 list in `iv41ord.c` names: packets skipped, repeated, damaged or changed,
-ICDecompressEx, an output of 16 bits, preroll, and ICDecompressEnd between
-frames. INTRO's packets 45 to 59 are one group: 45 is the key frame, 48, 51
-and 54 are inter frames, 57 is a null frame (type 6), 58 and 59 are inter
-frames that no other frame is made from (type 4), and the others are
-bidirectional (type 3).
+ICDecompressEx, an output of 16 bits, preroll, null frame flags,
+ICDecompressEnd between frames, and DrawDibDraw. INTRO's packets 45 to 59
+are one group: 45 is the key frame, 48, 51 and 54 are inter frames, 57 is a
+null frame (type 6), 58 and 59 are inter frames that no other frame is made
+from (type 4), and the others are bidirectional (type 3).
 
 ## Running it
 
@@ -86,7 +86,10 @@ They keep two references, the older and the newer one:
   one is dropped: after 45 to 47 and 58, packet 48 shows 45's picture.
 - A type 5 frame gives the picture before again and changes nothing. It is
   refused once a null frame has lost the references.
-- WONDER00's type 1 frames go as inter frames without the field do.
+- WONDER00's type 1 frames go as inter frames without the field do. Its
+  references are always the same, so they don't show which one a type 1
+  frame is made from. But after a type 1 frame that fails (33 to 35), the
+  references are what a failed inter frame with the same field leaves.
 - After a key frame without the inter frame in its packet (MIX's 17), every
   inter frame sent ahead gets the answer -100 and no picture, up to the
   next key frame. The frames after it are still made from it.
@@ -97,57 +100,72 @@ Damaged packets, as far as the cases go:
   refused, up to a key frame. One without a start code changes nothing.
 - After a damaged inter frame that was sent ahead, the reference it was
   made from is both, so bidirectional frames are refused and the next one
-  sent ahead shows it.
-- A damaged type 4 frame drops the newer reference. At the damaged
-  bidirectional frame (25) all three codecs crash, so what one leaves isn't
-  known. In rust-dos it changes nothing.
+  sent ahead shows it. That holds for one that wasn't sent ahead too (32),
+  which is made from the older one.
+- A damaged type 4 frame drops the newer reference. A bidirectional frame
+  that fails changes nothing (30 and 37). At the damaged one, 25, all three
+  codecs crash.
 - A frame of another picture size that isn't a key frame gets -201 and
-  changes nothing.
+  changes nothing. After a key frame of another size than the program's
+  format (36), every frame gets -201. rust-dos takes that to last up to the
+  next key frame, which the probe doesn't show.
 - A key frame shows although its version string doesn't end, or the inter
   frame in its packet is damaged. In the second case the next inter frame
   sent ahead shows the key frame again.
 
 The answers: 0 with a picture, 1 (ICERR_DONTDRAW) for a refused packet,
--100 for one that fails and for an empty one, and -201 for another picture
-size. With an answer other than 0 the codec writes nothing. A packet
-decoded with ICDECOMPRESS_PREROLL gets 1 and isn't written either, but the
-packets after it are made from it. ICDecompressEnd and Begin between two
-packets change nothing.
+-100 for one that fails and for an empty one, which has no start code, and
+-201 for another picture size. With an answer other than 0 the codec writes
+nothing. A packet decoded with ICDECOMPRESS_PREROLL gets 1 and isn't
+written either, but the packets after it are made from it, and one that
+fails keeps its -100. ICDecompressEnd and Begin between two packets change
+nothing. With ICDECOMPRESS_NULLFRAME, and with a biSizeImage of 0, the codec
+decodes the packet that is there.
+
+DrawDibDraw gives TRUE and draws nothing for a refused packet, and gives
+FALSE and draws nothing for one that fails or is empty. AVIStreamGetFrame
+and the MCI player weren't probed.
 
 `results-pixels.txt` has the differences of rust-dos's pictures from those
-of the 4.41.16.2 codec. But for the cases below, none is over 5 of 255 and
-the means are the same in all frame types, 0.9 to 1.4. These are what the
-two conversions from YUV make of the same planes. In the bidirectional
-frames compared, all kinds of macroblock occur, also those that code
-nothing and take the luma's vectors: in LOGO2's chroma, 1218 from the
-second reference and 13 from both. With only the luma's first vector for
-the chroma, as main at 5422d0396 had it, INTRO's bidirectional frames
-differ by up to 99 (`results-pixels-main.txt`, where the inter and null
-frames differ since main showed others of the film's pictures for them).
+of the 4.41.16.2 codec. None is over 5 of 255, and the means are the same in
+all frame types, 0.9 to 1.4, but for the cases below and DrawDibDraw's,
+which Windows draws in the colours of the 86Box machine's display. These are
+what the two conversions from YUV make of the same planes. In the
+bidirectional frames compared, all kinds of macroblock occur, also those
+that code nothing and take the luma's vectors: in LOGO2's chroma, 1218 from
+the second reference and 13 from both. With only the luma's first vector for
+the chroma, as main at 5422d0396 had it, INTRO's bidirectional frames differ
+by up to 99 (`results-pixels-main.txt`, where the inter and null frames
+differ since main showed others of the film's pictures for them).
 
 ## Where the codecs differ
 
 - Before any key frame, 4.11.15.62 answers -201, and the others 1, or -100
   for an inter frame. rust-dos answers 0 there and leaves the output alone,
   since its decoder is as empty after a save state is restored.
-- A key frame with an empty tile (MIX's 31, made here) decodes, and the
-  tile holds the samples of some earlier frame, which differs between the
-  codecs. rust-dos takes the last one sent.
+- An empty tile of a key frame (27 and 31, made here) is the older
+  reference's in the two newer codecs and another frame's in 4.11.15.62.
+  rust-dos takes the older one. Without a frame before it, or after a key
+  frame that failed, what the tile holds isn't known.
 - After a key frame whose inter frame is damaged (24), a null frame shows
-  the frame before it again in the two newer codecs.
+  the frame before it again in the two newer codecs. rust-dos gives the
+  picture that 4.11.15.62 does.
+- A type 5 frame is refused when every frame before it was a preroll one.
+  rust-dos shows the last of them.
 - 4.31.16.2 and 4.11.15.62 crash at the damaged inter frame 18 in one of
   its three cases, and 4.41.16.2 in none.
 
-Three frames made here are refused by all three codecs, and why isn't
-known: 27 and 30, a key frame and a bidirectional one whose tiles are all
-empty, and 16, a key frame with its type changed to 1. rust-dos decodes
-them. No film here has such a frame.
+These frames made here are refused by all three codecs, and why isn't known:
+30, a bidirectional frame with nothing but empty tiles, and 16 and 33 to 35,
+key frames with their type changed to 1. rust-dos decodes them. No film here
+has such a frame.
 
 ## Results
 
 `results-win98se-86box.txt` is Windows 98 SE in 86Box 6.0, on
 `guest_probe.py`'s standard machine. `results-rust-dos.txt` is rust-dos at
-dc341a1af. `order.py` compares them: of 945 packets, 20 give another
-picture than 4.41.16.2 does, and 18 another answer. All of them are in the
-cases that "Where the codecs differ" names, and none is in the five films.
-With main at 5422d0396, 224 packets give another picture.
+a71fb9648. `order.py` compares them: of 1096 packets, 13 give another
+picture than 4.41.16.2 does, and 17 another answer. They are in the cases
+that "Where the codecs differ" names. With main at 5422d0396, 228 packets
+give another picture. `pixels.py` shows that the pictures of the five films
+are the same.

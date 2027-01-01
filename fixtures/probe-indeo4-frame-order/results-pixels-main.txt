@@ -19,4 +19,3 @@ INTRO 0-104: 36 new pictures of type 3, mean 1.70, most 99
 INTRO 0-104: 5 new pictures of type 6, mean 8.50, most 200
 INTRO 0-104: 10 new pictures of type 4, mean 1.23, most 5
 INTRO 0-104: 4 new pictures of type 0, mean 1.21, most 5
-LOGO1 0 60 9-11: 3 new pictures of type 2, mean 18.49, most 255

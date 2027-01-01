@@ -946,30 +946,30 @@ end 0 query 0 begin 0
 12  type 6 field 9 len 14 ret 0 crc D6C0E509
 13  type 4 field 0 len 15778 ret 0 crc 75A47D07
 == MIX 27 13: unwritten 6742A77B query 0 begin 0
-27  type 0 field 0 len 78 ret 0 crc D365E6BC
-13  type 4 field 0 len 15778 ret 0 crc 9B186B99
+27  type 0 field 0 len 224 ret 0 crc D365E6BC
+13  type 4 field 0 len 15778 ret 0 crc C7D1F38F
 == MIX 0-2 27 1 3-4: unwritten 6742A77B query 0 begin 0
 0  type 0 field 0 len 42010 ret 0 crc 2F73C576
 1  type 3 field 0 len 8294 ret 0 crc 2C753964
 2  type 3 field 0 len 9194 ret 0 crc A23C0887
-27  type 0 field 0 len 78 ret 0 crc 5C64AB6C
+27  type 0 field 0 len 224 ret 0 crc 2F73C576
 1  type 3 field 0 len 8294 ret 1 crc 6742A77B
 3  type 2 field 2 len 20114 ret -100 crc 6742A77B
-4  type 3 field 0 len 10210 ret 0 crc 5D0302E2
+4  type 3 field 0 len 10210 ret 0 crc 755829DB
 == MIX 0-3 27 13: unwritten 6742A77B query 0 begin 0
 0  type 0 field 0 len 42010 ret 0 crc 2F73C576
 1  type 3 field 0 len 8294 ret 0 crc 2C753964
 2  type 3 field 0 len 9194 ret 0 crc A23C0887
 3  type 2 field 2 len 20114 ret 0 crc 5C64AB6C
-27  type 0 field 0 len 78 ret 0 crc 5C527291
-13  type 4 field 0 len 15778 ret 0 crc 89320A56
+27  type 0 field 0 len 224 ret 0 crc 5C64AB6C
+13  type 4 field 0 len 15778 ret 0 crc 18F842C2
 == MIX 0-2 22 27 13: unwritten 6742A77B query 0 begin 0
 0  type 0 field 0 len 42010 ret 0 crc 2F73C576
 1  type 3 field 0 len 8294 ret 0 crc 2C753964
 2  type 3 field 0 len 9194 ret 0 crc A23C0887
 22  type 0 field 0 len 42010 ret -100 crc 6742A77B
-27  type 0 field 0 len 78 ret 0 crc 5C64AB6C
-13  type 4 field 0 len 15778 ret 0 crc ADC7E53C
+27  type 0 field 0 len 224 ret 0 crc 9CC926A0
+13  type 4 field 0 len 15778 ret 0 crc FFCC8B8F
 == MIX 0-2 28 4 3 0-1: unwritten 6742A77B query 0 begin 0
 0  type 0 field 0 len 42010 ret 0 crc 2F73C576
 1  type 3 field 0 len 8294 ret 0 crc 2C753964
@@ -990,29 +990,206 @@ end 0 query 0 begin 0
 12  type 6 field 9 len 14 ret 0 crc D6C0E509
 == MIX 0 30: unwritten 6742A77B query 0 begin 0
 0  type 0 field 0 len 42010 ret 0 crc 2F73C576
-30  type 3 field 0 len 78 ret 0 crc 2F73C576
+30  type 3 field 0 len 167 ret 0 crc 2F73C576
 == MIX 0-3 30 4: unwritten 6742A77B query 0 begin 0
 0  type 0 field 0 len 42010 ret 0 crc 2F73C576
 1  type 3 field 0 len 8294 ret 0 crc 2C753964
 2  type 3 field 0 len 9194 ret 0 crc A23C0887
 3  type 2 field 2 len 20114 ret 0 crc 5C64AB6C
-30  type 3 field 0 len 78 ret 0 crc 5C64AB6C
-4  type 3 field 0 len 10210 ret 0 crc DE3995AE
+30  type 3 field 0 len 167 ret 0 crc 5C64AB6C
+4  type 3 field 0 len 10210 ret 0 crc 518DF67C
 == MIX 31 13: unwritten 6742A77B query 0 begin 0
-31  type 0 field 0 len 24112 ret 0 crc F895FCCC
-13  type 4 field 0 len 15778 ret 0 crc BD66E38F
+31  type 0 field 0 len 24132 ret 0 crc F895FCCC
+13  type 4 field 0 len 15778 ret 0 crc 4ACF535F
 == MIX 0-2 31 1 13: unwritten 6742A77B query 0 begin 0
 0  type 0 field 0 len 42010 ret 0 crc 2F73C576
 1  type 3 field 0 len 8294 ret 0 crc 2C753964
 2  type 3 field 0 len 9194 ret 0 crc A23C0887
-31  type 0 field 0 len 24112 ret 0 crc 163CBE7E
+31  type 0 field 0 len 24132 ret 0 crc 2F73C576
 1  type 3 field 0 len 8294 ret 1 crc 6742A77B
-13  type 4 field 0 len 15778 ret 0 crc FD4D13A6
+13  type 4 field 0 len 15778 ret 0 crc DF1F1D36
 == MIX 0-3 31 13: unwritten 6742A77B query 0 begin 0
 0  type 0 field 0 len 42010 ret 0 crc 2F73C576
 1  type 3 field 0 len 8294 ret 0 crc 2C753964
 2  type 3 field 0 len 9194 ret 0 crc A23C0887
 3  type 2 field 2 len 20114 ret 0 crc 5C64AB6C
-31  type 0 field 0 len 24112 ret 0 crc 97DBBF20
-13  type 4 field 0 len 15778 ret 0 crc 09944881
+31  type 0 field 0 len 24132 ret 0 crc 163CBE7E
+13  type 4 field 0 len 15778 ret 0 crc 483CC471
+== MIX 0-2 32 4 12-13: unwritten 6742A77B query 0 begin 0
+0  type 0 field 0 len 42010 ret 0 crc 2F73C576
+1  type 3 field 0 len 8294 ret 0 crc 2C753964
+2  type 3 field 0 len 9194 ret 0 crc A23C0887
+32  type 2 field 0 len 20114 ret -100 crc 6742A77B
+4  type 3 field 0 len 10210 ret 1 crc 6742A77B
+12  type 6 field 9 len 14 ret 1 crc 6742A77B
+13  type 4 field 0 len 15778 ret 1 crc 6742A77B
+== MIX 0-2 32 13 3 4: unwritten 6742A77B query 0 begin 0
+0  type 0 field 0 len 42010 ret 0 crc 2F73C576
+1  type 3 field 0 len 8294 ret 0 crc 2C753964
+2  type 3 field 0 len 9194 ret 0 crc A23C0887
+32  type 2 field 0 len 20114 ret -100 crc 6742A77B
+13  type 4 field 0 len 15778 ret 0 crc DF1F1D36
+3  type 2 field 2 len 20114 ret 0 crc 2F73C576
+4  type 3 field 0 len 10210 ret 0 crc 755829DB
+== INTRO 45-47 48n 49-51: unwritten 6742A77B query 0 begin 0
+45  type 0 field 0 len 42010 ret 0 crc 2F73C576
+46  type 3 field 0 len 8294 ret 0 crc 2C753964
+47  type 3 field 0 len 9194 ret 0 crc A23C0887
+48n type 2 field 2 len 20114 ret 0 crc 5C64AB6C
+49  type 3 field 0 len 10210 ret 0 crc 518DF67C
+50  type 3 field 0 len 11106 ret 0 crc 97F07AE4
+51  type 2 field 2 len 13818 ret 0 crc 5C527291
+== INTRO 45-47 48e 49-51: unwritten 6742A77B query 0 begin 0
+45  type 0 field 0 len 42010 ret 0 crc 2F73C576
+46  type 3 field 0 len 8294 ret 0 crc 2C753964
+47  type 3 field 0 len 9194 ret 0 crc A23C0887
+48e type 2 field 2 len 20114 ret 0 crc 5C64AB6C
+49  type 3 field 0 len 10210 ret 0 crc 518DF67C
+50  type 3 field 0 len 11106 ret 0 crc 97F07AE4
+51  type 2 field 2 len 13818 ret 0 crc 5C527291
+== INTRO 45-47 48z 49-51: unwritten 6742A77B query 0 begin 0
+45  type 0 field 0 len 42010 ret 0 crc 2F73C576
+46  type 3 field 0 len 8294 ret 0 crc 2C753964
+47  type 3 field 0 len 9194 ret 0 crc A23C0887
+48z type 2 field 2 len 20114 ret 0 crc 5C64AB6C
+49  type 3 field 0 len 10210 ret 0 crc 518DF67C
+50  type 3 field 0 len 11106 ret 0 crc 97F07AE4
+51  type 2 field 2 len 13818 ret 0 crc 5C527291
+== INTRO 45-47q 48-50: unwritten 6742A77B query 0 begin 0
+45q type 0 field 0 len 42010 ret 1 crc 6742A77B
+46q type 3 field 0 len 8294 ret 1 crc 6742A77B
+47q type 3 field 0 len 9194 ret 1 crc 6742A77B
+48  type 2 field 2 len 20114 ret 0 crc 5C64AB6C
+49  type 3 field 0 len 10210 ret 0 crc 518DF67C
+50  type 3 field 0 len 11106 ret 0 crc 97F07AE4
+== MIX 0-2p 15 3-4: unwritten 6742A77B query 0 begin 0
+0p type 0 field 0 len 42010 ret 1 crc 6742A77B
+1p type 3 field 0 len 8294 ret 1 crc 6742A77B
+2p type 3 field 0 len 9194 ret 1 crc 6742A77B
+15  type 5 field 9 len 22 ret 0 crc A23C0887
+3  type 2 field 2 len 20114 ret 0 crc 5C64AB6C
+4  type 3 field 0 len 10210 ret 0 crc 518DF67C
+== MIX 0-12p 13p 14: unwritten 6742A77B query 0 begin 0
+0p type 0 field 0 len 42010 ret 1 crc 6742A77B
+1p type 3 field 0 len 8294 ret 1 crc 6742A77B
+2p type 3 field 0 len 9194 ret 1 crc 6742A77B
+3p type 2 field 2 len 20114 ret 1 crc 6742A77B
+4p type 3 field 0 len 10210 ret 1 crc 6742A77B
+5p type 3 field 0 len 11106 ret 1 crc 6742A77B
+6p type 2 field 2 len 13818 ret 1 crc 6742A77B
+7p type 3 field 0 len 12654 ret 1 crc 6742A77B
+8p type 3 field 0 len 13266 ret 1 crc 6742A77B
+9p type 2 field 2 len 15438 ret 1 crc 6742A77B
+10p type 3 field 0 len 14730 ret 1 crc 6742A77B
+11p type 3 field 0 len 15078 ret 1 crc 6742A77B
+12p type 6 field 9 len 14 ret 1 crc 6742A77B
+13p type 4 field 0 len 15778 ret 1 crc 6742A77B
+14  type 4 field 0 len 16330 ret 0 crc 10371B9C
+== MIX 0-2 18p 6: unwritten 6742A77B query 0 begin 0
+0  type 0 field 0 len 42010 ret 0 crc 2F73C576
+1  type 3 field 0 len 8294 ret 0 crc 2C753964
+2  type 3 field 0 len 9194 ret 0 crc A23C0887
+18p type 2 field 2 len 20114 ret -100 crc 6742A77B
+6  type 2 field 2 len 13818 ret 0 crc 5C64AB6C
+== MIX 0 15p 1 12p 15: unwritten 6742A77B query 0 begin 0
+0  type 0 field 0 len 42010 ret 0 crc 2F73C576
+15p type 5 field 9 len 22 ret 1 crc 6742A77B
+1  type 3 field 0 len 8294 ret 0 crc 2C753964
+12p type 6 field 9 len 14 ret 1 crc 6742A77B
+15  type 5 field 9 len 22 ret 0 crc 5C64AB6C
+== MIX 0-2 33 1 3-4: unwritten 6742A77B query 0 begin 0
+0  type 0 field 0 len 42010 ret 0 crc 2F73C576
+1  type 3 field 0 len 8294 ret 0 crc 2C753964
+2  type 3 field 0 len 9194 ret 0 crc A23C0887
+33  type 1 field 0 len 24792 ret 0 crc 2F73C576
+1  type 3 field 0 len 8294 ret 1 crc 6742A77B
+3  type 2 field 2 len 20114 ret 0 crc 2F73C576
+4  type 3 field 0 len 10210 ret 0 crc 755829DB
+== MIX 0-2 34 4 3 12-13: unwritten 6742A77B query 0 begin 0
+0  type 0 field 0 len 42010 ret 0 crc 2F73C576
+1  type 3 field 0 len 8294 ret 0 crc 2C753964
+2  type 3 field 0 len 9194 ret 0 crc A23C0887
+34  type 1 field 9 len 24792 ret 0 crc 2F73C576
+4  type 3 field 0 len 10210 ret 1 crc 6742A77B
+3  type 2 field 2 len 20114 ret 0 crc 2F73C576
+12  type 6 field 9 len 14 ret 0 crc D6C0E509
+13  type 4 field 0 len 15778 ret 0 crc 75A47D07
+== MIX 0-2 35 4 12-13: unwritten 6742A77B query 0 begin 0
+0  type 0 field 0 len 42010 ret 0 crc 2F73C576
+1  type 3 field 0 len 8294 ret 0 crc 2C753964
+2  type 3 field 0 len 9194 ret 0 crc A23C0887
+35  type 1 field 2 len 24792 ret 0 crc 5C64AB6C
+4  type 3 field 0 len 10210 ret 0 crc 1D0BC630
+12  type 6 field 9 len 14 ret 0 crc 2F73C576
+13  type 4 field 0 len 15778 ret 0 crc DF1F1D36
+== MIX 0-2 36 1 3-4: unwritten 6742A77B query 0 begin 0
+0  type 0 field 0 len 42010 ret 0 crc 2F73C576
+1  type 3 field 0 len 8294 ret 0 crc 2C753964
+2  type 3 field 0 len 9194 ret 0 crc A23C0887
+36  type 0 field 0 len 24792 ret -201 crc 6742A77B
+1  type 3 field 0 len 8294 ret -201 crc 6742A77B
+3  type 2 field 2 len 20114 ret -201 crc 6742A77B
+4  type 3 field 0 len 10210 ret -201 crc 6742A77B
+== MIX 0-2 37 1 3-4: unwritten 6742A77B query 0 begin 0
+0  type 0 field 0 len 42010 ret 0 crc 2F73C576
+1  type 3 field 0 len 8294 ret 0 crc 2C753964
+2  type 3 field 0 len 9194 ret 0 crc A23C0887
+37  type 3 field 0 len 10210 ret -201 crc 6742A77B
+1  type 3 field 0 len 8294 ret 0 crc 2C753964
+3  type 2 field 2 len 20114 ret 0 crc 5C64AB6C
+4  type 3 field 0 len 10210 ret 0 crc 518DF67C
+== MIX 0-2 38 1 3-4: unwritten 6742A77B query 0 begin 0
+0  type 0 field 0 len 42010 ret 0 crc 2F73C576
+1  type 3 field 0 len 8294 ret 0 crc 2C753964
+2  type 3 field 0 len 9194 ret 0 crc A23C0887
+38  type 4 field 0 len 15778 ret -201 crc 6742A77B
+1  type 3 field 0 len 8294 ret 0 crc 2C753964
+3  type 2 field 2 len 20114 ret 0 crc 5C64AB6C
+4  type 3 field 0 len 10210 ret 0 crc 518DF67C
+== MIX 17 12 28 0: unwritten 6742A77B query 0 begin 0
+17  type 0 field 0 len 24792 ret 0 crc 2F73C576
+12  type 6 field 9 len 14 ret 1 crc 6742A77B
+28  type 2 field 2 len 20114 ret -201 crc 6742A77B
+0  type 0 field 0 len 42010 ret 0 crc 2F73C576
+== MIX 22 0: unwritten 6742A77B query 0 begin 0
+22  type 0 field 0 len 42010 ret 0 crc 6742A77B
+0  type 0 field 0 len 42010 ret 0 crc 2F73C576
+== MIX DrawDib 0-3 27 4: unwritten 6742A77B 
+0  type 0 field 0 len 42010 ret 1 crc 2F73C576
+1  type 3 field 0 len 8294 ret 1 crc 2C753964
+2  type 3 field 0 len 9194 ret 1 crc A23C0887
+3  type 2 field 2 len 20114 ret 1 crc 5C64AB6C
+27  type 0 field 0 len 224 ret 1 crc 5C64AB6C
+4  type 3 field 0 len 10210 ret 1 crc 6742A77B
+== MIX DrawDib 17 1 3 13: unwritten 6742A77B 
+17  type 0 field 0 len 24792 ret 1 crc 2F73C576
+1  type 3 field 0 len 8294 ret 1 crc 6742A77B
+3  type 2 field 2 len 20114 ret 0 crc 6742A77B
+13  type 4 field 0 len 15778 ret 1 crc DF1F1D36
+== INTRO DrawDib 45-57 57 45: unwritten 6742A77B 
+45  type 0 field 0 len 42010 ret 1 crc 2F73C576
+46  type 3 field 0 len 8294 ret 1 crc 2C753964
+47  type 3 field 0 len 9194 ret 1 crc A23C0887
+48  type 2 field 2 len 20114 ret 1 crc 5C64AB6C
+49  type 3 field 0 len 10210 ret 1 crc 518DF67C
+50  type 3 field 0 len 11106 ret 1 crc 97F07AE4
+51  type 2 field 2 len 13818 ret 1 crc 5C527291
+52  type 3 field 0 len 12654 ret 1 crc 90ABF4EA
+53  type 3 field 0 len 13266 ret 1 crc E8EE940A
+54  type 2 field 2 len 15438 ret 1 crc 4BDFEAC8
+55  type 3 field 0 len 14730 ret 1 crc 7CB8E1E4
+56  type 3 field 0 len 15078 ret 1 crc EB2C0C31
+57  type 6 field 9 len 14 ret 1 crc D53B90C2
+57  type 6 field 9 len 14 ret 1 crc 6742A77B
+45  type 0 field 0 len 42010 ret 1 crc 2F73C576
+== WONDER00 DrawDib 0-8: unwritten 6742A77B 
+0  type 0 field 0 len 458 ret 1 crc 3E2EB3C2
+1  type 9 field 9 len 0 ret 0 crc 6742A77B
+2  type 9 field 9 len 0 ret 0 crc 6742A77B
+3  type 9 field 9 len 0 ret 0 crc 6742A77B
+4  type 9 field 9 len 0 ret 0 crc 6742A77B
+5  type 9 field 9 len 0 ret 0 crc 6742A77B
+6  type 9 field 9 len 0 ret 0 crc 6742A77B
+7  type 9 field 9 len 0 ret 0 crc 6742A77B
+8  type 4 field 0 len 670 ret 1 crc D4F404DD
 done
