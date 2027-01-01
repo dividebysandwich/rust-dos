@@ -555,7 +555,7 @@ pub(super) fn get_comm_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// 98 SE takes two that SetCommState's documentation rules out: 5 data
 /// bits with 2 stop bits, of which the UART sends 1.5, and XonChar the
 /// same as XoffChar.
-fn dcb_line(dcb: &[u8]) -> Option<Line> {
+pub(super) fn dcb_line(dcb: &[u8]) -> Option<Line> {
     let rate = get_32(dcb, DCB_BAUD);
     if !(2..=MAX_BAUD).contains(&rate) {
         return None;

@@ -10,7 +10,7 @@
 use super::comm::{
     COMMCONFIG, CONFIG_DCB, DCB_BAUD, DCB_BYTESIZE, DCB_FLAGS, DCB_LENGTH, DCB_PARITY, DCB_SIZE,
     DCB_STOPBITS, DTR_CONTROL_SHIFT, F_INX, F_OUTX, F_OUTX_CTS_FLOW, F_OUTX_DSR_FLOW,
-    RTS_CONTROL_SHIFT, XOFF, XON, get_32, put_32,
+    RTS_CONTROL_SHIFT, XOFF, XON, dcb_line, get_32, put_32,
 };
 use super::{ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_PARAMETER, FALSE, TRUE, set_error};
 use crate::cpu::Cpu;
@@ -372,10 +372,12 @@ pub(super) fn set_default_comm_config(cpu: &mut Cpu, args: &[u32]) -> Option<u32
 }
 
 /// WIN.INI's line for a port with `dcb`: "9600,n,8,1,x". None for a DCB
-/// that the UART can't do, whose port wouldn't open any more.
+/// that the UART can't do, or with a rate that `comm::open` can't read
+/// from the line, one between 57600 and 115200: the port wouldn't open
+/// any more, or at another rate.
 fn ini_line(dcb: &[u8]) -> Option<String> {
     let baud = get_32(dcb, DCB_BAUD);
-    if !(2..=115_200).contains(&baud) || !(5..=8).contains(&dcb[DCB_BYTESIZE]) {
+    if dcb_line(dcb).is_none() || (57_601..115_200).contains(&baud) {
         return None;
     }
     let parity = ["n", "o", "e", "m", "s"].get(usize::from(dcb[DCB_PARITY]))?;
@@ -570,6 +572,24 @@ mod tests {
             "foo=1 baud=2400",
         ] {
             assert_eq!(built(text, 0xAB), None, "{text:?}");
+        }
+    }
+
+    /// A default that the port can't start with gets no line in WIN.INI.
+    #[test]
+    fn only_a_line_that_opens_the_port_is_written() {
+        let line = |baud: u32, size: u8, stop: u8| {
+            let mut dcb = [0; DCB_SIZE];
+            put_32(&mut dcb, DCB_BAUD, baud);
+            dcb[DCB_BYTESIZE] = size;
+            dcb[DCB_STOPBITS] = stop;
+            ini_line(&dcb)
+        };
+        assert_eq!(line(57_600, 8, 0).as_deref(), Some("57600,n,8,1"));
+        assert_eq!(line(115_200, 7, 2).as_deref(), Some("115200,n,7,2"));
+        assert_eq!(line(9600, 5, 1).as_deref(), Some("9600,n,5,1.5"));
+        for (baud, size, stop) in [(1, 8, 0), (76_800, 8, 0), (9600, 8, 1), (9600, 4, 0)] {
+            assert_eq!(line(baud, size, stop), None, "{baud},{size},{stop}");
         }
     }
 
