@@ -292,7 +292,7 @@ label](../CONFIGURATION.md#the-cds-drive-letter-and-label)).
    can't see the program, and they read as zeros: put redumper's `(Track
    0).bin` beside the CUE sheet under the sheet's name (see [the image
    each protection needs](#the-image-each-protection-needs)), or, without
-   that file, try `-pregap unreadable` to the drive's line ([CD
+   that file, try `-pregap unreadable` on the drive's line ([CD
    images](../CONFIGURATION.md#cd-images)). A profile or a configuration
    that sets `cd_pregap=zeros` or `-pregap zeros` turns the choice off.
 6. **The other Windows:** a game that fails on the built-in Windows may

@@ -22,8 +22,8 @@
 //! name at the start of the field ("ImgBurn v2.5.8.0"), and so does a copy
 //! burned from it: no drive or emulator can make such an image pass.
 //!
-//! SafeDisc 2.80 and later also read the first track's pregap, before
-//! sector 0, where its mastering put data. On IGI 2: Covert Strike's first
+//! SafeDisc also reads the first track's pregap, before sector 0, where the
+//! mastering of its later discs put data. On IGI 2: Covert Strike's first
 //! disc (SafeDisc 2.80.010), 24 sectors from LBA -72 to -3 have their last
 //! data byte set and valid EDCs. The protection reads LBA -73 to -3 with
 //! READ CD MSF, one sector at a time, and with zeros there its loader
@@ -33,15 +33,16 @@
 //! (`CdImage`).
 //!
 //! What is known of the versions' discs
-//! (`tests/devices/data/cd-pregap-rips.md`): those of 2.80.010 and of
-//! 2.90.040 (Devastation) have data there, and that of 1.50.020 (Sanity:
-//! Aiken's Artifact) is empty. No other version's disc has been read, so
-//! the line at 2.80 is drawn by how games run from images without the
-//! pregap: with 2.80.010, 2.90.040 and 3.20.024 (The Sims 2) they end with
-//! a page fault when those sectors read as zeros, and start when they fail,
-//! while Black & White (2.10.030) starts with zeros and faults when they
-//! fail (#3323). A version between those of Black & White and IGI 2 is
-//! taken for an earlier one (`Mark`, `win32::cd_pregap`).
+//! (`tests/devices/data/cd-pregap-rips.md`): those of 2.80.010, 2.90.040
+//! (Devastation) and 4.50.000 (The Sims: Complete Collection) have data
+//! there, and those of 1.40.004 (Nox) and 1.50.020 (Sanity: Aiken's
+//! Artifact) are empty. No disc of a version between those has been read
+//! (#5782), so the line at 2.80 is drawn by how games run from images
+//! without the pregap: with 2.80.010, 2.90.040 and 3.20.024 (The Sims 2)
+//! they end with a page fault when those sectors read as zeros, and start
+//! when they fail, while Black & White (2.10.030) starts with zeros and
+//! faults when they fail (#3323). A version between those of Black & White
+//! and IGI 2 is taken for an earlier one (`Mark`, `win32::cd_pregap`).
 
 use super::Pregap;
 use crate::cdrom::DATA_SECTOR;
@@ -67,7 +68,7 @@ pub enum Mark {
     /// SafeDisc's two sections without the signature. One program is known
     /// to be so, Need for Speed Underground 2's of 2004, and it starts as
     /// those of the later versions do. Every other program looked at that
-    /// has the sections, of versions from 2.05.030 to 3.20.024, has the
+    /// has the sections, of versions from 2.05.030 to 4.50.000, has the
     /// signature too.
     NoVersion,
 }
@@ -107,7 +108,7 @@ impl std::fmt::Display for Mark {
             Mark::Version(major, minor, build) => {
                 write!(f, "SafeDisc {major}.{minor:02}.{build:03}")
             }
-            Mark::NoVersion => f.write_str("a SafeDisc that names no version, as later ones do"),
+            Mark::NoVersion => f.write_str("a SafeDisc that names no version, which is taken for a later one"),
         }
     }
 }
