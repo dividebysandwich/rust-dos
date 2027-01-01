@@ -652,12 +652,13 @@ pub fn get_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 let Target::Object(k) = target else {
                     return Err(DIERR_UNSUPPORTED);
                 };
-                // Of an object the data format has: fixtures/
-                // probe-dinput8-action-maps, 3.
-                if d.format.is_none() {
-                    return Err(DIERR_NOTINITIALIZED);
+                // With a data format, only of an object that it has
+                // (fixtures/probe-dinput8-action-maps, 3). The probe
+                // doesn't ask without one: SetProperty takes a value
+                // then, and it is read back here.
+                if d.format.is_some() && d.offset(k).is_none() {
+                    return Err(DIERR_NOTFOUND);
                 }
-                d.offset(k).ok_or(DIERR_NOTFOUND)?;
                 value(d.app_data(k))
             }
             // The user an action map gave the device to, or none, with an
