@@ -35,8 +35,8 @@
 //! Sims 2 (3.20.024) end with a page fault when those sectors read as
 //! zeros, and start when they fail. An earlier version's loader reads them
 //! too: Black & White's (2.10.030) faults when they fail and starts with
-//! zeros (#3323), and a drive read the pregap of Sanity's disc (1.50.020)
-//! as empty sectors. So the program's version says what an image without
+//! zeros (#3323), and redumper read the pregap of Sanity's disc (1.50.020)
+//! from LBA -134 on and found only zeros there. So the program's version says what an image without
 //! the pregap lost (`Mark`, `win32::cd_pregap`). The newest version known
 //! to run with zeros is 2.51.021 (Renegade), and no disc of one between
 //! that and 2.80 has been looked at: those are taken for earlier ones.
