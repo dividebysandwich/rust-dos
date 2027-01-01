@@ -1,17 +1,17 @@
 //! Instruction counts of hot paths, most from the scenarios the Criterion
 //! benchmarks time: one slice of the guest loop on each engine, one of an
-//! x87 loop on the recompiler at two precisions, XMS and EMS block moves, a
-//! frame of the AWE32's 32 voices, a sprite drawn and rendered in three VGA
-//! modes, a VESA page flip rendered, the Voodoo 3's desktop drawn,
-//! triangles drawn through the built-in Glide on a Voodoo3, a triangle's
-//! scanlines through the Voodoo software rasterizer, a texture's levels
-//! made into the bytes OpenGL uploads, a skinned mesh run through a vertex
-//! shader on the processor, a long range of vertices counted in Direct3D's
-//! clip status, the 3D cards' raster threads handing out a frame's rows,
-//! the band of rows the window draws over their picture, the lookup of a
-//! COM interface's vtable, the Win32 heap's allocations and frees among
-//! thousands of blocks, and sprites and a film's picture drawn through
-//! GDI's blits.
+//! x87 loop on the recompiler at two precisions and of one of logarithms
+//! and powers, XMS and EMS block moves, a frame of the AWE32's 32 voices, a
+//! sprite drawn and rendered in three VGA modes, a VESA page flip rendered,
+//! the Voodoo 3's desktop drawn, triangles drawn through the built-in Glide
+//! on a Voodoo3, a triangle's scanlines through the Voodoo software
+//! rasterizer, a texture's levels made into the bytes OpenGL uploads, a
+//! skinned mesh run through a vertex shader on the processor, a long range
+//! of vertices counted in Direct3D's clip status, the 3D cards' raster
+//! threads handing out a frame's rows, the band of rows the window draws
+//! over their picture, the lookup of a COM interface's vtable, the Win32
+//! heap's allocations and frees among thousands of blocks, and sprites and
+//! a film's picture drawn through GDI's blits.
 //!
 //! Gungraun runs each benchmark once under Valgrind's Callgrind and counts
 //! the instructions the host executes in it, without its setup. The count
@@ -67,7 +67,15 @@ mod counted {
         cpu
     }
 
-    library_benchmark_group!(name = cpu; benchmarks = slice, x87_slice);
+    // One slice of a loop of FYL2X and F2XM1, 25,000 of each.
+    #[library_benchmark]
+    #[bench::recompiler(guest::running_log("icount_x87_log"))]
+    fn x87_log_slice(mut cpu: Box<Cpu>) -> Box<Cpu> {
+        guest::slice(&mut cpu);
+        cpu
+    }
+
+    library_benchmark_group!(name = cpu; benchmarks = slice, x87_slice, x87_log_slice);
 
     // XMS function 0Bh: 64 KB less a word from a block into conventional
     // memory.
