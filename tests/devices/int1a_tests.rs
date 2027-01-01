@@ -99,6 +99,32 @@ fn the_sound_multiplexer_is_the_pcjrs_and_tandys_alone() {
 }
 
 #[test]
+fn the_pcjr_sound_multiplexer_returns_with_the_callers_flags() {
+    // AH=80h on a PCjr/Tandy keeps the caller's flags, IF included,
+    // unlike the AT clock functions (fixtures/probe-int1a-sti shows
+    // AH=80h leaving IF set on the AMI 286 BIOS, which has no
+    // multiplexer and answers CF=1 through the common exit).
+    for (adapter, leaves_if_set) in [(Adapter::Pcjr, false), (Adapter::Svga, true)] {
+        let mut cpu = machine(adapter);
+        cpu.set_ss(0x3000);
+        cpu.set_sp(0x0100);
+        cpu.set_ax(0x8000);
+        cpu.push(CpuFlags::CF.bits() as u16); // the stacked flags: IF clear
+        cpu.push(0x1234);
+        cpu.push(0x0100);
+        cpu.set_cpu_flags(CpuFlags::ZF);
+
+        rust_dos::interrupts::return_from_hle(&mut cpu, 0x1A);
+
+        assert_eq!(
+            cpu.get_cpu_flag(CpuFlags::IF),
+            leaves_if_set,
+            "{adapter:?} AH=80h"
+        );
+    }
+}
+
+#[test]
 fn the_alarm_is_set_once_until_it_is_reset() {
     let mut cpu = machine(Adapter::Svga);
     cpu.bus.io_write(0xA1, 0xFF);
