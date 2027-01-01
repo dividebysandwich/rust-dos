@@ -15,10 +15,14 @@ of the dword. It also logs what the segments of INT 00h to 3Fh are:
 - "0": a null vector.
 
 `V.BAT` runs it from the prompt (p), after DIV.COM has divided by zero (d;
-`fixtures/probe-dos-load-memory` shows that DOS ends such a program), as a child of a second COMMAND.COM (c), and with a
-call of the handler by PUSHF and a far call, as a program that hooked the
-interrupt goes on to the handler from before (f). A run that leaves INT 00h
-on a handler of its own (h) is followed by one that looks at the vector (k).
+`fixtures/probe-dos-load-memory` shows that DOS ends such a program), as a
+child of a second COMMAND.COM (c), and with a call of the handler by PUSHF
+and a far call, as a program that hooked the interrupt goes on to the
+handler from before (f). A run that leaves INT 00h on a handler of its own
+(h) is followed by one that looks at the vector (k).
+
+`divk.asm` (DIVK.COM, started by `K.BAT`) logs what DOS does as it ends a
+child, and a process whose PSP the program made with INT 21h AH=55h.
 
 ## Results
 
@@ -48,6 +52,29 @@ The map shows that DOS has most of INT 20h to 3Fh in its own segments too,
 where rust-dos has them in the BIOS's (#5797), and INT 0Fh at 0070h
 (#1846).
 
+## How DOS ends the program
+
+MS-DOS 6.22 and Windows 98 SE's DOS do the same with a child that divides
+by zero, and rust-dos now too:
+
+- The parent goes on after EXEC with CF clear, and AH=4Dh gives it 0100h.
+- The child's INT 23h handler isn't called, though the termination type is
+  Ctrl+C's, and the parent finds INT 23h as it was.
+- The child's memory is free again, and what it wrote to a file that it left
+  open is there.
+- The message goes to the screen and not to the standard output, which is in
+  a file. MS-DOS 6.22 begins a new line for it: with the cursor at row 10,
+  column 5, "Divide overflow" is at row 11, column 0, and the cursor then at
+  the start of row 12. Windows 98 SE's text is another (row 19h in the log is
+  below the screen: not found) and takes a line more. rust-dos prints MS-DOS
+  6.22's.
+- A process with a PSP of the program's own goes back to the program at the
+  PSP's terminate address. The program is the current process again, and
+  AH=4Dh gives 0100h.
+
+AX after EXEC differs between the two systems, so a program can't rely on
+it. rust-dos gives 0.
+
 ## Files
 
 - `results-msdos622-high-86box.txt` and `results-msdos622-low-86box.txt`:
@@ -63,6 +90,10 @@ where rust-dos has them in the BIOS's (#5797), and INT 0Fh at 0070h
 - `results-rust-dos-main.txt`: rust-dos at 5422d0396, before the change.
 - `results-rust-dos.txt`: rust-dos with it.
 
+- `results-divk-msdos622-86box.txt`, `results-divk-win98se-dos-86box.txt` and
+  `results-divk-rust-dos.txt`: DIVK.COM on the first and third system above
+  and on rust-dos.
+
 `build.cmd` builds the programs with FASM. The runs, from the repository's
 root:
 
@@ -74,3 +105,5 @@ python tools/guest_probe.py --kind dos --image <system>.img \
   --run 'CALL C:\PRB\V.BAT' --log C:\\PRB\\VEC0.TXT --done done \
   --out results.txt
 ```
+
+DIVK.COM runs the same way, with K.BAT and `C:\PRB\DIVK.TXT`.
