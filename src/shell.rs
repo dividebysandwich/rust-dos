@@ -447,6 +447,28 @@ pub enum ShellWait {
     Settings { requests: Vec<(String, String, String)>, until: u64 },
 }
 
+impl ShellWait {
+    /// Whether it ends without a key too: at a time, or once what it waits
+    /// for has happened.
+    pub fn ends_by_itself(&self) -> bool {
+        match self {
+            ShellWait::Choice(choice) => choice.timeout.is_some(),
+            ShellWait::Lan { .. }
+            | ShellWait::LanList { .. }
+            | ShellWait::Post(_)
+            | ShellWait::Almanac { .. }
+            | ShellWait::Settings { .. } => true,
+            ShellWait::Pause
+            | ShellWait::Line(_)
+            | ShellWait::MakeImg(_)
+            | ShellWait::More(_)
+            | ShellWait::Edit(_)
+            | ShellWait::Rc(_)
+            | ShellWait::Dir(_) => false,
+        }
+    }
+}
+
 /// A CHOICE waiting for a key.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Choice {
@@ -609,11 +631,10 @@ pub fn feed_wait(cpu: &mut Cpu, input: &[u8]) {
                     break;
                 }
                 let end = rest.iter().position(|&b| b == b'\n').map_or(rest.len(), |i| i + 1);
-                let line = dosstr::from_bytes(&rest[..end]);
+                let line = &rest[..end];
                 rest = &rest[end..];
                 cpu.shell_wait = None;
-                video::print_string(cpu, "\r\n");
-                crate::time_commands::line_entered(cpu, purpose, line.trim_end_matches(['\r', '\n']));
+                feed_line(cpu, purpose, line);
             }
             _ => break,
         }
@@ -632,6 +653,50 @@ pub fn feed_wait(cpu: &mut Cpu, input: &[u8]) {
     // The top-level shell's code waits where `enter_wait` sent it.
     if fed && cpu.shell_wait.is_none() && cpu.secondary.is_none() {
         cpu.set_ip(labels().prompt_start);
+    }
+}
+
+/// The line `line` of a redirected input answers a question of DATE's or
+/// TIME's.
+fn feed_line(cpu: &mut Cpu, purpose: crate::time_commands::LinePurpose, line: &[u8]) {
+    let line = dosstr::from_bytes(line);
+    video::print_string(cpu, "\r\n");
+    crate::time_commands::line_entered(cpu, purpose, line.trim_end_matches(['\r', '\n']));
+}
+
+/// The same for a built-in of a COMMAND.COM whose own standard input is the
+/// open file `sft`, from which it takes only what it needs. Our choices, as
+/// no probe asked: that these commands read it, and that a key is taken in
+/// place of what an empty pipe has yet to get.
+pub fn feed_from_file(cpu: &mut Cpu, sft: u16) {
+    let pipe = cpu.bus.disk.handle_device(sft) == Some(crate::disk::CharDevice::Pipe);
+    let mut line = Vec::new();
+    loop {
+        let lines = match cpu.shell_wait {
+            Some(
+                ShellWait::Pause | ShellWait::Choice(_) | ShellWait::MakeImg(_) | ShellWait::Dir(_),
+            ) => false,
+            Some(ShellWait::Line(_)) => true,
+            _ => return,
+        };
+        if pipe && line.is_empty() && !crate::win32::dosvm::standard::ready(cpu, sft) {
+            return;
+        }
+        let read = crate::interrupts::int21::read_open_file(cpu, sft, 1).unwrap_or_default();
+        let Some(&byte) = read.first().filter(|&&byte| byte != 0x1A) else {
+            return feed_wait(cpu, &line);
+        };
+        if lines {
+            line.push(byte);
+            if byte == b'\n'
+                && let Some(ShellWait::Line(purpose)) = cpu.shell_wait.take()
+            {
+                // A question whose answer isn't right is asked again.
+                feed_line(cpu, purpose, &std::mem::take(&mut line));
+            }
+        } else {
+            take_key(cpu, byte as u16);
+        }
     }
 }
 

@@ -1,0 +1,266 @@
+GetVersion=C0000A04
+== a1: C:\WS\TK.EXE a1a /l and C:\WS\TK.EXE a1b /l
+  dos: a1a, second 0
+  dos: a1a, second 1
+  dos: a1b, second 0
+  dos: a1a, second 2
+  dos: a1b, second 1
+  dos: a1a, second 3
+  dos: a1b, second 2
+  dos: a1a, second 4
+  dos: a1b, second 3
+  dos: a1a, second 5
+dos a1a
+  dos: a1b, second 4
+  dos: a1b, second 5
+dos a1b
+wsx a1: the second: wait=0 exit code=0
+wsx a1: the first: wait=0 exit code=0
+== a2: C:\WS\TK.EXE a2a /l and COMMAND.COM /C C:\WS\A2.BAT
+  dos: a2a, second 0
+  dos: a2a, second 1
+console a2b starts: line=[C:\WS\CHC.EXE a2b 1000 0] module=[C:\WS\CHC.EXE]
+  a2b: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  a2b: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  a2b: WriteFile to stdout=1 wrote=9 error=0
+  dos: a2a, second 2
+console a2b ends with 0
+dos a2b-end
+wsx a2: the second: wait=0 exit code=0
+  dos: a2a, second 3
+  dos: a2a, second 4
+  dos: a2a, second 5
+dos a2a
+wsx a2: the first: wait=0 exit code=0
+== a3: C:\WS\TK.EXE a3a /wC:\WS\A3.OUT and COMMAND.COM /C C:\WS\Q.BAT A3
+wsx a3: the second: wait=0 exit code=0
+  dos: C:\WS\A3.OUT came
+dos a3a
+wsx a3: the first: wait=0 exit code=0
+== a4: C:\WS\TK.EXE a4a /l and C:\WS\TK.EXE a4b /l
+  dos: a4a, second 0
+  dos: a4a, second 1
+  dos: a4a, second 2
+  dos: a4b, second 0
+  dos: a4a, second 3
+  dos: a4b, second 1
+  dos: a4a, second 4
+wsx a4: TerminateProcess=1
+wsx a4: the first: exit code=77
+  dos: a4b, second 2
+  dos: a4b, second 3
+  dos: a4b, second 4
+  dos: a4b, second 5
+dos a4b
+wsx a4: the second: exit code=0
+== r4: COMMAND.COM /C C:\WS\R4.BAT
+console r4 starts: line=[C:\WS\CHC.EXE r4 0 3 /k /x C:\WS\TK.EXE r4t /l] module=[C:\WS\CHC.EXE]
+  r4: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  r4: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  r4: WriteFile to stdout=1 wrote=8 error=0
+  r4: CreateProcessA=1
+  dos: r4t, second 0
+  dos: r4t, second 1
+  r4: slept for less than 3 s
+  r4: TerminateProcess=1 after less than 1 s
+  r4: its child: wait=0 exit code=55
+console r4 ends with 3
+  dos: r4t, second 2
+  dos: r4t, second 3
+  dos: r4t, second 4
+  dos: r4t, second 5
+dos r4t
+dos r4:ERRORLEVEL=2
+dos r4-end
+wsx r4: wait=0 exit code=0
+== r5: COMMAND.COM /C C:\WS\R5.BAT
+console r5 starts: line=[C:\WS\CHC.EXE r5 0 3 /k /x C:\WS\R4B.BAT] module=[C:\WS\CHC.EXE]
+  r5: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  r5: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  r5: WriteFile to stdout=1 wrote=8 error=0
+  r5: CreateProcessA=1
+  dos: r5t, second 0
+  dos: r5t, second 1
+  r5: slept for less than 3 s
+  r5: TerminateProcess=1 after less than 1 s
+  r5: its child: wait=0 exit code=55
+console r5 ends with 3
+  dos: r5t, second 2
+  dos: r5t, second 3
+  dos: r5t, second 4
+  dos: r5t, second 5
+dos r5t
+dos r5t-end
+dos r5:ERRORLEVEL=2
+dos r5-end
+wsx r5: wait=0 exit code=0
+== r6: R6.BAT, ended after 2.5 s
+== r6: COMMAND.COM /C C:\WS\R6.BAT
+console r6 starts: line=[C:\WS\CHC.EXE r6 6000 3 /nowait /x C:\WS\TK.EXE r6t /l] module=[C:\WS\CHC.EXE]
+  r6: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  r6: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  r6: WriteFile to stdout=1 wrote=8 error=0
+  r6: CreateProcessA=1
+  dos: r6t, second 0
+  dos: r6t, second 1
+  dos: r6t, second 2
+wsx r6: TerminateProcess=1
+  dos: r6t, second 3
+  dos: r6t, second 4
+  dos: r6t, second 5
+dos r6t
+wsx r6: wait=0 exit code=77
+  r6: process WSX12.EXE
+== r7: COMMAND.COM /C C:\WS\R7.BAT
+console r7 starts: line=[C:\WS\CHC.EXE r7 0 0 /x C:\WS\R3B.BAT] module=[C:\WS\CHC.EXE]
+  r7: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  r7: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  r7: WriteFile to stdout=1 wrote=8 error=0
+  r7: CreateProcessA=1
+console r3b starts: line=[C:\WS\CHC.EXE r3b 9000 0] module=[C:\WS\CHC.EXE]
+  r3b: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  r3b: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  r3b: WriteFile to stdout=1 wrote=9 error=0
+wsx r7: TerminateProcess=1
+wsx r7: wait=0 exit code=77
+  r7: process WSX12.EXE
+  r7, later: process WSX12.EXE
+== h3: C:\WS\TK.EXE h3 /r /o
+  dos: h3: read of handle 0: error=0 [typed-in]
+dos h3
+wsx h3: wait=0 exit code=0
+file H3.OUT: [dos-h3 |]
+== h4: COMMAND.COM /C C:\WS\CHC.EXE h4 0 0 /r /err
+console h4 starts: line=[C:\WS\CHC.EXE h4 0 0 /r /err] module=[C:\WS\CHC.EXE]
+  h4: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  h4: in=type1 out=type1 err=type1 flags=100 show=0
+  h4: WriteFile to stdout=1 wrote=8 error=0
+  h4: WriteFile to stderr=1 wrote=8
+  h4: ReadFile of stdin=1 [typed-in]
+console h4 ends with 0
+wsx h4: wait=0 exit code=0
+file H4.OUT: [out-h4 |]
+file H4E.OUT: [err-h4 |]
+== h5: COMMAND.COM /C C:\WS\H5.BAT
+dos h5
+console h5c starts: line=[C:\WS\CHC.EXE h5c 0 0 /err] module=[C:\WS\CHC.EXE]
+  h5c: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  h5c: in=type2+console out=type1 err=type1 flags=100 show=0
+  h5c: WriteFile to stdout=1 wrote=9 error=0
+  h5c: WriteFile to stderr=1 wrote=9
+console h5c ends with 0
+wsx h5: wait=0 exit code=0
+file H5.OUT: [line |dos-h5 |out-h5c |]
+file H5E.OUT: [err-h5c |Bad command or file name. |]
+== h6: C:\WS\TK.EXE h6 /o
+dos h6
+wsx h6: wait=0 exit code=0
+wsx h6: the pipe has [dos-h6 |]
+== h7: COMMAND.COM /C C:\WS\H5.BAT
+dos h5
+console h5c starts: line=[C:\WS\CHC.EXE h5c 0 0 /err] module=[C:\WS\CHC.EXE]
+  h5c: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  h5c: in=type2+console out=type3 err=type3 flags=100 show=0
+  h5c: WriteFile to stdout=1 wrote=9 error=0
+  h5c: WriteFile to stderr=1 wrote=9
+console h5c ends with 0
+wsx h7: wait=0 exit code=0
+wsx h7: the pipe has [line |dos-h5 |out-h5c |err-h5c |Bad command or file name. |]
+== h8: C:\WS\TK.EXE h8 /r /o
+  dos: h8: read of handle 0: error=0 [piped]
+dos h8
+wsx h8: wait=0 exit code=0
+file H8.OUT: [dos-h8 |]
+== h9: C:\WS\TK.EXE h9 /o
+dos h9
+wsx h9: wait=0 exit code=0
+file H9.OUT: [dos-h9 |]
+== ha: C:\WS\TK.EXE ha /o
+dos ha
+wsx ha: wait=0 exit code=0
+file HA.OUT: [dos-ha |]
+== hb: COMMAND.COM /C C:\WS\HB.BAT
+console hb starts: line=[C:\WS\CHC.EXE hb 0 0 /x C:\WS\TK.EXE hbt /o ] module=[C:\WS\CHC.EXE]
+  hb: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  hb: in=type2+console out=type1 err=type2+console flags=100 show=0
+  hb: WriteFile to stdout=1 wrote=8 error=0
+  hb: CreateProcessA=1
+dos hbt
+  hb: its child: wait=0 exit code=0
+console hb ends with 0
+wsx hb: wait=0 exit code=0
+file HB.OUT: [out-hb |dos-hbt |]
+== st1: COMMAND.COM /C C:\WS\ST1.BAT
+dos st1a
+dos st1a:ERRORLEVEL=0
+dos st1b
+dos st1b:ERRORLEVEL=5
+dos st1c:ERRORLEVEL=0
+gui st1c starts: line=["C:\WS\CHG.exe" st1c 1000 5] module=[C:\WS\CHG.EXE]
+  st1c: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  st1c: in=invalid out=invalid err=invalid flags=401 show=7
+  st1c: window=1
+  st1c: WriteFile to stdout=0 wrote=0 error=6
+gui st1d starts: line=["C:\WS\CHG.exe" st1d 500 5] module=[C:\WS\CHG.EXE]
+  st1d: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  st1d: in=invalid out=invalid err=invalid flags=401 show=3
+  st1d: window=1
+  st1d: WriteFile to stdout=0 wrote=0 error=6
+gui st1d ends with 5
+dos st1d:ERRORLEVEL=5
+console st1e starts: line=["C:\WS\CHC.exe" st1e 500 5] module=[C:\WS\CHC.EXE]
+  st1e: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  st1e: in=type2+console out=type2+console err=type2+console flags=401 show=7
+  st1e: WriteFile to stdout=1 wrote=10 error=0
+gui st1c ends with 5
+console st1e ends with 5
+dos st1e:ERRORLEVEL=5
+dos st1-end
+wsx st1: wait=0 exit code=0
+== st2: COMMAND.COM /C C:\WS\ST2.BAT
+dos st2:ERRORLEVEL=0
+gui st2b starts: line=["C:\WS\CHG.exe" st2b 0 0x1234] module=[C:\WS\CHG.EXE]
+  st2b: cwd=[C:\WS] PRBVAR=[box] windir=[C:\WINDOWS]
+  st2b: in=invalid out=invalid err=invalid flags=401 show=1
+  st2b: window=1
+  st2b: WriteFile to stdout=0 wrote=0 error=6
+gui st2b ends with 1234
+dos st2b:ERRORLEVEL=52
+dos st2-end
+wsx st2: wait=0 exit code=0
+file ST2.OUT: [[] |]
+== st3: COMMAND.COM /C C:\WS\ST3.BAT
+dos st3-before
+dos st3:ERRORLEVEL=255
+dos st3-end
+wsx st3: wait=0 exit code=0
+== st4: COMMAND.COM /C C:\WS\ST4.BAT
+dos st4-before
+dos st4:ERRORLEVEL=255
+dos st4-end
+wsx st4: wait=0 exit code=0
+== x13: C:\WS\BAD.EXE x13 0 7
+console x13 starts: line=[C:\WS\BAD.EXE x13 0 7] module=[C:\WS\BAD.EXE]
+  x13: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  x13: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  x13: WriteFile to stdout=1 wrote=9 error=0
+console x13 ends with 7
+wsx x13: wait=0 exit code=7
+== x14: COMMAND.COM /C C:\WS\X14.BAT
+console x14 starts: line=[C:\WS\BAD.EXE x14 0 7] module=[C:\WS\BAD.EXE]
+  x14: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  x14: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  x14: WriteFile to stdout=1 wrote=9 error=0
+console x14 ends with 7
+dos x14:ERRORLEVEL=5
+dos x14-end
+wsx x14: wait=0 exit code=0
+== x15: C:\WS\DEX.EXE x15 n C:\WS\BAD.EXE x15 0 7
+console x15 starts: line=[C:\WS\BAD.EXE x15 0 7] module=[C:\WS\BAD.EXE]
+  x15: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  x15: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  x15: WriteFile to stdout=1 wrote=9 error=0
+console x15 ends with 7
+dos x15: EXEC returns after less than 1 s, AH=4Dh gives 0007
+wsx x15: wait=0 exit code=7
+done

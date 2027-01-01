@@ -1,0 +1,57 @@
+GetVersion=C0000A04
+== r8: COMMAND.COM /C C:\WS\R4.BAT
+console r4 starts: line=[C:\WS\CHC.EXE r4 0 3 /k /x C:\WS\TK.EXE r4t /l] module=[C:\WS\CHC.EXE]
+  r4: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  r4: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  r4: WriteFile to stdout=1 wrote=8 error=0
+  r4: CreateProcessA=1
+  dos: r4t, second 0
+  dos: r4t, second 1
+  r4: slept for less than 3 s
+  r4: TerminateProcess=1 after less than 1 s
+  r4: its child: wait=0 exit code=55
+console r4 ends with 3
+  dos: r4t, second 2
+  dos: r4t, second 3
+  dos: r4t, second 4
+  dos: r4t, second 5
+dos r4t
+dos r4:ERRORLEVEL=2
+dos r4-end
+wsx r8: wait=0 exit code=0
+== st5: COMMAND.COM /C C:\WS\ST5.BAT
+  dos: st5a: PRBVAR=[]
+dos st5a
+console st5b starts: line=["C:\WS\CHC.exe" st5b 0 0] module=[C:\WS\CHC.EXE]
+  st5b: cwd=[C:\WS] PRBVAR=[box] windir=[C:\WINDOWS]
+  st5b: in=type2+console out=type2+console err=type2+console flags=401 show=1
+  st5b: WriteFile to stdout=1 wrote=10 error=0
+console st5b ends with 0
+gui st5c starts: line=["C:\WS\CHG.exe" st5c 0 0] module=[C:\WS\CHG.EXE]
+  st5c: cwd=[C:\WS] PRBVAR=[box] windir=[C:\WINDOWS]
+  st5c: in=invalid out=invalid err=invalid flags=401 show=1
+  st5c: window=1
+  st5c: WriteFile to stdout=0 wrote=0 error=6
+gui st5c ends with 0
+  dos: st5d: PRBVAR=[]
+dos st5d
+dos st5-end
+wsx st5: wait=0 exit code=0
+== r9: COMMAND.COM /C C:\WS\R6.BAT
+console r6 starts: line=[C:\WS\CHC.EXE r6 6000 3 /nowait /x C:\WS\TK.EXE r6t /l] module=[C:\WS\CHC.EXE]
+  r6: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  r6: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  r6: WriteFile to stdout=1 wrote=8 error=0
+  r6: CreateProcessA=1
+  dos: r6t, second 0
+  dos: r6t, second 1
+  dos: r6t, second 2
+wsx r9: TerminateProcess=1
+  dos: r6t, second 3
+  dos: r6t, second 4
+  dos: r6t, second 5
+dos r6t
+wsx r9: wait=0 exit code=77
+wsx r9: all that took less than 9 s
+  r9: process WSX14.EXE
+done

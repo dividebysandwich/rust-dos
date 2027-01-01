@@ -1,0 +1,85 @@
+GetVersion=C0000A04
+== z5: COMMAND.COM /C C:\WS\Z5.BAT
+console z5 starts: line=[C:\WS\CHC.EXE z5 0 0 ] module=[C:\WS\CHC.EXE]
+  z5: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  z5: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  z5: WriteFile to stdout=1 wrote=8 error=0
+console z5 ends with 0
+  dos: out-z5 on the text screen: no
+dos z5-end
+wsx z5: wait=0 exit code=0
+== z6: COMMAND.COM /C C:\WS\Z6.BAT
+gui z6 starts: line=["C:\WS\CHG.EXE" z6 1000 0 ] module=[C:\WS\CHG.EXE]
+  z6: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  z6: in=invalid out=invalid err=invalid flags=401 show=1
+  z6: window=1
+  z6: WriteFile to stdout=0 wrote=0 error=6
+dos z6-end
+wsx z6: wait=0 exit code=0
+gui z6 ends with 0
+== o4: COMMAND.COM /C C:\WS\O4.BAT
+dos o4x
+dos o4a: EXEC returns after less than 1 s, AH=4Dh gives 0000
+dos o4y
+dos o4b: EXEC returns after less than 1 s, AH=4Dh gives 0000
+dos o4x
+dos o4c: EXEC returns after less than 1 s, AH=4Dh gives 0000
+dos o4-end
+wsx o4: wait=0 exit code=0
+== u5: C:\WS\CHW.EXE u5 9000 0 /l0 /t
+win16 u5 starts: line=[u5 9000 0 /l0 /t] module=[C:\WS\CHW.EXE]
+  u5: cwd=[C:\WS] PRBVAR=[] show=1
+win16 u5-l0-CHW starts: line=[u5-l0-CHW 4000 0] module=[C:\WS\CHW.EXE]
+  u5-l0-CHW: cwd=[C:\WS] PRBVAR=[] show=1
+  u5: LoadModule of CHW gives over 32
+gui u5-l0-CHG starts: line=[C:\WS\CHG.EXE u5-l0-CHG 4000 0] module=[C:\WS\CHG.EXE]
+  u5-l0-CHG: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  u5-l0-CHG: in=invalid out=invalid err=invalid flags=1 show=1
+  u5-l0-CHG: window=1
+  u5-l0-CHG: WriteFile to stdout=0 wrote=0 error=6
+  u5: LoadModule of CHG gives over 32
+win16 u5-l0-CHW ends with 0
+gui u5-l0-CHG ends with 0
+win16 u5 ends with 0
+wsx u5: wait=0 exit code=0
+== u6: C:\WS\CHW.EXE u6 9000 0 /i0 /t
+win16 u6 starts: line=[u6 9000 0 /i0 /t] module=[C:\WS\CHW.EXE]
+  u6: cwd=[C:\WS] PRBVAR=[] show=1
+win16 u6-i0-CHW starts: line=[u6-i0-CHW 4000 0] module=[C:\WS\CHW.EXE]
+  u6-i0-CHW: cwd=[C:\WS] PRBVAR=[] show=1
+  u6: 4B00h of CHW gives over 32
+gui u6-i0-CHG starts: line=[C:\WS\CHG.EXE u6-i0-CHG 4000 0] module=[C:\WS\CHG.EXE]
+  u6-i0-CHG: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  u6-i0-CHG: in=invalid out=invalid err=invalid flags=1 show=1
+  u6-i0-CHG: window=1
+  u6-i0-CHG: WriteFile to stdout=0 wrote=0 error=6
+  u6: 4B00h of CHG gives over 32
+win16 u6-i0-CHW ends with 0
+gui u6-i0-CHG ends with 0
+win16 u6 ends with 0
+wsx u6: wait=0 exit code=0
+== k10: C:\WS\CHC.EXE k10 5000 0 /v /sh /x C:\WS\QS.BAT
+console k10 starts: line=[C:\WS\CHC.EXE k10 5000 0 /v /sh /x C:\WS\QS.BAT] module=[C:\WS\CHC.EXE]
+  k10: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  k10: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  k10: WriteFile to stdout=1 wrote=9 error=0
+  k10: ShellExecuteA gives over 32
+console k10 ends with 0
+wsx k10: wait=0 exit code=0
+file QS.OUT: [[] |]
+== k11: C:\WS\CHG.EXE k11 0 0 /v /ac /x C:\WS\Q.BAT K11
+gui k11 starts: line=[C:\WS\CHG.EXE k11 0 0 /v /ac /x C:\WS\Q.BAT K11] module=[C:\WS\CHG.EXE]
+  k11: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  k11: in=invalid out=invalid err=invalid flags=0 show=0
+  k11: window=1
+  k11: WriteFile to stdout=0 wrote=0 error=6
+  k11: AllocConsole=1
+  k11: CreateProcessA=1
+  k11: its child: wait=0 exit code=0
+gui k11 ends with 0
+wsx k11: wait=0 exit code=0
+file K11.OUT: [[own] |]
+== x12: C:\WS\DEX.EXE x12 n C:\WS\ALPHA5.EXE x12 0 7
+dos x12: EXEC returns after less than 1 s, AH=4Dh gives 0005
+wsx x12: wait=0 exit code=5
+done

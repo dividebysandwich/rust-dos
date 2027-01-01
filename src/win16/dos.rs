@@ -1104,6 +1104,8 @@ fn exec(cpu: &mut Cpu, ctx: &mut Context, al: u8) -> bool {
     } else {
         1
     };
+    let selector = super::read_16(cpu, block);
+    let own = super::task::given_environment(cpu, selector);
     let started = super::task::exec(
         cpu,
         &path,
@@ -1111,6 +1113,7 @@ fn exec(cpu: &mut Cpu, ctx: &mut Context, al: u8) -> bool {
         show,
         *ctx,
         super::task::EXEC_BY_DOS,
+        own,
     );
     exec_done(cpu, ctx, started)
 }
@@ -1124,6 +1127,17 @@ pub(super) fn exec_done(
     started: Result<super::task::Started, u16>,
 ) -> bool {
     match started {
+        // It goes on once the Win32 or DOS program waits for input, as with
+        // WinExec (`kernel::exec_result`).
+        Ok(super::task::Started {
+            instance,
+            process: Some((process, thread)),
+            ..
+        }) => {
+            let started = vec![process, thread, instance as u32, 1];
+            super::kernel::wait_for_idle(cpu, *ctx, started);
+            false
+        }
         Ok(started) => {
             super::task::close_process(cpu, &started);
             set_w(ctx, EAX, started.instance);

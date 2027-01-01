@@ -19,12 +19,27 @@ fn input(cpu: &mut Cpu, file: Option<&str>) -> Option<Vec<u8>> {
             data
         }
         None => {
-            let data = cpu.stdin_redirect.clone();
+            let data = cpu.stdin_redirect.clone().or_else(|| shells_input(cpu));
             if data.is_none() {
                 print_string(cpu, "Required parameter missing\r\n");
             }
             data
         }
+    }
+}
+
+/// What is left of the file or pipe that is the standard input of the
+/// COMMAND.COM whose command line runs. Of a pipe it is what is there, as
+/// the filters, which are built in here, don't wait for more.
+fn shells_input(cpu: &mut Cpu) -> Option<Vec<u8>> {
+    let sft = cpu.shell_files[0]?;
+    let mut data = Vec::new();
+    loop {
+        let read = crate::interrupts::int21::read_open_file(cpu, sft, 0x8000).ok()?;
+        if read.is_empty() {
+            return Some(data);
+        }
+        data.extend(read);
     }
 }
 
@@ -90,7 +105,7 @@ const MORE_PROMPT: &str = "-- More --";
 /// "-- More --", which is printed after them; the lines left, if there are
 /// any. Output redirected to a file takes them all.
 fn show_page(cpu: &mut Cpu, lines: Vec<Vec<u8>>) -> Option<Vec<Vec<u8>>> {
-    if cpu.stdout_capture.is_some() {
+    if cpu.stdout_capture.is_some() || cpu.shell_files[1].is_some() {
         lines.iter().for_each(|line| print_line(cpu, line));
         return None;
     }

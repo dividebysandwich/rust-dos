@@ -1,0 +1,79 @@
+GetVersion=C0000A04
+== v2: COMMAND.COM /C C:\WS\V2.BAT
+wsx v2: wait=0 exit code=0
+file V2.OUT: [[C:\WINDOWS] [C:\WINDOWS] |]
+== q1: COMMAND.COM /C C:\WS\Q1.BAT
+console q1c starts: line=[C:\WS\CHC.EXE q1c 0 0 /x C:\WS\Q.BAT Q1C] module=[C:\WS\CHC.EXE]
+  q1c: cwd=[C:\WS] PRBVAR=[box] windir=[C:\WINDOWS]
+  q1c: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  q1c: WriteFile to stdout=1 wrote=9 error=0
+  q1c: CreateProcessA=1
+  q1c: its child: wait=0 exit code=0
+console q1c ends with 0
+gui q1g starts: line=["C:\WS\CHG.EXE" q1g 4000 0 /x C:\WS\Q.BAT Q1G] module=[C:\WS\CHG.EXE]
+  q1g: cwd=[C:\WS] PRBVAR=[box] windir=[C:\WINDOWS]
+  q1g: in=invalid out=invalid err=invalid flags=401 show=1
+  q1g: window=1
+  q1g: WriteFile to stdout=0 wrote=0 error=6
+  q1g: CreateProcessA=1
+  q1g: its child: wait=0 exit code=0
+wsx q1: wait=0 exit code=0
+gui q1g ends with 0
+file Q1C.OUT: [[box] |]
+file Q1G.OUT: [[] |]
+== q2: C:\WS\CHW.EXE q2 3000 0 /x C:\WS\CHG.EXE q2g 0 0
+win16 q2 starts: line=[q2 3000 0 /x C:\WS\CHG.EXE q2g 0 0] module=[C:\WS\CHW.EXE]
+  q2: cwd=[C:\WS] PRBVAR=[given] show=1
+gui q2g starts: line=[C:\WS\CHG.EXE q2g 0 0] module=[C:\WS\CHG.EXE]
+  q2g: cwd=[C:\WS] PRBVAR=[given] windir=[]
+  q2g: in=invalid out=invalid err=invalid flags=1 show=1
+  q2g: window=1
+  q2g: WriteFile to stdout=0 wrote=0 error=6
+gui q2g ends with 0
+  q2: WinExec gives over 32
+win16 q2 ends with 0
+wsx q2: wait=0 exit code=0
+== q3: C:\WS\CHW.EXE q3 3000 0 /x C:\WS\CHW.EXE q3w 0 0
+win16 q3 starts: line=[q3 3000 0 /x C:\WS\CHW.EXE q3w 0 0] module=[C:\WS\CHW.EXE]
+  q3: cwd=[C:\WS] PRBVAR=[given] show=1
+win16 q3w starts: line=[q3w 0 0] module=[C:\WS\CHW.EXE]
+  q3w: cwd=[C:\WS] PRBVAR=[] show=1
+win16 q3w ends with 0
+  q3: WinExec gives over 32
+win16 q3 ends with 0
+wsx q3: wait=0 exit code=0
+== q4: C:\WS\CHW.EXE q4 9000 0 /x C:\WS\Q.BAT Q4
+win16 q4 starts: line=[q4 9000 0 /x C:\WS\Q.BAT Q4] module=[C:\WS\CHW.EXE]
+  q4: cwd=[C:\WS] PRBVAR=[given] show=1
+  q4: WinExec gives over 32
+win16 q4 ends with 0
+wsx q4: wait=0 exit code=0
+file Q4.OUT: [[] |]
+== q5: COMMAND.COM /C C:\WS\Q5.BAT
+win16 q5a starts: line=[q5a 3000 0 /x C:\WS\CHG.EXE q5g 0 0] module=[C:\WS\CHW.EXE]
+  q5a: cwd=[C:\WS] PRBVAR=[box] show=1
+gui q5g starts: line=[C:\WS\CHG.EXE q5g 0 0] module=[C:\WS\CHG.EXE]
+  q5g: cwd=[C:\WS] PRBVAR=[box] windir=[C:\WINDOWS]
+  q5g: in=invalid out=invalid err=invalid flags=1 show=1
+  q5g: window=1
+  q5g: WriteFile to stdout=0 wrote=0 error=6
+gui q5g ends with 0
+  q5a: WinExec gives over 32
+win16 q5b starts: line=[q5b 3000 0 /x C:\WS\Q.BAT Q5] module=[C:\WS\CHW.EXE]
+  q5b: cwd=[C:\WS] PRBVAR=[box] show=1
+  q5b: WinExec gives over 32
+wsx q5: wait=0 exit code=0
+win16 q5a ends with 0
+win16 q5b ends with 0
+file Q5.OUT: [[] |]
+== q6: COMMAND.COM /C C:\WS\Q6.BAT
+console q6 starts: line=[C:\WS\CHC.EXE q6 0 0 /v /x C:\WS\Q.BAT Q6] module=[C:\WS\CHC.EXE]
+  q6: cwd=[C:\WS] PRBVAR=[box] windir=[C:\WINDOWS]
+  q6: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  q6: WriteFile to stdout=1 wrote=8 error=0
+  q6: CreateProcessA=1
+  q6: its child: wait=0 exit code=0
+console q6 ends with 0
+wsx q6: wait=0 exit code=0
+file Q6.OUT: [[own] |]
+done

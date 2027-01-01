@@ -11413,8 +11413,10 @@ fn a_dos_program_outlives_the_last_windows_program() {
 /// DOS programs the session's last process started and didn't wait for
 /// run once it has ended, in the order and the folders they were given,
 /// and then the session ends with the process's exit code. Crimson
-/// Skies' setup ends so. The second one adds the environment it was given
-/// to the file the first one wrote. DOS's own folder is the same
+/// Skies' setup ends so. The second one adds the start of its environment
+/// to the file the first one wrote: the system's, whatever CreateProcessA
+/// gave, as on Windows 98 SE (case s3 of
+/// fixtures/probe-dos-starts-windows). DOS's own folder is the same
 /// afterwards.
 #[test]
 fn dos_programs_run_after_the_last_process_ends() {
@@ -11471,7 +11473,7 @@ fn dos_programs_run_after_the_last_process_ends() {
     assert!(cpu.load_executable("T.EXE", None));
     assert!(run_to_exit(&mut cpu, 400), "{}", printed(&cpu));
     assert_eq!(cpu.errorlevel, 3);
-    assert_eq!(fs::read(base.join("SUB/MARK.TXT")).unwrap(), b" YMARK=given");
+    assert_eq!(fs::read(base.join("SUB/MARK.TXT")).unwrap(), b" YPATH=C:\\;Z");
     let (drive, dirs) = cpu.bus.disk.current_directories();
     assert_eq!(drive, 2);
     assert!(dirs.iter().any(|(d, dir)| *d == 2 && dir.is_empty()), "{dirs:?}");
