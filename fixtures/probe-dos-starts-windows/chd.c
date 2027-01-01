@@ -16,7 +16,10 @@
  * TerminateProcess after 1.5 s, and logs when. /nul asks about a handle of
  * NUL that it opens itself. /ci puts a line in the console's input
  * before /r, /q writes nothing to the standard output, and /err writes a
- * line to the standard error. */
+ * line to the standard error. /so makes C:\WS\TAG.OUT the standard output
+ * with SetStdHandle, before /x, and /ni has CreateProcessA's
+ * bInheritHandles FALSE. /con calls the console functions with the
+ * standard handles. */
 #include <windows.h>
 #include <process.h>
 #include <shellapi.h>
@@ -48,6 +51,38 @@ static void handle(char *out, DWORD which)
     else
         sprintf(out, "type%lu%s", GetFileType(h),
                 GetConsoleMode(h, &mode) ? "+console" : "");
+}
+
+/* The console functions with the standard handles. */
+static void console_calls(const char *tag)
+{
+    HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+    CONSOLE_SCREEN_BUFFER_INFO info;
+    COORD at = { 0, 0 };
+    DWORD mode = 0, n = 0;
+#define CALL(name, call) do { BOOL ok; SetLastError(0); ok = call; \
+        logf_("  %s: " name "=%d error=%lu", tag, ok, \
+              ok ? 0 : GetLastError()); } while (0)
+    CALL("GetConsoleMode of stdout", GetConsoleMode(out, &mode));
+    logf_("  %s: mode=%lX", tag, mode);
+    CALL("SetConsoleMode of stdout", SetConsoleMode(out, mode));
+    memset(&info, 0, sizeof info);
+    CALL("GetConsoleScreenBufferInfo", GetConsoleScreenBufferInfo(out, &info));
+    logf_("  %s: size=%dx%d attributes=%X", tag, info.dwSize.X, info.dwSize.Y,
+          info.wAttributes);
+    CALL("SetConsoleTextAttribute", SetConsoleTextAttribute(out, 7));
+    CALL("SetConsoleCursorPosition",
+         SetConsoleCursorPosition(out, info.dwCursorPosition));
+    CALL("FillConsoleOutputCharacterA",
+         FillConsoleOutputCharacterA(out, ' ', 1, at, &n));
+    CALL("WriteConsoleA", WriteConsoleA(out, "wcon\r\n", 6, &n, 0));
+    CALL("GetConsoleMode of stdin", GetConsoleMode(in, &mode));
+    logf_("  %s: mode=%lX", tag, mode);
+    CALL("SetConsoleMode of stdin", SetConsoleMode(in, mode));
+    CALL("GetNumberOfConsoleInputEvents",
+         GetNumberOfConsoleInputEvents(in, &n));
+    CALL("FlushConsoleInputBuffer", FlushConsoleInputBuffer(in));
 }
 
 int main(int argc, char **argv)
@@ -97,6 +132,18 @@ int main(int argc, char **argv)
                             strlen(text), &n, 0);
         logf_("  %s: WriteFile to stdout=%d wrote=%lu error=%lu", tag, ok, n,
               ok ? 0 : GetLastError());
+    }
+    if (has("/con"))
+        console_calls(tag);
+    if (has("/so")) {
+        SECURITY_ATTRIBUTES sa = { sizeof sa, 0, TRUE };
+        char name[40];
+        HANDLE file;
+        sprintf(name, "C:\\WS\\%s.OUT", tag);
+        file = CreateFileA(name, GENERIC_READ | GENERIC_WRITE, 3, &sa,
+                           CREATE_ALWAYS, 0, 0);
+        logf_("  %s: SetStdHandle=%d", tag,
+              SetStdHandle(STD_OUTPUT_HANDLE, file));
     }
     if (has("/nul")) {
         HANDLE nul = CreateFileA("NUL", GENERIC_READ | GENERIC_WRITE, 3, 0,
@@ -151,6 +198,8 @@ int main(int argc, char **argv)
     if (argc > 4 && !strcmp(argv[4], "/v"))
         SetEnvironmentVariableA("PRBVAR", "own");
     x = strstr(GetCommandLineA(), " /x ");
+    while (x && x[strlen(x) - 1] == ' ')
+        x[strlen(x) - 1] = 0;
     if (has("/fc"))
         logf_("  %s: FreeConsole=%d", tag, FreeConsole());
     if (has("/ac"))
@@ -183,7 +232,7 @@ int main(int argc, char **argv)
         char command[256];
         BOOL ok;
         strcpy(command, x + 4);
-        ok = CreateProcessA(0, command, 0, 0, TRUE, flags,
+        ok = CreateProcessA(0, command, 0, 0, !has("/ni"), flags,
                             has("/b") ? block : 0, 0, &s2, &pi);
         logf_("  %s: CreateProcessA=%d", tag, ok);
         if (ok && has("/2")) {

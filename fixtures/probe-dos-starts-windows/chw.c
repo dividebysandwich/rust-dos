@@ -6,7 +6,8 @@
  * programs run for 4 s. /+KE:PROGRAM:TAIL starts another PROGRAM of C:\WS,
  * a _ in TAIL being a blank: K is l for LoadModule, i for INT 21h and w
  * for WinExec, and E is 0, 1, 2 for the selector of a block that has been
- * freed, or 3 for a block with no variables. For a Windows 3.1 program it
+ * freed, or 3 for a block with no variables. /w logs windir and the
+ * number of variables. For a Windows 3.1 program it
  * logs the PRBVAR of the environment that its PDB has. */
 #include <windows.h>
 #include <direct.h>
@@ -173,7 +174,8 @@ static void load_other(const char *tag, char *what)
         logf_("  %s: %c%c of %s gives over 32 after %s", tag, kind, own,
               what + 3, from < 1500 ? "less than 1.5 s" :
               from < 3500 ? "1.5 to 3.5 s" : from < 7000 ? "3.5 to 7 s" :
-              "more than 7 s");
+              from < 9000 ? "7 to 9 s" : from < 12000 ? "9 to 12 s" :
+              "more than 12 s");
     else
         logf_("  %s: %c%c of %s gives %u", tag, kind, own, what + 3, got);
     if (got > 32 && !strncmp(what + 3, "SELF", 4))
@@ -198,6 +200,16 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR line, int show)
         if (!_fstrncmp(env, "PRBVAR=", 7))
             _fstrcpy(var, env + 7);
     logf_("win16 %s starts: line=[%s] module=[%s]", tag, near_line, module);
+    if (strstr(near_line, " /w")) {
+        char windir[64] = "";
+        int count = 0;
+        env = GetDOSEnvironment();
+        for (; *env; env += _fstrlen(env) + 1, count++)
+            if (!_fstrncmp(env, "windir=", 7))
+                _fstrcpy(windir, env + 7);
+        logf_("  %s: windir=[%s], %s", tag, windir,
+              count ? "some variables" : "no variables");
+    }
     logf_("  %s: cwd=[%s] PRBVAR=[%s] show=%d", tag, cwd, var, show);
     if (strstr(near_line, "/s")) {
         while (GetTickCount() - start < 3000)

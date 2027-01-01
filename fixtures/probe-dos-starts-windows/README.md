@@ -97,16 +97,26 @@ result and the exit code. All the programs add their lines to
 | h3 to h9, ha | standard handles that are files and pipes; h9 without bInheritHandles, ha a handle that can't be inherited |
 | hb | a DOS program that a console program starts, whose output goes to a file |
 | st1 to st6 | a batch file, START: /W, /MIN, /MAX, a batch file, a program that isn't there, an unknown switch, and nothing to start |
+| st7 | a batch file, START and START /W of a Windows 3.1 program, and the screen after START of a console program |
+| c1 to c9 (the last parts but one) | DOS programs whose starter's output is a file: from SetStdHandle (c1 to c3, c2 without bInheritHandles) or the command line (c4 to c9), with CREATE_NEW_CONSOLE (c4), DETACHED_PROCESS (c5), ShellExecuteA (c6) and START (c7), and START of a console program (c9) |
+| nc1 to nc5 | a batch file, the console functions on the console, `> NUL`, `< NUL`, a file and `> PRN` |
+| yl, ym and YB | LoadModule and AX=4B00h with an empty environment and with none, and a batch file with AX=4B00h and WinExec |
+| u11, u12 | WinExec, LoadModule and AX=4B00h of a program that never waits for input |
+| r10, r11 | r5 again, and the exit code right after TerminateProcess of a box in which a DOS program runs |
+| p1 to p5 | a DOS program with pipes and files as its standard handles: AX=4400h, what AH=02h, 06h and 09h write, a read that waits, one at the pipe's end, and the console input functions |
+| i1, i2 (the last part) | a batch file, the console input functions with `< IA.TXT` and at the end of a file |
+| HP1 to HP3, H5 | batch files whose output is a pipe |
 
 WIN.INI's `run=`, which starts the probe, takes no arguments, so the name
-of `WSX.EXE`'s copy says which of the sixteen parts runs: `WSX2.EXE` for e1
+of `WSX.EXE`'s copy says which of the eighteen parts runs: `WSX2.EXE` for e1
 to f5, `WSX3.EXE` for g1 to g3, `WSX4.EXE` for t3 to x1, `WSX5.EXE` for s2
 to x2, `WSX6.EXE` for p1 to x5, `WSX7.EXE` for v2 to q6, `WSX8.EXE` for i1
 to r3, `WSX9.EXE` for u1 to x11, `WSX10.EXE` for z5 to x12, `WSX11.EXE` for
 k12 to yd, `WSX12.EXE` for a1 to x15, `WSX13.EXE` for t9 to db, `WSX14.EXE`
-for r8 to r9, `WSX15.EXE` for the PIF and `WSX16.EXE` for k21 and st6. o3
-is a run of `O3.BAT` with `--kind
-dos`, on a copy of the image that starts in Windows 98 SE's DOS.
+for r8 to r9, `WSX15.EXE` for the PIF, `WSX16.EXE` for k21 and st6,
+`WSX17.EXE` for c1 to r11 and `WSX18.EXE` for the pipes. o3 is a run of
+`O3.BAT` with `--kind dos`, on a copy of the image that starts in Windows
+98 SE's DOS.
 
 ## The runs
 
@@ -126,13 +136,15 @@ python tools/guest_probe.py --kind windows --image w98se.img \
     --rust-dos RUST_DOS_EXE --rust-dos-out results-rust-dos-main.txt
 ```
 
-The parts from the tenth on need `--put` for `O4.TXT`, `QPIF.PIF` and
-`C:\PRB\IN.TXT` too. The results of the parts after the first have `-end`,
-`-shell`, `-box`, `-environment`, `-errors`, `-tasks`, `-boxes`, `-ends`,
-`-consoles`, `-modules`, `-handles`, `-devices`, `-killed`, `-pif` and
-`-start` in their names, and those of o3 `-dos`. The rust-dos ones are of
-the branch of #5762 at f79f0d231 and, for the first three parts, of main at
-265f399a9, where each program's DOS stub ran.
+The parts from the tenth on need `--put` for `O4.TXT`, `IA.TXT`, `Z.TXT`,
+`QPIF.PIF` and `C:\PRB\IN.TXT` too. The results of the parts after the first
+have `-end`, `-shell`, `-box`, `-environment`, `-errors`, `-tasks`,
+`-boxes`, `-ends`, `-consoles`, `-modules`, `-handles`, `-devices`,
+`-killed`, `-pif`, `-start`, `-starters` and `-pipes` in their names, and
+those of o3 `-dos`. In those of h5, "(COMMAND.COM's message)" stands for a
+text of Windows'. The rust-dos ones are of the branch of #5762 at FINALSHA
+and, for the first three parts, of main at 265f399a9, where each program's
+DOS stub ran.
 
 The branch gives what Windows 98 SE gives, but for:
 
@@ -163,7 +175,14 @@ The branch gives what Windows 98 SE gives, but for:
   the DOS program has run (w1, y3, y4);
 - the variables of an environment block that the program has freed, which
   Windows 98 SE still found there (ya, yd). The branch gives the system's;
-- the room for variables, which grows without /E (j1, j2).
+- the room for variables, which grows without /E (j1, j2);
+- a pipe whose DOS program has ended, whose reader waits on in Windows 98 SE
+  (p1, HP1 to HP3) and finds its end here;
+- the end of a file or pipe: a COMMAND.COM that takes its lines from there
+  ends here, and gives an error message there (H5), and AH=08h, which didn't
+  come back there (i2), takes a key here;
+- AX=4400h's word for a pipe as the standard error, 80A0h there and that of
+  the standard output here (p1, HP2).
 
 DOS boxes run at once here only while they are in text mode and real mode,
 and the first one leaves 256 KB of conventional memory, since they share the
@@ -277,5 +296,19 @@ first megabyte. No case tests one that doesn't.
   standard handles of its DOS programs, its console programs and a batch
   file's built-in commands (h1 to h8), the standard error apart (h4, h5),
   also without bInheritHandles and with a handle that can't be inherited (h9,
-  ha). A DOS program that a console program starts writes to the console
-  program's own output file (hb).
+  ha). A DOS program that a program starts writes to that one's own output
+  file (hb, c1 to c3, c8), unless it starts with CREATE_NEW_CONSOLE,
+  DETACHED_PROCESS, ShellExecuteA or START (c4 to c7).
+- **A pipe** gets what a DOS program writes with any of INT 21h's functions.
+  A read waits while it is empty, and at its end, with no writer left, fails
+  with 5 (p1 to p4). AX=4400h gives 80E2h for one to write to and 80A1h for
+  one to read.
+- **AH=01h, 06h to 08h, 0Ah and 0Bh** read the file or pipe that is the
+  standard input, and echo to the standard output. A line ends at its CR, and
+  the LF after it is the next character (p5, i1).
+- **The console functions** take a console program's NUL and PRN as the
+  console (nc1 to nc3, nc5), and fail with 6 for a file (nc4).
+- WinExec, LoadModule and AX=4B00h of a program with windows return after
+  about 10 s when it never waits for input (u12).
+- The exit code that TerminateProcess gives a DOS box is there at once, while
+  its process isn't signaled until the DOS program in it has ended (r11).

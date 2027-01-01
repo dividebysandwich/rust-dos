@@ -22,6 +22,8 @@ cp WSX.EXE WSX13.EXE
 cp WSX.EXE WSX14.EXE
 cp WSX.EXE WSX15.EXE
 cp WSX.EXE WSX16.EXE
+cp WSX.EXE WSX17.EXE
+cp WSX.EXE WSX18.EXE
 # CHC.EXE as a library (IMAGE_FILE_DLL), as a program for another
 # processor, as one that needs a DLL that isn't there or a function that
 # the DLL doesn't have, and cut to its first 4 KB. The same of CHG.EXE.

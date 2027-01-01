@@ -1,6 +1,6 @@
 /* WSX.EXE, the Windows program that starts the probe's DOS programs and
  * batch files, each in a DOS box of its own, waits for each and logs its
- * exit code. WSX2.EXE to WSX16.EXE are the same program, for the other
+ * exit code. WSX2.EXE to WSX18.EXE are the same program, for the other
  * sessions. */
 #include <windows.h>
 #include <tlhelp32.h>
@@ -637,6 +637,179 @@ static void sixteenth(void)
     batch("st6", "ST6");
 }
 
+/* What the pipe `from` has, and whether it ends within 5 s of its writers'
+ * end, as ReadFile would wait for that. */
+static void read_all(const char *tag, HANDLE from)
+{
+    char text[200];
+    DWORD n, i, there, tries = 0;
+    while (tries < 50) {
+        if (!PeekNamedPipe(from, 0, 0, 0, &there, 0)) {
+            logf_("wsx %s: the pipe has ended: %lu", tag, GetLastError());
+            break;
+        }
+        if (!there) {
+            tries++;
+            Sleep(100);
+            continue;
+        }
+        ReadFile(from, text, sizeof text - 1, &n, 0);
+        text[n] = 0;
+        for (i = 0; i < n; i++)
+            if (text[i] < 32)
+                text[i] = text[i] == '\n' ? '|' : ' ';
+        logf_("wsx %s: ReadFile gives [%s]", tag, text);
+    }
+    if (tries == 50)
+        logf_("wsx %s: the pipe is empty and hasn't ended", tag);
+    CloseHandle(from);
+}
+
+/* `command` reads a pipe, which gets `text` after 3 s, or nothing before
+ * its end. */
+static void late_pipe(const char *tag, const char *command, const char *text)
+{
+    SECURITY_ATTRIBUTES sa = { sizeof sa, 0, FALSE };
+    PROCESS_INFORMATION pi;
+    STARTUPINFOA si = { sizeof si };
+    char line[128];
+    HANDLE r, w, in;
+    DWORD n, wait;
+    logf_("== %s: %s", tag, command);
+    CreatePipe(&r, &w, &sa, 0);
+    DuplicateHandle(GetCurrentProcess(), r, GetCurrentProcess(), &in, 0, TRUE,
+                    DUPLICATE_SAME_ACCESS);
+    CloseHandle(r);
+    strcpy(line, command);
+    si.dwFlags = STARTF_USESTDHANDLES;
+    si.hStdInput = in;
+    si.hStdOutput = si.hStdError = file("C:\\WS\\LATE.OUT");
+    CreateProcessA(0, line, 0, 0, TRUE, 0, 0, 0, &si, &pi);
+    CloseHandle(in);
+    wait = WaitForSingleObject(pi.hProcess, 3000);
+    logf_("wsx %s: after 3 s: wait=%lX", tag, wait);
+    if (text)
+        WriteFile(w, text, strlen(text), &n, 0);
+    else
+        CloseHandle(w);
+    wait = WaitForSingleObject(pi.hProcess, 15000);
+    logf_("wsx %s: then: wait=%lX", tag, wait);
+    if (text)
+        CloseHandle(w);
+    if (wait) {
+        wait = WaitForSingleObject(pi.hProcess, 10000);
+        logf_("wsx %s: at the pipe's end: wait=%lX", tag, wait);
+        TerminateProcess(pi.hProcess, 0x77);
+    }
+    CloseHandle(si.hStdOutput);
+    Sleep(SETTLE);
+}
+
+/* The seventeenth session: the standard handles that a starter has and
+ * doesn't name, the console functions on NUL, START of a Windows 3.1
+ * program, and more of LoadModule, AX=4B00h and WinExec. */
+static void seventeenth(void)
+{
+    static const char *const load[] = {
+        "l3:CHW.EXE:yl_0_0_/w", "l0:CHW.EXE:ym_0_0_/w", "i0:YB.BAT:",
+        "i0:YB.BAT:arg", "w0:YB.BAT:arg", "w0:CHG.EXE:u11_4000_0" };
+    static const char *const slow[] = {
+        "l0:CHG.EXE:u12l_20000_0_/n", "i0:CHG.EXE:u12i_20000_0_/n",
+        "w0:CHG.EXE:u12w_20000_0_/n" };
+    PROCESS_INFORMATION pi;
+    STARTUPINFOA si = { sizeof si };
+    char line[128];
+    DWORD code = 0, wait;
+    int i;
+    dialogs = TRUE;
+    short_run("c1", "C:\\WS\\CHC.EXE c1 0 0 /so /x C:\\WS\\TK.EXE c1t /o");
+    show("C1.OUT");
+    short_run("c2", "C:\\WS\\CHC.EXE c2 0 0 /so /ni /x C:\\WS\\TK.EXE c2t /o");
+    show("C2.OUT");
+    short_run("c3", "C:\\WS\\CHG.EXE c3 0 0 /so /x C:\\WS\\TK.EXE c3t /o");
+    show("C3.OUT");
+    batch("hc", "HC");
+    show("C4.OUT");
+    show("C5.OUT");
+    show("C6.OUT");
+    show("C7.OUT");
+    show("C8.OUT");
+    show("C9.OUT");
+    show("CP.OUT");
+    batch("nc", "NC");
+    show("NC4.OUT");
+    batch("st7", "ST7");
+    for (i = 0; i < 6; i++) {
+        sprintf(line, "C:\\WS\\CHW.EXE u 7000 0 /+%s", load[i]);
+        short_run("u", line);
+    }
+    show("YB.OUT");
+    for (i = 0; i < 3; i++) {
+        sprintf(line, "C:\\WS\\CHW.EXE u 24000 0 /+%s", slow[i]);
+        run("u12", line, 0, 0);
+    }
+    batch("r10", "R5");
+    logf_("== r11: R6.BAT, ended after 2.5 s");
+    strcpy(line, "COMMAND.COM /C C:\\WS\\R6.BAT");
+    CreateProcessA(0, line, 0, 0, FALSE, 0, 0, 0, &si, &pi);
+    Sleep(2500);
+    i = TerminateProcess(pi.hProcess, 0x77);
+    GetExitCodeProcess(pi.hProcess, &code);
+    wait = WaitForSingleObject(pi.hProcess, 0);
+    logf_("wsx r11: TerminateProcess=%d, then exit code=%lX wait=%lX", i, code,
+          wait);
+    wait = WaitForSingleObject(pi.hProcess, 20000);
+    logf_("wsx r11: wait=%lX", wait);
+}
+
+/* The eighteenth session: a DOS program's and a batch file's pipes, and
+ * DOS's console input functions with a file or a pipe. */
+static void eighteenth(void)
+{
+    static const char *const piped[] = { "HP1", "HP2", "HP3", "H5" };
+    SECURITY_ATTRIBUTES sa = { sizeof sa, 0, TRUE };
+    HANDLE in, out, r, w;
+    DWORD n;
+    int i;
+    char line[64];
+    static const char typed[] = "abcdline\r\nABCDLINE\r\nq";
+    dialogs = TRUE;
+    CreatePipe(&r, &w, &sa, 0);
+    in = input();
+    redirected("p1", "C:\\WS\\TK.EXE p1 /h /o /O", in, w, w, TRUE);
+    CloseHandle(in);
+    CloseHandle(w);
+    read_all("p1", r);
+    out = file("C:\\WS\\P2.OUT");
+    in = input();
+    redirected("p2", "C:\\WS\\TK.EXE p2 /h /o /O", in, out, out, TRUE);
+    CloseHandle(in);
+    CloseHandle(out);
+    show("P2.OUT");
+    late_pipe("p3", "C:\\WS\\TK.EXE p3 /h /r", "late\r\n");
+    late_pipe("p4", "C:\\WS\\TK.EXE p4 /r", 0);
+    CreatePipe(&r, &w, &sa, 0);
+    WriteFile(w, typed, strlen(typed), &n, 0);
+    out = file("C:\\WS\\P5.OUT");
+    redirected("p5", "C:\\WS\\TK.EXE p5 /i /i", r, out, out, TRUE);
+    CloseHandle(r);
+    CloseHandle(w);
+    CloseHandle(out);
+    show("P5.OUT");
+    batch("i1", "IA");
+    show("IA.OUT");
+    for (i = 0; i < 4; i++) {
+        CreatePipe(&r, &w, &sa, 0);
+        in = input();
+        sprintf(line, "COMMAND.COM /C C:\\WS\\%s.BAT", piped[i]);
+        redirected(piped[i], line, in, w, w, TRUE);
+        CloseHandle(in);
+        CloseHandle(w);
+        read_all(piped[i], r);
+    }
+    batch("i2", "IB");
+}
+
 int main(int argc, char **argv)
 {
     HANDLE h;
@@ -650,7 +823,8 @@ int main(int argc, char **argv)
     }
     if (strstr(argv[0], "WSX11") || strstr(argv[0], "WSX12") ||
         strstr(argv[0], "WSX13") || strstr(argv[0], "WSX14") ||
-        strstr(argv[0], "WSX15") || strstr(argv[0], "WSX16")) {
+        strstr(argv[0], "WSX15") || strstr(argv[0], "WSX16") ||
+        strstr(argv[0], "WSX17") || strstr(argv[0], "WSX18")) {
         SetCurrentDirectoryA("C:\\WS");
         if (strstr(argv[0], "WSX11"))
             eleventh();
@@ -662,8 +836,12 @@ int main(int argc, char **argv)
             fourteenth();
         else if (strstr(argv[0], "WSX15"))
             fifteenth();
-        else
+        else if (strstr(argv[0], "WSX16"))
             sixteenth();
+        else if (strstr(argv[0], "WSX17"))
+            seventeenth();
+        else
+            eighteenth();
         logf_("done");
         return 0;
     }
