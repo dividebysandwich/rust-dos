@@ -1,0 +1,15 @@
+{
+  "args": {
+    "game": {
+      "Program Files/Microsoft Games/Age of Empires/EMPIRES.EXE": "11ccd52991eeae157e4bd2cf6f5b81a7",
+      "Program Files/Microsoft Games/Age of Empires/language.dll": "213f7577c6b731e13a1a57ac47ea10bc",
+      "REGISTRY.REG": "b4f49af0f0c7edb8f61204448862096a",
+      "WINDOWS/SYSTEM/ir41_32.ax": "166d303bfdb5ccc7be109e4d4aa715c1",
+      "WINDOWS/system.ini": "c6d63ce876b7ed847cd4c9fdf3df87e6"
+    },
+    "disc": {
+      ".": "21f5cff2c69bb66962c0854ca359ec2a",
+      "AOE.bin": "1715f71e352b3baf5b637b5550c66003"
+    }
+  }
+}

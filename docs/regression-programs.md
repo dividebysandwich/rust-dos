@@ -938,6 +938,7 @@ Doesn't reach:
 | | Leadfoot's intro films (#2220), `fixtures/leadfoot/glide-race.plan.json` | Indeo 5 through `ICDecompressEx` into 16 bits, doubled to fill the DIB; sends `ICM_DECOMPRESS_SET_PALETTE` with 0 first (#3948) | as above, and `[W32]` `ICSendMessage` with 401Dh | yes |
 | | Civilization II: Test of Time, `fixtures/civilization-2-test-of-time/intro.plan.json` (#3942) | the only Indeo 5 at 8 bits: `ICM_DECOMPRESS_GET_PALETTE` and `_SET_PALETTE`, then `ICDecompressEx` into an 8-bit DIB | `[W32]` `ICSendMessage` with 401Eh and 401Dh; the films' colours | yes |
 | | Civilization II's `OPENING.AVI` and `LOSER.AVI` (#2357) | the only Indeo 4 at 8 bits | as above | yes |
+| | Age of Empires, `fixtures/age-of-empires/intro.plan.json` (#5749) | the only Indeo 4 films with bidirectional frames and four luma bands | the film's frames, `jumps.py` | yes |
 | | Rent-A-Hero (#751, #1151) | Indeo 5 films of a custom size | as above | yes |
 | | Wizardry 7 Gold `story-movie.sh`, `cinepak8-reference\` | Cinepak at 8 bits, compared with Windows 98 SE | as above | yes |
 | | A Fork in the Tale `fixtures/a-fork-in-the-tale/directx.plan.json` (#1153, #3836) | the only Indeo 3 at 8 bits: `ICDecompressEx` into an 8-bit DirectDraw surface, the frames doubled | as above | yes |

@@ -926,6 +926,9 @@ transparent pixel takes the stream's transparency colour, or black without
 one, as the driver writes it, in 8 bits the nearest index, and keeps the
 picture's own values in the YUV formats of DirectShow
 (`fixtures/probe-indeo5-transparent`): Rent-A-Hero keys that colour out.
+An Indeo 4 film with bidirectional frames holds each inter frame ahead of
+the frames that are shown before it: the decoder shows it one inter frame
+later, as Intel's codec does (`fixtures/probe-indeo4-frame-order`).
 Cinepak's pictures match FFmpeg's exactly, every tenth frame of Wages of
 War's two Cinepak movies. ICInfo lists them as installed `vidc` codecs,
 under the drivers that Windows 98 SE's SYSTEM.INI names. It lists Indeo 4
