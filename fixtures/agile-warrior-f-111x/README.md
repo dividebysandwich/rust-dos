@@ -11,7 +11,8 @@ disc's two files.
 - `--arg disc=FILE` is the disc's CUE sheet. It is D:, a read-only CD.
 
 `software.conf`: the built-in Windows 95, a Voodoo3 drawn in software,
-`pentium_ii`, 128 MB, 100000 cycles, from 1999-06-01 12:00:00.
+`pentium_ii`, 128 MB, 100000 cycles, from 1999-06-01 12:00:00. Its one game
+fix is `f111x-frame-time`.
 
 ## Scene: mission
 
@@ -22,18 +23,19 @@ disc's two files.
 - **What it runs:** `AW.EXE` from power-on. OK in the screen setup as it
   opens (Software MONO, 320x240), OK in the message that there is no
   joystick, Game Start, the first conflict on the map, and Enter in the
-  briefing's film. It ends at the first frame of the mission.
+  briefing's film. Then the plane flies on by itself for a minute from the
+  mission's first frame.
 - **What it reaches:** Retained Mode as the game uses it: CreateFace,
   AddFaces with a normal's number past the end, SetName, GetFaces,
   CreateDeviceFromSurface, and a user visual that has Direct3D light the
   ground with the scene's lights.
 - **Waits:** each input waits for the picture of the screen it is for, and
-  the last stop for the mission's first frame. A change of what the game
-  draws moves the hashes of the waits.
-- **Limits:** the scene can't go on. The game's frame limiter divides by the
-  milliseconds of the last frame, and drawing with Direct3D takes no
-  emulated time, so version 1.0.1 ends with a divide error in the next
-  frames (#5774).
+  the last four stops for the mission's first frame. A change of what the
+  game draws moves the hashes of the waits.
+- **Limits:** the game's frame limiter divides by the milliseconds of the
+  last frame, and drawing with Direct3D takes no emulated time (#5774). With
+  `game_fixes=none` the game ends with a divide error in the first frames of
+  the mission, and the stops after it show the DOS prompt.
 
 ### Results
 
@@ -47,6 +49,9 @@ Two runs of one build were identical.
 | menu+1000 | 10060000010 | 175643488 | `593875f13857c9c44636e8917c01a0f9` | `515905eb175f1497ee4dcc956cd091bd` | 14717 |
 | map+1000 | 11450000010 | 175703153 | `565cc66d86064b7b34de02424b39c49a` | `515905eb175f1497ee4dcc956cd091bd` | 26153 |
 | mission+0 | 22830000000 | 992005825 | `b5e8cadf38929a4381e725f35be7e7d6` | `515905eb175f1497ee4dcc956cd091bd` | 19801 |
+| mission+5000 | 27830000000 | 1485870245 | `7473cbad47f7f009ec459cf4419d8526` | `515905eb175f1497ee4dcc956cd091bd` | 18362 |
+| mission+20000 | 42830000000 | 2965717089 | `353b616877e43658cd0b2702e809c18c` | `515905eb175f1497ee4dcc956cd091bd` | 32768 |
+| mission+60000 | 82830000000 | 6913566107 | `d6a264304e8697ab6e28a393509e8307` | `515905eb175f1497ee4dcc956cd091bd` | 32768 |
 
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
@@ -60,8 +65,8 @@ Two runs of one build were identical.
 
 `limiter.c` starts AW.BIN as its debugger and lets the main thread run the
 limiter's own code (00416403) twice in a row, before the game itself runs.
-Nothing of the game is in the source or the log. It was built with MinGW-w64
-and ran on Windows 98 SE with DirectX 6.1, a Pentium II 350 and a Voodoo3 in
+The source has the 13 bytes that the fix replaces, and the log only the
+probe's values. It was built with MinGW-w64 and ran on Windows 98 SE with DirectX 6.1, a Pentium II 350 and a Voodoo3 in
 86Box 6.0. The log is `limiter-win98se.txt`. `$game` is the folder with
 AW.BIN, and the other names are those of `docs/guest-probes.md`:
 
@@ -80,6 +85,6 @@ AW.BIN, and the other names are those of `docs/guest-probes.md`:
   subtracts a register that the limiter has given back by then, so its first
   number says something only for the divide error.
 
-The probe has the code's answer to a frame of less than a millisecond. It
-doesn't show the game itself drawing a mission that fast, which a PC of 1997
-can't.
+The probe has the code's answer to a frame of less than a millisecond.
+Whether the game itself draws a mission that fast on the emulated PC wasn't
+tried.
