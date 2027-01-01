@@ -188,6 +188,6 @@ fn a_real_cpus_transcendental_results() {
         same += (apart == 0) as u32;
         lines += 1;
     }
-    assert_eq!(lines, 1975);
+    assert_eq!(lines, 2023);
     assert!(same * 100 > lines * 98, "{same} of {lines} are the same");
 }

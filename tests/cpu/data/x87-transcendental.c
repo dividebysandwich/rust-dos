@@ -113,5 +113,18 @@ int main(void) {
         show("FPTAN", 0x37F, x, none, 0);
         show("FPATAN", 0x37F, x, y, 1);
     }
+    /* Outside the ranges of F2XM1 and FYL2XP1, on both sides. */
+    for (i = 0; i < 2; i++) {
+        const Reg out[] = {
+            reg(i, 0x3FFF, TOP | 1), reg(i, 0x3FFF, 0xC000000000000000ull), reg(i, 0x4000, TOP),
+            reg(i, 0x4002, 0xB800000000000001ull), reg(i, 0x4013, TOP), reg(i, 0x7FFE, ~0ull),
+        };
+        for (j = 0; j < 6; j++) {
+            show("F2XM1", 0x37F, out[j], none, 0);
+            show("F2XM1", 0xF7F, out[j], none, 0);
+            show("FYL2XP1", 0x37F, out[j], three, 1);
+            show("FYL2XP1", 0x37F, out[j], reg(1, 0x3FFE, TOP), 1);
+        }
+    }
     return 0;
 }
