@@ -30,6 +30,9 @@ pub(super) const BUILDERS_SAVED: u16 = 243;
 /// User visuals, textures read from files and what a Render keeps while it
 /// calls the program's functions are saved from here on.
 pub(super) const USERS_SAVED: u16 = 253;
+/// The names that a program gave its objects, and the devices made on a
+/// surface, are saved from here on.
+pub(super) const NAMES_SAVED: u16 = 268;
 
 type Matrix = [f32; 16];
 
@@ -80,6 +83,11 @@ pub(in crate::win32) struct State {
     pub(super) immediate: Since<USERS_SAVED, BTreeMap<u32, u32>>,
     /// Where the meshes of each viewport are in the device's buffers.
     pub(super) drawn: Since<USERS_SAVED, BTreeMap<u32, render::Drawn>>,
+    /// The names from SetName. One from a file is with its object.
+    pub(super) names: Since<NAMES_SAVED, BTreeMap<u32, Vec<u8>>>,
+    /// The devices made on a surface (`device::from_surface`), by their
+    /// block, each with the depth buffer that goes with it, or 0.
+    pub(super) on_surface: Since<NAMES_SAVED, BTreeMap<u32, u32>>,
 }
 
 #[derive(Clone, Debug)]
@@ -194,7 +202,9 @@ crate::state_fields!(State {
     loaded,
     drawing,
     immediate,
-    drawn
+    drawn,
+    names,
+    on_surface
 });
 crate::state_fields!(Frame {
     color,
@@ -553,6 +563,7 @@ pub(super) const VISUALS: usize = 22;
 pub(super) const LIGHTS: usize = 23;
 const DEVICES: usize = 36;
 const VIEWPORTS: usize = 37;
+pub(super) const FACES: usize = 51;
 
 /// Frame's GetChildren, GetVisuals and GetLights(array): an array of
 /// what the frame has at the time.
@@ -622,6 +633,19 @@ pub(super) fn new_array(cpu: &mut Cpu, table: usize, items: Vec<u32>) -> Option<
     if !hold_all(cpu, &items) {
         return None;
     }
+    let Some(array) = array_block(cpu, table)? else {
+        return Some(None);
+    };
+    for &item in &items {
+        retain(cpu, item);
+    }
+    fill_array(cpu, array, items);
+    Some(Some(array))
+}
+
+/// The block of a new array with that vtable, which `fill_array` makes one.
+/// None if a page has to be waited for, Some(None) without memory for it.
+pub(super) fn array_block(cpu: &mut Cpu, table: usize) -> Option<Option<u32>> {
     let Some(array) = com::new_interface(cpu, dll_index(), table, 0, 0) else {
         return Some(None);
     };
@@ -629,11 +653,12 @@ pub(super) fn new_array(cpu: &mut Cpu, table: usize, items: Vec<u32>) -> Option<
         com::free_interface(cpu, array);
         return None;
     }
-    for &item in &items {
-        retain(cpu, item);
-    }
-    state(cpu, |s| s.arrays.insert(array, Array { refs: 1, items }));
     Some(Some(array))
+}
+
+/// Make the block an array of `items`, with the caller's reference of each.
+pub(super) fn fill_array(cpu: &mut Cpu, array: u32, items: Vec<u32>) {
+    state(cpu, |s| s.arrays.insert(array, Array { refs: 1, items }));
 }
 
 /// Bring in each of `items` before any is counted (`frame::hold`). False
@@ -649,7 +674,7 @@ fn hold_all(cpu: &mut Cpu, items: &[u32]) -> bool {
 
 /// Bring in what the end of each of `items` touches, before any gives a
 /// reference up.
-fn reach_all(cpu: &mut Cpu, items: &[u32]) -> bool {
+pub(super) fn reach_all(cpu: &mut Cpu, items: &[u32]) -> bool {
     let mut frames = items.to_vec();
     for &item in items {
         if device::base(cpu, item).is_some() {
@@ -657,6 +682,8 @@ fn reach_all(cpu: &mut Cpu, items: &[u32]) -> bool {
         } else if viewport::block(cpu, item).is_some() {
             viewport::reach(cpu, item);
             frames.push(viewport::camera_of(cpu, item));
+        } else if visual::face(cpu, item).is_some() {
+            visual::reach(cpu, item);
         }
     }
     frame::reach(cpu, &frames) && !cpu.bus.guest_faulted()
@@ -677,10 +704,8 @@ fn retain(cpu: &mut Cpu, item: u32) {
 fn drop_item(cpu: &mut Cpu, item: u32) {
     if frame::object(cpu, item).is_some() {
         frame::release(cpu, &[item]);
-    } else if visual::object(cpu, item).is_some() {
+    } else if visual::object(cpu, item).is_some() || visual::face(cpu, item).is_some() {
         visual::drop_ref(cpu, item);
-    } else if device::base(cpu, item).is_some() {
-        device::release(cpu, &[item]);
     } else {
         light::release(cpu, &[item]);
     }
@@ -717,7 +742,7 @@ pub(super) fn array_release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         com::free_interface(cpu, args[0]);
         let mut ports = Vec::new();
         for item in gone.items {
-            if viewport::block(cpu, item).is_some() {
+            if viewport::owner(cpu, item).is_some() {
                 ports.push(item);
             } else {
                 drop_item(cpu, item);

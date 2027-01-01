@@ -8767,6 +8767,109 @@ fn retained_user_visuals_are_called_in_turn_like_windows() {
     assert_eq!(area, expected, "{area:X?}");
 }
 
+/// Windows 98 SE, lit-win98se.txt in fixtures/probe-d3drm-user: a Render
+/// gives the device the sum of the scene's ambient lights as its ambient
+/// light state, with the brightness as the alpha, and the viewport the
+/// other lights, for what the program draws itself. Lights that are gone
+/// from the scene are gone from there with the next Render. A light's
+/// direction is as long as its frame's scale makes it (after-win98se.txt).
+#[test]
+fn retained_renders_leave_the_lights_like_windows() {
+    const DEVICE: u32 = 0x70;
+    const IMMEDIATE: u32 = 0x74;
+    const FOUND: u32 = 0x78;
+    const LIGHT: u32 = 0x7c;
+    const SEEN: u32 = 0x80;
+    const AMBIENT: u32 = 0x84;
+    const LAST: u32 = 0x88;
+    const DATA: u32 = 0xa00;
+    const NO_LIGHT: u32 = 0x8007_0057;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        c.com(a, l, WRAPPER, 38, &[Arg::At(DEVICE)])?;
+        c.com(a, l, RM_PORT, 38, &[Arg::At(IMMEDIATE)])?;
+        // Two ambient lights and then a directional one.
+        for (kind, color) in [(0, [0.7f32, 0.2, 0.]), (0, [0.5, 0.3, 0.1]), (3, [0.5, 0.75, 1.])] {
+            let [r, g, b] = color.map(|v| Arg::I(v.to_bits()));
+            c.com(a, l, ROOT2, 12, &[Arg::I(kind), r, g, b, Arg::At(LIGHT)])?;
+            c.com(a, l, RM_LAMP, 12, &[Arg::Val(LIGHT)])?;
+        }
+        // The light's frame twice as large, in its own axes.
+        let two = Arg::I(2f32.to_bits());
+        c.com(a, l, RM_LAMP, 16, &[Arg::I(1), two, two, two])?;
+        let head = [Arg::I(0), Arg::At(FOUND), Arg::I(2)];
+        let state = |out| [Arg::I(2), Arg::At(out)];
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, DEVICE, 24, &state(AMBIENT))?;
+        c.com(a, l, IMMEDIATE, 15, &head)?;
+        a.mov(dword_ptr(l.at(DATA)), 76)?;
+        c.com(a, l, FOUND, 5, &[Arg::At(DATA)])?;
+        c.com(a, l, IMMEDIATE, 15, &[Arg::Val(FOUND), Arg::At(LAST), Arg::I(1)])?;
+        c.com(a, l, RM_LAMP, 39, &[Arg::Val(LIGHT)])?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, IMMEDIATE, 15, &head)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_left_lights", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let failed: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(failed, [NO_LIGHT; 2], "{r:X?}");
+    assert_eq!(peek(&cpu, base + AMBIENT), 0xaaff_8019);
+    let data: Vec<u32> = (1..19).map(|i| peek(&cpu, base + DATA + 4 * i)).collect();
+    let floats = [
+        0.5f32, 0.75, 1., 1., 0., 0., -5., 0., 0., 2., 256., 0., 1., 0., 0., 0.4, 0.5,
+    ];
+    let expected = [&[3][..], &floats.map(f32::to_bits)].concat();
+    assert_eq!(data, expected, "{data:X?}");
+}
+
+/// Windows 98 SE, more-win98se.txt in fixtures/probe-d3drm-device:
+/// GetTrianglesDrawn counts what the program draws on the immediate mode
+/// device too, a strip of five vertices as three triangles.
+#[test]
+fn retained_devices_count_the_programs_own_triangles_like_windows() {
+    const DEVICE: u32 = 0x70;
+    const IMMEDIATE: u32 = 0x74;
+    const VIEWPORT2: u32 = 0x78;
+    const SEEN: u32 = 0x7c;
+    const DATA: u32 = 0xa00;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        let iid = [0x9328_1500u32, 0x11d0_8cf8, 0xa000_ab89, 0x2941_05c9];
+        for (i, word) in iid.into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(DATA + 4 * i as u32)), word)?;
+        }
+        retained_scene(a, l, c)?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, WRAPPER, 38, &[Arg::At(DEVICE)])?;
+        c.com(a, l, RM_PORT, 38, &[Arg::At(IMMEDIATE)])?;
+        let query = [Arg::At(DATA), Arg::At(VIEWPORT2)];
+        c.com(a, l, IMMEDIATE, QUERY_INTERFACE, &query)?;
+        c.com(a, l, DEVICE, 13, &[Arg::Val(VIEWPORT2)])?;
+        c.com(a, l, WRAPPER, 28, &[])?;
+        c.com(a, l, DEVICE, 10, &[])?;
+        // DrawPrimitive of a strip of D3DTLVERTEX.
+        let strip = [Arg::I(5), Arg::I(3), Arg::At(DATA + 16), Arg::I(5), Arg::I(0)];
+        c.com(a, l, DEVICE, 29, &strip)?;
+        c.com(a, l, DEVICE, 11, &[])?;
+        c.com(a, l, WRAPPER, 28, &[])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_own_triangles", exe);
+    run_until_done(&mut cpu, base);
+    let r = results(&cpu, base, count);
+    let [before, begun, drawn, ended, after] = r[r.len() - 5..] else {
+        panic!("{r:X?}");
+    };
+    assert_eq!([begun, drawn, ended], [0; 3], "{r:X?}");
+    assert!(before > 0, "{r:X?}");
+    assert_eq!(after, before + 3, "{r:X?}");
+}
+
 /// Windows 98 SE, faces-win98se.txt in fixtures/probe-d3drm-builder: a face
 /// that is in a mesh builder can't be added again (88760310), its corners
 /// have the numbers of the builder's points, and a color that it gets then
@@ -8804,6 +8907,341 @@ fn retained_faces_live_in_their_builder_like_windows() {
     let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
     assert_eq!(other, [0x8876_0310, 1, 2], "{r:X?}");
     assert_eq!(peek(&cpu, base + SEEN), 0xffff);
+}
+
+/// A light that the program puts into GetDirect3DViewport's viewport stays
+/// as it is when the scene is rendered again, also one that a Render had put
+/// there and the program took out. The logs of fixtures/probe-d3drm-user
+/// have no such light.
+#[test]
+fn retained_renders_leave_the_programs_own_lights_alone() {
+    const IMMEDIATE: u32 = 0x74;
+    const FOUND: u32 = 0x78;
+    const LAST: u32 = 0x7c;
+    const SEEN: u32 = 0x80;
+    const DATA: u32 = 0xa00;
+    const RED: u32 = DATA + 8;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        c.com(a, l, RM_PORT, 38, &[Arg::At(IMMEDIATE)])?;
+        retained_lamp(a, l, c, 3)?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, IMMEDIATE, 15, &[Arg::I(0), Arg::At(FOUND), Arg::I(2)])?;
+        a.mov(dword_ptr(l.at(DATA)), 76)?;
+        c.com(a, l, FOUND, 5, &[Arg::At(DATA)])?;
+        c.com(a, l, IMMEDIATE, 14, &[Arg::Val(FOUND)])?;
+        a.mov(dword_ptr(l.at(RED)), 0)?;
+        c.com(a, l, FOUND, 4, &[Arg::At(DATA)])?;
+        c.com(a, l, IMMEDIATE, 13, &[Arg::Val(FOUND)])?;
+        retained_look(a, l, c, SEEN)?;
+        // The scene's light is in front of it.
+        c.com(a, l, IMMEDIATE, 15, &[Arg::I(0), Arg::At(LAST), Arg::I(4)])?;
+        c.com(a, l, FOUND, 5, &[Arg::At(DATA)])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_own_lights", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    assert_eq!(peek(&cpu, base + LAST), peek(&cpu, base + FOUND));
+    assert_eq!(peek(&cpu, base + RED), 0);
+}
+
+/// Windows 98 SE, names-win98se.txt in fixtures/probe-d3drm-objects: every
+/// object keeps a copy of the name that the program gives it, and GetName
+/// counts its 0. Without a name the size is 0. Agile Warrior F-111X names
+/// each frame that it makes.
+#[test]
+fn retained_objects_keep_their_names_like_windows() {
+    const NAME: u32 = 0x70;
+    const SIZE: u32 = 0x78;
+    const GIVEN: u32 = 0x80;
+    const LEFT: u32 = 0x90;
+    const INVALID: u32 = 0x8007_0057;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        a.mov(dword_ptr(l.at(NAME)), i32::from_le_bytes(*b"SER1"))?;
+        for object in [RM_SCENE, WRAPPER, RM_PORT, RM_LAMP, RM_MESH] {
+            a.mov(dword_ptr(l.at(SIZE)), 16)?;
+            c.com(a, l, object, 9, &[Arg::At(SIZE), Arg::At(GIVEN)])?;
+            c.com(a, l, object, 8, &[Arg::At(NAME)])?;
+        }
+        // The copy stays when the program's text changes.
+        a.mov(dword_ptr(l.at(NAME)), 0)?;
+        a.mov(eax, dword_ptr(l.at(SIZE)))?;
+        a.mov(dword_ptr(l.at(LEFT)), eax)?;
+        a.mov(dword_ptr(l.at(SIZE)), 4)?;
+        c.com(a, l, RM_SCENE, 9, &[Arg::At(SIZE), Arg::At(GIVEN)])?;
+        a.mov(dword_ptr(l.at(SIZE)), 5)?;
+        c.com(a, l, RM_LAMP, 9, &[Arg::At(SIZE), Arg::At(GIVEN)])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_names", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let failed: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(failed, [INVALID], "{r:X?}");
+    assert_eq!(peek(&cpu, base + LEFT), 0);
+    assert_eq!(peek(&cpu, base + SIZE), 5);
+    assert_eq!(peek(&cpu, base + GIVEN).to_le_bytes(), *b"SER1");
+    assert_eq!(peek(&cpu, base + GIVEN + 4) & 0xff, 0);
+}
+
+/// Windows 98 SE, facelist-win98se.txt in fixtures/probe-d3drm-builder: a
+/// face that a builder made can't be added again, and stays there when the
+/// program gives it up. GetFaces lists it, and a color that it gets through
+/// the list is the one it is drawn with, as Agile Warrior F-111X colors its
+/// planes. The device counts its triangle (triangles-win98se.txt in
+/// fixtures/probe-d3drm-device).
+#[test]
+fn retained_builders_make_and_list_their_faces_like_windows() {
+    const FACE: u32 = 0x70;
+    const BUILDER: u32 = 0x74;
+    const SEEN: u32 = 0x78;
+    const LIST: u32 = 0x7c;
+    const NONE: u32 = 0x80;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(RM_MESH)])?;
+        c.com(a, l, ROOT2, 6, &[Arg::At(BUILDER)])?;
+        c.com(a, l, BUILDER, 24, &[Arg::I(3), Arg::I(3), Arg::I(1)])?;
+        c.com(a, l, BUILDER, 42, &[Arg::At(FACE)])?;
+        for corner in [[-1f32, -1., 10.], [0., 1., 10.], [1., -1., 10.]] {
+            c.com(a, l, FACE, 11, &corner.map(|v| Arg::I(v.to_bits())))?;
+        }
+        c.com(a, l, BUILDER, 22, &[Arg::Val(FACE)])?;
+        c.com(a, l, FACE, 2, &[])?;
+        c.com(a, l, BUILDER, 37, &[Arg::At(LIST)])?;
+        c.com(a, l, LIST, 3, &[])?;
+        c.com(a, l, LIST, 4, &[Arg::I(1), Arg::At(NONE)])?;
+        c.com(a, l, LIST, 4, &[Arg::I(0), Arg::At(FACE)])?;
+        c.com(a, l, FACE, 14, &[Arg::I(0xffff_0000)])?;
+        // The list has a reference of it too.
+        c.com(a, l, FACE, 2, &[])?;
+        c.com(a, l, LIST, 2, &[])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(BUILDER)])?;
+        retained_lamp(a, l, c, 0)?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, WRAPPER, 28, &[])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_face_list", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(other, [0x8876_0310, 1, 0x8876_0316, 1, 1], "{r:X?}");
+    assert_eq!(peek(&cpu, base + NONE), 0);
+    assert_eq!(peek(&cpu, base + SEEN), 0xf800);
+}
+
+/// Windows 98 SE, facelist-win98se.txt in fixtures/probe-d3drm-builder ("the
+/// new ones"): AddFaces gives an array of the faces that it adds alone, with
+/// one reference of each.
+#[test]
+fn retained_builders_list_the_faces_they_add_like_windows() {
+    const FACE: u32 = 0x70;
+    const BUILDER: u32 = 0x74;
+    const LIST: u32 = 0x78;
+    const DATA: u32 = 0xa00;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        let points = [[0f32, 0., 0.], [0., 2., 0.], [2., 2., 0.], [2., 0., 0.]];
+        let faces = [3, 0, 1, 2, 4, 0, 1, 2, 3, 0];
+        let words = points.iter().flatten().map(|v| v.to_bits()).chain(faces);
+        for (i, word) in words.enumerate() {
+            a.mov(dword_ptr(l.at(DATA + 4 * i as u32)), word)?;
+        }
+        c.com(a, l, ROOT2, 6, &[Arg::At(BUILDER)])?;
+        c.com(a, l, BUILDER, 42, &[Arg::At(FACE)])?;
+        let [points, faces] = [DATA, DATA + 48].map(Arg::At);
+        let none = Arg::I(0);
+        let args = [Arg::I(4), points, none, none, faces, Arg::At(LIST)];
+        c.com(a, l, BUILDER, 23, &args)?;
+        c.com(a, l, BUILDER, 45, &[])?;
+        c.com(a, l, LIST, 3, &[])?;
+        c.com(a, l, LIST, 4, &[Arg::I(1), Arg::At(FACE)])?;
+        c.com(a, l, FACE, 26, &[])?;
+        c.com(a, l, FACE, 2, &[])?;
+        c.com(a, l, LIST, 2, &[])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_added_faces", exe);
+    run_until_done(&mut cpu, base);
+    let r = results(&cpu, base, count);
+    let (made, listed) = r[r.len() - 9..].split_at(3);
+    assert_eq!(made, [0, 0, 0], "{r:X?}");
+    // The faces there are, those in the list, GetElement, the corners of the
+    // second one, and what is left of it and of the list.
+    assert_eq!(listed, [3, 2, 0, 4, 1, 0], "{r:X?}");
+}
+
+/// Windows 98 SE, outside-win98se.txt in fixtures/probe-d3drm-builder:
+/// AddFaces of a builder that IDirect3DRM2 made takes a normal that isn't
+/// there, and one that IDirect3DRM3 made refuses it. The first mission of
+/// Agile Warrior F-111X has two such faces, and ended with "Cannot create
+/// faces for mesh". The second one still does after Empty
+/// (short-win98se.txt), and its failure leaves a null for the array
+/// (faults-win98se.txt).
+#[test]
+fn retained_faces_take_a_missing_normal_like_windows() {
+    const BUILDER: u32 = 0x70;
+    const ROOT3: u32 = 0x74;
+    const BUILDER3: u32 = 0x78;
+    const SEEN: u32 = 0x7c;
+    const ARRAY: u32 = 0x80;
+    const OTHER: u32 = 0x84;
+    const ADD_BUILDER: u32 = 20;
+    const LIST: u32 = 0xa00;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        // The points, two normals that face the lamp, the faces, and
+        // IID_IDirect3DRM3.
+        let corners = [[-1f32, -1., 10.], [0., 1., 10.], [1., -1., 10.]];
+        let normals = [[0f32, 0., -1.]; 2];
+        let floats = corners.iter().chain(&normals).flatten().map(|v| v.to_bits());
+        let faces = [3, 0, 0, 1, 1, 2, 2, 0];
+        let iid = [0x4516_ec83, 0x11d0_8f20, 0x0000_6d9b, 0xc31b_78c0];
+        let words: Vec<u32> = floats.chain(faces).chain(iid).collect();
+        for (i, word) in words.iter().enumerate() {
+            a.mov(dword_ptr(l.at(LIST + 4 * i as u32)), *word)?;
+        }
+        let place = |word: u32| Arg::At(LIST + 4 * word);
+        let faces = [Arg::I(3), place(0), Arg::I(2), place(9), place(15), Arg::I(0)];
+        c.com(a, l, ROOT2, QUERY_INTERFACE, &[place(23), Arg::At(ROOT3)])?;
+        c.com(a, l, ROOT3, 6, &[Arg::At(BUILDER3)])?;
+        c.com(a, l, BUILDER3, 23, &faces)?;
+        c.com(a, l, BUILDER3, 55, &[Arg::I(0)])?;
+        a.mov(dword_ptr(l.at(ARRAY)), 0x55)?;
+        let listed = [&faces[..5], &[Arg::At(ARRAY)]].concat();
+        c.com(a, l, BUILDER3, 23, &listed)?;
+        c.com(a, l, ROOT2, 6, &[Arg::At(BUILDER)])?;
+        c.com(a, l, BUILDER, 23, &faces)?;
+        // Another builder refuses it, and the scene shows the first.
+        c.com(a, l, ROOT2, 6, &[Arg::At(OTHER)])?;
+        c.com(a, l, OTHER, ADD_BUILDER, &[Arg::Val(BUILDER)])?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(RM_MESH)])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(BUILDER)])?;
+        retained_lamp(a, l, c, 0)?;
+        retained_look(a, l, c, SEEN)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_missing_normal", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(other, [0x8876_0316; 3], "{r:X?}");
+    assert_eq!(peek(&cpu, base + ARRAY), 0);
+    // Something of the face is there.
+    assert_ne!(peek(&cpu, base + SEEN) & 0xffff, 0);
+}
+
+/// Windows 98 SE, short-win98se.txt in fixtures/probe-d3drm-builder:
+/// GetVertices fails at the first list that is too short, here the normals.
+/// It has written the points then, and leaves the count as it was.
+#[test]
+fn retained_builders_fail_at_a_short_list_like_windows() {
+    const BUILDER: u32 = 0x70;
+    const COUNTS: u32 = 0x74;
+    const LIST: u32 = 0xa00;
+    const POINTS: u32 = 0xb00;
+    const NORMALS: u32 = 0xb40;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        let corners = [[1f32, 0., 0.], [0., 1., 0.], [1., 1., 0.]];
+        let normals = [[0f32, 0., -1.]; 2];
+        let floats = corners.iter().chain(&normals).flatten().map(|v| v.to_bits());
+        let words: Vec<u32> = floats.chain([3, 0, 0, 1, 1, 2, 1, 0]).collect();
+        for (i, word) in words.iter().enumerate() {
+            a.mov(dword_ptr(l.at(LIST + 4 * i as u32)), *word)?;
+        }
+        for (i, room) in [3, 1, 8].into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(COUNTS + 4 * i as u32)), room)?;
+        }
+        let place = |word: u32| Arg::At(LIST + 4 * word);
+        let faces = [Arg::I(3), place(0), Arg::I(2), place(9), place(15), Arg::I(0)];
+        c.com(a, l, ROOT2, 6, &[Arg::At(BUILDER)])?;
+        c.com(a, l, BUILDER, 23, &faces)?;
+        let [points, normals, data] = [0, 4, 8].map(|i| Arg::At(COUNTS + i));
+        let lists = [points, Arg::At(POINTS), normals, Arg::At(NORMALS), data, Arg::I(0)];
+        c.com(a, l, BUILDER, 38, &lists)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_short_list", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(other, [0x8876_0316], "{r:X?}");
+    assert_eq!([0, 4, 8].map(|i| peek(&cpu, base + COUNTS + i)), [3, 1, 8]);
+    assert_eq!(peek(&cpu, base + POINTS), 1f32.to_bits());
+    assert_eq!(peek(&cpu, base + NORMALS + 8), 0);
+}
+
+/// Windows 98 SE, onsurface-win98se.txt in fixtures/probe-d3drm-device:
+/// CreateDeviceFromSurface gives a surface without a depth buffer one, which
+/// stays there when the device goes, and the device calls the functions for
+/// its end, the last one added first. Agile Warrior F-111X makes its full
+/// screen device so.
+#[test]
+fn retained_devices_on_a_surface_like_windows() {
+    const MADE: u32 = 0x70;
+    const FUNCTION: u32 = 0x74;
+    const COUNT: u32 = 0x78;
+    const CAPS: u32 = 0x7c;
+    const DEPTH: u32 = 0x80;
+    const LOG: u32 = 0xa00;
+    const DDSCAPS_ZBUFFER: i32 = 0x2_0000;
+    const NOT_FOUND: u32 = 0x8876_00ff;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        // void function(object, argument), in cdecl.
+        let mut after = a.create_label();
+        a.call(after)?;
+        a.mov(ecx, dword_ptr(l.at(COUNT)))?;
+        a.mov(edx, dword_ptr(esp + 8))?;
+        a.mov(dword_ptr(ecx * 4 + l.at(LOG)), edx)?;
+        a.inc(dword_ptr(l.at(COUNT)))?;
+        a.ret()?;
+        a.set_label(&mut after)?;
+        a.pop(dword_ptr(l.at(FUNCTION)))?;
+        a.mov(dword_ptr(l.at(CAPS)), DDSCAPS_ZBUFFER)?;
+
+        c.com(a, l, TARGET, 12, &[Arg::At(CAPS), Arg::At(DEPTH)])?;
+        let place = [Arg::At(CARD_GUID), Arg::Val(DD), Arg::Val(TARGET), Arg::At(MADE)];
+        c.com(a, l, ROOT2, 15, &place)?;
+        for argument in [1, 2, 3] {
+            c.com(a, l, MADE, 4, &[Arg::Val(FUNCTION), Arg::I(argument)])?;
+        }
+        c.com(a, l, MADE, 5, &[Arg::Val(FUNCTION), Arg::I(2)])?;
+        c.com(a, l, MADE, 27, &[])?;
+        c.com(a, l, MADE, 26, &[])?;
+        c.com(a, l, MADE, 2, &[])?;
+        c.com(a, l, TARGET, 12, &[Arg::At(CAPS), Arg::At(DEPTH)])?;
+        let nowhere = [Arg::At(CARD_GUID), Arg::Val(DD), Arg::I(0), Arg::At(MADE)];
+        c.com(a, l, ROOT2, 15, &nowhere)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_on_surface", exe);
+    run_until_done(&mut cpu, base);
+    let r = results(&cpu, base, count);
+    let r = &r[r.len() - 11..];
+    assert_eq!(r[..2], [NOT_FOUND, 0], "{r:X?}");
+    assert_eq!(r[2..], [0, 0, 0, 0, 160, 80, 0, 0, 0x8876_0315][..], "{r:X?}");
+    assert_eq!(peek(&cpu, base + MADE), 0);
+    let calls: Vec<u32> = (0..peek(&cpu, base + COUNT))
+        .map(|i| peek(&cpu, base + LOG + 4 * i))
+        .collect();
+    assert_eq!(calls, [3, 1]);
 }
 
 /// Windows 98 SE, upright-win98se.txt in fixtures/probe-d3drm-user:

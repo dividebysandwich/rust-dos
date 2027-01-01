@@ -163,6 +163,14 @@ pub(super) struct Group {
 const FOR_LIGHT: u32 = 1;
 const FOR_NO_LIGHT: u32 = 2;
 
+impl Object {
+    /// Whether anything has a reference of it. One without any is about to
+    /// go, or going: the program's functions for its end run.
+    pub fn stays(&self) -> bool {
+        self.refs != 0
+    }
+}
+
 impl Group {
     /// Make the vertices ready for a first drawing, with or without light.
     ///
@@ -363,6 +371,21 @@ fn counted(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
     material(cpu, this).map(|base| (MATERIAL, base))
 }
 
+/// The block and the class's name of the object that `this` is an
+/// interface of.
+pub(super) fn class(cpu: &mut Cpu, this: u32) -> Option<(u32, &'static [u8])> {
+    let (class, base) = counted(cpu, this)?;
+    let name: &[u8] = match class {
+        MESH => b"Mesh\0",
+        TEXTURE => b"Texture\0",
+        BUILDER => b"Builder\0",
+        USER => b"UserVisual\0",
+        FACE => b"Face\0",
+        _ => b"Material\0",
+    };
+    Some((base, name))
+}
+
 /// The IUnknown interface of a mesh, a texture or a mesh builder: its last
 /// one.
 pub(super) fn unknown(cpu: &mut Cpu, base: u32) -> Option<u32> {
@@ -382,6 +405,11 @@ pub(super) fn face(cpu: &mut Cpu, this: u32) -> Option<(usize, u32)> {
 
 pub(super) fn new_face(cpu: &mut Cpu, root: u32) -> Option<u32> {
     new::<FACE>(cpu, root)
+}
+
+/// `count` new faces, or none of them (`new_all`).
+pub(super) fn new_faces(cpu: &mut Cpu, root: u32, count: usize) -> Option<Vec<u32>> {
+    new_all::<FACE>(cpu, root, count)
 }
 
 pub(super) fn new_builder(cpu: &mut Cpu, root: u32) -> Option<u32> {
@@ -421,6 +449,12 @@ pub(super) fn new_material(cpu: &mut Cpu, root: u32) -> Option<u32> {
 
 /// A new object of a class, with one reference and one to its root.
 fn new<const FIRST: usize>(cpu: &mut Cpu, root: u32) -> Option<u32> {
+    new_all::<FIRST>(cpu, root, 1)?.pop()
+}
+
+/// `count` new objects of a class, each with one reference and one to their
+/// root. None without memory, or if a page has to be waited for.
+fn new_all<const FIRST: usize>(cpu: &mut Cpu, root: u32, count: usize) -> Option<Vec<u32>> {
     let views = views_of(FIRST) as u32;
     // The call runs again after a missing page, so nothing is counted
     // before all of them are there.
@@ -428,25 +462,34 @@ fn new<const FIRST: usize>(cpu: &mut Cpu, root: u32) -> Option<u32> {
     if cpu.bus.guest_faulted() {
         return None;
     }
-    let base = com::new_interface(cpu, dll_index(), FIRST, 0, (views - 1) * com::HEADER)?;
-    if !cpu.bus.guest_probe(base, (views * com::HEADER) as usize, true) {
-        com::free_interface(cpu, base);
-        return None;
+    let mut blocks = Vec::new();
+    for _ in 0..count {
+        let block = com::new_interface(cpu, dll_index(), FIRST, 0, (views - 1) * com::HEADER);
+        blocks.extend(block);
+        let size = (views * com::HEADER) as usize;
+        if block.is_none_or(|block| !cpu.bus.guest_probe(block, size, true)) {
+            for block in blocks {
+                com::free_interface(cpu, block);
+            }
+            return None;
+        }
     }
-    for i in 0..views {
-        let at = base + i * com::HEADER;
-        let table = stubs::vtable_address(dll_index(), FIRST + i as usize);
-        cpu.bus.guest_write_32(at, table);
-        cpu.bus.guest_write_32(at + 4, base);
+    for &base in &blocks {
+        for i in 0..views {
+            let at = base + i * com::HEADER;
+            let table = stubs::vtable_address(dll_index(), FIRST + i as usize);
+            cpu.bus.guest_write_32(at, table);
+            cpu.bus.guest_write_32(at + 4, base);
+        }
+        super::add_ref(cpu, &[root])?;
+        let object = Object {
+            refs: 1,
+            root,
+            ..Object::default()
+        };
+        scene::state(cpu, |s| s.objects.insert(base, object));
     }
-    super::add_ref(cpu, &[root])?;
-    let object = Object {
-        refs: 1,
-        root,
-        ..Object::default()
-    };
-    scene::state(cpu, |s| s.objects.insert(base, object));
-    Some(base)
+    Some(blocks)
 }
 
 pub(super) fn retain(cpu: &mut Cpu, base: u32) -> u32 {
@@ -565,6 +608,7 @@ pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next 
             drop_ref(cpu, held);
         }
         task.vars.extend(take_leaving(cpu));
+        super::names::forget(cpu, base);
         com::free_interface(cpu, base);
         super::release(cpu, &[object.root]);
     }
@@ -655,79 +699,6 @@ pub(super) fn delete_callback(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
     });
     Some(done.map_or(D3DRMERR_BADVALUE, |()| 0))
-}
-
-/// GetClassName(size, name): the size counts the terminating zero.
-pub(super) fn class_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [this, size, name] = args[..] else {
-        return Some(D3DRMERR_BADVALUE);
-    };
-    let Some((class, _)) = counted(cpu, this) else {
-        return Some(D3DRMERR_BADVALUE);
-    };
-    let class: &[u8] = match class {
-        MESH => b"Mesh\0",
-        TEXTURE => b"Texture\0",
-        BUILDER => b"Builder\0",
-        USER => b"UserVisual\0",
-        FACE => b"Face\0",
-        _ => b"Material\0",
-    };
-    give_text(cpu, size, name, class)
-}
-
-/// Write a text with its 0 to `name`, and its length to `size`, which has
-/// the room there.
-fn give_text(cpu: &mut Cpu, size: u32, name: u32, class: &[u8]) -> Option<u32> {
-    if !cpu.bus.guest_probe(size, 4, true) {
-        return Some(BAD_VALUE);
-    }
-    if name != 0 {
-        if (cpu.bus.guest_read_32(size) as usize) < class.len() {
-            return Some(com::E_INVALIDARG);
-        }
-        if !cpu.bus.guest_probe(name, class.len(), true) {
-            return Some(BAD_VALUE);
-        }
-        for (i, &byte) in class.iter().enumerate() {
-            cpu.bus.guest_write_8(name + i as u32, byte);
-        }
-    }
-    cpu.bus.guest_write_32(size, class.len() as u32);
-    Some(0)
-}
-
-/// GetName(size, name). While SetName is missing, only a mesh builder has
-/// one, from its file (odd-win98se.txt, "named"). The others give the size
-/// 0 and an empty string. How a short room fails isn't in the log.
-pub(super) fn name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    if counted(cpu, args[0]).is_none() {
-        return Some(D3DRMERR_BADVALUE);
-    }
-    if args[1] == 0 {
-        return Some(com::E_INVALIDARG);
-    }
-    if !cpu.bus.guest_probe(args[1], 4, true) {
-        return Some(BAD_VALUE);
-    }
-    let own = match builder(cpu, args[0]) {
-        Some(base) => Some(super::builder::name(cpu, base)),
-        None => object(cpu, args[0])
-            .and_then(|base| scene::state(cpu, |s| Some(s.loaded.get(&base)?.1.clone()))),
-    };
-    if let Some(mut own) = own.filter(|own| !own.is_empty()) {
-        own.push(0);
-        return give_text(cpu, args[1], args[2], &own);
-    }
-    let room = cpu.bus.guest_read_32(args[1]);
-    if args[2] != 0 && room != 0 {
-        if !cpu.bus.guest_probe(args[2], 1, true) {
-            return Some(BAD_VALUE);
-        }
-        cpu.bus.guest_write_8(args[2], 0);
-    }
-    cpu.bus.guest_write_32(args[1], 0);
-    Some(0)
 }
 
 // User visuals.

@@ -421,6 +421,7 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         for i in 1..VIEWS {
             cpu.bus.guest_write_32(node + i * com::HEADER, 0);
         }
+        super::names::forget(cpu, node);
         com::free_interface(cpu, node);
     }
     Some(result)
