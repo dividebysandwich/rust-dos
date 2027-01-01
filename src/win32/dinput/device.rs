@@ -19,7 +19,7 @@
 use super::objects::{
     self, DIDF_ABSAXIS, DIDF_RELAXIS, Format, JOYSTICK, KEYBOARD, MOUSE, NONE, Obj,
 };
-use super::poll;
+use super::{action_map, poll};
 use super::{
     DEVICE, DI_NOEFFECT, DI_OK, DIERR_ACQUIRED, DIERR_DEVICENOTREG, DIERR_INPUTLOST,
     DIERR_INVALIDPARAM, DIERR_NOTACQUIRED, DIERR_NOTBUFFERED, DIERR_NOTFOUND, DIERR_NOTINITIALIZED,
@@ -228,8 +228,6 @@ pub struct Device {
     /// The objects' DIPROP_APPDATA, by their places, that the program
     /// set since its last SetDataFormat; those past the end have none.
     pub app_data: Vec<u32>,
-    /// The user SetActionMap gave it to (DIPROP_USERNAME).
-    pub user: crate::savestate::Since<{ crate::win32::IO_WAITS_SAVED }, Option<Vec<u8>>>,
 }
 
 impl Device {
@@ -665,10 +663,11 @@ pub fn get_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 let k = app_data_object(d, target)?;
                 value(d.app_data(k))
             }
-            // The user an action map gave the device to, or none, with an
-            // empty name.
+            // The user an action map gave the device to, whichever object
+            // of it that was (9 in the probe), or none, with an empty name.
             DIPROP_USERNAME if target == Target::Device => {
-                let user = (*d.user).clone();
+                let kind = d.kind;
+                let user = action_map::owner(cpu, kind).cloned();
                 let found = if user.is_some() { DI_OK } else { DI_NOEFFECT };
                 let units = ansi_to_wide(cpu, &user.unwrap_or_default());
                 put_string(cpu, at, &String::from_utf16_lossy(&units));
@@ -1430,8 +1429,7 @@ crate::state_fields!(Device {
     buttons,
     autocenter,
     calibration,
-    app_data,
-    user
+    app_data
 });
 crate::state_fields!(Format {
     size,

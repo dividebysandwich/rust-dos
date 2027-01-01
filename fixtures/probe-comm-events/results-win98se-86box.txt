@@ -150,6 +150,53 @@ version C0000A04
 5n after two came: GetOverlappedResult ret 1 error 12345 count 00000002
 5j TXEMPTY: ret 0 error 997
 5j after CloseHandle: mask 00000000 Internal 00000000 InternalHigh 0076FF74 event not set
+6 WaitCommEvent of a thread: ret 0 error 997
+6a the thread ended: mask 00000000 Internal 00000000 InternalHigh 0040B094 event not set
+6a the thread ended: GetOverlappedResult ret 0 error 996 count ABABABAB
+6a after a write: mask 00000000 Internal 00000000 InternalHigh 0040B094 event not set
+6a after a write: GetOverlappedResult ret 0 error 996 count ABABABAB
+6 WaitCommEvent of a thread: ret 1 error 12345
+6a the thread terminated: mask 00000004 Internal ABABABAB InternalHigh ABABABAB event set
+6a the thread terminated: GetOverlappedResult ret 1 error 12345 count ABABABAB
+6a after a write: mask 00000004 Internal ABABABAB InternalHigh ABABABAB event set
+6a after a write: GetOverlappedResult ret 1 error 12345 count ABABABAB
+6b WriteFile of 200 at 300 bauds: ret 0 error 997 count 00000000
+6b right after: mask 00000000 Internal FFFFFFFF InternalHigh ABABABAB event not set
+6b right after: GetOverlappedResult ret 0 error 996 count 00000000
+6b a second later: mask 00000000 Internal FFFFFFFF InternalHigh ABABABAB event not set
+6b a second later: GetOverlappedResult ret 0 error 996 count 00000000
+6b ten seconds later: mask 00000000 Internal FFFFFFFF InternalHigh 00000038 event set
+6b ten seconds later: GetOverlappedResult ret 1 error 12345 count 00000038
+6c WriteFile of 0: ret 1 error 12345 count 00000000
+6c WriteFile of 0: Internal ABABABAB InternalHigh ABABABAB
+6c: mask 00000000 Internal ABABABAB InternalHigh ABABABAB event not set
+6c: GetOverlappedResult ret 0 error 996 count 00000000
+6c later: mask 00000000 Internal ABABABAB InternalHigh ABABABAB event not set
+6c later: GetOverlappedResult ret 0 error 996 count 00000000
+6d WriteFile without an OVERLAPPED: ret 1 error 12345 count 00000002
+6d ReadFile without an OVERLAPPED: ret 1 error 12345 count 00000000
+6e a port without the flag, WriteFile of 4: ret 1 error 12345 count 00000004
+6e a port without the flag, WriteFile of 4: Internal ABABABAB InternalHigh ABABABAB
+6e: mask 00000000 Internal ABABABAB InternalHigh ABABABAB event not set
+6e: GetOverlappedResult ret 0 error 996 count 00000000
+6e: GetOverlappedResult still waits
+6 GetOverlappedResult waiting: ret 1 error 12345 count ABABABAB
+6f ReadFile of 4, nothing there: ret 1 error 12345 count 00000000
+6f ReadFile of 4, nothing there: Internal ABABABAB InternalHigh ABABABAB
+6f: mask 00000000 Internal ABABABAB InternalHigh ABABABAB event not set
+6f: GetOverlappedResult ret 0 error 996 count 00000000
+6f: GetOverlappedResult still waits
+6 GetOverlappedResult waiting: ret 1 error 12345 count ABABABAB
+6g ReadFile of 2, which are there: ret 1 error 12345 count 00000002
+6g ReadFile of 2, which are there: Internal ABABABAB InternalHigh ABABABAB
+6g: mask 00000000 Internal ABABABAB InternalHigh ABABABAB event not set
+6g: GetOverlappedResult ret 0 error 996 count 00000000
+6g: GetOverlappedResult still waits
+6 GetOverlappedResult waiting: ret 1 error 12345 count ABABABAB
+6h ReadFile of 2 with a timeout, nothing there: ret 1 error 12345 count 00000000
+6h ReadFile of 2 with a timeout, nothing there: Internal ABABABAB InternalHigh ABABABAB
+6h: mask 00000000 Internal ABABABAB InternalHigh ABABABAB event not set
+6h: GetOverlappedResult ret 0 error 996 count 00000000
 8a sizeof COMMCONFIG 52, DCB at 8
 8b handle 1234h: ret 0 error 6 size 128, bytes
 8b handle 1234h, set: ret 0 error 6

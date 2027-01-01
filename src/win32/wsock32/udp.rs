@@ -382,9 +382,9 @@ fn sockets(cpu: &mut Cpu) -> &mut Sockets {
     &mut cpu.bus.win32.winsock_sockets.0
 }
 
-/// The thread `tid` ended: a WSAIoctl that it waited in goes.
-pub(in crate::win32) fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
-    ioctl::thread_ended(&mut win32.winsock_sockets.0, tid);
+/// The thread `tid` ended: the WSAIoctls that it has under way end.
+pub(in crate::win32) fn thread_ended(cpu: &mut Cpu, tid: u32) {
+    ioctl::cancel(cpu, false, |c| c.thread == tid);
 }
 
 fn started(cpu: &mut Cpu) -> bool {
@@ -418,7 +418,7 @@ macro_rules! socket {
 
 // Below the macro, which it uses.
 mod ioctl;
-pub(in crate::win32) use ioctl::wsa_ioctl;
+pub(in crate::win32) use ioctl::{wsa_get_overlapped_result, wsa_ioctl};
 
 /// The machine's endpoint in the LAN room, while it is in one. A change
 /// of room drops the endpoint (`Net::select_room`), and the next call
@@ -547,14 +547,14 @@ pub(in crate::win32) fn open(cpu: &mut Cpu) -> Option<u32> {
 pub(in crate::win32) fn close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if stream(cpu, args[0]).is_some() {
         sockets(cpu).streams.remove(&args[0]);
-        ioctl::closed(cpu, |id| id == args[0]);
+        ioctl::cancel(cpu, true, |c| c.socket == args[0]);
         return Some(0);
     }
     socket!(cpu, args[0]);
     if let Some(socket) = sockets(cpu).list.remove(&args[0]) {
         release_event(cpu, socket.events.event);
     }
-    ioctl::closed(cpu, |id| id == args[0]);
+    ioctl::cancel(cpu, true, |c| c.socket == args[0]);
     Some(0)
 }
 
@@ -568,7 +568,7 @@ pub(in crate::win32) fn process_ended(cpu: &mut Cpu, owner: u32) {
         .map(|(&id, _)| id)
         .chain(datagrams.map(|(&id, _)| id))
         .collect();
-    ioctl::closed(cpu, |id| gone.contains(&id));
+    ioctl::cancel(cpu, false, |c| gone.contains(&c.socket));
     sockets(cpu).streams.retain(|_, s| s.owner != owner);
     sockets(cpu).list.retain(|_, s| {
         if s.owner == owner {
@@ -2789,6 +2789,7 @@ mod tests {
 
     const OUT: u32 = 0x80b00;
     const BYTES: u32 = 0x80c00;
+    const FLAGS: u32 = 0x80c10;
     const OVERLAPPED: u32 = 0x80c20;
 
     /// WSAIoctl with `input`, and `room` bytes of output filled with ABh:
@@ -2901,7 +2902,9 @@ mod tests {
         assert_eq!(route(cpu, sockaddr(10, 11, 12, 13)), (done, 0x0100_007F));
         assert_eq!(route(cpu, sockaddr(10, 1, 2, 3)), (done, own));
         assert_eq!(route(cpu, sockaddr(224, 0, 0, 1)), (done, own));
-        assert_eq!(route(cpu, sockaddr(192, 0, 2, 1)), (done, own));
+        // No gateway leads out of the LAN room.
+        let unreachable = route(cpu, sockaddr(192, 0, 2, 1)).0;
+        assert_eq!(unreachable, (FAILED, WSAENETUNREACH, 0));
         assert_eq!(route(cpu, sockaddr(255, 255, 255, 255)), (done, 0));
         let mut ipx = sockaddr(10, 1, 2, 3);
         ipx[0] = 5;
@@ -2961,6 +2964,27 @@ mod tests {
         assert_eq!(close(cpu, &[s]), Some(0));
         assert_eq!(state(cpu), (0x3E3, 0, true));
 
+        // The thread's end and the last WSACleanup end such a call too.
+        let s = udp(cpu);
+        let result = |cpu: &mut Cpu, s| {
+            cpu.bus.guest_write_32(BYTES, 0xABAB_ABAB);
+            let ok = wsa_get_overlapped_result(cpu, &[s, OVERLAPPED, BYTES, 0, FLAGS]);
+            (ok, error(cpu), cpu.bus.guest_read_32(BYTES))
+        };
+        set_error(cpu, 0);
+        assert_eq!(result(cpu, 0x1234), (Some(0), WSAENOTSOCK, 0xABAB_ABAB));
+        assert_eq!(wait(cpu, s), pending);
+        assert_eq!(result(cpu, s), (Some(0), 996, 0));
+        let tid = current_tid(cpu);
+        thread_ended(cpu, tid);
+        assert_eq!(state(cpu), (0x3E3, 0, true));
+        set_error(cpu, 0);
+        assert_eq!(result(cpu, s), (Some(1), 0, 0));
+        assert_eq!(wait(cpu, s), pending);
+        let owner = crate::win32::process(cpu).id;
+        process_ended(cpu, owner);
+        assert_eq!(state(cpu), (0x3E3, 0, true));
+
         let s = udp(cpu);
         assert_eq!(ioctl::set_nonblocking(cpu, s, true), Ok(()));
         let at_once = wsa(cpu, s, ADDRESS_LIST_CHANGE, &[], 0, 0).0;
@@ -2987,7 +3011,7 @@ mod tests {
         assert_eq!(ioctl::set_nonblocking(cpu, s, false), Ok(()));
         assert_eq!(wsa_ioctl(cpu, &args), None);
         let tid = current_tid(cpu);
-        thread_ended(&mut cpu.bus.win32, tid);
+        thread_ended(cpu, tid);
         assert_eq!(wsa(cpu, s, FIONREAD, &[], 4, 0), ((0, 0, 4), vec![0]));
     }
 }

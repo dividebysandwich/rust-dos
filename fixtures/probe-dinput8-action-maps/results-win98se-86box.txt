@@ -525,7 +525,15 @@ DirectInput8Create 00000000, the window is in front
 3 5 a key for two actions: buffer size 00000000 16
 3 5 an object that isn't there: SetActionMap 80070057
 3 5 an object that isn't there: buffer size 00000000 16
-(the list of the saved files, and what is in them)
+5 C:\Program Files\Common Files\DirectX\DirectInput\User Maps\X_MOUSEX_0.INI, 9365 bytes
+5 C:\Program Files\Common Files\DirectX\DirectInput\User Maps\X_KEYBOARDX_0.INI, 11087 bytes
+5 C:\Program Files\Common Files\DirectX\DirectInput\User Maps\USERX_KEYBOARDX_0.INI, 7237 bytes
+5 C:\Program Files\Common Files\DirectX\DirectInput\User Maps\SOMEBODYX_MOUSEX_0.INI, 1697 bytes
+5 C:\Program Files\Common Files\DirectX\DirectInput\User Maps\SOMEBODYX_KEYBOARDX_0.INI, 2604 bytes
+5 C:\Program Files\Common Files\DirectX\DirectInput\User Maps\USERX_MOUSEX_0.INI, 2084 bytes
+5 C:\Program Files\Common Files\DirectX\DirectInput\User Maps\ANOTHERX_MOUSEX_0.INI, 289 bytes
+5 C:\Program Files\Common Files\DirectX\DirectInput\User Maps\ANOTHERX_KEYBOARDX_0.INI, 511 bytes
+(what is in the small ones is left out)
 6 flags 0: BuildActionMap 00000000
 6 built: action 0 data 101 semantic 8100041E flags 4 guid zero object 00000000 how 00000000
 6 built: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
@@ -706,4 +714,31 @@ DirectInput8Create 00000000, the window is in front
 8 device 1, no format, by id: 80070015 ABABABAB
 8 device 1, no format, SetProperty: 80070015
 8 device 1, no format, then: 80070015 ABABABAB
+9 a new map: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 a new map: mouse flags 20 time stamp ABABABAB ABABABAB
+9 a new map: after it, time stamp ABABABAB ABABABAB
+9 the same again: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 the same again: mouse flags 20 time stamp ABABABAB ABABABAB
+9 the same again: after it, time stamp ABABABAB ABABABAB
+9 BuildActionMap: time stamp FFFFFFFF FFFFFFFF
+3 9 Somebody's: SetActionMap 00000000
+3 9 Somebody's: buffer size 00000000 16
+9 the device that was mapped: user name 00000000 'Somebody'
+9 another object of the keyboard: user name 00000000 'Somebody'
+9 the saved map: keyboard flags 11 time stamp ABABABAB ABABABAB
+9 the saved map: mouse flags 20 time stamp ABABABAB ABABABAB
+9 the saved map: after it, time stamp ABABABAB ABABABAB
+1 9 SOMEBODY, flags 10: 00000000, 0 called
+9 SOMEBODY's: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000001
+9 SOMEBODY's: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000001
+9 SOMEBODY's: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000001
+3 9 no user any more: SetActionMap 00000000
+3 9 no user any more: buffer size 00000000 16
+9 then the device that was mapped: user name 00000001 ''
+9 then another object of the keyboard: user name 00000001 ''
+9 one on the mouse, preserved: action 0 data 001 semantic 8100041E flags 0 guid mouse object 00000304 how 00000001
+9 one on the mouse, preserved: action 1 data 002 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+3 9 one on the mouse: SetActionMap 00000000
+3 9 one on the mouse: buffer size 00000000 16
+3 9 one on the mouse: GetDeviceData 8007000C, 16
 done

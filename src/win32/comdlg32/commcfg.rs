@@ -89,7 +89,8 @@ pub(in crate::win32) fn comm_config_dialog(cpu: &mut Cpu, args: &[u32]) -> Optio
         crate::win32::set_last_error(cpu, ERROR_INSUFFICIENT_BUFFER);
         return Some(0);
     }
-    // KERNEL32's program may have neither of these.
+    // KERNEL32's program may have none of these.
+    crate::win32::loader::map_builtin_named(cpu, "USER32.DLL")?;
     crate::win32::loader::map_builtin_named(cpu, DLL.name)?;
     crate::win32::loader::map_builtin_named(cpu, "COMCTL32.DLL")?;
     let mut o = Ops::new();

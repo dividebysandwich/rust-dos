@@ -19,6 +19,7 @@ gets no keys.
 | 6 | `DIA_APPNOMAP` set after the enumeration, as Need for Speed Underground 2 sets it |
 | 7 | Each of an action's flags with each of `BuildActionMap`'s |
 | 8 | Voice semantics, and `DIPROP_APPDATA` of a device without a data format |
+| 9 | The format's time stamp, whose name a device has, a user's name in capitals, an action on the other device |
 
 DirectInput on Windows 98 doesn't see the keys of `keybd_event`. The probe
 has the 8042 keyboard controller send the scan codes (commands D2h and
@@ -39,8 +40,8 @@ python tools/guest_probe.py --kind windows --image <98 SE with DirectX 9.0c> \
 
 It has a keyboard, a mouse and no joystick. The mouse is a serial one, so
 the packets that the probe has the 8042 send for a mouse don't arrive, and
-the log has no mouse data. The list of the files at the end of
-section 5, with what is in them, is left out of the results.
+the log has no mouse data. What is in the saved files, which the log has
+at the end of section 5, is left out of the results.
 
 ## What it shows
 
@@ -66,6 +67,9 @@ section 5, with what is in them, is left out of the results.
 - `DIPROP_APPDATA` can't be read or set without a data format
   (DIERR_NOTINITIALIZED by id, DIERR_NOTFOUND by offset), nor of an object
   that the format doesn't have (DIERR_NOTFOUND).
+- `DIPROP_USERNAME` of any object of a device names the user that the
+  device was given to. `DIEDBSFL_THISUSER` tells `Somebody` from
+  `SOMEBODY`, and the maps of both are one.
 - One semantic for two actions is wrong, as are an unknown semantic or
   flag, which the action is marked with (`DIAH_ERROR`), genres but 1 to 29h
   and a data size that isn't four bytes for each action.

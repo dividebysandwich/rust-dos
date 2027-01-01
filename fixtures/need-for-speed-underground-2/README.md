@@ -46,7 +46,7 @@ gives the game what it needs.
 
 Build: d8d197480, a quick build. An earlier build of the same branch gave
 the same instruction counts and pictures. On main (a8c6a428e) the game
-ends with exit code 1 before its first window: its loader doesn't find
+ends with exit code 1 as it starts: its loader doesn't find
 `WSAIoctl` (#3399). The plan's Enters then reach the desktop, and it
 stops at 215 s with a timeout of `race-keys`.
 

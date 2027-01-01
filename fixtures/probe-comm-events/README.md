@@ -21,6 +21,7 @@ its own, given up after 90 seconds.
 | 3 | EV_TXEMPTY |
 | 4 | EV_RXCHAR and the others, from a modem's echo |
 | 5 | An `OVERLAPPED` |
+| 6 | Threads that end with a wait under way, a long write, and an `OVERLAPPED` on a port opened without the flag |
 | 8 | `GetCommConfig`, `SetCommConfig`, and DCBs that aren't valid |
 
 `build.cmd` builds `waitcomm.exe` with Open Watcom 2.
@@ -54,8 +55,16 @@ rust-dos-lock shared --name guest-probe-comm -- \
 - The OVERLAPPED of a `WaitCommEvent` keeps the status 0, and
   `GetOverlappedResult` goes by its event. The next `WaitCommEvent` takes
   an overlapped one's place, whose event is then never set.
+- A thread's end ends its overlapped `WaitCommEvent`, whose event isn't
+  set.
 - `ReadFile` is done in the call when the characters are there, and
-  `WriteFile` never is.
+  `WriteFile` isn't, but for one of 0 characters, which leaves its
+  `OVERLAPPED` alone. The event of a write is set when it is over: 200
+  characters at 300 bauds ended after the port's timeout, with the count
+  of those sent. The built-in Windows sets it in the call (#1136).
+- On a port opened without FILE_FLAG_OVERLAPPED, `ReadFile` and
+  `WriteFile` leave the `OVERLAPPED` alone. `GetOverlappedResult` still
+  goes by its event, and waits for it for as long as nobody sets it.
 - `GetCommConfig` succeeds with too little room, and writes only the size.
 - `SetCommState` fails with error 6 for a DCB that the port can't do, and
   `SetCommConfig` with error 1. Both take 5 data bits with 2 stop bits,
@@ -64,7 +73,6 @@ rust-dos-lock shared --name guest-probe-comm -- \
 86Box's modem keeps CTS, DSR and the carrier detect as they are and sends
 no ring, so EV_CTS, EV_DSR, EV_RLSD and EV_RING never came. Neither did
 EV_BREAK and EV_ERR. The built-in Windows gives those six as the
-documentation of `SetCommMask` describes them. A program that calls
-`WaitCommEvent` with a null mask pointer is shut down with an illegal
-operation, and one whose OVERLAPPED has no event was too, so neither is
-in the source.
+documentation of `SetCommMask` describes them. The probe doesn't call
+`WaitCommEvent` with a null mask pointer or with an OVERLAPPED that has no
+event, so how those end isn't shown.

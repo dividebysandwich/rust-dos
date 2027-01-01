@@ -103,12 +103,6 @@ crate::state_fields!(UserMap {
     time
 });
 
-/// The user names are the same whatever their case: they are the names
-/// of files on Windows.
-fn same_user(a: &[u8], b: &[u8]) -> bool {
-    a.eq_ignore_ascii_case(b)
-}
-
 /// An action of a DIACTIONFORMAT, and where its DIACTION is.
 #[derive(Clone, Copy)]
 struct Action {
@@ -348,11 +342,17 @@ fn place(
     Some((objs[k].ty, DIAH_DEFAULT))
 }
 
+/// The user that SetActionMap gave the device of `kind` to.
+pub(super) fn owner(cpu: &mut Cpu, kind: u32) -> Option<&Vec<u8>> {
+    state(cpu).owners.iter().find(|o| o.0 == kind).map(|o| &o.1)
+}
+
 /// The place in `maps` of the map `guid` of `user` on a device of
-/// `kind`.
+/// `kind`. A name's case doesn't count here, as it does for the device's
+/// owner (9 in the probe).
 fn find(maps: &[UserMap], user: &[u8], guid: &Guid, kind: u32) -> Option<usize> {
     maps.iter()
-        .position(|m| m.kind == kind && m.map == guid.0 && same_user(&m.user, user))
+        .position(|m| m.kind == kind && m.map == guid.0 && m.user.eq_ignore_ascii_case(user))
 }
 
 /// IDirectInputDevice8::SetActionMap(format, user, flags): the map's
@@ -375,7 +375,6 @@ pub fn set_action_map(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         let kind = dev(cpu, id).kind;
         if flags == DIDSAM_NOUSER {
-            *dev(cpu, id).user = None;
             state(cpu).owners.retain(|o| o.0 != kind);
             return Ok(DI_OK);
         }
@@ -420,7 +419,6 @@ pub fn set_action_map(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         d.app_data = data;
         d.buffer_size = format.buffer;
         d.queue.clear();
-        *d.user = Some(user.clone());
         let time = crate::win32::kernel32::time::file_time_now(cpu);
         let s = state(cpu);
         s.owners.retain(|o| o.0 != kind);
@@ -500,8 +498,8 @@ pub fn enum_by_semantics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             _ => 0,
         });
         for kind in kinds {
-            let owner = state(cpu).owners.iter().find(|o| o.0 == kind);
-            let mine = owner.is_some_and(|o| same_user(&o.1, &user));
+            let owner = owner(cpu, kind);
+            let mine = owner.is_some_and(|o| *o == user);
             let asked = flags & (DIEDBSFL_THISUSER | DIEDBSFL_AVAILABLEDEVICES);
             let wanted = asked == 0
                 || asked & DIEDBSFL_THISUSER != 0 && mine

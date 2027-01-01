@@ -8,6 +8,7 @@ use super::*;
 use crate::win32::mapping::write_process_bytes;
 
 const WSA_IO_PENDING: u32 = 997;
+const WSA_IO_INCOMPLETE: u32 = 996;
 const WSA_OPERATION_ABORTED: u32 = 995;
 const ERROR_NOT_DOS_DISK: u32 = 26;
 /// An OVERLAPPED's status while the call is under way, and when its
@@ -40,9 +41,9 @@ const IFF_LOOPBACK: u32 = 0x17;
 /// thread's that blocks in the call (`overlapped` 0).
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Change {
-    socket: u32,
+    pub(super) socket: u32,
     owner: u32,
-    thread: u32,
+    pub(super) thread: u32,
     /// What changes: the interface a destination is reached through, or
     /// without one the machine's address. `seen` is what it was.
     to: Option<u32>,
@@ -319,7 +320,10 @@ fn address_list(own: Option<Ipv4Addr>, at: u32, room: usize) -> Answer {
 
 /// The address of the interface that reaches `to` (4a): the loopback's
 /// for the machine's own, none for the limited broadcast, and the
-/// network card's for all others. Without a card those can't be reached.
+/// network card's for the multicasts and the network's own addresses. No
+/// other can be reached: the probe's machine has a gateway for them, and
+/// the LAN room has none. Without a card only the first two can, as on
+/// the probe's machine without one.
 fn interface_to(cpu: &mut Cpu, to: Ipv4Addr) -> Option<Ipv4Addr> {
     let own = lan_address(cpu);
     if to.is_loopback() || Some(to) == own {
@@ -328,7 +332,7 @@ fn interface_to(cpu: &mut Cpu, to: Ipv4Addr) -> Option<Ipv4Addr> {
     if to.is_broadcast() {
         return Some(Ipv4Addr::UNSPECIFIED);
     }
-    own
+    own.filter(|_| to.is_multicast() || in_network(cpu, to))
 }
 
 /// What the machine has now of what a change of `to` is about.
@@ -350,17 +354,10 @@ fn blocked(cpu: &mut Cpu, id: u32) -> Option<Option<u32>> {
     Some(change.to)
 }
 
-/// The thread `tid` ended: the call that it blocked in goes.
-pub(super) fn thread_ended(sockets: &mut Sockets, tid: u32) {
-    sockets
-        .changes
-        .retain(|c| c.overlapped != 0 || c.thread != tid);
-}
-
 /// SIO_ADDRESS_LIST_CHANGE and SIO_ROUTING_INTERFACE_CHANGE. Without an
 /// OVERLAPPED, WSAEWOULDBLOCK on a nonblocking socket, and a wait in the
 /// call on a blocking one, which goes on when another thread makes the
-/// socket nonblocking meanwhile (our choice: the probe has no such call).
+/// socket nonblocking meanwhile (7).
 /// With one, WSA_IO_PENDING on either (5h, 5k), any number of them at
 /// once.
 fn wait_for_change(
@@ -468,16 +465,69 @@ pub(super) fn poll_changes(cpu: &mut Cpu) {
     }
 }
 
-/// The sockets `closed` names are gone: their overlapped calls end as
-/// cancelled, with WSA_OPERATION_ABORTED for a routine (5h to 5l).
-pub(super) fn closed(cpu: &mut Cpu, closed: impl Fn(u32) -> bool) {
+/// End the calls that `which` names, with their socket, their thread or
+/// Winsock: an overlapped one as cancelled, with its event set (5h to 5l,
+/// 8e, 8g). closesocket, which has `routines`, also gives a routine
+/// WSA_OPERATION_ABORTED (5j), and WSACleanup doesn't run it (8g).
+pub(super) fn cancel(cpu: &mut Cpu, routines: bool, which: impl Fn(&Change) -> bool) {
     let (gone, rest) = std::mem::take(&mut *sockets(cpu).changes)
         .into_iter()
-        .partition(|c: &Change| closed(c.socket));
+        .partition(|c: &Change| which(c));
     *sockets(cpu).changes = rest;
-    for change in gone {
+    for mut change in gone {
         if change.overlapped != 0 {
+            if !routines {
+                change.routine = 0;
+            }
             finish(cpu, change, STATUS_CANCELLED, WSA_OPERATION_ABORTED, 0);
         }
     }
+}
+
+/// WSAGetOverlappedResult(socket, overlapped, transferred, wait, flags):
+/// how a WSAIoctl with an OVERLAPPED went. Its status alone says whether
+/// it is done, so a call that failed at once stays ERROR_IO_INCOMPLETE,
+/// and a cancelled one counts as done (8a to 8e). With `wait` it returns
+/// once the call is done, as Winsock 2's documentation of it has it.
+pub(in crate::win32) fn wsa_get_overlapped_result(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[id, overlapped, transferred, wait, flags] = args else {
+        unreachable!()
+    };
+    poll(cpu);
+    if stream(cpu, id).is_none() && (!started(cpu) || owned(cpu, id).is_none()) {
+        let error = if started(cpu) {
+            WSAENOTSOCK
+        } else {
+            WSANOTINITIALISED
+        };
+        set_error(cpu, error);
+        return Some(0);
+    }
+    if !range(overlapped, 20) || !range(transferred, 4) || !range(flags, 4) {
+        set_error(cpu, WSAEFAULT);
+        return Some(0);
+    }
+    if !cpu.bus.guest_probe(overlapped, 20, false)
+        || !cpu.bus.guest_probe(transferred, 4, true)
+        || !cpu.bus.guest_probe(flags, 4, true)
+    {
+        return None;
+    }
+    let done = cpu.bus.guest_read_32(overlapped) != STATUS_PENDING;
+    if !done && wait != 0 {
+        let due = cpu.bus.clock.now_micros() + BLOCK_POLL;
+        crate::win32::kernel32::retry_at(cpu, Some(due));
+        return None;
+    }
+    let count = if done {
+        cpu.bus.guest_read_32(overlapped + 4)
+    } else {
+        0
+    };
+    cpu.bus.guest_write_32(transferred, count);
+    cpu.bus.guest_write_32(flags, 0);
+    if !done {
+        set_error(cpu, WSA_IO_INCOMPLETE);
+    }
+    Some(u32::from(done))
 }

@@ -8,7 +8,7 @@ the call does, so that the built-in Windows does the same.
 return values, `WSAGetLastError` (set to 0 before each call) and the
 count, which starts as ABABABABh, as does the output buffer. `*n` after a
 value in a row of output says that it repeats n times. Each section runs
-in a thread of its own, given up after 20 seconds. It writes
+in a thread of its own, given up after 60 seconds. It writes
 `C:\PRB\PRB.TXT`, ending with `done`. Its sections:
 
 | Lines | What they ask |
@@ -21,6 +21,7 @@ in a thread of its own, given up after 20 seconds. It writes
 | 5 | An `OVERLAPPED`, with an event and with a completion routine |
 | 6 | Bad sockets, and `ioctlsocket`'s SIOCATMARK |
 | 7 | A call without an `OVERLAPPED` that waits for a change, whose socket becomes nonblocking and is then closed |
+| 8 | `WSAGetOverlappedResult`, and what ends a call that is under way: its thread's end and `WSACleanup`. WSAEventSelect's FD_ADDRESS_LIST_CHANGE before a change |
 
 A call that waits for a change of the addresses without an `OVERLAPPED`,
 and that nothing ends, didn't return within the 20 seconds, and the
@@ -69,6 +70,11 @@ rust-dos-lock shared --name guest-probe-wsaioctl -- \
 - Without an `OVERLAPPED`, SIO_ADDRESS_LIST_CHANGE waits in the call. It
   goes on waiting when another thread makes its socket nonblocking, and
   `closesocket` ends it with WSAENOTSOCK.
+- Its thread's end ends an overlapped call as `closesocket` does, and so
+  does the last `WSACleanup`, which doesn't run a completion routine.
+- `WSAGetOverlappedResult` goes by the OVERLAPPED's status alone. Error
+  996 is for 103h, also after a call that failed. Every other status
+  counts as done, with no error, that of a cancelled call too.
 - The other codes are done in the call also with an `OVERLAPPED`, whose
   status is then 0 and whose event is set. A call that fails leaves the
   status at 103h and the event alone.

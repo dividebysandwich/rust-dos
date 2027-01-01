@@ -421,6 +421,9 @@ fn pump(cpu: &mut Cpu, i: usize, want: usize) {
     if errors & (CE_OVERRUN | CE_RXPARITY | CE_FRAME) != 0 {
         events |= EV_ERR;
     }
+    // The ring's bit comes when the ring goes off: the UART has none for
+    // its start (National Semiconductor's PC16550D datasheet, "Modem
+    // Status Register", bit 2, TERI).
     for (bit, event) in [
         (0x01, EV_CTS),
         (0x02, EV_DSR),
@@ -841,12 +844,17 @@ fn drop_wait(bus: &mut Bus, wait: EventWait) {
     }
 }
 
-/// The thread `tid` ended. A WaitCommEvent that it waited in takes no
-/// more events, which stay for the next one.
+/// The thread `tid` ended. Its WaitCommEvents take no more events, which
+/// stay for the next one, and an overlapped one's event isn't set
+/// (fixtures/probe-comm-events, 6a).
 pub(crate) fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
-    win32
-        .comm_waits
-        .retain(|w| w.overlapped != 0 || w.thread != tid);
+    let (gone, rest) = std::mem::take(&mut *win32.comm_waits)
+        .into_iter()
+        .partition(|w: &EventWait| w.thread == tid);
+    *win32.comm_waits = rest;
+    for event in gone.into_iter().filter_map(|w| w.event) {
+        win32.objects.release(event);
+    }
 }
 
 /// Whether a ReadFile or WriteFile with `overlapped` of the file `sft`
@@ -865,7 +873,8 @@ pub(super) fn can_be_done(cpu: &mut Cpu, sft: u16, overlapped: u32) -> bool {
 
 /// The OVERLAPPED of a ReadFile or WriteFile of `count` characters, which
 /// was done in the call, as Windows 98 SE leaves it: its event set, and a
-/// status that isn't one (fixtures/probe-comm-events, 5k to 5m). False, with
+/// status that isn't one (fixtures/probe-comm-events, 5k to 5m). Windows
+/// sets a WriteFile's event when the characters have been sent (6b). False, with
 /// nothing written, for a file that isn't a port opened with
 /// FILE_FLAG_OVERLAPPED.
 pub(super) fn done_in_call(cpu: &mut Cpu, sft: u16, overlapped: u32, count: u32) -> bool {
@@ -1310,9 +1319,10 @@ mod tests {
         let next = cpu.bus.clock.now_micros() + READ_POLL;
         assert_eq!(due(&cpu.bus.win32), Some(next));
         assert_eq!(crate::win32::thread::wait_due(&cpu.bus.win32, 0), None);
+        cpu.bus.win32.comm_waits.push(wait(8, 0x2000));
         thread_ended(&mut cpu.bus.win32, 7);
         assert_eq!(cpu.bus.win32.comm_waits.len(), 1);
-        assert_eq!(due(&cpu.bus.win32), Some(next));
+        assert_eq!(cpu.bus.win32.comm_waits[0].thread, 8);
     }
 
     #[test]

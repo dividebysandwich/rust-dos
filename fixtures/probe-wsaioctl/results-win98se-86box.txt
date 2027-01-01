@@ -368,4 +368,29 @@ WSAStartup ret 0 version 0202
 7 ADDRESS_LIST_CHANGE: ret -1 err 10038 count ABABABAB
 7 FIONREAD of the same thread then: ret -1 err 10038 count ABABABAB
 7 closed: ended
+8a FIONREAD with an event: ret 0 err 0 count 00000004 out 00000000
+8a: WSAGetOverlappedResult ret 1 err 0 count 00000004 flags 00000000
+8a no socket: WSAGetOverlappedResult ret 0 err 10038 count ABABABAB flags ABABABAB
+8b FIONREAD without an event: ret 0 err 6 count 00000004 out 00000000
+8b: WSAGetOverlappedResult ret 1 err 0 count 00000004 flags 00000000
+8c an unknown code: ret -1 err 10022 count 00000000
+8c: WSAGetOverlappedResult ret 0 err 996 count 00000000 flags 00000000
+8d ADDRESS_LIST_CHANGE: ret -1 err 997 count 00000000
+8d: WSAGetOverlappedResult ret 0 err 996 count 00000000 flags 00000000
+8 ADDRESS_LIST_CHANGE of a thread: ret -1 err 997 count 00000000
+8e the thread ended: Internal 000003E3 InternalHigh 00000000 event set
+8e: WSAGetOverlappedResult ret 1 err 0 count 00000000 flags 00000000
+8 ADDRESS_LIST_CHANGE of a thread: ret -1 err 997 count 00000000
+8e the thread terminated: Internal 000003E3 InternalHigh 00000000 event set
+8e: WSAGetOverlappedResult ret 1 err 0 count 00000000 flags 00000000
+8f selected: event not set, WSAEnumNetworkEvents ret 0 events 00000000
+8f ADDRESS_LIST_CHANGE, nonblocking: ret -1 err 10035 count 00000000
+8f after the call: event not set, WSAEnumNetworkEvents ret 0 events 00000000
+8g ADDRESS_LIST_CHANGE: ret -1 err 997 count 00000000
+8g with a routine: ret -1 err 997 count 00000000
+8g WSACleanup ret 0
+8g after WSACleanup: Internal 000003E3 InternalHigh 00000000 event set
+8g SleepEx ret 0, routine ran 0 times, error 995 count 00000000
+8g the routine's: Internal 000003E3 InternalHigh 00000000 event none
+8g a socket: none
 done

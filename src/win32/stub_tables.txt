@@ -4609,6 +4609,7 @@ WSACancelAsyncRequest
 WSAEventSelect
 WSAEnumNetworkEvents
 WSAIoctl
+WSAGetOverlappedResult
 
 DLL MSIMG32.DLL
 vSetDdrawflag

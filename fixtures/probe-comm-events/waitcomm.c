@@ -635,6 +635,137 @@ static void t5(void)
         WaitForSingleObject(o.hEvent, 0) == WAIT_OBJECT_0 ? "set" : "not set");
 }
 
+/* ---- 6: threads that end, and a port opened without the flag ---- */
+static OVERLAPPED tov;
+static DWORD tmask;
+
+static DWORD WINAPI leaves(void *p)
+{
+    DWORD e;
+    int r;
+    tmask = 0xABABABAB;
+    tov.Internal = tov.InternalHigh = 0xABABABAB;
+    ResetEvent(tov.hEvent);
+    SetLastError(12345);
+    r = WaitCommEvent(port, &tmask, &tov);
+    e = GetLastError();
+    put("6 WaitCommEvent of a thread: ret %d error %lu", r, e);
+    if (p) Sleep(INFINITE);
+    return 0;
+}
+
+static DWORD WINAPI result_waits(void *p)
+{
+    DWORD n = 0xABABABAB, e;
+    int r;
+    SetLastError(12345);
+    r = GetOverlappedResult(port, p, &n, TRUE);
+    e = GetLastError();
+    put("6 GetOverlappedResult waiting: ret %d error %lu count %08lX", r, e, n);
+    return 0;
+}
+
+static void waiting_result(const char *name, OVERLAPPED *o)
+{
+    DWORD id;
+    HANDLE t = CreateThread(NULL, 0, result_waits, o, 0, &id);
+    if (WaitForSingleObject(t, 1000) != WAIT_OBJECT_0) {
+        put("%s: GetOverlappedResult still waits", name);
+        SetEvent(o->hEvent);
+        WaitForSingleObject(t, 1000);
+    }
+    CloseHandle(t);
+}
+
+static void t6(void)
+{
+    static char many[200];
+    COMMTIMEOUTS t;
+    OVERLAPPED q;
+    DCB d;
+    DWORD id, n, e;
+    HANDLE h;
+    int i, r;
+    ZeroMemory(&q, sizeof q);
+    ZeroMemory(&tov, sizeof tov);
+    q.hEvent = CreateEventA(NULL, TRUE, FALSE, NULL);
+    tov.hEvent = CreateEventA(NULL, TRUE, FALSE, NULL);
+    if (!open_port(FILE_FLAG_OVERLAPPED)) return;
+    for (i = 0; i < 2; i++) {
+        SetCommMask(port, EV_TXEMPTY);
+        h = CreateThread(NULL, 0, leaves, (void *)i, 0, &id);
+        Sleep(300);
+        if (i) TerminateThread(h, 0);
+        Sleep(300);
+        ov_state(i ? "6a the thread terminated" : "6a the thread ended", &tov, tmask);
+        transmit("abcd", 4, 1);
+        Sleep(300);
+        ov_state("6a after a write", &tov, tmask);
+        CloseHandle(h);
+    }
+    SetCommMask(port, 0);
+    PurgeComm(port, PURGE_RXCLEAR);
+
+    /* Is a long write's event set at once, or when it has been sent? */
+    GetCommState(port, &d);
+    d.BaudRate = 300;
+    SetCommState(port, &d);
+    memset(many, ' ', sizeof many);
+    q.Internal = q.InternalHigh = 0xABABABAB;
+    ResetEvent(q.hEvent);
+    SetLastError(12345);
+    n = 0xABABABAB;
+    r = WriteFile(port, many, sizeof many, &n, &q);
+    e = GetLastError();
+    put("6b WriteFile of 200 at 300 bauds: ret %d error %lu count %08lX", r, e, n);
+    ov_state("6b right after", &q, 0);
+    Sleep(1000);
+    ov_state("6b a second later", &q, 0);
+    Sleep(9000);
+    ov_state("6b ten seconds later", &q, 0);
+    d.BaudRate = 9600;
+    SetCommState(port, &d);
+    ov_io("6c WriteFile of 0", &q, 0, 0);
+    ov_state("6c", &q, 0);
+    Sleep(200);
+    ov_state("6c later", &q, 0);
+    SetLastError(12345);
+    n = 0xABABABAB;
+    r = WriteFile(port, many, 2, &n, NULL);
+    e = GetLastError();
+    put("6d WriteFile without an OVERLAPPED: ret %d error %lu count %08lX", r, e, n);
+    Sleep(300);
+    PurgeComm(port, PURGE_RXCLEAR);
+    n = 0xABABABAB;
+    SetLastError(12345);
+    r = ReadFile(port, many, 2, &n, NULL);
+    e = GetLastError();
+    put("6d ReadFile without an OVERLAPPED: ret %d error %lu count %08lX", r, e, n);
+    CloseHandle(port);
+
+    if (!open_port(0)) return;
+    ov_io("6e a port without the flag, WriteFile of 4", &q, 0, 4);
+    ov_state("6e", &q, 0);
+    waiting_result("6e", &q);
+    Sleep(300);
+    PurgeComm(port, PURGE_RXCLEAR);
+    ov_io("6f ReadFile of 4, nothing there", &q, 1, 4);
+    ov_state("6f", &q, 0);
+    waiting_result("6f", &q);
+    transmit("at", 2, 0);
+    Sleep(300);
+    ov_io("6g ReadFile of 2, which are there", &q, 1, 2);
+    ov_state("6g", &q, 0);
+    waiting_result("6g", &q);
+    ZeroMemory(&t, sizeof t);
+    t.ReadTotalTimeoutConstant = 500;
+    SetCommTimeouts(port, &t);
+    PurgeComm(port, PURGE_RXCLEAR);
+    ov_io("6h ReadFile of 2 with a timeout, nothing there", &q, 1, 2);
+    ov_state("6h", &q, 0);
+    CloseHandle(port);
+}
+
 /* ---- 8: GetCommConfig and SetCommConfig ---- */
 static union { DWORD d[32]; BYTE b[128]; COMMCONFIG c; } cc;
 
@@ -773,7 +904,7 @@ static void t8(void)
 }
 
 typedef void (*SECTION)(void);
-static SECTION sections[] = {t1, t2, t3, t4, t5, t8};
+static SECTION sections[] = {t1, t2, t3, t4, t5, t6, t8};
 
 static DWORD WINAPI run(void *p)
 {

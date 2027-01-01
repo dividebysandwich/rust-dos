@@ -54,5 +54,5 @@ The built-in Windows treats three of these names differently: `\\.\COM1`
 isn't found there, `COM1.TXT` opens the port, and `AUX:` opens what `AUX`
 does.
 
-`BuildCommDCBAndTimeoutsA` without a COMMTIMEOUTS ends the program with an
-illegal operation, so it isn't in the source.
+The probe doesn't call `BuildCommDCBAndTimeoutsA` without a COMMTIMEOUTS,
+so how that ends isn't shown.

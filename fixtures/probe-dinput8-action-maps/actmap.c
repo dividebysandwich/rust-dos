@@ -849,6 +849,61 @@ static void t8(void)
     }
 }
 
+/* ---- 9: whose a device is, and when it was last set up ---- */
+static BOOL PASCAL stamp(LPCDIDEVICEINSTANCEA d, IDirectInputDevice8A *dev,
+                         DWORD flags, DWORD left, LPVOID ref)
+{
+    put("9 %s: %s flags %lX time stamp %08lX %08lX", (const char *)ref,
+        guid(&d->guidInstance), flags, fmt.ftTimeStamp.dwHighDateTime,
+        fmt.ftTimeStamp.dwLowDateTime);
+    return DIENUM_CONTINUE;
+}
+
+static void stamps(const char *name, LPCSTR user)
+{
+    fmt.ftTimeStamp.dwHighDateTime = fmt.ftTimeStamp.dwLowDateTime = 0xABABABAB;
+    IDirectInput8_EnumDevicesBySemantics(di, user, &fmt, stamp, (void *)name, 0);
+    put("9 %s: after it, time stamp %08lX %08lX", name,
+        fmt.ftTimeStamp.dwHighDateTime, fmt.ftTimeStamp.dwLowDateTime);
+}
+
+static void t9(void)
+{
+    IDirectInputDevice8A *other;
+    GUID map;
+    IDirectInput8_CreateDevice(di, &sys_key, &other, NULL);
+    keys_only();
+    map = fmt.guidActionMap;
+    stamps("a new map", "Somebody");
+    stamps("the same again", "Somebody");
+    IDirectInputDevice8_BuildActionMap(key, &fmt, "Somebody", 0);
+    put("9 BuildActionMap: time stamp %08lX %08lX", fmt.ftTimeStamp.dwHighDateTime,
+        fmt.ftTimeStamp.dwLowDateTime);
+    set("9 Somebody's", key, "Somebody", 0);
+    username("9 the device that was mapped", key);
+    username("9 another object of the keyboard", other);
+    stamps("the saved map", "Somebody");
+    keys_only(); fmt.guidActionMap = map;
+    by("9 SOMEBODY, flags 10", "SOMEBODY", DIEDBSFL_THISUSER);
+    IDirectInputDevice8_BuildActionMap(key, &fmt, "SOMEBODY", 0);
+    shown("9 SOMEBODY's");
+    set("9 no user any more", key, "Somebody", DIDSAM_NOUSER);
+    username("9 then the device that was mapped", key);
+    username("9 then another object of the keyboard", other);
+    IDirectInputDevice8_Release(other);
+    /* An action that is on the other device. */
+    begin();
+    action(1, K(DIK_A), 0);
+    acts[0].guidInstance = sys_mouse;
+    acts[0].dwObjID = DIDFT_MAKEINSTANCE(3) | DIDFT_PSHBUTTON;
+    acts[0].dwHow = DIAH_USERCONFIG;
+    action(2, K(DIK_B), 0);
+    IDirectInputDevice8_BuildActionMap(key, &fmt, NULL, DIDBAM_PRESERVE);
+    shown("9 one on the mouse, preserved");
+    set("9 one on the mouse", key, NULL, 0);
+    data("9 one on the mouse", key);
+}
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     HRESULT (WINAPI *create)(HINSTANCE, DWORD, REFIID, LPVOID *, LPUNKNOWN);
@@ -886,6 +941,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     t6();
     t7();
     t8();
+    t9();
     put("done");
     CloseHandle(logf);
     return 0;

@@ -672,7 +672,9 @@ pub(super) fn write_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return None;
     }
     let (count, error) = write_open(cpu, open, buffer, n)?;
-    if super::comm::done_in_call(cpu, open.sft, overlapped, count) {
+    // A write of nothing is done in the call and leaves the OVERLAPPED
+    // alone (fixtures/probe-comm-events, 6c).
+    if n != 0 && super::comm::done_in_call(cpu, open.sft, overlapped, count) {
         // The port's driver sends them after the call.
         if written != 0 {
             cpu.bus.guest_write_32(written, 0);

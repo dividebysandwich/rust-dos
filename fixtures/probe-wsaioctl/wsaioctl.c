@@ -449,10 +449,99 @@ static void t7(void)
     put("7 closed: %s", WaitForSingleObject(t, 1500) ? "waiting" : "ended");
 }
 
+/* ---- 8: what becomes of calls that are under way ---- */
+static WSAOVERLAPPED tov;
+
+static DWORD WINAPI leaves(void *p)
+{
+    call("8 ADDRESS_LIST_CHANGE of a thread", (SOCKET)p, IO_(WS2 | 23), 0, 0, 0, 0, &got, &tov, 0);
+    return 0;
+}
+
+static DWORD WINAPI stays(void *p)
+{
+    leaves(p);
+    Sleep(INFINITE);
+    return 0;
+}
+
+static void result(const char *label, SOCKET s, WSAOVERLAPPED *o)
+{
+    DWORD n = 0xABABABAB, flags = 0xABABABAB;
+    int r;
+    WSASetLastError(0);
+    r = WSAGetOverlappedResult(s, o, &n, FALSE, &flags);
+    put("%s: WSAGetOverlappedResult ret %d err %d count %08lX flags %08lX", label, r,
+        WSAGetLastError(), n, flags);
+}
+
+static void events(const char *label, SOCKET s, HANDLE e)
+{
+    WSANETWORKEVENTS n;
+    int r, set = WaitForSingleObject(e, 0) == WAIT_OBJECT_0;
+    memset(&n, 0, sizeof n);
+    r = WSAEnumNetworkEvents(s, e, &n);
+    put("%s: event %s, WSAEnumNetworkEvents ret %d events %08lX", label,
+        set ? "set" : "not set", r, n.lNetworkEvents);
+}
+
+static void t8(void)
+{
+    SOCKET s = udp(), c = udp(), b = udp();
+    HANDLE e = CreateEventA(0, TRUE, FALSE, 0), e2 = CreateEventA(0, TRUE, FALSE, 0);
+    HANDLE n = CreateEventA(0, TRUE, FALSE, 0), t;
+    WSAOVERLAPPED o, o2, o3;
+    WSADATA d;
+    DWORD id, on = 1;
+    int i, r;
+    ov_clear(&o, e);
+    call("8a FIONREAD with an event", s, NREAD, 0, 0, &out, 4, &got, &o, 0);
+    result("8a", s, &o);
+    result("8a no socket", 0x1234, &o);
+    ov_clear(&o, 0);
+    call("8b FIONREAD without an event", s, NREAD, 0, 0, &out, 4, &got, &o, 0);
+    result("8b", s, &o);
+    ov_clear(&o, e);
+    call("8c an unknown code", s, 0x12345678, &on, 4, &out, 4, &got, &o, 0);
+    result("8c", s, &o);
+    ov_clear(&o, e);
+    call("8d ADDRESS_LIST_CHANGE", s, IO_(WS2 | 23), 0, 0, 0, 0, &got, &o, 0);
+    result("8d", s, &o);
+    for (i = 0; i < 2; i++) {
+        ov_clear(&tov, e2);
+        t = CreateThread(NULL, 0, i ? stays : leaves, (void *)c, 0, &id);
+        Sleep(300);
+        if (i) TerminateThread(t, 0);
+        Sleep(300);
+        ov_state(i ? "8e the thread terminated" : "8e the thread ended", &tov);
+        result("8e", c, &tov);
+    }
+    nonblocking(b);
+    WSAEventSelect(b, n, FD_ADDRESS_LIST_CHANGE | FD_ROUTING_INTERFACE_CHANGE);
+    events("8f selected", b, n);
+    call("8f ADDRESS_LIST_CHANGE, nonblocking", b, IO_(WS2 | 23), 0, 0, 0, 0, &got, 0, 0);
+    events("8f after the call", b, n);
+    ov_clear(&o2, e2);
+    call("8g ADDRESS_LIST_CHANGE", s, IO_(WS2 | 23), 0, 0, 0, 0, &got, &o2, 0);
+    completed = 0;
+    ov_clear(&o3, 0);
+    call("8g with a routine", s, IO_(WS2 | 23), 0, 0, 0, 0, &got, &o3, completion);
+    r = WSACleanup();
+    put("8g WSACleanup ret %d", r);
+    Sleep(200);
+    ov_state("8g after WSACleanup", &o2);
+    r = SleepEx(200, TRUE);
+    put("8g SleepEx ret %lu, routine ran %d times, error %lu count %08lX", r, completed,
+        c_error, c_count);
+    ov_state("8g the routine's", &o3);
+    put("8g a socket: %s", udp() == INVALID_SOCKET ? "none" : "made");
+    WSAStartup(0x0202, &d);
+}
+
 typedef void (*SECTION)(void);
 static const struct { const char *name; SECTION f; } sections[] = {
     {"1a", t1a}, {"1b", t1b}, {"1c", t1c}, {"1d", t1d}, {"2", t2},
-    {"3", t3}, {"4", t4}, {"5", t5}, {"6", t6}, {"7", t7}};
+    {"3", t3}, {"4", t4}, {"5", t5}, {"6", t6}, {"7", t7}, {"8", t8}};
 
 static DWORD WINAPI run(void *p)
 {
@@ -474,7 +563,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     put("WSAStartup ret %d version %04X", i, d.wVersion);
     for (i = 0; i < sizeof sections / sizeof *sections; i++) {
         t = CreateThread(NULL, 0, run, sections[i].f, 0, &id);
-        if (WaitForSingleObject(t, 20000) != WAIT_OBJECT_0) {
+        if (WaitForSingleObject(t, 60000) != WAIT_OBJECT_0) {
             put("section %s given up", sections[i].name);
         }
     }
