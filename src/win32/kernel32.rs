@@ -34,6 +34,7 @@ mod text;
 mod threads;
 pub(crate) mod time;
 mod toolhelp;
+mod utf;
 mod win98;
 pub use win98::is_directory;
 pub(crate) use win98::long_name;

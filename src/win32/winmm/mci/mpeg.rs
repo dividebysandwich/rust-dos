@@ -56,8 +56,23 @@ fn demux(d: &[u8]) -> (Vec<u8>, Vec<u8>) {
     (video, audio)
 }
 
+/// The file `d` without the ID3v2 tag that an MP3 file can start with, which
+/// Windows 98 SE's splitter passes over
+/// (fixtures/probe-dshow-render-pin). The tag's 10 bytes of header end with
+/// the size of the rest, 7 bits in each of 4 bytes.
+fn without_tag(d: &[u8]) -> &[u8] {
+    match d {
+        [b'I', b'D', b'3', _, _, _, size @ ..] if size.len() >= 4 => {
+            let rest = size[..4].iter().fold(0, |n, &b| n << 7 | (b & 0x7F) as usize);
+            d.get(10 + rest..).unwrap_or_default()
+        }
+        _ => d,
+    }
+}
+
 /// Reads the file `d`.
 pub fn parse(d: &[u8]) -> Result<Media, Invalid> {
+    let d = without_tag(d);
     let (video, audio) = match code_at(d, 0) {
         Some(PACK) => demux(d),
         Some(SEQUENCE_HEADER) => (d.to_vec(), Vec::new()),
@@ -65,7 +80,7 @@ pub fn parse(d: &[u8]) -> Result<Media, Invalid> {
         _ => return Err(Invalid),
     };
     let mut media = Media {
-        audio: decode_audio(&audio),
+        audio: decode_any_audio(audio),
         ..Media::default()
     };
     if !video.is_empty() {
@@ -112,6 +127,19 @@ fn index(media: &mut Media, data: Vec<u8>) -> Result<(), Invalid> {
     media.frames = pictures;
     media.video = Kind::Mpeg(Video { data, groups });
     Ok(())
+}
+
+/// The samples of a file's MPEG audio: of Layer II (`decode_audio`), or of
+/// Layer-3, as an MP3 file has it, which DirectShow plays through the MPEG
+/// Layer-3 decoder (layer3.rs; fixtures/probe-dshow-render-pin).
+fn decode_any_audio(a: Vec<u8>) -> Option<(Format, Vec<u8>)> {
+    // The first frame's header: 11 bits of sync, the version, then the
+    // layer, 1 for Layer-3.
+    if a.len() >= 2 && a[0] == 0xFF && a[1] & 0xE6 == 0xE2 {
+        let (rate, channels, pcm) = super::layer3::decode(a)?;
+        return Some((Format::pcm(rate, 16, channels), pcm));
+    }
+    decode_audio(&a)
 }
 
 /// The samples of the Layer II audio `a`, which a frame after another

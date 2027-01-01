@@ -311,6 +311,8 @@ pub fn let_go(cpu: &mut Cpu, kind: &Kind) {
         | Kind::RegEnum { .. }
         | Kind::Layer3 { .. }
         | Kind::Layer3Enum { .. }
+        | Kind::Splitter { .. }
+        | Kind::SplitterPin { .. }
         | Kind::FilterEnum { .. } => {}
     }
 }

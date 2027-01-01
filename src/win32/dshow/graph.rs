@@ -43,7 +43,7 @@ use super::{
     FILE_NOT_FOUND, Kind, S_FALSE, S_OK, TIME_FORMAT_FRAME, TIME_FORMAT_MEDIA_TIME,
     TIME_FORMAT_NONE, VFW_E_IN_FULLSCREEN_MODE, VFW_E_NO_PALETTE_AVAILABLE, VFW_E_NOT_CONNECTED,
     VFW_E_NOT_FOUND, VFW_E_NOT_STOPPED, VFW_E_UNKNOWN_FILE_TYPE, VFW_E_WRONG_STATE,
-    VFW_S_STATE_INTERMEDIATE, get64, put32, put64,
+    VFW_S_PARTIAL_RENDER, VFW_S_STATE_INTERMEDIATE, VFW_S_VIDEO_NOT_RENDERED, get64, put32, put64,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -217,6 +217,13 @@ pub struct Graph {
     /// RenderFile put the renderer and the decoder in: EnumFilters gives
     /// them before those two (`filter::in_graph`).
     pub newer: Since<NEWER_SAVED, u32>,
+    /// The splitter through which the graph plays the stream of a pin of
+    /// the program's (render.rs), by its object, which it holds a
+    /// reference on. 0 for none.
+    pub source: Since<{ super::render::SAVED }, u32>,
+    /// Whether that stream was rendered while the graph ran: it doesn't
+    /// play until the graph has left that run.
+    pub late: Since<{ super::render::SAVED }, bool>,
 }
 
 /// The renderer's window as it was before full-screen mode: its style,
@@ -492,9 +499,43 @@ pub(super) fn render_path(cpu: &mut Cpu, id: u32, path: String) -> Result<u32, u
     }
     // The new renderer's window starts outside full-screen mode.
     close_player(cpu, id);
+    // The stream of a pin that the graph played is let go as a file is: the
+    // new device isn't its splitter's to close.
+    let splitter = super::render::take_splitter(cpu, id);
+    super::drop_ref(cpu, splitter);
+    open_player(cpu, id, path, None)
+}
+
+/// Render what the graph `id` rendered last again: the stream of a pin of
+/// the program's, or the file.
+pub(super) fn render_again(cpu: &mut Cpu, id: u32) -> Result<u32, u32> {
+    let path = graph(cpu, id).map_or_else(String::new, |g| g.file.clone());
+    if super::render::source(cpu, id).is_some_and(|(_, _, name)| name == path) {
+        return render_source(cpu, id);
+    }
+    render_path(cpu, id, path)
+}
+
+/// `render_path` for the stream of the program's pin that the graph's
+/// splitter read (render.rs).
+pub(super) fn render_source(cpu: &mut Cpu, id: u32) -> Result<u32, u32> {
+    let (data, media, name) = super::render::source(cpu, id).ok_or(E_FAIL)?;
+    close_player(cpu, id);
+    open_player(cpu, id, name, Some((data, media)))
+}
+
+/// Open the graph `id`'s device for the file `path`, or for the bytes
+/// `given` and what they hold, which have that name.
+fn open_player(
+    cpu: &mut Cpu,
+    id: u32,
+    path: String,
+    given: Option<(Arc<Vec<u8>>, Arc<Media>)>,
+) -> Result<u32, u32> {
     let mut p = Parms {
         open_type: "MPEGVideo".to_string(),
         element: path.clone(),
+        given,
         alias: format!("DirectShow graph {id}"),
         windowless: filter::linked(cpu, id),
         ..Parms::default()
@@ -508,7 +549,15 @@ pub(super) fn render_path(cpu: &mut Cpu, id: u32, path: String) -> Result<u32, u
         _ => return Err(E_FAIL),
     }
     let i = mci::give_to_graph(cpu, p.ret, id).ok_or(E_FAIL)?;
-    let length = video::media(cpu, i).map_or(0, |m| m.length_ms());
+    let media = video::media(cpu, i);
+    let length = media.as_ref().map_or(0, |m| m.length_ms());
+    // Windows 98 SE's answers for a file of which one part doesn't play
+    // (fixtures/probe-dshow-render-pin).
+    let done = match media {
+        Some(m) if m.lacks_pictures => VFW_S_VIDEO_NOT_RENDERED,
+        Some(m) if m.lacks_sound => VFW_S_PARTIAL_RENDER,
+        _ => S_OK,
+    };
     let manual = graph(cpu, id).is_some_and(|g| g.manual_show);
     let v = &mut mci::device(cpu, i).video;
     v.to = length;
@@ -521,7 +570,7 @@ pub(super) fn render_path(cpu: &mut Cpu, id: u32, path: String) -> Result<u32, u
         *g.frame_format = false;
     }
     super::renderer::shown_again(cpu, id);
-    Ok(S_OK)
+    Ok(done)
 }
 
 /// IDispatch::GetTypeInfoCount(this, out): no type information, which
@@ -627,7 +676,11 @@ pub fn run(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Ok(moved(cpu, id, STATE_RUNNING));
         }
         let Some(i) = player else {
-            return Ok(moved(cpu, id, STATE_RUNNING));
+            let answer = moved(cpu, id, STATE_RUNNING);
+            if silent(cpu, id) {
+                queue(cpu, id, EC_COMPLETE, S_OK, 0);
+            }
+            return Ok(answer);
         };
         let (pos, to) = positions(cpu, i);
         if pos >= to {
@@ -646,6 +699,14 @@ pub fn run(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(moved(cpu, id, STATE_RUNNING))
     });
     filters_done(cpu, this, done)
+}
+
+/// Whether the graph `id` has a splitter whose sound goes nowhere, since
+/// Reconnect connected the source's pin anew (`filter::reconnect`). On
+/// Windows 98 SE its play is over at once, and it has no duration
+/// (fixtures/probe-dshow-render-pin).
+fn silent(cpu: &mut Cpu, id: u32) -> bool {
+    mci::graph_device(cpu, id).is_none() && graph(cpu, id).is_some_and(|g| *g.source != 0)
 }
 
 /// IMediaControl's move of the graph `this` to `state`, when it is a
@@ -744,12 +805,14 @@ pub fn pause(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// The video renderer's window shows, as it does when its graph pauses
-/// or runs, unless AutoShow is off.
+/// or runs, unless AutoShow is off. A graph that plays sound alone has no
+/// video renderer.
 fn show(cpu: &mut Cpu, id: u32, i: usize) -> Result<(), u32> {
     let own = own(cpu, i);
     let manual = graph(cpu, id).is_some_and(|g| g.manual_show);
+    let pictures = media(cpu, i).is_ok_and(|m| m.frames > 0);
     let state = user32::user(cpu);
-    if !manual && state.is_window(own) && !state.is_visible(own) {
+    if pictures && !manual && state.is_window(own) && !state.is_visible(own) {
         call(cpu, "ShowWindow", &[own, user32::window::SW_SHOWNA], &[])?;
     }
     Ok(())
@@ -798,6 +861,7 @@ fn set_state(cpu: &mut Cpu, id: u32, state: u32) {
         g.state = state;
         if state != STATE_RUNNING {
             g.complete_taken = false;
+            *g.late = false;
         }
         if state == STATE_STOPPED {
             settled(cpu, id);
@@ -1108,7 +1172,7 @@ fn wait_completion(cpu: &mut Cpu, id: u32, args: &[u32]) -> Option<u32> {
     let Some(g) = graph(cpu, id) else {
         return Some(E_POINTER);
     };
-    if g.state != STATE_RUNNING {
+    if g.state != STATE_RUNNING || *g.late {
         return Some(VFW_E_WRONG_STATE);
     }
     if linked {
@@ -1265,6 +1329,9 @@ fn source(cpu: &mut Cpu, this: u32) -> Result<(u32, Source, Arc<Media>), u32> {
         && let Some(m) = super::stream::stream_media(cpu, s)
     {
         return Ok((id, Source::Stream(s), m));
+    }
+    if silent(cpu, id) {
+        return Err(E_NOTIMPL);
     }
     Err(E_NOINTERFACE)
 }
@@ -2752,7 +2819,9 @@ crate::state_fields!(Graph {
     ready_at,
     settles_at,
     started,
-    newer
+    newer,
+    source,
+    late
 });
 
 crate::state_fields!(FullScreen {
