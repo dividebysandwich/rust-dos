@@ -796,7 +796,7 @@ fn a_program_runs_commands_through_command_com() {
         ],
     );
     fs::create_dir_all(dir.join("BIN")).unwrap();
-    fs::write(dir.join("BIN/HELLO.COM"), exits_with(7)).unwrap();
+    fs::write(dir.join("BIN/HELLO.BAT"), b"@echo %1>FOUND.TXT\r\n").unwrap();
     let mut cpu = machine(&dir);
 
     cpu.pending_command = Some("SHCOPY".into());
@@ -806,11 +806,11 @@ fn a_program_runs_commands_through_command_com() {
 
     cpu.pending_command = Some("BAT".into());
     run_batch_files(&mut cpu);
-    assert_eq!(cpu.errorlevel, 5, "a batch file's program's exit code comes back");
+    assert_eq!(cpu.errorlevel, 0, "COMMAND.COM's exit code, whatever the last program's");
 
     cpu.queue_batch_lines(["@SET PATH=C:\\BIN", "@FINDIT"]);
     run_batch_files(&mut cpu);
-    assert_eq!(cpu.errorlevel, 7, "a program found on the PATH");
+    assert_eq!(fs::read(dir.join("FOUND.TXT")).unwrap(), b"one\r\n", "found on the PATH");
     assert!(cpu.secondary_shells.is_empty());
 }
 
@@ -1553,4 +1553,71 @@ fn for_and_if_leave_the_output_file_to_their_command() {
     assert_eq!(read("M.TXT").as_deref(), Some("y\r\nmore\r\n"));
     assert_eq!(read("N.TXT"), None);
     let _ = fs::remove_dir_all(&root);
+}
+
+/// COMMAND /C gives 0, whatever its command or batch file ended with, as on
+/// Windows 98 SE and in its DOS (cases o1 to o3 of
+/// fixtures/probe-dos-starts-windows).
+#[test]
+fn command_c_gives_0() {
+    let inner = b"@NINE\r\n";
+    let files: &[(&str, &[u8])] = &[("INNER.BAT", inner), ("NINE.COM", &exits_with(9))];
+    let dir = scratch("command_exit_code", files);
+    let mut cpu = machine(&dir);
+    let level = "@IF ERRORLEVEL 9 ECHO nine>>OUT.TXT";
+    let mut lines = Vec::new();
+    for line in ["@NINE", "@COMMAND /C NINE", "@COMMAND /C INNER"] {
+        lines.extend(["@NINE", line, level, "@ECHO next>>OUT.TXT"]);
+    }
+    cpu.queue_batch_lines(lines);
+    run_batch_files(&mut cpu);
+    let out = fs::read_to_string(dir.join("OUT.TXT")).unwrap();
+    assert_eq!(out, "nine\r\nnext\r\nnext\r\nnext\r\n");
+}
+
+/// A secondary COMMAND.COM has its own environment, a copy of the one it
+/// was started with. SET changes it for the programs it runs, which didn't
+/// get such a variable, and not for the shell or the program that started
+/// it (case g1 of fixtures/probe-dos-starts-windows, on Windows 98 SE).
+#[test]
+fn a_secondary_command_com_has_an_environment_of_its_own() {
+    // Ends with 1 if its environment has "V=2" at the start of a string,
+    // else 0.
+    let looks = {
+        use rust_dos::asm16::Asm;
+        let mut a = Asm::new(0x100);
+        a.op(&[0x8E, 0x06, 0x2C, 0x00]); // MOV ES, [2Ch]
+        a.op(&[0x31, 0xFF]); // XOR DI, DI
+        a.label("NEXT");
+        a.op(&[0x26, 0x80, 0x3D, 0x00]); // CMP BYTE ES:[DI], 0
+        a.jump(0x74, "NO");
+        a.op(&[0x26, 0x81, 0x3D, b'V', b'=']); // CMP WORD ES:[DI], 'V='
+        a.jump(0x75, "SKIP");
+        a.op(&[0x26, 0x80, 0x7D, 0x02, b'2']); // CMP BYTE ES:[DI+2], '2'
+        a.jump(0x74, "YES");
+        a.label("SKIP");
+        a.op(&[0x47, 0x26, 0x80, 0x7D, 0xFF, 0x00]); // INC DI; CMP BYTE ES:[DI-1], 0
+        a.jump(0x75, "SKIP");
+        a.jump(0xEB, "NEXT");
+        a.label("NO");
+        a.op(&[0xB8, 0x00, 0x4C, 0xCD, 0x21]);
+        a.label("YES");
+        a.op(&[0xB8, 0x01, 0x4C, 0xCD, 0x21]);
+        a.finish()
+    };
+    let inner = b"@echo off\r\nLOOKS\r\nif errorlevel 1 echo early>OUT.TXT\r\n\
+        set V=2\r\necho %V%>>OUT.TXT\r\nLOOKS\r\nif errorlevel 1 echo has it>>OUT.TXT\r\n";
+    let dir = scratch(
+        "command_environment",
+        &[
+            ("SH.COM", &shell_out(" /C INNER.BAT")),
+            ("INNER.BAT", inner),
+            ("LOOKS.COM", &looks),
+        ],
+    );
+    let mut cpu = machine(&dir);
+    cpu.queue_batch_lines(["@SET V=1", "@SH", "@ECHO outside %V%>>OUT.TXT"]);
+    run_batch_files(&mut cpu);
+    let out = fs::read_to_string(dir.join("OUT.TXT")).unwrap();
+    assert_eq!(out, "2\r\nhas it\r\noutside 1\r\n");
 }

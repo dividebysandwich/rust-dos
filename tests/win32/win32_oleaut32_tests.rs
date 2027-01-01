@@ -86,6 +86,9 @@ fn run(test: &str, core: CoreMode, program: &[u8]) -> (u8, String) {
     cpu.core = core;
     cpu.bus.win32.enabled = true;
     cpu.host_console = Some(HostConsole::default());
+    // The year of the date probe, for its texts without one.
+    let now = chrono::NaiveDate::from_ymd_opt(2026, 6, 25).unwrap();
+    cpu.bus.cmos.set_now(now.and_hms_opt(12, 0, 0).unwrap());
     cpu.load_shell();
     assert!(cpu.load_executable("T.EXE", None));
     for _ in 0..20_000 {
@@ -238,6 +241,153 @@ fn expect_word(
 fn halves(f: f64) -> (i32, i32) {
     let b = f.to_bits();
     (b as u32 as i32, (b >> 32) as u32 as i32)
+}
+
+/// SysReAllocStringLen without a text keeps the string's own, as Windows 98
+/// SE does (fixtures/probe-bstr-realloc, "Len, NULL, 4" and "Len, NULL,
+/// 12"). It gave a string of zeros: the Visual Basic 5 runtime shortens an
+/// environment variable's value so, and the setup of UnrealEdFix4 then
+/// asked for the free space of a drive without a letter (#4356).
+/// SysReAllocString leaves no string ("String, NULL").
+#[test]
+fn a_string_reallocated_without_a_text_keeps_its_own() {
+    // 0x00: "ABCDEFGH", 0x20: the BSTR.
+    let mut data = vec![0u8; 0x24];
+    put(&mut data, 0, &wide("ABCDEFGH"));
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        (
+            "OLEAUT32.dll",
+            &[
+                "SysAllocString",
+                "SysReAllocStringLen",
+                "SysStringLen",
+                "SysReAllocString",
+            ],
+        ),
+    ];
+    let code = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        call(a, l.import(1), &[l.at(0)])?;
+        a.mov(l.var(0x20), eax)?;
+        // Shorter, then longer than it was.
+        for (n, len) in [(1, 4), (10, 12)] {
+            call(a, l.import(2), &[l.at(0x20), 0, len])?;
+            expect_eax(a, 1, n)?;
+            a.push(l.var(0x20))?;
+            a.call(l.import(3))?;
+            expect_eax(a, len, n + 1)?;
+            a.mov(esi, l.var(0x20))?;
+            a.mov(eax, dword_ptr(esi))?;
+            expect_eax(a, 0x0042_0041, n + 2)?;
+            a.mov(eax, dword_ptr(esi + 4))?;
+            expect_eax(a, 0x0044_0043, n + 3)?;
+            expect_word(a, word_ptr(esi + 2 * len), 0, n + 4)?;
+        }
+        call(a, l.import(4), &[l.at(0x20), 0])?;
+        expect_eax(a, 1, 20)?;
+        a.mov(eax, l.var(0x20))?;
+        expect_eax(a, 0, 21)?;
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let (code, text) = run("realloc", core, &code);
+        assert_eq!(code, 0, "{core:?}: check {code} failed: {text}");
+    }
+}
+
+/// VarDateFromStr, and VariantChangeTypeEx from a text to a date, give what
+/// Windows 98 SE gives for the probe's texts, and VarDateFromStr takes the
+/// locales that both have. The rows of Japanese, which that Windows didn't
+/// have, are left out. The function was missing: the setup of UnrealEdFix4
+/// stopped at it (#4356).
+#[test]
+fn dates_read_from_texts_match_windows_98_se() {
+    let results = include_str!("../../fixtures/probe-oleaut32-date/results-win98se-86box.txt");
+    let rows: Vec<&str> = results
+        .lines()
+        .filter(|l| l.starts_with("date ") || l.starts_with("var "))
+        .collect();
+    let hex = |s: &str| u64::from_str_radix(s, 16).unwrap();
+    // 0x00: the date, 0x10 and 0x20: VARIANTs, 0x40: the texts, 0x80 each.
+    let mut data = vec![0u8; 0x40];
+    let mut checks = Vec::new();
+    let (mut at, mut lcid) = (0, 0);
+    for row in rows {
+        let fields: Vec<&str> = row.split_ascii_whitespace().collect();
+        let date = fields[0] == "date";
+        if date {
+            let text = row.split_once(" <").unwrap().1.strip_suffix('>').unwrap();
+            at = data.len() as u32;
+            data.resize(data.len() + 0x80, 0);
+            put(&mut data, at as usize, &wide(text));
+            lcid = hex(fields[2]) as i32;
+        }
+        if lcid == 0x411 {
+            continue;
+        }
+        let (flags, hr, bits) = if date {
+            (hex(fields[3]) as i32, hex(fields[4]) as i32, hex(fields[5]))
+        } else {
+            (0, hex(fields[3]) as i32, hex(fields[4]))
+        };
+        checks.push((row, date, at, lcid, flags, hr, bits));
+    }
+    assert_eq!(checks.len(), 162);
+    // "5/6/1996" in the locales Windows had, but Hindi (0439h), which
+    // rust-dos doesn't have, and in 1234h, which isn't one.
+    let at = data.len() as u32;
+    data.extend(wide("5/6/1996"));
+    for row in results.lines().filter(|l| l.starts_with("locale ")) {
+        let fields: Vec<&str> = row.split_ascii_whitespace().collect();
+        let (lcid, hr) = (hex(fields[1]) as i32, hex(fields[2]) as i32);
+        if lcid != 0x1234 && (row.ends_with("installed 0") || lcid == 0x439) {
+            continue;
+        }
+        let bits = match hr {
+            0 => fields[3].parse::<f64>().unwrap().to_bits(),
+            _ => 0x2222_2222_1111_1111,
+        };
+        checks.push((row, true, at, lcid, 0, hr, bits));
+    }
+    assert_eq!(checks.len(), 181);
+    let imports: &[(&str, &[&str])] = &[
+        ("KERNEL32.dll", &["ExitProcess"]),
+        (
+            "OLEAUT32.dll",
+            &["VarDateFromStr", "SysAllocString", "VariantChangeTypeEx"],
+        ),
+    ];
+    let code = program(imports, &data, |a, l| {
+        a.xor(ebx, ebx)?;
+        for (n, &(_, date, at, lcid, flags, hr, bits)) in checks.iter().enumerate() {
+            let n = n as i32 + 1;
+            let to = if date {
+                a.mov(l.var(0), 0x1111_1111)?;
+                a.mov(l.var(4), 0x2222_2222)?;
+                call(a, l.import(1), &[l.at(at), lcid, flags, l.at(0)])?;
+                0
+            } else {
+                for offset in (0x10..0x30).step_by(4) {
+                    a.mov(l.var(offset), 0)?;
+                }
+                a.mov(l.var(0x10), 8)?; // VT_BSTR
+                call(a, l.import(2), &[l.at(at)])?;
+                a.mov(l.var(0x18), eax)?;
+                call(a, l.import(3), &[l.at(0x20), l.at(0x10), lcid, 0, 7])?;
+                0x28
+            };
+            expect_eax(a, hr, n)?;
+            expect_var(a, l.var(to), bits as u32 as i32, n)?;
+            expect_var(a, l.var(to + 4), (bits >> 32) as i32, n)?;
+        }
+        exit(a, l.import(0))
+    });
+    for core in CORES {
+        let (exit, text) = run("dates", core, &code);
+        let row = checks.get(usize::from(exit).wrapping_sub(1)).map(|c| c.0);
+        assert_eq!(exit, 0, "{core:?}: {row:?} differs: {text}");
+    }
 }
 
 /// Val() of the Visual Basic 5 runtime: VarParseNumFromStr with the

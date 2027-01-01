@@ -1,0 +1,232 @@
+GetVersion=C0000A04
+== b1: COMMAND.COM /C C:\WS\B1.BAT
+dos b1-before
+console b1 starts: line=[C:\WS\CHC.EXE b1 2000 5 "two words" tail] module=[C:\WS\CHC.EXE]
+  b1: cwd=[C:\WS\SUB] PRBVAR=[set-in-batch] windir=[C:\WINDOWS]
+  b1: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  b1: WriteFile to stdout=1 wrote=8 error=0
+console b1 ends with 5
+dos b1:ERRORLEVEL=5
+  dos: out-b1 on the text screen: yes
+dos b1-end
+wsx b1: wait=0 exit code=0
+== b2: COMMAND.COM /C C:\WS\B2.BAT
+dos b2-before
+gui b2 starts: line=["C:\WS\CHG.EXE" b2 2000 5 "two words" tail] module=[C:\WS\CHG.EXE]
+  b2: cwd=[C:\WS\SUB] PRBVAR=[set-in-batch] windir=[C:\WINDOWS]
+  b2: in=invalid out=invalid err=invalid flags=401 show=1
+  b2: window=1
+  b2: WriteFile to stdout=0 wrote=0 error=6
+dos b2:ERRORLEVEL=0
+  dos: out-b2 on the text screen: no
+dos b2-end
+wsx b2: wait=0 exit code=0
+gui b2 ends with 5
+== b3: C:\WS\B3.BAT
+dos b3-before
+win16 b3 starts: line=[b3 2000 5 "two words" tail] module=[C:\WS\CHW.EXE]
+  b3: cwd=[C:\WS\SUB] PRBVAR=[set-in-batch] show=1
+dos b3:ERRORLEVEL=0
+dos b3-end
+wsx b3: wait=0 exit code=0
+win16 b3 ends with 5
+== b4: C:\WS\B4.BAT
+console b4a starts: line=[C:\WS\CHC.EXE b4a 0 0 ] module=[C:\WS\CHC.EXE]
+  b4a: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  b4a: in=type2+console out=type1 err=type2+console flags=100 show=0
+  b4a: WriteFile to stdout=1 wrote=9 error=0
+console b4a ends with 0
+console b4b starts: line=[C:\WS\CHC.EXE b4b 0 0 /r ] module=[C:\WS\CHC.EXE]
+  b4b: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  b4b: in=type1 out=type2+console err=type2+console flags=100 show=0
+  b4b: WriteFile to stdout=1 wrote=9 error=0
+  b4b: ReadFile of stdin=1 [typed-in]
+console b4b ends with 0
+console b4c starts: line=[C:\WS\CHC.EXE b4c 0 0 ] module=[C:\WS\CHC.EXE]
+  b4c: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  b4c: in=type2+console out=type1 err=type2+console flags=100 show=0
+  b4c: WriteFile to stdout=1 wrote=9 error=0
+console b4c ends with 0
+gui b4d starts: line=["C:\WS\CHG.EXE" b4d 0 0 ] module=[C:\WS\CHG.EXE]
+  b4d: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  b4d: in=invalid out=type1 err=invalid flags=401 show=1
+  b4d: window=1
+  b4d: WriteFile to stdout=1 wrote=9 error=0
+gui b4d ends with 0
+  dos: out-b4b on the text screen: yes
+dos b4-end
+wsx b4: wait=0 exit code=0
+file B4A.OUT: [first |out-b4a |last |out-b4d |]
+file B4C.OUT: [out-b4c |]
+== b5: C:\WS\B5.BAT
+dos b5a-before
+dos b5a:ERRORLEVEL=0
+dos b5b-before
+console b5a starts: line=["C:\WS\CHC.exe" b5a 2000 5] module=[C:\WS\CHC.EXE]
+  b5a: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  b5a: in=type2+console out=type2+console err=type2+console flags=401 show=1
+  b5a: WriteFile to stdout=1 wrote=9 error=0
+console b5b starts: line=["C:\WS\CHC.exe" b5b 4000 5] module=[C:\WS\CHC.EXE]
+  b5b: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  b5b: in=type2+console out=type2+console err=type2+console flags=401 show=1
+  b5b: WriteFile to stdout=1 wrote=9 error=0
+console b5a ends with 5
+console b5b ends with 5
+dos b5b:ERRORLEVEL=5
+dos b5c-before
+dos b5c:ERRORLEVEL=0
+dos b5d-before
+gui b5c starts: line=["C:\WS\CHG.exe" b5c 2000 5] module=[C:\WS\CHG.EXE]
+  b5c: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  b5c: in=invalid out=invalid err=invalid flags=401 show=1
+  b5c: window=1
+  b5c: WriteFile to stdout=0 wrote=0 error=6
+gui b5d starts: line=["C:\WS\CHG.exe" b5d 4000 5] module=[C:\WS\CHG.EXE]
+  b5d: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  b5d: in=invalid out=invalid err=invalid flags=401 show=1
+  b5d: window=1
+  b5d: WriteFile to stdout=0 wrote=0 error=6
+gui b5c ends with 5
+gui b5d ends with 5
+dos b5d:ERRORLEVEL=5
+dos b5-end
+wsx b5: wait=0 exit code=0
+== b6: C:\WS\B6.BAT
+console b6a starts: line=[C:\WS\CHC.EXE b6a 0 0x1234] module=[C:\WS\CHC.EXE]
+  b6a: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  b6a: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  b6a: WriteFile to stdout=1 wrote=9 error=0
+console b6a ends with 1234
+dos b6a:ERRORLEVEL=52
+dos b6b-before
+console b6b starts: line=[C:\WS\CHC.EXE b6b 0 0x100] module=[C:\WS\CHC.EXE]
+  b6b: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  b6b: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  b6b: WriteFile to stdout=1 wrote=9 error=0
+console b6b ends with 100
+dos b6b:ERRORLEVEL=0
+console b6c starts: line=[C:\WS\CHC.EXE b6c 0 0xFFFFFFFF] module=[C:\WS\CHC.EXE]
+  b6c: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  b6c: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  b6c: WriteFile to stdout=1 wrote=9 error=0
+console b6c ends with FFFFFFFF
+dos b6c:ERRORLEVEL=255
+wsx b6: wait=0 exit code=0
+== b7: C:\WS\B7.BAT
+gui b7 starts: line=["C:\WS\CHG.EXE" b7 3000 5] module=[C:\WS\CHG.EXE]
+  b7: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  b7: in=invalid out=invalid err=invalid flags=401 show=1
+  b7: window=1
+  b7: WriteFile to stdout=0 wrote=0 error=6
+wsx b7: wait=0 exit code=0
+gui b7 ends with 5
+== b8: C:\WS\B8.BAT
+console b8 starts: line=[C:\WS\CHC.EXE b8 500 5] module=[C:\WS\CHC.EXE]
+  b8: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  b8: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  b8: WriteFile to stdout=1 wrote=8 error=0
+console b8 ends with 5
+wsx b8: wait=0 exit code=0
+== c1: COMMAND.COM /C C:\WS\CHC.EXE c1 500 5
+console c1 starts: line=[C:\WS\CHC.EXE c1 500 5] module=[C:\WS\CHC.EXE]
+  c1: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  c1: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  c1: WriteFile to stdout=1 wrote=8 error=0
+console c1 ends with 5
+wsx c1: wait=0 exit code=0
+== c2: COMMAND.COM /C C:\WS\CHG.EXE c2 2000 5
+gui c2 starts: line=["C:\WS\CHG.EXE" c2 2000 5] module=[C:\WS\CHG.EXE]
+  c2: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  c2: in=invalid out=invalid err=invalid flags=401 show=1
+  c2: window=1
+  c2: WriteFile to stdout=0 wrote=0 error=6
+wsx c2: wait=0 exit code=0
+gui c2 ends with 5
+== d1: C:\WS\DEX.EXE d1 n C:\WS\CHC.EXE d1 2000 5 tail
+console d1 starts: line=[C:\WS\CHC.EXE d1 2000 5 tail] module=[C:\WS\CHC.EXE]
+  d1: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  d1: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  d1: WriteFile to stdout=1 wrote=8 error=0
+console d1 ends with 5
+dos d1: EXEC returns after more than 1 s, AH=4Dh gives 0005
+wsx d1: wait=0 exit code=5
+== d2: C:\WS\DEX.EXE d2 n C:\WS\CHG.EXE d2 2000 5 tail
+gui d2 starts: line=["C:\WS\CHG.EXE" d2 2000 5 tail] module=[C:\WS\CHG.EXE]
+  d2: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  d2: in=invalid out=invalid err=invalid flags=401 show=1
+  d2: window=1
+  d2: WriteFile to stdout=0 wrote=0 error=6
+dos d2: EXEC returns after less than 1 s, AH=4Dh gives 0000
+wsx d2: wait=0 exit code=0
+gui d2 ends with 5
+== d3: C:\WS\DEX.EXE d3 n C:\WS\CHW.EXE d3 2000 5 tail
+win16 d3 starts: line=[d3 2000 5 tail] module=[C:\WS\CHW.EXE]
+  d3: cwd=[C:\WS] PRBVAR=[] show=1
+dos d3: EXEC returns after less than 1 s, AH=4Dh gives 0000
+wsx d3: wait=0 exit code=0
+win16 d3 ends with 5
+== d4: C:\WS\DEX.EXE d4 e C:\WS\CHC.EXE d4 2000 5
+console d4 starts: line=[C:\WS\CHC.EXE d4 2000 5] module=[C:\WS\CHC.EXE]
+  d4: cwd=[C:\WS] PRBVAR=[from-dex] windir=[C:\WINDOWS]
+  d4: in=type2+console out=type1 err=type2+console flags=100 show=0
+  d4: WriteFile to stdout=1 wrote=8 error=0
+console d4 ends with 5
+dos d4: EXEC returns after more than 1 s, AH=4Dh gives 0005
+wsx d4: wait=0 exit code=5
+file D4.OUT: [before |out-d4 |after |]
+== d5: C:\WS\DEX.EXE d5 n C:\WS\CHC.EXE d5 0 0x1234
+console d5 starts: line=[C:\WS\CHC.EXE d5 0 0x1234] module=[C:\WS\CHC.EXE]
+  d5: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  d5: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  d5: WriteFile to stdout=1 wrote=8 error=0
+console d5 ends with 1234
+dos d5: EXEC returns after less than 1 s, AH=4Dh gives 0034
+wsx d5: wait=0 exit code=34
+== n1: C:\WS\N1.BAT
+console n1 starts: line=[C:\WS\CHC.EXE n1 0 6 /x C:\WS\N1B.BAT] module=[C:\WS\CHC.EXE]
+  n1: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  n1: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  n1: WriteFile to stdout=1 wrote=8 error=0
+  n1: CreateProcessA=1
+dos n1b
+console n1c starts: line=[C:\WS\CHC.EXE n1c 500 7] module=[C:\WS\CHC.EXE]
+  n1c: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  n1c: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  n1c: WriteFile to stdout=1 wrote=9 error=0
+console n1c ends with 7
+dos n1c:ERRORLEVEL=5
+  n1: its child: wait=0 exit code=0
+console n1 ends with 6
+dos n1:ERRORLEVEL=5
+  dos: dos-n1b on the text screen: yes
+dos n1-end
+wsx n1: wait=0 exit code=0
+== t1: COMMAND.COM /C C:\WS\CHC.EXE t1 5000 5
+console t1 starts: line=[C:\WS\CHC.EXE t1 5000 5] module=[C:\WS\CHC.EXE]
+  t1: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  t1: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  t1: WriteFile to stdout=1 wrote=8 error=0
+wsx t1: TerminateProcess=1
+wsx t1: wait=0 exit code=77
+== t2: COMMAND.COM /C C:\WS\CHG.EXE t2 5000 5
+gui t2 starts: line=["C:\WS\CHG.EXE" t2 5000 5] module=[C:\WS\CHG.EXE]
+  t2: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  t2: in=invalid out=invalid err=invalid flags=401 show=1
+  t2: window=1
+  t2: WriteFile to stdout=0 wrote=0 error=6
+wsx t2: TerminateProcess=1
+wsx t2: wait=0 exit code=0
+gui t2 ends with 5
+== h1: COMMAND.COM /C C:\WS\CHC.EXE h1 500 0
+console h1 starts: line=[C:\WS\CHC.EXE h1 500 0] module=[C:\WS\CHC.EXE]
+  h1: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  h1: in=type2+console out=type1 err=type1 flags=100 show=0
+  h1: WriteFile to stdout=1 wrote=8 error=0
+console h1 ends with 0
+wsx h1: wait=0 exit code=0
+file H1.OUT: [out-h1 |]
+== h2: C:\WS\TK.EXE h2 /o
+dos h2
+wsx h2: wait=0 exit code=0
+file H2.OUT: [dos-h2 |]
+done

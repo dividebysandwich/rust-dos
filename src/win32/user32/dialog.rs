@@ -1932,6 +1932,12 @@ fn modal_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if t.var(C_PAGES) != 0 {
                 kernel32::free_pages(cpu, t.var(C_PAGES));
             }
+            // A message box that was up leaves no error, and one that
+            // couldn't be shown leaves the last error alone
+            // (fixtures/probe-mfc42-string-list, probe-mfc42-window-slots).
+            if t.var(C_MODE) & M_MSGBOX != 0 && t.var(C_RESULT) != 0 {
+                set_error(cpu, 0);
+            }
             Next::Done(t.var(C_RESULT))
         }
         _ => Next::Done(0),

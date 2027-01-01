@@ -527,6 +527,7 @@ static APIS: &[Api] = &[
     stdcall("VarR8FromDec", 220, 2, decimal::var_r8_from_dec),
     stdcall("VarI1FromI2", 245, 2, variant::var_i1_from_i2),
     stdcall("OleCreatePropertyFrame", 417, 11, ole_create_property_frame),
+    stdcall("VarDateFromStr", 94, 4, variant::var_date_from_str),
 ];
 
 /// OleCreatePropertyFrame(...): a stand-in for the dialog with an
@@ -1156,13 +1157,25 @@ fn sys_alloc_string_byte_len(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// SysReAllocString(place, text): a new BSTR at `place`, the old freed.
+/// With no text (NULL) it leaves none there
+/// (`fixtures/probe-bstr-realloc`).
 fn sys_realloc_string(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[place, text] = args else { unreachable!() };
-    let n = if text == 0 { 0 } else { wide_len(cpu, text) };
+    if text == 0 && place != 0 && cpu.bus.guest_probe(place, 4, true) {
+        let old = cpu.bus.guest_read_32(place);
+        cpu.bus.guest_write_32(place, 0);
+        free(cpu, old);
+        return Some(1);
+    }
+    let n = wide_len(cpu, text);
     realloc(cpu, place, text, n)
 }
 
-/// SysReAllocStringLen(place, text, characters).
+/// SysReAllocStringLen(place, text, characters). With no text (NULL), the
+/// string keeps its own, as far as the new length goes
+/// (`fixtures/probe-bstr-realloc`): Visual Basic 5 shortens the value of an
+/// environment variable that way, and its setup program asked for the free
+/// space of a drive without a letter (#4356).
 fn sys_realloc_string_len(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[place, text, n] = args else {
         unreachable!()
@@ -1177,13 +1190,30 @@ fn realloc(cpu: &mut Cpu, place: u32, text: u32, n: u32) -> Option<u32> {
     if place == 0 || !cpu.bus.guest_probe(place, 4, true) {
         return Some(0);
     }
+    let old = cpu.bus.guest_read_32(place);
+    let mut kept = Vec::new();
+    if text == 0 && old != 0 {
+        let len = byte_len(cpu, old).min(2 * n) as usize;
+        if !cpu.bus.guest_probe(old, len, false) {
+            return None;
+        }
+        kept.resize(len, 0);
+        cpu.bus.guest_read_bytes(old, &mut kept);
+    }
     let new = alloc(cpu, text, 2 * n);
     if new == 0 {
         return Some(0);
     }
-    let old = cpu.bus.guest_read_32(place);
-    free(cpu, old);
+    cpu.bus.guest_write_bytes(new, &kept);
     cpu.bus.guest_write_32(place, new);
+    // A page the system has to bring in makes the call run again, which
+    // has to find the old string at `place`: it is freed only once every
+    // page was there.
+    if cpu.bus.guest_faulted() {
+        free(cpu, new);
+        return None;
+    }
+    free(cpu, old);
     Some(1)
 }
 

@@ -424,6 +424,9 @@ pub(crate) fn one(
     // What the [launch] that --game-program replaces has of the installer
     // and the patches.
     let mut replaced = None;
+    // A [launch] that has an installer and no game yet: its lines stay, for
+    // the game that the almanac or --game-program names.
+    let mut waiting: Option<Launch> = None;
     let mut earlier_installer = None;
     // Commands to split into setup lines and a [launch], with the file
     // they come from.
@@ -437,6 +440,8 @@ pub(crate) fn one(
     if let Some(path) = existing.filter(|p| p.is_file()) {
         let bytes = std::fs::read(&path).map_err(|e| format!("{}: {}", path.display(), e))?;
         let text = rust_dos::dosstr::decode_cp437(&bytes);
+        // A byte order mark would hide a header on the first line.
+        let text = text.trim_start_matches('\u{FEFF}').to_string();
         let own = make_config::settings_of(&text).into_iter();
         let (defaults, own): (Vec<_>, Vec<_>) = own.partition(almanac::is_default_machine);
         unnamed = defaults;
@@ -449,7 +454,8 @@ pub(crate) fn one(
         // A [launch] with a mistake reads as none: its [autoexec] lines
         // alone would then replace it, and the game would no longer start.
         let has_launch = text.lines().any(|l| l.trim().eq_ignore_ascii_case("[launch]"));
-        if has_launch && parsed.launch.is_none() && make.game_program.is_none() {
+        let reads = parsed.launch.is_some() || parsed.installs.is_some();
+        if has_launch && !reads && make.game_program.is_none() {
             return Err(format!(
                 "{}: its [launch] can't be read ({}): fix it, or give --game-program",
                 path.display(),
@@ -465,6 +471,7 @@ pub(crate) fn one(
             })?;
             replaced = Some(had);
         }
+        waiting = parsed.installs;
         match (parsed.launch, &make.game_program) {
             // A [launch] there already, as make-config writes it: it, after
             // the [autoexec] lines as they are.
@@ -497,6 +504,9 @@ pub(crate) fn one(
         }
     }
     let recommended = stored.as_ref().and_then(|launch| launch.installer.as_deref());
+    // The player wrote the installer of a [launch] that waits for its game:
+    // the almanac's doesn't take its place, as in one that has a game.
+    let explicit = explicit.or_else(|| waiting.as_ref()?.installer.clone());
     let (installer, installers) =
         select_installer(explicit, recommended, earlier_installer, &found);
     // A disc menu and its setup can be for different systems. Use the
@@ -535,6 +545,34 @@ pub(crate) fn one(
         Some(d) => d.exits,
         None => make.profile == Profile::Exo,
     };
+    // The [launch] of the game's program, with the options over the folder,
+    // the arguments and the exit that a section without a game has for it.
+    let kept = waiting.clone().unwrap_or_default();
+    let launch_of = |program: String, installer: Option<String>| Launch {
+        game: program,
+        folder: game_folder.clone().unwrap_or_else(|| kept.folder.clone()),
+        installer,
+        args: match &make.game_args {
+            Some(args) => Some(args.clone()).filter(|a| !a.is_empty()),
+            None => kept.args.clone(),
+        },
+        exit: make.exit.unwrap_or(exits || kept.exit),
+        ..Launch::default()
+    };
+    // Running the installer alone, as a [launch] without a game does or as
+    // the lines make-config writes do.
+    let install_only = |installer: String| {
+        let start = match &waiting {
+            Some(had) => {
+                let mut launch = launch_of(String::new(), Some(installer.clone()));
+                launch.exit = make.exit.unwrap_or(had.exit);
+                launch.keep_setup(had);
+                Start::Launch(launch)
+            }
+            None => Start::Installer(installer.clone()),
+        };
+        (start, Outcome::InstallerOnly(installer))
+    };
     let (start, outcome) = match (from_existing, &make.game_program, installer) {
         (Some(Ok(split)), _, installer) => {
             game.setup = split.setup;
@@ -549,8 +587,8 @@ pub(crate) fn one(
                 launch.installer = installer;
                 launch.installer_args = None;
             }
-            if let Some(folder) = game_folder {
-                launch.folder = folder;
+            if let Some(folder) = &game_folder {
+                launch.folder.clone_from(folder);
             }
             (Start::Launch(launch), Outcome::Launch)
         }
@@ -565,14 +603,7 @@ pub(crate) fn one(
             (Start::Autoexec(lines), Outcome::OwnStart)
         }
         (None, Some(program), installer) => {
-            let mut launch = Launch {
-                game: launch::dos_path(program)?,
-                folder: game_folder.flatten(),
-                installer,
-                args: make.game_args.clone().filter(|a| !a.is_empty()),
-                exit: make.exit.unwrap_or(exits),
-                ..Launch::default()
-            };
+            let mut launch = launch_of(launch::dos_path(program)?, installer);
             if let Some(had) = &replaced {
                 launch.keep_setup(had);
             }
@@ -589,18 +620,15 @@ pub(crate) fn one(
         // installer runs alone.
         (None, None, installer) if stored.is_some() => {
             let stored = stored.unwrap_or_default();
-            let what = match (&stored.installer, &make.installer) {
-                (Some(_), None) => "the game's program and its installer",
+            let own_installer = make.installer.is_some() || waiting.is_some();
+            let what = match &stored.installer {
+                Some(_) if !own_installer => "the game's program and its installer",
                 _ => "the game's program",
             };
-            let launch = Launch {
-                game: stored.game,
-                folder: game_folder.flatten(),
-                installer,
-                args: make.game_args.clone().filter(|a| !a.is_empty()),
-                exit: make.exit.unwrap_or(exits),
-                ..Launch::default()
-            };
+            let mut launch = launch_of(stored.game, installer);
+            if let Some(had) = &waiting {
+                launch.keep_setup(had);
+            }
             match make_config::launch_problem(&launch) {
                 None => {
                     game.comments
@@ -610,15 +638,13 @@ pub(crate) fn one(
                 Some(problem) => {
                     notes.push(Note::LaunchProblem(problem));
                     match launch.installer {
-                        Some(i) => (Start::Installer(i.clone()), Outcome::InstallerOnly(i)),
+                        Some(i) => install_only(i),
                         None => (Start::Prompt, Outcome::Prompt),
                     }
                 }
             }
         }
-        (None, None, Some(installer)) => {
-            (Start::Installer(installer.clone()), Outcome::InstallerOnly(installer))
-        }
+        (None, None, Some(installer)) => install_only(installer),
         (None, None, None) => (Start::Prompt, Outcome::Prompt),
     };
     let installer_taken = match &start {
@@ -822,6 +848,56 @@ mod tests {
         let (chosen, choices) = select_installer(Some(menu.into()), Some(setup), None, &found);
         assert_eq!(chosen.as_deref(), Some(menu));
         assert_eq!(choices, [menu, setup]);
+    }
+
+    /// A [launch] whose game isn't installed yet keeps the lines that its
+    /// player wrote for the game, with the options over them, while it
+    /// waits and once --game-program names the game.
+    #[test]
+    fn a_launch_that_waits_for_its_game_keeps_its_lines() {
+        let dir = crate::test_dir::path("launch-without-game");
+        std::fs::create_dir_all(&dir).unwrap();
+        let conf = "[launch]\ngame=\ninstaller=D:\\SETUP.EXE\ninstaller_args=/S\n\
+                    folder=C:\\DATA\nargs=-w\nexit=true\npatch=D:\\P.EXE\n";
+        std::fs::write(dir.join("rust-dos.conf"), conf).unwrap();
+        let made = |program: Option<&str>, args: Option<&str>, exit: Option<bool>| {
+            let make = MakeConfigArgs {
+                profile: Profile::Package,
+                dir: dir.clone(),
+                name: None,
+                year: None,
+                slug: None,
+                program: None,
+                offline: true,
+                discs: Vec::new(),
+                installed: None,
+                game_program: program.map(str::to_string),
+                game_folder: None,
+                installer: None,
+                game_args: args.map(str::to_string),
+                exit,
+                config_dir: None,
+                force: false,
+                all: false,
+                dry_run: true,
+            };
+            let made = one(None, &make, &dir, false, &mut Vec::new()).unwrap();
+            rust_dos::config::parse(&made.files[0].text, &dir, None)
+        };
+        let had = rust_dos::config::parse(conf, &dir, None).installs.unwrap();
+        assert_eq!(made(None, None, None).installs, Some(had.clone()));
+        let changed = Launch {
+            args: Some("-x".into()),
+            exit: false,
+            ..had.clone()
+        };
+        assert_eq!(made(None, Some("-x"), Some(false)).installs, Some(changed));
+        let game = r"C:\G\G.EXE";
+        let named = Launch {
+            game: game.into(),
+            ..had
+        };
+        assert_eq!(made(Some(game), None, None).launch, Some(named));
     }
 
     #[test]

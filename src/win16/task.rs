@@ -243,7 +243,9 @@ pub struct Spawned {
 
 /// Start the program at `path` with `arguments` as a new task, shown as
 /// `show` says, from the task `parent` (0 for a Win32 program): the
-/// Win16 process is made if there is none. Fails with a message.
+/// Win16 process is made if there is none. The task's environment is
+/// `environment`, as on Windows 98 SE (case b3 of
+/// fixtures/probe-dos-starts-windows). Fails with a message.
 pub fn spawn(
     cpu: &mut Cpu,
     path: &str,
@@ -252,9 +254,11 @@ pub fn spawn(
     parent: u16,
     environment: Vec<String>,
 ) -> Result<Spawned, String> {
-    let made = ensure_process(cpu, environment)?;
-    let created = load_program(cpu, path)
-        .and_then(|(index, inits)| create_task(cpu, index, &inits, arguments, show, parent));
+    let made = ensure_process(cpu, environment.clone())?;
+    let created = with_environment(cpu, environment, |cpu| {
+        load_program(cpu, path)
+            .and_then(|(index, inits)| create_task(cpu, index, &inits, arguments, show, parent))
+    });
     match created {
         Ok(i) => Ok(spawned(cpu, i)),
         Err(e) => {
@@ -264,6 +268,23 @@ pub fn spawn(
             Err(e)
         }
     }
+}
+
+/// `run` with `environment` in the place of the Win16 process's, if there is
+/// one: a task made meanwhile gets it, and modules are looked for on its
+/// PATH.
+fn with_environment<T>(
+    cpu: &mut Cpu,
+    environment: Vec<String>,
+    run: impl FnOnce(&mut Cpu) -> T,
+) -> T {
+    if super::win16_ref(cpu).is_none() {
+        return run(cpu);
+    }
+    let shared = std::mem::replace(&mut super::win16(cpu).environment, environment);
+    let result = run(cpu);
+    super::win16(cpu).environment = shared;
+    result
 }
 
 /// What `spawn` made of the task at `i` in `State::tasks`.
@@ -1633,6 +1654,56 @@ pub const EXEC_BY_WIN_EXEC: u32 = 2;
 /// which gives the caller what `exec` would have.
 pub const EXEC_BOOTING: u16 = 0xFFFF;
 
+/// The environment of the running task, from the block that its PDB names
+/// at 2Ch (GetDOSEnvironment's), which a Win32 program that it starts gets,
+/// as on Windows 98 SE (cases q2 and q5 of
+/// fixtures/probe-dos-starts-windows). The Win16 process's where there is no
+/// task or block.
+fn caller_environment(cpu: &Cpu) -> Vec<String> {
+    let psp = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].psp);
+    let block = match psp {
+        0 => 0,
+        _ => super::read_16(cpu, super::lin(cpu, psp, 0x2C)),
+    };
+    if block == 0 {
+        return super::win16_ref(cpu).map_or(Vec::new(), |p| p.environment.clone());
+    }
+    environment_at(cpu, block)
+}
+
+/// The strings of the environment that starts the segment of the selector
+/// `block`.
+fn environment_at(cpu: &Cpu, block: u16) -> Vec<String> {
+    // An environment is at most 32 KB.
+    let bytes = super::peek_upto(cpu, super::lin(cpu, block, 0), 0x8000);
+    bytes
+        .split(|&b| b == 0)
+        .take_while(|entry| !entry.is_empty())
+        .map(crate::dosstr::from_bytes)
+        .collect()
+}
+
+/// The environment that LoadModule's or EXEC's parameter block gives a
+/// Win16 program with `selector`: None for 0. A selector that isn't there
+/// stands for the system's, which is our choice. On Windows 98 SE a freed
+/// block still had its variables (cases ya and yd of
+/// fixtures/probe-dos-starts-windows).
+pub(super) fn given_environment(cpu: &Cpu, selector: u16) -> Option<Vec<String>> {
+    let there = super::segment_room(cpu, (selector as u32) << 16) != 0;
+    match (selector, there) {
+        (0, _) => None,
+        (_, true) => Some(environment_at(cpu, selector)),
+        (_, false) => Some(system_environment(cpu, Vec::new())),
+    }
+}
+
+/// The environment of a Win16 program that a task with `environment` starts:
+/// the system's, as on Windows 98 SE (cases w2, q3, u1 and u3 of
+/// fixtures/probe-dos-starts-windows).
+fn system_environment(cpu: &Cpu, environment: Vec<String>) -> Vec<String> {
+    crate::win32::dosvm::system_environment(&cpu.bus.win32, &environment).to_vec()
+}
+
 /// WinExec and EXEC from the running task: the program at `path`, or
 /// found where LoadModule looks for it (`module::find_program`), as a new
 /// task, unless it is loaded already and not MULTIPLEDATA
@@ -1647,6 +1718,12 @@ pub const EXEC_BOOTING: u16 = 0xFFFF;
 /// (fixtures/probe-win16-self-loading). `exec` then gives
 /// `EXEC_BOOTING`, and once the loader is done the caller, `caller`,
 /// goes on at `resume` with the answer (`then_exec_booted`).
+///
+/// `own` is the environment that LoadModule's or EXEC's block names, which
+/// only a Win16 program gets, as on Windows 98 SE (cases u2 and u4 of
+/// fixtures/probe-dos-starts-windows). One that loads its own segments
+/// doesn't get it here, which no probe has tried.
+#[allow(clippy::too_many_arguments)]
 pub fn exec(
     cpu: &mut Cpu,
     path: &str,
@@ -1654,9 +1731,10 @@ pub fn exec(
     show: u16,
     resume: Context,
     caller: u32,
+    own: Option<Vec<String>>,
 ) -> Result<Started, u16> {
     let parent = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].handle);
-    let environment = super::win16_ref(cpu).map_or(Vec::new(), |p| p.environment.clone());
+    let environment = caller_environment(cpu);
     // A library that is loaded already is found by its name alone, even
     // for the path of another file: nothing starts then, whatever that file
     // is. Only WinExec and EXEC of a file that DOS runs by its extension start
@@ -1674,13 +1752,22 @@ pub fn exec(
             process: None,
         });
     }
-    let (path, file) = module::find_program(cpu, path).ok_or(2u16)?;
+    let found = with_environment(cpu, environment.clone(), |cpu| {
+        module::find_program(cpu, path)
+    });
+    let (path, file) = found.ok_or(2u16)?;
     // The module's path as Windows keeps it, whatever form the caller
     // gave: full, with backslashes (D:/METAL.EXE is D:\METAL.EXE), which
     // GetModuleFileName gives and the module's DLLs are looked for by.
     let path = cpu.bus.disk.qualify_path(&path).unwrap_or(path);
     // A DOS program starts in a DOS machine, as CreateProcessA starts
-    // one (win32/dosvm.rs).
+    // one (win32/dosvm.rs), but not with LoadModule, which gives 22 on
+    // Windows 98 SE (cases y1, y2 and Y5 of
+    // fixtures/probe-dos-starts-windows).
+    let by_load_module = caller == EXEC_BY_KERNEL && !pe::is_pe(&file);
+    if by_load_module && crate::win32::dosvm::is_program(&path, &file) {
+        return Err(22);
+    }
     if pe::is_pe(&file) || crate::win32::dosvm::is_program(&path, &file) {
         let (process, thread, pid) = exec_win32(cpu, &path, arguments, show, environment)?;
         let instance = if pe::is_pe(&file) {
@@ -1707,11 +1794,14 @@ pub fn exec(
             process: None,
         });
     }
-    let made = match ensure_process(cpu, environment) {
+    let own_given = own.is_some();
+    let environment = own.unwrap_or_else(|| system_environment(cpu, environment));
+    let made = match ensure_process(cpu, environment.clone()) {
         Ok(made) => made,
         Err(message) => return Err(exec_error(cpu, &path, &message)),
     };
-    let (index, inits) = match load_program(cpu, &path) {
+    let loaded = with_environment(cpu, environment.clone(), |cpu| load_program(cpu, &path));
+    let (index, inits) = match loaded {
         Ok(loaded) => loaded,
         Err(message) => {
             if made {
@@ -1722,14 +1812,21 @@ pub fn exec(
     };
     let module = cpu.bus.win32.win16.modules[index].handle;
     if module::needs_boot(cpu, module) {
-        let mut data = vec![caller, show as u32, parent as u32, module as u32];
+        // A program that loads its own segments gets its starter's
+        // environment for one that LoadModule or EXEC was given, not that
+        // one, and the system's without (cases l0, l1, i1 and l3 of
+        // SELFP16.EXE in fixtures/probe-dos-starts-windows).
+        let show = show as u32 | (own_given as u32) << 16;
+        let mut data = vec![caller, show, parent as u32, module as u32];
         data.push(inits.len() as u32);
         data.extend(inits.iter().map(|&h| h as u32));
         data.extend(crate::dosstr::to_bytes(arguments).into_iter().map(u32::from));
         module::boot(cpu, module, resume, thunk::THEN_EXEC_BOOTED, data);
         return Err(EXEC_BOOTING);
     }
-    let created = create_task(cpu, index, &inits, arguments, show, parent);
+    let created = with_environment(cpu, environment, |cpu| {
+        create_task(cpu, index, &inits, arguments, show, parent)
+    });
     exec_started(cpu, &path, created)
 }
 
@@ -1783,19 +1880,28 @@ pub fn then_exec_booted(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Conte
         return if caller == EXEC_BY_DOS {
             super::dos::exec_done(cpu, ctx, started).then_some(ctx.gpr[EAX])
         } else {
-            super::kernel::exec_result(cpu, *ctx, started, false)
+            super::kernel::exec_result(cpu, *ctx, started)
         };
     }
     let inits_end = (5 + count as usize).min(data.len());
     let inits: Vec<u16> = data[5..inits_end].iter().map(|&h| h as u16).collect();
     let bytes: Vec<u8> = data[inits_end..].iter().map(|&b| b as u8).collect();
     let arguments = crate::dosstr::from_bytes(&bytes);
+    let own_given = show >> 16 != 0;
     let (module, show, parent) = (module as u16, show as u16, parent as u16);
     let caller_task = super::current_task(cpu).map_or(0, |t| cpu.bus.win32.win16.tasks[t].handle);
     let (path, created) = match super::module_index(cpu, module) {
         Some(index) => {
             let path = cpu.bus.win32.win16.modules[index].path.clone();
-            let created = create_task(cpu, index, &inits, &arguments, show, parent);
+            let environment = caller_environment(cpu);
+            let environment = if own_given {
+                environment
+            } else {
+                system_environment(cpu, environment)
+            };
+            let created = with_environment(cpu, environment, |cpu| {
+                create_task(cpu, index, &inits, &arguments, show, parent)
+            });
             if let Ok(t) = created {
                 let owner = cpu.bus.win32.win16.tasks[t].handle;
                 give_segments(cpu, index, caller_task, owner);
@@ -1813,7 +1919,7 @@ pub fn then_exec_booted(cpu: &mut Cpu, value: u32, data: &[u32], ctx: &mut Conte
     if caller == EXEC_BY_DOS {
         super::dos::exec_done(cpu, ctx, started).then_some(ctx.gpr[EAX])
     } else {
-        super::kernel::exec_result(cpu, *ctx, started, false)
+        super::kernel::exec_result(cpu, *ctx, started)
     }
 }
 
@@ -1913,6 +2019,27 @@ pub fn exit(cpu: &mut Cpu, code: u16, ctx: &Context) {
     }
 }
 
+/// The Win16 process ends with `code`. Unless its last task's end ended it,
+/// tasks still run, as when one calls a function the system doesn't have
+/// (`win32::fatal`): they end with it, and their starters learn of it as
+/// from `end`. A DOS program that waits for one would never go on.
+pub fn process_ending(cpu: &mut Cpu, code: u32) {
+    let tasks = cpu.bus.win32.win16.tasks.iter();
+    // A Win32 process's client (`client_task`) has no process object.
+    let left = tasks.filter(|t| t.exit_code.is_none() && t.module != 0);
+    let left: Vec<u32> = left.map(|t| t.process_object).collect();
+    for id in left {
+        let objects = &mut cpu.bus.win32.objects;
+        if let Some(object) = objects.get_mut(id)
+            && let Kind::Process { exit_code, .. } = &mut object.kind
+        {
+            *exit_code = Some(code);
+        }
+        objects.release(id);
+        crate::win32::dosvm::children::process_ended(cpu, id);
+    }
+}
+
 /// The running task ends with exit code `code`: its windows, blocks and
 /// modules go, its starters learn of its end, and its thread ends, the
 /// Win16 process with the last task's.
@@ -1953,6 +2080,7 @@ pub fn end(cpu: &mut Cpu, code: u16) {
         *exit_code = Some(code as u32);
     }
     objects.release(task.process_object);
+    crate::win32::dosvm::children::process_ended(cpu, task.process_object);
     // The byte ranges it locked (INT 21h AH=5Ch) are free again. The
     // files its PDB's handles refer to close with its task database
     // (`dos::free_pdb`), as Windows closes an ending task's files. The

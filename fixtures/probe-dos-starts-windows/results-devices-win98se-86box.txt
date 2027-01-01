@@ -1,0 +1,218 @@
+GetVersion=C0000A04
+== t9: C:\WS\DEX.EXE t9 s C:\WS\CHC.EXE t9 0 7 /q
+console t9 starts: line=[C:\WS\CHC.EXE t9 0 7 /q] module=[C:\WS\CHC.EXE]
+  t9: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  t9: in=type2+console out=type2+console err=type2+console flags=0 show=0
+console t9 ends with 7
+  dos t9: rows with text: 0
+dos t9: EXEC returns after more than 1 s, AH=4Dh gives 0007
+wsx t9: wait=0 exit code=7
+== CHG: C:\WS\DEX.EXE x16 s C:\WS\CHG.EXE x16 0 7
+gui x16 starts: line=["C:\WS\CHG.EXE" x16 0 7] module=[C:\WS\CHG.EXE]
+  x16: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  x16: in=invalid out=invalid err=invalid flags=401 show=1
+  x16: window=1
+  x16: WriteFile to stdout=0 wrote=0 error=6
+gui x16 ends with 7
+  dos x16: rows with text: 0
+dos x16: EXEC returns after less than 1 s, AH=4Dh gives 0000
+wsx CHG: wait=0 exit code=0
+== CHC: C:\WS\DEX.EXE x17 s C:\WS\CHC.EXE x17 0 7
+console x17 starts: line=[C:\WS\CHC.EXE x17 0 7] module=[C:\WS\CHC.EXE]
+  x17: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  x17: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  x17: WriteFile to stdout=1 wrote=9 error=0
+console x17 ends with 7
+  dos x17: rows with text: 1
+dos x17: EXEC returns after less than 1 s, AH=4Dh gives 0007
+wsx CHC: wait=102 exit code=103
+  window [Finished - DEX]
+  window [Welcome to Windows 98]
+  window [Program Manager]
+  CHC: process WSX13.EXE
+  CHC: process WINOA386.MOD
+wsx CHC: TerminateProcess=1
+  afterwards: process WSX13.EXE
+== ALPHA: C:\WS\DEX.EXE x18 s C:\WS\ALPHA.EXE x18 0 7
+  dos x18: rows with text: 1
+dos x18: EXEC returns after less than 1 s, AH=4Dh gives 0001
+wsx ALPHA: wait=102 exit code=103
+  window [Finished - DEX]
+  window [Welcome to Windows 98]
+  window [Program Manager]
+  ALPHA: process WSX13.EXE
+  ALPHA: process WINOA386.MOD
+wsx ALPHA: TerminateProcess=1
+  afterwards: process WSX13.EXE
+  afterwards: process WINOA386.MOD
+== ALPHA5: C:\WS\DEX.EXE x19 s C:\WS\ALPHA5.EXE x19 0 7
+  dos x19: rows with text: 1
+dos x19: EXEC returns after less than 1 s, AH=4Dh gives 0005
+wsx ALPHA5: wait=102 exit code=103
+  window [Finished - DEX]
+  window [Welcome to Windows 98]
+  window [Program Manager]
+  ALPHA5: process WSX13.EXE
+  ALPHA5: process WINOA386.MOD
+wsx ALPHA5: TerminateProcess=1
+  afterwards: process WSX13.EXE
+== ALPHAG: C:\WS\DEX.EXE x20 s C:\WS\ALPHAG.EXE x20 0 7
+  dos x20: rows with text: 1
+dos x20: EXEC returns after less than 1 s, AH=4Dh gives 0001
+wsx ALPHAG: wait=102 exit code=103
+  window [Finished - DEX]
+  window [Welcome to Windows 98]
+  window [Program Manager]
+  ALPHAG: process WSX13.EXE
+  ALPHAG: process WINOA386.MOD
+wsx ALPHAG: TerminateProcess=1
+  afterwards: process WSX13.EXE
+  afterwards: process WINOA386.MOD
+== NODLL: C:\WS\DEX.EXE x21 s C:\WS\NODLL.EXE x21 0 7
+  dos x21: rows with text: 0
+dos x21: EXEC returns after more than 1 s, AH=4Dh gives 0008
+wsx NODLL: wait=0 exit code=8
+== NODLLG: C:\WS\DEX.EXE x22 s C:\WS\NODLLG.EXE x22 0 7
+  dos x22: rows with text: 3
+dos x22: EXEC returns after less than 1 s, AH=4Dh gives 00FF
+  dialog box [Error Starting Program]: OK
+wsx NODLLG: wait=102 exit code=103
+  window [Error Starting Program]
+  window [Finished - DEX]
+  window [Welcome to Windows 98]
+  window [Program Manager]
+  NODLLG: process WSX13.EXE
+  NODLLG: process WINOA386.MOD
+wsx NODLLG: TerminateProcess=1
+  afterwards: process WSX13.EXE
+  afterwards: process WINOA386.MOD
+== NOFUNC: C:\WS\DEX.EXE x23 s C:\WS\NOFUNC.EXE x23 0 7
+  dos x23: rows with text: 0
+dos x23: EXEC returns after more than 1 s, AH=4Dh gives 0008
+wsx NOFUNC: wait=0 exit code=8
+== HALF: C:\WS\DEX.EXE x24 s C:\WS\HALF.EXE x24 0 7
+  dialog box [Half]: OK
+  dialog box [Error Starting Program]: OK
+  dos x24: rows with text: 0
+dos x24: EXEC returns after more than 1 s, AH=4Dh gives 0008
+wsx HALF: wait=0 exit code=8
+== HALFG: C:\WS\DEX.EXE x25 s C:\WS\HALFG.EXE x25 0 7
+  dialog box [Halfg]: OK
+  dialog box [Error Starting Program]: OK
+  dos x25: rows with text: 1
+dos x25: EXEC returns after more than 1 s, AH=4Dh gives 00FF
+wsx HALFG: wait=102 exit code=103
+  window [Finished - DEX]
+  window [Welcome to Windows 98]
+  window [Program Manager]
+  HALFG: process WSX13.EXE
+  HALFG: process WINOA386.MOD
+wsx HALFG: TerminateProcess=1
+  afterwards: process WSX13.EXE
+  afterwards: process WINOA386.MOD
+== HALFW: C:\WS\DEX.EXE x26 s C:\WS\HALFW.EXE x26 0 7
+  dos x26: rows with text: 1
+dos x26: EXEC returns after more than 1 s, AH=4Dh gives 00FF
+wsx HALFW: wait=102 exit code=103
+  window [Finished - DEX]
+  window [Welcome to Windows 98]
+  window [Program Manager]
+  HALFW: process WSX13.EXE
+  HALFW: process WINOA386.MOD
+wsx HALFW: TerminateProcess=1
+  afterwards: process WSX13.EXE
+== Z7: COMMAND.COM /C C:\WS\Z7.BAT
+console z7 starts: line=[C:\WS\CHC.EXE z7 0 0 /r /ci ] module=[C:\WS\CHC.EXE]
+  z7: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  z7: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  z7: WriteFile to stdout=1 wrote=8 error=0
+  z7: WriteConsoleInputA=1 wrote=10
+  z7: ReadFile of stdin=1 [keys]
+console z7 ends with 0
+dos z7-end
+wsx Z7: wait=0 exit code=0
+== Z8: COMMAND.COM /C C:\WS\Z8.BAT
+console z8 starts: line=[C:\WS\CHC.EXE z8 0 0 /r /ci] module=[C:\WS\CHC.EXE]
+  z8: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  z8: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  z8: WriteFile to stdout=1 wrote=8 error=0
+  z8: WriteConsoleInputA=1 wrote=10
+  z8: ReadFile of stdin=1 [keys]
+console z8 ends with 0
+dos z8-end
+wsx Z8: wait=0 exit code=0
+== Z4: COMMAND.COM /C C:\WS\Z4.BAT
+gui z4 starts: line=["C:\WS\CHG.EXE" z4 1000 0 ] module=[C:\WS\CHG.EXE]
+  z4: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  z4: in=invalid out=invalid err=invalid flags=401 show=1
+  z4: window=1
+  z4: WriteFile to stdout=0 wrote=0 error=6
+dos z4-end
+wsx Z4: wait=0 exit code=0
+gui z4 ends with 0
+== D9: COMMAND.COM /C C:\WS\D9.BAT
+console d9 starts: line=[C:\WS\CHC.EXE d9 0 0 ] module=[C:\WS\CHC.EXE]
+  d9: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  d9: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  d9: WriteFile to stdout=1 wrote=8 error=0
+console d9 ends with 0
+  dos: out-d9 on the text screen: yes
+dos d9-end
+wsx D9: wait=0 exit code=0
+== D6: COMMAND.COM /C C:\WS\D6.BAT
+console d6 starts: line=[C:\WS\CHC.EXE d6 0 0 ] module=[C:\WS\CHC.EXE]
+  d6: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  d6: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  d6: WriteFile to stdout=1 wrote=8 error=0
+console d6 ends with 0
+  dos: out-d6 on the text screen: no
+dos d6-end
+wsx D6: wait=0 exit code=0
+== D7: COMMAND.COM /C C:\WS\D7.BAT
+console d7 starts: line=[C:\WS\CHC.EXE d7 0 0 ] module=[C:\WS\CHC.EXE]
+  d7: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  d7: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  d7: WriteFile to stdout=1 wrote=8 error=0
+console d7 ends with 0
+  dos: out-d7 on the text screen: no
+dos d7-end
+wsx D7: wait=0 exit code=0
+== D8: COMMAND.COM /C C:\WS\D8.BAT
+console d8 starts: line=[C:\WS\CHC.EXE d8 0 0 ] module=[C:\WS\CHC.EXE]
+  d8: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  d8: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  d8: WriteFile to stdout=1 wrote=8 error=0
+console d8 ends with 0
+wsx D8: wait=102 exit code=103
+  window [MS-DOS Prompt]
+  window [Welcome to Windows 98]
+  window [Program Manager]
+  D8: process WSX13.EXE
+  D8: process WINOA386.MOD
+wsx D8: TerminateProcess=1
+  afterwards: process WSX13.EXE
+== DA: COMMAND.COM /C C:\WS\DA.BAT
+console da starts: line=[C:\WS\CHC.EXE da 0 0 ] module=[C:\WS\CHC.EXE]
+  da: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  da: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  da: WriteFile to stdout=1 wrote=8 error=0
+console da ends with 0
+wsx DA: wait=102 exit code=103
+  window [MS-DOS Prompt]
+  window [Welcome to Windows 98]
+  window [Program Manager]
+  DA: process WSX13.EXE
+  DA: process WINOA386.MOD
+wsx DA: TerminateProcess=1
+  afterwards: process WSX13.EXE
+== DB: COMMAND.COM /C C:\WS\DB.BAT
+console db starts: line=[C:\WS\CHC.EXE db 0 0 /r /ci ] module=[C:\WS\CHC.EXE]
+  db: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  db: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  db: WriteFile to stdout=1 wrote=8 error=0
+  db: WriteConsoleInputA=1 wrote=10
+  db: ReadFile of stdin=1 [keys]
+console db ends with 0
+dos db-end
+wsx DB: wait=0 exit code=0
+done

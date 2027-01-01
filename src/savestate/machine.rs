@@ -5,11 +5,13 @@ use super::{Reader, Result, State, Writer, owners};
 use crate::cpu::Cpu;
 use std::sync::OnceLock;
 
-const CPU_VERSION: u16 = 4;
-/// The CPU versions this rust-dos loads: its own, and 3, whose batch
-/// frames don't keep the ECHO a CALLed file began with
-/// (`batch::Frame::echo_before`).
-const CPU_LOADS: [u16; 2] = [3, CPU_VERSION];
+const CPU_VERSION: u16 = 5;
+/// The CPU versions this rust-dos loads: its own, 4, whose secondary
+/// COMMAND.COMs have no environment of their own
+/// (`command_com::ENVIRONMENT_SAVED`) and which doesn't have where a
+/// service waits (`cpu::WAITS_SAVED`), and 3, whose batch frames don't keep
+/// the ECHO a CALLed file began with (`batch::Frame::echo_before`).
+const CPU_LOADS: [u16; 3] = [3, 4, CPU_VERSION];
 const ENV_VERSION: u16 = 1;
 const SEP_VERSION: u16 = 1;
 const SSE_VERSION: u16 = 1;

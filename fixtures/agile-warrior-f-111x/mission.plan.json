@@ -1,0 +1,177 @@
+{
+ "cycles": 100000,
+ "start_time": "1999-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "installed",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "software": {
+   "window": "none",
+   "renderer": [
+    "video.voodoo.opengl",
+    false
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "program",
+     "video.width",
+     "video.height"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 4000,
+   "input": [
+    {
+     "type": "type",
+     "text": "C:\nCD \\GAMES\\AGILEW~1\nAW\n"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "57e4095bf4bc419cfcfb5df8",
+     "label": "setup",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "setup",
+    "ms": 1000,
+    "limit_ms": 30000
+   },
+   "shot": "setup",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 248,
+     "y": 380
+    },
+    {
+     "type": "wait_frame",
+     "hash": "8185564e294c1c1b98d5da60",
+     "label": "joystick",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "joystick",
+    "ms": 1000,
+    "limit_ms": 50000
+   },
+   "shot": "joystick",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 322,
+     "y": 266
+    },
+    {
+     "type": "wait_frame",
+     "hash": "62bdcb5f78c464dd17a3e9ec",
+     "label": "menu",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 1000,
+    "limit_ms": 80000
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 150
+    },
+    {
+     "type": "wait_frame",
+     "hash": "5d0de15e920687dc9e609a45",
+     "label": "map",
+     "timeout_ms": 20000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "map",
+    "ms": 1000,
+    "limit_ms": 100000
+   },
+   "shot": "map",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 150
+    },
+    {
+     "type": "wait",
+     "ms": 6000
+    },
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 150
+    },
+    {
+     "type": "wait_frame",
+     "hash": "ff51f659a23ccf18e4041fff",
+     "label": "mission",
+     "timeout_ms": 60000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "mission",
+    "ms": 0,
+    "limit_ms": 170000
+   },
+   "shot": "mission"
+  },
+  {
+   "after": {
+    "wait": "mission",
+    "ms": 5000,
+    "limit_ms": 175000
+   },
+   "shot": "flight-5"
+  },
+  {
+   "after": {
+    "wait": "mission",
+    "ms": 20000,
+    "limit_ms": 190000
+   },
+   "shot": "flight-20"
+  },
+  {
+   "after": {
+    "wait": "mission",
+    "ms": 60000,
+    "limit_ms": 230000
+   },
+   "shot": "flight-60"
+  }
+ ]
+}

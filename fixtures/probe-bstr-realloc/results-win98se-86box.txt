@@ -1,0 +1,37 @@
+OLEAUT32.DLL (BSTR32.EXE)
+Len, NULL, 0: 1, length 0, "", end 0
+Len, NULL, 1: 1, length 1, "A", end 0
+Len, NULL, 4: 1, length 4, "ABCD", end 0
+Len, NULL, 7: 1, length 7, "ABCDEFG", end 0
+Len, NULL, 8: 1, length 8, "ABCDEFGH", end 0
+Len, NULL, 9: 1, length 9, "ABCDEFGH" and more, end 0
+Len, NULL, 12: 1, length 12, "ABCDEFGH" and more, end 0
+Len, NULL, 100: 1, length 100, "ABCDEFGH" and more, end 0
+Len, NULL, 5000: 1, length 5000, "ABCDEFGH" and more, end 0
+Len, itself, 4: 1, length 4, "ABCD", end 0
+Len, itself from 2, 4: 1, length 4, "CDEF", end 0
+Len, xyz, 3: 1, length 3, "xyz", end 0
+Len, no string, xyz, 3: 1, length 3, "xyz", end 0
+Len, no string, NULL, 3: 1, length 3, "" and more, end 0
+String, xyz: 1, length 3, "xyz", end 0
+String, NULL: 1, NULL
+done
+
+OLE2DISP.DLL (BSTR16.EXE)
+Len, NULL, 0: 1, length 0, "", end 0
+Len, NULL, 1: 1, length 1, "A", end 0
+Len, NULL, 4: 1, length 4, "ABCD", end 0
+Len, NULL, 7: 1, length 7, "ABCDEFG", end 0
+Len, NULL, 8: 1, length 8, "ABCDEFGH", end 0
+Len, NULL, 9: 1, length 9, "ABCDEFGH" and more, end 0
+Len, NULL, 12: 1, length 12, "ABCDEFGH" and more, end 0
+Len, NULL, 100: 1, length 100, "ABCDEFGH" and more, end 0
+Len, NULL, 5000: 1, length 5000, "ABCDEFGH" and more, end 0
+Len, itself, 4: 1, length 4, "ABCD", end 0
+Len, itself from 2, 4: 1, length 4, "CDEF", end 0
+Len, xyz, 3: 1, length 3, "xyz", end 0
+Len, no string, xyz, 3: 1, length 3, "xyz", end 0
+Len, no string, NULL, 3: 1, length 3, "" and more, end 0
+String, xyz: 1, length 3, "xyz", end 0
+String, NULL: 1, NULL
+done

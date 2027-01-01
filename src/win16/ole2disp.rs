@@ -44,7 +44,7 @@ use crate::cpu::Cpu;
 use crate::dpmi::Context;
 use crate::win32::com::{E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, S_FALSE, S_OK};
 use crate::win32::nls::{self, LOCALE_USER_DEFAULT};
-use crate::win32::oleaut32::variant::{Out, Val, change, date_from_text, format_g};
+use crate::win32::oleaut32::variant::{Automation, Out, Val, change, date_from_text, format_g};
 
 const VT_EMPTY: u16 = 0;
 const VT_NULL: u16 = 1;
@@ -648,14 +648,28 @@ fn replace_bstr(cpu: &mut Cpu, heap: &mut Heap, pbstr: u32, text: &[u8]) -> Resu
     Ok(1)
 }
 
+/// SysReAllocString(pbstr, sz): with no text (NULL) it leaves no string
+/// there, as OLEAUT32's does (`fixtures/probe-bstr-realloc`).
 fn sys_realloc_string(cpu: &mut Cpu, args: &[u32], heap: &mut Heap) -> Result<u32, Stop> {
+    if args[1] == 0 && args[0] != 0 {
+        let old = super::read_32(cpu, args[0]);
+        drop_bstr(cpu, heap, old);
+        super::write_32(cpu, args[0], 0);
+        return Ok(1);
+    }
     let text = super::string_bytes(cpu, args[1], 0xFFF0);
     replace_bstr(cpu, heap, args[0], &text)
 }
 
+/// SysReAllocStringLen(pbstr, pch, cch): with no text (NULL) the string
+/// keeps its own, as far as the new length goes
+/// (`fixtures/probe-bstr-realloc`).
 fn sys_realloc_string_len(cpu: &mut Cpu, args: &[u32], heap: &mut Heap) -> Result<u32, Stop> {
     let len = args[2] as u16 as usize;
-    let mut text = if args[1] == 0 {
+    let mut text = if args[1] == 0 && args[0] != 0 {
+        let old = super::read_32(cpu, args[0]);
+        bstr_bytes(cpu, old)
+    } else if args[1] == 0 {
         Vec::new()
     } else {
         super::peek_upto(cpu, args[1], len)
@@ -929,7 +943,8 @@ fn date_from_ansi(cpu: &Cpu, text: &[u16], lcid: u32, flags: u32) -> Result<Out,
     let bytes = ansi(text);
     let bytes = bytes.split(|&byte| byte == 0).next().unwrap_or_default();
     let text = String::from_utf16_lossy(&nls::ansi(cpu).decode(bytes));
-    date_from_text(cpu, &text, lcid, flags).map(|date| Out::Bits(VT_DATE, date.to_bits()))
+    date_from_text(cpu, &text, lcid, flags, Automation::Win16)
+        .map(|date| Out::Bits(VT_DATE, date.to_bits()))
 }
 
 // VarXxxFromYyy.

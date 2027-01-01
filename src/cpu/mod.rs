@@ -33,6 +33,21 @@ pub const SHELL_STACK: u16 = 0x0F00;
 /// DOS path, its count word and its terminator.
 const MAX_PATH: usize = 128 + 3;
 
+/// The CPU section's version that added where a service waits
+/// (`Cpu::waits_at`).
+pub const WAITS_SAVED: u16 = 5;
+
+/// The value of the first variable `name`, in any case, in `environment`.
+/// SET adds its own, in capitals, after one that Windows names in small
+/// letters: on Windows 98 SE `%WINDIR%` stays Windows' folder after
+/// `SET WINDIR=C:\X` in a DOS box (cases v1 and v2 of
+/// fixtures/probe-dos-starts-windows).
+pub fn variable<'a>(environment: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    let mut variables = environment.iter();
+    let found = variables.find(|(n, _)| n.eq_ignore_ascii_case(name));
+    found.map(|(_, value)| value.as_str())
+}
+
 /// Where a program goes (see `load_executable`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Placement {
@@ -638,6 +653,11 @@ pub struct Cpu {
     /// What a built-in command prints while its output is redirected
     /// (`>file`), instead of the screen.
     pub stdout_capture: Option<Vec<u8>>,
+    /// The entries in DOS's file table for the standard input, output and
+    /// error of the secondary COMMAND.COM whose command line runs, where
+    /// they aren't the console: it reads its lines there, and what it and
+    /// its built-in commands print goes there.
+    pub shell_files: [Option<u16>; 3],
     /// The host's terminal as the console (`rust-dos run`): what DOS
     /// prints goes to it as well as to the screen.
     pub host_console: Option<HostConsole>,
@@ -732,6 +752,11 @@ pub struct Cpu {
     /// Set by a BIOS or DOS service that has to wait (for a keystroke): the
     /// service trap runs again instead of returning to the caller.
     pub hle_retry: bool,
+    /// The CS and EIP of the trap of the BIOS or DOS service that had to
+    /// wait last and runs again, and whether it waits for a key
+    /// (`waiting_service`). `hle_retry` and `idle` say so only until the
+    /// trap is done.
+    pub waits_at: crate::savestate::Since<WAITS_SAVED, Option<(u16, u32, bool)>>,
     /// The core that runs instructions, see `dynamic_active`.
     pub core: CoreMode,
     /// A program switched to protected mode since it started: `cycles=auto`
@@ -960,6 +985,7 @@ impl Cpu {
             secondary_shells: Vec::new(),
             secondary: None,
             stdout_capture: None,
+            shell_files: [None; 3],
             host_console: None,
             post_mode: crate::post::PostMode::Off,
             stdin_redirect: None,
@@ -1007,6 +1033,7 @@ impl Cpu {
             exception_places_per_vector: [0; 32],
             idle: false,
             hle_retry: false,
+            waits_at: crate::savestate::Since(None),
             core: CoreMode::initial(),
             pm_latched: false,
             code386: 0,
@@ -1098,6 +1125,14 @@ impl Cpu {
     pub fn hle_wait(&mut self) {
         self.hle_retry = true;
         self.idle = true;
+    }
+
+    /// Whether the processor is at the trap of a BIOS or DOS service that
+    /// has to wait and runs again (`hle_wait`), and if so whether for a key.
+    pub fn waiting_service(&self) -> Option<bool> {
+        let here = (self.cs(), self.eip());
+        let (cs, eip, key) = (*self.waits_at)?;
+        ((cs, eip) == here).then_some(key)
     }
 
     /// Print with `print` on the screen only, not on the host's terminal
@@ -2710,23 +2745,25 @@ impl Cpu {
 
     /// A variable of the master environment.
     pub fn get_env(&self, name: &str) -> Option<&str> {
-        self.environment
-            .iter()
-            .find(|(n, _)| n.eq_ignore_ascii_case(name))
-            .map(|(_, v)| v.as_str())
+        variable(&self.environment, name)
     }
 
     /// Set a variable of the master environment, or remove it when `value`
     /// is empty. Names are upper case, as COMMAND.COM stores them. Returns
     /// false, changing nothing, when the environment would no longer fit
     /// in its area with a program's path after it: out of environment
-    /// space.
+    /// space. While a secondary COMMAND.COM runs a command line, they are
+    /// its own, in a block that grows (`command_com`).
     pub fn set_env(&mut self, name: &str, value: &str) -> bool {
         let name = name.to_ascii_uppercase();
         let existing = self.environment.iter().position(|(n, _)| *n == name);
         let old = existing.map_or(0, |i| name.len() + 2 + self.environment[i].1.len());
         let new = if value.is_empty() { 0 } else { name.len() + 2 + value.len() };
-        if new > old && self.environment_block("").len() - old + new + MAX_PATH > crate::dos_data::layout(&self.bus).environment_bytes() {
+        let room = match self.secondary {
+            Some(_) => crate::command_com::MAX_ENVIRONMENT,
+            None => crate::dos_data::layout(&self.bus).environment_bytes(),
+        };
+        if new > old && self.environment_block("").len() - old + new + MAX_PATH > room {
             return false;
         }
         match (existing, value.is_empty()) {

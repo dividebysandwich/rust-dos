@@ -1,0 +1,127 @@
+screen=00000000
+device=00000000
+viewport=00000000
+# triangles
+new: 0 (+0)
+clear=00000000
+clear: 0 (+0)
+empty: 0 (+0)
+a square: 2 (+2)
+again: 4 (+2)
+asked again: 4 (+0)
+update=00000000
+update: 4 (+0)
+after it: 6 (+2)
+there twice: 10 (+4)
+and one turned away: 14 (+4)
+and one behind: 16 (+2)
+partly beside: 18 (+2)
+beside: 18 (+0)
+before the front plane: 18 (+0)
+behind the back plane: 18 (+0)
+and one hidden: 22 (+4)
+wire: 24 (+2)
+unlit: 26 (+2)
+flat: 28 (+2)
+points: 30 (+2)
+a face of 3 corners
+ one: 31 (+1)
+ wire: 32 (+1)
+a face of 4 corners
+ one: 34 (+2)
+ wire: 36 (+2)
+a face of 8 corners
+ one: 42 (+6)
+ wire: 48 (+6)
+  function 0: 50
+  function 1: 50
+with a user visual: 50 (+2)
+and in a frame under it: 54 (+4)
+texture=00000000
+and a texture: 58 (+4)
+second viewport=00000000
+render=00000000
+in the second viewport: 60 (+2)
+tick=00000000
+tick: 64 (+4)
+another device=00000000
+ its count=64
+and the first one's: 66 (+2)
+ its count=66
+# reserve
+ReserveSpace(0, 0, 0)=00000000
+ then: vertices=0 faces=0 refs=1
+ GetVertices=00000000
+  vertices=0 normals=0 data=1
+ SetVertex faults
+ AddVertex=0
+ AddNormal=0
+ CreateFace=00000000
+ AddVertex of it=00000000 index=1
+ with a face: vertices=2 faces=1 refs=1
+ again, less=00000000
+ again, more=00000000
+ after them: vertices=2 faces=1 refs=1
+ GetVertices=88760316
+  first at 5 5 5
+ReserveSpace(4, 4, 2)=00000000
+ then: vertices=0 faces=0 refs=1
+ GetVertices=00000000
+  vertices=0 normals=0 data=1
+ SetVertex(0)=00000000
+ AddVertex=0
+ AddNormal=0
+ CreateFace=00000000
+ AddVertex of it=00000000 index=1
+ with a face: vertices=2 faces=1 refs=1
+ again, less=00000000
+ again, more=00000000
+ after them: vertices=2 faces=1 refs=1
+ GetVertices=88760316
+  first at 5 5 5
+ReserveSpace(100, 0, 0)=00000000
+ then: vertices=0 faces=0 refs=1
+ GetVertices=00000000
+  vertices=0 normals=0 data=1
+ SetVertex(0)=00000000
+ AddVertex=0
+ AddNormal=0
+ CreateFace=00000000
+ AddVertex of it=00000000 index=1
+ with a face: vertices=2 faces=1 refs=1
+ again, less=00000000
+ again, more=00000000
+ after them: vertices=2 faces=1 refs=1
+ GetVertices=88760316
+  first at 5 5 5
+ReserveSpace(0, 0, 100)=00000000
+ then: vertices=0 faces=0 refs=1
+ GetVertices=00000000
+  vertices=0 normals=0 data=1
+ SetVertex faults
+ AddVertex=0
+ AddNormal=0
+ CreateFace=00000000
+ AddVertex of it=00000000 index=1
+ with a face: vertices=2 faces=1 refs=1
+ again, less=00000000
+ again, more=00000000
+ after them: vertices=2 faces=1 refs=1
+ GetVertices=88760316
+  first at 5 5 5
+ReserveSpace(1, 1, 1)=00000000
+ then: vertices=0 faces=0 refs=1
+ GetVertices=00000000
+  vertices=0 normals=0 data=1
+ SetVertex(0)=00000000
+ AddVertex=0
+ AddNormal=0
+ CreateFace=00000000
+ AddVertex of it=00000000 index=1
+ with a face: vertices=2 faces=1 refs=1
+ again, less=00000000
+ again, more=00000000
+ after them: vertices=2 faces=1 refs=1
+ GetVertices=88760316
+  first at 5 5 5
+done

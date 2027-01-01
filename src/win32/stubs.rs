@@ -443,8 +443,8 @@ pub fn stub_address(dll: usize, api: usize) -> u32 {
 fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
     match dll.name {
         // Roots, frames and devices, then viewports, lights and arrays in
-        // the second RX page, and mesh builders, user visuals and
-        // faces in the third.
+        // the second RX page, and mesh builders, user visuals, faces and
+        // arrays of faces in the third.
         "D3DRM.DLL" => &[
             (56, 1),
             (64, 3),
@@ -456,6 +456,7 @@ fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
             (361, 32),
             (385, 39),
             (459, 44),
+            (501, 51),
         ],
         "DSOUND.DLL" => &[(77, 7)],
         // Through CoFileTimeNow, before the menu descriptor exports, and
@@ -463,8 +464,10 @@ fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
         "OLE32.DLL" => &[(177, 9), (191, 10)],
         // Through VarI1FromI2, before OleCreatePropertyFrame: the fonts,
         // pictures and type libraries of states saved before it point at
-        // the vtables there.
-        "OLEAUT32.DLL" => &[(307, 16)],
+        // the vtables there. Then through OleCreatePropertyFrame, before
+        // VarDateFromStr, which moves no vtable: the entry gives a state
+        // saved between the two the new stub.
+        "OLEAUT32.DLL" => &[(307, 16), (308, 16)],
         // Through Instrument_SetPatch, before IKsControl's methods.
         "DMUSIC.DLL" => &[(63, 9)],
         // Through DisplayDialogProc, before the Internet shortcut's

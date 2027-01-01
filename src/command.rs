@@ -483,7 +483,7 @@ const PAUSE_PROMPT: &str = "Press any key to continue . . .";
 /// Print DIR's lines: all of them, or with /P (unless the output goes to a
 /// file) a screenful, and the shell waits for a key for the next.
 fn show_dir(cpu: &mut Cpu, lines: Vec<String>, pause: bool, continuing: Option<String>) {
-    if !pause || cpu.stdout_capture.is_some() {
+    if !pause || cpu.stdout_capture.is_some() || cpu.shell_files[1].is_some() {
         for line in &lines {
             print_string(cpu, &format!("{}\r\n", line));
         }
@@ -725,6 +725,8 @@ impl ShellCommand for ClsCommand {
         // ESC[2J there, and the screen stays as it is.
         if let Some(captured) = cpu.stdout_capture.as_mut() {
             captured.extend_from_slice(b"\x1B[2J");
+        } else if cpu.shell_files[1].is_some() {
+            crate::video::print_console(cpu, b"\x1B[2J");
         } else {
             crate::video::console_clear(cpu);
         }

@@ -24,7 +24,7 @@ use std::rc::Rc;
 
 crate::state_enum!(CharDevice {
     CharDevice::Nul, CharDevice::Con, CharDevice::Emm, CharDevice::Com1, CharDevice::Com2, CharDevice::Com3,
-    CharDevice::Com4, CharDevice::Prn,
+    CharDevice::Com4, CharDevice::Prn, CharDevice::Pipe,
 });
 
 /// An open file as saved: its entry in the file table and how many

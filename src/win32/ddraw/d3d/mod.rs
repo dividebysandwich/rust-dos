@@ -28,6 +28,7 @@
 //! 2008 Alexander Dorofeyev, and others.
 
 pub mod caps;
+pub mod clip_status;
 pub mod device;
 pub mod direct3d;
 pub mod draw;

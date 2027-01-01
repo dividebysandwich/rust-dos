@@ -67,6 +67,7 @@ mod win32_dinput_tests;
 mod win32_dinput_unicode_tests;
 mod win32_dispdib_tests;
 mod win32_dll_files_tests;
+mod win32_dos_children_tests;
 mod win32_dmusic_tests;
 mod win32_dpnet_tests;
 mod win32_drawdib_tests;

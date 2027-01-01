@@ -9,7 +9,7 @@
   "D": {
    "arg": "disc",
    "how": "read-only",
-   "options": "cdrom -pregap unreadable"
+   "options": "cdrom"
   }
  },
  "setups": {

@@ -3396,6 +3396,122 @@ fn hardcore_4x4_s_fade_divides_as_before_by_a_count_above_0() {
     }
 }
 
+/// Run Agile Warrior F-111X's frame limiter in a program made of the
+/// `f111x-frame-time` fix's pieces at their RVAs in a file of the size the
+/// fix wants, with `game_fixes` at `fixes` and at most `most` frames a
+/// second. Its clock goes on by a millisecond with each third reading, and
+/// the first reading is `since` milliseconds after the time that the last
+/// frame left. The program ends with the milliseconds of the frame, by the
+/// time that the limiter leaves. Also what the program printed.
+fn f111x_limiter(fixes: bool, most: u32, since: u32) -> (u8, String) {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32ProgramAtLoad {
+        program,
+        size,
+        code,
+    } = by_name("f111x-frame-time").unwrap().kind
+    else {
+        panic!("f111x-frame-time patches a Win32 program");
+    };
+    const TEXT: usize = 0x1000;
+    // The limiter, and the game's places: the time of the last frame, the
+    // limit and the import slot of timeGetTime.
+    const LIMITER: u64 = 0x41_6403;
+    const LAST: u64 = 0x4B_BD9C;
+    const MOST: u64 = 0x52_AF8C;
+    const TIME_SLOT: u64 = 0x59_1880;
+    // Ours: the clock and its readings.
+    const CLOCK: u32 = 0x40_2000;
+    const READINGS: u64 = 0x50_0000;
+    let code_at = |va: u32, f: &dyn Fn(&mut CodeAssembler) -> Result<(), IcedError>| {
+        let mut a = CodeAssembler::new(32).unwrap();
+        f(&mut a).unwrap();
+        (va - BASE, a.assemble(u64::from(va)).unwrap())
+    };
+    let mut parts = vec![
+        code_at(BASE + TEXT as u32, &|a| {
+            a.mov(dword_ptr(TIME_SLOT), CLOCK)?;
+            a.mov(dword_ptr(LAST), 1000)?;
+            a.mov(dword_ptr(MOST), most)?;
+            a.mov(dword_ptr(READINGS), 3 * (1000 + since))?;
+            a.call(0x40_1080)?;
+            a.mov(eax, dword_ptr(LAST))?;
+            a.sub(eax, 1000)?;
+            a.ret()
+        }),
+        // The limiter's end takes both off the stack.
+        code_at(0x40_1080, &|a| {
+            a.push(esi)?;
+            a.push(edi)?;
+            a.jmp(LIMITER)
+        }),
+        // The clock, which leaves nothing in ECX and EDX.
+        code_at(CLOCK, &|a| {
+            a.mov(eax, dword_ptr(READINGS))?;
+            a.inc(dword_ptr(READINGS))?;
+            a.xor(edx, edx)?;
+            a.mov(ecx, 3)?;
+            a.div(ecx)?;
+            a.or(ecx, -1)?;
+            a.or(edx, -1)?;
+            a.ret()
+        }),
+    ];
+    let shipped = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    parts.extend(shipped.map(|b| (b.at as u32, b.bytes.to_vec())));
+    let mut text = vec![0u8; 0x2_0000];
+    for (rva, bytes) in parts {
+        text[rva as usize - TEXT..][..bytes.len()].copy_from_slice(&bytes);
+    }
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section_sized(
+        ".text",
+        &text,
+        0x19_2000 - TEXT as u32,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    assert_eq!(code_rva as usize, TEXT);
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("f111x_limiter_{fixes}_{most}_{since}");
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_any_end(&mut cpu, 100), "{:?}", printed(&cpu));
+    (cpu.errorlevel, printed(&cpu))
+}
+
+/// `fixtures/agile-warrior-f-111x/limiter.c` has both on Windows 98 SE, with
+/// the game's own program.
+#[test]
+fn f111x_s_frame_of_no_time_waits_for_the_clock() {
+    let (code, text) = f111x_limiter(false, 30, 0);
+    assert!(text.contains("divide error"), "{code}: {text}");
+    // At most 30 frames a second, and at most 1000.
+    assert_eq!(f111x_limiter(true, 30, 0).0, 33);
+    assert_eq!(f111x_limiter(true, 1000, 0).0, 1);
+}
+
+#[test]
+fn f111x_s_longer_frames_are_as_before() {
+    for fixes in [false, true] {
+        for (most, since, took) in [(30, 1, 33), (30, 33, 33), (30, 40, 40), (1000, 1, 1)] {
+            assert_eq!(f111x_limiter(fixes, most, since).0, took, "{fixes} {most} {since}");
+        }
+    }
+}
+
 /// Where `mia_walk` enters M.I.A.'s walk through the mouse events: before
 /// its first event with none waiting, or after one it has handled, which
 /// is followed by another, is the last of two, or was freed meanwhile,
@@ -6463,6 +6579,10 @@ fn a_box_after_a_file_that_could_not_be_made_has_the_hint() {
             a.push(l.at(14) as i32)?;
             a.push(0)?;
             a.call(f("MessageBoxA"))?;
+            // The box leaves 0 (fixtures/probe-mfc42-string-list).
+            a.call(f("GetLastError"))?;
+            a.shl(eax, 4)?;
+            a.or(ebx, eax)?;
             a.push(ebx)?;
             a.call(f("ExitProcess"))
         });
@@ -6476,7 +6596,7 @@ fn a_box_after_a_file_that_could_not_be_made_has_the_hint() {
             ended
         });
         assert!(ended, "{test}: the program didn't end");
-        assert_eq!(cpu.errorlevel, 3, "{test}: ERROR_PATH_NOT_FOUND");
+        assert_eq!(cpu.errorlevel, 3, "{test}: ERROR_PATH_NOT_FOUND, then 0");
         assert_eq!(shown.as_deref(), in_box, "{test}");
         assert_eq!(rust_dos::file_trouble::shown(&cpu), None, "{test}");
         assert_eq!(cpu.bus.file_trouble.ended.as_deref(), at_end, "{test}");
@@ -11293,8 +11413,10 @@ fn a_dos_program_outlives_the_last_windows_program() {
 /// DOS programs the session's last process started and didn't wait for
 /// run once it has ended, in the order and the folders they were given,
 /// and then the session ends with the process's exit code. Crimson
-/// Skies' setup ends so. The second one adds the environment it was given
-/// to the file the first one wrote. DOS's own folder is the same
+/// Skies' setup ends so. The second one adds the start of its environment
+/// to the file the first one wrote: the system's, whatever CreateProcessA
+/// gave, as on Windows 98 SE (case s3 of
+/// fixtures/probe-dos-starts-windows). DOS's own folder is the same
 /// afterwards.
 #[test]
 fn dos_programs_run_after_the_last_process_ends() {
@@ -11351,7 +11473,7 @@ fn dos_programs_run_after_the_last_process_ends() {
     assert!(cpu.load_executable("T.EXE", None));
     assert!(run_to_exit(&mut cpu, 400), "{}", printed(&cpu));
     assert_eq!(cpu.errorlevel, 3);
-    assert_eq!(fs::read(base.join("SUB/MARK.TXT")).unwrap(), b" YMARK=given");
+    assert_eq!(fs::read(base.join("SUB/MARK.TXT")).unwrap(), b" YPATH=C:\\;Z");
     let (drive, dirs) = cpu.bus.disk.current_directories();
     assert_eq!(drive, 2);
     assert!(dirs.iter().any(|(d, dir)| *d == 2 && dir.is_empty()), "{dirs:?}");
@@ -34488,6 +34610,108 @@ fn wnaspi32_runs_scsi_commands_on_the_cd_rom_drive() {
         printed(&cpu)
     );
     assert_eq!(cpu.errorlevel, 0, "{}", printed(&cpu));
+}
+
+/// The bytes SafeDisc's loader has in the program it protects: its
+/// signature, and `version` where SafeDisc 2 and later have it.
+fn safedisc_mark(version: [u32; 3]) -> Vec<u8> {
+    let mut mark = b"BoG_ *90.0&!!  Yy>".to_vec();
+    mark.resize(32, 0);
+    mark.extend(version.iter().flat_map(|n| n.to_le_bytes()));
+    mark
+}
+
+/// A program with `mark` in its data that reads the user data of LBA -73
+/// with READ CD MSF, as SafeDisc 2 does, and ends with the block's
+/// SRB_Status: 1 for a sector that reads, 4 for one that fails.
+fn pregap_reader(mark: &[u8]) -> Vec<u8> {
+    let imports: &[(&str, &[&str])] =
+        &[("WNASPI32.DLL", &["SendASPI32Command"]), ("KERNEL32.DLL", &["ExitProcess"])];
+    let mut data = vec![0u8; 0xA00];
+    data[..0x50].copy_from_slice(&read10_srb(0));
+    data[21] = 12;
+    data[48..60].copy_from_slice(&[0xB9, 0, 0, 0, 1, 2, 0, 1, 3, 0x10, 0, 0]);
+    data[0x100..0x100 + mark.len()].copy_from_slice(mark);
+    program(BASE, false, imports, &data, |a, l| {
+        a.mov(dword_ptr(l.at(0x10)), l.at(0x200) as i32)?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(0))?;
+        a.add(esp, 4)?;
+        a.movzx(eax, byte_ptr(l.at(1)))?;
+        a.push(eax)?;
+        a.call(l.import(1))?;
+        a.int3()
+    })
+}
+
+/// A program with `mark` in its data that starts C.EXE, waits for it and
+/// ends with its exit code.
+fn starts_c_exe(mark: &[u8]) -> Vec<u8> {
+    let names = ["CreateProcessA", "WaitForSingleObject", "GetExitCodeProcess", "ExitProcess"];
+    // STARTUPINFO, PROCESS_INFORMATION at 0x50, the exit code at 0x60.
+    let mut data = vec![0u8; 0x200];
+    data[0] = 68;
+    data[0x70..0x75].copy_from_slice(b"C.EXE");
+    data[0x100..0x100 + mark.len()].copy_from_slice(mark);
+    program(BASE, false, &[("KERNEL32.DLL", &names)], &data, |a, l| {
+        a.push(l.at(0x50) as i32)?;
+        a.push(l.at(0) as i32)?;
+        for _ in 0..6 {
+            a.push(0)?;
+        }
+        a.push(l.at(0x70) as i32)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.push(-1)?;
+        a.push(dword_ptr(l.at(0x50)))?;
+        a.call(l.import(1))?;
+        a.push(l.at(0x60) as i32)?;
+        a.push(dword_ptr(l.at(0x50)))?;
+        a.call(l.import(2))?;
+        a.push(dword_ptr(l.at(0x60)))?;
+        a.call(l.import(3))?;
+        a.int3()
+    })
+}
+
+/// With `cd_pregap=auto`, the SafeDisc version of the program that reads
+/// a first pregap that the image lacks says whether its sectors fail, and
+/// a setting of zeros or unreadable holds whatever the program is.
+#[test]
+fn wnaspi32_reads_a_lost_pregap_by_the_program_s_safedisc() {
+    use rust_dos::diskio::CdPregap::{Unreadable, Zeros};
+    let dir = cdimage::scratch("wnaspi32_pregap");
+    let image = cdimage::iso("TESTDISC", &[cdimage::file("HELLO.TXT", b"hello")]);
+    fs::write(dir.join("GAME.BIN"), cdimage::mode1_2352(&image)).unwrap();
+    let cue = dir.join("GAME.CUE");
+    let sheet = "FILE \"GAME.BIN\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n";
+    fs::write(&cue, sheet).unwrap();
+    const READS: u8 = 1;
+    const FAILS: u8 = 4;
+
+    let (old, new) = (safedisc_mark([2, 10, 30]), safedisc_mark([2, 80, 10]));
+    let one = |mark: &[u8]| vec![("T.EXE", pregap_reader(mark))];
+    let two = |mark: &[u8], own: &[u8]| {
+        vec![("T.EXE", starts_c_exe(mark)), ("C.EXE", pregap_reader(own))]
+    };
+    let cases = [
+        ("none", one(&[]), None, READS),
+        ("old", one(&old), None, READS),
+        ("new", one(&new), None, FAILS),
+        ("new_zeros", one(&new), Some(Zeros), READS),
+        ("old_unreadable", one(&old), Some(Unreadable), FAILS),
+        // Each goes by its own file, whatever started it.
+        ("child", two(&new, &[]), None, READS),
+        ("launched", two(&[], &new), None, FAILS),
+        ("own", two(&new, &old), None, READS),
+    ];
+    for (name, files, pregap, expected) in cases {
+        let mut cpu = machine_with(&format!("wnaspi32_pregap_{name}"), &files);
+        let opts = rust_dos::disk::MountOptions { pregap, ..Default::default() };
+        cpu.bus.mount_drive(3, &cue, opts, false).unwrap();
+        assert!(run_to_exit(&mut cpu, 200), "{name}: {:?}", printed(&cpu));
+        assert_eq!(cpu.errorlevel, expected, "{name}");
+    }
 }
 
 #[test]

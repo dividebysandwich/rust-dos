@@ -1,11 +1,14 @@
 //! Retained Mode's faces as objects, on Windows 98 SE (faces-win98se.txt in
-//! fixtures/probe-d3drm-builder).
+//! fixtures/probe-d3drm-builder, and facelist-win98se.txt for those that a
+//! builder makes and lists).
 //!
 //! A program makes a face, gives it its corners and its look, and adds it
 //! to a mesh builder. From then on the two are one: what either changes of
 //! the face, the other has too. When the builder goes, the face is one by
 //! itself again. So a face is kept as one of a builder: one of its own, or
 //! the one that it was added to.
+
+use std::collections::HashMap;
 
 use super::{BAD_TYPE, BAD_VALUE, Builder, Cpu, D3DRMERR_BADVALUE, E_OUTOFMEMORY, Look, Point};
 use super::{com, dll_index, float, scene, visual, write_floats};
@@ -69,6 +72,141 @@ pub(in crate::win32::d3drm) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32
     let version = com::interface_of(cpu, dll_index(), args[0]).map_or(0, |(table, _)| table);
     let index = u32::from(version == 2);
     com::write_out(cpu, args[1], base + index * com::HEADER);
+    Some(0)
+}
+
+/// The version of an interface that names a builder, from 0.
+fn version(this: u32, base: u32) -> u32 {
+    this.wrapping_sub(base) / com::HEADER
+}
+
+/// CreateFace(out) of a mesh builder: a face without corners, behind the
+/// others.
+pub(in crate::win32::d3drm) fn create_in(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(base) = visual::builder(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if !com::write_out(cpu, args[1], 0) {
+        return Some(BAD_VALUE);
+    }
+    let count = scene::state(cpu, |s| s.builders.get(&base).map_or(0, |b| b.faces.len()));
+    if !room(cpu, count) {
+        return Some(E_OUTOFMEMORY);
+    }
+    let Some(face) = make(cpu, base, &[count as u32]).and_then(|mut made| made.pop()) else {
+        return Some(E_OUTOFMEMORY);
+    };
+    scene::state(cpu, |s| {
+        if let Some(b) = s.builders.get_mut(&base) {
+            b.stale = true;
+            let look = b.look(Look::default());
+            b.faces.push(super::Face {
+                look,
+                ..super::Face::default()
+            });
+        }
+    });
+    let view = u32::from(version(args[0], base) == 2);
+    com::write_out(cpu, args[1], face + view * com::HEADER);
+    Some(0)
+}
+
+/// New objects for the faces of the builder `base` with these numbers, each
+/// with one reference. The builder holds none of its faces' objects
+/// (facelist-win98se.txt), so a face can have had one before that went. None
+/// without memory, or if a page has to be waited for: then there is none of
+/// them.
+fn make(cpu: &mut Cpu, base: u32, numbers: &[u32]) -> Option<Vec<u32>> {
+    let root = visual::root_of(cpu, base)?;
+    let made = visual::new_faces(cpu, root, numbers.len())?;
+    scene::state(cpu, |s| {
+        for (&face, &at) in made.iter().zip(numbers) {
+            let object = Object {
+                builder: base,
+                at,
+                ..Object::default()
+            };
+            s.faces.insert(face, object);
+        }
+    });
+    Some(made)
+}
+
+/// The objects of a builder's faces `range`, each with a new reference. A
+/// face keeps the object that it has, but for one that is going. None as
+/// `make` gives it: then nothing has changed.
+fn objects(cpu: &mut Cpu, base: u32, range: std::ops::Range<u32>) -> Option<Vec<u32>> {
+    let mut all: HashMap<u32, u32> = scene::state(cpu, |s| {
+        let own = s.faces.iter().filter(|(_, f)| f.builder == base);
+        let own = own.filter(|(face, _)| s.objects.get(*face).is_some_and(|o| o.stays()));
+        own.map(|(&face, f)| (f.at, face)).collect()
+    });
+    let missing: Vec<u32> = range.clone().filter(|at| !all.contains_key(at)).collect();
+    let made = make(cpu, base, &missing)?;
+    for face in range.clone().filter_map(|at| all.get(&at)) {
+        visual::retain(cpu, *face);
+    }
+    all.extend(missing.into_iter().zip(made));
+    Some(range.map(|at| all[&at]).collect())
+}
+
+/// Write an array of a builder's faces `range` to `out`. AddFaces asks for
+/// those that it is about to add. None if a page has to be waited for: then,
+/// and without memory, nothing has changed.
+pub(super) fn give_list(
+    cpu: &mut Cpu,
+    base: u32,
+    range: std::ops::Range<u32>,
+    out: u32,
+) -> Option<u32> {
+    let Some(array) = scene::array_block(cpu, scene::FACES)? else {
+        return Some(E_OUTOFMEMORY);
+    };
+    let Some(faces) = objects(cpu, base, range) else {
+        com::free_interface(cpu, array);
+        return (!cpu.bus.guest_faulted()).then_some(E_OUTOFMEMORY);
+    };
+    scene::fill_array(cpu, array, faces);
+    com::write_out(cpu, out, array);
+    Some(0)
+}
+
+/// GetFaces(array): all of the builder's faces. It succeeds without an
+/// output too.
+pub(in crate::win32::d3drm) fn list(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(base) = visual::builder(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if args[1] == 0 {
+        return Some(0);
+    }
+    if !cpu.bus.guest_probe(args[1], 4, true) {
+        return Some(BAD_VALUE);
+    }
+    let count = scene::state(cpu, |s| s.builders.get(&base).map_or(0, |b| b.faces.len()));
+    give_list(cpu, base, 0..count as u32, args[1])
+}
+
+/// GetFace(number, out) of the second and third versions. Past the last
+/// face Windows' second version says that it worked and gives a pointer to
+/// something else. Here it fails as the third one does.
+pub(in crate::win32::d3drm) fn one(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let Some(base) = visual::builder(cpu, args[0]) else {
+        return Some(D3DRMERR_BADVALUE);
+    };
+    if !com::write_out(cpu, args[2], 0) {
+        return Some(BAD_VALUE);
+    }
+    let count = scene::state(cpu, |s| s.builders.get(&base).map_or(0, |b| b.faces.len()));
+    let at = args[1];
+    if at as usize >= count {
+        return Some(BAD_VALUE);
+    }
+    let Some(faces) = objects(cpu, base, at..at + 1) else {
+        return Some(E_OUTOFMEMORY);
+    };
+    let view = u32::from(version(args[0], base) == 2);
+    com::write_out(cpu, args[2], faces[0] + view * com::HEADER);
     Some(0)
 }
 
@@ -138,7 +276,7 @@ pub(in crate::win32::d3drm) fn add(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let mut new = own.faces.swap_remove(0);
         new.look = b.look(own.looks[new.look as usize].clone());
         for corner in &mut new.corners {
-            *corner = [corner[0] + from[0], corner[1] + from[1]];
+            *corner = [corner[0] + from[0], corner[1].wrapping_add(from[1])];
         }
         b.points.append(&mut own.points);
         b.normals.append(&mut own.normals);

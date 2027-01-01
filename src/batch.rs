@@ -639,7 +639,7 @@ fn expand(line: &[u8], params: &[String], env: &[(String, String)]) -> String {
             Some(_) => match line[i + 1..].iter().position(|&b| b == b'%') {
                 Some(len) => {
                     let name = dosstr::from_bytes(&line[i + 1..i + 1 + len]);
-                    if let Some((_, value)) = env.iter().find(|(n, _)| n.eq_ignore_ascii_case(&name)) {
+                    if let Some(value) = crate::cpu::variable(env, &name) {
                         out.extend(dosstr::to_bytes(value));
                     }
                     i += len + 2;

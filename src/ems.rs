@@ -100,6 +100,11 @@ impl Default for Ems {
 }
 
 impl Ems {
+    /// Whether a program has a page mapped into the page frame.
+    pub fn maps(&self) -> bool {
+        self.mapped.iter().any(Option::is_some)
+    }
+
     pub fn new() -> Self {
         Self { handles: vec![Some(Handle::default())], mapped: [None; FRAME_PAGES], saved: HashMap::new(), handed_over: false }
     }

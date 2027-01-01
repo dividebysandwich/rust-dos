@@ -1573,12 +1573,15 @@ impl Host for MainHost<'_, '_> {
         id: &str,
     ) -> Option<Vec<rust_dos::win32::installed::InstalledItem>> {
         let (text, dir) = self.game_profile(id).ok()?;
-        rust_dos::make_config::installer_only(&text)?;
+        let (_, installer) = rust_dos::make_config::installer_only(&text)?;
         let home = rust_dos::hostdirs::home_dir();
         let Some(c) = games::drive_c(id, &text, &dir, home.as_deref()) else {
             return Some(Vec::new());
         };
-        Some(rust_dos::win32::installed::programs_on(self.cpu, &c))
+        let mut items = rust_dos::win32::installed::programs_on(self.cpu, &c);
+        // An installer on C: itself, as a package has it, isn't the game.
+        items.retain(|item| !item.launch().game.eq_ignore_ascii_case(&installer));
+        Some(items)
     }
 
     fn finish_install(

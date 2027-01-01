@@ -1,0 +1,331 @@
+GetVersion=C0000A04
+== c1: C:\WS\CHC.EXE c1 0 0 /so /x C:\WS\TK.EXE c1t /o
+console c1 starts: line=[C:\WS\CHC.EXE c1 0 0 /so /x C:\WS\TK.EXE c1t /o] module=[C:\WS\CHC.EXE]
+  c1: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  c1: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  c1: WriteFile to stdout=1 wrote=8 error=0
+  c1: SetStdHandle=1
+  c1: CreateProcessA=1
+dos c1t
+  c1: its child: wait=0 exit code=0
+console c1 ends with 0
+wsx c1: wait=0 exit code=0
+file C1.OUT: [dos-c1t |]
+== c2: C:\WS\CHC.EXE c2 0 0 /so /ni /x C:\WS\TK.EXE c2t /o
+console c2 starts: line=[C:\WS\CHC.EXE c2 0 0 /so /ni /x C:\WS\TK.EXE c2t /o] module=[C:\WS\CHC.EXE]
+  c2: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  c2: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  c2: WriteFile to stdout=1 wrote=8 error=0
+  c2: SetStdHandle=1
+  c2: CreateProcessA=1
+dos c2t
+  c2: its child: wait=0 exit code=0
+console c2 ends with 0
+wsx c2: wait=0 exit code=0
+file C2.OUT: [dos-c2t |]
+== c3: C:\WS\CHG.EXE c3 0 0 /so /x C:\WS\TK.EXE c3t /o
+gui c3 starts: line=[C:\WS\CHG.EXE c3 0 0 /so /x C:\WS\TK.EXE c3t /o] module=[C:\WS\CHG.EXE]
+  c3: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  c3: in=invalid out=invalid err=invalid flags=0 show=0
+  c3: window=1
+  c3: WriteFile to stdout=0 wrote=0 error=6
+  c3: SetStdHandle=1
+  c3: CreateProcessA=1
+dos c3t
+  c3: its child: wait=0 exit code=0
+gui c3 ends with 0
+wsx c3: wait=0 exit code=0
+file C3.OUT: [dos-c3t |]
+== hc: COMMAND.COM /C C:\WS\HC.BAT
+console c4 starts: line=[C:\WS\CHC.EXE c4 0 0 /new /x C:\WS\TK.EXE c4t /o ] module=[C:\WS\CHC.EXE]
+  c4: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  c4: in=type2+console out=type1 err=type2+console flags=100 show=0
+  c4: WriteFile to stdout=1 wrote=8 error=0
+  c4: CreateProcessA=1
+dos c4t
+  c4: its child: wait=0 exit code=0
+console c4 ends with 0
+console c5 starts: line=[C:\WS\CHC.EXE c5 0 0 /det /x C:\WS\TK.EXE c5t /o ] module=[C:\WS\CHC.EXE]
+  c5: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  c5: in=type2+console out=type1 err=type2+console flags=100 show=0
+  c5: WriteFile to stdout=1 wrote=8 error=0
+  c5: CreateProcessA=1
+dos c5t
+  c5: its child: wait=0 exit code=0
+console c5 ends with 0
+console c6 starts: line=[C:\WS\CHC.EXE c6 4000 0 /sh /x C:\WS\HCS.BAT ] module=[C:\WS\CHC.EXE]
+  c6: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  c6: in=type2+console out=type1 err=type2+console flags=100 show=0
+  c6: WriteFile to stdout=1 wrote=8 error=0
+  c6: ShellExecuteA gives over 32
+dos c6t
+console c6 ends with 0
+dos c7t
+console c8 starts: line=[C:\WS\CHC.EXE c8 0 0 /ni /x C:\WS\TK.EXE c8t /o ] module=[C:\WS\CHC.EXE]
+  c8: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  c8: in=type2+console out=type1 err=type2+console flags=100 show=0
+  c8: WriteFile to stdout=1 wrote=8 error=0
+  c8: CreateProcessA=1
+dos c8t
+  c8: its child: wait=0 exit code=0
+console c8 ends with 0
+console c9 starts: line=["C:\WS\CHC.EXE" c9 0 5 ] module=[C:\WS\CHC.EXE]
+  c9: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  c9: in=type2+console out=type1 err=type2+console flags=401 show=1
+  c9: WriteFile to stdout=1 wrote=8 error=0
+console c9 ends with 5
+dos hc-end
+wsx hc: wait=0 exit code=0
+file C4.OUT: [out-c4 |]
+file C5.OUT: [out-c5 |]
+file C6.OUT: [out-c6 |]
+file C7.OUT: []
+file C8.OUT: [out-c8 |dos-c8t |]
+file C9.OUT: [out-c9 |]
+file CP.OUT: [C:\;Z:\ |]
+== nc: COMMAND.COM /C C:\WS\NC.BAT
+console nc1 starts: line=[C:\WS\CHC.EXE nc1 0 0 /con] module=[C:\WS\CHC.EXE]
+  nc1: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  nc1: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  nc1: WriteFile to stdout=1 wrote=9 error=0
+  nc1: GetConsoleMode of stdout=1 error=0
+  nc1: mode=3
+  nc1: SetConsoleMode of stdout=1 error=0
+  nc1: GetConsoleScreenBufferInfo=1 error=0
+  nc1: size=80x25 attributes=7
+  nc1: SetConsoleTextAttribute=1 error=0
+  nc1: SetConsoleCursorPosition=1 error=0
+  nc1: FillConsoleOutputCharacterA=1 error=0
+  nc1: WriteConsoleA=1 error=0
+  nc1: GetConsoleMode of stdin=1 error=0
+  nc1: mode=17
+  nc1: SetConsoleMode of stdin=1 error=0
+  nc1: GetNumberOfConsoleInputEvents=1 error=0
+  nc1: FlushConsoleInputBuffer=1 error=0
+console nc1 ends with 0
+console nc2 starts: line=[C:\WS\CHC.EXE nc2 0 0 /con ] module=[C:\WS\CHC.EXE]
+  nc2: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  nc2: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  nc2: WriteFile to stdout=1 wrote=9 error=0
+  nc2: GetConsoleMode of stdout=1 error=0
+  nc2: mode=3
+  nc2: SetConsoleMode of stdout=1 error=0
+  nc2: GetConsoleScreenBufferInfo=1 error=0
+  nc2: size=80x25 attributes=7
+  nc2: SetConsoleTextAttribute=1 error=0
+  nc2: SetConsoleCursorPosition=1 error=0
+  nc2: FillConsoleOutputCharacterA=1 error=0
+  nc2: WriteConsoleA=1 error=0
+  nc2: GetConsoleMode of stdin=1 error=0
+  nc2: mode=17
+  nc2: SetConsoleMode of stdin=1 error=0
+  nc2: GetNumberOfConsoleInputEvents=1 error=0
+  nc2: FlushConsoleInputBuffer=1 error=0
+console nc2 ends with 0
+console nc3 starts: line=[C:\WS\CHC.EXE nc3 0 0 /con ] module=[C:\WS\CHC.EXE]
+  nc3: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  nc3: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  nc3: WriteFile to stdout=1 wrote=9 error=0
+  nc3: GetConsoleMode of stdout=1 error=0
+  nc3: mode=3
+  nc3: SetConsoleMode of stdout=1 error=0
+  nc3: GetConsoleScreenBufferInfo=1 error=0
+  nc3: size=80x25 attributes=7
+  nc3: SetConsoleTextAttribute=1 error=0
+  nc3: SetConsoleCursorPosition=1 error=0
+  nc3: FillConsoleOutputCharacterA=1 error=0
+  nc3: WriteConsoleA=1 error=0
+  nc3: GetConsoleMode of stdin=1 error=0
+  nc3: mode=17
+  nc3: SetConsoleMode of stdin=1 error=0
+  nc3: GetNumberOfConsoleInputEvents=1 error=0
+  nc3: FlushConsoleInputBuffer=1 error=0
+console nc3 ends with 0
+console nc4 starts: line=[C:\WS\CHC.EXE nc4 0 0 /con ] module=[C:\WS\CHC.EXE]
+  nc4: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  nc4: in=type2+console out=type1 err=type2+console flags=100 show=0
+  nc4: WriteFile to stdout=1 wrote=9 error=0
+  nc4: GetConsoleMode of stdout=0 error=6
+  nc4: mode=0
+  nc4: SetConsoleMode of stdout=0 error=6
+  nc4: GetConsoleScreenBufferInfo=0 error=6
+  nc4: size=0x0 attributes=0
+  nc4: SetConsoleTextAttribute=0 error=6
+  nc4: SetConsoleCursorPosition=0 error=6
+  nc4: FillConsoleOutputCharacterA=0 error=6
+  nc4: WriteConsoleA=0 error=6
+  nc4: GetConsoleMode of stdin=1 error=0
+  nc4: mode=17
+  nc4: SetConsoleMode of stdin=1 error=0
+  nc4: GetNumberOfConsoleInputEvents=1 error=0
+  nc4: FlushConsoleInputBuffer=1 error=0
+console nc4 ends with 0
+console nc5 starts: line=[C:\WS\CHC.EXE nc5 0 0 /con ] module=[C:\WS\CHC.EXE]
+  nc5: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  nc5: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  nc5: WriteFile to stdout=1 wrote=9 error=0
+  nc5: GetConsoleMode of stdout=1 error=0
+  nc5: mode=3
+  nc5: SetConsoleMode of stdout=1 error=0
+  nc5: GetConsoleScreenBufferInfo=1 error=0
+  nc5: size=80x25 attributes=7
+  nc5: SetConsoleTextAttribute=1 error=0
+  nc5: SetConsoleCursorPosition=1 error=0
+  nc5: FillConsoleOutputCharacterA=1 error=0
+  nc5: WriteConsoleA=1 error=0
+  nc5: GetConsoleMode of stdin=1 error=0
+  nc5: mode=17
+  nc5: SetConsoleMode of stdin=1 error=0
+  nc5: GetNumberOfConsoleInputEvents=1 error=0
+  nc5: FlushConsoleInputBuffer=1 error=0
+console nc5 ends with 0
+dos nc-end
+wsx nc: wait=0 exit code=0
+file NC4.OUT: [out-nc4 |]
+== st7: COMMAND.COM /C C:\WS\ST7.BAT
+win16 st7a starts: line=[st7a 1000 5] module=[C:\WS\CHW.EXE]
+  st7a: cwd=[C:\WS] PRBVAR=[] show=1
+win16 st7a ends with 5
+dos st7a:ERRORLEVEL=5
+console st7b starts: line=["C:\WS\CHC.exe" st7b 0 0] module=[C:\WS\CHC.EXE]
+  st7b: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  st7b: in=type2+console out=type2+console err=type2+console flags=401 show=1
+  st7b: WriteFile to stdout=1 wrote=10 error=0
+console st7b ends with 0
+  dos: out-st7b on the text screen: yes
+dos st7b
+dos st7c:ERRORLEVEL=0
+win16 st7c starts: line=[st7c 1000 5] module=[C:\WS\CHW.EXE]
+  st7c: cwd=[C:\WS] PRBVAR=[] show=1
+wsx st7: wait=0 exit code=0
+win16 st7c ends with 5
+== u: C:\WS\CHW.EXE u 7000 0 /+l3:CHW.EXE:yl_0_0_/w
+win16 u starts: line=[u 7000 0 /+l3:CHW.EXE:yl_0_0_/w] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[] show=1
+win16 yl starts: line=[yl 0 0 /w] module=[C:\WS\CHW.EXE]
+  yl: windir=[], no variables
+  yl: cwd=[C:\WS] PRBVAR=[] show=1
+win16 yl ends with 0
+  u: l3 of CHW.EXE gives over 32 after less than 1.5 s
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+l0:CHW.EXE:ym_0_0_/w
+win16 u starts: line=[u 7000 0 /+l0:CHW.EXE:ym_0_0_/w] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[] show=1
+win16 ym starts: line=[ym 0 0 /w] module=[C:\WS\CHW.EXE]
+  ym: windir=[C:\WINDOWS], some variables
+  ym: cwd=[C:\WS] PRBVAR=[] show=1
+win16 ym ends with 0
+  u: l0 of CHW.EXE gives over 32 after less than 1.5 s
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+i0:YB.BAT:
+win16 u starts: line=[u 7000 0 /+i0:YB.BAT:] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[] show=1
+dos yb-start
+dos yb-end
+  u: carry=0
+  u: i0 of YB.BAT gives over 32 after less than 1.5 s
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+i0:YB.BAT:arg
+win16 u starts: line=[u 7000 0 /+i0:YB.BAT:arg] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[] show=1
+dos yb-start
+dos yb-end
+  u: carry=0
+  u: i0 of YB.BAT gives over 32 after less than 1.5 s
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+w0:YB.BAT:arg
+win16 u starts: line=[u 7000 0 /+w0:YB.BAT:arg] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[] show=1
+dos yb-start
+dos yb-end
+  u: w0 of YB.BAT gives over 32 after less than 1.5 s
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+w0:CHG.EXE:u11_4000_0
+win16 u starts: line=[u 7000 0 /+w0:CHG.EXE:u11_4000_0] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[] show=1
+gui u11 starts: line=[C:\WS\CHG.EXE u11 4000 0] module=[C:\WS\CHG.EXE]
+  u11: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  u11: in=invalid out=invalid err=invalid flags=1 show=1
+  u11: window=1
+  u11: WriteFile to stdout=0 wrote=0 error=6
+  u: w0 of CHG.EXE gives over 32 after less than 1.5 s
+gui u11 ends with 0
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+file YB.OUT: [[] [] |[arg] [] |[arg] [] |]
+== u12: C:\WS\CHW.EXE u 24000 0 /+l0:CHG.EXE:u12l_20000_0_/n
+win16 u starts: line=[u 24000 0 /+l0:CHG.EXE:u12l_20000_0_/n] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[] show=1
+gui u12l starts: line=[C:\WS\CHG.EXE u12l 20000 0 /n] module=[C:\WS\CHG.EXE]
+  u12l: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  u12l: in=invalid out=invalid err=invalid flags=1 show=1
+  u12l: WriteFile to stdout=0 wrote=0 error=6
+  u: l0 of CHG.EXE gives over 32 after 9 to 12 s
+gui u12l ends with 0
+win16 u ends with 0
+wsx u12: wait=0 exit code=0
+== u12: C:\WS\CHW.EXE u 24000 0 /+i0:CHG.EXE:u12i_20000_0_/n
+win16 u starts: line=[u 24000 0 /+i0:CHG.EXE:u12i_20000_0_/n] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[] show=1
+gui u12i starts: line=[C:\WS\CHG.EXE u12i 20000 0 /n] module=[C:\WS\CHG.EXE]
+  u12i: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  u12i: in=invalid out=invalid err=invalid flags=1 show=1
+  u12i: WriteFile to stdout=0 wrote=0 error=6
+  u: carry=0
+  u: i0 of CHG.EXE gives over 32 after 9 to 12 s
+gui u12i ends with 0
+win16 u ends with 0
+wsx u12: wait=0 exit code=0
+== u12: C:\WS\CHW.EXE u 24000 0 /+w0:CHG.EXE:u12w_20000_0_/n
+win16 u starts: line=[u 24000 0 /+w0:CHG.EXE:u12w_20000_0_/n] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[] show=1
+gui u12w starts: line=[C:\WS\CHG.EXE u12w 20000 0 /n] module=[C:\WS\CHG.EXE]
+  u12w: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  u12w: in=invalid out=invalid err=invalid flags=1 show=1
+  u12w: WriteFile to stdout=0 wrote=0 error=6
+  u: w0 of CHG.EXE gives over 32 after 9 to 12 s
+gui u12w ends with 0
+win16 u ends with 0
+wsx u12: wait=0 exit code=0
+== r10: COMMAND.COM /C C:\WS\R5.BAT
+console r5 starts: line=[C:\WS\CHC.EXE r5 0 3 /k /x C:\WS\R4B.BAT] module=[C:\WS\CHC.EXE]
+  r5: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  r5: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  r5: WriteFile to stdout=1 wrote=8 error=0
+  r5: CreateProcessA=1
+  dos: r5t, second 0
+  dos: r5t, second 1
+  r5: slept for less than 3 s
+  r5: TerminateProcess=1 after less than 1 s
+  r5: its child: wait=0 exit code=55
+console r5 ends with 3
+  dos: r5t, second 2
+  dos: r5t, second 3
+  dos: r5t, second 4
+  dos: r5t, second 5
+dos r5t
+dos r5t-end
+dos r5:ERRORLEVEL=2
+dos r5-end
+wsx r10: wait=0 exit code=0
+== r11: R6.BAT, ended after 2.5 s
+console r6 starts: line=[C:\WS\CHC.EXE r6 6000 3 /nowait /x C:\WS\TK.EXE r6t /l] module=[C:\WS\CHC.EXE]
+  r6: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  r6: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  r6: WriteFile to stdout=1 wrote=8 error=0
+  r6: CreateProcessA=1
+  dos: r6t, second 0
+  dos: r6t, second 1
+  dos: r6t, second 2
+wsx r11: TerminateProcess=1, then exit code=77 wait=102
+  dos: r6t, second 3
+  dos: r6t, second 4
+  dos: r6t, second 5
+dos r6t
+wsx r11: wait=0
+done

@@ -1,0 +1,32 @@
+GetVersion=C0000A04
+== k19: C:\WS\QPIF.PIF
+wsx k19: wait=0 exit code=0
+file QS.OUT: [[] |]
+== k18: C:\WS\CHC.EXE k18 5000 0 /v /sh /x C:\WS\QPIF.PIF
+console k18 starts: line=[C:\WS\CHC.EXE k18 5000 0 /v /sh /x C:\WS\QPIF.PIF] module=[C:\WS\CHC.EXE]
+  k18: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  k18: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  k18: WriteFile to stdout=1 wrote=9 error=0
+  k18: ShellExecuteA gives over 32
+console k18 ends with 0
+wsx k18: wait=0 exit code=0
+file QS.OUT: [[] |]
+== k14: C:\WS\CHC.EXE k14 0 0 /v /x C:\WS\QPIF.PIF K14
+console k14 starts: line=[C:\WS\CHC.EXE k14 0 0 /v /x C:\WS\QPIF.PIF K14] module=[C:\WS\CHC.EXE]
+  k14: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  k14: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  k14: WriteFile to stdout=1 wrote=9 error=0
+  k14: CreateProcessA=1
+wsx k14: wait=102 exit code=103
+  window [CHC]
+  window [Welcome to Windows 98]
+  window [Program Manager]
+  k14: process WSX15.EXE
+  k14: process CHC.EXE
+  k14: process WINOA386.MOD
+wsx k14: TerminateProcess=1
+  afterwards: process WSX15.EXE
+  afterwards: process CHC.EXE
+  afterwards: process WINOA386.MOD
+file QS.OUT: isn't there
+done

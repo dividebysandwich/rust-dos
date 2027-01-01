@@ -15,5 +15,5 @@ flush empty filename: ok=0 err=4660 exists=0
 C:\RD3512Z\NO.INI: ok=0 err=3 exists=0
 
 The first three files are zero bytes. The positive write is 19 bytes.
-The marker for GetLastError is 4660. On successful writes last error
-is not part of the assertion.
+The marker for GetLastError is 4660. Successful writes that make
+the file leave 2 here too.

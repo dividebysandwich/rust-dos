@@ -986,16 +986,42 @@ mod tests {
     #[test]
     fn mapped_builder_page_gains_user_visuals_and_keeps_its_tables() {
         let d = stubs::find_dll("D3DRM.DLL").unwrap();
+        let page = stubs::DLLS[d].base + stubs::RM_TEXT3;
+        // 74 methods, and then the first vtable.
+        assert_eq!(stubs::vtable_address(d, 39), page + 74 * stubs::STUB);
+        let tail = stubs::stub_address(d, 459);
+        assert!(tail > stubs::vtable_address(d, 43));
+        let (cpu, process) = check_builder_page(d, tail);
+        let user = stubs::vtable_address(d, 44);
+        assert_eq!(loader::peek_32(&cpu.bus, &process.memory, user), Some(tail));
+    }
+
+    /// The image of 1.11.2 ends behind the vtables of the faces. The array
+    /// that GetFaces gives has its vtable there.
+    #[test]
+    fn mapped_builder_page_gains_the_array_of_faces() {
+        let d = stubs::find_dll("D3DRM.DLL").unwrap();
+        let page = stubs::DLLS[d].base + stubs::RM_TEXT3;
+        let array = stubs::vtable_address(d, 51);
+        // Where that image ends, which later tables can't move.
+        assert_eq!(array, page + 0x820);
+        let (cpu, process) = check_builder_page(d, array);
+        let frames = stubs::vtable_address(d, 21);
+        let [query, frames] =
+            [array, frames].map(|at| loader::peek_32(&cpu.bus, &process.memory, at));
+        assert!(query.is_some_and(|query| query != 0));
+        assert_eq!(query, frames);
+    }
+
+    /// Mend a D3DRM image whose third page of code ends at `tail`, and look
+    /// at what that page has then.
+    fn check_builder_page(d: usize, tail: u32) -> (Box<Cpu>, Process) {
         let base = stubs::DLLS[d].base;
         let (mut cpu, mut process) = check_appended_image(d, 0x1000 + 3788, 0x1000 + 3788, false);
         let image = stubs::image(d, cpu.bus.win32.os);
         let pe = image.u32_at(0x3c).unwrap();
         let table = pe + 24 + u32::from(image.u16_at(pe + 20).unwrap());
         let page = base + stubs::RM_TEXT3;
-        // 74 methods, and then the first vtable.
-        assert_eq!(stubs::vtable_address(d, 39), page + 74 * stubs::STUB);
-        let tail = stubs::stub_address(d, 459);
-        assert!(tail > stubs::vtable_address(d, 43));
         let rest = (page + 0x1000 - tail) as usize;
         let expected = loader::peek(&cpu.bus, &process.memory, tail, rest).unwrap();
         let memory = &process.memory;
@@ -1009,8 +1035,7 @@ mod tests {
         let memory = &process.memory;
         assert_eq!(loader::peek(&cpu.bus, memory, page, used).unwrap(), before);
         assert_eq!(loader::peek(&cpu.bus, memory, tail, rest).unwrap(), expected);
-        let user = stubs::vtable_address(d, 44);
-        assert_eq!(loader::peek_32(&cpu.bus, memory, user), Some(tail));
+        (cpu, process)
     }
 
     #[test]
@@ -1759,13 +1784,13 @@ mod tests {
 
     /// A process restored from a state saved before DINPUT and DPLAYX had
     /// DllRegisterServer, before RPCRT4 had UuidEqual, before OLE32 had
-    /// CreateBindCtx, before OLEAUT32 had OleCreatePropertyFrame, or before
-    /// QUARTZ had IEnumFilters and IOverlay and AMSTREAM the Layer-3
-    /// transform, keeps its images' code and vtables and gets the new
-    /// functions after them. It finds exports through GetProcAddress,
-    /// as DirectX 9's setup asks for the registration functions from a
-    /// process that may have mapped the DLL before the save. QUARTZ
-    /// and AMSTREAM add only methods, which aren't exported.
+    /// CreateBindCtx, before OLEAUT32 had OleCreatePropertyFrame or
+    /// VarDateFromStr, or before QUARTZ had IEnumFilters and IOverlay and
+    /// AMSTREAM the Layer-3 transform, keeps its images' code and vtables
+    /// and gets the new functions after them. It finds exports through
+    /// GetProcAddress, as DirectX 9's setup asks for the registration
+    /// functions from a process that may have mapped the DLL before the
+    /// save. QUARTZ and AMSTREAM add only methods, which aren't exported.
     #[test]
     fn restored_dlls_get_the_functions_added_since() {
         use super::super::memory::{Memory, Pool, SHARED, SYSTEM, USER};
@@ -1775,7 +1800,8 @@ mod tests {
         let register: &[&str] = &["DllRegisterServer", "DllUnregisterServer"];
         let uuid_equal: &[&str] = &["UuidEqual"];
         let ole: &[&str] = &["CreateBindCtx", "OleLockRunning", "CreateDataCache"];
-        let property_frame: &[&str] = &["OleCreatePropertyFrame"];
+        let property_frame: &[&str] = &["OleCreatePropertyFrame", "VarDateFromStr"];
+        let date: &[&str] = &["VarDateFromStr"];
         let methods: &[&str] = &[];
         for (name, added) in [
             ("DINPUT.DLL", register),
@@ -1783,6 +1809,7 @@ mod tests {
             ("RPCRT4.DLL", uuid_equal),
             ("OLE32.DLL", ole),
             ("OLEAUT32.DLL", property_frame),
+            ("OLEAUT32.DLL", date),
             ("QUARTZ.DLL", methods),
             ("AMSTREAM.DLL", methods),
         ] {

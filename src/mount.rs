@@ -20,14 +20,15 @@
 //!
 //! A mount spec, as `[drives]` takes it, is the same without the drive:
 //! `<host path> [more images] [type] [-t type] [-label NAME] [-ro]
-//! [-chs C,H,S] [-boot] [-overlay DIR] [-inplace] [-pregap unreadable]`
-//! where type is `floppy` (alias `fdd`), `hdd` (alias `dir`) or `cdrom`
-//! (alias `iso`).
+//! [-chs C,H,S] [-boot] [-overlay DIR] [-inplace]
+//! [-pregap auto|zeros|unreadable]` where type is `floppy` (alias `fdd`),
+//! `hdd` (alias `dir`) or `cdrom` (alias `iso`).
 //!
-//! `-pregap unreadable` says that a CD's first pregap (the two seconds
-//! before sector 0) can't be read: the sectors of it that the image
-//! doesn't keep fail as unreadable sectors. Without it they read as a
-//! pressed disc's sectors of zeros (`CdImage::set_pregap_unreadable`).
+//! `-pregap` says how the sectors of a CD's first pregap (the two seconds
+//! before sector 0) that the image doesn't keep read: `unreadable` fails
+//! them as sectors a drive can't read, `zeros` gives a pressed disc's
+//! sectors of zeros, and `auto`, the default, goes by the program that
+//! reads them (`CdImage::set_pregap`).
 //!
 //! `-overlay DIR` leaves a host directory as it is: what DOS changes on
 //! the drive goes to DIR (`overlay`). A disk image's changes go to a delta
@@ -226,7 +227,7 @@ fn missing_value(option: &str) -> String {
         "-chs" | "-size" => "a geometry",
         "-overlay" => "a directory",
         "-variant" => "a launch configuration's name",
-        "-pregap" => "zeros or unreadable",
+        "-pregap" => "auto, zeros or unreadable",
         _ => "a number",
     };
     format!("{} needs {}", option, value)
@@ -250,7 +251,7 @@ fn option_value(option: &str, value: &str, args: &mut Arguments) -> Result<(), S
         "-size" => opts.geometry = Some(parse_size(value)?),
         "-pregap" => {
             opts.pregap = Some(CdPregap::parse(value).ok_or_else(|| {
-                format!("-pregap takes zeros or unreadable, not '{}'", value)
+                format!("-pregap takes auto, zeros or unreadable, not '{}'", value)
             })?)
         }
         // DOSBox's free space reports and CD-ROM access: taken and ignored.
@@ -950,6 +951,9 @@ mod tests {
         let zeros = mounted(mount("d cd.cue -t cdrom -pregap ZEROS", cwd));
         assert_eq!(zeros.opts.pregap, Some(CdPregap::Zeros));
         assert!(mount_spec_value(&zeros, None).ends_with(" -pregap zeros"));
+        let auto = mounted(mount("d cd.cue -t cdrom -pregap auto", cwd));
+        assert_eq!(auto.opts.pregap, Some(CdPregap::Auto));
+        assert!(mount_spec_value(&auto, None).ends_with(" -pregap auto"));
         assert_eq!(mounted(mount("d cd.cue -t cdrom", cwd)).opts.pregap, None);
         assert!(mount("d cd.cue -pregap maybe", cwd).unwrap_err().contains("zeros or unreadable"));
         // -inplace writes the image itself, and has no overlay folder.

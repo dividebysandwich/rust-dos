@@ -2136,6 +2136,7 @@ UnregisterClass16
 GetClassInfo16
 CreateWindowEx16
 FindWindow16
+StartMain
 
 DLL GDI32.DLL
 GetStockObject
@@ -4361,6 +4362,7 @@ VarR8FromCy
 VarR8FromDec
 VarI1FromI2
 OleCreatePropertyFrame
+VarDateFromStr
 
 DLL ADVPACK.DLL
 IsNTAdmin
@@ -7796,6 +7798,27 @@ CCheckListBox_OnLBSetItemData
 CCheckListBox_OnLBSetItemHeight
 CWnd_ExecuteDlgInit
 CWnd_ExecuteDlgInitData
+CWinApp_WriteProfileInt
+CWinApp_WriteProfileString
+CPtrList_AddTail
+CPtrList_RemoveAll
+CStringList_ctor
+CStringList_dtor
+CStringList_AddTail
+CStringList_RemoveAll
+CreateCStringList
+DeleteCStringList
+CArchive_Write
+CArchive_WriteCount
+CArchive_Read
+CArchive_ReadCount
+CDC_DeleteDC
+CWnd_MessageBox
+CListBox_Create
+CriticalSectionClass
+PenClass
+RgnClass
+StringListClass
 
 DLL STREAMCI.DLL
 StreamingDeviceClassInstaller
@@ -9783,3 +9806,8 @@ ListTables 304
 CWinApp_entries 96
 CCheckListBox_messageMap 8
 CCheckListBox_entries 360
+CCriticalSection_class 48
+CPen_class 40
+CRgn_class 40
+CStringList_class 40
+StringListTable 8

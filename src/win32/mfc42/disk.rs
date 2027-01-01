@@ -1,7 +1,7 @@
 //! Disk-backed CFile and buffered CArchive loads. See
 //! fixtures/probe-mfc42-disk for the Windows 98 SE observations.
 
-use super::super::{fatal, kernel32, seh};
+use super::super::{fatal, kernel32, last_error, seh, set_last_error};
 use super::exceptions::{self, Kind};
 use super::{Cpu, address, assign, empty, get, index, msvcrt, process, put, release, stubs};
 
@@ -316,9 +316,10 @@ pub(super) fn load(cpu: &mut Cpu, file: u32, size: u32) -> Option<u32> {
     Some(ar)
 }
 
-// Keep the unread tail at the front. The requested count is the
-// additional data needed, not the total size of the next window.
-fn refill(cpu: &mut Cpu, ar: u32, need: u32) -> Option<u32> {
+/// The file of an archive that loads from one, if its window is sound and
+/// all of it there: a call that meets a page that isn't runs again, and
+/// must not have taken anything from the window by then.
+fn check_load(cpu: &mut Cpu, ar: u32) -> Option<u32> {
     let file = get(cpu, ar + 32);
     let size = get(cpu, ar + 28);
     let start = get(cpu, ar + 44);
@@ -326,6 +327,7 @@ fn refill(cpu: &mut Cpu, ar: u32, need: u32) -> Option<u32> {
     let end = get(cpu, ar + 40);
     if !is_disk(cpu, file)
         || get(cpu, ar + 20) != 1
+        || size == 0
         || cur < start
         || end < cur
         || end - start > size
@@ -333,6 +335,19 @@ fn refill(cpu: &mut Cpu, ar: u32, need: u32) -> Option<u32> {
         fatal(cpu, "MFC42 invalid CArchive read window", None);
         return None;
     }
+    cpu.bus
+        .guest_probe(start, size as usize, true)
+        .then_some(file)
+}
+
+// Keep the unread tail at the front. The requested count is the
+// additional data needed, not the total size of the next window.
+fn refill(cpu: &mut Cpu, ar: u32, need: u32) -> Option<u32> {
+    let file = check_load(cpu, ar)?;
+    let size = get(cpu, ar + 28);
+    let start = get(cpu, ar + 44);
+    let cur = get(cpu, ar + 36);
+    let end = get(cpu, ar + 40);
     let left = end - cur;
     if left != 0 {
         let tail = msvcrt::bytes(cpu, cur, left)?;
@@ -347,6 +362,94 @@ fn refill(cpu: &mut Cpu, ar: u32, need: u32) -> Option<u32> {
         return raise_exception(cpu, None);
     }
     Some(0)
+}
+
+/// Read(data, count): the number of bytes that there were. What the window
+/// doesn't have comes straight from the file, in whole windows. Unless
+/// that was all the file had, the window is filled anew, also when nothing
+/// more is asked for. See fixtures/probe-mfc42-string-list.
+pub(super) fn read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[data, count] = args else { unreachable!() };
+    let ar = cpu.ecx();
+    if count == 0 {
+        return Some(0);
+    }
+    let file = check_load(cpu, ar)?;
+    let size = get(cpu, ar + 28);
+    // As for the window, before anything is taken: the part of the buffer
+    // that the call writes, which can be less than `count` at the file's
+    // end (fixtures/probe-mfc42-string-list), or for whole windows all that
+    // ReadFile below is asked for.
+    let left = get(cpu, ar + 40) - get(cpu, ar + 36);
+    let h = get(cpu, file + 4);
+    let error = last_error(cpu);
+    let at = kernel(cpu, "SetFilePointer", &[h, 0, 0, 1])?;
+    let there = left.saturating_add(length(cpu, file)?.saturating_sub(at));
+    set_last_error(cpu, error);
+    // The queries call themselves pure, but the reads below aren't.
+    crate::idle::not_pure(cpu);
+    let direct = count.saturating_sub(left) / size * size;
+    let written = match direct {
+        0 => count.min(there),
+        direct => count.min(there).max(left + direct),
+    };
+    if !cpu.bus.guest_probe(data, written as usize, true) {
+        return None;
+    }
+    let first = copy_window(cpu, ar, data, count)?;
+    let rest = count - first;
+    if rest == 0 {
+        return Some(count);
+    }
+    let whole = rest / size * size;
+    let mut read = 0;
+    if whole != 0 {
+        read = transfer(cpu, file, "ReadFile", data.wrapping_add(first), whole)?;
+    }
+    if read == whole {
+        let start = get(cpu, ar + 44);
+        let filled = transfer(cpu, file, "ReadFile", start, size)?;
+        put(cpu, ar + 36, start);
+        put(cpu, ar + 40, start + filled);
+        let to = data.wrapping_add(first + read);
+        read += copy_window(cpu, ar, to, rest - whole)?;
+    }
+    Some(first + read)
+}
+
+/// Copy up to `count` bytes of the window to `to`. How many there were.
+fn copy_window(cpu: &mut Cpu, ar: u32, to: u32, count: u32) -> Option<u32> {
+    let cur = get(cpu, ar + 36);
+    let count = count.min(get(cpu, ar + 40).checked_sub(cur)?);
+    let bytes = msvcrt::bytes(cpu, cur, count)?;
+    cpu.bus.guest_write_bytes(to, &bytes);
+    put(cpu, ar + 36, cur + count);
+    Some(count)
+}
+
+/// ReadCount(): a word, or a double word after FFFFh. A part that the
+/// window has only some of is read with the next bytes of the file, and a
+/// file that ends before it throws, as FillBuffer does.
+pub(super) fn read_count(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    let ar = cpu.ecx();
+    let word = value(cpu, ar, 2)?;
+    if word != 0xffff {
+        return Some(word);
+    }
+    value(cpu, ar, 4)
+}
+
+fn value(cpu: &mut Cpu, ar: u32, size: u32) -> Option<u32> {
+    check_load(cpu, ar)?;
+    let left = get(cpu, ar + 40).checked_sub(get(cpu, ar + 36))?;
+    if left < size {
+        refill(cpu, ar, size - left)?;
+    }
+    let cur = get(cpu, ar + 36);
+    let mut bytes = [0; 4];
+    bytes[..size as usize].copy_from_slice(&msvcrt::bytes(cpu, cur, size)?);
+    put(cpu, ar + 36, cur + size);
+    Some(u32::from_le_bytes(bytes))
 }
 
 pub(super) fn fill(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

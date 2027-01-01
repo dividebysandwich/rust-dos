@@ -1,0 +1,169 @@
+screen=00000000
+device=00000000
+viewport=00000000
+# made
+GetFaces of an empty one=00000000 null=0 kept=0
+empty: size=0 refs=1
+ 0=88760316 null=1 kept=0
+ left=0
+CreateFace(null)=88760316
+GetFaces(null)=00000000
+faces=0
+CreateFace=00000000 version=1
+ face=1 builder=1 faces=1 root=12
+AddFace to it=88760310 to another=88760310
+ indices 0 1 2
+ normal=00000000 0 0 -1
+ vertices=3 normals=3 faces=1 quality=89 perspective=0 source=0
+ geometry=00000000 v=3 n=3 f=8
+ v | 00000000 00000000 00000000 | 00000000 40000000 00000000 | 40000000 40000000 00000000
+ n | 00000000 00000000 bf800000 | 00000000 00000000 bf800000 | 00000000 00000000 bf800000
+ f 3 0 0 1 1 2 2 0
+ t0 0 0 c 00000000; t1 0 0 c 00000000; t2 0 0 c 00000000;
+ box=00000000 0 0 0 to 2 2 0
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  2 at 2 2 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+second=00000000
+indexed=00000000 00000000 00000000
+app data=00000000 00000000
+ vertices=3 normals=3 faces=2 quality=89 perspective=0 source=0
+ geometry=00000000 v=3 n=3 f=15
+ v | 00000000 00000000 00000000 | 00000000 40000000 00000000 | 40000000 40000000 00000000
+ n | 00000000 00000000 bf800000 | 00000000 00000000 bf800000 | 00000000 00000000 bf800000
+ f 3 0 0 1 1 2 2 3 0 0 2 1 1 2 0
+ t0 0 0 c 00000000; t1 0 0 c 00000000; t2 0 0 c 00000000;
+ box=00000000 0 0 0 to 2 2 0
+ mesh=00000000 null=0
+ groups=2 refs=1
+ group 0=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffff0000 mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffff0000
+  1 at 2 2 0 n 00000000 00000000 bf800000 t 0 0 c ffff0000
+  2 at 0 2 0 n 00000000 00000000 bf800000 t 0 0 c ffff0000
+ group 1=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  2 at 2 2 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+GetFaces=00000000 builder=1 face=2
+two: size=2 refs=1
+ 0=00000000 is=1 refs=3 version=1 corners=3 data=11 color=ffffffff
+ 1=00000000 is=2 refs=3 version=1 corners=3 data=22 color=ffff0000
+ 2=88760316 null=1 kept=0
+GetFaces again=00000000 face=3
+ same array 0
+ left=0 face=2
+GetElement(null)=88760316
+faces left=1 1
+without the program's: size=2 refs=1
+ 0=00000000 is=1 refs=2 version=1 corners=3 data=11 color=ffffffff
+ 1=00000000 is=2 refs=2 version=1 corners=3 data=22 color=ffff0000
+ 2=88760316 null=1 kept=0
+array left=0
+GetFaces=00000000
+handed out anew: size=2 refs=1
+ 0=00000000 is=0 refs=2 version=1 corners=3 data=0 color=ffffffff
+ 1=00000000 is=0 refs=2 version=1 corners=3 data=0 color=ffff0000
+ 2=88760316 null=1 kept=0
+SetColor=00000000
+ vertices=3 normals=3 faces=2 quality=89 perspective=0 source=0
+ geometry=00000000 v=3 n=3 f=15
+ v | 00000000 00000000 00000000 | 00000000 40000000 00000000 | 40000000 40000000 00000000
+ n | 00000000 00000000 bf800000 | 00000000 00000000 bf800000 | 00000000 00000000 bf800000
+ f 3 0 0 1 1 2 2 3 0 0 2 1 1 2 0
+ t0 0 0 c 00000000; t1 0 0 c 00000000; t2 0 0 c 00000000;
+ box=00000000 0 0 0 to 2 2 0
+ mesh=00000000 null=0
+ groups=2 refs=1
+ group 0=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffff0000 mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffff0000
+  1 at 2 2 0 n 00000000 00000000 bf800000 t 0 0 c ffff0000
+  2 at 0 2 0 n 00000000 00000000 bf800000 t 0 0 c ffff0000
+ group 1=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ff00ff00 mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ff00ff00
+  1 at 0 2 0 n 00000000 00000000 bf800000 t 0 0 c ff00ff00
+  2 at 2 2 0 n 00000000 00000000 bf800000 t 0 0 c ff00ff00
+third=00000000 size=2
+without corners faces=3
+ vertices=3 normals=3 faces=3 quality=89 perspective=0 source=0
+ geometry=00000000 v=3 n=3 f=16
+ v | 00000000 00000000 00000000 | 00000000 40000000 00000000 | 40000000 40000000 00000000
+ n | 00000000 00000000 bf800000 | 00000000 00000000 bf800000 | 00000000 00000000 bf800000
+ f 3 0 0 1 1 2 2 3 0 0 2 1 1 2 0 0
+ t0 0 0 c 00000000; t1 0 0 c 00000000; t2 0 0 c 00000000;
+ box=00000000 0 0 0 to 2 2 0
+ mesh=00000000 null=0
+ groups=2 refs=1
+ group 0=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffff0000 mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffff0000
+  1 at 2 2 0 n 00000000 00000000 bf800000 t 0 0 c ffff0000
+  2 at 0 2 0 n 00000000 00000000 bf800000 t 0 0 c ffff0000
+ group 1=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ff00ff00 mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ff00ff00
+  1 at 0 2 0 n 00000000 00000000 bf800000 t 0 0 c ff00ff00
+  2 at 2 2 0 n 00000000 00000000 bf800000 t 0 0 c ff00ff00
+builder left=0
+without the builder: size=2 refs=1
+ 0=00000000 is=1 refs=2 version=1 corners=3 data=0 color=ff00ff00
+ 1=00000000 is=0 refs=2 version=1 corners=3 data=0 color=ffff0000
+ 2=88760316 null=1 kept=0
+array left=0
+third corners=0 left=0
+# versions
+the second's CreateFace=00000000 version=1
+the second's GetFace=00000000 version=1 same=1 refs=2
+ GetFace(null)=88760316
+the third's CreateFace=00000000 version=2
+the third's GetFace=00000000 version=2 same=1 refs=2
+ past the last=88760316 null=1 kept=0
+the third's GetFaces=00000000
+the third's: size=1 refs=1
+ 0=00000000 is=0 refs=4 version=1 corners=3 data=0 color=ffffffff
+ 1=88760316 null=1 kept=0
+the second's GetFaces=00000000
+the second's: size=1 refs=1
+ 0=00000000 is=1 refs=4 version=1 corners=3 data=0 color=ffffffff
+ 1=88760316 null=1 kept=0
+# many
+AddFaces=00000000 null=0 kept=0 faces=3
+the new ones: size=2 refs=1
+ 0=00000000 is=0 refs=2 version=1 corners=3 data=0 color=ffffffff
+ 1=00000000 is=0 refs=2 version=1 corners=3 data=0 color=ffffffff
+ 2=88760316 null=1 kept=0
+array left=0
+AddFaces of none=00000000 null=0
+none: size=0 refs=1
+ 0=88760316 null=1 kept=0
+# loaded
+ texture one.bmp arg=77 out=1
+Load=00000000 faces=1
+GetFaces=00000000
+loaded: size=1 refs=1
+ 0=00000000 is=0 refs=2 version=1 corners=4 data=0 color=ffff7f3f
+ 1=88760316 null=1 kept=0
+Empty=00000000
+emptied: size=1 refs=1
+ 0=00000000 is=0 refs=2 version=1 corners=4 data=0 color=ffff7f3f
+ 1=88760316 null=1 kept=0
+# ends
+callback=00000000
+  face 1 goes, corners=3
+left=0
+GetFaces=00000000
+after its release: size=1 refs=1
+ 0=00000000 is=0 refs=2 version=1 corners=3 data=0 color=ffffffff
+ 1=88760316 null=1 kept=0
+array left=0
+builder left=0
+# past the last
+the second's GetFace past the last=00000000 null=0 kept=0 same=0
+done

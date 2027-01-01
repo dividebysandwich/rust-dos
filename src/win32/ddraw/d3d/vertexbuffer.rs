@@ -306,19 +306,13 @@ fn process(
             Arc::make_mut(&mut b.clipped)[at..at + processed.len()].fill(None);
         }
     }
-    let flags = if op & D3DVOP_EXTENTS != 0 {
-        0
-    } else {
-        super::draw::D3DDP_DONOTUPDATEEXTENTS
+    // Into a buffer with D3DVBCAPS_DONOTCLIP too, and with
+    // D3DRENDERSTATE_CLIPPING off (fixtures/probe-d3d-clip-status).
+    let counted = super::draw::Counted::Processed {
+        status: op & D3DVOP_CLIP != 0,
+        extents: op & D3DVOP_EXTENTS != 0,
     };
-    super::draw::account(
-        cpu,
-        did,
-        &setup,
-        &processed,
-        pipeline::Drawn::default(),
-        flags,
-    );
+    super::draw::account_processed(cpu, did, &setup, &processed, counted);
     Some(D3D_OK)
 }
 

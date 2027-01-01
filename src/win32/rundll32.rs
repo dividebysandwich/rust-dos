@@ -315,7 +315,7 @@ impl Data {
 }
 
 /// The program's command line.
-fn command_line(cpu: &mut Cpu) -> String {
+pub(super) fn command_line(cpu: &mut Cpu) -> String {
     match crate::win32::process(cpu).command_line {
         0 => String::new(),
         at => {

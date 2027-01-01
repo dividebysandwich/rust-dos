@@ -1610,8 +1610,9 @@ pub fn ensure_desktop(cpu: &mut Cpu) {
         return;
     }
     // A DOS program has the screen in the Windows threads' turn: the
-    // desktop comes when it ends.
-    if crate::win32::dosvm::windows_turn(&cpu.bus.win32) {
+    // desktop comes when it ends, unless it only waits for a Windows
+    // program.
+    if !crate::win32::dosvm::children::give_screen(cpu) {
         crate::win32::dosvm::want_desktop(&mut cpu.bus.win32);
         return;
     }

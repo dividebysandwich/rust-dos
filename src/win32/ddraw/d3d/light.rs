@@ -3,6 +3,7 @@
 //! 3's D3DLIGHT is always on; Direct3D 5's D3DLIGHT2 has a flag for it.
 
 use super::super::{DDERR_ALREADYINITIALIZED, DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS};
+use super::device::RETAINED_SAVED;
 use super::pipeline::{LIGHT_GLSPOT, LIGHT_PARALLELPOINT, LIGHT_POINT, LIGHT_SPOT, Law, Light};
 use super::{D3D_OK, probe, read_dwords, write_dwords};
 use crate::cpu::Cpu;
@@ -19,6 +20,9 @@ pub struct LightObject {
     pub data: [u32; 19],
     /// The viewport it is in.
     pub viewport: u32,
+    /// Retained Mode put it there, and changes it with each Render
+    /// (`viewport::set_lights`).
+    pub retained: Since<RETAINED_SAVED, bool>,
     /// Whether SetLight was given a D3DLIGHT, which lights in its own way
     /// (`old_light`). None for a light set before a state of an older
     /// version was saved, which doesn't say.
@@ -44,13 +48,14 @@ impl LightObject {
 
 /// The W32 save-state version from which a light knows whether it is a
 /// D3DLIGHT.
-pub const FIRST_SAVED: u16 = 268;
+pub const FIRST_SAVED: u16 = 270;
 
 crate::state_fields!(LightObject {
     version,
     set,
     data,
     viewport,
+    retained,
     first
 });
 
@@ -113,6 +118,30 @@ pub fn lights_of(cpu: &mut Cpu, viewport: u32) -> Vec<Light> {
         });
     }
     out
+}
+
+/// Whether Retained Mode put the light `id` into the viewport it is in.
+pub fn is_retained(cpu: &mut Cpu, id: u32) -> bool {
+    get(cpu, id).is_some_and(|l| *l.retained)
+}
+
+/// The light `id` is in no viewport any more. The program can have a
+/// reference of it, and put it into one itself.
+pub fn leaves_viewport(cpu: &mut Cpu, id: u32) {
+    if let Some(l) = get(cpu, id) {
+        l.viewport = 0;
+        *l.retained = false;
+    }
+}
+
+/// Give the light `id` a D3DLIGHT: its words after the size. It is on.
+pub fn put(cpu: &mut Cpu, id: u32, light: &[u32; 18]) {
+    if let Some(l) = get(cpu, id) {
+        l.data[..18].copy_from_slice(light);
+        l.data[18] = D3DLIGHT_ACTIVE;
+        l.set = true;
+        l.first = Since(Some(true));
+    }
 }
 
 /// Initialize(this, d3d): it was.

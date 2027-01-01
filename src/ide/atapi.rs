@@ -1238,6 +1238,14 @@ impl Atapi {
                 }
             }
         }
+        if env.cd(self.drive).is_some_and(|image| image.first_guess()) {
+            self.log.push(
+                "[IDE] A program reads the first track's pregap, which the image doesn't keep: \
+                 it reads as zeros (cd_pregap=auto). If the program then crashes or asks for \
+                 its disc, try cd_pregap=unreadable"
+                    .to_string(),
+            );
+        }
         if !ok {
             if env.cd(self.drive).is_none() {
                 self.set_sense(0x02, 0x3A, 0);

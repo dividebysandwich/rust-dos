@@ -609,11 +609,14 @@ fn read_open(cpu: &mut Cpu, open: Open, buffer: u32, n: u32) -> Option<(u32, Opt
     Some((count, None))
 }
 
-/// Windows 98 SE refuses a pipe even where WriteFile can write to it.
-/// Keep the existing file and console paths for all other handles.
+/// WriteConsoleA: Windows 98 SE refuses a pipe even where WriteFile can
+/// write to it, and a file (case nc4 of fixtures/probe-dos-starts-windows).
 pub(super) fn write_console(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if let Some(id) = super::pipe::endpoint(cpu, args[0]) {
         return super::pipe::transfer(cpu, id, args, super::pipe::Operation::Console);
+    }
+    if open_of(cpu, args[0]).is_some() && super::console::console_of(cpu, args[0]).is_none() {
+        return io_failure(cpu, args[3], ERROR_INVALID_HANDLE);
     }
     write_file(cpu, args)
 }

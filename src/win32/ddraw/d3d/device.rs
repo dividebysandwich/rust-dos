@@ -101,8 +101,8 @@ pub struct Begin {
 pub struct Device {
     drawn: Stamped<Drawn>,
     pub in_scene: bool,
-    /// D3DCLIPSTATUS's words.
-    pub clip_status: [u32; 8],
+    /// D3DCLIPSTATUS's words, as `clip_status` keeps them.
+    pub clip_status: super::clip_status::ClipStatus,
     /// D3DSTATS's counts: triangles, lines, points, spans, vertices.
     pub stats: [u32; 5],
     pub begin: Option<Begin>,
@@ -110,6 +110,11 @@ pub struct Device {
     /// recorded.
     pub blocks: Vec<Option<Vec<Change>>>,
     pub recording: Option<Vec<Change>>,
+    /// The triangles that draw calls gave it, Retained Mode's Renders
+    /// included, whether they face away or are out of the view. An execute
+    /// buffer's aren't in it (more-win98se.txt in
+    /// fixtures/probe-d3drm-device).
+    pub given: Since<RETAINED_SAVED, u32>,
 }
 
 impl std::ops::Deref for Device {
@@ -136,6 +141,9 @@ pub const PROJECTION_SET_SAVED: u16 = 199;
 /// light states' own (`LIGHT_FOG`) and knows whether its world or view
 /// matrix was set (`Drawn::view_set`).
 pub const LIGHT_FOG_SAVED: u16 = 227;
+/// The W32 save-state version from which a device has the triangles that
+/// draw calls gave it (`Device::given`).
+pub const RETAINED_SAVED: u16 = 268;
 
 /// What a device's draws are made from: its states, textures,
 /// transforms, lights and viewport, and the surfaces it draws into.
@@ -319,6 +327,7 @@ impl crate::savestate::State for Device {
         d.model.save(w);
         d.fog_column.save(w);
         d.view_set.save(w);
+        self.given.save(w);
     }
 
     fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
@@ -330,6 +339,7 @@ impl crate::savestate::State for Device {
             begin,
             blocks,
             recording,
+            given,
         } = self;
         let d: &mut Drawn = drawn;
         d.version.load(r)?;
@@ -351,6 +361,10 @@ impl crate::savestate::State for Device {
         d.lights.load(r)?;
         d.planes.load(r)?;
         clip_status.load(r)?;
+        // A state from before a device started with D3DSTATUS_DEFAULT.
+        if *clip_status == [0; 8] {
+            *clip_status = super::clip_status::NEW;
+        }
         d.viewports.load(r)?;
         d.current.load(r)?;
         d.handles.load(r)?;
@@ -365,6 +379,7 @@ impl crate::savestate::State for Device {
         d.model.load(r)?;
         d.fog_column.load(r)?;
         d.view_set.load(r)?;
+        given.load(r)?;
         // A state from before has no record of SetTransform. Take the
         // column of a projection other than the identity, unless an
         // execute buffer may have set it: IDirect3DDevice has no
@@ -467,6 +482,7 @@ pub const RS_STENCILWRITEMASK: u32 = 59;
 pub const RS_TEXTUREFACTOR: u32 = 60;
 pub const RS_CLIPPING: u32 = 136;
 pub const RS_LIGHTING: u32 = 137;
+pub const RS_EXTENTS: u32 = 138;
 pub const RS_AMBIENT: u32 = 139;
 pub const RS_FOGVERTEXMODE: u32 = 140;
 pub const RS_COLORVERTEX: u32 = 141;
@@ -624,6 +640,7 @@ impl Device {
         d.derive_wrap();
         Device {
             drawn: Stamped::new(d),
+            clip_status: super::clip_status::NEW,
             ..Device::default()
         }
     }
@@ -679,10 +696,23 @@ impl Device {
 
     /// Whether a program has set or read the clip status, so that each
     /// draw adds its vertices' clip codes and extents to it
-    /// (`states::KEPT`). Its draws then go through the pipeline, which
-    /// works those out.
+    /// (`clip_status::ClipStatus`). Its draws then go through the
+    /// pipeline, which works those out.
     pub fn keeps_clip_status(&self) -> bool {
         self.clip_status[0] != 0
+    }
+
+    /// Whether a draw with DrawPrimitive's `flags` adds to the clip
+    /// status's extents. Direct3D 7 has a state for it, off until the
+    /// program sets it, and passes over the flag, and the versions
+    /// before have the flag and pass over the state
+    /// (`fixtures/probe-d3d-clip-status/`).
+    pub fn updates_extents(&self, flags: u32) -> bool {
+        if self.version >= 7 {
+            self.state(RS_EXTENTS) != 0
+        } else {
+            flags & super::draw::D3DDP_DONOTUPDATEEXTENTS == 0
+        }
     }
 
     pub fn stage(&self, stage: u32, kind: u32) -> u32 {

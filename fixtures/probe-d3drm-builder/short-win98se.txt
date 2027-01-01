@@ -1,0 +1,141 @@
+- made by root 1
+ has 4 3 8
+ GetVertices=00000000
+  all room=0 null=0: counts 4 3 8, written 1 1 1
+ GetVertices=88760316
+  points room=3 null=0: counts 3 3 8, written 0 0 0
+ GetVertices=88760316
+  points room=0 null=0: counts 0 3 8, written 0 0 0
+ GetVertices=00000000
+  points room=3 null=1: counts 4 3 8, written 0 0 0
+ GetVertices=00000000
+  points room=0 null=1: counts 4 3 8, written 0 0 0
+ GetVertices=88760316
+  normals room=2 null=0: counts 4 2 8, written 1 0 0
+ GetVertices=88760316
+  normals room=0 null=0: counts 4 0 8, written 1 0 0
+ GetVertices=00000000
+  normals room=2 null=1: counts 4 3 8, written 0 0 0
+ GetVertices=00000000
+  normals room=0 null=1: counts 4 3 8, written 0 0 0
+ GetVertices=88760316
+  data room=7 null=0: counts 4 3 7, written 1 1 0
+ GetVertices=88760316
+  data room=0 null=0: counts 4 3 0, written 1 1 0
+ GetVertices=00000000
+  data room=7 null=1: counts 4 3 8, written 0 0 0
+ GetVertices=00000000
+  data room=0 null=1: counts 4 3 8, written 0 0 0
+ GetVertices=00000000
+  points room=50 null=0: counts 4 3 8, written 1 1 1
+ GetGeometry=00000000
+  all room=0 null=0: counts 4 3 8, written 1 1 1
+ GetGeometry=88760316
+  points room=3 null=0: counts 3 3 8, written 0 0 0
+ GetGeometry=88760316
+  points room=0 null=0: counts 0 3 8, written 0 0 0
+ GetGeometry=00000000
+  points room=3 null=1: counts 4 3 8, written 0 0 0
+ GetGeometry=00000000
+  points room=0 null=1: counts 4 3 8, written 0 0 0
+ GetGeometry=88760316
+  normals room=2 null=0: counts 4 2 8, written 1 0 0
+ GetGeometry=88760316
+  normals room=0 null=0: counts 4 0 8, written 1 0 0
+ GetGeometry=00000000
+  normals room=2 null=1: counts 4 3 8, written 0 0 0
+ GetGeometry=00000000
+  normals room=0 null=1: counts 4 3 8, written 0 0 0
+ GetGeometry=88760316
+  data room=7 null=0: counts 4 3 7, written 1 1 0
+ GetGeometry=88760316
+  data room=0 null=0: counts 4 3 0, written 1 1 0
+ GetGeometry=00000000
+  data room=7 null=1: counts 4 3 8, written 0 0 0
+ GetGeometry=00000000
+  data room=0 null=1: counts 4 3 8, written 0 0 0
+ GetGeometry=00000000
+  points room=50 null=0: counts 4 3 8, written 1 1 1
+- made by root 3
+ has 4 3 8
+ GetVertices=00000000
+  all room=0 null=0: counts 4 3 8, written 1 1 1
+ GetVertices=88760316
+  points room=3 null=0: counts 3 3 8, written 0 0 0
+ GetVertices=88760316
+  points room=0 null=0: counts 0 3 8, written 0 0 0
+ GetVertices=00000000
+  points room=3 null=1: counts 4 3 8, written 0 0 0
+ GetVertices=00000000
+  points room=0 null=1: counts 4 3 8, written 0 0 0
+ GetVertices=88760316
+  normals room=2 null=0: counts 4 2 8, written 1 0 0
+ GetVertices=88760316
+  normals room=0 null=0: counts 4 0 8, written 1 0 0
+ GetVertices=00000000
+  normals room=2 null=1: counts 4 3 8, written 0 0 0
+ GetVertices=00000000
+  normals room=0 null=1: counts 4 3 8, written 0 0 0
+ GetVertices=88760316
+  data room=7 null=0: counts 4 3 7, written 1 1 0
+ GetVertices=88760316
+  data room=0 null=0: counts 4 3 0, written 1 1 0
+ GetVertices=00000000
+  data room=7 null=1: counts 4 3 8, written 0 0 0
+ GetVertices=00000000
+  data room=0 null=1: counts 4 3 8, written 0 0 0
+ GetVertices=00000000
+  points room=50 null=0: counts 4 3 8, written 1 1 1
+ GetGeometry=00000000
+  all room=0 null=0: counts 4 3 8, written 1 1 1
+ GetGeometry=88760316
+  points room=3 null=0: counts 3 3 8, written 0 0 0
+ GetGeometry=88760316
+  points room=0 null=0: counts 0 3 8, written 0 0 0
+ GetGeometry=00000000
+  points room=3 null=1: counts 4 3 8, written 0 0 0
+ GetGeometry=00000000
+  points room=0 null=1: counts 4 3 8, written 0 0 0
+ GetGeometry=88760316
+  normals room=2 null=0: counts 4 2 8, written 1 0 0
+ GetGeometry=88760316
+  normals room=0 null=0: counts 4 0 8, written 1 0 0
+ GetGeometry=00000000
+  normals room=2 null=1: counts 4 3 8, written 0 0 0
+ GetGeometry=00000000
+  normals room=0 null=1: counts 4 3 8, written 0 0 0
+ GetGeometry=88760316
+  data room=7 null=0: counts 4 3 7, written 1 1 0
+ GetGeometry=88760316
+  data room=0 null=0: counts 4 3 0, written 1 1 0
+ GetGeometry=00000000
+  data room=7 null=1: counts 4 3 8, written 0 0 0
+ GetGeometry=00000000
+  data room=0 null=1: counts 4 3 8, written 0 0 0
+ GetGeometry=00000000
+  points room=50 null=0: counts 4 3 8, written 1 1 1
+- made by root 1, interface 1
+ Empty=00000000
+ AddFaces=00000000
+ faces=1
+- made by root 1, interface 3
+ Empty=00000000
+ AddFaces=00000000
+ faces=1
+- made by root 2, interface 1
+ Empty=00000000
+ AddFaces=00000000
+ faces=1
+- made by root 2, interface 3
+ Empty=00000000
+ AddFaces=00000000
+ faces=1
+- made by root 3, interface 1
+ Empty=00000000
+ AddFaces=88760316
+ faces=0
+- made by root 3, interface 3
+ Empty=00000000
+ AddFaces=88760316
+ faces=0
+done

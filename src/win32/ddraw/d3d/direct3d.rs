@@ -654,6 +654,31 @@ pub fn surface_device(cpu: &mut Cpu, id: u32, vtable: usize, iid: &Guid, out: u3
     super::device::create(cpu, 1, dd, target, V_DEVICE1, out, false, device.model())
 }
 
+/// Whether IDirect3D of `version` has the device `guid`.
+pub fn lists(cpu: &mut Cpu, dd: u32, guid: &Guid, version: u32) -> bool {
+    let card = super::hal::card(cpu, dd).map(|o| o.kind);
+    device_of_guid(card, guid, version).is_some()
+}
+
+/// CreateDevice of IDirect3D2 or 3 (`version`) for Retained Mode, on the
+/// surface `id`.
+pub fn device_on(cpu: &mut Cpu, dd: u32, version: u32, guid: &Guid, id: u32, out: u32) -> u32 {
+    let card = super::hal::card(cpu, dd).map(|o| o.kind);
+    let Some(device) = device_of_guid(card, guid, version) else {
+        return if is_device_guid(guid) {
+            com::E_OUTOFMEMORY
+        } else {
+            DDERR_INVALIDPARAMS
+        };
+    };
+    let (view, table) = match version {
+        3 => (super::super::V_SURFACE4, V_DEVICE3),
+        _ => (super::super::V_SURFACE1, V_DEVICE2),
+    };
+    let target = super::super::iface(cpu, id, view);
+    super::device::create(cpu, version, dd, target, table, out, false, device.model())
+}
+
 /// CreateVertexBuffer(this, desc, out, flags[, outer]) of IDirect3D3 and
 /// 7.
 pub fn create_vertex_buffer(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

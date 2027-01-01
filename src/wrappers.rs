@@ -55,18 +55,24 @@ const fn wrapper(
     }
 }
 
-/// ogg-winmm, a WINMM.DLL.
-const fn music(size: u64, sha256: &'static str) -> Wrapper {
+/// A WINMM.DLL that plays a music CD's tracks from files.
+const fn music_dll(size: u64, sha256: &'static str, what: &'static str) -> Wrapper {
     Wrapper {
         music: true,
-        ..wrapper("WINMM.DLL", size, sha256, "ogg-winmm")
+        ..wrapper("WINMM.DLL", size, sha256, what)
     }
+}
+
+/// ogg-winmm, a WINMM.DLL.
+const fn music(size: u64, sha256: &'static str) -> Wrapper {
+    music_dll(size, sha256, "ogg-winmm")
 }
 
 const NGLIDE: &str = "nGlide";
 const DDRAW: &str = "a DirectDraw wrapper";
 
-/// The wrappers in GOG's releases, each hashed from the release's file.
+/// The wrappers in GOG's releases and others', each hashed from the
+/// release's file.
 pub const LIST: &[Wrapper] = &[
     // Chaos Overlords.
     music(
@@ -86,6 +92,13 @@ pub const LIST: &[Wrapper] = &[
     music(
         64_526,
         "3dfadd865d95b597469a616c4961dcadc6970d41d411657e4682a2ffdcde1f2e",
+    ),
+    // A release of Tarmanian Tactics: DxWnd's, which plays the files
+    // through the DXWPLAY.DLL beside it.
+    music_dll(
+        139_776,
+        "5fde2d3ed5c6751eea9eb79ac26a8d74a67f8a2395321a9bdbfe0dbbaa5519cb",
+        "DxWnd's CD player",
     ),
     // Rage of Mages.
     wrapper(

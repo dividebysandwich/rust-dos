@@ -1417,6 +1417,47 @@ fn expect_same(code: &mut Code, a: u16, b: u16, fail: u8) {
     or_fail(code, fail);
 }
 
+const SYS_REALLOC_STRING: u16 = 3; // OLE2DISP
+const SYS_REALLOC_STRING_LEN: u16 = 5;
+
+/// SysReAllocStringLen without a text keeps the string's own, and
+/// SysReAllocString without one leaves no string, as OLE2DISP does on
+/// Windows 98 SE (fixtures/probe-bstr-realloc, "Len, NULL, 4", "Len, NULL,
+/// 12" and "String, NULL"). They gave zeros and an empty string.
+#[test]
+fn ole2disp_reallocates_a_string_without_a_text() {
+    let mut code = Code::new();
+    code.push(0).push(0).call("OLE2", OLE_INITIALIZE);
+    expect_dx_ax(&mut code, 0, 1);
+    put_text(&mut code, TEXT, b"ABCDEFGH");
+    push_ds(&mut code, TEXT);
+    code.call("OLE2DISP", SYS_ALLOC_STRING);
+    store_dx_ax(&mut code, BSTR);
+    // Shorter, then longer than it was.
+    for (fail, len) in [(2, 4u8), (8, 12)] {
+        push_ds(&mut code, BSTR);
+        code.push(0).push(0).push(len.into());
+        code.call("OLE2DISP", SYS_REALLOC_STRING_LEN);
+        code.emit(&[0x3D, 1, 0]); // cmp ax,1
+        or_fail(&mut code, fail);
+        les_bx(&mut code, BSTR);
+        expect_es_bx(&mut code, -4, len, fail + 1);
+        expect_es_bx(&mut code, 0, b'A', fail + 2);
+        expect_es_bx(&mut code, 3, b'D', fail + 3);
+        expect_es_bx(&mut code, len as i8, 0, fail + 4);
+    }
+    push_ds(&mut code, BSTR);
+    code.push(0).push(0).call("OLE2DISP", SYS_REALLOC_STRING);
+    code.emit(&[0x3D, 1, 0]); // cmp ax,1
+    or_fail(&mut code, 14);
+    expect(&mut code, BSTR, 0, 15);
+    expect(&mut code, BSTR + 2, 0, 16);
+    code.call("OLE2", OLE_UNINITIALIZE);
+    code.emit(&[0xB0, 0x00]).exit_al();
+    let (exit, log) = run("ole2disp_realloc_string", program(&code, CODE));
+    assert_eq!(exit, 0, "check {exit} failed\n{log}");
+}
+
 /// OLE2DISP takes its blocks from the task allocator, the program's own
 /// when OleInitialize was given one, and gives them back to it: a BSTR,
 /// a safe array of BSTRs (its descriptor, its data, its element's copy)

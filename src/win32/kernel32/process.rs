@@ -18,8 +18,8 @@ const ERROR_NOACCESS: u32 = 998;
 const ERROR_DLL_NOT_FOUND: u32 = 1157;
 
 const CREATE_SUSPENDED: u32 = 4;
-const DETACHED_PROCESS: u32 = 8;
-const CREATE_NEW_CONSOLE: u32 = 16;
+pub(crate) const DETACHED_PROCESS: u32 = 8;
+pub(crate) const CREATE_NEW_CONSOLE: u32 = 16;
 const STARTF_USESHOWWINDOW: u32 = 1;
 const STARTF_USESTDHANDLES: u32 = 0x100;
 const SW_SHOWNORMAL: u16 = 1;
@@ -418,7 +418,23 @@ fn spawn_in(
     if dosvm::is_program(&path, &file) {
         // A DOS program runs in a DOS machine (dosvm.rs): a Win16 task's
         // once the caller's call has returned, a Win32 program's later.
-        let spawned = dosvm::spawn(cpu, &path, arguments, &environment, directory)?;
+        let own_console = flags & (DETACHED_PROCESS | CREATE_NEW_CONSOLE) != 0;
+        let shares = !own_console && crate::win16::current_task(cpu).is_none();
+        let console = process(cpu).console.0.filter(|_| shares);
+        let given = &environment;
+        // Those of STARTUPINFO, or else the caller's own, but not in a
+        // console of its own (cases c1 to c8 of
+        // fixtures/probe-dos-starts-windows); none for a Win16 task's DOS
+        // program.
+        let std = if gives_std_handles(&startup) {
+            [0, 1, 2].map(|i| startup_handle(&startup, i))
+        } else if own_console || crate::win16::in_win16(cpu) {
+            [0; 3]
+        } else {
+            process(cpu).std
+        };
+        let std = std.map(|handle| object::resolve(cpu, handle));
+        let spawned = dosvm::spawn(cpu, &path, arguments, given, directory, console, std)?;
         cpu.almanac.last_program = Some(path);
         return Ok(handles(cpu, spawned.process, spawned.thread));
     }
@@ -534,7 +550,7 @@ fn spawn_windows(
         && rust_dos_pe::Headers::parse(file)
             .is_ok_and(|h| h.subsystem == rust_dos_pe::SUBSYSTEM_CONSOLE);
     if separate_console {
-        inherited.retain(|&(handle, _)| super::console::console_of(cpu, handle).is_none());
+        inherited.retain(|&(handle, _)| !super::console::is_con(cpu, handle));
     }
     let standards = if field(SI_FLAGS) & STARTF_USESTDHANDLES != 0 {
         [0, 1, 2].map(|i: u32| field(SI_STD_INPUT + 4 * i))
@@ -546,7 +562,7 @@ fn spawn_windows(
     // A separate or detached child keeps redirected streams. Only an
     // inherited console passes down its console standard handles.
     let std = standards.map(|handle| {
-        if separate_console && super::console::console_of(cpu, handle).is_some() {
+        if separate_console && super::console::is_con(cpu, handle) {
             None
         } else {
             object::resolve(cpu, handle)
@@ -687,6 +703,42 @@ pub(crate) fn startup_showing(show: u16) -> Vec<u8> {
     let mut startup = vec![0u8; STARTUPINFO_SIZE as usize];
     startup[SI_FLAGS as usize..][..4].copy_from_slice(&STARTF_USESHOWWINDOW.to_le_bytes());
     startup[SI_SHOW_WINDOW as usize..][..2].copy_from_slice(&show.to_le_bytes());
+    startup
+}
+
+/// Give `startup` the flag of a program that was started from a DOS box,
+/// with START too, on Windows 98 SE (fixtures/probe-dos-starts-windows). Its
+/// meaning isn't documented.
+pub(crate) fn mark_from_dos(startup: &mut [u8]) {
+    startup[SI_FLAGS as usize + 1] |= (FROM_DOS >> 8) as u8;
+}
+
+const FROM_DOS: u32 = 0x400;
+
+/// The STARTUPINFOA of a program that a DOS program started, as Windows 98
+/// SE gives it (fixtures/probe-dos-starts-windows). One with windows has
+/// 401h for its flags (`mark_from_dos`) and
+/// SW_SHOWNORMAL. Its hStdOutput had 11A2h there, whether or not its output
+/// went to a file, which is no handle of it (fixtures/probe-gui-std-handles),
+/// and is left 0 here. A console program (`console`) has no flags, or
+/// STARTF_USESTDHANDLES if DOS gave it a handle that isn't the console's
+/// (`redirected`), and then its standard handles `std` in the fields for
+/// them, which the probe didn't read.
+pub(crate) fn startup_for_dos_child(console: bool, redirected: bool, std: [u32; 3]) -> Vec<u8> {
+    let mut startup = vec![0u8; STARTUPINFO_SIZE as usize];
+    let mut put = |at: u32, value: u32| {
+        startup[at as usize..][..4].copy_from_slice(&value.to_le_bytes());
+    };
+    put(0, STARTUPINFO_SIZE);
+    if !console {
+        put(SI_FLAGS, STARTF_USESHOWWINDOW | FROM_DOS);
+        put(SI_SHOW_WINDOW, SW_SHOWNORMAL as u32);
+    } else if redirected {
+        put(SI_FLAGS, STARTF_USESTDHANDLES);
+        for (at, handle) in (SI_STD_INPUT..).step_by(4).zip(std) {
+            put(at, handle);
+        }
+    }
     startup
 }
 

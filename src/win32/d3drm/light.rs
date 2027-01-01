@@ -20,7 +20,7 @@ const FRAME: u32 = COLOR + 4;
 const NEXT: u32 = FRAME + 4;
 const SIZE: u32 = NEXT + 4;
 
-fn object(cpu: &mut Cpu, this: u32) -> Option<u32> {
+pub(super) fn object(cpu: &mut Cpu, this: u32) -> Option<u32> {
     let (vt, id) = com::interface_of(cpu, dll_index(), this)?;
     let index = vt.checked_sub(FIRST)?;
     (index < VIEWS as usize && id.checked_add(index as u32 * com::HEADER) == Some(this))
@@ -57,7 +57,7 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     cpu.bus.guest_write_32(base + TYPE, args[1]);
     cpu.bus.guest_write_32(base + COLOR, color);
     if let [_, _, r, g, b, _] = args {
-        let exact = [r, g, b].map(|&word| step(super::float(word)));
+        let exact = [r, g, b].map(|&word| super::float(word));
         super::scene::state(cpu, |s| s.light_colors.insert(base, exact));
     }
     com::write_out(cpu, out, base);
@@ -74,17 +74,22 @@ pub(super) fn step(value: f32) -> f32 {
 
 const PARALLEL_POINT: u32 = 4;
 
-/// A light's D3DRMLIGHTTYPE and its color, each channel from 0 to 1.
-pub(super) fn kind_and_color(cpu: &mut Cpu, base: u32) -> (u32, [f32; 3]) {
+/// A light's D3DRMLIGHTTYPE and its color as it lights a mesh, each channel
+/// from 0 to 1, and as the program gave it, which can be outside that.
+pub(super) fn kind_and_colors(cpu: &mut Cpu, base: u32) -> (u32, [[f32; 3]; 2]) {
     let kind = cpu.bus.guest_read_32(base + TYPE);
     let packed = cpu.bus.guest_read_32(base + COLOR);
     // A parallel point light takes its D3DCOLOR: a half gives 127
     // (objects-win98se.txt, "light 3 before", 39e0), where a directional
     // one gives 128.
     let exact = super::scene::state(cpu, |s| s.light_colors.get(&base).copied());
-    let color = exact.filter(|_| kind != PARALLEL_POINT);
-    let color = color.unwrap_or([16, 8, 0].map(|shift| (packed >> shift & 0xff) as f32 / 255.0));
-    (kind, color)
+    let bytes = [16, 8, 0].map(|shift| (packed >> shift & 0xff) as f32 * (1.0 / 255.0));
+    let given = exact.unwrap_or(bytes);
+    let lights = match kind {
+        PARALLEL_POINT => bytes,
+        _ => exact.map_or(bytes, |color| color.map(step)),
+    };
+    (kind, [lights, given])
 }
 
 pub(super) fn query(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -127,6 +132,7 @@ fn decrement(cpu: &mut Cpu, base: u32) -> u32 {
         super::scene::state(cpu, |s| s.light_colors.remove(&base));
         super::scene::state(cpu, |s| s.light_cones.remove(&base));
         super::scene::state(cpu, |s| s.light_reach.remove(&base));
+        super::names::forget(cpu, base);
         for i in 1..VIEWS {
             cpu.bus.guest_write_32(base + i * com::HEADER, 0);
         }
@@ -181,8 +187,7 @@ pub(super) fn set_color(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         &[_, r, g, b] => {
             let [r, g, b] = [r, g, b].map(super::float);
-            let exact = [r, g, b].map(step);
-            super::scene::state(cpu, |s| s.light_colors.insert(base, exact));
+            super::scene::state(cpu, |s| s.light_colors.insert(base, [r, g, b]));
             super::color(r, g, b, 1.0)
         }
         _ => return Some(D3DRMERR_BADVALUE),

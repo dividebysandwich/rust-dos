@@ -35,6 +35,16 @@ pub fn header(a: &[u8]) -> Option<Header> {
     })
 }
 
+/// Whether the frame before `rest` took the first byte of the one in
+/// `rest`. The films of Return to Zork's ReelMagic release have frames
+/// whose header counts a padding byte that isn't there.
+pub fn took_the_next(frame: &[u8], rest: &[u8]) -> bool {
+    match (frame.last(), rest) {
+        (Some(&sync), &[a, b, c, ..]) => header(&[sync, a, b, c]).is_some(),
+        _ => false,
+    }
+}
+
 /// What `LayerII::decode` did with the bytes it was given.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Decoded {
@@ -62,10 +72,15 @@ impl LayerII {
     /// Decodes the whole frames in `a`, and adds their samples to `pcm`:
     /// 16-bit, little endian, the channels in turn.
     pub fn decode(&mut self, a: &[u8], pcm: &mut Vec<u8>) -> Decoded {
-        let mut i = 0;
+        // `next` is the place right after a frame.
+        let (mut i, mut next) = (0, 0);
         while i + 4 <= a.len() {
             let Some(h) = header(&a[i..]) else {
-                i += 1;
+                if i == next && took_the_next(&a[..i], &a[i..]) {
+                    i -= 1;
+                } else {
+                    i += 1;
+                }
                 continue;
             };
             if i + h.len > a.len() {
@@ -96,6 +111,7 @@ impl LayerII {
                 }
             }
             i += h.len;
+            next = i;
         }
         Decoded::Taken(i)
     }

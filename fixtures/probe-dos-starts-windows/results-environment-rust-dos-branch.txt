@@ -1,0 +1,43 @@
+GetVersion=C0000A04
+== s2: COMMAND.COM /C C:\WS\S2.BAT s2
+console s2c starts: line=[C:\WS\CHC.EXE s2c 0 0] module=[C:\WS\CHC.EXE]
+  s2c: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  s2c: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  s2c: WriteFile to stdout=1 wrote=9 error=0
+console s2c ends with 0
+gui s2g starts: line=["C:\WS\CHG.EXE" s2g 0 0] module=[C:\WS\CHG.EXE]
+  s2g: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  s2g: in=invalid out=invalid err=invalid flags=401 show=1
+  s2g: window=1
+  s2g: WriteFile to stdout=0 wrote=0 error=6
+gui s2g ends with 0
+wsx s2: wait=0 exit code=0
+file S2.OUT: [[] [] |]
+== s3: COMMAND.COM /C C:\WS\S2.BAT s3
+console s3c starts: line=[C:\WS\CHC.EXE s3c 0 0] module=[C:\WS\CHC.EXE]
+  s3c: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  s3c: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  s3c: WriteFile to stdout=1 wrote=9 error=0
+console s3c ends with 0
+gui s3g starts: line=["C:\WS\CHG.EXE" s3g 0 0] module=[C:\WS\CHG.EXE]
+  s3g: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  s3g: in=invalid out=invalid err=invalid flags=401 show=1
+  s3g: window=1
+  s3g: WriteFile to stdout=0 wrote=0 error=6
+gui s3g ends with 0
+wsx s3: wait=0 exit code=0
+file S2.OUT: [[] [] |]
+== s4: C:\WS\CHG.EXE s4 0 0
+gui s4 starts: line=[C:\WS\CHG.EXE s4 0 0] module=[C:\WS\CHG.EXE]
+  s4: cwd=[C:\WS] PRBVAR=[given] windir=[]
+  s4: in=invalid out=invalid err=invalid flags=0 show=0
+  s4: window=1
+  s4: WriteFile to stdout=0 wrote=0 error=6
+gui s4 ends with 0
+wsx s4: wait=0 exit code=0
+== x2: COMMAND.COM /C C:\WS\X2.BAT
+dos x2:9
+dos x2:ERRORLEVEL=5
+dos x2-end
+wsx x2: wait=0 exit code=0
+done

@@ -30,6 +30,7 @@ const CURRENT_MESSAGE: u32 = 56;
 const LAST_CURSOR: u32 = 96;
 const LAST_MESSAGE: u32 = 104;
 /// The application's.
+pub(super) const REGISTRY_KEY: u32 = 128;
 pub(super) const PROGRAM_NAME: u32 = 140;
 pub(super) const HELP_FILE: u32 = 144;
 pub(super) const PROFILE_NAME: u32 = 148;
@@ -85,6 +86,7 @@ pub(super) fn construct(cpu: &mut Cpu, app: u32) {
         (LAST_CURSOR, x as u32),
         (LAST_CURSOR + 4, y as u32),
         (LAST_MESSAGE, 0),
+        (REGISTRY_KEY, 0),
         (PROGRAM_NAME, 0),
         (HELP_FILE, 0),
         (PROFILE_NAME, 0),

@@ -436,6 +436,7 @@ const VP2_SET_VIEWPORT2: u32 = 17;
 const EB_LOCK: u32 = 4;
 const EB_UNLOCK: u32 = 5;
 const EB_SET_EXECUTE_DATA: u32 = 6;
+const EB_GET_EXECUTE_DATA: u32 = 7;
 const VB_LOCK: u32 = 3;
 const VB_UNLOCK: u32 = 4;
 const VB_PROCESS_VERTICES: u32 = 5;
@@ -922,7 +923,22 @@ const PROJECTION: u32 = LIGHT;
 /// where the corner behind the eye goes on the screen. The render target's
 /// pixels, row after row, 5-6-5.
 fn draw_processed_triangle(test: &str, caps: u32, steps: &[(u32, u32, u32)]) -> Vec<u16> {
+    draw_processed_triangle_from(test, caps, steps, [3, 0]).0
+}
+
+/// `draw_processed_triangle` with SetClipStatus before the ProcessVertices
+/// calls, of the D3DCLIPSTATUS_ flags and the status `set`, and the flags
+/// and the status that GetClipStatus gives after them, before the draw,
+/// and again after it.
+fn draw_processed_triangle_from(
+    test: &str,
+    caps: u32,
+    steps: &[(u32, u32, u32)],
+    set: [u32; 2],
+) -> (Vec<u16>, [[u32; 2]; 2]) {
     let mut d = data();
+    put32(&mut d, STATS, set[0]);
+    put32(&mut d, STATS + 4, set[1]);
     target_desc(&mut d, DESC, 124, 64, 64);
     put32(&mut d, LOCK_DESC, 124);
     put32(&mut d, VB_DESC, 16);
@@ -1015,6 +1031,7 @@ fn draw_processed_triangle(test: &str, caps: u32, steps: &[(u32, u32, u32)]) -> 
             DEV7_SET_RENDER_STATE,
             &[Arg::I(D3DRENDERSTATE_CULLMODE), Arg::I(D3DCULL_NONE)],
         )?;
+        c.com(a, l, DEVICE, DEV7_SET_CLIP_STATUS, &[Arg::At(STATS)])?;
         for &(op, index, count) in steps {
             c.com(
                 a,
@@ -1032,6 +1049,7 @@ fn draw_processed_triangle(test: &str, caps: u32, steps: &[(u32, u32, u32)]) -> 
                 ],
             )?;
         }
+        c.com(a, l, DEVICE, DEV7_GET_CLIP_STATUS, &[Arg::At(STATS)])?;
         c.com(a, l, DEVICE, DEV7_BEGIN_SCENE, &[])?;
         c.com(
             a,
@@ -1047,6 +1065,7 @@ fn draw_processed_triangle(test: &str, caps: u32, steps: &[(u32, u32, u32)]) -> 
             ],
         )?;
         c.com(a, l, DEVICE, DEV7_END_SCENE, &[])?;
+        c.com(a, l, DEVICE, DEV7_GET_CLIP_STATUS, &[Arg::At(MATERIAL)])?;
         read_target(a, l, &mut c, 16)?;
         finish(a, l)
     });
@@ -1055,12 +1074,41 @@ fn draw_processed_triangle(test: &str, caps: u32, steps: &[(u32, u32, u32)]) -> 
     let n = peek(&cpu, data + CALLS);
     let r = results(&cpu, data, n);
     assert!(r[1..].iter().all(|&hr| hr == 0), "results: {r:X?}");
-    (0..64 * 64)
+    let pixels = (0..64 * 64)
         .map(|i| {
             let at = data + PIXELS + 2 * i;
             (peek(&cpu, at & !3) >> (8 * (at & 2))) as u16
         })
-        .collect()
+        .collect();
+    let read = |at: u32| [peek(&cpu, data + at), peek(&cpu, data + at + 4)];
+    (pixels, [read(STATS), read(MATERIAL)])
+}
+
+/// Hidden & Dangerous sets the clip status's intersection bits before
+/// each object, processes the object's vertices with D3DVOP_CLIP, and
+/// leaves the object out if any of the bits is still there: a vertex on
+/// the screen has to take them away. The emulator only ever added bits,
+/// so the game's sky, ground and other large objects were missing (#2905).
+/// The union's bits add up, and the draw of the processed vertices changes
+/// neither.
+#[test]
+fn processed_vertices_leave_the_intersection_bits_they_all_have() {
+    const ALL: u32 = 0x00FF_F000;
+    const CLIP: u32 = D3DVOP_TRANSFORM | D3DVOP_CLIP;
+    // The third corner is behind the eye: left, right, top and front.
+    const BEHIND: u32 = 0x17;
+    for (name, steps, want) in [
+        ("in_view", vec![(CLIP, 0, 2)], 0),
+        ("part", vec![(CLIP, 0, 3)], BEHIND),
+        ("out_of_view", vec![(CLIP, 2, 1)], BEHIND << 12 | BEHIND),
+        ("both", vec![(CLIP, 2, 1), (CLIP, 0, 2)], BEHIND),
+        ("no_clip", vec![(D3DVOP_TRANSFORM, 0, 3)], ALL),
+    ] {
+        let test = format!("clip_status_{name}");
+        let (_, got) = draw_processed_triangle_from(&test, 0, &steps, [1, ALL]);
+        // GetClipStatus's flags are D3DCLIPSTATUS_EXTENTS2 always.
+        assert_eq!(got, [[2, want]; 2], "{name}: {got:X?}");
+    }
 }
 
 /// Whether the triangle of `draw_processed_triangle` came out clipped at
@@ -1125,6 +1173,18 @@ fn execute_program() -> (Vec<u8>, u32) {
 /// Execute, and a STATERENDER instruction setting the render state
 /// `state` between the buffer's PROCESSVERTICES and TRIANGLE.
 fn execute_program_with(z: f32, flags: u32, state: Option<(u32, u32)>) -> (Vec<u8>, u32) {
+    execute_program_of(z, flags, state, D3DPROCESSVERTICES_COPY, false)
+}
+
+/// `execute_program_with` with the flags `process` for PROCESSVERTICES,
+/// and with `read` a GetExecuteData after the Execute.
+fn execute_program_of(
+    z: f32,
+    flags: u32,
+    state: Option<(u32, u32)>,
+    process: u32,
+    read: bool,
+) -> (Vec<u8>, u32) {
     let mut d = data();
     target_desc(&mut d, DESC, 108, 64, 64);
     // D3DVIEWPORT2: all of the surface.
@@ -1141,7 +1201,7 @@ fn execute_program_with(z: f32, flags: u32, state: Option<(u32, u32)>) -> (Vec<u
     }
     let code = VERTICES + 96;
     put(&mut d, code, &[D3DOP_PROCESSVERTICES, 16, 1, 0]);
-    put32(&mut d, code + 4, D3DPROCESSVERTICES_COPY);
+    put32(&mut d, code + 4, process);
     put32(&mut d, code + 12, 3);
     let mut at = code + 20;
     if let Some((s, v)) = state {
@@ -1231,6 +1291,9 @@ fn execute_program_with(z: f32, flags: u32, state: Option<(u32, u32)>) -> (Vec<u
             DEV1_EXECUTE,
             &[Arg::Val(BUFFER), Arg::Val(VIEWPORT), Arg::I(flags)],
         )?;
+        if read {
+            c.com(a, l, BUFFER, EB_GET_EXECUTE_DATA, &[Arg::At(EXECUTE_DATA)])?;
+        }
         c.com(
             a,
             l,
@@ -1273,6 +1336,34 @@ fn an_execute_buffer_and_draw_primitive_draw_and_count_in_get_stats() {
     // The white triangle, on the target's black.
     assert_eq!(locked_pixel(&cpu, data, 32, 20), 0xFFFF);
     assert_eq!(locked_pixel(&cpu, data, 32, 60), 0);
+}
+
+/// An Execute leaves the device's clip status in the execute data, with
+/// the intersection bits that all vertices it transformed have, and
+/// D3DSTATUS_ZNOTVISIBLE as a new device has it. The rectangle of a draw
+/// with no vertex on the screen is the new device's, a pixel in on each
+/// side for the PROCESSVERTICES and for the Execute.
+#[test]
+fn an_execute_leaves_the_devices_clip_status_in_its_data() {
+    // The corners are right of and above the view volume.
+    let empty = [2046, 2046, 2, 2];
+    for (name, flags, status) in [
+        ("clipped", D3DEXECUTE_CLIPPED, 0x0100_6006),
+        ("unclipped", D3DEXECUTE_UNCLIPPED, 0x0100_0000),
+    ] {
+        const UPDATE_EXTENTS: u32 = 8;
+        const TRANSFORM: u32 = 1;
+        let (exe, data) = execute_program_of(0.5, flags, None, TRANSFORM | UPDATE_EXTENTS, true);
+        let mut cpu = machine(&format!("execute_status_{name}"), exe);
+        run_until_done(&mut cpu, data);
+        let r = results(&cpu, data, 23);
+        assert!(r[1..].iter().all(|&hr| hr == 0), "{name}: {r:X?}");
+        let at = data + EXECUTE_DATA + 24;
+        assert_eq!([0, 4].map(|o| peek(&cpu, at + o)), [0, status], "{name}");
+        if flags == D3DEXECUTE_CLIPPED {
+            assert_eq!([8, 12, 16, 20].map(|o| peek(&cpu, at + o)), empty);
+        }
+    }
 }
 
 /// The pixel at (`x`, `y`) of the 16-bit target the program locked.
@@ -7000,55 +7091,137 @@ fn the_voodoo3s_hal_says_it_blends_and_fogs_flat_shading() {
     assert_eq!(triangles, 0xC_53CA, "triangles: {triangles:#X}");
 }
 
+const DEV3_SET_CLIP_STATUS: u32 = 30;
+const DEV3_GET_CLIP_STATUS: u32 = 31;
 const DEV7_SET_CLIP_STATUS: u32 = 27;
 const DEV7_GET_CLIP_STATUS: u32 = 28;
 
+const D3DRENDERSTATE_EXTENTS: u32 = 138;
+
+/// The structure, after the scene's steps' first `at` bytes of words and
+/// vertices, that its last GetClipStatus filled.
+fn read_clip_status(test: &str, steps: Vec<Step>, api: Api, at: u32) -> [u32; 8] {
+    let scene = Scene {
+        api,
+        ..toadforce_scene(steps)
+    };
+    let (exe, data) = scene_program(&scene);
+    let mut cpu = machine_with(test, None, exe);
+    run_until_done(&mut cpu, data);
+    let n = peek(&cpu, data + CALLS);
+    let r = results(&cpu, data, n);
+    assert!(r[1..].iter().all(|&hr| hr == 0), "{test}: results: {r:X?}");
+    std::array::from_fn(|i| peek(&cpu, data + SCENE + at + 4 * i as u32))
+}
+
 /// A draw grows the clip status's 2D extents once the program has read
-/// the clip status, whatever flags its structures had: The Sims reads
-/// them with D3DCLIPSTATUS_EXTENTS2 in dwFlags, then resets them with the
-/// structure GetClipStatus filled. The emulator kept them only for the
-/// flags of the last SetClipStatus, which were then 0, so they never
-/// grew and the game left pieces of its Sims behind (#2882). On the RGB
-/// device and on the Voodoo3's HAL.
+/// the clip status: The Sims reads them on a Direct3D 6 device, then
+/// resets them with the structure GetClipStatus filled, whose flags are
+/// always D3DCLIPSTATUS_EXTENTS2. The emulator kept them only for the
+/// flags of the last SetClipStatus, so they never grew and the game left
+/// pieces of its Sims behind (#2882). Direct3D 7 grows them only with
+/// D3DRENDERSTATE_EXTENTS on. On the RGB device and on the Voodoo3's HAL.
 #[test]
-fn a_draw_grows_the_extents_whatever_the_flags_of_the_clip_status() {
+fn a_draw_grows_the_extents_after_a_reset() {
     const BIG: f32 = 2_147_483_648.0;
-    let empty = |flags: u32| {
-        let mut w = vec![flags, 0];
+    let empty = || {
+        let mut w = vec![2, 0];
         w.extend([BIG, -BIG, BIG, -BIG, 0.0, 0.0].map(f32::to_bits));
         w
     };
-    let read = || Step::Call(DEV7_GET_CLIP_STATUS, vec![], vec![2, 0, 0, 0, 0, 0, 0, 0]);
+    let (get, set) = (DEV7_GET_CLIP_STATUS, DEV7_SET_CLIP_STATUS);
     let draw = || Step::Draw(quad(8.0, 16.0, 24.0, 40.0, 0.5, RED));
-    for (device, scene) in [
-        ("rgb", rgb_scene as fn(Vec<Step>) -> Scene),
-        ("hal", toadforce_scene),
+    let on = || Step::State(D3DRENDERSTATE_EXTENTS, 1);
+    let grown = [8.0, 24.0, 16.0, 40.0];
+    let new = [2048.0, 0.0, 2048.0, 0.0];
+    let read7 = || Step::Call(get, vec![], vec![0; 8]);
+    let reset7 = || Step::Call(set, vec![], empty());
+    let read6 = || Step::Call(DEV3_GET_CLIP_STATUS, vec![], vec![0; 8]);
+    let reset6 = || Step::Call(DEV3_SET_CLIP_STATUS, vec![], empty());
+    // The last read's structure is after the steps' words and the quad's
+    // six vertices of 32 bytes.
+    for (name, api, steps, at, want) in [
+        (
+            "6",
+            Api::D3D6,
+            vec![read6(), reset6(), draw(), read6()],
+            256,
+            grown,
+        ),
+        (
+            "rgb",
+            Api::D3D7Rgb,
+            vec![on(), read7(), reset7(), draw(), read7()],
+            256,
+            grown,
+        ),
+        (
+            "hal",
+            Api::D3D7,
+            vec![on(), read7(), reset7(), draw(), read7()],
+            256,
+            grown,
+        ),
+        (
+            "hal_read",
+            Api::D3D7,
+            vec![on(), read7(), draw(), read7()],
+            224,
+            grown,
+        ),
+        ("off", Api::D3D7, vec![read7(), draw(), read7()], 224, new),
     ] {
-        // As The Sims on main: a read, a reset with flags 0, a draw, a
-        // read. And a draw between two reads alone, whose extents don't
-        // reach the origin either.
-        let reset = Step::Call(DEV7_SET_CLIP_STATUS, vec![], empty(0));
-        for (name, steps, at) in [
-            ("reset", vec![read(), reset, draw(), read()], 32 + 32 + 6 * 32),
-            ("read", vec![read(), draw(), read()], 32 + 6 * 32),
-        ] {
-            let test = format!("clip_extents_{device}_{name}");
-            let (exe, data) = scene_program(&scene(steps));
-            let mut cpu = machine_with(&test, None, exe);
-            run_until_done(&mut cpu, data);
-            let n = peek(&cpu, data + CALLS);
-            let r = results(&cpu, data, n);
-            assert!(r[1..].iter().all(|&hr| hr == 0), "{test}: results: {r:X?}");
-            // The last read's structure, after the steps' words and the
-            // quad's six vertices of 32 bytes.
-            let at = data + SCENE + at;
-            let w: Vec<u32> = (0..8).map(|i| peek(&cpu, at + 4 * i)).collect();
-            let f = |i: usize| f32::from_bits(w[i]);
-            // D3DCLIPSTATUS_STATUS and D3DCLIPSTATUS_EXTENTS2.
-            assert_eq!(w[0], 3, "{test}: {w:X?}");
-            let extents = [f(2), f(3), f(4), f(5)];
-            assert_eq!(extents, [8.0, 24.0, 16.0, 40.0], "{test}: {w:X?}");
-        }
+        let w = read_clip_status(&format!("clip_extents_{name}"), steps, api, at);
+        // The quad is in the viewport: no bit but ZNOTVISIBLE.
+        assert_eq!(w[..2], [2, 0x0100_0000], "{name}: {w:X?}");
+        let extents: [f32; 4] = std::array::from_fn(|i| f32::from_bits(w[2 + i]));
+        assert_eq!(extents, want, "{name}: {w:X?}");
+        // minz and maxz stay as the program has them.
+        assert_eq!(w[6..], [0, 0], "{name}: {w:X?}");
+    }
+}
+
+/// A draw of transformed vertices has clip codes by the viewport's sides:
+/// the union's bits add up over draws and the intersection's stay only
+/// while every draw has them. SetClipStatus takes only what its flags
+/// name: with the extents alone, a triangle in view that was drawn before
+/// it has taken the intersection's bits away (`set_extents_late`).
+#[test]
+fn draws_add_union_bits_and_take_intersection_bits_away() {
+    let set = |flags: u32| {
+        let f = [1.0, 2.0, 3.0, 4.0].map(f32::to_bits);
+        let w = vec![flags, 0x00FF_F000, f[0], f[1], f[2], f[3], 0, 0];
+        Step::Call(DEV7_SET_CLIP_STATUS, vec![], w)
+    };
+    let read = || Step::Call(DEV7_GET_CLIP_STATUS, vec![], vec![0; 8]);
+    let left = || Step::Draw(quad(-24.0, 16.0, -8.0, 40.0, 0.5, RED));
+    let top_left = || Step::Draw(quad(-24.0, -40.0, -8.0, -16.0, 0.5, RED));
+    let inside = || Step::Draw(quad(8.0, 16.0, 24.0, 40.0, 0.5, RED));
+    for (name, steps, at, status) in [
+        ("left", vec![set(1), left(), read()], 224, 0x1001),
+        // Flags above D3DCLIPSTATUS_EXTENTS3 are passed over.
+        ("high", vec![set(9), left(), read()], 224, 0x1001),
+        ("two", vec![set(1), top_left(), left(), read()], 416, 0x1005),
+        ("three", vec![set(1), left(), inside(), read()], 416, 0x1),
+        (
+            "set_extents",
+            vec![set(2), left(), read()],
+            224,
+            0x0100_1001,
+        ),
+        (
+            "set_extents_late",
+            vec![inside(), set(2), read()],
+            224,
+            0x0100_0000,
+        ),
+    ] {
+        let test = format!("clip_codes_{name}");
+        let w = read_clip_status(&test, steps, Api::D3D7Rgb, at);
+        assert_eq!(w[1], status, "{name}: {w:X?}");
+        let extents_set = name.starts_with("set_extents");
+        let want = if extents_set { 1.0 } else { 2048.0 };
+        assert_eq!(f32::from_bits(w[2]), want, "{name}: {w:X?}");
     }
 }
 
@@ -7066,12 +7239,13 @@ fn a_draw_of_a_few_vertices_counts_its_whole_range_in_the_extents() {
     range.splice(9..15, quad(8.0, 16.0, 24.0, 40.0, 0.5, RED));
     let indices = vec![10u16, 11, 9, 13, 14, 12];
     let draw = || Step::Indexed(range.clone(), indices.clone());
+    let on = || Step::State(D3DRENDERSTATE_EXTENTS, 1);
     for (device, scene) in [
         ("rgb", rgb_scene as fn(Vec<Step>) -> Scene),
         ("hal", toadforce_scene),
     ] {
         for (name, steps) in [
-            ("kept", vec![read(), draw(), read()]),
+            ("kept", vec![on(), read(), draw(), read()]),
             ("not_kept", vec![draw()]),
         ] {
             let test = format!("sparse_draw_{device}_{name}");
@@ -8593,6 +8767,109 @@ fn retained_user_visuals_are_called_in_turn_like_windows() {
     assert_eq!(area, expected, "{area:X?}");
 }
 
+/// Windows 98 SE, lit-win98se.txt in fixtures/probe-d3drm-user: a Render
+/// gives the device the sum of the scene's ambient lights as its ambient
+/// light state, with the brightness as the alpha, and the viewport the
+/// other lights, for what the program draws itself. Lights that are gone
+/// from the scene are gone from there with the next Render. A light's
+/// direction is as long as its frame's scale makes it (after-win98se.txt).
+#[test]
+fn retained_renders_leave_the_lights_like_windows() {
+    const DEVICE: u32 = 0x70;
+    const IMMEDIATE: u32 = 0x74;
+    const FOUND: u32 = 0x78;
+    const LIGHT: u32 = 0x7c;
+    const SEEN: u32 = 0x80;
+    const AMBIENT: u32 = 0x84;
+    const LAST: u32 = 0x88;
+    const DATA: u32 = 0xa00;
+    const NO_LIGHT: u32 = 0x8007_0057;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        c.com(a, l, WRAPPER, 38, &[Arg::At(DEVICE)])?;
+        c.com(a, l, RM_PORT, 38, &[Arg::At(IMMEDIATE)])?;
+        // Two ambient lights and then a directional one.
+        for (kind, color) in [(0, [0.7f32, 0.2, 0.]), (0, [0.5, 0.3, 0.1]), (3, [0.5, 0.75, 1.])] {
+            let [r, g, b] = color.map(|v| Arg::I(v.to_bits()));
+            c.com(a, l, ROOT2, 12, &[Arg::I(kind), r, g, b, Arg::At(LIGHT)])?;
+            c.com(a, l, RM_LAMP, 12, &[Arg::Val(LIGHT)])?;
+        }
+        // The light's frame twice as large, in its own axes.
+        let two = Arg::I(2f32.to_bits());
+        c.com(a, l, RM_LAMP, 16, &[Arg::I(1), two, two, two])?;
+        let head = [Arg::I(0), Arg::At(FOUND), Arg::I(2)];
+        let state = |out| [Arg::I(2), Arg::At(out)];
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, DEVICE, 24, &state(AMBIENT))?;
+        c.com(a, l, IMMEDIATE, 15, &head)?;
+        a.mov(dword_ptr(l.at(DATA)), 76)?;
+        c.com(a, l, FOUND, 5, &[Arg::At(DATA)])?;
+        c.com(a, l, IMMEDIATE, 15, &[Arg::Val(FOUND), Arg::At(LAST), Arg::I(1)])?;
+        c.com(a, l, RM_LAMP, 39, &[Arg::Val(LIGHT)])?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, IMMEDIATE, 15, &head)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_left_lights", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let failed: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(failed, [NO_LIGHT; 2], "{r:X?}");
+    assert_eq!(peek(&cpu, base + AMBIENT), 0xaaff_8019);
+    let data: Vec<u32> = (1..19).map(|i| peek(&cpu, base + DATA + 4 * i)).collect();
+    let floats = [
+        0.5f32, 0.75, 1., 1., 0., 0., -5., 0., 0., 2., 256., 0., 1., 0., 0., 0.4, 0.5,
+    ];
+    let expected = [&[3][..], &floats.map(f32::to_bits)].concat();
+    assert_eq!(data, expected, "{data:X?}");
+}
+
+/// Windows 98 SE, more-win98se.txt in fixtures/probe-d3drm-device:
+/// GetTrianglesDrawn counts what the program draws on the immediate mode
+/// device too, a strip of five vertices as three triangles.
+#[test]
+fn retained_devices_count_the_programs_own_triangles_like_windows() {
+    const DEVICE: u32 = 0x70;
+    const IMMEDIATE: u32 = 0x74;
+    const VIEWPORT2: u32 = 0x78;
+    const SEEN: u32 = 0x7c;
+    const DATA: u32 = 0xa00;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        let iid = [0x9328_1500u32, 0x11d0_8cf8, 0xa000_ab89, 0x2941_05c9];
+        for (i, word) in iid.into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(DATA + 4 * i as u32)), word)?;
+        }
+        retained_scene(a, l, c)?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, WRAPPER, 38, &[Arg::At(DEVICE)])?;
+        c.com(a, l, RM_PORT, 38, &[Arg::At(IMMEDIATE)])?;
+        let query = [Arg::At(DATA), Arg::At(VIEWPORT2)];
+        c.com(a, l, IMMEDIATE, QUERY_INTERFACE, &query)?;
+        c.com(a, l, DEVICE, 13, &[Arg::Val(VIEWPORT2)])?;
+        c.com(a, l, WRAPPER, 28, &[])?;
+        c.com(a, l, DEVICE, 10, &[])?;
+        // DrawPrimitive of a strip of D3DTLVERTEX.
+        let strip = [Arg::I(5), Arg::I(3), Arg::At(DATA + 16), Arg::I(5), Arg::I(0)];
+        c.com(a, l, DEVICE, 29, &strip)?;
+        c.com(a, l, DEVICE, 11, &[])?;
+        c.com(a, l, WRAPPER, 28, &[])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_own_triangles", exe);
+    run_until_done(&mut cpu, base);
+    let r = results(&cpu, base, count);
+    let [before, begun, drawn, ended, after] = r[r.len() - 5..] else {
+        panic!("{r:X?}");
+    };
+    assert_eq!([begun, drawn, ended], [0; 3], "{r:X?}");
+    assert!(before > 0, "{r:X?}");
+    assert_eq!(after, before + 3, "{r:X?}");
+}
+
 /// Windows 98 SE, faces-win98se.txt in fixtures/probe-d3drm-builder: a face
 /// that is in a mesh builder can't be added again (88760310), its corners
 /// have the numbers of the builder's points, and a color that it gets then
@@ -8630,6 +8907,341 @@ fn retained_faces_live_in_their_builder_like_windows() {
     let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
     assert_eq!(other, [0x8876_0310, 1, 2], "{r:X?}");
     assert_eq!(peek(&cpu, base + SEEN), 0xffff);
+}
+
+/// A light that the program puts into GetDirect3DViewport's viewport stays
+/// as it is when the scene is rendered again, also one that a Render had put
+/// there and the program took out. The logs of fixtures/probe-d3drm-user
+/// have no such light.
+#[test]
+fn retained_renders_leave_the_programs_own_lights_alone() {
+    const IMMEDIATE: u32 = 0x74;
+    const FOUND: u32 = 0x78;
+    const LAST: u32 = 0x7c;
+    const SEEN: u32 = 0x80;
+    const DATA: u32 = 0xa00;
+    const RED: u32 = DATA + 8;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        c.com(a, l, RM_PORT, 38, &[Arg::At(IMMEDIATE)])?;
+        retained_lamp(a, l, c, 3)?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, IMMEDIATE, 15, &[Arg::I(0), Arg::At(FOUND), Arg::I(2)])?;
+        a.mov(dword_ptr(l.at(DATA)), 76)?;
+        c.com(a, l, FOUND, 5, &[Arg::At(DATA)])?;
+        c.com(a, l, IMMEDIATE, 14, &[Arg::Val(FOUND)])?;
+        a.mov(dword_ptr(l.at(RED)), 0)?;
+        c.com(a, l, FOUND, 4, &[Arg::At(DATA)])?;
+        c.com(a, l, IMMEDIATE, 13, &[Arg::Val(FOUND)])?;
+        retained_look(a, l, c, SEEN)?;
+        // The scene's light is in front of it.
+        c.com(a, l, IMMEDIATE, 15, &[Arg::I(0), Arg::At(LAST), Arg::I(4)])?;
+        c.com(a, l, FOUND, 5, &[Arg::At(DATA)])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_own_lights", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    assert!(r.iter().all(|&r| r == 0), "{r:X?}");
+    assert_eq!(peek(&cpu, base + LAST), peek(&cpu, base + FOUND));
+    assert_eq!(peek(&cpu, base + RED), 0);
+}
+
+/// Windows 98 SE, names-win98se.txt in fixtures/probe-d3drm-objects: every
+/// object keeps a copy of the name that the program gives it, and GetName
+/// counts its 0. Without a name the size is 0. Agile Warrior F-111X names
+/// each frame that it makes.
+#[test]
+fn retained_objects_keep_their_names_like_windows() {
+    const NAME: u32 = 0x70;
+    const SIZE: u32 = 0x78;
+    const GIVEN: u32 = 0x80;
+    const LEFT: u32 = 0x90;
+    const INVALID: u32 = 0x8007_0057;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        a.mov(dword_ptr(l.at(NAME)), i32::from_le_bytes(*b"SER1"))?;
+        for object in [RM_SCENE, WRAPPER, RM_PORT, RM_LAMP, RM_MESH] {
+            a.mov(dword_ptr(l.at(SIZE)), 16)?;
+            c.com(a, l, object, 9, &[Arg::At(SIZE), Arg::At(GIVEN)])?;
+            c.com(a, l, object, 8, &[Arg::At(NAME)])?;
+        }
+        // The copy stays when the program's text changes.
+        a.mov(dword_ptr(l.at(NAME)), 0)?;
+        a.mov(eax, dword_ptr(l.at(SIZE)))?;
+        a.mov(dword_ptr(l.at(LEFT)), eax)?;
+        a.mov(dword_ptr(l.at(SIZE)), 4)?;
+        c.com(a, l, RM_SCENE, 9, &[Arg::At(SIZE), Arg::At(GIVEN)])?;
+        a.mov(dword_ptr(l.at(SIZE)), 5)?;
+        c.com(a, l, RM_LAMP, 9, &[Arg::At(SIZE), Arg::At(GIVEN)])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_names", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let failed: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(failed, [INVALID], "{r:X?}");
+    assert_eq!(peek(&cpu, base + LEFT), 0);
+    assert_eq!(peek(&cpu, base + SIZE), 5);
+    assert_eq!(peek(&cpu, base + GIVEN).to_le_bytes(), *b"SER1");
+    assert_eq!(peek(&cpu, base + GIVEN + 4) & 0xff, 0);
+}
+
+/// Windows 98 SE, facelist-win98se.txt in fixtures/probe-d3drm-builder: a
+/// face that a builder made can't be added again, and stays there when the
+/// program gives it up. GetFaces lists it, and a color that it gets through
+/// the list is the one it is drawn with, as Agile Warrior F-111X colors its
+/// planes. The device counts its triangle (triangles-win98se.txt in
+/// fixtures/probe-d3drm-device).
+#[test]
+fn retained_builders_make_and_list_their_faces_like_windows() {
+    const FACE: u32 = 0x70;
+    const BUILDER: u32 = 0x74;
+    const SEEN: u32 = 0x78;
+    const LIST: u32 = 0x7c;
+    const NONE: u32 = 0x80;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(RM_MESH)])?;
+        c.com(a, l, ROOT2, 6, &[Arg::At(BUILDER)])?;
+        c.com(a, l, BUILDER, 24, &[Arg::I(3), Arg::I(3), Arg::I(1)])?;
+        c.com(a, l, BUILDER, 42, &[Arg::At(FACE)])?;
+        for corner in [[-1f32, -1., 10.], [0., 1., 10.], [1., -1., 10.]] {
+            c.com(a, l, FACE, 11, &corner.map(|v| Arg::I(v.to_bits())))?;
+        }
+        c.com(a, l, BUILDER, 22, &[Arg::Val(FACE)])?;
+        c.com(a, l, FACE, 2, &[])?;
+        c.com(a, l, BUILDER, 37, &[Arg::At(LIST)])?;
+        c.com(a, l, LIST, 3, &[])?;
+        c.com(a, l, LIST, 4, &[Arg::I(1), Arg::At(NONE)])?;
+        c.com(a, l, LIST, 4, &[Arg::I(0), Arg::At(FACE)])?;
+        c.com(a, l, FACE, 14, &[Arg::I(0xffff_0000)])?;
+        // The list has a reference of it too.
+        c.com(a, l, FACE, 2, &[])?;
+        c.com(a, l, LIST, 2, &[])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(BUILDER)])?;
+        retained_lamp(a, l, c, 0)?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, WRAPPER, 28, &[])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_face_list", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(other, [0x8876_0310, 1, 0x8876_0316, 1, 1], "{r:X?}");
+    assert_eq!(peek(&cpu, base + NONE), 0);
+    assert_eq!(peek(&cpu, base + SEEN), 0xf800);
+}
+
+/// Windows 98 SE, facelist-win98se.txt in fixtures/probe-d3drm-builder ("the
+/// new ones"): AddFaces gives an array of the faces that it adds alone, with
+/// one reference of each.
+#[test]
+fn retained_builders_list_the_faces_they_add_like_windows() {
+    const FACE: u32 = 0x70;
+    const BUILDER: u32 = 0x74;
+    const LIST: u32 = 0x78;
+    const DATA: u32 = 0xa00;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        let points = [[0f32, 0., 0.], [0., 2., 0.], [2., 2., 0.], [2., 0., 0.]];
+        let faces = [3, 0, 1, 2, 4, 0, 1, 2, 3, 0];
+        let words = points.iter().flatten().map(|v| v.to_bits()).chain(faces);
+        for (i, word) in words.enumerate() {
+            a.mov(dword_ptr(l.at(DATA + 4 * i as u32)), word)?;
+        }
+        c.com(a, l, ROOT2, 6, &[Arg::At(BUILDER)])?;
+        c.com(a, l, BUILDER, 42, &[Arg::At(FACE)])?;
+        let [points, faces] = [DATA, DATA + 48].map(Arg::At);
+        let none = Arg::I(0);
+        let args = [Arg::I(4), points, none, none, faces, Arg::At(LIST)];
+        c.com(a, l, BUILDER, 23, &args)?;
+        c.com(a, l, BUILDER, 45, &[])?;
+        c.com(a, l, LIST, 3, &[])?;
+        c.com(a, l, LIST, 4, &[Arg::I(1), Arg::At(FACE)])?;
+        c.com(a, l, FACE, 26, &[])?;
+        c.com(a, l, FACE, 2, &[])?;
+        c.com(a, l, LIST, 2, &[])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_added_faces", exe);
+    run_until_done(&mut cpu, base);
+    let r = results(&cpu, base, count);
+    let (made, listed) = r[r.len() - 9..].split_at(3);
+    assert_eq!(made, [0, 0, 0], "{r:X?}");
+    // The faces there are, those in the list, GetElement, the corners of the
+    // second one, and what is left of it and of the list.
+    assert_eq!(listed, [3, 2, 0, 4, 1, 0], "{r:X?}");
+}
+
+/// Windows 98 SE, outside-win98se.txt in fixtures/probe-d3drm-builder:
+/// AddFaces of a builder that IDirect3DRM2 made takes a normal that isn't
+/// there, and one that IDirect3DRM3 made refuses it. The first mission of
+/// Agile Warrior F-111X has two such faces, and ended with "Cannot create
+/// faces for mesh". The second one still does after Empty
+/// (short-win98se.txt), and its failure leaves a null for the array
+/// (faults-win98se.txt).
+#[test]
+fn retained_faces_take_a_missing_normal_like_windows() {
+    const BUILDER: u32 = 0x70;
+    const ROOT3: u32 = 0x74;
+    const BUILDER3: u32 = 0x78;
+    const SEEN: u32 = 0x7c;
+    const ARRAY: u32 = 0x80;
+    const OTHER: u32 = 0x84;
+    const ADD_BUILDER: u32 = 20;
+    const LIST: u32 = 0xa00;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        retained_scene(a, l, c)?;
+        // The points, two normals that face the lamp, the faces, and
+        // IID_IDirect3DRM3.
+        let corners = [[-1f32, -1., 10.], [0., 1., 10.], [1., -1., 10.]];
+        let normals = [[0f32, 0., -1.]; 2];
+        let floats = corners.iter().chain(&normals).flatten().map(|v| v.to_bits());
+        let faces = [3, 0, 0, 1, 1, 2, 2, 0];
+        let iid = [0x4516_ec83, 0x11d0_8f20, 0x0000_6d9b, 0xc31b_78c0];
+        let words: Vec<u32> = floats.chain(faces).chain(iid).collect();
+        for (i, word) in words.iter().enumerate() {
+            a.mov(dword_ptr(l.at(LIST + 4 * i as u32)), *word)?;
+        }
+        let place = |word: u32| Arg::At(LIST + 4 * word);
+        let faces = [Arg::I(3), place(0), Arg::I(2), place(9), place(15), Arg::I(0)];
+        c.com(a, l, ROOT2, QUERY_INTERFACE, &[place(23), Arg::At(ROOT3)])?;
+        c.com(a, l, ROOT3, 6, &[Arg::At(BUILDER3)])?;
+        c.com(a, l, BUILDER3, 23, &faces)?;
+        c.com(a, l, BUILDER3, 55, &[Arg::I(0)])?;
+        a.mov(dword_ptr(l.at(ARRAY)), 0x55)?;
+        let listed = [&faces[..5], &[Arg::At(ARRAY)]].concat();
+        c.com(a, l, BUILDER3, 23, &listed)?;
+        c.com(a, l, ROOT2, 6, &[Arg::At(BUILDER)])?;
+        c.com(a, l, BUILDER, 23, &faces)?;
+        // Another builder refuses it, and the scene shows the first.
+        c.com(a, l, ROOT2, 6, &[Arg::At(OTHER)])?;
+        c.com(a, l, OTHER, ADD_BUILDER, &[Arg::Val(BUILDER)])?;
+        c.com(a, l, RM_SCENE, 41, &[Arg::Val(RM_MESH)])?;
+        c.com(a, l, RM_SCENE, 18, &[Arg::Val(BUILDER)])?;
+        retained_lamp(a, l, c, 0)?;
+        retained_look(a, l, c, SEEN)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_missing_normal", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(other, [0x8876_0316; 3], "{r:X?}");
+    assert_eq!(peek(&cpu, base + ARRAY), 0);
+    // Something of the face is there.
+    assert_ne!(peek(&cpu, base + SEEN) & 0xffff, 0);
+}
+
+/// Windows 98 SE, short-win98se.txt in fixtures/probe-d3drm-builder:
+/// GetVertices fails at the first list that is too short, here the normals.
+/// It has written the points then, and leaves the count as it was.
+#[test]
+fn retained_builders_fail_at_a_short_list_like_windows() {
+    const BUILDER: u32 = 0x70;
+    const COUNTS: u32 = 0x74;
+    const LIST: u32 = 0xa00;
+    const POINTS: u32 = 0xb00;
+    const NORMALS: u32 = 0xb40;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        let corners = [[1f32, 0., 0.], [0., 1., 0.], [1., 1., 0.]];
+        let normals = [[0f32, 0., -1.]; 2];
+        let floats = corners.iter().chain(&normals).flatten().map(|v| v.to_bits());
+        let words: Vec<u32> = floats.chain([3, 0, 0, 1, 1, 2, 1, 0]).collect();
+        for (i, word) in words.iter().enumerate() {
+            a.mov(dword_ptr(l.at(LIST + 4 * i as u32)), *word)?;
+        }
+        for (i, room) in [3, 1, 8].into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(COUNTS + 4 * i as u32)), room)?;
+        }
+        let place = |word: u32| Arg::At(LIST + 4 * word);
+        let faces = [Arg::I(3), place(0), Arg::I(2), place(9), place(15), Arg::I(0)];
+        c.com(a, l, ROOT2, 6, &[Arg::At(BUILDER)])?;
+        c.com(a, l, BUILDER, 23, &faces)?;
+        let [points, normals, data] = [0, 4, 8].map(|i| Arg::At(COUNTS + i));
+        let lists = [points, Arg::At(POINTS), normals, Arg::At(NORMALS), data, Arg::I(0)];
+        c.com(a, l, BUILDER, 38, &lists)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_short_list", exe);
+    run_until_done(&mut cpu, base);
+    let r = &results(&cpu, base, count)[10..];
+    let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
+    assert_eq!(other, [0x8876_0316], "{r:X?}");
+    assert_eq!([0, 4, 8].map(|i| peek(&cpu, base + COUNTS + i)), [3, 1, 8]);
+    assert_eq!(peek(&cpu, base + POINTS), 1f32.to_bits());
+    assert_eq!(peek(&cpu, base + NORMALS + 8), 0);
+}
+
+/// Windows 98 SE, onsurface-win98se.txt in fixtures/probe-d3drm-device:
+/// CreateDeviceFromSurface gives a surface without a depth buffer one, which
+/// stays there when the device goes, and the device calls the functions for
+/// its end, the last one added first. Agile Warrior F-111X makes its full
+/// screen device so.
+#[test]
+fn retained_devices_on_a_surface_like_windows() {
+    const MADE: u32 = 0x70;
+    const FUNCTION: u32 = 0x74;
+    const COUNT: u32 = 0x78;
+    const CAPS: u32 = 0x7c;
+    const DEPTH: u32 = 0x80;
+    const LOG: u32 = 0xa00;
+    const DDSCAPS_ZBUFFER: i32 = 0x2_0000;
+    const NOT_FOUND: u32 = 0x8876_00ff;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        // void function(object, argument), in cdecl.
+        let mut after = a.create_label();
+        a.call(after)?;
+        a.mov(ecx, dword_ptr(l.at(COUNT)))?;
+        a.mov(edx, dword_ptr(esp + 8))?;
+        a.mov(dword_ptr(ecx * 4 + l.at(LOG)), edx)?;
+        a.inc(dword_ptr(l.at(COUNT)))?;
+        a.ret()?;
+        a.set_label(&mut after)?;
+        a.pop(dword_ptr(l.at(FUNCTION)))?;
+        a.mov(dword_ptr(l.at(CAPS)), DDSCAPS_ZBUFFER)?;
+
+        c.com(a, l, TARGET, 12, &[Arg::At(CAPS), Arg::At(DEPTH)])?;
+        let place = [Arg::At(CARD_GUID), Arg::Val(DD), Arg::Val(TARGET), Arg::At(MADE)];
+        c.com(a, l, ROOT2, 15, &place)?;
+        for argument in [1, 2, 3] {
+            c.com(a, l, MADE, 4, &[Arg::Val(FUNCTION), Arg::I(argument)])?;
+        }
+        c.com(a, l, MADE, 5, &[Arg::Val(FUNCTION), Arg::I(2)])?;
+        c.com(a, l, MADE, 27, &[])?;
+        c.com(a, l, MADE, 26, &[])?;
+        c.com(a, l, MADE, 2, &[])?;
+        c.com(a, l, TARGET, 12, &[Arg::At(CAPS), Arg::At(DEPTH)])?;
+        let nowhere = [Arg::At(CARD_GUID), Arg::Val(DD), Arg::I(0), Arg::At(MADE)];
+        c.com(a, l, ROOT2, 15, &nowhere)?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_on_surface", exe);
+    run_until_done(&mut cpu, base);
+    let r = results(&cpu, base, count);
+    let r = &r[r.len() - 11..];
+    assert_eq!(r[..2], [NOT_FOUND, 0], "{r:X?}");
+    assert_eq!(r[2..], [0, 0, 0, 0, 160, 80, 0, 0, 0x8876_0315][..], "{r:X?}");
+    assert_eq!(peek(&cpu, base + MADE), 0);
+    let calls: Vec<u32> = (0..peek(&cpu, base + COUNT))
+        .map(|i| peek(&cpu, base + LOG + 4 * i))
+        .collect();
+    assert_eq!(calls, [3, 1]);
 }
 
 /// Windows 98 SE, upright-win98se.txt in fixtures/probe-d3drm-user:
@@ -9001,8 +9613,10 @@ fn a_retained_material_gives_a_group_a_highlight() {
 // A group that is out of the view isn't lit or sent. On Windows 98 SE it
 // leaves the device's states too, unless the box around its mesh is in the
 // view (fixtures/probe-d3drm-builder, keeps-win98se.txt, "outside", and
-// flags-win98se.txt, "both sides"). The device counts its vertices, and with
-// clipping off, a group past the far plane is drawn.
+// flags-win98se.txt, "both sides"). The device counts its vertices. A group
+// past the far plane isn't drawn with D3DRENDERSTATE_CLIPPING off either,
+// which devices before Direct3D 7 pass over (fixtures/probe-d3d-clip-status,
+// "pixels").
 #[test]
 fn a_retained_group_out_of_the_view_changes_no_states() {
     const MATERIAL: u32 = 0x6c;
@@ -9052,7 +9666,7 @@ fn a_retained_group_out_of_the_view_changes_no_states() {
         retained_look(a, l, c, SEEN + 4)?;
         c.com(a, l, DEVICE, DEV2_GET_STATS, &[Arg::At(COUNTS + 24)])?;
         read(a, c, STATES)?;
-        // Past the far plane, which is at 100, then without clipping.
+        // Past the far plane, which is at 100, then with the state off.
         move_to(a, c, 0, 200.0, 32.0)?;
         retained_look(a, l, c, SEEN + 8)?;
         let args = [Arg::I(CLIPPING), Arg::I(0)];
@@ -9093,9 +9707,8 @@ fn a_retained_group_out_of_the_view_changes_no_states() {
     assert_eq!(counted(24 + 20) - counted(20), 4, "vertices");
     assert_eq!(counted(24 + 4) - counted(4), 0, "triangles");
     let seen: Vec<u32> = (0..4).map(|i| peek(&cpu, base + SEEN + 4 * i)).collect();
-    assert_eq!(seen[1..3], [0, 0], "{seen:X?}");
+    assert_eq!(seen[1..], [0, 0, 0], "{seen:X?}");
     assert_ne!(seen[0], 0);
-    assert_ne!(seen[3], 0, "without clipping");
     assert_ne!(peek(&cpu, base + LAST + 4), 0, "the plain group");
 }
 

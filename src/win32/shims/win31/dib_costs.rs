@@ -353,12 +353,11 @@ pub enum Draw {
 #[derive(Clone, Copy, Debug)]
 pub struct Drawing {
     pub draw: Draw,
-    /// The scan lines, from the bottom, that the call's bits hold: a
-    /// band's, or all of the DIB's.
-    pub start: u32,
+    /// How many scan lines the call's bits hold: a band's, or all of the
+    /// DIB's.
     pub lines: u32,
     /// The part of the DIB drawn: its columns, and its scan lines from
-    /// `from`, counted from the bottom.
+    /// `from`, counted from the first one the bits hold.
     pub cols: u32,
     pub from: u32,
     pub rows: u32,
@@ -494,17 +493,16 @@ impl Model {
     ) -> Option<f64> {
         let rle = matches!(info.compression, BI_RLE8 | BI_RLE4);
         let convert = if d.draw == Draw::Stretch {
-            self.convert_ns(info, codes, d.start, d.lines, palette, None)?
+            self.convert_ns(info, codes, 0, d.lines, palette, None)?
         } else if rle {
             let four = info.compression == BI_RLE4;
-            let below = d.from.saturating_sub(d.start);
-            let w = rle_work(codes, four, d.start.into(), below.into());
+            let w = rle_work(codes, four, 0, d.from.into());
             let passed = w.runs + w.lines + w.packets;
             self.convert_ns(info, codes, d.from, d.rows, palette, None)?
                 + self.skip * passed as f64
         } else {
             let part = Some((d.cols, d.rows));
-            self.convert_ns(info, codes, d.start, d.lines, palette, part)?
+            self.convert_ns(info, codes, 0, d.lines, palette, part)?
         };
         // Only a desktop of 256 colours compares with a palette.
         let again = match d.draw {
@@ -755,7 +753,6 @@ mod tests {
     fn whole(draw: Draw, w: u32, h: u32) -> Drawing {
         Drawing {
             draw,
-            start: 0,
             lines: h,
             cols: w,
             from: 0,
