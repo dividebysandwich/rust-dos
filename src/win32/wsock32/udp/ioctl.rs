@@ -350,6 +350,13 @@ fn blocked(cpu: &mut Cpu, id: u32) -> Option<Option<u32>> {
     Some(change.to)
 }
 
+/// The thread `tid` ended: the call that it blocked in goes.
+pub(super) fn thread_ended(sockets: &mut Sockets, tid: u32) {
+    sockets
+        .changes
+        .retain(|c| c.overlapped != 0 || c.thread != tid);
+}
+
 /// SIO_ADDRESS_LIST_CHANGE and SIO_ROUTING_INTERFACE_CHANGE. Without an
 /// OVERLAPPED, WSAEWOULDBLOCK on a nonblocking socket, and a wait in the
 /// call on a blocking one. With one, WSA_IO_PENDING on either (5h, 5k),

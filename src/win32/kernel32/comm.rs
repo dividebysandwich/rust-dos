@@ -709,16 +709,7 @@ pub(super) fn wait_comm_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         drop_wait(&mut cpu.bus, wait);
     }
     let owner = process(cpu).id;
-    // Those of threads that ended while they waited go.
-    let processes = &cpu.bus.win32.processes;
-    let alive: Vec<u32> = processes
-        .iter()
-        .flat_map(|p| &p.threads)
-        .filter(|t| t.exit_code.is_none())
-        .map(|t| t.id)
-        .collect();
     let waits = &mut cpu.bus.win32.comm_waits;
-    waits.retain(|w| w.overlapped != 0 || alive.contains(&w.thread));
     waits.push(EventWait {
         sft: Some(sft),
         process: owner,
@@ -830,6 +821,14 @@ fn drop_wait(bus: &mut Bus, wait: EventWait) {
     if let Some(event) = wait.event {
         bus.win32.objects.release(event);
     }
+}
+
+/// The thread `tid` ended. A WaitCommEvent that it waited in takes no
+/// more events, which stay for the next one.
+pub(crate) fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
+    win32
+        .comm_waits
+        .retain(|w| w.overlapped != 0 || w.thread != tid);
 }
 
 /// The OVERLAPPED of a ReadFile or WriteFile of `count` characters, which

@@ -1735,6 +1735,8 @@ pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
     win32.user.input.forget_cursor_count(tid);
     super::user32::message::thread_ended(win32, tid);
     super::ddraw::system_lock::thread_ended(win32, tid);
+    super::kernel32::comm::thread_ended(win32, tid);
+    super::wsock32::udp::thread_ended(win32, tid);
     crate::win16::flat::thread_ended(win32, tid);
     super::winmm::callback::thread_ended(cpu, tid);
     let objects = &mut cpu.bus.win32.objects;

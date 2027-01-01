@@ -382,6 +382,11 @@ fn sockets(cpu: &mut Cpu) -> &mut Sockets {
     &mut cpu.bus.win32.winsock_sockets.0
 }
 
+/// The thread `tid` ended: a WSAIoctl that it waited in goes.
+pub(in crate::win32) fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
+    ioctl::thread_ended(&mut win32.winsock_sockets.0, tid);
+}
+
 fn started(cpu: &mut Cpu) -> bool {
     crate::win32::process(cpu).winsock_startups.0 != 0
 }
