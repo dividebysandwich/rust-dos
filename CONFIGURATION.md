@@ -5768,9 +5768,10 @@ With `auto`, this decides for each sector, the first that applies:
 
 1. The record of the pregap, `<stem>.pregap.json`, which disc-archiver
    writes beside a CUE sheet. A sector that it has as `empty` reads with
-   zero data, and one that the dump's drive couldn't read (`failed` or
-   `damaged`) fails. One with `data` reads from the `(Track 0).bin`, and
-   fails if that file isn't there.
+   zero data, and one that the dump's drive didn't return (`failed`) or
+   returned with errors (`damaged`) fails. One with `data` reads from the
+   `(Track 0).bin`. Without that file it fails for every program, in place
+   of data that isn't there.
 2. An image that keeps some of the pregap: the sectors before those it keeps
    read as zeros.
 3. The program. The discs of SafeDisc 2.80 and later are taken to hold data

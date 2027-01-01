@@ -241,7 +241,8 @@ enum OnImage {
     /// It doesn't keep the sector, and the record beside it says that the
     /// disc has data there.
     Lost,
-    /// The record beside it says that the dump's drive couldn't read it.
+    /// The record beside it says that the dump's drive didn't return it, or
+    /// returned it with errors.
     Fails,
     /// Nothing: what the disc holds there isn't known.
     Unknown,
@@ -290,8 +291,9 @@ pub enum Unreadable {
     /// image doesn't keep, or keeps as zeros, as disc images leave that
     /// pregap out (`CdImage::read_lead`).
     NotStored,
-    /// A sector of that pregap that the dump's drive couldn't read, by the
-    /// record beside the CUE sheet (`pregap_record`).
+    /// A sector of that pregap that the dump's drive didn't return, or
+    /// returned with errors, by the record beside the CUE sheet
+    /// (`pregap_record`).
     Recorded,
     /// One of the first 50 sectors of the first track's pregap (LBA -150
     /// to -101), which a drive doesn't reach.
@@ -310,7 +312,8 @@ impl std::fmt::Display for UnreadableSector {
                 "it is in the first track's pregap, which the image doesn't keep"
             }
             Unreadable::Recorded => {
-                "the record of the first track's pregap says that the dump's drive couldn't"
+                "the record of the first track's pregap says that the dump's drive got none of \
+                 it, or got it with errors"
             }
             Unreadable::OutOfReach => {
                 "a drive doesn't reach the first 50 sectors of the first track's pregap"
@@ -908,7 +911,7 @@ impl CdImage {
         let count = |read| record.count(read);
         let mut note = format!(
             "Track 1 pregap of {image} by the record {file}: {} sectors with data, {} empty, {} \
-             that the dump's drive couldn't read and {} not known",
+             not read without errors and {} not known",
             count(Reading::Data),
             count(Reading::Empty),
             count(Reading::Fails),
@@ -1322,10 +1325,14 @@ impl CdImage {
                 // whose EDC fails too: the read itself then reports that
                 // sector as one the drive can't read. A sector of the first
                 // track's pregap below sector 0 is read where the image
-                // keeps it (`Lead`).
+                // keeps it (`Lead`), or as the record beside the image has
+                // it where that says that it is empty.
                 let mut raw = [0u8; RAW_SECTOR];
                 let at = if track.mode == TrackMode::Mode2_2336 { 16 } else { 0 };
                 let read = match self.lead_at(lba) {
+                    Some(_) if self.pregap_read(lba) == Reading::Empty => {
+                        self.read_raw(lba, &mut raw)
+                    }
                     Some((file, offset)) => self.files[file].read_at(offset, &mut raw[at..]),
                     None => self.read_stored(track, lba, 0, &mut raw[at..]),
                 };
@@ -1521,18 +1528,27 @@ impl CdImage {
         }
     }
 
+    /// What the record beside the image says of sector `lba` of the first
+    /// track's pregap, where it counts (`pregap_on_image`).
+    fn pregap_read(&self, lba: u32) -> Reading {
+        let record = self.record.as_ref().filter(|_| self.pregap.get() == CdPregap::Auto);
+        record.map_or(Reading::NotRead, |(record, _)| record.read(lba))
+    }
+
     /// What the image says of sector `lba` of the first track's pregap
     /// below sector 0. Everything that tells what the disc held there
     /// belongs here, sector by sector.
     ///
     /// The record beside the image counts with `CdPregap::Auto` alone: a
-    /// setting of zeros or unreadable holds as it does without one. A
-    /// sector that the dump's drive couldn't read isn't read from the
-    /// image, since a Track 0 file holds filler for it.
+    /// setting of zeros or unreadable holds as it does without one.
+    ///
+    /// A sector that the dump's drive didn't return, or returned with
+    /// errors, fails, as the record's format says, whatever the image keeps
+    /// for it: a Track 0 file can hold filler there. One with data that the
+    /// image lost fails too. That stands for the data, which a drive would
+    /// return with the disc: zeros would be wrong data.
     fn pregap_on_image(&self, lba: u32) -> OnImage {
-        let record = self.record.as_ref().filter(|_| self.pregap.get() == CdPregap::Auto);
-        let read = record.map_or(Reading::NotRead, |(record, _)| record.read(lba));
-        match (read, self.lead_at(lba)) {
+        match (self.pregap_read(lba), self.lead_at(lba)) {
             (Reading::Fails, _) => OnImage::Fails,
             (Reading::Empty, Some((file, offset))) => OnImage::KeptEmpty { file, offset },
             (_, Some((file, offset))) => OnImage::Stored { file, offset },
@@ -3257,6 +3273,37 @@ mod tests {
             let reads = pregap_reads(&image, MissingPregap::Unreadable, &backs[1..]);
             assert_eq!(reads, [Err(NotStored); 6]);
             assert_eq!(names(track_files(&cue)), ["game.bin"]);
+        }
+    }
+
+    /// A mode 2 sector that the record has as empty keeps the form that its
+    /// subheader in the image gives, and with filler there it has the type
+    /// of the sector that is read.
+    #[test]
+    fn an_empty_mode_2_sector_has_the_type_that_is_read() {
+        use crate::cdrom::pregap_record::json;
+        let dir = scratch("pregap_record_mode2");
+        let cue = dir.join("a.cue");
+        fs::write(&cue, "FILE \"a.bin\" BINARY\n TRACK 01 MODE2/2352\n  INDEX 01 00:00:00\n")
+            .unwrap();
+        fs::write(dir.join("a.bin"), [0u8; RAW_SECTOR]).unwrap();
+        fs::write(dir.join("a.pregap.json"), json(1, &[(-150, -1, "empty")])).unwrap();
+        let last = 1u32.wrapping_neg();
+        let mut form1 = [0u8; RAW_SECTOR];
+        zero_lead(TrackMode::Mode2_2352, last, &mut form1);
+        // The submode's data bit, in both copies of the subheader.
+        form1[18] = 8;
+        form1[22] = 8;
+        let edc = crate::cdrom::edc(&form1[16..2072]);
+        form1[2072..2076].copy_from_slice(&edc.to_le_bytes());
+        // Form 2 by its submode, and no sector.
+        let filler = [0xFF; RAW_SECTOR];
+        for (kept, kind, submode) in [(form1, 4, 8), (filler, 3, 0)] {
+            fs::write(dir.join("a (Track 0).bin"), kept).unwrap();
+            let image = CdImage::open(&cue).unwrap();
+            let mut raw = [0u8; RAW_SECTOR];
+            image.read_raw(last, &mut raw).unwrap();
+            assert_eq!((image.sector_type(last), raw[18]), (Some(kind), submode));
         }
     }
 
