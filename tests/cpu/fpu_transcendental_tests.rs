@@ -134,3 +134,60 @@ fn test_fpatan_negative_coordinates() {
     let expected = -3.0 * FRAC_PI_4;
     assert_f64_eq(cpu.fpu_get(0).get_f64(), expected, "atan2(-1,-1) should be -3PI/4");
 }
+
+/// F2XM1, FYL2X and FYL2XP1 give what a real CPU gave for the same
+/// registers and control word (data/x87-transcendental.md): the 64 bits to
+/// one unit in the last place, and the exception flags. From a host's
+/// doubles, 11 of the 64 bits were missing, PE stayed clear, and a denormal
+/// counted as a zero.
+#[test]
+fn a_real_cpus_transcendental_results() {
+    let register = |text: &str| {
+        let (top, mantissa) = text.split_once('.').unwrap();
+        let top = u128::from_str_radix(top, 16).unwrap();
+        top << 64 | u128::from_str_radix(mantissa, 16).unwrap()
+    };
+    // A register's place among those of its sign.
+    let place = |bits: u128| {
+        let exponent = (bits >> 64 & 0x7FFF) as i128;
+        let mantissa = (bits as u64) as i128;
+        let magnitude = ((exponent - 1).max(0) << 63) + mantissa;
+        if bits >> 79 != 0 { -magnitude } else { magnitude }
+    };
+    let (mut same, mut lines) = (0, 0);
+    for line in include_str!("data/x87-transcendental.txt").lines() {
+        let fields: Vec<&str> = line.split(' ').collect();
+        let (code, two) = match fields[0] {
+            "F2XM1" => ([0xD9, 0xF0], false),
+            "FYL2X" => ([0xD9, 0xF1], true),
+            "FYL2XP1" => ([0xD9, 0xF9], true),
+            _ => continue,
+        };
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.fpu_control = u16::from_str_radix(fields[1], 16).unwrap();
+        let mut push = |text: &str| {
+            let mut value = F80::new();
+            value.set(register(text));
+            cpu.fpu_push(value);
+        };
+        if two {
+            push(fields[3]);
+        }
+        push(fields[2]);
+        testrunners::run_fpu_code(&mut cpu, &code);
+        let want = register(fields[fields.len() - 2]);
+        let flags = u16::from_str_radix(fields[fields.len() - 1], 16).unwrap();
+        let got = cpu.fpu_get(0).get();
+        assert_eq!(got >> 79, want >> 79, "{line}: {got:020X}");
+        let apart = (place(got) - place(want)).abs();
+        // Only a result that was rounded may differ.
+        let allowed = (flags & 0x20 != 0) as i128;
+        assert!(apart <= allowed, "{line}: {got:020X}");
+        let status = cpu.get_fpu_flags().bits();
+        assert_eq!(status & 0x3F, flags & 0x3F, "{line}: status {status:04X}");
+        same += (apart == 0) as u32;
+        lines += 1;
+    }
+    assert_eq!(lines, 1975);
+    assert!(same * 100 > lines * 98, "{same} of {lines} are the same");
+}

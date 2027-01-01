@@ -994,3 +994,43 @@ fn narrow_sums_take_every_rounding_at_the_edges() {
         Some((-0.0f64).to_bits())
     );
 }
+
+/// A whole number to a whole power, as a C runtime's `pow` puts it
+/// together at 53 bits of precision (FYL2X, FRNDINT, FSUBR, F2XM1, FLD1,
+/// FADDP, FSCALE): a 387 gives the exact power, because FYL2X and F2XM1
+/// fill the register's 64 bits. From a host's doubles, 10^2 was
+/// 99.99999999999997, which a program's conversion to an integer cut to
+/// 99.
+#[test]
+fn pow_of_whole_numbers_is_exact() {
+    const POW: [[u8; 2]; 11] = [
+        [0xD9, 0xF1], // fyl2x
+        [0xD9, 0xC0], // fld st(0)
+        [0xD9, 0xFC], // frndint
+        [0xDC, 0xE1], // fsubr st(1), st(0)
+        [0xD9, 0xC9], // fxch st(1)
+        [0xD9, 0xE0], // fchs
+        [0xD9, 0xF0], // f2xm1
+        [0xD9, 0xE8], // fld1
+        [0xDE, 0xC1], // faddp st(1), st(0)
+        [0xD9, 0xFD], // fscale
+        [0xDD, 0xD9], // fstp st(1)
+    ];
+    let pairs = [
+        (10.0, 2), (10.0, 3), (10.0, 15), (33.0, 3), (3.0, 5), (7.0, 3), (6.0, 4),
+        (12.0, 5), (100.0, 4), (17.0, 6), (3.0, 20), (1.5, 7),
+    ];
+    for (x, n) in pairs {
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.fpu_control = 0x027F;
+        let (mut fy, mut fx) = (F80::new(), F80::new());
+        fy.set_f64(n as f64);
+        fx.set_f64(x);
+        cpu.fpu_push(fy);
+        cpu.fpu_push(fx);
+        for code in POW {
+            testrunners::run_fpu_code(&mut cpu, &code);
+        }
+        assert_eq!(cpu.fpu_get(0).get_f64(), f64::powi(x, n), "{x}^{n}");
+    }
+}

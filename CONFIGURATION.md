@@ -2506,13 +2506,15 @@ order.
   the last bits, they are always rounded to nearest at 53 bits whatever the
   control word says, and FXCH keeps only the doubles of the registers it
   exchanges (a value loaded as 80 bits loses its last bits there). Saved
-  states load in either mode. In both, products, quotients, square roots and the
-  transcendental functions are the doubles', so they keep 53 bits of
-  significand where a 387 keeps 64, rounded to nearest whatever the control
-  word says, and the control word's precision field isn't used for them (a
-  program that sets it to 53 bits, as Win32 programs built with MSVC do,
-  gets close to what a 387 gives). Loads, stores, integer conversions,
-  compares and FRNDINT use all 80 bits.
+  states load in either mode. In both, products, quotients, square roots
+  and the sines, cosines, tangents and arctangents are the doubles', so they
+  keep 53 bits of significand where a 387 keeps 64, rounded to nearest
+  whatever the control word says, and the control word's precision field
+  isn't used for them (a program that sets it to 53 bits, as Win32 programs
+  built with MSVC do, gets close to what a 387 gives). Logarithms and powers
+  of 2 (FYL2X, FYL2XP1 and F2XM1) have all 64 bits, within one in the last
+  place of a real CPU's, rounded as the control word says. Loads, stores,
+  integer conversions, compares and FRNDINT use all 80 bits.
 * `idle_skip=true` (the default) lets the emulator skip the passes of a
   program's busy-wait loops up to the next timer event, and sleep
   instead of running them: a program polling the keyboard through the
