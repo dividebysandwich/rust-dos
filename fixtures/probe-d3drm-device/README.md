@@ -108,8 +108,10 @@ rust-dos-lock shared --name device-test -- python "$root/tools/guest_probe.py" -
 functions that a device calls when it goes, and `triangles.c` has
 GetTrianglesDrawn, with ReserveSpace of mesh builders. They ran on the same
 machine, and use `render.c` of `fixtures/probe-d3drm-render`. The logs are
-`onsurface-win98se.txt` and `triangles-win98se.txt`. In this folder, with
-MinGW-w64, and `triangles.c` in the same way with `C:\TRIS.TXT`:
+`onsurface-win98se.txt` and `triangles-win98se.txt`. `more.c`, with the log
+`more-win98se.txt`, asks more of GetTrianglesDrawn. In this folder, with
+MinGW-w64, and `triangles.c` and `more.c` in the same way with
+`C:\TRIS.TXT` and `C:\MORE.TXT`:
 
 ```sh
 i686-w64-mingw32-gcc-win32 -O1 -ffloat-store -mwindows -o "$build/onsurf.exe" onsurface.c -luuid
@@ -143,17 +145,26 @@ Destroy callbacks:
   one. Both calls give 0x88760316 for a null function.
 - The device's functions are called before a viewport's of it, which
   outlives the device.
-- One that deletes another from the list faults, and one that adds
-  another doesn't return. rust-dos does what the calls ask for.
+- One that deletes another from the list faults. rust-dos does what the
+  calls ask for, and takes one that adds another too, which isn't in the log.
 
 GetTrianglesDrawn:
 
 - It counts the triangles of each group that a Render or a Tick draws, a
   face of n corners as n - 2, in every fill mode, and 2 for a texture among
-  the visuals. Those that face away or are hidden count too. A group out of
-  the view doesn't, and one that is partly in it counts whole.
+  the visuals. Those that face away or are hidden count too. A mesh out of
+  the view doesn't. In one that is in the view all groups count, also one
+  that isn't itself. A texture beside the view counts, and one behind the
+  camera doesn't.
+- What the program draws with DrawPrimitive on the immediate mode device
+  counts too, in a user visual's function and outside of a Render, also
+  beside the view: a strip of five vertices as 3. Lines don't, and two
+  triangles in an execute buffer didn't. It is the number that GetStats
+  gives as dwTrianglesDrawn.
+- The HAL, the RGB and the ramp device count alike.
 - The count belongs to the immediate mode device: a new wrapper of the
-  same one goes on from it. Update doesn't change it.
+  same one goes on from it, and another immediate mode device has its own.
+  Update doesn't change it.
 
 ReserveSpace gives 0 and leaves the builder's counts as they are.
 SetVertex then takes a number below the reserved ones, which rust-dos
@@ -163,5 +174,13 @@ What rust-dos gives differs in these: the depth buffer's count has none of
 the device's references, the description of a depth buffer has its pixel
 format, a device of the third version has one reference less of the
 immediate mode device and of the DirectDraw object, one on the ramp device
-of the first version doesn't share the surface's count, and render states 4,
-29 and 42 of a new second version's device start as 1, 0 and 0.
+of the first version doesn't share the surface's count, and the render
+states 4, 29 and 42 of a new device start as 1, 0 and 0. On Windows 42 is
+ffffffff for each, and 4 and 29 are 0 and 1, but for the third version's
+HAL and RGB devices, where they are 1 and 0, and two later devices with 0
+and 0. GetStats has fewer triangles than GetTrianglesDrawn where some are
+cut off or face away. While a program has the clip status in use, meshes out
+of the view count.
+
+Not in the logs: the GUIDs of the MMX and the reference device, and how many
+bits the depth buffer of a target with 32 bits a pixel has.

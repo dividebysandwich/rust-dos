@@ -83,7 +83,7 @@ pub(super) fn kind_and_colors(cpu: &mut Cpu, base: u32) -> (u32, [[f32; 3]; 2]) 
     // (objects-win98se.txt, "light 3 before", 39e0), where a directional
     // one gives 128.
     let exact = super::scene::state(cpu, |s| s.light_colors.get(&base).copied());
-    let bytes = [16, 8, 0].map(|shift| (packed >> shift & 0xff) as f32 / 255.0);
+    let bytes = [16, 8, 0].map(|shift| (packed >> shift & 0xff) as f32 * (1.0 / 255.0));
     let given = exact.unwrap_or(bytes);
     let lights = match kind {
         PARALLEL_POINT => bytes,

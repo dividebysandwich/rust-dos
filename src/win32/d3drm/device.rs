@@ -574,16 +574,16 @@ pub(super) fn width(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     dimension(cpu, args[0], WIDTH)
 }
 
-/// GetTrianglesDrawn: those of every Render to the immediate device, so
-/// another wrapper of the same one goes on counting
-/// (triangles-win98se.txt).
+/// GetTrianglesDrawn: those that the immediate device was given, by a Render
+/// or by the program, so another wrapper of the same one goes on counting
+/// (triangles-win98se.txt, more-win98se.txt).
 pub(super) fn triangles(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(at) = base(cpu, args[0]) else {
         return Some(0);
     };
     let id = immediate_id(cpu, at)?;
     let device = ddraw::d3d::object(cpu, id).and_then(|o| o.device.as_ref());
-    Some(device.map_or(0, |d| *d.retained))
+    Some(device.map_or(0, |d| *d.given))
 }
 
 /// GetColorModel: D3DCOLOR_RGB (2) for the software device of that model

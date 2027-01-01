@@ -25,7 +25,10 @@ faces that a builder makes and hands out. Its log is
 there. Its log is `outside-win98se.txt`, and `outside-dx3.txt` is that of the
 same machine with DirectX 3's D3DRM.DLL 4.4.0.68 beside the program.
 `short.c` gives GetVertices lists that are too short, and AddFaces a missing
-normal after Empty. Its log is `short-win98se.txt`.
+normal after Empty. Its log is `short-win98se.txt`. `faults.c` has what can
+end in a fault, each part in a start of its own: numbers of -1, the array of
+a failed AddFaces, what other calls do with a missing normal, and null
+counts. Its log is `faults-win98se.txt`.
 
 ## Build and run
 
@@ -37,12 +40,13 @@ rust-dos-lock shared --name builder-probe -- python "$root/tools/guest_probe.py"
 ```
 
 `unlit.c`, `again.c`, `odd.c`, `modes.c`, `keeps.c`, `flags.c`, `faces.c`,
-`facelist.c`, and `outside.c` and `short.c` (both with `-lversion`) build
-and run in the same way and log to `C:\UNLIT.TXT`, `C:\AGAIN.TXT`, `C:\ODD.TXT`, `C:\MODES.TXT`,
-`C:\KEEPS.TXT`, `C:\FLAGS.TXT`, `C:\FACES.TXT`, `C:\FACELIST.TXT`,
-`C:\OUTSIDE.TXT` and `C:\SHORT.TXT`. With `-DBUILTIN`,
-`builder.c` leaves out the face array of AddFaces and `flags.c` leaves out
-SetName, for builds of rust-dos from before it had them.
+`facelist.c`, and `outside.c`, `short.c` and `faults.c` (these with
+`-lversion`) build and run in the same way and log to `C:\UNLIT.TXT`,
+`C:\AGAIN.TXT`, `C:\ODD.TXT`, `C:\MODES.TXT`, `C:\KEEPS.TXT`,
+`C:\FLAGS.TXT`, `C:\FACES.TXT`, `C:\FACELIST.TXT`, `C:\OUTSIDE.TXT`,
+`C:\SHORT.TXT` and `C:\FAULTS.TXT`. With `-DBUILTIN`, `builder.c` leaves out
+the face array of AddFaces and `flags.c` leaves out SetName, for builds of
+rust-dos from before it had them.
 
 MinGW-w64's macros for Translate, SetColorSource and AddMeshBuilder of
 the third interface don't compile, so those are called through the vtable.
@@ -243,11 +247,12 @@ Faces that a builder makes and lists (`facelist.c`):
   versions. A face added later isn't in it, and it keeps its faces when the
   builder is emptied or goes.
 - GetFace of the third version gives 0x88760316 and null past the last face.
-  The second version gives 0 and a pointer to something else, and GetFaces
-  of that builder then didn't return.
+  The second version gives 0 and a pointer to something else.
 - GetFaces without an output gives 0. GetElement past the end, and one
   without an output, give 0x88760316.
-- AddFaces gives an array of the new faces alone, also when there are none.
+- AddFaces gives an array of the new faces alone, also when there are none,
+  and a null when it fails. Without face data it fails with 0x88760316
+  (`faults.c`).
 
 Numbers that aren't there in AddFaces' data (`outside.c`):
 
@@ -255,12 +260,17 @@ Numbers that aren't there in AddFaces' data (`outside.c`):
   A builder of the third root refuses a point or a normal past the end with
   0x88760316 and has nothing new after that. It takes the normal -1.
 - One of the first two roots takes any normal, in DirectX 3 too. The mesh
-  and the face then have what is in the memory behind the list, floats next
-  to 0 in all runs. A normal that is added later and gets that number is
-  the one they use from then on. The number counts from the first of the
-  new normals, so -1 is the last one that was there before.
-- They take a point past the end too, and spoil the heap: later calls fault.
-- AddVertexAndNormalIndexed refuses both with 0x88760316 in every version.
+  and the face then have what is in the memory behind the list: 0, floats
+  next to 0, and 8.01e37 once. A normal that is added later and gets that
+  number is the one they use from then on. The number counts from the first
+  of the new normals, so -1 is the last one that was there before.
+- They take a point past the end too, and spoil the heap: later calls can
+  fault. A builder of the third root takes the point -1 (`faults.c`).
+- AddVertexAndNormalIndexed refuses both with 0x88760316 in every version,
+  and -1 for each too.
+- GenerateNormals takes a builder with a missing normal, and AddMeshBuilder
+  of one ends in a fault (`faults.c`).
+- GetVertices and GetGeometry leave out what has a null count (`faults.c`).
 
 Lists that are too short, and a missing normal after Empty (`short.c`):
 
@@ -293,8 +303,9 @@ for these:
 - GetFace of the second version fails past the last face as that of the
   third one does.
 - AddFaces refuses a point past the end for builders of every root, and a
-  normal past the end that a builder takes is 0. SetNormal of that number
-  gives 0x88760316, where Windows gives 0.
+  normal past the end that a builder takes is 0. AddMeshBuilder of such a
+  builder works. SetNormal of that number gives 0x88760316, where Windows
+  gives 0.
 - Points without coordinates in a list that ends early keep theirs, where
   Windows reads what is behind the list. The faces behind the end of
   MeshFaceWraps, and all faces with a material list without numbers, are the

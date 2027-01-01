@@ -1,0 +1,302 @@
+screen=00000000
+# HAL
+device=00000000
+viewport=00000000
+ new: material 0 ambient 0 model 0
+   lights=0
+- two lights and nothing else
+ after Clear: material 0 ambient 0 model 0
+ after Render: material 0 ambient 56b33319 model 0
+   lights=0
+  middle 0000
+- and a lit mesh
+ after Clear: material 0 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f000000 3f400000 3f800000 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle ff9f
+- again
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f000000 3f400000 3f800000 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle ff9f
+- without it
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f000000 3f400000 3f800000 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 0000
+- without a light either
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f000000 3f400000 3f800000 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 0000
+- a mesh behind the camera
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f000000 3f400000 3f800000 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 0000
+- a function that can't be seen
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f000000 3f400000 3f800000 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 0000
+- one that can
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f000000 3f400000 3f800000 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 0000
+- its frame twice as large
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f000000 3f400000 3f800000 3f800000 to 0.0000 0.0000 2.0000
+   lights=1
+  middle 0000
+- longer and turned
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f000000 3f400000 3f800000 3f800000 to 1.4383 0.0000 2.6327
+   lights=1
+  middle 0000
+- a color of bytes
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3e808081 3f008081 3f40c0c2 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 0000
+- another
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 0000
+- as an ambient one
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient e3ffb359 model 0
+   lights=0
+  middle 0000
+- type 5
+ after Clear: material 1 ambient e3ffb359 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=0 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 0000
+- type 77
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=1124073480 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 0000
+light=00000000
+set=00000000
+add=00000000
+   00000000 type=1124073480 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 1.0000
+   00000000 type=3 3f800000 00000000 00000000 00000000 to 0.0000 0.0000 1.0000
+   lights=2
+- with a light of the program
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 1.0000
+   00000000 type=3 3f800000 00000000 00000000 00000000 to 0.0000 0.0000 1.0000
+   lights=2
+  middle 0000
+- and without the scene's
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f800000 00000000 00000000 00000000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 0000
+delete=00000000
+- a function that uses the mesh's material
+ after Clear: material 1 ambient 56b33319 model 0
+ in the function: material 1 ambient 56b33319 model 0
+  draw=00000000
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle fac0
+- the mesh in another color
+ after Clear: material 1 ambient 56b33319 model 0
+ in the function: material 1 ambient 56b33319 model 0
+  draw=00000000
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 02cb
+- without its light
+ after Clear: material 1 ambient 56b33319 model 0
+ in the function: material 1 ambient 56b33319 model 0
+  draw=00000000
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 0000
+- a function sets the ambient light before a lit mesh
+ after Clear: material 1 ambient 56b33319 model 0
+ in the function: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient ff204060 model 0
+   00000000 type=3 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle e614
+- without the function
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle fd8b
+# ramp
+# ramp
+device=00000000
+viewport=00000000
+ new: material 0 ambient 0 model 0
+   lights=0
+- two lights and nothing else
+ after Clear: material 0 ambient 0 model 0
+ after Render: material 0 ambient 56b33319 model 0
+   lights=0
+  middle 0000
+- and a lit mesh
+ after Clear: material 0 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f000000 3f400000 3f800000 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle ce79
+- again
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f000000 3f400000 3f800000 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle ce79
+- without it
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f000000 3f400000 3f800000 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 0000
+- without a light either
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f000000 3f400000 3f800000 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 0000
+- a mesh behind the camera
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f000000 3f400000 3f800000 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 0000
+- a function that can't be seen
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   lights=0
+  middle 0000
+- one that can
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f000000 3f400000 3f800000 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 0000
+- its frame twice as large
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f000000 3f400000 3f800000 3f800000 to 0.0000 0.0000 2.0000
+   lights=1
+  middle 0000
+- longer and turned
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f000000 3f400000 3f800000 3f800000 to 1.4383 0.0000 2.6327
+   lights=1
+  middle 0000
+- a color of bytes
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3e808081 3f008081 3f40c0c2 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 0000
+- another
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 0000
+- as an ambient one
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient e3ffb359 model 0
+   lights=0
+  middle 0000
+- type 5
+ after Clear: material 1 ambient e3ffb359 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=0 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 0000
+- type 77
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=1124073480 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 0000
+light=00000000
+set=00000000
+add=00000000
+   00000000 type=1124073480 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 1.0000
+   00000000 type=3 3f800000 00000000 00000000 00000000 to 0.0000 0.0000 1.0000
+   lights=2
+- with a light of the program
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 1.0000
+   00000000 type=3 3f800000 00000000 00000000 00000000 to 0.0000 0.0000 1.0000
+   lights=2
+  middle 0000
+- and without the scene's
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f800000 00000000 00000000 00000000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 0000
+delete=00000000
+- a function that uses the mesh's material
+ after Clear: material 1 ambient 56b33319 model 0
+ in the function: material 1 ambient 56b33319 model 0
+  draw=00000000
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle bae0
+- the mesh in another color
+ after Clear: material 1 ambient 56b33319 model 0
+ in the function: material 1 ambient 56b33319 model 0
+  draw=00000000
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 02f7
+- without its light
+ after Clear: material 1 ambient 56b33319 model 0
+ in the function: material 1 ambient 56b33319 model 0
+  draw=00000000
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle 0000
+- a function sets the ambient light before a lit mesh
+ after Clear: material 1 ambient 56b33319 model 0
+ in the function: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient ff204060 model 0
+   00000000 type=3 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle ad75
+- without the function
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
+  middle bdd7
+done

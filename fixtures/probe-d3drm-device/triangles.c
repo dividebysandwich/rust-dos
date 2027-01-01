@@ -150,6 +150,7 @@ static void reserve(void) {
     line("  first at %g %g %g", at.x, at.y, at.z);
   }
 }
+#ifndef PART
 int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
   HRESULT hr;
   (void)a; (void)b; (void)c; (void)d;
@@ -165,3 +166,4 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
   line("done");
   ExitProcess(0);
 }
+#endif

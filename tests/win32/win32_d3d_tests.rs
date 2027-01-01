@@ -8771,7 +8771,8 @@ fn retained_user_visuals_are_called_in_turn_like_windows() {
 /// gives the device the sum of the scene's ambient lights as its ambient
 /// light state, with the brightness as the alpha, and the viewport the
 /// other lights, for what the program draws itself. Lights that are gone
-/// from the scene are gone from there with the next Render.
+/// from the scene are gone from there with the next Render. A light's
+/// direction is as long as its frame's scale makes it (after-win98se.txt).
 #[test]
 fn retained_renders_leave_the_lights_like_windows() {
     const DEVICE: u32 = 0x70;
@@ -8794,6 +8795,9 @@ fn retained_renders_leave_the_lights_like_windows() {
             c.com(a, l, ROOT2, 12, &[Arg::I(kind), r, g, b, Arg::At(LIGHT)])?;
             c.com(a, l, RM_LAMP, 12, &[Arg::Val(LIGHT)])?;
         }
+        // The light's frame twice as large, in its own axes.
+        let two = Arg::I(2f32.to_bits());
+        c.com(a, l, RM_LAMP, 16, &[Arg::I(1), two, two, two])?;
         let head = [Arg::I(0), Arg::At(FOUND), Arg::I(2)];
         let state = |out| [Arg::I(2), Arg::At(out)];
         retained_look(a, l, c, SEEN)?;
@@ -8816,10 +8820,54 @@ fn retained_renders_leave_the_lights_like_windows() {
     assert_eq!(peek(&cpu, base + AMBIENT), 0xaaff_8019);
     let data: Vec<u32> = (1..19).map(|i| peek(&cpu, base + DATA + 4 * i)).collect();
     let floats = [
-        0.5f32, 0.75, 1., 1., 0., 0., -5., 0., 0., 1., 256., 0., 1., 0., 0., 0.4, 0.5,
+        0.5f32, 0.75, 1., 1., 0., 0., -5., 0., 0., 2., 256., 0., 1., 0., 0., 0.4, 0.5,
     ];
     let expected = [&[3][..], &floats.map(f32::to_bits)].concat();
     assert_eq!(data, expected, "{data:X?}");
+}
+
+/// Windows 98 SE, more-win98se.txt in fixtures/probe-d3drm-device:
+/// GetTrianglesDrawn counts what the program draws on the immediate mode
+/// device too, a strip of five vertices as three triangles.
+#[test]
+fn retained_devices_count_the_programs_own_triangles_like_windows() {
+    const DEVICE: u32 = 0x70;
+    const IMMEDIATE: u32 = 0x74;
+    const VIEWPORT2: u32 = 0x78;
+    const SEEN: u32 = 0x7c;
+    const DATA: u32 = 0xa00;
+    let mut count = 0;
+    let (exe, base) = retained_program(|a, l, c| {
+        let iid = [0x9328_1500u32, 0x11d0_8cf8, 0xa000_ab89, 0x2941_05c9];
+        for (i, word) in iid.into_iter().enumerate() {
+            a.mov(dword_ptr(l.at(DATA + 4 * i as u32)), word)?;
+        }
+        retained_scene(a, l, c)?;
+        retained_look(a, l, c, SEEN)?;
+        c.com(a, l, WRAPPER, 38, &[Arg::At(DEVICE)])?;
+        c.com(a, l, RM_PORT, 38, &[Arg::At(IMMEDIATE)])?;
+        let query = [Arg::At(DATA), Arg::At(VIEWPORT2)];
+        c.com(a, l, IMMEDIATE, QUERY_INTERFACE, &query)?;
+        c.com(a, l, DEVICE, 13, &[Arg::Val(VIEWPORT2)])?;
+        c.com(a, l, WRAPPER, 28, &[])?;
+        c.com(a, l, DEVICE, 10, &[])?;
+        // DrawPrimitive of a strip of D3DTLVERTEX.
+        let strip = [Arg::I(5), Arg::I(3), Arg::At(DATA + 16), Arg::I(5), Arg::I(0)];
+        c.com(a, l, DEVICE, 29, &strip)?;
+        c.com(a, l, DEVICE, 11, &[])?;
+        c.com(a, l, WRAPPER, 28, &[])?;
+        count = c.next;
+        Ok(())
+    });
+    let mut cpu = machine("retained_own_triangles", exe);
+    run_until_done(&mut cpu, base);
+    let r = results(&cpu, base, count);
+    let [before, begun, drawn, ended, after] = r[r.len() - 5..] else {
+        panic!("{r:X?}");
+    };
+    assert_eq!([begun, drawn, ended], [0; 3], "{r:X?}");
+    assert!(before > 0, "{r:X?}");
+    assert_eq!(after, before + 3, "{r:X?}");
 }
 
 /// Windows 98 SE, faces-win98se.txt in fixtures/probe-d3drm-builder: a face
@@ -9039,13 +9087,15 @@ fn retained_builders_list_the_faces_they_add_like_windows() {
 /// there, and one that IDirect3DRM3 made refuses it. The first mission of
 /// Agile Warrior F-111X has two such faces, and ended with "Cannot create
 /// faces for mesh". The second one still does after Empty
-/// (short-win98se.txt).
+/// (short-win98se.txt), and its failure leaves a null for the array
+/// (faults-win98se.txt).
 #[test]
 fn retained_faces_take_a_missing_normal_like_windows() {
     const BUILDER: u32 = 0x70;
     const ROOT3: u32 = 0x74;
     const BUILDER3: u32 = 0x78;
     const SEEN: u32 = 0x7c;
+    const ARRAY: u32 = 0x80;
     const LIST: u32 = 0xa00;
     let mut count = 0;
     let (exe, base) = retained_program(|a, l, c| {
@@ -9067,7 +9117,9 @@ fn retained_faces_take_a_missing_normal_like_windows() {
         c.com(a, l, ROOT3, 6, &[Arg::At(BUILDER3)])?;
         c.com(a, l, BUILDER3, 23, &faces)?;
         c.com(a, l, BUILDER3, 55, &[Arg::I(0)])?;
-        c.com(a, l, BUILDER3, 23, &faces)?;
+        a.mov(dword_ptr(l.at(ARRAY)), 0x55)?;
+        let listed = [&faces[..5], &[Arg::At(ARRAY)]].concat();
+        c.com(a, l, BUILDER3, 23, &listed)?;
         c.com(a, l, ROOT2, 6, &[Arg::At(BUILDER)])?;
         c.com(a, l, BUILDER, 23, &faces)?;
         c.com(a, l, RM_SCENE, 41, &[Arg::Val(RM_MESH)])?;
@@ -9082,6 +9134,7 @@ fn retained_faces_take_a_missing_normal_like_windows() {
     let r = &results(&cpu, base, count)[10..];
     let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
     assert_eq!(other, [0x8876_0316; 2], "{r:X?}");
+    assert_eq!(peek(&cpu, base + ARRAY), 0);
     // Something of the face is there.
     assert_ne!(peek(&cpu, base + SEEN) & 0xffff, 0);
 }

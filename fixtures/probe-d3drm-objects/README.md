@@ -37,7 +37,10 @@ mesh, a texture, a material, a mesh builder, a user visual and a face:
 - All interfaces of an object share the name, Object2 included. A mesh's
   copy and a mesh from a builder have none.
 - A file that a builder loads gives it the name of its mesh, over the
-  program's, and SetName replaces that one again.
+  program's, and SetName replaces that one again. Empty leaves it
+  (`faults.c` in `fixtures/probe-d3drm-builder`).
+- GetNamedObject of the roots isn't in the logs, and rust-dos doesn't have
+  it.
 
 The material object:
 

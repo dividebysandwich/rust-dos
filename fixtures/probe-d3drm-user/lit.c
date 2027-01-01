@@ -299,6 +299,7 @@ static void cases(void) {
   keep_it = 0;
   others(middle, m);
 }
+static void (*whole)(void) = cases;
 static void software(const char *tag, const GUID *g) {
   IDirectDrawSurface *s = NULL;
   DDSURFACEDESC d;
@@ -320,8 +321,9 @@ static void software(const char *tag, const GUID *g) {
   IDirect3DRM2_CreateFrame(rm, (IDirect3DRMFrame *)scene, &cam);
   hr = IDirect3DRM2_CreateViewport(rm, (IDirect3DRMDevice *)rdev, (IDirect3DRMFrame *)cam, 0, 0, 128, 96, &view);
   line("viewport=%08lx", hr);
-  cases();
+  whole();
 }
+#ifndef LIT_PART
 int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
   HRESULT (WINAPI *make)(IDirect3DRM **);
   HRESULT hr;
@@ -343,3 +345,4 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
   line("done");
   ExitProcess(0);
 }
+#endif

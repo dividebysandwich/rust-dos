@@ -303,6 +303,10 @@ struct Lamp {
     /// What the constant, linear and quadratic attenuation divide by.
     fade: [f32; 3],
     range: Since<{ scene::NAMES_SAVED }, f32>,
+    /// The z axis of its place, as long as the scales make it: immediate
+    /// mode's light has it so (after-win98se.txt in
+    /// fixtures/probe-d3drm-user).
+    along: Since<{ scene::NAMES_SAVED }, [f32; 3]>,
     /// The color as the program gave it, for immediate mode.
     given: Since<{ scene::NAMES_SAVED }, [f32; 3]>,
 }
@@ -315,6 +319,7 @@ crate::state_fields!(Lamp {
     cone,
     fade,
     range,
+    along,
     given
 });
 
@@ -336,7 +341,7 @@ impl Lamp {
     fn immediate(&self) -> [u32; 18] {
         let [r, g, b] = *self.given;
         let [x, y, z] = self.position;
-        let [dx, dy, dz] = self.direction;
+        let [dx, dy, dz] = *self.along;
         let [constant, linear, quadratic] = self.fade;
         let [umbra, penumbra] = self.cone;
         let reach = [*self.range, 0.0, constant, linear, quadratic];
@@ -775,6 +780,7 @@ impl Scene {
                     cone,
                     fade,
                     range: Since(range),
+                    along: Since([place[8], place[9], place[10]]),
                     given: Since(given),
                 });
             }
@@ -1379,7 +1385,9 @@ fn draw_group(
     // outside the view.
     let solid = !matches!(group.quality & FILL, 0 | 0x40);
     if seen == Seen::NoMesh || seen == Seen::NoGroup && solid {
-        count(cpu, view, group.vertices.len(), order.len() / 3);
+        // One in a mesh that is in the view counts for GetTrianglesDrawn.
+        let there = seen == Seen::NoGroup;
+        count(cpu, view, group.vertices.len(), order.len() / 3, there);
         if seen == Seen::NoGroup {
             prepare(cpu, view, &look);
         }
@@ -1579,7 +1587,7 @@ fn leaves_out(cpu: &mut Cpu, view: &View) -> bool {
 /// Count a hidden group as the device does a draw that shows nothing: its
 /// vertices, on a card that transforms them itself the triangles too, and
 /// a change of the target.
-fn count(cpu: &mut Cpu, view: &View, vertices: usize, triangles: usize) {
+fn count(cpu: &mut Cpu, view: &View, vertices: usize, triangles: usize, group: bool) {
     let transforms = d3d::lend(cpu, view.device, |cpu, d| {
         hal::transforms(hal::kind_of(cpu, d))
     });
@@ -1590,6 +1598,9 @@ fn count(cpu: &mut Cpu, view: &View, vertices: usize, triangles: usize) {
         d.stats[0] = d.stats[0].wrapping_add(triangles as u32);
     }
     d.stats[4] = d.stats[4].wrapping_add(vertices as u32);
+    if group {
+        *d.given = d.given.wrapping_add(triangles as u32);
+    }
     clip_status::drew(&mut d.clip_status);
     let target = d.target;
     surface::changed(cpu, target);
@@ -1621,9 +1632,6 @@ fn send(cpu: &mut Cpu, view: &View, vertices: &[Vertex], order: &[u32], look: Lo
     prepare(cpu, view, &look);
     if let Some(d) = d3d::get(cpu, view.device) {
         d.transforms[1] = IDENTITY;
-        // Those that face away count too. What is out of the view doesn't
-        // get here.
-        *d.retained = d.retained.wrapping_add(order.len() as u32 / 3);
     }
     let mut format = pipeline::FVF_XYZ | pipeline::FVF_DIFFUSE | FVF_TEX1;
     if look.specular {
@@ -1680,6 +1688,11 @@ fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) {
         return;
     }
     let ([left, top], [width, height], depth) = decal(view, shown, texture);
+    // Behind the camera it isn't drawn, and beside the view it is
+    // (more-win98se.txt in fixtures/probe-d3drm-device).
+    if depth <= 0.0 {
+        return;
+    }
     // One of its own size on the screen is all fog at every depth
     // (rest-win98se.txt).
     let specular = view.fog.map(|fog| match texture.decal_scale {

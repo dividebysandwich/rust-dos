@@ -838,7 +838,11 @@ pub(super) fn add_faces(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if out != 0 && !cpu.bus.guest_probe(out, 4, true) {
         return Some(BAD_VALUE);
     }
-    if count > MOST || normal_count > MOST {
+    // A call that fails leaves a null there (faults-win98se.txt).
+    if out != 0 {
+        cpu.bus.guest_write_32(out, 0);
+    }
+    if data == 0 || count > MOST || normal_count > MOST {
         return Some(BAD_VALUE);
     }
     let vectors = |cpu: &mut Cpu, at: u32, count: u32| -> Option<Vec<Vector>> {
@@ -876,9 +880,9 @@ pub(super) fn add_faces(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             }
             // The first two roots' builders take a normal that isn't there,
             // as two faces of Agile Warrior F-111X's first mission have it.
-            // Windows then reads the memory behind its list, whose floats
-            // are next to 0, and here `groups` takes 0. They take a point
-            // too, and spoil the heap with it.
+            // Windows then reads the memory behind its list, and here
+            // `groups` takes 0 for it. They take a point too, with what is
+            // behind that list, and spoil the heap. That is refused here.
             let missing = checks && normal as i32 >= normal_count as i32;
             if point >= count || normal_count != 0 && missing {
                 return Some(BAD_VALUE);
@@ -942,8 +946,9 @@ const MOST: u32 = 1 << 22;
 /// crease angle is held against. Past them, each face gets one of its own.
 const MOST_HEADS: usize = 1 << 10;
 
-/// ReserveSpace(points, normals, faces): room for as many, which a program
-/// sees nothing of (triangles-win98se.txt in fixtures/probe-d3drm-device).
+/// ReserveSpace(points, normals, faces): room for as many. The counts
+/// stay as they are. On Windows SetVertex takes a number in that room, which
+/// is refused here (triangles-win98se.txt in fixtures/probe-d3drm-device).
 pub(super) fn reserve(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(with(cpu, args[0], |_| 0).unwrap_or(D3DRMERR_BADVALUE))
 }

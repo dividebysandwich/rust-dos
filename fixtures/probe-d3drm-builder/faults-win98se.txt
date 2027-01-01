@@ -1,0 +1,69 @@
+# negative
+- root 1
+ plain=00000000
+ point -1=88760316
+ normal -1=88760316
+ both there=00000000 count=1
+- root 2
+ plain=00000000
+ point -1=88760316
+ normal -1=88760316
+ both there=00000000 count=1
+- root 3
+ plain=00000000
+ point -1=88760316
+ normal -1=88760316
+ both there=00000000 count=1
+root 3 point -1=00000000 faces=1
+end
+# array
+- root 1
+ no data=88760316
+  null=1 kept=0
+- root 3
+ a missing normal=88760316
+  null=1 kept=0
+ a missing point=88760316
+  null=1 kept=0
+ no data=88760316
+  null=1 kept=0
+end
+# others
+a missing normal=00000000
+GenerateNormals=00000000
+ faces=1 GetVertices=00000000 v=4 n=3 f=8
+ n | 00000000 00000000 bf800000 | 00000000 00000000 bf800000 | 00000000 00000000 00000000
+ f 3 0 0 1 1 2 3 0
+others faults
+end
+# counts
+without the points' count=00000000
+ 3 8
+without the normals' count=00000000
+ 4 8
+without the data's count=00000000
+ 4 3
+GetGeometry without the points' count=00000000
+ 3 8
+GetGeometry without any=00000000
+end
+# names
+unnamed GetName(0)=00000000 0 "####"
+unnamed GetName(40)=00000000 0 ""
+Empty=00000000
+after Empty GetName(40)=00000000 5 "Name"
+end
+# points
+a missing point=00000000
+faces=1
+ faces=1 GetVertices=00000000 v=4 n=3 f=8
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000
+ f 3 0 0 1 1 4 0 0
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=2 f=1 per=3 size=3: 0 1 0
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+end
+done

@@ -110,8 +110,11 @@ pub struct Device {
     /// recorded.
     pub blocks: Vec<Option<Vec<Change>>>,
     pub recording: Option<Vec<Change>>,
-    /// The triangles that Retained Mode's Renders gave it.
-    pub retained: Since<RETAINED_SAVED, u32>,
+    /// The triangles that draw calls gave it, Retained Mode's Renders
+    /// included, whether they face away or are out of the view. An execute
+    /// buffer's aren't in it (more-win98se.txt in
+    /// fixtures/probe-d3drm-device).
+    pub given: Since<RETAINED_SAVED, u32>,
 }
 
 impl std::ops::Deref for Device {
@@ -139,7 +142,7 @@ pub const PROJECTION_SET_SAVED: u16 = 199;
 /// matrix was set (`Drawn::view_set`).
 pub const LIGHT_FOG_SAVED: u16 = 227;
 /// The W32 save-state version from which a device has the triangles that
-/// Retained Mode drew (`Device::retained`).
+/// draw calls gave it (`Device::given`).
 pub const RETAINED_SAVED: u16 = 268;
 
 /// What a device's draws are made from: its states, textures,
@@ -324,7 +327,7 @@ impl crate::savestate::State for Device {
         d.model.save(w);
         d.fog_column.save(w);
         d.view_set.save(w);
-        self.retained.save(w);
+        self.given.save(w);
     }
 
     fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
@@ -336,7 +339,7 @@ impl crate::savestate::State for Device {
             begin,
             blocks,
             recording,
-            retained,
+            given,
         } = self;
         let d: &mut Drawn = drawn;
         d.version.load(r)?;
@@ -376,7 +379,7 @@ impl crate::savestate::State for Device {
         d.model.load(r)?;
         d.fog_column.load(r)?;
         d.view_set.load(r)?;
-        retained.load(r)?;
+        given.load(r)?;
         // A state from before has no record of SetTransform. Take the
         // column of a projection other than the identity, unless an
         // execute buffer may have set it: IDirect3DDevice has no
