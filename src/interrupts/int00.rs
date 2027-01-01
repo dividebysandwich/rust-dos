@@ -22,10 +22,11 @@ pub const fn vector() -> u32 {
 
 /// A divide overflow that the program has no handler for: DOS says so on the
 /// screen, also with the standard output redirected, and ends the program
-/// without a call of its INT 23h handler. A process that another started or
-/// made (AH=55h) goes back to it, and INT 21h AH=4Dh gives the parent the
-/// termination type of Ctrl+C, 0100h (fixtures/probe-dos-int0-vector, whose
-/// MS-DOS 6.22 has this text).
+/// without a call of its INT 23h handler. A process that another started
+/// goes back to it, and so does one made with AH=55h whose terminate
+/// address is in its maker. INT 21h AH=4Dh then gives the termination type
+/// of Ctrl+C, 0100h (fixtures/probe-dos-int0-vector, whose MS-DOS 6.22 has
+/// this text).
 pub fn handle(cpu: &mut Cpu) {
     dos_data::load_process_state(cpu);
     // The screen is there before anything is done, as the handler runs
@@ -37,11 +38,9 @@ pub fn handle(cpu: &mut Cpu) {
     console_write(cpu, b"\r\nDivide overflow\r\n");
     let psp = cpu.current_psp;
     if cpu.exec_context(psp).is_some() || cpu.ends_in_its_maker(psp) {
-        // What it waited in goes with it: a COMMAND.COM's command line, and
-        // a line half typed.
+        // A second COMMAND.COM ends like any other program, which is our
+        // choice: what a real one does isn't known.
         crate::command_com::process_ended(cpu, psp);
-        cpu.con_line = None;
-        cpu.con_pending_scan = None;
         super::int21::exit_process(cpu, 0, 1);
         dos_data::store_process_state(cpu);
         // For the debugger, it has no exit of its own.

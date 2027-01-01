@@ -82,9 +82,12 @@ fn int_0_points_into_doss_data_segment_as_in_ms_dos() {
         assert!(cpu.load_executable(name, None));
         assert_eq!(ivt(&cpu, 0).0, dos_data::SEGMENT, "{name}");
         assert!((cpu.bus.read_32(0) as i32) > 0, "{name}");
-        // The handler ends the program: it doesn't reach the HLT.
+        // The handler ends the program: it doesn't reach the HLT. From row
+        // 10, column 5, the message is on a line of its own, as MS-DOS
+        // 6.22's is.
+        cpu.bus.write_16(0x450, 0x0A05);
         run_to_prompt(&mut cpu);
-        assert!(screen(&cpu).contains("Divide overflow"), "{name}");
+        assert_eq!(screen(&cpu).find("Divide overflow"), Some(11 * 80), "{name}");
         rust_dos::video::print_string(&mut cpu, &"\r\n".repeat(25));
         assert!(!screen(&cpu).contains("Divide overflow"));
     }
