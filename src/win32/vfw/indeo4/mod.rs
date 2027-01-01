@@ -1843,7 +1843,7 @@ mod tests {
         }
         w.put(3, 0);
         w.align();
-        // The level as a run of 1 and its value, then the block's end.
+        // The bits of a block's code, which give its symbol.
         let map = &tables::RVMAPS[8];
         let code = |symbol: u16| {
             let table = &static_vlcs()[15].table;
@@ -1883,15 +1883,11 @@ mod tests {
             }
             w.align();
             if let (true, Block::Level(level)) = (coded, block) {
-                let symbol = (0..256)
-                    .find(|&i| {
-                        let i = i as usize;
-                        map.run[i] == 1
-                            && map.val[i] == level
-                            && ![map.eob, map.esc].contains(&(i as u8))
-                    })
-                    .unwrap();
-                for (n, bits) in [code(symbol), code(map.eob.into())] {
+                // 16 for each level: twice that less 1, as its sign is the
+                // low bit, in the run's escape of a low and a high part.
+                let value = 32 * level as u16 - 1;
+                let symbols = [map.esc.into(), 0, value & 63, value >> 6, map.eob.into()];
+                for (n, bits) in symbols.map(code) {
                     w.put(n, bits);
                 }
                 w.align();
