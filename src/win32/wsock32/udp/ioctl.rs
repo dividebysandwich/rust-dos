@@ -359,8 +359,10 @@ pub(super) fn thread_ended(sockets: &mut Sockets, tid: u32) {
 
 /// SIO_ADDRESS_LIST_CHANGE and SIO_ROUTING_INTERFACE_CHANGE. Without an
 /// OVERLAPPED, WSAEWOULDBLOCK on a nonblocking socket, and a wait in the
-/// call on a blocking one. With one, WSA_IO_PENDING on either (5h, 5k),
-/// any number of them at once.
+/// call on a blocking one, which goes on when another thread makes the
+/// socket nonblocking meanwhile (our choice: the probe has no such call).
+/// With one, WSA_IO_PENDING on either (5h, 5k), any number of them at
+/// once.
 fn wait_for_change(
     cpu: &mut Cpu,
     id: u32,
@@ -378,31 +380,31 @@ fn wait_for_change(
         sockets(cpu).changes.push(call);
         return fail(cpu, WSA_IO_PENDING);
     }
-    let nonblocking = match stream(cpu, id) {
-        Some(s) => s.nonblocking,
-        None => owned(cpu, id)?.nonblocking,
-    };
-    if nonblocking {
-        return fail(cpu, WSAEWOULDBLOCK);
-    }
     let thread = current_tid(cpu);
     let changes = &mut sockets(cpu).changes;
-    match changes
+    let under_way = changes
         .iter()
-        .position(|c| c.overlapped == 0 && c.thread == thread)
-    {
-        Some(at) if changes[at].socket == id && changes[at].seen != now_seen => {
+        .position(|c| c.overlapped == 0 && c.thread == thread && c.socket == id);
+    if let Some(at) = under_way {
+        if changes[at].seen != now_seen {
             changes.remove(at);
             return Some(0);
         }
-        Some(_) => {}
-        None => changes.push(Change {
+    } else {
+        let nonblocking = match stream(cpu, id) {
+            Some(s) => s.nonblocking,
+            None => owned(cpu, id)?.nonblocking,
+        };
+        if nonblocking {
+            return fail(cpu, WSAEWOULDBLOCK);
+        }
+        sockets(cpu).changes.push(Change {
             socket: id,
             thread,
             to,
             seen: now_seen,
             ..Change::default()
-        }),
+        });
     }
     let due = cpu.bus.clock.now_micros() + BLOCK_POLL;
     crate::win32::kernel32::retry_at(cpu, Some(due));

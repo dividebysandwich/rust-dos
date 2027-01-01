@@ -2966,4 +2966,28 @@ mod tests {
         let at_once = wsa(cpu, s, ADDRESS_LIST_CHANGE, &[], 0, 0).0;
         assert_eq!(at_once, (FAILED, WSAEWOULDBLOCK, 0));
     }
+
+    /// A call that a thread blocks in goes on when its socket is made
+    /// nonblocking, and nothing of it is left for the thread's next calls
+    /// once it or the thread ended.
+    #[test]
+    fn wsa_ioctl_blocked_leaves_nothing_behind() {
+        let (mut cpu, _, _) = machine("winsock-ioctl-blocked");
+        let cpu = &mut cpu;
+        let s = udp(cpu);
+        let args = [s, ADDRESS_LIST_CHANGE, 0, 0, 0, 0, BYTES, 0, 0];
+        assert_eq!(wsa_ioctl(cpu, &args), None);
+        assert_eq!(ioctl::set_nonblocking(cpu, s, true), Ok(()));
+        assert_eq!(wsa_ioctl(cpu, &args), None);
+        cpu.bus.net.winsock = Some(Lan::new(Mac([2, 0, 0, 11, 12, 14])));
+        assert_eq!(wsa_ioctl(cpu, &args), Some(0));
+        assert_eq!(wsa_ioctl(cpu, &args), Some(SOCKET_ERROR));
+        assert_eq!(wsa(cpu, s, FIONREAD, &[], 4, 0), ((0, 0, 4), vec![0]));
+
+        assert_eq!(ioctl::set_nonblocking(cpu, s, false), Ok(()));
+        assert_eq!(wsa_ioctl(cpu, &args), None);
+        let tid = current_tid(cpu);
+        thread_ended(&mut cpu.bus.win32, tid);
+        assert_eq!(wsa(cpu, s, FIONREAD, &[], 4, 0), ((0, 0, 4), vec![0]));
+    }
 }
