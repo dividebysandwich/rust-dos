@@ -428,7 +428,7 @@ fn keys(cpu: &mut Cpu) -> Vec<u16> {
         // Each is taken to see the next, and all put back after.
         let mut keys = Vec::new();
         while keys.len() < 64
-            && let Some(key) = crate::keyboard::take_keystroke(&mut cpu.bus)
+            && let Some(key) = crate::keyboard::take_pressed_keystroke(&mut cpu.bus)
         {
             keys.push(key);
         }
@@ -441,7 +441,7 @@ fn keys(cpu: &mut Cpu) -> Vec<u16> {
 
 /// Take the next keystroke, if one was typed.
 fn take_key(cpu: &mut Cpu) -> Option<u16> {
-    crate::win32::dos(cpu, |cpu| crate::keyboard::take_keystroke(&mut cpu.bus))
+    crate::win32::dos(cpu, |cpu| crate::keyboard::take_pressed_keystroke(&mut cpu.bus))
 }
 
 /// GetNumberOfConsoleInputEvents(handle, count).

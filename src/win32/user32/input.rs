@@ -587,7 +587,7 @@ fn absorb_devices(cpu: &mut Cpu, desktop: bool) {
     let _ = cpu.bus.kbd.take_pressed();
     if desktop {
         crate::win32::dos(cpu, |cpu| {
-            while crate::keyboard::take_keystroke(&mut cpu.bus).is_some() {}
+            while crate::keyboard::take_pressed_keystroke(&mut cpu.bus).is_some() {}
         });
     }
     let mouse = &cpu.bus.mouse;
@@ -752,7 +752,7 @@ fn poll_keyboard(cpu: &mut Cpu, desktop: bool) -> bool {
     let strokes = crate::win32::dos(cpu, |cpu| {
         let mut keys = Vec::new();
         while keys.len() < 64
-            && let Some(key) = crate::keyboard::take_keystroke(&mut cpu.bus)
+            && let Some(key) = crate::keyboard::take_pressed_keystroke(&mut cpu.bus)
         {
             keys.push(key);
         }

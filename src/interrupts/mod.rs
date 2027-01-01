@@ -40,6 +40,9 @@ pub fn enter_hle(cpu: &mut Cpu, vector: u8) {
         cpu.set_cpu_flag(CpuFlags::CF, stacked.contains(CpuFlags::CF));
         cpu.set_cpu_flag(CpuFlags::ZF, stacked.contains(CpuFlags::ZF));
     }
+    if vector == 0x16 {
+        int16::return_with_interrupts_on(cpu, at);
+    }
 }
 
 /// Return from an HLE handler as its IRET would. Service interrupts hand

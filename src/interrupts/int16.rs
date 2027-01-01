@@ -3,6 +3,23 @@ use crate::cpu::{Cpu, CpuFlags};
 // BDA Address for Keyboard Shift Flags
 const BDA_SHIFT_FLAGS: usize = 0x0417;
 
+/// INT 16h AH=01h and 11h turn interrupts on, and return with them on
+/// whatever the caller had (fixtures/probe-keystroke-irq1), so a program
+/// that looks for a key with interrupts off gets it: `flags` is where the
+/// caller's INT left its flags on the stack. Under a V86 monitor of the
+/// guest's own, which keeps the flag for its machine, nothing changes.
+pub fn return_with_interrupts_on(cpu: &mut Cpu, flags: u32) {
+    if !matches!(cpu.get_ah(), 0x01 | 0x11) || cpu.guest_v86() {
+        return;
+    }
+    let on = CpuFlags::IF.bits() as u16;
+    if let Ok(stacked) = cpu.read_u16(crate::cpu::Seg::SS, flags)
+        && stacked & on == 0
+    {
+        let _ = cpu.write_u16(crate::cpu::Seg::SS, flags, stacked | on);
+    }
+}
+
 pub fn handle(cpu: &mut Cpu) {
     let ah = cpu.get_ah();
     if keyboard_settings(cpu, ah) {

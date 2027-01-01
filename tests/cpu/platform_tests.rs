@@ -269,10 +269,11 @@ fn a_key_on_its_way_to_the_bios_stays() {
     let mut cpu = cpu();
     key_event(&mut cpu.bus, 0x1E, false, true, None);
     keyboard_irq_handled(&mut cpu, |cpu| {
-        assert_eq!(int16_peek(cpu), Some(0x1E61), "IRQ 1 still in service");
+        assert_eq!(int16_peek(cpu), None, "the BIOS hasn't made the keystroke yet");
         bios_took_scan(&mut cpu.bus, 0x1E);
     });
     assert_eq!(BiosBuffer::keys(&mut cpu.bus), [0x1E61]);
+    assert_eq!(int16_peek(&mut cpu), Some(0x1E61));
 }
 
 /// A keystroke with no make code (a character typed as Alt and the keypad
@@ -470,9 +471,26 @@ fn a_full_keyboard_buffer_keeps_the_first_15_keys_and_reuses_a_freed_slot() {
     assert_eq!(read_key(&mut cpu), None);
 }
 
+/// The BIOS's keyboard interrupt takes every byte the keyboard controller
+/// has, as at a program that leaves INT 09h to it: the scan codes.
+fn bios_takes_the_keys(cpu: &mut Cpu) -> Vec<u8> {
+    let mut codes = Vec::new();
+    while cpu.bus.pic.pending() == Some(1) {
+        cpu.bus.pic.acknowledge(1);
+        let code = cpu.bus.io_read(0x60);
+        rust_dos::keyboard::bios_took_scan(&mut cpu.bus, code);
+        cpu.bus.io_write(0x20, 0x20);
+        cpu.bus.kbc.release();
+        cpu.bus.sync_keyboard_irq();
+        codes.push(code);
+    }
+    codes
+}
+
 /// Check for a key before reading so an empty buffer never blocks.
 /// The enhanced calls keep the scan and character bytes intact.
 fn read_key(cpu: &mut Cpu) -> Option<u16> {
+    bios_takes_the_keys(cpu);
     cpu.set_ax(0x1100);
     rust_dos::interrupts::int16::handle(cpu);
     if cpu.get_cpu_flag(CpuFlags::ZF) {
@@ -569,11 +587,9 @@ fn f11_and_f12_send_their_make_codes_and_only_the_enhanced_reads_return_them() {
     let mut cpu = cpu();
     let f12 = lookup("f12").unwrap();
     apply_key(&mut cpu.bus, f12, 0, true);
-    assert_eq!(cpu.bus.kbc.read_data(), 0x58, "a game's own keyboard handler reads F12's make code");
-    cpu.bus.kbc.release();
     apply_key(&mut cpu.bus, f12, 0, false);
-    assert_eq!(cpu.bus.kbc.read_data(), 0xD8);
     apply_key(&mut cpu.bus, lookup("a").unwrap(), b'a', true);
+    assert_eq!(bios_takes_the_keys(&mut cpu), [0x58, 0xD8, 0x1E], "F12's codes, then A's");
 
     // INT 16h AH=11h and 10h see F12 first...
     cpu.set_ax(0x1100);
@@ -677,8 +693,9 @@ fn keys_type_in_the_keyboard_layout() {
     assert_eq!(press(&mut cpu, 0x0D, false), None);
     assert_eq!(press(&mut cpu, 0x2D, false), Some(0x0027));
     assert_eq!(read_key(&mut cpu), Some(0x2D78));
-    // The first key typed Z, but its make code is still the US Y key's.
-    assert_eq!(cpu.bus.kbc.read_data(), 0x15);
+    // The key that types Z still has the US Y key's make code.
+    key_event(&mut cpu.bus, 0x15, false, true, None);
+    assert_eq!(bios_takes_the_keys(&mut cpu), [0x15]);
 }
 
 #[test]

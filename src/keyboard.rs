@@ -227,8 +227,9 @@ impl Default for KeyboardState {
 /// host's key events, queued in `Bus::keyboard_buffer` until the BIOS's
 /// keyboard interrupt takes their make code and moves them into its buffer
 /// (`bios_took_scan`), where programs that chain to it look for the
-/// keystroke it made (HX's Win32 console). INT 16h reads that buffer
-/// first, then the queue. A make code that a program's own handler takes
+/// keystroke it made (HX's Win32 console). INT 16h and DOS read that buffer
+/// first, then the keystrokes in the queue that wait for no make code
+/// (`typed_keystrokes`). A make code that a program's own handler takes
 /// without passing it on has its keystrokes thrown away, as a PC's BIOS
 /// never makes them (`forget_taken_key`).
 pub fn bios_keystrokes(bus: &Bus) -> bool {
@@ -386,12 +387,19 @@ fn drop_first_made(bus: &mut Bus) {
     bus.kbd.unseen -= end.saturating_sub(start.max(unseen_from));
 }
 
-/// A queued keystroke was taken before the BIOS's keyboard interrupt
-/// moved it: its make code has one keystroke less to move.
-fn took_queued(bus: &mut Bus) {
-    if let Some(made) = bus.kbd.made.iter_mut().find(|m| m.count > 0) {
-        made.count -= 1;
-    }
+/// How many of the keystrokes at the front of the queue are typed as far
+/// as INT 16h and DOS can tell: those behind them belong to a make code
+/// that the BIOS's keyboard interrupt hasn't taken yet, or were queued
+/// after it. On a PC that interrupt makes the keystroke, so neither service
+/// returns a key before IRQ 1 came and the program's INT 09h handler passed
+/// it on, and none comes while IRQ 1 is masked
+/// (fixtures/probe-keystroke-irq1). Rebel Assault II relies on it: paused,
+/// it waits for a key in DOS with a handler that only chains, and then has
+/// the handler keep the keys itself. The Space that ends the pause would
+/// start the next one if DOS returned it before the handler saw it.
+fn typed_keystrokes(bus: &Bus) -> usize {
+    let waiting: usize = bus.kbd.made.iter().map(Made::keystrokes).sum();
+    bus.keyboard_buffer.len().saturating_sub(waiting)
 }
 
 /// The BIOS's keyboard interrupt took the scan code `scan` from the
@@ -473,14 +481,45 @@ pub fn take_keystroke(bus: &mut Bus) -> Option<u16> {
         return None;
     }
     forget_taken_key(bus);
+    if typed_keystrokes(bus) == 0 {
+        return None;
+    }
+    bus.keyboard_buffer.pop_front()
+}
+
+/// `take_keystroke` for the built-in Windows, which reads the keyboard
+/// itself: a key that went down has its keystroke with it, whether IRQ 1
+/// has come for its make code or not.
+pub fn take_pressed_keystroke(bus: &mut Bus) -> Option<u16> {
+    if let Some(key) = take_keystroke(bus) {
+        return Some(key);
+    }
+    if bios_keystrokes(bus) {
+        return None;
+    }
     let key = bus.keyboard_buffer.pop_front()?;
-    took_queued(bus);
+    took_waiting(bus, 0);
     Some(key)
 }
 
-/// Whether `take_keystroke` would do more than return None: a keystroke
-/// waits, or a make code read may have its keystrokes forgotten
-/// (`forget_taken_key`). It changes nothing.
+/// The queue's keystroke `i` of those that wait for a make code was taken
+/// before the BIOS's keyboard interrupt came for it: that make code has one
+/// keystroke less to move, or one less after its own.
+fn took_waiting(bus: &mut Bus, mut i: usize) {
+    for made in &mut bus.kbd.made {
+        if i < made.keystrokes() {
+            let of = if i < made.count as usize { &mut made.count } else { &mut made.after };
+            *of -= 1;
+            return;
+        }
+        i -= made.keystrokes();
+    }
+}
+
+/// Whether `take_pressed_keystroke` would do more than return None: a
+/// keystroke waits, whether IRQ 1 has come for its make code or not, or a
+/// make code read may have its keystrokes forgotten (`forget_taken_key`).
+/// It changes nothing.
 pub fn keystroke_waiting(bus: &mut Bus) -> bool {
     BiosBuffer::peek(bus).is_some()
         || !bios_keystrokes(bus) && (bus.kbd.read || !bus.keyboard_buffer.is_empty())
@@ -493,7 +532,7 @@ pub fn peek_keystroke(bus: &mut Bus) -> Option<u16> {
         None if bios_keystrokes(bus) => None,
         None => {
             forget_taken_key(bus);
-            bus.keyboard_buffer.front().copied()
+            bus.keyboard_buffer.front().copied().filter(|_| typed_keystrokes(bus) > 0)
         }
     }
 }
@@ -507,7 +546,9 @@ pub fn unget_keystroke(bus: &mut Bus, key: u16) {
     }
 }
 
-/// Take out the first keystroke `pick` chooses, wherever it waits.
+/// Take out the first keystroke `pick` chooses, wherever it waits, and
+/// whether IRQ 1 has come for its make code or not: the shell looks for
+/// Ctrl+C between two batch lines.
 pub fn take_keystroke_where(bus: &mut Bus, pick: impl Fn(u16) -> bool) -> Option<u16> {
     let mut keys = BiosBuffer::keys(bus);
     if let Some(i) = keys.iter().position(|&k| pick(k)) {
@@ -520,7 +561,9 @@ pub fn take_keystroke_where(bus: &mut Bus, pick: impl Fn(u16) -> bool) -> Option
     }
     forget_taken_key(bus);
     let i = bus.keyboard_buffer.iter().position(|&k| pick(k))?;
-    took_queued(bus);
+    if let Some(waiting) = i.checked_sub(typed_keystrokes(bus)) {
+        took_waiting(bus, waiting);
+    }
     bus.keyboard_buffer.remove(i)
 }
 
