@@ -91,6 +91,15 @@ impl Dd {
         Dd(s, e)
     }
 
+    /// `add` in fewer steps. Where the sum is much smaller than the two, it
+    /// keeps only the bits that the larger of them has.
+    #[inline]
+    fn plus(self, o: Dd) -> Dd {
+        let (s, e) = two_sum(self.0, o.0);
+        let (s, e) = quick_two_sum(s, e + (self.1 + o.1));
+        Dd(s, e)
+    }
+
     const fn mul(self, o: Dd) -> Dd {
         let (p, e) = two_prod(self.0, o.0);
         let (p, e) = quick_two_sum(p, e + (self.0 * o.1 + self.1 * o.0));
@@ -127,9 +136,13 @@ const fn mant_dd(mant: u64) -> Dd {
 /// How many parts of [1, 2) have a logarithm in `LOG2_AT`.
 const PARTS: usize = 128;
 
-/// A number within 2^-8 of the reciprocal of everything in the part `i`.
+/// The reciprocal of the middle of the part `i`, to 20 bits. A number of
+/// the part times it is within 2^-7.9 of 1, and its product with one of 26
+/// bits is exact.
 const fn reciprocal(i: usize) -> f64 {
-    1.0 / (1.0 + (2 * i + 1) as f64 / (2 * PARTS) as f64)
+    const BITS: f64 = (1 << 20) as f64;
+    let r = 1.0 / (1.0 + (2 * i + 1) as f64 / (2 * PARTS) as f64);
+    (r * BITS) as i64 as f64 / BITS
 }
 
 /// 1 / 1, 1 / 3, 1 / 5 and so on.
@@ -245,7 +258,59 @@ fn exp2_small(x: Dd) -> Dd {
 
 /// `v` * 2^`scale`, which isn't 0, rounded to a register as rounding field
 /// `rc` says (0 nearest, 1 down, 2 up, 3 to zero).
+#[inline]
 fn round(v: Dd, scale: i32, rc: u16) -> Rounded {
+    match round_normal(v, scale, rc) {
+        Some(result) => result,
+        None => round_any(v, scale, rc),
+    }
+}
+
+/// `round` for a result that is a normal number and whose high part has
+/// the result's exponent. None for the others.
+#[inline]
+fn round_normal(Dd(h, l): Dd, scale: i32, rc: u16) -> Option<Rounded> {
+    let bits = h.to_bits();
+    let e = (bits >> 52 & 0x7FF) as i32 - 1023;
+    let exp = e + scale + 0x3FFF;
+    if !(-900..=900).contains(&e) || !(1..0x7FFF).contains(&exp) {
+        return None;
+    }
+    let neg = h < 0.0;
+    // The low part in units of the register's last place: at most 2^10,
+    // and exact, as is what is left of it without its whole units.
+    let unit = f64::from_bits(((1023 + 63 - e) as u64) << 52);
+    let low = if neg { -l } else { l } * unit;
+    let whole = low as i32;
+    let rest = low - whole as f64;
+    let mant = (bits << 11 | 1 << 63).wrapping_add(whole as i64 as u64);
+    let odd = mant & 1 != 0;
+    let step = match rc & 3 {
+        0 if rest > 0.5 || (rest == 0.5 && odd) => 1,
+        0 if rest < -0.5 || (rest == -0.5 && odd) => -1,
+        0 => 0,
+        // Away from zero, and toward it.
+        1 if neg => (rest > 0.0) as i64,
+        2 if !neg => (rest > 0.0) as i64,
+        _ => -((rest < 0.0) as i64),
+    };
+    let rounded = mant.wrapping_add(step as u64);
+    // Below the power of two, whose exponent the high part has, or rounded
+    // up to the next one.
+    if mant >> 63 == 0 || (mant == 1 << 63 && rest < 0.0) || rounded >> 63 == 0 {
+        return None;
+    }
+    Some(Rounded {
+        bits: (neg as u128) << 79 | (exp as u128) << 64 | rounded as u128,
+        up: step > 0 || (step == 0 && rest < 0.0),
+        overflow: false,
+        underflow: false,
+    })
+}
+
+/// `round` for any result.
+#[cold]
+fn round_any(v: Dd, scale: i32, rc: u16) -> Rounded {
     let parts = |x: f64| {
         let bits = x.to_bits();
         let e = (bits >> 52 & 0x7FF) as i32;
@@ -360,17 +425,18 @@ fn log2(m: Dd, e: i32) -> Dd {
     // Beside a power of two the series gives the logarithm alone, so that
     // a small one keeps its bits.
     if m.0 < 1.0 + 1.0 / 128.0 {
-        return Dd(e as f64, 0.0).add(log2_1p(m.add(Dd(-1.0, 0.0))));
+        let (h, l) = quick_two_sum(m.0 - 1.0, m.1);
+        return Dd(e as f64, 0.0).plus(log2_1p(Dd(h, l)));
     }
     if m.0 > 2.0 - 1.0 / 64.0 {
-        let z = m.add(Dd(-2.0, 0.0)).scale(-1);
-        return Dd((e + 1) as f64, 0.0).add(log2_1p(z));
+        let (h, l) = quick_two_sum(m.0 - 2.0, m.1);
+        return Dd((e + 1) as f64, 0.0).plus(log2_1p(Dd(h * 0.5, l * 0.5)));
     }
     let (r, log) = LOG2_AT[((m.0 - 1.0) * PARTS as f64) as usize];
-    // m * r - 1. The product is so near 1 that taking 1 off is exact.
-    let (p, left) = two_prod(m.0, r);
-    let (h, l) = quick_two_sum(p - 1.0, left + m.1 * r);
-    Dd(e as f64, 0.0).add(log).add(log2_1p(Dd(h, l)))
+    // m * r - 1. The first product is so near 1 that taking 1 off is exact.
+    let (high, low) = split(m.0);
+    let (h, l) = two_sum(high * r - 1.0, low * r + m.1 * r);
+    Dd(e as f64, 0.0).plus(log).plus(log2_1p(Dd(h, l)))
 }
 
 /// A number times `y`, signs and exponents included.
@@ -434,9 +500,64 @@ pub fn exp2m1(x: Ext, rc: u16) -> Option<Rounded> {
         return Some(round(exp2_small(v), 0, rc));
     }
     let j = (v.0 * 32.0 + 32.5) as usize;
-    let r = v.add(Dd(1.0 - j as f64 / 32.0, 0.0));
+    let (h, l) = two_sum(v.0, 1.0 - j as f64 / 32.0);
     let power = POWER[j];
-    let small = exp2_small(r);
-    let v = power.add(Dd(-1.0, 0.0)).add(power.mul(small));
+    let small = exp2_small(Dd(h, l + v.1));
+    let v = power.plus(Dd(-1.0, 0.0)).plus(power.mul(small));
     Some(round(v, 0, rc))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The fast way to round gives what the general one gives: ties, powers
+    /// of two and the numbers beside them, low parts of either sign, and
+    /// results at both ends of the exponent's range. It once took a number
+    /// just below a power of two for the power's exponent.
+    #[test]
+    fn normal_results_round_as_any() {
+        let mut seed = 0x1234_5678_9ABC_DEF1u64;
+        let mut next = || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let mut fast = 0;
+        for i in 0..100_000u64 {
+            let (a, b, c) = (next(), next(), next());
+            let mantissa = match i % 5 {
+                0 => 0,
+                1 => (1 << 52) - 1,
+                2 => 1,
+                _ => a >> 12,
+            };
+            let e = 1013 + a % 20;
+            let h = f64::from_bits((a >> 5 & 1) << 63 | e << 52 | mantissa);
+            // At most half of the high part's last place.
+            let half = f64::from_bits((e - 53) << 52);
+            let l = half
+                * match b % 5 {
+                    0 => 0.0,
+                    1 => (b >> 3 & 0x7FF) as f64 / 2048.0,
+                    2 => (b >> 3 & 0x7FF | 1) as f64 / 4096.0,
+                    3 => 1e-30,
+                    _ => (b >> 12) as f64 / (1u64 << 52) as f64,
+                };
+            let (h, l) = quick_two_sum(h, if c & 1 != 0 { -l } else { l });
+            let scale = match i % 7 {
+                0 => 16375 + (c >> 1 & 15) as i32,
+                1 => -16385 - (c >> 1 & 63) as i32,
+                _ => (c >> 1 & 0x3FFF) as i32 - 0x2000,
+            };
+            for rc in 0..4 {
+                if let Some(result) = round_normal(Dd(h, l), scale, rc) {
+                    assert_eq!(result, round_any(Dd(h, l), scale, rc), "{h:e} {l:e} {rc}");
+                    fast += 1;
+                }
+            }
+        }
+        assert!(fast > 200_000, "{fast}");
+    }
 }
