@@ -1820,6 +1820,19 @@ America Rock, and Smart Steps 1st to 4th Grade.
   installer=D:\INSTALL\SETUP.EXE
   ```
 
+* **Need for Speed Underground 2** (the 2004 CDs): `machine=svga_toadforce`,
+  `cpu=pentium_iii` and `memsize=256`, with disc 2's image on D:, as
+  that is the disc that the game asks for. It reads the first track's
+  pregap when it starts, and the default `cd_pregap=auto` gives it the
+  answer it needs, as it does for The Sims 2. The arrow keys and Enter
+  work the menus and drive the car:
+
+  ```ini
+  [drives]
+  C=~/game-files/nfs-underground-2/installed
+  D="~/game-files/nfs-underground-2/disc 2.cue" cdrom
+  ```
+
 * **Nocturne**: both discs' images go on D:'s line, disc 1 first, and C: is
   an empty folder before the first start. The disc's `SETUP.EXE`
   (InstallShield 5) runs on the built-in Windows: pick Typical, into the
