@@ -257,6 +257,10 @@ pub struct Parms {
     /// of a DirectShow graph whose pictures go to the program's own
     /// renderer (dshow/filter.rs), which plays only the sound.
     pub windowless: bool,
+    /// The bytes of the element and what they hold, for the device of a
+    /// DirectShow graph that plays a stream of the program's
+    /// (dshow/render.rs), whose element is only a name.
+    pub given: Option<(Arc<Vec<u8>>, Arc<media::Media>)>,
     /// Suppress notifications for an internal child video window.
     pub no_parent_notify: bool,
     /// What it returns: a number, how it reads, or text.
@@ -812,7 +816,8 @@ fn open_kind(
     // never see an MPEGVideo device's file, whether the program opened
     // the device or a DirectShow graph did (dshow/graph.rs).
     let procedure_data = match kind {
-        MCI_DEVTYPE_CD_AUDIO | video::MCI_DEVTYPE_DIGITAL_VIDEO => None,
+        MCI_DEVTYPE_CD_AUDIO => None,
+        video::MCI_DEVTYPE_DIGITAL_VIDEO => p.given.as_ref().map(|(data, _)| data.clone()),
         _ => match read_element(cpu, &element) {
             Ok(data) => data,
             Err(e) => return e,

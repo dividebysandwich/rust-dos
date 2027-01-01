@@ -19,7 +19,7 @@
 use super::objects::{
     self, DIDF_ABSAXIS, DIDF_RELAXIS, Format, JOYSTICK, KEYBOARD, MOUSE, NONE, Obj,
 };
-use super::poll;
+use super::{action_map, poll};
 use super::{
     DEVICE, DI_NOEFFECT, DI_OK, DIERR_ACQUIRED, DIERR_DEVICENOTREG, DIERR_INPUTLOST,
     DIERR_INVALIDPARAM, DIERR_NOTACQUIRED, DIERR_NOTBUFFERED, DIERR_NOTFOUND, DIERR_NOTINITIALIZED,
@@ -28,6 +28,7 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::win32::com::{self, E_INVALIDARG, E_NOINTERFACE, E_OUTOFMEMORY, E_POINTER, Guid};
+use crate::win32::kernel32::ansi_to_wide;
 use crate::win32::object::{self, Kind};
 
 const fn device_iid(d1: u32) -> Guid {
@@ -146,7 +147,7 @@ const PROP_POINTER: u32 = 20;
 
 /// An object's DIPROP_APPDATA until the program sets one, which its
 /// buffered data has as uAppData.
-const NO_APP_DATA: u32 = u32::MAX;
+pub const NO_APP_DATA: u32 = u32::MAX;
 
 /// The sizes of DIDEVCAPS, DirectX 5's and 3's.
 const CAPS_SIZE: u32 = 44;
@@ -370,7 +371,7 @@ fn device_of(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
 
 /// The same, once initialized, its acquisition checked against the
 /// foreground window.
-fn ready(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
+pub fn ready(cpu: &mut Cpu, this: u32) -> Result<u32, u32> {
     let id = device_of(cpu, this)?;
     if dev(cpu, id).kind == 0 {
         return Err(DIERR_NOTINITIALIZED);
@@ -525,9 +526,22 @@ fn header(cpu: &mut Cpu, id: u32, at: u32, size: u32) -> Result<Target, u32> {
 }
 
 /// The object whose dwType is `ty`, by its place.
-fn find_by_id(objs: &[Obj], ty: u32) -> Option<usize> {
+pub fn find_by_id(objs: &[Obj], ty: u32) -> Option<usize> {
     objs.iter()
         .position(|o| o.instance() == ty >> 8 & 0xFFFF && o.ty & ty & 0xFF != 0)
+}
+
+/// The object whose DIPROP_APPDATA `target` names: one that the data
+/// format has, and DIERR_NOTINITIALIZED without a format
+/// (fixtures/probe-dinput8-action-maps, 3 and 8).
+fn app_data_object(d: &Device, target: Target) -> Result<usize, u32> {
+    let Target::Object(k) = target else {
+        return Err(DIERR_UNSUPPORTED);
+    };
+    if d.format.is_none() {
+        return Err(DIERR_NOTINITIALIZED);
+    }
+    d.offset(k).map(|_| k).ok_or(DIERR_NOTFOUND)
 }
 
 /// The property a GUID pointer names: MAKEDIPROP's numbers are
@@ -646,16 +660,18 @@ pub fn get_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 }
             }
             DIPROP_APPDATA => {
-                let Target::Object(k) = target else {
-                    return Err(DIERR_UNSUPPORTED);
-                };
+                let k = app_data_object(d, target)?;
                 value(d.app_data(k))
             }
-            // The user an action map gave the device to, and no action
-            // map is there: none, with an empty name.
+            // The user an action map gave the device to, whichever object
+            // of it that was (9 in the probe), or none, with an empty name.
             DIPROP_USERNAME if target == Target::Device => {
-                put_string(cpu, at, "");
-                return Ok(DI_NOEFFECT);
+                let kind = d.kind;
+                let user = action_map::owner(cpu, kind).cloned();
+                let found = if user.is_some() { DI_OK } else { DI_NOEFFECT };
+                let units = ansi_to_wide(cpu, &user.unwrap_or_default());
+                put_string(cpu, at, &String::from_utf16_lossy(&units));
+                return Ok(found);
             }
             // A HID device's vendor and product, which the keyboard, the
             // mouse and a joystick of the game port don't have, and the
@@ -756,9 +772,7 @@ pub fn set_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             // An object's value for the program's own use, which its
             // buffered data carries, until the next SetDataFormat.
             DIPROP_APPDATA => {
-                let Target::Object(k) = target else {
-                    return Err(DIERR_UNSUPPORTED);
-                };
+                let k = app_data_object(d, target)?;
                 d.set_app_data(k, data);
             }
             DIPROP_KEYNAME | DIPROP_SCANCODE if target == Target::Device => {
@@ -1327,13 +1341,9 @@ pub fn effects_in_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     no_force_feedback(cpu, args)
 }
 
-/// IDirectInputDevice8's BuildActionMap(format, user, flags),
-/// SetActionMap(format, user, flags) and GetImageInfo(header): action
-/// maps and device images aren't there, and the methods say so with
-/// DIERR_UNSUPPORTED (E_NOTIMPL). Programs of DirectX 8 that read their
-/// devices through data formats, as those of DirectX 7 do, don't call
-/// them.
-pub fn action_map(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+/// IDirectInputDevice8::GetImageInfo(header): there are no images of the
+/// devices, which it says with DIERR_UNSUPPORTED (E_NOTIMPL).
+pub fn get_image_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let r = (|| {
         ready(cpu, args[0])?;
         Err(DIERR_UNSUPPORTED)
@@ -1431,6 +1441,15 @@ crate::state_fields!(Format {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// fixtures/probe-dinput8-action-maps, 8: no DIPROP_APPDATA without a
+    /// data format.
+    #[test]
+    fn application_data_needs_a_data_format() {
+        let d = Device::new(0, KEYBOARD, (0, 126));
+        assert_eq!(app_data_object(&d, Target::Object(0)), Err(DIERR_NOTINITIALIZED));
+        assert_eq!(app_data_object(&d, Target::Device), Err(DIERR_UNSUPPORTED));
+    }
 
     /// Reading a device that lost acquisition because its window left
     /// the foreground gives DIERR_INPUTLOST, exclusive or not, as often

@@ -496,8 +496,9 @@ fn legacy_layouts(dll: &Dll) -> &'static [(usize, usize)] {
         // IOverlay's: the filter graphs of states saved before them point
         // at the vtables there.
         "QUARTZ.DLL" => &[(283, 24)],
-        // Through IAudioData, before the Layer-3 transform.
-        "AMSTREAM.DLL" => &[(51, 6)],
+        // Through IAudioData, before the Layer-3 transform, and through
+        // that transform, before the splitter of IGraphBuilder::Render.
+        "AMSTREAM.DLL" => &[(51, 6), (88, 12)],
         _ => &[],
     }
 }
@@ -1145,6 +1146,29 @@ mod tests {
             assert_eq!(vtable_offset(dll, 0), apis as u32 * STUB, "{name}");
             assert_eq!(data_rva(dll), CODE_RVA + 0x1000, "{name}");
         }
+    }
+
+    /// AMSTREAM's Layer-3 vtables stay behind that transform's stubs,
+    /// where the objects of states of W32 versions 265 to 269 point at
+    /// them. The splitter's stubs and vtables come after them, and such a
+    /// state's image gets them there.
+    #[test]
+    fn amstreams_splitter_follows_the_layer3_vtables() {
+        let d = find_dll("AMSTREAM.DLL").unwrap();
+        let dll = DLLS[d];
+        let first = dll
+            .apis
+            .iter()
+            .position(|a| a.name == "Splitter_GetClassID")
+            .unwrap();
+        assert_eq!(first, 88);
+        let before = methods_size(&dll.vtables[..6]).next_multiple_of(STUB);
+        let layer3 = methods_size(&dll.vtables[6..12]);
+        let at = 88 * STUB + before;
+        assert_eq!(vtable_offset(dll, 6), at);
+        let end = (at + layer3).next_multiple_of(STUB);
+        assert_eq!(stub_address(d, first), dll.base + CODE_RVA + end);
+        assert!(appended_at(d, stub_address(d, first)).is_some());
     }
 
     /// The DLLs' names in the order of `DLLS`. Saved states keep the

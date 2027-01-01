@@ -456,7 +456,11 @@ fn next_apc(cpu: &mut Cpu, resume: (u32, u32)) -> bool {
         return false;
     }
     let (function, argument) = thread.apcs.remove(0);
-    if !call::call(cpu, function, &[argument], call::APC, resume, Vec::new()) {
+    let mut args = vec![argument];
+    if !thread.apc_args.is_empty() {
+        args.extend(thread.apc_args.remove(0));
+    }
+    if !call::call(cpu, function, &args, call::APC, resume, Vec::new()) {
         crate::win32::fatal(
             cpu,
             "the stack of a thread that runs an APC isn't there",

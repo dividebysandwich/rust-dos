@@ -614,7 +614,8 @@ fn open(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
             .media
             .as_ref()
             .filter(|(e, _)| *e == element)
-            .map(|(_, m)| m.clone());
+            .map(|(_, m)| m.clone())
+            .or_else(|| p.given.as_ref().map(|(_, m)| m.clone()));
         let m = match cached {
             Some(m) => m,
             None => match read(cpu, i, media::open_file) {
@@ -1313,6 +1314,11 @@ fn status(cpu: &mut Cpu, i: usize, flags: u32, p: &mut Parms) -> u32 {
         }
         MCI_STATUS_MEDIA_PRESENT | MCI_STATUS_READY => (TRUE, Ret::Bool),
         MCI_STATUS_TIME_FORMAT => (device(cpu, i).time_format, Ret::TimeFormat),
+        // MPEGVideo has no window for sound alone
+        // (fixtures/probe-dshow-render-pin).
+        MCI_DGV_STATUS_HWND if is_mpeg(cpu, i) && media(cpu, i).is_some_and(|m| m.frames == 0) => {
+            return MCIERR_UNSUPPORTED_FUNCTION;
+        }
         MCI_DGV_STATUS_HWND => (video(cpu, i).hwnd, Ret::Int),
         MCI_DGV_STATUS_HPAL => (status_palette(cpu, i), Ret::Int),
         MCI_DGV_STATUS_WINDOW_VISIBLE
@@ -1551,9 +1557,14 @@ fn client(cpu: &mut Cpu, i: usize) -> [i32; 4] {
 /// Shows the device's own window, when it paints that one, it is hidden,
 /// and a DirectShow graph hasn't turned IVideoWindow's AutoShow off
 /// (`manual_show`): a play, and AVIVideo's put of the window, do. A
-/// window that "window ... state hide" hid shows again too. None while
-/// ShowWindow's call is made.
+/// window that "window ... state hide" hid shows again too. An MPEGVideo
+/// device's file without pictures shows none: DirectShow, which plays it,
+/// makes no video renderer for it (fixtures/probe-dshow-render-pin). None
+/// while ShowWindow's call is made.
 fn show_own(cpu: &mut Cpu, i: usize) -> Option<()> {
+    if is_mpeg(cpu, i) && media(cpu, i).is_some_and(|m| m.frames == 0) {
+        return Some(());
+    }
     let (own, hwnd) = (video(cpu, i).own, video(cpu, i).hwnd);
     let manual = video(cpu, i).manual_show;
     let state = user32::user(cpu);

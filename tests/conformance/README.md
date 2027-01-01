@@ -112,7 +112,11 @@ changes listed below:
   `strsafe.h` from renaming lstrcpyA and its kin, and declares
   CLSID_NullRenderer, DirectX 8's, which Wine's `uuids.h` declares and
   MinGW's headers don't. The programs link MinGW's `libstrmiids` for
-  DirectShow's GUIDs, that one included. `filtergraph.c` and
+  DirectShow's GUIDs, that one included. `renderpin.c` is rust-dos's
+  own, written with Wine's framework: it checks what
+  IGraphBuilder::Render does with an output pin of the program's own
+  source filter, as on Windows 98 SE
+  (`fixtures/probe-dshow-render-pin`). `filtergraph.c` and
   `avisplitter.c` play `test.avi` from the current folder, which Wine
   leaves to whoever runs them: the test makes its own (`test_avi` in
   `conformance_tests.rs`), 10 frames of 32x24 uncompressed video and

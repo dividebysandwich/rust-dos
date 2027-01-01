@@ -1,0 +1,165 @@
+{
+ "cycles": 400000,
+ "start_time": "2002-12-01 12:00:00",
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "none",
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "audio_peak": true,
+   "answers": {
+    "/api/status": [
+     "video.toadforce.commands",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "click_settle_ms": 50,
+ "stops": [
+  {
+   "ms": 40000,
+   "shot": "s040"
+  },
+  {
+   "ms": 60000,
+   "shot": "s060",
+   "input": [
+    {
+     "type": "key",
+     "key": "escape"
+    }
+   ]
+  },
+  {
+   "ms": 70000,
+   "shot": "s070"
+  },
+  {
+   "ms": 85000,
+   "shot": "s085",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 405,
+     "y": 275
+    }
+   ]
+  },
+  {
+   "ms": 95000,
+   "shot": "s095",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 258
+    },
+    {
+     "type": "type",
+     "text": "Player"
+    }
+   ]
+  },
+  {
+   "ms": 100000,
+   "shot": "s100",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 353,
+     "y": 286
+    }
+   ]
+  },
+  {
+   "ms": 105000,
+   "shot": "s105",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 353,
+     "y": 390
+    }
+   ]
+  },
+  {
+   "ms": 115000,
+   "shot": "s115",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 268
+    }
+   ]
+  },
+  {
+   "ms": 125000,
+   "shot": "s125",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 400,
+     "y": 341
+    }
+   ]
+  },
+  {
+   "ms": 150000,
+   "shot": "s150"
+  },
+  {
+   "ms": 180000,
+   "shot": "s180"
+  },
+  {
+   "ms": 195000,
+   "shot": "s195"
+  },
+  {
+   "ms": 210000,
+   "shot": "s210"
+  },
+  {
+   "ms": 225000,
+   "shot": "s225",
+   "input": [
+    {
+     "type": "mouse",
+     "action": "click",
+     "x": 380,
+     "y": 440,
+     "button": "right"
+    }
+   ]
+  },
+  {
+   "ms": 229000,
+   "shot": "s229"
+  },
+  {
+   "ms": 235000,
+   "shot": "s235"
+  }
+ ]
+}

@@ -122,6 +122,15 @@ pub struct Drawn {
     pub clipped: bool,
 }
 
+/// A glyph to draw.
+#[derive(Clone, Copy)]
+enum Pick {
+    /// That of a character, or the missing glyph for None.
+    Char(Option<u32>),
+    /// The font's glyph of this number.
+    Index(u16),
+}
+
 /// `v` font units at `ppem` pixels to the em, rounded.
 fn scale(v: i32, ppem: i32, upem: i32) -> i32 {
     (v * ppem + upem / 2).div_euclid(upem)
@@ -346,24 +355,48 @@ impl Ttf {
         cells: impl Fn(u8) -> i32,
     ) -> Vec<Drawn> {
         let cells: Vec<i32> = (0..=255u8).map(cells).collect();
-        self.draw_with(m, (0..=255u8).map(chars).collect(), Some(&cells))
+        let chars = (0..=255u8).map(|b| Pick::Char(chars(b))).collect();
+        self.draw_with(m, chars, Some(&cells))
     }
 
     /// The glyphs of the characters `chars` (None for one the font draws
     /// with its missing glyph) at the size `m`.
     pub fn draw_chars(&self, m: &Metrics, chars: Vec<Option<u32>>) -> Vec<Drawn> {
-        self.draw_with(m, chars, None)
+        self.draw_with(m, chars.into_iter().map(Pick::Char).collect(), None)
+    }
+
+    /// The font's glyph number `index` at the size `m`: None past its last.
+    pub fn draw_index(&self, m: &Metrics, index: u16) -> Option<Drawn> {
+        let font = FontRef::from_index(&self.data, self.index).ok()?;
+        if index >= font.maxp().ok()?.num_glyphs() {
+            return None;
+        }
+        self.draw_with(m, vec![Pick::Index(index)], None).pop()
+    }
+
+    /// The numbers of the glyphs of the bytes whose characters `chars`
+    /// gives (as for `draw`), 0 for the missing glyph.
+    pub fn indices(&self, chars: impl Fn(u8) -> Option<u32>) -> Vec<u16> {
+        let charmap = FontRef::from_index(&self.data, self.index)
+            .ok()
+            .map(|f| f.charmap());
+        (0..=255u8)
+            .map(|b| {
+                let id = charmap.as_ref().and_then(|m| m.map(chars(b)?));
+                id.map_or(0, |id| id.to_u32() as u16)
+            })
+            .collect()
     }
 
     fn draw_with(
         &self,
         m: &Metrics,
-        chars: Vec<Option<u32>>,
+        picks: Vec<Pick>,
         cells: Option<&[i32]>,
     ) -> Vec<Drawn> {
         let condensed = cells.is_some();
         let Ok(font) = FontRef::from_index(&self.data, self.index) else {
-            return chars
+            return picks
                 .iter()
                 .map(|_| Drawn {
                     rows: Vec::new(),
@@ -409,13 +442,15 @@ impl Ttf {
             .then(|| font.hdmx().ok()?.record_for_size(ppem as u8))
             .flatten();
         let stretch = x_ppem as f32 / ppem as f32;
-        chars
+        picks
             .into_iter()
             .enumerate()
-            .map(|(i, c)| {
-                let id = c
-                    .and_then(|c| charmap.map(c))
-                    .unwrap_or(GlyphId::NOTDEF);
+            .map(|(i, pick)| {
+                let (c, id) = match pick {
+                    Pick::Char(c) => (c, c.and_then(|c| charmap.map(c))),
+                    Pick::Index(index) => (None, Some(GlyphId::new(index.into()))),
+                };
+                let id = id.unwrap_or(GlyphId::NOTDEF);
                 let mut pen = Path::default();
                 let adjusted = outlines.get(id).and_then(|g| {
                     let settings = match &hinting {

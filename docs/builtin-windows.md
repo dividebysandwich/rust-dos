@@ -119,7 +119,9 @@ built-in Windows lacks:
   filter. Programs such as Kar2ouche In2Arts Opera can connect their own
   source and renderer to it for 16-bit PCM playback. A decoder registered
   by the game's installer takes precedence. The filter requires the
-  `cdaudio` feature and is separate from the ACM driver list.
+  `cdaudio` feature and is separate from the ACM driver list. DirectShow
+  plays MP3 files with it, also from a program's own source filter
+  (`IGraphBuilder::Render`), as Soldiers of Anarchy's music and speech.
 - **QuickTime:** install it when the game has QuickTime movies (`.mov`
   files). It isn't part of Windows, and Prince of Persia 3D, for one,
   skips its movies without it. QuickTime 4's and 5's installers run.
@@ -564,6 +566,10 @@ queued datagrams, and they stay open when the room changes. A state
 made before the sockets were saved has none, so restart the program
 after loading one.
 
+`WSAIoctl` of WS2_32 takes the requests that Windows 98 SE takes of a
+datagram socket, such as the list of the interfaces and the notice of a
+change of address, which waits in an overlapped call.
+
 Both Windows 98 settings offer a fallback IPHLPAPI.DLL with only
 GetAdaptersInfo (ordinal 17). A program can supply its own DLL by path, on
 the DLL search path or through `windows_dll_folder`. The fallback reports
@@ -604,7 +610,9 @@ which image each protection needs and how to make it.
   bands, styles and their motifs play. The composer makes no segments,
   and a note's random ranges of time, duration and velocity play at
   their middle.
-- **DirectInput's action maps** and device images (#378).
+- **DirectInput's window for a user's action map**, and device images
+  (#378). Action maps themselves work: a game such as Need for Speed
+  Underground 2 that reads the keys by what they do gets them.
 - **GLU's quadrics, NURBS and tessellator.** GLU32.DLL scales images,
   builds mipmaps, sets up matrices and gives its texts. gluSphere,
   gluNurbsCurve, gluTessVertex and the other drawing functions do

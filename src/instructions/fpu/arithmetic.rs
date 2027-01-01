@@ -1,5 +1,6 @@
 use crate::cpu::{Cpu, FpuFlags};
 use crate::f80::{F80, F80_EXP_BIAS, REAL_INDEFINITE, canon_f64};
+use crate::instructions::fpu::extended::{self, Ext, Rounded};
 use crate::instructions::utils::calculate_addr;
 use iced_x86::{Instruction, MemorySize, OpKind, Register};
 
@@ -818,48 +819,203 @@ pub fn fxtract(cpu: &mut Cpu) {
     cpu.fpu_push(sig);
 }
 
+/// A register's finite number other than 0 for `extended`'s functions, a
+/// denormal's with its top bit set. None for the others.
+fn ext_of(value: F80) -> Option<Ext> {
+    let mant = value.get() as u64;
+    if value.is_zero() || value.get_exponent() == 0x7FFF || value.is_unsupported() {
+        return None;
+    }
+    let shift = mant.leading_zeros();
+    Some(Ext {
+        neg: value.is_negative(),
+        exp: value.get_exponent().max(1) as i32 - F80_EXP_BIAS - shift as i32,
+        mant: mant << shift,
+    })
+}
+
+/// A register with the sign `neg`: an infinity or a zero.
+fn signed(neg: bool, magnitude: u128) -> F80 {
+    let mut value = F80::new();
+    value.set((neg as u128) << 79 | magnitude);
+    value
+}
+
+/// The infinity's 80 bits without its sign.
+const INFINITY: u128 = 0x7FFF_8000_0000_0000_0000;
+
+/// A result of `extended`'s functions as a register, with its flags. PE is
+/// set for an exact one too, as a Ryzen's transcendental instructions do
+/// (tests/cpu/data/x87-transcendental.txt).
+fn transcendental(cpu: &mut Cpu, result: Rounded) -> F80 {
+    let mut flags = FpuFlags::PE;
+    if result.overflow {
+        flags |= FpuFlags::OE;
+    }
+    if result.underflow {
+        flags |= FpuFlags::UE;
+    }
+    cpu.set_fpu_flag(flags, true);
+    cpu.set_fpu_flag(FpuFlags::C1, result.up);
+    signed(false, result.bits)
+}
+
+/// The `count` operands of a transcendental instruction, ST(0) and ST(1),
+/// with C1 cleared. The error is the result for an operand that isn't a
+/// number: an empty register (a stack underflow), an unsupported format or
+/// a NaN.
+fn operands(cpu: &mut Cpu, count: usize) -> Result<(F80, F80), F80> {
+    cpu.set_fpu_flag(FpuFlags::C1, false);
+    if (0..count).any(|i| cpu.fpu_is_empty(i)) {
+        cpu.set_fpu_flag(FpuFlags::SF | FpuFlags::IE, true);
+        return Err(INDEFINITE);
+    }
+    let x = cpu.fpu_get(0);
+    let y = if count > 1 { cpu.fpu_get(1) } else { x };
+    if let Some((result, invalid)) = unsupported_or_nan(x, y) {
+        if invalid {
+            cpu.set_fpu_flag(FpuFlags::IE, true);
+        }
+        return Err(result);
+    }
+    Ok((x, y))
+}
+
+/// DE for a denormal operand, which an invalid operation and a division
+/// by zero don't set.
+fn denormal_operand(cpu: &mut Cpu, values: [F80; 2]) {
+    if values.iter().any(|v| v.is_denormal() && !v.is_zero()) {
+        cpu.set_fpu_flag(FpuFlags::DE, true);
+    }
+}
+
+/// An invalid operation with IE masked.
+fn invalid(cpu: &mut Cpu) -> F80 {
+    cpu.set_fpu_flag(FpuFlags::IE, true);
+    INDEFINITE
+}
+
+/// The control word's rounding field.
+fn rounding(cpu: &Cpu) -> u16 {
+    cpu.fpu_control >> 10 & 3
+}
+
 // F2XM1: 2^x - 1
+/// To the register's 64 bits (`extended::exp2m1`). Outside the
+/// instruction's range, -1 to 1, Intel's manual leaves the result
+/// undefined, and a Ryzen gives the operand.
 pub fn f2xm1(cpu: &mut Cpu) {
-    let mut st0 = cpu.fpu_get(0);
-    st0.set_f64(2.0f64.powf(st0.get_f64()) - 1.0);
-    cpu.fpu_set(0, st0);
+    let value = match operands(cpu, 1) {
+        Err(result) => result,
+        Ok((x, _)) => {
+            denormal_operand(cpu, [x, x]);
+            let rc = rounding(cpu);
+            match ext_of(x) {
+                // A zero and +infinity stay, and -infinity gives -1.
+                None if x.is_infinite() && x.is_negative() => {
+                    let mut value = F80::new();
+                    value.set_f64(-1.0);
+                    value
+                }
+                None => x,
+                Some(e) => match extended::exp2m1(e, rc) {
+                    Some(result) => transcendental(cpu, result),
+                    None => {
+                        cpu.set_fpu_flag(FpuFlags::PE, true);
+                        x
+                    }
+                },
+            }
+        }
+    };
+    cpu.fpu_set_valid(0, value);
 }
 
 // FYL2X: y * log2(x)
 // ST(1) = ST(1) * log2(ST(0)); Pop ST(0)
-/// A NaN goes through (x's first); x < 0, 0 * infinity and infinity * 0
-/// are invalid, the real indefinite with IE; x = ±0 with y not 0 is the
-/// infinity of y's other sign, with ZE.
+/// To the register's 64 bits (`extended::ylog2x`). x < 0, 0 * infinity and
+/// infinity * 0 are invalid, the real indefinite with IE. x = ±0 is the
+/// infinity of y's other sign, with ZE for a finite y.
 pub fn fyl2x(cpu: &mut Cpu) {
-    let (x80, mut y) = (cpu.fpu_get(0), cpu.fpu_get(1));
-    let (x, yf) = (x80.get_f64(), y.get_f64());
-    if x80.is_nan() {
-        y = x80;
-        y.set(y.get() | 1 << 62);
-    } else if y.is_nan() {
-        y.set(y.get() | 1 << 62);
-    } else {
-        let result = yf * x.log2();
-        if x < 0.0 || result.is_nan() {
-            y.set_real_indefinite();
-            cpu.set_fpu_flag(FpuFlags::IE, true);
-        } else {
-            if x == 0.0 {
-                cpu.set_fpu_flag(FpuFlags::ZE, true);
-            }
-            y.set_f64(result);
-        }
-    }
-    cpu.fpu_set(1, y);
+    let value = match operands(cpu, 2) {
+        Err(result) => result,
+        Ok((x, y)) => fyl2x_numbers(cpu, x, y),
+    };
+    cpu.fpu_set_valid(1, value);
     cpu.fpu_pop();
 }
 
+fn fyl2x_numbers(cpu: &mut Cpu, x: F80, y: F80) -> F80 {
+    let y_neg = y.is_negative();
+    if x.is_zero() {
+        if y.is_zero() {
+            return invalid(cpu);
+        }
+        if !y.is_infinite() {
+            cpu.set_fpu_flag(FpuFlags::ZE, true);
+        }
+        return signed(!y_neg, INFINITY);
+    }
+    if x.is_negative() {
+        return invalid(cpu);
+    }
+    // log2(x)'s sign, or None where it is 0.
+    let log_neg = match ext_of(x) {
+        None => Some(false),
+        Some(e) if e.exp == 0 && e.mant == 1 << 63 => None,
+        Some(e) => Some(e.exp < 0),
+    };
+    if (x.is_infinite() && y.is_zero()) || (log_neg.is_none() && y.is_infinite()) {
+        return invalid(cpu);
+    }
+    denormal_operand(cpu, [x, y]);
+    let neg = y_neg != log_neg.unwrap_or(false);
+    if x.is_infinite() || y.is_infinite() {
+        return signed(neg, INFINITY);
+    }
+    let rc = rounding(cpu);
+    match (ext_of(x), ext_of(y)) {
+        (Some(x), Some(y)) => match extended::ylog2x(x, y, rc) {
+            Some(result) => transcendental(cpu, result),
+            None => signed(neg, 0),
+        },
+        _ => signed(neg, 0),
+    }
+}
+
 // FYL2XP1: y * log2(x + 1)
+/// To the register's 64 bits (`extended::ylog2xp1`), also for an x above
+/// the instruction's range, |x| < 1 - sqrt(2) / 2, outside which Intel's
+/// manual leaves the result undefined. A Ryzen gives an x of -1 and less
+/// back, unless y is a zero, an infinity or a NaN.
 pub fn fyl2xp1(cpu: &mut Cpu) {
-    let x = cpu.fpu_get(0).get_f64();
-    let mut y = cpu.fpu_get(1);
-    // (ln_1p keeps the small x the instruction is for.)
-    y.set_f64(y.get_f64() * x.ln_1p() * std::f64::consts::LOG2_E);
-    cpu.fpu_set(1, y);
+    let value = match operands(cpu, 2) {
+        Err(result) => result,
+        Ok((x, y)) => fyl2xp1_numbers(cpu, x, y),
+    };
+    cpu.fpu_set_valid(1, value);
     cpu.fpu_pop();
+}
+
+fn fyl2xp1_numbers(cpu: &mut Cpu, x: F80, y: F80) -> F80 {
+    if (x.is_infinite() && (x.is_negative() || y.is_zero())) || (x.is_zero() && y.is_infinite()) {
+        return invalid(cpu);
+    }
+    denormal_operand(cpu, [x, y]);
+    // The logarithm has x's sign.
+    let neg = x.is_negative() != y.is_negative();
+    if x.is_infinite() || y.is_infinite() {
+        return signed(neg, INFINITY);
+    }
+    let (Some(ex), Some(ey)) = (ext_of(x), ext_of(y)) else {
+        return signed(neg, 0);
+    };
+    let rc = rounding(cpu);
+    match extended::ylog2xp1(ex, ey, rc) {
+        Some(result) => transcendental(cpu, result),
+        None => {
+            cpu.set_fpu_flag(FpuFlags::PE, true);
+            x
+        }
+    }
 }

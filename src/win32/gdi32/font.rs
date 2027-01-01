@@ -119,6 +119,8 @@ const TA_BASELINE: u32 = 24;
 
 const ETO_OPAQUE: u32 = 2;
 const ETO_CLIPPED: u32 = 4;
+/// The text is glyph indices, a word each.
+const ETO_GLYPH_INDEX: u32 = 0x10;
 
 const RASTER_FONTTYPE: u32 = 1;
 const TRUETYPE_FONTTYPE: u32 = 4;
@@ -3981,11 +3983,27 @@ pub fn draw_text(
     text: &[u8],
     dx: Option<&[i32]>,
 ) -> bool {
+    draw_cells(cpu, hdc, (x, y), options, rect, text, None, dx)
+}
+
+/// `draw_text`, with what draws each byte of the text where that isn't the
+/// font's own glyph of it (`indexed_cells`).
+#[allow(clippy::too_many_arguments)]
+fn draw_cells(
+    cpu: &mut Cpu,
+    hdc: u32,
+    (x, y): (i32, i32),
+    options: u32,
+    rect: Option<Rect>,
+    text: &[u8],
+    given: Option<Vec<Cell>>,
+    dx: Option<&[i32]>,
+) -> bool {
     let Some((dc, f)) = font_of(cpu, hdc) else {
         return false;
     };
     let align = dc.attrs.text_align;
-    let cells = cells(cpu, &f, text);
+    let cells = given.unwrap_or_else(|| cells(cpu, &f, text));
     let mut advance = advances(&dc, &f, text, &cells);
     // How far right of the first character the last lit column may be:
     // with advances of 0 or less, past the advances' total.
@@ -4153,6 +4171,7 @@ fn ext_text_out_of(
     args: &[u32],
     text: Vec<u8>,
     sizes: Option<Vec<usize>>,
+    cells: Option<Vec<Cell>>,
 ) -> Option<u32> {
     let [hdc, x, y, options, rect, _, count, dx] = args.try_into().unwrap();
     let rect = (rect != 0).then(|| Rect::read(cpu, rect));
@@ -4173,26 +4192,53 @@ fn ext_text_out_of(
         return None;
     }
     let pos = (x as i32, y as i32);
-    Some(draw_text(cpu, hdc, pos, options, rect, &text, dx.as_deref()) as u32)
+    Some(draw_cells(cpu, hdc, pos, options, rect, &text, cells, dx.as_deref()) as u32)
+}
+
+/// ExtTextOut with ETO_GLYPH_INDEX, in its A and W form: the text is the
+/// glyph indices that GetCharacterPlacementA gives
+/// (fixtures/probe-gdi-glyph-index). One past the font's last glyph makes
+/// it fail and draw nothing.
+fn ext_glyphs_out(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let bytes = bytes_of(cpu, args[5], args[6].checked_mul(2)?)?;
+    let indices: Vec<u16> = bytes
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|w| u16::from_le_bytes(*w))
+        .collect();
+    let Some((_, f)) = font_of(cpu, args[0]) else {
+        return Some(FALSE);
+    };
+    let Some((text, cells)) = indexed_cells(&f, &indices) else {
+        return Some(FALSE);
+    };
+    ext_text_out_of(cpu, args, text, None, Some(cells))
 }
 
 /// ExtTextOutA(hdc, x, y, options, rect, text, count, dx).
 pub fn ext_text_out(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if args[3] & ETO_GLYPH_INDEX != 0 && args[5] != 0 {
+        return ext_glyphs_out(cpu, args);
+    }
     let text = if args[5] == 0 {
         Vec::new()
     } else {
         bytes_of(cpu, args[5], args[6])?
     };
-    ext_text_out_of(cpu, args, text, None)
+    ext_text_out_of(cpu, args, text, None, None)
 }
 
 /// ExtTextOutW(hdc, x, y, options, rect, text, count, dx).
 pub fn ext_text_out_w(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if args[5] == 0 {
-        return ext_text_out_of(cpu, args, Vec::new(), None);
+        return ext_text_out_of(cpu, args, Vec::new(), None, None);
+    }
+    if args[3] & ETO_GLYPH_INDEX != 0 {
+        return ext_glyphs_out(cpu, args);
     }
     let (text, sizes) = sized_ansi_of_wide(cpu, args[0], args[5], args[6])?;
-    ext_text_out_of(cpu, args, text, Some(sizes))
+    ext_text_out_of(cpu, args, text, Some(sizes), None)
 }
 
 /// `ansi_of_wide`, with how many bytes each character has.
@@ -4335,23 +4381,30 @@ fn kerning_pairs(dc: &Dc, f: &Realized) -> Vec<ttf::KernPair> {
         return Vec::new();
     };
     let symbol = f.charset == SYMBOL_CHARSET;
-    let liberation = matches!(font, KernFont::Outline(o) if o.id == 0);
     let page = if symbol { 0 } else { f.page.number() as u16 };
-    let pairs = font.ttf().kerning(*x_ppem, page, |b| {
-        if symbol {
-            return Some(b as u32);
-        }
-        let c = match truetype_char(f.page, b)? {
-            0xA0 if liberation => 0x20,
-            0xAD if liberation => 0x2D,
-            c => c,
-        };
-        Some(u32::from(c))
-    });
+    let pairs = font
+        .ttf()
+        .kerning(*x_ppem, page, |b| character_of(f, font, b));
     pairs
         .iter()
         .map(|&(l, r, a)| (l, r, a.signum() * to_logical_width(dc, a.abs())))
         .collect()
+}
+
+/// The character that the byte `b` of the TrueType font `f` has in its file
+/// `font`, None for the missing glyph. Liberation's no-break space and soft
+/// hyphen are its space and hyphen (`kerning_pairs`).
+fn character_of(f: &Realized, font: &KernFont, b: u8) -> Option<u32> {
+    if f.charset == SYMBOL_CHARSET {
+        return Some(b as u32);
+    }
+    let liberation = matches!(font, KernFont::Outline(o) if o.id == 0);
+    let c = match truetype_char(f.page, b)? {
+        0xA0 if liberation => 0x20,
+        0xAD if liberation => 0x2D,
+        c => c,
+    };
+    Some(u32::from(c))
 }
 
 /// GetKerningPairsA(hdc, count, pairs): the kerning pairs of the font
@@ -4517,58 +4570,166 @@ pub fn translate_charset_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
+impl Realized {
+    /// The glyph indices of the font's bytes: a TrueType font's glyph
+    /// numbers, or None for a font whose indices are the bytes themselves,
+    /// a raster font on Windows 98 SE (fixtures/probe-gdi-glyph-index). A
+    /// font of a double-byte code page is taken as such a one here.
+    fn glyph_indices(&self) -> Option<Vec<u16>> {
+        let (font, _) = self.kern.as_ref()?;
+        if self.page.dbcs().is_some() || self.japanese.is_some() {
+            return None;
+        }
+        Some(font.ttf().indices(|b| character_of(self, font, b)))
+    }
+
+    /// The glyph number `index` of a TrueType font's file, which none of
+    /// its bytes has: None past its last.
+    fn glyph_of_index(&self, index: u16) -> Option<Glyph> {
+        let (font, x_ppem) = self.kern.as_ref()?;
+        let t = font.ttf();
+        let m = ttf::Metrics {
+            key: ttf::SizeKey {
+                ppem: self.height - self.internal_leading,
+                x_ppem: *x_ppem,
+                bold: matches!(font, KernFont::File(_)) && self.weight >= 600 && t.weight < 600,
+            },
+            height: self.height,
+            ascent: self.ascent,
+            internal: self.internal_leading,
+            external: self.external_leading,
+            average: self.average,
+            max: self.max,
+        };
+        let d = t.draw_index(&m, index)?;
+        Some(Glyph {
+            rows: d.rows,
+            stride: d.stride,
+            advance: d.advance,
+            offset: d.offset,
+        })
+    }
+}
+
+/// What draws a text of glyph indices (ETO_GLYPH_INDEX): its bytes, and
+/// the glyphs of those indices that no byte of the font has. None with an
+/// index past the font's last glyph.
+fn indexed_cells(f: &Realized, indices: &[u16]) -> Option<(Vec<u8>, Vec<Cell>)> {
+    let known = f.glyph_indices();
+    indices
+        .iter()
+        .map(|&index| {
+            let Some(known) = &known else {
+                return Some((index as u8, Cell::Own));
+            };
+            match known.iter().position(|&k| k == index) {
+                Some(b) => Some((b as u8, Cell::Own)),
+                None => Some((0, Cell::Cjk(Rc::new(f.glyph_of_index(index)?)))),
+            }
+        })
+        .collect()
+}
+
+/// GetCharacterPlacementA's flag to place only the characters that fit
+/// into `max`. With GCP_USEKERNING the widths in `lpDx` are kerned.
+const GCP_MAXEXTENT: u32 = 0x0010_0000;
+
 /// GetCharacterPlacementA(hdc, text, count, max, results, flags): the
-/// glyphs are the characters, in their order.
+/// glyph indices of the text (`glyph_indices`), which GetGlyphOutlineA and
+/// ExtTextOut take, in the text's order, and where each is. It returns the
+/// extent of those it placed, which are no more than the results have room
+/// for: without any it is 0, and the results then count the whole text.
+/// As on Windows 98 SE (fixtures/probe-gdi-glyph-index), which puts every
+/// character into GCPCLASS_LATIN and returns 0 without results.
 pub fn get_character_placement(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let [hdc, at, count, _, results, _] = args.try_into().unwrap();
+    let [hdc, at, count, max, results, flags] = args.try_into().unwrap();
     let text = bytes_of(cpu, at, count)?;
     let Some((dc, f)) = font_of(cpu, hdc) else {
         return Some(0);
     };
     let cells = cells(cpu, &f, &text);
-    let adv = advances(&dc, &f, &text, &cells);
-    let total: i32 = adv.iter().sum();
-    if results != 0 {
-        let r = read_words(cpu, results, 9);
-        let n = (r[7] as usize).min(text.len());
-        if r[1] != 0 {
-            cpu.bus.guest_write_bytes(r[1], &text[..n]);
+    let mut dx: Vec<i32> = advances(&dc, &f, &text, &cells)
+        .iter()
+        .map(|&a| to_logical_width(&dc, a))
+        .collect();
+    if flags & GCP_USEKERNING != 0 {
+        let pairs = kerning_pairs(&dc, &f);
+        for (a, two) in dx.iter_mut().zip(text.windows(2)) {
+            let pair = pairs.iter().find(|p| (p.0, p.1) == (two[0], two[1]));
+            *a += pair.map_or(0, |p| p.2);
         }
-        let seq: Vec<u32> = (0..n as u32).collect();
-        if r[2] != 0 {
-            write_words(cpu, r[2], &seq);
-        }
-        if r[3] != 0 {
-            let dx: Vec<u32> = adv[..n]
-                .iter()
-                .map(|&a| to_logical_width(&dc, a) as u32)
-                .collect();
-            write_words(cpu, r[3], &dx);
-        }
-        if r[4] != 0 {
-            let mut pos = 0;
-            let caret: Vec<u32> = adv[..n]
-                .iter()
-                .map(|&a| {
-                    let p = pos;
-                    pos += a;
-                    to_logical_width(&dc, p) as u32
-                })
-                .collect();
-            write_words(cpu, r[4], &caret);
-        }
-        if r[6] != 0 {
-            let glyphs: Vec<u16> = text[..n].iter().map(|&b| b as u16).collect();
-            let bytes: Vec<u8> = glyphs.iter().flat_map(|g| g.to_le_bytes()).collect();
-            cpu.bus.guest_write_bytes(r[6], &bytes);
-        }
-        cpu.bus.guest_write_32(results + 28, n as u32);
-        cpu.bus.guest_write_32(results + 32, n as u32);
     }
-    let w = to_logical_width(&dc, total) as u32 & 0xFFFF;
+    if results == 0 {
+        return Some(0);
+    }
+    let r = read_words(cpu, results, 9);
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    if r[7] == 0 {
+        cpu.bus.guest_write_32(results + 28, text.len() as u32);
+        cpu.bus.guest_write_32(results + 32, text.len() as u32);
+        return Some(0);
+    }
+    let mut n = text.len().min(r[7] as usize);
+    if flags & GCP_MAXEXTENT != 0 {
+        let mut right = 0;
+        n = dx[..n]
+            .iter()
+            .take_while(|&&a| {
+                right += a;
+                right <= max as i32
+            })
+            .count();
+    }
+    let total: i32 = dx[..n].iter().sum();
+    if r[1] != 0 {
+        cpu.bus.guest_write_bytes(r[1], &text[..n]);
+    }
+    if r[2] != 0 {
+        let order: Vec<u32> = (0..n as u32).collect();
+        write_words(cpu, r[2], &order);
+    }
+    if r[3] != 0 {
+        let dx: Vec<u32> = dx[..n].iter().map(|&a| a as u32).collect();
+        write_words(cpu, r[3], &dx);
+    }
+    if r[4] != 0 {
+        let mut pos = 0;
+        let caret: Vec<u32> = dx[..n]
+            .iter()
+            .map(|a| {
+                pos += a;
+                (pos - a) as u32
+            })
+            .collect();
+        write_words(cpu, r[4], &caret);
+    }
+    if r[5] != 0 {
+        cpu.bus.guest_write_bytes(r[5], &vec![GCPCLASS_LATIN; n]);
+    }
+    if r[6] != 0 {
+        let indices = f.glyph_indices();
+        let glyph = |b: u8| indices.as_ref().map_or(b as u16, |i| i[b as usize]);
+        let glyphs: Vec<u8> = text[..n]
+            .iter()
+            .flat_map(|&b| glyph(b).to_le_bytes())
+            .collect();
+        cpu.bus.guest_write_bytes(r[6], &glyphs);
+    }
+    // Without one that fits, the number of glyphs stays that of the text.
+    let placed = if n == 0 { text.len().min(r[7] as usize) } else { n };
+    cpu.bus.guest_write_32(results + 28, placed as u32);
+    cpu.bus.guest_write_32(results + 32, n as u32);
+    if n == 0 {
+        return Some(0);
+    }
     let h = to_logical_height(&dc, f.height) as u32 & 0xFFFF;
-    Some(w | h << 16)
+    Some(total as u32 & 0xFFFF | h << 16)
 }
+
+/// The class that GetCharacterPlacementA gives the characters.
+const GCPCLASS_LATIN: u8 = 1;
 
 /// A glyph as GetGlyphOutline's GGO_BITMAP gives it: the pixels of its
 /// black box, the box's top left from the pen on the baseline (x right,
@@ -4735,6 +4896,8 @@ const GGO_BITMAP: u32 = 1;
 const GGO_GRAY2_BITMAP: u32 = 4;
 const GGO_GRAY4_BITMAP: u32 = 5;
 const GGO_GRAY8_BITMAP: u32 = 6;
+/// With any of them: the character is a glyph index, in its low word.
+pub const GGO_GLYPH_INDEX: u32 = 0x80;
 
 /// The identity MAT2: eM11 and eM22 1.0, eM12 and eM21 0, as FIXED
 /// values (a fraction word, then the integer word).
@@ -4754,11 +4917,12 @@ const IDENTITY_MAT2: [u8; 16] = [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]
 /// bitmap's pixels, the advance too, whatever the DC's mapping mode.
 ///
 /// A raster font has no outlines and fails with ERROR_INVALID_PARAMETER,
-/// as on Windows 98 SE. So
-/// does here a format with the outlines themselves (GGO_NATIVE, GGO_BEZIER),
-/// a glyph index (GGO_GLYPH_INDEX) or a transformation other than the
-/// identity, which the drawn glyphs don't have. Outpost 2 builds its
-/// own font from Arial's GGO_BITMAP glyphs.
+/// as on Windows 98 SE, and so does a glyph index (GGO_GLYPH_INDEX) past
+/// the font's last. So does here a format with the outlines themselves
+/// (GGO_NATIVE, GGO_BEZIER) or a transformation other than the identity,
+/// which the drawn glyphs don't have. Outpost 2 builds its own font from
+/// Arial's GGO_BITMAP glyphs, and Soldiers of Anarchy from
+/// GGO_GRAY8_BITMAP ones, by the indices that GetCharacterPlacementA gives.
 pub fn get_glyph_outline(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[hdc, ch, format, metrics, size, buffer, mat2] = args else {
         unreachable!()
@@ -4782,7 +4946,7 @@ pub fn get_glyph_outline(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [width, height, x, y, advance] = box_and_cell;
     let gm = [width, height, x, y, advance as u16 as i32].map(|v| v as u32);
     write_words(cpu, metrics, &gm);
-    if format == GGO_METRICS {
+    if format & !GGO_GLYPH_INDEX == GGO_METRICS {
         return Some(0);
     }
     if buffer == 0 || (size as usize) < bits.len() {
@@ -4799,7 +4963,7 @@ pub fn get_glyph_outline(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// the character `ch` in GetGlyphOutline's `format`. None for a raster
 /// font, or a format that isn't a bitmap's or the metrics alone.
 pub fn glyph_outline(cpu: &mut Cpu, hdc: u32, ch: u32, format: u32) -> Option<([i32; 5], Vec<u8>)> {
-    let levels = match format {
+    let levels = match format & !GGO_GLYPH_INDEX {
         GGO_METRICS | GGO_BITMAP => 0,
         GGO_GRAY2_BITMAP => 4,
         GGO_GRAY4_BITMAP => 16,
@@ -4810,7 +4974,14 @@ pub fn glyph_outline(cpu: &mut Cpu, hdc: u32, ch: u32, format: u32) -> Option<([
     if !f.truetype_face {
         return None;
     }
-    let g = if f.page.dbcs().is_some() {
+    let byte_of = |known: Vec<u16>| known.iter().position(|&k| k == ch as u16);
+    let indices = (format & GGO_GLYPH_INDEX != 0).then(|| f.glyph_indices());
+    let g = if let Some(Some(known)) = indices {
+        match byte_of(known) {
+            Some(b) => glyph_bitmap(&f, b as u8),
+            None => plotted(&f, &f.glyph_of_index(ch as u16)?),
+        }
+    } else if f.page.dbcs().is_some() {
         char_bitmap(cpu, &f, ch)
     } else {
         f.glyph_bitmap(ch, false)

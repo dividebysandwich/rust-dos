@@ -220,7 +220,7 @@ fn has_s3_windows(root: &Path) -> bool {
 
 /// The system `os` names: the package's own, or one of the OS images
 /// folder's, as `boot_os` takes it.
-fn os_system(scan: &crate::automount::Scan, os: &str) -> Option<PathBuf> {
+pub(crate) fn os_system(scan: &crate::automount::Scan, os: &str) -> Option<PathBuf> {
     scan.system(os).or_else(|| crate::os_images::find(os))
 }
 

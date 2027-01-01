@@ -80,7 +80,6 @@ rust-dos differs from the three systems in this:
 - It puts vectors back that point into memory a program has left
   (`bios::restore_ivt` says why), so after run 8 they are at the IRET
   again.
-- A divide overflow in a child ends its parent too (#5158).
 - BIG.EXE starts (#5141), where the real systems give error 8. BAD.EXE
   gives error 2 (file not found), where they give error 8.
 - The PSP has no far call at 05h, which CP/M style programs use, and at

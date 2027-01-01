@@ -5,17 +5,21 @@
 //! program, through COMMDLG (filedlg.rs, explorer.rs, old.rs).
 //! PrintDlgA shows the Print and Print Setup dialogs of the built-in
 //! printer (printdlg.rs), and ChooseFontA the Font dialog (fontdlg.rs).
+//! KERNEL32's CommConfigDialogA has its dialog here as well (commcfg.rs).
 //! ChooseColorA and PageSetupDlgA are cancelled, as when the user closes
 //! them, with no extended error; FindTextA and ReplaceTextA make no
 //! dialog. The Unicode functions fail with ERROR_CALL_NOT_IMPLEMENTED, as
 //! Windows 98's stubs do.
 
 mod browser;
+mod commcfg;
 mod explorer;
 mod fontdlg;
 pub mod filedlg;
 mod old;
 mod printdlg;
+
+pub(in crate::win32) use commcfg::comm_config_dialog;
 
 use super::stubs::{Api, Conv, Dll, Vtable};
 use crate::cpu::Cpu;
@@ -118,6 +122,7 @@ static APIS: &[Api] = &[
     stdcall("PrintDlg16", 0, 1, printdlg::print_dlg16),
     stdcall("FontDlgProc", 0, 4, fontdlg::proc_),
     stdcall("ChooseFont16", 0, 1, fontdlg::choose_font16),
+    stdcall("CommConfigDlgProc", 0, 4, commcfg::proc_),
 ];
 
 /// The tables of methods of the file dialog's shell objects: the

@@ -143,6 +143,45 @@ fn le32(b: &[u8], at: usize) -> Option<u32> {
 const WAVE_FORMAT_MPEG: u16 = 0x0050;
 const WAVE_FORMAT_MPEGLAYER3: u16 = 0x0055;
 
+/// Sound for which RenderFile answers S_OK though it doesn't play here,
+/// since Windows 98 SE has a decoder that can play it, and a program may
+/// take nothing but S_OK. For other sound it answers 40242h, as there.
+///
+/// CCITT G.711's A-law and u-law, TrueSpeech and GSM 6.10 gave S_OK there
+/// (fixtures/probe-dshow-render-pin). The others weren't tried. Windows
+/// has an ACM codec for G.723.1, L&H's four and Indeo's
+/// (fixtures/probe-acm-enum-convert), and a file named as a decoder
+/// filter for Voxware's, Vivo's and ACELP
+/// (fixtures/probe-media-resources). Their tags are MMREG.H's.
+const WINDOWS_PLAYS: [u16; 15] = [
+    0x0006,
+    0x0007,
+    0x0022,
+    0x0031,
+    0x0042,
+    0x0070,
+    0x0071,
+    0x0072,
+    0x0073,
+    0x0075,
+    0x0111,
+    0x0112,
+    0x0130,
+    0x0402,
+    WAVE_FORMAT_MPEGLAYER3,
+];
+
+/// The same of pictures, whose answer is 40257h for others. None of these
+/// was tried. Windows 98 SE has a video codec for VDOnet's, H.261 and
+/// H.263 (the lines of `[drivers32]` in fixtures/probe-icinfo-drivers32)
+/// and a file named as a decoder filter for Microsoft's MPEG-4, TrueMotion
+/// 2, ClearVideo and Vivo's (fixtures/probe-media-resources). Its filters
+/// may also take Motion JPEG and uncompressed YUV.
+const WINDOWS_SHOWS: [&[u8; 4]; 14] = [
+    b"VDOM", b"M261", b"M263", b"MPG4", b"MP42", b"MP43", b"TM20", b"UCOD", b"VIV1", b"VIV2",
+    b"MJPG", b"YUY2", b"UYVY", b"YVU9",
+];
+
 /// The bytes of `c` in the file `d`.
 fn bytes<'a>(d: &'a [u8], c: &Chunk) -> &'a [u8] {
     let at = (c.offset as usize).min(d.len());
@@ -218,8 +257,16 @@ pub fn parse_for(d: &[u8], directshow: bool) -> Option<Media> {
             });
         }
     }
+    let known = |s: &avi::Stream| {
+        let c = s.format.get(16..20).unwrap_or_default();
+        WINDOWS_SHOWS.iter().any(|w| w.eq_ignore_ascii_case(c))
+    };
+    media.lacks_pictures = media.frames == 0
+        && file.streams.iter().any(|s| s.kind() == VIDS && !s.chunks.is_empty() && !known(s));
     if let Some(s) = file.streams.iter().find(|s| s.kind() == AUDS) {
         media.audio = audio(d, s, directshow);
+        let known = le16(&s.format, 0).is_some_and(|tag| WINDOWS_PLAYS.contains(&tag));
+        media.lacks_sound = media.audio.is_none() && !known;
     }
     (media.frames > 0 || media.audio.is_some()).then_some(media)
 }
@@ -689,6 +736,42 @@ pub mod tests {
         // Half a second of the tone, in whole frames of 1152 samples.
         assert_eq!(pcm.len(), 20 * 1152 * 4);
         assert!(pcm.iter().any(|&b| b != 0));
+    }
+
+    /// RenderFile says that a film's sound has no decoder (40242h) only
+    /// for sound that Windows 98 SE has none for: GSM 6.10 is silent here,
+    /// but a program that takes nothing but S_OK still shows the film.
+    #[test]
+    fn a_film_lacks_only_the_sound_that_windows_lacks() {
+        let frames = [(flat(6, 4, [0, 0, 255]), true)];
+        let bih = bitmap_info(6, 4, 24, BI_RGB, &[]);
+        for (tag, lacks) in [
+            (0x0031u16, false),
+            (0x0042, false),
+            (WAVE_FORMAT_MPEG, true),
+            (0x1234, true),
+            (WAVE_FORMAT_PCM, false),
+        ] {
+            let mut wf = pcm_format();
+            wf[..2].copy_from_slice(&tag.to_le_bytes());
+            let file = avi_file(&bih, &frames, &wf, &[0x80; 65], false);
+            let m = parse_for(&file, true).unwrap();
+            assert_eq!(m.audio.is_some(), tag == WAVE_FORMAT_PCM, "{tag:X}");
+            assert_eq!((m.lacks_sound, m.lacks_pictures), (lacks, false), "{tag:X}");
+        }
+    }
+
+    /// The same of its pictures (40257h): Windows 98 SE has a codec for
+    /// VDOnet's, so a film of its plays its sound here with S_OK.
+    #[test]
+    fn a_film_lacks_only_the_pictures_that_windows_lacks() {
+        for (codec, lacks) in [(b"vdom", false), (b"ZZZZ", true)] {
+            let bih = bitmap_info(6, 4, 24, u32::from_le_bytes(*codec), &[]);
+            let frames = [(vec![1, 2], true)];
+            let file = avi_file(&bih, &frames, &pcm_format(), &[0x80; 65], false);
+            let m = parse_for(&file, true).unwrap();
+            assert_eq!((m.frames, m.lacks_pictures), (0, lacks), "{codec:?}");
+        }
     }
 
     #[test]

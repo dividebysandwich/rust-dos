@@ -134,3 +134,87 @@ fn test_fpatan_negative_coordinates() {
     let expected = -3.0 * FRAC_PI_4;
     assert_f64_eq(cpu.fpu_get(0).get_f64(), expected, "atan2(-1,-1) should be -3PI/4");
 }
+
+/// F2XM1, FYL2X and FYL2XP1 give what a real CPU gave for the same
+/// registers and control word (data/x87-transcendental.md): the 64 bits to
+/// one unit in the last place, and the exception flags. From a host's
+/// doubles, 11 of the 64 bits were missing, PE stayed clear, and a denormal
+/// counted as a zero.
+#[test]
+fn a_real_cpus_transcendental_results() {
+    let register = |text: &str| {
+        let (top, mantissa) = text.split_once('.').unwrap();
+        let top = u128::from_str_radix(top, 16).unwrap();
+        top << 64 | u128::from_str_radix(mantissa, 16).unwrap()
+    };
+    // A register's place among those of its sign.
+    let place = |bits: u128| {
+        let exponent = (bits >> 64 & 0x7FFF) as i128;
+        let mantissa = (bits as u64) as i128;
+        let magnitude = ((exponent - 1).max(0) << 63) + mantissa;
+        if bits >> 79 != 0 { -magnitude } else { magnitude }
+    };
+    let (mut same, mut lines) = (0, 0);
+    for line in include_str!("data/x87-transcendental.txt").lines() {
+        // A STATE line has its control word, 37F, left out, both registers
+        // for every instruction, and the tag word at its end.
+        let state = line.starts_with("STATE ");
+        let plain = line.strip_prefix("STATE ").map(|rest| rest.replacen(' ', " 37F ", 1));
+        let mut fields: Vec<&str> = plain.as_deref().unwrap_or(line).split(' ').collect();
+        let tags = state.then(|| u16::from_str_radix(fields.pop().unwrap(), 16).unwrap());
+        let (code, two) = match fields[0] {
+            "F2XM1" => ([0xD9, 0xF0], false),
+            "FYL2X" => ([0xD9, 0xF1], true),
+            "FYL2XP1" => ([0xD9, 0xF9], true),
+            _ => continue,
+        };
+        let two = two || state;
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        cpu.fpu_control = u16::from_str_radix(fields[1], 16).unwrap();
+        // An empty register is a -.
+        let empty: Vec<bool> = fields.iter().map(|&text| text == "-").collect();
+        let mut push = |text: &str| {
+            let mut value = F80::new();
+            value.set(if text == "-" { 0 } else { register(text) });
+            cpu.fpu_push(value);
+        };
+        if two {
+            push(fields[3]);
+        }
+        push(fields[2]);
+        if empty[2] {
+            testrunners::run_fpu_code(&mut cpu, &[0xDD, 0xC0]); // ffree st(0)
+        }
+        if two && empty[3] {
+            testrunners::run_fpu_code(&mut cpu, &[0xDD, 0xC1]); // ffree st(1)
+        }
+        // C1 is cleared where it isn't set.
+        cpu.set_fpu_flag(FpuFlags::C1, true);
+        testrunners::run_fpu_code(&mut cpu, &code);
+        let want = register(fields[fields.len() - 2]);
+        let flags = u16::from_str_radix(fields[fields.len() - 1], 16).unwrap();
+        let got = cpu.fpu_get(0).get();
+        assert_eq!(got >> 79, want >> 79, "{line}: {got:020X}");
+        let apart = (place(got) - place(want)).abs();
+        // Only a result that was rounded may differ.
+        let allowed = (flags & 0x20 != 0) as i128;
+        assert!(apart <= allowed, "{line}: {got:020X}");
+        // The exception flags and SF, and C1 where nothing was rounded.
+        let compared = if flags & 0x20 == 0 { 0x27F } else { 0x7F };
+        let status = cpu.get_fpu_flags().bits();
+        assert_eq!(status & compared, flags & compared, "{line}: status {status:04X}");
+        if let Some(tags) = tags {
+            // What was popped, and that the result's register is in use.
+            let top = flags >> 11 & 7;
+            assert_eq!(cpu.fpu_top as u16 & 7, top, "{line}");
+            for i in 0..8 {
+                let empty = tags >> (2 * ((top + i) & 7)) & 3 == 3;
+                assert_eq!(cpu.fpu_is_empty(i as usize), empty, "{line}: ST({i})");
+            }
+        }
+        same += (apart == 0) as u32;
+        lines += 1;
+    }
+    assert_eq!(lines, 2762);
+    assert!(same * 100 > lines * 98, "{same} of {lines} are the same");
+}

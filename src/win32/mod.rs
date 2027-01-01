@@ -893,6 +893,9 @@ pub struct Win32 {
     pub win16: crate::win16::State,
     /// The serial ports Win32 programs have open (kernel32/comm.rs).
     pub comm: Vec<kernel32::comm::Port>,
+    /// The WaitCommEvents under way on them.
+    pub(crate) comm_waits:
+        crate::savestate::Since<{ IO_WAITS_SAVED }, Vec<kernel32::comm::EventWait>>,
 
     /// COM's and the DirectX and multimedia DLLs' state, the system's,
     /// and how many GUIDs CoCreateGuid made.
@@ -1055,17 +1058,28 @@ impl Win32 {
     }
 
     /// When WinMM next has work to do (its timers, MIDI streams and MCI
-    /// devices), a thread's wait times out or the running thread's turn
-    /// ends, in PIT ticks, for the bus's timer events.
+    /// devices), a thread's wait times out, the running thread's turn ends
+    /// or a serial port is looked at for an overlapped WaitCommEvent, in
+    /// PIT ticks, for the bus's timer events.
     pub fn next_event(&self) -> Option<u64> {
         let saver = Some(self.user.input.saver_due).filter(|&due| due != 0);
         let dos = dosvm::start_time(self);
         let turns = dosvm::turn_time(self);
         let desktop = self.desktop_waits();
-        let micros = [self.winmm.due, self.wait_due, self.turn_due, saver, dos, turns, desktop]
-            .into_iter()
-            .flatten()
-            .min()?;
+        let port = kernel32::comm::due(self);
+        let micros = [
+            self.winmm.due,
+            self.wait_due,
+            self.turn_due,
+            saver,
+            dos,
+            turns,
+            desktop,
+            port,
+        ]
+        .into_iter()
+        .flatten()
+        .min()?;
         Some(crate::timer::mul_div_ceil(micros, crate::timer::PIT_HZ, 1_000_000))
     }
 
@@ -1172,6 +1186,7 @@ pub fn timer(cpu: &mut Cpu) {
     let others = w.winmm.due.is_some_and(|d| d <= now)
         || user32::saver::due(w, now)
         || desktop_due(w, now)
+        || kernel32::comm::due(w).is_some_and(|d| d <= now)
         || [w.dsound.due, w.winmm.wave.due]
             .into_iter()
             .flatten()
@@ -1192,6 +1207,7 @@ pub fn timer(cpu: &mut Cpu) {
         cpu.bus.win32.dsound.due = None;
         cpu.bus.win32.winmm.wave.due = None;
         cpu.bus.win32.user.input.saver_due = 0;
+        cpu.bus.win32.comm_waits.clear();
         cpu.bus.reschedule_timers();
         return;
     }
@@ -1207,6 +1223,11 @@ pub fn timer(cpu: &mut Cpu) {
     } else {
         winmm::tick(cpu);
         dsound::tick(cpu);
+        // A DOS program's turn ends soon for a thread whose serial port's
+        // event came, as for one whose timed wait ended.
+        if kernel32::comm::tick(cpu) {
+            dosvm::wait_ended(cpu, now);
+        }
     }
     // The first timed wait's end; winmm::schedule reschedules the bus's
     // timer events for it and WinMM's own.
@@ -2013,6 +2034,11 @@ const DESKTOP_AFTER: u64 = 1_000_000;
 
 /// The W32 section's version since which it has `Process::desktop_at`.
 pub(crate) const DESKTOP_SAVED: u16 = 197;
+
+/// The first version of the W32 section with the calls that wait for a
+/// serial port's events and for the machine's addresses to change, and the
+/// arguments of I/O completion routines.
+pub(crate) const IO_WAITS_SAVED: u16 = 271;
 
 /// Put the desktop on the screen one second after the program `pid`
 /// started, if it is a program for the GUI subsystem and nothing brought
@@ -3650,6 +3676,7 @@ crate::state_fields!(Win32 {
     oleaut32,
     msacm32,
     comm,
+    comm_waits,
     dpnet,
     dosvm,
     directories,

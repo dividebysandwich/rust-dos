@@ -251,14 +251,13 @@ pub fn translate(instr: &Instruction, fast: bool, u: &mut Vec<Uop>) -> bool {
             guard(u, 1);
             u.push(Uop::FTrig { op });
         }
-        // The handler takes the doubles of the 80 bits, and sees to a NaN,
-        // a zero and a negative x, and an infinity times 0.
+        // The handler takes all 80 bits, and sees to the special values.
         Fyl2x => {
             guard(u, 0b11);
             u.push(Uop::FYl2x);
         }
         // The handlers take the registers' values themselves: F2XM1 and
-        // FPATAN their doubles, FSCALE all 80 bits and its special values.
+        // FSCALE all 80 bits and their special values, FPATAN the doubles.
         F2xm1 | Fscale | Fpatan => {
             let (op, valid) = match instr.code() {
                 F2xm1 => (FHandlerOp::F2xm1, 1),

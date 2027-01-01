@@ -1,0 +1,92 @@
+{
+ "cycles": 60000,
+ "start_time": "1995-11-15 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "sb16": {
+   "window": "none",
+   "renderer": [
+    "video.adapter",
+    "svga"
+   ],
+   "answers": {
+    "/api/status": [
+     "program",
+     "cpu_mode",
+     "video.name"
+    ]
+   },
+   "audio_peak": true
+  }
+ },
+ "stops": [
+  {
+   "ms": 1000,
+   "shot": "start",
+   "input": [
+    {
+     "type": "wait_mode",
+     "width": 640,
+     "height": 480,
+     "label": "intro",
+     "timeout_ms": 30000
+    },
+    {
+     "type": "wait",
+     "ms": 12000
+    },
+    {
+     "type": "key",
+     "key": "esc"
+    },
+    {
+     "type": "wait_frame",
+     "hash": "2075098e02b41a68ab4facd7",
+     "label": "menu",
+     "timeout_ms": 30000
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "intro",
+    "ms": 11000,
+    "limit_ms": 45000
+   },
+   "shot": "intro"
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 1000,
+    "limit_ms": 80000
+   },
+   "shot": "menu",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "menu",
+    "ms": 9000,
+    "limit_ms": 90000
+   },
+   "shot": "level"
+  }
+ ]
+}

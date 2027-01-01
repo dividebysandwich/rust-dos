@@ -284,7 +284,7 @@ kernel32/heap: skipped heap.c:478
 kernel32/heap: skipped heap.c:848
 kernel32/loader: loader: 5 tests executed (0 marked as todo, 0 failures), 1 skipped.
 kernel32/loader: skipped loader.c:512
-kernel32/locale: locale: 420 tests executed (0 marked as todo, 1 failure), 12 skipped.
+kernel32/locale: locale: 432 tests executed (0 marked as todo, 1 failure), 10 skipped.
 kernel32/locale: skipped locale.c:2572
 kernel32/locale: skipped locale.c:152
 kernel32/locale: skipped locale.c:198
@@ -296,8 +296,6 @@ kernel32/locale: skipped locale.c:2135
 kernel32/locale: skipped locale.c:2320
 kernel32/locale: skipped locale.c:2372
 kernel32/locale: skipped locale.c:2455
-kernel32/locale: skipped locale.c:2629
-kernel32/locale: skipped locale.c:2645
 kernel32/module: module: 44 tests executed (0 marked as todo, 3 failures), 2 skipped.
 kernel32/module: skipped module.c:392
 kernel32/module: skipped module.c:242
@@ -458,6 +456,7 @@ quartz/misc: failed misc.c:78 (x19)
 quartz/misc: failed misc.c:79 (x19)
 quartz/misc: skipped misc.c:83 (x19)
 quartz/referenceclock: referenceclock: 15 tests executed (0 marked as todo, 0 failures), 0 skipped.
+quartz/renderpin: renderpin: 62 tests executed (0 marked as todo, 0 failures), 0 skipped.
 quartz/videorenderer: videorenderer: 0 tests executed (0 marked as todo, 0 failures), 0 skipped.
 shell32/progman_dde: progman_dde: 97 tests executed (0 marked as todo, 0 failures), 1 skipped.
 shell32/progman_dde: skipped progman_dde.c:119

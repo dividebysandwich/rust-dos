@@ -1,0 +1,191 @@
+{
+ "cycles": 300000,
+ "start_time": "2004-11-15 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "disc",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "software": {
+   "window": "hidden",
+   "renderer": [
+    "video.toadforce.renderer",
+    "software"
+   ],
+   "answers": {
+    "/api/status": [
+     "video.toadforce.commands",
+     "activity.flips"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 60000,
+   "shot": "t060-films"
+  },
+  {
+   "ms": 150000,
+   "shot": "t150-title",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 156000,
+   "shot": "t156-profile",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 166000,
+   "shot": "t166-menu",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 172000,
+   "shot": "t172-quick-race",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 180000,
+   "shot": "t180-circuit",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 186000,
+   "shot": "t186-track",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 192000,
+   "shot": "t192-options",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 200000,
+   "shot": "t200-car",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 120
+    }
+   ]
+  },
+  {
+   "ms": 215000,
+   "shot": "t215-transmission",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 120
+    },
+    {
+     "type": "wait_address",
+     "lin": "005CEFE7",
+     "timeout_ms": 60000,
+     "label": "race-keys"
+    },
+    {
+     "type": "wait",
+     "ms": 4000
+    },
+    {
+     "type": "key",
+     "key": "up",
+     "action": "down"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "race-keys",
+    "ms": 5000,
+    "limit_ms": 300000
+   },
+   "shot": "start"
+  },
+  {
+   "after": {
+    "wait": "race-keys",
+    "ms": 12000,
+    "limit_ms": 320000
+   },
+   "shot": "drive",
+   "input": [
+    {
+     "type": "key",
+     "key": "left",
+     "action": "down"
+    },
+    {
+     "type": "wait",
+     "ms": 400
+    },
+    {
+     "type": "key",
+     "key": "left",
+     "action": "up"
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "race-keys",
+    "ms": 16000,
+    "limit_ms": 340000
+   },
+   "shot": "steered"
+  }
+ ]
+}

@@ -674,6 +674,14 @@ CreateDirectoryExA
 GetPrivateProfileStructA
 WritePrivateProfileStructA
 GetCommProperties
+WaitCommEvent
+GetCommConfig
+SetCommConfig
+BuildCommDCBA
+BuildCommDCBAndTimeoutsA
+GetDefaultCommConfigA
+SetDefaultCommConfigA
+CommConfigDialogA
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
@@ -3719,6 +3727,7 @@ PrintDlgProc
 PrintDlg16
 FontDlgProc
 ChooseFont16
+CommConfigDlgProc
 
 DLL WSOCK32.DLL
 accept
@@ -4599,6 +4608,8 @@ WSAAsyncGetServByName
 WSACancelAsyncRequest
 WSAEventSelect
 WSAEnumNetworkEvents
+WSAIoctl
+WSAGetOverlappedResult
 
 DLL MSIMG32.DLL
 vSetDdrawflag
@@ -5644,6 +5655,33 @@ Layer3Enum_Next
 Layer3Enum_Skip
 Layer3Enum_Reset
 Layer3Enum_Clone
+Splitter_GetClassID
+Splitter_Stop
+Splitter_Pause
+Splitter_Run
+Splitter_GetState
+Splitter_SetSyncSource
+Splitter_GetSyncSource
+Splitter_EnumPins
+Splitter_FindPin
+Splitter_QueryFilterInfo
+Splitter_JoinFilterGraph
+Splitter_QueryVendorInfo
+SplitterPin_Connect
+SplitterPin_ReceiveConnection
+SplitterPin_Disconnect
+SplitterPin_ConnectedTo
+SplitterPin_ConnectionMediaType
+SplitterPin_QueryPinInfo
+SplitterPin_QueryDirection
+SplitterPin_QueryId
+SplitterPin_QueryAccept
+SplitterPin_EnumMediaTypes
+SplitterPin_QueryInternalConnections
+SplitterPin_EndOfStream
+SplitterPin_BeginFlush
+SplitterPin_EndFlush
+SplitterPin_NewSegment
 
 DLL GLIDE3X.DLL
 __pciFetchRegister@16

@@ -1073,7 +1073,7 @@ fn get_glyph_outline(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let words = box_and_cell.into_iter().chain([0]);
     let bytes: Vec<u8> = words.flat_map(|w| (w as i16).to_le_bytes()).collect();
     super::poke(cpu, metrics, &bytes);
-    if format == GGO_METRICS {
+    if format & !font::GGO_GLYPH_INDEX == GGO_METRICS {
         return Some(0);
     }
     if buffer != 0 && size as usize >= bits.len() {

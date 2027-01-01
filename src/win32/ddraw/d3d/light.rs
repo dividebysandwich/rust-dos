@@ -48,7 +48,7 @@ impl LightObject {
 
 /// The W32 save-state version from which a light knows whether it is a
 /// D3DLIGHT.
-pub const FIRST_SAVED: u16 = 270;
+pub const FIRST_SAVED: u16 = 272;
 
 crate::state_fields!(LightObject {
     version,
