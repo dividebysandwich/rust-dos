@@ -1004,10 +1004,16 @@ fn made_package(own: &config::Config, source: &str) -> Option<PathBuf> {
 
     let made_from = |path: &Path| {
         let parts = SourceParts::of(path, !hostfs::is_dir(path));
+        // Older profiles' fingerprints have nothing of `as_c`.
+        let without = SourceParts {
+            as_c: Vec::new(),
+            ..parts.clone()
+        };
         // By this import, or by the one before it, which looked at no paths.
         [IMPORT_VERSION, IMPORT_VERSION - 1].iter().any(|version| {
             let os = [own.game_os.as_deref(), None];
-            os.iter().any(|os| parts.hash(*version, *os) == source)
+            let made = |by: &SourceParts| os.iter().any(|os| by.hash(*version, *os) == source);
+            made(&parts) || made(&without)
         })
     };
     // Nothing but the fingerprint tells one from a folder or an archive
@@ -1637,21 +1643,35 @@ fn mounts_itself<'a>(lines: impl IntoIterator<Item = &'a String>) -> bool {
     })
 }
 
+/// Whether a package's own configuration (the text `own`, read as `conf`)
+/// and its automount folder (`scan`) leave its one loose disc image to be
+/// picked: neither names a drive, not even with an empty [drives], and no
+/// command mounts one.
+fn leaves_image_to_pick(own: &str, conf: &config::Config, scan: &crate::automount::Scan) -> bool {
+    let launch = conf.launch.as_ref().or(conf.installs.as_ref());
+    let launch = launch.map(|l| l.commands()).unwrap_or_default();
+    let own_mounts = mounts_itself(conf.autoexec.iter().chain(&launch));
+    !own_mounts && !has_section(own, "drives") && scan.mounts.is_empty()
+}
+
 /// The files of the package at `package` that the pick of its loose disc
 /// image looks at (`disk::loose_image`): `files`, an archive's, or the
 /// folder's and below, but none in its automount folder, whose images
 /// are systems for `os=`. None for an archive that is its image already on
-/// its drive: with no programs, and not as C: (`as_c`), where only a hard
-/// disk's image stands for the archive.
+/// its drive: with no programs, and not as C: (`as_c`), where a CD's image
+/// is one of the archive's files. Of a hard disk's images only a `.vhd`
+/// counts there, as the pick takes no other.
 fn loose_candidates(
     package: &Path,
     is_archive: bool,
     as_c: bool,
     files: &[String],
 ) -> Vec<String> {
-    let is_image = !crate::disk::has_programs(files)
-        && (!as_c || crate::disk::archive_hard_disk(package).is_some());
-    if is_archive && is_image {
+    let is_vhd = || {
+        let image = crate::disk::image_of(files);
+        image.is_some_and(|i| crate::disk::loose_image_kind(&i) == crate::disk::DriveKind::HardDisk)
+    };
+    if is_archive && !crate::disk::has_programs(files) && (!as_c || is_vhd()) {
         return Vec::new();
     }
     let all = if is_archive { files.to_vec() } else { folder_files(package) };
@@ -1913,10 +1933,7 @@ fn package_profile(package: &Path, source: &str, variant: Option<&str>, os: Opti
         // loose disc image goes in a drive, as in the browser. A DOS.YML
         // that mounts drives names them.
         let yml_drives = dosbox.as_ref().is_some_and(|d| d.drives.iter().any(|s| s.drive != crate::disk::DRIVE_C));
-        let launch = conf.launch.as_ref().or(conf.installs.as_ref());
-        let launch = launch.map(|l| l.commands()).unwrap_or_default();
-        let own_mounts = mounts_itself(conf.autoexec.iter().chain(&launch));
-        if !yml_drives && !own_mounts && !has_section(&own, "drives") && scan.mounts.is_empty() {
+        if !yml_drives && leaves_image_to_pick(&own, &conf, &scan) {
             let on_c = |d: &MountSpec| d.drive == crate::disk::DRIVE_C && d.path == package;
             let as_c = setup.drives.iter().any(on_c);
             let candidates = loose_candidates(&package, is_archive, as_c, &files);
@@ -2165,11 +2182,14 @@ fn package_source(package: &Path, is_archive: bool, os: Option<&str>) -> String 
 
 /// What `package_source` hashes of a package: what goes before the
 /// operating system and what goes after it.
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct SourceParts {
     before: Vec<u8>,
     after: Vec<u8>,
-    /// What counts only for a package that is C:, in no system.
+    /// The disc image that the profile mounts beside the package only when
+    /// that is C:, in no system (`loose_candidates`). Empty where the
+    /// profile is the same without it, so that it isn't made again for
+    /// nothing, without what the player changed in it.
     as_c: Vec<u8>,
 }
 
@@ -2178,8 +2198,9 @@ impl SourceParts {
         let mut parts = Self::default();
         let own = package_entry(package, PACKAGE_CONF)
             .and_then(|name| read_package_file(&package.join(name)).ok());
-        let listing = Some(crate::automount::listing(package));
-        for part in [own.clone(), package_dosbox_conf(package), listing] {
+        let dosbox = package_dosbox_conf(package);
+        let listing = crate::automount::listing(package);
+        for part in [own.as_deref(), dosbox.as_deref(), Some(listing.as_str())] {
             parts.before.extend(part.unwrap_or_default().as_bytes());
             parts.before.push(0);
         }
@@ -2196,16 +2217,35 @@ impl SourceParts {
         let files = files.unwrap_or_default();
         let loose_image = |as_c| {
             let candidates = loose_candidates(package, is_archive, as_c, &files);
-            let loose = crate::disk::loose_image(&candidates);
-            (!matches!(loose, Ok(None))).then(|| format!("{:?}\0", loose))
+            crate::disk::loose_image(&candidates)
         };
-        match loose_image(false) {
-            Some(loose) => parts.after.extend(loose.as_bytes()),
-            // A disc's archive has one only as C:, so not in a system.
-            None if own.as_ref().is_none_or(|own| game_value(own, "os").is_none()) => {
-                parts.as_c.extend(loose_image(true).unwrap_or_default().as_bytes());
+        let loose = loose_image(false);
+        if !matches!(loose, Ok(None)) {
+            parts.after.extend(format!("{:?}", loose).as_bytes());
+            parts.after.push(0);
+        } else if is_archive && let Ok(Some(image)) = loose_image(true) {
+            // As `package_profile` picks it: not for a package with a
+            // DOSBox configuration or a DOS.YML that mounts drives, nor for
+            // one in the system it names, where there is one of that name.
+            let own = own
+                .as_deref()
+                .unwrap_or_default()
+                .trim_start_matches('\u{feff}');
+            let conf = config::parse(own, package, None);
+            let by_dosbox = own.is_empty() && {
+                let yml = crate::archive::dos_yml(package, None);
+                let yml = crate::import::dos_yml::import(&yml, package, "");
+                dosbox.is_some() || yml.drives.iter().any(|d| d.drive != crate::disk::DRIVE_C)
+            };
+            let scan = crate::automount::scan(package);
+            let in_system = conf
+                .game_os
+                .as_deref()
+                .is_some_and(|os| crate::import::dosbox::os_system(&scan, os).is_some());
+            if !by_dosbox && !in_system && leaves_image_to_pick(own, &conf, &scan) {
+                parts.as_c.extend(image.as_bytes());
+                parts.as_c.push(0);
             }
-            None => {}
         }
         if own.is_none() && is_archive {
             // A .dosc keeps the archive's root, DOS.YML or not.
@@ -3982,6 +4022,70 @@ mod tests {
         let of_archive = prepared.drives.iter().filter(|d| d.path.starts_with(&archive));
         let found: Vec<_> = of_archive.map(|d| (d.drive, d.path.clone())).collect();
         assert_eq!(found, [(3, archive)], "{:?}", prepared.drives);
+    }
+
+    /// Only the disc that a package gets because it is C: makes its profile
+    /// again: any other package's played before, and a profile made again
+    /// loses what the player changed in it.
+    #[test]
+    fn a_disc_counts_for_a_package_as_c_only_where_it_is_picked() {
+        let dir = crate::test_dir::path("games-disc-counts");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("os/CountDos")).unwrap();
+        crate::os_images::add_search_dir(std::fs::canonicalize(dir.join("os")).unwrap());
+        let disc: (&str, &[u8], bool) = ("CD/QUEST.ISO", b"", false);
+        let package = |name: &str, beside: &[(&str, &[u8], bool)]| {
+            let archive = dir.join(name);
+            let files = [&[disc][..], beside].concat();
+            std::fs::write(&archive, crate::archive::zip::tests::zip(&files)).unwrap();
+            crate::hostfs::canonicalize_plain(&archive).unwrap()
+        };
+        let counts = |archive: &Path| !SourceParts::of(archive, true).as_c.is_empty();
+        assert!(counts(&package("Disc.zip", &[])));
+        // A system that isn't there leaves the package C:.
+        for (name, conf) in [
+            ("Named.zip", &b"[game]\nname=Quest\n"[..]),
+            ("Absent.zip", &b"[game]\nos=nosuchdos\n"[..]),
+        ] {
+            assert!(
+                counts(&package(name, &[("rust-dos.conf", conf, false)])),
+                "{name}"
+            );
+        }
+        let others: [(&str, &str, &[u8]); 7] = [
+            ("Drives.zip", "rust-dos.conf", b"[drives]\nD=CD/QUEST.ISO\n"),
+            (
+                "Mounts.zip",
+                "rust-dos.conf",
+                b"[autoexec]\nIMGMOUNT D CD\\QUEST.ISO -t iso\n",
+            ),
+            ("System.zip", "rust-dos.conf", b"[game]\nos=countdos\n"),
+            ("Dosbox.zip", "dosbox.conf", b"[autoexec]\nDIR\n"),
+            ("Yml.dosz", "DOS.YML", b"run_mount: CD/QUEST.ISO\n"),
+            ("Automount.zip", "automount/e.iso", b""),
+            ("Two.zip", "CD2/QUEST2.ISO", b""),
+        ];
+        for (name, file, data) in others {
+            assert!(!counts(&package(name, &[(file, data, false)])), "{name}");
+        }
+
+        // A profile that 1.11.0 made, which wasn't looked at yet, is still
+        // known for its package's, and keeps its drive.
+        let archive = package("Old.zip", &[("SAVE.IMG", b"data", false)]);
+        let parts = SourceParts::of(&archive, true);
+        assert!(!parts.as_c.is_empty());
+        let before = SourceParts {
+            as_c: Vec::new(),
+            ..parts
+        }
+        .hash(IMPORT_VERSION - 1, None);
+        let old = format!(
+            "[game]\nsource={before}\n[drives]\nC=\"{}\"\n[autoexec]\nC:\n",
+            archive.display()
+        );
+        let games = dir.join("games");
+        let prepared = prepare("old", &Settings::default(), &old, &games, None).unwrap();
+        assert_eq!(prepared.drives.len(), 1, "{:?}", prepared.warnings);
     }
 
     /// A package whose configuration names no drives and whose automount

@@ -1080,6 +1080,8 @@ fn an_archive_of_one_cd_image_is_its_files_as_c() {
     let saves = MountOptions { overlay: Some(base.join("saves")), ..MountOptions::default() };
     let c = MountSpec { drive: DRIVE_C, path: package.clone(), opts: saves.clone() };
     assert!(disk.others_with(&c).is_empty(), "D:'s disc isn't C:'s image");
+    let as_cd = disk.mount(DRIVE_C, &package, cdrom(), true);
+    assert_eq!(as_cd.unwrap_err(), "Drive C: can't be a CD-ROM");
     disk.mount(DRIVE_C, &package, saves, true).unwrap();
     assert_eq!(disk.drive_info(DRIVE_C).unwrap().kind, DriveKind::HardDisk);
     assert!(disk.open_file(r"C:\DISKS\GAME.ISO", 0, PSP).is_ok());

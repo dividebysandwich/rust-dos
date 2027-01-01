@@ -166,10 +166,12 @@ impl DiskController {
                 *image = o.layer.root().join(&*image);
             }
             // C: can't be a CD-ROM drive, so a CD image there is a file among
-            // the archive's: a package's, whose [drives] put it in D:.
+            // the archive's: a package's, whose [drives] put it in D:. Asked
+            // for as a CD, it stays the image, which `open_image` refuses.
+            let as_files = whole_archive && drive == DRIVE_C && opts.kind != DriveKind::CdRom;
             let image = image
                 .map(|image| o.layer.root().join(image))
-                .filter(|image| !whole_archive || drive != DRIVE_C || !Self::is_cd(image, &opts));
+                .filter(|image| !as_files || !Self::is_cd(image, &opts));
             archive_path = match image {
                 Some(image) => image,
                 None => o.layer.root().to_path_buf(),
