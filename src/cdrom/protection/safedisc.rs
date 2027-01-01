@@ -78,7 +78,9 @@ impl Mark {
     pub fn of(file: &[u8]) -> Option<Mark> {
         let headers = rust_dos_pe::Headers::parse(file).ok()?;
         let number = |at: usize| {
-            Some(u32::from_le_bytes(file.get(at..at + 4)?.try_into().unwrap()))
+            Some(u32::from_le_bytes(
+                file.get(at..at + 4)?.try_into().unwrap(),
+            ))
         };
         for at in memchr::memmem::find_iter(file, SIGNATURE) {
             for from in VERSION_AT.map(|skip| at + skip) {
@@ -108,7 +110,7 @@ impl std::fmt::Display for Mark {
             Mark::Version(major, minor, build) => {
                 write!(f, "SafeDisc {major}.{minor:02}.{build:03}")
             }
-            Mark::NoVersion => f.write_str("a SafeDisc that names no version, which is taken for a later one"),
+            Mark::NoVersion => f.write_str("a SafeDisc without a version, taken for a later one"),
         }
     }
 }
@@ -251,7 +253,10 @@ mod tests {
         for (numbers, skip, data, name) in versions {
             let mark = Mark::of(&protected(Some((numbers, skip)), skip == 32)).unwrap();
             assert_eq!(mark, Mark::Version(numbers[0], numbers[1], numbers[2]));
-            assert_eq!((mark.has_pregap_data(), mark.to_string().as_str()), (data, name));
+            assert_eq!(
+                (mark.has_pregap_data(), mark.to_string().as_str()),
+                (data, name)
+            );
         }
         // Its two sections without a version are taken for a later one's.
         let mark = Mark::of(&protected(None, true)).unwrap();
