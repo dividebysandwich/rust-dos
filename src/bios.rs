@@ -769,10 +769,10 @@ pub fn windows_keyboard(bus: &mut Bus, on: bool) {
 /// else. A vector that points at the BIOS's or the video BIOS's ROM still
 /// leads to code and stays, as in DOS: Rob Northen's CDPATCH moves DOS's
 /// INT 21h entry (F000:1030) to INT 6Fh and chains to it from its own
-/// INT 21h hook. A vector at one of DOS's handlers in low memory stays too:
-/// that of INT 00h and the mouse driver's of INT 33h in DOS's data segment,
-/// and the IRET of INT 01h, 03h and 04h in the shell's code. The shell
-/// never takes that memory back.
+/// INT 21h hook. A vector at one of DOS's handlers in low memory stays too,
+/// whatever program left it there: that of INT 00h and the mouse driver's of
+/// INT 33h in DOS's data segment, and the IRET of INT 01h, 03h and 04h in
+/// the shell's code. The shell never takes that memory back.
 pub fn restore_ivt(bus: &mut Bus, keep: &[std::ops::Range<usize>]) {
     use crate::dos_data::{DIVIDE_ENTRY, MOUSE_ENTRY, address};
     let iret = crate::shell::dos_iret();

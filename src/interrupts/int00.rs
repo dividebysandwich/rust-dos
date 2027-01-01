@@ -1,6 +1,6 @@
 use crate::cpu::Cpu;
 use crate::dos_data;
-use crate::video::print_string;
+use crate::video::{console_ready, console_write};
 
 /// Write DOS's INT 00h handler into its data segment: the emulator's
 /// service trap and an IRET.
@@ -20,17 +20,34 @@ pub const fn vector() -> u32 {
     dos_data::far(dos_data::DIVIDE_ENTRY)
 }
 
-/// A divide overflow that the program has no handler for: DOS says so and
-/// ends the program. A program that another started goes back to it, and
-/// INT 21h AH=4Dh gives the parent the termination type of Ctrl+C, 0100h
-/// (fixtures/probe-dos-load-memory).
+/// A divide overflow that the program has no handler for: DOS says so on the
+/// screen, also with the standard output redirected, and ends the program
+/// without a call of its INT 23h handler. A process that another started or
+/// made (AH=55h) goes back to it, and INT 21h AH=4Dh gives the parent the
+/// termination type of Ctrl+C, 0100h (fixtures/probe-dos-int0-vector, whose
+/// MS-DOS 6.22 has this text).
 pub fn handle(cpu: &mut Cpu) {
-    cpu.bus.log_string("[CPU] EXCEPTION: Divide by Zero (INT 0).");
-    print_string(cpu, "Divide overflow\r\n");
     dos_data::load_process_state(cpu);
-    if cpu.exec_context(cpu.current_psp).is_some() {
+    // The screen is there before anything is done, as the handler runs
+    // again from the start after a fault.
+    if !console_ready(cpu) {
+        return;
+    }
+    cpu.bus.log_string("[CPU] EXCEPTION: Divide by Zero (INT 0).");
+    console_write(cpu, b"\r\nDivide overflow\r\n");
+    let psp = cpu.current_psp;
+    if cpu.exec_context(psp).is_some() || cpu.ends_in_its_maker(psp) {
+        // What it waited in goes with it: a COMMAND.COM's command line, and
+        // a line half typed.
+        crate::command_com::process_ended(cpu, psp);
+        cpu.con_line = None;
+        cpu.con_pending_scan = None;
         super::int21::exit_process(cpu, 0, 1);
         dos_data::store_process_state(cpu);
+        // For the debugger, it has no exit of its own.
+        if let Some(exit) = cpu.programs.last_exit.as_mut() {
+            exit.code = None;
+        }
         return;
     }
     // DOS leaves its own memory alone as it ends the program
