@@ -39,6 +39,7 @@ const FILE_TYPE_CHAR: u32 = 2;
 const FILE_ATTRIBUTE_READONLY: u32 = 0x01;
 
 const ERROR_INVALID_FUNCTION: u32 = 1;
+const FILE_FLAG_OVERLAPPED: u32 = 0x4000_0000;
 pub(super) const ERROR_SHARING_VIOLATION: u32 = 32;
 /// FILE_SHARE_DELETE, which Windows 95 doesn't have.
 const FILE_SHARE_DELETE: u32 = 4;
@@ -437,6 +438,9 @@ pub(super) fn create_file_named(cpu: &mut Cpu, name: &str, args: &[u32]) -> Opti
                 let name = path::win32_path(cpu, name);
                 let _ = cpu.bus.disk.set_file_attribute(&name, 0x01);
             }
+            if flags & FILE_FLAG_OVERLAPPED != 0 {
+                super::comm::set_overlapped(cpu, sft);
+            }
             let handle = new_file(cpu, sft, access, share);
             if matches!(disposition, CREATE_ALWAYS | OPEN_ALWAYS) {
                 set_error(cpu, if existed { ERROR_ALREADY_EXISTS } else { 0 });
@@ -551,7 +555,14 @@ pub(super) fn read_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // empties a file a create call left for its first use, nor one of a
     // device. It reads nothing but its arguments (`idle::reads_arguments`).
     let follow = *cpu.bus.observe.on && device.is_none() && !cpu.bus.disk.settles(open.sft);
+    if !super::comm::can_be_done(cpu, open.sft, overlapped) {
+        return None;
+    }
     let (count, error) = read_open(cpu, open, buffer, n)?;
+    // One of 0 characters leaves it alone (fixtures/probe-comm-events, 6i).
+    if n != 0 {
+        super::comm::done_in_call(cpu, open.sft, overlapped, count);
+    }
     if read != 0 {
         cpu.bus.guest_write_32(read, count);
     }
@@ -658,10 +669,22 @@ pub(super) fn write_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
     }
-    if written != 0 && !cpu.bus.guest_probe(written, 4, true) {
+    if written != 0 && !cpu.bus.guest_probe(written, 4, true)
+        || !super::comm::can_be_done(cpu, open.sft, overlapped)
+    {
         return None;
     }
     let (count, error) = write_open(cpu, open, buffer, n)?;
+    // A write of nothing is done in the call and leaves the OVERLAPPED
+    // alone (fixtures/probe-comm-events, 6c).
+    if n != 0 && super::comm::done_in_call(cpu, open.sft, overlapped, count) {
+        // The port's driver sends them after the call.
+        if written != 0 {
+            cpu.bus.guest_write_32(written, 0);
+        }
+        set_error(cpu, super::comm::ERROR_IO_PENDING);
+        return Some(FALSE);
+    }
     if written != 0 {
         cpu.bus.guest_write_32(written, count);
     }
@@ -1069,8 +1092,11 @@ pub(super) fn get_overlapped_result(cpu: &mut Cpu, args: &[u32]) -> Option<u32> 
     let &[handle, overlapped, transferred, _] = args else {
         unreachable!()
     };
-    if open_or_fail(cpu, handle).is_none() {
+    let Some(open) = open_or_fail(cpu, handle) else {
         return Some(FALSE);
+    };
+    if super::comm::port_of_file(cpu, open.sft).is_some() {
+        return super::comm::overlapped_result(cpu, args);
     }
     let status = cpu.bus.guest_read_32(overlapped);
     let count = cpu.bus.guest_read_32(overlapped + 4);

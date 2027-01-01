@@ -4,6 +4,7 @@
 pub(super) mod atom;
 pub(super) mod change;
 pub(crate) mod comm;
+pub(in crate::win32) mod comm_config;
 pub(super) mod console;
 mod device;
 mod disk;
@@ -1080,6 +1081,34 @@ static APIS: &[Api] = &[
     stdcall("GetPrivateProfileStructA", 417, 5, profile::get_private_profile_struct_a),
     stdcall("WritePrivateProfileStructA", 829, 5, profile::write_private_profile_struct_a),
     stdcall("GetCommProperties", 326, 2, comm::get_comm_properties),
+    stdcall("WaitCommEvent", 803, 3, comm::wait_comm_event),
+    stdcall("GetCommConfig", 323, 3, comm::get_comm_config),
+    stdcall("SetCommConfig", 686, 3, comm::set_comm_config),
+    stdcall("BuildCommDCBA", 133, 2, comm_config::build_comm_dcb),
+    stdcall(
+        "BuildCommDCBAndTimeoutsA",
+        134,
+        3,
+        comm_config::build_comm_dcb_and_timeouts,
+    ),
+    stdcall(
+        "GetDefaultCommConfigA",
+        353,
+        3,
+        comm_config::get_default_comm_config,
+    ),
+    stdcall(
+        "SetDefaultCommConfigA",
+        708,
+        3,
+        comm_config::set_default_comm_config,
+    ),
+    stdcall(
+        "CommConfigDialogA",
+        163,
+        3,
+        super::comdlg32::comm_config_dialog,
+    ),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes

@@ -79,6 +79,8 @@ static APIS: &[Api] = &[
     stdcall("WSACancelAsyncRequest", 108, 1, w::cancel_async_request),
     stdcall("WSAEventSelect", 39, 3, w::udp::event_select),
     stdcall("WSAEnumNetworkEvents", 36, 3, w::udp::enum_network_events),
+    stdcall("WSAIoctl", 50, 9, w::udp::wsa_ioctl),
+    stdcall("WSAGetOverlappedResult", 40, 5, w::udp::wsa_get_overlapped_result),
 ];
 
 /// WSAStartup(version, data): Winsock 1.0 to 2.2, as WS2_32 takes them.

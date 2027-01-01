@@ -196,6 +196,10 @@ pub struct Thread {
     /// The APCs QueueUserAPC queued for it, in their order: each one's
     /// function and argument. Its next alertable wait runs them.
     pub apcs: Since<APCS, Vec<(u32, u32)>>,
+    /// The arguments after the first of each APC in `apcs`, at the same
+    /// places: an I/O completion routine has four. Shorter than `apcs`
+    /// where those at its end have one argument.
+    pub apc_args: Since<{ super::IO_WAITS_SAVED }, Vec<Vec<u32>>>,
     /// The flags SetThreadExecutionState last kept for it with
     /// ES_CONTINUOUS: ES_SYSTEM_REQUIRED and ES_DISPLAY_REQUIRED.
     pub execution_state: Since<APCS, u32>,
@@ -1331,10 +1335,24 @@ pub(crate) fn schedule_waits(bus: &mut Bus) {
 /// that context says, with WAIT_IO_COMPLETION in EAX, and its APCs stay
 /// queued for its next wait.
 pub fn queue_apc(win32: &mut Win32, at: At, function: u32, argument: u32, now: u64) {
+    queue_call(win32, at, function, &[argument], now);
+}
+
+/// Queue the APC `function(args)`, of one argument or more, as `queue_apc`
+/// does. A thread that ended takes none.
+pub fn queue_call(win32: &mut Win32, at: At, function: u32, args: &[u32], now: u64) {
     let (p, t) = at;
     let running = current(win32) == Some(at);
     let thread = &mut win32.processes[p].threads[t];
-    thread.apcs.push((function, argument));
+    if args.len() > 1 {
+        if thread.exit_code.is_some() {
+            return;
+        }
+        let place = thread.apcs.len();
+        thread.apc_args.resize(place, Vec::new());
+        thread.apc_args.push(args[1..].to_vec());
+    }
+    thread.apcs.push((function, args[0]));
     let (tid, wait) = (thread.id, thread.wait.clone());
     let Some(wait) = wait.filter(|w| *w.alertable != 0) else {
         return;
@@ -1446,6 +1464,7 @@ pub fn wake(cpu: &mut Cpu) -> Vec<At> {
     super::winmm::tick(cpu);
     super::dsound::tick(cpu);
     super::wnaspi32::tick(cpu);
+    super::kernel32::comm::tick(cpu);
     super::dplayx::poll(cpu);
     super::wsock32::udp::poll(cpu);
     // The change notifications the waiting threads wait for look at
@@ -1702,6 +1721,7 @@ pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
     thread.exit_code = Some(code);
     thread.calls.clear();
     thread.apcs.clear();
+    thread.apc_args.clear();
     let (tid, own) = (thread.id, thread.object);
     let wait = thread.wait.take();
     let fiber_stack = (*thread.fiber_stack).then(|| std::mem::take(&mut thread.stack).0);
@@ -1713,8 +1733,10 @@ pub fn end(cpu: &mut Cpu, p: usize, t: usize, code: u32) {
     win32.user.input.forget_cursor_count(tid);
     super::user32::message::thread_ended(win32, tid);
     super::ddraw::system_lock::thread_ended(win32, tid);
+    super::kernel32::comm::thread_ended(win32, tid);
     crate::win16::flat::thread_ended(win32, tid);
     super::winmm::callback::thread_ended(cpu, tid);
+    super::wsock32::udp::thread_ended(cpu, tid);
     let objects = &mut cpu.bus.win32.objects;
     for id in wait.into_iter().flat_map(|w| w.objects) {
         objects.release(id);
@@ -1841,6 +1863,7 @@ crate::state_fields!(Thread {
     calls,
     fault,
     apcs,
+    apc_args,
     execution_state,
     run_micros,
     vxd_call,

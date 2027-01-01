@@ -44,7 +44,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 270;
+const WIN32_VERSION: u16 = 271;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -220,12 +220,15 @@ const WIN32_VERSION: u16 = 270;
 /// The Windows programs that a DOS program of a DOS machine started, and
 /// the DOS programs under the one running, are missing through 268
 /// (`win32::dosvm::children::CHILDREN_SAVED`).
+/// The calls that wait for a serial port's events and for the machine's
+/// addresses to change, and the arguments of I/O completion routines, are
+/// missing through 270 (`win32::IO_WAITS_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 128] = [
+const WIN32_LOADS: [u16; 129] = [
     136,
     137,
     138,
@@ -353,6 +356,7 @@ const WIN32_LOADS: [u16; 128] = [
     267,
     268,
     269,
+    270,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1954,6 +1958,7 @@ mod tests {
         (268, 0x2F0E_10FC_7E88_B707), // Retained Mode's names, devices on a surface and lights
         (269, 0xE9E5_0EBC_A226_7D87), // the Windows programs a DOS program started
         (270, 0x8E83_71FA_3088_C3B2), // the stream of a program's pin that a graph plays
+        (271, 0xC716_93E2_F698_A132), // waits for a port's events and a change of address
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

@@ -27,8 +27,13 @@ const MAXDWORD: u32 = u32::MAX;
 const ERROR_FILE_NOT_FOUND: u32 = 2;
 const ERROR_ACCESS_DENIED: u32 = 5;
 const ERROR_INVALID_HANDLE: u32 = 6;
-const ERROR_INVALID_PARAMETER: u32 = 87;
 const ERROR_OPERATION_ABORTED: u32 = 995;
+const ERROR_IO_INCOMPLETE: u32 = 996;
+const ERROR_IO_PENDING: u32 = 997;
+
+const FILE_FLAG_OVERLAPPED: u32 = 0x4000_0000;
+const EV_RXCHAR: u32 = 1;
+const EV_TXEMPTY: u32 = 4;
 
 const PURGE_RXABORT: u32 = 2;
 const PURGE_ALL: u32 = 0xF;
@@ -57,6 +62,11 @@ const IMPORTS: &[&str] = &[
     "Sleep",
     "GetCommProperties",
     "SetLastError",
+    "WaitCommEvent",
+    "GetCommConfig",
+    "SetCommConfig",
+    "GetOverlappedResult",
+    "CreateEventA",
 ];
 
 /// The data's places.
@@ -175,13 +185,23 @@ fn expect_byte(
 /// Open COM2 for reading and writing as Serious Sam opens its second
 /// mouse's port; the handle to HANDLE.
 fn open_com2(a: &mut CodeAssembler, l: &Layout, exit: u8) -> Result<(), IcedError> {
+    open_com2_with(a, l, 0x80, exit)
+}
+
+/// The same with CreateFileA's `flags`.
+fn open_com2_with(
+    a: &mut CodeAssembler,
+    l: &Layout,
+    flags: u32,
+    exit: u8,
+) -> Result<(), IcedError> {
     let args = [
         l.at(COM2),
         GENERIC_READ | GENERIC_WRITE,
         0,
         0,
         OPEN_EXISTING,
-        0x80,
+        flags,
         0,
     ];
     call(a, l, "CreateFileA", &args)?;
@@ -314,12 +334,12 @@ fn a_port_opens_once_and_takes_the_dcb_serious_sam_gives() {
         expect_eax(a, l, 1, 19)?;
         expect_dword(a, l, ERRORS, 0, 20)?;
         expect_dword(a, l, COMSTAT + 4, 0, 21)?;
-        // 5 data bits and two stop bits aren't a line Windows takes.
-        a.mov(byte_ptr(l.at(DCB + 18) as u64), 5)?;
-        a.mov(byte_ptr(l.at(DCB + 20) as u64), 2)?;
+        // 8 data bits and 1.5 stop bits aren't a line Windows takes.
+        a.mov(byte_ptr(l.at(DCB + 18) as u64), 8)?;
+        a.mov(byte_ptr(l.at(DCB + 20) as u64), 1)?;
         call_port(a, l, "SetCommState", &[l.at(DCB)])?;
         expect_eax(a, l, 0, 22)?;
-        expect_error(a, l, ERROR_INVALID_PARAMETER, 23)?;
+        expect_error(a, l, ERROR_INVALID_HANDLE, 23)?;
         // Its shutdown.
         call_port(a, l, "SetCommMask", &[0])?;
         expect_eax(a, l, 1, 24)?;
@@ -525,5 +545,167 @@ fn purge_comm_ends_the_read_another_thread_waits_in() {
         call(a, l, "ExitProcess", &[PASSED as u32])
     });
     let (_, code, text) = run("comm_purge", exe);
+    assert_eq!(code, PASSED, "{text}");
+}
+
+/// Places for the WaitCommEvent tests: the event mask, an OVERLAPPED and
+/// GetOverlappedResult's count.
+const EVENTS: u32 = 0x0A0;
+const OVERLAPPED: u32 = 0x0B0;
+const COUNT_OF: u32 = 0x0D0;
+
+// Windows 98 SE, fixtures/probe-comm-events, 1 to 4. Need for Speed
+// Underground 2 doesn't start without WaitCommEvent.
+#[test]
+fn wait_comm_event_waits_for_the_masks_events() {
+    const THREAD: u32 = 0x0E0;
+    let exe = program(&data(), |a, l| {
+        let events = l.at(EVENTS);
+        // No port: the mask is 0 all the same.
+        a.mov(dword_ptr(events as u64), 0xabab)?;
+        call(a, l, "WaitCommEvent", &[0x1234, events, 0])?;
+        expect_eax(a, l, 0, 1)?;
+        expect_error(a, l, ERROR_INVALID_HANDLE, 2)?;
+        expect_dword(a, l, EVENTS, 0, 3)?;
+
+        open_com2(a, l, 4)?;
+        // A thread sets a mask after 50 ms, which ends this wait, where
+        // nothing comes, with no events.
+        call_port(a, l, "SetCommMask", &[EV_TXEMPTY])?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(0)?;
+        let mut create = a.create_label();
+        a.call(create)?;
+        call(a, l, "Sleep", &[50])?;
+        a.mov(dword_ptr(l.at(THREAD) as u64), 1)?;
+        call_port(a, l, "SetCommMask", &[EV_TXEMPTY])?;
+        a.ret_1(4)?;
+        a.set_label(&mut create)?;
+        a.push(0)?;
+        a.push(0)?;
+        a.call(l.import("CreateThread"))?;
+        a.mov(dword_ptr(events as u64), 0xabab)?;
+        call_port(a, l, "WaitCommEvent", &[events, 0])?;
+        expect_eax(a, l, 1, 10)?;
+        expect_dword(a, l, EVENTS, 0, 11)?;
+        expect_dword(a, l, THREAD, 1, 12)?;
+
+        // The end of a WriteFile, and then the modem's characters.
+        call(a, l, "SetLastError", &[12345])?;
+        call_port(a, l, "SetCommMask", &[EV_TXEMPTY])?;
+        call_port(a, l, "WriteFile", &[l.at(AT), 3, l.at(COUNT), 0])?;
+        call_port(a, l, "WaitCommEvent", &[events, 0])?;
+        expect_eax(a, l, 1, 5)?;
+        expect_dword(a, l, EVENTS, EV_TXEMPTY, 6)?;
+        expect_error(a, l, 12345, 7)?;
+        call_port(a, l, "SetCommMask", &[EV_RXCHAR])?;
+        call_port(a, l, "WriteFile", &[l.at(AT), 3, l.at(COUNT), 0])?;
+        call_port(a, l, "WaitCommEvent", &[events, 0])?;
+        expect_eax(a, l, 1, 8)?;
+        expect_dword(a, l, EVENTS, EV_RXCHAR, 9)?;
+
+        call(a, l, "ExitProcess", &[PASSED as u32])
+    });
+    let (_, code, text) = run("comm_events", exe);
+    assert_eq!(code, PASSED, "{text}");
+}
+
+// Windows 98 SE, fixtures/probe-comm-events, 5.
+#[test]
+fn wait_comm_event_sets_an_overlappeds_event() {
+    let exe = program(&data(), |a, l| {
+        let (events, overlapped) = (l.at(EVENTS), l.at(OVERLAPPED));
+        let result = [overlapped, l.at(COUNT_OF), 0];
+        open_com2_with(a, l, FILE_FLAG_OVERLAPPED, 1)?;
+        // A manual event, set, which the call resets.
+        call(a, l, "CreateEventA", &[0, 1, 1, 0])?;
+        a.mov(dword_ptr(l.at(OVERLAPPED + 16) as u64), eax)?;
+        a.mov(dword_ptr(l.at(COUNT_OF) as u64), 0xabab)?;
+        call_port(a, l, "SetCommMask", &[EV_RXCHAR])?;
+        call_port(a, l, "WaitCommEvent", &[events, overlapped])?;
+        expect_eax(a, l, 0, 2)?;
+        expect_error(a, l, ERROR_IO_PENDING, 3)?;
+        expect_dword(a, l, EVENTS, 0, 4)?;
+        expect_dword(a, l, OVERLAPPED, 0, 5)?;
+        expect_dword(a, l, OVERLAPPED + 4, events, 6)?;
+        call_port(a, l, "GetOverlappedResult", &result)?;
+        expect_eax(a, l, 0, 7)?;
+        expect_error(a, l, ERROR_IO_INCOMPLETE, 8)?;
+
+        // The modem's answer sets it.
+        call_port(a, l, "WriteFile", &[l.at(AT), 3, l.at(COUNT), 0])?;
+        a.push(5000)?;
+        a.push(dword_ptr(l.at(OVERLAPPED + 16) as u64))?;
+        a.call(l.import("WaitForSingleObject"))?;
+        expect_eax(a, l, 0, 9)?;
+        expect_dword(a, l, EVENTS, EV_RXCHAR, 10)?;
+        call_port(a, l, "GetOverlappedResult", &result)?;
+        expect_eax(a, l, 1, 11)?;
+        expect_dword(a, l, COUNT_OF, 0xabab, 12)?;
+
+        // SetCommMask ends one with what came under the mask before.
+        call(a, l, "Sleep", &[500])?;
+        call_port(a, l, "SetCommMask", &[EV_TXEMPTY])?;
+        call_port(a, l, "WaitCommEvent", &[events, overlapped])?;
+        expect_eax(a, l, 0, 13)?;
+        call_port(a, l, "SetCommMask", &[EV_TXEMPTY])?;
+        expect_dword(a, l, EVENTS, EV_RXCHAR, 14)?;
+        call_port(a, l, "GetOverlappedResult", &result)?;
+        expect_eax(a, l, 1, 15)?;
+
+        // An overlapped WriteFile, whose count is the OVERLAPPED's.
+        call_port(a, l, "WriteFile", &[l.at(AT), 3, l.at(COUNT), overlapped])?;
+        expect_eax(a, l, 0, 16)?;
+        expect_error(a, l, ERROR_IO_PENDING, 17)?;
+        expect_dword(a, l, COUNT, 0, 18)?;
+        let waiting = [overlapped, l.at(COUNT_OF), 1];
+        call_port(a, l, "GetOverlappedResult", &waiting)?;
+        expect_eax(a, l, 1, 19)?;
+        expect_dword(a, l, COUNT_OF, 3, 20)?;
+        call(a, l, "ExitProcess", &[PASSED as u32])
+    });
+    let (_, code, text) = run("comm_events_overlapped", exe);
+    assert_eq!(code, PASSED, "{text}");
+}
+
+// Windows 98 SE, fixtures/probe-comm-events, 8.
+#[test]
+fn comm_config_holds_the_ports_dcb() {
+    const SIZE: u32 = COUNT;
+    let mut bytes = data();
+    bytes[BUFFER as usize..].fill(0xab);
+    let exe = program(&bytes, |a, l| {
+        let (config, size) = (l.at(BUFFER), l.at(SIZE));
+        open_com2(a, l, 1)?;
+        // Too little room is no error, but only the size is written.
+        a.mov(dword_ptr(size as u64), 51)?;
+        call_port(a, l, "GetCommConfig", &[config, size])?;
+        expect_eax(a, l, 1, 2)?;
+        expect_dword(a, l, SIZE, 52, 3)?;
+        expect_dword(a, l, BUFFER, 0xabab_abab, 4)?;
+        call_port(a, l, "GetCommConfig", &[config, size])?;
+        expect_eax(a, l, 1, 5)?;
+        expect_dword(a, l, BUFFER, 52, 6)?;
+        expect_dword(a, l, BUFFER + 4, 0xabab_0100, 7)?;
+        expect_dword(a, l, BUFFER + 8, 28, 8)?;
+        expect_dword(a, l, BUFFER + 12, 9600, 9)?;
+        expect_dword(a, l, BUFFER + 36, 1, 10)?;
+        expect_dword(a, l, BUFFER + 44, 0, 11)?;
+        expect_dword(a, l, BUFFER + 48, 0xabab_ab00, 12)?;
+
+        // Only the DCB counts, and a size too small fails.
+        a.mov(dword_ptr(l.at(BUFFER + 12) as u64), 2400)?;
+        a.mov(dword_ptr(config as u64), 0)?;
+        call_port(a, l, "SetCommConfig", &[config, 48])?;
+        expect_eax(a, l, 0, 13)?;
+        expect_error(a, l, 1, 14)?;
+        call_port(a, l, "SetCommConfig", &[config, 52])?;
+        expect_eax(a, l, 1, 15)?;
+        call_port(a, l, "GetCommState", &[l.at(DCB)])?;
+        expect_dword(a, l, DCB + 4, 2400, 16)?;
+        call(a, l, "ExitProcess", &[PASSED as u32])
+    });
+    let (_, code, text) = run("comm_config", exe);
     assert_eq!(code, PASSED, "{text}");
 }

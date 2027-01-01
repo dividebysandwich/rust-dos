@@ -1,0 +1,258 @@
+version C0000A04
+1a handle 0: ret 0 error 6 mask 00000000
+1b handle -1: ret 0 error 6 mask 00000000
+1c handle 1234h: ret 0 error 6 mask 00000000
+1d a file: ret 0 error 6 mask 00000000
+1e an event: ret 0 error 6 mask 00000000
+1f a closed port: ret 0 error 6 mask 00000000
+2a mask of a new port 00000000
+2b mask 0: still waiting, mask 00000000
+2b mask 0, ended by SetCommMask 0 (1): ret 1 error 12345 mask 00000000
+2c SetCommMask 00001FFF ret 1 error 12345
+2c then GetCommMask 00001FFF
+2c SetCommMask FFFFFFFF ret 1 error 12345
+2c then GetCommMask FFFFFFFF
+2d RXCHAR, nothing comes: still waiting, mask 00000000
+2d after SetCommMask of the same mask: ret 1 error 12345 mask 00000000
+2e RXCHAR, nothing comes: still waiting, mask 00000000
+2e a second wait beside it: still waiting, mask 00000000
+2e the first: still waiting, mask 00000000
+2e after SetCommMask TXEMPTY, the first: ret 1 error 12345 mask 00000000
+2e after SetCommMask TXEMPTY, the second: ret 1 error 12345 mask 00000000
+2f RXCHAR: still waiting, mask 00000000
+2f PurgeComm ret 1
+2f after PurgeComm: still waiting, mask 00000000
+2f, ended by SetCommMask 0 (1): ret 1 error 12345 mask 00000000
+2g RXCHAR: still waiting, mask 00000000
+2g CloseHandle ret 1
+2g after CloseHandle: still waiting, mask 00000000
+3a TXEMPTY, nothing sent: still waiting, mask 00000000
+3a TXEMPTY, nothing sent, ended by SetCommMask 0 (1): ret 1 error 12345 mask 00000000
+3b TXEMPTY, waiting: still waiting, mask 00000000
+3b after a write: ret 1 error 12345 mask 00000004
+3g two waits, then a write, the first: ret 1 error 12345 mask 00000000
+3g the second: ret 1 error 12345 mask 00000004
+3g after another write, the first: ret 1 error 12345 mask 00000000
+3g after another write, the second: ret 1 error 12345 mask 00000004
+3c TXEMPTY, sent before the wait: ret 1 error 12345 mask 00000004
+3d the first wait after a write: ret 1 error 12345 mask 00000004
+3d the second: still waiting, mask 00000000
+3d the second, ended by SetCommMask 0 (1): ret 1 error 12345 mask 00000000
+3e sent with mask 0, then mask TXEMPTY: still waiting, mask 00000000
+3e sent with mask 0, then mask TXEMPTY, ended by SetCommMask 0 (1): ret 1 error 12345 mask 00000000
+3f sent, then another mask with TXEMPTY: ret 1 error 12345 mask 00000004
+3h TXEMPTY, waiting: still waiting, mask 00000000
+3h TransmitCommChar ret 1 error 12345
+3h after it: ret 1 error 12345 mask 00000004
+3i TransmitCommChar ret 1
+3i TXEMPTY, sent before the wait: ret 1 error 12345 mask 00000004
+4a 9 in the queue after ATE1, modem status 000000B0
+4a echoed: 2 in the queue
+4b RXCHAR, waiting: still waiting, mask 00000000
+4b after a character: ret 1 error 12345 mask 00000001
+4c its character unread, a second wait: still waiting, mask 00000000
+4c its character unread, a second wait, ended by SetCommMask 0 (1): ret 1 error 12345 mask 00000000
+4d the same after a new mask: still waiting, mask 00000000
+4d the same after a new mask, ended by SetCommMask 0 (1): ret 1 error 12345 mask 00000000
+4e three characters before the wait: ret 1 error 12345 mask 00000001
+4e a second wait: still waiting, mask 00000000
+4e a second wait, ended by SetCommMask 0 (1): ret 1 error 12345 mask 00000000
+4f three characters, read before the wait: ret 1 error 12345 mask 00000001
+4g RXFLAG, another character: still waiting, mask 00000000
+4g RXFLAG, EvtChar: ret 1 error 12345 mask 00000002
+4g read 2: 61 74, EvtChar 74
+4h RXFLAG, RXCHAR and TXEMPTY together: ret 1 error 12345 mask 00000007
+4h a second wait: still waiting, mask 00000000
+4h a second wait, ended by SetCommMask 0 (1): ret 1 error 12345 mask 00000000
+4i came under mask RXCHAR, then a wider one: ret 1 error 12345 mask 00000001
+4i came under RXCHAR and TXEMPTY, then mask TXEMPTY: ret 1 error 12345 mask 00000005
+4i came under RXCHAR, then mask TXEMPTY: still waiting, mask 00000000
+4i came under RXCHAR, then mask TXEMPTY, ended by SetCommMask 0 (1): ret 1 error 12345 mask 00000001
+4i then mask RXCHAR: ret 1 error 12345 mask 00000001
+4i came under RXCHAR, then masks 0 and RXCHAR: ret 1 error 12345 mask 00000001
+4j modem status with the carrier off 000000B0
+4j RLSD, the carrier on: still waiting, mask 00000000
+4j, ended by SetCommMask 0 (1): ret 1 error 12345 mask 00000000
+4j modem status 000000B0
+4j RLSD, the carrier off: still waiting, mask 00000000
+4j, ended by SetCommMask 0 (1): ret 1 error 12345 mask 00000000
+4k modem status 000000B0
+4k the carrier on and off before the wait: still waiting, mask 00000000
+4k the carrier on and off before the wait, ended by SetCommMask 0 (1): ret 1 error 12345 mask 00000000
+4k CTS, DSR and RING, when the carrier changes: still waiting, mask 00000000
+4k, ended by SetCommMask 0 (1): ret 1 error 12345 mask 00000000
+4k changed under mask 0: still waiting, mask 00000000
+4k changed under mask 0, ended by SetCommMask 0 (1): ret 1 error 12345 mask 00000000
+4l all but TXEMPTY, after EvtChar: ret 1 error 12345 mask 00000003
+4m received, then PurgeComm: ret 1 error 12345 mask 00000001
+5a an OVERLAPPED on a port opened without the flag: still waiting, mask 00000000
+5a, ended by SetCommMask 0 (1): ret 1 error 12345 mask 00000000
+5b no OVERLAPPED on a port opened with the flag: still waiting, mask 00000000
+5b, ended by SetCommMask 0 (1): ret 1 error 12345 mask 00000000
+5c mask 0: ret 0 error 997
+5c: mask 00000000 Internal 00000000 InternalHigh 0076FF74 event not set
+5c: GetOverlappedResult ret 0 error 996 count ABABABAB
+5c after SetCommMask TXEMPTY: mask 00000000 Internal 00000000 InternalHigh 0076FF74 event set
+5c after SetCommMask TXEMPTY: GetOverlappedResult ret 1 error 12345 count ABABABAB
+5d TXEMPTY, the event set before: ret 0 error 997
+5d pending: mask 00000000 Internal 00000000 InternalHigh 0076FF74 event not set
+5d pending: GetOverlappedResult ret 0 error 996 count ABABABAB
+5d after a write: mask 00000004 Internal 00000000 InternalHigh 0076FF74 event set
+5d after a write: GetOverlappedResult ret 1 error 12345 count ABABABAB
+5e sent before the call: ret 1 error 12345
+5e: mask 00000004 Internal ABABABAB InternalHigh ABABABAB event set
+5e: GetOverlappedResult ret 1 error 12345 count ABABABAB
+5f TXEMPTY: ret 0 error 997
+5f a second one beside it: ret 0 error 997
+5f the first: mask 00000000 Internal 00000000 InternalHigh 0076FF74 event not set
+5f the first: GetOverlappedResult ret 0 error 996 count ABABABAB
+5f the second: mask 00000000 Internal 00000000 InternalHigh 0076FF78 event not set
+5f the second: GetOverlappedResult ret 0 error 996 count ABABABAB
+5f after a write, the first: mask 00000000 Internal 00000000 InternalHigh 0076FF74 event not set
+5f after a write, the first: GetOverlappedResult ret 0 error 996 count ABABABAB
+5f after a write, the second: mask 00000004 Internal 00000000 InternalHigh 0076FF78 event set
+5f after a write, the second: GetOverlappedResult ret 1 error 12345 count ABABABAB
+5g TXEMPTY: ret 0 error 997
+5g after SetCommMask of the same mask: mask 00000000 Internal 00000000 InternalHigh 0076FF74 event set
+5g after SetCommMask of the same mask: GetOverlappedResult ret 1 error 12345 count ABABABAB
+5h TXEMPTY: ret 0 error 997
+5h the same again: ret 0 error 997
+5h after SetCommMask 0, the first: mask 00000000 Internal 00000000 InternalHigh 0076FF74 event not set
+5h after SetCommMask 0, the first: GetOverlappedResult ret 0 error 996 count ABABABAB
+5h after SetCommMask 0, the second: mask 00000000 Internal 00000000 InternalHigh 0076FF78 event set
+5h after SetCommMask 0, the second: GetOverlappedResult ret 1 error 12345 count ABABABAB
+5i TXEMPTY: ret 0 error 997
+5i PurgeComm ret 1
+5i after PurgeComm: mask 00000000 Internal 00000000 InternalHigh 0076FF74 event not set
+5i after PurgeComm: GetOverlappedResult ret 0 error 996 count ABABABAB
+5i GetOverlappedResult waiting: ret 1 error 12345 count 0076FF74 mask 00000004
+5k WriteFile of 4: ret 0 error 997 count 00000000
+5k WriteFile of 4: Internal FFFFFFFF InternalHigh 00000004
+5k WriteFile of 4: mask 00000000 Internal FFFFFFFF InternalHigh 00000004 event set
+5k WriteFile of 4: GetOverlappedResult ret 1 error 12345 count 00000004
+5k the same with its event set: mask 00000000 Internal FFFFFFFF InternalHigh 00000004 event set
+5k the same with its event set: GetOverlappedResult ret 1 error 12345 count 00000004
+5k the same with its event reset: mask 00000000 Internal FFFFFFFF InternalHigh 00000004 event not set
+5k the same with its event reset: GetOverlappedResult ret 0 error 996 count 00000000
+5l ReadFile, nothing there, no timeout: ret 1 error 12345 count 00000000
+5l ReadFile, nothing there, no timeout: Internal FFFFFFFF InternalHigh 00000000
+5l: mask 00000000 Internal FFFFFFFF InternalHigh 00000000 event set
+5l: GetOverlappedResult ret 1 error 12345 count 00000000
+5m ReadFile of 2, which are there: ret 1 error 12345 count 00000002
+5m ReadFile of 2, which are there: Internal FFFFFFFF InternalHigh 00000002
+5m: mask 00000000 Internal FFFFFFFF InternalHigh 00000002 event set
+5m: GetOverlappedResult ret 1 error 12345 count 00000002
+5n ReadFile of 2, nothing there, no end: ret 0 error 997 count 00000000
+5n ReadFile of 2, nothing there, no end: Internal FFFFFFFF InternalHigh ABABABAB
+5n: mask 00000000 Internal FFFFFFFF InternalHigh ABABABAB event not set
+5n: GetOverlappedResult ret 0 error 996 count 00000000
+5n after two came: mask 00000000 Internal FFFFFFFF InternalHigh 00000002 event set
+5n after two came: GetOverlappedResult ret 1 error 12345 count 00000002
+5j TXEMPTY: ret 0 error 997
+5j after CloseHandle: mask 00000000 Internal 00000000 InternalHigh 0076FF74 event not set
+6 WaitCommEvent of a thread: ret 0 error 997
+6a the thread ended: mask 00000000 Internal 00000000 InternalHigh 0040B094 event not set
+6a the thread ended: GetOverlappedResult ret 0 error 996 count ABABABAB
+6a after a write: mask 00000000 Internal 00000000 InternalHigh 0040B094 event not set
+6a after a write: GetOverlappedResult ret 0 error 996 count ABABABAB
+6a before the second: ret 1 error 12345
+6 WaitCommEvent of a thread: ret 0 error 997
+6a the thread terminated: mask 00000000 Internal 00000000 InternalHigh 0040B094 event not set
+6a the thread terminated: GetOverlappedResult ret 0 error 996 count ABABABAB
+6a after a write: mask 00000000 Internal 00000000 InternalHigh 0040B094 event not set
+6a after a write: GetOverlappedResult ret 0 error 996 count ABABABAB
+6b WriteFile of 200 at 300 bauds: ret 0 error 997 count 00000000
+6b right after: mask 00000000 Internal FFFFFFFF InternalHigh ABABABAB event not set
+6b right after: GetOverlappedResult ret 0 error 996 count 00000000
+6b a second later: mask 00000000 Internal FFFFFFFF InternalHigh ABABABAB event not set
+6b a second later: GetOverlappedResult ret 0 error 996 count 00000000
+6b ten seconds later: mask 00000000 Internal FFFFFFFF InternalHigh 00000038 event set
+6b ten seconds later: GetOverlappedResult ret 1 error 12345 count 00000038
+6c WriteFile of 0: ret 1 error 12345 count 00000000
+6c WriteFile of 0: Internal ABABABAB InternalHigh ABABABAB
+6c: mask 00000000 Internal ABABABAB InternalHigh ABABABAB event not set
+6c: GetOverlappedResult ret 0 error 996 count 00000000
+6c later: mask 00000000 Internal ABABABAB InternalHigh ABABABAB event not set
+6c later: GetOverlappedResult ret 0 error 996 count 00000000
+6i ReadFile of 0: ret 1 error 12345 count 00000000
+6i ReadFile of 0: Internal ABABABAB InternalHigh ABABABAB
+6i: mask 00000000 Internal ABABABAB InternalHigh ABABABAB event not set
+6i: GetOverlappedResult ret 0 error 996 count 00000000
+6d WriteFile without an OVERLAPPED: ret 1 error 12345 count 00000002
+6d ReadFile without an OVERLAPPED: ret 1 error 12345 count 00000000
+6e a port without the flag, WriteFile of 4: ret 1 error 12345 count 00000004
+6e a port without the flag, WriteFile of 4: Internal ABABABAB InternalHigh ABABABAB
+6e: mask 00000000 Internal ABABABAB InternalHigh ABABABAB event not set
+6e: GetOverlappedResult ret 0 error 996 count 00000000
+6e: GetOverlappedResult still waits
+6 GetOverlappedResult waiting: ret 1 error 12345 count ABABABAB
+6f ReadFile of 4, nothing there: ret 1 error 12345 count 00000000
+6f ReadFile of 4, nothing there: Internal ABABABAB InternalHigh ABABABAB
+6f: mask 00000000 Internal ABABABAB InternalHigh ABABABAB event not set
+6f: GetOverlappedResult ret 0 error 996 count 00000000
+6f: GetOverlappedResult still waits
+6 GetOverlappedResult waiting: ret 1 error 12345 count ABABABAB
+6g ReadFile of 2, which are there: ret 1 error 12345 count 00000002
+6g ReadFile of 2, which are there: Internal ABABABAB InternalHigh ABABABAB
+6g: mask 00000000 Internal ABABABAB InternalHigh ABABABAB event not set
+6g: GetOverlappedResult ret 0 error 996 count 00000000
+6g: GetOverlappedResult still waits
+6 GetOverlappedResult waiting: ret 1 error 12345 count ABABABAB
+6h ReadFile of 2 with a timeout, nothing there: ret 1 error 12345 count 00000000
+6h ReadFile of 2 with a timeout, nothing there: Internal ABABABAB InternalHigh ABABABAB
+6h: mask 00000000 Internal ABABABAB InternalHigh ABABABAB event not set
+6h: GetOverlappedResult ret 0 error 996 count 00000000
+8a sizeof COMMCONFIG 52, DCB at 8
+8b handle 1234h: ret 0 error 6 size 128, bytes
+8b handle 1234h, set: ret 0 error 6
+8c size 0: ret 1 error 12345 size 52, bytes
+8c size 1: ret 1 error 12345 size 52, bytes
+8c size 8: ret 1 error 12345 size 52, bytes
+8c size 36: ret 1 error 12345 size 52, bytes
+8c size 48: ret 1 error 12345 size 52, bytes
+8c size 51: ret 1 error 12345 size 52, bytes
+8c size 52: ret -1052204855 error 12345 size 52, bytes 34000000 0001ABAB 1C000000 80250000 11100000 0000FFFF FFFF0800 00111300 0078ABAB 01000000 00000000 00000000 00
+8c size 56: ret -1052204855 error 12345 size 52, bytes 34000000 0001ABAB 1C000000 80250000 11100000 0000FFFF FFFF0800 00111300 0078ABAB 01000000 00000000 00000000 00
+8c size 128: ret -1052204855 error 12345 size 52, bytes 34000000 0001ABAB 1C000000 80250000 11100000 0000FFFF FFFF0800 00111300 0078ABAB 01000000 00000000 00000000 00
+8d dwSize 52, version 1 before: ret -1052204855 error 12345 size 52, bytes 34000000 0001ABAB 1C000000 80250000 11100000 0000FFFF FFFF0800 00111300 0078ABAB 01000000 00000000 00000000 00
+8e 2400,e,7,1, as GetCommConfig gave it: ret 1 error 12345
+8e 2400,e,7,1, as GetCommConfig gave it: then rate 2400 size 7 parity 2 stop 0 EvtChar 79
+8f 1200, size 0: ret 0 error 1
+8f 1200, size 0: then rate 2400 size 7 parity 2 stop 0 EvtChar 79
+8f 2400, size 48: ret 0 error 1
+8f 2400, size 48: then rate 2400 size 7 parity 2 stop 0 EvtChar 79
+8f 4800, size 128: ret 1 error 12345
+8f 4800, size 128: then rate 4800 size 7 parity 2 stop 0 EvtChar 79
+8g 9600, dwSize 0: ret 1 error 12345
+8g 9600, dwSize 0: then rate 9600 size 7 parity 2 stop 0 EvtChar 79
+8g 1200, version 7777h: ret 1 error 12345
+8g 1200, version 7777h: then rate 1200 size 7 parity 2 stop 0 EvtChar 79
+8g 2400, subtype 7777h: ret 1 error 12345
+8g 2400, subtype 7777h: then rate 2400 size 7 parity 2 stop 0 EvtChar 79
+8g 4800, DCBlength 0: ret 1 error 12345
+8g 4800, DCBlength 0: then rate 4800 size 7 parity 2 stop 0 EvtChar 79
+8h 3 data bits: ret 0 error 1
+8h 3 data bits: then rate 4800 size 7 parity 2 stop 0 EvtChar 79
+8i SetCommState, as it is: ret 1 error 12345
+8i SetCommConfig, as it is: ret 1 error 12345
+8i SetCommState, 3 data bits: ret 0 error 6
+8i SetCommConfig, 3 data bits: ret 0 error 1
+8i SetCommState, 9 data bits: ret 0 error 6
+8i SetCommConfig, 9 data bits: ret 0 error 1
+8i SetCommState, parity 5: ret 0 error 6
+8i SetCommConfig, parity 5: ret 0 error 1
+8i SetCommState, stop bits 3: ret 0 error 6
+8i SetCommConfig, stop bits 3: ret 0 error 1
+8i SetCommState, rate 0: ret 0 error 6
+8i SetCommConfig, rate 0: ret 0 error 1
+8i SetCommState, rate 1: ret 0 error 6
+8i SetCommConfig, rate 1: ret 0 error 1
+8i SetCommState, rate 230400: ret 0 error 6
+8i SetCommConfig, rate 230400: ret 0 error 1
+8i SetCommState, XonChar as XoffChar: ret 1 error 12345
+8i SetCommConfig, XonChar as XoffChar: ret 1 error 12345
+8i SetCommState, 8 data bits with 1.5 stop bits: ret 0 error 6
+8i SetCommConfig, 8 data bits with 1.5 stop bits: ret 0 error 1
+8i SetCommState, 5 data bits with 2 stop bits: ret 1 error 12345
+8i SetCommConfig, 5 data bits with 2 stop bits: ret 1 error 12345
+done

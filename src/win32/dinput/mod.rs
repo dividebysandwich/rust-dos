@@ -26,9 +26,8 @@
 //! DI8DEVTYPE_ types, enumerates them by class, and has properties of its
 //! own: a key's name and scan code (DIPROP_KEYNAME, DIPROP_SCANCODE), and
 //! each object's DIPROP_APPDATA, which its buffered data carries as
-//! uAppData. Action maps (BuildActionMap, SetActionMap,
-//! EnumDevicesBySemantics, ConfigureDevices) and device images aren't there
-//! (#378).
+//! uAppData. Action maps are in action_map.rs; what is missing of them, and
+//! device images, is in #378.
 //!
 //! Each object has Unicode interfaces as well, as on Windows:
 //! DirectInputCreateW and QueryInterface give IDirectInputW, 2W and 7W
@@ -42,11 +41,13 @@
 //!
 //! ("Sound and input" in docs/builtin-windows-architecture.md.)
 
+mod action_map;
 mod device;
 mod enumerate;
 mod objects;
 mod poll;
 
+pub use action_map::step as semantics_step;
 pub use enumerate::step;
 pub use poll::{key, mouse_acquired, mouse_taken, poll};
 
@@ -176,8 +177,12 @@ static APIS8: &[Api] = &[
     method("DI8_RunControlPanel", 3, di_run_control_panel),
     method("DI8_Initialize", 3, di_initialize),
     method("DI8_FindDevice", 4, di_find_device),
-    method("DI8_EnumDevicesBySemantics", 6, di_action_maps),
-    method("DI8_ConfigureDevices", 5, di_action_maps),
+    method(
+        "DI8_EnumDevicesBySemantics",
+        6,
+        action_map::enum_by_semantics,
+    ),
+    method("DI8_ConfigureDevices", 5, di_configure_devices),
     method("DID8_QueryInterface", 3, device::query_interface),
     method("DID8_AddRef", 1, device::add_ref),
     method("DID8_Release", 1, device::release),
@@ -215,9 +220,9 @@ static APIS8: &[Api] = &[
     method("DID8_SendDeviceData", 5, device::send_device_data),
     method("DID8_EnumEffectsInFile", 5, device::effects_in_file),
     method("DID8_WriteEffectToFile", 5, device::effects_in_file),
-    method("DID8_BuildActionMap", 4, device::action_map),
-    method("DID8_SetActionMap", 4, device::action_map),
-    method("DID8_GetImageInfo", 2, device::action_map),
+    method("DID8_BuildActionMap", 4, action_map::build_action_map),
+    method("DID8_SetActionMap", 4, action_map::set_action_map),
+    method("DID8_GetImageInfo", 2, device::get_image_info),
     method("DI8W_EnumDevices", 5, enumerate::enum_devices_w),
     method("DID8W_EnumObjects", 4, enumerate::enum_objects_w),
     method("DID8W_GetObjectInfo", 4, device::get_object_info_w),
@@ -612,6 +617,10 @@ pub struct State {
     pub sequence: u32,
     /// The mouse as DirectInput last read it.
     pub mouse: poll::MouseSeen,
+    /// The users that have a device, by its kind, and the action maps
+    /// that SetActionMap gave the devices for them.
+    owners: crate::savestate::Since<{ super::IO_WAITS_SAVED }, Vec<(u32, Vec<u8>)>>,
+    maps: crate::savestate::Since<{ super::IO_WAITS_SAVED }, Vec<action_map::UserMap>>,
 }
 
 impl State {
@@ -1337,10 +1346,10 @@ fn di_find_device(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     result(r)
 }
 
-/// IDirectInput8::EnumDevicesBySemantics(user, format, callback, ref,
-/// flags) and ConfigureDevices(callback, params, flags, ref): action
-/// maps aren't there (DIERR_UNSUPPORTED, which is E_NOTIMPL).
-fn di_action_maps(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+/// IDirectInput8::ConfigureDevices(callback, params, flags, ref), which
+/// shows the action maps for the user to change: it isn't there
+/// (DIERR_UNSUPPORTED, which is E_NOTIMPL).
+fn di_configure_devices(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let r = (|| {
         initialized(cpu, args[0])?;
         Err(DIERR_UNSUPPORTED)
@@ -1359,7 +1368,9 @@ crate::state_fields!(Object {
 crate::state_fields!(State {
     objects,
     sequence,
-    mouse
+    mouse,
+    owners,
+    maps
 });
 
 #[cfg(test)]
