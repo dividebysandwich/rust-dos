@@ -1444,6 +1444,15 @@ crate::state_fields!(Format {
 mod tests {
     use super::*;
 
+    /// fixtures/probe-dinput8-action-maps, 8: no DIPROP_APPDATA without a
+    /// data format.
+    #[test]
+    fn application_data_needs_a_data_format() {
+        let d = Device::new(0, KEYBOARD, (0, 126));
+        assert_eq!(app_data_object(&d, Target::Object(0)), Err(DIERR_NOTINITIALIZED));
+        assert_eq!(app_data_object(&d, Target::Device), Err(DIERR_UNSUPPORTED));
+    }
+
     /// Reading a device that lost acquisition because its window left
     /// the foreground gives DIERR_INPUTLOST, exclusive or not, as often
     /// as it is read, until Acquire or Unacquire; DIERR_NOTACQUIRED then,
