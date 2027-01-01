@@ -5,11 +5,11 @@
 
 WORK is the folder that guest_probe.py kept of a run on both machines. Each
 machine has in C:\\X\\PICTURES.RAW each picture that its first codec gave, once,
-in the order they first appeared, and the logs say after which packet that
-was. For each case this prints how many new pictures it has, and the mean
-and the largest difference of a colour over them. With LINES, it prints a
-line for each picture. The two machines' pictures have to appear after the
-same packets, which order.py checks too. It needs NumPy.
+in the order they first appeared. For each new picture of Windows' codec,
+this takes rust-dos's after the same packet of the same case. For each case
+and frame type it prints how many there are, the mean difference of a
+colour over them and the largest. With LINES, it prints a line for each
+picture. It needs NumPy.
 """
 
 import pathlib
@@ -21,16 +21,25 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[2] / "tools"))
 import fat_image  # noqa: E402
 import order  # noqa: E402
 
+SIZE = 320 * 240  # every film's
 
-def firsts(log):
-    """(case, packet, type) of each picture that the log's first codec
-    gave, as they first appeared."""
-    seen, out = {None}, []
+
+def pictures(log, data):
+    """The first codec's calls in a log: [((case, place, packet, type), the
+    picture's bytes or None, whether the picture is new)]. An output that the
+    codec left alone is in the file too, once of each size."""
+    seen, at, out = {}, 0, []
     for name, calls in next(iter(order.load(log).values())).items():
-        for packet, kind, _, crc in calls:
-            if crc not in seen:
-                seen.add(crc)
-                out.append((name, packet, kind))
+        size = SIZE * (2 if "16 bits" in name else 3)
+        for place, (packet, kind, _, crc) in enumerate(calls):
+            new = (crc, size) not in seen
+            if new:
+                seen[crc, size] = data[at : at + size]
+                at += size
+            picture = seen[crc, size] if crc else None
+            out.append(((name, place, packet, kind), picture, new and bool(crc)))
+    if at != len(data):
+        sys.exit(f"{log} isn't the log of its pictures")
     return out
 
 
@@ -51,22 +60,20 @@ def main():
     with fat_image.Volume(work / "disk.img") as volume:
         real = volume.read_file("X/PICTURES.RAW")
         (work / "real.txt").write_bytes(volume.read_file("X/IV41ORD.TXT"))
-    pictures = firsts(work / "real.txt")
-    if pictures != firsts(ours_log):
-        sys.exit("the pictures appear after other packets: run order.py")
-    at, cases = 0, {}
-    for name, packet, kind in pictures:
-        # Civilization II's film is 320 by 240 too.
+    ours = {call: picture for call, picture, _ in pictures(ours_log, ours)}
+    cases = {}
+    for call, picture, new in pictures(work / "real.txt", real):
+        if not new:
+            continue
+        name, _, packet, kind = call
+        if ours[call] is None:
+            print(f"{name}: {packet} type {kind}: rust-dos has no picture")
+            continue
         bits = 16 if "16 bits" in name else 24
-        size = 320 * 240 * bits // 8
-        a, b = (channels(d[at : at + size], bits) for d in (real, ours))
-        at += size
-        apart = abs(a - b)
+        apart = abs(channels(picture, bits) - channels(ours[call], bits))
         cases.setdefault((name, kind), []).append((apart.mean(), apart.max()))
         if len(sys.argv) == 3:
             print(f"{name}: {packet} type {kind} mean {apart.mean():.2f} most {apart.max()}")
-    if at != len(real) or at != len(ours):
-        sys.exit("the files don't have the logs' pictures")
     for (name, kind), values in cases.items():
         means, most = zip(*values)
         print(

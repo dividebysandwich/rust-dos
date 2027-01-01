@@ -14,7 +14,8 @@ Two codecs convert a picture's colours differently, so their CRCs differ
 for the same one. The comparison gives each codec's pictures numbers as
 they first appear in its log, and compares those: whether the codecs give
 the same one of their pictures again, or a new one. pixels.py compares
-what is in the pictures. It compares the answers too.
+what is in the pictures. It compares the answers too, and of a case in
+which Windows' codec crashed, only the packets before that.
 """
 
 import re
@@ -66,6 +67,11 @@ def numbered(cases):
     }
 
 
+def cut(cases, real):
+    """`cases` with as many calls in each as `real` has."""
+    return {name: calls[: len(real[name])] for name, calls in cases.items()}
+
+
 def main():
     if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
@@ -76,23 +82,22 @@ def main():
             show(cases)
         return
     (ours,) = logs[1].values()
-    ours = numbered(ours)
     for codec, cases in logs[0].items():
-        real = numbered(cases)
-        if real.keys() != ours.keys():
+        real, here = numbered(cases), numbered(cut(ours, cases))
+        if real.keys() != here.keys():
             sys.exit("the logs aren't of the same calls")
-        pictures = [k for k in real if real[k][0] != ours[k][0]]
-        answers = [k for k in real if real[k][1] != ours[k][1]]
+        pictures = [k for k in real if real[k][0] != here[k][0]]
+        answers = [k for k in real if real[k][1] != here[k][1]]
         print(
             f"codec {codec}: of {len(real)} packets, {len(pictures)} give another "
             f"picture and {len(answers)} another answer"
         )
         for key in real:
-            if real[key] != ours[key]:
+            if real[key] != here[key]:
                 name, _, packet, kind = key
                 print(
                     f"    {name}: packet {packet}, type {kind}: picture and answer "
-                    f"{real[key]} there, {ours[key]} here"
+                    f"{real[key]} there, {here[key]} here"
                 )
 
 
