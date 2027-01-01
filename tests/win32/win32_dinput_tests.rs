@@ -126,6 +126,28 @@ impl Data {
         self.pointers.push((at + 20, list_at));
         at
     }
+
+    /// A DIACTIONFORMAT with `actions` (data, semantic, flags and the
+    /// name's address): its place, and that of the DIACTIONs.
+    fn action_map(&mut self, actions: &[(u32, u32, u32, u32)]) -> (u32, u32) {
+        let list: Vec<u32> = actions
+            .iter()
+            .flat_map(|&(data, semantic, flags, name)| {
+                [data, semantic, flags, name, 0, 0, 0, 0, 0, 0]
+            })
+            .collect();
+        let list_at = self.add(&words(&list));
+        let count = actions.len() as u32;
+        let (size, action_size, genre) = (328, 40, 0x0100_0000);
+        let mut format = words(&[size, action_size, 4 * count, count, 0]);
+        // The map's GUID, then the genre, the buffer's size and the axes'
+        // range.
+        format.extend(words(&[1, 2, 3, 4, genre, EVENT_ROOM, 0, 255, 0]));
+        format.resize(size as usize, 0);
+        let at = self.add(&format);
+        self.pointers.push((at + 16, list_at));
+        (at, list_at)
+    }
 }
 
 fn words(values: &[u32]) -> Vec<u8> {
@@ -643,36 +665,13 @@ fn directinput_8_reads_the_keyboard_through_an_action_map() {
     // DIPROPPOINTER of the second action.
     let app_data = d.add(&words(&[20, 16, 4, DIPH_BYOFFSET, 0]));
     // A mouse's button, A, Up, B with DIA_APPNOMAP, and C.
-    let list: Vec<u32> = [
-        (0x201, 0x8200_040C, 0),
-        (0x101, 0x8100_041E, 0),
-        (0x101, 0x8100_04C8, 0),
-        (0x102, 0x8100_0430, 4),
-        (0x103, 0x8100_042E, 0),
-    ]
-    .iter()
-    .flat_map(|&(data, semantic, flags)| [data, semantic, flags, 0, 0, 0, 0, 0, 0, 0])
-    .collect();
-    let actions = d.add(&words(&list));
-    let mut format = words(&[
-        328,
-        40,
-        20,
-        5,
-        0,
-        1,
-        2,
-        3,
-        4,
-        0x0100_0000,
-        EVENT_ROOM,
-        0,
-        255,
-        0,
+    let (map, actions) = d.action_map(&[
+        (0x201, 0x8200_040C, 0, 0),
+        (0x101, 0x8100_041E, 0, 0),
+        (0x101, 0x8100_04C8, 0, 0),
+        (0x102, 0x8100_0430, 4, 0),
+        (0x103, 0x8100_042E, 0, 0),
     ]);
-    format.resize(328, 0);
-    let map = d.add(&format);
-    d.pointers.push((map + 16, actions));
     let setup = Setup {
         guid,
         format: 0,
@@ -724,6 +723,35 @@ fn directinput_8_reads_the_keyboard_through_an_action_map() {
     let got: Vec<(u32, u32)> = r.events.iter().map(|e| (e.0, e.1)).collect();
     assert_eq!(got, [(4, 0x80), (4, 0), (12, 0x80), (8, 0x80)]);
     assert_eq!(r.app_data, [0x101, 0x101, 0x102, 0x101]);
+}
+
+/// EnumDevicesBySemantics refuses an action whose name can't be read, and
+/// the program gets no exception; BuildActionMap and SetActionMap take it
+/// (1 in fixtures/probe-dinput8-action-maps).
+#[test]
+fn an_action_whose_name_cannot_be_read_ends_no_program() {
+    let mut d = Data::new();
+    let guid = d.guid(0x6F1D_2B61, 0xD5A0, 0x11CF);
+    let iid = iid_8(&mut d);
+    let (map, _) = d.action_map(&[(0x101, 0x8100_041E, 0, 0x1234)]);
+    let setup = Setup {
+        guid,
+        format: 0,
+        state_size: 4,
+        properties: Vec::new(),
+        queries: Vec::new(),
+        eight: Some(Eight { iid, class: None }),
+        map: Some(map),
+    };
+    let (image, data) = program(&d, &setup);
+    let mut cpu = machine("keyboard-action-name", image);
+    let data = started(&mut cpu, data);
+    until_ready(&mut cpu, data, 1);
+    assert_eq!(word(&cpu, data, GIVEN), 0);
+    let r = read_sized(&mut cpu, data, 9, 4, 20);
+    let mut results = [0; 9];
+    results[1] = 0x8007_0057;
+    assert_eq!(r.results, results, "{:x?}", r.results);
 }
 
 #[test]

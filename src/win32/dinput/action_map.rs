@@ -481,8 +481,14 @@ pub fn enum_by_semantics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let name = cpu.bus.guest_read_32(a.at + A_NAME);
             // Windows reads an ANSI name as Unicode here, and refuses one
             // whose memory ends before 16 zero bits. That isn't done.
-            let unreadable = instance == 0 && name != 0 && !cpu.bus.guest_probe(name, 1, false);
-            if unreadable || (a.how != 0 && a.guid == Guid::default()) {
+            if instance == 0 && name != 0 && !cpu.bus.guest_probe(name, 1, false) {
+                // The call fails, and the program gets no exception (1 in
+                // the probe). A page that the system puts there stays
+                // faulted, and the call runs again after it.
+                cpu.bus.take_access_violation();
+                return Err(DIERR_INVALIDPARAM);
+            }
+            if a.how != 0 && a.guid == Guid::default() {
                 return Err(DIERR_INVALIDPARAM);
             }
         }
