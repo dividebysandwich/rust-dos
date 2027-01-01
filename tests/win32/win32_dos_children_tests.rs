@@ -1338,6 +1338,34 @@ fn a_program_with_windows_keeps_memory_beside_a_second_dos_box() {
     }
 }
 
+/// A DOS program that a batch file's console program starts has all of the
+/// memory that the Windows programs can do without, as one that a Windows
+/// program starts does: a game's launcher needs none while it waits.
+#[test]
+fn a_launchers_dos_program_has_all_the_memory() {
+    let launcher = Program {
+        start: Some("C:\\XMS.BAT"),
+        ms: 0,
+        ..CONSOLE
+    };
+    let lent = |test: &str, command: &'static str| {
+        let files = [
+            ("C.EXE", launcher.build()),
+            ("XMS.BAT", batch(&["rem"])),
+            ("B.BAT", batch(&["C"])),
+        ];
+        let mut m = machine(test, starter(command), &files);
+        assert!(!m.run_until(|_| false));
+        let lines = m.lines.lock().unwrap();
+        let line = lines.iter().find(|l| l.contains("XMS.BAT starts, with")).unwrap();
+        let (_, lent) = line.split_once('(').unwrap();
+        lent.split(' ').next().unwrap().parse::<u32>().unwrap()
+    };
+    let alone = lent("dos_child_memory_alone", "C:\\XMS.BAT");
+    let launched = lent("dos_child_memory_launched", "C:\\B.BAT");
+    assert!(launched > alone / 4 * 3, "{launched} of {alone} KB");
+}
+
 /// A batch file and a console program that start each other, until there is no
 /// memory for more: then all of them end. The sixth or so waited for ever for
 /// room on the one stack that the EXEC of each waited on, for those that

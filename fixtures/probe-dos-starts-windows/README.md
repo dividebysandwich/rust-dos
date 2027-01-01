@@ -179,11 +179,6 @@ The branch gives what Windows 98 SE gives, but for:
   which wrote nothing in Windows 98 SE (y6), and runs here as it does there
   without one (YB);
 - the room for variables, which grows without /E (j1, j2);
-- a pipe whose DOS program has ended, whose end ReadFile finds here. In
-  Windows 98 SE ReadFile didn't come back in a first run of p1, which had to
-  be stopped and whose log isn't kept. The probe asks PeekNamedPipe since,
-  which succeeds for the empty pipe on both, ended or not (p1, HP1 to HP3,
-  H5: "hasn't ended");
 - `BAD.EXE` in a batch file (x1), which goes on after it here;
 - STARTUPINFO's flags of i1, 1 there and 401h here, as both give the other
   programs with windows that a DOS program started, and the time that r9
@@ -204,6 +199,10 @@ and PAUSE takes a key if there is nothing. COMMAND.COM's lines end with the
 file, at a ^Z and at once with NUL, and what a line has past 127 characters
 is dropped. A program that gets a console of its own keeps an output that is
 NUL. AH=0Bh finds no character at a pipe's end, as at a file's (i2).
+ReadFile finds the end of a pipe whose DOS program has ended: the probe asks
+PeekNamedPipe, which succeeds for the empty pipe on both, ended or not (p1,
+HP1 to HP3, H5: "hasn't ended"). START keeps the blank before a redirection
+for every kind of program, and c9 shows it for a console program.
 
 DOS boxes run at once here only while they are in text mode and real mode,
 and the first one leaves 256 KB of conventional memory, since they share the

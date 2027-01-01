@@ -286,16 +286,20 @@ fn reclaim(cpu: &mut Cpu) {
 
 /// The DOS program running gets the memory that the Windows programs can do
 /// without again, unless each DOS program waits for a console program: half
-/// of it while a Windows program that one of them started runs beside it.
-/// Without it a DOS program that needs extended memory couldn't start after
-/// one with windows.
+/// of it while a Windows program that one of them started runs beside it. A
+/// console program that waits for a DOS program it started in its own DOS
+/// box, as a game's launcher does, needs none. Without it a DOS program
+/// that needs extended memory couldn't start after one with windows.
 fn lend_again(cpu: &mut Cpu) {
     let win32 = &cpu.bus.win32;
     let waits = |s: &Session| s.children.waits_for.is_some();
     if started(win32).all(waits) {
         return;
     }
-    let beside = started(win32).any(|s| waits(s) || s.children.beside(&win32.objects));
+    let goes_on = |root| started(win32).any(|s| !waits(s) && s.root(win32) == root);
+    let beside = started(win32).any(|s| {
+        s.children.beside(&win32.objects) || waits(s) && !goes_on(s.root(win32))
+    });
     let lent = if beside {
         memory::Pool::lend_half(&mut cpu.bus)
     } else {
