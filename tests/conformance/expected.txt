@@ -456,7 +456,7 @@ quartz/misc: failed misc.c:78 (x19)
 quartz/misc: failed misc.c:79 (x19)
 quartz/misc: skipped misc.c:83 (x19)
 quartz/referenceclock: referenceclock: 15 tests executed (0 marked as todo, 0 failures), 0 skipped.
-quartz/renderpin: renderpin: 50 tests executed (0 marked as todo, 0 failures), 0 skipped.
+quartz/renderpin: renderpin: 60 tests executed (0 marked as todo, 0 failures), 0 skipped.
 quartz/videorenderer: videorenderer: 0 tests executed (0 marked as todo, 0 failures), 0 skipped.
 shell32/progman_dde: progman_dde: 97 tests executed (0 marked as todo, 0 failures), 1 skipped.
 shell32/progman_dde: skipped progman_dde.c:119

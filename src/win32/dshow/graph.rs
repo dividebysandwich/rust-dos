@@ -221,6 +221,9 @@ pub struct Graph {
     /// the program's (render.rs), by its object, which it holds a
     /// reference on. 0 for none.
     pub source: Since<{ super::render::SAVED }, u32>,
+    /// Whether that stream was rendered while the graph ran: it doesn't
+    /// play until the graph has left that run.
+    pub late: Since<{ super::render::SAVED }, bool>,
 }
 
 /// The renderer's window as it was before full-screen mode: its style,
@@ -673,7 +676,11 @@ pub fn run(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Ok(moved(cpu, id, STATE_RUNNING));
         }
         let Some(i) = player else {
-            return Ok(moved(cpu, id, STATE_RUNNING));
+            let answer = moved(cpu, id, STATE_RUNNING);
+            if silent(cpu, id) {
+                queue(cpu, id, EC_COMPLETE, S_OK, 0);
+            }
+            return Ok(answer);
         };
         let (pos, to) = positions(cpu, i);
         if pos >= to {
@@ -692,6 +699,14 @@ pub fn run(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         Ok(moved(cpu, id, STATE_RUNNING))
     });
     filters_done(cpu, this, done)
+}
+
+/// Whether the graph `id` has a splitter whose sound goes nowhere, since
+/// Reconnect connected the source's pin anew (`filter::reconnect`). On
+/// Windows 98 SE its play is over at once, and it has no duration
+/// (fixtures/probe-dshow-render-pin).
+fn silent(cpu: &mut Cpu, id: u32) -> bool {
+    mci::graph_device(cpu, id).is_none() && graph(cpu, id).is_some_and(|g| *g.source != 0)
 }
 
 /// IMediaControl's move of the graph `this` to `state`, when it is a
@@ -846,6 +861,7 @@ fn set_state(cpu: &mut Cpu, id: u32, state: u32) {
         g.state = state;
         if state != STATE_RUNNING {
             g.complete_taken = false;
+            *g.late = false;
         }
         if state == STATE_STOPPED {
             settled(cpu, id);
@@ -1156,7 +1172,7 @@ fn wait_completion(cpu: &mut Cpu, id: u32, args: &[u32]) -> Option<u32> {
     let Some(g) = graph(cpu, id) else {
         return Some(E_POINTER);
     };
-    if g.state != STATE_RUNNING {
+    if g.state != STATE_RUNNING || *g.late {
         return Some(VFW_E_WRONG_STATE);
     }
     if linked {
@@ -1313,6 +1329,9 @@ fn source(cpu: &mut Cpu, this: u32) -> Result<(u32, Source, Arc<Media>), u32> {
         && let Some(m) = super::stream::stream_media(cpu, s)
     {
         return Ok((id, Source::Stream(s), m));
+    }
+    if silent(cpu, id) {
+        return Err(E_NOTIMPL);
     }
     Err(E_NOINTERFACE)
 }
@@ -2801,7 +2820,8 @@ crate::state_fields!(Graph {
     settles_at,
     started,
     newer,
-    source
+    source,
+    late
 });
 
 crate::state_fields!(FullScreen {

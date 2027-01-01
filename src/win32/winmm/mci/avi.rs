@@ -144,10 +144,31 @@ const WAVE_FORMAT_MPEG: u16 = 0x0050;
 const WAVE_FORMAT_MPEGLAYER3: u16 = 0x0055;
 
 /// Sound that DirectShow plays on Windows 98 SE, whether it plays here or
-/// not: CCITT G.711's A-law and u-law, TrueSpeech and GSM 6.10. For a film
-/// with such sound RenderFile answers S_OK there, and 40242h for one with
-/// MPEG audio of layer I (fixtures/probe-dshow-render-pin).
-const WINDOWS_PLAYS: [u16; 5] = [0x0006, 0x0007, 0x0022, 0x0031, WAVE_FORMAT_MPEGLAYER3];
+/// not, so that RenderFile answers S_OK for a film with it there, and
+/// 40242h for one with sound it doesn't play. CCITT G.711's A-law and
+/// u-law, TrueSpeech and GSM 6.10 were tried
+/// (fixtures/probe-dshow-render-pin). G.723.1 (42h), the four of L&H's
+/// (70h to 73h) and Indeo's (402h) also have an ACM codec there
+/// (fixtures/probe-acm-enum-convert), through which DirectShow plays the
+/// others.
+const WINDOWS_PLAYS: [u16; 11] = [
+    0x0006,
+    0x0007,
+    0x0022,
+    0x0031,
+    0x0042,
+    0x0070,
+    0x0071,
+    0x0072,
+    0x0073,
+    0x0402,
+    WAVE_FORMAT_MPEGLAYER3,
+];
+
+/// Pictures that Windows 98 SE has a video codec for and the emulator
+/// doesn't, by the lines of its `[drivers32]`
+/// (fixtures/probe-icinfo-drivers32): VDOnet's, H.261 and H.263.
+const WINDOWS_SHOWS: [&[u8; 4]; 3] = [b"VDOM", b"M261", b"M263"];
 
 /// The bytes of `c` in the file `d`.
 fn bytes<'a>(d: &'a [u8], c: &Chunk) -> &'a [u8] {
@@ -224,8 +245,12 @@ pub fn parse_for(d: &[u8], directshow: bool) -> Option<Media> {
             });
         }
     }
-    media.lacks_pictures =
-        media.frames == 0 && file.streams.iter().any(|s| s.kind() == VIDS && !s.chunks.is_empty());
+    let known = |s: &avi::Stream| {
+        let c = s.format.get(16..20).unwrap_or_default();
+        WINDOWS_SHOWS.iter().any(|w| w.eq_ignore_ascii_case(c))
+    };
+    media.lacks_pictures = media.frames == 0
+        && file.streams.iter().any(|s| s.kind() == VIDS && !s.chunks.is_empty() && !known(s));
     if let Some(s) = file.streams.iter().find(|s| s.kind() == AUDS) {
         media.audio = audio(d, s, directshow);
         let known = le16(&s.format, 0).is_some_and(|tag| WINDOWS_PLAYS.contains(&tag));
@@ -710,6 +735,7 @@ pub mod tests {
         let bih = bitmap_info(6, 4, 24, BI_RGB, &[]);
         for (tag, lacks) in [
             (0x0031u16, false),
+            (0x0042, false),
             (WAVE_FORMAT_MPEG, true),
             (0x1234, true),
             (WAVE_FORMAT_PCM, false),
@@ -720,6 +746,19 @@ pub mod tests {
             let m = parse_for(&file, true).unwrap();
             assert_eq!(m.audio.is_some(), tag == WAVE_FORMAT_PCM, "{tag:X}");
             assert_eq!((m.lacks_sound, m.lacks_pictures), (lacks, false), "{tag:X}");
+        }
+    }
+
+    /// The same of its pictures (40257h): Windows 98 SE has VDOnet's codec,
+    /// so a film of its plays its sound here with the answer S_OK.
+    #[test]
+    fn a_film_lacks_only_the_pictures_that_windows_lacks() {
+        for (codec, lacks) in [(b"vdom", false), (b"ZZZZ", true)] {
+            let bih = bitmap_info(6, 4, 24, u32::from_le_bytes(*codec), &[]);
+            let frames = [(vec![1, 2], true)];
+            let file = avi_file(&bih, &frames, &pcm_format(), &[0x80; 65], false);
+            let m = parse_for(&file, true).unwrap();
+            assert_eq!((m.frames, m.lacks_pictures), (0, lacks), "{codec:?}");
         }
     }
 

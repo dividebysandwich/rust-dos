@@ -608,4 +608,34 @@ System 16, weight 700, italic 0, charset 1: System, language info 0
   ExtTextOutA glyph FFFF, options 10 = 1, 40 pixels, 8D469FA5
   ExtTextOutW its glyphs = 1, 18044285
 a read-only matrix: FFFFFFFF
+  error 87
+more in Arial 16
+  the text with widths = 1, DAFD8614
+  its glyphs with widths = 1, DAFD8614
+  the text, clipped and opaque = 1, 36880413
+  its glyphs, clipped and opaque = 1, 36880413
+  a glyph past the last among them, opaque = 0, 1EA808C5
+  a glyph past the last among them = 0, 1EA808C5
+  the same with ExtTextOutW = 0, 1EA808C5
+  kerned, max 0 = 0, glyphs 8 fit 0: 0 0 0 0
+  kerned, max 1 = 0, glyphs 8 fit 0: 0 0 0 0
+  kerned, max 10 = 100008, glyphs 1 fit 1: 8 0 0 0
+  kerned, max 11 = 100008, glyphs 1 fit 1: 8 0 0 0
+  kerned, max 20 = 100010, glyphs 2 fit 2: 8 8 0 0
+  kerned, max 21 = 100010, glyphs 2 fit 2: 8 8 0 0
+  kerned, max 30 = 100019, glyphs 3 fit 3: 8 8 9 0
+  kerned, max 31 = 100019, glyphs 3 fit 3: 8 8 9 0
+  kerned, max 32 = 100019, glyphs 3 fit 3: 8 8 9 0
+  kerned, room for 3 = 100019, glyphs 3 fit 3: 8 8 9
+  two characters over filled arrays, flags 0 = 100012:
+    glyph 0024 class 01 text 41
+    glyph 0039 class 01 text 56
+    glyph EEEE class 77 text 77
+    glyph EEEE class 77 text 77
+  two characters over filled arrays, flags 80000 = 100012:
+    glyph 0024 class 01 text 41
+    glyph 0039 class 01 text 56
+    glyph EEEE class 77 text 77
+    glyph EEEE class 77 text 77
+  without results = 0
 done

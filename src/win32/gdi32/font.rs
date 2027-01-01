@@ -4202,8 +4202,10 @@ fn ext_text_out_of(
 fn ext_glyphs_out(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let bytes = bytes_of(cpu, args[5], args[6].checked_mul(2)?)?;
     let indices: Vec<u16> = bytes
-        .chunks_exact(2)
-        .map(|w| u16::from_le_bytes([w[0], w[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|w| u16::from_le_bytes(*w))
         .collect();
     let Some((_, f)) = font_of(cpu, args[0]) else {
         return Some(FALSE);
@@ -4715,7 +4717,9 @@ pub fn get_character_placement(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             .collect();
         cpu.bus.guest_write_bytes(r[6], &glyphs);
     }
-    cpu.bus.guest_write_32(results + 28, n as u32);
+    // Without one that fits, the number of glyphs stays that of the text.
+    let placed = if n == 0 { text.len().min(r[7] as usize) } else { n };
+    cpu.bus.guest_write_32(results + 28, placed as u32);
     cpu.bus.guest_write_32(results + 32, n as u32);
     if n == 0 {
         return Some(0);

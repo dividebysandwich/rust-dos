@@ -14,12 +14,13 @@
 //! `render_source`), with the pictures going to a renderer of the
 //! program's if the graph has one.
 //!
-//! Which calls the pin gets, in which order, and what Render returns are
-//! Windows 98 SE's (fixtures/probe-dshow-render-pin). Two things differ.
-//! The splitter reads the whole stream as it connects, where Windows
-//! reads the start then and the rest while it plays. And a pin that
-//! pushes sound of its own (MEDIATYPE_Audio) finds no renderer here,
-//! where Windows gives it its decoder and the DirectSound renderer.
+//! What Render returns is Windows 98 SE's, but for what the README of
+//! fixtures/probe-dshow-render-pin lists. Of the calls that the pin gets,
+//! some are left out or come in another order, as it says too: the
+//! splitter reads the whole stream as it connects, where Windows reads
+//! the start then and the rest while it plays. A pin that pushes sound of
+//! its own (MEDIATYPE_Audio) finds no renderer here, where Windows gives
+//! it its decoder and the DirectSound renderer.
 //!
 //! EnumFilters doesn't give the splitter, as it doesn't give RenderFile's
 //! (filters.rs). The program sees it as the filter of the pin that its
@@ -502,6 +503,7 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if let Some(g) = graph(cpu, id) {
                 g.joints.push(joint);
                 *g.source = splitter;
+                *g.late = g.state == filter::STATE_RUNNING;
             }
             if let Some((_, _, name)) = source(cpu, id)
                 && let Some(g) = graph(cpu, id)

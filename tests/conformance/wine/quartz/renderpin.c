@@ -506,6 +506,63 @@ static void test_release_running(void)
     ok(s.refs == 1, "%d references are left\n", s.refs);
 }
 
+/* A pin rendered while the graph runs plays from the next Run on, and one
+ * that Reconnect connected anew is silent, its play over at once. */
+static void test_late(void)
+{
+    IGraphBuilder *graph = new_graph();
+    IMediaControl *control = NULL;
+    IMediaEvent *event = NULL;
+    IMediaSeeking *seeking = NULL;
+    LONGLONG duration = 0;
+    long code = 0;
+    Source s;
+    HRESULT hr;
+
+    if (!graph) return;
+    init_source(&s, &MEDIATYPE_Stream, &MEDIASUBTYPE_WAVE, wav, sizeof wav);
+    IGraphBuilder_AddFilter(graph, &s.f, NULL);
+    IGraphBuilder_QueryInterface(graph, &IID_IMediaControl, (void **)&control);
+    IGraphBuilder_QueryInterface(graph, &IID_IMediaEvent, (void **)&event);
+    IGraphBuilder_QueryInterface(graph, &IID_IMediaSeeking, (void **)&seeking);
+    IMediaControl_Run(control);
+    hr = IGraphBuilder_Render(graph, &s.p);
+    if (hr == VFW_E_NO_AUDIO_HARDWARE)
+    {
+        skip("no sound device\n");
+        goto done;
+    }
+    ok(hr == S_OK, "Render failed with %08x\n", hr);
+    hr = IMediaEvent_WaitForCompletion(event, 10000, &code);
+    ok(hr == VFW_E_WRONG_STATE, "WaitForCompletion gave %08x\n", hr);
+    IMediaControl_Run(control);
+    hr = IMediaEvent_WaitForCompletion(event, 10000, &code);
+    ok(hr == VFW_E_WRONG_STATE, "after Run, WaitForCompletion gave %08x\n", hr);
+    IMediaControl_Stop(control);
+    IMediaControl_Run(control);
+    hr = IMediaEvent_WaitForCompletion(event, 10000, &code);
+    ok(hr == S_OK, "WaitForCompletion failed with %08x\n", hr);
+    ok(code == EC_COMPLETE, "the event is %ld\n", code);
+    IMediaControl_Stop(control);
+
+    hr = IGraphBuilder_Reconnect(graph, &s.p);
+    ok(hr == S_OK, "Reconnect failed with %08x\n", hr);
+    hr = IMediaSeeking_GetDuration(seeking, &duration);
+    ok(hr == E_NOTIMPL, "GetDuration gave %08x\n", hr);
+    IMediaControl_Run(control);
+    code = 0;
+    hr = IMediaEvent_WaitForCompletion(event, 10000, &code);
+    ok(hr == S_OK, "after Reconnect, WaitForCompletion failed with %08x\n", hr);
+    ok(code == EC_COMPLETE, "after Reconnect, the event is %ld\n", code);
+done:
+    IMediaControl_Stop(control);
+    IMediaSeeking_Release(seeking);
+    IMediaEvent_Release(event);
+    IMediaControl_Release(control);
+    IGraphBuilder_Release(graph);
+    ok(s.refs == 1, "%d references are left\n", s.refs);
+}
+
 START_TEST(renderpin)
 {
     CoInitialize(NULL);
@@ -514,6 +571,7 @@ START_TEST(renderpin)
     test_pins();
     test_play();
     test_release_running();
+    test_late();
     CloseHandle(wake);
     CoUninitialize();
 }

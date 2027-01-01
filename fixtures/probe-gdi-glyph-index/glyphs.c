@@ -178,6 +178,87 @@ static void font(const char *name, int height, int weight, int italic, int chars
     DeleteObject(f);
 }
 
+/* ExtTextOut's other arguments with indices, in Arial 16. */
+static void more_text(void) {
+    static const char text[] = "Bob AVA To";
+    static const int wide[10] = {20, 5, 30, 12, 12, 12, 12, 12, 12, 12};
+    RECT r = {2, 2, 30, 30};
+    GCP_RESULTSA g;
+    WORD glyphs[16];
+    BOOL ok;
+    memset(&g, 0, sizeof g);
+    memset(glyphs, 0, sizeof glyphs);
+    g.lStructSize = sizeof g;
+    g.lpGlyphs = (void *)glyphs;
+    g.nGlyphs = 16;
+    GetCharacterPlacementA(dc, text, 10, 0, &g, 0);
+#define SHOW(title, call)                \
+    PatBlt(dc, 0, 0, W, H, WHITENESS);   \
+    SetLastError(0xBEEF);                \
+    ok = call;                           \
+    GdiFlush();                          \
+    say("  %s = %d, %08lX", title, ok, hash((BYTE *)pixels, W * H * 4))
+    SHOW("the text with widths", ExtTextOutA(dc, 4, 4, 0, NULL, text, 10, wide));
+    SHOW("its glyphs with widths", ExtTextOutA(dc, 4, 4, ETO_GLYPH_INDEX, NULL, (void *)glyphs, 10, wide));
+    SetBkColor(dc, RGB(200, 100, 50));
+    SHOW("the text, clipped and opaque", ExtTextOutA(dc, 4, 4, ETO_CLIPPED | ETO_OPAQUE, &r, text, 10, NULL));
+    SHOW("its glyphs, clipped and opaque",
+         ExtTextOutA(dc, 4, 4, ETO_GLYPH_INDEX | ETO_CLIPPED | ETO_OPAQUE, &r, (void *)glyphs, 10, NULL));
+    glyphs[3] = 5000;
+    SHOW("a glyph past the last among them, opaque",
+         ExtTextOutA(dc, 4, 4, ETO_GLYPH_INDEX | ETO_OPAQUE, &r, (void *)glyphs, 10, NULL));
+    SetBkColor(dc, RGB(255, 255, 255));
+    SHOW("a glyph past the last among them", ExtTextOutA(dc, 4, 4, ETO_GLYPH_INDEX, NULL, (void *)glyphs, 10, NULL));
+    SHOW("the same with ExtTextOutW", ExtTextOutW(dc, 4, 4, ETO_GLYPH_INDEX, NULL, glyphs, 10, NULL));
+}
+
+/* GetCharacterPlacementA's other arguments, in Arial 16. */
+static void more_placement(void) {
+    static const char text[] = "AVAVAVAV";
+    GCP_RESULTSA r;
+    int dx[16], n, i;
+    char classes[16], shown[16];
+    WORD glyphs[16];
+    DWORD got;
+    for (n = 0; n < 9; n++) {
+        static const int maxima[9] = {0, 1, 10, 11, 20, 21, 30, 31, 32};
+        memset(&r, 0, sizeof r);
+        memset(dx, 0, sizeof dx);
+        r.lStructSize = sizeof r;
+        r.lpDx = dx;
+        r.lpGlyphs = (void *)glyphs;
+        r.nGlyphs = 8;
+        got = GetCharacterPlacementA(dc, text, 8, maxima[n], &r, GCP_MAXEXTENT | GCP_USEKERNING);
+        say("  kerned, max %d = %lX, glyphs %u fit %d: %d %d %d %d", maxima[n], got, r.nGlyphs, r.nMaxFit, dx[0], dx[1],
+            dx[2], dx[3]);
+    }
+    memset(&r, 0, sizeof r);
+    memset(dx, 0, sizeof dx);
+    r.lStructSize = sizeof r;
+    r.lpDx = dx;
+    r.lpGlyphs = (void *)glyphs;
+    r.nGlyphs = 3;
+    got = GetCharacterPlacementA(dc, text, 8, 0, &r, GCP_USEKERNING);
+    say("  kerned, room for 3 = %lX, glyphs %u fit %d: %d %d %d", got, r.nGlyphs, r.nMaxFit, dx[0], dx[1], dx[2]);
+    for (n = 0; n < 2; n++) {
+        memset(&r, 0, sizeof r);
+        memset(glyphs, 0xEE, sizeof glyphs);
+        memset(classes, 0x77, sizeof classes);
+        memset(shown, 0x77, sizeof shown);
+        r.lStructSize = sizeof r;
+        r.lpDx = dx;
+        r.lpOutString = shown;
+        r.lpClass = classes;
+        r.lpGlyphs = (void *)glyphs;
+        r.nGlyphs = 16;
+        got = GetCharacterPlacementA(dc, text, 2, 0, &r, n ? GCP_CLASSIN : 0);
+        say("  two characters over filled arrays, flags %X = %lX:", n ? GCP_CLASSIN : 0, got);
+        for (i = 0; i < 4; i++) say("    glyph %04X class %02X text %02X", glyphs[i], (BYTE)classes[i], (BYTE)shown[i]);
+    }
+    /* Last: the next such call ended the program on Windows 98. */
+    say("  without results = %lX", GetCharacterPlacementA(dc, text, 8, 0, NULL, 0));
+}
+
 int WINAPI WinMain(HINSTANCE i, HINSTANCE p, LPSTR c, int s) {
     BITMAPINFO b = {{sizeof(BITMAPINFOHEADER), W, -H, 1, 32, BI_RGB}};
     HBITMAP bm;
@@ -203,6 +284,10 @@ int WINAPI WinMain(HINSTANCE i, HINSTANCE p, LPSTR c, int s) {
         SelectObject(dc, f);
         SetLastError(0xBEEF);
         say("a read-only matrix: %lX", GetGlyphOutlineA(dc, 'B', GGO_BITMAP, &m, 0, NULL, &fixed));
+        say("  error %lu", GetLastError());
+        say("more in Arial 16");
+        more_text();
+        more_placement();
     }
     say("done");
     return 0;
