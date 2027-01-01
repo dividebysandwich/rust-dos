@@ -750,7 +750,7 @@ fn edit_line(
 pub(crate) fn read_console(cpu: &mut Cpu, count: usize, buffer: (u16, u16)) -> Option<Vec<u8>> {
     if cpu.con_pending.is_empty() && count > 0 {
         if cpu.host_console.as_ref().is_some_and(|c| c.input_ended)
-            && crate::keyboard::peek_keystroke(&mut cpu.bus).is_none()
+            && !crate::keyboard::keystroke_waiting(&mut cpu.bus)
         {
             return Some(Vec::new());
         }

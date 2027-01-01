@@ -3,6 +3,29 @@ use crate::cpu::{Cpu, CpuFlags};
 // BDA Address for Keyboard Shift Flags
 const BDA_SHIFT_FLAGS: usize = 0x0417;
 
+/// INT 16h AH=01h and 11h return with interrupts on, whatever the caller
+/// had, so a program that looks for a key with them off gets it. `flags` is
+/// where the caller's INT left its flags on the stack. A key whose IRQ 1
+/// that lets in is there for the next call, as on an Award BIOS. An AMI BIOS
+/// returns it in the same call. AH=00h and 10h return the caller's flag on
+/// both (fixtures/probe-keystroke-irq1). Windows 98's IO.SYS has an INT 16h
+/// of its own, which rust-dos doesn't have whatever its `dos_version`.
+///
+/// Under a V86 monitor of the guest's own too: the service ends with the
+/// BIOS's IRET there (`return_from_hle`), which takes the flag from the
+/// stack, or has the monitor take it where the monitor traps the IRET.
+pub fn return_with_interrupts_on(cpu: &mut Cpu, flags: u32) {
+    if !matches!(cpu.get_ah(), 0x01 | 0x11) {
+        return;
+    }
+    let on = CpuFlags::IF.bits() as u16;
+    if let Ok(stacked) = cpu.read_u16(crate::cpu::Seg::SS, flags)
+        && stacked & on == 0
+    {
+        let _ = cpu.write_u16(crate::cpu::Seg::SS, flags, stacked | on);
+    }
+}
+
 pub fn handle(cpu: &mut Cpu) {
     let ah = cpu.get_ah();
     if keyboard_settings(cpu, ah) {

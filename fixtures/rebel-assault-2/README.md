@@ -44,9 +44,10 @@ every fix.
   to Start Game in the main menu (61 s) and picks it and the pilot
   (63 and 69 s). In the chapter list it moves up to chapter 1 (75 s)
   and starts it (79 s). At 92 s the chapter's briefing film plays and
-  the plan presses Space, which pauses it. It presses Space again at
-  96, 99 and 102 s, then Esc at 105 s, and the last picture is at
-  110 s. Each picture is taken before that stop's keys.
+  the plan presses Space, which pauses it. Space at 96 s lets it go on,
+  at 99 s pauses it again and at 102 s lets it go on, then Esc at 105 s
+  ends it, and the flight is under way at 110 s. Each picture is taken
+  before that stop's keys.
 - **Setup:** `setup.conf`, with the configured folder as C: (copied)
   and the discs as D:. The answers are `activity.flips` from
   `/api/status` and `total` from `/api/exceptions`, and `audio_peak`
@@ -58,42 +59,80 @@ every fix.
   by loading another SS:ESP, and a thread calls real mode, so timer
   interrupts come in real mode while a protected-mode handler is on the
   client's own stack (#3456). `total` in `/api/exceptions` counts the
-  faults that went wrong there: none is right.
-- **Limits:** the briefing doesn't go on after the pause in any build
-  tried, with the built-in host or with `dpmi=false`: each Space shows
-  the next frame of the film and the pause holds (#3456). The scene
-  doesn't reach a mission.
+  faults that went wrong there: none is right. While paused, the game
+  waits for a key in DOS (INT 21h AH=08h) and has its INT 09h handler
+  only chain, and then has the handler keep the keys again. The pause
+  ends only if DOS returns the Space after that handler ran for it.
+- **Limits:** the flight isn't played.
+
+### The pause on a real DOS
+
+MS-DOS 7.1 (Windows 98 SE started to its DOS prompt) in 86Box 6.0, on the
+`dos` preset of `tools/game_86box.py` with 32 MB, the same discs and the
+same four files in `C:\REBEL2`. `serkey.asm` is a resident program that
+takes scan codes from COM1 and has the keyboard controller deliver them
+as IRQ 1, and `keys.py` sends them, so nothing is typed on the host's
+desktop. `AUTOEXEC.BAT` ends with `C:\SERKEY.COM`, `D:` and
+`REBEL2.EXE`, and the machine's `86box.cfg` gives COM1 a named pipe:
+
+    [Ports (COM & LPT)]
+    serial1_enabled = 1
+    serial1_device = pipe
+
+    [Named Pipe (COM) #1]
+    mode = 1
+    path = \\.\pipe\86Box\keys
+
+With the launcher up, one run of
+
+    python fixtures/rebel-assault-2/keys.py PIPE p wait:20000 \
+        esc wait:6000 esc wait:5000 space wait:5000 \
+        up wait:400 up wait:400 enter wait:6000 enter wait:6000 \
+        up wait:400 up wait:400 up wait:400 up wait:400 up wait:400 \
+        up wait:400 enter wait:13000 STEPS
+
+with `STEPS` as in this table, each followed by `shot:PID:FILE`, gave:
+
+| Keys | Picture |
+|---|---|
+| none yet | the briefing film plays |
+| `space wait:3000` | paused |
+| `wait:1000` | the same picture |
+| `space wait:2000` | the film plays |
+| `wait:1000` | a later scene of the film |
+| `space wait:3000` | paused |
+| `space wait:3000` | the film has gone on, and the screen is black |
+| `esc wait:5000` | the flight |
 
 ### Results
 
-Build: the #3595 branch at a00de30a, going by the commit that is built
-into the program. The log saved with the build shows all 22 of the
-workspace's packages compiled from one checkout, and none reused. The
-runner was at 98d9fa0e. The pictures show the launcher at 25 s, the
-intro and the opening film at 45 and 51 s, the top pilots at 56 s, the
-main menu and the pilot list to 69 s, the chapter list at 75 and 79 s,
-the briefing film at 92 s and the paused briefing from 96 s.
-`/api/exceptions` has a total of 0 at every stop. The same plan on main
-at f60ed916 draws the same pictures with the same audio peaks, but its
-total climbs from 72 at 96 s to 321 at 110 s (#3456).
+Build: #3456's fix, built from the source of 52c41d4c2. The pictures show
+the launcher at 25 s, the intro and the opening film at 45 and 51 s, the top
+pilots at 56 s, the main menu and the pilot list to 69 s, the chapter list
+at 75 and 79 s, the briefing film at 92 s, paused at 96 s, going on at 99 s,
+paused at 102 s, going on at 105 s, and the flight at 110 s. On main at
+d17e52a2a, without the fix, the briefing stays paused from 96 to 110 s, each
+Space shows the film's next frame, and Esc changes nothing.
+`/api/exceptions` has a total of 0 at every stop on both. With `dpmi=false`,
+both do the same.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
-| 25000 | 25000000000 | 2489414062 | `2826cf6cb8174971ee94a91db45da08a` | `817e2dabacce0d02c3d34c942f331418` | 0 |
-| 45000 | 45000000000 | 4228778752 | `485125c2f916b844f5130853ee1169dd` | `817e2dabacce0d02c3d34c942f331418` | 13554 |
-| 51000 | 51000000000 | 4751098112 | `38ae39b492d89d07f4f57ea50fbbe4ef` | `817e2dabacce0d02c3d34c942f331418` | 11487 |
-| 56000 | 56000000000 | 5178463151 | `e725cb3ab3d90f53ca458357a39ab54c` | `817e2dabacce0d02c3d34c942f331418` | 9611 |
-| 61000 | 61000000000 | 5612866625 | `f5f2a26b18a56642c27b484409ccaf7e` | `817e2dabacce0d02c3d34c942f331418` | 0 |
-| 63000 | 63000000000 | 5786949215 | `07640f1b0482bd1ed47e5d97ce57fb8a` | `817e2dabacce0d02c3d34c942f331418` | 0 |
-| 69000 | 69000000000 | 6310022774 | `f884fcd7ba95756fb21e8144e9b3c55d` | `817e2dabacce0d02c3d34c942f331418` | 0 |
-| 75000 | 75000000000 | 6832008847 | `20b14d6a1039e2f5e2ab6586c588acbb` | `817e2dabacce0d02c3d34c942f331418` | 0 |
-| 79000 | 79000000340 | 7180693737 | `d95eb0f3b7c7de044781afe1c45e1e0b` | `817e2dabacce0d02c3d34c942f331418` | 0 |
-| 92000 | 92000000000 | 8306485516 | `40b112b173ba9c089f0eed6911a26a78` | `817e2dabacce0d02c3d34c942f331418` | 9343 |
-| 96000 | 96000000010 | 8314230736 | `bb756f03247e89c3418442e93365db1a` | `817e2dabacce0d02c3d34c942f331418` | 3981 |
-| 99000 | 99000000010 | 8319850194 | `161c7da597e84321cad8229151e843f5` | `817e2dabacce0d02c3d34c942f331418` | 0 |
-| 102000 | 102000000010 | 8326114929 | `3bb24870cb17db636527cfec788a3293` | `817e2dabacce0d02c3d34c942f331418` | 0 |
-| 105000 | 105000000010 | 8332782825 | `360adac4bd2d062b1d41ca1f0cc0cffe` | `817e2dabacce0d02c3d34c942f331418` | 3698 |
-| 110000 | 110000000010 | 8336186667 | `360adac4bd2d062b1d41ca1f0cc0cffe` | `817e2dabacce0d02c3d34c942f331418` | 0 |
+| 25000 | 25000000000 | 2487714273 | `2826cf6cb8174971ee94a91db45da08a` | `817e2dabacce0d02c3d34c942f331418` | 0 |
+| 45000 | 45000001290 | 4223117818 | `2c1f002f33ae6547e6e675851d958e6f` | `817e2dabacce0d02c3d34c942f331418` | 12421 |
+| 51000 | 51000000140 | 4743421743 | `d181295cd3ac348a055e658d60820889` | `817e2dabacce0d02c3d34c942f331418` | 11857 |
+| 56000 | 56000000000 | 5168548137 | `e725cb3ab3d90f53ca458357a39ab54c` | `817e2dabacce0d02c3d34c942f331418` | 9615 |
+| 61000 | 61000000000 | 5602947120 | `f5f2a26b18a56642c27b484409ccaf7e` | `817e2dabacce0d02c3d34c942f331418` | 0 |
+| 63000 | 63000001710 | 5776574498 | `07640f1b0482bd1ed47e5d97ce57fb8a` | `817e2dabacce0d02c3d34c942f331418` | 0 |
+| 69000 | 69000000000 | 6299503025 | `af864fb0610711f9a274928dcc7ed1dd` | `817e2dabacce0d02c3d34c942f331418` | 0 |
+| 75000 | 75000000000 | 6820687470 | `1835a1e35ca37a0042131d63c2c96b3d` | `817e2dabacce0d02c3d34c942f331418` | 0 |
+| 79000 | 79000000000 | 7168788748 | `365845b78af1d1342429a2add5e6ac6b` | `817e2dabacce0d02c3d34c942f331418` | 0 |
+| 92000 | 92000000000 | 8293103223 | `40b112b173ba9c089f0eed6911a26a78` | `817e2dabacce0d02c3d34c942f331418` | 9343 |
+| 96000 | 96000000010 | 8302896536 | `161c7da597e84321cad8229151e843f5` | `817e2dabacce0d02c3d34c942f331418` | 3981 |
+| 99000 | 99000001510 | 8561950745 | `79094807bcea9b96fa6fec2dc9ab4b22` | `817e2dabacce0d02c3d34c942f331418` | 5468 |
+| 102000 | 102000000010 | 8572066545 | `8f1c39b9f43ce717450bf94c76dca284` | `817e2dabacce0d02c3d34c942f331418` | 4072 |
+| 105000 | 105000000390 | 8830577140 | `0d64af1a72c5ccf4c2d1dd6d534fcc5f` | `817e2dabacce0d02c3d34c942f331418` | 6962 |
+| 110000 | 110000001270 | 9256911826 | `9fd4826cc0564d5ea14886c2fa7be883` | `817e2dabacce0d02c3d34c942f331418` | 16969 |
 
 ## Scene: autodetect
 

@@ -29,6 +29,7 @@ mod int21_interrupts_tests;
 mod int21_reproduction;
 mod int21_test;
 mod ivt_tests;
+mod keystroke_irq_tests;
 mod load_exe_test;
 mod makeimg_tests;
 mod mcb_tests;

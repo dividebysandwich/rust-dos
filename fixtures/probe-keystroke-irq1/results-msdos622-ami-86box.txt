@@ -1,0 +1,28 @@
+off -- - 0000 0 . 0  
+off 01 K 3920 1 e 1  
+off 11 K 3920 1 e 1  
+off 00 K 3920 1 e 0  
+off 10 K 3920 1 e 0  
+off 0B K 00FF 1 e 0  
+off 06 K 0020 1 e 0  
+off 07 K 0020 1 e 0  
+off 08 K 0020 1 e 0  
+msk 01 - 0000 0 . 1  
+    unmasked K 1
+msk 11 - 0000 0 . 1  
+    unmasked K 1
+msk 0B - 0000 0 . 0  
+    unmasked K 1
+msk 06 - 0000 0 . 0  
+    unmasked K 1
+own 01 - 0000 1 e 1  
+own 11 - 0000 1 e 1  
+own 0B - 0000 1 e 0  
+own 06 - 0000 1 e 0  
+dur 00 K 3920 1 e 1  
+dur 10 K 3920 1 e 1  
+dur 07 K 0020 1 e 1  
+dur 08 K 0020 1 e 1  
+hdl 01 K 3920 1 e 1 -
+hdl 00 K 3920 1 e 0 -
+done

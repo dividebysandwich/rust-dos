@@ -286,9 +286,14 @@ impl Machine {
 
     /// Put the machine back as it was, as the DOS program ends: the mouse
     /// events that wait for the program's handler are dropped, and a call
-    /// of it that never returned is forgotten.
+    /// of it that never returned is forgotten. The keyboard and its
+    /// interrupt are on again at the keyboard controller, whose command
+    /// byte the program may have left otherwise: a console's line and the
+    /// next DOS program get a key only once its IRQ 1 came.
     fn put_back(self, cpu: &mut Cpu) {
         self.put(cpu);
+        cpu.bus.kbc.enable_keyboard();
+        cpu.bus.sync_keyboard_irq();
         cpu.bus.mouse.pending_callback_events = 0;
         crate::mouse::clear_callback_busy(&mut cpu.bus);
     }
@@ -1471,7 +1476,9 @@ fn terminate_last(cpu: &mut Cpu, code: u32) -> Option<()> {
     cpu.bus.set_a20(true);
     // The mouse events that wait for the program's handler go, as at its
     // end (`Machine::put_back`); the Windows programs' machine is the one
-    // they had in their turn.
+    // they had in their turn. The keyboard is on again, as there.
+    cpu.bus.kbc.enable_keyboard();
+    cpu.bus.sync_keyboard_irq();
     cpu.bus.mouse.pending_callback_events = 0;
     crate::mouse::clear_callback_busy(&mut cpu.bus);
     standard::drop_unused(cpu, &session);

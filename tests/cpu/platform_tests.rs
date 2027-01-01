@@ -269,10 +269,11 @@ fn a_key_on_its_way_to_the_bios_stays() {
     let mut cpu = cpu();
     key_event(&mut cpu.bus, 0x1E, false, true, None);
     keyboard_irq_handled(&mut cpu, |cpu| {
-        assert_eq!(int16_peek(cpu), Some(0x1E61), "IRQ 1 still in service");
+        assert_eq!(int16_peek(cpu), None, "the BIOS hasn't made the keystroke yet");
         bios_took_scan(&mut cpu.bus, 0x1E);
     });
     assert_eq!(BiosBuffer::keys(&mut cpu.bus), [0x1E61]);
+    assert_eq!(int16_peek(&mut cpu), Some(0x1E61));
 }
 
 /// A keystroke with no make code (a character typed as Alt and the keypad
@@ -470,9 +471,103 @@ fn a_full_keyboard_buffer_keeps_the_first_15_keys_and_reuses_a_freed_slot() {
     assert_eq!(read_key(&mut cpu), None);
 }
 
+/// A program that took a key's byte in a form the BIOS doesn't know (its
+/// keyboard controller doesn't translate the scan codes, so the A key
+/// sends 1Ch) leaves nothing of that key behind: the next key comes with
+/// its own IRQ 1, and INT 16h has it then.
+#[test]
+fn a_key_taken_untranslated_leaves_the_next_key_as_it_is() {
+    use rust_dos::keyboard::{deliver_key_down, key_event};
+    let mut cpu = cpu();
+    key_event(&mut cpu.bus, 0x1E, false, true, None);
+    cpu.bus.pic.acknowledge(1);
+    // What the program reads differs from the make code noted for the key.
+    cpu.bus.kbc.read_data();
+    cpu.bus.io_write(0x20, 0x20);
+    assert_eq!(int16_peek(&mut cpu), None, "the program took A");
+    cpu.bus.kbc.release();
+    cpu.bus.sync_keyboard_irq();
+    deliver_key_down(&mut cpu.bus, 0x3062, false);
+    assert_eq!(read_key(&mut cpu), Some(0x3062));
+    assert_eq!(read_key(&mut cpu), None);
+}
+
+/// A make code without a noted key (one past the 32 that are kept, or the
+/// web front end's Caps Lock) doesn't let the key that waits behind it
+/// through before that key's own IRQ 1.
+#[test]
+fn a_make_code_nobody_noted_leaves_the_key_behind_it_waiting() {
+    use rust_dos::keyboard::{bios_took_scan, key_event};
+    let mut cpu = cpu();
+    key_event(&mut cpu.bus, 0x1E, false, true, None);
+    bios_took_scan(&mut cpu.bus, 0x3A);
+    assert_eq!(int16_peek(&mut cpu), None, "A's IRQ 1 hasn't come");
+    bios_took_scan(&mut cpu.bus, 0x1E);
+    assert_eq!(read_key(&mut cpu), Some(0x1E61));
+}
+
+/// A program that ends, or that the front end closes, with the keyboard
+/// (command ADh) or its interrupt (bit 0 of the command byte) off at the
+/// keyboard controller leaves the prompt a keyboard that types: INT 16h
+/// has a key only once its IRQ 1 came.
+#[test]
+fn the_prompt_gets_keys_after_a_program_turned_the_keyboard_off() {
+    use rust_dos::keyboard::deliver_key_down;
+    let writes: [&[(u16, u8)]; 2] = [&[(0x64, 0xAD)], &[(0x64, 0x60), (0x60, 0x44)]];
+    for writes in writes {
+        let mut cpu = cpu();
+        cpu.load_shell();
+        for &(port, value) in writes {
+            cpu.bus.io_write(port, value);
+        }
+        cpu.load_shell();
+        deliver_key_down(&mut cpu.bus, 0x1E61, false);
+        assert_eq!(read_key(&mut cpu), Some(0x1E61), "after {writes:02X?}");
+    }
+}
+
+/// A state saved while the keyboard was still sending a key's make code
+/// (the CPU read the byte before it less than 0.3 ms ago) has the key's
+/// IRQ 1 come once it is loaded, so INT 16h gets the key.
+#[test]
+fn a_key_on_its_way_to_the_controller_comes_after_a_state_loads() {
+    use rust_dos::keyboard::{bios_took_scan, key_event};
+    use rust_dos::savestate::machine;
+    let mut cpu = cpu();
+    key_event(&mut cpu.bus, 0x2A, false, true, None); // left Shift
+    key_event(&mut cpu.bus, 0x1E, false, true, None); // A
+    cpu.bus.pic.acknowledge(1);
+    assert_eq!(cpu.bus.io_read(0x60), 0x2A);
+    bios_took_scan(&mut cpu.bus, 0x2A);
+    cpu.bus.io_write(0x20, 0x20);
+    assert_eq!(cpu.bus.pic.pending(), None, "A's make code is on its way");
+
+    let (state, _) = machine::save_parts(&cpu);
+    let mut loaded = Cpu::new(PathBuf::from("."));
+    machine::load(&mut loaded, &state).unwrap();
+    assert_eq!(read_key(&mut loaded), Some(0x1E41));
+}
+
+/// The BIOS's keyboard interrupt takes every byte the keyboard controller
+/// has, as at a program that leaves INT 09h to it: the scan codes.
+fn bios_takes_the_keys(cpu: &mut Cpu) -> Vec<u8> {
+    let mut codes = Vec::new();
+    while cpu.bus.pic.pending() == Some(1) {
+        cpu.bus.pic.acknowledge(1);
+        let code = cpu.bus.io_read(0x60);
+        rust_dos::keyboard::bios_took_scan(&mut cpu.bus, code);
+        cpu.bus.io_write(0x20, 0x20);
+        cpu.bus.kbc.release();
+        cpu.bus.sync_keyboard_irq();
+        codes.push(code);
+    }
+    codes
+}
+
 /// Check for a key before reading so an empty buffer never blocks.
 /// The enhanced calls keep the scan and character bytes intact.
 fn read_key(cpu: &mut Cpu) -> Option<u16> {
+    bios_takes_the_keys(cpu);
     cpu.set_ax(0x1100);
     rust_dos::interrupts::int16::handle(cpu);
     if cpu.get_cpu_flag(CpuFlags::ZF) {
@@ -569,11 +664,9 @@ fn f11_and_f12_send_their_make_codes_and_only_the_enhanced_reads_return_them() {
     let mut cpu = cpu();
     let f12 = lookup("f12").unwrap();
     apply_key(&mut cpu.bus, f12, 0, true);
-    assert_eq!(cpu.bus.kbc.read_data(), 0x58, "a game's own keyboard handler reads F12's make code");
-    cpu.bus.kbc.release();
     apply_key(&mut cpu.bus, f12, 0, false);
-    assert_eq!(cpu.bus.kbc.read_data(), 0xD8);
     apply_key(&mut cpu.bus, lookup("a").unwrap(), b'a', true);
+    assert_eq!(bios_takes_the_keys(&mut cpu), [0x58, 0xD8, 0x1E], "F12's codes, then A's");
 
     // INT 16h AH=11h and 10h see F12 first...
     cpu.set_ax(0x1100);
@@ -677,8 +770,9 @@ fn keys_type_in_the_keyboard_layout() {
     assert_eq!(press(&mut cpu, 0x0D, false), None);
     assert_eq!(press(&mut cpu, 0x2D, false), Some(0x0027));
     assert_eq!(read_key(&mut cpu), Some(0x2D78));
-    // The first key typed Z, but its make code is still the US Y key's.
-    assert_eq!(cpu.bus.kbc.read_data(), 0x15);
+    // The key that types Z still has the US Y key's make code.
+    key_event(&mut cpu.bus, 0x15, false, true, None);
+    assert_eq!(bios_takes_the_keys(&mut cpu), [0x15]);
 }
 
 #[test]

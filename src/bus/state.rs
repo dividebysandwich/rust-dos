@@ -1609,6 +1609,8 @@ impl Bus {
         self.schedule_rtc();
         self.kbc_release_at = None;
         self.kbc.after_load();
+        // With its IRQ 1, without which INT 16h never has the key.
+        self.sync_keyboard_irq();
         self.net.nic_changed();
         // What the machine last wrote into its SDA isn't what the state's
         // SDA holds: until the next DOS call writes it, nothing in it

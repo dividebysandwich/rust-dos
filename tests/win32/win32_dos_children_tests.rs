@@ -1628,6 +1628,42 @@ fn dos_console_input_reads_the_standard_input() {
     assert_eq!(machine.file("OUT.TXT"), "1abcdli\tne\r");
 }
 
+/// A DOS program that ends with the keyboard off at the keyboard controller
+/// (command ADh), by itself or with TerminateProcess, leaves the next DOS box
+/// a keyboard that types: DOS has a key only once its IRQ 1 came.
+#[test]
+fn a_dos_program_that_turned_the_keyboard_off_leaves_the_next_box_keys() {
+    let off = [0xB0, 0xAD, 0xE6, 0x64]; // MOV AL,ADh; OUT 64h,AL
+    let waits = vec![0xB4, 0x08, 0xCD, 0x21, 0xCD, 0x20]; // MOV AH,8; INT 21h; INT 20h
+    for (test, kill_after, rest) in [
+        ("dos_child_keyboard_off", None, &[0xCD, 0x20][..]), // INT 20h
+        ("dos_child_keyboard_off_killed", Some(500), &waits[..]),
+    ] {
+        let t = Program {
+            second: Some("C:\\B.BAT"),
+            kill_after,
+            ..starter("C:\\OFF.COM")
+        };
+        let lines = ["KEY", "echo a key>>C:\\LOG.TXT"];
+        let files = [
+            ("OFF.COM", [&off[..], rest].concat()),
+            ("KEY.COM", waits.clone()),
+            ("B.BAT", batch(&lines)),
+        ];
+        let mut machine = machine(test, t, &files);
+        assert!(machine.run_until(|m| m.log().contains("T got")), "{test}");
+        machine.run_for(1000);
+        assert!(!machine.log().contains("a key"), "{test}");
+        for down in [true, false] {
+            rust_dos::keyboard::key_event(&mut machine.cpu.bus, 0x1E, false, down, None);
+        }
+        // The last program ends with the key, and the shell may be back by
+        // then.
+        machine.run_until(|m| m.log().contains("a key"));
+        assert!(machine.log().contains("a key"), "{test}");
+    }
+}
+
 /// The commands of a COMMAND.COM with files as its standard handles: CON is
 /// the screen all the same, CLS leaves that alone, PAUSE, DATE and SORT read
 /// the file that the lines come from, and what a line has past its longest
