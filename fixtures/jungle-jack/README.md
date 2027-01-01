@@ -101,7 +101,7 @@ picture, and called a function through another null pointer. DOS has the
 vector in low memory (`fixtures/probe-dos-int0-vector/`), so the number is
 positive.
 
-Results of 48dcd1c7f (the same in two runs) and 113243c2a:
+Results of 48dcd1c7f (the same in two runs) and 5f24d8388:
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
