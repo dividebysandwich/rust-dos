@@ -125,11 +125,11 @@ const fn mant_dd(mant: u64) -> Dd {
 }
 
 /// How many parts of [1, 2) have a logarithm in `LOG2_AT`.
-const PARTS: usize = 64;
+const PARTS: usize = 128;
 
-/// The middle of the part `i`.
-const fn middle(i: usize) -> f64 {
-    1.0 + (2 * i + 1) as f64 / (2 * PARTS) as f64
+/// A number within 2^-8 of the reciprocal of everything in the part `i`.
+const fn reciprocal(i: usize) -> f64 {
+    1.0 / (1.0 + (2 * i + 1) as f64 / (2 * PARTS) as f64)
 }
 
 /// 1 / 1, 1 / 3, 1 / 5 and so on.
@@ -154,14 +154,18 @@ const INVERSE_FACTORIAL: [Dd; 30] = {
     t
 };
 
-/// The logarithm to base 2 of each part's middle.
-static LOG2_AT: [Dd; PARTS] = {
-    let mut t = [Dd(0.0, 0.0); PARTS];
+/// Each part's reciprocal, and the logarithm to base 2 of 1 over it.
+static LOG2_AT: [(f64, Dd); PARTS] = {
+    let mut t = [(0.0, Dd(0.0, 0.0)); PARTS];
     let mut i = 0;
     while i < PARTS {
-        // Below 1/3, whose 80th power is under 2^-126.
-        let c = middle(i);
-        t[i] = log2_ratio(Dd(c - 1.0, 0.0).div(Dd(c + 1.0, 0.0)), 40, 40);
+        let r = reciprocal(i);
+        // 1 / r = (1 + s) / (1 - s). s is below 1/3, whose 80th power is
+        // under 2^-126.
+        let (top, rest) = two_sum(1.0, -r);
+        let (below, left) = two_sum(1.0, r);
+        let s = Dd(top, rest).div(Dd(below, left));
+        t[i] = (r, series(s.mul(s), &ODD).mul(s).scale(1).mul(LOG2E));
         i += 1;
     }
     t
@@ -173,30 +177,17 @@ static POWER: [Dd; 65] = {
     let mut i = 0;
     while i < 65 {
         let x = Dd((i as f64 - 32.0) / 32.0, 0.0);
-        t[i] = expm1(x.mul(LN2), 30, 30).add(Dd(1.0, 0.0));
+        let t_i = x.mul(LN2);
+        t[i] = series(t_i, &INVERSE_FACTORIAL).mul(t_i).add(Dd(1.0, 0.0));
         i += 1;
     }
     t
 };
 
-/// The logarithm to base 2 of (1 + s) / (1 - s), from `terms` terms of the
-/// series of 2 * atanh(s). Those after the first `pairs` are so small that
-/// doubles hold what they add.
-const fn log2_ratio(s: Dd, terms: usize, pairs: usize) -> Dd {
-    let s2 = s.mul(s);
-    series(s2, &ODD, terms, pairs).mul(s).scale(1).mul(LOG2E)
-}
-
-/// The sum of `terms` of the coefficients `c`, each times a power of `x`
-/// from 0 on, the first `pairs` of them worked out on pairs of doubles.
-const fn series(x: Dd, c: &[Dd], terms: usize, pairs: usize) -> Dd {
-    let mut k = terms - 1;
-    let mut last = c[k].0;
-    while k > pairs {
-        k -= 1;
-        last = last * x.0 + c[k].0;
-    }
-    let mut sum = if k == terms - 1 { c[k] } else { Dd(last, 0.0) };
+/// The sum of the coefficients `c`, each times a power of `x` from 0 on.
+const fn series(x: Dd, c: &[Dd]) -> Dd {
+    let mut k = c.len() - 1;
+    let mut sum = c[k];
     while k > 0 {
         k -= 1;
         sum = sum.mul(x).add(c[k]);
@@ -204,9 +195,52 @@ const fn series(x: Dd, c: &[Dd], terms: usize, pairs: usize) -> Dd {
     sum
 }
 
-/// e^t - 1, from `terms` terms of its series, as `log2_ratio`.
-const fn expm1(t: Dd, terms: usize, pairs: usize) -> Dd {
-    series(t, &INVERSE_FACTORIAL, terms, pairs).mul(t)
+/// `z` + `half` * `z`^2 + `rest` * `z`^3 for a small `z`. `rest` and its
+/// product are doubles: for |z| <= 2^-7 they come to less than 2^-15 of
+/// the sum, so what the doubles leave out of them is about 2^-66 of it.
+#[inline]
+fn cubic(z: Dd, half: f64, rest: f64) -> Dd {
+    let (q, e) = two_prod(z.0, z.0);
+    let e = e + 2.0 * z.0 * z.1;
+    // z^2 * half, exact since `half` is 1/2 or -1/2.
+    let (s, t) = quick_two_sum(z.0, q * half);
+    let low = t + (z.1 + e * half + q * z.0 * rest);
+    let (s, t) = quick_two_sum(s, low);
+    Dd(s, t)
+}
+
+/// The logarithm to base 2 of 1 + `z`, |z| <= 2^-7.
+fn log2_1p(z: Dd) -> Dd {
+    // 1/3 - z/4 + z^2/5 and so on. The next term is below 2^-70 of z.
+    const C: [f64; 7] = [
+        1.0 / 3.0,
+        -1.0 / 4.0,
+        1.0 / 5.0,
+        -1.0 / 6.0,
+        1.0 / 7.0,
+        -1.0 / 8.0,
+        1.0 / 9.0,
+    ];
+    let rest = C.iter().rev().fold(0.0, |sum, c| sum * z.0 + c);
+    cubic(z, -0.5, rest).mul(LOG2E)
+}
+
+/// 2^`x` - 1, |x| <= 2^-6.
+fn exp2_small(x: Dd) -> Dd {
+    // 1/3! + t/4! + t^2/5! and so on, |t| < 2^-6.5. The next term is below
+    // 2^-74 of t.
+    const C: [f64; 7] = [
+        1.0 / 6.0,
+        1.0 / 24.0,
+        1.0 / 120.0,
+        1.0 / 720.0,
+        1.0 / 5040.0,
+        1.0 / 40320.0,
+        1.0 / 362_880.0,
+    ];
+    let t = x.mul(LN2);
+    let rest = C.iter().rev().fold(0.0, |sum, c| sum * t.0 + c);
+    cubic(t, 0.5, rest)
 }
 
 /// `v` * 2^`scale`, which isn't 0, rounded to a register as rounding field
@@ -324,21 +358,19 @@ fn round(v: Dd, scale: i32, rc: u16) -> Rounded {
 /// The logarithm to base 2 of `m` * 2^`e`, `m` in [1, 2).
 fn log2(m: Dd, e: i32) -> Dd {
     // Beside a power of two the series gives the logarithm alone, so that
-    // a small one keeps its bits: |s| < 2^-7 either way.
-    if m.0 < 1.0 + 1.0 / 64.0 {
-        let s = m.add(Dd(-1.0, 0.0)).div(m.add(Dd(1.0, 0.0)));
-        return Dd(e as f64, 0.0).add(log2_ratio(s, 8, 4));
+    // a small one keeps its bits.
+    if m.0 < 1.0 + 1.0 / 128.0 {
+        return Dd(e as f64, 0.0).add(log2_1p(m.add(Dd(-1.0, 0.0))));
     }
-    if m.0 > 2.0 - 1.0 / 32.0 {
-        let s = m.add(Dd(-2.0, 0.0)).div(m.add(Dd(2.0, 0.0)));
-        return Dd((e + 1) as f64, 0.0).add(log2_ratio(s, 8, 4));
+    if m.0 > 2.0 - 1.0 / 64.0 {
+        let z = m.add(Dd(-2.0, 0.0)).scale(-1);
+        return Dd((e + 1) as f64, 0.0).add(log2_1p(z));
     }
-    // |s| < 2^-8.
-    let i = ((m.0 - 1.0) * PARTS as f64) as usize;
-    let c = middle(i);
-    let s = m.add(Dd(-c, 0.0)).div(m.add(Dd(c, 0.0)));
-    let whole = Dd(e as f64, 0.0).add(LOG2_AT[i]);
-    whole.add(log2_ratio(s, 7, 4))
+    let (r, log) = LOG2_AT[((m.0 - 1.0) * PARTS as f64) as usize];
+    // m * r - 1. The product is so near 1 that taking 1 off is exact.
+    let (p, left) = two_prod(m.0, r);
+    let (h, l) = quick_two_sum(p - 1.0, left + m.1 * r);
+    Dd(e as f64, 0.0).add(log).add(log2_1p(Dd(h, l)))
 }
 
 /// A number times `y`, signs and exponents included.
@@ -375,9 +407,7 @@ pub fn ylog2xp1(x: Ext, y: Ext, rc: u16) -> Option<Rounded> {
     }
     let v = sign(mant_dd(x.mant).scale(x.exp));
     if x.exp < -7 {
-        // 1 + x = (1 + s) / (1 - s) for s = x / (2 + x).
-        let s = v.div(v.add(Dd(2.0, 0.0)));
-        return Some(times(log2_ratio(s, 8, 4), y, rc));
+        return Some(times(log2_1p(v), y, rc));
     }
     let sum = v.add(Dd(1.0, 0.0));
     let e = (sum.0.to_bits() >> 52) as i32 - 1023;
@@ -401,12 +431,12 @@ pub fn exp2m1(x: Ext, rc: u16) -> Option<Rounded> {
     // 2^(j/32) * 2^r - 1, and for a small x the series alone, which keeps
     // its bits: |r| <= 2^-6 either way.
     if x.exp < -6 {
-        return Some(round(expm1(v.mul(LN2), 13, 7), 0, rc));
+        return Some(round(exp2_small(v), 0, rc));
     }
     let j = (v.0 * 32.0 + 32.5) as usize;
     let r = v.add(Dd(1.0 - j as f64 / 32.0, 0.0));
     let power = POWER[j];
-    let small = expm1(r.mul(LN2), 13, 7);
+    let small = exp2_small(r);
     let v = power.add(Dd(-1.0, 0.0)).add(power.mul(small));
     Some(round(v, 0, rc))
 }
