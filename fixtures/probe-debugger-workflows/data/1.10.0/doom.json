@@ -1,0 +1,141 @@
+{
+  "metadata": {
+    "rust_sha256": "fd570c3f0bc29dd90388acc42b736cd97f701310237a9efb29159b2875ac61cc",
+    "dosbox_sha256": "df2080bcd2e65aa8a8511ca0692d45d9b9f5355d673a83967c4abdab9672c47e",
+    "shim_sha256": "f4c62b6efd8862137ab2e1698a2cd896f04292d7b17d93bf8b48db95b497aad0",
+    "doom_exe_sha256": "4970b0d1fefa45836a5723777d2bb41e7932965782678aca6c2bbeec705b38d4",
+    "doom_wad_sha256": "6fdf361847b46228cfebd9f3af09cd844282ac75f3edbb61ca4cb27103ce2e7f",
+    "rounds": 3,
+    "methods": {
+      "rust-batch": "whole run including startup",
+      "rust-debug": "entry-to-completion",
+      "dosbox-agent": "entry-to-exit"
+    }
+  },
+  "runs": [
+    {
+      "path": "rust-batch",
+      "wall_ms": 2145.882,
+      "background_cpu_s_lower_bound": 6.85,
+      "exit_code": 1,
+      "timedemo_verified": true,
+      "timedemo_gametics": 1710,
+      "completion_validation": "stdout_marker",
+      "round": 1
+    },
+    {
+      "path": "dosbox-agent",
+      "wall_ms": 9062.592,
+      "background_cpu_s_lower_bound": 18.44,
+      "exit_state": "exited",
+      "guest_exit_code": 1,
+      "guest_exit_observed": true,
+      "timedemo_verified": false,
+      "completion_validation": "exit_only_no_completion_marker",
+      "audio_driver": "coreaudio",
+      "video_driver": "dummy",
+      "round": 1
+    },
+    {
+      "path": "rust-debug",
+      "wall_ms": 19836.507,
+      "background_cpu_s_lower_bound": 37.66,
+      "timedemo_exit_observed": true,
+      "timedemo_verified": true,
+      "timedemo_gametics": 1710,
+      "completion_validation": "screen_text_marker",
+      "guest_exit_code": 1,
+      "icount_entry": 11,
+      "icount_end": 2023457897,
+      "icount_delta": 2023457886,
+      "audio_driver": "null",
+      "program_at_end": "",
+      "round": 1
+    },
+    {
+      "path": "rust-debug",
+      "wall_ms": 19887.119,
+      "background_cpu_s_lower_bound": 39.69,
+      "timedemo_exit_observed": true,
+      "timedemo_verified": true,
+      "timedemo_gametics": 1710,
+      "completion_validation": "screen_text_marker",
+      "guest_exit_code": 1,
+      "icount_entry": 11,
+      "icount_end": 1967542674,
+      "icount_delta": 1967542663,
+      "audio_driver": "null",
+      "program_at_end": "",
+      "round": 2
+    },
+    {
+      "path": "dosbox-agent",
+      "wall_ms": 9572.752,
+      "background_cpu_s_lower_bound": 21.58,
+      "exit_state": "exited",
+      "guest_exit_code": 1,
+      "guest_exit_observed": true,
+      "timedemo_verified": false,
+      "completion_validation": "exit_only_no_completion_marker",
+      "audio_driver": "coreaudio",
+      "video_driver": "dummy",
+      "round": 2
+    },
+    {
+      "path": "rust-batch",
+      "wall_ms": 2080.185,
+      "background_cpu_s_lower_bound": 4.09,
+      "exit_code": 1,
+      "timedemo_verified": true,
+      "timedemo_gametics": 1710,
+      "completion_validation": "stdout_marker",
+      "round": 2
+    },
+    {
+      "path": "rust-batch",
+      "wall_ms": 2032.413,
+      "background_cpu_s_lower_bound": 5.9,
+      "exit_code": 1,
+      "timedemo_verified": true,
+      "timedemo_gametics": 1710,
+      "completion_validation": "stdout_marker",
+      "round": 3
+    },
+    {
+      "path": "dosbox-agent",
+      "wall_ms": 9253.418,
+      "background_cpu_s_lower_bound": 21.44,
+      "exit_state": "exited",
+      "guest_exit_code": 1,
+      "guest_exit_observed": true,
+      "timedemo_verified": false,
+      "completion_validation": "exit_only_no_completion_marker",
+      "audio_driver": "coreaudio",
+      "video_driver": "dummy",
+      "round": 3
+    },
+    {
+      "path": "rust-debug",
+      "wall_ms": 19785.355,
+      "background_cpu_s_lower_bound": 49.53,
+      "timedemo_exit_observed": true,
+      "timedemo_verified": true,
+      "timedemo_gametics": 1710,
+      "completion_validation": "screen_text_marker",
+      "guest_exit_code": 1,
+      "icount_entry": 11,
+      "icount_end": 2070582789,
+      "icount_delta": 2070582778,
+      "audio_driver": "null",
+      "program_at_end": "",
+      "round": 3
+    }
+  ],
+  "medians_ms": {
+    "rust-batch": 2080.185,
+    "rust-debug": 19836.507
+  },
+  "unverified_paths": [
+    "dosbox-agent"
+  ]
+}

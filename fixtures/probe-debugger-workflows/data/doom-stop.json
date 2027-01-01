@@ -1,0 +1,16 @@
+{
+  "session_id": "ses-1",
+  "state": "exited",
+  "state_revision": 2,
+  "stop_reason": {
+    "guest_exit": {
+      "parent_psp": "0x0701",
+      "psp": "0x0814",
+      "requested_exit_code": 1,
+      "resident": false,
+      "source": "DOS_Terminate",
+      "stage": "after-process-cleanup"
+    },
+    "kind": "guest_exit"
+  }
+}

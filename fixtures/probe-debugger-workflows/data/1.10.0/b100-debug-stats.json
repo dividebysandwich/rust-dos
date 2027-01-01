@@ -1,0 +1,100 @@
+{
+  "req": 137,
+  "audio": {
+    "gus_synth": {
+      "gains": 48,
+      "voice_frames": 0
+    },
+    "speaker_parts": 478,
+    "speaker_parts_held": 6065
+  },
+  "audio_driver": "null",
+  "core": "auto",
+  "decode_cache_hit_rate": 1.0,
+  "dynrec": {
+    "blocks": 0,
+    "calls": null,
+    "code_bytes": 0,
+    "deadline": 0,
+    "executed": 0,
+    "exits": {},
+    "flushes": 0,
+    "instructions": 0,
+    "links": 0,
+    "live_blocks": 0,
+    "native": 0,
+    "return_misses": 0,
+    "runs": 0,
+    "smc": 0,
+    "stale": 0,
+    "watched": 0
+  },
+  "emulated_mips": 113.16,
+  "fps": 60.0,
+  "fps_cap": {
+    "dropped_ms": 0.0,
+    "held": 0,
+    "late": 0,
+    "reanchors": 0,
+    "shown": 0
+  },
+  "frame": {
+    "cpu_use": 76.6,
+    "emulated_speed": 1.0,
+    "fps": 4.0,
+    "halted": 10.5,
+    "recompiled": 0.0,
+    "refresh_hz": 70.1,
+    "render_ms": 0.05
+  },
+  "frame_times": {
+    "frames": 139,
+    "longest_ms": 19.61,
+    "p50_ms": 16.65,
+    "p90_ms": 17.37,
+    "p99_ms": 19.45,
+    "seconds": 2.32023
+  },
+  "idle_skip": {
+    "arms": 2,
+    "backed_off": 0,
+    "costly": 0,
+    "cut": 1,
+    "failed_by": {},
+    "failure": "",
+    "failures": 0,
+    "heads": [
+      {
+        "arms": 2,
+        "at": "F000:00001020",
+        "cut": 1,
+        "failure": "",
+        "failures": 0,
+        "pe": true,
+        "proofs": 0,
+        "starts": 1
+      }
+    ],
+    "modelled": 0,
+    "proofs": 0,
+    "proving": 0,
+    "shaped": 0,
+    "skipped": 0,
+    "starts": 1
+  },
+  "instructions": 200020520,
+  "mips": 134.44,
+  "recompiler": false,
+  "state_seq": 6,
+  "stop_seq": null,
+  "voodoo_renderer": null,
+  "win32_calls": {
+    "caller_reads": 0,
+    "calls": 0,
+    "device_polls": 0,
+    "device_reads": 0,
+    "mapping_sweeps": 0,
+    "traced": 0,
+    "with_mappings": 0
+  }
+}
