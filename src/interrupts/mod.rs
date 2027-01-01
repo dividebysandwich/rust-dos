@@ -140,10 +140,10 @@ pub fn return_from_hle(cpu: &mut Cpu, vector: u8) {
 /// 8259A data sheet, "Fully Nested Mode"): a timer's handler that calls
 /// DOS before that isn't interrupted by them.
 ///
-/// Under a V86 monitor of the guest's own, only with IOPL 3, which EMM386
-/// gives DOS (fixtures/probe-keystroke-irq1): the processor's interrupt flag
-/// is the program's there. Below that the monitor keeps the program's flag,
-/// and an interrupt that waits for it isn't let in here.
+/// Under a V86 monitor of the guest's own, only with IOPL 3, where the
+/// processor's interrupt flag is the program's. Below that the monitor keeps
+/// the program's flag, and an interrupt that waits for it isn't let in here,
+/// for want of a probe under such a monitor (#5801).
 pub fn let_interrupts_in(cpu: &mut Cpu) -> bool {
     let bus = &cpu.bus;
     if !bus.interrupt_requested()

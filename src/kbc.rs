@@ -201,10 +201,10 @@ impl Kbc {
 
     /// Let the keyboard send, with IRQ 1 for its bytes, whatever a program
     /// that ended left in the command byte. This is rust-dos's own choice:
-    /// MS-DOS leaves the byte as it is (fixtures/probe-keystroke-irq1). A
-    /// byte that came while the interrupt was off asks for it now, which a
-    /// write of the command byte doesn't do: no other byte comes until it is
-    /// read.
+    /// MS-DOS leaves a keyboard that a program turned off as it is
+    /// (fixtures/probe-keystroke-irq1). A byte that came while the interrupt
+    /// was off asks for it now, which a write of the command byte doesn't do
+    /// here, nor in 86Box: no other byte comes until it is read.
     pub fn enable_keyboard(&mut self) {
         let waits = self.output.is_some() && !self.output_aux;
         if waits && self.command_byte & CMD_KBD_IRQ == 0 {

@@ -492,6 +492,20 @@ fn a_key_taken_untranslated_leaves_the_next_key_as_it_is() {
     assert_eq!(read_key(&mut cpu), None);
 }
 
+/// A make code without a noted key (one past the 32 that are kept, or the
+/// web front end's Caps Lock) doesn't let the key that waits behind it
+/// through before that key's own IRQ 1.
+#[test]
+fn a_make_code_nobody_noted_leaves_the_key_behind_it_waiting() {
+    use rust_dos::keyboard::{bios_took_scan, key_event};
+    let mut cpu = cpu();
+    key_event(&mut cpu.bus, 0x1E, false, true, None);
+    bios_took_scan(&mut cpu.bus, 0x3A);
+    assert_eq!(int16_peek(&mut cpu), None, "A's IRQ 1 hasn't come");
+    bios_took_scan(&mut cpu.bus, 0x1E);
+    assert_eq!(read_key(&mut cpu), Some(0x1E61));
+}
+
 /// A program that ends, or that the front end closes, with the keyboard
 /// (command ADh) or its interrupt (bit 0 of the command byte) off at the
 /// keyboard controller leaves the prompt a keyboard that types: INT 16h

@@ -307,6 +307,7 @@ fn made(bus: &mut Bus, scan: u8, count: usize) {
         for _ in 0..count {
             bus.keyboard_buffer.pop_back();
         }
+        bus.kbd.unseen = bus.kbd.unseen.saturating_sub(count);
         return;
     }
     bus.kbd.made.push_back(Made {
@@ -321,6 +322,13 @@ fn made(bus: &mut Bus, scan: u8, count: usize) {
 fn pop_made(bus: &mut Bus) -> Option<u8> {
     bus.kbd.read = false;
     bus.kbd.made.pop_front().map(|made| made.count)
+}
+
+/// `pop_made` for the make code `scan`, if the first entry is its own (or
+/// doesn't say, from an old state). One past `MADE_KEPT` has none.
+fn pop_made_of(bus: &mut Bus, scan: u8) -> Option<u8> {
+    let first = bus.kbd.made.front()?.scan;
+    (first == scan || first == 0).then(|| pop_made(bus))?
 }
 
 /// The CPU read `byte` from the keyboard controller's output buffer (port
@@ -432,7 +440,7 @@ pub fn bios_took_scan(bus: &mut Bus, scan: u8) {
         bus.guest_write_16(RESET_FLAG, 0x1234);
         bus.reset_requested = true;
     }
-    let Some(count) = pop_made(bus) else { return };
+    let Some(count) = pop_made_of(bus, scan) else { return };
     for _ in 0..count {
         let Some(&key) = bus.keyboard_buffer.front() else { break };
         if !BiosBuffer::push(bus, key) {
@@ -482,7 +490,7 @@ fn bios_dropped_scan(bus: &mut Bus, scan: u8) {
     if bios_keystrokes(bus) || scan == 0 || scan >= 0x80 {
         return;
     }
-    let Some(count) = pop_made(bus) else { return };
+    let Some(count) = pop_made_of(bus, scan) else { return };
     for _ in 0..count {
         if bus.keyboard_buffer.pop_front().is_none() {
             break;

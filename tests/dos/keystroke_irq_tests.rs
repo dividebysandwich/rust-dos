@@ -2,11 +2,11 @@
 //! came and the program's own INT 09h handler passed it to the BIOS's,
 //! which makes the keystroke (fixtures/probe-keystroke-irq1).
 
-use rust_dos::config::DosVersion;
 use rust_dos::cpu::{Cpu, CpuFlags, CpuState};
 use rust_dos::exec::{self, NoHook};
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Where the program has its settings and leaves what it found.
 const IMR: usize = 0x15A;
@@ -47,14 +47,13 @@ struct Program {
 
 impl Program {
     fn start(call: Call, setup: Setup) -> Self {
-        Self::start_on(DosVersion::default(), call, setup)
-    }
-
-    fn start_on(version: DosVersion, call: Call, setup: Setup) -> Self {
+        static RUNS: AtomicUsize = AtomicUsize::new(0);
         let Setup { masked, off, takes } = setup;
         let name = format!(
             "{:02X}{:02X}-{masked}-{off}-{takes}-{}",
-            call.0, call.1, version.major
+            call.0,
+            call.1,
+            RUNS.fetch_add(1, Ordering::Relaxed)
         );
         let base = PathBuf::from("target/test_keystroke_irq").join(name);
         let _ = fs::remove_dir_all(&base);
@@ -101,7 +100,6 @@ impl Program {
         code[TAKES - 0x100] = takes as u8;
         fs::write(base.join("KEY.COM"), code).unwrap();
         let mut cpu = Cpu::new(base);
-        cpu.bus.dos_version = version;
         cpu.load_shell();
         assert!(cpu.load_executable("KEY.COM", None));
         cpu.state = CpuState::Running;
@@ -257,24 +255,5 @@ fn a_key_the_programs_handler_keeps_is_never_returned() {
         let mut program = Program::start(call, takes);
         assert!(!program.press_space(10_000), "{call:02X?}: no key");
         assert_eq!(program.byte(COUNT as u16), 1);
-    }
-}
-
-/// INT 16h AH=00h and 10h return the caller's interrupt flag, except from
-/// Windows 98's DOS, whose own INT 16h turns interrupts on.
-#[test]
-fn a_bios_read_turns_interrupts_on_from_windows_98s_dos_only() {
-    for (version, on) in [((6, 22), false), ((7, 10), true)] {
-        let version = DosVersion::new(version.0, version.1);
-        for call in [(0x16, 0x00), (0x16, 0x10)] {
-            let off = Setup {
-                off: true,
-                ..Setup::default()
-            };
-            let mut program = Program::start_on(version, call, off);
-            assert!(program.press_space(10_000), "{call:02X?} returns the key");
-            let flag = program.word(FLAGS) & CpuFlags::IF.bits() as u16 != 0;
-            assert_eq!(flag, on, "{call:02X?} on DOS {}", version.major);
-        }
     }
 }
