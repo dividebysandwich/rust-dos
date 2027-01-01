@@ -101,9 +101,10 @@ run 6, EXE
   mark in free memory: kept
   INT 3, 1 and 4 came back
 DIV.COM divides by zero
+DIVP.COM goes on, AH=4Dh gives 0100, or EXEC error ----
 run 7, EXE
-  paragraphs changed: 3, now zero: 0, of 1369
-  where: 0192-0193 01BE-01BE
+  paragraphs changed: 2, now zero: 0, of 1369
+  where: 0193-0193 01BE-01BE
   INT 1 0070:0149, an IRET
   INT 3 0070:0149, an IRET
   INT 4 0070:0149, an IRET

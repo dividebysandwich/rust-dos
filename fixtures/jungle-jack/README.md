@@ -101,7 +101,7 @@ picture, and called a function through another null pointer. DOS has the
 vector in low memory (`fixtures/probe-dos-int0-vector/`), so the number is
 positive.
 
-Results of 48dcd1c7f, the same in two runs:
+Results of 48dcd1c7f (the same in two runs) and 15a795e37:
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
@@ -125,6 +125,6 @@ alone. Each time the intro stopped there and the game's demo played after
 it, with no crash. In a run with no key the intro played on to its end, more
 than 60 s. Pictures taken every 5 s show the main menu before the demo for
 25. A run with N at 62 didn't crash either, but the intro was about to end by
-itself. The menu starts the demo by itself after a time that
-depends on the CPU's speed: about 5 s or less there, about 4 s in rust-dos at
-500000 cycles and 28 s at 60000.
+itself. The menu starts the demo by itself after a time that depends on the
+CPU's speed: about 5 s or less there, about 4 s in rust-dos at 500000 cycles
+and 28 s at 60000.
