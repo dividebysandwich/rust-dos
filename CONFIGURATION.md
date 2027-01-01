@@ -4230,7 +4230,7 @@ EI.EXE
 
 | Setting | What it does |
 |---|---|
-| `game` | The program that starts the game, a full DOS path (below). The commands change to its drive and folder and run it, with `CALL` when it is a batch file or has no extension, so that `EXIT` still runs after it. With `installer` or `patch`, it needs its extension, as the commands look for that file. |
+| `game` | The program that starts the game, a full DOS path (below). The commands change to its drive and folder and run it, with `CALL` when it is a batch file or has no extension, so that `EXIT` still runs after it. With `installer` or `patch`, it needs its extension, as the commands look for that file. Leave it empty while you don't know where the installer puts the game ([below](#before-the-game-is-installed)). |
 | `folder` | The folder that is current while the game runs, a full DOS path (below). `game` says which program to start; `folder` says where the game looks for its files, as a DOS program opens a file by its name alone (`PREH.SQZ`) and DOS looks for that name in the current folder, not in the folder the program is in. Without `folder`, the commands make `game`'s own folder the current one, which is right for most games. With it, they make `folder` the current one and start `game` by its full path from there. Only a game whose program is in one folder and whose files are in another needs it (example below). |
 | `installer` | The program that installs it, a full DOS path (below), run from its own folder when `game` isn't there, with `CALL` when it is a batch file or has no extension, so that the game starts after it. Without it, the game is only started. |
 | `installer_args` | What follows the installer on its command line, such as `/S`. |
@@ -4265,10 +4265,11 @@ its options). A Windows setup run from the CD needs no `SET` line there: it
 gets TMP and TEMP naming `C:\WINDOWS\TEMP` ([a profile to start
 from](#a-profile-to-start-from)). The settings window's Emulator page edits
 only the `[autoexec]` lines; the `[launch]` ones stay as they are in the
-file. A `[launch]` that names no `game`, or a path that isn't a full DOS
-path, names a folder in `game`, `installer` or `patch`, or holds a character
-such as `+`, `;` or `>`, is an error that says what to write instead:
-rust-dos doesn't start with it, nor launch a game whose profile has it.
+file. A `[launch]` that names neither `game` nor `installer`, or a path that
+isn't a full DOS path, names a folder in `game`, `installer` or `patch`, or
+holds a character such as `+`, `;` or `>`, is an error that says what to
+write instead: rust-dos doesn't start with it, nor launch a game whose
+profile has it.
 
 Some games keep their program in one folder and their files in another.
 The GOG release of Prehistorik has its program, `CDRUN.COM`, in `C:\`,
@@ -4294,6 +4295,30 @@ CD \PREH
 C:\CDRUN.COM PREH.SQZ
 EXIT
 ```
+
+#### Before the game is installed
+
+Until the installer has run, you may not know the game's folder or its
+program's name. Leave `game` empty then, or leave its line out:
+
+```ini
+[launch]
+game=
+installer=D:\SETUP.EXE
+```
+
+Each start runs the installer, and then stays at the prompt, also with
+`exit=true`. Once the game is installed, put its program in `game`. In a
+[game profile](#game-profiles) the settings window does that for you:
+when the installer has ended, it lists the programs on the game's C:, and
+writes the one you pick into `game`, as for [a profile that only runs the
+installer](#making-a-games-configuration). Until you pick one, Enter on
+the game on the Games page shows that list again, where **I** runs the
+installer. The libretro core has no such list: write `game` in the file
+yourself.
+
+`patch` lines run at the first start with a `game`, before the game, as
+rust-dos keeps the list of the patches it has run in the game's folder.
 
 #### Patches
 
@@ -7431,23 +7456,25 @@ almanac, or the profile for a Windows game, has. A `[launch]` section in it
 stays, after its `[autoexec]` lines, with `--installer`, `--game-folder`,
 `--args` and `--exit` put over it; one that can't be read stops
 `make-config`. `--game-program` replaces the section, except its `patch`
-lines and, for the same installer, its `installer_args`. Else its
-`[autoexec]` becomes a `[launch]` when it ends in the usual pattern: an `IF
-NOT EXIST` test of the game's program (its path in quotes or not) that runs
-the installer, with or without arguments, the `C:` and `CD` lines to the
-program, the program itself (or `CALL` of a batch file), and an optional
-`EXIT`. A program outside the folder that a `CD` line went to, such as
-`..\CDRUN PREH.SQZ` after `CD PREH`, gives `[launch]` that folder as its
-`folder`, so the game runs where the lines ran it. The lines before that
-pattern, such as `SET TEMP=C:\`, stay in `[autoexec]`, with `--game-program`
-too. Commands that start the game in another way, from a CD's menu program,
-with `GOTO` and `CHOICE`, with `BOOT`, or with an installer whose arguments
-name files of another folder than its own, stay as they are, and
-`make-config` says so. Commands that test for one program and start another
-on the same drive are a mistake, and `make-config` stops with both paths:
-give the right one with `--game-program`, and with `--game-folder` the
-folder that has to be current while it runs, when that isn't the program's
-own folder.
+lines and, for the same installer, its `installer_args`. One [without a
+`game`](#before-the-game-is-installed) keeps all its lines, with the options
+put over them, and gets the `game` that `--game-program` or the almanac
+gives. Without a `[launch]`, its `[autoexec]` becomes one when it ends in
+the usual pattern: an `IF NOT EXIST` test of the game's program (its path in
+quotes or not) that runs the installer, with or without arguments, the `C:`
+and `CD` lines to the program, the program itself (or `CALL` of a batch
+file), and an optional `EXIT`. A program outside the folder that a `CD` line
+went to, such as `..\CDRUN PREH.SQZ` after `CD PREH`, gives `[launch]` that
+folder as its `folder`, so the game runs where the lines ran it. The lines
+before that pattern, such as `SET TEMP=C:\`, stay in `[autoexec]`, with
+`--game-program` too. Commands that start the game in another way, from a
+CD's menu program, with `GOTO` and `CHOICE`, with `BOOT`, or with an
+installer whose arguments name files of another folder than its own, stay as
+they are, and `make-config` says so. Commands that test for one program and
+start another on the same drive are a mistake, and `make-config` stops with
+both paths: give the right one with `--game-program`, and with
+`--game-folder` the folder that has to be current while it runs, when that
+isn't the program's own folder.
 
 ```sh
 rust-dos make-config exo-layout "D:\Collection\Win9x\1998\Monster Truck Madness 2 (1998)" \

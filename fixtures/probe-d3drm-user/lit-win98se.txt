@@ -1,0 +1,1286 @@
+screen=00000000
+# RGB
+device=00000000
+viewport=00000000
+- nothing else
+   function 1: material 0 ambient 0 model 0
+    lamps=0
+   function 2: material 0 ambient 0 model 0
+    lamps=0
+  middle 0000
+- ambient .7
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamps=0
+   function 2: material 0 ambient b3b3b3b3 model 0
+    lamps=0
+  middle 35ac
+- and directional
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff4
+- a mesh with the light off
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff4
+- again
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff4
+- it is gone
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff4
+- a decal
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 0000
+- a lit mesh out of the view
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 0000
+- a lit mesh
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff4
+- again
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff4
+- it is gone
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff4
+- the one with the light off
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff4
+- the function sets the ambient light
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient ff204060 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fe0e
+- and no more
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff4
+- without the mesh
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff4
+- and sets it without a mesh
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient ff204060 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fe0e
+- the next Render
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff4
+- with the lit mesh
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff4
+- set again
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient ff204060 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fe0e
+- the lit mesh without a light
+   function 1: material 0 ambient 0 model 0
+    lamps=0
+   function 2: material 1 ambient 0 model 0
+    lamps=0
+  middle 0000
+- the material stays
+   function 1: material 0 ambient 0 model 0
+    lamps=0
+   function 2: material 1 ambient 0 model 0
+    lamps=0
+  middle 0000
+  after it: material 1 ambient 0 model 0
+- with the lit mesh
+   function 1: material 1 ambient 0 model 0
+    lamps=0
+   function 2: material 1 ambient 0 model 0
+    lamps=0
+  middle 0000
+  after it: material 1 ambient 0 model 0
+- without it
+   function 1: material 1 ambient 0 model 0
+    lamps=0
+   function 2: material 1 ambient 0 model 0
+    lamps=0
+  middle 0000
+  after it: material 1 ambient 0 model 0
+- two ambient lights
+   function 1: material 1 ambient aaff8019 model 0
+    lamps=0
+   function 2: material 0 ambient aaff8019 model 0
+    lamps=0
+  middle 4402
+- the second one darker
+   function 1: material 0 ambient 6dcc4c19 model 0
+    lamps=0
+   function 2: material 0 ambient 6dcc4c19 model 0
+    lamps=0
+  middle 3a62
+- one of them
+   function 1: material 0 ambient 53b33300 model 0
+    lamps=0
+   function 2: material 0 ambient 53b33300 model 0
+    lamps=0
+  middle 31a0
+- one below 0 and above 1
+   function 1: material 0 ambient ff33ff4c model 0
+    lamps=0
+   function 2: material 0 ambient ff33ff4c model 0
+    lamps=0
+  middle 17e5
+- point
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=1 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=1 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle ac88
+-   with other values
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=1 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=1 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+  middle d1a2
+- spot
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=2 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=2 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 31a0
+-   with other values
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=2 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=2 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+  middle 31a0
+- directional
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 9c07
+-   with other values
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+  middle f9a4
+- parallel point
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=4 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=4 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 9c07
+-   with other values
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=4 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=4 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+  middle f9a4
+- three lights in two frames
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+  middle fda7
+- a frame turned
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+  middle 35a0
+- with a lit mesh
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+   function 2: material 1 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+  middle 35a0
+- one in another scene
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+  middle 35a0
+- without the second
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=2
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=2
+  middle 31a0
+- the first for another frame only
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 31a0
+- with a function under that frame
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 3: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=2
+  middle 31a0
+# ramp
+device=00000000
+viewport=00000000
+- nothing else
+   function 1: material 0 ambient 0 model 0
+    lamps=0
+   function 2: material 0 ambient 0 model 0
+    lamps=0
+  middle 1040
+- ambient .7
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamps=0
+   function 2: material 0 ambient b3b3b3b3 model 0
+    lamps=0
+  middle 35ab
+- and directional
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 0000
+- a mesh with the light off
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle ffff
+- again
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle ffff
+- it is gone
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle ffff
+- a decal
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 7ecd
+- a lit mesh out of the view
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 7ecd
+- a lit mesh
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle ffff
+- again
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle ffff
+- it is gone
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle ffff
+- the one with the light off
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle ffff
+- the function sets the ambient light
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient ff204060 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 0000
+- and no more
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle ffff
+- without the mesh
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle ffff
+- and sets it without a mesh
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient ff204060 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 0000
+- the next Render
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle ffff
+- with the lit mesh
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle ffff
+- set again
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient ff204060 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 0000
+- the lit mesh without a light
+   function 1: material 0 ambient 0 model 0
+    lamps=0
+   function 2: material 1 ambient 0 model 0
+    lamps=0
+  middle 1040
+- the material stays
+   function 1: material 0 ambient 0 model 0
+    lamps=0
+   function 2: material 1 ambient 0 model 0
+    lamps=0
+  middle 1040
+  after it: material 1 ambient 0 model 0
+- with the lit mesh
+   function 1: material 1 ambient 0 model 0
+    lamps=0
+   function 2: material 1 ambient 0 model 0
+    lamps=0
+  middle 1040
+  after it: material 1 ambient 0 model 0
+- without it
+   function 1: material 1 ambient 0 model 0
+    lamps=0
+   function 2: material 1 ambient 0 model 0
+    lamps=0
+  middle 1040
+  after it: material 1 ambient 0 model 0
+- two ambient lights
+   function 1: material 1 ambient aaff8019 model 0
+    lamps=0
+   function 2: material 0 ambient aaff8019 model 0
+    lamps=0
+  middle 2ce9
+- the second one darker
+   function 1: material 0 ambient 6dcc4c19 model 0
+    lamps=0
+   function 2: material 0 ambient 6dcc4c19 model 0
+    lamps=0
+  middle 2387
+- one of them
+   function 1: material 0 ambient 53b33300 model 0
+    lamps=0
+   function 2: material 0 ambient 53b33300 model 0
+    lamps=0
+  middle 22c5
+- one below 0 and above 1
+   function 1: material 0 ambient ff33ff4c model 0
+    lamps=0
+   function 2: material 0 ambient ff33ff4c model 0
+    lamps=0
+  middle 356a
+- point
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=1 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=1 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 8468
+-   with other values
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=1 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=1 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+  middle 3326
+- spot
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=2 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=2 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 22c5
+-   with other values
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=2 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=2 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+  middle 22c5
+- directional
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 7c28
+-   with other values
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+  middle 7408
+- parallel point
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=4 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=4 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 7c28
+-   with other values
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=4 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=4 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+  middle 7408
+- three lights in two frames
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+  middle b50a
+- a frame turned
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+  middle 7c28
+- with a lit mesh
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+   function 2: material 1 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+  middle 7c28
+- one in another scene
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+  middle 7c28
+- without the second
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=2
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=2
+  middle 22c5
+- the first for another frame only
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 22c5
+- with a function under that frame
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 3: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=2
+  middle 22c5
+# HAL
+device=00000000
+viewport=00000000
+- nothing else
+   function 1: material 0 ambient 0 model 0
+    lamps=0
+   function 2: material 0 ambient 0 model 0
+    lamps=0
+  middle 0000
+- ambient .7
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamps=0
+   function 2: material 0 ambient b3b3b3b3 model 0
+    lamps=0
+  middle 2d8b
+- and directional
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff3
+- a mesh with the light off
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff3
+- again
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff3
+- it is gone
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff3
+- a decal
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 0000
+- a lit mesh out of the view
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 0000
+- a lit mesh
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff3
+- again
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff3
+- it is gone
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff3
+- the one with the light off
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff3
+- the function sets the ambient light
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient ff204060 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fe0e
+- and no more
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff3
+- without the mesh
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff3
+- and sets it without a mesh
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient ff204060 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fe0e
+- the next Render
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff3
+- with the lit mesh
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 1 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fff3
+- set again
+   function 1: material 0 ambient b3b3b3b3 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient ff204060 model 0
+    lamp type=3 1.00 1.00 1.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle fe0e
+- the lit mesh without a light
+   function 1: material 0 ambient 0 model 0
+    lamps=0
+   function 2: material 1 ambient 0 model 0
+    lamps=0
+  middle 0000
+- the material stays
+   function 1: material 0 ambient 0 model 0
+    lamps=0
+   function 2: material 1 ambient 0 model 0
+    lamps=0
+  middle 0000
+  after it: material 1 ambient 0 model 0
+- with the lit mesh
+   function 1: material 1 ambient 0 model 0
+    lamps=0
+   function 2: material 1 ambient 0 model 0
+    lamps=0
+  middle 0000
+  after it: material 1 ambient 0 model 0
+- without it
+   function 1: material 1 ambient 0 model 0
+    lamps=0
+   function 2: material 1 ambient 0 model 0
+    lamps=0
+  middle 0000
+  after it: material 1 ambient 0 model 0
+- two ambient lights
+   function 1: material 1 ambient aaff8019 model 0
+    lamps=0
+   function 2: material 0 ambient aaff8019 model 0
+    lamps=0
+  middle 4401
+- the second one darker
+   function 1: material 0 ambient 6dcc4c19 model 0
+    lamps=0
+   function 2: material 0 ambient 6dcc4c19 model 0
+    lamps=0
+  middle 3261
+- one of them
+   function 1: material 0 ambient 53b33300 model 0
+    lamps=0
+   function 2: material 0 ambient 53b33300 model 0
+    lamps=0
+  middle 2980
+- one below 0 and above 1
+   function 1: material 0 ambient ff33ff4c model 0
+    lamps=0
+   function 2: material 0 ambient ff33ff4c model 0
+    lamps=0
+  middle 0fe4
+- point
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=1 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=1 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle a467
+-   with other values
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=1 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=1 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+  middle c981
+- spot
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=2 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=2 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 2980
+-   with other values
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=2 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=2 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+  middle 2980
+- directional
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 9406
+-   with other values
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+  middle f983
+- parallel point
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=4 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=4 0.50 0.75 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 9406
+-   with other values
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=4 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=4 2.00 0.00 0.50 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=20 falloff=0 by 1 0.25 0 theta=0.3 phi=0.6
+    lamps=1
+  middle f983
+- three lights in two frames
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 1.00 2.00 -3.00 to 0.60 0.00 0.80 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+  middle fd86
+- a frame turned
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+  middle 2d80
+- with a lit mesh
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+   function 2: material 1 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+  middle 2d80
+- one in another scene
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 1.00 0.00 1.00 at 0.00 0.00 0.00 to 0.00 0.00 1.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=3
+  middle 2d80
+- without the second
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=2
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=2
+  middle 2980
+- the first for another frame only
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+  middle 2980
+- with a function under that frame
+   function 1: material 0 ambient 53b33300 model 0
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 2: material 0 ambient 53b33300 model 0
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=1
+   function 3: material 0 ambient 53b33300 model 0
+    lamp type=3 1.00 0.00 0.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamp type=3 0.00 0.00 1.00 1.00 at 0.00 0.00 0.00 to 1.00 0.00 0.00 size=76 flags=0
+     range=256 falloff=0 by 1 0 0 theta=0.4 phi=0.5
+    lamps=2
+  middle 2980
+done

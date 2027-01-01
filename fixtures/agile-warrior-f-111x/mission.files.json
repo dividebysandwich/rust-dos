@@ -1,0 +1,13 @@
+{
+ "args": {
+  "installed": {
+   "GAMES/AGILEWARRIOR/AW.EXE": "405d70a21471d63e19057c5e14f9dac8",
+   "GAMES/AGILEWARRIOR/AW.BIN": "488fcf837cbf2c93dcfb235fd1394a07",
+   "GAMES/AGILEWARRIOR/L01/L01.DAT": "9a4aecf14b347d14c583d9750592037d"
+  },
+  "disc": {
+   ".": "52f26b23b4d2823bf26c830e12430f60",
+   "F111X.BIN": "c0081c925677ae9687ac75bb962662eb"
+  }
+ }
+}

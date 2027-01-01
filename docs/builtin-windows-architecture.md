@@ -260,8 +260,17 @@ CreateDeviceFromD3D wraps an immediate-mode device. Each viewport
 keeps a camera and a weak link to the device wrapper. The DLL's
 viewport list lets the last device release clear just that wrapper's
 links. The viewport interfaces share one reference count and one
-application value. See `fixtures/probe-d3drm-device` and
+application value. CreateDeviceFromSurface makes the immediate-mode device
+itself, and a depth buffer where the surface has none. The end of a device
+and that of a viewport are one task (`d3drm/viewport.rs`), since both call
+the program's functions. See `fixtures/probe-d3drm-device` and
 `fixtures/probe-d3drm-viewport`.
+
+A mesh builder's faces are its own. The object of a face, which a program
+gets from CreateFace or GetFaces, names the builder and the face's number,
+and the builder doesn't hold it. See `fixtures/probe-d3drm-builder`. The
+names from SetName are in `d3drm/scene.rs`, by the object's address, for
+every kind of object. See `fixtures/probe-d3drm-objects`.
 
 A mesh, a texture or a material is a block of interfaces in guest
 memory. Its reference count, groups, vertices and callbacks are host state
@@ -280,6 +289,11 @@ specular color (`d3drm/material.rs` has the object). Pick
 nothing. Update callbacks still report missing calls. See
 `fixtures/probe-d3drm-meshes`, `fixtures/probe-d3drm-render`,
 `fixtures/probe-d3drm-surfaces` and `fixtures/probe-d3drm-objects`.
+
+Each Render also gives the scene's lights to the immediate mode, the
+ambient ones as the device's light state and the others as lights in the
+viewport, since a user visual's function can have Direct3D light its
+vertices. See `fixtures/probe-d3drm-user`.
 
 `d3drm/frame/place.rs` sets a frame's place, turn and motion in another
 frame's space. The scene's fog is worked out for each vertex by its
@@ -653,11 +667,16 @@ against that DLL's results in `undname_vc6.txt`).
   Detach. The temporary classes follow the 6.00 runtime. Their reported
   identities differ on 4.21.
 
+  A program's settings (`mfc42/profile.rs`) go into the registry under
+  the key that it named with SetRegistryKey, and before that into its
+  .INI file through KERNEL32's functions. See
+  `fixtures/probe-mfc42-profile-write`.
+
   The remaining `fixtures/probe-mfc42-*` probes check field offsets,
-  handle ownership and lookup, string buffers, lists, registry-backed
-  integer settings and class registration. The fallback follows the
-  Windows 98 SE runtime's CString capacities and sharing. The older
-  4.21 runtime uses exact capacities and copies some whole strings.
+  handle ownership and lookup, string buffers, lists, archives and class
+  registration. The fallback follows the Windows 98 SE runtime's CString
+  capacities and sharing. The older 4.21 runtime uses exact capacities
+  and copies some whole strings.
 
   `CRTDLL.DLL`, `MSVCRT20.DLL` and `MSVCRT40.DLL` are files of another
   kind (`forwarders.rs`): no stubs, only an export directory whose every

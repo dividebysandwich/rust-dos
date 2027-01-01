@@ -16,13 +16,14 @@ i686-w64-mingw32-gcc-win32 -O1 -ffloat-store -mwindows -o "$build/user.exe" user
 rust-dos-lock shared --name user-probe -- python "$root/tools/guest_probe.py" --kind windows --image $image --86box $box --set Video.gfxcard=voodoo3_3k_pci --put "$build/user.exe=C:\USERV.EXE" --run 'C:\USERV.EXE' --log 'C:\USER.TXT' --done done --work $work --out "$build/user.txt"
 ```
 
-`states.c`, `changes.c`, `ticks.c`, `upright.c` and `rest.c` are built and
-run in the same way, with the logs `C:\STATES.TXT`, `C:\CHANGES.TXT`,
-`C:\TICKS.TXT`, `C:\UPRIGHT.TXT` and `C:\REST.TXT`.
+`states.c`, `changes.c`, `ticks.c`, `upright.c`, `rest.c`, `lit.c` and
+`after.c` are built and run in the same way, with the logs `C:\STATES.TXT`,
+`C:\CHANGES.TXT`, `C:\TICKS.TXT`, `C:\UPRIGHT.TXT`, `C:\REST.TXT`,
+`C:\LIT.TXT` and `C:\AFTER.TXT`.
 `changes-win98se.txt` ends in the last case of its probe, a Render of the
 scene from the function of a visual in it: Windows didn't go on after that,
 in two runs. With `-DBUILTIN`, `user.c` leaves out AddUpdateCallback, which
-the built-in Windows doesn't have.
+the built-in Windows doesn't have, and `lit.c` SetEnableFrame.
 
 ## What the log shows
 
@@ -78,8 +79,36 @@ User visuals:
   the end of the Render, and Clear turns it off.
 - The texture (1) is that of the last mesh drawn, or none if that has none.
   It stays after the Render, and is there in the next one's functions.
-- After a lit mesh the light states 1 and 2, the material and the ambient
-  light, are set too, the second to ffffffff (`user-win98se.txt`).
+
+The lights for what a function has Direct3D light itself (`lit-win98se.txt`,
+the same on the HAL, the RGB and the ramp device, and `after-win98se.txt`,
+which has what a Render leaves):
+
+- Each Render sets the light state 2 at its start: the sum of the scene's
+  ambient lights, each channel from 0 to 1 as 256 times its value without
+  the fraction, 255 at most. The alpha is 0.3 of the red, 0.59 of the green
+  and 0.11 of the blue sum, made a byte in the same way. Without an ambient
+  light it is 0. What a function sets there stays for the ones after it in
+  this Render, and not for the next. It lights the meshes after it too, and
+  is there after the Render, until the next Clear or Render.
+- The other lights are in GetDirect3DViewport's viewport, as D3DLIGHTs of
+  the same type and color, with alpha 1. The place and direction are those
+  of the light's frame in the scene, whatever the type is, and so are the
+  range, the attenuation, the umbra and the penumbra. The falloff is 0. The
+  direction is the frame's z axis with its scale: 2 long in a frame twice
+  the size. A color of bytes has each as that many times 1/255.
+- They are brought up to date when something is drawn. A Render with nothing
+  in the view leaves the lights that were there, or none at first.
+- A light that the program adds to that viewport stays. One that the scene
+  gets later comes after it.
+- A light of type 5 has type 0 there, and one of type 77 what looks like
+  memory.
+- With SetEnableFrame a light is in the viewport for a function in that
+  frame, and not for one in a frame beside it.
+- The light state 1, the material, stays what it was, and is 0 again once
+  that material is given up. A mesh or a decal in the view sets it. After a
+  mesh with light, triangles of the function are drawn in the mesh's color
+  with that material, and after one without light black.
 
 GetDirect3DViewport gives a viewport with the same part of the target. Both
 scales are half its longer side. The most of x and y is 1 for the longer
@@ -158,8 +187,22 @@ It does the same, with these differences:
 - Render gives 0 after an error of the function, whatever else there is.
 - After a function that gives up the viewport and the device, Render goes on
   and gives 0. DrawPrimitive without a viewport doesn't fault.
-- The light states 1 and 2 aren't set. What the material there holds isn't
-  in the logs.
+- What Direct3D lights in `lit.c` has the same pixels on the HAL. On the RGB
+  device some channels are one step lower or higher, and the ramp device
+  draws as the RGB one.
+- A mesh doesn't set the light state 1, so a function that sets no material
+  of its own draws without light. A material that is given up stays in that
+  state.
+- An ambient light that a function sets doesn't light the meshes after it,
+  and stays over a Clear until the next Render.
+- Each Render brings the lights in the viewport up to date, also with nothing
+  in the view.
+- A light of a type that there isn't is a point light in the viewport, as
+  for a mesh.
+- GetLight of a scene's light takes a D3DLIGHT2 too. Windows refuses its
+  size, so the logs have `size=80 flags=1` for `size=76 flags=0`.
+- Lights that the program adds to GetDirect3DViewport's viewport stay there,
+  after all of the scene's.
 - That each Render sets the filters is assumed. The logs only have what a
   mesh does.
 - A decal out of the view isn't cleared by the next Tick, as a mesh isn't.

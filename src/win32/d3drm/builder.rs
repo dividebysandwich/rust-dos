@@ -44,6 +44,9 @@ pub(super) struct Builder {
     files: Vec<(u32, Vec<u8>)>,
     /// The name that a file gave its mesh.
     name: Vec<u8>,
+    /// AddFaces refuses a normal that isn't there, as it does for a builder
+    /// that IDirect3DRM3 made (outside-win98se.txt).
+    checks: Since<{ scene::NAMES_SAVED }, bool>,
 }
 
 #[derive(Clone, Debug)]
@@ -93,6 +96,7 @@ impl Default for Builder {
             stale: true,
             files: Vec::new(),
             name: Vec::new(),
+            checks: Since(false),
         }
     }
 }
@@ -107,7 +111,8 @@ crate::state_fields!(Builder {
     source,
     stale,
     files,
-    name
+    name,
+    checks
 });
 crate::state_fields!(Point { at, place, color });
 crate::state_fields!(Face {
@@ -345,6 +350,7 @@ pub(super) fn create(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         // Only the third one's has perspective correction
         // (faces-win98se.txt).
         perspective: u32::from(version == 2),
+        checks: Since(version == 2),
         ..Builder::default()
     };
     scene::state(cpu, |s| s.builders.insert(base, builder));
@@ -699,6 +705,13 @@ pub(super) fn picked(cpu: &mut Cpu, base: u32, group: u32, face: u32) -> Option<
     scene::state(cpu, |s| s.builders.get(&base).map(place))?
 }
 
+impl Builder {
+    /// The program gave it another name, or none.
+    pub(super) fn forget_name(&mut self) {
+        self.name.clear();
+    }
+}
+
 /// The name that a builder has from its file.
 pub(super) fn name(cpu: &mut Cpu, base: u32) -> Vec<u8> {
     scene::state(cpu, |s| s.builders.get(&base).map(|b| b.name.clone())).unwrap_or_default()
@@ -748,8 +761,9 @@ pub(super) fn face_count(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// GetGeometry(points, vectors, normals, vectors, size, face data), which
 /// the first two interfaces call GetVertices. The size counts words. A
-/// null list gets the count alone. That a list too short for all of it
-/// fails, as Mesh's GetGroup does, isn't in the log.
+/// null list gets the count alone. At a list too short for all of it the
+/// call fails, with the ones before it written (short-win98se.txt in
+/// fixtures/probe-d3drm-builder).
 pub(super) fn geometry(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let lists = with(cpu, args[0], |b| {
         let points = b.points.iter().flat_map(|p| p.at.map(f32::to_bits));
@@ -763,8 +777,8 @@ pub(super) fn geometry(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(lists): Option<[(usize, Vec<u32>); 3]> = lists else {
         return Some(D3DRMERR_BADVALUE);
     };
-    let pairs = || args[1..].as_chunks::<2>().0.iter().zip(&lists);
-    for (&[count, list], (each, words)) in pairs() {
+    let pairs = args[1..].as_chunks::<2>().0.iter().zip(&lists);
+    for (&[count, list], (each, words)) in pairs {
         if count == 0 {
             continue;
         }
@@ -773,22 +787,16 @@ pub(super) fn geometry(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         }
         if list != 0 {
             if (cpu.bus.guest_read_32(count) as usize) < words.len() / each {
-                return Some(com::E_INVALIDARG);
+                return Some(BAD_VALUE);
             }
             if !cpu.bus.guest_probe(list, 4 * words.len(), true) {
                 return Some(BAD_VALUE);
             }
-        }
-    }
-    for (&[count, list], (each, words)) in pairs() {
-        if count != 0 {
-            cpu.bus.guest_write_32(count, (words.len() / each) as u32);
-        }
-        if count != 0 && list != 0 {
             for (i, &word) in words.iter().enumerate() {
                 cpu.bus.guest_write_32(list + 4 * i as u32, word);
             }
         }
+        cpu.bus.guest_write_32(count, (words.len() / each) as u32);
     }
     Some(0)
 }
@@ -822,17 +830,19 @@ pub(super) fn add_faces(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let [this, count, points, normal_count, normals, data, out] = args[..] else {
         return Some(D3DRMERR_BADVALUE);
     };
-    let Some(before) = with(cpu, this, |b| {
-        [b.points.len() as u32, b.normals.len() as u32]
+    let Some((before, checks)) = with(cpu, this, |b| {
+        ([b.points.len() as u32, b.normals.len() as u32], *b.checks)
     }) else {
         return Some(D3DRMERR_BADVALUE);
     };
-    if out != 0 {
-        // The array of the new faces isn't written yet.
-        let what = "MeshBuilder_AddFaces with an array of the faces";
-        return crate::win32::not_written(cpu, super::DLL.name, what, com::E_NOTIMPL);
+    if out != 0 && !cpu.bus.guest_probe(out, 4, true) {
+        return Some(BAD_VALUE);
     }
-    if count > MOST || normal_count > MOST {
+    // A call that fails leaves a null there (faults-win98se.txt).
+    if out != 0 {
+        cpu.bus.guest_write_32(out, 0);
+    }
+    if data == 0 || count > MOST || normal_count > MOST {
         return Some(BAD_VALUE);
     }
     let vectors = |cpu: &mut Cpu, at: u32, count: u32| -> Option<Vec<Vector>> {
@@ -868,15 +878,33 @@ pub(super) fn add_faces(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 normal = word(cpu, next)?;
                 next += 1;
             }
-            if point >= count || normal_count != 0 && normal >= normal_count {
+            // The first two roots' builders take a normal that isn't there,
+            // as two faces of Agile Warrior F-111X's first mission have it.
+            // Windows then reads the memory behind its list, and here
+            // `groups` takes 0 for it. They take a point too, with what is
+            // behind that list, and spoil the heap. That is refused here, and
+            // so is the point -1, which the third root takes.
+            let missing = checks && normal as i32 >= normal_count as i32;
+            if point >= count || normal_count != 0 && missing {
                 return Some(BAD_VALUE);
             }
-            face.corners.push([before[0] + point, before[1] + normal]);
+            face.corners
+                .push([before[0] + point, before[1].wrapping_add(normal)]);
         }
         faces.push(face);
     }
     if !visual::room(cpu, 12 * new_points.len() + 16 * faces.len()) {
         return Some(E_OUTOFMEMORY);
+    }
+    // The array first: nothing is added if there is no memory for it, or if
+    // the call has to run again for a page of it.
+    if out != 0 {
+        let base = visual::builder(cpu, this)?;
+        let first = with(cpu, this, |b| b.faces.len())? as u32;
+        let given = face::give_list(cpu, base, first..first + faces.len() as u32, out);
+        if given != Some(0) {
+            return given;
+        }
     }
     set(cpu, args, |b| {
         let look = b.plain(0);
@@ -918,6 +946,13 @@ const MOST: u32 = 1 << 22;
 /// The same for the normals of one point, each of which a face with a
 /// crease angle is held against. Past them, each face gets one of its own.
 const MOST_HEADS: usize = 1 << 10;
+
+/// ReserveSpace(points, normals, faces): room for as many. The counts
+/// stay as they are. On Windows SetVertex takes a number in that room, which
+/// is refused here (triangles-win98se.txt in fixtures/probe-d3drm-device).
+pub(super) fn reserve(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    Some(with(cpu, args[0], |_| 0).unwrap_or(D3DRMERR_BADVALUE))
+}
 
 /// AddMesh(mesh): a point and a normal for each vertex of its groups.
 pub(super) fn add_mesh(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -984,6 +1019,15 @@ pub(super) fn add_builder(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !visual::room(cpu, other.words()) {
         return Some(E_OUTOFMEMORY);
     }
+    // A face with a normal that isn't there ends the call once the points and
+    // normals are there (faults-win98se.txt, "added").
+    let normals = other.normals.len();
+    let mut corners = other.faces.iter().flat_map(|f| &f.corners);
+    let missing = corners.any(|c| c[1] as usize >= normals);
+    if missing {
+        other.faces.clear();
+        other.looks.clear();
+    }
     other.even();
     let mut held = Vec::new();
     let done = set(cpu, args, |b| {
@@ -999,7 +1043,7 @@ pub(super) fn add_builder(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         for face in &mut other.faces {
             face.look = looks[face.look as usize];
             for corner in &mut face.corners {
-                *corner = [corner[0] + from[0], corner[1] + from[1]];
+                *corner = [corner[0] + from[0], corner[1].wrapping_add(from[1])];
             }
         }
         b.points.append(&mut other.points);
@@ -1009,7 +1053,7 @@ pub(super) fn add_builder(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     for at in held {
         visual::retain(cpu, at);
     }
-    done
+    if missing { Some(BAD_VALUE) } else { done }
 }
 
 /// GenerateNormals of the first interface: the corners keep the normals
@@ -1091,7 +1135,9 @@ pub(super) fn translate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// Empty(options): the builder has nothing any more, the settings of a new
-/// one and no perspective correction. That its name stays isn't in the log.
+/// one and no perspective correction. What AddFaces checks still goes by the
+/// root that made it (short-win98se.txt in fixtures/probe-d3drm-builder), and
+/// its name stays (faults-win98se.txt there).
 pub(super) fn empty(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(base) = visual::builder(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
@@ -1104,6 +1150,7 @@ pub(super) fn empty(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let new = Builder {
             perspective: 0,
             name: std::mem::take(&mut b.name),
+            checks: b.checks,
             ..Builder::default()
         };
         std::mem::replace(b, new)

@@ -26,5 +26,9 @@ The 1994 release for the ReelMagic card, on one disc, installed.
 - **What it reaches:** the card's driver loaded high by the game's loader,
   and films whose bytes the game's own routine brings, through DOS and out
   of extended memory (the still behind `pass-200`). The game's graphics
-  lie over the films by palette index. The films are altered ones.
+  lie over the films by palette index. The films are altered ones. One
+  frame in 16 of the introduction's sound is a byte shorter than its
+  header says. Where the frames after those are lost, the sound falls
+  behind and stops at 30 s, and the peak at `flight-96`, of the sound
+  since the stop before it, is 0.
 - **Setup:** `s3.conf`, 20000 cycles.

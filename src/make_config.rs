@@ -646,12 +646,17 @@ const INSTALLER_ONLY_NOTE: [&str; 3] = [
     "# lines.",
 ];
 
-/// The `[autoexec]` of a profile `text` that make-config wrote while the
-/// game's program wasn't known (`Start::Installer`), with the comment
-/// that says so: the lines that set the machine up, as they are written,
-/// and the installer, a DOS path. None for any other profile, as lines
-/// that start a game look the same as those that start an installer.
+/// What a profile `text` runs while the game's program isn't known: the
+/// `[autoexec]` lines that set the machine up, as they are written, and
+/// the installer, a DOS path. That is a profile with a `[launch]` that has
+/// an installer and no game, or one that make-config wrote
+/// (`Start::Installer`), with the comment that says so. None for any other
+/// profile, as lines that start a game look the same as those that start
+/// an installer.
 pub fn installer_only(text: &str) -> Option<(Vec<String>, String)> {
+    if let Some(launch) = launch_without_game(text) {
+        return Some((crate::config::autoexec_lines(text), launch.installer?));
+    }
     let noted: Vec<&str> = text.lines().map(str::trim_end).collect();
     if !noted.windows(INSTALLER_ONLY_NOTE.len()).any(|w| w == INSTALLER_ONLY_NOTE.as_slice()) {
         return None;
@@ -699,6 +704,71 @@ pub fn installer_only(text: &str) -> Option<(Vec<String>, String)> {
     Some((setup, path))
 }
 
+/// The `[launch]` of `text` if it reads and names an installer and no game.
+fn launch_without_game(text: &str) -> Option<Launch> {
+    let (launch, _, errors) = launch::parse(&launch_lines(text));
+    launch.filter(|l| l.game.is_empty() && errors.is_empty())
+}
+
+/// The lines of the `[launch]` of `text`, as `launch::parse` takes them.
+fn launch_lines(text: &str) -> Vec<(String, String)> {
+    entries(text)
+        .into_iter()
+        .filter(|s| s.section == "launch")
+        .map(|s| (s.key.to_ascii_lowercase(), s.value))
+        .collect()
+}
+
+/// `text`, whose `[launch]` is `had`, which names no game
+/// (`launch_without_game`), with the program of `launch` in it, and its
+/// folder and arguments where the section gives none. Its other lines, the
+/// installer and the patches among them, stay as the player wrote them. A
+/// program from the almanac gets `GAME_FROM_ALMANAC` above it.
+fn with_game(text: &str, had: &Launch, launch: &Launch, from_almanac: bool) -> LaunchFit {
+    let mut given = vec![("game", launch.game.as_str())];
+    for (key, has, value) in [
+        ("folder", &had.folder, &launch.folder),
+        ("args", &had.args, &launch.args),
+    ] {
+        if let (None, Some(value)) = (has, value) {
+            given.push((key, value));
+        }
+    }
+    let mut lines: Vec<String> = Vec::new();
+    let (mut inside, mut put) = (false, false);
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            inside = trimmed.eq_ignore_ascii_case("[launch]");
+            lines.push(line.to_string());
+            if inside && !put {
+                put = true;
+                if from_almanac {
+                    lines.push(GAME_FROM_ALMANAC.to_string());
+                }
+                let own = |(key, value): &(&str, &str)| {
+                    format!("{}={}", key, crate::config::on_its_line(value))
+                };
+                lines.extend(given.iter().map(own));
+            }
+            continue;
+        }
+        // The empty lines of what is given now.
+        let key = line.split_once('=').map_or("", |(key, _)| key.trim());
+        if !inside || !given.iter().any(|(k, _)| key.eq_ignore_ascii_case(k)) {
+            lines.push(line.to_string());
+        }
+    }
+    let mut out = lines.join("\n");
+    out.push('\n');
+    let (_, _, errors) = launch::parse(&launch_lines(&out));
+    if errors.is_empty() {
+        LaunchFit::Added(out)
+    } else {
+        LaunchFit::Unreadable(errors.join("; "))
+    }
+}
+
 /// How `with_launch` left a profile.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LaunchFit {
@@ -722,13 +792,21 @@ pub enum LaunchFit {
 const FROM_ALMANAC: &str =
     "# From the almanac: the next fetch replaces this section while this line is here";
 
+/// The comment line above the `game=` that `with_launch` puts into a
+/// `[launch]` of the player's that had none. The next almanac launch takes
+/// the place of these two lines, and the rest of the section stays.
+const GAME_FROM_ALMANAC: &str =
+    "# From the almanac: the next fetch replaces this game= while this line is here";
+
 /// The profile `text` with `launch` as its `[launch]`: added when its
 /// `[autoexec]` has nothing that starts a program, and in place of the
 /// lines that only run the installer (`installer_only`), or of a
 /// `[launch]` that `with_launch` wrote, whose installer it takes when
 /// `launch` has none, and whose patches, which the player may have added,
-/// it keeps. Another `[launch]` there already, even one with a mistake,
-/// stays, and so do commands that start the game in a way of their own.
+/// it keeps. A `[launch]` that has an installer and no game yet, or one
+/// that `with_launch` gave its game, gets the game's program (`with_game`).
+/// Another `[launch]` there already, even one with a mistake, stays, and so
+/// do commands that start the game in a way of their own.
 pub fn with_launch(text: &str, launch: &Launch) -> LaunchFit {
     put_launch(text, launch, true)
 }
@@ -742,6 +820,8 @@ pub fn finish_install(text: &str, launch: &Launch) -> LaunchFit {
 }
 
 fn put_launch(text: &str, launch: &Launch, from_almanac: bool) -> LaunchFit {
+    // A byte order mark would hide a header on the first line.
+    let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
     let mut launch = launch.clone();
     let fetched = without_fetched_launch(text);
     let text = match &fetched {
@@ -758,7 +838,12 @@ fn put_launch(text: &str, launch: &Launch, from_almanac: bool) -> LaunchFit {
             .lines()
             .any(|l| l.trim().eq_ignore_ascii_case("[launch]")) =>
         {
-            return LaunchFit::HasLaunch;
+            let earlier = without_fetched_game(text).filter(|_| from_almanac);
+            let text = earlier.as_deref().unwrap_or(text);
+            return match launch_without_game(text) {
+                Some(had) => with_game(text, &had, &launch, from_almanac),
+                None => LaunchFit::HasLaunch,
+            };
         }
         None => text,
     };
@@ -828,16 +913,25 @@ fn without_fetched_launch(text: &str) -> Option<String> {
     Some(kept.join("\n"))
 }
 
+/// `text` without the `game=` that `with_launch` put into the player's
+/// `[launch]`, and the comment above it (`GAME_FROM_ALMANAC`). None when it
+/// has no such comment.
+fn without_fetched_game(text: &str) -> Option<String> {
+    let mut lines: Vec<&str> = text.lines().collect();
+    let at = lines.iter().position(|l| l.trim() == GAME_FROM_ALMANAC)?;
+    lines.remove(at);
+    let next = lines.get(at).and_then(|line| line.split_once('='));
+    if next.is_some_and(|(key, _)| key.trim().eq_ignore_ascii_case("game")) {
+        lines.remove(at);
+    }
+    Some(lines.join("\n"))
+}
+
 /// What the `[launch]` of `text` has of the installer and the patches, for
 /// the section that takes its place, whatever else is wrong with it. An
 /// error for a `patch=` line that doesn't read (`launch::setup_of`).
 pub fn launch_setup(text: &str) -> Result<Launch, String> {
-    let lines: Vec<(String, String)> = entries(text)
-        .into_iter()
-        .filter(|s| s.section == "launch")
-        .map(|s| (s.key.to_ascii_lowercase(), s.value))
-        .collect();
-    launch::setup_of(&lines)
+    launch::setup_of(&launch_lines(text))
 }
 
 /// What keeps `launch` from reading back as a `[launch]` section, as
@@ -881,6 +975,7 @@ fn disc_line(discs: &[PathBuf], path: impl Fn(&Path) -> String) -> Option<String
 /// The `key=value` lines of a configuration's text, in its order, but
 /// those of `[autoexec]`, with their sections in lower case.
 fn entries(text: &str) -> Vec<Setting> {
+    let text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
     let mut section = String::new();
     let mut out = Vec::new();
     for line in text.lines() {
@@ -2597,6 +2692,69 @@ mod tests {
         // The profile that results starts the game as its [launch] says.
         let parsed = crate::config::parse(&added, Path::new("."), None);
         assert_eq!(parsed.launch, Some(ei(Some(r"D:\AUTO.EXE"))));
+    }
+
+    /// A [launch] with an installer and no game yet runs the installer
+    /// alone, and gets the program the player picks after the install, or
+    /// the almanac's: in its place, with every other line as it was, and
+    /// the folder and arguments that the section doesn't give.
+    #[test]
+    fn a_launch_without_a_game_gets_the_one_picked() {
+        let head = "[game]\nname=E\n\n[autoexec]\nSET A=B\n\n[launch]\n";
+        let rest = "# My setup\ninstaller=D:\\SETUP.EXE\ninstaller_args=/S\npatch=D:\\P.EXE\n";
+        let tail = "\n[drives]\nD=EI.iso cdrom\n";
+        let picked = Launch { args: Some("-w".into()), ..ei(Some(r"D:\OTHER.EXE")) };
+        for empty in ["", "game=\n", "args=\ngame =\n"] {
+            let text = format!("{head}{rest}{empty}{tail}");
+            let only = installer_only(&text);
+            assert_eq!(only, Some((vec!["SET A=B".into()], r"D:\SETUP.EXE".into())), "{text}");
+            let wanted = format!("{head}game={}\nargs=-w\n{rest}{tail}", picked.game);
+            assert_eq!(finish_install(&text, &picked), LaunchFit::Added(wanted.clone()));
+            let mark = format!("[launch]\n{GAME_FROM_ALMANAC}\n");
+            let fetched = wanted.replace("[launch]\n", &mark);
+            assert_eq!(with_launch(&text, &picked), LaunchFit::Added(fetched));
+            assert_eq!(installer_only(&wanted), None);
+            let parsed = crate::config::parse(&wanted, Path::new("."), None);
+            let launch = parsed.launch.expect("a launch");
+            assert_eq!(launch.installer.as_deref(), Some(r"D:\SETUP.EXE"));
+            assert_eq!(launch.patches.len(), 1);
+        }
+        // Arguments the section has are the player's.
+        let text = format!("{head}args=-own\n{rest}{tail}");
+        let LaunchFit::Added(added) = finish_install(&text, &picked) else {
+            panic!("no launch in {text}");
+        };
+        assert!(added.contains("args=-own\n") && !added.contains("-w\n"), "{added}");
+        // The install test needs the program's extension.
+        let bare = Launch { game: r"C:\E\EI".into(), ..Launch::default() };
+        assert!(matches!(finish_install(&text, &bare), LaunchFit::Unreadable(_)));
+        // A byte order mark, which `config::parse` skips, hides no header.
+        let marked = "\u{FEFF}[launch]\ninstaller=D:\\SETUP.EXE\n";
+        assert!(installer_only(marked).is_some());
+        let game = ei(None);
+        let wanted = format!("[launch]\ngame={}\ninstaller=D:\\SETUP.EXE\n", game.game);
+        assert_eq!(finish_install(marked, &game), LaunchFit::Added(wanted));
+    }
+
+    /// The almanac's game in a [launch] of the player's makes way for the
+    /// next one fetched, so that fetching another game mends a wrong pick,
+    /// and the player's lines stay. Without the comment that marks it, it
+    /// is the player's.
+    #[test]
+    fn a_fetched_game_makes_way_for_the_next() {
+        let text = "[launch]\ninstaller=D:\\SETUP.EXE\nargs=-own\nexit=true\n";
+        let wrong = Launch {
+            game: r"C:\EIDEMO\EI.EXE".into(),
+            ..Launch::default()
+        };
+        let LaunchFit::Added(first) = with_launch(text, &wrong) else {
+            panic!("no game in {text}");
+        };
+        let right = with_launch(text, &ei(None));
+        assert_eq!(with_launch(&first, &ei(None)), right);
+        assert!(matches!(right, LaunchFit::Added(t) if t.contains("args=-own\nexit=true\n")));
+        let kept = first.replace(&format!("{GAME_FROM_ALMANAC}\n"), "");
+        assert_eq!(with_launch(&kept, &ei(None)), LaunchFit::HasLaunch);
     }
 
     /// Profiles that say how the game starts keep it: a [launch] of their

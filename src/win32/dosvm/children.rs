@@ -40,7 +40,7 @@ use super::super::{DOS_WAIT, EXIT, boot, loader, memory};
 use super::*;
 
 /// The W32 section's version that added these programs.
-pub const CHILDREN_SAVED: u16 = 268;
+pub const CHILDREN_SAVED: u16 = 269;
 
 /// The paragraphs that the DOS process in a stub's place keeps: its PSP and
 /// a stack.

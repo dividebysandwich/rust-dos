@@ -6463,6 +6463,10 @@ fn a_box_after_a_file_that_could_not_be_made_has_the_hint() {
             a.push(l.at(14) as i32)?;
             a.push(0)?;
             a.call(f("MessageBoxA"))?;
+            // The box leaves 0 (fixtures/probe-mfc42-string-list).
+            a.call(f("GetLastError"))?;
+            a.shl(eax, 4)?;
+            a.or(ebx, eax)?;
             a.push(ebx)?;
             a.call(f("ExitProcess"))
         });
@@ -6476,7 +6480,7 @@ fn a_box_after_a_file_that_could_not_be_made_has_the_hint() {
             ended
         });
         assert!(ended, "{test}: the program didn't end");
-        assert_eq!(cpu.errorlevel, 3, "{test}: ERROR_PATH_NOT_FOUND");
+        assert_eq!(cpu.errorlevel, 3, "{test}: ERROR_PATH_NOT_FOUND, then 0");
         assert_eq!(shown.as_deref(), in_box, "{test}");
         assert_eq!(rust_dos::file_trouble::shown(&cpu), None, "{test}");
         assert_eq!(cpu.bus.file_trouble.ended.as_deref(), at_end, "{test}");

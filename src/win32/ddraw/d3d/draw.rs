@@ -1130,6 +1130,8 @@ fn draw_range(
     let Some(mut setup) = setup(cpu, Pass::Draw, id, version, layout, flags) else {
         return Err(DDERR_INVALIDPARAMS);
     };
+    let n = order.map_or(vertices.len(), <[u32]>::len);
+    count_given(cpu, id, kind, n);
     if blend.is_some() {
         Arc::make_mut(&mut setup).blend = blend;
     }
@@ -1149,6 +1151,19 @@ fn draw_range(
         cpu, id, &mut setup, layout, range, clip, &prims, sparse, counted,
     );
     Ok(())
+}
+
+/// Count the triangles that a draw of `n` vertices as `kind` gives the
+/// device `id` (`Device::given`).
+fn count_given(cpu: &mut Cpu, id: u32, kind: u32, n: usize) {
+    let triangles = match kind {
+        pipeline::POINTLIST | pipeline::LINELIST | pipeline::LINESTRIP => return,
+        pipeline::TRIANGLELIST => n / 3,
+        _ => n.saturating_sub(2),
+    };
+    if let Some(d) = get(cpu, id) {
+        *d.given = d.given.wrapping_add(triangles as u32);
+    }
 }
 
 /// Draw `kind` primitives of the vertices of `layout` at `from` in the
@@ -1190,6 +1205,8 @@ fn draw_from(
     let Some(mut setup) = setup(cpu, Pass::Draw, id, version, layout, flags) else {
         return Err(DDERR_INVALIDPARAMS);
     };
+    let n = from.indices.map_or(from.count, |(_, count)| count);
+    count_given(cpu, id, kind, n as usize);
     if buffered && setup.affine.is_some() {
         Arc::make_mut(&mut setup).affine = Some(pipeline::Affine::Buffered);
     }

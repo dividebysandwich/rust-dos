@@ -1111,12 +1111,19 @@ pub fn parse(text: &str, base_dir: &Path, home: Option<&Path>) -> Config {
     config.errors.extend(launch_errors);
     config.errors.extend(errors);
     if launch_seen && launch_lines.is_empty() {
-        config.errors.push("[launch] has no game= (the program that starts the game)".to_string());
+        config.errors.push(
+            "[launch] has no game= (the program that starts the game), and no installer= to run \
+             without it"
+                .to_string(),
+        );
     }
     if let Some(launch) = &launch {
         config.autoexec.extend(launch.commands());
     }
-    config.launch = launch;
+    match launch {
+        Some(launch) if launch.game.is_empty() => config.installs = Some(launch),
+        launch => config.launch = launch,
+    }
     // A drive of the user's own takes the letter of the built-in Ultrasound
     // software.
     if let Some(drive) = config.sound.gus.drive.filter(|_| config.sound.gus.enabled)

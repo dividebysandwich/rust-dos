@@ -253,7 +253,20 @@ fn load(cpu: &mut Cpu, file: Option<&[u8]>) -> Vec<Section> {
 /// where the file has no value of its own. Nothing is written to the
 /// file.
 fn read(cpu: &mut Cpu, file: Option<&[u8]>) -> Vec<Section> {
-    let mut sections = load(cpu, file);
+    let mut sections = match file {
+        Some(b"") => Vec::new(),
+        _ => match read_file(cpu, &path_of(file)) {
+            Ok(text) => parse(&text),
+            Err(code) => {
+                // The program still gets its defaults
+                // (fixtures/probe-mfc42-profile-write).
+                if code == ERROR_FILE_NOT_FOUND {
+                    set_error(cpu, code);
+                }
+                parse(b"")
+            }
+        },
+    };
     let win_ini = format!(r"{}\WIN.INI", WINDOWS_DIRECTORY);
     let is_win_ini = file != Some(b"") && path_of(file).eq_ignore_ascii_case(&win_ini);
     if cpu.bus.windows_printer() && is_win_ini {
@@ -808,6 +821,7 @@ fn store(
             return Some(FALSE);
         }
     };
+    let new = text.is_none();
     let old = text.as_deref().unwrap_or_default();
     let mut sections = parse(old);
     if !change(&mut sections) && text.is_some() {
@@ -823,7 +837,14 @@ fn store(
         .disk
         .long_name_call(|disk| disk.replace_whole_file(&path, &data));
     match file_trouble::note_dos(cpu, Asked::Create, &path, written) {
-        Ok(()) => Some(TRUE),
+        Ok(()) => {
+            // A call that makes the file succeeds, with the last error of
+            // looking for it (fixtures/probe-mfc42-profile-write).
+            if new {
+                set_error(cpu, ERROR_FILE_NOT_FOUND);
+            }
+            Some(TRUE)
+        }
         Err(code) => {
             set_error(cpu, code as u32);
             Some(FALSE)
@@ -1639,6 +1660,23 @@ mod tests {
             Some(TRUE)
         );
         assert!(std::fs::read(dir.join("SECT.INI")).unwrap().is_empty());
+        // Making the file leaves the error of looking for it, and a write
+        // to one that is there leaves the last error alone
+        // (fixtures/probe-mfc42-profile-write).
+        assert_eq!(crate::win32::last_error(&mut cpu), ERROR_FILE_NOT_FOUND);
+        set_error(&mut cpu, 4242);
+        assert_eq!(
+            write_private_profile_string_a(&mut cpu, &[section, key, section, file]),
+            Some(TRUE)
+        );
+        assert_eq!(crate::win32::last_error(&mut cpu), 4242);
+        // A read that finds no file leaves the same error.
+        cpu.bus.guest_write_bytes(file, b"C:\\GONE.INI\0");
+        assert_eq!(
+            get_private_profile_int_a(&mut cpu, &[section, key, 71, file]),
+            Some(71)
+        );
+        assert_eq!(crate::win32::last_error(&mut cpu), ERROR_FILE_NOT_FOUND);
 
         cpu.bus.guest_write_bytes(file, b"C:\\KEY.INI\0");
         assert_eq!(

@@ -1,0 +1,550 @@
+C:\D3DRM.DLL 4.4.0.68
+create=00000000
+## root 1, interface 1
+# normals
+- the number behind the last
+ AddFaces=00000000
+ faces=2 GetVertices=00000000 v=4 n=3 f=15
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000
+ f 3 0 0 1 1 2 2 3 0 3 2 1 3 2 0
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=6 f=2 per=3 size=6: 0 1 2 3 4 5
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  2 at 2 2 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+  3 at 0 0 0 n a0000024 0000001c 00ef13d4 t 0 0 c ffffffff
+  4 at 2 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  5 at 2 0 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+ face 0=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 0
+  0 2 0 normal 0 1 0 index 1
+  2 2 0 normal 1 0 0 index 2
+  its normal=00000000 0 0 -1
+ face 1=00000000 corners=3
+  0 0 0 normal -1.0842e-19 1.12104e-44 4.2039e-45 index 0
+  2 2 0 normal 0 1 0 index 2
+  2 0 0 normal 1 0 0 index 3
+  its normal=00000000 0 0 -1
+ AddNormal=3
+ faces=2 GetVertices=00000000 v=4 n=4 f=15
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000 | 00000000 00000000 3f800000
+ f 3 0 0 1 1 2 2 3 0 3 2 1 3 2 0
+ face 0=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 0
+  0 2 0 normal 0 1 0 index 1
+  2 2 0 normal 1 0 0 index 2
+  its normal=00000000 0 0 -1
+ face 1=00000000 corners=3
+  0 0 0 normal 0 0 1 index 0
+  2 2 0 normal 0 1 0 index 2
+  2 0 0 normal 1 0 0 index 3
+  its normal=00000000 0 0 -1
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=6 f=2 per=3 size=6: 0 1 2 3 4 5
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  2 at 2 2 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+  3 at 0 0 0 n 00000000 00000000 3f800000 t 0 0 c ffffffff
+  4 at 2 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  5 at 2 0 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+- the number behind the last
+ before=00000000
+ AddFaces=00000000
+ faces=3 GetVertices=00000000 v=8 n=6 f=22
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000 | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000
+ f 3 0 0 1 1 2 2 3 4 3 5 4 6 5 3 4 6 6 4 7 5 0
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=6 f=3 per=3 size=9: 0 1 2 0 1 2 3 4 5
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  2 at 2 2 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+  3 at 0 0 0 n a0000024 0000001c 00ef1218 t 0 0 c ffffffff
+  4 at 2 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  5 at 2 0 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+ face 0=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 0
+  0 2 0 normal 0 1 0 index 1
+  2 2 0 normal 1 0 0 index 2
+  its normal=00000000 0 0 -1
+ face 1=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 4
+  0 2 0 normal 0 1 0 index 5
+  2 2 0 normal 1 0 0 index 6
+  its normal=00000000 0 0 -1
+ face 2=00000000 corners=3
+  0 0 0 normal -1.0842e-19 1.68156e-44 1.12104e-44 index 4
+  2 2 0 normal 0 1 0 index 6
+  2 0 0 normal 1 0 0 index 7
+  its normal=00000000 0 0 -1
+ AddNormal=6
+ faces=3 GetVertices=00000000 v=8 n=7 f=22
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000 | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000 | 00000000 00000000 3f800000
+ f 3 0 0 1 1 2 2 3 4 3 5 4 6 5 3 4 6 6 4 7 5 0
+ face 0=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 0
+  0 2 0 normal 0 1 0 index 1
+  2 2 0 normal 1 0 0 index 2
+  its normal=00000000 0 0 -1
+ face 1=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 4
+  0 2 0 normal 0 1 0 index 5
+  2 2 0 normal 1 0 0 index 6
+  its normal=00000000 0 0 -1
+ face 2=00000000 corners=3
+  0 0 0 normal 0 0 1 index 4
+  2 2 0 normal 0 1 0 index 6
+  2 0 0 normal 1 0 0 index 7
+  its normal=00000000 0 0 -1
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=6 f=3 per=3 size=9: 0 1 2 0 1 2 3 4 5
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  2 at 2 2 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+  3 at 0 0 0 n 00000000 00000000 3f800000 t 0 0 c ffffffff
+  4 at 2 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  5 at 2 0 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+- the number behind the last
+ reserve=00000000
+ AddFaces=00000000
+ faces=2 GetVertices=00000000 v=4 n=3 f=15
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000
+ f 3 0 0 1 1 2 2 3 0 3 2 1 3 2 0
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=6 f=2 per=3 size=6: 0 1 2 3 4 5
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  2 at 2 2 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+  3 at 0 0 0 n a00000d8 000000d0 00000004 t 0 0 c ffffffff
+  4 at 2 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  5 at 2 0 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+ face 0=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 0
+  0 2 0 normal 0 1 0 index 1
+  2 2 0 normal 1 0 0 index 2
+  its normal=00000000 0 0 -1
+ face 1=00000000 corners=3
+  0 0 0 normal -1.08423e-19 2.9147e-43 5.60519e-45 index 0
+  2 2 0 normal 0 1 0 index 2
+  2 0 0 normal 1 0 0 index 3
+  its normal=00000000 0 0 -1
+ AddNormal=3
+ faces=2 GetVertices=00000000 v=4 n=4 f=15
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000 | 00000000 00000000 3f800000
+ f 3 0 0 1 1 2 2 3 0 3 2 1 3 2 0
+ face 0=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 0
+  0 2 0 normal 0 1 0 index 1
+  2 2 0 normal 1 0 0 index 2
+  its normal=00000000 0 0 -1
+ face 1=00000000 corners=3
+  0 0 0 normal 0 0 1 index 0
+  2 2 0 normal 0 1 0 index 2
+  2 0 0 normal 1 0 0 index 3
+  its normal=00000000 0 0 -1
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=6 f=2 per=3 size=6: 0 1 2 3 4 5
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  2 at 2 2 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+  3 at 0 0 0 n 00000000 00000000 3f800000 t 0 0 c ffffffff
+  4 at 2 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  5 at 2 0 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+- as it is in the game, then more faces
+ AddFaces=00000000
+ faces=2 GetVertices=00000000 v=4 n=3 f=15
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000
+ f 3 0 0 1 1 2 2 3 0 3 2 1 3 2 0
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=6 f=2 per=3 size=6: 0 1 2 3 4 5
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  2 at 2 2 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+  3 at 0 0 0 n a0000024 0000001c 00ef13d4 t 0 0 c ffffffff
+  4 at 2 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  5 at 2 0 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+ more=00000000
+ faces=3 GetVertices=00000000 v=8 n=6 f=22
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000 | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000
+ f 3 0 0 1 1 2 2 3 0 3 2 1 3 2 3 4 3 5 4 6 5 0
+ face 0=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 0
+  0 2 0 normal 0 1 0 index 1
+  2 2 0 normal 1 0 0 index 2
+  its normal=00000000 0 0 -1
+ face 1=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 0
+  2 2 0 normal 0 1 0 index 2
+  2 0 0 normal 1 0 0 index 3
+  its normal=00000000 0 0 -1
+ face 2=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 4
+  0 2 0 normal 0 1 0 index 5
+  2 2 0 normal 1 0 0 index 6
+  its normal=00000000 0 0 -1
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=5 f=3 per=3 size=9: 0 1 2 0 3 4 0 1 2
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  2 at 2 2 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+  3 at 2 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  4 at 2 0 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+- two behind it
+ AddFaces=00000000
+ faces=1 GetVertices=00000000 v=4 n=3 f=8
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000
+ f 3 0 0 1 1 2 4 0
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  2 at 2 2 0 n 00000001 00000002 00000080 t 0 0 c ffffffff
+ face 0=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 0
+  0 2 0 normal 0 1 0 index 1
+  2 2 0 normal 0 -1.08421e-19 3.36312e-44 index 2
+  its normal=00000000 0 0 -1
+- -1
+ AddFaces=00000000
+ faces=1 GetVertices=00000000 v=4 n=3 f=8
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000
+ f 3 0 0 1 1 2 -1 0
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  2 at 2 2 0 n 00000000 a000002c 00000024 t 0 0 c ffffffff
+ face 0=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 0
+  0 2 0 normal 0 1 0 index 1
+  2 2 0 normal 0 -1.08421e-19 5.04467e-44 index 2
+  its normal=00000000 0 0 -1
+- -1 after others
+ before=00000000
+ AddFaces=00000000
+ faces=2 GetVertices=00000000 v=8 n=6 f=15
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000 | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000
+ f 3 0 0 1 1 2 2 3 4 3 5 4 6 2 0
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=3 f=2 per=3 size=6: 0 1 2 0 1 2
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  2 at 2 2 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+ face 0=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 0
+  0 2 0 normal 0 1 0 index 1
+  2 2 0 normal 1 0 0 index 2
+  its normal=00000000 0 0 -1
+ face 1=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 4
+  0 2 0 normal 0 1 0 index 5
+  2 2 0 normal 1 0 0 index 6
+  its normal=00000000 0 0 -1
+# one by one
+- one by one
+ AddFaces=00000000
+ faces=0 GetVertices=00000000 v=4 n=3 f=1
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000
+ f 0
+ mesh=00000000 null=0
+ groups=0 refs=1
+ corners=00000000
+ corners=88760316
+ corners=00000000
+ corners=88760316
+ faces=1 GetVertices=00000000 v=4 n=3 f=6
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000
+ f 2 0 0 2 2 0
+ face 0=00000000 corners=2
+  0 0 0 normal 0 0 -1 index 0
+  2 2 0 normal 1 0 0 index 2
+  its normal=00000000 0 0 0
+ SetNormal=00000000
+ mesh=00000000 null=0
+ groups=0 refs=1
+## root 2, interface 2
+ none
+## root 3, interface 3
+ none
+## root 1, interface 3
+# normals
+- the number behind the last
+ AddFaces=80040111
+ faces=0 GetVertices=00000000 v=0 n=0 f=1
+ n
+ f 0
+ mesh=00000000 null=0
+ groups=0 refs=1
+ AddNormal=0
+ faces=0 GetVertices=00000000 v=0 n=1 f=1
+ n | 00000000 00000000 3f800000
+ f 0
+ mesh=00000000 null=0
+ groups=0 refs=1
+- the number behind the last
+ before=00000000
+ AddFaces=80040111
+ faces=1 GetVertices=00000000 v=4 n=3 f=8
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000
+ f 3 0 0 1 1 2 2 0
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  2 at 2 2 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+ face 0=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 0
+  0 2 0 normal 0 1 0 index 1
+  2 2 0 normal 1 0 0 index 2
+  its normal=00000000 0 0 -1
+ AddNormal=3
+ faces=1 GetVertices=00000000 v=4 n=4 f=8
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000 | 00000000 00000000 3f800000
+ f 3 0 0 1 1 2 2 0
+ face 0=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 0
+  0 2 0 normal 0 1 0 index 1
+  2 2 0 normal 1 0 0 index 2
+  its normal=00000000 0 0 -1
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  2 at 2 2 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+- the number behind the last
+ reserve=00000000
+ AddFaces=80040111
+ faces=0 GetVertices=00000000 v=0 n=0 f=1
+ n
+ f 0
+ mesh=00000000 null=0
+ groups=0 refs=1
+ AddNormal=0
+ faces=0 GetVertices=00000000 v=0 n=1 f=1
+ n | 00000000 00000000 3f800000
+ f 0
+ mesh=00000000 null=0
+ groups=0 refs=1
+- as it is in the game, then more faces
+ AddFaces=80040111
+ faces=0 GetVertices=00000000 v=0 n=0 f=1
+ n
+ f 0
+ mesh=00000000 null=0
+ groups=0 refs=1
+ more=00000000
+ faces=1 GetVertices=00000000 v=4 n=3 f=8
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000
+ f 3 0 0 1 1 2 2 0
+ face 0=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 0
+  0 2 0 normal 0 1 0 index 1
+  2 2 0 normal 1 0 0 index 2
+  its normal=00000000 0 0 -1
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  2 at 2 2 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+- two behind it
+ AddFaces=80040111
+ faces=0 GetVertices=00000000 v=0 n=0 f=1
+ n
+ f 0
+ mesh=00000000 null=0
+ groups=0 refs=1
+- -1
+ AddFaces=80040111
+ faces=0 GetVertices=00000000 v=0 n=0 f=1
+ n
+ f 0
+ mesh=00000000 null=0
+ groups=0 refs=1
+- -1 after others
+ before=00000000
+ AddFaces=80040111
+ faces=1 GetVertices=00000000 v=4 n=3 f=8
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000
+ f 3 0 0 1 1 2 2 0
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=3 f=1 per=3 size=3: 0 1 2
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  2 at 2 2 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+ face 0=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 0
+  0 2 0 normal 0 1 0 index 1
+  2 2 0 normal 1 0 0 index 2
+  its normal=00000000 0 0 -1
+# one by one
+- one by one
+ AddFaces=80040111
+ faces=0 GetVertices=00000000 v=0 n=0 f=1
+ n
+ f 0
+ mesh=00000000 null=0
+ groups=0 refs=1
+ corners=80040111
+ corners=80040111
+ corners=80040111
+ corners=80040111
+ faces=1 GetVertices=00000000 v=0 n=0 f=2
+ n
+ f 0 0
+ face 0=00000000 corners=0
+  its normal=00000000 0 0 0
+ SetNormal=88760316
+ mesh=00000000 null=0
+ groups=0 refs=1
+## root 3, interface 1
+ none
+## root 3, interface 3
+ none
+## root 2, interface 2
+ none
+## root 1, interface 1
+# points
+- a point behind the last
+ AddFaces=00000000
+ faces=2 GetVertices=00000000 v=4 n=3 f=15
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000
+ f 3 0 0 1 1 2 2 3 0 0 4 1 2 2 0
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=4 f=2 per=3 size=6: 0 1 2 0 3 2
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  2 at 2 2 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+  3 at 0 -1.08421e-19 5.04467e-44 n 00000000 3f800000 00000000 t 0 -1 c ffffffff
+ face 0=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 0
+  0 2 0 normal 0 1 0 index 1
+  2 2 0 normal 1 0 0 index 2
+  its normal=00000000 0 0 -1
+ face 1=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 0
+  0 -1.08421e-19 5.04467e-44 normal 0 1 0 index 4
+  2 2 0 normal 1 0 0 index 2
+  its normal=00000000 -1.00893e-43 1.00893e-43 2.16842e-19
+- a point behind the last, after others
+ before=00000000
+ AddFaces=00000000
+ faces=3 GetVertices=00000000 v=8 n=6 f=22
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000 | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000
+ f 3 0 0 1 1 2 2 3 4 3 5 4 6 5 3 4 3 8 4 6 5 0
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=4 f=3 per=3 size=9: 0 1 2 0 1 2 0 3 2
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  2 at 2 2 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+  3 at -1.08424e-19 3.64338e-43 0 n 00000000 3f800000 00000000 t 1.4013e-45 0 c ffffffff
+ face 0=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 0
+  0 2 0 normal 0 1 0 index 1
+  2 2 0 normal 1 0 0 index 2
+  its normal=00000000 0 0 -1
+ face 1=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 4
+  0 2 0 normal 0 1 0 index 5
+  2 2 0 normal 1 0 0 index 6
+  its normal=00000000 0 0 -1
+ face 2=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 4
+  -1.08421e-19 2.24208e-44 8.84732e+09 normal 0 1 0 index 8
+  2 2 0 normal 1 0 0 index 6
+  its normal=00000000 -4.09588e-38 4.09588e-38 -2.43921e-19
+- a point behind the last, without normals
+ AddFaces=00000000
+ faces=2 GetVertices=00000000 v=4 n=4 f=15
+ n | 80000000 00000000 302b8f6a | 00000000 00000000 bf800000 | 00000030 80000030 bf000000 | 00000000 00000000 00000000
+ f 3 0 0 1 1 2 2 3 0 0 2 2 4 4 0
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=4 f=2 per=3 size=6: 0 1 2 0 2 3
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 80000000 00000000 302b8f6a t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  2 at 2 2 0 n 00000030 80000030 bf000000 t 0 0 c ffffffff
+  3 at 0 -1.08421e-19 6.72623e-44 n a0000018 0000000c 00000000 t 0 6.24132e-10 c ffffffff
+ face 0=00000000 corners=3
+  0 0 0 normal -0 0 6.24132e-10 index 0
+  0 2 0 normal 0 0 -1 index 1
+  2 2 0 normal 6.72623e-44 -6.72623e-44 -0.5 index 2
+  its normal=00000000 0 0 -1
+ face 1=00000000 corners=3
+  0 0 0 normal -0 0 6.24132e-10 index 0
+  2 2 0 normal 6.72623e-44 -6.72623e-44 -0.5 index 2
+  0 -1.08421e-19 6.72623e-44 normal -1.0842e-19 1.12104e-44 1.05097e-43 index 4
+  its normal=00000000 1.34525e-43 -1.34525e-43 -2.16842e-19
+- a normal and then a point
+ AddFaces=00000000
+ faces=2 GetVertices=00000000 v=4 n=3 f=15
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000
+ f 3 0 0 1 1 2 3 3 0 0 4 1 2 2 0
+ mesh=00000000 null=0
+ groups=1 refs=1
+ group 0=00000000 v=5 f=2 per=3 size=6: 0 1 2 0 3 4
+  color=ffffffff mapping=0 quality=89 texture=0 material=0
+  0 at 0 0 0 n 00000000 00000000 bf800000 t 0 0 c ffffffff
+  1 at 0 2 0 n 00000000 3f800000 00000000 t 0 0 c ffffffff
+  2 at 2 2 0 n a0000024 0000001c 00df1bd8 t 0 0 c ffffffff
+  3 at -1.08421e-19 5.04467e-44 0 n 00000000 3f800000 00000000 t -1 0 c ffffffff
+  4 at 2 2 0 n 3f800000 00000000 00000000 t 0 0 c ffffffff
+ face 0=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 0
+  0 2 0 normal 0 1 0 index 1
+  2 2 0 normal -1.0842e-19 1.12104e-44 1.10703e-43 index 2
+  its normal=00000000 0 0 -1
+ face 1=00000000 corners=3
+  0 0 0 normal 0 0 -1 index 0
+  -1.08421e-19 5.04467e-44 0 normal 0 1 0 index 4
+  2 2 0 normal 1 0 0 index 2
+  its normal=00000000 0 0 -2.16842e-19
+## far away
+- normal 1000000
+ AddFaces=00000000
+ faces=1 GetVertices=00000000 v=4 n=3 f=8
+ n | 00000000 00000000 bf800000 | 00000000 3f800000 00000000 | 3f800000 00000000 00000000
+ f 3 0 0 1 1 2 1000000 0
+ mesh faults
+- point 1000000
+ add faults
+ AddFaces=0000dead
+ faces=0 GetVertices=00000000 v=0 n=0 f=1
+ n
+ f 0
+ mesh=00000000 null=0
+ groups=0 refs=1
+done

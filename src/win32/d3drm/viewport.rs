@@ -262,11 +262,23 @@ fn callbacks() -> u32 {
     stubs::var_address(dll_index(), super::VAR_CALLBACKS)
 }
 
+/// The block of a viewport or a device, whose ends call the functions on
+/// the list and go in the same task (`destroy`).
+pub(super) fn owner(cpu: &mut Cpu, this: u32) -> Option<u32> {
+    match object(cpu, this) {
+        Some((_, at)) => Some(at),
+        None => super::device::base(cpu, this),
+    }
+}
+
 pub(super) fn register(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some((_, at)) = object(cpu, args[0]) else {
+    let Some(at) = owner(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
     };
     let list = callbacks();
+    if args[1] == 0 && super::device::base(cpu, at).is_some() {
+        return Some(BAD_VALUE);
+    }
     if args[1] == 0 || !cpu.bus.guest_probe(list, 4, true) {
         return Some(D3DRMERR_BADVALUE);
     }
@@ -293,7 +305,7 @@ fn free_callback(cpu: &mut Cpu, node: u32) {
 }
 
 // Remove either a specific registration or the next notification for
-// this viewport. Check every link before trusting a guest list.
+// this viewport or device. Check every link before trusting a guest list.
 fn take_callback(
     cpu: &mut Cpu,
     at: u32,
@@ -327,22 +339,35 @@ fn take_callback(
 }
 
 pub(super) fn unregister(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some((_, at)) = object(cpu, args[0]) else {
+    let Some(at) = owner(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);
     };
+    if args[1] == 0 && super::device::base(cpu, at).is_some() {
+        return Some(BAD_VALUE);
+    }
     match take_callback(cpu, at, Some((args[1], args[2]))) {
         Ok(_) => Some(0),
         Err(()) => Some(D3DRMERR_BADVALUE),
     }
 }
 
+/// Where a viewport or a device has its count of references.
+fn count_at(cpu: &mut Cpu, at: u32) -> u32 {
+    match object(cpu, at) {
+        Some(_) => at + REFS,
+        None => at + super::device::REFS,
+    }
+}
+
+/// Release of a viewport or a device.
 pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let Some((_, at)) = object(cpu, args[0]) else {
+    let Some(at) = owner(cpu, args[0]) else {
         return Some(0);
     };
-    let n = cpu.bus.guest_read_32(at + REFS).saturating_sub(1);
+    let count = count_at(cpu, at);
+    let n = cpu.bus.guest_read_32(count).saturating_sub(1);
     if n != 0 {
-        cpu.bus.guest_write_32(at + REFS, n);
+        cpu.bus.guest_write_32(count, n);
         return Some(n);
     }
     // The guest may release other viewports during a notification.
@@ -354,17 +379,24 @@ pub(super) fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     {
         return Some(0);
     }
+    // The task can't go back once it has called one of the functions, so
+    // what the end touches is brought in first, with the stack for them.
+    task::reach(cpu, 0, 2);
+    if !super::scene::reach_all(cpu, &[at]) {
+        return None;
+    }
     task::start(cpu, task::VIEWPORT_DESTROY, vec![at], 0)
 }
 
-/// Give a reference of each of these viewports up, as an array that goes
-/// does. The task takes those that go one after the other.
-pub(super) fn release_all(cpu: &mut Cpu, ports: &[u32]) -> Option<u32> {
+/// Give a reference of each of these viewports and devices up, as an array
+/// that goes does. The task takes those that go one after the other.
+pub(super) fn release_all(cpu: &mut Cpu, items: &[u32]) -> Option<u32> {
     let mut last = Vec::new();
-    for &at in ports {
-        let n = cpu.bus.guest_read_32(at + REFS).saturating_sub(1);
+    for &at in items {
+        let count = count_at(cpu, at);
+        let n = cpu.bus.guest_read_32(count).saturating_sub(1);
         if n != 0 {
-            cpu.bus.guest_write_32(at + REFS, n);
+            cpu.bus.guest_write_32(count, n);
         } else if task::current_scratch(cpu, task::VIEWPORT_DESTROY, |_, vars| {
             vars.contains(&at)
         })
@@ -374,7 +406,8 @@ pub(super) fn release_all(cpu: &mut Cpu, ports: &[u32]) -> Option<u32> {
         }
     }
     if last.is_empty() {
-        return Some(0);
+        // The array can have held the last references of meshes and faces.
+        return super::visual::settle(cpu, 0);
     }
     task::start(cpu, task::VIEWPORT_DESTROY, last, 0)
 }
@@ -399,6 +432,14 @@ pub(super) fn reach(cpu: &mut Cpu, at: u32) {
         return;
     }
     reach_links(cpu);
+    reach_callbacks(cpu);
+    let owner = cpu.bus.guest_read_32(at + ROOT);
+    super::reach(cpu, owner);
+}
+
+/// Bring in the list of the functions for the ends of viewports and
+/// devices.
+pub(super) fn reach_callbacks(cpu: &mut Cpu) {
     let mut seen = std::collections::HashSet::new();
     let mut node = callbacks();
     while cpu.bus.guest_probe(node, 4, true) {
@@ -408,8 +449,6 @@ pub(super) fn reach(cpu: &mut Cpu, at: u32) {
         }
         cpu.bus.guest_probe(node, CALLBACK_SIZE, true);
     }
-    let owner = cpu.bus.guest_read_32(at + ROOT);
-    super::reach(cpu, owner);
 }
 
 /// The viewports of a device, the oldest first.
@@ -424,9 +463,10 @@ pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next 
     let at = task.var(0);
     if task.step == 0 {
         // The callback of one before it can have taken a reference.
-        let n = cpu.bus.guest_read_32(at + REFS).saturating_sub(1);
+        let count = count_at(cpu, at);
+        let n = cpu.bus.guest_read_32(count).saturating_sub(1);
         if n != 0 {
-            cpu.bus.guest_write_32(at + REFS, n);
+            cpu.bus.guest_write_32(count, n);
             // This is an array's release, whose own count is 0.
             return after(cpu, task, 0);
         }
@@ -437,6 +477,10 @@ pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next 
         Ok(Some((target, arg))) => return Next::call(target, &[at, arg], 1),
         Err(()) => return after(cpu, task, D3DRMERR_BADVALUE),
         Ok(None) => {}
+    }
+    if super::device::base(cpu, at).is_some() {
+        let result = super::device::finish(cpu, at);
+        return after(cpu, task, result);
     }
     let Some(nodes) = links(cpu) else {
         return after(cpu, task, D3DRMERR_BADVALUE);
@@ -461,6 +505,7 @@ pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next 
         s.drawn.remove(&at);
     });
     drop_immediate(cpu, at);
+    super::names::forget(cpu, at);
     for i in 1..VIEWS {
         cpu.bus.guest_write_32(at + i * com::HEADER, 0);
     }
@@ -468,7 +513,7 @@ pub(in crate::win32) fn destroy(cpu: &mut Cpu, task: &mut Task, _: u32) -> Next 
     after(cpu, task, 0)
 }
 
-/// Go on after the end of the task's first viewport: with the next one, then
+/// Go on after the end of the task's first one: with the next one, then
 /// with what went with the cameras' frames, in the task for it.
 fn after(cpu: &mut Cpu, task: &mut Task, result: u32) -> Next {
     if task.vars.len() > 1 {
@@ -724,25 +769,29 @@ pub(super) fn immediate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(view) = view_of(cpu, at) else {
         return Some(BAD_VALUE);
     };
-    let old = super::scene::state(cpu, |s| s.immediate.get(&at).copied());
-    let made = match old.filter(|&old| d3d::viewport::is_on(cpu, old, view.device)) {
-        Some(old) => old,
-        None => {
-            // The call runs again after a missing page.
-            if cpu.bus.guest_faulted() {
-                return None;
-            }
-            drop_immediate(cpu, at);
-            let made = d3d::viewport::add_to(cpu, view.device);
-            d3d::viewport::set_area(cpu, made, view.area, view.most());
-            // The reference keeps its id from another object.
-            let held = ddraw::iface(cpu, made, ddraw::V_VIEWPORT1);
-            ddraw::add_ref(cpu, held);
-            super::scene::state(cpu, |s| s.immediate.insert(at, made));
-            made
-        }
-    };
+    // The call runs again after a missing page.
+    if cpu.bus.guest_faulted() {
+        return None;
+    }
+    let made = make_immediate(cpu, at, &view);
     Some(ddraw::give(cpu, made, ddraw::V_VIEWPORT1, args[1]))
+}
+
+/// The immediate mode viewport of `at`, which is made if there is none on
+/// its device.
+pub(super) fn make_immediate(cpu: &mut Cpu, at: u32, view: &super::render::View) -> u32 {
+    let old = super::scene::state(cpu, |s| s.immediate.get(&at).copied());
+    if let Some(old) = old.filter(|&old| d3d::viewport::is_on(cpu, old, view.device)) {
+        return old;
+    }
+    drop_immediate(cpu, at);
+    let made = d3d::viewport::add_to(cpu, view.device);
+    d3d::viewport::set_area(cpu, made, view.area, view.most());
+    // The reference keeps its id from another object.
+    let held = ddraw::iface(cpu, made, ddraw::V_VIEWPORT1);
+    ddraw::add_ref(cpu, held);
+    super::scene::state(cpu, |s| s.immediate.insert(at, made));
+    made
 }
 
 /// Take the immediate mode viewport of `at` from its device and give it up.
@@ -756,11 +805,18 @@ fn drop_immediate(cpu: &mut Cpu, at: u32) {
 }
 
 /// A Render of the viewport `at` brings its immediate mode viewport up to
-/// date.
-pub(super) fn renew(cpu: &mut Cpu, at: u32, view: &super::render::View) {
+/// date, with the scene's `lights` as D3DLIGHTs without their size.
+pub(super) fn renew(
+    cpu: &mut Cpu,
+    at: u32,
+    view: &super::render::View,
+    lights: impl Iterator<Item = [u32; 18]>,
+) {
     let made = super::scene::state(cpu, |s| s.immediate.get(&at).copied());
     if let Some(made) = made.filter(|&made| d3d::viewport::is_on(cpu, made, view.device)) {
         d3d::viewport::set_area(cpu, made, view.area, view.most());
+        let lights: Vec<_> = lights.collect();
+        d3d::viewport::set_lights(cpu, made, &lights);
     }
 }
 
