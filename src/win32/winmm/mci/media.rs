@@ -17,6 +17,9 @@ pub struct Media {
     pub video: Kind,
     /// The audio's format and samples, if it has audio.
     pub audio: Option<(Format, Vec<u8>)>,
+    /// Whether the file has pictures, or sound, that nothing here decodes.
+    pub lacks_pictures: bool,
+    pub lacks_sound: bool,
 }
 
 /// The video stream, in the file's own format.
@@ -47,8 +50,16 @@ impl Media {
     /// Reads the file `d`, for MPEGVideo (`mpeg`) or AVIVideo. None when
     /// the device doesn't play it. MPEGVideo, which plays through
     /// DirectShow, also plays an AVI file's MPEG-1 Layer II and MPEG
-    /// Layer-3 sound.
+    /// Layer-3 sound, and a WAV file, through the Wave Parser
+    /// (fixtures/probe-dshow-render-pin).
     pub fn parse(d: &[u8], mpeg: bool) -> Option<Media> {
+        if mpeg && d.starts_with(b"RIFF") && d.get(8..12) == Some(b"WAVE") {
+            let audio = crate::win32::winmm::wave::parse_wav(d)?;
+            return Some(Media {
+                audio: Some(audio),
+                ..Media::default()
+            });
+        }
         if d.starts_with(b"RIFF") {
             avi::parse_for(d, mpeg)
         } else if mpeg {
@@ -277,6 +288,23 @@ mod tests {
         file.extend(kind);
         file.extend(body);
         file
+    }
+
+    /// A graph's device (MPEGVideo) plays an MP3 file and a WAV file, which
+    /// AVIVideo doesn't. Both were refused, and a program's MP3 music, as
+    /// Soldiers of Anarchy's, stayed silent.
+    #[cfg(feature = "cdaudio")]
+    #[test]
+    fn a_graph_plays_mp3_and_wav_files() {
+        let mp3 = include_bytes!("../../../../tests/common/cdimage/audio/tone.mp3");
+        let wav = include_bytes!("../../../../tests/common/cdimage/audio/tone.wav");
+        for file in [&mp3[..], &wav[..]] {
+            let m = Media::parse(file, true).expect("a file it plays");
+            let (format, data) = m.audio.expect("its sound");
+            assert_eq!((format.rate, format.bits), (44100, 16));
+            assert!(data.iter().any(|&b| b != 0));
+            assert!(Media::parse(file, false).is_none());
+        }
     }
 
     #[test]

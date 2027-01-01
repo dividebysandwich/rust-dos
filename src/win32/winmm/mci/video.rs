@@ -614,7 +614,8 @@ fn open(cpu: &mut Cpu, i: usize, flags: u32, p: &Parms) -> u32 {
             .media
             .as_ref()
             .filter(|(e, _)| *e == element)
-            .map(|(_, m)| m.clone());
+            .map(|(_, m)| m.clone())
+            .or_else(|| p.given.as_ref().map(|(_, m)| m.clone()));
         let m = match cached {
             Some(m) => m,
             None => match read(cpu, i, media::open_file) {

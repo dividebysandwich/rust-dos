@@ -43,7 +43,7 @@ use super::{
     FILE_NOT_FOUND, Kind, S_FALSE, S_OK, TIME_FORMAT_FRAME, TIME_FORMAT_MEDIA_TIME,
     TIME_FORMAT_NONE, VFW_E_IN_FULLSCREEN_MODE, VFW_E_NO_PALETTE_AVAILABLE, VFW_E_NOT_CONNECTED,
     VFW_E_NOT_FOUND, VFW_E_NOT_STOPPED, VFW_E_UNKNOWN_FILE_TYPE, VFW_E_WRONG_STATE,
-    VFW_S_STATE_INTERMEDIATE, get64, put32, put64,
+    VFW_S_PARTIAL_RENDER, VFW_S_STATE_INTERMEDIATE, VFW_S_VIDEO_NOT_RENDERED, get64, put32, put64,
 };
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -217,6 +217,10 @@ pub struct Graph {
     /// RenderFile put the renderer and the decoder in: EnumFilters gives
     /// them before those two (`filter::in_graph`).
     pub newer: Since<NEWER_SAVED, u32>,
+    /// The splitter through which the graph plays the stream of a pin of
+    /// the program's (render.rs), by its object, which it holds a
+    /// reference on. 0 for none.
+    pub source: Since<{ super::render::SAVED }, u32>,
 }
 
 /// The renderer's window as it was before full-screen mode: its style,
@@ -492,9 +496,43 @@ pub(super) fn render_path(cpu: &mut Cpu, id: u32, path: String) -> Result<u32, u
     }
     // The new renderer's window starts outside full-screen mode.
     close_player(cpu, id);
+    open_player(cpu, id, path, None)
+}
+
+/// Render what the graph `id` rendered last again: the stream of a pin of
+/// the program's, or the file.
+pub(super) fn render_again(cpu: &mut Cpu, id: u32) -> Result<u32, u32> {
+    let path = graph(cpu, id).map_or_else(String::new, |g| g.file.clone());
+    if super::render::source(cpu, id).is_some_and(|(_, _, name)| name == path) {
+        return render_source(cpu, id);
+    }
+    render_path(cpu, id, path)
+}
+
+/// `render_path` for the stream of the program's pin that the graph's
+/// splitter read (render.rs).
+pub(super) fn render_source(cpu: &mut Cpu, id: u32) -> Result<u32, u32> {
+    let (data, media, name) = super::render::source(cpu, id).ok_or(E_FAIL)?;
+    close_player(cpu, id);
+    let done = open_player(cpu, id, name, Some((data, media)))?;
+    if let Some(g) = graph(cpu, id) {
+        *g.newer = 0;
+    }
+    Ok(done)
+}
+
+/// Open the graph `id`'s device for the file `path`, or for the bytes
+/// `given` and what they hold, which have that name.
+fn open_player(
+    cpu: &mut Cpu,
+    id: u32,
+    path: String,
+    given: Option<(Arc<Vec<u8>>, Arc<Media>)>,
+) -> Result<u32, u32> {
     let mut p = Parms {
         open_type: "MPEGVideo".to_string(),
         element: path.clone(),
+        given,
         alias: format!("DirectShow graph {id}"),
         windowless: filter::linked(cpu, id),
         ..Parms::default()
@@ -508,7 +546,15 @@ pub(super) fn render_path(cpu: &mut Cpu, id: u32, path: String) -> Result<u32, u
         _ => return Err(E_FAIL),
     }
     let i = mci::give_to_graph(cpu, p.ret, id).ok_or(E_FAIL)?;
-    let length = video::media(cpu, i).map_or(0, |m| m.length_ms());
+    let media = video::media(cpu, i);
+    let length = media.as_ref().map_or(0, |m| m.length_ms());
+    // Windows 98 SE's answers for a file of which one part doesn't play
+    // (fixtures/probe-dshow-render-pin).
+    let done = match media {
+        Some(m) if m.lacks_pictures => VFW_S_VIDEO_NOT_RENDERED,
+        Some(m) if m.lacks_sound => VFW_S_PARTIAL_RENDER,
+        _ => S_OK,
+    };
     let manual = graph(cpu, id).is_some_and(|g| g.manual_show);
     let v = &mut mci::device(cpu, i).video;
     v.to = length;
@@ -521,7 +567,7 @@ pub(super) fn render_path(cpu: &mut Cpu, id: u32, path: String) -> Result<u32, u
         *g.frame_format = false;
     }
     super::renderer::shown_again(cpu, id);
-    Ok(S_OK)
+    Ok(done)
 }
 
 /// IDispatch::GetTypeInfoCount(this, out): no type information, which
@@ -2752,7 +2798,8 @@ crate::state_fields!(Graph {
     ready_at,
     settles_at,
     started,
-    newer
+    newer,
+    source
 });
 
 crate::state_fields!(FullScreen {

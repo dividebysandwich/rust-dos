@@ -44,7 +44,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 269;
+const WIN32_VERSION: u16 = 270;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -225,7 +225,7 @@ const WIN32_VERSION: u16 = 269;
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 127] = [
+const WIN32_LOADS: [u16; 128] = [
     136,
     137,
     138,
@@ -352,6 +352,7 @@ const WIN32_LOADS: [u16; 127] = [
     266,
     267,
     268,
+    269,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1952,6 +1953,7 @@ mod tests {
         (267, 0xC6A1_D8D3_46E9_A806), // whether a port's transmit queue was taken away
         (268, 0x2F0E_10FC_7E88_B707), // Retained Mode's names, devices on a surface and lights
         (269, 0xE9E5_0EBC_A226_7D87), // the Windows programs a DOS program started
+        (270, 0xF200_377F_36CA_C2B6), // the stream of a program's pin that a graph plays
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

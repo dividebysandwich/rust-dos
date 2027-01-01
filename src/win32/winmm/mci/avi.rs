@@ -218,8 +218,11 @@ pub fn parse_for(d: &[u8], directshow: bool) -> Option<Media> {
             });
         }
     }
+    media.lacks_pictures =
+        media.frames == 0 && file.streams.iter().any(|s| s.kind() == VIDS && !s.chunks.is_empty());
     if let Some(s) = file.streams.iter().find(|s| s.kind() == AUDS) {
         media.audio = audio(d, s, directshow);
+        media.lacks_sound = media.audio.is_none();
     }
     (media.frames > 0 || media.audio.is_some()).then_some(media)
 }

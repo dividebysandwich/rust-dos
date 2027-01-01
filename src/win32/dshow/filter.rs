@@ -459,6 +459,7 @@ const JOB_STREAM: u32 = 3;
 const JOB_SAMPLE: u32 = 4;
 pub(super) const JOB_AMSTREAM: u32 = 5;
 pub(super) const JOB_LAYER3: u32 = 6;
+pub(super) const JOB_READ: u32 = 7;
 
 /// The DSHOW task's steps (task.rs).
 pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
@@ -469,6 +470,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         JOB_SAMPLE => sample_step(cpu, t, value),
         JOB_AMSTREAM => super::stream::task_step(cpu, t, value),
         JOB_LAYER3 => super::layer3::step(cpu, t, value),
+        JOB_READ => super::render::read_step(cpu, t, value),
         _ => Next::Done(E_FAIL),
     }
 }
@@ -855,13 +857,13 @@ pub fn graph_connect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(g) = graph(cpu, id) else {
         return Some(E_POINTER);
     };
-    let (tried, state, path) = (g.connect_tried, g.state, g.file.clone());
+    let (tried, state) = (g.connect_tried, g.state);
     let linked = linked(cpu, id);
     if tried {
         // The connection's calls are done: the device opens without its
         // window, as RenderFile's does after them.
         let done = if linked {
-            super::graph::with_calls(cpu, |cpu| super::graph::render_path(cpu, id, path))
+            super::graph::with_calls(cpu, |cpu| super::graph::render_again(cpu, id))
         } else {
             Some(VFW_E_CANNOT_CONNECT)
         };
@@ -1036,6 +1038,10 @@ pub fn close(cpu: &mut Cpu, id: u32) -> Option<u32> {
 /// count reached 0 on the system's side): its link goes.
 pub fn forget(cpu: &mut Cpu, id: u32) {
     unlink(cpu, id);
+    let splitter = graph(cpu, id).map_or(0, |g| std::mem::take(&mut *g.source));
+    if splitter != 0 {
+        super::drop_ref(cpu, splitter);
+    }
     let clock = graph(cpu, id).map_or(0, |g| std::mem::take(&mut g.clock));
     if clock != 0 {
         super::drop_ref(cpu, clock);
@@ -1307,9 +1313,20 @@ fn media_of(cpu: &mut Cpu, id: u32, connecting: bool) -> Option<Arc<Media>> {
         return Some(m.clone());
     }
     let file = l.file.clone();
-    let m = Arc::new(read_media(cpu, &file, media::read_again)?);
+    let m = match streamed(cpu, id, &file) {
+        Some(m) => m,
+        None => Arc::new(read_media(cpu, &file, media::read_again)?),
+    };
     slot(cpu, id, connecting)?.media = Some(m.clone());
     Some(m)
+}
+
+/// What the stream of a program's pin holds that the graph `id` plays
+/// (render.rs), when `name` is its name.
+fn streamed(cpu: &mut Cpu, id: u32, name: &str) -> Option<Arc<Media>> {
+    super::render::source(cpu, id)
+        .filter(|(_, _, n)| n == name)
+        .map(|(_, m, _)| m)
 }
 
 /// The media file at `path`, read with `read` (`media::open_file` or
@@ -1973,22 +1990,22 @@ fn accepts(m: &Media, mt: &MediaType) -> Option<(usize, bool)> {
 /// allocator's properties asked for and those it has, and the media
 /// type tried, with its format block.
 const C_OUT: u32 = 0;
-const C_FETCHED: u32 = 4;
+pub(super) const C_FETCHED: u32 = 4;
 const C_DIR: u32 = 8;
 const C_IID: u32 = 12;
 const C_PROPS: u32 = 28;
 const C_ACTUAL: u32 = 44;
-const C_TYPE: u32 = 60;
+pub(super) const C_TYPE: u32 = 60;
 const C_FORMAT: u32 = C_TYPE + MEDIA_TYPE as u32;
 const C_SCRATCH: u32 = C_FORMAT + MAX_FORMAT as u32;
 
 /// The connection's variables.
-const V_GRAPH: usize = 1;
+pub(super) const V_GRAPH: usize = 1;
 const V_FILTER: usize = 2;
-const V_ENUM: usize = 3;
+pub(super) const V_ENUM: usize = 3;
 const V_PIN: usize = 4;
-const V_TYPES: usize = 5;
-const V_OWN: usize = 6;
+pub(super) const V_TYPES: usize = 5;
+pub(super) const V_OWN: usize = 6;
 const V_INPUT: usize = 7;
 const V_ALLOC: usize = 8;
 const V_PEER: usize = 9;
@@ -2001,9 +2018,9 @@ const V_BOTTOM_UP: usize = 14;
 /// its output pin, the place in the graph's filters of the filter tried
 /// for it, that filter's enumerator and its input pin. The filters whose
 /// outputs are still to render follow, from `V_QUEUE`.
-const V_SOURCE: usize = 15;
+pub(super) const V_SOURCE: usize = 15;
 const V_SOURCE_ENUM: usize = 16;
-const V_OUT: usize = 17;
+pub(super) const V_OUT: usize = 17;
 const V_TARGET: usize = 18;
 const V_TARGET_ENUM: usize = 19;
 const V_IN: usize = 20;
@@ -2020,12 +2037,14 @@ const V_GIVEN: usize = 23;
 /// the only one tried, whose filter's outputs aren't rendered after,
 /// and the graph's upstream pin (renderer.rs), the decoder's output pin
 /// the program holds; 0 for RenderFile.
-const V_ONLY: usize = 24;
+pub(super) const V_ONLY: usize = 24;
 const V_UPSTREAM: usize = 25;
-const V_QUEUE: usize = 26;
+/// For IGraphBuilder::Render, how far it got (render.rs).
+pub(super) const V_RENDER: usize = 26;
+const V_QUEUE: usize = 27;
 
 /// The connection's steps.
-const S_START: u16 = 0;
+pub(super) const S_START: u16 = 0;
 const S_FILTER: u16 = 1;
 const S_PINS: u16 = 2;
 const S_NEXT_PIN: u16 = 3;
@@ -2059,7 +2078,7 @@ const S_DOWN_PIN: u16 = 30;
 const S_DOWN_DIRECTION: u16 = 31;
 const S_DOWN_CONNECTED: u16 = 32;
 const S_DOWN_SKIP: u16 = 33;
-const S_TARGET: u16 = 34;
+pub(super) const S_TARGET: u16 = 34;
 const S_TARGET_PINS: u16 = 35;
 const S_TARGET_NEXT: u16 = 36;
 const S_TARGET_PIN: u16 = 37;
@@ -2075,6 +2094,8 @@ const S_GIVEN_SIZED: u16 = 46;
 const S_GIVEN_FAILED: u16 = 47;
 const S_AGAIN_UNGIVEN: u16 = 48;
 const S_AGAIN_DECOMMITTED: u16 = 49;
+/// Render's own steps (render.rs), from this one on.
+pub(super) const S_RENDER: u16 = 64;
 
 /// Connect the decoder of the file named by the wide string at `file`
 /// to an input pin of the program's filters in the graph `id`, before
@@ -2099,6 +2120,28 @@ fn connect_pin(cpu: &mut Cpu, id: u32, upstream: u32, pin: u32) -> Option<u32> {
     vars[V_ONLY] = pin;
     vars[V_UPSTREAM] = upstream;
     task::start(cpu, task::DSHOW, vars, C_SCRATCH)
+}
+
+/// Render the program's output pin `pin` in the graph `id` (render.rs).
+/// What IGraphBuilder::Render returns, or None while the calls are made.
+pub(super) fn render_pin(cpu: &mut Cpu, id: u32, pin: u32) -> Option<u32> {
+    let mut vars = vec![0u32; V_QUEUE];
+    vars[0] = JOB_CONNECT;
+    vars[V_GRAPH] = id;
+    vars[V_OUT] = pin;
+    task::start_at(cpu, task::DSHOW, S_RENDER, vars, C_SCRATCH)
+}
+
+/// The graph `id` couldn't play the stream it connected: the connection
+/// is undone. What Render returns is `result`.
+pub(super) fn undo_source(cpu: &mut Cpu, id: u32, result: u32) -> Option<u32> {
+    let splitter = graph(cpu, id).map_or(0, |g| *g.source);
+    let Some(at) = super::block(cpu, splitter, super::render::SPLITTER) else {
+        return Some(result);
+    };
+    let mut list = List::new(result, THEN_DONE, id, 0, 0);
+    unjoin_calls(cpu, &mut list, id, Some(at));
+    list.start(cpu, 0)
 }
 
 /// The program's filter `k` of the graph `id`, counted from the one
@@ -2165,11 +2208,16 @@ fn connect_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             call_method(cpu, pin, PIN_DISCONNECT, &[], S_AGAIN_DISCONNECTED)
         }
         S_START => {
-            let path = match t.var(V_FILE) {
+            let file = t.var(V_FILE);
+            let path = match file {
                 0 => graph(cpu, id).map_or_else(String::new, |g| g.file.clone()),
                 file => crate::win32::dmusic::read_wide(cpu, file, 260),
             };
-            let Some(m) = read_media(cpu, &path, media::open_file).filter(|m| m.frames > 0) else {
+            let media = match streamed(cpu, id, &path) {
+                Some(m) => Some(m),
+                None => read_media(cpu, &path, media::open_file).map(Arc::new),
+            };
+            let Some(m) = media.filter(|m| m.frames > 0) else {
                 return goto(S_FINISH);
             };
             // Connect's output pin is the one the program holds, of the
@@ -2201,7 +2249,7 @@ fn connect_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 decoder,
                 out_pin,
                 file: path,
-                media: Some(Arc::new(m)),
+                media: Some(m),
                 ..Link::default()
             });
             super::IID_IMEM_INPUT_PIN.write(cpu, s + C_IID);
@@ -2563,6 +2611,7 @@ fn connect_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             t.set(V_GIVEN, 0);
             release_then(t, given, S_AGAIN)
         }
+        S_RENDER.. => super::render::step(cpu, t, value),
         S_DOWN.. => down_step(cpu, t, value),
         _ => {
             // S_FINISH: without a connection, the decoder and its pin go.
@@ -2574,6 +2623,9 @@ fn connect_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     super::set_event(cpu, l.wake);
                     crate::win32::object::objects(cpu).release(l.wake);
                 }
+            }
+            if t.var(V_RENDER) != 0 {
+                return Next::Done(super::render::result(t.var(V_RENDER)));
             }
             if t.var(V_AGAIN) != 0 {
                 let made = linked(cpu, id);
@@ -2669,7 +2721,14 @@ fn down_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let source = t.var(V_SOURCE);
             let Some(f) = newest(cpu, id, k) else {
                 // No filter takes this output.
-                return goto(S_DOWN_SKIP);
+                return goto(match t.var(V_RENDER) {
+                    super::render::UNCONNECTED => super::render::R_SPLITTER,
+                    0 => S_DOWN_SKIP,
+                    _ => {
+                        t.set(V_RENDER, super::render::PARTIAL);
+                        S_DOWN_SKIP
+                    }
+                });
             };
             if f == source {
                 t.set(V_TARGET, k as u32 + 1);
@@ -2745,6 +2804,9 @@ fn down_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 g.joints.push(joint);
             }
             t.vars.push(to);
+            if t.var(V_RENDER) == super::render::UNCONNECTED {
+                t.set(V_RENDER, super::render::CONNECTED);
+            }
             // The references on both pins go to the joint. The target's
             // enumerator goes (S_DOWN_DONE), and the next output pin is
             // rendered.

@@ -508,13 +508,13 @@ fn start(cpu: &mut Cpu, job: u32, id: u32, args: &[u32]) -> Option<u32> {
     task::start(cpu, task::DSHOW, vars, SCRATCH)
 }
 
-fn refs(cpu: &mut Cpu, retain: u32, release: &[u32]) -> Option<u32> {
+pub(super) fn refs(cpu: &mut Cpu, retain: u32, release: &[u32]) -> Option<u32> {
     let mut list = vec![retain];
     list.extend_from_slice(release);
     start(cpu, REFERENCES, 0, &list)
 }
 
-fn give_peer(cpu: &mut Cpu, out: u32, peer: u32) -> Option<u32> {
+pub(super) fn give_peer(cpu: &mut Cpu, out: u32, peer: u32) -> Option<u32> {
     if put32(cpu, out, peer).is_err() {
         return Some(E_POINTER);
     }

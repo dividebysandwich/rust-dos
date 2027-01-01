@@ -235,10 +235,21 @@ pub const RETAINED_RENDER: u16 = 65;
 /// None when the task calls into the program, which it returns from
 /// later.
 pub fn start(cpu: &mut Cpu, kind: u16, vars: Vec<u32>, scratch: u32) -> Option<u32> {
+    start_at(cpu, kind, 0, vars, scratch)
+}
+
+/// `start`, from the step `step` on.
+pub fn start_at(
+    cpu: &mut Cpu,
+    kind: u16,
+    step: u16,
+    vars: Vec<u32>,
+    scratch: u32,
+) -> Option<u32> {
     let resume = call::here(cpu);
     let mut task = Task {
         kind,
-        step: 0,
+        step,
         scratch: 0,
         vars,
         resume,
