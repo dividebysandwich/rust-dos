@@ -1034,10 +1034,20 @@ fn a_cue_sheet_in_an_archive_mounts_its_disc() {
         iso.extend_from_slice(&sector);
     }
     let cue = b"FILE \"GAME.ISO\" BINARY\r\n  TRACK 01 MODE1/2048\r\n    INDEX 01 00:00:00\r\n";
-    let zip = crate::archive::zip::tests::zip(&[("Game/CD/GAME.CUE", cue, false), ("Game/CD/GAME.ISO", &iso, false)]);
+    // With the record of the pregap that disc-archiver writes beside one.
+    let sectors = (iso.len() / crate::cdrom::DATA_SECTOR) as u32;
+    let record = crate::cdrom::pregap_record::json(sectors, &[(-150, -1, "failed")]);
+    let zip = crate::archive::zip::tests::zip(&[
+        ("Game/CD/GAME.CUE", cue, false),
+        ("Game/CD/GAME.ISO", &iso, false),
+        ("Game/CD/GAME.pregap.json", record.as_bytes(), true),
+    ]);
     fs::write(base.join("game.zip"), &zip).unwrap();
     let mut disk = DiskController::new(base.join("c"));
     disk.mount(3, &base.join("game.zip/CD/GAME.CUE"), MountOptions::default(), false).unwrap();
+    let mut sector = [0u8; crate::cdrom::DATA_SECTOR];
+    let pregap = disk.cd_image(3).unwrap().read_data(1u32.wrapping_neg(), &mut sector);
+    assert!(pregap.is_err(), "the record says that the sector doesn't read");
     let info = disk.drive_info(3).unwrap();
     assert_eq!((info.kind, info.label.as_str()), (DriveKind::CdRom, "GAMECD"));
     let h = disk.open_file(r"D:\DATA.DAT", 0, PSP).unwrap();
