@@ -211,6 +211,10 @@ pub enum Pregap {
     /// None, and rust-dos reads them from a file of this name beside the
     /// image's CUE sheet: `<stem> (Track 0).bin`.
     Beside(String),
+    /// Not all, and the record beside the CUE sheet
+    /// (`super::pregap_record`) says that the disc has data there. The data
+    /// would be in the file of this name.
+    Lost(String),
     /// None, and nothing beside the image adds them: rust-dos reads a
     /// Track 0 file only beside a CUE sheet, and a CHD file keeps none.
     Lacking,
