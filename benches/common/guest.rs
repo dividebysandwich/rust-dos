@@ -32,6 +32,11 @@ pub fn running_x87(name: &str, control: u16) -> Box<Cpu> {
     running_program(name, CoreMode::Dynamic, None, x87_program(control))
 }
 
+/// A machine running `log_program` on the recompiler, past its start-up.
+pub fn running_log(name: &str) -> Box<Cpu> {
+    running_program(name, CoreMode::Dynamic, None, log_program())
+}
+
 fn running_on(name: &str, core: CoreMode, board: Option<Board>) -> Box<Cpu> {
     running_program(name, core, board, loop_program())
 }
@@ -97,6 +102,49 @@ fn loop_program() -> Vec<u8> {
         a.xor(ax, dx)?;
         a.mov(word_ptr(si), ax)?;
         a.ret()?;
+        a.assemble(0x100)
+    };
+    assemble().unwrap()
+}
+
+/// Logarithms and powers, as a .COM file: forever, FYL2X of 128 doubles
+/// as a C library's `log` has it, and F2XM1 of a part of each result.
+fn log_program() -> Vec<u8> {
+    let assemble = || -> Result<Vec<u8>, IcedError> {
+        let mut a = CodeAssembler::new(16)?;
+        let mut fill = a.create_label();
+        let mut pass = a.create_label();
+        let mut value = a.create_label();
+        a.fninit()?;
+        // The doubles are 1.37 and its powers, up to 3 * 10^17.
+        a.mov(word_ptr(0x0F00), 137)?;
+        a.mov(word_ptr(0x0F02), 100)?;
+        a.mov(word_ptr(0x0F04), 64)?;
+        a.fild(word_ptr(0x0F00))?;
+        a.fidiv(word_ptr(0x0F02))?;
+        a.fld1()?;
+        a.mov(si, 0x1000)?;
+        a.mov(cx, 128)?;
+        a.set_label(&mut fill)?;
+        a.fmul_2(st0, st1)?;
+        a.fst(qword_ptr(si))?;
+        a.add(si, 8)?;
+        a.loop_(fill)?;
+        a.set_label(&mut pass)?;
+        a.mov(si, 0x1000)?;
+        a.mov(cx, 128)?;
+        a.set_label(&mut value)?;
+        a.fldln2()?;
+        a.fld(qword_ptr(si))?;
+        a.fyl2x()?;
+        a.fidiv(word_ptr(0x0F04))?;
+        a.f2xm1()?;
+        a.fstp(dword_ptr(0x0F08))?;
+        a.add(si, 8)?;
+        a.loop_(value)?;
+        a.mov(al, 1)?;
+        a.out(0x80, al)?;
+        a.jmp(pass)?;
         a.assemble(0x100)
     };
     assemble().unwrap()
