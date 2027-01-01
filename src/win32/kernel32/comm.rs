@@ -51,6 +51,9 @@ pub(crate) const CONFIG_DCB: u32 = 8;
 pub(super) const ERROR_IO_PENDING: u32 = 997;
 const ERROR_IO_INCOMPLETE: u32 = 996;
 
+/// An OVERLAPPED's size.
+const OVERLAPPED: usize = 20;
+
 /// The DCB's flags.
 const F_BINARY: u32 = 0x0001;
 pub(crate) const F_PARITY: u32 = 0x0002;
@@ -690,8 +693,12 @@ pub(super) fn wait_comm_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let event = match overlapped {
         0 => None,
+        // It is written once the wait is under way.
         at => {
-            let handle = get_32(&read_in(cpu, at, 20)?, 16);
+            if !cpu.bus.guest_probe(at, OVERLAPPED, true) {
+                return None;
+            }
+            let handle = cpu.bus.guest_read_32(at + 16);
             object::event_of(cpu, handle)
         }
     };
@@ -742,8 +749,12 @@ fn go_on_waiting(cpu: &mut Cpu, at: usize) -> Option<u32> {
         sft, mask, ended, ..
     } = cpu.bus.win32.comm_waits[at];
     if let Some(events) = ended {
+        // Its page may have left the memory meanwhile: the events then
+        // stay for when the call runs again.
+        if !write_out(cpu, mask, &events.to_le_bytes()) {
+            return None;
+        }
         cpu.bus.win32.comm_waits.remove(at);
-        cpu.bus.guest_write_32(mask, events);
         return Some(TRUE);
     }
     if let Some(i) = sft.and_then(|sft| port_of_file(cpu, sft)) {
@@ -831,14 +842,27 @@ pub(crate) fn thread_ended(win32: &mut crate::win32::Win32, tid: u32) {
         .retain(|w| w.overlapped != 0 || w.thread != tid);
 }
 
+/// Whether a ReadFile or WriteFile with `overlapped` of the file `sft`
+/// writes it: on a port opened with FILE_FLAG_OVERLAPPED.
+fn takes_overlapped(cpu: &Cpu, sft: u16, overlapped: u32) -> bool {
+    overlapped != 0 && port_of_file(cpu, sft).is_some_and(|i| *cpu.bus.win32.comm[i].overlapped)
+}
+
+/// Whether `done_in_call` can write the OVERLAPPED of a ReadFile or
+/// WriteFile, or has none to write. False when its page isn't there,
+/// which then faults: this comes before the characters go out or are
+/// taken, as the call runs again.
+pub(super) fn can_be_done(cpu: &mut Cpu, sft: u16, overlapped: u32) -> bool {
+    !takes_overlapped(cpu, sft, overlapped) || cpu.bus.guest_probe(overlapped, OVERLAPPED, true)
+}
+
 /// The OVERLAPPED of a ReadFile or WriteFile of `count` characters, which
 /// was done in the call, as Windows 98 SE leaves it: its event set, and a
 /// status that isn't one (fixtures/probe-comm-events, 5k to 5m). False, with
 /// nothing written, for a file that isn't a port opened with
 /// FILE_FLAG_OVERLAPPED.
 pub(super) fn done_in_call(cpu: &mut Cpu, sft: u16, overlapped: u32, count: u32) -> bool {
-    let takes = |i: usize| *cpu.bus.win32.comm[i].overlapped;
-    if overlapped == 0 || !port_of_file(cpu, sft).is_some_and(takes) {
+    if !takes_overlapped(cpu, sft, overlapped) {
         return false;
     }
     cpu.bus.guest_write_32(overlapped, u32::MAX);

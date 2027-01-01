@@ -555,6 +555,9 @@ pub(super) fn read_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     // empties a file a create call left for its first use, nor one of a
     // device. It reads nothing but its arguments (`idle::reads_arguments`).
     let follow = *cpu.bus.observe.on && device.is_none() && !cpu.bus.disk.settles(open.sft);
+    if !super::comm::can_be_done(cpu, open.sft, overlapped) {
+        return None;
+    }
     let (count, error) = read_open(cpu, open, buffer, n)?;
     super::comm::done_in_call(cpu, open.sft, overlapped, count);
     if read != 0 {
@@ -663,7 +666,9 @@ pub(super) fn write_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);
     }
-    if written != 0 && !cpu.bus.guest_probe(written, 4, true) {
+    if written != 0 && !cpu.bus.guest_probe(written, 4, true)
+        || !super::comm::can_be_done(cpu, open.sft, overlapped)
+    {
         return None;
     }
     let (count, error) = write_open(cpu, open, buffer, n)?;
