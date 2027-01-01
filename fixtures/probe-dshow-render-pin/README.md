@@ -25,7 +25,9 @@ TONE.MP3 and TONE.WAV, and the films that `mkavi.py` writes. The log is
 `C:\PRB\RENDER.TXT`.
 
 The machine's sound has to open, or Render refuses every sound with
-80040256 (VFW_E_NO_AUDIO_HARDWARE), as the second log shows. The program
+80040256 (VFW_E_NO_AUDIO_HARDWARE), and QUARTZ.DLL faults for the AVI
+with sound, as the second log shows. It is from a build of `render.c`
+that didn't wait for DirectSound and ended at a fault. The program
 waits for Windows' start sound to end, and its log starts with what
 waveOutOpen and DirectSoundCreate answer. The image used here has sound
 with
@@ -77,12 +79,13 @@ with
 - A stream that ends before its Length plays what it has. An MP3's
   duration is its Length at the bit rate of its frames.
 - The WAV's first play from the program's reader ends with EC_ERRORABORT
-  (3, 8004022F) after the sound, and its second, after SetPositions(0),
+  (3, 8004022F), and its second, after SetPositions(0),
   with EC_COMPLETE. RenderFile of the same file ends with EC_COMPLETE the
   first time, so the error comes from how the Wave Parser reads through
   this program's reader.
-- The graph plays two streams at once, whether both come through pins or
-  one with RenderFile.
+- A graph takes two streams. It plays a pin's MP3 after RenderFile of a
+  WAV to the end. Two pins are rendered too, but the WAV's error ends
+  that play.
 - While the graph runs, RemoveFilter of the source answers 80040224
   (VFW_E_NOT_STOPPED) and changes nothing. The graph's Release stops the
   source, disconnects its pin and lets go of it.
@@ -94,9 +97,9 @@ with
   removed, the file plays alone.
 - Reconnect of the source's pin answers 0 and connects it to the splitter
   again, but leaves the splitter's output free: GetDuration answers
-  80004001, the graph is silent, and its play ends at once with
-  EC_COMPLETE. While a graph runs, Reconnect answers 0 too, and the sound
-  goes on.
+  80004001, the graph is silent, and its play ends with EC_COMPLETE.
+  While a graph runs, Reconnect answers 0 too and leaves the source's pin
+  free. The log doesn't show whether the sound goes on.
 
 ## What rust-dos does differently
 
@@ -116,6 +119,7 @@ with
   Render of a second pin, or after RenderFile, answers 80040218.
 - A pin that pushes sound (MEDIATYPE_Audio) gets 80040218: the graph has
   no renderer for it.
+- Render never answers 80040256: sound plays without a device.
 - RenderFile answers 80040240 for the AVI of which nothing plays, where
   Windows answers 80040255.
 - AddFilter of a filter that the graph has already answers 80070057,

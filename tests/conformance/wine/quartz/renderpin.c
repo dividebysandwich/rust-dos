@@ -496,11 +496,12 @@ static void test_release_running(void)
     hr = IMediaControl_Run(control);
     ok(SUCCEEDED(hr), "Run failed with %08x\n", hr);
     ok(!IsWindowVisible(FindWindowA(NULL, "ActiveMovie Window")), "a window shows\n");
-    hr = IGraphBuilder_Reconnect(graph, &s.p);
-    ok(hr == S_OK, "Reconnect gave %08x\n", hr);
     hr = IGraphBuilder_RemoveFilter(graph, &s.f);
     ok(hr == VFW_E_NOT_STOPPED, "RemoveFilter gave %08x\n", hr);
     ok(s.peer != NULL, "the pin isn't connected\n");
+    /* Windows leaves the pin free after this. */
+    hr = IGraphBuilder_Reconnect(graph, &s.p);
+    ok(hr == S_OK, "Reconnect gave %08x\n", hr);
     IMediaControl_Release(control);
     IGraphBuilder_Release(graph);
     ok(s.state == State_Stopped, "the source's state is %d\n", s.state);
@@ -509,7 +510,8 @@ static void test_release_running(void)
 }
 
 /* A pin rendered while the graph runs plays from the next Run on, and one
- * that Reconnect connected anew is silent, its play over at once. */
+ * that Reconnect connected anew is silent, its play over. Windows 98 SE was
+ * seen to do so with an MP3 (fixtures/probe-dshow-render-pin). */
 static void test_late(void)
 {
     IGraphBuilder *graph = new_graph();

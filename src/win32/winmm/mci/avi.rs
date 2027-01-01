@@ -143,15 +143,17 @@ fn le32(b: &[u8], at: usize) -> Option<u32> {
 const WAVE_FORMAT_MPEG: u16 = 0x0050;
 const WAVE_FORMAT_MPEGLAYER3: u16 = 0x0055;
 
-/// Sound that DirectShow plays on Windows 98 SE, whether it plays here or
-/// not, so that RenderFile answers S_OK for a film with it there, and
-/// 40242h for one with sound it doesn't play. CCITT G.711's A-law and
-/// u-law, TrueSpeech and GSM 6.10 were tried
-/// (fixtures/probe-dshow-render-pin). G.723.1 (42h), the four of L&H's
-/// (70h to 73h) and Indeo's (402h) also have an ACM codec there
-/// (fixtures/probe-acm-enum-convert), through which DirectShow plays the
-/// others.
-const WINDOWS_PLAYS: [u16; 11] = [
+/// Sound for which RenderFile answers S_OK though it doesn't play here,
+/// since Windows 98 SE has a decoder that can play it, and a program may
+/// take nothing but S_OK. For other sound it answers 40242h, as there.
+///
+/// CCITT G.711's A-law and u-law, TrueSpeech and GSM 6.10 gave S_OK there
+/// (fixtures/probe-dshow-render-pin). The others weren't tried. Windows
+/// has an ACM codec for G.723.1, L&H's four and Indeo's
+/// (fixtures/probe-acm-enum-convert), and a file named as a decoder
+/// filter for Voxware's, Vivo's and ACELP
+/// (fixtures/probe-media-resources). Their tags are MMREG.H's.
+const WINDOWS_PLAYS: [u16; 15] = [
     0x0006,
     0x0007,
     0x0022,
@@ -161,14 +163,24 @@ const WINDOWS_PLAYS: [u16; 11] = [
     0x0071,
     0x0072,
     0x0073,
+    0x0075,
+    0x0111,
+    0x0112,
+    0x0130,
     0x0402,
     WAVE_FORMAT_MPEGLAYER3,
 ];
 
-/// Pictures that Windows 98 SE has a video codec for and the emulator
-/// doesn't, by the lines of its `[drivers32]`
-/// (fixtures/probe-icinfo-drivers32): VDOnet's, H.261 and H.263.
-const WINDOWS_SHOWS: [&[u8; 4]; 3] = [b"VDOM", b"M261", b"M263"];
+/// The same of pictures, whose answer is 40257h for others. None of these
+/// was tried. Windows 98 SE has a video codec for VDOnet's, H.261 and
+/// H.263 (the lines of `[drivers32]` in fixtures/probe-icinfo-drivers32)
+/// and a file named as a decoder filter for Microsoft's MPEG-4, TrueMotion
+/// 2, ClearVideo and Vivo's (fixtures/probe-media-resources). Its filters
+/// may also take Motion JPEG and uncompressed YUV.
+const WINDOWS_SHOWS: [&[u8; 4]; 14] = [
+    b"VDOM", b"M261", b"M263", b"MPG4", b"MP42", b"MP43", b"TM20", b"UCOD", b"VIV1", b"VIV2",
+    b"MJPG", b"YUY2", b"UYVY", b"YVU9",
+];
 
 /// The bytes of `c` in the file `d`.
 fn bytes<'a>(d: &'a [u8], c: &Chunk) -> &'a [u8] {
@@ -749,8 +761,8 @@ pub mod tests {
         }
     }
 
-    /// The same of its pictures (40257h): Windows 98 SE has VDOnet's codec,
-    /// so a film of its plays its sound here with the answer S_OK.
+    /// The same of its pictures (40257h): Windows 98 SE has a codec for
+    /// VDOnet's, so a film of its plays its sound here with S_OK.
     #[test]
     fn a_film_lacks_only_the_pictures_that_windows_lacks() {
         for (codec, lacks) in [(b"vdom", false), (b"ZZZZ", true)] {
