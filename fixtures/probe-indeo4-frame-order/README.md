@@ -10,36 +10,42 @@ after each packet, and which frames it makes each one from.
 does (Windows 98 SE has `ir41_32.ax`, but lists no IV41 driver), opens it
 with ICOpen, and decodes packets to 24 bits with ICDecompress, with the
 flags of the film's index. Before each call it fills the output with 55h.
-It logs each packet's frame type and length, the call's answer and the
+It logs each packet's frame type, the 3-bit field of its header that says
+that it is sent ahead (9 for none), its length, the call's answer and the
 CRC-32 of the output. `unwritten` is the CRC of an output that the call
-left alone. It does this with two codecs: Windows 98 SE's `ir41_32.ax`
-(4.31.16.2), and the `IR41_32.DLL` (4.11.15.62) in `SAMPLER/EXTRAS` of the
-game's CD. On rust-dos, whose MSVFW32.DLL has no ICOpenFunction, it opens
-the built-in codec alone.
+left alone. It does this with three codecs: the 4.41.16.2 that the game
+installs (`GAME/SYSTEM/INDEO/IR41_32.AX` on its CD), Windows 98 SE's
+4.31.16.2, and the 4.11.15.62 of `SAMPLER/EXTRAS/IR41_32.DLL`. On rust-dos
+it opens the built-in codec.
 
-Each film plays in order from its start. Then come cases that skip, repeat
-or damage packets of INTRO.AVI, whose packets 45 to 59 are one group: 45
-is the key frame, 48, 51 and 54 are inter frames, 57 is a null frame (type
-6), 58 and 59 are inter frames that no other frame is made from (type 4),
-and the others are bidirectional (type 3).
+Five films play in order from their starts. Then come the cases that the
+list in `iv41ord.c` names: packets skipped, repeated, damaged or changed,
+ICDecompressEx, an output of 16 bits, preroll, and ICDecompressEnd between
+frames. INTRO's packets 45 to 59 are one group: 45 is the key frame, 48, 51
+and 54 are inter frames, 57 is a null frame (type 6), 58 and 59 are inter
+frames that no other frame is made from (type 4), and the others are
+bidirectional (type 3).
 
 ## Running it
 
-The films and pictures are the game's and stay out of the repository.
-`films.py` takes them from the folder `GAME/AVI` of Age of Empires Gold
-Edition's CD (the first 105 packets of INTRO.AVI, and 60 of LOGO1.AVI,
-LOGO2.AVI and BAB1.AVI), and makes `MIX.PKT` from INTRO's group.
+The films and pictures are the games' and stay out of the repository.
+`films.py` takes the first 105 packets of INTRO.AVI and 60 of LOGO1.AVI,
+LOGO2.AVI and BAB1.AVI from `GAME/AVI` of Age of Empires Gold Edition's CD,
+and 60 of WONDER00.AVI from `CIV2/VIDEO` of Civilization II: Multiplayer
+Gold Edition's, which has type 1 frames. It makes `MIX.PKT` from INTRO's.
 
-    python films.py AVI-FOLDER PACKETS
+    python films.py AOE-AVI-FOLDER CIV2-VIDEO-FOLDER PACKETS
     sh build.sh
     rust-dos-lock shared --name indeo4-order -- \
         python tools/guest_probe.py --kind windows --image W98SE.img \
         --put IV41ORD.EXE='C:\X\IV41ORD.EXE' \
         --put IR41_32.DLL='C:\X\IR41_32.DLL' \
+        --put IR41_32.AX='C:\X\GAME41.AX' \
         --put PACKETS/INTRO.PKT='C:\X\INTRO.PKT' \
         --put PACKETS/LOGO1.PKT='C:\X\LOGO1.PKT' \
         --put PACKETS/LOGO2.PKT='C:\X\LOGO2.PKT' \
         --put PACKETS/BAB1.PKT='C:\X\BAB1.PKT' \
+        --put PACKETS/WONDER00.PKT='C:\X\WONDER00.PKT' \
         --put PACKETS/MIX.PKT='C:\X\MIX.PKT' \
         --run 'C:\X\IV41ORD.EXE' --log 'C:\X\IV41ORD.TXT' --done done \
         --out results-win98se-86box.txt --work WORK --keep \
@@ -47,62 +53,101 @@ LOGO2.AVI and BAB1.AVI), and makes `MIX.PKT` from INTRO's group.
     python pixels.py WORK
 
 `python order.py LOG` names each picture by the packet of INTRO after
-which the codec first gave it, and `python order.py LOG RUST-DOS`
-compares the order of the pictures in two logs. `pixels.py` compares the
-pictures themselves for INTRO's packets 75 to 104, two groups in which the
-film moves, from the FRAMES.RAW that each machine's disk has after the run.
+which the codec first gave it, and `python order.py LOG RUST-DOS` compares
+the order of the pictures, and the answers, in two logs. `pixels.py`
+compares the pictures themselves, from the PICTURES.RAW that each machine's
+disk has after the run: every picture of every case that the 4.41.16.2
+codec gave.
 
 ## What it shows
 
-Both codecs do the same. They keep two references, the older and the newer
-one:
+The three codecs agree, but for what "Where the codecs differ" below says.
+They keep two references, the older and the newer one:
 
 - A key frame (type 0) becomes both, and is shown. The inter frame inside
   its packet becomes the newer one, and isn't shown: after 45 alone, the
   null frame 57 gives the picture that 48 gives in the film.
-- An inter frame (type 2) of a film with bidirectional frames is made from
-  the newer reference, which is shown and becomes the older one. The frame
-  itself becomes the newer one. So 48 shows the frame from 45's packet, 51
-  shows 48's frame and 54 shows 51's.
-- The null frame 57 shows the newer reference, 54's frame, which becomes
-  the older one too. A second null frame is refused, and so are the
-  packets after it, up to a key frame.
-- A bidirectional frame is made from both and shown. Once the null frame
-  has shown the newer one, a bidirectional frame is refused.
+- An inter frame (type 2) whose field isn't 0 is sent ahead. It is made
+  from the newer reference, which is shown and becomes the older one. The
+  frame itself becomes the newer one. So 48 shows the frame from 45's
+  packet, and 51 shows 48's. The films have only 2 in the field, and
+  MIX's 20 has 1.
+- An inter frame whose field is 0 or that has none is made from the older
+  reference, becomes both and is shown. MIX's 19 and 21 show it: after the
+  key frame 45, they are made from its picture and not from the one of the
+  frame in its packet, and the bidirectional frame 4 is refused after them.
+  LOGO1's and WONDER00's inter frames have no field.
+- The null frame 57 shows the newer reference, which becomes the older one
+  too. When they are the same already, as after a second null frame, it is
+  refused, and so are the packets after it, up to a key frame.
+- A bidirectional frame is made from both and shown. It is refused when
+  they are the same.
 - A type 4 frame is made from the older reference and shown, and the newer
   one is dropped: after 45 to 47 and 58, packet 48 shows 45's picture.
-- A type 5 frame gives the picture before again and changes nothing.
-- LOGO1.AVI has no bidirectional frames, and its inter frames lack the
-  header's 3-bit field that is 2 in the other films' inter frames and 0 in
-  their other frames. They show themselves.
-- After a key frame without the inter frame in its packet (MIX's 17), an
-  inter frame whose field is 2 gets the answer -100 and no picture. The
-  frames after it are still made from it.
-- After a damaged inter frame (MIX's 18), bidirectional frames are refused,
-  and the next inter frame shows the reference that the damaged one was
-  made from.
+- A type 5 frame gives the picture before again and changes nothing. It is
+  refused once a null frame has lost the references.
+- WONDER00's type 1 frames go as inter frames without the field do.
+- After a key frame without the inter frame in its packet (MIX's 17), every
+  inter frame sent ahead gets the answer -100 and no picture, up to the
+  next key frame. The frames after it are still made from it.
+
+Damaged packets, as far as the cases go:
+
+- A key frame with a damaged body leaves nothing: the packets after it are
+  refused, up to a key frame. One without a start code changes nothing.
+- After a damaged inter frame that was sent ahead, the reference it was
+  made from is both, so bidirectional frames are refused and the next one
+  sent ahead shows it.
+- A damaged type 4 frame drops the newer reference. At the damaged
+  bidirectional frame (25) all three codecs crash, so what one leaves isn't
+  known. In rust-dos it changes nothing.
+- A frame of another picture size that isn't a key frame gets -201 and
+  changes nothing.
+- A key frame shows although its version string doesn't end, or the inter
+  frame in its packet is damaged. In the second case the next inter frame
+  sent ahead shows the key frame again.
+
+The answers: 0 with a picture, 1 (ICERR_DONTDRAW) for a refused packet,
+-100 for one that fails and for an empty one, and -201 for another picture
+size. With an answer other than 0 the codec writes nothing. A packet
+decoded with ICDECOMPRESS_PREROLL gets 1 and isn't written either, but the
+packets after it are made from it. ICDecompressEnd and Begin between two
+packets change nothing.
 
 `results-pixels.txt` has the differences of rust-dos's pictures from those
-of Windows 98 SE's `ir41_32.ax`. None is over 5, and the mean is the same
-in bidirectional frames as in key frames, so the two differ only in how
-they convert the colours. main at 5422d0396 (`results-pixels-main.txt`)
-moved a bidirectional frame's chroma blocks by the first of the luma's two
-vectors and left the second at 0, and its bidirectional frames differ by up
-to 69. So Intel's codec moves those blocks by both of the luma's vectors.
+of the 4.41.16.2 codec. But for the cases below, none is over 5 of 255 and
+the means are the same in all frame types, 0.9 to 1.4. These are what the
+two conversions from YUV make of the same planes. In the bidirectional
+frames compared, all kinds of macroblock occur, also those that code
+nothing and take the luma's vectors: in LOGO2's chroma, 1218 from the
+second reference and 13 from both. With only the luma's first vector for
+the chroma, as main at 5422d0396 had it, INTRO's bidirectional frames
+differ by up to 99 (`results-pixels-main.txt`, where the inter and null
+frames differ since main showed others of the film's pictures for them).
 
-A type 1 frame, here 45 with its type changed, was refused. None of the
-films has one, so the probe doesn't show what a real one does.
+## Where the codecs differ
 
-Where Intel's codec refuses a packet, it writes nothing and answers 1
-(ICERR_DONTDRAW) or -100. rust-dos answers 0 and gives the picture before
-again, as for its other codecs. It does the same for a packet decoded with
-ICDECOMPRESS_PREROLL, where Intel's codec answers 1 and writes nothing.
-`order.py` leaves those differences out.
+- Before any key frame, 4.11.15.62 answers -201, and the others 1, or -100
+  for an inter frame. rust-dos answers 0 there and leaves the output alone,
+  since its decoder is as empty after a save state is restored.
+- A key frame with an empty tile (MIX's 31, made here) decodes, and the
+  tile holds the samples of some earlier frame, which differs between the
+  codecs. rust-dos takes the last one sent.
+- After a key frame whose inter frame is damaged (24), a null frame shows
+  the frame before it again in the two newer codecs.
+- 4.31.16.2 and 4.11.15.62 crash at the damaged inter frame 18 in one of
+  its three cases, and 4.41.16.2 in none.
+
+Three frames made here are refused by all three codecs, and why isn't
+known: 27 and 30, a key frame and a bidirectional one whose tiles are all
+empty, and 16, a key frame with its type changed to 1. rust-dos decodes
+them. No film here has such a frame.
 
 ## Results
 
 `results-win98se-86box.txt` is Windows 98 SE in 86Box 6.0, on
-`guest_probe.py`'s standard machine. `results-rust-dos.txt` is rust-dos
-with `src/win32/vfw/indeo4/mod.rs` as this folder's pull request left it.
-`order.py` finds 4 of 610 packets that give another picture, the relabelled
-type 1 frame and the three after it. With main at 5422d0396 it finds 75.
+`guest_probe.py`'s standard machine. `results-rust-dos.txt` is rust-dos at
+dc341a1af. `order.py` compares them: of 945 packets, 20 give another
+picture than 4.41.16.2 does, and 18 another answer. All of them are in the
+cases that "Where the codecs differ" names, and none is in the five films.
+With main at 5422d0396, 224 packets give another picture.

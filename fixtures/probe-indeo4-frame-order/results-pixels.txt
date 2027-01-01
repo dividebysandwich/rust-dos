@@ -1,30 +1,48 @@
-75 type 0 mean 1.22 most 5 as 75
-76 type 3 mean 1.22 most 5 as 76
-77 type 3 mean 1.23 most 5 as 77
-78 type 2 mean 1.23 most 5 as 78
-79 type 3 mean 1.23 most 5 as 79
-80 type 3 mean 1.23 most 5 as 80
-81 type 2 mean 1.23 most 5 as 81
-82 type 3 mean 1.23 most 5 as 82
-83 type 3 mean 1.23 most 5 as 83
-84 type 2 mean 1.24 most 5 as 84
-85 type 3 mean 1.23 most 5 as 85
-86 type 3 mean 1.24 most 5 as 86
-87 type 6 mean 1.24 most 5 as 87
-88 type 4 mean 1.24 most 5 as 88
-89 type 4 mean 1.24 most 5 as 89
-90 type 0 mean 1.24 most 5 as 90
-91 type 3 mean 1.24 most 5 as 91
-92 type 3 mean 1.25 most 5 as 92
-93 type 2 mean 1.24 most 5 as 93
-94 type 3 mean 1.25 most 5 as 94
-95 type 3 mean 1.25 most 5 as 95
-96 type 2 mean 1.25 most 5 as 96
-97 type 3 mean 1.25 most 5 as 97
-98 type 3 mean 1.25 most 5 as 98
-99 type 2 mean 1.25 most 5 as 99
-100 type 3 mean 1.25 most 5 as 100
-101 type 3 mean 1.25 most 5 as 101
-102 type 6 mean 1.25 most 5 as 102
-103 type 4 mean 1.26 most 5 as 103
-104 type 4 mean 1.25 most 5 as 104
+LOGO1 0-59: 4 new pictures of type 0, mean 1.11, most 4
+LOGO1 0-59: 49 new pictures of type 2, mean 1.19, most 4
+LOGO2 0-59: 4 new pictures of type 6, mean 0.90, most 5
+LOGO2 0-59: 8 new pictures of type 4, mean 0.90, most 5
+LOGO2 0-59: 3 new pictures of type 0, mean 0.93, most 5
+LOGO2 0-59: 24 new pictures of type 3, mean 0.94, most 5
+LOGO2 0-59: 9 new pictures of type 2, mean 0.95, most 5
+BAB1 0-59: 24 new pictures of type 3, mean 1.17, most 5
+BAB1 0-59: 9 new pictures of type 2, mean 1.17, most 5
+BAB1 0-59: 3 new pictures of type 6, mean 1.19, most 5
+BAB1 0-59: 6 new pictures of type 4, mean 1.19, most 5
+BAB1 0-59: 2 new pictures of type 0, mean 1.20, most 5
+WONDER00 0-59: 26 new pictures of type 4, mean 1.35, most 4
+WONDER00 0-59: 13 new pictures of type 2, mean 1.37, most 4
+WONDER00 0-59: 7 new pictures of type 1, mean 1.38, most 4
+WONDER00 0-59: 6 new pictures of type 0, mean 1.36, most 4
+INTRO 0-104: 14 new pictures of type 2, mean 1.20, most 5
+INTRO 0-104: 36 new pictures of type 3, mean 1.22, most 5
+INTRO 0-104: 5 new pictures of type 6, mean 1.23, most 5
+INTRO 0-104: 10 new pictures of type 4, mean 1.23, most 5
+INTRO 0-104: 4 new pictures of type 0, mean 1.21, most 5
+INTRO 45-50 57-59: 2 new pictures of type 4, mean 1.22, most 5
+INTRO 45-47 57-59: 2 new pictures of type 4, mean 1.21, most 5
+INTRO 45-59 48-51: 2 new pictures of type 3, mean 1.22, most 5
+INTRO 45-59 48-51: 1 new pictures of type 2, mean 1.23, most 5
+INTRO 45-47 58 48-51: 1 new pictures of type 4, mean 1.21, most 5
+INTRO 45-47 58 48-51: 2 new pictures of type 3, mean 1.22, most 5
+INTRO 45-47 58 48-51: 1 new pictures of type 2, mean 1.23, most 5
+INTRO 16 bits 45-57 57 45: 1 new pictures of type 0, mean 0.13, most 1
+INTRO 16 bits 45-57 57 45: 8 new pictures of type 3, mean 0.14, most 1
+INTRO 16 bits 45-57 57 45: 3 new pictures of type 2, mean 0.14, most 1
+INTRO 16 bits 45-57 57 45: 1 new pictures of type 6, mean 0.15, most 1
+MIX 17 3-7 12-13: 1 new pictures of type 3, mean 1.24, most 5
+MIX 17 3-7 12-13: 1 new pictures of type 6, mean 1.23, most 5
+MIX 17 3-7 12-13: 1 new pictures of type 4, mean 1.22, most 5
+MIX 17 13-14 3 12-13: 2 new pictures of type 4, mean 1.21, most 5
+MIX 0-2 18 4-7 12-13 0-1: 1 new pictures of type 3, mean 1.23, most 5
+MIX 0-2 18 4-7 12-13 0-1: 1 new pictures of type 6, mean 1.23, most 5
+MIX 0-2 18 4-7 12-13 0-1: 1 new pictures of type 4, mean 1.22, most 5
+MIX 0-2 20 4-7 12-13: 1 new pictures of type 4, mean 1.22, most 5
+LOGO1 0 60 9-11: 3 new pictures of type 2, mean 0.86, most 4
+MIX 0-2 23 4-7 12-13: 2 new pictures of type 3, mean 1.21, most 5
+MIX 0-3 30 4: 1 new pictures of type 3, mean 1.19, most 5
+MIX 31 13: 1 new pictures of type 0, mean 84.96, most 255
+MIX 31 13: 1 new pictures of type 4, mean 39.13, most 255
+MIX 0-2 31 1 13: 1 new pictures of type 4, mean 1.33, most 20
+MIX 0-3 31 13: 1 new pictures of type 0, mean 1.41, most 24
+MIX 0-3 31 13: 1 new pictures of type 4, mean 1.33, most 24
