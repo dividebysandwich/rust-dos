@@ -29,7 +29,7 @@ a key. Then the program makes one call and logs:
 
 ## Results
 
-On all three machines:
+In all four runs:
 
 - No call returns a key before the handler ran: the count is 1 in each
   line with a `K`, and the handler always found the buffer empty.
@@ -61,6 +61,10 @@ it with a key press.
 - `results-msdos622-86box.txt`: MS-DOS 6.22 from a boot floppy on the
   standard DOS machine of `docs/guest-probes.md` (AOpen AX6BC, Award
   BIOS, Pentium II 350), with HIMEM.SYS.
+- `results-msdos622-emm386-86box.txt`: the same floppy and machine, with
+  `EMM386.EXE RAM` after HIMEM.SYS (`MEM /C` listed it and its expanded
+  memory), so that the probe ran in virtual-8086 mode. Its lines are those
+  of the run without it.
 - `results-win98se-dos-86box.txt`: Windows 98 SE started to its DOS prompt
   (`BootGUI=0`) on the same machine, with HIMEM.SYS.
 - `results-msdos622-ami-86box.txt`: MS-DOS 6.22 on a 486DX2-66 with a
