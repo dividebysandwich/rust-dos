@@ -68,11 +68,13 @@ In all runs:
   next INT 16h AH=01h or 11h has the key, with interrupts off again too.
 - INT 21h AX=0C06h lets the key in and then throws it away.
 - A key that came while the controller's keyboard interrupt was off gets no
-  IRQ 1 when it is turned on again, and INT 16h hasn't the key.
+  IRQ 1 when it is turned on again, and INT 16h hasn't the key. This shows
+  86Box's keyboard controller, as no BIOS or DOS code takes part.
 - The command byte has the keyboard off (bit 4) after OFF.COM: DOS doesn't
   turn it on again. rust-dos does as a program ends, by its own choice.
-- Under EMM386 the processor is in virtual-8086 mode with IOPL 3, and every
-  other line is that of the run without it.
+- Under EMM386 the processor is in virtual-8086 mode, PUSHF gives IOPL 3
+  (a monitor with a lower one could make it up), and every other line is
+  that of the run without it.
 
 INT 16h leads to the BIOS's own code (F000h) under MS-DOS 6.22, and to
 Windows 98's IO.SYS (0070h) under its DOS. They differ in two points:
@@ -83,11 +85,12 @@ Windows 98's IO.SYS (0070h) under its DOS. They differ in two points:
 - INT 16h AH=00h and 10h return the caller's interrupt flag on both BIOSes,
   and Windows 98's INT 16h turns it on.
 
-rust-dos follows the Award BIOS, and turns interrupts on in AH=00h and 10h
-with `dos_version` 7.0 or later.
+rust-dos follows the Award BIOS, that of `docs/guest-probes.md`'s standard
+machine, whatever its `dos_version`.
 
-Not tried: a V86 monitor with a lower IOPL, a DPMI client, and a DOS box of
-Windows 98.
+Not tried: a V86 monitor with a lower IOPL and a DPMI client. In a DOS box
+of Windows 98 SE, KEY.COM hangs in its first case, as Windows doesn't give
+the box the key that command D2h puts in the controller (#5801).
 
 ## Files
 

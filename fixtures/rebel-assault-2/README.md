@@ -106,7 +106,7 @@ with `STEPS` as in this table, each followed by `shot:PID:FILE`, gave:
 
 ### Results
 
-Build: #3456's fix, built from the source of fd16e858b. The pictures show
+Build: #3456's fix, built from the source of 52c41d4c2. The pictures show
 the launcher at 25 s, the intro and the opening film at 45 and 51 s, the top
 pilots at 56 s, the main menu and the pilot list to 69 s, the chapter list
 at 75 and 79 s, the briefing film at 92 s, paused at 96 s, going on at 99 s,
