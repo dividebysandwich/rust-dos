@@ -227,6 +227,8 @@ pub(crate) struct Sockets {
     binds: u32,
     /// The machine's last LAN address, 0 before it had one.
     address: u32,
+    /// The calls that wait for the machine's addresses to change.
+    changes: crate::savestate::Since<{ crate::win32::IO_WAITS_SAVED }, Vec<ioctl::Change>>,
 }
 
 crate::state_fields!(Select {
@@ -273,6 +275,7 @@ crate::state_fields!(Sockets {
     binds,
     address,
     streams,
+    changes,
 });
 
 /// Which sockets a datagram to the machine reaches.
@@ -408,6 +411,10 @@ macro_rules! socket {
     }};
 }
 
+// Below the macro, which it uses.
+mod ioctl;
+pub(in crate::win32) use ioctl::wsa_ioctl;
+
 /// The machine's endpoint in the LAN room, while it is in one. A change
 /// of room drops the endpoint (`Net::select_room`), and the next call
 /// that needs it makes it again, so the sockets that stay open reach
@@ -535,18 +542,28 @@ pub(in crate::win32) fn open(cpu: &mut Cpu) -> Option<u32> {
 pub(in crate::win32) fn close(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if stream(cpu, args[0]).is_some() {
         sockets(cpu).streams.remove(&args[0]);
+        ioctl::closed(cpu, |id| id == args[0]);
         return Some(0);
     }
     socket!(cpu, args[0]);
     if let Some(socket) = sockets(cpu).list.remove(&args[0]) {
         release_event(cpu, socket.events.event);
     }
+    ioctl::closed(cpu, |id| id == args[0]);
     Some(0)
 }
 
 /// The process's last WSACleanup, or its end: its sockets close.
 pub(in crate::win32) fn process_ended(cpu: &mut Cpu, owner: u32) {
     let mut events = Vec::new();
+    let table = sockets(cpu);
+    let streams = table.streams.iter().filter(|(_, s)| s.owner == owner);
+    let datagrams = table.list.iter().filter(|(_, s)| s.owner == owner);
+    let gone: Vec<u32> = streams
+        .map(|(&id, _)| id)
+        .chain(datagrams.map(|(&id, _)| id))
+        .collect();
+    ioctl::closed(cpu, |id| gone.contains(&id));
     sockets(cpu).streams.retain(|_, s| s.owner != owner);
     sockets(cpu).list.retain(|_, s| {
         if s.owner == owner {
@@ -1231,20 +1248,13 @@ fn write_option(cpu: &mut Cpu, at: u32, len_at: u32, value: u32) -> Option<u32> 
 
 /// ioctlsocket: FIONBIO, and FIONREAD, the size of the first datagram
 /// queued, which one recv reads (8). Other commands, SIOCATMARK
-/// included, give WSAEINVAL.
+/// included, give WSAEINVAL, on a stream too (probe-wsaioctl, 6g).
 pub(in crate::win32) fn ioctl(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, cmd, at] = args else { unreachable!() };
     poll(cpu);
-    let (selected, first) = if let Some(s) = stream(cpu, id) {
-        if cmd != FIONBIO && cmd != FIONREAD {
-            return fail(cpu, WSAEOPNOTSUPP);
-        }
-        (s.select.mask != 0, 0)
-    } else {
-        let socket = socket!(cpu, id);
-        let first = socket.queue.front().map_or(0, |d| d.data.len() as u32);
-        (socket.select.mask != 0, first)
-    };
+    if stream(cpu, id).is_none() {
+        socket!(cpu, id);
+    }
     if cmd != FIONBIO && cmd != FIONREAD {
         return fail(cpu, WSAEINVAL);
     }
@@ -1256,18 +1266,14 @@ pub(in crate::win32) fn ioctl(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if cpu.bus.guest_faulted() {
             return None;
         }
-        if value == 0 && selected {
-            return fail(cpu, WSAEINVAL);
-        }
-        if let Some(s) = stream(cpu, id) {
-            s.nonblocking = value != 0;
-        } else {
-            owned(cpu, id)?.nonblocking = value != 0;
+        if let Err(error) = ioctl::set_nonblocking(cpu, id, value != 0) {
+            return fail(cpu, error);
         }
     } else {
         if !cpu.bus.guest_probe(at, 4, true) {
             return None;
         }
+        let first = ioctl::first_queued(cpu, id);
         cpu.bus.guest_write_32(at, first);
     }
     Some(0)
@@ -1316,18 +1322,6 @@ pub(in crate::win32) fn async_select(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
     Some(0)
 }
 
-/// The event object a handle of the running process names, if it is an
-/// event.
-fn event_of(cpu: &mut Cpu, handle: u32) -> Option<u32> {
-    use crate::win32::object;
-    let id = object::resolve(cpu, handle)?;
-    matches!(
-        object::objects(cpu).get(id)?.kind,
-        object::Kind::Event { .. }
-    )
-    .then_some(id)
-}
-
 /// WSAEventSelect(s, event, events), as Windows 98 SE's WS2_32 does it
 /// (probe-winsock-eventselect). It takes the place of WSAAsyncSelect
 /// and of an earlier WSAEventSelect, and makes the socket nonblocking:
@@ -1343,7 +1337,7 @@ pub(in crate::win32) fn event_select(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
     };
     socket!(cpu, id);
     let event = if mask == 0 {
-        if event_of(cpu, handle).is_none() {
+        if crate::win32::object::event_of(cpu, handle).is_none() {
             set_error(cpu, ERROR_INVALID_HANDLE);
         }
         None
@@ -1351,7 +1345,7 @@ pub(in crate::win32) fn event_select(cpu: &mut Cpu, args: &[u32]) -> Option<u32>
         if mask & !FD_ALL_EVENTS != 0 {
             return fail(cpu, WSAEINVAL);
         }
-        let Some(event) = event_of(cpu, handle) else {
+        let Some(event) = crate::win32::object::event_of(cpu, handle) else {
             return fail(cpu, WSAEINVAL);
         };
         crate::win32::object::objects(cpu).hold(event);
@@ -1455,7 +1449,7 @@ pub(in crate::win32) fn enum_network_events(cpu: &mut Cpu, args: &[u32]) -> Opti
     }
     signal_events(cpu);
     if handle != 0 {
-        match event_of(cpu, handle) {
+        match crate::win32::object::event_of(cpu, handle) {
             Some(event) => crate::win32::dshow::reset_event(cpu, event),
             None => set_error(cpu, ERROR_INVALID_HANDLE),
         }
@@ -1635,6 +1629,9 @@ pub(in crate::win32) fn poll(cpu: &mut Cpu) {
         }
     }
     signal_events(cpu);
+    if !sockets(cpu).changes.is_empty() {
+        ioctl::poll_changes(cpu);
+    }
 }
 #[cfg(test)]
 mod tests {
@@ -1966,8 +1963,9 @@ mod tests {
         assert_eq!(ioctl(&mut cpu, &[id, FIONREAD, COUNT]), Some(0));
         assert_eq!(cpu.bus.guest_read_32(COUNT), 0);
         let mut w = Writer::new();
-        w.section(b"W32 ", 214, |w| sockets(&mut cpu).save(w));
-        let mut section = Reader::new(&w.buf).section(b"W32 ", 214).unwrap();
+        let version = crate::win32::IO_WAITS_SAVED;
+        w.section(b"W32 ", version, |w| sockets(&mut cpu).save(w));
+        let mut section = Reader::new(&w.buf).section(b"W32 ", version).unwrap();
         let mut loaded = Sockets::default();
         loaded.load(&mut section).unwrap();
         assert!(section.is_empty());
@@ -2782,5 +2780,185 @@ mod tests {
         let args = [b, window, 0x417, FD_WRITE];
         assert_eq!(async_select(&mut cpu, &args), Some(0));
         assert_eq!(posted(&mut cpu), vec![FD_WRITE]);
+    }
+
+    const OUT: u32 = 0x80b00;
+    const BYTES: u32 = 0x80c00;
+    const OVERLAPPED: u32 = 0x80c20;
+
+    /// WSAIoctl with `input`, and `room` bytes of output filled with ABh:
+    /// what it returns, the last error and the count, with the output's
+    /// DWORDs.
+    fn wsa(
+        cpu: &mut Cpu,
+        id: u32,
+        code: u32,
+        input: &[u8],
+        room: u32,
+        call: u32,
+    ) -> ((u32, u32, u32), Vec<u32>) {
+        set_error(cpu, 0);
+        cpu.bus.guest_write_bytes(DATA, input);
+        cpu.bus.guest_fill(OUT, 0x100, 0xAB);
+        cpu.bus.guest_write_32(BYTES, 0xABAB_ABAB);
+        let (input_at, len) = (if input.is_empty() { 0 } else { DATA }, input.len() as u32);
+        let out = if room == 0 { 0 } else { OUT };
+        let args = [id, code, input_at, len, out, room, BYTES, call, 0];
+        let ret = wsa_ioctl(cpu, &args).unwrap();
+        let words = (0..room / 4).map(|i| cpu.bus.guest_read_32(OUT + i * 4));
+        let words = words.collect();
+        let count = cpu.bus.guest_read_32(BYTES);
+        ((ret, error(cpu), count), words)
+    }
+
+    fn sockaddr(a: u8, b: u8, c: u8, d: u8) -> [u8; 16] {
+        let mut bytes = [0; 16];
+        bytes[0] = 2;
+        bytes[4..8].copy_from_slice(&[a, b, c, d]);
+        bytes
+    }
+
+    const SIOCATMARK: u32 = 0x4004_7307;
+    const INTERFACE_LIST: u32 = 0x4004_747F;
+    const ADDRESS_LIST_QUERY: u32 = 0x4800_0016;
+    const ADDRESS_LIST_CHANGE: u32 = 0x2800_0017;
+    const ROUTING_QUERY: u32 = 0xC800_0014;
+    const FAILED: u32 = SOCKET_ERROR;
+
+    /// What WSAIoctl answers on Windows 98 SE for codes, sizes and
+    /// pointers (probe-wsaioctl, 1 to 3 and 6). Need for Speed
+    /// Underground 2 doesn't start without the function.
+    #[test]
+    fn wsa_ioctl_answers_codes_as_windows_98() {
+        let (mut cpu, _, _) = machine("winsock-ioctl-codes");
+        let cpu = &mut cpu;
+        let one = 1u32.to_le_bytes();
+        let none = 0xABAB_ABAB;
+        let (lo, s) = (Ipv4Addr::LOCALHOST, udp(cpu));
+        assert_eq!(wsa(cpu, 0x1234, 0, &one, 4, 0).0, (FAILED, WSAENOTSOCK, none));
+        assert_eq!(wsa(cpu, s, 0x1234_5678, &one, 4, 0).0, (FAILED, WSAEINVAL, 0));
+        assert_eq!(wsa(cpu, s, SIOCATMARK, &[], 4, 0).0, (FAILED, WSAEINVAL, 0));
+        assert_eq!(wsa(cpu, s, SIOCATMARK, &[], 0, 0).0, (FAILED, WSAEFAULT, 0));
+        // SIO_GET_QOS, SIO_MULTIPOINT_LOOPBACK, and SIO_MULTICAST_SCOPE
+        // before and after the socket is bound.
+        assert_eq!(wsa(cpu, s, 0xC800_0007, &one, 4, 0).0, (FAILED, WSAEOPNOTSUPP, 0));
+        assert_eq!(wsa(cpu, s, 0x8800_0009, &one, 0, 0).0, (FAILED, WSAENOPROTOOPT, 0));
+        assert_eq!(wsa(cpu, s, 0x8800_000A, &one, 0, 0).0, (FAILED, WSAEINVAL, 0));
+        let b = bound(cpu, lo, 3500);
+        assert_eq!(wsa(cpu, b, 0x8800_000A, &one, 0, 0).0, (0, 0, 0));
+
+        assert_eq!(wsa(cpu, b, FIONBIO, &one, 0, 0).0, (0, 0, 0));
+        assert!(owned(cpu, b).unwrap().nonblocking);
+        assert_eq!(wsa(cpu, b, FIONBIO, &one[..2], 0, 0).0, (FAILED, WSAEFAULT, 0));
+        // A null pointer with a size leaves the count alone.
+        let args = [b, FIONBIO, 0, 4, 0, 0, BYTES, 0, 0];
+        cpu.bus.guest_write_32(BYTES, none);
+        assert_eq!(wsa_ioctl(cpu, &args), Some(FAILED));
+        assert_eq!((error(cpu), cpu.bus.guest_read_32(BYTES)), (WSAEFAULT, none));
+
+        assert_eq!(wsa(cpu, b, FIONREAD, &[], 4, 0), ((0, 0, 4), vec![0]));
+        send_to(cpu, s, lo, 3500, b"0123456789");
+        send_to(cpu, s, lo, 3500, b"abc");
+        assert_eq!(wsa(cpu, b, FIONREAD, &[], 8, 0), ((0, 0, 4), vec![10, none]));
+        assert_eq!(wsa(cpu, b, FIONREAD, &[], 2, 0).0, (FAILED, WSAEFAULT, 0));
+    }
+
+    /// The machine's interfaces, addresses and routes (probe-wsaioctl, 4),
+    /// with a network card's address and on a machine that never had one.
+    #[test]
+    fn wsa_ioctl_lists_interfaces_as_windows_98() {
+        let (mut cpu, _, _) = machine("winsock-ioctl-lists");
+        let cpu = &mut cpu;
+        let s = udp(cpu);
+        let own = u32::from_le_bytes([10, 11, 12, 13]);
+        let (at, list) = wsa(cpu, s, INTERFACE_LIST, &[], 228, 0);
+        assert_eq!(at, (0, 0, 228));
+        let entry = |list: &[u32], n: usize| [0, 2, 8, 14].map(|i| list[n * 19 + i]);
+        assert_eq!(entry(&list, 0), [0x13, own, u32::MAX, 0xFF]);
+        assert_eq!(entry(&list, 1), [0x13, 0, u32::MAX, 0]);
+        assert_eq!(entry(&list, 2), [0x17, 0x0100_007F, u32::MAX, 0xFF]);
+        assert_eq!(wsa(cpu, s, INTERFACE_LIST, &[], 76, 0).0, (0, 0, 76));
+        assert_eq!(wsa(cpu, s, INTERFACE_LIST, &[], 152, 0).0, (0, 26, 152));
+        assert_eq!(wsa(cpu, s, INTERFACE_LIST, &[], 0, 0).0, (0, 0, 0));
+
+        let (at, list) = wsa(cpu, s, ADDRESS_LIST_QUERY, &[], 32, 0);
+        assert_eq!(at, (0, 0, 28));
+        assert_eq!(list, [1, OUT + 16, 16, 0xABAB_ABAB, 2, own, 0, 0]);
+        let short = wsa(cpu, s, ADDRESS_LIST_QUERY, &[], 24, 0).0;
+        assert_eq!(short, (FAILED, WSAEFAULT, 28));
+
+        let route = |cpu: &mut Cpu, to: [u8; 16]| {
+            let (at, out) = wsa(cpu, s, ROUTING_QUERY, &to, 16, 0);
+            (at, out[1])
+        };
+        let done = (0, 0, 16);
+        assert_eq!(route(cpu, sockaddr(127, 0, 0, 1)), (done, 0x0100_007F));
+        assert_eq!(route(cpu, sockaddr(10, 11, 12, 13)), (done, 0x0100_007F));
+        assert_eq!(route(cpu, sockaddr(10, 1, 2, 3)), (done, own));
+        assert_eq!(route(cpu, sockaddr(224, 0, 0, 1)), (done, own));
+        assert_eq!(route(cpu, sockaddr(192, 0, 2, 1)), (done, own));
+        assert_eq!(route(cpu, sockaddr(255, 255, 255, 255)), (done, 0));
+        let mut ipx = sockaddr(10, 1, 2, 3);
+        ipx[0] = 5;
+        assert_eq!(route(cpu, ipx).0, (FAILED, WSAEAFNOSUPPORT, 0));
+        let short = wsa(cpu, s, ROUTING_QUERY, &ipx[..8], 16, 0).0;
+        assert_eq!(short, (FAILED, WSAEFAULT, 0));
+
+        cpu.bus.net.winsock = None;
+        sockets(cpu).address = 0;
+        let (at, list) = wsa(cpu, s, INTERFACE_LIST, &[], 228, 0);
+        assert_eq!((at, list[0], list[19]), ((0, 0, 152), 0x13, 0x17));
+        let (at, list) = wsa(cpu, s, ADDRESS_LIST_QUERY, &[], 8, 0);
+        assert_eq!((at, list[0]), ((0, 0, 4), 0));
+        let to = sockaddr(10, 1, 2, 3);
+        let no_route = wsa(cpu, s, ROUTING_QUERY, &to, 16, 0).0;
+        assert_eq!(no_route, (FAILED, WSAENETUNREACH, 0));
+    }
+
+    /// Overlapped calls (probe-wsaioctl, 5): one done at once sets its
+    /// event, a failed one stays pending, and a wait for a change of the
+    /// addresses ends when they change or as cancelled with its socket.
+    #[test]
+    fn wsa_ioctl_overlapped_as_windows_98() {
+        let (mut cpu, _, _) = machine("winsock-ioctl-overlapped");
+        let cpu = &mut cpu;
+        // The OVERLAPPED is written through its process's page tables:
+        // the first megabyte as it is.
+        let (directory, table) = (0x9_0000u32, 0x9_1000);
+        cpu.bus.write_32(directory as usize, table | 7);
+        for page in 0..256 {
+            cpu.bus.write_32((table + 4 * page) as usize, page << 12 | 7);
+        }
+        cpu.bus.win32.processes[0].memory.cr3 = directory;
+        let s = udp(cpu);
+        let (handle, id) = event(cpu, true);
+        cpu.bus.guest_write_32(OVERLAPPED + 16, handle);
+        let state = |cpu: &mut Cpu| {
+            let status = cpu.bus.guest_read_32(OVERLAPPED);
+            (status, cpu.bus.guest_read_32(OVERLAPPED + 4), take(cpu, id))
+        };
+        assert_eq!(wsa(cpu, s, FIONREAD, &[], 4, OVERLAPPED).0, (0, 0, 4));
+        assert_eq!(state(cpu), (0, 4, true));
+        let bad = wsa(cpu, s, 0x1234_5678, &[], 4, OVERLAPPED).0;
+        assert_eq!(bad, (FAILED, WSAEINVAL, 0));
+        assert_eq!(state(cpu), (0x103, 0, false));
+
+        let pending = (FAILED, 997, 0);
+        let wait = |cpu: &mut Cpu, s| wsa(cpu, s, ADDRESS_LIST_CHANGE, &[], 0, OVERLAPPED).0;
+        assert_eq!(wait(cpu, s), pending);
+        poll(cpu);
+        assert_eq!(state(cpu), (0x103, 0, false));
+        cpu.bus.net.winsock = Some(Lan::new(Mac([2, 0, 0, 11, 12, 14])));
+        poll(cpu);
+        assert_eq!(state(cpu), (0, 0, true));
+
+        assert_eq!(wait(cpu, s), pending);
+        assert_eq!(close(cpu, &[s]), Some(0));
+        assert_eq!(state(cpu), (0x3E3, 0, true));
+
+        let s = udp(cpu);
+        assert_eq!(ioctl::set_nonblocking(cpu, s, true), Ok(()));
+        let at_once = wsa(cpu, s, ADDRESS_LIST_CHANGE, &[], 0, 0).0;
+        assert_eq!(at_once, (FAILED, WSAEWOULDBLOCK, 0));
     }
 }

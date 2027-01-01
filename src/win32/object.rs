@@ -408,6 +408,14 @@ pub fn resolve(cpu: &mut Cpu, handle: u32) -> Option<u32> {
     }
 }
 
+/// The event object a handle of the running process names, if it is an
+/// event.
+pub fn event_of(cpu: &mut Cpu, handle: u32) -> Option<u32> {
+    let id = resolve(cpu, handle)?;
+    let event = matches!(objects(cpu).get(id)?.kind, Kind::Event { .. });
+    event.then_some(id)
+}
+
 /// Windows 98 SE rejects a wait on either pipe end, even when the pipe
 /// has data or the writer has closed (fixtures/probe-win98-pipe).
 pub fn waitable(cpu: &mut Cpu, handle: u32) -> Option<u32> {

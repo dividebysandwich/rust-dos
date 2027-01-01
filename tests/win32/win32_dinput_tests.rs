@@ -53,6 +53,10 @@ const GET_DEVICE_STATE: u32 = 9;
 const GET_DEVICE_DATA: u32 = 10;
 const SET_DATA_FORMAT: u32 = 11;
 const SET_COOPERATIVE_LEVEL: u32 = 13;
+/// IDirectInput8A's and IDirectInputDevice8A's.
+const ENUM_DEVICES_BY_SEMANTICS: u32 = 9;
+const BUILD_ACTION_MAP: u32 = 29;
+const SET_ACTION_MAP: u32 = 30;
 
 /// The data's layout: the flags, the interfaces, the results of the
 /// calls, the state and the buffered data read.
@@ -62,6 +66,7 @@ const DI: u32 = 8;
 const DEVICE: u32 = 12;
 const RESULTS: u32 = 16;
 const COUNT: u32 = 0x80;
+const GIVEN: u32 = 0xC0;
 const STATE: u32 = 0x100;
 const EVENTS: u32 = 0x200;
 /// Room for this many DIDEVICEOBJECTDATA.
@@ -146,6 +151,11 @@ struct Setup {
     queries: Vec<(u32, u32)>,
     /// DirectInput 8 instead of DINPUT's DirectInputCreateA, version 500h.
     eight: Option<Eight>,
+    /// The place of a DIACTIONFORMAT, for EnumDevicesBySemantics before
+    /// the device is made, and BuildActionMap and SetActionMap instead of
+    /// SetDataFormat. The flags the enumeration's callback gets go to
+    /// `GIVEN`, after how many times it was called.
+    map: Option<u32>,
 }
 
 /// How a program makes DirectInput 8's object: the places in the data of
@@ -242,10 +252,42 @@ fn program(data: &Data, setup: &Setup) -> (Vec<u8>, u32) {
             }
         }
         result(&mut a)?;
+        if let Some(map) = setup.map {
+            // EnumDevicesBySemantics, whose callback notes the flags.
+            let mut callback = a.create_label();
+            let mut over = a.create_label();
+            a.jmp(over)?;
+            a.set_label(&mut callback)?;
+            a.mov(eax, dword_ptr(at(GIVEN)))?;
+            a.inc(dword_ptr(at(GIVEN)))?;
+            a.mov(ecx, dword_ptr(esp + 12))?;
+            a.mov(dword_ptr(eax * 4 + at(GIVEN + 4)), ecx)?;
+            a.mov(eax, 1)?;
+            a.ret_1(20)?;
+            a.set_label(&mut over)?;
+            a.push(0)?;
+            a.push(0x1234)?;
+            a.lea(eax, ptr(callback))?;
+            a.push(eax)?;
+            a.push(at(map) as i32)?;
+            a.push(0)?;
+            a.mov(eax, dword_ptr(at(DI)))?;
+            a.push(eax)?;
+            a.mov(ecx, dword_ptr(eax))?;
+            a.call(dword_ptr(ecx + 4 * ENUM_DEVICES_BY_SEMANTICS))?;
+            result(&mut a)?;
+        }
         let args = [Arg::At(setup.guid), Arg::At(DEVICE), Arg::I(0)];
         method(&mut a, DI, CREATE_DEVICE, &args)?;
         result(&mut a)?;
-        method(&mut a, DEVICE, SET_DATA_FORMAT, &[Arg::At(setup.format)])?;
+        if let Some(map) = setup.map {
+            let args = [Arg::At(map), Arg::I(0), Arg::I(0)];
+            method(&mut a, DEVICE, BUILD_ACTION_MAP, &args)?;
+            result(&mut a)?;
+            method(&mut a, DEVICE, SET_ACTION_MAP, &args)?;
+        } else {
+            method(&mut a, DEVICE, SET_DATA_FORMAT, &[Arg::At(setup.format)])?;
+        }
         result(&mut a)?;
         let coop = DISCL_NONEXCLUSIVE | DISCL_BACKGROUND;
         method(
@@ -481,6 +523,7 @@ fn the_keyboard_gives_its_keys_as_state_and_buffered_data() {
         properties: vec![(DIPROP_BUFFERSIZE, buffer)],
         queries: Vec::new(),
         eight: None,
+        map: None,
     };
     let (image, data) = program(&d, &setup);
     let mut cpu = machine("keyboard", image);
@@ -550,6 +593,7 @@ fn directinput_8_reads_the_keyboard_as_earlier_versions_do() {
             (DIPROP_APPDATA, by_usage),
         ],
         eight: Some(Eight { iid, class: None }),
+        map: None,
     };
     let (image, data) = program(&d, &setup);
     let mut cpu = machine("keyboard-8", image);
@@ -585,6 +629,94 @@ fn directinput_8_reads_the_keyboard_as_earlier_versions_do() {
     assert_eq!(word(&cpu, data, scan_code + 16), 0x4BE0);
 }
 
+/// What fixtures/probe-dinput8-action-maps shows DirectX 9.0c do on
+/// Windows 98 SE: both devices are enumerated, the keys are mapped and
+/// the mouse's button isn't, and the state and the events come in the
+/// order of the actions.
+#[test]
+fn directinput_8_reads_the_keyboard_through_an_action_map() {
+    let mut d = Data::new();
+    let guid = d.guid(0x6F1D_2B61, 0xD5A0, 0x11CF);
+    let iid = iid_8(&mut d);
+    // DIPROPPOINTER of the second action.
+    let app_data = d.add(&words(&[20, 16, 4, DIPH_BYOFFSET, 0]));
+    // A mouse's button, A, Up, B that isn't to be mapped, and C.
+    let list: Vec<u32> = [
+        (0x201, 0x8200_040C, 0),
+        (0x101, 0x8100_041E, 0),
+        (0x101, 0x8100_04C8, 0),
+        (0x102, 0x8100_0430, 4),
+        (0x103, 0x8100_042E, 0),
+    ]
+    .iter()
+    .flat_map(|&(data, semantic, flags)| [data, semantic, flags, 0, 0, 0, 0, 0, 0, 0])
+    .collect();
+    let actions = d.add(&words(&list));
+    let mut format = words(&[
+        328,
+        40,
+        20,
+        5,
+        0,
+        1,
+        2,
+        3,
+        4,
+        0x0100_0000,
+        EVENT_ROOM,
+        0,
+        255,
+        0,
+    ]);
+    format.resize(328, 0);
+    let map = d.add(&format);
+    d.pointers.push((map + 16, actions));
+    let setup = Setup {
+        guid,
+        format: 0,
+        state_size: 20,
+        properties: Vec::new(),
+        queries: vec![(DIPROP_APPDATA, app_data)],
+        eight: Some(Eight { iid, class: None }),
+        map: Some(map),
+    };
+    let (image, data) = program(&d, &setup);
+    let mut cpu = machine("keyboard-action-map", image);
+    let data = started(&mut cpu, data);
+    until_ready(&mut cpu, data, 1);
+    // The keyboard has some of the actions, and so has the mouse; both
+    // are new to the user.
+    let given: Vec<u32> = (0..3).map(|i| word(&cpu, data, GIVEN + 4 * i)).collect();
+    assert_eq!(given, [2, 0x21, 0x21]);
+    // Each action's object and how it came there.
+    let on: Vec<(u32, u32)> = (0..5)
+        .map(|i| {
+            let at = actions + 40 * i;
+            (
+                word(&cpu, data, at + 32),
+                word(&cpu, data, at + 36),
+            )
+        })
+        .collect();
+    let mapped = |dik: u32| (dik << 8 | 4, 0x20);
+    assert_eq!(
+        on,
+        [(0, 0), mapped(0x1E), mapped(0xC8), (0, 0), mapped(0x2E)]
+    );
+    assert_eq!(word(&cpu, data, app_data + 16), 0x101);
+    keyboard(&mut cpu, 0x1E, false, true);
+    keyboard(&mut cpu, 0x1E, false, false);
+    keyboard(&mut cpu, 0x30, false, true);
+    keyboard(&mut cpu, 0x48, true, true);
+    let r = read_sized(&mut cpu, data, 10, 20, 20);
+    assert_eq!(r.results, [0; 10], "{:x?}", r.results);
+    let held: Vec<u8> = words(&[0, 0, 0x80, 0, 0]);
+    assert_eq!(r.state, held);
+    let got: Vec<(u32, u32)> = r.events.iter().map(|e| (e.0, e.1)).collect();
+    assert_eq!(got, [(4, 0x80), (4, 0), (8, 0x80)]);
+    assert_eq!(r.app_data, [0x101, 0x101, 0x101]);
+}
+
 #[test]
 fn directinput_8_is_made_by_its_class_as_well() {
     let mut d = Data::new();
@@ -603,6 +735,7 @@ fn directinput_8_is_made_by_its_class_as_well() {
             iid,
             class: Some(clsid),
         }),
+        map: None,
     };
     let (image, data) = program(&d, &setup);
     let mut cpu = machine("keyboard-class", image);
@@ -639,6 +772,7 @@ fn earlier_versions_do_not_take_the_properties_of_directinput_8() {
             (DIPROP_APPDATA, app_data),
         ],
         eight: None,
+        map: None,
     };
     let (image, data) = program(&d, &setup);
     let mut cpu = machine("keyboard-no-8", image);
@@ -666,6 +800,7 @@ fn a_key_that_goes_down_and_up_between_two_reads_is_in_the_buffer() {
         properties: vec![(DIPROP_BUFFERSIZE, buffer)],
         queries: Vec::new(),
         eight: None,
+        map: None,
     };
     let (image, data) = program(&d, &setup);
     let mut cpu = machine("keyboard-tap", image);
@@ -709,6 +844,7 @@ fn the_mouse_gives_its_motion_as_relative_axes() {
         properties: vec![(DIPROP_BUFFERSIZE, buffer)],
         queries: Vec::new(),
         eight: None,
+        map: None,
     };
     let (image, data) = program(&d, &setup);
     let mut cpu = machine("mouse", image);
@@ -756,6 +892,7 @@ fn a_joystick_on_the_game_port_gives_its_axes_in_their_range() {
         properties: vec![(DIPROP_BUFFERSIZE, buffer), (DIPROP_RANGE, range)],
         queries: Vec::new(),
         eight: None,
+        map: None,
     };
     let (image, data) = program(&d, &setup);
     let mut cpu = machine("joystick", image);

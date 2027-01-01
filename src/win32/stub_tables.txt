@@ -674,6 +674,9 @@ CreateDirectoryExA
 GetPrivateProfileStructA
 WritePrivateProfileStructA
 GetCommProperties
+WaitCommEvent
+GetCommConfig
+SetCommConfig
 
 DLL ADVAPI32.DLL
 InitializeSecurityDescriptor
@@ -4598,6 +4601,7 @@ WSAAsyncGetServByName
 WSACancelAsyncRequest
 WSAEventSelect
 WSAEnumNetworkEvents
+WSAIoctl
 
 DLL MSIMG32.DLL
 vSetDdrawflag

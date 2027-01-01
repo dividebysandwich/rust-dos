@@ -21,10 +21,14 @@
 //! ReadTotalTimeoutConstant, WriteTotalTimeoutMultiplier,
 //! WriteTotalTimeoutConstant).
 
-use super::{ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE, set_error};
+use super::{
+    ERROR_INVALID_FUNCTION, ERROR_INVALID_HANDLE, ERROR_INVALID_PARAMETER, FALSE, TRUE, set_error,
+};
 use crate::bus::Bus;
 use crate::cpu::Cpu;
 use crate::win16::comm::{self as win16, Flow, Line};
+use crate::win32::mapping::write_process_bytes;
+use crate::win32::object::{self, Kind};
 use crate::win32::process;
 use std::collections::VecDeque;
 
@@ -38,6 +42,14 @@ const DCB_PARITY: usize = 19;
 const DCB_STOPBITS: usize = 20;
 const DCB_XONCHAR: usize = 21;
 const DCB_XOFFCHAR: usize = 22;
+const DCB_EVTCHAR: usize = 25;
+
+/// A COMMCONFIG's size, and its DCB's place.
+const COMMCONFIG: u32 = 52;
+const CONFIG_DCB: u32 = 8;
+
+pub(super) const ERROR_IO_PENDING: u32 = 997;
+const ERROR_IO_INCOMPLETE: u32 = 996;
 
 /// The DCB's flags.
 const F_BINARY: u32 = 0x0001;
@@ -71,6 +83,17 @@ const CE_BREAK: u32 = 0x0010;
 
 /// COMSTAT's flag of transmission held by an XOFF.
 const COMSTAT_XOFF_HOLD: u32 = 0x08;
+
+/// SetCommMask's events.
+const EV_RXCHAR: u32 = 0x0001;
+const EV_RXFLAG: u32 = 0x0002;
+const EV_TXEMPTY: u32 = 0x0004;
+const EV_CTS: u32 = 0x0008;
+const EV_DSR: u32 = 0x0010;
+const EV_RLSD: u32 = 0x0020;
+const EV_BREAK: u32 = 0x0040;
+const EV_ERR: u32 = 0x0080;
+const EV_RING: u32 = 0x0100;
 
 /// PurgeComm's flags.
 const PURGE_TXABORT: u32 = 1;
@@ -136,6 +159,12 @@ pub struct Port {
     /// Whether SetupComm took a transmit queue away, after which the port
     /// gets none until it is opened again.
     pub no_out: crate::savestate::Since<267, bool>,
+    /// The events of the mask that came and no WaitCommEvent has taken,
+    /// and whether characters are going out, whose end is EV_TXEMPTY.
+    pub events: crate::savestate::Since<{ crate::win32::IO_WAITS_SAVED }, u32>,
+    pub sending: crate::savestate::Since<{ crate::win32::IO_WAITS_SAVED }, bool>,
+    /// Opened with FILE_FLAG_OVERLAPPED.
+    pub overlapped: crate::savestate::Since<{ crate::win32::IO_WAITS_SAVED }, bool>,
 }
 
 crate::state_fields!(Port {
@@ -153,7 +182,10 @@ crate::state_fields!(Port {
     timeouts,
     received_at,
     reads,
-    no_out
+    no_out,
+    events,
+    sending,
+    overlapped
 });
 
 /// A ReadFile that waits for characters: the thread it holds, when it
@@ -170,6 +202,34 @@ crate::state_fields!(Waiting {
     thread,
     since,
     aborted
+});
+
+/// A WaitCommEvent under way (fixtures/probe-comm-events): an overlapped
+/// one, or a thread's that waits in the call (`overlapped` 0).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct EventWait {
+    /// The DOS file table entry of its port's file. None once the port
+    /// closed: a thread then goes on waiting, as on Windows 98 SE (2g).
+    sft: Option<u16>,
+    process: u32,
+    thread: u32,
+    /// The program's event mask and OVERLAPPED, and the latter's event,
+    /// held.
+    mask: u32,
+    overlapped: u32,
+    event: Option<u32>,
+    /// What a thread's wait ended with, which it returns once it runs.
+    ended: Option<u32>,
+}
+
+crate::state_fields!(EventWait {
+    sft,
+    process,
+    thread,
+    mask,
+    overlapped,
+    event,
+    ended,
 });
 
 /// Whether a Win32 program has port `n` open.
@@ -251,6 +311,19 @@ pub(crate) fn file_closed(bus: &mut Bus, sft: u16) {
     if let Some(i) = bus.win32.comm.iter().position(|p| p.sft == sft) {
         let port = bus.win32.comm.remove(i);
         win16::let_go(bus, port.id as usize);
+        // A thread's WaitCommEvent goes on (2g), and an overlapped one's
+        // event is never set (5j).
+        let (of_port, mut rest): (Vec<_>, Vec<_>) = std::mem::take(&mut *bus.win32.comm_waits)
+            .into_iter()
+            .partition(|w| w.sft == Some(sft));
+        for wait in of_port {
+            if wait.overlapped == 0 {
+                rest.push(EventWait { sft: None, ..wait });
+            } else {
+                drop_wait(bus, wait);
+            }
+        }
+        *bus.win32.comm_waits = rest;
     }
 }
 
@@ -258,6 +331,13 @@ pub(crate) fn file_closed(bus: &mut Bus, sft: u16) {
 /// table entry is `sft`.
 pub(super) fn port_of_file(cpu: &Cpu, sft: u16) -> Option<usize> {
     cpu.bus.win32.comm.iter().position(|p| p.sft == sft)
+}
+
+/// The port just opened as `sft`, if it is one, takes OVERLAPPEDs.
+pub(super) fn set_overlapped(cpu: &mut Cpu, sft: u16) {
+    if let Some(i) = port_of_file(cpu, sft) {
+        *cpu.bus.win32.comm[i].overlapped = true;
+    }
 }
 
 /// The open port `handle` is a handle of, brought up to now: its place.
@@ -294,7 +374,7 @@ fn pump(cpu: &mut Cpu, i: usize, want: usize) {
             None => break,
         }
     }
-    let (lsr, _) = cpu.bus.serial_status(n).unwrap_or((0, 0));
+    let (lsr, msr) = cpu.bus.serial_status(n).unwrap_or((0, 0));
     let mut errors = 0;
     for (bit, error) in [
         (0x02, CE_OVERRUN),
@@ -313,13 +393,43 @@ fn pump(cpu: &mut Cpu, i: usize, want: usize) {
             cpu.bus.serial_send(n, byte);
         }
     }
+    let sent = cpu.bus.serial_sending(n).unwrap_or(0) == 0;
     let now = cpu.bus.clock.now_micros();
     let port = &mut cpu.bus.win32.comm[i];
+    let mut events = 0;
     if !received.is_empty() {
         port.received_at = now;
+        events |= EV_RXCHAR;
+    }
+    if received.contains(&port.dcb[DCB_EVTCHAR]) {
+        events |= EV_RXFLAG;
+    }
+    if *port.sending && sent && port.held.is_empty() {
+        *port.sending = false;
+        events |= EV_TXEMPTY;
+    }
+    if errors & CE_BREAK != 0 {
+        events |= EV_BREAK;
+    }
+    if errors & (CE_OVERRUN | CE_RXPARITY | CE_FRAME) != 0 {
+        events |= EV_ERR;
+    }
+    for (bit, event) in [
+        (0x01, EV_CTS),
+        (0x02, EV_DSR),
+        (0x04, EV_RING),
+        (0x08, EV_RLSD),
+    ] {
+        if msr & bit != 0 {
+            events |= event;
+        }
     }
     port.input.extend(received);
     port.errors |= errors;
+    *port.events |= events & port.mask;
+    if *port.events != 0 {
+        give_events(cpu, i);
+    }
 }
 
 fn get_32(bytes: &[u8], at: usize) -> u32 {
@@ -438,26 +548,26 @@ pub(super) fn get_comm_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     write_out(cpu, args[1], &dcb).then_some(TRUE)
 }
 
-/// The line a DCB asks for, or None for one the port can't do: a rate of
-/// 0 or above 115200 bauds, 5 to 8 data bits (the UART has no 4), a
-/// parity or stop bits Win32 doesn't have, 5 data bits with 2 stop bits
-/// or 6 to 8 with 1.5, and XonChar the same as XoffChar, which
-/// SetCommState's documentation says it fails for.
+/// The line a DCB asks for, or None for one the port can't do: a rate
+/// below 2 (the divisor has 16 bits) or above 115200 bauds, other than 5
+/// to 8 data bits, a parity or stop bits Win32 doesn't have, or 6 to 8
+/// data bits with 1.5 stop bits (fixtures/probe-comm-events, 8i). Windows
+/// 98 SE takes two that SetCommState's documentation rules out: 5 data
+/// bits with 2 stop bits, of which the UART sends 1.5, and XonChar the
+/// same as XoffChar.
 fn dcb_line(dcb: &[u8]) -> Option<Line> {
     let rate = get_32(dcb, DCB_BAUD);
-    if rate == 0 || rate > MAX_BAUD {
+    if !(2..=MAX_BAUD).contains(&rate) {
         return None;
     }
     let (size, parity, stop) = (dcb[DCB_BYTESIZE], dcb[DCB_PARITY], dcb[DCB_STOPBITS]);
     let valid = (5..=8).contains(&size)
         && parity <= 4
         && match stop {
-            0 => true,
+            0 | 2 => true,
             1 => size == 5,
-            2 => size != 5,
             _ => false,
-        }
-        && dcb[DCB_XONCHAR] != dcb[DCB_XOFFCHAR];
+        };
     // The divisor nearest the rate.
     let divisor = ((MAX_BAUD + rate / 2) / rate).max(1) as u16;
     valid.then_some(Line {
@@ -471,17 +581,27 @@ fn dcb_line(dcb: &[u8]) -> Option<Line> {
 /// SetCommState(handle, dcb): the port set up as the DCB says: the rate,
 /// the line format, and DTR and RTS, on for _ENABLE and _HANDSHAKE (the
 /// receive queue always has room here), off for _DISABLE; RTS_CONTROL_
-/// TOGGLE leaves RTS on. FALSE with ERROR_INVALID_PARAMETER for a DCB the
-/// port can't do (`dcb_line`), which leaves the port as it was.
+/// TOGGLE leaves RTS on. FALSE with ERROR_INVALID_HANDLE for a DCB the
+/// port can't do (`dcb_line`), which leaves the port as it was
+/// (fixtures/probe-comm-events, 8i).
 pub(super) fn set_comm_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(i) = port(cpu, args[0]) else {
         return Some(FALSE);
     };
-    let bytes = read_in(cpu, args[1], DCB_SIZE)?;
+    let set = set_dcb(cpu, i, args[1])?;
+    if !set {
+        set_error(cpu, ERROR_INVALID_HANDLE);
+    }
+    Some(u32::from(set))
+}
+
+/// Set the port `i` up as the DCB at `at` says: false for one it can't do.
+fn set_dcb(cpu: &mut Cpu, i: usize, at: u32) -> Option<bool> {
+    let bytes = read_in(cpu, at, DCB_SIZE)?;
     let mut dcb = [0u8; DCB_SIZE];
     dcb.copy_from_slice(&bytes);
     let Some(line) = dcb_line(&dcb) else {
-        return invalid(cpu);
+        return Some(false);
     };
     let flags = get_32(&dcb, DCB_FLAGS);
     let dtr = (flags >> DTR_CONTROL_SHIFT) & 3 != 0;
@@ -492,7 +612,7 @@ pub(super) fn set_comm_state(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     win16::set_modem_lines(&mut cpu.bus, n, dtr, rts);
     put_32(&mut dcb, DCB_LENGTH, DCB_SIZE as u32);
     cpu.bus.win32.comm[i].dcb = dcb;
-    Some(TRUE)
+    Some(true)
 }
 
 /// ClearCommError(handle, errors, comstat): the errors since the last
@@ -520,13 +640,329 @@ pub(super) fn clear_comm_error(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(TRUE)
 }
 
-/// SetCommMask(handle, mask): the events the port is to watch for.
+/// SetCommMask(handle, mask): the events the port is to watch for. It
+/// ends the WaitCommEvent under way, also when the mask is the same, with
+/// what came under the old mask, which the next one can still get
+/// (fixtures/probe-comm-events, 2d, 2e, 4i, 5c, 5g).
 pub(super) fn set_comm_mask(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(i) = port(cpu, args[0]) else {
         return Some(FALSE);
     };
-    cpu.bus.win32.comm[i].mask = args[1];
+    let port = &mut cpu.bus.win32.comm[i];
+    port.mask = args[1];
+    let sft = port.sft;
+    let came = *port.events;
+    if let Some(at) = wait_on(cpu, sft) {
+        end_wait(cpu, at, came);
+    }
     Some(TRUE)
+}
+
+/// WaitCommEvent(handle, mask, overlapped): the events of the port's mask
+/// that came since the last one, to `*mask`, which is 0 until then. It
+/// waits for one in the call, or with an OVERLAPPED on a port opened for
+/// them, gives ERROR_IO_PENDING and sets the OVERLAPPED's event then
+/// (fixtures/probe-comm-events, 1 to 5). The events go to the last one.
+/// An overlapped one's event is never set after the next call (5f, 5h).
+pub(super) fn wait_comm_event(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[handle, mask, overlapped] = args else {
+        unreachable!()
+    };
+    let thread = process(cpu).current_thread().map_or(0, |t| t.id);
+    if let Some(at) = cpu
+        .bus
+        .win32
+        .comm_waits
+        .iter()
+        .position(|w| w.overlapped == 0 && w.thread == thread)
+    {
+        return go_on_waiting(cpu, at);
+    }
+    if !write_out(cpu, mask, &[0; 4]) {
+        return None;
+    }
+    let Some(i) = port(cpu, handle) else {
+        return Some(FALSE);
+    };
+    let (sft, overlapped) = match &cpu.bus.win32.comm[i] {
+        port if *port.overlapped => (port.sft, overlapped),
+        port => (port.sft, 0),
+    };
+    let event = match overlapped {
+        0 => None,
+        at => {
+            let handle = get_32(&read_in(cpu, at, 20)?, 16);
+            object::event_of(cpu, handle)
+        }
+    };
+    if let Some(events) = take_events(cpu, i) {
+        cpu.bus.guest_write_32(mask, events);
+        if let Some(event) = event {
+            crate::win32::winmm::callback::set_event(cpu, event);
+        }
+        return Some(TRUE);
+    }
+    if let Some(at) = wait_on(cpu, sft)
+        && cpu.bus.win32.comm_waits[at].overlapped != 0
+    {
+        let wait = cpu.bus.win32.comm_waits.remove(at);
+        drop_wait(&mut cpu.bus, wait);
+    }
+    let owner = process(cpu).id;
+    // Those of threads that ended while they waited go.
+    let processes = &cpu.bus.win32.processes;
+    let alive: Vec<u32> = processes
+        .iter()
+        .flat_map(|p| &p.threads)
+        .filter(|t| t.exit_code.is_none())
+        .map(|t| t.id)
+        .collect();
+    let waits = &mut cpu.bus.win32.comm_waits;
+    waits.retain(|w| w.overlapped != 0 || alive.contains(&w.thread));
+    waits.push(EventWait {
+        sft: Some(sft),
+        process: owner,
+        thread,
+        mask,
+        overlapped,
+        event,
+        ended: None,
+    });
+    let at = waits.len() - 1;
+    if overlapped == 0 {
+        return go_on_waiting(cpu, at);
+    }
+    if let Some(event) = event {
+        object::objects(cpu).hold(event);
+        set_signaled(cpu, event, false);
+    }
+    // InternalHigh is the mask's place on Windows 98 SE too (5c).
+    cpu.bus.guest_write_32(overlapped, 0);
+    cpu.bus.guest_write_32(overlapped + 4, mask);
+    set_error(cpu, ERROR_IO_PENDING);
+    Some(FALSE)
+}
+
+/// The running thread's WaitCommEvent at `at`: its events once it ended,
+/// else the thread sleeps and the call runs again. One whose port closed
+/// never ends (2g).
+fn go_on_waiting(cpu: &mut Cpu, at: usize) -> Option<u32> {
+    let EventWait {
+        sft, mask, ended, ..
+    } = cpu.bus.win32.comm_waits[at];
+    if let Some(events) = ended {
+        cpu.bus.win32.comm_waits.remove(at);
+        cpu.bus.guest_write_32(mask, events);
+        return Some(TRUE);
+    }
+    if let Some(i) = sft.and_then(|sft| port_of_file(cpu, sft)) {
+        pump(cpu, i, 0);
+        if cpu.bus.win32.comm_waits[at].ended.is_some() {
+            return go_on_waiting(cpu, at);
+        }
+    }
+    let poll = cpu.bus.clock.now_micros() + READ_POLL;
+    super::file::retry_at(cpu, sft.map(|_| poll));
+    None
+}
+
+fn set_signaled(cpu: &mut Cpu, event: u32, to: bool) {
+    if to {
+        crate::win32::winmm::callback::set_event(cpu, event);
+    } else if let Some(o) = object::objects(cpu).get_mut(event)
+        && let Kind::Event { signaled, .. } = &mut o.kind
+    {
+        *signaled = false;
+    }
+}
+
+/// The place of the last WaitCommEvent under way on the port `sft`.
+fn wait_on(cpu: &Cpu, sft: u16) -> Option<usize> {
+    let waits = &cpu.bus.win32.comm_waits;
+    waits
+        .iter()
+        .rposition(|w| w.sft == Some(sft) && w.ended.is_none())
+}
+
+/// The events that came to the port `i`, once one of its mask has.
+fn take_events(cpu: &mut Cpu, i: usize) -> Option<u32> {
+    let port = &mut cpu.bus.win32.comm[i];
+    (*port.events & port.mask != 0).then(|| std::mem::take(&mut *port.events))
+}
+
+/// Give the events that came to the port `i` to the WaitCommEvent under
+/// way on it. Without one they stay for the next.
+fn give_events(cpu: &mut Cpu, i: usize) {
+    if let Some(at) = wait_on(cpu, cpu.bus.win32.comm[i].sft)
+        && let Some(events) = take_events(cpu, i)
+    {
+        end_wait(cpu, at, events);
+    }
+}
+
+/// End the WaitCommEvent at `at` with `events`. An overlapped one's mask
+/// is written and its event set; a thread's returns them when it looks
+/// again, and so do those of other threads on the port, with no events
+/// (3g).
+fn end_wait(cpu: &mut Cpu, at: usize, events: u32) {
+    let waits = &mut cpu.bus.win32.comm_waits;
+    if waits[at].overlapped == 0 {
+        let sft = waits[at].sft;
+        for wait in waits
+            .iter_mut()
+            .filter(|w| w.sft == sft && w.overlapped == 0)
+        {
+            wait.ended.get_or_insert(0);
+        }
+        waits[at].ended = Some(events);
+        return;
+    }
+    let wait = waits.remove(at);
+    write_process_bytes(cpu, wait.process, wait.mask, &events.to_le_bytes());
+    if let Some(event) = wait.event {
+        set_signaled(cpu, event, true);
+    }
+    drop_wait(&mut cpu.bus, wait);
+}
+
+/// Let go of the event of a WaitCommEvent that is over.
+fn drop_wait(bus: &mut Bus, wait: EventWait) {
+    if let Some(event) = wait.event {
+        bus.win32.objects.release(event);
+    }
+}
+
+/// The OVERLAPPED of a ReadFile or WriteFile of `count` characters, which
+/// was done in the call, as Windows 98 SE leaves it: its event set, and a
+/// status that isn't one (fixtures/probe-comm-events, 5k to 5m). False, with
+/// nothing written, for a file that isn't a port opened with
+/// FILE_FLAG_OVERLAPPED.
+pub(super) fn done_in_call(cpu: &mut Cpu, sft: u16, overlapped: u32, count: u32) -> bool {
+    let takes = |i: usize| *cpu.bus.win32.comm[i].overlapped;
+    if overlapped == 0 || !port_of_file(cpu, sft).is_some_and(takes) {
+        return false;
+    }
+    cpu.bus.guest_write_32(overlapped, u32::MAX);
+    cpu.bus.guest_write_32(overlapped + 4, count);
+    let handle = cpu.bus.guest_read_32(overlapped + 16);
+    if let Some(event) = object::event_of(cpu, handle) {
+        set_signaled(cpu, event, true);
+    }
+    true
+}
+
+/// GetOverlappedResult on a serial port: the OVERLAPPED's event says
+/// whether its call is done. The count is its InternalHigh, 0 before
+/// that, which for a WaitCommEvent is written only when the program asked
+/// to wait (fixtures/probe-comm-events, 5c, 5d, 5i, 5k, 5n).
+pub(super) fn overlapped_result(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[_, overlapped, transferred, wait] = args else {
+        unreachable!()
+    };
+    let bytes = read_in(cpu, overlapped, 20)?;
+    let owner = process(cpu).id;
+    let done = match object::event_of(cpu, get_32(&bytes, 16)) {
+        Some(event) => matches!(
+            object::objects(cpu).get(event).map(|o| &o.kind),
+            Some(Kind::Event { signaled: true, .. })
+        ),
+        None => {
+            let waits = &cpu.bus.win32.comm_waits;
+            !waits
+                .iter()
+                .any(|w| w.overlapped == overlapped && w.process == owner)
+        }
+    };
+    if !done && wait != 0 {
+        let poll = cpu.bus.clock.now_micros() + READ_POLL;
+        super::file::retry_at(cpu, Some(poll));
+        return None;
+    }
+    let count = if done { &bytes[4..8] } else { &[0; 4] };
+    if (wait != 0 || get_32(&bytes, 0) != 0) && !write_out(cpu, transferred, count) {
+        return None;
+    }
+    if !done {
+        set_error(cpu, ERROR_IO_INCOMPLETE);
+    }
+    Some(u32::from(done))
+}
+
+/// GetCommConfig(handle, config, size): a COMMCONFIG without provider
+/// data, whose size goes to `*size` (fixtures/probe-comm-events, 8c, 8d).
+/// Windows 98 SE succeeds also where `*size` was too small, and writes
+/// none of it. It leaves the structure's reserved fields alone.
+pub(super) fn get_comm_config(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[handle, at, size_at] = args else {
+        unreachable!()
+    };
+    let Some(i) = port(cpu, handle) else {
+        return Some(FALSE);
+    };
+    let dcb = cpu.bus.win32.comm[i].dcb;
+    let room = get_32(&read_in(cpu, size_at, 4)?, 0);
+    if !cpu.bus.guest_probe(size_at, 4, true) {
+        return None;
+    }
+    if room >= COMMCONFIG {
+        // wVersion, then the DCB up to wReserved1, then PST_RS232, no
+        // provider data and its first byte.
+        let mut end = [0; 13];
+        put_32(&mut end, 0, 1);
+        if !cpu.bus.guest_probe(at, COMMCONFIG as usize, true) {
+            return None;
+        }
+        cpu.bus.guest_write_32(at, COMMCONFIG);
+        cpu.bus.guest_write_bytes(at + 4, &[0, 1]);
+        cpu.bus
+            .guest_write_bytes(at + CONFIG_DCB, &dcb[..DCB_EVTCHAR + 1]);
+        cpu.bus
+            .guest_write_bytes(at + CONFIG_DCB + DCB_SIZE as u32, &end);
+    }
+    cpu.bus.guest_write_32(size_at, COMMCONFIG);
+    Some(TRUE)
+}
+
+/// SetCommConfig(handle, config, size): SetCommState with the
+/// COMMCONFIG's DCB. Nothing else in it counts. A `size` too small for one
+/// and a DCB the port can't do give ERROR_INVALID_FUNCTION
+/// (fixtures/probe-comm-events, 8e to 8i).
+pub(super) fn set_comm_config(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    let &[handle, at, size] = args else {
+        unreachable!()
+    };
+    let Some(i) = port(cpu, handle) else {
+        return Some(FALSE);
+    };
+    let set = size >= COMMCONFIG && set_dcb(cpu, i, at.wrapping_add(CONFIG_DCB))?;
+    if !set {
+        set_error(cpu, ERROR_INVALID_FUNCTION);
+    }
+    Some(u32::from(set))
+}
+
+/// Look for the events that WaitCommEvents wait for. Called on every
+/// scheduler tick.
+pub(crate) fn tick(cpu: &mut Cpu) {
+    if cpu.bus.win32.comm_waits.is_empty() {
+        return;
+    }
+    for i in 0..cpu.bus.win32.comm.len() {
+        if wait_on(cpu, cpu.bus.win32.comm[i].sft).is_some() {
+            pump(cpu, i, 0);
+        }
+    }
+}
+
+/// When `tick` has to look next: while a WaitCommEvent is under way on an
+/// open port, as often as a waiting ReadFile looks.
+pub(crate) fn due(win32: &crate::win32::Win32, now: u64) -> Option<u64> {
+    let under_way = |w: &EventWait| w.sft.is_some() && w.ended.is_none();
+    win32
+        .comm_waits
+        .iter()
+        .any(under_way)
+        .then_some(now + READ_POLL)
 }
 
 /// GetCommMask(handle, mask): SetCommMask's events to `*mask`.
@@ -763,6 +1199,7 @@ pub(super) fn write(cpu: &mut Cpu, i: usize, buffer: u32, n: u32) -> Option<(u32
     let bytes = read_in(cpu, buffer, n as usize)?;
     pump(cpu, i, 0);
     let port = &mut cpu.bus.win32.comm[i];
+    *port.sending |= n != 0;
     if port.xoff || port.brk {
         port.held.extend(&bytes);
     } else {
@@ -800,11 +1237,11 @@ mod tests {
         assert_eq!(dcb_line(&dcb(110, 5, 1, 1)).unwrap().divisor, 1047);
         for bad in [
             dcb(0, 8, 0, 0),
+            dcb(1, 8, 0, 0),
             dcb(230_400, 8, 0, 0),
             dcb(9600, 4, 0, 0),
             dcb(9600, 9, 0, 0),
             dcb(9600, 8, 5, 0),
-            dcb(9600, 5, 0, 2),
             dcb(9600, 8, 0, 1),
             dcb(9600, 8, 0, 3),
         ] {
@@ -812,7 +1249,9 @@ mod tests {
         }
         let mut same = dcb(9600, 8, 0, 0);
         same[DCB_XOFFCHAR] = XON;
-        assert_eq!(dcb_line(&same), None);
+        // Windows 98 SE takes this, and 5 data bits with 2 stop bits.
+        assert!(dcb_line(&same).is_some());
+        assert!(dcb_line(&dcb(9600, 5, 0, 2)).is_some());
     }
 
     #[test]

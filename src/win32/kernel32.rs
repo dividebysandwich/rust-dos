@@ -1077,6 +1077,9 @@ static APIS: &[Api] = &[
     stdcall("GetPrivateProfileStructA", 417, 5, profile::get_private_profile_struct_a),
     stdcall("WritePrivateProfileStructA", 829, 5, profile::write_private_profile_struct_a),
     stdcall("GetCommProperties", 326, 2, comm::get_comm_properties),
+    stdcall("WaitCommEvent", 803, 3, comm::wait_comm_event),
+    stdcall("GetCommConfig", 323, 3, comm::get_comm_config),
+    stdcall("SetCommConfig", 686, 3, comm::set_comm_config),
 ];
 
 /// DebugBreak: Windows 98's is an INT 3, whose breakpoint exception goes

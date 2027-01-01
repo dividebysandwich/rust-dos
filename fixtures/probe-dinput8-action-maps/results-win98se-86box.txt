@@ -1,0 +1,528 @@
+version C0000A04
+DirectInput8Create 00000000, the window is in front
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 keys, no user: 00000000, 2 called
+1 keys after: action 0 data 101 semantic 8100041E flags 0 guid zero object 00000000 how 00000000
+1 keys after: action 1 data 102 semantic 81000430 flags 0 guid zero object 00000000 how 00000000
+1 keys after: action 2 data 101 semantic 810004C8 flags 0 guid zero object 00000000 how 00000000
+1 keys after: format now size 328 actions 3 data 12 buffer 16 time 00000000:00000000 CRC 00000000
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 keys, one's guid set: 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 keys, one's guid the keyboard's: 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 keys, one's object set: 00000000, 2 called
+1 keys, one's how set: 80070057, 0 called
+1 keys, one's how 20: 80070057, 0 called
+1 a name 7 bytes before its page's end: 80070057
+1 a name 8 bytes before its page's end: 00000000
+1 a name 64 bytes before its page's end: 00000000
+1 a name 127 bytes before its page's end: 00000000
+1 a name 128 bytes before its page's end: 00000000
+1 a name 255 bytes before its page's end: 00000000
+1 a name 256 bytes before its page's end: 00000000
+1 a name 259 bytes before its page's end: 00000000
+1 a name 260 bytes before its page's end: 00000000
+1 a name 261 bytes before its page's end: 00000000
+1 a name 300 bytes before its page's end: 00000000
+1 a name 512 bytes before its page's end: 00000000
+1 a name 519 bytes before its page's end: 00000000
+1 a name 520 bytes before its page's end: 00000000
+1 a name 521 bytes before its page's end: 00000000
+1 a name at 1234h: 80070057
+1 a name at 80h: 80070057
+1 the same to BuildActionMap: 00000000
+1 the same to SetActionMap: 00000000
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 keys, no user: 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 keys, user '': 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 keys, a user: 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 one key, no user: 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 one key, user '': 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 one key, a user: 00000000, 2 called
+1 one key twice, no user: 80070057, 0 called
+1 one key twice, user '': 80070057, 0 called
+1 one key twice, a user: 80070057, 0 called
+  callback: size 580 keyboard type 00000413 flags 00000020 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000021 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 the mouse, no user: 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000020 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000021 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 the mouse, user '': 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000020 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000021 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 the mouse, a user: 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 a genre and keys, no user: 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 a genre and keys, user '': 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 a genre and keys, a user: 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 one key, an instance: 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 one key, no name: 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 one key, no buffer: 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 one key, 0 to 255: 00000000, 2 called
+1 everything: 80070057, 0 called
+  callback: size 580 keyboard type 00000413 flags 00000020 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 a genre's semantics: 00000000, 2 called
+1 an unknown semantic: 80070057, 0 called
+  callback: size 580 keyboard type 00000413 flags 00000020 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 a key that isn't to be mapped: 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 keys, flags 10: 00000000, 1 called
+1 keys, flags 100: 00000000, 0 called
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 keys, flags 1000: 00000000, 1 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 keys, flags 2000: 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 keys, flags 4000: 00000000, 2 called
+1 keys, flags 1: 80070057, 0 called
+1 keys, flags 8000: 80070057, 0 called
+1 keys, a user and flags 10: 00000000, 0 called
+1 everything, stopped at once: 80070057, 0 called
+1 no actions: 80070057, 0 called
+1 dwSize 1 less: 80070057, 0 called
+1 dwActionSize 4 more: 80070057, 0 called
+1 dwDataSize 4: 80070057, 0 called
+1 dwDataSize 64: 80070057, 0 called
+1 a zero map: 80070057, 0 called
+1 genre 0: 80070057, 0 called
+1 genre 7F000000h: 80070057, 0 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 no buffer: 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 no range: 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 no name: 00000000, 2 called
+1 no callback: 80070057
+1 no format: 80070057
+2 keys on the keyboard: 00000000
+2: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+2: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+2: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+2 then: format now size 328 actions 3 data 12 buffer 16 time FFFFFFFF:FFFFFFFF CRC 00000001
+2 again: 00000000
+2: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+2: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+2: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+2 a key twice: 80070057
+2: action 0 data 101 semantic 8100041E flags 0 guid zero object 00000000 how 00000000
+2: action 1 data 102 semantic 81000430 flags 0 guid zero object 00000000 how 00000000
+2: action 2 data 101 semantic 810004C8 flags 0 guid zero object 00000000 how 00000000
+2: action 3 data 103 semantic 8100041E flags 0 guid zero object 00000000 how 00000000
+2 keys on the mouse: 00000001
+2: action 0 data 101 semantic 8100041E flags 0 guid zero object 00000000 how 00000000
+2: action 1 data 102 semantic 81000430 flags 0 guid zero object 00000000 how 00000000
+2: action 2 data 101 semantic 810004C8 flags 0 guid zero object 00000000 how 00000000
+2 the mouse's on the mouse: 00000000
+2: action 0 data 201 semantic 82000300 flags 0 guid mouse object 00000001 how 00000020
+2: action 1 data 202 semantic 8200040C flags 0 guid mouse object 00000304 how 00000020
+2 the mouse's on the keyboard: 00000001
+2: action 0 data 201 semantic 82000300 flags 0 guid zero object 00000000 how 00000000
+2: action 1 data 202 semantic 8200040C flags 0 guid zero object 00000000 how 00000000
+2 everything on the keyboard: 80070057
+2: action 0 data 101 semantic 8100041E flags 0 guid zero object 00000000 how 00000000
+2: action 1 data 201 semantic 82000300 flags 0 guid zero object 00000000 how 00000000
+2: action 2 data 202 semantic 8200040C flags 0 guid zero object 00000000 how 00000000
+2: action 3 data 301 semantic 01008A01 flags 0 guid zero object 00000000 how 00000000
+2: action 4 data 302 semantic 01000C01 flags 0 guid zero object 00000000 how 00000000
+2: action 5 data 401 semantic 8100042E flags 4 guid zero object 00000000 how 00000000
+2: action 6 data 402 semantic 81000420 flags 10 guid zero object 00000000 how 00000000
+2: action 7 data 403 semantic 8100047F flags 0 guid zero object 00000000 how 00000000
+2: action 8 data 404 semantic 12345678 flags 0 guid zero object 00000000 how 80000000
+2: action 9 data 405 semantic 00000000 flags 2 guid keyboard object 00001204 how 00000000
+2: action 10 data 406 semantic 82000308 flags 0 guid zero object 00000000 how 00000000
+2: action 11 data 407 semantic 82000304 flags 8 guid zero object 00000000 how 00000000
+2: action 12 data 408 semantic 81000021 flags 0 guid zero object 00000000 how 00000000
+2 everything then on the mouse: 80070057
+2: action 0 data 101 semantic 8100041E flags 0 guid zero object 00000000 how 00000000
+2: action 1 data 201 semantic 82000300 flags 0 guid zero object 00000000 how 00000000
+2: action 2 data 202 semantic 8200040C flags 0 guid zero object 00000000 how 00000000
+2: action 3 data 301 semantic 01008A01 flags 0 guid zero object 00000000 how 00000000
+2: action 4 data 302 semantic 01000C01 flags 0 guid zero object 00000000 how 00000000
+2: action 5 data 401 semantic 8100042E flags 4 guid zero object 00000000 how 00000000
+2: action 6 data 402 semantic 81000420 flags 10 guid zero object 00000000 how 00000000
+2: action 7 data 403 semantic 8100047F flags 0 guid zero object 00000000 how 00000000
+2: action 8 data 404 semantic 12345678 flags 0 guid zero object 00000000 how 80000000
+2: action 9 data 405 semantic 00000000 flags 2 guid keyboard object 00001204 how 00000000
+2: action 10 data 406 semantic 82000308 flags 0 guid zero object 00000000 how 00000000
+2: action 11 data 407 semantic 82000304 flags 8 guid zero object 00000000 how 00000000
+2: action 12 data 408 semantic 81000021 flags 0 guid zero object 00000000 how 00000000
+2 the valid ones on the keyboard: 00000000
+2: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+2: action 1 data 201 semantic 82000300 flags 0 guid zero object 00000000 how 00000000
+2: action 2 data 202 semantic 8200040C flags 0 guid zero object 00000000 how 00000000
+2: action 3 data 301 semantic 01008A01 flags 0 guid zero object 00000000 how 00000000
+2: action 4 data 302 semantic 01000C01 flags 0 guid zero object 00000000 how 00000000
+2: action 5 data 401 semantic 8100042E flags 4 guid zero object 00000000 how 00000000
+2: action 6 data 402 semantic 81000420 flags 10 guid keyboard object 00002004 how 00000020
+2: action 7 data 406 semantic 82000308 flags 0 guid zero object 00000000 how 00000000
+2 the valid ones then on the mouse: 00000000
+2: action 0 data 101 semantic 8100041E flags 0 guid zero object 00001E04 how 00000000
+2: action 1 data 201 semantic 82000300 flags 0 guid mouse object 00000001 how 00000020
+2: action 2 data 202 semantic 8200040C flags 0 guid mouse object 00000304 how 00000020
+2: action 3 data 301 semantic 01008A01 flags 0 guid zero object 00000000 how 00000000
+2: action 4 data 302 semantic 01000C01 flags 0 guid zero object 00000000 how 00000000
+2: action 5 data 401 semantic 8100042E flags 4 guid zero object 00000000 how 00000000
+2: action 6 data 402 semantic 81000420 flags 10 guid zero object 00002004 how 00000000
+2: action 7 data 406 semantic 82000308 flags 0 guid zero object 00000000 how 00000000
+2 a key that isn't there: 00000000
+2: action 0 data 001 semantic 8100047F flags 0 guid zero object 00000000 how 00000000
+2: action 1 data 002 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+2 an unknown semantic: 80070057
+2: action 0 data 001 semantic 12345678 flags 0 guid zero object 00000000 how 80000000
+2: action 1 data 002 semantic 8100041E flags 0 guid zero object 00000000 how 00000000
+2 a key without its type: 80070057
+2: action 0 data 001 semantic 81000021 flags 0 guid zero object 00000000 how 80000000
+2: action 1 data 002 semantic 8100041E flags 0 guid zero object 00000000 how 00000000
+2 a genre's on the keyboard: 00000001
+2: action 0 data 301 semantic 01008A01 flags 0 guid zero object 00000000 how 00000000
+2: action 1 data 302 semantic 01000C01 flags 0 guid zero object 00000000 how 00000000
+2 a genre's on the mouse: 00000001
+2: action 0 data 301 semantic 01008A01 flags 0 guid zero object 00000000 how 00000000
+2: action 1 data 302 semantic 01000C01 flags 0 guid zero object 00000000 how 00000000
+2 keys, flags 1: 00000000
+2: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+2: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+2: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+2 keys, flags 2: 00000000
+2: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+2: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+2: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+2 keys, flags 4: 00000000
+2: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+2: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+2: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+2 keys, flags 3: 80070057
+2: action 0 data 101 semantic 8100041E flags 0 guid zero object 00000000 how 00000000
+2: action 1 data 102 semantic 81000430 flags 0 guid zero object 00000000 how 00000000
+2: action 2 data 101 semantic 810004C8 flags 0 guid zero object 00000000 how 00000000
+2 keys, flags 8: 80070057
+2: action 0 data 101 semantic 8100041E flags 0 guid zero object 00000000 how 00000000
+2: action 1 data 102 semantic 81000430 flags 0 guid zero object 00000000 how 00000000
+2: action 2 data 101 semantic 810004C8 flags 0 guid zero object 00000000 how 00000000
+2 keys, a user: 00000000
+2: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+2: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+2: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+2 dwSize 1 less: 80070057
+2: action 0 data 101 semantic 8100041E flags 0 guid zero object 00000000 how 00000000
+2: action 1 data 102 semantic 81000430 flags 0 guid zero object 00000000 how 00000000
+2: action 2 data 101 semantic 810004C8 flags 0 guid zero object 00000000 how 00000000
+2 dwDataSize 4: 80070057
+2: action 0 data 101 semantic 8100041E flags 0 guid zero object 00000000 how 00000000
+2: action 1 data 102 semantic 81000430 flags 0 guid zero object 00000000 how 00000000
+2: action 2 data 101 semantic 810004C8 flags 0 guid zero object 00000000 how 00000000
+2 no actions: 80070057
+2 the wheel: 00000001
+2: action 0 data 001 semantic 82000308 flags 0 guid zero object 00000000 how 00000000
+2 an axis without a range: 00000000
+2: action 0 data 001 semantic 82000304 flags 8 guid mouse object 00000101 how 00000020
+2 a key without a range: 00000000
+2: action 0 data 001 semantic 81000420 flags 8 guid keyboard object 00002004 how 00000020
+2 a key that is fixed: 00000000
+2: action 0 data 001 semantic 81000420 flags 10 guid keyboard object 00002004 how 00000020
+2 a key that isn't to be mapped: 00000001
+2: action 0 data 001 semantic 81000420 flags 4 guid zero object 00000000 how 00000000
+2 a key with force feedback: 00000001
+2: action 0 data 001 semantic 81000420 flags 1 guid zero object 00000000 how 00000000
+2 a key with flag 20: 80070057
+2: action 0 data 001 semantic 81000420 flags 20 guid zero object 00000000 how 80000000
+2 the program's own mapping: 80070057
+2: action 0 data 001 semantic 00000000 flags 2 guid keyboard object 00001204 how 80000000
+2 the program's own mapping with a semantic: 00000000
+2: action 0 data 001 semantic 81000412 flags 2 guid keyboard object 00001204 how 00000002
+2 fields set before: 00000000
+2: action 0 data 001 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+2 no buffer: 00000000
+2: action 0 data 001 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+2 genre 0: 80070057
+2: action 0 data 001 semantic 8100041E flags 0 guid zero object 00000000 how 00000000
+2 genre 7F000000h: 80070057
+2: action 0 data 001 semantic 8100041E flags 0 guid zero object 00000000 how 00000000
+2 a zero map: 80070057
+2: action 0 data 001 semantic 8100041E flags 0 guid zero object 00000000 how 00000000
+2 no map name: 00000000
+2: action 0 data 001 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+2 no action name: 00000000
+2: action 0 data 001 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+2 no range: 00000000
+2: action 0 data 001 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+2 an axis twice: 80070057
+2: action 0 data 001 semantic 82000300 flags 0 guid zero object 00000000 how 00000000
+2: action 1 data 002 semantic 82000300 flags 0 guid zero object 00000000 how 00000000
+2 a genre's semantic twice: 80070057
+2: action 0 data 001 semantic 01008A01 flags 0 guid zero object 00000000 how 00000000
+2: action 1 data 002 semantic 01008A01 flags 0 guid zero object 00000000 how 00000000
+2 no format: 80070057
+3 keys not built: SetActionMap 00000000
+3 keys not built: buffer size 00000000 16
+3 the saved empty map: BuildActionMap 00000001
+3 the saved empty map: action 0 data 101 semantic 8100041E flags 0 guid zero object 00000000 how 00000000
+3 the saved empty map: action 1 data 102 semantic 81000430 flags 0 guid zero object 00000000 how 00000000
+3 the saved empty map: action 2 data 101 semantic 810004C8 flags 0 guid zero object 00000000 how 00000000
+3 the same with the defaults: BuildActionMap 00000000
+3 the same with the defaults: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+3 the same with the defaults: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+3 the same with the defaults: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+3 keys: SetActionMap 00000000
+3 keys: buffer size 00000000 16
+3 keys: user name 00000000 'User'
+3 keys: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+3 keys: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+3 keys: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+3 keys again: SetActionMap 00000000
+3 keys again: buffer size 00000000 16
+3 the saved map: BuildActionMap 00000000
+3 the saved map: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+3 the saved map: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+3 the saved map: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+3 the data at offset 30: 80070002 ABABABAB
+3 the data at offset 0: 00000000 101
+3 the data at offset 4: 00000000 102
+3 the data of A: 00000000 101
+3 the data of Z: 80070002 ABABABAB
+3 keys: SetCooperativeLevel 00000000
+3 keys: Acquire 00000000
+3 keys, nothing pressed: GetDeviceData 00000000, 0
+3 A from keybd_event: GetDeviceData 00000000, 0
+3 A pressed: GetDeviceData 00000000, 2
+3 A pressed:  offset 00000000 data 00000080 app 00000101
+3 A pressed:  offset 00000000 data 00000000 app 00000101
+3 B, Up and Z pressed: GetDeviceData 00000000, 4
+3 B, Up and Z pressed:  offset 00000004 data 00000080 app 00000102
+3 B, Up and Z pressed:  offset 00000004 data 00000000 app 00000102
+3 B, Up and Z pressed:  offset 00000008 data 00000080 app 00000101
+3 B, Up and Z pressed:  offset 00000008 data 00000000 app 00000101
+3 A and B held: GetDeviceState of 12 00000000: 80 80 0 ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB
+3 A and B held, 256 asked: GetDeviceState of 256 80070057: ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB
+3 none held: GetDeviceState of 12 00000000: 0 0 0 ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB
+3 A and B held: GetDeviceData 00000000, 4
+3 A and B held:  offset 00000000 data 00000080 app 00000101
+3 A and B held:  offset 00000004 data 00000080 app 00000102
+3 A and B held:  offset 00000000 data 00000000 app 00000101
+3 A and B held:  offset 00000004 data 00000000 app 00000102
+3 SetActionMap while acquired: 800700AA
+3 BuildActionMap while acquired: 00000000
+3 keys with no buffer: SetActionMap 00000000
+3 keys with no buffer: buffer size 00000000 0
+3 one key for a user: SetActionMap 00000000
+3 one key for a user: buffer size 00000000 16
+3 one key for a user: user name 00000000 'Somebody'
+3 the data of B then: 80070002 ABABABAB
+3 one key, flags 1: SetActionMap 00000000
+3 one key, flags 1: buffer size 00000000 16
+3 one key, flags 1: user name 00000001 ''
+3 one key, flags 2: SetActionMap 00000000
+3 one key, flags 2: buffer size 00000000 16
+3 one key, flags 4: SetActionMap 80070057
+3 one key, flags 4: buffer size 00000000 16
+3 one key, flags 3: SetActionMap 80070057
+3 one key, flags 3: buffer size 00000000 16
+3 everything on the keyboard: SetActionMap 00000000
+3 everything on the keyboard: buffer size 00000000 16
+3 everything, D held: GetDeviceState of 32 00000000: 0 0 0 0 0 0 80 0 ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB
+3 everything, A, C, D and E pressed: GetDeviceData 00000000, 6
+3 everything, A, C, D and E pressed:  offset 00000000 data 00000080 app 00000101
+3 everything, A, C, D and E pressed:  offset 00000000 data 00000000 app 00000101
+3 everything, A, C, D and E pressed:  offset 00000018 data 00000080 app 00000402
+3 everything, A, C, D and E pressed:  offset 00000018 data 00000000 app 00000402
+3 everything, A, C, D and E pressed:  offset 00000018 data 00000080 app 00000402
+3 everything, A, C, D and E pressed:  offset 00000018 data 00000000 app 00000402
+3 everything on the mouse: SetActionMap 00000000
+3 everything on the mouse: buffer size 00000000 16
+3 everything: action 0 data 101 semantic 8100041E flags 0 guid zero object 00001E04 how 00000000
+3 everything: action 1 data 201 semantic 82000300 flags 0 guid mouse object 00000001 how 00000020
+3 everything: action 2 data 202 semantic 8200040C flags 0 guid mouse object 00000304 how 00000020
+3 everything: action 3 data 301 semantic 01008A01 flags 0 guid zero object 00000000 how 00000000
+3 everything: action 4 data 302 semantic 01000C01 flags 0 guid zero object 00000000 how 00000000
+3 everything: action 5 data 401 semantic 8100042E flags 4 guid zero object 00000000 how 00000000
+3 everything: action 6 data 402 semantic 81000420 flags 10 guid zero object 00002004 how 00000000
+3 everything: action 7 data 406 semantic 82000308 flags 0 guid zero object 00000000 how 00000000
+3 the mouse: SetCooperativeLevel 00000000
+3 the mouse: Acquire 00000000
+3 the mouse moved, its button held: GetDeviceState of 32 00000000: 0 0 0 0 0 0 0 0 ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB
+3 the same again: GetDeviceState of 32 00000000: 0 0 0 0 0 0 0 0 ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB ABABABAB
+3 the mouse moved and clicked: GetDeviceData 00000000, 0
+3 the mouse: its axis mode 00000000 1
+3 the mouse: its X axis's range 00000000 -2147483648 2147483647
+3 a genre's on the keyboard: SetActionMap 00000001
+3 a genre's on the keyboard: buffer size 00000000 16
+3 then Acquire 80070057
+4 in the callback: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+4 in the callback: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+4 in the callback: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+4 in the callback: BuildActionMap 00000000 SetActionMap 00000000
+4 built again after the enumeration: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+4 built again after the enumeration: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+4 built again after the enumeration: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+4 Acquire 00000000
+3 4 the device given, A pressed: GetDeviceData 00000000, 2
+3 4 the device given, A pressed:  offset 00000000 data 00000080 app 00000101
+3 4 the device given, A pressed:  offset 00000000 data 00000000 app 00000101
+4 refs after the enumeration 0
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 5 a new map, no user: 00000000, 2 called
+5 after the enumeration: action 0 data 101 semantic 8100041E flags 0 guid zero object 00000000 how 00000000
+5 after the enumeration: action 1 data 102 semantic 81000430 flags 0 guid zero object 00000000 how 00000000
+5 after the enumeration: action 2 data 101 semantic 810004C8 flags 0 guid zero object 00000000 how 00000000
+5 an action marked wrong, right now: BuildActionMap 00000000, EnumDevicesBySemantics 80070057
+5 an absolute axis: action 0 data 001 semantic 82000200 flags 0 guid zero object 00000000 how 00000000
+5 an absolute axis: action 1 data 002 semantic 82000304 flags 0 guid mouse object 00000101 how 00000020
+3 5 an absolute axis: SetActionMap 00000000
+3 5 an absolute axis: buffer size 00000000 16
+5 then the axis mode 00000000
+5 it is 1
+5 any axis, any button and another genre's: 80070057
+5 any: action 0 data 001 semantic FF00C201 flags 0 guid zero object 00000000 how 00000000
+5 any: action 1 data 002 semantic FF004401 flags 0 guid zero object 00000000 how 00000000
+5 any: action 2 data 003 semantic 02008A01 flags 0 guid zero object 00000000 how 80000000
+5 a genre with more bits: 00000000
+5 genre 29h: 00000000
+5 genre 2Ah: 80070057
+5 the keyboard before: user name 00000000 'User'
+3 5 Somebody's: SetActionMap 00000000
+3 5 Somebody's: buffer size 00000000 16
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 5 the same map, no user: 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000011 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 5 the same map, Somebody: 00000000, 2 called
+  callback: size 580 keyboard type 00000413 flags 00000011 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 5 the same map, Somebody, flags 10: 00000000, 1 called
+1 5 the same map, Another, flags 10: 00000000, 0 called
+1 5 the same map, Another, flags 1000: 00000000, 0 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 5 another map, Somebody: 00000000, 2 called
+3 5 flags 1: SetActionMap 00000000
+3 5 flags 1: buffer size 00000000 16
+1 5 after flags 1, Somebody, flags 10: 00000000, 0 called
+  callback: size 580 keyboard type 00000413 flags 00000021 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 5 after flags 1, no user, flags 1000: 00000000, 1 called
+3 5 a changed map: SetActionMap 00000000
+3 5 a changed map: buffer size 00000000 16
+5 the data of Q: 00000000
+5 the changed map built again: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001004 how 00000001
+5 the changed map built again: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000001
+5 the changed map built again: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000001
+5 the same, preserved: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001004 how 00000001
+5 the same, preserved: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000001
+5 the same, preserved: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000001
+5 the same, the defaults: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+5 the same, the defaults: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+5 the same, the defaults: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+5 W set, preserved: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001104 how 00000001
+5 W set, preserved: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+5 W set, preserved: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+5 W set, initialized: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001004 how 00000001
+5 W set, initialized: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000001
+5 W set, initialized: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000001
+3 5 a key for two actions: SetActionMap 80070057
+3 5 a key for two actions: buffer size 00000000 16
+3 5 an object that isn't there: SetActionMap 80070057
+3 5 an object that isn't there: buffer size 00000000 16
+(the saved files' list and text left out)
+done

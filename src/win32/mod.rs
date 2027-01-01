@@ -882,6 +882,9 @@ pub struct Win32 {
     pub win16: crate::win16::State,
     /// The serial ports Win32 programs have open (kernel32/comm.rs).
     pub comm: Vec<kernel32::comm::Port>,
+    /// The WaitCommEvents under way on them.
+    pub(crate) comm_waits:
+        crate::savestate::Since<{ IO_WAITS_SAVED }, Vec<kernel32::comm::EventWait>>,
 
     /// COM's and the DirectX and multimedia DLLs' state, the system's,
     /// and how many GUIDs CoCreateGuid made.
@@ -1984,6 +1987,11 @@ const DESKTOP_AFTER: u64 = 1_000_000;
 
 /// The W32 section's version since which it has `Process::desktop_at`.
 pub(crate) const DESKTOP_SAVED: u16 = 197;
+
+/// The first version of the W32 section with the calls that wait for a
+/// serial port's events and for the machine's addresses to change, and the
+/// arguments of I/O completion routines.
+pub(crate) const IO_WAITS_SAVED: u16 = 270;
 
 /// Put the desktop on the screen one second after the program `pid`
 /// started, if it is a program for the GUI subsystem and nothing brought
@@ -3615,6 +3623,7 @@ crate::state_fields!(Win32 {
     oleaut32,
     msacm32,
     comm,
+    comm_waits,
     dpnet,
     dosvm,
     directories,
