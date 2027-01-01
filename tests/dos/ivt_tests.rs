@@ -426,8 +426,8 @@ fn dropped_resident_programs_take_their_hooks_along() {
 
 #[test]
 fn a_booted_system_gets_the_bioss_iret_for_int_0_1_3_and_4() {
-    // A DOS booted from a disk sets these itself, as IO.SYS does; until
-    // then they point at the BIOS's dummy handler, as on an AT.
+    // A DOS booted from a disk sets these itself. Until then they point at
+    // rust-dos's BIOS, not into the built-in DOS, which isn't there.
     let ivt = rust_dos::bios::boot_ivt();
     for vector in [0x00, 0x01, 0x03, 0x04] {
         assert_eq!(

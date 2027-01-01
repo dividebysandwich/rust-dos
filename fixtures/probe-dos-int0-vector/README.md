@@ -14,8 +14,8 @@ of the dword. It also logs what the segments of INT 00h to 3Fh are:
 - "R": C000h and above, upper memory or ROM;
 - "0": a null vector.
 
-`V.BAT` runs it from the prompt (p), after DIV.COM has divided by zero and
-DOS has ended it (d), as a child of a second COMMAND.COM (c), and with a
+`V.BAT` runs it from the prompt (p), after DIV.COM has divided by zero (d;
+`fixtures/probe-dos-load-memory` shows that DOS ends such a program), as a child of a second COMMAND.COM (c), and with a
 call of the handler by PUSHF and a far call, as a program that hooked the
 interrupt goes on to the handler from before (f). A run that leaves INT 00h
 on a handler of its own (h) is followed by one that looks at the vector (k).

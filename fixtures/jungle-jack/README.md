@@ -120,9 +120,11 @@ Results of 48dcd1c7f, the same in two runs:
 On the `dos` preset of `docs/86box-games.md` (Pentium II 350, 64 MB, Sound
 Blaster 16), with the DOS of Windows 98 SE, `rtcesc.asm` (RTCESC.COM N, our
 own) pressed Escape N seconds after it was loaded, right before HUGO.BAT. N
-was 10, 40 and 62 with HIMEM.SYS and EMM386.EXE NOEMS, and 25 with
-HIMEM.SYS alone. Each time the intro ended and the game's demo played
-after it, with no crash. Pictures taken every 5 s show the main menu before
-the demo for 62 and 25. The menu starts the demo by itself after a time that
+was 10 and 40 with HIMEM.SYS and EMM386.EXE NOEMS, and 25 with HIMEM.SYS
+alone. Each time the intro stopped there and the game's demo played after
+it, with no crash. In a run with no key the intro played on to its end, more
+than 60 s. Pictures taken every 5 s show the main menu before the demo for
+25. A run with N at 62 didn't crash either, but the intro was about to end by
+itself. The menu starts the demo by itself after a time that
 depends on the CPU's speed: about 5 s or less there, about 4 s in rust-dos at
 500000 cycles and 28 s at 60000.
