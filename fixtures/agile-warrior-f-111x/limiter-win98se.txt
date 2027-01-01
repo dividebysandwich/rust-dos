@@ -1,0 +1,21 @@
+as shipped, at most 30 a second
+ the code is there: 1
+ exception c0000094 at 0041641d, ecx=0
+ the clock less the kept time 0, rate=0, took under 200 ms: 1
+ it ended
+as shipped again, at most 30 a second
+ the code is there: 1
+ exception c0000094 at 0041641d, ecx=0
+ the clock less the kept time 0, rate=0, took under 200 ms: 1
+ it ended
+with the fix, at most 30 a second
+ the code is there: 1
+ exception 80000003 at 00483900, ecx=36
+ the clock less the kept time 4294951230, rate=27, took under 200 ms: 1
+ it ended
+with the fix, at most 1000 a second
+ the code is there: 1
+ exception 80000003 at 00483900, ecx=1
+ the clock less the kept time 4294951173, rate=1000, took under 200 ms: 1
+ it ended
+done

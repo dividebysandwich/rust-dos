@@ -3396,6 +3396,122 @@ fn hardcore_4x4_s_fade_divides_as_before_by_a_count_above_0() {
     }
 }
 
+/// Run Agile Warrior F-111X's frame limiter in a program made of the
+/// `f111x-frame-time` fix's pieces at their RVAs in a file of the size the
+/// fix wants, with `game_fixes` at `fixes` and at most `most` frames a
+/// second. Its clock goes on by a millisecond with each third reading, and
+/// the first reading is `since` milliseconds after the time that the last
+/// frame left. The program ends with the milliseconds of the frame, by the
+/// time that the limiter leaves. Also what the program printed.
+fn f111x_limiter(fixes: bool, most: u32, since: u32) -> (u8, String) {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32ProgramAtLoad {
+        program,
+        size,
+        code,
+    } = by_name("f111x-frame-time").unwrap().kind
+    else {
+        panic!("f111x-frame-time patches a Win32 program");
+    };
+    const TEXT: usize = 0x1000;
+    // The limiter, and the game's places: the time of the last frame, the
+    // limit and the import slot of timeGetTime.
+    const LIMITER: u64 = 0x41_6403;
+    const LAST: u64 = 0x4B_BD9C;
+    const MOST: u64 = 0x52_AF8C;
+    const TIME_SLOT: u64 = 0x59_1880;
+    // Ours: the clock and its readings.
+    const CLOCK: u32 = 0x40_2000;
+    const READINGS: u64 = 0x50_0000;
+    let code_at = |va: u32, f: &dyn Fn(&mut CodeAssembler) -> Result<(), IcedError>| {
+        let mut a = CodeAssembler::new(32).unwrap();
+        f(&mut a).unwrap();
+        (va - BASE, a.assemble(u64::from(va)).unwrap())
+    };
+    let mut parts = vec![
+        code_at(BASE + TEXT as u32, &|a| {
+            a.mov(dword_ptr(TIME_SLOT), CLOCK)?;
+            a.mov(dword_ptr(LAST), 1000)?;
+            a.mov(dword_ptr(MOST), most)?;
+            a.mov(dword_ptr(READINGS), 3 * (1000 + since))?;
+            a.call(0x40_1080)?;
+            a.mov(eax, dword_ptr(LAST))?;
+            a.sub(eax, 1000)?;
+            a.ret()
+        }),
+        // The limiter's end takes both off the stack.
+        code_at(0x40_1080, &|a| {
+            a.push(esi)?;
+            a.push(edi)?;
+            a.jmp(LIMITER)
+        }),
+        // The clock, which leaves nothing in ECX and EDX.
+        code_at(CLOCK, &|a| {
+            a.mov(eax, dword_ptr(READINGS))?;
+            a.inc(dword_ptr(READINGS))?;
+            a.xor(edx, edx)?;
+            a.mov(ecx, 3)?;
+            a.div(ecx)?;
+            a.or(ecx, -1)?;
+            a.or(edx, -1)?;
+            a.ret()
+        }),
+    ];
+    let shipped = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    parts.extend(shipped.map(|b| (b.at as u32, b.bytes.to_vec())));
+    let mut text = vec![0u8; 0x2_0000];
+    for (rva, bytes) in parts {
+        text[rva as usize - TEXT..][..bytes.len()].copy_from_slice(&bytes);
+    }
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section_sized(
+        ".text",
+        &text,
+        0x19_2000 - TEXT as u32,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    assert_eq!(code_rva as usize, TEXT);
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("f111x_limiter_{fixes}_{most}_{since}");
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_any_end(&mut cpu, 100), "{:?}", printed(&cpu));
+    (cpu.errorlevel, printed(&cpu))
+}
+
+/// `fixtures/agile-warrior-f-111x/limiter.c` has both on Windows 98 SE, with
+/// the game's own program.
+#[test]
+fn f111x_s_frame_of_no_time_waits_for_the_clock() {
+    let (code, text) = f111x_limiter(false, 30, 0);
+    assert!(text.contains("divide error"), "{code}: {text}");
+    // At most 30 frames a second, and at most 1000.
+    assert_eq!(f111x_limiter(true, 30, 0).0, 33);
+    assert_eq!(f111x_limiter(true, 1000, 0).0, 1);
+}
+
+#[test]
+fn f111x_s_longer_frames_are_as_before() {
+    for fixes in [false, true] {
+        for (most, since, took) in [(30, 1, 33), (30, 33, 33), (30, 40, 40), (1000, 1, 1)] {
+            assert_eq!(f111x_limiter(fixes, most, since).0, took, "{fixes} {most} {since}");
+        }
+    }
+}
+
 /// Where `mia_walk` enters M.I.A.'s walk through the mouse events: before
 /// its first event with none waiting, or after one it has handled, which
 /// is followed by another, is the last of two, or was freed meanwhile,

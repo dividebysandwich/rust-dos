@@ -55,3 +55,31 @@ Two runs of one build were identical.
 | menu | wait_frame | 9060000010 | 175626947 | 1960 |
 | map | wait_frame | 10450000010 | 175686629 | 210 |
 | mission | wait_frame | 22830000000 | 992005825 | 5030 |
+
+## Probe: the frame limiter on Windows 98 SE
+
+`limiter.c` starts AW.BIN as its debugger and lets the main thread run the
+limiter's own code (00416403) twice in a row, before the game itself runs.
+Nothing of the game is in the source or the log. It was built with MinGW-w64
+and ran on Windows 98 SE with DirectX 6.1, a Pentium II 350 and a Voodoo3 in
+86Box 6.0. The log is `limiter-win98se.txt`. `$game` is the folder with
+AW.BIN, and the other names are those of `docs/guest-probes.md`:
+
+    i686-w64-mingw32-gcc-win32 -O1 -mwindows -o limiter.exe limiter.c -lwinmm
+    python tools/guest_probe.py --kind windows --image $image --86box $box \
+        --set Video.gfxcard=voodoo3_3k_pci --run 'C:\LIMITER.EXE' \
+        --put 'limiter.exe=C:\LIMITER.EXE' --put "$game/AW.BIN=C:\AW.BIN" \
+        --log 'C:\LIMITER.TXT' --done done --work $work --out limiter.txt
+
+- As it shipped, the second run ends in a divide error (c0000094) at the
+  `div ecx` at 0041641D: timeGetTime gives the millisecond that the first
+  run kept. That was so in both starts.
+- With the bytes of the game fix `f111x-frame-time`, both runs return, to the
+  probe's breakpoint (80000003). ECX has the milliseconds that the second one
+  divided by: 36 at 30 frames a second, and 1 at 1000. The line after it
+  subtracts a register that the limiter has given back by then, so its first
+  number says something only for the divide error.
+
+The probe has the code's answer to a frame of less than a millisecond. It
+doesn't show the game itself drawing a mission that fast, which a PC of 1997
+can't.
