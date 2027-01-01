@@ -2090,6 +2090,7 @@ pub fn end(cpu: &mut Cpu, code: u16) {
     cpu.bus
         .disk
         .release_locks(crate::disk::TASK_OWNER | task.psp as u32);
+    super::flat::end_desktop_if_alone(cpu);
     let others = cpu
         .bus
         .win32

@@ -15,8 +15,8 @@ use super::{Frame, Thunk, read_16, read_32, write_16, write_32};
 use crate::cpu::Cpu;
 use crate::dpmi::Context;
 use crate::win32::user32::hook::{
-    Hook, WH_CALLWNDPROC, WH_CBT, WH_GETMESSAGE, WH_JOURNALRECORD, WH_MOUSE, WH_MSGFILTER,
-    WH_SHELL, WH_SYSMSGFILTER,
+    Hook, WH_CALLWNDPROC, WH_CBT, WH_GETMESSAGE, WH_JOURNALRECORD, WH_KEYBOARD, WH_MOUSE,
+    WH_MSGFILTER, WH_SHELL, WH_SYSMSGFILTER,
 };
 use crate::win32::user32::window::{HCBT_ACTIVATE, HCBT_CREATEWND, HCBT_MOVESIZE};
 
@@ -52,6 +52,19 @@ fn hook_ds(cpu: &Cpu, instance: u16) -> u16 {
 fn hook16(cpu: &Cpu, hook: &Hook) -> Option<(u32, u16)> {
     let t = thunk::thunk32_of(cpu, hook.proc).filter(|t| t.kind == KIND_HOOK)?;
     Some((t.target, (t.extra >> 16) as u16))
+}
+
+/// A global Win16 keyboard hook that the desktop can call. The
+/// Windows 98 SE probe sees the DLL hook on Explorer's desktop.
+pub(crate) fn desktop_keyboard_hook(cpu: &Cpu, hook: &Hook) -> bool {
+    if hook.kind != WH_KEYBOARD || hook.tid != 0 || hook.pid != cpu.bus.win32.win16.pid {
+        return false;
+    }
+    let Some((proc, _)) = hook16(cpu, hook) else {
+        return false;
+    };
+    super::module_index(cpu, (proc >> 16) as u16)
+        .is_some_and(|i| cpu.bus.win32.win16.modules[i].flags & rust_dos_ne::LIBMODULE != 0)
 }
 
 /// Take away the 16-bit hooks `gone` picks.

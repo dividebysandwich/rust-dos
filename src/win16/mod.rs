@@ -27,7 +27,7 @@ mod freed;
 mod gdi;
 pub(crate) mod global;
 mod handles;
-mod hook;
+pub(crate) mod hook;
 mod kernel;
 pub(crate) mod ldt;
 mod local;
