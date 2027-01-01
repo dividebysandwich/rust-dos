@@ -2263,7 +2263,11 @@ impl Cpu {
         // for the program that ended.
         crate::mouse::release_driver_vector(&mut self.bus);
         self.bus.mouse.ps2 = crate::mouse::Ps2Mouse::default();
-        // With it go the bytes the mouse sent: one left unread in the
+        // A program that ended (or that the front end closed) with the
+        // keyboard or its interrupt off at the controller would leave the
+        // prompt without keys: INT 16h has one only once its IRQ 1 came.
+        self.bus.kbc.enable_keyboard();
+        // With the mouse go the bytes it sent: one left unread in the
         // keyboard controller would block the keyboard, its IRQ 12 masked
         // at the prompt. `reset_timers` raises the keyboard byte's IRQ 1
         // again; taking the one-shot request here keeps it from coming a

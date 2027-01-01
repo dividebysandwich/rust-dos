@@ -471,6 +471,48 @@ fn a_full_keyboard_buffer_keeps_the_first_15_keys_and_reuses_a_freed_slot() {
     assert_eq!(read_key(&mut cpu), None);
 }
 
+/// A program that ends, or that the front end closes, with the keyboard
+/// (command ADh) or its interrupt (bit 0 of the command byte) off at the
+/// keyboard controller leaves the prompt a keyboard that types: INT 16h
+/// has a key only once its IRQ 1 came.
+#[test]
+fn the_prompt_gets_keys_after_a_program_turned_the_keyboard_off() {
+    use rust_dos::keyboard::deliver_key_down;
+    let writes: [&[(u16, u8)]; 2] = [&[(0x64, 0xAD)], &[(0x64, 0x60), (0x60, 0x44)]];
+    for writes in writes {
+        let mut cpu = cpu();
+        cpu.load_shell();
+        for &(port, value) in writes {
+            cpu.bus.io_write(port, value);
+        }
+        cpu.load_shell();
+        deliver_key_down(&mut cpu.bus, 0x1E61, false);
+        assert_eq!(read_key(&mut cpu), Some(0x1E61), "after {writes:02X?}");
+    }
+}
+
+/// A state saved while the keyboard was still sending a key's make code
+/// (the CPU read the byte before it less than 0.3 ms ago) has the key's
+/// IRQ 1 come once it is loaded, so INT 16h gets the key.
+#[test]
+fn a_key_on_its_way_to_the_controller_comes_after_a_state_loads() {
+    use rust_dos::keyboard::{bios_took_scan, key_event};
+    use rust_dos::savestate::machine;
+    let mut cpu = cpu();
+    key_event(&mut cpu.bus, 0x2A, false, true, None); // left Shift
+    key_event(&mut cpu.bus, 0x1E, false, true, None); // A
+    cpu.bus.pic.acknowledge(1);
+    assert_eq!(cpu.bus.io_read(0x60), 0x2A);
+    bios_took_scan(&mut cpu.bus, 0x2A);
+    cpu.bus.io_write(0x20, 0x20);
+    assert_eq!(cpu.bus.pic.pending(), None, "A's make code is on its way");
+
+    let (state, _) = machine::save_parts(&cpu);
+    let mut loaded = Cpu::new(PathBuf::from("."));
+    machine::load(&mut loaded, &state).unwrap();
+    assert_eq!(read_key(&mut loaded), Some(0x1E41));
+}
+
 /// The BIOS's keyboard interrupt takes every byte the keyboard controller
 /// has, as at a program that leaves INT 09h to it: the scan codes.
 fn bios_takes_the_keys(cpu: &mut Cpu) -> Vec<u8> {

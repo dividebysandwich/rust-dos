@@ -199,6 +199,19 @@ impl Kbc {
         self.refill();
     }
 
+    /// Let the keyboard send, with IRQ 1 for its bytes, whatever a program
+    /// left in the command byte. A byte that came while the interrupt was
+    /// off asks for it now: no other byte comes until it is read.
+    pub fn enable_keyboard(&mut self) {
+        let waits = self.output.is_some() && !self.output_aux;
+        if waits && self.command_byte & CMD_KBD_IRQ == 0 {
+            self.irq = true;
+        }
+        self.command_byte &= !CMD_KBD_DISABLED;
+        self.command_byte |= CMD_KBD_IRQ;
+        self.refill();
+    }
+
     /// Move the next queued byte into an empty output buffer: the
     /// keyboard's, else the mouse's.
     fn refill(&mut self) {
