@@ -165,8 +165,13 @@ impl DiskController {
             for image in &mut more_images {
                 *image = o.layer.root().join(&*image);
             }
+            // C: can't be a CD-ROM drive, so a CD image there is a file among
+            // the archive's: a package's, whose [drives] put it in D:.
+            let image = image
+                .map(|image| o.layer.root().join(image))
+                .filter(|image| !whole_archive || drive != DRIVE_C || !Self::is_cd(image, &opts));
             archive_path = match image {
-                Some(image) => o.layer.root().join(image),
+                Some(image) => image,
                 None => o.layer.root().to_path_buf(),
             };
             path = &archive_path;
@@ -1301,7 +1306,9 @@ impl DiskController {
                     let variant = spec.opts.variant.as_deref();
                     let stack = crate::archive::open_variant(path, variant).ok();
                     let inner = stack.and_then(|stack| archive_image(&stack.files()));
-                    inner.is_some_and(|inner| d.holds_of_archive(path, &inner))
+                    // As C:, the archive is its files, not the CD in it.
+                    let as_files = spec.drive == DRIVE_C && d.kind == DriveKind::CdRom;
+                    !as_files && inner.is_some_and(|inner| d.holds_of_archive(path, &inner))
                 }
                 None => d.holds(path),
             })

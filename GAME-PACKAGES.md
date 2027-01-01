@@ -497,7 +497,8 @@ or more images, none goes in a drive, and the log names them: a
 In the program, step 3 is skipped for a package made for DOSBox, a
 `.dosz` whose DOS.YML mounts drives, a package whose `[autoexec]` or
 `[launch]` mounts drives itself (`MOUNT`, `IMGMOUNT`, `REMOUNT`), and an
-archive with no programs in it, which is its image already.
+archive of a hard disk image with no programs beside it, which is that
+disk as C: already.
 
 ### Saves and the write overlay
 

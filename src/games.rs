@@ -1640,10 +1640,10 @@ fn mounts_itself<'a>(lines: impl IntoIterator<Item = &'a String>) -> bool {
 /// The files of the package at `package` that the pick of its loose disc
 /// image looks at (`disk::loose_image`): `files`, an archive's, or the
 /// folder's and below, but none in its automount folder, whose images
-/// are systems for `os=`. None for an archive with no programs, whose
-/// drive is its image already (`disk::archive_image`).
+/// are systems for `os=`. None for an archive of a hard disk image, which
+/// is its drive already (`disk::archive_hard_disk`).
 fn loose_candidates(package: &Path, is_archive: bool, files: &[String]) -> Vec<String> {
-    if is_archive && !crate::disk::has_programs(files) {
+    if is_archive && crate::disk::archive_hard_disk(package).is_some() {
         return Vec::new();
     }
     let all = if is_archive { files.to_vec() } else { folder_files(package) };
@@ -4016,11 +4016,18 @@ mod tests {
             assert!(warnings.is_empty(), "{name}: {warnings:?}");
         }
 
-        // An archive of nothing but its disc is that disc already.
+        // An archive of nothing but its disc: C: can't be a CD-ROM drive,
+        // so the archive's files are C: and the disc is in D:.
         let disc: Vec<(&str, &[u8], bool)> =
             vec![("QUEST.CUE", b"FILE \"QUEST.BIN\" BINARY\r\n", false), ("QUEST.BIN", b"", false)];
-        let (prepared, warnings, _) = profile("Disc.zip", &disc);
-        assert!(prepared.drives.iter().all(|d| d.drive != 3), "{:?}", prepared.drives);
+        let (prepared, warnings, archive) = profile("Disc.zip", &disc);
+        let d = prepared.drives.iter().find(|d| d.drive == 3).expect("D: is mounted");
+        assert_eq!(d.path, archive.join("QUEST.CUE"));
+        assert!(warnings.iter().any(|w| w.starts_with("QUEST.CUE is in drive D:")), "{warnings:?}");
+
+        // One of a hard disk image is that disk as C: already.
+        let (prepared, warnings, _) = profile("Hard.zip", &[("WIN.VHD", b"", false)]);
+        assert_eq!(prepared.drives.len(), 1, "{:?}", prepared.drives);
         assert!(warnings.is_empty(), "{warnings:?}");
     }
 
