@@ -25,10 +25,10 @@ and the others are bidirectional (type 3).
 
 ## Running it
 
-The films and pictures are the game's and stay out of the repository. `films.py` takes
-them from the folder `GAME/AVI` of Age of Empires Gold Edition's CD (the
-first 105 packets of INTRO.AVI, and 60 of LOGO1.AVI, LOGO2.AVI and
-BAB1.AVI), and makes `MIX.PKT` from INTRO's group.
+The films and pictures are the game's and stay out of the repository.
+`films.py` takes them from the folder `GAME/AVI` of Age of Empires Gold
+Edition's CD (the first 105 packets of INTRO.AVI, and 60 of LOGO1.AVI,
+LOGO2.AVI and BAB1.AVI), and makes `MIX.PKT` from INTRO's group.
 
     python films.py AVI-FOLDER PACKETS
     sh build.sh
