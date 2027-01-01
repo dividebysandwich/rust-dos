@@ -151,7 +151,7 @@ fn archive_image(files: &[String]) -> Option<String> {
 
 /// Whether some of an archive's files (paths from its root) are
 /// programs: .exe, .com or .bat files.
-fn has_programs(files: &[String]) -> bool {
+pub fn has_programs(files: &[String]) -> bool {
     let extension = |f: &str| f.rsplit_once('.').map(|(_, x)| x.to_ascii_lowercase()).unwrap_or_default();
     files.iter().any(|f| matches!(extension(f).as_str(), "exe" | "com" | "bat"))
 }
