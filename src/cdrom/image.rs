@@ -5,6 +5,7 @@
 use super::cue::{parse_cue, CueSheet, FileFormat, TrackMode};
 use super::{DATA_SECTOR, Extent, RAW_SECTOR, SYNC};
 use crate::diskimage::MemoryImage;
+use crate::diskio::CdPregap;
 use std::cell::{Cell, RefCell};
 use crate::hostfs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom};
@@ -184,12 +185,17 @@ pub struct CdImage {
     /// The image reads a Track 0 pregap file beside it, named as its CUE
     /// sheet (`attach_lead_file`), whether or not one is there.
     takes_lead_file: bool,
-    /// The disc's first pregap can't be read (`-pregap unreadable`): the
-    /// sectors of it that the image doesn't keep fail as sectors a drive
-    /// can't read, where they otherwise read as a pressed disc's zeros.
-    /// A cell, as the drive's setting can change while the image is in
-    /// it (`DiskController::set_cd_pregap`).
-    pregap_unreadable: Cell<bool>,
+    /// How the sectors of the first track's pregap that the image says
+    /// nothing of read (`-pregap`, `cd_pregap`). A cell, as the drive's
+    /// setting can change while the image is in it
+    /// (`DiskController::set_cd_pregap`).
+    pregap: Cell<CdPregap>,
+    /// What `CdPregap::Auto` comes to for the program whose command the
+    /// drive runs now (`read_for`), None where nobody knows the program.
+    reader: Cell<Option<MissingPregap>>,
+    /// How far reads have come to what `reader` says since `read_for` or
+    /// `first_guess` last looked.
+    guess: Cell<Guess>,
     /// Its tracks are a folder's audio files (`from_track_files`).
     track_files: bool,
 }
@@ -203,6 +209,40 @@ struct Lead {
     file: usize,
     offset: u64,
     stride: u64,
+}
+
+/// How the sectors of the first track's pregap that the image lacks read.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MissingPregap {
+    /// As a pressed disc's sectors of zeros.
+    #[default]
+    Zeros,
+    /// As sectors a drive can't read.
+    Unreadable,
+}
+
+/// What an image says of a sector of the first track's pregap below
+/// sector 0 (`CdImage::pregap_on_image`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OnImage {
+    /// It keeps the sector, at this byte of this file.
+    Stored { file: usize, offset: u64 },
+    /// It keeps sectors after this one and not this one, as redumper's
+    /// Track 0 file starts where the data on the disc does: the disc's is
+    /// taken to be empty.
+    Empty,
+    /// Nothing: what the disc holds there isn't known.
+    Unknown,
+}
+
+/// Whether reads took sectors by `CdImage::reader`, which the log tells.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Guess {
+    #[default]
+    None,
+    Taken,
+    /// Taken with no program known, and told.
+    Told,
 }
 
 /// How many of the first track's pregap sectors before sector 0 a drive
@@ -948,15 +988,50 @@ impl CdImage {
             lead: None,
             lead_file: None,
             takes_lead_file: false,
-            pregap_unreadable: Cell::new(false),
+            pregap: Cell::default(),
+            reader: Cell::default(),
+            guess: Cell::default(),
             track_files: false,
         }
     }
 
-    /// Say that the disc's first pregap can't be read: the sectors of it
-    /// that the image doesn't keep fail (`read_lead`).
-    pub fn set_pregap_unreadable(&self, unreadable: bool) {
-        self.pregap_unreadable.set(unreadable);
+    /// Say how the sectors of the first track's pregap that the image
+    /// doesn't keep read (`read_lead`).
+    pub fn set_pregap(&self, pregap: CdPregap) {
+        self.pregap.set(pregap);
+    }
+
+    /// Whether the program that reads the first track's pregap decides how
+    /// its sectors read: `CdPregap::Auto`, and an image that says nothing
+    /// of one that a drive reaches.
+    pub fn pregap_by_reader(&self) -> bool {
+        let last = 1u32.wrapping_neg();
+        self.pregap.get() == CdPregap::Auto
+            && self.lead_pregap(last).is_some()
+            && self.pregap_on_image(last) == OnImage::Unknown
+    }
+
+    /// Run `command`, a program's command to the drive, with `missing` for
+    /// how the sectors that only the program can tell of read
+    /// (`pregap_by_reader`). Also returns whether it read one.
+    pub fn read_for<T>(&self, missing: MissingPregap, command: impl FnOnce() -> T) -> (T, bool) {
+        let before = self.guess.replace(Guess::None);
+        self.reader.set(Some(missing));
+        let result = command();
+        self.reader.set(None);
+        (result, self.guess.replace(before) == Guess::Taken)
+    }
+
+    /// Whether, for the first time, a read took sectors of the first
+    /// track's pregap as zeros because neither the image nor anybody else
+    /// says what the disc holds there, with no program known that reads
+    /// them (`read_for`).
+    pub fn first_guess(&self) -> bool {
+        let taken = self.reader.get().is_none() && self.guess.get() == Guess::Taken;
+        if taken {
+            self.guess.set(Guess::Told);
+        }
+        taken
     }
 
     /// An image held in memory, as `open` makes of a file with those bytes
@@ -1287,22 +1362,24 @@ impl CdImage {
     /// A drive reads the pregap's last 100 sectors and doesn't reach the
     /// 50 before them (`PREGAP_REACH`), whatever the image keeps there.
     /// Most images keep none of it. A sector the image doesn't keep reads
-    /// as the drive in `tests/devices/data/cd-drive-pregap.md` read its
-    /// pressed disc's: a sector of the track's mode with zero data, its
-    /// EDC and ECC in place (`zero_lead`). A disc can also hold sectors
-    /// there that a drive can't read, which the image doesn't show either:
-    /// with `pregap_unreadable` those that the image doesn't keep fail as
-    /// such sectors (`Unreadable::NotStored`). A stored sector of 2352
-    /// bytes without the sync a drive reads, or whose EDC fails, can't be
-    /// read.
+    /// in one of two ways (`missing_pregap`): as the drive in
+    /// `tests/devices/data/cd-drive-pregap.md` read its pressed disc's, a
+    /// sector of the track's mode with zero data, its EDC and ECC in place
+    /// (`zero_lead`), or failing as a sector a drive can't read
+    /// (`Unreadable::NotStored`), since a disc can also hold such sectors,
+    /// or data that the image lost. A stored sector of 2352 bytes without
+    /// the sync a drive reads, or whose EDC fails, can't be read.
     fn read_lead(&self, track: &Track, lba: u32, buf: &mut [u8; RAW_SECTOR]) -> io::Result<()> {
         self.check_reach(lba)?;
-        let Some((file, at)) = self.lead_at(lba) else {
-            if self.pregap_unreadable.get() {
-                return Err(unreadable(lba, Unreadable::NotStored));
+        let (file, at) = match self.pregap_on_image(lba) {
+            OnImage::Stored { file, offset } => (file, offset),
+            said => {
+                if self.missing_pregap(said) == MissingPregap::Unreadable {
+                    return Err(unreadable(lba, Unreadable::NotStored));
+                }
+                zero_lead(track.mode, lba, buf);
+                return Ok(());
             }
-            zero_lead(track.mode, lba, buf);
-            return Ok(());
         };
         let file = &self.files[file];
         match track.mode {
@@ -1322,6 +1399,37 @@ impl CdImage {
                 Ok(())
             }
             mode => with_header(mode, lba, buf, |data| file.read_at(at, data)),
+        }
+    }
+
+    /// What the image says of sector `lba` of the first track's pregap
+    /// below sector 0. Everything that tells what the disc held there
+    /// belongs here, sector by sector: the record that disc-archiver is to
+    /// write beside a CUE sheet (kibertoad/refurbished-dinosaurs-toolkit
+    /// issue 602) isn't read yet.
+    fn pregap_on_image(&self, lba: u32) -> OnImage {
+        match (self.lead_at(lba), self.lead) {
+            (Some((file, offset)), _) => OnImage::Stored { file, offset },
+            (None, Some(_)) => OnImage::Empty,
+            (None, None) => OnImage::Unknown,
+        }
+    }
+
+    /// How a sector of the first track's pregap that the image doesn't
+    /// keep, and says `said` of, reads. A setting of zeros or unreadable
+    /// holds for all of them. With `CdPregap::Auto` the image decides, and
+    /// where it says nothing, the program that reads (`read_for`), else
+    /// zeros.
+    fn missing_pregap(&self, said: OnImage) -> MissingPregap {
+        match (self.pregap.get(), said) {
+            (CdPregap::Unreadable, _) => MissingPregap::Unreadable,
+            (CdPregap::Auto, OnImage::Unknown) => {
+                if self.guess.get() == Guess::None {
+                    self.guess.set(Guess::Taken);
+                }
+                self.reader.get().unwrap_or_default()
+            }
+            _ => MissingPregap::Zeros,
         }
     }
 
@@ -2703,6 +2811,29 @@ mod tests {
             let e = image.read_data(lba(back), &mut data).unwrap_err();
             assert_eq!(kind(e), Some(Unreadable::OutOfReach), "LBA -{back}");
         }
+        // Nobody said who read them, which is told once.
+        assert!(image.first_guess() && !image.first_guess());
+        image.read_data(lba(1), &mut data).unwrap();
+        assert!(!image.first_guess());
+        // A program whose disc holds data there can't read them, and the
+        // next one can, and only a command that reads one is told of.
+        assert!(image.pregap_by_reader());
+        let (read, guessed) =
+            image.read_for(MissingPregap::Unreadable, || image.read_data(lba(73), &mut data));
+        assert_eq!((kind(read.unwrap_err()), guessed), (Some(Unreadable::NotStored), true));
+        let (read, guessed) =
+            image.read_for(MissingPregap::Unreadable, || image.read_data(0, &mut data));
+        assert!(read.is_ok() && !guessed);
+        let (read, guessed) =
+            image.read_for(MissingPregap::Zeros, || image.read_data(lba(73), &mut data));
+        assert!(read.is_ok() && guessed);
+        // A setting of zeros holds for every program.
+        image.set_pregap(CdPregap::Zeros);
+        assert!(!image.pregap_by_reader());
+        let (read, guessed) =
+            image.read_for(MissingPregap::Unreadable, || image.read_data(lba(73), &mut data));
+        assert!(read.is_ok() && !guessed);
+        image.set_pregap(CdPregap::Auto);
         assert_eq!(image.sector_type(lba(1)), Some(2), "Mode 1");
         assert_eq!(image.q_position(lba(1)).map(|q| q.index), Some(0));
         image.read_data(0, &mut data).unwrap();
@@ -2710,7 +2841,7 @@ mod tests {
         // The same rip of a disc whose first pregap can't be read: the
         // last 100 sectors fail as sectors a drive can't read, and keep
         // their type and place.
-        image.set_pregap_unreadable(true);
+        image.set_pregap(CdPregap::Unreadable);
         for back in [1, 73, 100] {
             let e = image.read_data(lba(back), &mut data).unwrap_err();
             assert_eq!(kind(e), Some(Unreadable::NotStored), "LBA -{back}");
@@ -2780,7 +2911,12 @@ mod tests {
         // the disc's first pregap can't be read; those it keeps read.
         image.read_data(lba(3), &mut data).unwrap();
         assert_eq!(data, [0; DATA_SECTOR]);
-        image.set_pregap_unreadable(true);
+        // The image says where the data starts, so no program decides.
+        assert!(!image.pregap_by_reader());
+        let (read, guessed) =
+            image.read_for(MissingPregap::Unreadable, || image.read_data(lba(3), &mut data));
+        assert!(read.is_ok() && !guessed);
+        image.set_pregap(CdPregap::Unreadable);
         let e = image.read_data(lba(3), &mut data).unwrap_err();
         assert_eq!(kind(e), Some(Unreadable::NotStored));
         image.read_data(lba(2), &mut data).unwrap();

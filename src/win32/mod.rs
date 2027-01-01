@@ -17,6 +17,7 @@ pub(crate) mod advapi32;
 pub(crate) mod boot;
 mod cabinet;
 pub(crate) mod call;
+mod cd_pregap;
 pub(crate) mod com;
 mod comctl32;
 mod comdlg32;
@@ -499,6 +500,10 @@ pub struct Process {
     /// its first SHGetFolderPath call (shfolder.rs). A save state doesn't
     /// keep it.
     pub(crate) shfolder_newer: Option<bool>,
+    /// What it gets for a first pregap that a CD image lacks, decided at
+    /// its first command to such a disc (cd_pregap.rs). A save state
+    /// doesn't keep it: the program's file says it again.
+    cd_pregap: Option<cd_pregap::Reader>,
     /// The version of Windows its header says it was made for, as
     /// major << 16 | minor.
     subsystem_version: u32,
@@ -3585,6 +3590,7 @@ crate::state_fields!(Process {
 } skip {
     file_apis_oem,
     shfolder_newer,
+    cd_pregap,
     older_images,
     decrypted_fix,
 });

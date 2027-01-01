@@ -20,9 +20,10 @@ keep a disc as it is.
 3. Mount `bincue-split/<name>.mds` if the dump wrote one, and
    `bincue-split/<name>.cue` otherwise, with every file of that folder
    beside it (see [Mounting the image](#mounting-the-image)). For
-   SafeDisc 2.80, mount the `.cue` with the file redumper wrote as
-   `archival/<name> (Track 0).bin` copied beside it, where there is one:
-   `bincue-split` leaves it out.
+   SafeDisc 2.80 and later, mount the `.cue` with the file redumper wrote
+   as `archival/<name> (Track 0).bin` copied beside it, where there is
+   one and `bincue-split` leaves it out. On the built-in Windows the
+   games tried pass the check without that file too.
 4. Start the game. If the check fails, see [When the check
    fails](#when-the-check-fails).
 
@@ -51,7 +52,7 @@ works.
 
 | Protection | Example game | What the image keeps | Recommended | Also works | Fails |
 |---|---|---|---|---|---|
-| SafeDisc 1 and 2 | Age of Empires II, Oni, IGI 2: Covert Strike | Whole 2352-byte sectors, the unreadable ones included; for SafeDisc 2.80, the first track's pregap too | disc-archiver or redumper: BIN and CUE, with redumper's `(Track 0).bin`, where it wrote one, beside the CUE under the CUE's name (disc-archiver keeps it in `archival/`) | Before SafeDisc 2.80: CHD made from such a BIN and CUE; Alcohol 120% in raw mode; another dumper's BIN and CUE that wrote zeros for unreadable sectors | ISO, or a BIN made from one; a BIN whose dumper rebuilt the unreadable sectors; an image built from the disc's files; for SafeDisc 2.80, an image without the pregap, such as a BIN and CUE without the `(Track 0).bin`, or a CHD |
+| SafeDisc 1 to 3 | Age of Empires II, Oni, IGI 2: Covert Strike, The Sims 2 | Whole 2352-byte sectors, the unreadable ones included; for SafeDisc 2.80 and later, the first track's pregap too, or `cd_pregap=auto` in its place on the built-in Windows | disc-archiver or redumper: BIN and CUE, with redumper's `(Track 0).bin`, where it wrote one, beside the CUE under the CUE's name (disc-archiver keeps it in `archival/`) | A BIN and CUE without the `(Track 0).bin`, a CHD made from such a BIN and CUE, Alcohol 120% in raw mode, or another dumper's BIN and CUE that wrote zeros for unreadable sectors: SafeDisc 2.80 and later only on the built-in Windows | ISO, or a BIN made from one; a BIN whose dumper rebuilt the unreadable sectors; an image built from the disc's files |
 | CopyLok | KISS Psycho Circus | Whole 2352-byte sectors with the band of unreadable sectors | disc-archiver or redumper: BIN and CUE, as Redump's images are | CHD made from such a BIN and CUE | ISO, or a BIN made from one |
 | ProtectCD (VOB) | Battle Isle: The Andosia War | Every track, and the subchannel | disc-archiver or redumper: BIN and CUE, with the `.sub` or `.subcode` beside the CUE | | ISO; an image of the first track only |
 | SecuROM 1 | Jeff Wayne's The War of the Worlds | The disc's tracks; keep the subchannel to be safe | disc-archiver or redumper: BIN and CUE, with the `.sub` or `.subcode` beside the CUE | A BIN and CUE without the subchannel file: this game's check passes from one | |
@@ -86,20 +87,27 @@ What each image keeps:
   keeps it, even one that writes an ISO. An image built from the disc's
   files, as a burning tool makes one from a folder, doesn't (see [When
   the check fails](#when-the-check-fails)).
-- SafeDisc 2.80 also checks data mastered in the first track's pregap, the
-  sectors before sector 0, which most disc images leave out (IGI 2: Covert
-  Strike, #4223). Without it the game crashes at start or asks for its
-  disc. redumper writes what it read there as `<name> (Track 0).bin`
-  beside its BIN and CUE, and rust-dos reads that file beside a CUE sheet
-  of the same name: `disc.cue` reads `disc (Track 0).bin`, so rename it
-  with the sheet. redumper writes the file only when the drive read data
-  there: a disc with nothing there has none, and nor does a rip from a
-  drive that can't read the pregap. disc-archiver keeps it in `archival/`
-  and leaves it out of `bincue-split`, and `redumper split` writes it
-  again from the `.scram` file of a rip that read it, without the disc.
-  rust-dos reads it beside no other image, and a CHD file can't keep it.
-  When an image of a SafeDisc disc keeps no pregap, the log says it may
-  be needed.
+- SafeDisc 2.80 and later also read the first track's pregap, the sectors
+  before sector 0, which most disc images leave out (IGI 2: Covert Strike,
+  #4223). Their discs hold data there, as far as discs have been read. Given
+  zeros there, the game crashes at start or asks for its disc. On the
+  built-in Windows, rust-dos finds SafeDisc's version in the program that
+  reads the pregap, and where the image says nothing of it, those sectors
+  read as errors for 2.80 and later, with which the games known to read them
+  start. For earlier versions, whose discs are taken to be empty there, they
+  read as zeros, which Black & White (2.10) needs ([CD
+  images](../CONFIGURATION.md#cd-images)). An image that keeps the data is
+  still the better one, and the one that works everywhere. redumper writes
+  what it read there as `<name> (Track 0).bin` beside its BIN and CUE, and
+  rust-dos reads that file beside a CUE sheet of the same name: `disc.cue`
+  reads `disc (Track 0).bin`, so rename it with the sheet. redumper writes
+  the file only when the drive read data there: a disc with nothing there
+  has none, and nor does a rip from a drive that can't read the pregap.
+  disc-archiver keeps it in `archival/` and leaves it out of `bincue-split`,
+  and `redumper split` writes it again from the `.scram` file of a rip that
+  read it, without the disc. rust-dos reads it beside no other image, and a
+  CHD file can't keep it. When an image of a SafeDisc disc keeps no pregap,
+  the log says so, and once a program reads it, what it got and why.
 - A CopyLok disc has a band of sectors a drive can't read, and the game
   runs only when reading them fails. redumper writes each sector it
   couldn't read with an error-detection code that doesn't match, so
@@ -212,11 +220,11 @@ does: read in the wrong order, every sector of the dump comes out damaged.
 
 | Tool | Mount | Passes |
 |---|---|---|
-| [disc-archiver](https://github.com/kibertoad/refurbished-dinosaurs-toolkit/tree/main/packages/disc-archiver) 4.14+, `bincue-split` with DPM (Windows) | `<name>.mds`, with the `.bin` files and `<name>.sub` beside it | Every protection [named above](#the-image-each-protection-needs) but SafeDisc 2.80, which needs the `.cue` as below |
-| disc-archiver 4.14+, `bincue-split` without DPM | `<name>.cue`, with the `.bin` files and `<name>.sub` beside it, and for SafeDisc 2.80 `archival/<name> (Track 0).bin` copied beside it | SafeDisc, CopyLok, ProtectCD, SecuROM 1 |
+| [disc-archiver](https://github.com/kibertoad/refurbished-dinosaurs-toolkit/tree/main/packages/disc-archiver) 4.14+, `bincue-split` with DPM (Windows) | `<name>.mds`, with the `.bin` files and `<name>.sub` beside it | Every protection [named above](#the-image-each-protection-needs); SafeDisc 2.80 and later only on the built-in Windows, or from the `.cue` as below |
+| disc-archiver 4.14+, `bincue-split` without DPM | `<name>.cue`, with the `.bin` files and `<name>.sub` beside it, and for SafeDisc 2.80 and later `archival/<name> (Track 0).bin` copied beside it | SafeDisc, CopyLok, ProtectCD, SecuROM 1 |
 | [redumper](https://github.com/superg/redumper) | its `.cue`, with its `.bin` files and `.subcode` beside it | SafeDisc, CopyLok, ProtectCD, SecuROM 1 |
 | [Alcohol 120%](https://www.alcohol-soft.com/), raw, with subchannel and DPM | `.mds`, with its `.mdf` beside it | SafeDisc, SecuROM 1 and 4.8 |
-| [chdman](https://docs.mamedev.org/tools/chdman.html), from a redumper or disc-archiver dump | `.chd` | SafeDisc before 2.80, CopyLok. Rust-DOS reads no subchannel from a CHD, and one made from a CUE sheet has none to read: chdman doesn't read the `.sub` or `.subcode` beside the sheet, nor the `(Track 0).bin` that SafeDisc 2.80 needs. |
+| [chdman](https://docs.mamedev.org/tools/chdman.html), from a redumper or disc-archiver dump | `.chd` | SafeDisc (2.80 and later only on the built-in Windows), CopyLok. Rust-DOS reads no subchannel from a CHD, and one made from a CUE sheet has none to read: chdman doesn't read the `.sub` or `.subcode` beside the sheet, nor the `(Track 0).bin`. |
 
 Each tool's own documentation says how to make an exact copy with it:
 raw sectors of 2352 bytes, the subchannel, and DPM where the tool has
@@ -278,14 +286,15 @@ label](../CONFIGURATION.md#the-cds-drive-letter-and-label)).
    descriptor. The log file says which subchannel or Track 0 pregap file is
    read, the sectors it has, and why any other one found isn't read.
 5. **The first track's pregap:** most images don't keep the two seconds
-   before sector 0, and rust-dos then reads them as a real drive reads a
-   pressed disc's empty pregap. SafeDisc 2.80 discs have data there:
-   when the log says the image doesn't keep the pregap, put redumper's
-   `(Track 0).bin` beside the CUE sheet under the sheet's name (see [the
-   image each protection needs](#the-image-each-protection-needs)). A
-   game whose disc can't be read there needs `-pregap unreadable` on the
-   drive's line, which [compatibility.md](compatibility.md) names for the
-   games known to need it ([CD images](../CONFIGURATION.md#cd-images)).
+   before sector 0, where SafeDisc 2.80 and later look for data. On
+   the built-in Windows, rust-dos chooses by the program what those
+   sectors read as, and the log says what and why. On a Windows image it
+   can't see the program, and they read as zeros: put redumper's `(Track
+   0).bin` beside the CUE sheet under the sheet's name (see [the image
+   each protection needs](#the-image-each-protection-needs)), or, without
+   that file, try `-pregap unreadable` on the drive's line ([CD
+   images](../CONFIGURATION.md#cd-images)). A profile or a configuration
+   that sets `cd_pregap=zeros` or `-pregap zeros` turns the choice off.
 6. **The other Windows:** a game that fails on the built-in Windows may
    pass on a Windows 98 image, and the other way round.
 7. **On the built-in Windows, a message naming a function or DLL:** the

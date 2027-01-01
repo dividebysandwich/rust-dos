@@ -529,9 +529,10 @@ pub struct MountOptions {
     /// folder) over the archive (`-variant`).
     pub variant: Option<String>,
     /// How the CD reads its first pregap's sectors that the image doesn't
-    /// keep (`-pregap`): as a pressed disc's zeros, or failing as sectors
-    /// a drive can't read (`CdImage::set_pregap_unreadable`). None follows
-    /// `cd_pregap` (`DiskController::set_cd_pregap`).
+    /// keep (`-pregap`): as a pressed disc's zeros, failing as sectors a
+    /// drive can't read, or by the program that reads them
+    /// (`CdImage::set_pregap`). None follows `cd_pregap`
+    /// (`DiskController::set_cd_pregap`).
     pub pregap: Option<crate::diskio::CdPregap>,
 }
 
