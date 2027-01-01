@@ -1953,7 +1953,7 @@ mod tests {
         (267, 0xC6A1_D8D3_46E9_A806), // whether a port's transmit queue was taken away
         (268, 0x2F0E_10FC_7E88_B707), // Retained Mode's names, devices on a surface and lights
         (269, 0xE9E5_0EBC_A226_7D87), // the Windows programs a DOS program started
-        (270, 0xF200_377F_36CA_C2B6), // the stream of a program's pin that a graph plays
+        (270, 0x8E83_71FA_3088_C3B2), // the stream of a program's pin that a graph plays
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
