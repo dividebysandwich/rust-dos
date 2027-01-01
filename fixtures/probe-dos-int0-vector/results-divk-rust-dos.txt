@@ -1,0 +1,14 @@
+a child divides by zero: AX after EXEC 0000
+  carry 0000
+  AH=4Dh gives 0100
+  its INT 23h handler ran, times: 0000
+  INT 23h is as before: yes
+  the largest free block is as before: yes
+  bytes in the file it left open (5 written): 0005
+  bytes on its redirected standard output: 0000
+  "Divide overflow" is on the screen at row, column 0B00
+  the cursor is then at 0C00
+a made PSP divides by zero: back in the maker
+  the maker is the current process: yes
+  AH=4Dh gives 0100
+done
