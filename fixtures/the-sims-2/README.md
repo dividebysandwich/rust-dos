@@ -10,11 +10,12 @@ read-only CD-ROM on D:, which the game needs to start. `files.json`
 checks `Sims2.exe`, `ijl15.dll` and the disc image. The game runs on
 the built-in Windows 98 SE, through its D3D9.DLL.
 
-The disc is mounted with `-pregap unreadable`: the game reads the first
-track's pregap when it starts, which the image doesn't keep, and with
-that pregap read as zeros it ends with a page fault before its first
-window (#2925). The results below come from a main that failed those
-reads, as the option does.
+The game reads the first track's pregap when it starts, which the image
+doesn't keep. Read as zeros, it ends with a page fault before its first
+window (#2925). The plans set nothing for it: the default
+`cd_pregap=auto` fails those reads for the game's SafeDisc (#5779). The
+results below come from builds that failed them too, by that default's
+predecessors: for every program, or with `-pregap unreadable`.
 
 ## Scene: neighborhood
 

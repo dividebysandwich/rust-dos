@@ -79,8 +79,7 @@
 //! They share the first megabyte and the screen, so a DOS program starts
 //! beside another only while that is in a text mode and in real mode, with
 //! no EMS page mapped, and leaves it `ROOM_BESIDE` of conventional memory
-//! (`fits_beside`); else it starts after the other's end, and so does one
-//! that the system's stack has no room for (`LEAST_STACK`). In one DOS box
+//! (`fits_beside`); else it starts after the other's end. In one DOS box
 //! one DOS program runs at a time, there as here: one that the console
 //! program of another started runs while that waits (`is_last`), and a
 //! second one that a console program starts begins after the first has
@@ -128,18 +127,21 @@ pub(crate) mod standard;
 
 /// The block of conventional memory the start needs, in the DOS
 /// process's memory: EXEC's parameter block, its two FCBs, the command
-/// tail, the program's path and the environment, at these offsets.
+/// tail, the program's path, a stack and the environment, at these offsets.
+/// EXEC is called on that stack and returns on it when the program ends, so
+/// however many DOS programs have started, each has its own.
 const PARAMS: u16 = 0x0000;
 const FCB1: u16 = 0x0010;
 const FCB2: u16 = 0x0020;
 const TAIL: u16 = 0x0030;
 const PATH: u16 = 0x00B0;
-const ENVIRONMENT: u16 = 0x0130;
+const STACK: u16 = 0x0130;
+const ENVIRONMENT: u16 = 0x0330;
 
 /// The longest command tail DOS takes, without its length and CR.
 const MAX_TAIL: usize = 126;
 /// The longest path EXEC takes, with its NUL.
-const MAX_PATH: usize = (ENVIRONMENT - PATH) as usize;
+const MAX_PATH: usize = (STACK - PATH) as usize;
 
 /// The command interpreter that runs a batch file.
 const COMMAND_COM: &str = "Z:\\COMMAND.COM";
@@ -211,9 +213,10 @@ pub struct Session {
     /// VWIN32 FindFirst of theirs writes there, not into the DOS
     /// program's.
     dta: crate::savestate::Since<DOSVM_TURNS, (u16, u16)>,
-    /// The stack pointer its EXEC was called with, on the host's stack
-    /// (`realmode::host_stack`): the frame of that INT 21h, which DOS
-    /// returns through when the program ends, is just below it.
+    /// The stack pointer its EXEC was called with, if that was on the
+    /// host's stack (`realmode::host_stack`), as in states saved before
+    /// each had its own (`STACK`): the frame of that INT 21h, which DOS
+    /// returns through when the program ends, is just below it. Else 0.
     exec_sp: crate::savestate::Since<DOSVM_TURNS, u16>,
     /// Whether `exec_sp` was moved below the registers DOS's EXEC saved,
     /// which happens once, at the first of the Windows threads' turns:
@@ -631,10 +634,6 @@ const START_DELAY: u64 = 1_000_000;
 /// starts beside another (`fits_beside`), in paragraphs: 256 KB, our
 /// choice. On Windows 98 SE each has a first megabyte of its own.
 const ROOM_BESIDE: u16 = 0x4000;
-/// The least of the system's one real-mode stack that is left for another
-/// DOS program to start, as the EXEC of each waits there. A usual DOS stub's
-/// has room for five.
-const LEAST_STACK: u16 = 0x58;
 
 /// How long after a moment at which it couldn't start, with the system's
 /// or real-mode code running, a DOS program that is due tries again.
@@ -820,8 +819,9 @@ fn turn_alone(cpu: &mut Cpu) {
 
 /// Where real-mode code the system calls in the Windows threads' turn
 /// starts its stack at the highest (`realmode::host_stack`): below the
-/// frame of the parked DOS program's EXEC, which DOS returns through when
-/// the program ends. None outside their turn.
+/// frame of a parked DOS program's EXEC there (`Session::exec_sp`), which
+/// DOS returns through when the program ends. None outside their turn, and
+/// with each EXEC on a stack of its own.
 pub fn stack_below_exec(win32: &super::Win32) -> Option<u16> {
     let vm = &win32.dosvm;
     let parked = vm.running.as_ref().filter(|_| vm.parked.is_some());
@@ -829,6 +829,7 @@ pub fn stack_below_exec(win32: &super::Win32) -> Option<u16> {
     // latest of several is the lowest.
     (vm.under.iter().map(|(session, _)| session))
         .chain(parked)
+        .filter(|session| *session.exec_sp != 0)
         .map(|session| session.exec_sp.wrapping_sub(8))
         .min()
 }
@@ -979,6 +980,7 @@ fn to_system(cpu: &mut Cpu) -> Option<Context> {
         // stack, is that one.
         let below = (*session.exec_sp).wrapping_sub(saved.wrapping_add(8));
         if !*session.exec_saved
+            && *session.exec_sp != 0
             && cpu.current_psp != 0
             && saved_ss == ss
             && (1..0x200).contains(&below)
@@ -1438,6 +1440,7 @@ fn terminate_last(cpu: &mut Cpu, code: u32) -> Option<()> {
     let mut session = win32.dosvm.running.take()?;
     // The Windows programs have the screen if it gave it up.
     let text = session.children.text.take();
+    children::hand_on(win32, &mut session);
     session.let_go(win32);
     let child = *session.child;
     let dosvm = &mut *win32.dosvm;
@@ -1476,7 +1479,9 @@ fn terminate_last(cpu: &mut Cpu, code: u32) -> Option<()> {
     memory_back(cpu, &session, whole);
     set_exit_codes(cpu, (session.process, session.thread), code);
     let taken = (*session.foreground, *session.foreground_window);
-    resume_under(cpu);
+    if resume_under(cpu) {
+        children::share_memory(cpu);
+    }
     if text.is_some() {
         if let Some(session) = cpu.bus.win32.dosvm.running.as_mut() {
             session.children.text = text;
@@ -2144,8 +2149,7 @@ pub fn start_idle(cpu: &mut Cpu) -> bool {
 /// Whether one did.
 fn start_waiting(cpu: &mut Cpu) -> bool {
     let win32 = &cpu.bus.win32;
-    let no_room = windows_turn(win32) && realmode::host_stack(cpu).1 < LEAST_STACK;
-    if win32.dosvm.pending.is_some() || no_room {
+    if win32.dosvm.pending.is_some() {
         return false;
     }
     let first = match can_start(win32) {
@@ -2270,16 +2274,23 @@ fn start(cpu: &mut Cpu, mut session: Session) {
         ));
     }
     cpu.current_psp = cpu.bus.win32.psp;
-    let (ss, sp) = realmode::host_stack(cpu);
-    *session.exec_sp = sp;
-    *session.dta = (cpu.bus.dta_segment, cpu.bus.dta_offset);
     let block = session.block;
+    // A program that waited in a state saved before its block had a stack
+    // has the environment in that place.
+    let environment = cpu.bus.guest_read_16(((block as u32) << 4) + PARAMS as u32);
+    let (ss, sp) = if environment == block + (ENVIRONMENT >> 4) {
+        (block, ENVIRONMENT)
+    } else {
+        let (ss, sp) = realmode::host_stack(cpu);
+        *session.exec_sp = sp;
+        (ss, sp)
+    };
+    *session.dta = (cpu.bus.dta_segment, cpu.bus.dta_offset);
     let mut rm = Context {
         eip: super::DOS_EXEC as u32,
         // Without interrupts, which EXEC gives the program all the same.
-        // The EXEC returns with them off: with a handler's stack, one that
-        // came before the system's trap would write over the return of a
-        // DOS program that started later and still runs.
+        // The EXEC returns with them off, and none comes before the system's
+        // trap.
         eflags: 0x0002,
         seg: [block, ROM_SEG, ss, block, 0, 0],
         ..Context::default()
@@ -2288,14 +2299,6 @@ fn start(cpu: &mut Cpu, mut session: Session) {
     rm.gpr[EBX] = PARAMS as u32;
     rm.gpr[EDX] = PATH as u32;
     rm.gpr[ESP] = sp as u32;
-    let end = cpu.bus.ram().len() as u32;
-    let (_, free) = cpu.bus.xms.free_kb(end);
-    cpu.bus.log_string(&format!(
-        "[W32] {} starts, with {free} KB of extended memory free ({} KB lent by the \
-         Windows programs)",
-        session.path,
-        *session.lent / 1024
-    ));
     // A Win32 program's DOS program takes turns with the Windows threads
     // (`turn_over`). A Win16 task's waits for its end, as it did before,
     // unless others run, and one that outlived the Windows programs has
@@ -2309,7 +2312,18 @@ fn start(cpu: &mut Cpu, mut session: Session) {
     } else {
         0
     };
+    let path = session.path.clone();
     dosvm.running = Some(session);
+    if !cpu.bus.win32.dosvm.under.is_empty() {
+        children::share_memory(cpu);
+    }
+    let end = cpu.bus.ram().len() as u32;
+    let (_, free) = cpu.bus.xms.free_kb(end);
+    let lent = started(&cpu.bus.win32).map(|s| *s.lent).sum::<u32>() / 1024;
+    cpu.bus.log_string(&format!(
+        "[W32] {path} starts, with {free} KB of extended memory free ({lent} KB lent by the \
+         Windows programs)"
+    ));
     cpu.bus.reschedule_timers();
     realmode::call(cpu, Frame::new(Kind::Exec, ctx), &rm, &[]);
 }
@@ -2376,6 +2390,7 @@ pub fn ended(cpu: &mut Cpu, frame: Frame, rm: &Context) {
         code
     };
     let mut session = session;
+    children::hand_on(&mut cpu.bus.win32, &mut session);
     session.let_go(&mut cpu.bus.win32);
     let _ = super::dos(cpu, |cpu| crate::mcb::free(&mut cpu.bus, session.block));
     standard::drop_unused(cpu, &session);
@@ -2386,6 +2401,9 @@ pub fn ended(cpu: &mut Cpu, frame: Frame, rm: &Context) {
     // The program outlived the Windows programs: there is nothing to go
     // back to.
     let under = resume_under(cpu);
+    if under {
+        children::share_memory(cpu);
+    }
     if cpu.bus.win32.processes.is_empty() {
         if !(under && resume_after_last_process(cpu)) && !start_after_last_process(cpu) {
             super::end_session(cpu);

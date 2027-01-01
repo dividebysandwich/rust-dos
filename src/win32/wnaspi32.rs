@@ -478,7 +478,12 @@ fn exec_scsi_cmd(cpu: &mut Cpu, srb: u32, flags: u8, cd: u8) -> Result<Finished,
     cpu.bus.guest_read_bytes(buf, &mut out);
 
     // Makes the drive if `cd_drive` shows another CD-ROM drive now.
-    drive_state(cpu);
+    let drive = drive_state(cpu).and_then(|s| s.drive.as_ref()).map(|cd| cd.drive);
+    // How the program reads a first pregap that the disc's image lacks.
+    let disc = drive
+        .and_then(|drive| cpu.bus.disk.boot_cd_image(drive))
+        .filter(|disc| disc.pregap_by_reader());
+    let missing = disc.as_ref().map(|_| super::cd_pregap::missing(cpu)).unwrap_or_default();
     let bus = &mut cpu.bus;
     let state = &mut bus.win32.wnaspi32;
     let start = bus.clock.now_ticks().max(state.clock);
@@ -492,7 +497,11 @@ fn exec_scsi_cmd(cpu: &mut Cpu, srb: u32, flags: u8, cd: u8) -> Result<Finished,
         moved: 0,
     };
     let cd = state.drive.as_mut().expect("the drive was made");
-    let outcome = cd.run_packet(&cdb[..cdb_len], &out, &mut env);
+    let mut run = || cd.run_packet(&cdb[..cdb_len], &out, &mut env);
+    let (outcome, guessed) = match &disc {
+        Some(disc) => disc.read_for(missing, run),
+        None => (run(), false),
+    };
     // The drive's time leaves out sending the data, which the emulated
     // CPU's PIO transfer takes over the IDE port. Here nothing in the
     // machine moves the data, so the request takes that time too, as the
@@ -519,6 +528,9 @@ fn exec_scsi_cmd(cpu: &mut Cpu, srb: u32, flags: u8, cd: u8) -> Result<Finished,
     bus.activity.io_bytes += moved;
     for line in log {
         bus.log_string(&line);
+    }
+    if guessed && let Some(drive) = drive {
+        super::cd_pregap::log(cpu, drive);
     }
 
     let mut data = outcome.data;

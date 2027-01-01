@@ -134,8 +134,7 @@ fn check(
             // A disc beside a package has its tracks beside it.
             let folder = image.parent().and_then(resolved);
             let is_track = |file: &Path| {
-                let ext = file.extension().map(|ext| ext.to_string_lossy().to_ascii_lowercase());
-                ext.is_some_and(|ext| TRACK_EXTENSIONS.contains(&ext.as_str()))
+                (has_track_extension(file) || crate::cdrom::image::is_record_of(file, image))
                     && resolved(file).is_some_and(|file| file.parent() == folder.as_deref())
             };
             for file in crate::host_guard::files_of(image, opts.kind) {
@@ -259,9 +258,15 @@ fn check(
 
 /// The files with the data of a disc whose sheet or descriptor is another.
 const TRACK_EXTENSIONS: &[&str] = &[
-    "bin", "img", "iso", "mdf", "b5i", "b6i", "sub", "bwa", "bwi", "wav", "ogg", "mp3", "flac",
-    "opus", "aiff", "aif",
+    "bin", "img", "iso", "mdf", "b5i", "b6i", "sub", "subcode", "bwa", "bwi", "wav", "ogg", "mp3",
+    "flac", "opus", "aiff", "aif",
 ];
+
+fn has_track_extension(file: &Path) -> bool {
+    file.extension().is_some_and(|ext| {
+        TRACK_EXTENSIONS.iter().any(|track| ext.eq_ignore_ascii_case(track))
+    })
+}
 
 /// Whether what a drive writes goes into `path` itself without a folder for
 /// its changes: a hard disk image has a file beside it (`diskdelta`).
@@ -557,6 +562,27 @@ mod tests {
         fs::create_dir_all(dir.join("other")).unwrap();
         fs::write(dir.join("game/CD/disc.iso"), b"").unwrap();
         dir
+    }
+
+    /// A disc beside a package keeps its drive with all the files that it
+    /// reads beside it: its tracks, and the files of its first pregap.
+    #[test]
+    fn a_disc_beside_a_package_has_its_files_beside_it() {
+        let dir = scratch("beside");
+        let (game, cue) = (dir.join("game"), dir.join("Game.cue"));
+        let sheet = "FILE \"Game.bin\" BINARY\n  TRACK 01 MODE1/2352\n    INDEX 01 00:00:00\n";
+        fs::write(&cue, sheet).unwrap();
+        let sector = crate::cdrom::mode1_sector(0, 1);
+        fs::write(dir.join("Game.bin"), sector).unwrap();
+        let before = crate::cdrom::mode1_sector(1u32.wrapping_neg(), 1);
+        fs::write(dir.join("Game (Track 0).bin"), before).unwrap();
+        let record = crate::cdrom::pregap_record::json(1, &[(-150, -1, "data")]);
+        fs::write(dir.join("Game.pregap.json"), record).unwrap();
+        let files = crate::host_guard::files_of(&cue, DriveKind::CdRom);
+        assert!(files.iter().any(|f| f.ends_with("Game.pregap.json")), "{files:?}");
+        let text = "[drives]\nD=../Game.cue cdrom\n";
+        let confined = confine(text, &game, &game, std::slice::from_ref(&cue), None);
+        assert!(confined.notes.is_empty(), "{:?}", confined.notes);
     }
 
     /// A game's own configuration can't have the machine shown the rest of

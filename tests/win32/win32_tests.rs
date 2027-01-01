@@ -34612,6 +34612,108 @@ fn wnaspi32_runs_scsi_commands_on_the_cd_rom_drive() {
     assert_eq!(cpu.errorlevel, 0, "{}", printed(&cpu));
 }
 
+/// The bytes SafeDisc's loader has in the program it protects: its
+/// signature, and `version` where SafeDisc 2 and later have it.
+fn safedisc_mark(version: [u32; 3]) -> Vec<u8> {
+    let mut mark = b"BoG_ *90.0&!!  Yy>".to_vec();
+    mark.resize(32, 0);
+    mark.extend(version.iter().flat_map(|n| n.to_le_bytes()));
+    mark
+}
+
+/// A program with `mark` in its data that reads the user data of LBA -73
+/// with READ CD MSF, as SafeDisc 2 does, and ends with the block's
+/// SRB_Status: 1 for a sector that reads, 4 for one that fails.
+fn pregap_reader(mark: &[u8]) -> Vec<u8> {
+    let imports: &[(&str, &[&str])] =
+        &[("WNASPI32.DLL", &["SendASPI32Command"]), ("KERNEL32.DLL", &["ExitProcess"])];
+    let mut data = vec![0u8; 0xA00];
+    data[..0x50].copy_from_slice(&read10_srb(0));
+    data[21] = 12;
+    data[48..60].copy_from_slice(&[0xB9, 0, 0, 0, 1, 2, 0, 1, 3, 0x10, 0, 0]);
+    data[0x100..0x100 + mark.len()].copy_from_slice(mark);
+    program(BASE, false, imports, &data, |a, l| {
+        a.mov(dword_ptr(l.at(0x10)), l.at(0x200) as i32)?;
+        a.push(l.at(0) as i32)?;
+        a.call(l.import(0))?;
+        a.add(esp, 4)?;
+        a.movzx(eax, byte_ptr(l.at(1)))?;
+        a.push(eax)?;
+        a.call(l.import(1))?;
+        a.int3()
+    })
+}
+
+/// A program with `mark` in its data that starts C.EXE, waits for it and
+/// ends with its exit code.
+fn starts_c_exe(mark: &[u8]) -> Vec<u8> {
+    let names = ["CreateProcessA", "WaitForSingleObject", "GetExitCodeProcess", "ExitProcess"];
+    // STARTUPINFO, PROCESS_INFORMATION at 0x50, the exit code at 0x60.
+    let mut data = vec![0u8; 0x200];
+    data[0] = 68;
+    data[0x70..0x75].copy_from_slice(b"C.EXE");
+    data[0x100..0x100 + mark.len()].copy_from_slice(mark);
+    program(BASE, false, &[("KERNEL32.DLL", &names)], &data, |a, l| {
+        a.push(l.at(0x50) as i32)?;
+        a.push(l.at(0) as i32)?;
+        for _ in 0..6 {
+            a.push(0)?;
+        }
+        a.push(l.at(0x70) as i32)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.push(-1)?;
+        a.push(dword_ptr(l.at(0x50)))?;
+        a.call(l.import(1))?;
+        a.push(l.at(0x60) as i32)?;
+        a.push(dword_ptr(l.at(0x50)))?;
+        a.call(l.import(2))?;
+        a.push(dword_ptr(l.at(0x60)))?;
+        a.call(l.import(3))?;
+        a.int3()
+    })
+}
+
+/// With `cd_pregap=auto`, the SafeDisc version of the program that reads
+/// a first pregap that the image lacks says whether its sectors fail, and
+/// a setting of zeros or unreadable holds whatever the program is.
+#[test]
+fn wnaspi32_reads_a_lost_pregap_by_the_program_s_safedisc() {
+    use rust_dos::diskio::CdPregap::{Unreadable, Zeros};
+    let dir = cdimage::scratch("wnaspi32_pregap");
+    let image = cdimage::iso("TESTDISC", &[cdimage::file("HELLO.TXT", b"hello")]);
+    fs::write(dir.join("GAME.BIN"), cdimage::mode1_2352(&image)).unwrap();
+    let cue = dir.join("GAME.CUE");
+    let sheet = "FILE \"GAME.BIN\" BINARY\r\n  TRACK 01 MODE1/2352\r\n    INDEX 01 00:00:00\r\n";
+    fs::write(&cue, sheet).unwrap();
+    const READS: u8 = 1;
+    const FAILS: u8 = 4;
+
+    let (old, new) = (safedisc_mark([2, 10, 30]), safedisc_mark([2, 80, 10]));
+    let one = |mark: &[u8]| vec![("T.EXE", pregap_reader(mark))];
+    let two = |mark: &[u8], own: &[u8]| {
+        vec![("T.EXE", starts_c_exe(mark)), ("C.EXE", pregap_reader(own))]
+    };
+    let cases = [
+        ("none", one(&[]), None, READS),
+        ("old", one(&old), None, READS),
+        ("new", one(&new), None, FAILS),
+        ("new_zeros", one(&new), Some(Zeros), READS),
+        ("old_unreadable", one(&old), Some(Unreadable), FAILS),
+        // Each goes by its own file, whatever started it.
+        ("child", two(&new, &[]), None, READS),
+        ("launched", two(&[], &new), None, FAILS),
+        ("own", two(&new, &old), None, READS),
+    ];
+    for (name, files, pregap, expected) in cases {
+        let mut cpu = machine_with(&format!("wnaspi32_pregap_{name}"), &files);
+        let opts = rust_dos::disk::MountOptions { pregap, ..Default::default() };
+        cpu.bus.mount_drive(3, &cue, opts, false).unwrap();
+        assert!(run_to_exit(&mut cpu, 200), "{name}: {:?}", printed(&cpu));
+        assert_eq!(cpu.errorlevel, expected, "{name}");
+    }
+}
+
 #[test]
 fn wnaspi32_completes_event_requests_for_accepted_and_rejected_targets() {
     // A READ(10) with SRB_EVENT_NOTIFY on the CD-ROM drive returns

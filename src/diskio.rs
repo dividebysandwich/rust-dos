@@ -193,8 +193,12 @@ impl CdSpeed {
 /// image doesn't keep (`cd_pregap`, or a drive's `-pregap`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum CdPregap {
-    /// As a pressed disc's sectors of zeros.
+    /// By the program that reads them (`win32::cd_pregap`): as sectors a
+    /// drive can't read for one whose disc is taken to hold data there,
+    /// which the image lost, and as zeros for any other.
     #[default]
+    Auto,
+    /// As a pressed disc's sectors of zeros.
     Zeros,
     /// As sectors a drive can't read.
     Unreadable,
@@ -203,6 +207,7 @@ pub enum CdPregap {
 impl CdPregap {
     pub fn parse(value: &str) -> Option<Self> {
         match value.trim().to_ascii_lowercase().as_str() {
+            "auto" => Some(CdPregap::Auto),
             "zeros" => Some(CdPregap::Zeros),
             "unreadable" => Some(CdPregap::Unreadable),
             _ => None,
@@ -211,6 +216,7 @@ impl CdPregap {
 
     pub fn name(self) -> &'static str {
         match self {
+            CdPregap::Auto => "auto",
             CdPregap::Zeros => "zeros",
             CdPregap::Unreadable => "unreadable",
         }

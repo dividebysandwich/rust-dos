@@ -1189,7 +1189,8 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
         0x0B => {
             let file = stdin_file(cpu);
             let waits = match file {
-                // As a file's, a pipe's end has no character.
+                // As a file's (case i2), a pipe's end has no character, which
+                // is our choice.
                 Some(sft) if crate::win32::dosvm::standard::ended(cpu, sft) => true,
                 Some(sft) => {
                     let device = cpu.bus.disk.handle_device(sft);

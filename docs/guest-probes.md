@@ -214,8 +214,8 @@ rust-dos-lock shared --name guest-probe-<name> -- \
   `.mds`) in an IDE CD-ROM drive of both machines, D: unless
   `--cd-letter` says otherwise. The run links or copies a CUE sheet's
   tracks into the work folder under plain names first (`disc.cue`,
-  `track01.bin` and on, and the `.sub` or `.subcode` files beside
-  them), with the FILE lines rewritten, so no FILE line has to quote a
+  `track01.bin` and on, and the `.sub`, `.subcode`, `(Track 0).bin` and
+  `.pregap.json` files beside them), with the FILE lines rewritten, so no FILE line has to quote a
   name with an apostrophe or spaces. Another image is used where it
   is. In 86Box the batch file `GPCD\CHECK.BAT` on the boot drive lists
   the drive's root into `GPCD\CD.TXT`. Windows starts it from

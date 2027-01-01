@@ -392,8 +392,9 @@ def cue_track(folder, name):
 SUBCHANNEL_EXTENSIONS = ("sub", "subcode")
 
 # Companion Track 0 pregap files rust-dos reads beside a CUE sheet
-# (lead_file_paths in src/cdrom/image.rs).
-TRACK0_SUFFIXES = (" (Track 0).bin", " (Track 00).bin")
+# and the record of that pregap (lead_file_paths and record_path in
+# src/cdrom/image.rs).
+PREGAP_SUFFIXES = (" (Track 0).bin", " (Track 00).bin", ".pregap.json")
 
 
 def stage_cd(image, folder):
@@ -401,8 +402,8 @@ def stage_cd(image, folder):
     goes into `folder` under plain names that no FILE line has to quote:
     disc.cue, with its tracks as track01.bin and on and its FILE lines
     rewritten, any companion Track 0 pregap file beside it as
-    `disc (Track 0).bin` / `disc (Track 00).bin`, and the subchannel
-    files beside it under the matching names. Another image (an ISO, an
+    `disc (Track 0).bin` / `disc (Track 00).bin`, the pregap's record as
+    `disc.pregap.json`, and the subchannel files beside it under the matching names. Another image (an ISO, an
     Alcohol 120% .mds, a CHD) is used where it is: no name in it needs
     rewriting, 86Box's configuration takes a path as it is, and
     rust-dos's [drives] line quotes it, while a copy would cost the
@@ -424,7 +425,7 @@ def stage_cd(image, folder):
         link_or_copy(src, folder / new)
         stems.append((src.stem, pathlib.PurePath(new).stem))
         listed_tracks.add(host_names(old)[0].lower())
-    for suffix in TRACK0_SUFFIXES:
+    for suffix in PREGAP_SUFFIXES:
         candidate = f"{image.stem}{suffix}"
         if candidate.lower() in listed_tracks:
             continue

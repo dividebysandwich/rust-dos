@@ -151,7 +151,8 @@ that Rust-DOS 1.11.0 and earlier saved have the default's value there
 instead, and don't say which of them you chose. Rust-DOS takes the values
 in your configuration that equal the default for ones you didn't choose if
 there are 100 or more of them, and writes `default` for them the next time
-you save. If you want one of them to stay, choose it again.
+you save. That counts for `cd_pregap=zeros` too, the default of those
+versions. If you want one of them to stay, choose it again.
 
 ### Configurations that come with a game
 
@@ -3107,9 +3108,9 @@ writes uses the new names. The `rust-dos run` option `--win32` is now
 
 * `hard_disk_speed` and `floppy_disk_speed` slow the disks down to those
   of the time; see [Disk speed and noises](#disk-speed-and-noises).
-* `cd_pregap` (`zeros`, the default, or `unreadable`) is how CD drives
-  without a `-pregap` of their own read the first track's pregap where
-  the image doesn't keep it; see [CD images](#cd-images).
+* `cd_pregap` (`auto`, the default, `zeros` or `unreadable`) is how CD
+  drives without a `-pregap` of their own read the first track's pregap
+  where the image doesn't keep it; see [CD images](#cd-images).
 * `cd_speed` (`max`, the default, or `1x` to `72x`) slows the CD-ROM
   drives down to a real drive's speed; see [CD-ROM speed](#cd-rom-speed).
 * `ide_hard_disks`, `floppy_controller` and `boot_cdrom` set up the disks of
@@ -4139,14 +4140,13 @@ The actions, with their keys in the `rust-dos` profile:
 
 ### `[drives]`
 
-Each line is `LETTER = PATH [more images] [floppy|hdd|cdrom] [-label NAME] [-ro] [-chs C,H,S] [-boot] [-overlay DIR] [-inplace] [-pregap zeros|unreadable]`,
-the options as `MOUNT` takes them. `-pregap unreadable` is for a CD
-whose first pregap can't be read, as `cd_pregap` is for every CD drive
-(see [CD images](#cd-images)). `-boot`
-boots the disk image when Rust-DOS starts (see [Booting at
-startup](#booting-at-startup)). A drive number 0 to 3 instead of the
-letter gives the BIOS a disk image without a DOS drive (see [Booting a
-disk image](#booting-a-disk-image)).
+Each line is `LETTER = PATH [more images] [floppy|hdd|cdrom] [-label NAME] [-ro] [-chs C,H,S] [-boot] [-overlay DIR] [-inplace] [-pregap auto|zeros|unreadable]`,
+the options as `MOUNT` takes them. `-pregap` says how a CD's first pregap
+reads where its image doesn't keep it, as `cd_pregap` does for every CD
+drive (see [CD images](#cd-images)). `-boot` boots the disk image when
+Rust-DOS starts (see [Booting at startup](#booting-at-startup)). A drive
+number 0 to 3 instead of the letter gives the BIOS a disk image without a
+DOS drive (see [Booting a disk image](#booting-a-disk-image)).
 
 * PATH is a directory, or a disk or CD image (see [Mounting drives](#mounting-drives)).
 * Relative paths are relative to the configuration file, and `~` is your
@@ -5750,31 +5750,59 @@ READ CD MSF reads as READ CD does, from a starting minute, second and
 frame up to, and without, an ending one, where sector 0 is at 00:02:00.
 
 The first track's pregap, the two seconds before sector 0 (00:00:00 to
-00:01:74, LBA -150 to -1), reads as a real drive reads a pressed disc's.
-The drive doesn't reach its first 50 sectors, and reads the last 100. A
-CUE sheet that keeps sectors of the pregap before track 1's INDEX 01, a
-CUE sheet with a companion `<stem> (Track 0).bin` or `<stem> (Track
-00).bin` file beside it (logged when opened), and an Alcohol 120% or
-BlindWrite image that keeps them before sector 0, give the stored
-sectors; most images keep none of it, and then each of those 100 sectors
-reads as a sector of the track's mode with zero data, as they did from
-the pressed disc that a real drive was tested with. A disc can also hold
-sectors there that a drive can't read, and an image that leaves the
-pregap out doesn't show it. For such a disc, add `-pregap unreadable` to
-the drive's line (or to `MOUNT`): the sectors that the image doesn't
-keep then read as errors, as other sectors a drive can't read do.
+00:01:74, LBA -150 to -1), reads as a real drive reads a pressed disc's. The
+drive doesn't reach its first 50 sectors, and reads the last 100. A CUE
+sheet that keeps sectors of the pregap before track 1's INDEX 01, a CUE
+sheet with a companion `<stem> (Track 0).bin` or `<stem> (Track 00).bin`
+file beside it (logged when opened), and an Alcohol 120% or BlindWrite image
+that keeps them before sector 0, give the stored sectors. Most images keep
+none of it. Two settings choose how the other sectors of those 100 read
+then: `-pregap` on a CD drive's line (or `MOUNT`'s), and `cd_pregap` in
+`[emulator]` for every CD drive whose line doesn't have `-pregap`. Both
+take:
+
+* `zeros`: each reads as a sector of the track's mode with zero data, as
+  they did from the pressed disc that a real drive was tested with.
+* `unreadable`: they fail, as other sectors a drive can't read do.
+* `auto`, the default: what is known of the disc decides, and where nothing
+  is, the program that reads them.
+
+With `auto`, this decides for each sector, the first that applies:
+
+1. The record of the pregap, `<stem>.pregap.json`, which disc-archiver
+   writes beside a CUE sheet. A sector that it has as `empty` reads with
+   zero data, and one that the dump's drive didn't return (`failed`) or
+   returned with errors (`damaged`) fails. One with `data` reads from the
+   `(Track 0).bin`. Without that file it fails for every program, in place
+   of data that isn't there.
+2. An image that keeps some of the pregap: the sectors before those it keeps
+   read as zeros.
+3. The program. The discs of SafeDisc 2.80 and later are taken to hold data
+   there, which the image lost, so the sectors fail for a game with that
+   protection (The Sims 2, IGI 2: Covert Strike). They read as zeros for a
+   game with an earlier SafeDisc and for every other program.
+
+The log file says what the record has when the disc is mounted. It also says
+why a record isn't used: one that isn't whole, is in a version of the format
+that Rust-DOS doesn't know, or is another image's, whose first track has
+another length. `zeros` and `unreadable` don't look at the record. It counts
+for every program and in a booted system too.
+
+Where the program decides, the log file says what it got and why, once it
+reads the pregap. Rust-DOS finds the version in the program that the
+built-in Windows starts, so a sector of which nothing is known reads as
+zeros in a booted system, such as a Windows 98 image, and for DOS programs.
+If a game with SafeDisc 2.80 or later crashes as it starts or asks for its
+disc there, try `unreadable`.
 
 ```ini
 [drives]
 D="~/game-files/game/disc 1.cue" cdrom -pregap unreadable
 ```
 
-Or set `cd_pregap=unreadable` in `[emulator]`, for every CD drive
-whose line doesn't have `-pregap`. That setting is what the almanac
-takes and gives for a game, as it never stores drives. A drive's
-`-pregap zeros` or `-pregap unreadable` wins over it, and `zeros` is the
-default of both. A change of `cd_pregap` reaches the discs in the drives
-at once.
+`cd_pregap` is what the almanac takes and gives for a game, as it never
+stores drives. A drive's `-pregap` wins over it, `-pregap auto` too. A
+change of `cd_pregap` reaches the discs in the drives at once.
 
 ```ini
 [emulator]
@@ -7333,8 +7361,9 @@ sent, nor a mapping that the almanac would refuse, which `report` tells you.
 Of the settings, the report has the ones that you, the profile or the
 almanac chose, and says that the game ran with the defaults besides ([a
 setting's value, its default, or
-nothing](#a-settings-value-its-default-or-nothing)). A CD drive's `-pregap
-unreadable` goes as `cd_pregap=unreadable`.
+nothing](#a-settings-value-its-default-or-nothing)). A CD drive's `-pregap`
+goes as `cd_pregap`, in place of the setting's own value. The almanac takes
+`zeros` and `unreadable` for it, so `auto` isn't sent.
 
 ```sh
 rust-dos --game "Lands of Lore 2" report /games/lol2/LOLG.EXE

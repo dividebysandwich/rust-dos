@@ -770,8 +770,9 @@ class Run(Tools):
                 self.refused("subchannel files aren't supported")
                 (self.root / "cd" / name).unlink()
 
-    def test_cue_requires_companion_track_0_pregap_file_to_be_listed(self):
-        for run_name, name in (("a", "disc (Track 0).bin"), ("b", "DISC (TRACK 00).BIN")):
+    def test_cue_requires_companion_pregap_files_to_be_listed(self):
+        names = ("disc (Track 0).bin", "DISC (TRACK 00).BIN", "Disc.pregap.json")
+        for run_name, name in zip("abc", names):
             with self.subTest(name=name):
                 self.cue_drive(b'FILE "Disc.bin" BINARY\n')
                 lead = self.root / "cd" / name

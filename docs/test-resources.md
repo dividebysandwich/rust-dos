@@ -42,9 +42,9 @@ A program's folder holds:
   given too. For a CUE sheet, a BlindWrite descriptor or an Alcohol 120%
   descriptor (`.mds`), list each file it names. For a CUE sheet also list
   any companion `<stem> (Track 0).bin` or `<stem> (Track 00).bin` pregap
-  file beside it, for BlindWrite also list its `.bwa` if one is present,
-  and for Alcohol 120% each subchannel file (`.sub` or `.subcode`) beside
-  it that the emulator looks for. A
+  file and `<stem>.pregap.json` beside it, for BlindWrite also list its
+  `.bwa` if one is present, and for Alcohol 120% each subchannel file
+  (`.sub` or `.subcode`) beside it that the emulator looks for. A
   downloaded Glide overlay is given by its name in the emulator's own
   folder ("The runner", below). A scene that takes other arguments than
   the program's other scenes, such as an installed copy where they start

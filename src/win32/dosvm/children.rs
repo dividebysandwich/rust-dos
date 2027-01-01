@@ -201,6 +201,8 @@ pub fn start(cpu: &mut Cpu) {
         return;
     }
     session.children.waits_for = Some(object);
+    // Another DOS program may need some while this one waits.
+    lend_again(cpu);
     cpu.bus
         .log_string(&format!("[W32] {path} waits for the program's end"));
     cpu.set_ip(DOS_WAIT);
@@ -246,6 +248,8 @@ pub fn wait(cpu: &mut Cpu) {
             session.children.windowed.extend(left);
         }
         win32.objects.release(object);
+        // What another DOS program has of the memory counts anew too.
+        reclaim(cpu);
         lend_again(cpu);
         return leave(cpu, code as u8);
     }
@@ -280,15 +284,23 @@ fn reclaim(cpu: &mut Cpu) {
     flush_moved(cpu);
 }
 
-/// The console program has ended, the one with windows runs, or the program
-/// couldn't start: the DOS program gets the memory the Windows programs can
-/// do without again, half of it while one with windows runs beside it.
-/// Without it a DOS program that needs extended memory couldn't start after
-/// one with windows.
+/// The DOS program running gets the memory that the Windows programs can do
+/// without again, unless each DOS program waits for a console program: half
+/// of it while a Windows program that one of them started runs beside it. A
+/// console program that waits for a DOS program it started in its own DOS
+/// box, as a game's launcher does, needs none. Without it a DOS program
+/// that needs extended memory couldn't start after one with windows.
 fn lend_again(cpu: &mut Cpu) {
     let win32 = &cpu.bus.win32;
-    let session = win32.dosvm.running.as_ref();
-    let lent = if session.is_some_and(|s| s.children.beside(&win32.objects)) {
+    let waits = |s: &Session| s.children.waits_for.is_some();
+    if started(win32).all(waits) {
+        return;
+    }
+    let goes_on = |root| started(win32).any(|s| !waits(s) && s.root(win32) == root);
+    let beside = started(win32).any(|s| {
+        s.children.beside(&win32.objects) || waits(s) && !goes_on(s.root(win32))
+    });
+    let lent = if beside {
         memory::Pool::lend_half(&mut cpu.bus)
     } else {
         memory::Pool::lend(&mut cpu.bus)
@@ -297,6 +309,31 @@ fn lend_again(cpu: &mut Cpu) {
         *session.lent += lent;
     }
     flush_moved(cpu);
+}
+
+/// A DOS program starts beside others, or has ended and others go on: the
+/// memory is lent to them anew. A Windows program of another keeps its half,
+/// and the one that had it may be the one that ended.
+pub(super) fn share_memory(cpu: &mut Cpu) {
+    crate::win32::dos(cpu, |cpu| {
+        reclaim(cpu);
+        lend_again(cpu);
+    });
+}
+
+/// The DOS program `session` has ended: those with windows that it started
+/// and that still run count as another DOS program's, if one goes on. They
+/// keep their half of the memory (`lend_again`), and get at the screen when
+/// that stands aside.
+pub(super) fn hand_on(win32: &mut crate::win32::Win32, session: &mut Session) {
+    let Some((other, _)) = win32.dosvm.under.last_mut() else {
+        return;
+    };
+    let windowed = std::mem::take(&mut session.children.windowed);
+    let (on, ended): (Vec<u32>, Vec<u32>) =
+        (windowed.into_iter()).partition(|&id| runs(&win32.objects, id));
+    other.children.windowed.extend(on);
+    session.children.windowed = ended;
 }
 
 /// The translations the TLB has of the Windows programs' pages that moved
