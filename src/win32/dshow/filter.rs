@@ -2877,8 +2877,8 @@ fn put_type(cpu: &mut Cpu, s: u32, head: &[u8], format: &[u8]) {
 /// a second transform-in-place filter's ReconnectPin works too.
 /// The connection to the splitter that the graph plays a stream through
 /// (render.rs) is there again too, but the filters after the splitter are
-/// not, and the graph is silent from then on
-/// (fixtures/probe-dshow-render-pin).
+/// not, and the graph is silent from then on. While it plays, the sound
+/// goes on (fixtures/probe-dshow-render-pin).
 /// VFW_E_NOT_CONNECTED for a pin of neither, VFW_E_NOT_STOPPED while the
 /// graph plays.
 pub fn reconnect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {

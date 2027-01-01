@@ -54,7 +54,10 @@ calls for TrueType and raster fonts, and hashes the pixels they give.
 
 - A font of a double-byte code page has the bytes as its indices, as a
   raster font has.
-- Kerned widths can differ by a pixel in the last character placed.
+- Kerned widths can differ by a pixel: the third character of `AVAVAVAV`
+  is 9 wide on Windows, and 8 here as the others.
+- The grey outlines have other shades in some pixels, and a few glyphs
+  other pixels. Without a Symbol font, text in it is drawn in another.
 - Win16's GetGlyphOutline takes GGO_GLYPH_INDEX as GDI32's does. No probe
   has run that.
 - GetGlyphOutlineA gives no outlines (GGO_NATIVE), and takes a matrix in

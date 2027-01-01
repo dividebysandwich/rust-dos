@@ -107,8 +107,8 @@ with
   IStreamBuilder, ConnectedTo first, no flushes, and none at Reconnect.
   While the graph runs, Reconnect leaves the pin connected.
 - The decoder that the program added isn't used behind the splitter.
-- An MP3's duration is that of its decoded sound, and a WAV's play ends
-  with EC_COMPLETE.
+- An MP3's duration is that of its decoded sound. A WAV's play ends with
+  EC_COMPLETE, and no EC_CLOCK_CHANGED (13) comes before it.
 - The splitter reads the whole stream while it connects, on the thread
   that calls Render, and the graph's enumerator doesn't list the
   splitter, the decoder or the renderer.
