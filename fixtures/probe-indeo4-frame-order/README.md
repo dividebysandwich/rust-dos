@@ -25,7 +25,7 @@ and the others are bidirectional (type 3).
 
 ## Running it
 
-The films are the game's and stay out of the repository. `films.py` takes
+The films and pictures are the game's and stay out of the repository. `films.py` takes
 them from the folder `GAME/AVI` of Age of Empires Gold Edition's CD (the
 first 105 packets of INTRO.AVI, and 60 of LOGO1.AVI, LOGO2.AVI and
 BAB1.AVI), and makes `MIX.PKT` from INTRO's group.
@@ -42,12 +42,15 @@ BAB1.AVI), and makes `MIX.PKT` from INTRO's group.
         --put PACKETS/BAB1.PKT='C:\X\BAB1.PKT' \
         --put PACKETS/MIX.PKT='C:\X\MIX.PKT' \
         --run 'C:\X\IV41ORD.EXE' --log 'C:\X\IV41ORD.TXT' --done done \
-        --out results-win98se-86box.txt \
+        --out results-win98se-86box.txt --work WORK --keep \
         --rust-dos RUST-DOS --rust-dos-out results-rust-dos.txt
+    python pixels.py WORK
 
 `python order.py LOG` names each picture by the packet of INTRO after
 which the codec first gave it, and `python order.py LOG RUST-DOS`
-compares the order of the pictures in two logs.
+compares the order of the pictures in two logs. `pixels.py` compares the
+pictures themselves for INTRO's packets 75 to 104, two groups in which the
+film moves, from the FRAMES.RAW that each machine's disk has after the run.
 
 ## What it shows
 
@@ -78,6 +81,14 @@ one:
 - After a damaged inter frame (MIX's 18), bidirectional frames are refused,
   and the next inter frame shows the reference that the damaged one was
   made from.
+
+`results-pixels.txt` has the differences of rust-dos's pictures from those
+of Windows 98 SE's `ir41_32.ax`. None is over 5, and the mean is the same
+in bidirectional frames as in key frames, so the two differ only in how
+they convert the colours. main at 5422d0396 (`results-pixels-main.txt`)
+moved a bidirectional frame's chroma blocks by the first of the luma's two
+vectors and left the second at 0, and its bidirectional frames differ by up
+to 69. So Intel's codec moves those blocks by both of the luma's vectors.
 
 A type 1 frame, here 45 with its type changed, was refused. None of the
 films has one, so the probe doesn't show what a real one does.

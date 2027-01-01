@@ -4,14 +4,15 @@
    C:\X\INTRO.PKT and the others hold a film's packets, as films.py writes
    them: width, height, count, then for each packet its length, its index
    flag (1 for a key frame) and its data.
-   C:\X\IV41ORD.TXT gets a line for each call. */
+   C:\X\IV41ORD.TXT gets a line for each call, and C:\X\FRAMES.RAW the
+   pictures of INTRO's packets from 75 on, which pixels.py compares. */
 #include <windows.h>
 #include <vfw.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-static FILE *out;
+static FILE *out, *frames;
 static DWORD table[256], *film, count;
 static BYTE **packet;
 static DWORD *length, *key;
@@ -47,6 +48,7 @@ static void play(HIC ic, DWORD first, DWORD last, DWORD extra)
         r = ICDecompress(ic, extra | (length[i] == 0 ? ICDECOMPRESS_NULLFRAME : key[i] ? 0 : ICDECOMPRESS_NOTKEYFRAME),
                          &in, d, &o, px);
         fprintf(out, "%lu key %lu type %lu len %lu ret %ld crc %08lX\n", i, key[i], type, length[i], (long)r, crc(px, o.biSizeImage));
+        if (frames && i >= 75) fwrite(px, 1, o.biSizeImage, frames);
     }
 }
 
@@ -104,6 +106,7 @@ static void load(const char *name)
 static void all(const char *driver)
 {
     static const char *const films[] = {"LOGO1", "LOGO2", "BAB1", "INTRO"};
+    static int dumped;
     int i;
     lib = 0;
     if (driver) {
@@ -115,7 +118,10 @@ static void all(const char *driver)
     fprintf(out, "\n");
     for (i = 0; i < 4; i++) {
         load(films[i]);
+        /* The pictures of the first codec. */
+        if (i == 3 && !dumped) frames = fopen("C:\\X\\FRAMES.RAW", "wb");
         SEQ("all packets in order", 0, 100000, 0);
+        if (frames) { fclose(frames); frames = 0; dumped = 1; }
     }
     /* INTRO's groups of 15: 45 is the key frame, 48, 51 and 54 inter
        frames, 57 a null frame, 58 and 59 droppable inter frames, the
