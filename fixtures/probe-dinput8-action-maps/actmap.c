@@ -740,6 +740,72 @@ static void t5(void)
     list("C:\\Program Files\\Common Files\\DirectX\\DirectInput\\User Maps");
 }
 
+/* ---- 6: an action that isn't to be mapped after all, as Need for Speed
+   Underground 2 has one: marked between the enumeration and
+   BuildActionMap ---- */
+static BOOL PASCAL unmap(LPCDIDEVICEINSTANCEA d, IDirectInputDevice8A *dev,
+                         DWORD flags, DWORD left, LPVOID ref)
+{
+    HRESULT b;
+    if (GET_DIDEVICE_TYPE(d->dwDevType) != DI8DEVTYPE_KEYBOARD) return DIENUM_CONTINUE;
+    acts[0].dwFlags = DIA_APPNOMAP;
+    b = IDirectInputDevice8_BuildActionMap(dev, &fmt, NULL, (DWORD)ref);
+    put("6 flags %lu: BuildActionMap %08lX", (DWORD)ref, b);
+    shown("6 built");
+    given = dev;
+    IDirectInputDevice8_AddRef(dev);
+    return DIENUM_CONTINUE;
+}
+
+static void t6(void)
+{
+    static const DWORD flags[] = {0, DIDBAM_PRESERVE, DIDBAM_INITIALIZE, DIDBAM_HWDEFAULTS};
+    int i;
+    for (i = 0; i < 4; i++) {
+        keys_only();
+        given = NULL;
+        IDirectInput8_EnumDevicesBySemantics(di, NULL, &fmt, unmap, (void *)flags[i], 0);
+        if (!given) continue;
+        put("6 SetActionMap %08lX",
+            IDirectInputDevice8_SetActionMap(given, &fmt, NULL, DIDSAM_FORCESAVE));
+        shown("6 set");
+        IDirectInputDevice8_SetCooperativeLevel(given, window, DISCL_FOREGROUND | DISCL_NONEXCLUSIVE);
+        put("6 Acquire %08lX", IDirectInputDevice8_Acquire(given));
+        pump(100);
+        press(DIK_A); press(DIK_B); press(DIK_UP);
+        data("6 A, B and Up pressed", given);
+        IDirectInputDevice8_Unacquire(given);
+        IDirectInputDevice8_BuildActionMap(given, &fmt, NULL, flags[i]);
+        shown("6 built again");
+        IDirectInputDevice8_Release(given);
+    }
+}
+
+/* ---- 7: each of an action's flags under each of BuildActionMap's ---- */
+static void t7(void)
+{
+    static const DWORD flags[] = {0, DIDBAM_PRESERVE, DIDBAM_INITIALIZE, DIDBAM_HWDEFAULTS};
+    int i;
+    for (i = 0; i < 4; i++) {
+        begin();
+        action(1, K(DIK_A), DIA_FORCEFEEDBACK);
+        action(2, K(DIK_B), DIA_APPMAPPED);
+        acts[1].guidInstance = sys_key;
+        acts[1].dwObjID = DIDFT_MAKEINSTANCE(DIK_Q) | DIDFT_PSHBUTTON;
+        action(3, K(DIK_C), DIA_APPNOMAP);
+        action(4, K(DIK_D), DIA_NORANGE);
+        action(5, K(DIK_E), DIA_APPFIXED);
+        action(6, K(DIK_F), DIA_APPNOMAP | DIA_APPFIXED | DIA_NORANGE);
+        action(7, DIMOUSE_XAXIS, DIA_APPNOMAP);
+        action(8, K(DIK_G), DIA_APPMAPPED);
+        acts[7].guidInstance = sys_mouse;
+        acts[7].dwObjID = DIDFT_MAKEINSTANCE(3) | DIDFT_PSHBUTTON;
+        put("7 flags %lu: BuildActionMap %08lX", flags[i],
+            IDirectInputDevice8_BuildActionMap(key, &fmt, NULL, flags[i]));
+        shown("7");
+    }
+}
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     HRESULT (WINAPI *create)(HINSTANCE, DWORD, REFIID, LPVOID *, LPUNKNOWN);
@@ -774,6 +840,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     t3();
     t4();
     t5();
+    t6();
+    t7();
     put("done");
     CloseHandle(logf);
     return 0;

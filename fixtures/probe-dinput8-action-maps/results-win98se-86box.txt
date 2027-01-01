@@ -524,5 +524,113 @@ DirectInput8Create 00000000, the window is in front
 3 5 a key for two actions: buffer size 00000000 16
 3 5 an object that isn't there: SetActionMap 80070057
 3 5 an object that isn't there: buffer size 00000000 16
-(the saved files' list and text left out)
+(the list of the saved files, and what is in them)
+6 flags 0: BuildActionMap 00000000
+6 built: action 0 data 101 semantic 8100041E flags 4 guid zero object 00000000 how 00000000
+6 built: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+6 built: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+6 SetActionMap 00000000
+6 set: action 0 data 101 semantic 8100041E flags 4 guid zero object 00000000 how 00000000
+6 set: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+6 set: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+6 Acquire 00000000
+3 6 A, B and Up pressed: GetDeviceData 00000000, 4
+3 6 A, B and Up pressed:  offset 00000004 data 00000080 app 00000102
+3 6 A, B and Up pressed:  offset 00000004 data 00000000 app 00000102
+3 6 A, B and Up pressed:  offset 00000008 data 00000080 app 00000101
+3 6 A, B and Up pressed:  offset 00000008 data 00000000 app 00000101
+6 built again: action 0 data 101 semantic 8100041E flags 4 guid zero object 00000000 how 00000000
+6 built again: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000001
+6 built again: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000001
+6 flags 1: BuildActionMap 00000000
+6 built: action 0 data 101 semantic 8100041E flags 4 guid zero object 00000000 how 00000000
+6 built: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+6 built: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+6 SetActionMap 00000000
+6 set: action 0 data 101 semantic 8100041E flags 4 guid zero object 00000000 how 00000000
+6 set: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+6 set: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+6 Acquire 00000000
+3 6 A, B and Up pressed: GetDeviceData 00000000, 4
+3 6 A, B and Up pressed:  offset 00000004 data 00000080 app 00000102
+3 6 A, B and Up pressed:  offset 00000004 data 00000000 app 00000102
+3 6 A, B and Up pressed:  offset 00000008 data 00000080 app 00000101
+3 6 A, B and Up pressed:  offset 00000008 data 00000000 app 00000101
+6 built again: action 0 data 101 semantic 8100041E flags 4 guid zero object 00000000 how 00000000
+6 built again: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+6 built again: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+6 flags 2: BuildActionMap 00000000
+6 built: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+6 built: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+6 built: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+6 SetActionMap 00000000
+6 set: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+6 set: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+6 set: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+6 Acquire 00000000
+3 6 A, B and Up pressed: GetDeviceData 00000000, 6
+3 6 A, B and Up pressed:  offset 00000000 data 00000080 app 00000101
+3 6 A, B and Up pressed:  offset 00000000 data 00000000 app 00000101
+3 6 A, B and Up pressed:  offset 00000004 data 00000080 app 00000102
+3 6 A, B and Up pressed:  offset 00000004 data 00000000 app 00000102
+3 6 A, B and Up pressed:  offset 00000008 data 00000080 app 00000101
+3 6 A, B and Up pressed:  offset 00000008 data 00000000 app 00000101
+6 built again: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000001
+6 built again: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000001
+6 built again: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000001
+6 flags 4: BuildActionMap 00000000
+6 built: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+6 built: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+6 built: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+6 SetActionMap 00000000
+6 set: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+6 set: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+6 set: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+6 Acquire 00000000
+3 6 A, B and Up pressed: GetDeviceData 00000000, 6
+3 6 A, B and Up pressed:  offset 00000000 data 00000080 app 00000101
+3 6 A, B and Up pressed:  offset 00000000 data 00000000 app 00000101
+3 6 A, B and Up pressed:  offset 00000004 data 00000080 app 00000102
+3 6 A, B and Up pressed:  offset 00000004 data 00000000 app 00000102
+3 6 A, B and Up pressed:  offset 00000008 data 00000080 app 00000101
+3 6 A, B and Up pressed:  offset 00000008 data 00000000 app 00000101
+6 built again: action 0 data 101 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+6 built again: action 1 data 102 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+6 built again: action 2 data 101 semantic 810004C8 flags 0 guid keyboard object 0000C804 how 00000020
+7 flags 0: BuildActionMap 00000000
+7: action 0 data 001 semantic 8100041E flags 1 guid zero object 00000000 how 00000000
+7: action 1 data 002 semantic 81000430 flags 2 guid keyboard object 00001004 how 00000002
+7: action 2 data 003 semantic 8100042E flags 4 guid zero object 00000000 how 00000000
+7: action 3 data 004 semantic 81000420 flags 8 guid keyboard object 00002004 how 00000020
+7: action 4 data 005 semantic 81000412 flags 10 guid keyboard object 00001204 how 00000020
+7: action 5 data 006 semantic 81000421 flags 1C guid zero object 00000000 how 00000000
+7: action 6 data 007 semantic 82000300 flags 4 guid zero object 00000000 how 00000000
+7: action 7 data 008 semantic 81000422 flags 2 guid keyboard object 00000304 how 00000002
+7 flags 1: BuildActionMap 00000000
+7: action 0 data 001 semantic 8100041E flags 1 guid zero object 00000000 how 00000000
+7: action 1 data 002 semantic 81000430 flags 2 guid keyboard object 00001004 how 00000002
+7: action 2 data 003 semantic 8100042E flags 4 guid zero object 00000000 how 00000000
+7: action 3 data 004 semantic 81000420 flags 8 guid keyboard object 00002004 how 00000020
+7: action 4 data 005 semantic 81000412 flags 10 guid keyboard object 00001204 how 00000020
+7: action 5 data 006 semantic 81000421 flags 1C guid zero object 00000000 how 00000000
+7: action 6 data 007 semantic 82000300 flags 4 guid zero object 00000000 how 00000000
+7: action 7 data 008 semantic 81000422 flags 2 guid keyboard object 00000304 how 00000002
+7 flags 2: BuildActionMap 00000000
+7: action 0 data 001 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+7: action 1 data 002 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+7: action 2 data 003 semantic 8100042E flags 0 guid keyboard object 00002E04 how 00000020
+7: action 3 data 004 semantic 81000420 flags 0 guid keyboard object 00002004 how 00000020
+7: action 4 data 005 semantic 81000412 flags 0 guid keyboard object 00001204 how 00000020
+7: action 5 data 006 semantic 81000421 flags 0 guid keyboard object 00002104 how 00000020
+7: action 6 data 007 semantic 82000300 flags 0 guid zero object 00000000 how 00000000
+7: action 7 data 008 semantic 81000422 flags 0 guid keyboard object 00002204 how 00000020
+7 flags 4: BuildActionMap 00000000
+7: action 0 data 001 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+7: action 1 data 002 semantic 81000430 flags 0 guid keyboard object 00003004 how 00000020
+7: action 2 data 003 semantic 8100042E flags 0 guid keyboard object 00002E04 how 00000020
+7: action 3 data 004 semantic 81000420 flags 0 guid keyboard object 00002004 how 00000020
+7: action 4 data 005 semantic 81000412 flags 0 guid keyboard object 00001204 how 00000020
+7: action 5 data 006 semantic 81000421 flags 0 guid keyboard object 00002104 how 00000020
+7: action 6 data 007 semantic 82000300 flags 0 guid zero object 00000000 how 00000000
+7: action 7 data 008 semantic 81000422 flags 0 guid keyboard object 00002204 how 00000020
 done

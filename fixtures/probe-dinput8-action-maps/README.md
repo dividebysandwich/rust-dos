@@ -16,6 +16,8 @@ gets no keys.
 | 3 | `SetActionMap`, then the buffer, the user's name, `DIPROP_APPDATA`, and the data and state while keys are pressed |
 | 4 | The devices that the enumeration gives, mapped in the callback |
 | 5 | Whose a device is afterwards, maps that are kept for a user, absolute axes, genres |
+| 6 | `DIA_APPNOMAP` set after the enumeration, as Need for Speed Underground 2 sets it |
+| 7 | Each of an action's flags with each of `BuildActionMap`'s |
 
 DirectInput on Windows 98 doesn't see the keys of `keybd_event`. The probe
 has the 8042 keyboard controller send the scan codes (commands D2h and
@@ -36,8 +38,8 @@ python tools/guest_probe.py --kind windows --image <98 SE with DirectX 9.0c> \
 
 It has a keyboard, a mouse and no joystick. The mouse is a serial one, so
 the packets that the probe has the 8042 send for a mouse don't arrive, and
-the log has no mouse data. The list of the files at the end, with what is
-in them, is left out of the results.
+the log has no mouse data. The list of the files at the end of
+section 5, with what is in them, is left out of the results.
 
 ## What it shows
 
@@ -53,6 +55,11 @@ in them, is left out of the results.
   GUID and 0 into the others, whose object it leaves. It gives
   DI_NOEFFECT where none is. A key that the keyboard lacks, the mouse's
   wheel here, absolute mouse axes and a genre's semantics stay unmapped.
+- `DIDBAM_INITIALIZE` and `DIDBAM_HWDEFAULTS` set every action's flags to
+  0, `DIA_APPNOMAP` and `DIA_APPMAPPED` included, and map them all. The
+  game sets `DIA_APPNOMAP` on the action of the Up arrow before such a
+  call, and so gets the key all the same. Without them, a
+  `DIA_APPMAPPED` action keeps its object with `DIAH_APPREQUESTED` (2).
 - One semantic for two actions is wrong, as are an unknown semantic or
   flag, which the action is marked with (`DIAH_ERROR`), genres but 1 to 29h
   and a data size that isn't four bytes for each action.

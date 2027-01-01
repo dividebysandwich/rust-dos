@@ -39,7 +39,8 @@ const F_INSTANCE: u32 = 52;
 const F_TIME: u32 = 56;
 const F_CRC: u32 = 64;
 
-/// Where DIACTION has its fields after the first three.
+/// Where DIACTION has its fields after the first two.
+const A_FLAGS: u32 = 8;
 const A_NAME: u32 = 12;
 const A_GUID: u32 = 16;
 const A_OBJECT: u32 = 32;
@@ -260,6 +261,10 @@ fn checksum(actions: impl Iterator<Item = (u32, Guid, u32, u32)>) -> u32 {
 /// none is on this device. The actions are where the user last had them,
 /// if SetActionMap saved that and the flags don't ask for the defaults;
 /// with DIDBAM_PRESERVE, those that are on something stay.
+/// DIDBAM_INITIALIZE and DIDBAM_HWDEFAULTS take the actions' own flags
+/// away, DIA_APPNOMAP included: Need for Speed Underground 2 sets that on
+/// "accelerate" with the Up arrow before such a call (6 and 7 in the
+/// probe).
 pub fn build_action_map(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, at, name, flags) = (args[0], args[1], args[2], args[3]);
     let r = (|| {
@@ -283,23 +288,28 @@ pub fn build_action_map(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         let mut mapped = false;
         let mut sums = Vec::new();
         for a in &format.actions {
-            let (guid, object, how) = if a.flags & DIA_APPMAPPED != 0 {
+            // These two map every action anew, and take its flags away.
+            let anew = matches!(flags, DIDBAM_INITIALIZE | DIDBAM_HWDEFAULTS);
+            let own = if anew { 0 } else { a.flags };
+            let (guid, object, how) = if own & DIA_APPMAPPED != 0 {
                 // The program said which object the action is on.
-                let how = if a.guid == me {
-                    DIAH_APPREQUESTED
-                } else {
-                    a.how
-                };
-                (a.guid, a.object, how)
+                (me, a.object, DIAH_APPREQUESTED)
             } else if flags == DIDBAM_PRESERVE && a.how != 0 && a.guid != Guid::default() {
                 (a.guid, a.object, a.how)
             } else {
-                match place(a, kind, &objs, saved.as_ref().map(|(s, _)| &s[..])) {
+                match place(
+                    a.semantic,
+                    own,
+                    kind,
+                    &objs,
+                    saved.as_ref().map(|(s, _)| &s[..]),
+                ) {
                     Some((object, how)) => (me, object, how),
                     None => (Guid::default(), a.object, 0),
                 }
             };
             mapped |= guid == me && how != 0;
+            cpu.bus.guest_write_32(a.at + A_FLAGS, own);
             guid.write(cpu, a.at + A_GUID);
             cpu.bus.guest_write_32(a.at + A_OBJECT, object);
             cpu.bus.guest_write_32(a.at + A_HOW, how);
@@ -315,19 +325,25 @@ pub fn build_action_map(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     result(r)
 }
 
-/// The dwType of the object that the action `a` is on by itself, on a
-/// device of `kind` with the objects `objs`, and how it came there: where
-/// the user's `saved` map has it, if there is one.
-fn place(a: &Action, kind: u32, objs: &[Obj], saved: Option<&[(u32, u32)]>) -> Option<(u32, u32)> {
+/// The dwType of the object that an action with `semantic` and `flags` is
+/// on by itself, on a device of `kind` with the objects `objs`, and how it
+/// came there: where the user's `saved` map has it, if there is one.
+fn place(
+    semantic: u32,
+    flags: u32,
+    kind: u32,
+    objs: &[Obj],
+    saved: Option<&[(u32, u32)]>,
+) -> Option<(u32, u32)> {
     // No device here has force feedback.
-    if a.flags & (DIA_APPNOMAP | DIA_FORCEFEEDBACK) != 0 {
+    if flags & (DIA_APPNOMAP | DIA_FORCEFEEDBACK) != 0 {
         return None;
     }
     if let Some(saved) = saved {
-        let &(_, object) = saved.iter().find(|&&(s, _)| s == a.semantic)?;
+        let &(_, object) = saved.iter().find(|&&(s, _)| s == semantic)?;
         return Some((object, DIAH_USERCONFIG));
     }
-    let k = object_for(kind, objs, a.semantic)?;
+    let k = object_for(kind, objs, semantic)?;
     Some((objs[k].ty, DIAH_DEFAULT))
 }
 
@@ -491,7 +507,7 @@ pub fn enum_by_semantics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             let mapped = format
                 .actions
                 .iter()
-                .any(|a| place(a, kind, &objs, None).is_some());
+                .any(|a| place(a.semantic, a.flags, kind, &objs, None).is_some());
             let mut about = if known {
                 DIEDBS_RECENTDEVICE
             } else {
@@ -547,4 +563,38 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     cpu.bus.guest_write_bytes(t.scratch, &bytes);
     let args = [t.scratch, this, about, left, t.var(V_REF)];
     Next::call(t.var(V_CALLBACK), &args, 1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// fixtures/probe-dinput8-action-maps, 2 and 5: the objects that the
+    /// keyboard and a mouse without a wheel have for some semantics, and
+    /// which semantics a racing game's map may have.
+    #[test]
+    fn semantics_name_the_objects_they_do_on_windows_98() {
+        let keys = objects::objects(KEYBOARD, (0, 126));
+        let mouse = objects::objects(MOUSE, (2, 3));
+        let on = |kind, semantic, flags| {
+            let objs = if kind == KEYBOARD { &keys } else { &mouse };
+            place(semantic, flags, kind, objs, None).map(|(object, _)| object)
+        };
+        assert_eq!(on(KEYBOARD, 0x8100_04C8, 0), Some(0xC804));
+        assert_eq!(on(KEYBOARD, 0x8100_047F, 0), None);
+        assert_eq!(on(KEYBOARD, 0x8100_041E, DIA_APPNOMAP), None);
+        assert_eq!(on(KEYBOARD, 0x8100_041E, DIA_FORCEFEEDBACK), None);
+        assert_eq!(on(KEYBOARD, 0x8200_040C, 0), None);
+        assert_eq!(on(MOUSE, 0x8200_0304, 0), Some(0x101));
+        assert_eq!(on(MOUSE, 0x8200_040C, 0), Some(0x304));
+        // The wheel, and an absolute axis.
+        assert_eq!(on(MOUSE, 0x8200_0308, 0), None);
+        assert_eq!(on(MOUSE, 0x8200_0200, 0), None);
+        for semantic in [0x0100_8A01, 0xFF00_C201, 0x8200_0200, 0x8100_047F] {
+            assert!(known(semantic, 1), "{semantic:X}");
+        }
+        for semantic in [0, 0x0200_8A01, 0x1234_5678, 0x8100_0021] {
+            assert!(!known(semantic, 1), "{semantic:X}");
+        }
+    }
 }

@@ -57,6 +57,7 @@ const SET_COOPERATIVE_LEVEL: u32 = 13;
 const ENUM_DEVICES_BY_SEMANTICS: u32 = 9;
 const BUILD_ACTION_MAP: u32 = 29;
 const SET_ACTION_MAP: u32 = 30;
+const DIDBAM_INITIALIZE: u32 = 2;
 
 /// The data's layout: the flags, the interfaces, the results of the
 /// calls, the state and the buffered data read.
@@ -253,11 +254,10 @@ fn program(data: &Data, setup: &Setup) -> (Vec<u8>, u32) {
         }
         result(&mut a)?;
         if let Some(map) = setup.map {
-            // EnumDevicesBySemantics, whose callback notes the flags.
-            let mut callback = a.create_label();
+            // EnumDevicesBySemantics, whose callback notes the flags. The
+            // call over it leaves its address on the stack.
             let mut over = a.create_label();
-            a.jmp(over)?;
-            a.set_label(&mut callback)?;
+            a.call(over)?;
             a.mov(eax, dword_ptr(at(GIVEN)))?;
             a.inc(dword_ptr(at(GIVEN)))?;
             a.mov(ecx, dword_ptr(esp + 12))?;
@@ -265,9 +265,9 @@ fn program(data: &Data, setup: &Setup) -> (Vec<u8>, u32) {
             a.mov(eax, 1)?;
             a.ret_1(20)?;
             a.set_label(&mut over)?;
+            a.pop(eax)?;
             a.push(0)?;
             a.push(0x1234)?;
-            a.lea(eax, ptr(callback))?;
             a.push(eax)?;
             a.push(at(map) as i32)?;
             a.push(0)?;
@@ -281,9 +281,10 @@ fn program(data: &Data, setup: &Setup) -> (Vec<u8>, u32) {
         method(&mut a, DI, CREATE_DEVICE, &args)?;
         result(&mut a)?;
         if let Some(map) = setup.map {
-            let args = [Arg::At(map), Arg::I(0), Arg::I(0)];
+            let args = [Arg::At(map), Arg::I(0), Arg::I(DIDBAM_INITIALIZE)];
             method(&mut a, DEVICE, BUILD_ACTION_MAP, &args)?;
             result(&mut a)?;
+            let args = [Arg::At(map), Arg::I(0), Arg::I(0)];
             method(&mut a, DEVICE, SET_ACTION_MAP, &args)?;
         } else {
             method(&mut a, DEVICE, SET_DATA_FORMAT, &[Arg::At(setup.format)])?;
@@ -632,7 +633,8 @@ fn directinput_8_reads_the_keyboard_as_earlier_versions_do() {
 /// What fixtures/probe-dinput8-action-maps shows DirectX 9.0c do on
 /// Windows 98 SE: both devices are enumerated, the keys are mapped and
 /// the mouse's button isn't, and the state and the events come in the
-/// order of the actions.
+/// order of the actions. DIDBAM_INITIALIZE maps an action that isn't to be
+/// mapped too, as Need for Speed Underground 2's "accelerate" is marked.
 #[test]
 fn directinput_8_reads_the_keyboard_through_an_action_map() {
     let mut d = Data::new();
@@ -640,7 +642,7 @@ fn directinput_8_reads_the_keyboard_through_an_action_map() {
     let iid = iid_8(&mut d);
     // DIPROPPOINTER of the second action.
     let app_data = d.add(&words(&[20, 16, 4, DIPH_BYOFFSET, 0]));
-    // A mouse's button, A, Up, B that isn't to be mapped, and C.
+    // A mouse's button, A, Up, B with DIA_APPNOMAP, and C.
     let list: Vec<u32> = [
         (0x201, 0x8200_040C, 0),
         (0x101, 0x8100_041E, 0),
@@ -701,8 +703,15 @@ fn directinput_8_reads_the_keyboard_through_an_action_map() {
     let mapped = |dik: u32| (dik << 8 | 4, 0x20);
     assert_eq!(
         on,
-        [(0, 0), mapped(0x1E), mapped(0xC8), (0, 0), mapped(0x2E)]
+        [
+            (0, 0),
+            mapped(0x1E),
+            mapped(0xC8),
+            mapped(0x30),
+            mapped(0x2E)
+        ]
     );
+    assert_eq!(word(&cpu, data, actions + 40 * 3 + 8), 0);
     assert_eq!(word(&cpu, data, app_data + 16), 0x101);
     keyboard(&mut cpu, 0x1E, false, true);
     keyboard(&mut cpu, 0x1E, false, false);
@@ -710,11 +719,11 @@ fn directinput_8_reads_the_keyboard_through_an_action_map() {
     keyboard(&mut cpu, 0x48, true, true);
     let r = read_sized(&mut cpu, data, 10, 20, 20);
     assert_eq!(r.results, [0; 10], "{:x?}", r.results);
-    let held: Vec<u8> = words(&[0, 0, 0x80, 0, 0]);
+    let held: Vec<u8> = words(&[0, 0, 0x80, 0x80, 0]);
     assert_eq!(r.state, held);
     let got: Vec<(u32, u32)> = r.events.iter().map(|e| (e.0, e.1)).collect();
-    assert_eq!(got, [(4, 0x80), (4, 0), (8, 0x80)]);
-    assert_eq!(r.app_data, [0x101, 0x101, 0x101]);
+    assert_eq!(got, [(4, 0x80), (4, 0), (12, 0x80), (8, 0x80)]);
+    assert_eq!(r.app_data, [0x101, 0x101, 0x102, 0x101]);
 }
 
 #[test]
