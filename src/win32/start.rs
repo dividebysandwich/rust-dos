@@ -130,7 +130,9 @@ fn parse(line: &str) -> Result<Command, String> {
     }
     Ok(Command {
         file: file.to_string(),
-        parameters: parameters.trim().to_string(),
+        // The blank before a redirection stays (case c9 of
+        // fixtures/probe-dos-starts-windows).
+        parameters: parameters.trim_start().to_string(),
         show,
         wait,
     })
@@ -191,6 +193,7 @@ mod tests {
             parse(" /max/wait \"C:\\My Game\\GAME.EXE\"  -x"),
             command("C:\\My Game\\GAME.EXE", "-x", 3, true)
         );
+        assert_eq!(parse(" /W CHC c9 0 5 "), command("CHC", "c9 0 5 ", 1, true));
         assert!(parse(" /Q GAME").is_err());
         assert!(parse(" /W").is_err());
     }

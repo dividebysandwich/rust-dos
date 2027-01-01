@@ -32,6 +32,7 @@ const KERNEL32: &[&str] = &[
     "GetEnvironmentVariableA",
     "GetExitCodeProcess",
     "GetStdHandle",
+    "GlobalMemoryStatus",
     "ReadFile",
     "SetFilePointer",
     "Sleep",
@@ -72,6 +73,9 @@ struct Program {
     pipe: bool,
     /// End that command with TerminateProcess(9) after so many ms.
     kill_after: Option<i32>,
+    /// Log "<name> free" after `ms` if GlobalMemoryStatus gives a megabyte of
+    /// free memory or more.
+    memory: bool,
     ms: i32,
     code: i32,
 }
@@ -88,6 +92,7 @@ const CONSOLE: Program = Program {
     shell: false,
     pipe: false,
     kill_after: None,
+    memory: false,
     ms: 300,
     code: 5,
 };
@@ -130,7 +135,9 @@ impl Program {
         const SOME: u32 = 0x340;
         const BLOCK: u32 = 0x540;
         const SECOND: u32 = 0x560;
-        let mut data = vec![0u8; 0x580];
+        const FREE: u32 = 0x580;
+        const STATUS: u32 = 0x590;
+        let mut data = vec![0u8; 0x5B0];
         let mut put = |at: u32, text: &str| {
             data[at as usize..at as usize + text.len()].copy_from_slice(text.as_bytes());
         };
@@ -138,6 +145,7 @@ impl Program {
         put(ENDS, &format!("{} ends\r\n", self.name));
         put(OUT, &format!("out {}\r\n", self.name));
         put(GOT, &format!("{} got __\r\n", self.name));
+        put(FREE, &format!("{} free\r\n", self.name));
         put(VARIABLE, "PRB");
         put(BAR, "|");
         put(NEWLINE, "\r\n");
@@ -304,6 +312,14 @@ impl Program {
             a.set_label(&mut end).unwrap();
         }
         call(&mut a, "Sleep", &[self.ms]);
+        if self.memory {
+            let mut little = a.create_label();
+            call(&mut a, "GlobalMemoryStatus", &[addr(STATUS)]);
+            a.cmp(dword_ptr(addr(STATUS + 12)), 0x10_0000).unwrap();
+            a.jb(little).unwrap();
+            log(&mut a, FREE);
+            a.set_label(&mut little).unwrap();
+        }
         log(&mut a, ENDS);
         call(&mut a, "ExitProcess", &[self.code]);
         a.int3().unwrap();
@@ -1259,22 +1275,202 @@ fn a_batch_file_waits_for_another_dos_boxs_file() {
 }
 
 /// A console program of the second of two DOS boxes runs (case a2). The
-/// first box has the memory that the Windows programs could do without.
+/// first box had the memory that the Windows programs could do without, and
+/// has it again while the program runs and after the second box's end.
 #[test]
 fn a_second_dos_box_runs_a_console_program() {
+    let lines = [
+        "WAIT",
+        "choice /c:yn /t:y,1 >NUL",
+        "XMS",
+        "if errorlevel 1 echo memory>>C:\\LOG.TXT",
+        "choice /c:yn /t:y,5 >NUL",
+        "XMS",
+        "if errorlevel 1 echo again>>C:\\LOG.TXT",
+    ];
     let t = Program {
         second: Some("C:\\B2.BAT"),
         ..starter("C:\\B.BAT")
     };
     let files = [
-        ("C.EXE", CONSOLE.build()),
+        ("C.EXE", Program { ms: 3000, ..CONSOLE }.build()),
         ("WAIT.COM", wait_com(180)),
-        ("B.BAT", batch(&["WAIT", "if not errorlevel 1 echo came>>C:\\LOG.TXT"])),
-        ("B2.BAT", batch(&["C", "echo there>C:\\FILE.TXT"])),
+        ("XMS.COM", has_xms_com()),
+        ("B.BAT", batch(&lines)),
+        ("B2.BAT", batch(&["echo there>C:\\FILE.TXT", "C"])),
     ];
     let log = machine("dos_child_second_memory", t, &files).finish();
-    assert!(log.iter().any(|line| line == "C ends"), "{log:?}");
-    assert!(log.iter().any(|line| line == "came"), "{log:?}");
+    let at = |text: &str| log.iter().position(|line| line == text);
+    assert!(at("memory").is_some() && at("memory") < at("C ends"), "{log:?}");
+    assert!(at("again") > at("C ends"), "{log:?}");
+}
+
+/// A program with windows has memory left beside a second DOS box, while the
+/// DOS box that started it runs and after that has ended. The second box got
+/// all of it.
+#[test]
+fn a_program_with_windows_keeps_memory_beside_a_second_dos_box() {
+    for (test, seconds) in [("dos_child_keeps", "6"), ("dos_child_keeps_after", "1")] {
+        let program = Program {
+            memory: true,
+            ms: 4000,
+            ..GUI
+        };
+        let other = Program {
+            waits: false,
+            ..starter("C:\\B2.BAT")
+        };
+        let waits = format!("choice /c:yn /t:y,{seconds} >NUL");
+        let files = [
+            ("G.EXE", program.build()),
+            ("O.EXE", other.build()),
+            ("B.BAT", batch(&["G", "O", &waits, "echo first>>C:\\LOG.TXT"])),
+            (
+                "B2.BAT",
+                batch(&["choice /c:yn /t:y,7 >NUL", "echo second>>C:\\LOG.TXT"]),
+            ),
+        ];
+        let log = machine(test, starter("C:\\B.BAT"), &files).finish();
+        let at = |text: &str| log.iter().position(|line| line == text);
+        assert!(at("G free").is_some(), "{test}: {log:?}");
+        assert_eq!(at("first") < at("G ends"), seconds == "1", "{test}: {log:?}");
+        assert!(at("G ends") < at("second"), "{test}: {log:?}");
+    }
+}
+
+/// A DOS program that a batch file's console program starts has all of the
+/// memory that the Windows programs can do without, as one that a Windows
+/// program starts does: a game's launcher needs none while it waits.
+#[test]
+fn a_launchers_dos_program_has_all_the_memory() {
+    let launcher = Program {
+        start: Some("C:\\XMS.BAT"),
+        ms: 0,
+        ..CONSOLE
+    };
+    let lent = |test: &str, command: &'static str| {
+        let files = [
+            ("C.EXE", launcher.build()),
+            ("XMS.BAT", batch(&["rem"])),
+            ("B.BAT", batch(&["C"])),
+        ];
+        let mut m = machine(test, starter(command), &files);
+        assert!(!m.run_until(|_| false));
+        let lines = m.lines.lock().unwrap();
+        let line = lines.iter().find(|l| l.contains("XMS.BAT starts, with")).unwrap();
+        let (_, lent) = line.split_once('(').unwrap();
+        lent.split(' ').next().unwrap().parse::<u32>().unwrap()
+    };
+    let alone = lent("dos_child_memory_alone", "C:\\XMS.BAT");
+    let launched = lent("dos_child_memory_launched", "C:\\B.BAT");
+    assert!(launched > alone / 4 * 3, "{launched} of {alone} KB");
+}
+
+/// A batch file and a console program that start each other, until there is no
+/// memory for more: then all of them end. The sixth or so waited for ever for
+/// room on the one stack that the EXEC of each waited on, for those that
+/// waited for it.
+#[test]
+fn nested_dos_programs_end_when_no_more_fit() {
+    let again = Program {
+        start: Some("C:\\B.BAT"),
+        ms: 0,
+        ..CONSOLE
+    };
+    let files = [("C.EXE", again.build()), ("B.BAT", batch(&["C"]))];
+    let log = machine("dos_child_deep", starter("C:\\B.BAT"), &files).finish();
+    let ends = log.iter().filter(|line| *line == "C ends").count();
+    assert!(ends >= 7, "{log:?}");
+    assert_eq!(log.last().map(String::as_str), Some("T ends"));
+}
+
+/// A DOS program (a COM file) that fills 20 KB of memory, waits for
+/// C:\FILE.TXT and ends with 1 if the memory has changed.
+fn keep_com() -> Vec<u8> {
+    let name = 0x180;
+    let mut a = CodeAssembler::new(16).unwrap();
+    let mut again = a.create_label();
+    let mut found = a.create_label();
+    let mut same = a.create_label();
+    a.mov(ah, 0x4A).unwrap();
+    a.mov(bx, 0x20).unwrap();
+    a.mov(sp, 0x200).unwrap();
+    a.int(0x21).unwrap();
+    a.mov(ah, 0x48).unwrap();
+    a.mov(bx, 0x500).unwrap();
+    a.int(0x21).unwrap();
+    a.mov(es, ax).unwrap();
+    a.cld().unwrap();
+    a.xor(di, di).unwrap();
+    a.mov(cx, 0x2800).unwrap();
+    a.mov(ax, 0xCCCC).unwrap();
+    a.rep().stosw().unwrap();
+    a.set_label(&mut again).unwrap();
+    a.mov(ax, 0x4300).unwrap();
+    a.mov(dx, name).unwrap();
+    a.int(0x21).unwrap();
+    a.jnc(found).unwrap();
+    a.hlt().unwrap();
+    a.jmp(again).unwrap();
+    a.set_label(&mut found).unwrap();
+    a.xor(di, di).unwrap();
+    a.mov(cx, 0x2800).unwrap();
+    a.mov(ax, 0xCCCC).unwrap();
+    a.repe().scasw().unwrap();
+    a.mov(ax, 0x4C00).unwrap();
+    a.je(same).unwrap();
+    a.mov(al, 1).unwrap();
+    a.set_label(&mut same).unwrap();
+    a.int(0x21).unwrap();
+    let mut com = a.assemble(0x100).unwrap();
+    assert!(com.len() <= name as usize - 0x100);
+    com.resize(name as usize - 0x100, 0);
+    com.extend_from_slice(b"C:\\FILE.TXT\0");
+    com
+}
+
+/// Nine DOS boxes, each started by a program of the one before, which has
+/// ended, all run at once: each runs to its end, and its program's memory
+/// stays as it is. The EXEC of each waited on one stack, which had no room
+/// for so many and went on into that memory.
+#[test]
+fn nine_dos_boxes_run_to_their_ends() {
+    const STARTS: [&str; 9] = [
+        "C:\\B1.BAT",
+        "C:\\B2.BAT",
+        "C:\\B3.BAT",
+        "C:\\B4.BAT",
+        "C:\\B5.BAT",
+        "C:\\B6.BAT",
+        "C:\\B7.BAT",
+        "C:\\B8.BAT",
+        "C:\\B9.BAT",
+    ];
+    let leaves = |command| Program {
+        waits: false,
+        ..starter(command)
+    };
+    let mut names = Vec::new();
+    for n in 1..=9 {
+        let next = format!("O{}", n + 1);
+        let mut lines = vec![next.as_str(), "KEEP"];
+        if n == 9 {
+            lines = vec!["echo there>C:\\FILE.TXT", "KEEP"];
+        }
+        lines.push("if errorlevel 1 echo changed>>C:\\LOG.TXT");
+        let end = format!("echo box {n}>>C:\\LOG.TXT");
+        lines.push(&end);
+        names.push((format!("B{n}.BAT"), batch(&lines)));
+        names.push((format!("O{n}.EXE"), leaves(STARTS[n - 1]).build()));
+    }
+    names.push(("KEEP.COM".to_string(), keep_com()));
+    let files: Vec<_> = names.iter().map(|(name, bytes)| (name.as_str(), bytes.clone())).collect();
+    let log = machine("dos_child_many_boxes", leaves(STARTS[0]), &files).finish();
+    assert!(!log.iter().any(|line| line == "changed"), "{log:?}");
+    for n in 1..=9 {
+        let line = format!("box {n}");
+        assert_eq!(log.iter().filter(|l| **l == line).count(), 1, "{line}: {log:?}");
+    }
 }
 
 /// TerminateProcess of a DOS program that a console program started in its
@@ -1302,10 +1498,10 @@ fn a_dos_program_in_its_starters_box_runs_to_its_end() {
 }
 
 /// A pipe that CreateProcessA gives as the standard output gets what a batch
-/// file, and the console program that this starts, write (case h6), and its
-/// reader finds the end once they have ended, which is our choice. So does what a DOS
-/// program writes with AH=02h, 06h and 09h (case p1). A DOS program's
-/// output goes to the file that its starter's own does (case hb).
+/// file, and the console program that this starts, write (cases HP1 and
+/// HP3), and what a DOS program writes with AH=02h, 06h and 09h (case p1).
+/// Its reader finds the end once they have ended, which is our choice. A DOS
+/// program's output goes to the file that its starter's own does (case hb).
 #[test]
 fn a_dos_program_has_the_standard_handles_of_its_starter() {
     let t = Program {
