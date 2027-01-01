@@ -472,6 +472,37 @@ static void test_play(void)
     ok(s.refs == 1, "%d references are left\n", s.refs);
 }
 
+/* A graph released while it runs stops, and lets go of the source. One
+ * that plays sound alone has no video renderer, and shows no window. */
+static void test_release_running(void)
+{
+    IGraphBuilder *graph = new_graph();
+    IMediaControl *control = NULL;
+    Source s;
+    HRESULT hr;
+
+    if (!graph) return;
+    init_source(&s, &MEDIATYPE_Stream, &MEDIASUBTYPE_WAVE, wav, sizeof wav);
+    IGraphBuilder_AddFilter(graph, &s.f, NULL);
+    hr = IGraphBuilder_Render(graph, &s.p);
+    if (hr == VFW_E_NO_AUDIO_HARDWARE)
+    {
+        skip("no sound device\n");
+        IGraphBuilder_Release(graph);
+        return;
+    }
+    ok(hr == S_OK, "Render failed with %08x\n", hr);
+    IGraphBuilder_QueryInterface(graph, &IID_IMediaControl, (void **)&control);
+    hr = IMediaControl_Run(control);
+    ok(SUCCEEDED(hr), "Run failed with %08x\n", hr);
+    ok(!IsWindowVisible(FindWindowA(NULL, "ActiveMovie Window")), "a window shows\n");
+    IMediaControl_Release(control);
+    IGraphBuilder_Release(graph);
+    ok(s.state == State_Stopped, "the source's state is %d\n", s.state);
+    ok(s.peer == NULL, "the pin is still connected\n");
+    ok(s.refs == 1, "%d references are left\n", s.refs);
+}
+
 START_TEST(renderpin)
 {
     CoInitialize(NULL);
@@ -479,6 +510,7 @@ START_TEST(renderpin)
     wake = CreateEventA(NULL, FALSE, FALSE, NULL);
     test_pins();
     test_play();
+    test_release_running();
     CloseHandle(wake);
     CoUninitialize();
 }

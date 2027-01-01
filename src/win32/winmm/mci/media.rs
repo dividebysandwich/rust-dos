@@ -17,7 +17,8 @@ pub struct Media {
     pub video: Kind,
     /// The audio's format and samples, if it has audio.
     pub audio: Option<(Format, Vec<u8>)>,
-    /// Whether the file has pictures, or sound, that nothing here decodes.
+    /// Whether the file has pictures that nothing here decodes, or sound
+    /// that nothing here does and Windows 98 SE doesn't either.
     pub lacks_pictures: bool,
     pub lacks_sound: bool,
 }

@@ -496,6 +496,10 @@ pub(super) fn render_path(cpu: &mut Cpu, id: u32, path: String) -> Result<u32, u
     }
     // The new renderer's window starts outside full-screen mode.
     close_player(cpu, id);
+    // The stream of a pin that the graph played is let go as a file is: the
+    // new device isn't its splitter's to close.
+    let splitter = super::render::take_splitter(cpu, id);
+    super::drop_ref(cpu, splitter);
     open_player(cpu, id, path, None)
 }
 
@@ -514,11 +518,7 @@ pub(super) fn render_again(cpu: &mut Cpu, id: u32) -> Result<u32, u32> {
 pub(super) fn render_source(cpu: &mut Cpu, id: u32) -> Result<u32, u32> {
     let (data, media, name) = super::render::source(cpu, id).ok_or(E_FAIL)?;
     close_player(cpu, id);
-    let done = open_player(cpu, id, name, Some((data, media)))?;
-    if let Some(g) = graph(cpu, id) {
-        *g.newer = 0;
-    }
-    Ok(done)
+    open_player(cpu, id, name, Some((data, media)))
 }
 
 /// Open the graph `id`'s device for the file `path`, or for the bytes
@@ -790,12 +790,14 @@ pub fn pause(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// The video renderer's window shows, as it does when its graph pauses
-/// or runs, unless AutoShow is off.
+/// or runs, unless AutoShow is off. A graph that plays sound alone has no
+/// video renderer.
 fn show(cpu: &mut Cpu, id: u32, i: usize) -> Result<(), u32> {
     let own = own(cpu, i);
     let manual = graph(cpu, id).is_some_and(|g| g.manual_show);
+    let pictures = media(cpu, i).is_ok_and(|m| m.frames > 0);
     let state = user32::user(cpu);
-    if !manual && state.is_window(own) && !state.is_visible(own) {
+    if pictures && !manual && state.is_window(own) && !state.is_visible(own) {
         call(cpu, "ShowWindow", &[own, user32::window::SW_SHOWNA], &[])?;
     }
     Ok(())

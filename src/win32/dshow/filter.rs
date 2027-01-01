@@ -861,9 +861,13 @@ pub fn graph_connect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let linked = linked(cpu, id);
     if tried {
         // The connection's calls are done: the device opens without its
-        // window, as RenderFile's does after them.
+        // window, as RenderFile's does after them. RenderFile's answer for
+        // a film with a part that doesn't play isn't Connect's, which has
+        // connected its two pins.
         let done = if linked {
-            super::graph::with_calls(cpu, |cpu| super::graph::render_again(cpu, id))
+            super::graph::with_calls(cpu, |cpu| {
+                super::graph::render_again(cpu, id).map(|_| S_OK)
+            })
         } else {
             Some(VFW_E_CANNOT_CONNECT)
         };
@@ -947,7 +951,10 @@ fn let_go_of_given(cpu: &mut Cpu, list: &mut List, given: u32) {
 
 /// The calls that undo the graph `id`'s joints with the filter `filter`,
 /// or all of them for None: each input pin disconnects, then its output
-/// pin (Wine's RemoveFilter), and the graph lets go of both.
+/// pin (Wine's RemoveFilter), and the graph lets go of both. The splitter
+/// that the graph plays a stream through goes with its connection, in
+/// whatever state the graph is: its pin refuses to disconnect while the
+/// graph plays through it, and would keep the program's pin.
 fn unjoin_calls(cpu: &mut Cpu, list: &mut List, id: u32, filter: Option<u32>) {
     let Some(g) = graph(cpu, id) else {
         return;
@@ -956,10 +963,18 @@ fn unjoin_calls(cpu: &mut Cpu, list: &mut List, id: u32, filter: Option<u32>) {
     let undone: Vec<Joint> = g.joints.iter().filter(|j| touches(j)).cloned().collect();
     g.joints.retain(|j| !touches(j));
     for j in undone {
+        let ours = super::render::plays_through(cpu, id, &j);
+        if ours {
+            // The list lets go of it once its pin is free.
+            super::render::take_splitter(cpu, id);
+        }
         list.call(cpu, j.input, PIN_DISCONNECT, &[], 0);
         list.call(cpu, j.out, PIN_DISCONNECT, &[], 0);
         list.release(cpu, j.input);
         list.release(cpu, j.out);
+        if ours {
+            list.release(cpu, j.to);
+        }
     }
 }
 
@@ -1999,7 +2014,8 @@ pub(super) const C_TYPE: u32 = 60;
 const C_FORMAT: u32 = C_TYPE + MEDIA_TYPE as u32;
 const C_SCRATCH: u32 = C_FORMAT + MAX_FORMAT as u32;
 
-/// The connection's variables.
+/// The connection's variables. A state saved while the program runs one of
+/// the connection's calls has them (task.rs), so their places stay.
 pub(super) const V_GRAPH: usize = 1;
 const V_FILTER: usize = 2;
 pub(super) const V_ENUM: usize = 3;
@@ -2024,8 +2040,11 @@ pub(super) const V_OUT: usize = 17;
 const V_TARGET: usize = 18;
 const V_TARGET_ENUM: usize = 19;
 const V_IN: usize = 20;
-/// 1 when Reconnect makes the connection again (`reconnect`).
+/// 1 when Reconnect makes the connection again (`reconnect`), and for
+/// IGraphBuilder::Render, by its other name, how far it got (render.rs
+/// `UNCONNECTED` and the two after it).
 const V_AGAIN: usize = 21;
+pub(super) const V_RENDER: usize = V_AGAIN;
 /// The filter tried for the output pin (`V_TARGET`), by its interface.
 const V_TARGET_FILTER: usize = 22;
 /// The allocator the input pin gave (GetAllocator), a memory allocator
@@ -2039,9 +2058,7 @@ const V_GIVEN: usize = 23;
 /// the program holds; 0 for RenderFile.
 pub(super) const V_ONLY: usize = 24;
 const V_UPSTREAM: usize = 25;
-/// For IGraphBuilder::Render, how far it got (render.rs).
-pub(super) const V_RENDER: usize = 26;
-const V_QUEUE: usize = 27;
+const V_QUEUE: usize = 26;
 
 /// The connection's steps.
 pub(super) const S_START: u16 = 0;
@@ -2624,8 +2641,8 @@ fn connect_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     crate::win32::object::objects(cpu).release(l.wake);
                 }
             }
-            if t.var(V_RENDER) != 0 {
-                return Next::Done(super::render::result(t.var(V_RENDER)));
+            if let Some(done) = super::render::result(t.var(V_RENDER)) {
+                return Next::Done(done);
             }
             if t.var(V_AGAIN) != 0 {
                 let made = linked(cpu, id);
@@ -2723,11 +2740,11 @@ fn down_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 // No filter takes this output.
                 return goto(match t.var(V_RENDER) {
                     super::render::UNCONNECTED => super::render::R_SPLITTER,
-                    0 => S_DOWN_SKIP,
-                    _ => {
+                    super::render::CONNECTED => {
                         t.set(V_RENDER, super::render::PARTIAL);
                         S_DOWN_SKIP
                     }
+                    _ => S_DOWN_SKIP,
                 });
             };
             if f == source {
@@ -2849,6 +2866,8 @@ fn put_type(cpu: &mut Cpu, s: u32, head: &[u8], format: &[u8]) {
 /// made between two of the program's filters (`Joint`) is connected
 /// again the same way, with the output pin's own IPin::Connect, so that
 /// a second transform-in-place filter's ReconnectPin works too.
+/// The connection to the splitter that the graph plays a stream through
+/// (render.rs) stays as it is, since the splitter has read the stream.
 /// VFW_E_NOT_CONNECTED for a pin of neither, VFW_E_NOT_STOPPED while the
 /// graph plays.
 pub fn reconnect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -2872,6 +2891,9 @@ pub fn reconnect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         .find(|j| j.out == pin || j.input == pin)
         .cloned();
     if let Some(j) = joint {
+        if super::render::plays_through(cpu, id, &j) {
+            return Some(S_OK);
+        }
         // The joint keeps its references on both pins, and stays when the
         // connection isn't made again: undoing it then disconnects pins
         // already free, which tells them nothing.

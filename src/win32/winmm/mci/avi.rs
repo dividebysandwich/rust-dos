@@ -143,6 +143,19 @@ fn le32(b: &[u8], at: usize) -> Option<u32> {
 const WAVE_FORMAT_MPEG: u16 = 0x0050;
 const WAVE_FORMAT_MPEGLAYER3: u16 = 0x0055;
 
+/// The sound that DirectShow plays on Windows 98 SE, whether it plays here
+/// or not: CCITT G.711's A-law and u-law, TrueSpeech and GSM 6.10, by the
+/// ACM codecs that its setup installs, and MPEG audio of every layer. For a
+/// film with such sound RenderFile answers S_OK there.
+const WINDOWS_PLAYS: [u16; 6] = [
+    0x0006,
+    0x0007,
+    0x0022,
+    0x0031,
+    WAVE_FORMAT_MPEG,
+    WAVE_FORMAT_MPEGLAYER3,
+];
+
 /// The bytes of `c` in the file `d`.
 fn bytes<'a>(d: &'a [u8], c: &Chunk) -> &'a [u8] {
     let at = (c.offset as usize).min(d.len());
@@ -222,7 +235,8 @@ pub fn parse_for(d: &[u8], directshow: bool) -> Option<Media> {
         media.frames == 0 && file.streams.iter().any(|s| s.kind() == VIDS && !s.chunks.is_empty());
     if let Some(s) = file.streams.iter().find(|s| s.kind() == AUDS) {
         media.audio = audio(d, s, directshow);
-        media.lacks_sound = media.audio.is_none();
+        let known = le16(&s.format, 0).is_some_and(|tag| WINDOWS_PLAYS.contains(&tag));
+        media.lacks_sound = media.audio.is_none() && !known;
     }
     (media.frames > 0 || media.audio.is_some()).then_some(media)
 }
@@ -692,6 +706,23 @@ pub mod tests {
         // Half a second of the tone, in whole frames of 1152 samples.
         assert_eq!(pcm.len(), 20 * 1152 * 4);
         assert!(pcm.iter().any(|&b| b != 0));
+    }
+
+    /// RenderFile says that a film's sound has no decoder (40242h) only
+    /// for sound that Windows 98 SE has none for: GSM 6.10 is silent here,
+    /// but a program that takes nothing but S_OK still shows the film.
+    #[test]
+    fn a_film_lacks_only_the_sound_that_windows_lacks() {
+        let frames = [(flat(6, 4, [0, 0, 255]), true)];
+        let bih = bitmap_info(6, 4, 24, BI_RGB, &[]);
+        for (tag, lacks) in [(0x0031u16, false), (0x1234, true), (WAVE_FORMAT_PCM, false)] {
+            let mut wf = pcm_format();
+            wf[..2].copy_from_slice(&tag.to_le_bytes());
+            let file = avi_file(&bih, &frames, &wf, &[0x80; 65], false);
+            let m = parse_for(&file, true).unwrap();
+            assert_eq!(m.audio.is_some(), tag == WAVE_FORMAT_PCM, "{tag:X}");
+            assert_eq!((m.lacks_sound, m.lacks_pictures), (lacks, false), "{tag:X}");
+        }
     }
 
     #[test]

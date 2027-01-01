@@ -216,6 +216,30 @@ pub(super) fn source(cpu: &mut Cpu, id: u32) -> Option<(Arc<Vec<u8>>, Arc<Media>
     Some((p.data.clone(), media, format!("DirectShow stream {at}")))
 }
 
+/// Whether the connection `j` of the graph `id` is the one to the splitter
+/// it plays a stream through. It goes by the input pin, which the joint
+/// keeps: `j.to` can name a splitter that is gone.
+pub(super) fn plays_through(cpu: &mut Cpu, id: u32, j: &Joint) -> bool {
+    let splitter = graph(cpu, id).map_or(0, |g| *g.source);
+    let pin = match super::kind(cpu, splitter) {
+        Some(Kind::Splitter { s }) => s.pin,
+        _ => return false,
+    };
+    super::object_of(cpu, j.input) == Some(pin)
+}
+
+/// The graph `id` no longer plays through its splitter, whatever its state:
+/// the device closes. The splitter's object, with the graph's reference on
+/// it, or 0 for none. Its pin stays connected to the program's until their
+/// connection is undone.
+pub(super) fn take_splitter(cpu: &mut Cpu, id: u32) -> u32 {
+    let splitter = graph(cpu, id).map_or(0, |g| std::mem::take(&mut *g.source));
+    if splitter != 0 {
+        graph::close_player(cpu, id);
+    }
+    splitter
+}
+
 // Render.
 
 /// IGraphBuilder::Render(this, pin). The calls into the program come
@@ -237,6 +261,10 @@ pub fn render(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     }
     if (done as i32) < 0 {
         return filter::undo_source(cpu, id, done);
+    }
+    // The renderer and the decoder are the filters added last now.
+    if let Some(g) = graph(cpu, id) {
+        *g.newer = 0;
     }
     Some(done)
 }
@@ -266,12 +294,12 @@ use filter::{V_ENUM, V_GRAPH, V_OUT, V_OWN, V_RENDER, V_SOURCE, V_TYPES};
 const V_SPLITTER: usize = V_OWN;
 const V_RESULT: usize = V_TYPES;
 
-/// `V_RENDER`: 0 when the connection isn't Render's; the pin has no
-/// connection yet; a filter of the program's took it; and one after that
-/// filter has an output that nothing took.
-pub(super) const UNCONNECTED: u32 = 1;
-pub(super) const CONNECTED: u32 = 2;
-pub(super) const PARTIAL: u32 = 3;
+/// `V_RENDER`, which is less when the connection isn't Render's: the pin
+/// has no connection yet; a filter of the program's took it; and one after
+/// that filter has an output that nothing took.
+pub(super) const UNCONNECTED: u32 = 2;
+pub(super) const CONNECTED: u32 = 3;
+pub(super) const PARTIAL: u32 = 4;
 
 /// The place of the splitter for the pin's stream in `PARSERS`, while the
 /// pin's types are read: `NO_PARSER` for none, and `ANY_PARSER` for a
@@ -280,12 +308,13 @@ const V_PARSER: usize = filter::V_ONLY;
 const NO_PARSER: u32 = 0xFFFF_FFFF;
 const ANY_PARSER: u32 = 0xFFFF_FFFE;
 
-/// What Render returns once the filters after the pin are rendered.
-pub(super) fn result(state: u32) -> u32 {
-    if state == PARTIAL {
-        VFW_S_PARTIAL_RENDER
-    } else {
-        S_OK
+/// What Render returns once the filters after the pin are rendered, by
+/// `V_RENDER`: None when the connection isn't Render's.
+pub(super) fn result(state: u32) -> Option<u32> {
+    match state {
+        UNCONNECTED | CONNECTED => Some(S_OK),
+        PARTIAL => Some(VFW_S_PARTIAL_RENDER),
+        _ => None,
     }
 }
 
@@ -361,6 +390,11 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let Some(j) = stale else {
                 return goto(R_FREE);
             };
+            if plays_through(cpu, id, &j) {
+                // Its pin, which the joint held too, disconnects next.
+                let splitter = take_splitter(cpu, id);
+                super::drop_ref(cpu, splitter);
+            }
             t.set(V_ENUM, j.input);
             call_method(cpu, pin, filter::RELEASE, &[], R_TARGETS)
         }
@@ -448,9 +482,10 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 super::drop_ref(cpu, splitter);
                 // Windows' graph goes on to other splitters after the
                 // MPEG one refused what isn't MPEG, and finds none.
-                let result = match value {
-                    E_INVALIDARG | S_OK => VFW_E_CANNOT_RENDER,
-                    other => other,
+                let result = if failed && value != E_INVALIDARG {
+                    value
+                } else {
+                    VFW_E_CANNOT_RENDER
                 };
                 return fail(cpu, t, result);
             }
@@ -461,6 +496,9 @@ pub(super) fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 to,
                 input,
             };
+            // One left from a stream whose device is gone already.
+            let old = take_splitter(cpu, id);
+            super::drop_ref(cpu, old);
             if let Some(g) = graph(cpu, id) {
                 g.joints.push(joint);
                 *g.source = splitter;
@@ -714,17 +752,23 @@ pub(super) fn read_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 });
             }
             let (reader, block) = (t.var(C_READER), t.var(C_BLOCK));
-            let args = [at, 0, PIECE.min(length - at), block];
+            let n = PIECE.min(length - at);
+            cpu.bus.guest_fill(block, n as usize, 0);
+            let args = [at, 0, n, block];
             call_method(cpu, reader, READER_SYNC_READ, &args, READ_DONE)
         }
         READ_DONE => {
-            if value != S_OK {
-                return fail(t, if failed { value } else { E_INVALIDARG });
+            if failed {
+                return fail(t, value);
             }
-            let at = t.var(C_AT);
-            let mut piece = vec![0; PIECE.min(t.var(C_LENGTH) - at) as usize];
+            let (at, length) = (t.var(C_AT), t.var(C_LENGTH));
+            let mut piece = vec![0; PIECE.min(length - at) as usize];
             cpu.bus.guest_read_bytes(t.var(C_BLOCK), &mut piece);
-            t.set(C_AT, at + piece.len() as u32);
+            // S_FALSE: fewer bytes than asked for, from a reader whose
+            // Length says more than it has. They are the stream's last, and
+            // zeros follow them here.
+            let short = value == S_FALSE;
+            t.set(C_AT, if short { length } else { at + piece.len() as u32 });
             if let Some(p) = splitter_pin(cpu, t.var(C_PIN)) {
                 Arc::make_mut(&mut p.data).extend_from_slice(&piece);
             }
@@ -789,13 +833,10 @@ pub fn disconnect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         ..SplitterPin::default()
     };
     if graph(cpu, owner).is_some_and(|g| *g.source == filter) {
-        graph::close_player(cpu, owner);
-        if let Some(g) = graph(cpu, owner) {
-            *g.source = 0;
-        }
+        let splitter = take_splitter(cpu, owner);
         // The program may have let go of it: this call still has its pin.
         super::hold(cpu, id);
-        super::drop_ref(cpu, filter);
+        super::drop_ref(cpu, splitter);
         super::drop_ref(cpu, id);
     }
     refs(cpu, 0, &held)
