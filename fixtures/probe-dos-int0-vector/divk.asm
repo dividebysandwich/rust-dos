@@ -5,11 +5,15 @@
 ; a PSP with INT 21h AH=55h, whose terminate address is in its own code,
 ; and divides by zero as that process. It appends what it finds to
 ; C:\PRB\DIVK.TXT. The cursor is at row 10, column 5 as the child starts.
-; Built with FASM.
+; With the argument 0 (DIVK 0) the cursor is at column 0 and the standard
+; error is in the file too. Built with FASM.
         org     100h
         cmp     byte [82h], 'k'
         je      child
-        mov     sp, stack_end
+        cmp     byte [82h], '0'
+        jne     .args
+        mov     [column], 0
+.args:  mov     sp, stack_end
         mov     bx, (stack_end + 15) / 16
         mov     ah, 4Ah
         int     21h
@@ -42,9 +46,21 @@
         mov     cx, 1
         mov     ah, 46h
         int     21h
+        cmp     [column], 0
+        jne     .out
+        mov     bx, 2
+        mov     ah, 45h
+        int     21h
+        mov     [hold2], ax
+        mov     bx, [hout]
+        mov     cx, 2
+        mov     ah, 46h
+        int     21h
+.out:
         mov     ax, 3
         int     10h
-        mov     dx, 0A05h
+        mov     dh, 0Ah
+        mov     dl, [column]
         xor     bx, bx
         mov     ah, 2
         int     10h
@@ -67,11 +83,21 @@
         mov     cx, 1
         mov     ah, 46h
         int     21h
-        mov     bx, [hout]
+        cmp     [column], 0
+        jne     .back
+        mov     bx, [hold2]
+        mov     cx, 2
+        mov     ah, 46h
+        int     21h
+.back:  mov     bx, [hout]
         mov     ah, 3Eh
         int     21h
 
-        mov     dx, t_exec
+        cmp     [column], 0
+        jne     .log
+        mov     dx, t_zero
+        call    say
+.log:   mov     dx, t_exec
         call    say
         mov     ax, [r_ax]
         call    hex
@@ -307,6 +333,8 @@ n_self  db      'C:\PRB\DIVK.COM', 0
 n_log   db      'C:\PRB\DIVK.TXT', 0
 n_out   db      'C:\PRB\DIVK.OUT', 0
 n_tmp   db      'C:\PRB\DIVK.TMP', 0
+t_zero  db      'the cursor at column 0, the standard error in the file too:'
+        db      13, 10, 0
 t_exec  db      'a child divides by zero: AX after EXEC ', 0
 t_carry db      13, 10, '  carry ', 0
 t_4d    db      13, 10, '  AH=4Dh gives ', 0
@@ -324,6 +352,7 @@ t_crlf  db      13, 10, 0
 t_yes   db      'yes', 0
 t_no    db      'no', 0
 msg     db      'Divide overflow', 0
+column  db      5
 digits  db      '0000', 0
 tail    db      2, ' k', 13
 fcb     db      10h dup 0
@@ -332,6 +361,7 @@ free    dw      ?
 old23   dw      ?, ?
 hout    dw      ?
 hold    dw      ?
+hold2   dw      ?
 flags   dw      ?
 r_ax    dw      ?
 cursor  dw      ?

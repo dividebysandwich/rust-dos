@@ -62,15 +62,18 @@ by zero, and rust-dos now too:
   Ctrl+C's, and the parent finds INT 23h as it was.
 - The child's memory is free again, and what it wrote to a file that it left
   open is there.
-- The message goes to the screen and not to the standard output, which is in
-  a file. MS-DOS 6.22 begins a new line for it: with the cursor at row 10,
-  column 5, "Divide overflow" is at row 11, column 0, and the cursor then at
-  the start of row 12. Windows 98 SE's text is another (row 19h in the log is
-  below the screen: not found) and takes a line more. rust-dos prints MS-DOS
-  6.22's.
-- A process with a PSP of the program's own goes back to the program at the
-  PSP's terminate address. The program is the current process again, and
-  AH=4Dh gives 0100h.
+- The message goes to the screen and not to the standard output or the
+  standard error, which are in a file (the second with `DIVK 0` only).
+- A process with a PSP made with AH=55h goes back to the program that made
+  it, when the PSP's terminate address is there. The program is the current
+  process again, and AH=4Dh gives 0100h. Other terminate addresses and PSPs
+  made with AH=26h weren't tried.
+
+MS-DOS 6.22 begins a new line for the message: with the cursor at row 10,
+column 5 or 0, "Divide overflow" is at row 11, column 0, and the cursor then
+at the start of row 12. rust-dos does the same. On Windows 98 SE that text
+isn't on the screen (row 19h in the log is below it: not found), so its
+message is another one, and the cursor ends at the start of row 13.
 
 AX after EXEC differs between the two systems, so a program can't rely on
 it. rust-dos gives 0.
@@ -89,7 +92,6 @@ it. rust-dos gives 0.
   `V.BAT` runs from a batch file in WIN.INI's `run=` line.
 - `results-rust-dos-main.txt`: rust-dos at 5422d0396, before the change.
 - `results-rust-dos.txt`: rust-dos with it.
-
 - `results-divk-msdos622-86box.txt`, `results-divk-win98se-dos-86box.txt` and
   `results-divk-rust-dos.txt`: DIVK.COM on the first and third system above
   and on rust-dos.
