@@ -5,15 +5,18 @@ FCOS, FPTAN and FPATAN at 64 bits of precision, on operands of its own:
 
 - whole numbers, and random ones in each instruction's range, at every
   precision and rounding of the control word, and at 64 bits of precision
-  under each rounding also numbers beyond the range and results that are
-  exact, denormal, too small and too large;
+  under each rounding also results that are exact, denormal, too small and
+  too large;
+- numbers beyond the range, for FYL2XP1 under each rounding and for F2XM1
+  to nearest and toward zero;
 - every pair of zeros, denormals, the least and greatest normal numbers,
   numbers beside 1, infinities, NaNs and an unsupported format;
 - pseudo-denormals, pseudo-infinities and pseudo-NaNs, NaNs of one
   payload, and empty registers;
-- the same kinds with C1 set beforehand, the STATE lines, which also have
-  the top of the register stack (in the status word) and the tag word
-  after the instruction;
+- numbers, a zero, an infinity, a NaN, an unsupported format and empty
+  registers with C1 set beforehand, the STATE lines, which also have the
+  top of the register stack (in the status word) and the tag word after
+  the instruction;
 - and whole numbers to whole powers, the POW lines, with the instructions
   of `pow_of_whole_numbers_is_exact` in `tests/cpu/fpu_arithmetic_tests.rs`.
 
