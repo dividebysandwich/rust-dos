@@ -63,6 +63,40 @@ fn int_1_3_and_4_point_at_an_iret_in_segment_0070_as_in_ms_dos() {
     assert_eq!(cpu.ax(), 0x1234);
 }
 
+#[test]
+fn int_0_points_into_doss_data_segment_as_in_ms_dos() {
+    // MS-DOS 6.22 and Windows 98 SE's DOS have their INT 00h handler in
+    // DOS's data segment with DOS=HIGH (fixtures/probe-dos-int0-vector).
+    // Jungle Jack takes the dword at 0000:0000 as a signed time when
+    // Escape ends its intro, and crashes where it is negative, as with the
+    // BIOS's F000h.
+    //
+    // XOR CX, CX; DIV CX; HLT, as a .COM and an .EXE.
+    const DIV: &[u8] = &[0x31, 0xC9, 0xF7, 0xF1, 0xF4];
+    let files: [(&str, &[u8]); 2] = [("DIV.COM", DIV), ("DIVX.EXE", &exe(DIV))];
+    let mut cpu = Cpu::new(scratch("int_0", &files));
+    cpu.bus.set_cycles_per_ms(1000);
+    cpu.load_shell();
+    for (name, _) in files {
+        run_to_prompt(&mut cpu);
+        assert!(cpu.load_executable(name, None));
+        assert_eq!(ivt(&cpu, 0).0, dos_data::SEGMENT, "{name}");
+        assert!((cpu.bus.read_32(0) as i32) > 0, "{name}");
+        // The handler ends the program: it doesn't reach the HLT.
+        run_to_prompt(&mut cpu);
+        assert!(screen(&cpu).contains("Divide overflow"), "{name}");
+        rust_dos::video::print_string(&mut cpu, &"\r\n".repeat(25));
+        assert!(!screen(&cpu).contains("Divide overflow"));
+    }
+}
+
+/// The characters of the text screen.
+fn screen(cpu: &Cpu) -> String {
+    (0..80 * 25)
+        .map(|i| cpu.bus.read_8(0xB8000 + i * 2) as char)
+        .collect()
+}
+
 /// Where the shell was each time it took a command line to run.
 struct ShellAt(Vec<(u16, u16)>);
 
@@ -316,29 +350,34 @@ fn a_state_with_the_shells_code_cleared_gets_it_back() {
 
 #[test]
 fn a_state_without_the_drivers_low_code_gets_it_at_the_prompt() {
-    // Builds before the XMS and mouse drivers' code moved to low memory
-    // saved states with zeros there, and INT 1, 3 and 4 at the BIOS's IRET.
-    // The program in the state hooked INT 33h, and ends without giving it
-    // back: the prompt points the vector at the handler in low memory.
+    // Builds before the XMS and mouse drivers' code and DOS's INT 00h
+    // handler moved to low memory saved states with zeros there, and INT 1,
+    // 3 and 4 at the BIOS's IRET. The program in the state hooked INT 33h
+    // and INT 00h, and ends without giving them back: the prompt points the
+    // vectors at the handlers in low memory.
     // MOV AX, 4C00h; INT 21h.
     let end = exe(&[0xB8, 0x00, 0x4C, 0xCD, 0x21]);
     let base = scratch("old_drivers", &[("ENDX.EXE", &end)]);
     let mut cpu = Cpu::new(base);
     cpu.load_shell();
     assert!(cpu.load_executable("ENDX.EXE", None));
-    let (mouse, xms) = (
+    let (mouse, xms, divide) = (
         dos_data::address(dos_data::MOUSE_ENTRY),
         dos_data::address(dos_data::XMS_ENTRY),
+        dos_data::address(dos_data::DIVIDE_ENTRY),
     );
     let (handler, entry) = (cpu.bus.read_32(mouse), cpu.bus.read_32(xms));
-    assert!(handler != 0 && entry != 0);
+    let overflow = cpu.bus.read_32(divide);
+    assert!(handler != 0 && entry != 0 && overflow != 0);
     cpu.bus.write_32(mouse, 0);
     cpu.bus.write_32(xms, 0);
+    cpu.bus.write_32(divide, 0);
     for vector in [1, 3, 4] {
         let rom = 0xF000_0000 | rust_dos::bios::IRET_HANDLER as u32;
         cpu.bus.write_32(vector * 4, rom);
     }
     cpu.bus.write_32(0x33 * 4, 0x5000_0000);
+    cpu.bus.write_32(0, 0x5000_0000);
     let state = rust_dos::savestate::machine::save(&cpu);
     rust_dos::savestate::machine::load(&mut cpu, &state).unwrap();
     // The program's memory isn't touched while it runs.
@@ -347,6 +386,8 @@ fn a_state_without_the_drivers_low_code_gets_it_at_the_prompt() {
     assert_eq!(cpu.bus.read_32(0x33 * 4), rust_dos::mouse::vector());
     assert_eq!(cpu.bus.read_32(mouse), handler);
     assert_eq!(cpu.bus.read_32(xms), entry);
+    assert_eq!(cpu.bus.read_32(0), rust_dos::interrupts::int00::vector());
+    assert_eq!(cpu.bus.read_32(divide), overflow);
 }
 
 #[test]
@@ -384,11 +425,11 @@ fn dropped_resident_programs_take_their_hooks_along() {
 }
 
 #[test]
-fn a_booted_system_gets_the_bioss_iret_for_int_1_3_and_4() {
+fn a_booted_system_gets_the_bioss_iret_for_int_0_1_3_and_4() {
     // A DOS booted from a disk sets these itself, as IO.SYS does; until
     // then they point at the BIOS's dummy handler, as on an AT.
     let ivt = rust_dos::bios::boot_ivt();
-    for vector in [0x01, 0x03, 0x04] {
+    for vector in [0x00, 0x01, 0x03, 0x04] {
         assert_eq!(
             ivt[vector],
             0xF000_0000 | rust_dos::bios::IRET_HANDLER as u32

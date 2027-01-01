@@ -259,6 +259,10 @@ pub fn default_ivt() -> [u32; 256] {
     for vector in [0x01, 0x03, 0x04] {
         ivt[vector] = crate::shell::dos_iret();
     }
+    // DOS's divide overflow handler is in its data segment, as MS-DOS's is.
+    // Its trap in the ROM stays, for save states and programs that kept its
+    // address.
+    ivt[0x00] = crate::interrupts::int00::vector();
     // The mouse driver's handler is in low memory, where a mouse driver's
     // resident code is. Its trap in the ROM stays, for save states and
     // programs that kept its address.
