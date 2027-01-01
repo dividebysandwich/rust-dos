@@ -48,7 +48,11 @@ is no COM3. The same command runs it, with `commdcb.exe` put at
   error 1223.
 - `\\.\COM1` opens the port, as `COM1`, `COM1:` and `C:\COM1` do. `AUX`
   opens something that the comm functions don't take, and that leaves COM1
-  free.
+  free. So does `COM1.TXT`, and there is no `AUX:`.
+
+The built-in Windows treats three of these names differently: `\\.\COM1`
+isn't found there, `COM1.TXT` opens the port, and `AUX:` opens what `AUX`
+does.
 
 `BuildCommDCBAndTimeoutsA` without a COMMTIMEOUTS ends the program with an
 illegal operation, so it isn't in the source.
