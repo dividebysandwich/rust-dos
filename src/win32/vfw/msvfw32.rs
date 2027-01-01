@@ -1663,7 +1663,6 @@ const DDF_SAME_DRAW: u32 = 0x0008;
 const DDF_DONTDRAW: u32 = 0x0010;
 const DDF_BUFFER: u32 = 0x0040;
 const DDF_BACKGROUNDPAL: u32 = 0x0200;
-const DDF_NOTKEYFRAME: u32 = 0x0400;
 
 const BI_RGB: u32 = 0;
 
@@ -1963,14 +1962,10 @@ pub(crate) fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if flags & DDF_UPDATE == 0 && bits != 0 {
             // For an Indeo 4 frame without a picture, Windows 98 SE draws
             // nothing. It gives TRUE for one that lacks a reference and
-            // FALSE for one that fails or is empty, but draws the picture
-            // before for a key frame with data
+            // FALSE for one that fails or is empty
             // (fixtures/probe-indeo4-frame-order).
-            let empty = read_info(cpu, info).is_some_and(|i| i.size_image == 0);
-            match decode(cpu, slot, info, bits) {
-                Some(1) => return Some(1),
-                Some(_) if empty || flags & DDF_NOTKEYFRAME != 0 => return Some(0),
-                _ => {}
+            if let Some(answer) = decode(cpu, slot, info, bits) {
+                return Some(u32::from(answer == 1));
             }
         }
         let d = dd(cpu, slot);
