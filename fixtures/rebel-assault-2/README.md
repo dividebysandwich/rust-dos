@@ -83,22 +83,38 @@ desktop. `AUTOEXEC.BAT` ends with `C:\SERKEY.COM`, `D:` and
     mode = 1
     path = \\.\pipe\86Box\keys
 
-With the keys of `pause.plan.json`, the first Space pauses the briefing,
-the second lets it go on, the third pauses it, the fourth lets it go on,
-and Esc then ends it and the flight begins. Keys held for 30 and 250 ms
-do the same. Esc doesn't end a pause.
+With the launcher up, one run of
+
+    python fixtures/rebel-assault-2/keys.py PIPE p wait:20000 \
+        esc wait:6000 esc wait:5000 space wait:5000 \
+        up wait:400 up wait:400 enter wait:6000 enter wait:6000 \
+        up wait:400 up wait:400 up wait:400 up wait:400 up wait:400 \
+        up wait:400 enter wait:13000 STEPS
+
+with `STEPS` as in this table, each followed by `shot:PID:FILE`, gave:
+
+| Keys | Picture |
+|---|---|
+| none yet | the briefing film plays |
+| `space wait:3000` | paused |
+| `wait:1000` | the same picture |
+| `space wait:2000` | the film plays |
+| `wait:1000` | a later scene of the film |
+| `space wait:3000` | paused |
+| `space wait:3000` | the film has gone on, and the screen is black |
+| `esc wait:5000` | the flight |
 
 ### Results
 
-Build: #3456's fix at d0728a885, going by the commit that is built
-into the program. The pictures show the launcher at 25 s, the intro and
-the opening film at 45 and 51 s, the top pilots at 56 s, the main menu
-and the pilot list to 69 s, the chapter list at 75 and 79 s, the briefing
-film at 92 s, paused at 96 s, going on at 99 s, paused at 102 s, going on
-at 105 s, and the flight at 110 s. On main at d17e52a2a, without the fix,
-the briefing stays paused from 96 to 110 s, each Space shows the film's
-next frame, and Esc changes nothing. `/api/exceptions` has a total of 0
-at every stop on both. With `dpmi=false`, both do the same.
+Build: #3456's fix, built from the source of fd16e858b. The pictures show
+the launcher at 25 s, the intro and the opening film at 45 and 51 s, the top
+pilots at 56 s, the main menu and the pilot list to 69 s, the chapter list
+at 75 and 79 s, the briefing film at 92 s, paused at 96 s, going on at 99 s,
+paused at 102 s, going on at 105 s, and the flight at 110 s. On main at
+d17e52a2a, without the fix, the briefing stays paused from 96 to 110 s, each
+Space shows the film's next frame, and Esc changes nothing.
+`/api/exceptions` has a total of 0 at every stop on both. With `dpmi=false`,
+both do the same.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
