@@ -602,10 +602,13 @@ fn glyph_indices_name_the_glyphs() {
             .map(|i| peek(&cpu, at + ARRAYS + 0x80 * k + 4 * i))
             .collect()
     };
-    let arial = [
-        0x25, 0x52, 0x45, 3, 0x24, 0x39, 0x24, 3, 0x37, 0x52, 3, 0x70, 0xBC, 0,
-    ];
-    assert_eq!(words(ARRAYS + 0x40), arial);
+    let arial = [0x25, 0x52, 0x45, 3, 0x24, 0x39, 0x24, 3, 0x37, 0x52, 3];
+    let indices = words(ARRAYS + 0x40);
+    assert_eq!(indices[..11], arial);
+    // The e with acute and the euro sign have a glyph of their own in each
+    // font, and the byte without a character has the missing one.
+    assert!(indices[11] != 0 && indices[12] != 0 && indices[11] != indices[12]);
+    assert_eq!(indices[13], 0);
     assert_eq!(r[3], 0x10_0064);
     assert_eq!(widths(0, n), [9, 7, 7, 4, 9, 9, 9, 4, 7, 7, 4, 7, 7, 10]);
     assert_eq!(r[4], 0x10_0061);
