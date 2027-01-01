@@ -11,6 +11,9 @@
 //!
 //! Copyright (c) 2009-2011 Maxim Poliakovski
 //!
+//! Which picture each frame shows, and which frames it is made from,
+//! follow Intel's codec as Windows 98 SE runs it (`References`).
+//!
 //! Every size and offset comes from the file, so each is checked before
 //! it is used: a frame that doesn't decode is an error, and the picture
 //! stays the one before, as with the other codecs (`codec.rs`).
@@ -41,12 +44,17 @@ pub struct RvMap {
     pub val: [i8; 256],
 }
 
-/// The frame types.
+/// The frame types. A film with bidirectional frames sends each inter
+/// frame ahead of the bidirectional ones that are shown before it.
 const INTRA: u32 = 0;
 const INTRA1: u32 = 1;
 const INTER: u32 = 2;
 const BIDIR: u32 = 3;
+/// An inter frame that no other frame is made from.
+const INTER_NOREF: u32 = 4;
+/// Repeats the picture shown.
 const NULL_FIRST: u32 = 5;
+/// Shows the inter frame that was sent ahead last.
 const NULL_LAST: u32 = 6;
 
 /// The longest code.
@@ -300,7 +308,7 @@ impl Default for Params {
 }
 
 /// A wavelet band of a plane: its size, its buffers (the frame being
-/// decoded and the references, by `Decoder::buffers`' numbers) and its
+/// decoded and the references, by `Reference::buffer`'s numbers) and its
 /// tiles.
 #[derive(Default)]
 struct Band {
@@ -310,7 +318,7 @@ struct Band {
     height: i32,
     pitch: usize,
     aheight: usize,
-    bufs: [Vec<i16>; 4],
+    bufs: [Vec<i16>; 3],
     params: Params,
     vlc: Option<Arc<Vlc>>,
     tiles: Vec<Tile>,
@@ -369,43 +377,70 @@ impl Picture {
     }
 }
 
+/// A decoded frame that others are made from: its buffer's number in
+/// `Band::bufs`, and its picture.
+#[derive(Clone)]
+struct Reference {
+    buffer: usize,
+    picture: Arc<Picture>,
+}
+
+/// The two references. They are the same frame unless `newer` was sent
+/// ahead and hasn't been shown.
+///
+/// What each frame type does with them is what Intel's ir41_32.ax
+/// (4.31.16.2) and ir41_32.dll (4.11.15.62) did on Windows 98 SE, in
+/// fixtures/probe-indeo4-frame-order:
+///
+/// - a key frame becomes both, and is shown. An inter frame can follow it
+///   in its packet, which becomes the newer one and isn't shown yet;
+/// - an inter frame sent ahead is made from the newer one, which then
+///   becomes the older one and is shown in its place. Any other inter
+///   frame becomes both and is shown;
+/// - a bidirectional frame is made from both and shown. It is refused
+///   when they are the same;
+/// - an inter frame that isn't a reference is made from the older one and
+///   shown. The newer one is dropped;
+/// - NULL_LAST shows the newer one, which becomes the older one too. When
+///   they are the same already it is refused, and so is every frame after
+///   it up to the next key frame.
+#[derive(Clone)]
+struct References {
+    older: Reference,
+    newer: Reference,
+}
+
 /// The decoder: the planes and what the frames before left.
 #[derive(Default)]
 pub struct Decoder {
     layout: Layout,
     planes: [Plane; 3],
     frame_type: u32,
-    prev_frame_type: u32,
     /// Whether the frame has a transparency plane, after its others.
     transparent: bool,
+    /// Whether the frame is sent ahead of bidirectional frames.
+    ahead: bool,
     in_q: bool,
     mb_vlc: Option<Arc<Vlc>>,
     blk_vlc: Option<Arc<Vlc>>,
     rvmaps: Option<Box<[RvMap; 9]>>,
-    /// The buffers' roles: where the frame goes, its reference, and the
-    /// second reference of a bidirectional frame.
-    dst: usize,
-    reference: usize,
-    b_reference: usize,
-    invalid: [bool; 4],
-    /// A frame that came after an intra frame in its chunk, which a
-    /// NULL_LAST frame shows.
-    pending: Option<Picture>,
-    picture: Option<Picture>,
+    /// None until a key frame decodes.
+    references: Option<References>,
+    /// Whether the last key frame had an inter frame in its packet.
+    /// Without one, Intel's codec decodes the inter frames sent ahead
+    /// but has no picture to show for them.
+    paired: bool,
+    picture: Option<Arc<Picture>>,
 }
 
 impl Decoder {
     pub fn new() -> Decoder {
-        Decoder {
-            reference: 1,
-            b_reference: 3,
-            ..Decoder::default()
-        }
+        Decoder::default()
     }
 
     /// The picture the frames so far show.
     pub fn picture(&self) -> Option<&Picture> {
-        self.picture.as_ref()
+        self.picture.as_deref()
     }
 
     /// A decoder whose frames so far show `picture`, for tests of what
@@ -413,7 +448,7 @@ impl Decoder {
     #[cfg(test)]
     pub fn showing(picture: Picture) -> Decoder {
         Decoder {
-            picture: Some(picture),
+            picture: Some(Arc::new(picture)),
             ..Decoder::new()
         }
     }
@@ -423,85 +458,135 @@ impl Decoder {
         if self.rvmaps.is_none() {
             self.rvmaps = Some(Box::new(tables::RVMAPS));
         }
-        let (shown, _) = self.frame(data, true)?;
-        if let Some(p) = shown {
-            self.picture = Some(p);
-        }
+        self.picture = Some(self.frame(data)?);
         Ok(())
     }
 
-    /// Decodes the frame in `data`: the picture it shows, if any, and
-    /// how many bits it took. `outer` is false for a frame inside an
-    /// intra frame's chunk.
-    fn frame(&mut self, data: &[u8], outer: bool) -> Result<(Option<Picture>, usize), Error> {
+    /// Decodes the frame in `data`, and gives the picture to show.
+    fn frame(&mut self, data: &[u8]) -> Result<Arc<Picture>, Error> {
         let mut b = Bits::new(data);
         self.picture_header(&mut b)?;
-        if self.frame_type == NULL_LAST {
-            return Ok((self.pending.take(), b.count()));
-        }
-        if self.planes[0].bands.is_empty() {
-            return bad("no picture layout yet");
-        }
-        self.switch_buffers();
-        let nonnull = self.frame_type < NULL_FIRST;
-        if nonnull {
-            self.invalid[self.dst] = true;
-            for p in 0..3 {
-                for i in 0..self.planes[p].bands.len() {
-                    self.band(&mut b, p, i)?;
+        match self.frame_type {
+            INTRA => {
+                // A key frame that fails leaves nothing to go on from.
+                self.references = None;
+                self.paired = false;
+                let key = self.coded(&mut b, 0, (0, None))?;
+                self.references = Some(References {
+                    older: key.clone(),
+                    newer: key.clone(),
+                });
+                self.paired = self.frame_in_packet(&mut b, data)?;
+                Ok(key.picture)
+            }
+            BIDIR => {
+                let refs = self.references()?;
+                let (older, newer) = (refs.older.buffer, refs.newer.buffer);
+                if older == newer {
+                    return bad("a bidirectional frame without its second reference");
                 }
+                let free = free_buffer(older, newer);
+                Ok(self.coded(&mut b, free, (older, Some(newer)))?.picture)
             }
-            self.invalid[self.dst] = false;
-        } else {
-            if self.layout.luma_bands != 1 {
-                return bad("a null frame in scalable mode");
+            INTER_NOREF => {
+                let refs = self.references()?;
+                refs.newer = refs.older.clone();
+                let older = refs.older.buffer;
+                let free = free_buffer(older, older);
+                Ok(self.coded(&mut b, free, (older, None))?.picture)
             }
-            if self
-                .planes
-                .iter()
-                .any(|p| p.bands[0].bufs[self.dst].is_empty())
-            {
-                return bad("a null frame before any picture");
+            NULL_FIRST => self
+                .picture
+                .clone()
+                .ok_or_else(|| "a null frame before any picture".to_string()),
+            NULL_LAST => {
+                let refs = self.references()?;
+                if refs.older.buffer == refs.newer.buffer {
+                    self.references = None;
+                    return bad("a null frame without a picture to show");
+                }
+                refs.older = refs.newer.clone();
+                Ok(refs.older.picture.clone())
+            }
+            _ => {
+                let shown = self.inter(&mut b)?;
+                if !self.ahead {
+                    let refs = self.references()?;
+                    refs.older = refs.newer.clone();
+                    return Ok(refs.newer.picture.clone());
+                }
+                if !self.paired {
+                    return bad("an inter frame sent ahead with no picture to show");
+                }
+                Ok(shown)
             }
         }
-        if self.invalid[self.dst] {
-            return bad("the frame's buffer is invalid");
+    }
+
+    /// Decodes an inter frame from the newer reference, which becomes the
+    /// older one, and gives that one's picture. The frame becomes the
+    /// newer one.
+    fn inter(&mut self, b: &mut Bits) -> Result<Arc<Picture>, Error> {
+        let refs = self.references()?;
+        refs.older = refs.newer.clone();
+        let Reference { buffer, picture } = refs.older.clone();
+        let frame = self.coded(b, free_buffer(buffer, buffer), (buffer, None))?;
+        self.references()?.newer = frame;
+        Ok(picture)
+    }
+
+    fn references(&mut self) -> Result<&mut References, Error> {
+        self.references
+            .as_mut()
+            .ok_or_else(|| "no key frame yet".to_string())
+    }
+
+    /// Decodes the planes of the frame whose header `b` is past into the
+    /// buffer `dst`, from the references in the buffers `refs`.
+    fn coded(
+        &mut self,
+        b: &mut Bits,
+        dst: usize,
+        refs: (usize, Option<usize>),
+    ) -> Result<Reference, Error> {
+        for p in 0..3 {
+            for i in 0..self.planes[p].bands.len() {
+                self.band(b, (p, i), dst, refs)?;
+            }
         }
-        if !nonnull {
-            return Ok((None, b.count()));
-        }
-        let mut picture = self.output();
+        let mut picture = self.output(dst);
         if self.transparent {
-            picture.transparency = transparency(&mut b, picture.width, picture.height);
+            picture.transparency = transparency(b, picture.width, picture.height);
         }
-        if outer && self.frame_type == INTRA {
-            // The version string, then padding to 64 bits; then maybe
-            // the inter frame that goes with a bidirectional sequence,
-            // which a NULL_LAST frame shows.
-            while b.read(8) != 0 {
-                if b.left() < 8 {
-                    return bad("unterminated version string");
-                }
-            }
-            let left = b.count() & 0x18;
-            b.skip(64 - left);
-            if b.left() > 18 && b.peek(21) == 0xB_FFF8 {
-                let at = b.count() / 8;
-                let rest = &data[at.min(data.len())..];
-                self.pending = None;
-                if let Ok((p, _)) = self.frame(rest, false) {
-                    self.pending = p;
-                }
+        Ok(Reference {
+            buffer: dst,
+            picture: Arc::new(picture),
+        })
+    }
+
+    /// Decodes the inter frame that follows the key frame in its packet,
+    /// and says whether there is one. `b` is past the key frame's planes.
+    fn frame_in_packet(&mut self, b: &mut Bits, data: &[u8]) -> Result<bool, Error> {
+        // The version string, then padding to 64 bits.
+        while b.read(8) != 0 {
+            if b.left() < 8 {
+                return bad("unterminated version string");
             }
         }
-        Ok((Some(picture), b.count()))
+        let left = b.count() & 0x18;
+        b.skip(64 - left);
+        if b.left() <= 18 || b.peek(21) != 0xB_FFF8 {
+            return Ok(false);
+        }
+        let mut b = Bits::new(&data[(b.count() / 8).min(data.len())..]);
+        // The key frame is shown even when this one fails.
+        Ok(self.picture_header(&mut b).is_ok() && self.inter(&mut b).is_ok())
     }
 
     fn picture_header(&mut self, b: &mut Bits) -> Result<(), Error> {
         if b.read(18) != 0x3_FFF8 {
             return bad("no picture start code");
         }
-        self.prev_frame_type = self.frame_type;
         self.frame_type = b.read(3);
         if self.frame_type == 7 {
             return bad("invalid frame type");
@@ -570,9 +655,10 @@ impl Decoder {
         let _in_imf = b.bit();
         self.in_q = b.bit();
         let _glob_quant = b.read(5);
-        if b.bit() {
-            b.skip(3);
-        }
+        // Films with bidirectional frames have this field: 2 in the inter
+        // frames, each of which has two bidirectional ones after it, and 0
+        // in the others.
+        self.ahead = b.bit() && b.read(3) != 0;
         if b.bit() {
             b.skip(16); // the checksum
         }
@@ -633,7 +719,7 @@ impl Decoder {
                 })
                 .collect();
         }
-        self.invalid = [false; 4];
+        self.references = None;
         for p in 0..3 {
             let mut tw = if p == 0 {
                 layout.tile_width
@@ -692,36 +778,29 @@ impl Decoder {
         Ok(())
     }
 
-    fn switch_buffers(&mut self) {
-        let is_ref = |t: u32| matches!(t, INTRA | INTRA1 | INTER);
-        let (prev, now) = (is_ref(self.prev_frame_type), is_ref(self.frame_type));
-        if prev && now {
-            std::mem::swap(&mut self.dst, &mut self.reference);
-        } else if prev {
-            std::mem::swap(&mut self.reference, &mut self.b_reference);
-            std::mem::swap(&mut self.dst, &mut self.reference);
-        }
-    }
-
-    /// Decodes the band `i` of the plane `p`.
-    fn band(&mut self, b: &mut Bits, p: usize, i: usize) -> Result<(), Error> {
+    /// Decodes the band `i` of the plane `p` into the buffer `dst`.
+    fn band(
+        &mut self,
+        b: &mut Bits,
+        (p, i): (usize, usize),
+        dst: usize,
+        refs: (usize, Option<usize>),
+    ) -> Result<(), Error> {
         let mut band = std::mem::take(&mut self.planes[p].bands[i]);
-        let result = self.decode_band(b, &mut band);
+        let result = self.decode_band(b, &mut band, dst, refs);
         self.planes[p].bands[i] = band;
         result
     }
 
-    fn decode_band(&mut self, b: &mut Bits, band: &mut Band) -> Result<(), Error> {
+    fn decode_band(
+        &mut self,
+        b: &mut Bits,
+        band: &mut Band,
+        dst: usize,
+        (ref1, ref2): (usize, Option<usize>),
+    ) -> Result<(), Error> {
         let size = band.size();
-        let (dst, ref1, ref2) = if self.frame_type == BIDIR {
-            (self.dst, self.b_reference, Some(self.reference))
-        } else {
-            (self.dst, self.reference, None)
-        };
         for k in [Some(dst), Some(ref1), ref2].into_iter().flatten() {
-            if self.layout.luma_bands <= 1 && k == 2 {
-                return bad("no buffer for the band");
-            }
             if band.bufs[k].len() != size {
                 band.bufs[k] = vec![0; size];
             }
@@ -1006,15 +1085,14 @@ impl Decoder {
         Ok(())
     }
 
-    /// The decoded planes as a picture.
-    fn output(&self) -> Picture {
+    /// The planes decoded into the buffer `dst` as a picture.
+    fn output(&self, dst: usize) -> Picture {
         let (w, h) = (self.layout.width as usize, self.layout.height as usize);
         let mut y = vec![0u8; w * h];
         let luma = &self.planes[0];
         if self.layout.luma_bands == 4 {
             let pitch = luma.bands[0].pitch;
-            let bands: [&[i16]; 4] =
-                std::array::from_fn(|i| luma.bands[i].bufs[self.dst].as_slice());
+            let bands: [&[i16]; 4] = std::array::from_fn(|i| luma.bands[i].bufs[dst].as_slice());
             // The recomposition writes pixel pairs: to an even size.
             let (ew, eh) = (w.next_multiple_of(2), h.next_multiple_of(2));
             let mut even = vec![0u8; ew * eh];
@@ -1025,14 +1103,14 @@ impl Decoder {
                 y[row * w..row * w + w].copy_from_slice(&even[row * ew..row * ew + w]);
             }
         } else {
-            plane_out(&luma.bands[0], self.dst, w, h, &mut y);
+            plane_out(&luma.bands[0], dst, w, h, &mut y);
         }
         let (cw, ch) = (w.div_ceil(4), h.div_ceil(4));
         let mut u = vec![0u8; cw * ch];
         let mut v = vec![0u8; cw * ch];
         // Plane 1 is V and plane 2 is U: the planes of YVU9.
-        plane_out(&self.planes[2].bands[0], self.dst, cw, ch, &mut u);
-        plane_out(&self.planes[1].bands[0], self.dst, cw, ch, &mut v);
+        plane_out(&self.planes[2].bands[0], dst, cw, ch, &mut u);
+        plane_out(&self.planes[1].bands[0], dst, cw, ch, &mut v);
         Picture {
             width: w,
             height: h,
@@ -1159,6 +1237,11 @@ fn transparency_plane(
         .copied()
         .collect();
     Ok(Transparency { mask, colour })
+}
+
+/// A buffer that neither `a` nor `b` is.
+fn free_buffer(a: usize, b: usize) -> usize {
+    (0..3).find(|&k| k != a && k != b).expect("three buffers")
 }
 
 /// The number of bands of a plane, by its subdivision code: 1, 4, or 0
@@ -1723,5 +1806,229 @@ mod tests {
         assert!(d.picture().is_none());
         // A null frame before any picture.
         assert!(d.decode(&[0xF8, 0xFF, 0x17, 0]).is_err());
+    }
+
+    /// What the one macroblock of each plane of a test frame is.
+    #[derive(Clone, Copy)]
+    enum Block {
+        /// A flat picture of this level.
+        Level(i8),
+        /// The reference's.
+        Reference,
+        /// A bidirectional frame's second reference's.
+        Second,
+    }
+
+    /// A frame of 16 by 16 pixels. `field` is the header's field that is 2
+    /// in an inter frame sent ahead.
+    fn frame(kind: u32, field: Option<u32>, block: Block) -> Vec<u8> {
+        let mut w = Writer::default();
+        w.put(18, 0x3_FFF8);
+        w.put(3, kind);
+        w.put(4, 0); // no transparency, sync bit, size or lock word
+        if kind >= NULL_FIRST {
+            w.bytes.resize(14, 0);
+            return w.bytes;
+        }
+        w.put(3, 7);
+        w.put(16, 16);
+        w.put(16, 16);
+        w.put(3, 0); // one tile, YVU9
+        w.put(4, 0xF); // a band in each plane
+        w.put(7, 0); // the default codebooks, no number, in_q or such
+        w.put(5, 31); // the quantizer
+        w.put(1, field.is_some().into());
+        if let Some(field) = field {
+            w.put(3, field);
+        }
+        w.put(3, 0);
+        w.align();
+        // The level as a run of 1 and its value, then the block's end.
+        let map = &tables::RVMAPS[8];
+        let code = |symbol: u16| {
+            let table = &static_vlcs()[15].table;
+            let at = table.iter().position(|&(s, n)| s == symbol && n != 0);
+            let at = at.unwrap();
+            (table[at].1.into(), at as u32)
+        };
+        for plane in 0..3 {
+            w.put(2, plane);
+            w.put(9, 0);
+            w.put(2, if plane == 0 { 0 } else { 2 }); // the blocks' size
+            w.put(2, 0);
+            w.put(5, 31);
+            w.put(1, 0);
+            w.put(5, if plane == 0 { 0 } else { 10 }); // Haar
+            w.put(4, if plane == 0 { 0 } else { 5 }); // the scan
+            w.put(5, 0);
+            w.put(3, 0);
+            w.align();
+            let tile = w.bytes.len();
+            w.put(2, 2); // a tile with its size
+            w.put(8, 0);
+            w.align();
+            let coded = plane == 0 && matches!(block, Block::Level(_));
+            w.put(1, matches!(block, Block::Reference).into());
+            if !matches!(block, Block::Reference) {
+                let second = matches!(block, Block::Second);
+                match kind {
+                    INTRA | INTRA1 => {}
+                    BIDIR => w.put(2, if second { 2 } else { 0 }),
+                    _ => w.put(1, 0),
+                }
+                w.put(if plane == 0 { 4 } else { 1 }, coded.into());
+                // The quantizer's change, or the vector: codes of 0.
+                let zeros = if coded { 1 } else { 2 * u32::from(second) };
+                w.put(zeros, 0);
+            }
+            w.align();
+            if let (true, Block::Level(level)) = (coded, block) {
+                let symbol = (0..256)
+                    .find(|&i| {
+                        let i = i as usize;
+                        map.run[i] == 1
+                            && map.val[i] == level
+                            && ![map.eob, map.esc].contains(&(i as u8))
+                    })
+                    .unwrap();
+                for (n, bits) in [code(symbol), code(map.eob.into())] {
+                    w.put(n, bits);
+                }
+                w.align();
+            }
+            let size = (w.bytes.len() - tile) as u8;
+            w.bytes[tile] |= size << 2;
+            w.bytes[tile + 1] |= size >> 6;
+        }
+        w.bytes
+    }
+
+    /// A key frame of `level`, with the inter frame of the level `hidden`
+    /// in its packet.
+    fn key(level: i8, hidden: Option<i8>) -> Vec<u8> {
+        let mut data = frame(INTRA, Some(0), Block::Level(level));
+        data.push(0); // the version string
+        data.resize(data.len() + 8 - (data.len() & 3), 0);
+        if let Some(level) = hidden {
+            data.extend(frame(INTER, Some(2), Block::Level(level)));
+        }
+        data
+    }
+
+    /// The level of the picture shown after each packet, or None after one
+    /// that is refused.
+    fn shown(packets: &[Vec<u8>]) -> Vec<Option<i8>> {
+        let luma = |level: i8| {
+            let mut d = Decoder::new();
+            d.decode(&key(level, None)).unwrap();
+            d.picture().unwrap().y.clone()
+        };
+        let levels: Vec<Vec<u8>> = (1..=5).map(luma).collect();
+        for (i, l) in levels.iter().enumerate() {
+            assert!(l.iter().all(|p| *p == l[0]) && !levels[..i].contains(l));
+        }
+        let mut d = Decoder::new();
+        packets
+            .iter()
+            .map(|p| {
+                d.decode(p).ok()?;
+                let y = &d.picture().unwrap().y;
+                Some(levels.iter().position(|l| l == y).unwrap() as i8 + 1)
+            })
+            .collect()
+    }
+
+    fn ahead(level: i8) -> Vec<u8> {
+        frame(INTER, Some(2), Block::Level(level))
+    }
+
+    fn bidir(block: Block) -> Vec<u8> {
+        frame(BIDIR, Some(0), block)
+    }
+
+    fn droppable() -> Vec<u8> {
+        frame(INTER_NOREF, Some(0), Block::Reference)
+    }
+
+    fn null_last() -> Vec<u8> {
+        frame(NULL_LAST, None, Block::Reference)
+    }
+
+    #[test]
+    fn inter_frames_sent_ahead_show_after_their_bidirectional_frames() {
+        // Age of Empires' films: with each inter frame shown at once, the
+        // film jumped ahead, and back to the key frame's at the null one.
+        let packets = [
+            key(1, Some(2)),
+            bidir(Block::Reference),
+            bidir(Block::Second),
+            ahead(3),
+            bidir(Block::Reference),
+            bidir(Block::Second),
+            ahead(4),
+            null_last(),
+            droppable(),
+            key(5, Some(1)),
+            null_last(),
+        ];
+        let levels = [1, 1, 2, 2, 2, 3, 3, 4, 4, 5, 1];
+        assert_eq!(shown(&packets), levels.map(Some));
+    }
+
+    #[test]
+    fn inter_frames_of_a_film_without_bidirectional_ones_show_at_once() {
+        let inter = |level| frame(INTER, None, Block::Level(level));
+        let null = frame(NULL_FIRST, None, Block::Reference);
+        let packets = [key(1, None), null.clone(), inter(2), inter(3), null];
+        assert_eq!(shown(&packets), [1, 1, 2, 3, 3].map(Some));
+        // Nor is there a picture to show for one sent ahead, but what
+        // comes after it can be made from it.
+        let packets = [key(1, None), ahead(2), bidir(Block::Second), null_last()];
+        assert_eq!(shown(&packets), [Some(1), None, Some(2), Some(2)]);
+    }
+
+    #[test]
+    fn a_frame_without_its_references_is_refused() {
+        // The null frame has shown the newer picture, so the bidirectional
+        // one lacks its second reference.
+        let packets = [
+            key(1, Some(2)),
+            null_last(),
+            bidir(Block::Reference),
+            ahead(3),
+            bidir(Block::Second),
+            // This one is made from the older picture, and drops the newer.
+            droppable(),
+            ahead(4),
+        ];
+        let levels = [1, 2, 0, 2, 3, 2, 2].map(|l| (l != 0).then_some(l));
+        assert_eq!(shown(&packets), levels);
+        // After a second null frame, nothing decodes up to a key frame.
+        let packets = [
+            key(1, Some(2)),
+            null_last(),
+            null_last(),
+            ahead(3),
+            droppable(),
+            key(4, Some(5)),
+            bidir(Block::Second),
+        ];
+        let levels = [1, 2, 0, 0, 0, 4, 5].map(|l| (l != 0).then_some(l));
+        assert_eq!(shown(&packets), levels);
+    }
+
+    #[test]
+    fn a_damaged_inter_frame_leaves_the_one_before_as_the_reference() {
+        let mut damaged = ahead(3);
+        damaged.truncate(20);
+        let packets = [
+            key(1, Some(2)),
+            damaged,
+            bidir(Block::Reference),
+            ahead(4),
+            bidir(Block::Second),
+        ];
+        let levels = [1, 0, 0, 2, 4].map(|l| (l != 0).then_some(l));
+        assert_eq!(shown(&packets), levels);
     }
 }
