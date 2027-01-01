@@ -285,7 +285,11 @@ pub fn build_action_map(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         for a in &format.actions {
             let (guid, object, how) = if a.flags & DIA_APPMAPPED != 0 {
                 // The program said which object the action is on.
-                let how = if a.guid == me { DIAH_APPREQUESTED } else { a.how };
+                let how = if a.guid == me {
+                    DIAH_APPREQUESTED
+                } else {
+                    a.how
+                };
                 (a.guid, a.object, how)
             } else if flags == DIDBAM_PRESERVE && a.how != 0 && a.guid != Guid::default() {
                 (a.guid, a.object, a.how)
