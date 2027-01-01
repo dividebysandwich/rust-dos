@@ -432,6 +432,7 @@ struct Reference {
 /// - NULL_LAST shows the newer one, which becomes the older one too. When
 ///   they are the same already it is refused, and so is every frame after
 ///   it up to the next key frame;
+/// - NULL_FIRST shows the last picture again;
 /// - a frame that isn't a key frame and has another layout in its header is
 ///   refused, and changes nothing.
 ///
@@ -548,10 +549,12 @@ impl Decoder {
                 let free = free_buffer(older, older);
                 Ok(self.coded(&mut b, free, (older, None))?.picture)
             }
-            NULL_FIRST => self
-                .picture
-                .clone()
-                .ok_or(Error::Refused("a null frame before any picture")),
+            NULL_FIRST => {
+                self.references()?;
+                self.picture
+                    .clone()
+                    .ok_or(Error::Refused("a null frame before any picture"))
+            }
             NULL_LAST => {
                 let refs = self.references()?;
                 if refs.older.buffer == refs.newer.buffer {
@@ -639,7 +642,10 @@ impl Decoder {
         }
         let mut b = Bits::new(&data[(b.count() / 8).min(data.len())..]);
         // The key frame is shown even when this one fails.
-        self.picture_header(&mut b).is_ok() && self.inter(&mut b).is_ok()
+        let _ = self
+            .picture_header(&mut b)
+            .and_then(|()| self.inter(&mut b));
+        true
     }
 
     fn picture_header(&mut self, b: &mut Bits) -> Result<(), Error> {
@@ -2181,6 +2187,22 @@ mod tests {
         assert_eq!(answer(&[0; 20]), -100);
         assert_eq!(answer(&null_last()), 0);
         assert_eq!(answer(&null_last()), 1);
+    }
+
+    #[test]
+    fn a_damaged_frame_in_the_key_frame_s_packet_still_counts_as_one() {
+        let mut packet = key(1, Some(2));
+        let end = packet.len() - 20;
+        packet.truncate(end);
+        let packets = [packet, bidir(Block::Second), ahead(3), bidir(Block::Second)];
+        assert_eq!(shown(&packets), [Some(1), None, Some(1), Some(3)]);
+    }
+
+    #[test]
+    fn a_repeat_is_refused_once_the_references_are_lost() {
+        let repeat = || frame(NULL_FIRST, None, Block::Reference);
+        let packets = [key(1, None), repeat(), null_last(), repeat()];
+        assert_eq!(shown(&packets), [Some(1), Some(1), None, None]);
     }
 
     #[test]
