@@ -471,10 +471,13 @@ impl Decoder {
         self.picture_header(&mut b)?;
         match self.frame_type {
             INTRA => {
-                // A key frame that fails leaves nothing to go on from.
-                self.references = None;
+                // A key frame that fails leaves nothing to go on from. An
+                // empty tile in one copies the frame before, as in FFmpeg:
+                // neither the probe's films nor Civilization II's have any.
+                let before = self.references.take().map_or(0, |r| r.newer.buffer);
                 self.paired = false;
-                let key = self.coded(&mut b, 0, (0, None))?;
+                let free = free_buffer(before, before);
+                let key = self.coded(&mut b, free, (before, None))?;
                 self.references = Some(References {
                     older: key.clone(),
                     newer: key.clone(),
@@ -1872,6 +1875,8 @@ mod tests {
         Reference,
         /// A bidirectional frame's second reference's.
         Second,
+        /// None: each band is one empty tile.
+        Empty,
     }
 
     /// A frame of 16 by 16 pixels. `field` is the header's field that is 2
@@ -1918,6 +1923,11 @@ mod tests {
             w.put(5, 0);
             w.put(3, 0);
             w.align();
+            if matches!(block, Block::Empty) {
+                w.put(1, 1);
+                w.align();
+                continue;
+            }
             let tile = w.bytes.len();
             w.put(2, 2); // a tile with its size
             w.put(8, 0);
@@ -2036,6 +2046,19 @@ mod tests {
         // comes after it can be made from it.
         let packets = [key(1, None), ahead(2), bidir(Block::Second), null_last()];
         assert_eq!(shown(&packets), [Some(1), None, Some(2), Some(2)]);
+    }
+
+    #[test]
+    fn an_empty_tile_of_a_key_frame_copies_the_frame_before() {
+        // Refusing the key frame would stop the film up to the next one.
+        let empty = frame(INTRA, Some(0), Block::Empty);
+        assert!(Decoder::new().decode(&empty).is_ok());
+        let after = frame(INTER, None, Block::Reference);
+        let packets = [key(1, None), empty.clone(), after];
+        assert_eq!(shown(&packets), [1, 1, 1].map(Some));
+        // The frame before is the one sent ahead last.
+        let packets = [key(1, Some(2)), ahead(3), empty];
+        assert_eq!(shown(&packets), [1, 2, 3].map(Some));
     }
 
     #[test]
