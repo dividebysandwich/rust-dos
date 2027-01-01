@@ -39,7 +39,7 @@ pub fn handle(cpu: &mut Cpu) {
     let psp = cpu.current_psp;
     if cpu.exec_context(psp).is_some() || cpu.ends_in_its_maker(psp) {
         // A second COMMAND.COM ends like any other program, which is our
-        // choice: what a real one does isn't known.
+        // choice: what a real one does isn't known (#5800).
         crate::command_com::process_ended(cpu, psp);
         super::int21::exit_process(cpu, 0, 1);
         dos_data::store_process_state(cpu);

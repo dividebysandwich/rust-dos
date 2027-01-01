@@ -67,7 +67,7 @@ by zero, and rust-dos now too:
 - A process with a PSP made with AH=55h goes back to the program that made
   it, when the PSP's terminate address is there. The program is the current
   process again, and AH=4Dh gives 0100h. Other terminate addresses and PSPs
-  made with AH=26h weren't tried.
+  made with AH=26h weren't tried (#5800).
 
 MS-DOS 6.22 begins a new line for the message: with the cursor at row 10,
 column 5 or 0, "Divide overflow" is at row 11, column 0, and the cursor then
