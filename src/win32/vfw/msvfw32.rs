@@ -1963,11 +1963,13 @@ pub(crate) fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if flags & DDF_UPDATE == 0 && bits != 0 {
             // For an Indeo 4 frame without a picture, Windows 98 SE draws
             // nothing. It gives TRUE for one that lacks a reference and
-            // FALSE for one that fails, but draws the picture before for a
-            // key frame (fixtures/probe-indeo4-frame-order).
+            // FALSE for one that fails or is empty, but draws the picture
+            // before for a key frame with data
+            // (fixtures/probe-indeo4-frame-order).
+            let empty = read_info(cpu, info).is_some_and(|i| i.size_image == 0);
             match decode(cpu, slot, info, bits) {
                 Some(1) => return Some(1),
-                Some(_) if flags & DDF_NOTKEYFRAME != 0 => return Some(0),
+                Some(_) if empty || flags & DDF_NOTKEYFRAME != 0 => return Some(0),
                 _ => {}
             }
         }

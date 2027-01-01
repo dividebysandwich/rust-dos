@@ -61,8 +61,10 @@ def show(cases):
 def paired(real, here):
     """[(case, packet, type, whether the pictures are a pair, the two
     answers)] of the two codecs' calls."""
-    there, back, out = {None: None}, {None: None}, []
+    pairs, out = {}, []
     for name, calls in real.items():
+        # DrawDibDraw may draw in other colours than ICDecompress gives.
+        there, back = pairs.setdefault("DrawDib" in name, ({None: None}, {None: None}))
         for (packet, kind, a, x), (_, _, b, y) in zip(calls, here[name], strict=True):
             if x not in there and y not in back:
                 there[x], back[y] = y, x
