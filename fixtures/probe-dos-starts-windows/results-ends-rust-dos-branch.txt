@@ -6,13 +6,13 @@ win16 u1-l0-CHW starts: line=[u1-l0-CHW 0 0] module=[C:\WS\CHW.EXE]
   u1-l0-CHW: cwd=[C:\WS] PRBVAR=[] show=1
 win16 u1-l0-CHW ends with 0
   u1: LoadModule of CHW gives over 32
-  u1: LoadModule of CHG gives over 32
 gui u1-l0-CHG starts: line=[C:\WS\CHG.EXE u1-l0-CHG 0 0] module=[C:\WS\CHG.EXE]
   u1-l0-CHG: cwd=[C:\WS] PRBVAR=[given] windir=[]
   u1-l0-CHG: in=invalid out=invalid err=invalid flags=1 show=1
   u1-l0-CHG: window=1
   u1-l0-CHG: WriteFile to stdout=0 wrote=0 error=6
 gui u1-l0-CHG ends with 0
+  u1: LoadModule of CHG gives over 32
 win16 u1 ends with 0
 wsx u: wait=0 exit code=0
 == u: C:\WS\CHW.EXE u2 4000 0 /l1
@@ -22,13 +22,13 @@ win16 u2-l1-CHW starts: line=[u2-l1-CHW 0 0] module=[C:\WS\CHW.EXE]
   u2-l1-CHW: cwd=[C:\WS] PRBVAR=[mine] show=1
 win16 u2-l1-CHW ends with 0
   u2: LoadModule of CHW gives over 32
-  u2: LoadModule of CHG gives over 32
 gui u2-l1-CHG starts: line=[C:\WS\CHG.EXE u2-l1-CHG 0 0] module=[C:\WS\CHG.EXE]
   u2-l1-CHG: cwd=[C:\WS] PRBVAR=[given] windir=[]
   u2-l1-CHG: in=invalid out=invalid err=invalid flags=1 show=1
   u2-l1-CHG: window=1
   u2-l1-CHG: WriteFile to stdout=0 wrote=0 error=6
 gui u2-l1-CHG ends with 0
+  u2: LoadModule of CHG gives over 32
 win16 u2 ends with 0
 wsx u: wait=0 exit code=0
 == u: C:\WS\CHW.EXE u3 4000 0 /i0
@@ -38,13 +38,13 @@ win16 u3-i0-CHW starts: line=[u3-i0-CHW 0 0] module=[C:\WS\CHW.EXE]
   u3-i0-CHW: cwd=[C:\WS] PRBVAR=[] show=1
 win16 u3-i0-CHW ends with 0
   u3: 4B00h of CHW gives over 32
-  u3: 4B00h of CHG gives over 32
 gui u3-i0-CHG starts: line=[C:\WS\CHG.EXE u3-i0-CHG 0 0] module=[C:\WS\CHG.EXE]
   u3-i0-CHG: cwd=[C:\WS] PRBVAR=[given] windir=[]
   u3-i0-CHG: in=invalid out=invalid err=invalid flags=1 show=1
   u3-i0-CHG: window=1
   u3-i0-CHG: WriteFile to stdout=0 wrote=0 error=6
 gui u3-i0-CHG ends with 0
+  u3: 4B00h of CHG gives over 32
 win16 u3 ends with 0
 wsx u: wait=0 exit code=0
 == u: C:\WS\CHW.EXE u4 4000 0 /i1
@@ -54,13 +54,13 @@ win16 u4-i1-CHW starts: line=[u4-i1-CHW 0 0] module=[C:\WS\CHW.EXE]
   u4-i1-CHW: cwd=[C:\WS] PRBVAR=[mine] show=1
 win16 u4-i1-CHW ends with 0
   u4: 4B00h of CHW gives over 32
-  u4: 4B00h of CHG gives over 32
 gui u4-i1-CHG starts: line=[C:\WS\CHG.EXE u4-i1-CHG 0 0] module=[C:\WS\CHG.EXE]
   u4-i1-CHG: cwd=[C:\WS] PRBVAR=[given] windir=[]
   u4-i1-CHG: in=invalid out=invalid err=invalid flags=1 show=1
   u4-i1-CHG: window=1
   u4-i1-CHG: WriteFile to stdout=0 wrote=0 error=6
 gui u4-i1-CHG ends with 0
+  u4: 4B00h of CHG gives over 32
 win16 u4 ends with 0
 wsx u: wait=0 exit code=0
 == e4: C:\WS\DEX.EXE e4 n C:\WS\CHC.EXE e4 0 0x1207 /t
@@ -95,6 +95,6 @@ wsx HALF: wait=0 exit code=8
 dos x10: EXEC returns after less than 1 s, AH=4Dh gives 00FF
 wsx HALFG: wait=0 exit code=FF
 == HALFW: C:\WS\DEX.EXE x11 n C:\WS\HALFW.EXE x11 0 7
-dos x11: EXEC returns after less than 1 s, AH=4Dh gives 0001
-wsx HALFW: wait=0 exit code=1
+dos x11: EXEC returns after less than 1 s, AH=4Dh gives 00FF
+wsx HALFW: wait=0 exit code=FF
 done

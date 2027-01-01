@@ -16,8 +16,9 @@ gui q1g starts: line=["C:\WS\CHG.EXE" q1g 4000 0 /x C:\WS\Q.BAT Q1G] module=[C:\
   q1g: window=1
   q1g: WriteFile to stdout=0 wrote=0 error=6
   q1g: CreateProcessA=1
-wsx q1: wait=0 exit code=0
   q1g: its child: wait=0 exit code=0
+wsx q1: wait=0 exit code=0
+gui q1g ends with 0
 file Q1C.OUT: [[box] |]
 file Q1G.OUT: [[] |]
 == q2: C:\WS\CHW.EXE q2 3000 0 /x C:\WS\CHG.EXE q2g 0 0
@@ -30,7 +31,6 @@ gui q2g starts: line=[C:\WS\CHG.EXE q2g 0 0] module=[C:\WS\CHG.EXE]
   q2g: WriteFile to stdout=0 wrote=0 error=6
 gui q2g ends with 0
   q2: WinExec gives over 32
-gui q1g ends with 0
 win16 q2 ends with 0
 wsx q2: wait=0 exit code=0
 == q3: C:\WS\CHW.EXE q3 3000 0 /x C:\WS\CHW.EXE q3w 0 0

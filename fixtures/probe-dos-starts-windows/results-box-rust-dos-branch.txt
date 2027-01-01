@@ -48,6 +48,11 @@ win16 w2b ends with 0
 win16 w2c ends with 0
 win16 w2a ends with 0
 == x1: COMMAND.COM /C C:\WS\X1.BAT
+console x1 starts: line=[C:\WS\BAD.EXE x1 0 7] module=[C:\WS\BAD.EXE]
+  x1: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  x1: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  x1: WriteFile to stdout=1 wrote=8 error=0
+console x1 ends with 7
 dos x1:ERRORLEVEL=5
 dos x1-end
 wsx x1: wait=0 exit code=0

@@ -40,11 +40,11 @@ gui m1 starts: line=["C:\WS\CHG.EXE" m1 0 0 /x C:\WS\Q.BAT M1] module=[C:\WS\CHG
   m1: window=1
   m1: WriteFile to stdout=0 wrote=0 error=6
   m1: CreateProcessA=1
-  dos: C:\WS\M1.OUT didn't come
-dos m1-end
-wsx m1: wait=0 exit code=0
   m1: its child: wait=0 exit code=0
 gui m1 ends with 0
+  dos: C:\WS\M1.OUT came
+dos m1-end
+wsx m1: wait=0 exit code=0
 == m2: COMMAND.COM /C C:\WS\M2.BAT
 gui m2 starts: line=["C:\WS\CHG.EXE" m2 0 0 /x C:\WS\M2B.BAT] module=[C:\WS\CHG.EXE]
   m2: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
@@ -113,15 +113,13 @@ gui z2 starts: line=["C:\WS\CHG.EXE" z2 1000 0 ] module=[C:\WS\CHG.EXE]
   z2: in=invalid out=invalid err=invalid flags=401 show=1
   z2: window=1
   z2: WriteFile to stdout=0 wrote=0 error=6
-gui z4 starts: line=["C:\WS\CHG.EXE" z4 1000 0 ] module=[C:\WS\CHG.EXE]
-  z4: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
-  z4: in=invalid out=invalid err=invalid flags=401 show=1
-  z4: window=1
-  z4: WriteFile to stdout=0 wrote=0 error=6
-dos z1-end
-wsx z1: wait=0 exit code=0
+console z3 starts: line=[C:\WS\CHC.EXE z3 0 0 /r ] module=[C:\WS\CHC.EXE]
+  z3: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  z3: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  z3: WriteFile to stdout=1 wrote=8 error=0
 gui z2 ends with 0
-gui z4 ends with 0
+wsx z1: wait=102 exit code=103
+wsx z1: 60 s later: wait=102 exit code=103
 file J1.OUT: [26 |]
 file J2.OUT: [26 |]
 file J3.OUT: [26 |]

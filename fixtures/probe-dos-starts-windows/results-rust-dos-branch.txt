@@ -60,13 +60,35 @@ file B4A.OUT: [first |out-b4a |last |out-b4d |]
 file B4C.OUT: [out-b4c |]
 == b5: C:\WS\B5.BAT
 dos b5a-before
-dos b5a:ERRORLEVEL=9
+dos b5a:ERRORLEVEL=0
 dos b5b-before
-dos b5b:ERRORLEVEL=9
+console b5a starts: line=["C:\WS\CHC.exe" b5a 2000 5] module=[C:\WS\CHC.EXE]
+  b5a: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  b5a: in=type2+console out=type2+console err=type2+console flags=401 show=1
+  b5a: WriteFile to stdout=1 wrote=9 error=0
+console b5b starts: line=["C:\WS\CHC.exe" b5b 4000 5] module=[C:\WS\CHC.EXE]
+  b5b: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  b5b: in=type2+console out=type2+console err=type2+console flags=401 show=1
+  b5b: WriteFile to stdout=1 wrote=9 error=0
+console b5a ends with 5
+console b5b ends with 5
+dos b5b:ERRORLEVEL=5
 dos b5c-before
-dos b5c:ERRORLEVEL=9
+dos b5c:ERRORLEVEL=0
 dos b5d-before
-dos b5d:ERRORLEVEL=9
+gui b5c starts: line=["C:\WS\CHG.exe" b5c 2000 5] module=[C:\WS\CHG.EXE]
+  b5c: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  b5c: in=invalid out=invalid err=invalid flags=401 show=1
+  b5c: window=1
+  b5c: WriteFile to stdout=0 wrote=0 error=6
+gui b5d starts: line=["C:\WS\CHG.exe" b5d 4000 5] module=[C:\WS\CHG.EXE]
+  b5d: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  b5d: in=invalid out=invalid err=invalid flags=401 show=1
+  b5d: window=1
+  b5d: WriteFile to stdout=0 wrote=0 error=6
+gui b5c ends with 5
+gui b5d ends with 5
+dos b5d:ERRORLEVEL=5
 dos b5-end
 wsx b5: wait=0 exit code=0
 == b6: C:\WS\B6.BAT
@@ -198,13 +220,13 @@ gui t2 ends with 5
 == h1: COMMAND.COM /C C:\WS\CHC.EXE h1 500 0
 console h1 starts: line=[C:\WS\CHC.EXE h1 500 0] module=[C:\WS\CHC.EXE]
   h1: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
-  h1: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  h1: in=type2+console out=type1 err=type1 flags=100 show=0
   h1: WriteFile to stdout=1 wrote=8 error=0
 console h1 ends with 0
 wsx h1: wait=0 exit code=0
-file H1.OUT: []
+file H1.OUT: [out-h1 |]
 == h2: C:\WS\TK.EXE h2 /o
 dos h2
 wsx h2: wait=0 exit code=0
-file H2.OUT: []
+file H2.OUT: [dos-h2 |]
 done

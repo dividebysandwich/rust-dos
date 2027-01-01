@@ -142,7 +142,7 @@ have `-end`, `-shell`, `-box`, `-environment`, `-errors`, `-tasks`,
 `-boxes`, `-ends`, `-consoles`, `-modules`, `-handles`, `-devices`,
 `-killed`, `-pif`, `-start`, `-starters` and `-pipes` in their names, and
 those of o3 `-dos`. In those of h5, "(COMMAND.COM's message)" stands for a
-text of Windows'. The rust-dos ones are of the branch of #5762 at FINALSHA
+text of Windows'. The rust-dos ones are of the branch of #5762 at 91b3eb04d
 and, for the first three parts, of main at 265f399a9, where each program's
 DOS stub ran.
 

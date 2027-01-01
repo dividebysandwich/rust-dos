@@ -1,0 +1,32 @@
+GetVersion=C0000A04
+== k21: C:\WS\CHC.EXE k21 0 0 /2 /x C:\WS\TK.EXE k21t /l /e
+console k21 starts: line=[C:\WS\CHC.EXE k21 0 0 /2 /x C:\WS\TK.EXE k21t /l /e] module=[C:\WS\CHC.EXE]
+  k21: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  k21: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  k21: WriteFile to stdout=1 wrote=9 error=0
+  k21: CreateProcessA=1
+  dos: k21t, second 0
+  dos: k21t, second 1
+  k21: the second CreateProcessA=1
+  dos: k21t, second 2
+  dos: k21t, second 3
+  dos: k21t, second 4
+  dos: k21t, second 5
+dos k21t
+  dos: k21t, second 0
+  dos: k21t, second 1
+  dos: k21t, second 2
+  dos: k21t, second 3
+  dos: k21t, second 4
+  dos: k21t, second 5
+dos k21t
+  k21: the second child: wait=0
+  k21: its child: wait=0 exit code=0
+console k21 ends with 0
+wsx k21: wait=0 exit code=0
+== st6: COMMAND.COM /C C:\WS\ST6.BAT
+dos st6-before
+dos st6:ERRORLEVEL=255
+dos st6-end
+wsx st6: wait=0 exit code=0
+done

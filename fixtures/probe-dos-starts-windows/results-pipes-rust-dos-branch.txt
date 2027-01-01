@@ -1,0 +1,105 @@
+GetVersion=C0000A04
+== p1: C:\WS\TK.EXE p1 /h /o /O
+  dos: p1: handle 0: carry=0 DX=0042
+  dos: p1: handle 1: carry=0 DX=80E2
+  dos: p1: handle 2: carry=0 DX=80E2
+dos p1
+wsx p1: wait=0 exit code=0
+wsx p1: ReadFile gives [dos-p1 |26by-09h |]
+wsx p1: the pipe is empty and hasn't ended
+== p2: C:\WS\TK.EXE p2 /h /o /O
+  dos: p2: handle 0: carry=0 DX=0042
+  dos: p2: handle 1: carry=0 DX=0042
+  dos: p2: handle 2: carry=0 DX=0042
+dos p2
+wsx p2: wait=0 exit code=0
+file P2.OUT: [26by-09h |dos-p2 |]
+== p3: C:\WS\TK.EXE p3 /h /r
+  dos: p3: handle 0: carry=0 DX=80A1
+  dos: p3: handle 1: carry=0 DX=0042
+  dos: p3: handle 2: carry=0 DX=0042
+wsx p3: after 3 s: wait=102
+  dos: p3: read of handle 0: error=0 [late]
+dos p3
+wsx p3: then: wait=0
+== p4: C:\WS\TK.EXE p4 /r
+wsx p4: after 3 s: wait=102
+  dos: p4: read of handle 0: error=5 []
+dos p4
+wsx p4: then: wait=0
+== p5: C:\WS\TK.EXE p5 /i /i
+  dos: p5: 0Bh gives FF
+  dos: p5: 08h gives 61
+  dos: p5: 01h gives 62
+  dos: p5: 07h gives 63
+  dos: p5: 06h gives 064
+  dos: p5: 0Ah gives 4 [line]
+  dos: p5: 0Bh gives FF
+  dos: p5: 08h gives 0A
+  dos: p5: 01h gives 41
+  dos: p5: 07h gives 42
+  dos: p5: 06h gives 043
+  dos: p5: 0Ah gives 5 [DLINE]
+dos p5
+wsx p5: wait=0 exit code=0
+file P5.OUT: [bline ADLINE ]
+== i1: COMMAND.COM /C C:\WS\IA.BAT
+  dos: i1: handle 0: carry=0 DX=0042
+  dos: i1: handle 1: carry=0 DX=0042
+  dos: i1: handle 2: carry=0 DX=80D3
+  dos: i1: 0Bh gives FF
+  dos: i1: 08h gives 61
+  dos: i1: 01h gives 62
+  dos: i1: 07h gives 63
+  dos: i1: 06h gives 064
+  dos: i1: 0Ah gives 4 [line]
+  dos: i1: 0Bh gives FF
+  dos: i1: 08h gives 0A
+  dos: i1: 01h gives 41
+  dos: i1: 07h gives 42
+  dos: i1: 06h gives 043
+  dos: i1: 0Ah gives 5 [DLINE]
+dos i1
+dos i1-end
+wsx i1: wait=0 exit code=0
+file IA.OUT: [bline ADLINE ]
+== HP1: COMMAND.COM /C C:\WS\HP1.BAT
+wsx HP1: wait=0 exit code=0
+wsx HP1: ReadFile gives [hp1 |]
+wsx HP1: the pipe is empty and hasn't ended
+== HP2: COMMAND.COM /C C:\WS\HP2.BAT
+  dos: hp2: handle 0: carry=0 DX=0042
+  dos: hp2: handle 1: carry=0 DX=80E2
+  dos: hp2: handle 2: carry=0 DX=80E2
+dos hp2
+wsx HP2: wait=0 exit code=0
+wsx HP2: ReadFile gives [dos-hp2 |26by-09h |]
+wsx HP2: the pipe is empty and hasn't ended
+== HP3: COMMAND.COM /C C:\WS\HP3.BAT
+console hp3 starts: line=[C:\WS\CHC.EXE hp3 0 0 /r] module=[C:\WS\CHC.EXE]
+  hp3: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  hp3: in=type1 out=type3 err=type3 flags=100 show=0
+  hp3: WriteFile to stdout=1 wrote=9 error=0
+  hp3: ReadFile of stdin=1 [typed-in]
+console hp3 ends with 0
+wsx HP3: wait=0 exit code=0
+wsx HP3: ReadFile gives [out-hp3 |]
+wsx HP3: the pipe is empty and hasn't ended
+== H5: COMMAND.COM /C C:\WS\H5.BAT
+dos h5
+console h5c starts: line=[C:\WS\CHC.EXE h5c 0 0 /err] module=[C:\WS\CHC.EXE]
+  h5c: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  h5c: in=type1 out=type3 err=type3 flags=100 show=0
+  h5c: WriteFile to stdout=1 wrote=9 error=0
+  h5c: WriteFile to stderr=1 wrote=9
+console h5c ends with 0
+wsx H5: wait=0 exit code=0
+wsx H5: ReadFile gives [line |dos-h5 |out-h5c |err-h5c |Bad command or file name. |]
+wsx H5: the pipe is empty and hasn't ended
+== i2: COMMAND.COM /C C:\WS\IB.BAT
+  dos: i2: 0Bh gives 00
+wsx i2: wait=102 exit code=103
+  i2: process WSX18.EXE
+wsx i2: TerminateProcess=1
+  afterwards: process WSX18.EXE
+done
