@@ -43,10 +43,19 @@ pub fn enter_hle(cpu: &mut Cpu, vector: u8) {
 }
 
 /// Return from an HLE handler as its IRET would. Service interrupts hand
-/// their results back in CF and ZF (and clear DF), but the handlers of the
-/// hardware interrupts (IRQ 0-7, vectors 08h-0Fh) must restore the
-/// interrupted code's flags exactly: games chain their timer and keyboard
-/// ISRs to ours, and those can land between any compare and its jump.
+/// their results back in CF and ZF, from the handler, with the rest of
+/// the flags the INT pushed: DF comes back as the caller set it, as the
+/// five BIOSes in `fixtures/probe-int10-df/` and MS-DOS 5.0 in
+/// `fixtures/probe-dos-df/` do. Vectors no probe reaches rest on
+/// that mechanism: a hooked vector runs its driver's handler, not
+/// this trap, and unhooked the DOS default is the same IRET.
+/// (Quien94's palette code steps backwards
+/// through a colour table with DF set and calls INT 10h for each entry;
+/// clearing DF there made the next entry read forwards, past the table.)
+/// The handlers of the hardware interrupts (IRQ 0-7, vectors 08h-0Fh)
+/// restore the interrupted code's flags exactly: games chain their
+/// timer and keyboard ISRs to ours, and those can land between any
+/// compare and its jump.
 ///
 /// INT 25h/26h return with a RETF instead, leaving the caller's flags on
 /// the stack for it to pop, with interrupts enabled as DOS leaves them.
@@ -67,13 +76,12 @@ pub fn return_from_hle(cpu: &mut Cpu, vector: u8) {
             cpu.set_ip(ip);
             let cs = cpu.pop();
             cpu.set_cs(cs);
-            cpu.set_cpu_flag(CpuFlags::DF, false);
             return;
         }
         if !(0x08..=0x0F).contains(&vector) {
             let at = cpu.sp().wrapping_add(4) as u32;
             if let Ok(stacked) = cpu.read_u16(crate::cpu::Seg::SS, at) {
-                let results = (CpuFlags::CF | CpuFlags::ZF | CpuFlags::DF).bits() as u16;
+                let results = (CpuFlags::CF | CpuFlags::ZF).bits() as u16;
                 let mut flags = stacked & !results;
                 if hle_cf {
                     flags |= CpuFlags::CF.bits() as u16;
@@ -110,7 +118,6 @@ pub fn return_from_hle(cpu: &mut Cpu, vector: u8) {
     }
 
     if !(0x08..=0x0F).contains(&vector) {
-        cpu.set_cpu_flag(CpuFlags::DF, false);
         cpu.set_cpu_flag(CpuFlags::CF, hle_cf);
         cpu.set_cpu_flag(CpuFlags::ZF, hle_zf);
     }
