@@ -1259,22 +1259,89 @@ fn a_batch_file_waits_for_another_dos_boxs_file() {
 }
 
 /// A console program of the second of two DOS boxes runs (case a2). The
-/// first box has the memory that the Windows programs could do without.
+/// first box had the memory that the Windows programs could do without, and
+/// has it again while the program runs and after the second box's end.
 #[test]
 fn a_second_dos_box_runs_a_console_program() {
+    let lines = [
+        "WAIT",
+        "choice /c:yn /t:y,1 >NUL",
+        "XMS",
+        "if errorlevel 1 echo memory>>C:\\LOG.TXT",
+        "choice /c:yn /t:y,5 >NUL",
+        "XMS",
+        "if errorlevel 1 echo again>>C:\\LOG.TXT",
+    ];
     let t = Program {
         second: Some("C:\\B2.BAT"),
         ..starter("C:\\B.BAT")
     };
     let files = [
-        ("C.EXE", CONSOLE.build()),
+        ("C.EXE", Program { ms: 3000, ..CONSOLE }.build()),
         ("WAIT.COM", wait_com(180)),
-        ("B.BAT", batch(&["WAIT", "if not errorlevel 1 echo came>>C:\\LOG.TXT"])),
-        ("B2.BAT", batch(&["C", "echo there>C:\\FILE.TXT"])),
+        ("XMS.COM", has_xms_com()),
+        ("B.BAT", batch(&lines)),
+        ("B2.BAT", batch(&["echo there>C:\\FILE.TXT", "C"])),
     ];
     let log = machine("dos_child_second_memory", t, &files).finish();
-    assert!(log.iter().any(|line| line == "C ends"), "{log:?}");
-    assert!(log.iter().any(|line| line == "came"), "{log:?}");
+    let at = |text: &str| log.iter().position(|line| line == text);
+    assert!(at("memory").is_some() && at("memory") < at("C ends"), "{log:?}");
+    assert!(at("again") > at("C ends"), "{log:?}");
+}
+
+/// A batch file and a console program that start each other: once the
+/// system's stack has no room for another DOS program, CreateProcessA fails,
+/// and all of them end. The last start waited for ever for those that waited
+/// for it.
+#[test]
+fn nested_dos_programs_end_when_no_more_fit() {
+    let again = Program {
+        start: Some("C:\\B.BAT"),
+        ms: 0,
+        ..CONSOLE
+    };
+    let files = [("C.EXE", again.build()), ("B.BAT", batch(&["C"]))];
+    let log = machine("dos_child_deep", starter("C:\\B.BAT"), &files).finish();
+    let ends = log.iter().filter(|line| *line == "C ends").count();
+    assert!(ends >= 3, "{log:?}");
+    assert_eq!(log.last().map(String::as_str), Some("T ends"));
+}
+
+/// More DOS boxes than the system's stack has room for, each started by a
+/// program of the one before, which has ended: those that don't fit wait
+/// until others have ended, and each runs to its end. The stack of the
+/// eighth reached into other memory.
+#[test]
+fn dos_boxes_that_the_stack_has_no_room_for_wait() {
+    const STARTS: [&str; 9] = [
+        "C:\\B1.BAT",
+        "C:\\B2.BAT",
+        "C:\\B3.BAT",
+        "C:\\B4.BAT",
+        "C:\\B5.BAT",
+        "C:\\B6.BAT",
+        "C:\\B7.BAT",
+        "C:\\B8.BAT",
+        "C:\\B9.BAT",
+    ];
+    let leaves = |command| Program {
+        waits: false,
+        ..starter(command)
+    };
+    let mut names = Vec::new();
+    for n in 1..=9 {
+        let next = if n < 9 { format!("O{}", n + 1) } else { "rem".to_string() };
+        let lines = [&next, "WAIT", &format!("echo box {n}>>C:\\LOG.TXT")];
+        names.push((format!("B{n}.BAT"), batch(&lines)));
+        names.push((format!("O{n}.EXE"), leaves(STARTS[n - 1]).build()));
+    }
+    names.push(("WAIT.COM".to_string(), wait_com(60)));
+    let files: Vec<_> = names.iter().map(|(name, bytes)| (name.as_str(), bytes.clone())).collect();
+    let log = machine("dos_child_many_boxes", leaves(STARTS[0]), &files).finish();
+    for n in 1..=9 {
+        let line = format!("box {n}");
+        assert_eq!(log.iter().filter(|l| **l == line).count(), 1, "{line}: {log:?}");
+    }
 }
 
 /// TerminateProcess of a DOS program that a console program started in its
@@ -1302,10 +1369,10 @@ fn a_dos_program_in_its_starters_box_runs_to_its_end() {
 }
 
 /// A pipe that CreateProcessA gives as the standard output gets what a batch
-/// file, and the console program that this starts, write (case h6), and its
-/// reader finds the end once they have ended, which is our choice. So does what a DOS
-/// program writes with AH=02h, 06h and 09h (case p1). A DOS program's
-/// output goes to the file that its starter's own does (case hb).
+/// file, and the console program that this starts, write (cases HP1 and
+/// HP3), and what a DOS program writes with AH=02h, 06h and 09h (case p1).
+/// Its reader finds the end once they have ended, which is our choice. A DOS
+/// program's output goes to the file that its starter's own does (case hb).
 #[test]
 fn a_dos_program_has_the_standard_handles_of_its_starter() {
     let t = Program {

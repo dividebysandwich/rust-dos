@@ -201,6 +201,8 @@ pub fn start(cpu: &mut Cpu) {
         return;
     }
     session.children.waits_for = Some(object);
+    // Another DOS program may need some while this one waits.
+    lend_again(cpu);
     cpu.bus
         .log_string(&format!("[W32] {path} waits for the program's end"));
     cpu.set_ip(DOS_WAIT);
@@ -280,15 +282,19 @@ fn reclaim(cpu: &mut Cpu) {
     flush_moved(cpu);
 }
 
-/// The console program has ended, the one with windows runs, or the program
-/// couldn't start: the DOS program gets the memory the Windows programs can
-/// do without again, half of it while one with windows runs beside it.
+/// The DOS program running gets the memory that the Windows programs can do
+/// without again, unless each DOS program waits for a console program: half
+/// of it while a Windows program that one of them started runs beside it.
 /// Without it a DOS program that needs extended memory couldn't start after
 /// one with windows.
 fn lend_again(cpu: &mut Cpu) {
     let win32 = &cpu.bus.win32;
-    let session = win32.dosvm.running.as_ref();
-    let lent = if session.is_some_and(|s| s.children.beside(&win32.objects)) {
+    let waits = |s: &Session| s.children.waits_for.is_some();
+    if started(win32).all(waits) {
+        return;
+    }
+    let beside = started(win32).any(|s| waits(s) || s.children.beside(&win32.objects));
+    let lent = if beside {
         memory::Pool::lend_half(&mut cpu.bus)
     } else {
         memory::Pool::lend(&mut cpu.bus)
@@ -297,6 +303,16 @@ fn lend_again(cpu: &mut Cpu) {
         *session.lent += lent;
     }
     flush_moved(cpu);
+}
+
+/// A DOS program has ended, or waits for a console program, and others go
+/// on: the memory is lent to them anew, as the one that had it may be the
+/// one that ended.
+pub(super) fn share_memory(cpu: &mut Cpu) {
+    crate::win32::dos(cpu, |cpu| {
+        reclaim(cpu);
+        lend_again(cpu);
+    });
 }
 
 /// The translations the TLB has of the Windows programs' pages that moved

@@ -130,7 +130,9 @@ fn parse(line: &str) -> Result<Command, String> {
     }
     Ok(Command {
         file: file.to_string(),
-        parameters: parameters.trim().to_string(),
+        // The blank before a redirection stays (case c9 of
+        // fixtures/probe-dos-starts-windows).
+        parameters: parameters.trim_start().to_string(),
         show,
         wait,
     })

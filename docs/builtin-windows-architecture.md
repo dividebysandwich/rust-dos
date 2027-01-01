@@ -1453,7 +1453,9 @@ second one that a console program starts begins after the first has ended
 
 The memory lent to DOS programs is taken back for a Windows program that one
 of them starts, as far as it is still free. It is lent again after a console
-program, and half of it beside a program with windows.
+program, and half of it beside a program with windows or while another DOS
+program waits for a console program. When a DOS program ends, the others get
+it anew (`share_memory`).
 
 TerminateProcess of a DOS box ends its DOS program and the console program
 this waits for. A DOS program that a console program started in its own box

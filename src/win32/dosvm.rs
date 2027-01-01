@@ -1476,7 +1476,9 @@ fn terminate_last(cpu: &mut Cpu, code: u32) -> Option<()> {
     memory_back(cpu, &session, whole);
     set_exit_codes(cpu, (session.process, session.thread), code);
     let taken = (*session.foreground, *session.foreground_window);
-    resume_under(cpu);
+    if resume_under(cpu) {
+        children::share_memory(cpu);
+    }
     if text.is_some() {
         if let Some(session) = cpu.bus.win32.dosvm.running.as_mut() {
             session.children.text = text;
@@ -1831,7 +1833,10 @@ pub fn spawn(
     // Windows 98 SE one that a console program starts with CreateProcessA
     // never comes to run (case k14), which isn't done here.
     let console = console.filter(|_| !is_pif(path));
-    if cpu.bus.win32.dosvm.pending.is_some() {
+    // With each DOS program waiting for a Windows program, one that the stack
+    // has no room for would wait for those that wait for it.
+    let no_room = children::blocked(&cpu.bus.win32) && !stack_room(cpu);
+    if cpu.bus.win32.dosvm.pending.is_some() || no_room {
         return Err(ERROR_NOT_ENOUGH_MEMORY);
     }
     // The folder is taken now: ShellExecute changes to a link's working
@@ -2073,6 +2078,12 @@ fn can_start(win32: &super::Win32) -> bool {
     !running(win32) || children::blocked(win32)
 }
 
+/// Whether the system's stack has room for the EXEC of another DOS program
+/// (`LEAST_STACK`), in the Windows threads' turn.
+fn stack_room(cpu: &Cpu) -> bool {
+    !windows_turn(&cpu.bus.win32) || realmode::host_stack(cpu).1 >= LEAST_STACK
+}
+
 /// Whether a DOS program that waits to start can run beside the one that
 /// runs, in the Windows threads' turn (`shares`), with enough conventional
 /// memory: a program that has taken nearly all of it, as a game does, runs
@@ -2083,7 +2094,7 @@ fn fits_beside(cpu: &mut Cpu, session: usize) -> bool {
     let Some(session) = win32.dosvm.waiting.get(session) else {
         return false;
     };
-    if held_back(win32, session) {
+    if held_back(win32, session) || !stack_room(cpu) {
         return false;
     }
     let root = session.root(win32);
@@ -2144,8 +2155,7 @@ pub fn start_idle(cpu: &mut Cpu) -> bool {
 /// Whether one did.
 fn start_waiting(cpu: &mut Cpu) -> bool {
     let win32 = &cpu.bus.win32;
-    let no_room = windows_turn(win32) && realmode::host_stack(cpu).1 < LEAST_STACK;
-    if win32.dosvm.pending.is_some() || no_room {
+    if win32.dosvm.pending.is_some() || !stack_room(cpu) {
         return false;
     }
     let first = match can_start(win32) {
@@ -2386,6 +2396,9 @@ pub fn ended(cpu: &mut Cpu, frame: Frame, rm: &Context) {
     // The program outlived the Windows programs: there is nothing to go
     // back to.
     let under = resume_under(cpu);
+    if under {
+        children::share_memory(cpu);
+    }
     if cpu.bus.win32.processes.is_empty() {
         if !(under && resume_after_last_process(cpu)) && !start_after_last_process(cpu) {
             super::end_session(cpu);
