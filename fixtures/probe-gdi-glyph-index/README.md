@@ -33,23 +33,30 @@ calls for TrueType and raster fonts, and hashes the pixels they give.
   included. The call returns the extent of those. With `nGlyphs` 0 it
   returns 0 and sets both counts to the whole text, and without
   characters it returns 0.
-- A call without results returned 0, and a second one in the same
-  program ended in Windows' error message. Calls that leave out some of
-  the results' arrays can end there too, so the log has them for one
-  font only, and the call without results isn't in it.
+- A call without results returns 0. A second one in the same program
+  ended in Windows' error message. Calls that leave out some of the
+  results' arrays can end there too, so the log has them for one font
+  only.
+- When no character fits into the extent, the call returns 0 and 0 that
+  fit, but the number of glyphs stays. Arrays are written only for the
+  characters placed, the classes also with GCP_CLASSIN.
 - GetGlyphOutlineA gives the same metrics and bits for a character and
   for its index, in every format. It takes the index from the low word,
   and fails with error 87 past the font's last glyph and for a raster
   font.
 - ExtTextOutA and ExtTextOutW draw the indices as the text they came
-  from. With an index past the last glyph ExtTextOutA returns FALSE and
-  draws nothing.
+  from. With an index past the last glyph either returns FALSE and
+  draws nothing, an opaque rectangle included, even if the others are
+  good.
 - GetGlyphOutlineA refuses a matrix in read-only memory (error 87).
 
 ## What rust-dos does differently
 
 - A font of a double-byte code page has the bytes as its indices, as a
   raster font has.
+- Kerned widths can differ by a pixel in the last character placed.
+- Win16's GetGlyphOutline takes GGO_GLYPH_INDEX as GDI32's does. No probe
+  has run that.
 - GetGlyphOutlineA gives no outlines (GGO_NATIVE), and takes a matrix in
   read-only memory.
 - Entries of the order and caret arrays past the characters that fit stay

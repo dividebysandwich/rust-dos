@@ -2902,9 +2902,11 @@ pub fn reconnect(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let streams = joint
         .as_ref()
         .is_some_and(|j| super::render::plays_through(cpu, id, j));
-    // Once the sound is gone, a graph that runs doesn't refuse either.
-    if streams && (stopped || crate::win32::winmm::mci::graph_device(cpu, id).is_none()) {
-        super::graph::close_player(cpu, id);
+    // One that plays goes on, and doesn't refuse.
+    if streams {
+        if stopped {
+            super::graph::close_player(cpu, id);
+        }
         return Some(S_OK);
     }
     if !stopped {

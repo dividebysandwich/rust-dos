@@ -21,9 +21,14 @@ DEFINE_GUID(SUB_MPEG1AUDIO, 0xe436eb87, 0x524f, 0x11ce, 0x9f, 0x53, 0, 0x20, 0xa
 DEFINE_GUID(SUB_PCM, 1, 0, 0x10, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71);
 DEFINE_GUID(SUB_MP3, 0x55, 0, 0x10, 0x80, 0, 0, 0xaa, 0, 0x38, 0x9b, 0x71);
 
+#ifndef DSERR_ALLOCATED
+#define DSERR_ALLOCATED 0x8878000A
+#endif
+
 static FILE *out;
 static DWORD main_thread;
 static int quiet;
+static int part;
 
 static void say(const char *fmt, ...) {
     va_list ap;
@@ -732,6 +737,46 @@ static void while_it_plays(void) {
     mciSendStringA("close m", NULL, 0, NULL);
 }
 
+/* Every event up to the play's end. */
+static void events(IMediaEventEx *ev) {
+    long code = 0;
+    LONG_PTR a, b;
+    HRESULT hr;
+    while ((hr = IMediaEventEx_GetEvent(ev, &code, &a, &b, 20000)) == S_OK) {
+        say("  event %ld: %lX %lX", code, (long)a, (long)b);
+        IMediaEventEx_FreeEventParams(ev, code, a, b);
+        if (code == EC_COMPLETE || code == EC_ERRORABORT) return;
+    }
+    say("  GetEvent = %lX", hr);
+}
+
+/* One stream alone, or two in one graph. */
+static void plain(const char *title, Source *s, Source *second, int file_first, int reconnect) {
+    IMediaControl *c;
+    IMediaEventEx *ev;
+    IGraphBuilder *g;
+    say("%s", title);
+    g = with(s, &c, &ev);
+    if (file_first) say("  RenderFile = %lX", IGraphBuilder_RenderFile(g, L"C:\\PRB\\TONE.WAV", NULL));
+    say("  Render = %lX", IGraphBuilder_Render(g, &s->p));
+    if (second) {
+        say("  AddFilter of a second = %lX", IGraphBuilder_AddFilter(g, &second->f, L"Second"));
+        say("  Render of its pin = %lX", IGraphBuilder_Render(g, &second->p));
+    }
+    filters(g);
+    duration(g);
+    say("  Run = %lX", IMediaControl_Run(c) & ~1);
+    if (reconnect) {
+        Sleep(300);
+        say("  Reconnect while it plays = %lX", IGraphBuilder_Reconnect(g, &s->p));
+    }
+    events(ev);
+    say("  Stop = %lX", IMediaControl_Stop(c));
+    IMediaEventEx_Release(ev);
+    IMediaControl_Release(c);
+    IGraphBuilder_Release(g);
+}
+
 /* The input pin of a filter of Windows', rendered. */
 static void input_pin(void) {
     IGraphBuilder *g = NULL;
@@ -770,7 +815,8 @@ static LONG WINAPI fault(EXCEPTION_POINTERS *e) {
     say("  in %s", name);
     for (i = 0; i < 64; i++)
         if (sp[i] >= 0x400000 && sp[i] < 0x440000) say("  stack +%d: %lX", i * 4, sp[i]);
-    say("done");
+    if (!part) say("done");
+    fclose(out);
     ExitProcess(1);
     return 1;
 }
@@ -793,18 +839,35 @@ static void sound(void) {
     }
     say("  waveOutOpen = %u", r);
     if (!r) waveOutClose(w);
-    hr = create ? create(NULL, &d, NULL) : 1;
+    for (hr = DSERR_ALLOCATED; hr == DSERR_ALLOCATED && tries < 90; tries++) {
+        hr = create ? create(NULL, &d, NULL) : 1;
+        if (hr == DSERR_ALLOCATED) Sleep(1000);
+    }
     say("  DirectSoundCreate = %lX", hr);
     if (d) IUnknown_Release(d);
+}
+
+static void child(char *line) {
+    STARTUPINFOA si = {sizeof si};
+    PROCESS_INFORMATION pi;
+    if (!CreateProcessA("C:\\PRB\\RENDER.EXE", line, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) return;
+    WaitForSingleObject(pi.hProcess, 60000);
 }
 
 int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
     Source *s;
     static const GUID unknown = {0x12345678, 1, 2, {3, 4, 5, 6, 7, 8, 9, 10}};
-    out = fopen("C:\\PRB\\RENDER.TXT", "w");
+    part = strstr(c, "sound") ? 1 : strstr(c, "pictures") ? 2 : 0;
+    out = fopen("C:\\PRB\\RENDER.TXT", part ? "a" : "w");
     main_thread = GetCurrentThreadId();
     SetUnhandledExceptionFilter(fault);
     CoInitialize(NULL);
+    if (part == 1) run("AVI whose sound no codec takes", source("C:\\PRB\\PICT.AVI", &MEDIATYPE_Stream, &SUB_AVI, 1), DONT_PLAY);
+    if (part == 2) run("AVI whose pictures no codec takes, with sound", source("C:\\PRB\\PART.AVI", &MEDIATYPE_Stream, &SUB_AVI, 1), DONT_PLAY);
+    if (part) {
+        fclose(out);
+        return 0;
+    }
     sound();
     input_pin();
     run("MP3, Stream/MPEG1Audio", source("C:\\PRB\\TONE.MP3", &MEDIATYPE_Stream, &SUB_MPEG1AUDIO, 1), 0);
@@ -836,6 +899,11 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
     s->more = 5000;
     run("WAV, shorter than Length says by 5000 bytes", s, 0);
     while_it_plays();
+#define WAV source("C:\\PRB\\TONE.WAV", &MEDIATYPE_Stream, &SUB_WAVE, 1)
+    plain("WAV alone", WAV, NULL, 0, 0);
+    plain("WAV, Reconnect while it plays", WAV, NULL, 0, 1);
+    plain("RenderFile, then Render", MP3, NULL, 1, 0);
+    plain("two pins in one graph", MP3, WAV, 0, 0);
     file("RenderFile, AVI with sound", L"C:\\PRB\\BOTH.AVI");
     file("RenderFile, AVI with A-law sound", L"C:\\PRB\\ALAW.AVI");
     file("RenderFile, AVI with u-law sound", L"C:\\PRB\\ULAW.AVI");
@@ -845,9 +913,11 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
     file("RenderFile, AVI whose sound no codec takes", L"C:\\PRB\\PICT.AVI");
     file("RenderFile, AVI whose pictures no codec takes, with sound", L"C:\\PRB\\PART.AVI");
     file("RenderFile, AVI whose pictures no codec takes, alone", L"C:\\PRB\\NONE.AVI");
-    /* Last, since Windows 98 SE can fault in it. */
-    run("AVI whose sound no codec takes", source("C:\\PRB\\PICT.AVI", &MEDIATYPE_Stream, &SUB_AVI, 1), DONT_PLAY);
-    run("AVI whose pictures no codec takes, with sound", source("C:\\PRB\\PART.AVI", &MEDIATYPE_Stream, &SUB_AVI, 1), DONT_PLAY);
+    /* Windows 98 SE can fault in these, so each has its own process. */
+    fclose(out);
+    child("render.exe sound");
+    child("render.exe pictures");
+    out = fopen("C:\\PRB\\RENDER.TXT", "a");
     say("done");
     fclose(out);
     return 0;

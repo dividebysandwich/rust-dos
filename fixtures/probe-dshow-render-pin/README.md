@@ -11,6 +11,7 @@ filters and connections that the graph has then.
 | File | System |
 |---|---|
 | `results-win98se-86box.txt` | Windows 98 SE (4.10.2222A, US) with DirectX 7 in 86Box 6.0, a Sound Blaster 16, 2027-01-01 |
+| `results-win98se-86box-sound-taken.txt` | the same, up to its first fault, while another program had the sound device |
 
 ## Running it
 
@@ -24,10 +25,11 @@ TONE.MP3 and TONE.WAV, and the films that `mkavi.py` writes. The log is
 `C:\PRB\RENDER.TXT`.
 
 The machine's sound has to open, or Render refuses every sound with
-80040256 (VFW_E_NO_AUDIO_HARDWARE). The program waits for Windows' start
-sound to end, and its log starts with what waveOutOpen and
-DirectSoundCreate answer. `--set Sound.sndcard=sb16 --set 'Sound Blaster
-16.irq=7'` gave the image used here sound.
+80040256 (VFW_E_NO_AUDIO_HARDWARE), as the second log shows. The program
+waits for Windows' start sound to end, and its log starts with what
+waveOutOpen and DirectSoundCreate answer. The image used here has sound
+with
+`--set Sound.sndcard=sb16 --set 'Sound Blaster 16.irq=7'`.
 
 ## What Windows 98 SE does
 
@@ -61,40 +63,62 @@ DirectSoundCreate answer. `--set Sound.sndcard=sb16 --set 'Sound Blaster
   filters that it had before.
 - An AVI with one part that plays and one that doesn't makes QUARTZ.DLL
   fault inside Render, with unknown pictures as with unknown sound. The
-  last case in the log ends there. RenderFile takes the same files: it
-  answers 40242 (VFW_S_PARTIAL_RENDER) for unknown sound and 40257
+  log has each in a process of its own. RenderFile takes the same files:
+  it answers 40242 (VFW_S_PARTIAL_RENDER) for unknown sound and 40257
   (VFW_S_VIDEO_NOT_RENDERED) for unknown pictures.
 
   RenderFile answers 0 for A-law, u-law, TrueSpeech and GSM 6.10 sound,
-  and 40242 for MPEG audio of layer I.
+  and 40242 for the film whose sound says it is MPEG audio of layer I.
+  That film's sound is noise, so the answer says little about real
+  layer I sound.
 - A graph that plays sound alone shows no window. One with the caption of
   the video renderer's exists, hidden. An MP3 that MCI's MPEGVideo plays
   shows none either, and `status window handle` answers error 274.
-- A stream that ends before its Length plays what it has.
+- A stream that ends before its Length plays what it has. An MP3's
+  duration is its Length at the bit rate of its frames.
+- The WAV's first play from the program's reader ends with EC_ERRORABORT
+  (3, 8004022F) after the sound, and its second, after SetPositions(0),
+  with EC_COMPLETE. RenderFile of the same file ends with EC_COMPLETE the
+  first time, so the error comes from how the Wave Parser reads through
+  this program's reader.
+- The graph plays two streams at once, whether both come through pins or
+  one with RenderFile.
 - While the graph runs, RemoveFilter of the source answers 80040224
   (VFW_E_NOT_STOPPED) and changes nothing. The graph's Release stops the
   source, disconnects its pin and lets go of it.
-- A free pin rendered while the graph runs gives 0, and the source goes
-  to the running state. WaitForCompletion then answers 80040227
+- A free pin rendered while the graph runs gives 0, and the source is in
+  the running state. WaitForCompletion then answers 80040227
   (VFW_E_WRONG_STATE), after another Run too. After Stop and Run the
   stream plays to its end.
 - RenderFile after Render adds the file to the graph. Once the source is
   removed, the file plays alone.
 - Reconnect of the source's pin answers 0 and connects it to the splitter
   again, but leaves the splitter's output free: GetDuration answers
-  80004001, and the graph is silent. Reconnect answers 0 while that graph
-  runs too.
+  80004001, the graph is silent, and its play ends at once with
+  EC_COMPLETE. While a graph runs, Reconnect answers 0 too, and the sound
+  goes on.
 
 ## What rust-dos does differently
 
 - For the partly playable AVI, Render answers as RenderFile does. A film
   whose sound Windows plays and rust-dos doesn't is silent here, with the
   same answer of 0.
+- The pin and its reader get fewer calls, and in another order: none for
+  IStreamBuilder, ConnectedTo first, no flushes, and none at Reconnect.
+  While the graph runs, Reconnect leaves the pin connected.
+- The decoder that the program added isn't used behind the splitter.
+- An MP3's duration is that of its decoded sound, and a WAV's play ends
+  with EC_COMPLETE.
 - The splitter reads the whole stream while it connects, on the thread
   that calls Render, and the graph's enumerator doesn't list the
   splitter, the decoder or the renderer.
-- A graph plays one stream: RenderFile after Render takes its place.
+- A graph plays one stream: RenderFile after Render takes its place, and
+  Render of a second pin, or after RenderFile, answers 80040218.
 - A pin that pushes sound (MEDIATYPE_Audio) gets 80040218: the graph has
   no renderer for it.
 - RenderFile answers 80040240 for the AVI of which nothing plays, where
   Windows answers 80040255.
+- AddFilter of a filter that the graph has already answers 80070057,
+  where Windows answers 4022D (VFW_S_DUPLICATE_NAME).
+- Right after Run the source is in the running state, where Windows has it
+  paused still.
