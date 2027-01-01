@@ -237,7 +237,7 @@ pub fn bios_keystrokes(bus: &Bus) -> bool {
 }
 
 /// How many make codes' keystroke counts `KeyboardState::made` keeps, for
-/// a program that reads the keyboard itself and never chains.
+/// a program that leaves them unread in the keyboard controller.
 const MADE_KEPT: usize = 32;
 
 /// Queue a keystroke the host typed with no make code (a character typed
@@ -299,16 +299,21 @@ pub fn queued_keystrokes(bus: &mut Bus) -> usize {
 }
 
 /// The make code `scan` sent to the keyboard controller queued `count`
-/// keystrokes.
+/// keystrokes. Past `MADE_KEPT` its keystrokes go again, as those of a key
+/// that a full BIOS buffer has no room for: none of the make codes before
+/// it has been read.
 fn made(bus: &mut Bus, scan: u8, count: usize) {
+    if bus.kbd.made.len() >= MADE_KEPT {
+        for _ in 0..count {
+            bus.keyboard_buffer.pop_back();
+        }
+        return;
+    }
     bus.kbd.made.push_back(Made {
         count: count as u8,
         scan,
         after: 0,
     });
-    if bus.kbd.made.len() > MADE_KEPT {
-        pop_made(bus);
-    }
 }
 
 /// Take `made`'s first entry, which the BIOS's keyboard interrupt handled
@@ -366,9 +371,22 @@ pub fn bios_reads_next(bus: &mut Bus) {
 /// that way and then starts SETSOUND, which mustn't find the Enter. While
 /// IRQ 1 is in service, the make code may still be on its way to the BIOS
 /// (a handler that chains), and its keystrokes stay.
+///
+/// The same goes for the entries of make codes that a program took without
+/// `keyboard_byte_read` knowing them (one that has the controller not
+/// translate the scan codes): with no byte left in the controller, no entry
+/// has one to come.
 fn forget_taken_key(bus: &mut Bus) {
-    if bus.kbd.read && bus.pic.master.isr & 1 << 1 == 0 {
+    if bus.pic.master.isr & 1 << 1 != 0 {
+        return;
+    }
+    if bus.kbd.read {
         drop_first_made(bus);
+    }
+    if bus.kbc.pending() == 0 {
+        while !bus.kbd.made.is_empty() {
+            drop_first_made(bus);
+        }
     }
 }
 

@@ -1083,7 +1083,7 @@ fn closing_a_client_gives_its_hooked_vectors_back() {
 
 /// A client that waits with interrupts off for a key, asking the BIOS
 /// (INT 16h AH=01h) or DOS (INT 21h AH=0Bh) from protected mode: each lets
-/// the key's IRQ 1 in, as on a PC, and the client gets the key.
+/// the key's IRQ 1 in, in real mode, and the client gets the key.
 #[test]
 fn a_client_that_looks_for_a_key_with_interrupts_off_gets_it() {
     for (vector, function) in [(0x16, 0x01), (0x21, 0x0B)] {

@@ -471,6 +471,27 @@ fn a_full_keyboard_buffer_keeps_the_first_15_keys_and_reuses_a_freed_slot() {
     assert_eq!(read_key(&mut cpu), None);
 }
 
+/// A program that took a key's byte in a form the BIOS doesn't know (its
+/// keyboard controller doesn't translate the scan codes, so the A key
+/// sends 1Ch) leaves nothing of that key behind: the next key comes with
+/// its own IRQ 1, and INT 16h has it then.
+#[test]
+fn a_key_taken_untranslated_leaves_the_next_key_as_it_is() {
+    use rust_dos::keyboard::{deliver_key_down, key_event};
+    let mut cpu = cpu();
+    key_event(&mut cpu.bus, 0x1E, false, true, None);
+    cpu.bus.pic.acknowledge(1);
+    // What the program reads differs from the make code noted for the key.
+    cpu.bus.kbc.read_data();
+    cpu.bus.io_write(0x20, 0x20);
+    assert_eq!(int16_peek(&mut cpu), None, "the program took A");
+    cpu.bus.kbc.release();
+    cpu.bus.sync_keyboard_irq();
+    deliver_key_down(&mut cpu.bus, 0x3062, false);
+    assert_eq!(read_key(&mut cpu), Some(0x3062));
+    assert_eq!(read_key(&mut cpu), None);
+}
+
 /// A program that ends, or that the front end closes, with the keyboard
 /// (command ADh) or its interrupt (bit 0 of the command byte) off at the
 /// keyboard controller leaves the prompt a keyboard that types: INT 16h

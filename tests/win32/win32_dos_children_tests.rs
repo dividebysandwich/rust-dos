@@ -1645,7 +1645,9 @@ fn a_dos_program_that_turned_the_keyboard_off_leaves_the_next_box_keys() {
     assert!(machine.run_until(|m| m.log().contains("T got")));
     machine.run_for(1000);
     assert!(!machine.log().contains("a key"));
-    rust_dos::keyboard::key_event(&mut machine.cpu.bus, 0x1E, false, true, None);
+    for down in [true, false] {
+        rust_dos::keyboard::key_event(&mut machine.cpu.bus, 0x1E, false, down, None);
+    }
     // The last program ends with the key, and the shell may be back by then.
     machine.run_until(|m| m.log().contains("a key"));
     assert!(machine.log().contains("a key"));

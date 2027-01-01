@@ -2,6 +2,7 @@
 //! came and the program's own INT 09h handler passed it to the BIOS's,
 //! which makes the keystroke (fixtures/probe-keystroke-irq1).
 
+use rust_dos::config::DosVersion;
 use rust_dos::cpu::{Cpu, CpuFlags, CpuState};
 use rust_dos::exec::{self, NoHook};
 use std::fs;
@@ -20,7 +21,13 @@ const CALLS: u16 = 0x163;
 /// A call that reads or looks for a key: the interrupt and AH.
 type Call = (u8, u8);
 const POLLS: [Call; 4] = [(0x16, 0x01), (0x16, 0x11), (0x21, 0x06), (0x21, 0x0B)];
-const READS: [Call; 4] = [(0x16, 0x00), (0x16, 0x10), (0x21, 0x07), (0x21, 0x08)];
+const READS: [Call; 5] = [
+    (0x16, 0x00),
+    (0x16, 0x10),
+    (0x21, 0x01),
+    (0x21, 0x07),
+    (0x21, 0x08),
+];
 
 /// How the program calls: with IRQ 1 masked, with interrupts off, and with
 /// an INT 09h handler that takes the key itself.
@@ -40,8 +47,15 @@ struct Program {
 
 impl Program {
     fn start(call: Call, setup: Setup) -> Self {
+        Self::start_on(DosVersion::default(), call, setup)
+    }
+
+    fn start_on(version: DosVersion, call: Call, setup: Setup) -> Self {
         let Setup { masked, off, takes } = setup;
-        let name = format!("{:02X}{:02X}-{masked}-{off}-{takes}", call.0, call.1);
+        let name = format!(
+            "{:02X}{:02X}-{masked}-{off}-{takes}-{}",
+            call.0, call.1, version.major
+        );
         let base = PathBuf::from("target/test_keystroke_irq").join(name);
         let _ = fs::remove_dir_all(&base);
         fs::create_dir_all(&base).unwrap();
@@ -87,6 +101,7 @@ impl Program {
         code[TAKES - 0x100] = takes as u8;
         fs::write(base.join("KEY.COM"), code).unwrap();
         let mut cpu = Cpu::new(base);
+        cpu.bus.dos_version = version;
         cpu.load_shell();
         assert!(cpu.load_executable("KEY.COM", None));
         cpu.state = CpuState::Running;
@@ -215,6 +230,21 @@ fn a_masked_keyboard_interrupt_types_nothing_until_it_is_let_in() {
     }
 }
 
+/// A key held for long while IRQ 1 is masked types nothing either, however
+/// often the keyboard repeats it.
+#[test]
+fn a_key_that_repeats_while_masked_types_nothing() {
+    let masked = Setup {
+        masked: true,
+        ..Setup::default()
+    };
+    let mut program = Program::start((0x16, 0x01), masked);
+    for _ in 0..100 {
+        rust_dos::keyboard::deliver_key_down(&mut program.cpu.bus, 0x3920, false);
+        assert!(!program.returns_key(100));
+    }
+}
+
 /// A key that the program's handler keeps never reaches INT 16h or DOS,
 /// not even before the handler has run.
 #[test]
@@ -227,5 +257,24 @@ fn a_key_the_programs_handler_keeps_is_never_returned() {
         let mut program = Program::start(call, takes);
         assert!(!program.press_space(10_000), "{call:02X?}: no key");
         assert_eq!(program.byte(COUNT as u16), 1);
+    }
+}
+
+/// INT 16h AH=00h and 10h return the caller's interrupt flag, except from
+/// Windows 98's DOS, whose own INT 16h turns interrupts on.
+#[test]
+fn a_bios_read_turns_interrupts_on_from_windows_98s_dos_only() {
+    for (version, on) in [((6, 22), false), ((7, 10), true)] {
+        let version = DosVersion::new(version.0, version.1);
+        for call in [(0x16, 0x00), (0x16, 0x10)] {
+            let off = Setup {
+                off: true,
+                ..Setup::default()
+            };
+            let mut program = Program::start_on(version, call, off);
+            assert!(program.press_space(10_000), "{call:02X?} returns the key");
+            let flag = program.word(FLAGS) & CpuFlags::IF.bits() as u16 != 0;
+            assert_eq!(flag, on, "{call:02X?} on DOS {}", version.major);
+        }
     }
 }
