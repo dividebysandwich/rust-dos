@@ -55,11 +55,11 @@ rust-dos-lock shared --name guest-probe-comm -- \
 - The OVERLAPPED of a `WaitCommEvent` keeps the status 0, and
   `GetOverlappedResult` goes by its event. The next `WaitCommEvent` takes
   an overlapped one's place, whose event is then never set.
-- A thread's end ends its overlapped `WaitCommEvent`, whose event isn't
-  set.
+- A thread's end ends its overlapped `WaitCommEvent`, also by
+  `TerminateThread`. Its event isn't set.
 - `ReadFile` is done in the call when the characters are there, and
-  `WriteFile` isn't, but for one of 0 characters, which leaves its
-  `OVERLAPPED` alone. The event of a write is set when it is over: 200
+  `WriteFile` isn't. Either of 0 characters is, and leaves its
+  `OVERLAPPED` alone. The event of a write is set later. One of 200
   characters at 300 bauds ended after the port's timeout, with the count
   of those sent. The built-in Windows sets it in the call (#1136).
 - On a port opened without FILE_FLAG_OVERLAPPED, `ReadFile` and

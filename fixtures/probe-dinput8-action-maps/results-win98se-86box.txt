@@ -741,4 +741,128 @@ DirectInput8Create 00000000, the window is in front
 3 9 one on the mouse: SetActionMap 00000000
 3 9 one on the mouse: buffer size 00000000 16
 3 9 one on the mouse: GetDeviceData 8007000C, 16
+10 no user, enumerated not: how 00000020, time stamp FFFFFFFF FFFFFFFF
+9 10 set for no user, enumerated for no user: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for no user: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for no user: after it, time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for '': keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for '': mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for '': after it, time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for User: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for User: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for User: after it, time stamp ABABABAB ABABABAB
+10 no user, enumerated before: how 00000020, time stamp FFFFFFFF FFFFFFFF
+9 10 set for no user, enumerated for no user: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for no user: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for no user: after it, time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for '': keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for '': mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for '': after it, time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for User: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for User: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for User: after it, time stamp ABABABAB ABABABAB
+10 no user, enumerated after: how 00000020, time stamp FFFFFFFF FFFFFFFF
+9 10 set for no user, enumerated for no user: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for no user: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for no user: after it, time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for '': keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for '': mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for '': after it, time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for User: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for User: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for User: after it, time stamp ABABABAB ABABABAB
+10 no user, enumerated before after: how 00000020, time stamp FFFFFFFF FFFFFFFF
+9 10 set for no user, enumerated for no user: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for no user: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for no user: after it, time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for '': keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for '': mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for '': after it, time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for User: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for User: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for no user, enumerated for User: after it, time stamp ABABABAB ABABABAB
+10 '', enumerated not: how 00000020, time stamp FFFFFFFF FFFFFFFF
+9 10 set for '', enumerated for no user: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for no user: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for no user: after it, time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for '': keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for '': mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for '': after it, time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for User: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for User: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for User: after it, time stamp ABABABAB ABABABAB
+10 '', enumerated before: how 00000001, time stamp 01DD9A0A 9D994140
+9 10 set for '', enumerated for no user: keyboard flags 11 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for no user: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for no user: after it, time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for '': keyboard flags 11 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for '': mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for '': after it, time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for User: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for User: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for User: after it, time stamp ABABABAB ABABABAB
+10 '', enumerated after: how 00000001, time stamp 01DD9A0A 9DCB9BE0
+9 10 set for '', enumerated for no user: keyboard flags 11 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for no user: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for no user: after it, time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for '': keyboard flags 11 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for '': mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for '': after it, time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for User: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for User: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for User: after it, time stamp ABABABAB ABABABAB
+10 '', enumerated before after: how 00000001, time stamp 01DD9A0A 9E0597A0
+9 10 set for '', enumerated for no user: keyboard flags 11 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for no user: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for no user: after it, time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for '': keyboard flags 11 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for '': mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for '': after it, time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for User: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for User: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for '', enumerated for User: after it, time stamp ABABABAB ABABABAB
+10 Somebody, enumerated not: how 00000001, time stamp 01DD9A0A 9E37F240
+9 10 set for Somebody, enumerated for no user: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for no user: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for no user: after it, time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for '': keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for '': mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for '': after it, time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for User: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for User: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for User: after it, time stamp ABABABAB ABABABAB
+10 Somebody, enumerated before: how 00000001, time stamp 01DD9A0A 9E37F240
+9 10 set for Somebody, enumerated for no user: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for no user: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for no user: after it, time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for '': keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for '': mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for '': after it, time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for User: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for User: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for User: after it, time stamp ABABABAB ABABABAB
+10 Somebody, enumerated after: how 00000020, time stamp FFFFFFFF FFFFFFFF
+9 10 set for Somebody, enumerated for no user: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for no user: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for no user: after it, time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for '': keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for '': mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for '': after it, time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for User: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for User: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for User: after it, time stamp ABABABAB ABABABAB
+10 Somebody, enumerated before after: how 00000020, time stamp FFFFFFFF FFFFFFFF
+9 10 set for Somebody, enumerated for no user: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for no user: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for no user: after it, time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for '': keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for '': mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for '': after it, time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for User: keyboard flags 21 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for User: mouse flags 20 time stamp ABABABAB ABABABAB
+9 10 set for Somebody, enumerated for User: after it, time stamp ABABABAB ABABABAB
+3 10 another device object: SetActionMap 00000000
+3 10 another device object: buffer size 00000000 16
+10 it: user name 00000000 'Somebody'
+10 a new object once it is gone: user name 00000000 'Somebody'
 done

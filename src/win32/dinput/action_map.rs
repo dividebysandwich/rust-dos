@@ -219,7 +219,8 @@ fn read(cpu: &mut Cpu, at: u32, wide: bool) -> Result<ActionFormat, u32> {
 }
 
 /// The user a program names with the string at `at`, in Unicode if
-/// `wide`, or who logged on for NULL or an empty name.
+/// `wide`, with an empty name for NULL, as EnumDevicesBySemantics takes it
+/// (10 in the probe).
 fn user(cpu: &mut Cpu, at: u32, wide: bool) -> Result<Vec<u8>, u32> {
     let name = if at == 0 {
         Vec::new()
@@ -232,10 +233,16 @@ fn user(cpu: &mut Cpu, at: u32, wide: bool) -> Result<Vec<u8>, u32> {
         }
         cpu.bus.guest_read_asciiz(at, 256)
     };
-    if name.is_empty() {
-        return Ok(crate::win32::advapi32::logon_name(cpu).unwrap_or_default());
-    }
     Ok(name)
+}
+
+/// The user that BuildActionMap and SetActionMap are for: who logged on
+/// for NULL. An empty name is one of its own (10 in the probe).
+fn user_or_logon(cpu: &mut Cpu, at: u32, wide: bool) -> Result<Vec<u8>, u32> {
+    match at {
+        0 => Ok(crate::win32::advapi32::logon_name(cpu).unwrap_or_default()),
+        _ => user(cpu, at, wide),
+    }
 }
 
 /// A number made of which object each action is on, by which SetActionMap
@@ -271,7 +278,7 @@ pub fn build_action_map(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         ) {
             return Err(DIERR_INVALIDPARAM);
         }
-        let user = user(cpu, name, wide)?;
+        let user = user_or_logon(cpu, name, wide)?;
         let format = read(cpu, at, wide)?;
         let d = dev(cpu, id);
         let (kind, objs) = (d.kind, d.objects());
@@ -357,8 +364,11 @@ fn find(maps: &[UserMap], user: &[u8], guid: &Guid, kind: u32) -> Option<usize> 
 
 /// IDirectInputDevice8::SetActionMap(format, user, flags): the map's
 /// actions on this device become its data format, a DWORD each, and its
-/// buffer gets the map's size. The device is the user's from then on, and
-/// a map that isn't as BuildActionMap made it is kept for the user.
+/// buffer gets the map's size. The device is the user's from then on. The
+/// map is kept for the user if it isn't as BuildActionMap made it, or if
+/// the call names the user: one that is as it was made wasn't kept in any
+/// of the probe's calls with NULL (3, 4, 10), and was in most with a name
+/// (5, 9, 10).
 /// DIDSAM_NOUSER only takes the device from its user.
 pub fn set_action_map(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let (this, at, name, flags) = (args[0], args[1], args[2], args[3]);
@@ -368,7 +378,7 @@ pub fn set_action_map(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         if !matches!(flags, 0 | DIDSAM_NOUSER | DIDSAM_FORCESAVE) {
             return Err(DIERR_INVALIDPARAM);
         }
-        let user = user(cpu, name, wide)?;
+        let user = user_or_logon(cpu, name, wide)?;
         let format = read(cpu, at, wide)?;
         if dev(cpu, id).acquired {
             return Err(DIERR_ACQUIRED);
@@ -402,8 +412,8 @@ pub fn set_action_map(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 .iter()
                 .map(|a| (a.semantic, a.guid, a.object, a.how)),
         );
-        let save = flags == DIDSAM_FORCESAVE || sum != cpu.bus.guest_read_32(format.at + F_CRC);
-        if mapped.is_empty() && !save {
+        let changed = flags == DIDSAM_FORCESAVE || sum != cpu.bus.guest_read_32(format.at + F_CRC);
+        if mapped.is_empty() && !changed {
             // Nothing of the map is on this device, which can't be
             // acquired then.
             dev(cpu, id).format = None;
@@ -432,7 +442,7 @@ pub fn set_action_map(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             });
             s.maps.len() - 1
         });
-        if save {
+        if changed || name != 0 {
             s.maps[i].saved = Some(mapped);
             s.maps[i].time = time;
         }
@@ -507,7 +517,9 @@ pub fn enum_by_semantics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             if !wanted {
                 continue;
             }
-            let known = find(&state(cpu).maps, &user, &format.guid, kind).is_some();
+            let maps = &state(cpu).maps;
+            let known =
+                find(maps, &user, &format.guid, kind).is_some_and(|i| maps[i].saved.is_some());
             let objs = objects::objects(kind, objects::shape(cpu, kind, true));
             let mapped = format
                 .actions

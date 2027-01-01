@@ -156,6 +156,10 @@ pub(in crate::win32) fn wsa_ioctl(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             cpu.bus.guest_write_32(count_at, count);
             if overlapped != 0 {
                 let call = overlapped_call(cpu, id, overlapped, routine);
+                if call.event.is_none() && routine == 0 {
+                    // Windows sets an event that isn't there (8b).
+                    set_error(cpu, ERROR_INVALID_HANDLE);
+                }
                 finish(cpu, call, 0, 0, count);
             }
             Some(0)
@@ -487,14 +491,22 @@ pub(super) fn cancel(cpu: &mut Cpu, routines: bool, which: impl Fn(&Change) -> b
 /// WSAGetOverlappedResult(socket, overlapped, transferred, wait, flags):
 /// how a WSAIoctl with an OVERLAPPED went. Its status alone says whether
 /// it is done, so a call that failed at once stays ERROR_IO_INCOMPLETE,
-/// and a cancelled one counts as done (8a to 8e). With `wait` it returns
-/// once the call is done, as Winsock 2's documentation of it has it.
+/// and a cancelled one counts as done (8a to 8e). With `wait` it waits for
+/// the OVERLAPPED's event, which the program can set as well, and without
+/// one it gives ERROR_INVALID_HANDLE (9).
 pub(in crate::win32) fn wsa_get_overlapped_result(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, overlapped, transferred, wait, flags] = args else {
         unreachable!()
     };
     poll(cpu);
-    if stream(cpu, id).is_none() && (!started(cpu) || owned(cpu, id).is_none()) {
+    // A socket that closed while this call waits ends the wait as done
+    // (9). The call runs again then, and knows it by the status. A new
+    // call that waits looks the same, and gets the same.
+    let waited = wait != 0
+        && range(overlapped, 20)
+        && cpu.bus.guest_probe(overlapped, 20, false)
+        && cpu.bus.guest_read_32(overlapped) == STATUS_CANCELLED;
+    if !waited && stream(cpu, id).is_none() && (!started(cpu) || owned(cpu, id).is_none()) {
         let error = if started(cpu) {
             WSAENOTSOCK
         } else {
@@ -513,8 +525,16 @@ pub(in crate::win32) fn wsa_get_overlapped_result(cpu: &mut Cpu, args: &[u32]) -
     {
         return None;
     }
-    let done = cpu.bus.guest_read_32(overlapped) != STATUS_PENDING;
+    let mut done = cpu.bus.guest_read_32(overlapped) != STATUS_PENDING;
+    let mut error = WSA_IO_INCOMPLETE;
     if !done && wait != 0 {
+        let handle = cpu.bus.guest_read_32(overlapped + 16);
+        match crate::win32::object::event_of(cpu, handle) {
+            Some(event) => done = is_set(cpu, event),
+            None => error = ERROR_INVALID_HANDLE,
+        }
+    }
+    if !done && wait != 0 && error != ERROR_INVALID_HANDLE {
         let due = cpu.bus.clock.now_micros() + BLOCK_POLL;
         crate::win32::kernel32::retry_at(cpu, Some(due));
         return None;
@@ -527,7 +547,17 @@ pub(in crate::win32) fn wsa_get_overlapped_result(cpu: &mut Cpu, args: &[u32]) -
     cpu.bus.guest_write_32(transferred, count);
     cpu.bus.guest_write_32(flags, 0);
     if !done {
-        set_error(cpu, WSA_IO_INCOMPLETE);
+        set_error(cpu, error);
     }
     Some(u32::from(done))
+}
+
+/// Whether the event `event` is set.
+fn is_set(cpu: &mut Cpu, event: u32) -> bool {
+    matches!(
+        crate::win32::object::objects(cpu)
+            .get(event)
+            .map(|o| &o.kind),
+        Some(crate::win32::object::Kind::Event { signaled: true, .. })
+    )
 }

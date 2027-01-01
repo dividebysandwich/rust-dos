@@ -393,4 +393,20 @@ WSAStartup ret 0 version 0202
 8g SleepEx ret 0, routine ran 0 times, error 995 count 00000000
 8g the routine's: Internal 000003E3 InternalHigh 00000000 event none
 8g a socket: none
+9 ADDRESS_LIST_CHANGE: ret -1 err 997 count 00000000
+9 its event set, before: waiting
+9 waiting: WSAGetOverlappedResult ret 1 err 0 count 00000000 flags 00000000
+9 its event set: ended
+9 ADDRESS_LIST_CHANGE: ret -1 err 997 count 00000000
+9 closesocket, before: waiting
+9 waiting: WSAGetOverlappedResult ret 1 err 0 count 00000000 flags 00000000
+9 closesocket: ended
+9 ADDRESS_LIST_CHANGE: ret -1 err 997 count 00000000
+9 waiting: WSAGetOverlappedResult ret 0 err 6 count 00000000 flags 00000000
+9 no event, before: ended
+9 no event: ended
+9 ADDRESS_LIST_CHANGE: ret -1 err 997 count 00000000
+9 waiting: WSAGetOverlappedResult ret 0 err 6 count 00000000 flags 00000000
+9 a bad handle, before: ended
+9 a bad handle: ended
 done

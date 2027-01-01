@@ -22,10 +22,14 @@ in a thread of its own, given up after 60 seconds. It writes
 | 6 | Bad sockets, and `ioctlsocket`'s SIOCATMARK |
 | 7 | A call without an `OVERLAPPED` that waits for a change, whose socket becomes nonblocking and is then closed |
 | 8 | `WSAGetOverlappedResult`, and what ends a call that is under way: its thread's end and `WSACleanup`. WSAEventSelect's FD_ADDRESS_LIST_CHANGE before a change |
+| 9 | `WSAGetOverlappedResult` that waits |
 
 A call that waits for a change of the addresses without an `OVERLAPPED`,
 and that nothing ends, didn't return within the 20 seconds, and the
-machine couldn't be used after it. So section 7 closes its socket.
+machine couldn't be used after it. So section 7 closes its socket. Two
+more cases stopped the machine, and aren't in the source: `WSACleanup`
+while another thread waited in `WSAGetOverlappedResult`, and releasing
+the address with `winipcfg` while a call waited.
 
 `build.cmd` builds `wsaioctl.exe` with Open Watcom 2.
 
@@ -47,7 +51,8 @@ rust-dos-lock shared --name guest-probe-wsaioctl -- \
 ```
 
 `results-win98se-86box-nocard.txt` is the same without the network card
-(`--set Network.net_01_card=none`), from a source without section 7.
+(`--set Network.net_01_card=none`), from a source without sections 7
+to 9.
 
 ## What it shows
 
@@ -75,6 +80,12 @@ rust-dos-lock shared --name guest-probe-wsaioctl -- \
 - `WSAGetOverlappedResult` goes by the OVERLAPPED's status alone. Error
   996 is for 103h, also after a call that failed. Every other status
   counts as done, with no error, that of a cancelled call too.
+- When it waits, it waits for the OVERLAPPED's event, and counts the call
+  as done also when the program set the event itself. Without an event, or
+  with a handle that isn't one, it gives error 6. `closesocket` ends the
+  wait as done.
+- A call that is done at once with an OVERLAPPED that has no event and no
+  routine succeeds and leaves the last error 6.
 - The other codes are done in the call also with an `OVERLAPPED`, whose
   status is then 0 and whose event is set. A call that fails leaves the
   status at 103h and the event alone.

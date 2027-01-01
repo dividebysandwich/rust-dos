@@ -491,7 +491,6 @@ static void t8(void)
     HANDLE e = CreateEventA(0, TRUE, FALSE, 0), e2 = CreateEventA(0, TRUE, FALSE, 0);
     HANDLE n = CreateEventA(0, TRUE, FALSE, 0), t;
     WSAOVERLAPPED o, o2, o3;
-    WSADATA d;
     DWORD id, on = 1;
     int i, r;
     ov_clear(&o, e);
@@ -535,13 +534,50 @@ static void t8(void)
         c_error, c_count);
     ov_state("8g the routine's", &o3);
     put("8g a socket: %s", udp() == INVALID_SOCKET ? "none" : "made");
+}
+
+/* ---- 9: WSAGetOverlappedResult that waits ---- */
+static WSAOVERLAPPED wov;
+
+static DWORD WINAPI waits(void *p)
+{
+    DWORD n = 0xABABABAB, flags = 0xABABABAB;
+    int r;
+    WSASetLastError(0);
+    r = WSAGetOverlappedResult((SOCKET)p, &wov, &n, TRUE, &flags);
+    put("9 waiting: WSAGetOverlappedResult ret %d err %d count %08lX flags %08lX", r,
+        WSAGetLastError(), n, flags);
+    return 0;
+}
+
+static void t9(void)
+{
+    static const char *const ways[] = {"its event set", "closesocket", "no event",
+                                       "a bad handle"};
+    HANDLE e = CreateEventA(0, TRUE, FALSE, 0), t;
+    WSADATA d;
+    SOCKET s;
+    DWORD id;
+    int i;
     WSAStartup(0x0202, &d);
+    for (i = 0; i < 4; i++) {
+        s = udp();
+        ov_clear(&wov, i == 2 ? 0 : i == 3 ? (HANDLE)0x1234 : e);
+        call("9 ADDRESS_LIST_CHANGE", s, IO_(WS2 | 23), 0, 0, 0, 0, &got, &wov, 0);
+        t = CreateThread(NULL, 0, waits, (void *)s, 0, &id);
+        put("9 %s, before: %s", ways[i], WaitForSingleObject(t, 700) ? "waiting" : "ended");
+        if (i == 0) SetEvent(e);
+        if (i) closesocket(s);
+        put("9 %s: %s", ways[i], WaitForSingleObject(t, 1500) ? "waiting" : "ended");
+        if (i == 0) closesocket(s);
+        WaitForSingleObject(t, 1500);
+    }
 }
 
 typedef void (*SECTION)(void);
 static const struct { const char *name; SECTION f; } sections[] = {
     {"1a", t1a}, {"1b", t1b}, {"1c", t1c}, {"1d", t1d}, {"2", t2},
-    {"3", t3}, {"4", t4}, {"5", t5}, {"6", t6}, {"7", t7}, {"8", t8}};
+    {"3", t3}, {"4", t4}, {"5", t5}, {"6", t6}, {"7", t7}, {"8", t8}, {"9", t9}};
 
 static DWORD WINAPI run(void *p)
 {

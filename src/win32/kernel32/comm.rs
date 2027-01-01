@@ -874,7 +874,7 @@ pub(super) fn can_be_done(cpu: &mut Cpu, sft: u16, overlapped: u32) -> bool {
 /// The OVERLAPPED of a ReadFile or WriteFile of `count` characters, which
 /// was done in the call, as Windows 98 SE leaves it: its event set, and a
 /// status that isn't one (fixtures/probe-comm-events, 5k to 5m). Windows
-/// sets a WriteFile's event when the characters have been sent (6b). False, with
+/// sets a WriteFile's event later, once the write is over (6b). False, with
 /// nothing written, for a file that isn't a port opened with
 /// FILE_FLAG_OVERLAPPED.
 pub(super) fn done_in_call(cpu: &mut Cpu, sft: u16, overlapped: u32, count: u32) -> bool {

@@ -559,7 +559,10 @@ pub(super) fn read_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return None;
     }
     let (count, error) = read_open(cpu, open, buffer, n)?;
-    super::comm::done_in_call(cpu, open.sft, overlapped, count);
+    // One of 0 characters leaves it alone (fixtures/probe-comm-events, 6i).
+    if n != 0 {
+        super::comm::done_in_call(cpu, open.sft, overlapped, count);
+    }
     if read != 0 {
         cpu.bus.guest_write_32(read, count);
     }

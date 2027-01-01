@@ -692,7 +692,9 @@ static void t6(void)
     tov.hEvent = CreateEventA(NULL, TRUE, FALSE, NULL);
     if (!open_port(FILE_FLAG_OVERLAPPED)) return;
     for (i = 0; i < 2; i++) {
+        /* The event that the first one left is taken first. */
         SetCommMask(port, EV_TXEMPTY);
+        if (i) ov_wait("6a before the second", &q, &n, 0);
         h = CreateThread(NULL, 0, leaves, (void *)i, 0, &id);
         Sleep(300);
         if (i) TerminateThread(h, 0);
@@ -729,6 +731,9 @@ static void t6(void)
     ov_state("6c", &q, 0);
     Sleep(200);
     ov_state("6c later", &q, 0);
+    PurgeComm(port, PURGE_RXCLEAR);
+    ov_io("6i ReadFile of 0", &q, 1, 0);
+    ov_state("6i", &q, 0);
     SetLastError(12345);
     n = 0xABABABAB;
     r = WriteFile(port, many, 2, &n, NULL);

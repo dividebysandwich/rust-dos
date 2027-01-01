@@ -904,6 +904,48 @@ static void t9(void)
     data("9 one on the mouse", key);
 }
 
+/* ---- 10: when SetActionMap saves a map, and whose it then is ---- */
+static void t10(void)
+{
+    static const char *const users[] = {NULL, "", "Somebody"};
+    IDirectInputDevice8A *dev;
+    char line[80];
+    GUID map;
+    int u, e;
+    for (u = 0; u < 3; u++)
+        for (e = 0; e < 4; e++) {
+            LPCSTR user = users[u];
+            const char *who = user ? *user ? user : "''" : "no user";
+            keys_only();
+            map = fmt.guidActionMap;
+            if (e & 1) IDirectInput8_EnumDevicesBySemantics(di, user, &fmt, quiet, NULL, 0);
+            IDirectInputDevice8_BuildActionMap(key, &fmt, user, 0);
+            IDirectInputDevice8_SetActionMap(key, &fmt, user, 0);
+            if (e & 2) IDirectInput8_EnumDevicesBySemantics(di, user, &fmt, quiet, NULL, 0);
+            keys_only(); fmt.guidActionMap = map;
+            IDirectInputDevice8_BuildActionMap(key, &fmt, user, 0);
+            put("10 %s, enumerated%s%s: how %08lX, time stamp %08lX %08lX", who,
+                e & 1 ? " before" : "", e & 2 ? " after" : e ? "" : " not",
+                acts[0].dwHow, fmt.ftTimeStamp.dwHighDateTime, fmt.ftTimeStamp.dwLowDateTime);
+            keys_only(); fmt.guidActionMap = map;
+            wsprintfA(line, "10 set for %s, enumerated for no user", who);
+            stamps(line, NULL);
+            wsprintfA(line, "10 set for %s, enumerated for ''", who);
+            stamps(line, "");
+            wsprintfA(line, "10 set for %s, enumerated for User", who);
+            stamps(line, "User");
+        }
+    IDirectInput8_CreateDevice(di, &sys_key, &dev, NULL);
+    keys_only();
+    IDirectInputDevice8_BuildActionMap(dev, &fmt, "Somebody", 0);
+    set("10 another device object", dev, "Somebody", 0);
+    username("10 it", dev);
+    IDirectInputDevice8_Release(dev);
+    IDirectInput8_CreateDevice(di, &sys_key, &dev, NULL);
+    username("10 a new object once it is gone", dev);
+    IDirectInputDevice8_Release(dev);
+}
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     HRESULT (WINAPI *create)(HINSTANCE, DWORD, REFIID, LPVOID *, LPUNKNOWN);
@@ -942,6 +984,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     t7();
     t8();
     t9();
+    t10();
     put("done");
     CloseHandle(logf);
     return 0;

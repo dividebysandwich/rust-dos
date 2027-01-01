@@ -20,6 +20,7 @@ gets no keys.
 | 7 | Each of an action's flags with each of `BuildActionMap`'s |
 | 8 | Voice semantics, and `DIPROP_APPDATA` of a device without a data format |
 | 9 | The format's time stamp, whose name a device has, a user's name in capitals, an action on the other device |
+| 10 | When `SetActionMap` keeps a map that nobody changed, for whom the enumeration then knows it, and whose a device is once the object that was mapped is gone |
 
 DirectInput on Windows 98 doesn't see the keys of `keybd_event`. The probe
 has the 8042 keyboard controller send the scan codes (commands D2h and
@@ -48,8 +49,8 @@ at the end of section 5, is left out of the results.
 - The enumeration calls the callback for the keyboard, then for the mouse,
   also for a device that none of the actions is on. The flags have
   `DIEDBS_MAPPEDPRI1` (1) where one is, and `DIEDBS_NEWDEVICE` (20h), or
-  `DIEDBS_RECENTDEVICE` (10h) once the user has had the device with this
-  map. The device is a new one that goes after the callback unless the
+  `DIEDBS_RECENTDEVICE` (10h) once this map was kept for the user on the
+  device. The device is a new one that goes after the callback unless the
   program keeps it. `DIEDBSFL_THISUSER` gives the user's devices,
   `DIEDBSFL_AVAILABLEDEVICES` those that are nobody's.
 - `BuildActionMap` writes the device's GUID, the object's dwType and
@@ -82,6 +83,13 @@ at the end of section 5, is left out of the results.
   files under `Program Files\Common Files\DirectX\DirectInput\User Maps`,
   and the next `BuildActionMap` takes it, with `DIAH_USERCONFIG` (1). This
   holds for an empty one too. `DIDBAM_HWDEFAULTS` leaves it aside.
+- A map that is as it was made wasn't kept in any call with NULL for the
+  user. With a name it was in sections 5 and 9, and in 5 of the 8 calls of
+  section 10, with no rule that the log shows. The built-in DINPUT8 keeps
+  it with a name. It has the same keys either way.
+- The enumeration calls a device recent once a map was kept for the user,
+  and new before that. It takes NULL for an empty name, while
+  `BuildActionMap` and `SetActionMap` take it for who logged on.
 - `EnumDevicesBySemantics` of the ANSI interface checks an action's name as
   though it were Unicode: it refuses a name whose memory ends before two
   zero bytes come. The probe keeps its name in a larger buffer. The

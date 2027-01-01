@@ -2981,6 +2981,16 @@ mod tests {
         set_error(cpu, 0);
         assert_eq!(result(cpu, s), (Some(1), 0, 0));
         assert_eq!(wait(cpu, s), pending);
+        // One that waits goes by the event, and needs one.
+        let waits = [s, OVERLAPPED, BYTES, 1, FLAGS];
+        assert_eq!(wsa_get_overlapped_result(cpu, &waits), None);
+        crate::win32::winmm::callback::set_event(cpu, id);
+        assert_eq!(wsa_get_overlapped_result(cpu, &waits), Some(1));
+        assert!(take(cpu, id));
+        cpu.bus.guest_write_32(OVERLAPPED + 16, 0);
+        assert_eq!(wsa_get_overlapped_result(cpu, &waits), Some(0));
+        assert_eq!(error(cpu), 6);
+        cpu.bus.guest_write_32(OVERLAPPED + 16, handle);
         let owner = crate::win32::process(cpu).id;
         process_ended(cpu, owner);
         assert_eq!(state(cpu), (0x3E3, 0, true));
