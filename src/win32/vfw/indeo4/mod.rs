@@ -983,14 +983,15 @@ impl Decoder {
         if count as usize != tile.mbs.len() {
             return bad("macroblock count mismatch");
         }
-        let inherited = |r: &Mb| -> (i8, i8) {
+        // A vector of the luma band's in this band's pixels.
+        let scaled = |x: i8, y: i8| -> (i8, i8) {
             if mv_scale != 0 {
                 (
-                    scale_mv(r.mv_x as i32, mv_scale) as i8,
-                    scale_mv(r.mv_y as i32, mv_scale) as i8,
+                    scale_mv(x as i32, mv_scale) as i8,
+                    scale_mv(y as i32, mv_scale) as i8,
                 )
             } else {
-                (r.mv_x, r.mv_y)
+                (x, y)
             }
         };
         let (mut mv_x, mut mv_y) = (0i32, 0i32);
@@ -1019,7 +1020,7 @@ impl Decoder {
                         mb.q_delta = to_signed(mb_vlc.read(b)?) as i8;
                     }
                     if let (true, Some(r)) = (prm.inherit_mv, r) {
-                        (mb.mv_x, mb.mv_y) = inherited(&r);
+                        (mb.mv_x, mb.mv_y) = scaled(r.mv_x, r.mv_y);
                     }
                 } else {
                     if prm.inherit_mv {
@@ -1042,8 +1043,11 @@ impl Decoder {
                     }
                     if mb.kind != 0 {
                         if prm.inherit_mv {
+                            // Both vectors: a bidirectional frame's chroma
+                            // follows the luma's from both references.
                             if let Some(r) = r {
-                                (mb.mv_x, mb.mv_y) = inherited(&r);
+                                (mb.mv_x, mb.mv_y) = scaled(r.mv_x, r.mv_y);
+                                (mb.b_mv_x, mb.b_mv_y) = scaled(r.b_mv_x, r.b_mv_y);
                             }
                         } else {
                             mv_y = mv_y.wrapping_add(to_signed(mb_vlc.read(b)?));
@@ -1056,12 +1060,12 @@ impl Decoder {
                                 mb.b_mv_x = mv_x.wrapping_neg() as i8;
                                 mb.b_mv_y = mv_y.wrapping_neg() as i8;
                             }
-                        }
-                        if mb.kind == 2 {
-                            mb.b_mv_x = mb.mv_x.wrapping_neg();
-                            mb.b_mv_y = mb.mv_y.wrapping_neg();
-                            mb.mv_x = 0;
-                            mb.mv_y = 0;
+                            if mb.kind == 2 {
+                                mb.b_mv_x = mb.mv_x.wrapping_neg();
+                                mb.b_mv_y = mb.mv_y.wrapping_neg();
+                                mb.mv_x = 0;
+                                mb.mv_y = 0;
+                            }
                         }
                     }
                 }
@@ -1797,6 +1801,55 @@ mod tests {
         let mut data = plane(&[1, 0]);
         data.truncate(18);
         assert_eq!(transparency(&mut Bits::new(&data), 32, 8), None);
+    }
+
+    #[test]
+    fn chroma_inherits_both_vectors_of_a_bidirectional_macroblock() {
+        // With the second one left at 0, Age of Empires' moving films had
+        // red and blue blotches in every bidirectional frame.
+        let d = Decoder {
+            frame_type: BIDIR,
+            mb_vlc: Some(static_vlcs()[7].clone()),
+            ..Decoder::new()
+        };
+        let mut band = Band {
+            plane: 1,
+            width: 32,
+            height: 32,
+            pitch: 32,
+            aheight: 32,
+            params: Params {
+                mb_size: 4,
+                blk_size: 4,
+                inherit_mv: true,
+                ..Params::default()
+            },
+            tiles: vec![Tile {
+                xpos: 16,
+                ypos: 16,
+                width: 4,
+                height: 4,
+                mb_size: 4,
+                mbs: vec![Mb::default()],
+            }],
+            ..Band::default()
+        };
+        for kind in [2, 3] {
+            let luma = Mb {
+                kind,
+                mv_x: 4,
+                mv_y: -4,
+                b_mv_x: -8,
+                b_mv_y: 12,
+                ..Mb::default()
+            };
+            // A macroblock that isn't empty, of no coded block.
+            d.mb_info(&mut Bits::new(&[0]), &mut band, 0, Some(&[luma]), 2)
+                .unwrap();
+            let mb = band.tiles[0].mbs[0];
+            assert_eq!((mb.kind, mb.mv_x, mb.mv_y), (kind, 1, -1));
+            assert_eq!((mb.b_mv_x, mb.b_mv_y), (-2, 3));
+        }
     }
 
     #[test]
