@@ -1054,6 +1054,47 @@ fn a_cue_sheet_in_an_archive_mounts_its_disc() {
     assert_eq!(disk.read_file(h, 32).unwrap(), b"on the disc");
 }
 
+/// A package of a configuration and its game's one disc, which the game
+/// is installed from: C: is the package's files, and D: the disc in it
+/// (Road Rash as a 7z). Elsewhere the archive is its disc.
+#[test]
+fn an_archive_of_one_cd_image_is_its_files_as_c() {
+    let base = scratch("archive_one_cd");
+    fs::create_dir_all(base.join("c")).unwrap();
+    fs::create_dir_all(base.join("disc")).unwrap();
+    fs::write(base.join("disc/SETUP.DAT"), b"on the disc").unwrap();
+    let built = crate::cdrom::folder::build(&base.join("disc"), "GAMECD", &Default::default());
+    let folder = CdImage::from_folder(built.unwrap(), &base.join("disc")).unwrap();
+    let mut iso = Vec::new();
+    for lba in 0..folder.leadout() {
+        let mut sector = [0u8; crate::cdrom::DATA_SECTOR];
+        folder.read_data(lba, &mut sector).unwrap();
+        iso.extend_from_slice(&sector);
+    }
+    let files = [("rust-dos.conf", &b"[drives]\n"[..], false), ("Disks/GAME.ISO", &iso, true)];
+    let package = base.join("game.zip");
+    fs::write(&package, crate::archive::zip::tests::zip(&files)).unwrap();
+
+    let mut disk = DiskController::new(base.join("c"));
+    disk.mount(3, &package.join("Disks/GAME.ISO"), MountOptions::default(), false).unwrap();
+    let saves = MountOptions { overlay: Some(base.join("saves")), ..MountOptions::default() };
+    let c = MountSpec { drive: DRIVE_C, path: package.clone(), opts: saves.clone() };
+    assert!(disk.others_with(&c).is_empty(), "D:'s disc isn't C:'s image");
+    let as_cd = disk.mount(DRIVE_C, &package, cdrom(), true);
+    assert_eq!(as_cd.unwrap_err(), "Drive C: can't be a CD-ROM");
+    disk.mount(DRIVE_C, &package, saves, true).unwrap();
+    assert_eq!(disk.drive_info(DRIVE_C).unwrap().kind, DriveKind::HardDisk);
+    assert!(disk.open_file(r"C:\DISKS\GAME.ISO", 0, PSP).is_ok());
+    let made = disk.create_file(r"C:\SAVE.DAT", PSP).unwrap();
+    disk.close_file(made);
+    assert!(base.join("saves/SAVE.DAT").is_file(), "what C: gets goes to the saves");
+    let h = disk.open_file(r"D:\SETUP.DAT", 0, PSP).unwrap();
+    assert_eq!(disk.read_file(h, 32).unwrap(), b"on the disc");
+
+    disk.mount(4, &package, MountOptions::default(), false).unwrap();
+    assert_eq!(disk.drive_info(4).unwrap().kind, DriveKind::CdRom);
+}
+
 #[test]
 fn an_archive_of_a_clonecd_image_mounts_its_descriptor() {
     let names = |files: &[&str]| files.iter().map(|f| f.to_string()).collect::<Vec<_>>();

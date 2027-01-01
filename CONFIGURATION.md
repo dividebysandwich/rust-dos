@@ -5592,12 +5592,13 @@ the others of its solid block). An archive whose files are all in one
 folder has that folder as the drive's root, and a `.dosz` with a
 `<parent>.parent` file in it has the parent archive's files under its own.
 An archive of a disk or CD image (its one CUE sheet or image, and no
-programs) mounts the image instead. A path into an archive
+programs) mounts the image instead, but as C:, which can't be a CD-ROM
+drive, an archive of a CD image has its files. A path into an archive
 (`game.zip/CD/GAME.CUE`, `game.zip/CD`) mounts the image or folder there,
-and a list of images can be in one archive. An archive can't be written: without
-`-overlay` the drive is read-only, and with it the changes go to its
-folder, a disk image's to a delta file there. A game
-profile's archives always get one (see [Game profiles](#game-profiles)).
+and a list of images can be in one archive. An archive can't be written:
+without `-overlay` the drive is read-only, and with it the changes go to
+its folder, a disk image's to a delta file there. A game profile's
+archives always get one (see [Game profiles](#game-profiles)).
 
 `-overlay DIR` leaves a host directory as it is: what DOS writes, creates,
 renames or deletes on the drive goes to `DIR` (made if it isn't there),
