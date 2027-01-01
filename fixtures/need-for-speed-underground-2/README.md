@@ -44,7 +44,7 @@ gives the game what it needs.
 
 ### Results
 
-Build: d8d197480, a quick build. An earlier build of the same branch gave
+Build: dda4ccd67, a quick build. Earlier builds of the same branch gave
 the same instruction counts and pictures. On main (a8c6a428e) the game
 ends with exit code 1 as it starts: its loader doesn't find
 `WSAIoctl` (#3399). The plan's Enters then reach the desktop, and it
