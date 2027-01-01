@@ -404,6 +404,9 @@ struct Reference {
 /// - NULL_LAST shows the newer one, which becomes the older one too. When
 ///   they are the same already it is refused, and so is every frame after
 ///   it up to the next key frame.
+///
+/// INTRA1 goes as an inter frame does, which plays Civilization II's films.
+/// The probe has no film with one.
 #[derive(Clone)]
 struct References {
     older: Reference,
@@ -508,7 +511,7 @@ impl Decoder {
                 refs.older = refs.newer.clone();
                 Ok(refs.older.picture.clone())
             }
-            _ => {
+            INTRA1 | INTER => {
                 let shown = self.inter(&mut b)?;
                 if !self.ahead {
                     let refs = self.references()?;
@@ -520,6 +523,7 @@ impl Decoder {
                 }
                 Ok(shown)
             }
+            _ => bad("invalid frame type"),
         }
     }
 
@@ -588,9 +592,6 @@ impl Decoder {
             return bad("no picture start code");
         }
         self.frame_type = b.read(3);
-        if self.frame_type == 7 {
-            return bad("invalid frame type");
-        }
         self.transparent = b.bit();
         if b.bit() {
             return bad("sync bit set");
@@ -599,6 +600,7 @@ impl Decoder {
             b.skip(24); // the data size
         }
         if self.frame_type >= NULL_FIRST {
+            // A null frame has no more, and type 7 is none there is.
             return Ok(());
         }
         if b.bit() {
