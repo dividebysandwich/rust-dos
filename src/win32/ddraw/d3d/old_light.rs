@@ -1,296 +1,58 @@
-//! The lighting of the devices before Direct3D 7, as Windows 98 SE does it
-//! (fixtures/probe-d3d-old-lights). A normal is taken as it is in the
-//! object's space, so a world matrix that scales leaves it its length. The
-//! lights are of two kinds, by the structure SetLight was given:
-//!
-//! - Direct3D 3's D3DLIGHT is taken into the object's space: its place
-//!   with the world matrix's inverse, and its direction with the
-//!   transpose. It has no range. With d the distance in that space, it
-//!   fades by `1 / (a0 + a1 * d + a2 * d * d)`, or not at all where that
-//!   sum is 1 or less. A spot fades evenly from its inner angle to its
-//!   outer one, whatever its falloff. Its highlight is of one half-way
-//!   vector for the whole object, made of the ways from the object's
-//!   origin to the light and to the eye, and that of a point or spot light
-//!   is divided by d. A type that isn't one of the other three's is a point
-//!   light. An object that the world matrix flattens gets light from a
-//!   directional one only.
-//! - Direct3D 5's D3DLIGHT2 shines on the vertex where it is in the world,
-//!   and the ways to the light and the eye are turned back by the world
-//!   matrix's rows, brought to a length of 1. With n the share of its range
-//!   left, `(range - d) / range`, it fades by `a0 + a1 * n + a2 * n * n`,
-//!   which takes light away where it is below 0. A range of 0 leaves it no
-//!   light. Its highlight has a half-way vector for each vertex.
-//!
-//! The eye's place comes from the transpose of the matrix to camera space,
-//! where the inverse would be right for one that scales too.
+//! The lights of the devices before Direct3D 7: Direct3D 3's D3DLIGHT and
+//! Direct3D 5's D3DLIGHT2, as Windows 98 SE lights with them
+//! (fixtures/probe-d3d-old-lights). A ToadForce has them as its light
+//! models 1 and 2, and the pipeline lights the vertices it keeps with the
+//! card's arithmetic (`toadforce::raster::light::Old`, which says how each
+//! fades and shines), so a device draws one picture whichever of the two
+//! lit a vertex. Here is what a draw makes of a viewport's lights, and the
+//! tests that compare the lighting with the probe's results.
 
-use super::pipeline::{
-    LIGHT_DIRECTIONAL, LIGHT_PARALLELPOINT, LIGHT_SPOT, Law, Light, Lighting, Matrix, multiply,
-};
-use crate::toadforce::raster::geometry::{dot, length, normal_matrix, normalize, times};
-use crate::toadforce::raster::math;
+use super::pipeline::{LIGHT_DIRECTIONAL, LIGHT_PARALLELPOINT, Law, Light, Matrix};
 
-/// A light: a D3DLIGHT in the object's space, a D3DLIGHT2 in the world but
-/// for its axis.
-#[derive(Clone, Copy, Debug)]
-struct Lamp {
-    law: Law,
-    kind: u32,
-    diffuse: [f32; 4],
-    specular: [f32; 4],
-    position: [f32; 3],
-    /// The way it points, in the object's space, of length 1.
-    axis: [f32; 3],
-    /// The way to it from the object's origin, or against its direction,
-    /// there.
-    from_origin: [f32; 3],
-    range: f32,
-    attenuation: [f32; 3],
-    falloff: f32,
-    /// The cosines of half a spot's inner and outer angles.
-    inner: f32,
-    outer: f32,
-    /// A D3DLIGHT's half-way vector for the whole object.
-    half: [f32; 3],
-}
-
-/// The lights of a draw, in its object's space.
-#[derive(Clone, Debug)]
-pub struct Lamps {
-    lamps: Vec<Lamp>,
-    /// The eye in the world, for the D3DLIGHT2s.
-    eye: [f32; 3],
-    world: Matrix,
-    /// The rows of `world` with a length of 1, which turn a vector of the
-    /// world back.
-    turn: [[f32; 3]; 3],
-    power: f32,
-    specular: bool,
-}
-
-/// A point of the space `m` leads to, in the space it leads from.
-fn back(p: [f32; 3], m: &Matrix, inverse: &[[f32; 3]; 3]) -> [f32; 3] {
-    let from = [p[0] - m[12], p[1] - m[13], p[2] - m[14]];
-    std::array::from_fn(|i| dot(from, inverse[i]))
-}
-
-fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-    std::array::from_fn(|i| a[i] - b[i])
-}
-
-fn sum(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
-    std::array::from_fn(|i| a[i] + b[i])
-}
-
-/// The rows of `m`'s upper left three by three.
-fn rows(m: &Matrix) -> [[f32; 3]; 3] {
-    [0, 4, 8].map(|r| [m[r], m[r + 1], m[r + 2]])
-}
-
-/// The eye's place in the space `m` leads to camera space from, by its
-/// transpose.
-fn eye_by(m: &Matrix) -> [f32; 3] {
-    rows(m).map(|row| -dot(row, [m[12], m[13], m[14]]))
-}
-
-impl Lamps {
-    /// The lights of `l` for an object placed by `world`, seen by `view`.
-    pub fn of(l: &Lighting, world: &Matrix, view: &Matrix) -> Lamps {
-        // The rows of the inverse's transpose, so that a dot product with
-        // one is a step back through the matrix.
-        let inverse = normal_matrix(world);
-        let flat = inverse == [[0.0; 3]; 3];
-        let turn = rows(world).map(normalize);
-        let eye = eye_by(view);
-        // Only its way from the object's origin counts.
-        let eye_there = normalize(eye_by(&multiply(world, view)));
-        let origin = [world[12], world[13], world[14]];
-        let lights = l.lights.iter();
-        let lamps = lights
-            .filter(|light| {
-                !flat || light.law != Law::Light1 || light.kind == LIGHT_DIRECTIONAL
-            })
-            .map(|light| {
-                let first = light.law == Law::Light1;
-                let (position, axis) = if first {
-                    let axis = rows(world).map(|row| dot(light.direction, row));
-                    (back(light.position, world, &inverse), axis)
-                } else {
-                    let axis = turn.map(|row| dot(light.direction, row));
-                    (light.position, axis)
-                };
-                let axis = normalize(axis);
-                let from_origin = match light.kind {
-                    LIGHT_DIRECTIONAL => axis.map(|c| -c),
-                    _ if first => normalize(position),
-                    _ => {
-                        let way = sub(position, origin);
-                        normalize(turn.map(|row| dot(way, row)))
-                    }
-                };
-                Lamp {
-                    law: light.law,
-                    kind: light.kind,
-                    diffuse: light.diffuse,
-                    specular: light.specular,
-                    position,
-                    axis,
-                    from_origin,
-                    range: light.range,
-                    attenuation: light.attenuation,
-                    falloff: if first { 1.0 } else { light.falloff },
-                    inner: math::cos(light.theta / 2.0),
-                    outer: math::cos(light.phi / 2.0),
-                    half: normalize(sum(from_origin, eye_there)),
-                }
-            });
-        Lamps {
-            lamps: lamps.collect(),
-            eye,
-            world: *world,
-            turn,
-            power: l.material.power,
-            specular: l.specular,
-        }
-    }
-
-    /// The light and the highlights that a vertex at `p` with the normal
-    /// `n`, both in the object's space, gets.
-    pub fn light(&self, p: [f32; 3], n: [f32; 3]) -> ([f32; 3], [f32; 3]) {
-        let mut lit = [0.0f32; 3];
-        let mut shine = [0.0f32; 3];
-        let moved = times(p, &rows(&self.world));
-        let there: [f32; 3] = std::array::from_fn(|i| moved[i] + self.world[12 + i]);
-        let turned = |way: [f32; 3]| self.turn.map(|row| dot(way, row));
-        for lamp in &self.lamps {
-            // The way to the light, what the distance leaves of it, and
-            // what a D3DLIGHT's highlight is divided by.
-            let (to, reach, far) = match lamp.kind {
-                LIGHT_DIRECTIONAL | LIGHT_PARALLELPOINT => (lamp.from_origin, 1.0, 1.0),
-                _ => {
-                    let to = if lamp.law == Law::Light1 {
-                        sub(lamp.position, p)
-                    } else {
-                        turned(sub(lamp.position, there))
-                    };
-                    let d = length(to);
-                    let [a0, a1, a2] = lamp.attenuation;
-                    let reach = if lamp.law == Law::Light1 {
-                        let under = a0 + a1 * d + a2 * d * d;
-                        if under > 1.0 { 1.0 / under } else { 1.0 }
-                    } else {
-                        // All of an infinite range is left.
-                        let left = 1.0 - d / lamp.range;
-                        if left.is_nan() || left <= 0.0 {
-                            continue;
-                        }
-                        a0 + a1 * left + a2 * left * left
-                    };
-                    (normalize(to), reach, d)
-                }
-            };
-            let cone = if lamp.kind == LIGHT_SPOT {
-                let rho = -dot(to, lamp.axis);
-                if rho <= lamp.outer {
-                    0.0
-                } else if rho > lamp.inner || lamp.inner <= lamp.outer {
-                    1.0
-                } else {
-                    let share = (rho - lamp.outer) / (lamp.inner - lamp.outer);
-                    math::pow_unit(share, lamp.falloff)
-                }
-            } else {
-                1.0
-            };
-            let factor = reach * cone;
-            let facing = dot(n, to);
-            if factor == 0.0 || factor.is_nan() || facing.is_nan() || facing <= 0.0 {
-                continue;
-            }
-            let factor = factor.clamp(-math::POW_MAX, math::POW_MAX);
-            for (sum, c) in lit.iter_mut().zip(lamp.diffuse) {
-                *sum += c * facing * factor;
-            }
-            if !self.specular {
-                continue;
-            }
-            let (half, share) = if lamp.law == Law::Light1 {
-                (lamp.half, factor / far)
-            } else {
-                let eye = normalize(turned(sub(self.eye, there)));
-                (normalize(sum(to, eye)), factor)
-            };
-            let glint = dot(n, half);
-            if glint > 0.0 && share.is_finite() {
-                let bright = math::pow_unit(glint, self.power) * share;
-                for (sum, c) in shine.iter_mut().zip(lamp.specular) {
-                    *sum += c * bright;
-                }
-            }
-        }
-        (lit, shine)
-    }
-}
-
-/// `lights` as Direct3D 7 would have them, where they light an object
-/// placed by `world` and seen by `view` the same, so that a card can light
-/// it: None where the two differ. A D3DLIGHT's highlights differ. It gives
-/// None for a draw that shows no highlights too, since the answer goes by
-/// nothing that two passes over one surface can differ in, such as the
-/// material: both then go the same way (`Setup::own_lights`).
-pub fn as_seven(lights: &[Light], world: &Matrix, view: &Matrix) -> Option<Vec<Light>> {
-    // A light without a colour, which has no highlights either, adds
-    // nothing.
-    let mut shining = lights
-        .iter()
+/// The lights of a viewport as a draw of an object placed by `world` lights
+/// with them.
+///
+/// - One without a colour, which has no highlights either, adds nothing
+///   and is left out.
+/// - A parallel point light of a D3DLIGHT2 shines on every vertex from
+///   where it is as seen from the object's origin, which is what a
+///   directional one pointing from there to the origin does. No card has
+///   such a kind, so it goes as that.
+pub fn of_draw(lights: Vec<Light>, world: &Matrix) -> Vec<Light> {
+    let origin = [world[12], world[13], world[14]];
+    lights
+        .into_iter()
         .filter(|light| light.diffuse[..3] != [0.0; 3])
-        .peekable();
-    if shining.peek().is_none() {
-        return Some(Vec::new());
-    }
-    // A matrix that turns and moves only keeps lengths and angles.
-    let rigid = |m: &Matrix| {
-        let row = |r: usize| [m[r * 4], m[r * 4 + 1], m[r * 4 + 2]];
-        (0..3).all(|i| (0..=i).all(|j| (dot(row(i), row(j)) - (i == j) as u32 as f32).abs() < 1e-3))
-    };
-    if !rigid(world) || !rigid(view) {
-        return None;
-    }
-    shining
-        .map(|light| {
-            let mut seven = Light {
-                law: Law::Light7,
-                ..*light
-            };
-            match (light.law, light.kind) {
-                (Law::Light7, _) => {}
-                (Law::Light1, _) => return None,
-                // They have no range. What is there needn't be a number,
-                // which a card doesn't take.
-                (Law::Light2, LIGHT_DIRECTIONAL | LIGHT_PARALLELPOINT) => seven.range = f32::MAX,
-                (Law::Light2, _) => {
-                    let [a0, a1, a2] = light.attenuation;
-                    let even = a0 > 0.0 && a1 == 0.0 && a2 == 0.0;
-                    // SetLight takes no such range. The two would light by it
-                    // in ways of their own.
-                    if !even || light.range < 0.0 || light.range.is_nan() {
-                        return None;
-                    }
-                    seven.range = light.range.min(f32::MAX);
-                    seven.attenuation = [1.0 / a0, 0.0, 0.0];
-                }
-            }
-            Some(seven)
+        .map(|light| match (light.law, light.kind) {
+            (Law::Light2, LIGHT_PARALLELPOINT) => Light {
+                kind: LIGHT_DIRECTIONAL,
+                direction: std::array::from_fn(|i| origin[i] - light.position[i]),
+                ..light
+            },
+            _ => light,
         })
         .collect()
 }
 
+/// Whether a card that transforms and lights can light with `lights`
+/// (`of_draw`'s), whatever a draw's own state is: it has
+/// `toadforce::caps::LIGHTS` of them at once, and no parallel point light,
+/// which is left only as a D3DLIGHT's. The answer goes by nothing that two
+/// passes over one surface can differ in, such as the material, so both
+/// then go the same way (`Setup::own_lights`).
+pub fn card_takes(lights: &[Light]) -> bool {
+    const MOST: usize = crate::toadforce::caps::LIGHTS as usize;
+    lights.len() <= MOST && lights.iter().all(|l| l.kind != LIGHT_PARALLELPOINT)
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::super::light;
     use super::super::pipeline::{
-        FVF_NORMAL, FVF_XYZ, IDENTITY, LIGHT_POINT, Layout, Material, Setup, Vertex, color, process,
+        FVF_NORMAL, FVF_XYZ, IDENTITY, LIGHT_POINT, LIGHT_SPOT, Layout, Vertex, color, process,
     };
+    // A ToadForce's own tests of its host light the probe's lines too.
+    pub(crate) use super::super::pipeline::{Lighting, Material, Setup};
     use super::*;
 
     const WORLDS: [Matrix; 4] = [
@@ -306,6 +68,9 @@ mod tests {
         ],
     ];
 
+    const RESULTS: &str =
+        include_str!("../../../../fixtures/probe-d3d-old-lights/results-voodoo3-win98se-86box.txt");
+
     /// The numbers in `text`, whatever is between them.
     fn numbers(text: &str) -> Vec<f32> {
         text.split([' ', ',', ':'])
@@ -313,20 +78,220 @@ mod tests {
             .collect()
     }
 
-    /// The pipeline lights as Windows 98 SE does in the probe's lines of
-    /// lights: D3DLIGHT's and D3DLIGHT2's of every type, attenuation and
-    /// range, on objects that are moved, turned and scaled, with those
-    /// that go the way of Direct3D 7's lights (`as_seven`) among them.
-    /// SetLight refuses those it did there, which leaves the light before.
-    /// Without highlights the diffuse colours stay the same.
-    #[test]
-    fn old_lights_light_as_windows_98_does() {
-        let results = include_str!(
-            "../../../../fixtures/probe-d3d-old-lights/results-voodoo3-win98se-86box.txt"
-        );
-        let (mut checked, mut refused, mut sevens) = (0, 0, 0);
+    /// What one line of the probe lit, and the colours that Windows 98 SE
+    /// gave its vertices.
+    pub(crate) struct Case {
+        pub line: String,
+        /// The object's and the camera's matrices, and the lighting, with
+        /// highlights.
+        pub setup: Setup,
+        /// Each vertex's place and normal.
+        pub vertices: Vec<([f32; 3], [f32; 3])>,
+        /// Each vertex's diffuse and specular colour on Windows, and
+        /// whether its highlight is left out: at the eye, where nothing is
+        /// seen, a point or spot light of D3DLIGHT2 gives none on Windows
+        /// and the emulator gives one.
+        pub want: Vec<(u32, u32, bool)>,
+        /// Where the channels that the line gives are in a colour: the
+        /// first round's lines give the blue alone.
+        pub channels: &'static [u32],
+    }
+
+    impl Case {
+        /// The vertices as the pipeline takes them.
+        fn input(&self) -> Vec<Vertex> {
+            let vertex = |(p, n): &([f32; 3], [f32; 3])| Vertex {
+                position: [p[0], p[1], p[2], 1.0],
+                normal: *n,
+                ..Vertex::default()
+            };
+            self.vertices.iter().map(vertex).collect()
+        }
+
+        /// Whether the colours `got` (diffuse and specular, as D3DCOLORs)
+        /// of the vertices are Windows', to one step of 255. A light that
+        /// isn't there shows as 1 in the second round.
+        pub fn check(&self, got: &[(u32, u32)], by: &str) {
+            assert_eq!(got.len(), self.want.len(), "{}", self.line);
+            for (i, (got, want)) in got.iter().zip(&self.want).enumerate() {
+                let near = |got: u32, want: u32| {
+                    let apart = |&shift: &u32| (got >> shift & 0xFF).abs_diff(want >> shift & 0xFF);
+                    self.channels.iter().all(|shift| apart(shift) <= 1)
+                };
+                let line = &self.line;
+                assert!(
+                    near(got.0, want.0),
+                    "{by}: vertex {i} is {:06X}: {line}",
+                    got.0 & 0xFF_FFFF
+                );
+                assert!(
+                    want.2 || near(got.1, want.1),
+                    "{by}: vertex {i} shines {:06X}: {line}",
+                    got.1 & 0xFF_FFFF
+                );
+            }
+        }
+    }
+
+    /// The vertices of `case` lit by Direct3D's pipeline.
+    fn by_pipeline(setup: &Setup, case: &Case) -> Vec<(u32, u32)> {
+        let layout = Layout::of(FVF_XYZ | FVF_NORMAL).unwrap();
+        let out = process(setup, &case.input(), &layout);
+        out.iter()
+            .map(|v| (color(v.diffuse), color(v.specular)))
+            .collect()
+    }
+
+    /// The commands that give a ToadForce the state of `setup`'s lighting:
+    /// what its HAL sends for a draw of a device before Direct3D 7.
+    pub(crate) fn card_commands(setup: &Setup) -> Vec<Vec<u32>> {
+        use crate::toadforce::level1::{self as card, encode, states};
+        let l = setup.lighting.as_ref().unwrap();
+        let m = &l.material;
+        let material = card::Material {
+            diffuse: m.diffuse,
+            ambient: m.ambient,
+            specular: m.specular,
+            emissive: m.emissive,
+            power: m.power,
+        };
+        let mut commands = Vec::new();
+        let mut send = |build: &dyn Fn(&mut Vec<u32>)| {
+            let mut words = Vec::new();
+            build(&mut words);
+            commands.push(words);
+        };
+        send(&|w| encode::transform(w, card::TRANSFORM_WORLD, &setup.world));
+        send(&|w| encode::transform(w, card::TRANSFORM_VIEW, &setup.view));
+        send(&|w| encode::material(w, &material));
+        send(&|w| encode::ambient(w, &[l.ambient[0], l.ambient[1], l.ambient[2]]));
+        let pairs = [
+            (states::RS_LIGHTING, 1),
+            (states::RS_SPECULARENABLE, l.specular as u32),
+            (states::RS_LOCALVIEWER, l.local_viewer as u32),
+            (states::RS_COLORVERTEX, 0),
+        ];
+        send(&|w| encode::render_state(w, &pairs));
+        for slot in 0..card::LIGHTS {
+            match l.lights.get(slot) {
+                Some(light) => {
+                    send(&|w| encode::light(w, slot as u32, &light.card()));
+                    send(&|w| encode::enable_light(w, slot as u32, true));
+                }
+                None => send(&|w| encode::enable_light(w, slot as u32, false)),
+            }
+        }
+        commands
+    }
+
+    /// The vertices of `case` lit by a ToadForce itself, from the commands
+    /// of its state.
+    fn by_card(setup: &Setup, case: &Case) -> Vec<(u32, u32)> {
+        use crate::toadforce::level1::{self as card, Level1};
+        use crate::toadforce::raster::geometry;
+        use crate::toadforce::raster::vertex::Fvf;
+        assert!(card_takes(&setup.lighting.as_ref().unwrap().lights));
+        let mut state = Level1::default();
+        for words in card_commands(setup) {
+            let opcode = words[0] as u16;
+            let command = card::decode(opcode, &words, 0).expect(&case.line);
+            state.apply(command).expect(&case.line);
+        }
+        let fvf = Fvf::parse(FVF_XYZ | FVF_NORMAL).unwrap();
+        let lit = geometry::Setup::new(&state, &[], &fvf);
+        let each = case.vertices.iter().map(|(p, n)| {
+            let words = [p[0], p[1], p[2], n[0], n[1], n[2]].map(f32::to_bits);
+            let v = lit.vertex(|at| words[at]);
+            (color(v.diffuse), color(v.specular))
+        });
+        each.collect()
+    }
+
+    /// The probe's first lines: vertices at one place whose normals are .5
+    /// to 3 long and turned from the light ("directional" and "point").
+    pub(crate) fn normals() -> Vec<Case> {
+        let mut cases = Vec::new();
+        for line in RESULTS.lines() {
+            if !(line.starts_with("  directional ") || line.starts_with("  point")) {
+                continue;
+            }
+            let (what, colours) = line.split_once(": ").unwrap();
+            let after = |word: &str| -> f32 {
+                let rest = what.split_once(word).unwrap().1.trim_start();
+                rest.split(',').next().unwrap().parse().unwrap()
+            };
+            let grey = [0.5; 4];
+            let light = Light {
+                law: if what.contains("D3DLIGHT2") {
+                    Law::Light2
+                } else {
+                    Law::Light1
+                },
+                diffuse: grey,
+                specular: grey,
+                attenuation: [1.0, 0.0, 0.0],
+                ..Light::default()
+            };
+            let light = if what.contains("point") {
+                Light {
+                    kind: LIGHT_POINT,
+                    position: [0.0, 0.0, -9.5],
+                    range: after("range"),
+                    ..light
+                }
+            } else {
+                Light {
+                    kind: LIGHT_DIRECTIONAL,
+                    direction: [0.0, 0.0, 1.0],
+                    ..light
+                }
+            };
+            let length = after("length");
+            let setup = Setup {
+                lighting: Some(Lighting {
+                    lights: of_draw(vec![light], &IDENTITY),
+                    material: Material {
+                        diffuse: grey,
+                        specular: grey,
+                        power: after("power"),
+                        ..Material::default()
+                    },
+                    specular: true,
+                    local_viewer: true,
+                    ..Lighting::default()
+                }),
+                ..Setup::default()
+            };
+            let (colours, _) = colours.split_once(" | drawn").unwrap();
+            let (mut vertices, mut want) = (Vec::new(), Vec::new());
+            for entry in colours.split(" | ").skip(1) {
+                let words: Vec<&str> = entry.split(' ').collect();
+                let angle = words[0].parse::<f32>().unwrap().to_radians();
+                let normal = [angle.sin() * length, 0.0, -angle.cos() * length];
+                vertices.push(([0.0, 0.0, 0.5], normal));
+                let hex = |word: &str| u32::from_str_radix(word, 16).unwrap();
+                want.push((hex(words[1]), hex(words[2]), false));
+            }
+            cases.push(Case {
+                line: line.to_string(),
+                setup,
+                vertices,
+                want,
+                channels: &[0],
+            });
+        }
+        cases
+    }
+
+    /// The probe's lines of lights: D3DLIGHT's and D3DLIGHT2's of every
+    /// type, attenuation and range, on objects that are moved, turned and
+    /// scaled. SetLight refuses those it did there, which leaves the light
+    /// before: the second number is how many.
+    pub(crate) fn first_round() -> (Vec<Case>, u32) {
+        let mut cases = Vec::new();
+        let mut refused = 0;
         let mut before = Light::default();
-        for line in results.lines() {
+        for line in RESULTS.lines() {
             let line = line.trim();
             let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
             // The second round has tests of its own.
@@ -422,218 +387,51 @@ mod tests {
                 specular: grey,
                 ..light
             }];
-            let (lights, own) = match as_seven(&lights, &WORLDS[world], &IDENTITY) {
-                Some(lights) => (lights, false),
-                None => (lights, true),
-            };
-            sevens += !own as u32;
-            let lit = |specular: bool| Setup {
+            let setup = Setup {
                 world: WORLDS[world],
                 lighting: Some(Lighting {
-                    lights: lights.clone(),
+                    lights: of_draw(lights, &WORLDS[world]),
                     material: Material {
                         diffuse: grey,
                         specular: grey,
                         power,
                         ..Material::default()
                     },
-                    specular,
-                    local_viewer: true,
-                    old: own,
-                    ..Lighting::default()
-                }),
-                ..Setup::default()
-            };
-            let input: Vec<Vertex> = vertices
-                .iter()
-                .map(|(p, n)| Vertex {
-                    position: [p[0], p[1], p[2], 1.0],
-                    normal: *n,
-                    ..Vertex::default()
-                })
-                .collect();
-            let layout = Layout::of(FVF_XYZ | FVF_NORMAL).unwrap();
-            let pairs: Vec<&str> = colours.split(' ').filter(|w| w.contains('/')).collect();
-            assert_eq!(pairs.len(), input.len(), "{line}");
-            let check = |i: usize, got: [f32; 4], want: &str| {
-                let got = (color(got) & 0xFF) as i32;
-                let want = i32::from_str_radix(want, 16).unwrap();
-                assert!((got - want).abs() <= 1, "vertex {i} {got:02X}: {line}");
-            };
-            let shiny = process(&lit(true), &input, &layout);
-            let dull = process(&lit(false), &input, &layout);
-            for (i, (shiny, dull)) in shiny.iter().zip(&dull).enumerate() {
-                let (diffuse, specular) = pairs[i].split_once('/').unwrap();
-                check(i, shiny.diffuse, diffuse);
-                check(i, dull.diffuse, diffuse);
-                check(i, dull.specular, "00");
-                // At the eye, where nothing is seen, a point or spot light
-                // of D3DLIGHT2 gives no highlight. The emulator gives one
-                // there.
-                let at_eye = world == 0 && vertices[i].0 == [0.0; 3];
-                if !(at_eye && !old && matches!(light.kind, LIGHT_POINT | LIGHT_SPOT)) {
-                    check(i, shiny.specular, specular);
-                }
-            }
-            checked += 1;
-        }
-        assert_eq!((checked, refused), (760, 20));
-        assert!(sevens > 0);
-    }
-
-    /// Normals of other lengths than 1 light by as much more, and the
-    /// cosine of a highlight stops at 1, in the lines whose normals turn
-    /// away from the light ("directional" and "point").
-    #[test]
-    fn a_normals_length_counts_as_on_windows_98() {
-        let results = include_str!(
-            "../../../../fixtures/probe-d3d-old-lights/results-voodoo3-win98se-86box.txt"
-        );
-        let mut checked = 0;
-        for line in results.lines() {
-            if !(line.starts_with("  directional ") || line.starts_with("  point")) {
-                continue;
-            }
-            let (what, colours) = line.split_once(": ").unwrap();
-            let after = |word: &str| -> f32 {
-                let rest = what.split_once(word).unwrap().1.trim_start();
-                rest.split(',').next().unwrap().parse().unwrap()
-            };
-            let grey = [0.5; 4];
-            let light = Light {
-                law: if what.contains("D3DLIGHT2") {
-                    Law::Light2
-                } else {
-                    Law::Light1
-                },
-                diffuse: grey,
-                specular: grey,
-                attenuation: [1.0, 0.0, 0.0],
-                ..Light::default()
-            };
-            let light = if what.contains("point") {
-                Light {
-                    kind: LIGHT_POINT,
-                    position: [0.0, 0.0, -9.5],
-                    range: after("range"),
-                    ..light
-                }
-            } else {
-                Light {
-                    kind: LIGHT_DIRECTIONAL,
-                    direction: [0.0, 0.0, 1.0],
-                    ..light
-                }
-            };
-            let length = after("length");
-            let setup = Setup {
-                lighting: Some(Lighting {
-                    lights: vec![light],
-                    material: Material {
-                        diffuse: grey,
-                        specular: grey,
-                        power: after("power"),
-                        ..Material::default()
-                    },
                     specular: true,
                     local_viewer: true,
-                    old: true,
                     ..Lighting::default()
                 }),
                 ..Setup::default()
             };
-            let layout = Layout::of(FVF_XYZ | FVF_NORMAL).unwrap();
-            let (colours, _) = colours.split_once(" | drawn").unwrap();
-            for entry in colours.split(" | ").skip(1) {
-                let words: Vec<&str> = entry.split(' ').collect();
-                let angle = words[0].parse::<f32>().unwrap().to_radians();
-                let vertex = Vertex {
-                    position: [0.0, 0.0, 0.5, 1.0],
-                    normal: [angle.sin() * length, 0.0, -angle.cos() * length],
-                    ..Vertex::default()
-                };
-                let out = process(&setup, &[vertex], &layout);
-                for (got, want) in [(out[0].diffuse, words[1]), (out[0].specular, words[2])] {
-                    let got = color(got) & 0xFF;
-                    let want = u32::from_str_radix(want, 16).unwrap() & 0xFF;
-                    assert!(got.abs_diff(want) <= 1, "{angle} {got:02X}: {line}");
-                }
-                checked += 1;
-            }
+            let pairs: Vec<&str> = colours.split(' ').filter(|w| w.contains('/')).collect();
+            assert_eq!(pairs.len(), vertices.len(), "{line}");
+            let want = pairs.iter().enumerate().map(|(i, pair)| {
+                let (diffuse, specular) = pair.split_once('/').unwrap();
+                let hex = |word: &str| u32::from_str_radix(word, 16).unwrap();
+                let at_eye = world == 0 && vertices[i].0 == [0.0; 3];
+                let none = at_eye && !old && matches!(light.kind, LIGHT_POINT | LIGHT_SPOT);
+                (hex(diffuse), hex(specular), none)
+            });
+            cases.push(Case {
+                line: line.to_string(),
+                want: want.collect(),
+                setup,
+                vertices,
+                channels: &[0],
+            });
         }
-        assert_eq!(checked, 84 * 11);
+        (cases, refused)
     }
 
-    /// SetLight takes what it does there in the lines of the second round
-    /// that try structures, types and ranges ("set").
-    #[test]
-    fn set_light_takes_what_windows_98_takes() {
-        let results = include_str!(
-            "../../../../fixtures/probe-d3d-old-lights/results-voodoo3-win98se-86box.txt"
-        );
-        let mut taken = [0; 2];
-        for line in results.lines().filter(|l| l.starts_with("  set ")) {
-            let (what, result) = line.split_once(": ").unwrap();
-            let n = numbers(what);
-            // SetLight itself looks at the size.
-            if ![76.0, 80.0].contains(&n[0]) {
-                continue;
-            }
-            let takes = light::takes(n[0] as u32, n[1] as u32, n[2]);
-            assert_eq!(takes, result.starts_with("00000000,"), "{line}");
-            taken[takes as usize] += 1;
-        }
-        assert_eq!(taken, [15, 16]);
-    }
-
-    /// A light at 0, 0, -5.
-    fn lamp(law: Law, kind: u32) -> Light {
-        Light {
-            kind,
-            law,
-            diffuse: [1.0; 4],
-            specular: [1.0; 4],
-            position: [0.0, 0.0, -5.0],
-            direction: [0.0, 0.0, 1.0],
-            attenuation: [1.0, 0.0, 0.0],
-            range: 100.0,
-            ..Light::default()
-        }
-    }
-
-    /// An object that its world matrix flattens gets no light of a D3DLIGHT
-    /// that shines from a place, which can't be told in the object's space.
-    /// It gets a directional one's, and a D3DLIGHT2's ("view 0, world 4").
-    #[test]
-    fn a_flattened_object_gets_no_light_of_a_d3dlight_with_a_place() {
-        let lit_by = |law: Law, kind: u32, world: &Matrix| {
-            let l = Lighting {
-                lights: vec![lamp(law, kind)],
-                ..Lighting::default()
-            };
-            Lamps::of(&l, world, &IDENTITY).light([0.0, 0.0, 1.0], [0.0, 0.0, -1.0])
-        };
-        let lit = |law: Law, world: &Matrix| lit_by(law, LIGHT_POINT, world);
-        let mut flat = IDENTITY;
-        flat[5] = 0.0;
-        assert_eq!(lit(Law::Light1, &flat).0, [0.0; 3]);
-        assert_eq!(lit_by(Law::Light1, LIGHT_DIRECTIONAL, &flat).0, [1.0; 3]);
-        assert_eq!(lit(Law::Light1, &IDENTITY).0, [1.0; 3]);
-        assert_eq!(lit(Law::Light2, &flat).0, [1.0; 3]);
-    }
-
-    /// The same for the probe's second round: cameras that turn, move and
-    /// scale, objects that are stretched and flattened ("view", "tilted"),
-    /// normals that turn away from the light but not from the half-way
-    /// vector ("facing"), and up to three lights of both structures with an
+    /// The probe's second round: cameras that turn, move and scale, objects
+    /// that are stretched and flattened ("view", "tilted"), normals that
+    /// turn away from the light but not from the half-way vector
+    /// ("facing"), and up to three lights of both structures with an
     /// ambient light and a material that glows ("lights"). Then narrow
     /// cones of several falloffs ("cone"), and attenuations that give less
-    /// than 0, over an ambient light ("under").
-    #[test]
-    fn old_lights_light_through_cameras_and_together_as_windows_98_does() {
-        let results = include_str!(
-            "../../../../fixtures/probe-d3d-old-lights/results-voodoo3-win98se-86box.txt"
-        );
+    /// than 0, over an ambient light ("under"). With each case is which of
+    /// these six it is.
+    pub(crate) fn second_round() -> Vec<(usize, Case)> {
         let turned = [
             0.8, 0.0, 0.6, 0.0, 0.0, 1.0, 0.0, 0.0, -0.6, 0.0, 0.8, 0.0, 1.0, -2.0, 6.0, 1.0,
         ];
@@ -683,8 +481,8 @@ mod tests {
             specular: [c[0], c[1], c[2], 0.0],
             ..light
         };
-        let mut checked = [0; 6];
-        for line in results.lines() {
+        let mut cases = Vec::new();
+        for line in RESULTS.lines() {
             let line = line.trim();
             let Some((what, colours)) = line.split_once(": ") else {
                 continue;
@@ -787,130 +585,332 @@ mod tests {
             } else {
                 continue;
             };
-            let (lights, old) = match as_seven(&lights, &world, &view) {
-                Some(lights) => (lights, false),
-                None => (lights, true),
-            };
             let setup = Setup {
                 world,
                 view,
                 lighting: Some(Lighting {
-                    lights,
+                    lights: of_draw(lights, &world),
                     material,
                     ambient,
                     specular: true,
                     local_viewer: true,
-                    old,
                     ..Lighting::default()
                 }),
                 ..Setup::default()
             };
-            let input: Vec<Vertex> = vertices
-                .iter()
-                .map(|(p, n)| Vertex {
-                    position: [p[0], p[1], p[2], 1.0],
-                    normal: *n,
-                    ..Vertex::default()
-                })
-                .collect();
-            let layout = Layout::of(FVF_XYZ | FVF_NORMAL).unwrap();
-            let out = process(&setup, &input, &layout);
             let pairs: Vec<&str> = colours.split(' ').filter(|w| w.contains('/')).collect();
-            assert_eq!(pairs.len(), out.len(), "{line}");
-            for (i, (got, want)) in out.iter().zip(pairs).enumerate() {
-                let (diffuse, specular) = want.split_once('/').unwrap();
+            assert_eq!(pairs.len(), vertices.len(), "{line}");
+            let want = pairs.iter().enumerate().map(|(i, pair)| {
+                let (diffuse, specular) = pair.split_once('/').unwrap();
+                let hex = |word: &str| u32::from_str_radix(word, 16).unwrap();
                 // At the eye a point light of D3DLIGHT2 gives no highlight
                 // on Windows.
                 let at_eye = (kind == 2 || kind == 5 && second) && vertices[i].0 == [0.0; 3];
-                let both = [
-                    (got.diffuse, diffuse, false),
-                    (got.specular, specular, at_eye),
-                ];
-                for (got, want, skip) in both {
-                    let got = color(got);
-                    let want = u32::from_str_radix(want, 16).unwrap();
-                    // The light that isn't there shows as 1.
-                    let near =
-                        |shift: u32| (got >> shift & 0xFF).abs_diff(want >> shift & 0xFF) <= 1;
-                    let same = [0, 8, 16].into_iter().all(near);
-                    assert!(same || skip, "vertex {i} {got:08X}, not {want:06X}: {line}");
+                (hex(diffuse), hex(specular), at_eye)
+            });
+            let case = Case {
+                line: line.to_string(),
+                want: want.collect(),
+                setup,
+                vertices: vertices.clone(),
+                channels: &[0, 8, 16],
+            };
+            cases.push((kind, case));
+        }
+        cases
+    }
+
+    /// Whether a ToadForce lights `case` itself: its HAL keeps the draws
+    /// of a viewport with lights the card lacks in the pipeline.
+    pub(crate) fn on_card(case: &Case) -> bool {
+        card_takes(&case.setup.lighting.as_ref().unwrap().lights)
+    }
+
+    /// The pipeline and a ToadForce light as Windows 98 SE does in the
+    /// probe's lines of lights (`first_round`). Without highlights the
+    /// diffuse colours stay the same.
+    #[test]
+    fn old_lights_light_as_windows_98_does() {
+        let (cases, refused) = first_round();
+        let mut on_the_card = 0;
+        for case in &cases {
+            case.check(&by_pipeline(&case.setup, case), "the pipeline");
+            let dull = Setup {
+                lighting: case.setup.lighting.clone().map(|l| Lighting {
+                    specular: false,
+                    ..l
+                }),
+                ..case.setup.clone()
+            };
+            let mut routes = vec![by_pipeline(&dull, case)];
+            if on_card(case) {
+                case.check(&by_card(&case.setup, case), "the card");
+                routes.push(by_card(&dull, case));
+                on_the_card += 1;
+            }
+            for got in routes {
+                for (i, (got, want)) in got.iter().zip(&case.want).enumerate() {
+                    let line = &case.line;
+                    assert!((got.0 & 0xFF).abs_diff(want.0) <= 1, "dull {i}: {line}");
+                    assert_eq!(got.1 & 0xFF_FFFF, 0, "dull {i}: {line}");
                 }
             }
-            checked[kind] += 1;
+        }
+        assert_eq!((cases.len(), refused), (760, 20));
+        // All but a D3DLIGHT's parallel point lights.
+        assert!(on_the_card > 650 && on_the_card < 760, "{on_the_card}");
+    }
+
+    /// Normals of other lengths than 1 light by as much more, and the
+    /// cosine of a highlight stops at 1, in the lines whose normals turn
+    /// away from the light ("directional" and "point").
+    #[test]
+    fn a_normals_length_counts_as_on_windows_98() {
+        let cases = normals();
+        for case in &cases {
+            case.check(&by_pipeline(&case.setup, case), "the pipeline");
+            case.check(&by_card(&case.setup, case), "the card");
+        }
+        let checked: usize = cases.iter().map(|case| case.vertices.len()).sum();
+        assert_eq!(checked, 84 * 11);
+    }
+
+    /// SetLight takes what it does there in the lines of the second round
+    /// that try structures, types and ranges ("set").
+    #[test]
+    fn set_light_takes_what_windows_98_takes() {
+        let mut taken = [0; 2];
+        for line in RESULTS.lines().filter(|l| l.starts_with("  set ")) {
+            let (what, result) = line.split_once(": ").unwrap();
+            let n = numbers(what);
+            // SetLight itself looks at the size.
+            if ![76.0, 80.0].contains(&n[0]) {
+                continue;
+            }
+            let takes = light::takes(n[0] as u32, n[1] as u32, n[2]);
+            assert_eq!(takes, result.starts_with("00000000,"), "{line}");
+            taken[takes as usize] += 1;
+        }
+        assert_eq!(taken, [15, 16]);
+    }
+
+    /// A light at 0, 0, -5.
+    fn lamp(law: Law, kind: u32) -> Light {
+        Light {
+            kind,
+            law,
+            diffuse: [1.0; 4],
+            specular: [1.0; 4],
+            position: [0.0, 0.0, -5.0],
+            direction: [0.0, 0.0, 1.0],
+            attenuation: [1.0, 0.0, 0.0],
+            range: 100.0,
+            ..Light::default()
+        }
+    }
+
+    /// What a vertex at `p` with the normal 0, 0, -1 gets from `light` alone
+    /// on an object placed by `world`.
+    fn lit(light: Light, world: &Matrix, p: [f32; 3]) -> [f32; 4] {
+        let setup = Setup {
+            world: *world,
+            lighting: Some(Lighting {
+                lights: of_draw(vec![light], world),
+                material: Material {
+                    diffuse: [1.0; 4],
+                    ..Material::default()
+                },
+                ..Lighting::default()
+            }),
+            ..Setup::default()
+        };
+        let vertex = Vertex {
+            position: [p[0], p[1], p[2], 1.0],
+            normal: [0.0, 0.0, -1.0],
+            ..Vertex::default()
+        };
+        let layout = Layout::of(FVF_XYZ | FVF_NORMAL).unwrap();
+        process(&setup, &[vertex], &layout)[0].diffuse
+    }
+
+    /// An object that its world matrix flattens gets no light of a D3DLIGHT
+    /// that shines from a place, which can't be told in the object's space.
+    /// It gets a directional one's, and a D3DLIGHT2's ("view 0, world 4").
+    #[test]
+    fn a_flattened_object_gets_no_light_of_a_d3dlight_with_a_place() {
+        let at = [0.0, 0.0, 1.0];
+        let mut flat = IDENTITY;
+        flat[5] = 0.0;
+        let (dark, white) = ([0.0, 0.0, 0.0, 1.0], [1.0; 4]);
+        assert_eq!(lit(lamp(Law::Light1, LIGHT_POINT), &flat, at), dark);
+        assert_eq!(lit(lamp(Law::Light1, LIGHT_DIRECTIONAL), &flat, at), white);
+        assert_eq!(lit(lamp(Law::Light1, LIGHT_POINT), &IDENTITY, at), white);
+        assert_eq!(lit(lamp(Law::Light2, LIGHT_POINT), &flat, at), white);
+    }
+
+    /// The same for the probe's second round (`second_round`).
+    #[test]
+    fn old_lights_light_through_cameras_and_together_as_windows_98_does() {
+        let mut checked = [0; 6];
+        let mut on_the_card = 0;
+        for (kind, case) in &second_round() {
+            case.check(&by_pipeline(&case.setup, case), "the pipeline");
+            if on_card(case) {
+                case.check(&by_card(&case.setup, case), "the card");
+                on_the_card += 1;
+            }
+            checked[*kind] += 1;
         }
         assert_eq!(checked, [154, 16, 36, 16, 60, 20]);
+        assert!(on_the_card > 250, "{on_the_card}");
     }
 
     /// A D3DLIGHT2 with an infinite range lights a scaled object as it does
-    /// one that isn't, and a card gets a range it takes. So it does for a
-    /// directional light, whose range needn't be a number.
+    /// one that isn't.
     #[test]
-    fn a_range_that_is_infinite_or_unused_leaves_the_light() {
+    fn an_infinite_range_leaves_the_light() {
         let endless = Light {
             range: f32::INFINITY,
             ..lamp(Law::Light2, LIGHT_POINT)
         };
-        let l = Lighting {
-            lights: vec![endless],
-            ..Lighting::default()
-        };
-        let lamps = Lamps::of(&l, &WORLDS[3], &IDENTITY);
-        assert_eq!(lamps.light([0.0; 3], [0.0, 0.0, -1.0]).0, [1.0; 3]);
-        let sun = Light {
-            range: f32::NAN,
-            ..lamp(Law::Light2, LIGHT_DIRECTIONAL)
-        };
-        for light in [endless, sun] {
-            let seven = as_seven(&[light], &IDENTITY, &IDENTITY).unwrap();
-            assert_eq!(seven[0].range, f32::MAX);
-        }
-        let point = Light {
-            range: f32::NAN,
-            ..endless
-        };
-        assert!(as_seven(&[point], &IDENTITY, &IDENTITY).is_none());
+        assert_eq!(lit(endless, &WORLDS[3], [0.0; 3]), [1.0; 4]);
     }
 
-    /// Lights go Direct3D 7's way where none has a colour, however the
-    /// object is scaled, and where all are of D3DLIGHT2, fade as Direct3D
-    /// 7's do and light an object that isn't scaled.
+    /// A card gets each light with its model, and finite numbers where the
+    /// program's structure has others in what its kind doesn't go by. A
+    /// D3DLIGHT of a type of its own is a point light.
     #[test]
-    fn only_lights_that_light_the_same_go_direct3d_7s_way() {
-        let scaled = &WORLDS[3];
-        let takes = |light: Light, world: &Matrix| as_seven(&[light], world, &IDENTITY).is_some();
-        assert_eq!(as_seven(&[], scaled, &IDENTITY), Some(vec![]));
+    fn a_card_gets_each_light_as_its_model_and_finite() {
+        use crate::toadforce::level1 as card;
+        let nan = f32::NAN;
+        let junk = Light {
+            range: nan,
+            falloff: nan,
+            theta: nan,
+            phi: nan,
+            ambient: [nan; 4],
+            ..lamp(Law::Light1, LIGHT_POINT)
+        };
+        let finite = |l: &card::Light| {
+            let numbers = [l.range, l.falloff, l.theta, l.phi];
+            let vectors = [l.position, l.direction, l.attenuation].concat();
+            numbers
+                .iter()
+                .chain(&vectors)
+                .chain(&l.ambient)
+                .all(|n| n.is_finite())
+        };
+        for kind in [0, LIGHT_POINT, 5, 6] {
+            let sent = Light { kind, ..junk }.card();
+            assert_eq!((sent.kind, sent.model), (LIGHT_POINT, card::MODEL_THREE));
+            assert!(finite(&sent), "{sent:?}");
+            assert_eq!(sent.position, junk.position);
+        }
+        let sun = Light {
+            kind: LIGHT_DIRECTIONAL,
+            law: Law::Light2,
+            position: [nan; 3],
+            attenuation: [nan; 3],
+            ..junk
+        };
+        let sent = sun.card();
+        assert_eq!(
+            (sent.kind, sent.model),
+            (LIGHT_DIRECTIONAL, card::MODEL_FIVE)
+        );
+        assert!(finite(&sent), "{sent:?}");
+        assert_eq!(sent.direction, sun.direction);
+        // A spot keeps its cone, and a D3DLIGHT2 its range and falloff.
+        let spot = Light {
+            range: 7.0,
+            falloff: 2.0,
+            theta: 0.5,
+            phi: 1.0,
+            ..lamp(Law::Light2, LIGHT_SPOT)
+        };
+        let sent = spot.card();
+        assert_eq!(
+            (sent.range, sent.falloff, sent.theta, sent.phi),
+            (7.0, 2.0, 0.5, 1.0)
+        );
+        let first = Light {
+            law: Law::Light1,
+            ..spot
+        }
+        .card();
+        assert_eq!(
+            (first.range, first.falloff, first.theta, first.phi),
+            (0.0, 0.0, 0.5, 1.0)
+        );
+        // One of Direct3D 7 goes as it is.
+        assert_eq!(
+            lamp(Law::Light7, LIGHT_POINT).card().model,
+            card::MODEL_SEVEN
+        );
+    }
+
+    /// A card lights with up to its count of lights that have a colour. A
+    /// D3DLIGHT2's parallel point light goes as a directional one from
+    /// where it is, and lights the same. A D3DLIGHT's stays what it is,
+    /// which no card lights with.
+    #[test]
+    fn a_draw_gets_the_lights_a_card_can_take() {
+        let world = &WORLDS[2];
         let dark = Light {
             diffuse: [0.0, 0.0, 0.0, 1.0],
             ..lamp(Law::Light1, LIGHT_POINT)
         };
-        assert!(takes(dark, scaled));
-        for kind in LIGHT_POINT..=LIGHT_PARALLELPOINT {
-            assert!(!takes(lamp(Law::Light1, kind), &IDENTITY));
-            assert!(takes(lamp(Law::Light2, kind), &IDENTITY));
-            assert!(!takes(lamp(Law::Light2, kind), scaled));
-        }
-        let point = lamp(Law::Light2, LIGHT_POINT);
-        let attenuation = [1.0, 0.5, 0.0];
-        assert!(!takes(
-            Light {
-                attenuation,
-                ..point
-            },
-            &IDENTITY
-        ));
-        assert!(!takes(
-            Light {
-                range: -1.0,
-                ..point
-            },
-            &IDENTITY
-        ));
-        assert!(takes(
-            Light {
-                range: 0.0,
-                ..point
-            },
-            &IDENTITY
-        ));
+        assert_eq!(of_draw(vec![dark; 3], world), vec![]);
+        let point = lamp(Law::Light1, LIGHT_POINT);
+        assert!(card_takes(&of_draw(vec![point; 8], world)));
+        assert!(!card_takes(&of_draw(vec![point; 9], world)));
+        let mut nine = vec![point; 8];
+        nine.push(dark);
+        assert!(card_takes(&of_draw(nine, world)));
+        let parallel = lamp(Law::Light2, LIGHT_PARALLELPOINT);
+        let as_sun = of_draw(vec![parallel], world);
+        assert_eq!(as_sun[0].kind, LIGHT_DIRECTIONAL);
+        assert!(card_takes(&as_sun));
+        let first = lamp(Law::Light1, LIGHT_PARALLELPOINT);
+        assert!(!card_takes(&of_draw(vec![first], world)));
+        // As a directional light it gives what it gives as it is.
+        let as_it_is = |p: [f32; 3]| {
+            let setup = Setup {
+                world: *world,
+                lighting: Some(Lighting {
+                    lights: vec![parallel],
+                    material: Material {
+                        diffuse: [1.0; 4],
+                        specular: [1.0; 4],
+                        power: 3.0,
+                        ..Material::default()
+                    },
+                    specular: true,
+                    ..Lighting::default()
+                }),
+                ..Setup::default()
+            };
+            let sent = Setup {
+                lighting: setup.lighting.clone().map(|l| Lighting {
+                    lights: as_sun.clone(),
+                    ..l
+                }),
+                ..setup.clone()
+            };
+            let vertex = Vertex {
+                position: [p[0], p[1], p[2], 1.0],
+                normal: [0.3, 0.1, -0.9],
+                ..Vertex::default()
+            };
+            let layout = Layout::of(FVF_XYZ | FVF_NORMAL).unwrap();
+            let lit = |setup: &Setup| {
+                let out = &process(setup, &[vertex], &layout)[0];
+                (out.diffuse, out.specular)
+            };
+            assert_eq!(lit(&setup), lit(&sent));
+            lit(&setup).0
+        };
+        assert!(as_it_is([0.0; 3])[0] > 0.0);
+        as_it_is([2.0, 1.0, -3.0]);
     }
 }

@@ -1810,6 +1810,8 @@ impl ToadForceGl {
     /// The context is current.
     unsafe fn lights(gl: &glow::Context, u: &Uniforms, lights: &gpu::Lights, eye: &[f32; 16]) {
         let lamps = &lights.lamps[..lights.lamps.len().min(8)];
+        // Those of models 1 and 2 come last.
+        let old = lamps.iter().filter(|l| l.model != 0).count();
         let four = |of: &dyn Fn(&gpu::Lamp) -> [f32; 4]| -> Vec<f32> {
             lamps.iter().flat_map(of).collect()
         };
@@ -1825,12 +1827,20 @@ impl ToadForceGl {
         ];
         // SAFETY: the caller's.
         unsafe {
-            gl.uniform_1_i32(u.lights.as_ref(), lamps.len() as i32);
+            gl.uniform_1_i32(u.lights.as_ref(), (lamps.len() - old) as i32);
+            gl.uniform_1_i32(u.lold.as_ref(), old as i32);
             gl.uniform_matrix_4_f32_slice(u.eye.as_ref(), false, eye);
             if !lamps.is_empty() {
                 for (at, values) in u.lamps.iter().zip(&arrays) {
                     gl.uniform_4_f32_slice(at.as_ref(), values);
                 }
+            }
+            if old > 0 {
+                let halves = four(&|l| with(l.half, l.model as f32));
+                gl.uniform_4_f32_slice(u.lhalf.as_ref(), &halves);
+                gl.uniform_matrix_3_f32_slice(u.lobj.as_ref(), false, &lights.object);
+                let [x, y, z] = lights.object_eye;
+                gl.uniform_3_f32(u.leye.as_ref(), x, y, z);
             }
             gl.uniform_4_f32_slice(u.mat.as_ref(), lights.material.as_flattened());
             let [r, g, b] = lights.ambient;

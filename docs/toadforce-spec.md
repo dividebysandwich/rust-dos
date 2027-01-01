@@ -84,6 +84,8 @@ ones that differ from what Direct3D was measured or documented to do:
   `SPECULARENABLE` off for such a draw.
 - `SET_LIGHT` takes any finite numbers. Direct3D 7 refuses some, and its
   device does before the card sees them.
+- A vertex at the eye gets a highlight from a point or spot light of light
+  model 2. Windows 98 SE gives it none. Nothing at the eye is drawn.
 - Vertex fog's distance is the size of the camera-space z, as on Direct3D 8.
   Direct3D 7 takes z as it is. Its device's draws go through the same card.
   Fur Fighters' water has fogged vertices behind the eye: with z as it is,
@@ -881,7 +883,7 @@ rectangle isn't checked against the render target.
 | 22 | falloff |
 | 23 to 25 | attenuation: constant, linear, quadratic |
 | 26, 27 | theta and phi, the angles of a spot's inner and outer cones in radians |
-| 28 | spot model: 0 Direct3D's (two cones and the falloff between them), 1 OpenGL's (the cosine of the angle to the power of the falloff, nothing outside phi) |
+| 28 | bits 0 to 7, the spot model: 0 Direct3D's (two cones and the falloff between them), 1 OpenGL's (the cosine of the angle to the power of the falloff, nothing outside phi). Bits 8 to 15, the light model: 0 Direct3D 7's and 8's, 1 Direct3D 3's `D3DLIGHT`, 2 Direct3D 5's `D3DLIGHT2`. Light models 1 and 2 go with spot model 0 only. The other bits are 0 |
 
 Setting a light doesn't turn it on.
 
@@ -1249,6 +1251,72 @@ two-sided quads and polygons itself.
 `COLORVERTEX_FACES` says which sides take a vertex's colour where a
 material source names one: bit 0 the front, bit 1 the back. The other
 side has its material's colour.
+
+**Light models 1 and 2.** What is above is light model 0. The devices
+before Direct3D 7 light with `D3DLIGHT` (Direct3D 3) and `D3DLIGHT2`
+(Direct3D 5), whose light fades and shines by other rules. Direct3D's
+runtime lit with them on the processor, on every card of their time. This
+card has them as light models, so that a driver can leave such a draw to
+it. The rules are what Windows 98 SE's DirectX 7 gives
+(`fixtures/probe-d3d-old-lights`), and a draw's lights can be of any mix
+of the three models.
+
+A light of model 1 or 2 shines where the object is. With W the world
+matrix 0, W3 its upper three rows and columns, and t its fourth row:
+
+- N is the normal as the vertex has it. No matrix takes it anywhere, and
+  `NORMALIZENORMALS` leaves it, so a normal longer than 1 lights by as
+  much more. With `VERTEXBLEND` above 0 these lights still go by world
+  matrix 0 alone.
+- The light has no ambient colour, and `LOCALVIEWER` counts for nothing.
+- The eye's place is the view matrix's fourth row through the transpose
+  of its upper three rows and columns, with the sign turned. That is
+  where the eye is for a matrix that turns and moves only, and Direct3D
+  takes it so for one that scales too.
+- A light adds nothing where its f is 0 or no number, or where N . L
+  isn't above 0. An f below 0 takes light away. f is no less than -10^18
+  and no more than 10^18. It adds specular light only where N . H is above
+  0 too. The sums go into the formulas above, and the result is limited
+  and rounded as there.
+
+Model 1 (`D3DLIGHT`) is worked out in the object's space:
+
+- Its place P is (position - t) through the inverse of W3, and its axis
+  is W3 times the direction (the direction through W3's transpose),
+  brought to a length of 1. Where W3 has no inverse (as for a normal
+  above), only a directional light lights.
+- L is from the vertex, as its layout has it, to P, with d the distance
+  between them; for a directional light it is the opposite of the axis.
+- It has no range. A point or spot light's f is 1 / (a0 + a1 * d + a2 * d
+  * d) where that sum is above 1, and 1 where it isn't, sums of 0 and
+  below included.
+- A spot's f is multiplied by 0 where rho is at most cos(phi / 2), by 1
+  where it is above cos(theta / 2) or theta isn't below phi, and by (rho -
+  cos(phi / 2)) / (cos(theta / 2) - cos(phi / 2)) between, whatever its
+  falloff.
+- H is one vector for the whole draw: the direction from the object's
+  origin to P (for a directional light, the opposite of the axis) plus
+  the direction from the origin to the eye, brought to a length of 1. The
+  eye's place in the object's space is taken as above, from W times the
+  view matrix. A point or spot light's specular light is divided by d.
+
+Model 2 (`D3DLIGHT2`) is worked out where the vertex is in the world, p *
+W3 + t, and a direction there is then turned back by T, the rows of W3
+each brought to a length of 1 (v times T's transpose):
+
+- L is T (position - vertex) brought to a length of 1, and d its length
+  before that. For a directional light L is the opposite of the axis,
+  which is T times the direction, brought to a length of 1.
+- With n = 1 - d / range, a point or spot light adds nothing where n
+  isn't above 0, and its f is a0 + a1 * n + a2 * n * n. A range of 0
+  leaves no light.
+- A spot's cone is spot model 0's, with the falloff.
+- H is L plus T (eye - vertex) brought to a length of 1, both brought to
+  a length of 1 again, for each vertex.
+
+The values a light of its model and kind doesn't go by (a model 1 light's
+range and falloff, a directional light's position and attenuation, the
+angles of a light that is no spot) count for nothing.
 
 The card's lighting is Direct3D's, and an OpenGL driver gets
 OpenGL 1.1's from it except in these, which no game is known to draw

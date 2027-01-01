@@ -230,6 +230,13 @@ fn at_the_end(text: &str, line: &str) -> String {
 /// length 1 after `u_normals` took them to camera space. The powers
 /// are the host's `pow`, where the card has its own series.
 ///
+/// After those come `u_lold` lights of models 1 and 2 (`light::Old`), in
+/// the same arrays: `u_lpos` and `u_laxis` have their place and axis where
+/// the object is, `u_lhalf` model 1's half-way vector and the model,
+/// `u_lobj` takes the vertex's place to where model 2's lamps are, and
+/// `u_leye` is the eye there. They go by the place and the normal as the
+/// vertex has them.
+///
 /// A slot whose coordinates are made, from the vertex's place or
 /// normal in camera space (`u_tgen`, the `D3DTSS_TCI_` mode), or that
 /// go through a texture matrix (`u_tmat`, of `u_tcount` numbers, 0 for
@@ -257,6 +264,10 @@ uniform vec4 u_lspecular[8];
 uniform vec4 u_lambient[8];
 uniform vec4 u_latt[8];
 uniform vec4 u_lcone[8];
+uniform int u_lold;
+uniform vec4 u_lhalf[8];
+uniform mat3 u_lobj;
+uniform vec3 u_leye;
 uniform vec4 u_mat[4];
 uniform vec4 u_lmisc;
 uniform ivec4 u_lsrc;
@@ -300,8 +311,71 @@ vec3 unit(vec3 a) {
 vec4 source(int from, vec4 material, vec4 diffuse, vec4 specular) {
     return from == 1 ? diffuse : from == 2 ? specular : material;
 }
-// `Lighting::light` for the vertex at `eye` with the normal `n`.
-void light(vec3 eye, vec3 n, vec4 own_diffuse, vec4 own_specular) {
+// `light::Old::add` for the vertex at `p` with the normal `n`, as its
+// layout has them.
+void light_old(vec3 p, vec3 n, inout vec3 lit, inout vec3 shine) {
+    vec3 q = u_lobj * p;
+    for (int i = u_lights; i < u_lights + u_lold; i++) {
+        bool first = u_lhalf[i].w == 1.0;
+        vec3 axis = u_laxis[i].xyz;
+        vec3 to = -axis;
+        float reach = 1.0;
+        float far = 1.0;
+        if (u_lpos[i].w != 3.0) {
+            to = u_lpos[i].xyz - (first ? p : q);
+            float d = length(to);
+            vec3 a = u_latt[i].xyz;
+            if (first) {
+                float under = a.x + a.y * d + a.z * d * d;
+                reach = under > 1.0 ? 1.0 / under : 1.0;
+            } else {
+                float left = 1.0 - d / u_laxis[i].w;
+                if (!(left > 0.0)) {
+                    continue;
+                }
+                reach = a.x + a.y * left + a.z * left * left;
+            }
+            to = unit(to);
+            far = d;
+        }
+        float cone = 1.0;
+        if (u_lpos[i].w == 2.0) {
+            float rho = -dot(to, axis);
+            float inner = u_lcone[i].x;
+            float outer = u_lcone[i].y;
+            if (rho <= outer) {
+                cone = 0.0;
+            } else if (rho > inner || inner <= outer) {
+                cone = 1.0;
+            } else {
+                cone = pow_unit((rho - outer) / (inner - outer), u_ldiffuse[i].w);
+            }
+        }
+        float factor = reach * cone;
+        float facing = dot(n, to);
+        if (factor == 0.0 || isnan(factor) || !(facing > 0.0)) {
+            continue;
+        }
+        factor = clamp(factor, -1.0e18, 1.0e18);
+        lit += u_ldiffuse[i].xyz * facing * factor;
+        if (u_lflags.x == 0) {
+            continue;
+        }
+        vec3 h = u_lhalf[i].xyz;
+        float share = factor / far;
+        if (!first) {
+            h = unit(to + unit(u_leye - q));
+            share = factor;
+        }
+        float glint = dot(n, h);
+        if (glint > 0.0 && !isnan(share) && !isinf(share)) {
+            shine += u_lspecular[i].xyz * (pow_unit(glint, u_lmisc.w) * share);
+        }
+    }
+}
+// `Lighting::light` for the vertex at `eye` with the normal `n`, whose
+// place and normal are `p` and `own` as its layout has them.
+void light(vec3 eye, vec3 n, vec3 p, vec3 own, vec4 own_diffuse, vec4 own_specular) {
     vec4 m_diffuse = source(u_lsrc.x, u_mat[0], own_diffuse, own_specular);
     vec4 m_specular = source(u_lsrc.y, u_mat[1], own_diffuse, own_specular);
     vec4 m_ambient = source(u_lsrc.z, u_mat[2], own_diffuse, own_specular);
@@ -364,6 +438,9 @@ void light(vec3 eye, vec3 n, vec4 own_diffuse, vec4 own_specular) {
                 shine += u_lspecular[i].xyz * pow_unit(glint, u_lmisc.w) * factor;
             }
         }
+    }
+    if (u_lold > 0) {
+        light_old(p, own, lit, shine);
     }
     vec3 d = m_emissive.rgb + m_ambient.rgb * ambient + m_diffuse.rgb * lit;
     vec3 s = vec3(0.0);
@@ -450,7 +527,7 @@ void main() {
         if (u_lflags.w != 0) {
             n = unit(n);
         }
-        light(e, n, v_diffuse / 255.0, v_specular / 255.0);
+        light(e, n, a_pos.xyz, a_normal, v_diffuse / 255.0, v_specular / 255.0);
     }
     if (u_vfog.w != 0.0) {
         float d = u_vfog.w >= 4.0 ? length(e) : abs(e.z);
@@ -1209,6 +1286,12 @@ pub struct Uniforms {
     /// `u_lpos`, `u_laxis`, `u_ldiffuse`, `u_lspecular`, `u_lambient`,
     /// `u_latt` and `u_lcone`.
     pub lamps: [Option<glow::UniformLocation>; 7],
+    /// `u_lold`, `u_lhalf`, `u_lobj` and `u_leye`, of the lights of
+    /// models 1 and 2.
+    pub lold: Option<glow::UniformLocation>,
+    pub lhalf: Option<glow::UniformLocation>,
+    pub lobj: Option<glow::UniformLocation>,
+    pub leye: Option<glow::UniformLocation>,
     pub mat: Option<glow::UniformLocation>,
     pub lmisc: Option<glow::UniformLocation>,
     pub lsrc: Option<glow::UniformLocation>,
@@ -1264,6 +1347,10 @@ impl Locations for Uniforms {
                 lights: at("u_lights"),
                 lamps: ["lpos", "laxis", "ldiffuse", "lspecular", "lambient", "latt", "lcone"]
                     .map(|name| at(&format!("u_{name}"))),
+                lold: at("u_lold"),
+                lhalf: at("u_lhalf"),
+                lobj: at("u_lobj"),
+                leye: at("u_leye"),
                 mat: at("u_mat"),
                 lmisc: at("u_lmisc"),
                 lsrc: at("u_lsrc"),

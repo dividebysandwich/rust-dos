@@ -2417,8 +2417,7 @@ fn can_transform(d: &Device, setup: &Setup, layout: &Layout) -> bool {
         .all(|matrix| finite(matrix));
     let lighting = setup.lighting.as_ref().is_none_or(|l| {
         let m = &l.material;
-        !l.old
-            && l.lights.len() <= LIGHTS
+        l.lights.len() <= LIGHTS
             && finite(&[m.diffuse, m.ambient, m.specular, m.emissive].concat())
             && m.power.is_finite()
             && l.lights.iter().all(|light| {
@@ -3109,6 +3108,72 @@ mod tests {
         };
         assert!(takes(false));
         assert!(!takes(true));
+    }
+
+    /// The card lights with a D3DLIGHT and a D3DLIGHT2 itself, as its light
+    /// models 1 and 2, on an object scaled in any way, and gets each in a
+    /// command that says which it is. The numbers that such a light doesn't
+    /// go by needn't be numbers. A D3DLIGHT's parallel point light stays
+    /// the pipeline's.
+    #[test]
+    fn the_card_lights_with_the_lights_before_direct3d_7() {
+        use pipeline::{Law, Lighting};
+        let layout = Layout::of(pipeline::FVF_VERTEX).unwrap();
+        let mut d = Device::new(3, 0, 0, 0, 2);
+        *d.view_set = true;
+        let light = |law: Law, kind: u32| pipeline::Light {
+            law,
+            kind,
+            diffuse: [1.0; 4],
+            position: [1.0, 2.0, 3.0],
+            direction: [0.0, 0.0, 1.0],
+            attenuation: [1.0, 0.0, 0.0],
+            range: if law == Law::Light1 { f32::NAN } else { 50.0 },
+            falloff: if law == Law::Light1 { f32::NAN } else { 1.0 },
+            theta: 0.5,
+            phi: 1.0,
+            ..pipeline::Light::default()
+        };
+        let mut stretched = pipeline::IDENTITY;
+        stretched[5] = 3.0;
+        let setup = |lights: Vec<pipeline::Light>| Setup {
+            world: stretched,
+            lighting: Some(Lighting {
+                lights,
+                ..Lighting::default()
+            }),
+            ..Setup::default()
+        };
+        let old = vec![
+            light(Law::Light1, pipeline::LIGHT_POINT),
+            light(Law::Light1, pipeline::LIGHT_SPOT),
+            light(Law::Light1, pipeline::LIGHT_GLSPOT),
+            light(Law::Light2, pipeline::LIGHT_SPOT),
+            light(Law::Light2, pipeline::LIGHT_DIRECTIONAL),
+        ];
+        assert!(can_transform(&d, &setup(old.clone()), &layout));
+        let parallel = light(Law::Light1, pipeline::LIGHT_PARALLELPOINT);
+        assert!(!can_transform(&d, &setup(vec![parallel]), &layout));
+        // What the card is sent.
+        let mut words = Vec::new();
+        let mut sent = Sent::reset();
+        let lights: Vec<Light> = old.iter().map(|light| light.card()).collect();
+        send_lights(&mut words, &mut sent.geometry, &lights);
+        let commands: Vec<&[u32]> = words.chunks(29).take(old.len()).collect();
+        let models: Vec<(u32, u32)> = commands.iter().map(|c| (c[2], c[28])).collect();
+        let (three, five) = (level1::MODEL_THREE << 8, level1::MODEL_FIVE << 8);
+        let kinds = [
+            (level1::LIGHT_POINT, three),
+            (level1::LIGHT_SPOT, three),
+            (level1::LIGHT_POINT, three),
+            (level1::LIGHT_SPOT, five),
+            (level1::LIGHT_DIRECTIONAL, five),
+        ];
+        assert_eq!(models, kinds);
+        for command in commands {
+            let opcode = command[0] as u16;
+            assert!(level1::decode(opcode, command, 0).is_ok(), "{command:X?}");
+        }
     }
 
     #[test]

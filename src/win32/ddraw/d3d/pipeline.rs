@@ -428,7 +428,7 @@ pub const CLIP_GEN0: u32 = 0x40;
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Light {
     /// D3DLIGHT_POINT 1, SPOT 2, DIRECTIONAL 3, PARALLELPOINT 4 (and
-    /// Direct3D 3's GLSPOT 5, which only `old_light` lights with).
+    /// Direct3D 3's GLSPOT 5, which is a point light of a D3DLIGHT).
     pub kind: u32,
     pub diffuse: [f32; 4],
     pub specular: [f32; 4],
@@ -445,7 +445,8 @@ pub struct Light {
 
 /// How a light fades and shines: Direct3D 7's D3DLIGHT7 and Direct3D 8's
 /// lights, or in the ways of Direct3D 3's D3DLIGHT and Direct3D 5's
-/// D3DLIGHT2 (`old_light`).
+/// D3DLIGHT2, which are a ToadForce's light models 1 and 2
+/// (`toadforce::raster::light::Old`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Law {
     Light1,
@@ -464,7 +465,7 @@ impl Light {
     /// The light as a ToadForce has one: its lighting is the
     /// pipeline's too (`lighting`), and the card's HAL sends it this.
     pub fn card(&self) -> card::Light {
-        card::Light {
+        let light = card::Light {
             kind: self.kind,
             diffuse: self.diffuse,
             specular: self.specular,
@@ -477,6 +478,43 @@ impl Light {
             theta: self.theta,
             phi: self.phi,
             spot_model: 0,
+            model: card::MODEL_SEVEN,
+        };
+        let first = match self.law {
+            Law::Light7 => return light,
+            Law::Light1 => true,
+            Law::Light2 => false,
+        };
+        // A D3DLIGHT of a type that isn't one of the other three's is a
+        // point light.
+        let kind = match self.kind {
+            LIGHT_SPOT | LIGHT_DIRECTIONAL | LIGHT_PARALLELPOINT => self.kind,
+            _ if first => LIGHT_POINT,
+            kind => kind,
+        };
+        // The numbers that a light of its model and kind doesn't go by
+        // needn't be numbers in a program's structure, and a card takes
+        // only finite ones: they go as 0.
+        let spot = kind == LIGHT_SPOT;
+        let placed = kind != LIGHT_DIRECTIONAL;
+        let points = spot || kind == LIGHT_DIRECTIONAL;
+        let used = |on: bool, v: f32| if on { v } else { 0.0 };
+        card::Light {
+            kind,
+            ambient: [0.0; 4],
+            position: self.position.map(|v| used(placed, v)),
+            direction: self.direction.map(|v| used(points, v)),
+            range: used(placed && !first, self.range),
+            falloff: used(spot && !first, self.falloff),
+            attenuation: self.attenuation.map(|v| used(placed, v)),
+            theta: used(spot, self.theta),
+            phi: used(spot, self.phi),
+            model: if first {
+                card::MODEL_THREE
+            } else {
+                card::MODEL_FIVE
+            },
+            ..light
         }
     }
 }
@@ -504,9 +542,6 @@ pub struct Lighting {
     /// for each of diffuse, specular, ambient and emissive (`MCS_`).
     pub color_vertex: bool,
     pub sources: [u32; 4],
-    /// Whether the lights light as those before Direct3D 7 do, in the
-    /// object's space (`old_light`), which a card doesn't.
-    pub old: bool,
 }
 
 /// D3DFOG_ modes.
@@ -635,7 +670,7 @@ pub struct Setup {
     pub planes: Vec<[f32; 4]>,
     pub lighting: Option<Lighting>,
     /// Whether the viewport of a device before Direct3D 7 has lights that a
-    /// card can't light the object with where it is (`old_light::as_seven`).
+    /// card can't light with (`old_light::card_takes`).
     /// It says so for a draw without lighting too: a second pass over a
     /// surface is often one, and meets the depths of the first only where
     /// the pipeline transforms both.
@@ -1103,9 +1138,11 @@ impl Rasterizer for Counter {
 /// the pipeline kept the draw.
 fn lighting(l: &Lighting, setup: &Setup, world_view: &Matrix) -> card_light::Lighting {
     let origin = point([0.0; 3], world_view);
+    let seven = |light: &&Light| light.law == Law::Light7;
     let lamps = l
         .lights
         .iter()
+        .filter(seven)
         .map(|light| match light.kind {
             // A parallel point light shines on every vertex from where
             // it is as seen from the object's origin.
@@ -1116,6 +1153,9 @@ fn lighting(l: &Lighting, setup: &Setup, world_view: &Matrix) -> card_light::Lig
             _ => card_light::Lamp::new(&light.card(), &setup.view),
         })
         .collect();
+    // Those of a D3DLIGHT or a D3DLIGHT2 shine where the object is.
+    let old = l.lights.iter().filter(|light| !seven(light));
+    let old = card_light::Old::of(old.map(Light::card), &setup.world, &setup.view);
     let m = &l.material;
     let material = card::Material {
         diffuse: m.diffuse,
@@ -1129,6 +1169,7 @@ fn lighting(l: &Lighting, setup: &Setup, world_view: &Matrix) -> card_light::Lig
     let own = l.color_vertex;
     card_light::Lighting::of(
         lamps,
+        old,
         material,
         [l.ambient[0], l.ambient[1], l.ambient[2]],
         l.specular,
@@ -1152,8 +1193,6 @@ pub fn process(setup: &Setup, input: &[Vertex], layout: &Layout) -> Vec<Processe
         .lighting
         .as_ref()
         .map(|l| lighting(l, setup, &placer.world_view));
-    let old = setup.lighting.as_ref().filter(|l| l.old);
-    let old = old.map(|l| super::old_light::Lamps::of(l, &setup.world, &setup.view));
     let tween = match setup.blend {
         Some(Blend::Tween(f)) => Some(f),
         _ => None,
@@ -1187,14 +1226,8 @@ pub fn process(setup: &Setup, input: &[Vertex], layout: &Layout) -> Vec<Processe
             match &lighting {
                 Some(l) => {
                     let own = (v.diffuse.map(rgba), v.specular.map(rgba));
-                    let (d, s) = match &old {
-                        Some(lamps) => {
-                            let [x, y, z, _] = v.position;
-                            let (lit, shine) = lamps.light([x, y, z], v.normal);
-                            l.coloured(l.ambient(), lit, shine, own.0, own.1, false)
-                        }
-                        None => l.light(eye, n, own.0, own.1, false),
-                    };
+                    let [x, y, z, _] = v.position;
+                    let (d, s) = l.light(eye, n, [x, y, z], v.normal, own.0, own.1, false);
                     out.diffuse = d;
                     out.specular = s;
                 }
@@ -3841,6 +3874,7 @@ mod tests {
                 .iter()
                 .map(|l| card_light::Lamp::new(&l.card(), &identity))
                 .collect(),
+            None,
             crate::toadforce::level1::Material {
                 diffuse: material.diffuse,
                 ambient: material.ambient,
@@ -3853,7 +3887,8 @@ mod tests {
             true,
             [card_light::Source::Material; 4],
         );
-        let (diffuse, specular) = card.light([0.3, -0.2, 1.5], [0.2, -0.3, -0.9], None, None, false);
+        let (eye, n) = ([0.3, -0.2, 1.5], [0.2, -0.3, -0.9]);
+        let (diffuse, specular) = card.light(eye, n, eye, n, None, None, false);
         assert_eq!(out[0].diffuse, diffuse);
         assert_eq!(out[0].specular[..3], specular[..3]);
         // Both lights reach it, and the highlight is there.

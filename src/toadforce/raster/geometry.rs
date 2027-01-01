@@ -608,11 +608,13 @@ impl Setup {
         };
         match &self.lighting {
             Some(lighting) => {
+                let place = [p[0], p[1], p[2]];
                 (v.diffuse, v.specular) =
-                    lighting.light(eye, normal, own_diffuse, own_specular, false);
+                    lighting.light(eye, normal, place, n, own_diffuse, own_specular, false);
                 if self.two_sided != 0 {
-                    let turned = normal.map(|c| -c);
-                    let (d, s) = lighting.light(eye, turned, own_diffuse, own_specular, true);
+                    let (turned, own) = (normal.map(|c| -c), n.map(|c| -c));
+                    let (d, s) =
+                        lighting.light(eye, turned, place, own, own_diffuse, own_specular, true);
                     v.back = [d, s];
                 }
             }

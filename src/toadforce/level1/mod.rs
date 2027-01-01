@@ -136,22 +136,87 @@ pub struct Light {
     /// A spot light's formula: 0 Direct3D's (two cones and a falloff),
     /// 1 OpenGL's (the cosine to the power `falloff`, cut off at `phi`).
     pub spot_model: u32,
+    /// How the light fades and shines: `MODEL_SEVEN`, `MODEL_THREE` or
+    /// `MODEL_FIVE`.
+    pub model: u32,
 }
 
-crate::state_fields!(Light {
-    kind,
-    diffuse,
-    specular,
-    ambient,
-    position,
-    direction,
-    range,
-    falloff,
-    attenuation,
-    theta,
-    phi,
-    spot_model,
-});
+/// The light models: Direct3D 7's and 8's lights, which OpenGL's are made
+/// of too, Direct3D 3's D3DLIGHT and Direct3D 5's D3DLIGHT2 ("Lighting" in
+/// chapter 9 of `docs/toadforce-spec.md`).
+pub const MODEL_SEVEN: u32 = 0;
+pub const MODEL_THREE: u32 = 1;
+pub const MODEL_FIVE: u32 = 2;
+
+impl Light {
+    /// The last word of `SET_LIGHT`: the spot model in bits 0 to 7 and the
+    /// light model in bits 8 to 15.
+    pub fn models(&self) -> u32 {
+        self.spot_model | self.model << 8
+    }
+
+    /// The spot model and the light model of `SET_LIGHT`'s last word, or
+    /// None for a word it doesn't take. The lights of Direct3D 3 and 5
+    /// have cones of their own, so they go with spot model 0 only.
+    pub fn models_of(word: u32) -> Option<(u32, u32)> {
+        let (spot_model, model) = (word & 0xFF, word >> 8);
+        let known = spot_model <= 1 && model <= MODEL_FIVE;
+        (known && (model == MODEL_SEVEN || spot_model == 0)).then_some((spot_model, model))
+    }
+}
+
+/// A light is saved with its two models in one word, as `SET_LIGHT` has
+/// them: the word was the spot model alone before there were light
+/// models, which is what a state from then holds.
+impl crate::savestate::State for Light {
+    fn save(&self, w: &mut crate::savestate::Writer) {
+        let Light {
+            kind,
+            diffuse,
+            specular,
+            ambient,
+            position,
+            direction,
+            range,
+            falloff,
+            attenuation,
+            theta,
+            phi,
+            spot_model: _,
+            model: _,
+        } = self;
+        kind.save(w);
+        diffuse.save(w);
+        specular.save(w);
+        ambient.save(w);
+        position.save(w);
+        direction.save(w);
+        range.save(w);
+        falloff.save(w);
+        attenuation.save(w);
+        theta.save(w);
+        phi.save(w);
+        self.models().save(w);
+    }
+
+    fn load(&mut self, r: &mut crate::savestate::Reader) -> crate::savestate::Result<()> {
+        self.kind.load(r)?;
+        self.diffuse.load(r)?;
+        self.specular.load(r)?;
+        self.ambient.load(r)?;
+        self.position.load(r)?;
+        self.direction.load(r)?;
+        self.range.load(r)?;
+        self.falloff.load(r)?;
+        self.attenuation.load(r)?;
+        self.theta.load(r)?;
+        self.phi.load(r)?;
+        let mut models = 0u32;
+        models.load(r)?;
+        (self.spot_model, self.model) = (models & 0xFF, models >> 8);
+        Ok(())
+    }
+}
 
 /// A depth buffer: as wide and high as the colour surface it goes with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -549,8 +614,9 @@ pub fn decode(opcode: u16, words: &[u32], memory: u32) -> Result<Command<'_>, Er
             let slot = below(words[1], LIGHTS)?;
             let kind = words[2];
             let v: [f32; 25] = floats(&words[3..28])?;
-            let spot_model = words[28];
-            if !(LIGHT_POINT..=LIGHT_DIRECTIONAL).contains(&kind) || spot_model > 1 {
+            let models = Light::models_of(words[28]).ok_or(Error::BadValue)?;
+            let (spot_model, model) = models;
+            if !(LIGHT_POINT..=LIGHT_DIRECTIONAL).contains(&kind) {
                 return Err(Error::BadValue);
             }
             let four = |at: usize| [v[at], v[at + 1], v[at + 2], v[at + 3]];
@@ -570,6 +636,7 @@ pub fn decode(opcode: u16, words: &[u32], memory: u32) -> Result<Command<'_>, Er
                     theta: v[23],
                     phi: v[24],
                     spot_model,
+                    model,
                 },
             }
         }
@@ -1187,7 +1254,7 @@ pub mod encode {
         out.extend([l.range, l.falloff].map(f32::to_bits));
         out.extend(l.attenuation.map(f32::to_bits));
         out.extend([l.theta, l.phi].map(f32::to_bits));
-        out.push(l.spot_model);
+        out.push(l.models());
     }
 
     pub fn enable_light(out: &mut Vec<u32>, slot: u32, on: bool) {

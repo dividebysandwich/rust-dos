@@ -1,14 +1,18 @@
 //! Lighting: a vertex's diffuse and specular colours from the material
 //! and the lights that are on ("Lighting" in chapter 9 of
-//! `docs/toadforce-spec.md`). It is worked out in camera space.
+//! `docs/toadforce-spec.md`). It is worked out in camera space, but for
+//! the lights of models 1 and 2 (`Old`), which shine where the object is.
 
-use super::geometry::{Matrix, direction, dot, length, normalize, transform};
+use super::geometry::{
+    Matrix, direction, dot, length, multiply, normal_matrix, normalize, times, transform,
+};
 use super::math;
 use super::vertex::Fvf;
 use crate::toadforce::gpu;
 use crate::toadforce::level1::states::*;
 use crate::toadforce::level1::{
-    LIGHT_DIRECTIONAL, LIGHT_SPOT, LIGHTS, Level1, Light, Material, TRANSFORM_VIEW,
+    LIGHT_DIRECTIONAL, LIGHT_SPOT, LIGHTS, Level1, Light, MODEL_SEVEN, MODEL_THREE, Material,
+    TRANSFORM_VIEW, TRANSFORM_WORLD,
 };
 
 /// A light that is on, in camera space.
@@ -67,6 +71,229 @@ fn pointing(way: [f32; 3]) -> [f32; 3] {
     }
 }
 
+/// Direct3D's parallel point light as a light's kind: the card has no
+/// such kind and its own commands never make one. `Old::of` takes it from
+/// Direct3D's pipeline, as `Lamp::shining_from` does for model 0.
+pub const PARALLEL_POINT: u32 = 4;
+
+/// A light of model 1 or 2 that is on, where the draw's object is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct OldLamp {
+    /// `MODEL_THREE` or `MODEL_FIVE`.
+    model: u32,
+    /// `LIGHT_POINT`, `LIGHT_SPOT` or `LIGHT_DIRECTIONAL`.
+    kind: u32,
+    diffuse: [f32; 4],
+    specular: [f32; 4],
+    /// Where it is: in the object's space for model 1. For model 2 the
+    /// way to it from the object's origin in the world, turned back by the
+    /// world matrix's rows of length 1.
+    place: [f32; 3],
+    /// The way it points there, of length 1.
+    axis: [f32; 3],
+    range: f32,
+    attenuation: [f32; 3],
+    falloff: f32,
+    /// The cosines of half a spot's inner and outer angles.
+    inner: f32,
+    outer: f32,
+    /// Model 1's half-way vector for the whole object.
+    half: [f32; 3],
+}
+
+/// The lights of models 1 and 2 of a draw, which are Direct3D 3's
+/// D3DLIGHT and Direct3D 5's D3DLIGHT2 as Windows 98 SE lights with them
+/// (fixtures/probe-d3d-old-lights). They take a normal as the vertex has
+/// it, so a world matrix that scales leaves it its length.
+///
+/// - Model 1 is taken into the object's space: its place with the world
+///   matrix's inverse, and its direction with the transpose. It has no
+///   range. With d the distance there, it fades by `1 / (a0 + a1 * d +
+///   a2 * d * d)`, or not at all where that sum is 1 or less. A spot fades
+///   evenly from its inner angle to its outer one, whatever its falloff.
+///   Its highlight is of one half-way vector for the whole object, made
+///   of the ways from the object's origin to the light and to the eye,
+///   and that of a point or spot light is divided by d. An object that
+///   the world matrix flattens gets light from a directional one only.
+/// - Model 2 shines on the vertex where it is in the world, and the ways
+///   to the light and the eye are turned back by the world matrix's rows,
+///   brought to a length of 1. With n the share of its range left,
+///   `(range - d) / range`, it fades by `a0 + a1 * n + a2 * n * n`, which
+///   takes light away where it is below 0. A range of 0 leaves it no
+///   light. Its highlight has a half-way vector for each vertex.
+///
+/// The eye's place comes from the transpose of the matrix to camera
+/// space, where the inverse would be right for one that scales too.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Old {
+    lamps: Vec<OldLamp>,
+    /// What takes a place of the object's space to where model 2's lamps
+    /// have theirs: the world matrix's rows times its rows of length 1.
+    turned: [[f32; 3]; 3],
+    /// The eye there.
+    eye: [f32; 3],
+}
+
+fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
+    std::array::from_fn(|i| a[i] - b[i])
+}
+
+/// The rows of `m`'s upper left three by three.
+fn rows(m: &Matrix) -> [[f32; 3]; 3] {
+    [0, 4, 8].map(|r| [m[r], m[r + 1], m[r + 2]])
+}
+
+/// The eye's place in the space `m` leads to camera space from, by its
+/// transpose.
+fn eye_by(m: &Matrix) -> [f32; 3] {
+    rows(m).map(|row| -dot(row, [m[12], m[13], m[14]]))
+}
+
+impl Old {
+    /// `lights`, which are of model 1 or 2 and on, for an object placed by
+    /// `world` and seen by `view`: None when there are none.
+    pub fn of(
+        lights: impl IntoIterator<Item = Light>,
+        world: &Matrix,
+        view: &Matrix,
+    ) -> Option<Old> {
+        // The rows of the inverse's transpose, so that a dot product with
+        // one is a step back through the matrix.
+        let inverse = normal_matrix(world);
+        let flat = inverse == [[0.0; 3]; 3];
+        let rows = rows(world);
+        let turn = rows.map(normalize);
+        let turned = |way: [f32; 3]| turn.map(|row| dot(way, row));
+        let origin = [world[12], world[13], world[14]];
+        // Only its way from the object's origin counts.
+        let eye_there = normalize(eye_by(&multiply(world, view)));
+        let lamps: Vec<OldLamp> = lights
+            .into_iter()
+            .filter(|l| !flat || l.model != MODEL_THREE || l.kind == LIGHT_DIRECTIONAL)
+            .map(|light| {
+                let first = light.model == MODEL_THREE;
+                let (place, axis) = if first {
+                    let from = sub(light.position, origin);
+                    let place = std::array::from_fn(|i| dot(from, inverse[i]));
+                    (place, rows.map(|row| dot(light.direction, row)))
+                } else {
+                    (turned(sub(light.position, origin)), turned(light.direction))
+                };
+                let axis = normalize(axis);
+                // The way to it from the object's origin, or against its
+                // direction. A parallel point light shines on every vertex
+                // from there, as a directional one does.
+                let (kind, axis, from_origin) = match light.kind {
+                    LIGHT_DIRECTIONAL => (LIGHT_DIRECTIONAL, axis, axis.map(|c| -c)),
+                    PARALLEL_POINT => {
+                        let from_origin = normalize(place);
+                        (LIGHT_DIRECTIONAL, from_origin.map(|c| -c), from_origin)
+                    }
+                    kind => (kind, axis, normalize(place)),
+                };
+                let sum: [f32; 3] = std::array::from_fn(|i| from_origin[i] + eye_there[i]);
+                OldLamp {
+                    model: light.model,
+                    kind,
+                    diffuse: light.diffuse,
+                    specular: light.specular,
+                    place,
+                    axis,
+                    range: light.range,
+                    attenuation: light.attenuation,
+                    falloff: if first { 1.0 } else { light.falloff },
+                    inner: math::cos(light.theta / 2.0),
+                    outer: math::cos(light.phi / 2.0),
+                    half: normalize(sum),
+                }
+            })
+            .collect();
+        (!lamps.is_empty()).then(|| Old {
+            lamps,
+            turned: rows.map(|row| turn.map(|unit| dot(row, unit))),
+            eye: turned(sub(eye_by(view), origin)),
+        })
+    }
+
+    /// Add the light and the highlights that a vertex at `p` with the
+    /// normal `n`, both as its layout has them, gets to `lit` and `shine`,
+    /// for a material of the power `power`.
+    fn add(
+        &self,
+        p: [f32; 3],
+        n: [f32; 3],
+        specular: bool,
+        power: f32,
+        lit: &mut [f32; 3],
+        shine: &mut [f32; 3],
+    ) {
+        let q = times(p, &self.turned);
+        for lamp in &self.lamps {
+            let first = lamp.model == MODEL_THREE;
+            // The way to the light, what the distance leaves of it, and
+            // what model 1's highlight is divided by.
+            let (to, reach, far) = if lamp.kind == LIGHT_DIRECTIONAL {
+                (lamp.axis.map(|c| -c), 1.0, 1.0)
+            } else {
+                let to = sub(lamp.place, if first { p } else { q });
+                let d = length(to);
+                let [a0, a1, a2] = lamp.attenuation;
+                let reach = if first {
+                    let under = a0 + a1 * d + a2 * d * d;
+                    if under > 1.0 { 1.0 / under } else { 1.0 }
+                } else {
+                    // All of an infinite range is left.
+                    let left = 1.0 - d / lamp.range;
+                    if left.is_nan() || left <= 0.0 {
+                        continue;
+                    }
+                    a0 + a1 * left + a2 * left * left
+                };
+                (normalize(to), reach, d)
+            };
+            let cone = if lamp.kind == LIGHT_SPOT {
+                let rho = -dot(to, lamp.axis);
+                if rho <= lamp.outer {
+                    0.0
+                } else if rho > lamp.inner || lamp.inner <= lamp.outer {
+                    1.0
+                } else {
+                    let share = (rho - lamp.outer) / (lamp.inner - lamp.outer);
+                    math::pow_unit(share, lamp.falloff)
+                }
+            } else {
+                1.0
+            };
+            let factor = reach * cone;
+            let facing = dot(n, to);
+            if factor == 0.0 || factor.is_nan() || facing.is_nan() || facing <= 0.0 {
+                continue;
+            }
+            let factor = factor.clamp(-math::POW_MAX, math::POW_MAX);
+            for (sum, c) in lit.iter_mut().zip(lamp.diffuse) {
+                *sum += c * facing * factor;
+            }
+            if !specular {
+                continue;
+            }
+            let (half, share) = if first {
+                (lamp.half, factor / far)
+            } else {
+                let eye = normalize(sub(self.eye, q));
+                let sum: [f32; 3] = std::array::from_fn(|i| to[i] + eye[i]);
+                (normalize(sum), factor)
+            };
+            let glint = dot(n, half);
+            if glint > 0.0 && share.is_finite() {
+                let bright = math::pow_unit(glint, power) * share;
+                for (sum, c) in shine.iter_mut().zip(lamp.specular) {
+                    *sum += c * bright;
+                }
+            }
+        }
+    }
+}
+
 /// Where a colour of the lit surface comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Source {
@@ -91,7 +318,9 @@ impl Source {
 /// The lighting of a draw's state.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lighting {
+    /// The lights of model 0, and those of models 1 and 2.
     lamps: Vec<Lamp>,
+    old: Option<Old>,
     /// The material of the front, and of the back.
     materials: [Material; 2],
     /// The ambient light, red first.
@@ -125,10 +354,35 @@ impl Lighting {
             outer: lamp.outer,
             falloff: lamp.light.falloff,
             spot_model: lamp.light.spot_model,
+            model: MODEL_SEVEN,
+            half: [0.0; 3],
         });
+        let old = self
+            .old
+            .iter()
+            .flat_map(|old| &old.lamps)
+            .map(|lamp| gpu::Lamp {
+                kind: lamp.kind,
+                position: lamp.place,
+                axis: lamp.axis,
+                diffuse: three(lamp.diffuse),
+                specular: three(lamp.specular),
+                ambient: [0.0; 3],
+                range: lamp.range,
+                attenuation: lamp.attenuation,
+                inner: lamp.inner,
+                outer: lamp.outer,
+                falloff: lamp.falloff,
+                spot_model: 0,
+                model: lamp.model,
+                half: lamp.half,
+            });
         let m = &self.materials[0];
+        let turned = self.old.as_ref().map_or([[0.0; 3]; 3], |old| old.turned);
         gpu::Lights {
-            lamps: lamps.collect(),
+            lamps: lamps.chain(old).collect(),
+            object: std::array::from_fn(|i| turned[i / 3][i % 3]),
+            object_eye: self.old.as_ref().map_or([0.0; 3], |old| old.eye),
             material: [m.diffuse, m.specular, m.ambient, m.emissive],
             power: m.power,
             ambient: self.ambient,
@@ -148,10 +402,20 @@ impl Lighting {
     /// The lighting of the state `l` for vertices laid out as `fvf`.
     pub fn new(l: &Level1, fvf: &Fvf) -> Lighting {
         let view = &l.transforms[TRANSFORM_VIEW as usize];
-        let lamps = (0..LIGHTS)
+        let world = &l.transforms[TRANSFORM_WORLD as usize];
+        let on = (0..LIGHTS)
             .filter(|i| l.lights_on >> i & 1 != 0)
-            .map(|i| Lamp::new(&l.lights[i], view))
+            .map(|i| &l.lights[i]);
+        let lamps = on
+            .clone()
+            .filter(|light| light.model == MODEL_SEVEN)
+            .map(|light| Lamp::new(light, view))
             .collect();
+        let old = Old::of(
+            on.filter(|light| light.model != MODEL_SEVEN).copied(),
+            world,
+            view,
+        );
         // A colour the vertex hasn't got is the material's.
         let own = l.state(RS_COLORVERTEX) != 0;
         let (diffuse, specular) = (own && fvf.diffuse.is_some(), own && fvf.specular.is_some());
@@ -173,6 +437,7 @@ impl Lighting {
         let single = l.state(RS_SINGLE_COLOUR) != 0;
         Lighting {
             lamps,
+            old,
             materials: [l.material, l.material_back],
             ambient: l.ambient,
             specular: single || l.state(RS_SPECULARENABLE) != 0,
@@ -182,7 +447,8 @@ impl Lighting {
         }
     }
 
-    /// The lighting of `lamps` on a surface of `material` under the
+    /// The lighting of `lamps` and the lights of models 1 and 2 `old` on a
+    /// surface of `material` under the
     /// ambient light `ambient` (red, green, blue), for a renderer that
     /// has those from somewhere else than the card's state: Direct3D's
     /// pipeline, which lights the vertices it keeps with the card's
@@ -191,6 +457,7 @@ impl Lighting {
     /// ambient and emissive colours.
     pub fn of(
         lamps: Vec<Lamp>,
+        old: Option<Old>,
         material: Material,
         ambient: [f32; 3],
         specular: bool,
@@ -199,6 +466,7 @@ impl Lighting {
     ) -> Lighting {
         Lighting {
             lamps,
+            old,
             materials: [material; 2],
             ambient,
             specular,
@@ -212,11 +480,16 @@ impl Lighting {
     /// normal `n`, both in camera space, whose own colours are
     /// `diffuse` and `specular`. The specular colour's alpha is 1, for
     /// no fog. With `back` they are those of a triangle's back: `n` is
-    /// then the normal turned round already.
+    /// then the normal turned round already. `place` and `own` are the
+    /// vertex's place and normal as its layout has them, which the lights
+    /// of models 1 and 2 go by: `own` is turned round for a back too.
+    #[allow(clippy::too_many_arguments)]
     pub fn light(
         &self,
         eye: [f32; 3],
         n: [f32; 3],
+        place: [f32; 3],
+        own: [f32; 3],
         diffuse: Option<[f32; 4]>,
         specular: Option<[f32; 4]>,
         back: bool,
@@ -299,19 +572,15 @@ impl Lighting {
                 }
             }
         }
+        if let Some(old) = &self.old {
+            old.add(place, own, self.specular, m.power, &mut lit, &mut shine);
+        }
         self.coloured(ambient, lit, shine, diffuse, specular, back)
-    }
-
-    /// The ambient light, without the lights'.
-    pub fn ambient(&self) -> [f32; 3] {
-        self.ambient
     }
 
     /// The colours `light` gives for the ambient light, the lights'
     /// included, and the sums of their diffuse and specular light.
-    /// Direct3D's pipeline works these out itself for the lights before
-    /// Direct3D 7.
-    pub fn coloured(
+    fn coloured(
         &self,
         ambient: [f32; 3],
         lit: [f32; 3],

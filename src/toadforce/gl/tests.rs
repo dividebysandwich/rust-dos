@@ -4116,6 +4116,7 @@ fn the_vertices_the_host_lights_agree() {
         theta: 0.5,
         phi: 1.3,
         spot_model,
+        model: 0,
     };
     let lamps = [
         ("directional", light(LIGHT_DIRECTIONAL, 0)),
@@ -4310,6 +4311,7 @@ fn the_host_lights_and_fogs_by_the_cards_rules_at_the_ends() {
         theta: 0.5,
         phi: 1.3,
         spot_model: 0,
+        model: 0,
     };
     let mut dark = light(LIGHT_POINT);
     dark.attenuation = [0.0; 3];
@@ -5407,4 +5409,186 @@ fn a_surface_the_host_cant_make_lowers_the_scale() {
     assert_eq!(make(&mut host), 2);
     assert_eq!(host.scale(), (4, 1));
     assert!(host.take_notes().is_empty());
+}
+
+/// The host lights with the light models 1 and 2 as Windows 98 SE lights
+/// with a D3DLIGHT and a D3DLIGHT2: every vertex of the probe's lines
+/// (fixtures/probe-d3d-old-lights) that a ToadForce lights itself, through
+/// the commands its Direct3D HAL sends, in software and on the host. A
+/// vertex is drawn as the corner of a triangle, which a projection made
+/// for it spreads over 4096 pixels each way, so the pixel beside the
+/// corner in the vertex's cell of the target has a thousandth of the other
+/// corners' colours at most. The diffuse
+/// colours come from a pass without highlights and the specular ones from
+/// a pass with a material that is black but for them. Each is Windows' to
+/// one step of 255, as the pipeline's are.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn the_host_lights_with_the_old_lights_as_windows_98_does() {
+    use crate::toadforce::raster::geometry::{multiply, transform};
+    use crate::win32::old_light_probe as probe;
+    use probe::{Lighting, Material as Surface, Setup};
+    bench!(bench, "toadforce old lights");
+    const CELL: u32 = 8;
+    const STEP: f32 = 1.0 / 16.0;
+    let cross = |a: [f32; 3], b: [f32; 3]| {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    };
+    let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    // Draw the vertices of `case`, lit by `setup`, into `rig`'s cells.
+    let draw = |rig: &mut Rig, setup: &Setup, case: &probe::Case| {
+        rig.run(|w| encode::scissor(w, false, [0, 0, SIZE, SIZE]));
+        rig.clear(1, 0xFF20_4060, 1.0, 0, &[]);
+        for words in probe::card_commands(setup) {
+            rig.run(|w| w.extend(&words));
+        }
+        let to_eye = multiply(&setup.world, &setup.view);
+        let sides = [[STEP, 0.0, 0.0], [0.0, STEP, 0.0], [0.0, 0.0, STEP]];
+        let eye_of = |p: [f32; 3]| {
+            let e = transform([p[0], p[1], p[2], 1.0], &to_eye);
+            [e[0], e[1], e[2]]
+        };
+        for (i, (p, n)) in case.vertices.iter().enumerate() {
+            // The two sides whose ways in camera space are furthest from
+            // one line.
+            let e0 = eye_of(*p);
+            let ways = sides.map(|s| {
+                let e = eye_of([p[0] + s[0], p[1] + s[1], p[2] + s[2]]);
+                [e[0] - e0[0], e[1] - e0[1], e[2] - e0[2]]
+            });
+            let area = |a: usize, b: usize| {
+                let c = cross(ways[a], ways[b]);
+                dot(c, c)
+            };
+            let pairs = [(0, 1), (0, 2), (1, 2)];
+            let (a, b) = pairs
+                .into_iter()
+                .max_by(|x, y| area(x.0, x.1).total_cmp(&area(y.0, y.1)))
+                .unwrap();
+            assert!(area(a, b) > 0.0, "{}", case.line);
+            let (da, db) = (ways[a], ways[b]);
+            let up = cross(da, db);
+            // The first side goes 4096 pixels to the right and the second
+            // as many down: 128 of the screen's -1 to 1 each.
+            let (ua, vb) = (cross(db, up), cross(up, da));
+            let u = ua.map(|c| 128.0 * c / dot(da, ua));
+            let v = vb.map(|c| -128.0 * c / dot(db, vb));
+            let cell = (
+                i as u32 % (SIZE / CELL) * CELL,
+                i as u32 / (SIZE / CELL) * CELL,
+            );
+            // The corner is a pixel and a half before the cell's middle
+            // pixel, both ways.
+            let half = SIZE as f32 / 2.0;
+            let x = (cell.0 as f32 + 2.5) / half - 1.0;
+            let y = 1.0 - (cell.1 as f32 + 2.5) / half;
+            let projection = [
+                u[0],
+                v[0],
+                0.0,
+                0.0,
+                u[1],
+                v[1],
+                0.0,
+                0.0,
+                u[2],
+                v[2],
+                0.0,
+                0.0,
+                x - dot(u, e0),
+                y - dot(v, e0),
+                0.5,
+                1.0,
+            ];
+            let corners = [[0.0; 3], sides[a], sides[b]];
+            let words: Vec<u32> = corners
+                .iter()
+                .flat_map(|s| [p[0] + s[0], p[1] + s[1], p[2] + s[2], n[0], n[1], n[2]])
+                .map(f32::to_bits)
+                .collect();
+            rig.run(|w| {
+                encode::transform(w, TRANSFORM_PROJECTION, &projection);
+                encode::scissor(w, true, [cell.0, cell.1, CELL, CELL]);
+                encode::draw(w, 4, 0x002 | 0x010, 3, &words);
+            });
+        }
+    };
+    let cells = |rig: &Rig, count: usize| -> Vec<u32> {
+        let surface = rig.surface(COLOUR);
+        let pixel = |i: u32| {
+            let (x, y) = (i % (SIZE / CELL) * CELL + 4, i / (SIZE / CELL) * CELL + 4);
+            let at = surface.at(x, y);
+            u32::from_le_bytes(rig.memory[at..at + 4].try_into().unwrap())
+        };
+        (0..count as u32).map(pixel).collect()
+    };
+    let mut software = Rig::new(Format::A8R8G8B8, None);
+    let mut hosted = Rig::new(Format::A8R8G8B8, None);
+    hosted.show(SIZE, SIZE);
+    hosted.card.set_host(Some(bench.host()), &mut hosted.memory);
+
+    let (first, _) = probe::first_round();
+    let second = probe::second_round().into_iter().map(|(_, case)| case);
+    let cases: Vec<probe::Case> = probe::normals()
+        .into_iter()
+        .chain(first)
+        .chain(second)
+        .filter(probe::on_card)
+        .collect();
+    let (mut vertices, mut apart) = (0, 0);
+    for case in &cases {
+        let lighting = case.setup.lighting.clone().unwrap();
+        let dull = Setup {
+            lighting: Some(Lighting {
+                specular: false,
+                ..lighting.clone()
+            }),
+            ..case.setup.clone()
+        };
+        let shine = Setup {
+            lighting: Some(Lighting {
+                material: Surface {
+                    specular: lighting.material.specular,
+                    power: lighting.material.power,
+                    ..Surface::default()
+                },
+                ambient: [0.0; 4],
+                ..lighting
+            }),
+            ..case.setup.clone()
+        };
+        let count = case.vertices.len();
+        let mut colours = |setup: &Setup| {
+            draw(&mut software, setup, case);
+            draw(&mut hosted, setup, case);
+            hosted.card.settle(&mut hosted.memory, None);
+            [cells(&software, count), cells(&hosted, count)]
+        };
+        let (diffuse, specular) = (colours(&dull), colours(&shine));
+        for (which, by) in ["in software", "on the host"].into_iter().enumerate() {
+            let got: Vec<(u32, u32)> = diffuse[which]
+                .iter()
+                .zip(&specular[which])
+                .map(|(&d, &s)| (d, s))
+                .collect();
+            case.check(&got, by);
+        }
+        vertices += count;
+        let near = |a: &[u32], b: &[u32]| a.iter().zip(b).filter(|(a, b)| a != b).count();
+        apart += near(&diffuse[0], &diffuse[1]) + near(&specular[0], &specular[1]);
+    }
+    let host = &hosted.card.describe(Rig::live())["host"];
+    println!(
+        "{} lines, {vertices} vertices, {apart} colours differ between the two; {host}",
+        cases.len(),
+    );
+    assert_eq!(host["declined_draws"], 0, "{host}");
+    // The host transformed and lit them.
+    let runs = host["counts"]["transformed_runs"].as_u64().unwrap();
+    assert!(runs >= 2 * vertices as u64, "{host}");
+    assert!(vertices > 10_000, "{vertices}");
 }

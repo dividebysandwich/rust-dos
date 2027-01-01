@@ -189,6 +189,33 @@ fn a_bad_pair_sets_none_of_its_commands_states() {
     assert_eq!(rig.card.level1, Level1::default());
 }
 
+/// A saved light has its two models in the word that was the spot model
+/// alone before the card had light models, so a state from then loads with
+/// its lights of model 0, and a state holds as many bytes as it did.
+#[test]
+fn a_saved_light_has_its_models_in_one_word() {
+    use crate::savestate::{Reader, State, Writer};
+    let light = Light {
+        kind: LIGHT_SPOT,
+        range: 9.0,
+        phi: 1.0,
+        model: MODEL_FIVE,
+        ..Light::default()
+    };
+    let mut w = Writer::new();
+    light.save(&mut w);
+    assert_eq!(w.buf.len(), 27 * 4);
+    assert_eq!(w.buf[w.buf.len() - 4..], [0, 2, 0, 0]);
+    let mut back = Light::default();
+    back.load(&mut Reader::new(&w.buf)).unwrap();
+    assert_eq!(back, light);
+    // An older state's light with OpenGL's cone.
+    let len = w.buf.len();
+    w.buf[len - 4..].copy_from_slice(&[1, 0, 0, 0]);
+    back.load(&mut Reader::new(&w.buf)).unwrap();
+    assert_eq!((back.spot_model, back.model), (1, MODEL_SEVEN));
+}
+
 #[test]
 fn transforms_lights_and_planes_are_kept_as_sent() {
     let mut rig = Rig::new();
@@ -206,6 +233,7 @@ fn transforms_lights_and_planes_are_kept_as_sent() {
         theta: 0.5,
         phi: 1.0,
         spot_model: 1,
+        model: 0,
     };
     let material = Material {
         diffuse: [0.1, 0.2, 0.3, 0.4],
@@ -256,6 +284,25 @@ fn transforms_lights_and_planes_are_kept_as_sent() {
         ..light
     };
     assert_eq!(run(&mut rig, &|w| encode::light(w, 0, &far)), BAD_VALUE);
+    // The last word has the spot model and the light model. One from
+    // before there were light models is of model 0.
+    let mut sent = words(|w| encode::light(w, 0, &light));
+    assert_eq!(sent[28], 1);
+    for model in [MODEL_THREE, MODEL_FIVE] {
+        let old = Light {
+            spot_model: 0,
+            model,
+            ..light
+        };
+        assert_eq!(words(|w| encode::light(w, 0, &old))[28], model << 8);
+        assert_eq!(run(&mut rig, &|w| encode::light(w, 0, &old)), 0);
+        assert_eq!(rig.card.level1.lights[0], old);
+    }
+    // No such models, and no light of Direct3D 3 or 5 with OpenGL's cone.
+    for models in [2, 3 << 8, 1 << 8 | 1, 1 << 16, 0x8000_0000] {
+        sent[28] = models;
+        assert_eq!(rig.run(&sent), BAD_VALUE, "{models:X}");
+    }
     // A light never set can't be turned on, and can be turned off.
     assert_eq!(
         run(&mut rig, &|w| encode::enable_light(w, 2, true)),

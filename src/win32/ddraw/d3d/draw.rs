@@ -316,15 +316,10 @@ fn kept_setup(
 }
 
 /// `Setup::own_lights` for the device `d` and the lights that are on in
-/// `viewport`. No card has a parallel point light, or takes more lights
-/// than `caps::LIGHTS`.
+/// `viewport`.
 fn own_lights(cpu: &mut Cpu, d: &Device, viewport: u32) -> bool {
-    const MOST: usize = crate::toadforce::caps::LIGHTS as usize;
     let lights = super::light::lights_of(cpu, viewport);
-    let (world, view) = (&d.transforms[1], &d.transforms[2]);
-    let parallel = |l: &Light| l.kind == pipeline::LIGHT_PARALLELPOINT;
-    super::old_light::as_seven(&lights, world, view)
-        .is_none_or(|l| l.len() > MOST || l.iter().any(parallel))
+    !super::old_light::card_takes(&super::old_light::of_draw(lights, &d.transforms[1]))
 }
 
 /// Whether a draw of a device of `version` lights its vertices, with
@@ -487,25 +482,19 @@ fn setup_of(
     let lighting = s(RS_LIGHTING) != 0 || flags & LIGHT_ALWAYS != 0;
     let lit = lights(version, layout, flags, lighting, handle, ramp);
     let lighting = if lit {
-        let (lights, old, material) = if version >= 7 {
+        let (lights, material) = if version >= 7 {
             let lights = d
                 .lights
                 .iter()
                 .filter(|l| l.enabled)
                 .map(|l| light7(&l.light))
                 .collect();
-            (lights, false, material(&d.material))
+            (lights, material(&d.material))
         } else {
             let lights = super::light::lights_of(cpu, viewport);
-            let (world, view) = (&d.transforms[1], &d.transforms[2]);
-            // Those that light as Direct3D 7's go its way, which a card can
-            // take.
-            let (lights, old) = match super::old_light::as_seven(&lights, world, view) {
-                Some(lights) => (lights, false),
-                None => (lights, true),
-            };
+            let lights = super::old_light::of_draw(lights, &d.transforms[1]);
             let m = super::material::of_handle(cpu, d, handle).unwrap_or_default();
-            (lights, old, m)
+            (lights, m)
         };
         let a = pipeline::rgba(s(RS_AMBIENT));
         Some(Lighting {
@@ -521,7 +510,6 @@ fn setup_of(
                 s(RS_AMBIENTMATERIALSOURCE),
                 s(RS_EMISSIVEMATERIALSOURCE),
             ],
-            old,
         })
     } else {
         None
@@ -2317,7 +2305,10 @@ mod tests {
 
     /// A light that a card can't light with keeps the draws of its viewport
     /// off the card while it is on, whatever they are lit by. A second pass
-    /// without lighting would miss the depths of the first there (#1132).
+    /// without lighting would miss the depths of the first there (#1132). A
+    /// card lights with a D3DLIGHT and a D3DLIGHT2 (its light models 1 and
+    /// 2), but for a D3DLIGHT's parallel point light and more lights than
+    /// it has.
     #[test]
     fn a_light_the_card_lacks_keeps_its_viewports_draws_off_it() {
         use crate::win32::ddraw::d3d::{D3dObject, LightObject, Viewport};
@@ -2347,6 +2338,7 @@ mod tests {
         };
         let old = light(pipeline::LIGHT_POINT, true);
         let parallel = light(pipeline::LIGHT_PARALLELPOINT, false);
+        let first_parallel = light(pipeline::LIGHT_PARALLELPOINT, true);
         let sun = light(pipeline::LIGHT_DIRECTIONAL, false);
         let viewport = |lights: Vec<u32>| {
             add(D3dObject {
@@ -2360,6 +2352,7 @@ mod tests {
         let viewports = [
             vec![old],
             vec![parallel],
+            vec![first_parallel],
             vec![sun],
             vec![],
             vec![sun; 8],
@@ -2368,10 +2361,11 @@ mod tests {
         .map(viewport);
         let mut d = Device::new(3, 0, 0, 0, 2);
         let own = |cpu: &mut Cpu, d: &Device| viewports.map(|v| own_lights(cpu, d, v));
-        assert_eq!(own(&mut cpu, &d), [true, true, false, false, false, true]);
-        // An object scaled along x.
+        let lacks = [false, false, true, false, false, false, true];
+        assert_eq!(own(&mut cpu, &d), lacks);
+        // An object scaled along x is the card's too.
         d.transforms[1][0] = 2.0;
-        assert_eq!(own(&mut cpu, &d), [true, true, true, false, true, true]);
+        assert_eq!(own(&mut cpu, &d), lacks);
     }
 
     /// D3DRENDERSTATE_WRAPU and WRAPV are the first set's u and v

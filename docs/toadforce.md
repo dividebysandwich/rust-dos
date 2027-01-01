@@ -373,7 +373,7 @@ State:
 | `SET_VIEWPORT` | x, y, width, height, min z, max z |
 | `SET_SCISSOR` | enable, rectangle |
 | `SET_MATERIAL` | diffuse, ambient, specular, emissive, power |
-| `SET_LIGHT` | slot 0 to 7, type, colours, position, direction, range, falloff, attenuation, cone, spot model |
+| `SET_LIGHT` | slot 0 to 7, type, colours, position, direction, range, falloff, attenuation, cone, spot model, light model |
 | `ENABLE_LIGHT` | slot, on or off |
 | `SET_CLIP_PLANE` | index 0 to 5, 4 floats |
 | `SET_BACK_MATERIAL` | the material of a triangle's back, as `SET_MATERIAL`'s |
@@ -428,7 +428,9 @@ have no Direct3D state, and get card states of their own:
 - OpenGL's spot light formula (cosine to a power), chosen for each light
   by its spot model field, and two-sided lighting.
 
-With those, an OpenGL 1.3 driver translates to the same commands. What
+With those, an OpenGL 1.3 driver translates to the same commands. One
+thing comes from Direct3D before 7: each light's model field says whether
+it fades and shines as a `D3DLIGHT7`, a `D3DLIGHT` or a `D3DLIGHT2`. What
 OpenGL does in other coordinate conventions (depth range of -1 to 1,
 bottom-left origin, clip planes in eye space) the driver folds into the
 matrices it sends.
@@ -1627,13 +1629,19 @@ are the emulator's.
   into card commands. A draw of vertices that aren't in screen space
   goes to the card with the device's matrices, lights and material, and
   the card transforms and lights it, vertices blended by weights
-  included. The pipeline keeps the blending the card lacks (by index,
-  and tweening), the draws whose clip status a program reads back, and,
-  before Direct3D 7, those of a viewport with lights that fade or shine in
-  another way than Direct3D 7's (`d3d/old_light.rs`): every Direct3D 3
-  `D3DLIGHT`, and a `D3DLIGHT2` that fades with the distance or lights an
-  object the world matrix scales. Its draws without lighting stay there
-  too, so that all passes over a surface have the same depths.
+  included. The lights before Direct3D 7, Direct3D 3's `D3DLIGHT` and
+  Direct3D 5's `D3DLIGHT2`, fade and shine in ways of their own, which the
+  card has as its light models 1 and 2 (`raster::light::Old`): the HAL
+  sends each light with its model. On Windows the runtime lit with them on
+  the processor, since no card of their time transformed or lit, and the
+  T&L HAL device is one of `IDirect3D7` alone: that this card lights them
+  is the emulator's own choice, which a program can't see. The pipeline
+  keeps the blending the card lacks (by index, and tweening), the draws
+  whose clip status a program reads back, and, before Direct3D 7, those of
+  a viewport with more lights than the card has or with a `D3DLIGHT` of the
+  parallel point type (`d3d/old_light.rs`). Such a viewport's draws without
+  lighting stay there too, so that all passes over a surface have the same
+  depths.
   Direct3D 7 lists the T&L HAL device beside the HAL one on the card,
   and a program draws on either the same way: Giants picks the T&L HAL
   and hands the card untransformed vertices, where on the HAL device it

@@ -113,9 +113,14 @@ For both structures:
 included, whichever size the program asks for. For a `D3DLIGHT2` that is 80
 bytes into a buffer of 76.
 
-`src/win32/ddraw/d3d/old_light.rs` does this. Its tests, and one in
-`light.rs`, compare every line with the results but the pixels ("drawn",
-"version") and the colours in the "set" lines.
+`src/toadforce/raster/light.rs` does this (`Old`): they are a ToadForce's
+light models 1 and 2, and Direct3D's pipeline lights with the same code
+for the cards that don't light. The tests in
+`src/win32/ddraw/d3d/old_light.rs`, and one in `light.rs`, compare every
+line with the results but the pixels ("drawn", "version") and the colours
+in the "set" lines, through the pipeline and through the card's commands.
+`the_host_lights_with_the_old_lights_as_windows_98_does` in
+`src/toadforce/gl/tests.rs` does so for the OpenGL renderer's shader.
 
 ## What the emulator leaves out
 

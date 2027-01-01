@@ -245,6 +245,12 @@ pub struct Lamp {
     pub outer: f32,
     pub falloff: f32,
     pub spot_model: u32,
+    /// The light's model (`level1::MODEL_SEVEN` and so on). One of model
+    /// 1 or 2 has its place and axis where the object is (`light::Old`),
+    /// and comes after those of model 0.
+    pub model: u32,
+    /// Model 1's half-way vector for the whole object.
+    pub half: [f32; 3],
 }
 
 /// The lighting of a run the host lights, as `raster::light` has it
@@ -252,6 +258,11 @@ pub struct Lamp {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lights {
     pub lamps: Vec<Lamp>,
+    /// For the lights of models 1 and 2: what takes a vertex's place as
+    /// its layout has it to where model 2's lamps have theirs, row by
+    /// row, and the eye there.
+    pub object: [f32; 9],
+    pub object_eye: [f32; 3],
     /// The material's diffuse, specular, ambient and emissive colours.
     pub material: [[f32; 4]; 4],
     pub power: f32,
