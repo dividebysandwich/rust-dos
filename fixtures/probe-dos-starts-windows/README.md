@@ -175,6 +175,9 @@ The branch gives what Windows 98 SE gives, but for:
   the DOS program has run (w1, y3, y4);
 - the variables of an environment block that the program has freed, which
   Windows 98 SE still found there (ya, yd). The branch gives the system's;
+- a batch file that AX=4B00h starts with an environment that its block names,
+  which wrote nothing in Windows 98 SE (y6), and runs here as it does there
+  without one (YB);
 - the room for variables, which grows without /E (j1, j2);
 - a pipe whose DOS program has ended, whose reader waits on in Windows 98 SE
   (p1, HP1 to HP3) and finds its end here;
@@ -248,7 +251,7 @@ first megabyte. No case tests one that doesn't.
   it waits for input or has ended (u7 to u9), and of a console program at
   once. LoadModule of a DOS program or batch file gives 22 and starts
   nothing, while AX=4B00h starts it, with the system's environment (y1 to
-  y6).
+  y4, YB).
 - `%NAME%` gives the first variable of that name in any case. Windows names
   its `windir` in small letters, and `SET windir=` adds a `WINDIR` after
   it, so `%windir%` stays Windows' folder (v1, v2).

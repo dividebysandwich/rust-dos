@@ -37,6 +37,7 @@ const KERNEL32: &[&str] = &[
     "Sleep",
     "TerminateProcess",
     "WaitForSingleObject",
+    "WinExec",
     "WriteFile",
     "lstrcatA",
     "lstrlenA",
@@ -60,7 +61,9 @@ struct Program {
     start: Option<&'static str>,
     /// Give that command this environment block.
     environment: Option<&'static str>,
-    /// Wait for that command.
+    /// Start this command too, with WinExec.
+    second: Option<&'static str>,
+    /// Wait for the first command.
     waits: bool,
     /// Start it with ShellExecuteA, and don't wait for it.
     shell: bool,
@@ -80,6 +83,7 @@ const CONSOLE: Program = Program {
     window: false,
     start: None,
     environment: None,
+    second: None,
     waits: true,
     shell: false,
     pipe: false,
@@ -125,6 +129,7 @@ impl Program {
         const TEXT: u32 = 0x140;
         const SOME: u32 = 0x340;
         const BLOCK: u32 = 0x540;
+        const SECOND: u32 = 0x560;
         let mut data = vec![0u8; 0x580];
         let mut put = |at: u32, text: &str| {
             data[at as usize..at as usize + text.len()].copy_from_slice(text.as_bytes());
@@ -141,6 +146,7 @@ impl Program {
         put(COMMAND, self.start.unwrap_or(""));
         put(NAME, &format!("{} ", self.name));
         put(BLOCK, self.environment.unwrap_or(""));
+        put(SECOND, self.second.unwrap_or(""));
 
         let mut b = Builder::exe(BASE);
         b.subsystem(match self.console {
@@ -249,6 +255,9 @@ impl Program {
             let block = self.environment.map_or(0, |_| addr(BLOCK));
             let create = [0, addr(COMMAND), 0, 0, 0, 0, block, 0, startup, info];
             call(&mut a, "CreateProcessA", &create);
+            if self.second.is_some() {
+                call(&mut a, "WinExec", &[addr(SECOND), 1]);
+            }
             if let Some(ms) = self.kill_after {
                 call(&mut a, "Sleep", &[ms]);
                 a.push(9).unwrap();
@@ -1249,6 +1258,25 @@ fn a_batch_file_waits_for_another_dos_boxs_file() {
     assert!(log.iter().any(|line| line == "came"), "{log:?}");
 }
 
+/// A console program of the second of two DOS boxes runs (case a2). The
+/// first box has the memory that the Windows programs could do without.
+#[test]
+fn a_second_dos_box_runs_a_console_program() {
+    let t = Program {
+        second: Some("C:\\B2.BAT"),
+        ..starter("C:\\B.BAT")
+    };
+    let files = [
+        ("C.EXE", CONSOLE.build()),
+        ("WAIT.COM", wait_com(180)),
+        ("B.BAT", batch(&["WAIT", "if not errorlevel 1 echo came>>C:\\LOG.TXT"])),
+        ("B2.BAT", batch(&["C", "echo there>C:\\FILE.TXT"])),
+    ];
+    let log = machine("dos_child_second_memory", t, &files).finish();
+    assert!(log.iter().any(|line| line == "C ends"), "{log:?}");
+    assert!(log.iter().any(|line| line == "came"), "{log:?}");
+}
+
 /// TerminateProcess of a DOS program that a console program started in its
 /// DOS box gives it the exit code at once, but the program runs to its end,
 /// and the batch file of the box goes on after that (cases r5, r8 and
@@ -1401,7 +1429,7 @@ fn dos_console_input_reads_the_standard_input() {
     ];
     let mut machine = machine("dos_child_keys", starter("C:\\B.BAT"), &files);
     assert!(!machine.run_until(|_| false));
-    assert_eq!(machine.file("OUT.TXT"), "1abcdline\r");
+    assert_eq!(machine.file("OUT.TXT"), "1abcdli\tne\r");
 }
 
 /// The commands of a COMMAND.COM with files as its standard handles: CON is

@@ -1451,8 +1451,8 @@ second one that a console program starts begins after the first has ended
 (`held_back`). They go on in turns when the last Windows program has ended
 (`turn_alone`).
 
-The memory lent to a DOS program is taken back for a Windows program that it
-starts, as far as it is still free. It is lent again after a console
+The memory lent to DOS programs is taken back for a Windows program that one
+of them starts, as far as it is still free. It is lent again after a console
 program, and half of it beside a program with windows.
 
 TerminateProcess of a DOS box ends its DOS program and the console program

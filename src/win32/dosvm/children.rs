@@ -254,13 +254,13 @@ pub fn wait(cpu: &mut Cpu) {
     }
 }
 
-/// The memory lent to the DOS program running goes back to the Windows
-/// programs, from the top of their pool up, as far as the DOS program
-/// hasn't taken it.
+/// The memory lent to the DOS programs, whichever of them it was lent to,
+/// goes back to the Windows programs, from the top of their pool up, as far
+/// as no DOS program has taken it.
 fn reclaim(cpu: &mut Cpu) {
     const PAGE: u32 = 0x1000;
-    let lent = cpu.bus.win32.dosvm.running.as_ref().map_or(0, |s| *s.lent);
-    let (mut left, mut step) = (lent, lent);
+    let lent = started(&cpu.bus.win32).map(|s| *s.lent).sum();
+    let (mut left, mut step): (u32, u32) = (lent, lent);
     while step != 0 {
         if memory::Pool::take_back(&mut cpu.bus, step) {
             left -= step;
@@ -269,8 +269,13 @@ fn reclaim(cpu: &mut Cpu) {
             step = (step / 2) & !(PAGE - 1);
         }
     }
-    if let Some(session) = cpu.bus.win32.dosvm.running.as_mut() {
-        *session.lent = left;
+    let vm = &mut *cpu.bus.win32.dosvm;
+    let others = vm.under.iter_mut().rev().map(|(session, _)| session);
+    let mut back = lent - left;
+    for session in vm.running.iter_mut().chain(others) {
+        let of_this = back.min(*session.lent);
+        *session.lent -= of_this;
+        back -= of_this;
     }
     flush_moved(cpu);
 }
