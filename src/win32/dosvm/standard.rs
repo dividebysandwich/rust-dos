@@ -155,6 +155,15 @@ pub(crate) fn ready(cpu: &mut Cpu, sft: u16) -> bool {
     }
 }
 
+/// Whether the pipe at `sft` is at its end: empty, with no writer left.
+pub(crate) fn ended(cpu: &Cpu, sft: u16) -> bool {
+    let object = pipe(cpu, sft).and_then(|id| cpu.bus.win32.objects.get(id));
+    matches!(
+        object.map(|object| &object.kind),
+        Some(Kind::PipeRead { writer: None, data, head, .. }) if data.len() <= *head as usize
+    )
+}
+
 /// `bytes` go into the pipe at `sft`; nowhere once its reader has gone.
 pub(crate) fn write(cpu: &mut Cpu, sft: u16, bytes: &[u8]) {
     let objects = &mut cpu.bus.win32.objects;

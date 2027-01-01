@@ -101,9 +101,9 @@ result and the exit code. All the programs add their lines to
 | c1 to c9 (the last parts but one) | DOS programs whose starter's output is a file: from SetStdHandle (c1 to c3, c2 without bInheritHandles) or the command line (c4 to c9), with CREATE_NEW_CONSOLE (c4), DETACHED_PROCESS (c5), ShellExecuteA (c6) and START (c7), and START of a console program (c9) |
 | nc1 to nc5 | a batch file, the console functions on the console, `> NUL`, `< NUL`, a file and `> PRN` |
 | yl, ym and YB | LoadModule and AX=4B00h with an empty environment and with none, and a batch file with AX=4B00h and WinExec |
-| u11, u12 | WinExec, LoadModule and AX=4B00h of a program that never waits for input |
+| u11, u12 | WinExec of a program with a window, and WinExec, LoadModule and AX=4B00h of one that never waits for input |
 | r10, r11 | r5 again, and the exit code right after TerminateProcess of a box in which a DOS program runs |
-| p1 to p5 | a DOS program with pipes and files as its standard handles: AX=4400h, what AH=02h, 06h and 09h write, a read that waits, one at the pipe's end, and the console input functions |
+| p1 to p5 (the last part) | a DOS program with pipes and files as its standard handles: AX=4400h, what AH=02h, 06h and 09h write, a read that waits, one at the pipe's end, and the console input functions |
 | i1, i2 (the last part) | a batch file, the console input functions with `< IA.TXT` and at the end of a file |
 | HP1 to HP3, H5 | batch files whose output is a pipe |
 
@@ -154,7 +154,7 @@ The branch gives what Windows 98 SE gives, but for:
   waited for a console program (r3, r7), a PIF that a console program starts
   with CreateProcessA (k14), and a batch file that sent a program's output to
   COM1, where nothing was attached (d8, da). Nor does its COMMAND.COM fail
-  with a pipe as its standard output (h7);
+  with a pipe as its standard output (h7, H5);
 - the order of lines that two programs write at the same time, such as the
   first line of a program with windows and the next lines of the batch file,
   or those of two DOS boxes (a1 to a4, m2);
@@ -178,11 +178,22 @@ The branch gives what Windows 98 SE gives, but for:
 - the room for variables, which grows without /E (j1, j2);
 - a pipe whose DOS program has ended, whose reader waits on in Windows 98 SE
   (p1, HP1 to HP3) and finds its end here;
-- the end of a file or pipe: a COMMAND.COM that takes its lines from there
-  ends here, and gives an error message there (H5), and AH=08h, which didn't
-  come back there (i2), takes a key here;
+- the end of a file: AH=08h, which didn't come back there (i2), takes a key
+  here;
+- START's console program, which writes to the DOS box's screen here and not
+  there (st7b), as it has no console of its own;
+- PATH, which has Windows' folders alone there (CP.OUT). Here it is the one
+  of rust-dos, and COMMAND.COM looks in Windows' folders after it;
 - AX=4400h's word for a pipe as the standard error, 80A0h there and that of
   the standard output here (p1, HP2).
+
+Not probed, and our choice here: PAUSE, CHOICE, DATE, TIME, DIR /P, SORT,
+FIND and MORE in a COMMAND.COM whose standard input is a file or pipe read
+that. Of a pipe the filters take what is there, without waiting for more, and
+PAUSE takes a key if there is nothing. COMMAND.COM's lines end with the file,
+at a ^Z and at once with NUL, and what a line has past 127 characters is
+dropped. A program that gets a console of its own keeps an output that is
+NUL.
 
 DOS boxes run at once here only while they are in text mode and real mode,
 and the first one leaves 256 KB of conventional memory, since they share the

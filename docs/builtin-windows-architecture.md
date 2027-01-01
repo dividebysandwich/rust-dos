@@ -1420,14 +1420,15 @@ is a program of the built-in Windows (`src/win32/start.rs`,
 `C:\WINDOWS\COMMAND\START.EXE`).
 
 **Several DOS boxes** run at once, in turns (`rotate`), as on Windows 98 SE.
-`State::under` has the DOS programs whose turn it isn't. They share the first
-megabyte and the screen here, so one starts beside another only while that
-is in a text mode, in real mode without a DPMI host or an EMS page mapped,
-and leaves 256 KB of conventional memory (`fits_beside`). Else it starts
-when the other has ended. At most five run (`MOST_BOXES`). In one DOS box
-one DOS program runs at a time (`Session::dos_box`): one that the console
-program of another started runs while that waits (`is_last`), and a second
-one that a console program starts begins after the first has ended
+`State::under` has the DOS programs whose turn it isn't. They share the
+first megabyte and the screen here, so one starts beside another only while
+that is in a text mode, in real mode without a DPMI host or an EMS page
+mapped, and leaves 256 KB of conventional memory (`fits_beside`). Else it
+starts when the other has ended. Nor does one start that the system's
+real-mode stack has no room for, about the sixth (`LEAST_STACK`). In one DOS
+box one DOS program runs at a time (`Session::dos_box`): one that the
+console program of another started runs while that waits (`is_last`), and a
+second one that a console program starts begins after the first has ended
 (`held_back`). They go on in turns when the last Windows program has ended
 (`turn_alone`).
 

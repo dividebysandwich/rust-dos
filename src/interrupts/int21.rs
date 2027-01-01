@@ -669,9 +669,30 @@ fn con_echo(cpu: &mut Cpu, text: &[u8]) {
     cpu.screen_only(|cpu| console_write(cpu, text));
 }
 
-/// Where `edit_line` takes its characters from, and where it shows them.
-type ReadKey = fn(&mut Cpu) -> Option<u8>;
-type EchoText = fn(&mut Cpu, &[u8]);
+/// Where `edit_line` takes its characters from, and shows them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Input {
+    /// The console.
+    Console,
+    /// The standard input and output (`stdin_read`, `stdin_echo`).
+    Standard,
+}
+
+impl Input {
+    fn read(self, cpu: &mut Cpu) -> Option<u8> {
+        match self {
+            Input::Console => con_read(cpu),
+            Input::Standard => stdin_read(cpu),
+        }
+    }
+
+    fn echo(self, cpu: &mut Cpu, text: &[u8]) {
+        match self {
+            Input::Console => con_echo(cpu, text),
+            Input::Standard => stdin_echo(cpu, text),
+        }
+    }
+}
 
 /// Edit a line from the keyboard as DOS's console does, for AH=0Ah and
 /// reads of CON: typed characters are echoed while fewer than `max` are
@@ -679,37 +700,37 @@ type EchoText = fn(&mut Cpu, &[u8]);
 /// line again after a backslash. The line once Enter is pressed; None
 /// while it waits for keys (`hle_wait`), the line so far kept for the call
 /// that goes on, which has the same `buffer` (the caller's DS:DX).
-///
-/// The characters are those of `read`, and `echo` shows them.
 fn edit_line(
     cpu: &mut Cpu,
     max: usize,
     buffer: (u16, u16),
-    (read, echo): (ReadKey, EchoText),
+    input: Input,
 ) -> Option<Vec<u8>> {
     let mut line = cpu.con_line.take().filter(|l| l.buffer == buffer).unwrap_or(ConLine { buffer, text: Vec::new() });
-    // The keys typed so far, as many as a BIOS buffer holds at a time.
-    for _ in 0..BIOS_KEYS {
-        let Some(c) = read(cpu) else { break };
+    // The keys typed so far, as many as a BIOS buffer holds at a time. A
+    // file's line is all there, and keeps its tabs.
+    let file = input == Input::Standard && stdin_file(cpu).is_some();
+    for _ in 0..if file { usize::MAX } else { BIOS_KEYS } {
+        let Some(c) = input.read(cpu) else { break };
         match c {
             0x0D => return Some(line.text),
             0x08 => {
                 if line.text.pop().is_some() {
-                    echo(cpu, b"\x08 \x08");
+                    input.echo(cpu, b"\x08 \x08");
                 }
             }
             0x1B => {
-                echo(cpu, b"\\\r\n");
+                input.echo(cpu, b"\\\r\n");
                 line.text.clear();
             }
             // An extended key: its scan code comes next, and neither is typed.
             0x00 => {
-                read(cpu);
+                input.read(cpu);
             }
-            _ if c < 0x20 => {}
+            _ if c < 0x20 && !(file && c == 0x09) => {}
             _ if line.text.len() < max => {
                 line.text.push(c);
-                echo(cpu, &[c]);
+                input.echo(cpu, &[c]);
             }
             _ => play_sdl_beep(&mut cpu.bus),
         }
@@ -733,7 +754,7 @@ pub(crate) fn read_console(cpu: &mut Cpu, count: usize, buffer: (u16, u16)) -> O
         {
             return Some(Vec::new());
         }
-        let line = edit_line(cpu, 127, buffer, (con_read, con_echo))?;
+        let line = edit_line(cpu, 127, buffer, Input::Console)?;
         con_echo(cpu, b"\r\n");
         cpu.con_pending.extend(line);
         cpu.con_pending.extend([0x0D, 0x0A]);
@@ -1154,7 +1175,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             let key = (cpu.ds(), cpu.dx());
             if max > 0
                 && cpu.bus.guest_probe(buffer, max + 2, true)
-                && let Some(line) = edit_line(cpu, max - 1, key, (stdin_read, stdin_echo))
+                && let Some(line) = edit_line(cpu, max - 1, key, Input::Standard)
             {
                 stdin_echo(cpu, b"\r");
                 cpu.bus.guest_write_8(buffer + 1, line.len() as u8);
@@ -1168,6 +1189,8 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
         0x0B => {
             let file = stdin_file(cpu);
             let waits = match file {
+                // As a file's, a pipe's end has no character.
+                Some(sft) if crate::win32::dosvm::standard::ended(cpu, sft) => true,
                 Some(sft) => {
                     let device = cpu.bus.disk.handle_device(sft);
                     !io_status(cpu, sft, device, false).0

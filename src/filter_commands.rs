@@ -29,8 +29,8 @@ fn input(cpu: &mut Cpu, file: Option<&str>) -> Option<Vec<u8>> {
 }
 
 /// What is left of the file or pipe that is the standard input of the
-/// COMMAND.COM whose command line runs. Of a pipe it is what is there: the
-/// filter doesn't wait for more.
+/// COMMAND.COM whose command line runs. Of a pipe it is what is there, as
+/// the filters, which are built in here, don't wait for more.
 fn shells_input(cpu: &mut Cpu) -> Option<Vec<u8>> {
     let sft = cpu.shell_files[0]?;
     let mut data = Vec::new();

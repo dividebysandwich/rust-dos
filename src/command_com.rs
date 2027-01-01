@@ -99,7 +99,7 @@ pub fn stub_code() -> Vec<u8> {
     a.jump(0xEB, "LOOP");
 
     // A line as AH=0Ah leaves it, without its CR, or the length NO_LINE at
-    // the end of the file.
+    // the end of the file, which a ^Z is too.
     let text = LINE + 2;
     a.label("FILE");
     a.op(&[0xBF, text as u8, (text >> 8) as u8]); // MOV DI, text
@@ -495,8 +495,12 @@ fn step(cpu: &mut Cpu, shell: &mut SecondaryShell) -> Result<u8, u8> {
 /// The program reads a line, typed or from the file or pipe that is its
 /// standard input.
 fn read_line(cpu: &Cpu, shell: &mut SecondaryShell) -> u8 {
-    // NUL has no lines, so the shell ends at once.
-    let (asked, action) = match cpu.shell_files[0].is_some() {
+    // NUL has no lines, so the shell ends at once. It has no other device's.
+    // Both are our choice, as is the end of a file (`stub_code`).
+    let device = cpu.shell_files[0].map(|sft| cpu.bus.disk.handle_device(sft));
+    let read =
+        device.is_some_and(|d| matches!(d, None | Some(CharDevice::Pipe | CharDevice::Nul)));
+    let (asked, action) = match read {
         true => (Asked::File, READ_FILE),
         false => (Asked::Line, READ_LINE),
     };

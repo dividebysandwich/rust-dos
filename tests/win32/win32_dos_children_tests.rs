@@ -1274,8 +1274,8 @@ fn a_dos_program_in_its_starters_box_runs_to_its_end() {
 }
 
 /// A pipe that CreateProcessA gives as the standard output gets what a batch
-/// file, and the console program that this starts, write, and its reader
-/// finds the end once they have ended (cases h6 and h8). So does what a DOS
+/// file, and the console program that this starts, write (case h6), and its
+/// reader finds the end once they have ended, which is our choice. So does what a DOS
 /// program writes with AH=02h, 06h and 09h (case p1). A DOS program's
 /// output goes to the file that its starter's own does (case hb).
 #[test]
@@ -1396,7 +1396,7 @@ fn shell_execute_gives_a_batch_file_a_dos_box_of_its_own() {
 fn dos_console_input_reads_the_standard_input() {
     let files = [
         ("KEYS.COM", keys_com()),
-        ("IN.TXT", b"abcdline\r\n".to_vec()),
+        ("IN.TXT", b"abcdli\tne\r\n".to_vec()),
         ("B.BAT", batch(&["KEYS<IN.TXT>OUT.TXT"])),
     ];
     let mut machine = machine("dos_child_keys", starter("C:\\B.BAT"), &files);
@@ -1405,16 +1405,17 @@ fn dos_console_input_reads_the_standard_input() {
 }
 
 /// The commands of a COMMAND.COM with files as its standard handles: CON is
-/// the screen all the same, CLS leaves that alone, PAUSE and SORT read the
-/// file that the lines come from, and what a line has past its longest
-/// length goes. A Ctrl+Z ends the lines.
+/// the screen all the same, CLS leaves that alone, PAUSE, DATE and SORT read
+/// the file that the lines come from, and what a line has past its longest
+/// length goes. A Ctrl+Z ends the lines. No probe asked for these: they are
+/// what the same commands do with a redirection of their own, or our choice.
 #[test]
 fn a_command_coms_built_ins_use_its_files() {
     let long = format!("rem {}echo tail>>C:\\LOG.TXT\r\n", "x".repeat(130));
     let lines = [
         "@echo off\r\necho shown>CON\r\ncls\r\npause\r\nkecho after\r\n",
         &long,
-        "sort\r\nzz\r\nyy\r\n\x1Aecho never\r\n",
+        "date\r\n99-99-99\r\n01-02-99\r\nsort\r\nzz\r\nyy\r\n\x1Aecho never\r\n",
     ];
     let files = [
         ("IN.TXT", lines.concat().into_bytes()),
@@ -1426,6 +1427,7 @@ fn a_command_coms_built_ins_use_its_files() {
     assert!(text.contains("shown") && !text.contains("after"), "{text}");
     assert!(!out.contains("\r\nshown") && out.contains("\x1B[2J"), "{out:?}");
     assert!(out.contains("after\r\n"), "{out:?}");
+    assert_eq!(out.matches("nter new date").count(), 2, "{out:?}");
     assert!(out.contains("yy\r\nzz\r\n") && !out.contains("never"), "{out:?}");
     assert!(!machine.log().contains("tail"));
 }

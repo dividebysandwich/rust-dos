@@ -550,7 +550,7 @@ fn spawn_windows(
         && rust_dos_pe::Headers::parse(file)
             .is_ok_and(|h| h.subsystem == rust_dos_pe::SUBSYSTEM_CONSOLE);
     if separate_console {
-        inherited.retain(|&(handle, _)| super::console::console_of(cpu, handle).is_none());
+        inherited.retain(|&(handle, _)| !super::console::is_con(cpu, handle));
     }
     let standards = if field(SI_FLAGS) & STARTF_USESTDHANDLES != 0 {
         [0, 1, 2].map(|i: u32| field(SI_STD_INPUT + 4 * i))
@@ -562,7 +562,7 @@ fn spawn_windows(
     // A separate or detached child keeps redirected streams. Only an
     // inherited console passes down its console standard handles.
     let std = standards.map(|handle| {
-        if separate_console && super::console::console_of(cpu, handle).is_some() {
+        if separate_console && super::console::is_con(cpu, handle) {
             None
         } else {
             object::resolve(cpu, handle)

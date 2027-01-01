@@ -11,8 +11,9 @@ use crate::cpu::Cpu;
 use crate::disk::CharDevice;
 use crate::win32::object;
 
-/// The input modes: Ctrl+C handled, a line at a time, echoed.
-const DEFAULT_INPUT_MODE: u32 = 0x07;
+/// The input modes: Ctrl+C handled, a line at a time, echoed, and the mouse
+/// (case nc1 of fixtures/probe-dos-starts-windows).
+const DEFAULT_INPUT_MODE: u32 = 0x17;
 const ENABLE_LINE_INPUT: u32 = 0x02;
 /// The output modes: control characters handled, wrapping at the end of
 /// a line.
@@ -37,6 +38,14 @@ pub(super) fn console_of(cpu: &mut Cpu, handle: u32) -> Option<Open> {
     file::open_of(cpu, handle).filter(|open| {
         device || cpu.bus.disk.handle_device(open.sft) == Some(CharDevice::Con)
     })
+}
+
+/// Whether `handle` is one of the console itself, which a program with a
+/// console of its own doesn't keep: an output sent to NUL stays there, which
+/// is our choice.
+pub(super) fn is_con(cpu: &mut Cpu, handle: u32) -> bool {
+    let open = file::open_of(cpu, handle);
+    open.is_some_and(|open| cpu.bus.disk.handle_device(open.sft) == Some(CharDevice::Con))
 }
 
 /// Whether a console handle is the input's: standard input, or CON
@@ -369,7 +378,7 @@ pub(super) fn free_console(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
         .map(|(handle, _)| handle)
         .collect();
     for handle in handles {
-        if console_of(cpu, handle).is_some() {
+        if is_con(cpu, handle) {
             object::close(cpu, handle);
             for standard in &mut crate::win32::process(cpu).std {
                 if *standard == handle {

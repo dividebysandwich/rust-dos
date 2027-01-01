@@ -631,11 +631,10 @@ pub fn feed_wait(cpu: &mut Cpu, input: &[u8]) {
                     break;
                 }
                 let end = rest.iter().position(|&b| b == b'\n').map_or(rest.len(), |i| i + 1);
-                let line = dosstr::from_bytes(&rest[..end]);
+                let line = &rest[..end];
                 rest = &rest[end..];
                 cpu.shell_wait = None;
-                video::print_string(cpu, "\r\n");
-                crate::time_commands::line_entered(cpu, purpose, line.trim_end_matches(['\r', '\n']));
+                feed_line(cpu, purpose, line);
             }
             _ => break,
         }
@@ -657,9 +656,18 @@ pub fn feed_wait(cpu: &mut Cpu, input: &[u8]) {
     }
 }
 
+/// The line `line` of a redirected input answers a question of DATE's or
+/// TIME's.
+fn feed_line(cpu: &mut Cpu, purpose: crate::time_commands::LinePurpose, line: &[u8]) {
+    let line = dosstr::from_bytes(line);
+    video::print_string(cpu, "\r\n");
+    crate::time_commands::line_entered(cpu, purpose, line.trim_end_matches(['\r', '\n']));
+}
+
 /// The same for a built-in of a COMMAND.COM whose own standard input is the
-/// open file `sft`, from which it takes only what it needs. While a pipe has
-/// nothing yet, it waits for a key.
+/// open file `sft`, from which it takes only what it needs. Our choices, as
+/// no probe asked: that these commands read it, and that a key is taken in
+/// place of what an empty pipe has yet to get.
 pub fn feed_from_file(cpu: &mut Cpu, sft: u16) {
     let pipe = cpu.bus.disk.handle_device(sft) == Some(crate::disk::CharDevice::Pipe);
     let mut line = Vec::new();
@@ -680,8 +688,11 @@ pub fn feed_from_file(cpu: &mut Cpu, sft: u16) {
         };
         if lines {
             line.push(byte);
-            if byte == b'\n' {
-                feed_wait(cpu, &std::mem::take(&mut line));
+            if byte == b'\n'
+                && let Some(ShellWait::Line(purpose)) = cpu.shell_wait.take()
+            {
+                // A question whose answer isn't right is asked again.
+                feed_line(cpu, purpose, &std::mem::take(&mut line));
             }
         } else {
             take_key(cpu, byte as u16);
