@@ -233,6 +233,12 @@ pub struct Hal {
     /// batches the pipeline handed the card (`Raster::finish`) and the
     /// vertices of their commands.
     pub screen_draws: [u64; 4],
+    /// The draws of vertices to transform by who transformed them
+    /// (`draw_geometry`): the card's draws, their vertices and those of
+    /// the draws that were lit, the same three for the pipeline's, and
+    /// the draws the pipeline kept for a viewport's lights
+    /// (`Setup::own_lights`).
+    pub geometry_draws: [u64; 7],
     /// The copies made (`cached`) and their bytes, and the palettes
     /// written for textures sampled in place (`paletted`).
     pub copies: [u64; 2],
@@ -263,7 +269,7 @@ crate::state_fields!(Hal {
     pid,
     textures,
     clock
-} skip { told, binds, logged, taken, screen_draws, copies, palettes, gl_draws, scratch, room });
+} skip { told, binds, logged, taken, screen_draws, geometry_draws, copies, palettes, gl_draws, scratch, room });
 
 /// What the card was told, kept so that its two parts can't come apart.
 mod told {
@@ -2771,13 +2777,22 @@ pub(super) fn draw_geometry(
     order: Option<&[u32]>,
 ) -> bool {
     let count = vertices.len();
-    if pipeline_transforms()
-        || !can_transform(d, setup, layout)
-        || order.is_some_and(|o| o.iter().any(|&i| i as usize >= count))
-    {
-        return false;
-    }
-    let Some(card) = bind_as(cpu, d, setup, true, None) else {
+    let taken = !pipeline_transforms()
+        && can_transform(d, setup, layout)
+        && !order.is_some_and(|o| o.iter().any(|&i| i as usize >= count));
+    let card = if taken {
+        bind_as(cpu, d, setup, true, None)
+    } else {
+        None
+    };
+    let counts = &mut hal(cpu).geometry_draws;
+    let at = if card.is_some() { 0 } else { 3 };
+    let lit = setup.lighting.is_some() as u64;
+    counts[at] += 1;
+    counts[at + 1] += count as u64;
+    counts[at + 2] += count as u64 * lit;
+    counts[6] += (card.is_none() && setup.own_lights) as u64;
+    let Some(card) = card else {
         return false;
     };
     if card.clip[0] == card.clip[2] || card.clip[1] == card.clip[3] {

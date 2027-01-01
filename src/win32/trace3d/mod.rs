@@ -552,7 +552,23 @@ fn com_detail(
             };
             match index {
                 Some(i) => format!("({},{}) = {}", i, kind, r),
-                None => format!("({}) = {}", kind, r),
+                // The structure's size says which of D3DLIGHT and
+                // D3DLIGHT2 it is, and they fade by the range and the
+                // attenuation in ways of their own.
+                None => {
+                    let word = |i: u32| peek(cpu, at.wrapping_add(i * 4)).unwrap_or(0);
+                    let number = |i: u32| f32::from_bits(word(i));
+                    format!(
+                        "({},size={},range={},attenuation={},{},{}) = {}",
+                        kind,
+                        peek(cpu, args[1]).unwrap_or(0),
+                        number(11),
+                        number(13),
+                        number(14),
+                        number(15),
+                        r
+                    )
+                }
             }
         }
         "DrawPrimitive"
