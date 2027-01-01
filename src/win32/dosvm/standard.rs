@@ -15,7 +15,8 @@
 //! program writes goes into the pipe whatever its size, which is our choice:
 //! how Windows 98 has a DOS program wait for a reader isn't known. The
 //! reader finds the pipe's end when the DOS programs have ended. On Windows
-//! 98 SE it didn't, though the DOS box had gone (case p1).
+//! 98 SE ReadFile didn't come back then, though the DOS box had gone (case
+//! p1).
 
 use crate::cpu::Cpu;
 use crate::disk::CharDevice;

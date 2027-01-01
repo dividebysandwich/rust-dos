@@ -179,8 +179,10 @@ The branch gives what Windows 98 SE gives, but for:
   which wrote nothing in Windows 98 SE (y6), and runs here as it does there
   without one (YB);
 - the room for variables, which grows without /E (j1, j2);
-- a pipe whose DOS program has ended, whose reader waits on in Windows 98 SE
-  (p1, HP1 to HP3) and finds its end here;
+- a pipe whose DOS program has ended, whose end ReadFile finds here. In
+  Windows 98 SE ReadFile didn't come back in p1, so the probe asks
+  PeekNamedPipe since, which succeeds for the empty pipe on both (p1, HP1 to
+  HP3, H5: "hasn't ended");
 - the end of a file: AH=08h, which didn't come back there (i2), takes a key
   here;
 - START's console program, which writes to the DOS box's screen here and not
