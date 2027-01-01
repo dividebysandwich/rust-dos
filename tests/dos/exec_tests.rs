@@ -757,7 +757,10 @@ fn a_divide_overflow_ends_the_child_and_not_its_parent() {
     assert!(cpu.load_executable("PARENT.COM", None));
     let psp = cpu.current_psp;
     exec_child_com(&mut cpu, psp);
+    // As if the overflow came in an interrupt during a read of a line.
+    cpu.con_line = Some(Default::default());
     run_to_hlt_where(&mut cpu, |_| true);
+    assert_eq!(cpu.con_line, None, "the line of the read that never ends");
     assert_eq!(cpu.current_psp, psp, "back in the parent");
     assert_eq!(cpu.cs(), psp);
     assert_eq!(cpu.ax(), 0x0100);

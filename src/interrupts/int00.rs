@@ -41,6 +41,9 @@ pub fn handle(cpu: &mut Cpu) {
         // A second COMMAND.COM ends like any other program, which is our
         // choice: what a real one does isn't known (#5800).
         crate::command_com::process_ended(cpu, psp);
+        // A line half typed was for a read that now never ends, and the
+        // next program may read a line to the same address.
+        cpu.con_line = None;
         super::int21::exit_process(cpu, 0, 1);
         dos_data::store_process_state(cpu);
         // For the debugger, it has no exit of its own.
