@@ -1,0 +1,6 @@
+@echo off
+DEX o2a n COMSPEC /C TK o2a /e9
+DEX o2b n COMSPEC /C EXIT
+DEX o2c n COMSPEC /C NOSUCH
+DEX o2d n COMSPEC /C O1B.BAT
+DEX o2e n COMSPEC /C CHC o2e 0 9

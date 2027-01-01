@@ -52,6 +52,19 @@ fn the_canonical_settings_leave_out_preferences_paths_and_defaults() {
     assert_eq!(list, sorted);
 }
 
+/// A file that rust-dos 1.11.0 wrote whole has `cd_pregap=zeros`, the
+/// default then, which was left out of the known-good settings recorded
+/// for it. With another default since, it is no change to warn of.
+#[test]
+fn a_default_that_an_older_version_wrote_out_is_no_change() {
+    let whole = include_str!("../config/whole-1.11.0.conf");
+    assert!(whole.lines().any(|line| line == "cd_pregap=zeros"));
+    assert_eq!(get(&list(whole), "emulator.cd_pregap"), None);
+    // One that somebody chose counts.
+    let chosen = list("[emulator]\ncd_pregap=zeros\n");
+    assert_eq!(get(&chosen, "emulator.cd_pregap"), Some("zeros"));
+}
+
 #[test]
 fn comments_order_defaults_and_other_paths_keep_the_hash() {
     let other = "\

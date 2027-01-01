@@ -3,7 +3,9 @@
 //! what the image lacks for the protection's check to pass, and how to
 //! make one that keeps it. The emulator needs nothing of its own to run a
 //! protection: it checks the image as it would check the disc in a real
-//! drive, and nothing here changes what a program reads.
+//! drive. What a program reads depends on nothing here but the version of
+//! its SafeDisc, which tells whether a pregap that the image lacks held
+//! data (`safedisc::Mark`).
 //!
 //! The marks come from what the disc carries: files on it, its primary
 //! volume descriptor, and the sections, overlay and version text of the
@@ -200,7 +202,7 @@ pub struct Image {
 }
 
 /// What an image keeps of the first track's pregap before sector 0, which
-/// SafeDisc 2.80 checks (`safedisc`).
+/// SafeDisc 2.80 and later read (`safedisc`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Pregap {
     /// Sectors of it, in the image or in a Track 0 file beside its CUE

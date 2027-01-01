@@ -617,8 +617,7 @@ impl DiskController {
         opts: &MountOptions,
         cd_pregap: CdPregap,
     ) -> Result<(DriveKind, Storage, String, bool), String> {
-        let pregap = opts.pregap.unwrap_or(cd_pregap);
-        image.set_pregap_unreadable(pregap == CdPregap::Unreadable);
+        image.set_pregap(opts.pregap.unwrap_or(cd_pregap));
         // A disc of only audio tracks has no file system. Windows 98's
         // CDFS calls it "Audio CD".
         let (files, volume_label, win32_label, sectors, long_names) = match image.data_track() {
@@ -795,8 +794,7 @@ impl DiskController {
                 continue;
             };
             if let Some(image) = d.image() {
-                let pregap = spec.opts.pregap.unwrap_or(pregap);
-                image.set_pregap_unreadable(pregap == CdPregap::Unreadable);
+                image.set_pregap(spec.opts.pregap.unwrap_or(pregap));
             }
         }
     }

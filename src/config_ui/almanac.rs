@@ -476,7 +476,7 @@ impl ConfigUi {
     /// it has none), the program's file, to `subject`, on a thread of its
     /// own.
     fn send_report(&mut self, subject: Subject, name: String, host: &mut dyn Host) {
-        // A CD drive's `-pregap unreadable` goes as `cd_pregap`.
+        // A CD drive's `-pregap` goes as `cd_pregap`.
         let drives = host.drives();
         let settings = almanac::with_drives_pregap(
             &self.settings,

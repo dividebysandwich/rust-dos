@@ -202,7 +202,9 @@ fn drive_value(spec: &crate::mount::MountSpec) -> String {
 pub fn canonical(text: &str, dir: &Path) -> Vec<(String, String)> {
     // It may be a game's, whose drives nobody has looked at yet.
     let _off = crate::hostfs::keep_off_shares(&[dir]);
-    let parsed = config::parse(text, dir, None);
+    // A file that an older rust-dos wrote whole has that one's defaults
+    // written out. One that is another since is nobody's change.
+    let parsed = config::parse(text, dir, None).as_main("");
     let settings = Settings::from_config(&parsed);
     let defaults = defaults();
     let mut list: Vec<(String, String)> = setting_values(&settings)

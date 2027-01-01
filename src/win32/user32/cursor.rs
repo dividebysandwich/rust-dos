@@ -259,7 +259,7 @@ pub fn pointer_screen(win32: &crate::win32::Win32) -> Option<(i32, i32)> {
 /// Whether the Windows programs have the screen: one runs, and no DOS
 /// program they started does, which has the screen to itself.
 fn has_screen(win32: &crate::win32::Win32) -> bool {
-    win32.active() && !crate::win32::dosvm::running(win32)
+    win32.active() && !crate::win32::dosvm::children::has_screen(win32)
 }
 
 /// The size of the screen the cursor moves over, in its pixels:

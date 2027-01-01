@@ -167,6 +167,9 @@ pub(crate) fn on_screen(cpu: &mut Cpu, handle: u16) -> bool {
 /// reads nothing and doesn't reach the drive. A file that a game fix
 /// patches as it is read (`game_fixes::Kind::FileAtRead`) reads patched.
 pub(crate) fn read_open_file(cpu: &mut Cpu, sft: u16, count: usize) -> Result<Vec<u8>, u16> {
+    if cpu.bus.disk.handle_device(sft) == Some(CharDevice::Pipe) {
+        return Ok(crate::win32::dosvm::standard::read(cpu, sft, count).unwrap_or_default());
+    }
     let mut bytes = cpu.bus.disk.read_file(sft, count)?;
     if !bytes.is_empty() {
         patch_read(&mut cpu.bus, sft, &mut bytes);
@@ -290,6 +293,9 @@ pub(crate) fn write_open_file(cpu: &mut Cpu, handle: u16, sft: u16, data: &[u8])
         for &byte in data {
             cpu.bus.serial_send(n, byte);
         }
+        Ok(count as u16)
+    } else if device == Some(CharDevice::Pipe) {
+        crate::win32::dosvm::standard::write(cpu, sft, data);
         Ok(count as u16)
     } else if device == Some(CharDevice::Prn) {
         // The printer, or nowhere without one.
@@ -538,6 +544,41 @@ fn con_read(cpu: &mut Cpu) -> Option<u8> {
     Some(key as u8)
 }
 
+/// The entry in DOS's file table of the standard input, if that is a file or
+/// a pipe: AH=01h, 06h to 08h, 0Ah and 0Bh read it, as on Windows 98 SE
+/// (cases p5 and i1 of fixtures/probe-dos-starts-windows).
+fn stdin_file(cpu: &mut Cpu) -> Option<u16> {
+    let sft = file_of(cpu, 0)?;
+    let device = cpu.bus.disk.handle_device(sft);
+    matches!(device, None | Some(CharDevice::Pipe)).then_some(sft)
+}
+
+/// A character of the standard input: a file's or a pipe's, or a key
+/// (`con_read`). At the file's end it is a key too, which is our choice: on
+/// Windows 98 SE AH=08h didn't come back there (case i2). None while there
+/// is neither.
+fn stdin_read(cpu: &mut Cpu) -> Option<u8> {
+    let Some(sft) = stdin_file(cpu) else {
+        return con_read(cpu);
+    };
+    let pipe = cpu.bus.disk.handle_device(sft) == Some(CharDevice::Pipe);
+    if pipe && !crate::win32::dosvm::standard::ready(cpu, sft) {
+        return None;
+    }
+    let read = read_open_file(cpu, sft, 1).unwrap_or_default();
+    read.first().copied().or_else(|| con_read(cpu))
+}
+
+/// Echo what `stdin_read` gave: a file's characters go to the standard
+/// output (case p5).
+fn stdin_echo(cpu: &mut Cpu, text: &[u8]) {
+    if stdin_file(cpu).is_some() {
+        stdout_bytes(cpu, text, true);
+    } else {
+        con_echo(cpu, text);
+    }
+}
+
 /// Whether the keystroke `key` is an extended key, which the console reads
 /// as 00h and then its scan code.
 fn extended_key(key: u16) -> bool {
@@ -557,7 +598,11 @@ fn stdout_char(cpu: &mut Cpu, byte: u8) {
 /// AH=02h's and AH=09h's is; AH=06h's is raw.
 fn stdout_bytes(cpu: &mut Cpu, bytes: &[u8], cooked: bool) {
     if let Some(sft) = file_of(cpu, 1).filter(|&sft| cpu.bus.disk.handle_device(sft) != Some(CharDevice::Con)) {
-        let _ = cpu.bus.disk.write_file(sft, bytes);
+        // A pipe, the printer or a port gets them as from AH=40h.
+        let _ = match cpu.bus.disk.handle_device(sft) {
+            Some(_) => write_open_file(cpu, 1, sft, bytes),
+            None => cpu.bus.disk.write_file(sft, bytes),
+        };
         return;
     }
     let text = if cooked { expand_tabs(cpu, bytes) } else { Cow::Borrowed(bytes) };
@@ -610,7 +655,7 @@ fn expand_tabs<'a>(cpu: &mut Cpu, bytes: &'a [u8]) -> Cow<'a, [u8]> {
 
 /// A line being typed at the keyboard for INT 21h AH=0Ah or a read of
 /// CON, which waits for more keys until Enter.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ConLine {
     /// The buffer of the call it is for (DS, DX): another call starts a
     /// new line.
@@ -624,36 +669,68 @@ fn con_echo(cpu: &mut Cpu, text: &[u8]) {
     cpu.screen_only(|cpu| console_write(cpu, text));
 }
 
+/// Where `edit_line` takes its characters from, and shows them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Input {
+    /// The console.
+    Console,
+    /// The standard input and output (`stdin_read`, `stdin_echo`).
+    Standard,
+}
+
+impl Input {
+    fn read(self, cpu: &mut Cpu) -> Option<u8> {
+        match self {
+            Input::Console => con_read(cpu),
+            Input::Standard => stdin_read(cpu),
+        }
+    }
+
+    fn echo(self, cpu: &mut Cpu, text: &[u8]) {
+        match self {
+            Input::Console => con_echo(cpu, text),
+            Input::Standard => stdin_echo(cpu, text),
+        }
+    }
+}
+
 /// Edit a line from the keyboard as DOS's console does, for AH=0Ah and
 /// reads of CON: typed characters are echoed while fewer than `max` are
 /// there (a beep past that), Backspace takes one back, and Esc starts the
 /// line again after a backslash. The line once Enter is pressed; None
 /// while it waits for keys (`hle_wait`), the line so far kept for the call
 /// that goes on, which has the same `buffer` (the caller's DS:DX).
-fn edit_line(cpu: &mut Cpu, max: usize, buffer: (u16, u16)) -> Option<Vec<u8>> {
+fn edit_line(
+    cpu: &mut Cpu,
+    max: usize,
+    buffer: (u16, u16),
+    input: Input,
+) -> Option<Vec<u8>> {
     let mut line = cpu.con_line.take().filter(|l| l.buffer == buffer).unwrap_or(ConLine { buffer, text: Vec::new() });
-    // The keys typed so far, as many as a BIOS buffer holds at a time.
-    for _ in 0..BIOS_KEYS {
-        let Some(c) = con_read(cpu) else { break };
+    // The keys typed so far, as many as a BIOS buffer holds at a time. A
+    // file's line is all there, and keeps its tabs.
+    let file = input == Input::Standard && stdin_file(cpu).is_some();
+    for _ in 0..if file { usize::MAX } else { BIOS_KEYS } {
+        let Some(c) = input.read(cpu) else { break };
         match c {
             0x0D => return Some(line.text),
             0x08 => {
                 if line.text.pop().is_some() {
-                    con_echo(cpu, b"\x08 \x08");
+                    input.echo(cpu, b"\x08 \x08");
                 }
             }
             0x1B => {
-                con_echo(cpu, b"\\\r\n");
+                input.echo(cpu, b"\\\r\n");
                 line.text.clear();
             }
             // An extended key: its scan code comes next, and neither is typed.
             0x00 => {
-                con_read(cpu);
+                input.read(cpu);
             }
-            _ if c < 0x20 => {}
+            _ if c < 0x20 && !(file && c == 0x09) => {}
             _ if line.text.len() < max => {
                 line.text.push(c);
-                con_echo(cpu, &[c]);
+                input.echo(cpu, &[c]);
             }
             _ => play_sdl_beep(&mut cpu.bus),
         }
@@ -677,7 +754,7 @@ pub(crate) fn read_console(cpu: &mut Cpu, count: usize, buffer: (u16, u16)) -> O
         {
             return Some(Vec::new());
         }
-        let line = edit_line(cpu, 127, buffer)?;
+        let line = edit_line(cpu, 127, buffer, Input::Console)?;
         con_echo(cpu, b"\r\n");
         cpu.con_pending.extend(line);
         cpu.con_pending.extend([0x0D, 0x0A]);
@@ -854,6 +931,9 @@ fn writes_console(cpu: &mut Cpu, ah: u8) -> bool {
 /// The device information word of AX=4400h for the device `device` open
 /// at `sft`, with bit 5 set in raw (binary) mode.
 fn device_word(cpu: &Cpu, sft: u16, device: CharDevice) -> u16 {
+    if device == CharDevice::Pipe {
+        return crate::win32::dosvm::standard::device_word(cpu, sft);
+    }
     let raw = if cpu.bus.disk.device_raw(sft) {
         0x20
     } else {
@@ -904,7 +984,8 @@ fn io_status(cpu: &mut Cpu, sft: u16, device: Option<CharDevice>, output: bool) 
                 None => (false, 0x1A),
             }
         }
-        Some(CharDevice::Con) if output => (true, 0),
+        Some(CharDevice::Con | CharDevice::Pipe) if output => (true, 0),
+        Some(CharDevice::Pipe) => (crate::win32::dosvm::standard::ready(cpu, sft), 0),
         Some(CharDevice::Con) => {
             let key = crate::keyboard::peek_keystroke(&mut cpu.bus);
             let key = key.map(|key| if extended_key(key) { 0 } else { key as u8 });
@@ -1024,7 +1105,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
 
             if dl == 0xFF {
                 // --- INPUT (Non-Blocking) ---
-                if let Some(ascii) = con_read(cpu) {
+                if let Some(ascii) = stdin_read(cpu) {
                     // Key Available: Return ASCII and Clear Zero Flag
                     cpu.set_reg8(Register::AL, ascii);
                     cpu.set_zflag(false);
@@ -1050,9 +1131,12 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
         // extended keys (arrows/function keys).
         0x01 => {
             let pending = cpu.con_pending_scan.is_some();
-            if let Some(ascii) = con_read(cpu) {
+            let from_file = stdin_file(cpu).is_some();
+            if let Some(ascii) = stdin_read(cpu) {
                 cpu.set_reg8(Register::AL, ascii);
-                if ascii != 0 && !pending {
+                if from_file {
+                    stdin_echo(cpu, &[ascii]);
+                } else if ascii != 0 && !pending {
                     // Echoed as AH=02h writes it, a tab as spaces.
                     let echo = [ascii];
                     let echo = expand_tabs(cpu, &echo);
@@ -1065,7 +1149,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
 
         // AH = 07h: Direct Console Input Without Echo
         0x07 => {
-            if let Some(ascii) = con_read(cpu) {
+            if let Some(ascii) = stdin_read(cpu) {
                 cpu.set_reg8(Register::AL, ascii);
             } else {
                 cpu.key_wait();
@@ -1075,7 +1159,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
         // AH = 08h: Direct Console Input Without Echo (checks Ctrl-Break).
         // Functionally identical to AH=07h for us; we don't model Ctrl-Break.
         0x08 => {
-            if let Some(ascii) = con_read(cpu) {
+            if let Some(ascii) = stdin_read(cpu) {
                 cpu.set_reg8(Register::AL, ascii);
             } else {
                 cpu.key_wait();
@@ -1091,9 +1175,9 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
             let key = (cpu.ds(), cpu.dx());
             if max > 0
                 && cpu.bus.guest_probe(buffer, max + 2, true)
-                && let Some(line) = edit_line(cpu, max - 1, key)
+                && let Some(line) = edit_line(cpu, max - 1, key, Input::Standard)
             {
-                con_echo(cpu, b"\r");
+                stdin_echo(cpu, b"\r");
                 cpu.bus.guest_write_8(buffer + 1, line.len() as u8);
                 cpu.bus.guest_write_bytes(buffer + 2, &line);
                 cpu.bus.guest_write_8(buffer + 2 + line.len() as u32, 0x0D);
@@ -1103,7 +1187,20 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
         // AH = 0Bh: Check Standard Input Status
         // Returns AL = 0xFF if a character is ready, 0x00 if not.
         0x0B => {
-            if crate::keyboard::peek_keystroke(&mut cpu.bus).is_none() && cpu.con_pending_scan.is_none() {
+            let file = stdin_file(cpu);
+            let waits = match file {
+                // As a file's, a pipe's end has no character.
+                Some(sft) if crate::win32::dosvm::standard::ended(cpu, sft) => true,
+                Some(sft) => {
+                    let device = cpu.bus.disk.handle_device(sft);
+                    !io_status(cpu, sft, device, false).0
+                }
+                None => {
+                    crate::keyboard::peek_keystroke(&mut cpu.bus).is_none()
+                        && cpu.con_pending_scan.is_none()
+                }
+            };
+            if waits {
                 cpu.set_reg8(Register::AL, 0x00);
                 cpu.bus.observe.polled = true;
             } else {
@@ -1393,6 +1490,7 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                         context.child = load_segment;
                         context.child_at = child_at;
                     }
+                    crate::win32::dosvm::loaded(cpu, load_segment);
                     // Patch the MCB we allocated above with placeholder owner
                     // 0xFFFF so it reflects the child's real PSP segment.
                     let mcb_seg = load_segment.wrapping_sub(1);
@@ -1869,6 +1967,17 @@ pub(super) fn dispatch(cpu: &mut Cpu, ah: u8) {
                 cpu.bus.guest_write_bytes(buf_addr, &taken);
                 cpu.set_ax(taken.len() as u16);
                 cpu.set_cpu_flag(CpuFlags::CF, false);
+            } else if device == Some(CharDevice::Pipe) {
+                // Until something comes or its writers have gone.
+                let Some(bytes) = crate::win32::dosvm::standard::read(cpu, sft, count) else {
+                    return cpu.hle_wait();
+                };
+                cpu.bus.guest_write_bytes(buf_addr, &bytes);
+                // At the pipe's end, access denied (case p4 of
+                // fixtures/probe-dos-starts-windows).
+                let ended = bytes.is_empty() && count != 0;
+                let result = if ended { Err(5) } else { Ok(bytes.len() as u16) };
+                set_result(cpu, result);
             } else if let Some(n) = device.and_then(CharDevice::com_port)
                 && cpu.bus.serial.ports[n].is_some()
             {

@@ -1,0 +1,8 @@
+GetVersion=C0000A04
+== g1: COMMAND.COM /C C:\WS\G1.BAT
+wsx g1: wait=0 exit code=1
+== g2: COMMAND.COM /C C:\WS\CHC.EXE
+wsx g2: wait=0 exit code=1
+== g3: COMMAND.COM /C C:\WS\CHG.EXE
+wsx g3: wait=0 exit code=1
+done

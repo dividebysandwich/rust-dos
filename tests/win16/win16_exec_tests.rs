@@ -469,6 +469,105 @@ fn win_exec_of_a_win32_program_returns_once_it_is_idle() {
     assert_eq!(exit, 1, "{log}");
 }
 
+/// KERNEL's LoadModule.
+const LOAD_MODULE: u16 = 45;
+
+/// A program that starts `path` with LoadModule, or with INT 21h AX=4B00h
+/// (`by_dos`), and a parameter block with an empty tail, and then has AX
+/// below 32 for a failure.
+fn load_module(path: &str, by_dos: bool) -> Code {
+    let mut code = Code::new();
+    code.emit(&[
+        0x6A, 0x00, 0x6A, 0x00, // push 0:0, reserved
+        0x6A, 0x00, 0x6A, 0x00, // push 0:0, no show state
+        0x0E, // push cs
+    ]);
+    let tail_at = code.here() + 1;
+    code.emit(&[
+        0x68, 0xFF, 0xFF, // push tail
+        0x6A, 0x00, // push 0, no environment
+        0x89, 0xE3, // mov bx,sp
+    ]);
+    let path_at;
+    if by_dos {
+        path_at = code.here() + 5;
+        code.emit(&[
+            0x16, 0x07, // push ss; pop es
+            0x0E, 0x1F, // push cs; pop ds
+            0xBA, 0xFF, 0xFF, // mov dx,path
+            0xB8, 0x00, 0x4B, // mov ax,4B00h
+            0xCD, 0x21, // int 21h
+            0x73, 0x02, // jnc over
+            0x31, 0xC0, // xor ax,ax
+        ]);
+    } else {
+        path_at = code.here() + 2;
+        code.emit(&[
+            0x0E, // push cs
+            0x68, 0xFF, 0xFF, // push path
+            0x16, 0x53, // push ss; push bx
+        ])
+        .call("KERNEL", LOAD_MODULE);
+    }
+    let over_at = code.here() + 1;
+    code.emit(&[0xEB, 0xFF]); // jmp over the strings
+    let strings = code.here();
+    code.patch(path_at, strings);
+    code.emit(path.as_bytes()).emit(&[0]);
+    let tail = code.here();
+    code.patch(tail_at, tail);
+    code.emit(&[0, 0x0D]);
+    // The jump, whose next byte is the string's first one.
+    let length = (code.here() - strings) as u8;
+    let first = path.as_bytes()[0];
+    code.patch(over_at, u16::from_le_bytes([length, first]));
+    code
+}
+
+/// LoadModule and INT 21h AX=4B00h of a Win32 program return once it waits
+/// for input or has ended, as WinExec does (cases u7 and u8 of
+/// fixtures/probe-dos-starts-windows). The program ends with 1 when it can
+/// open the file that the Win32 program makes, else with 2, and with 10h
+/// when the call failed.
+#[test]
+fn load_module_and_exec_of_a_win32_program_return_once_it_is_idle() {
+    for (test, by_dos) in [("win32_load", false), ("win32_exec", true)] {
+        let mut code = load_module("C:\\WIN32.EXE", by_dos);
+        let mark_at = code.here() + 10;
+        code.emit(&[
+            0x3D, 0x20, 0x00, // cmp ax,32
+            0xB0, 0x10, // mov al,10h
+            0x72, 0x10, // jb end
+            0x0E, 0x1F, // push cs; pop ds
+            0xBA, 0xFF, 0xFF, // mov dx,mark
+            0xB8, 0x00, 0x3D, // mov ax,3D00h
+            0xCD, 0x21, // int 21h
+            0xB0, 0x01, // mov al,1
+            0x73, 0x02, // jnc end
+            0xB0, 0x02, // mov al,2
+        ])
+        .exit_al();
+        let mark = code.here();
+        code.emit(b"C:\\MARK.TXT\0");
+        code.patch(mark_at, mark);
+        let (exit, log) = run_with(test, program(&code, CODE), |_, base| {
+            fs::write(base.join("WIN32.EXE"), win32_marker()).unwrap();
+        });
+        assert_eq!(exit, 1, "{test}: {log}");
+    }
+}
+
+/// LoadModule of a DOS program starts nothing and gives 22 (case y1).
+#[test]
+fn load_module_of_a_dos_program_gives_22() {
+    let mut code = load_module("C:\\DOSPROG.COM", false);
+    code.exit_al();
+    let (exit, log) = run_with("dos_load", program(&code, CODE), |_, base| {
+        fs::write(base.join("DOSPROG.COM"), dos_marker()).unwrap();
+    });
+    assert_eq!(exit, 22, "{log}");
+}
+
 /// A Win32 program that makes a hidden window titled MARK, of the class
 /// STATIC with its image's base as the instance, and ends at WM_QUIT.
 fn win32_window() -> Vec<u8> {

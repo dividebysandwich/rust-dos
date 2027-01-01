@@ -148,6 +148,30 @@
     "limit_ms": 170000
    },
    "shot": "mission"
+  },
+  {
+   "after": {
+    "wait": "mission",
+    "ms": 5000,
+    "limit_ms": 175000
+   },
+   "shot": "flight-5"
+  },
+  {
+   "after": {
+    "wait": "mission",
+    "ms": 20000,
+    "limit_ms": 190000
+   },
+   "shot": "flight-20"
+  },
+  {
+   "after": {
+    "wait": "mission",
+    "ms": 60000,
+    "limit_ms": 230000
+   },
+   "shot": "flight-60"
   }
  ]
 }

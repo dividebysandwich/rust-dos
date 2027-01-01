@@ -68,7 +68,7 @@
 //! does.
 
 use super::forwarders;
-use super::loader::{self, FONTS_DIR, INF_DIR, SYSTEM_DIR, WINDOWS_DIR};
+use super::loader::{self, COMMAND_DIR, FONTS_DIR, INF_DIR, SYSTEM_DIR, WINDOWS_DIR};
 use super::stubs::{self, DLLS};
 use super::version::WindowsVersion;
 use crate::bus::Bus;
@@ -236,6 +236,7 @@ pub fn sync(bus: &mut Bus) {
         let mut exec_only: Vec<_> =
             programs.iter().cloned().map(|p| at(WINDOWS_DIR, p)).collect();
         exec_only.extend(regsvr32.map(|p| at(SYSTEM_DIR, p)));
+        exec_only.push(at(COMMAND_DIR, start_program(bus)));
         exec_only
     } else {
         Vec::new()
@@ -251,6 +252,12 @@ pub fn sync(bus: &mut Bus) {
         );
     }
     bus.disk.set_system_files(WINDOWS_DIR, windows);
+    let commands = if shown {
+        vec![start_program(bus)]
+    } else {
+        Vec::new()
+    };
+    bus.disk.set_system_files(COMMAND_DIR, commands);
     bus.disk.show_system_dir(FONTS_DIR, shown);
     bus.disk.show_system_dir(INF_DIR, shown);
     if !shown {
@@ -313,6 +320,11 @@ pub fn show_fonts(bus: &mut Bus) {
     let mut files = super::gdi32::outlines::font_files(bus);
     files.extend(super::gdi32::font::system_raster_font_files());
     bus.disk.set_system_files(FONTS_DIR, files);
+}
+
+/// START.EXE, the built-in program of `COMMAND_DIR`.
+fn start_program(bus: &Bus) -> (String, Bytes) {
+    ("START.EXE".to_string(), super::start::file(bus).into())
 }
 
 /// The built-in programs of the Windows directory: Explorer, Notepad,

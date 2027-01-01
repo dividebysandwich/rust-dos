@@ -1682,6 +1682,8 @@ static APIS: &[Api] = &[
     stdcall("GetClassInfo16", 0, 3, class::get_class_info16),
     stdcall("CreateWindowEx16", 0, 12, window::create_window_ex16),
     stdcall("FindWindow16", 0, 2, window::find_window16),
+    // C:\WINDOWS\COMMAND\START.EXE: its work (start.rs).
+    stdcall("StartMain", 0, 1, super::start::main),
 ];
 
 crate::state_fields!(State {

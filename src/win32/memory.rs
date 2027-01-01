@@ -383,6 +383,17 @@ impl Pool {
     /// back. The TLB is stale after it when a page moved
     /// (`Win32::tlb_stale`).
     pub fn lend(bus: &mut Bus) -> u32 {
+        Self::lend_but(bus, |_| 0)
+    }
+
+    /// `lend` half of the memory it would lend, for a DOS program with a
+    /// Windows program that it started beside it (dosvm/children.rs).
+    pub fn lend_half(bus: &mut Bus) -> u32 {
+        Self::lend_but(bus, |free| free / 2)
+    }
+
+    /// `lend`, but for the bytes that `kept` gives of those that are free.
+    fn lend_but(bus: &mut Bus, kept: impl FnOnce(u32) -> u32) -> u32 {
         compact(bus);
         let end = bus.ram().len() as u32;
         let Bus { win32, xms, .. } = bus;
@@ -390,10 +401,11 @@ impl Pool {
             return 0;
         };
         // The block keeps a page, so that it stays one.
-        let keep = pool.next.max(PAGE);
-        if pool.len <= keep {
+        let used = pool.next.max(PAGE);
+        if pool.len <= used {
             return 0;
         }
+        let keep = used + kept(pool.len - used) / PAGE * PAGE;
         xms.release_dpmi(pool.base);
         let kept = xms.take_dpmi_at(pool.base, keep, end);
         debug_assert!(kept, "the pool's own memory was free");

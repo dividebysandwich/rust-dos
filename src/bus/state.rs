@@ -44,7 +44,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = crate::win32::IO_WAITS_SAVED;
+const WIN32_VERSION: u16 = 270;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -217,15 +217,18 @@ const WIN32_VERSION: u16 = crate::win32::IO_WAITS_SAVED;
 /// made on a surface, the triangles that a device drew for it and which
 /// lights it put into a viewport are missing through 267
 /// (`d3drm::scene::NAMES_SAVED`, `ddraw::d3d::device::RETAINED_SAVED`).
+/// The Windows programs that a DOS program of a DOS machine started, and
+/// the DOS programs under the one running, are missing through 268
+/// (`win32::dosvm::children::CHILDREN_SAVED`).
 /// The calls that wait for a serial port's events and for the machine's
 /// addresses to change, and the arguments of I/O completion routines, are
-/// missing through 268 (`win32::IO_WAITS_SAVED`).
+/// missing through 269 (`win32::IO_WAITS_SAVED`).
 /// A state saved before 136 holds the built-in Windows' stubs in RAM
 /// with traps of 16-bit ids (`FE 3E lo hi`), which this one reads as
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 127] = [
+const WIN32_LOADS: [u16; 128] = [
     136,
     137,
     138,
@@ -352,6 +355,7 @@ const WIN32_LOADS: [u16; 127] = [
     266,
     267,
     268,
+    269,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1951,7 +1955,8 @@ mod tests {
         (266, 0x194E_EAC5_7383_38AE), // Windows 98 SE worker startup frames
         (267, 0xC6A1_D8D3_46E9_A806), // whether a port's transmit queue was taken away
         (268, 0x2F0E_10FC_7E88_B707), // Retained Mode's names, devices on a surface and lights
-        (270, 0xE39E_5E35_36B6_D745), // waits for a port's events and a change of address
+        (269, 0xE9E5_0EBC_A226_7D87), // the Windows programs a DOS program started
+        (270, 0x981D_2407_DB95_8885), // waits for a port's events and a change of address
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.

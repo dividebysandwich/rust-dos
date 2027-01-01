@@ -1107,6 +1107,64 @@ const HARDCORE_4X4_QUIT_FADE: CodePatch = CodePatch {
     data: &[],
 };
 
+/// Agile Warrior F-111X's frame limiter (AW.BIN, 00416403), which ends each
+/// frame of a mission. It reads timeGetTime until 1000 divided by the
+/// milliseconds since the last frame (`div ecx` at 0041641D) is at most
+/// the frames a second it allows, 30 or 1000. In the millisecond of the
+/// last frame's reading it divides by 0, and the game stops.
+///
+/// On Windows 98 SE the limiter does that when it runs twice in a row
+/// (`limiter.c` in `fixtures/agile-warrior-f-111x`). The game's own frames
+/// have to take less than a millisecond for it, as they do here, where
+/// drawing with Direct3D takes no emulated time (#5774).
+///
+/// The fix reads the clock again while it still has the last frame's
+/// millisecond, as the limiter itself does while a frame is too short.
+/// From one millisecond on it divides as before. The code has the same
+/// length: the jump takes the place of a copy of the time.
+///
+/// Offsets are RVAs: the program loads at 400000h. AW.BIN of 1460224
+/// bytes, from the CD (version 1.0.1), SHA-256
+/// 8220526d6633af99cc7073cbcb60eaaa4956241ce28d0bef8f578b6d8e2fcfbe.
+const F111X_FRAME_TIME: CodePatch = CodePatch {
+    checks: &[
+        // mov esi,[timeGetTime] / call esi: the clock's reading.
+        Bytes {
+            at: 0x16403,
+            bytes: &[0x8B, 0x35, 0x80, 0x18, 0x59, 0x00, 0xFF, 0xD6],
+        },
+        // mov eax,1000 / div ecx / mov edx,[52AF8C] / mov [52AF78],eax /
+        // cmp eax,edx / jg 0x16409 / mov [4BBD9C],edi / pop edi, esi /
+        // ret.
+        Bytes {
+            at: 0x16418,
+            bytes: &[
+                0xB8, 0xE8, 0x03, 0x00, 0x00, 0xF7, 0xF1, 0x8B, 0x15, 0x8C, 0xAF, 0x52, 0x00, 0xA3,
+                0x78, 0xAF, 0x52, 0x00, 0x3B, 0xC2, 0x7F, 0xDB, 0x89, 0x3D, 0x9C, 0xBD, 0x4B, 0x00,
+                0x5F, 0x5E, 0xC3,
+            ],
+        },
+    ],
+    irq_handler: None,
+    patches: &[
+        // mov ecx,eax / mov edi,eax / mov eax,[4BBD9C] / sub edx,edx /
+        // sub ecx,eax becomes mov edi,eax / xchg eax,ecx / sub
+        // ecx,[4BBD9C] / jz 0x16409 / sub edx,edx.
+        (
+            Bytes {
+                at: 0x1640B,
+                bytes: &[
+                    0x8B, 0xC8, 0x8B, 0xF8, 0xA1, 0x9C, 0xBD, 0x4B, 0x00, 0x2B, 0xD2, 0x2B, 0xC8,
+                ],
+            },
+            &[
+                0x8B, 0xF8, 0x91, 0x2B, 0x0D, 0x9C, 0xBD, 0x4B, 0x00, 0x74, 0xF3, 0x2B, 0xD2,
+            ],
+        ),
+    ],
+    data: &[],
+};
+
 /// Stratosphere's keys (STRAT.EXE), such as B for build mode, which it
 /// takes on the frame a key goes down. Its WH_KEYBOARD hook (004E0430)
 /// marks each key as down now (5EE0A0) and down this period (5EE1A0),
@@ -3318,6 +3376,17 @@ pub const FIXES: &[Fix] = &[
             program: "4X4.EXE",
             size: 565_248,
             code: &HARDCORE_4X4_QUIT_FADE,
+        },
+    },
+    Fix {
+        name: "f111x-frame-time",
+        game: "Agile Warrior F-111X 1.0.1",
+        reason: "a mission stops with a divide error at a frame that takes less than a \
+                 millisecond",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "AW.BIN",
+            size: 1_460_224,
+            code: &F111X_FRAME_TIME,
         },
     },
     Fix {

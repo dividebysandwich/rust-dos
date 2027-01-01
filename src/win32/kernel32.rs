@@ -46,8 +46,10 @@ pub(super) use locale::enum_returned;
 pub(crate) use locale::{NumberStyle, date_text, locale_text, number_text, time_text};
 pub(super) use message::system_text;
 pub(crate) use path::{change_directory, current_directory, find_entries, full_path, matches};
-pub(crate) use process::{spawn, startup_show, startup_showing};
-pub(super) use process::{STARTUPINFO_SIZE, gives_std_handles, startup_handle, win_exec_step};
+pub(crate) use process::{spawn, startup_for_dos_child, startup_show, startup_showing};
+pub(super) use process::{
+    DETACHED_PROCESS, STARTUPINFO_SIZE, gives_std_handles, startup_handle, win_exec_step,
+};
 pub(super) use file::{
     CREATE_ALWAYS, CREATE_NEW, FILE_SHARE_READ, FILE_SHARE_WRITE, GENERIC_READ, GENERIC_WRITE,
     OPEN_ALWAYS, OPEN_EXISTING, TRUNCATE_EXISTING, io_locked, new_file, open_file, open_of,
@@ -1533,12 +1535,30 @@ pub mod files {
             .map_err(|e| e as u32)
     }
 
-    /// CreateProcessA for the command line `line`, its first window
-    /// shown as `show` says: a handle of the new process, or the error.
-    pub fn run(cpu: &mut Cpu, line: &str, show: u32) -> Result<u32, u32> {
-        let startup = super::process::startup_showing(show as u16);
+    /// How `run` starts a program: with its first window shown as `show`
+    /// says, with a console of its own if it is `apart`, and with
+    /// STARTUPINFO's flags of a program that START.EXE started, if
+    /// `from_start`.
+    pub struct Start {
+        pub show: u32,
+        pub apart: bool,
+        pub from_start: bool,
+    }
+
+    /// CreateProcessA for the command line `line`: a handle of the new
+    /// process, or the error.
+    pub fn run(cpu: &mut Cpu, line: &str, how: Start) -> Result<u32, u32> {
+        let mut startup = super::process::startup_showing(how.show as u16);
+        if how.from_start {
+            super::process::mark_from_dos(&mut startup);
+        }
+        let flags = if how.apart {
+            super::process::CREATE_NEW_CONSOLE
+        } else {
+            0
+        };
         let [process, thread, _, _] =
-            super::process::spawn(cpu, None, Some(line), None, false, 0, startup)?;
+            super::process::spawn(cpu, None, Some(line), None, false, flags, startup)?;
         crate::win32::object::close(cpu, thread);
         Ok(process)
     }

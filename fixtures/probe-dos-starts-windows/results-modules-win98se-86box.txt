@@ -1,0 +1,317 @@
+GetVersion=C0000A04
+== k: C:\WS\CHC.EXE k12 0 0 /v /fc /x C:\WS\Q.BAT K12
+console k12 starts: line=[C:\WS\CHC.EXE k12 0 0 /v /fc /x C:\WS\Q.BAT K12] module=[C:\WS\CHC.EXE]
+  k12: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  k12: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  k12: WriteFile to stdout=1 wrote=9 error=0
+  k12: FreeConsole=1
+  k12: CreateProcessA=1
+  k12: its child: wait=0 exit code=0
+console k12 ends with 0
+wsx k: wait=0 exit code=0
+file K12.OUT: [[] |]
+== k: C:\WS\CHC.EXE k13 0 0 /v /fc /ac /x C:\WS\Q.BAT K13
+console k13 starts: line=[C:\WS\CHC.EXE k13 0 0 /v /fc /ac /x C:\WS\Q.BAT K13] module=[C:\WS\CHC.EXE]
+  k13: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  k13: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  k13: WriteFile to stdout=1 wrote=9 error=0
+  k13: FreeConsole=1
+  k13: AllocConsole=1
+  k13: CreateProcessA=1
+  k13: its child: wait=0 exit code=0
+console k13 ends with 0
+wsx k: wait=0 exit code=0
+file K13.OUT: [[own] |]
+== k: C:\WS\CHC.EXE k15 5000 0 /v /pd /x C:\WS\QS.BAT
+console k15 starts: line=[C:\WS\CHC.EXE k15 5000 0 /v /pd /x C:\WS\QS.BAT] module=[C:\WS\CHC.EXE]
+  k15: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  k15: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  k15: WriteFile to stdout=1 wrote=9 error=0
+  k15: _spawnl succeeds
+console k15 ends with 0
+wsx k: wait=0 exit code=0
+file QS.OUT: [[] |]
+== k: C:\WS\CHC.EXE k16 5000 0 /v /pn /x C:\WS\QS.BAT
+console k16 starts: line=[C:\WS\CHC.EXE k16 5000 0 /v /pn /x C:\WS\QS.BAT] module=[C:\WS\CHC.EXE]
+  k16: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  k16: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  k16: WriteFile to stdout=1 wrote=9 error=0
+  k16: _spawnl succeeds
+console k16 ends with 0
+wsx k: wait=0 exit code=0
+file QS.OUT: [[own] |]
+== k: C:\WS\CHC.EXE k17 5000 0 /v /shn /x C:\WS\QS.BAT
+console k17 starts: line=[C:\WS\CHC.EXE k17 5000 0 /v /shn /x C:\WS\QS.BAT] module=[C:\WS\CHC.EXE]
+  k17: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  k17: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  k17: WriteFile to stdout=1 wrote=9 error=0
+  k17: ShellExecuteExA=1
+console k17 ends with 0
+wsx k: wait=0 exit code=0
+file QS.OUT: [[own] |]
+== k: C:\WS\CHC.EXE k20 0 0 /nul
+console k20 starts: line=[C:\WS\CHC.EXE k20 0 0 /nul] module=[C:\WS\CHC.EXE]
+  k20: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  k20: in=type2+console out=type2+console err=type2+console flags=0 show=0
+  k20: WriteFile to stdout=1 wrote=9 error=0
+  k20: NUL: type=2 GetConsoleMode=0
+console k20 ends with 0
+wsx k: wait=0 exit code=0
+file QS.OUT: isn't there
+== u: C:\WS\CHW.EXE u 7000 0 /+l0:CHG.EXE:u7n_5000_0_/n
+win16 u starts: line=[u 7000 0 /+l0:CHG.EXE:u7n_5000_0_/n] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[] show=1
+gui u7n starts: line=[C:\WS\CHG.EXE u7n 5000 0 /n] module=[C:\WS\CHG.EXE]
+  u7n: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  u7n: in=invalid out=invalid err=invalid flags=1 show=1
+  u7n: WriteFile to stdout=0 wrote=0 error=6
+gui u7n ends with 0
+  u: l0 of CHG.EXE gives over 32 after 3.5 to 7 s
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+l0:CHG.EXE:u7s_1000_0_/s
+win16 u starts: line=[u 7000 0 /+l0:CHG.EXE:u7s_1000_0_/s] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[] show=1
+  u: 3 s later
+gui u7s starts: line=[C:\WS\CHG.EXE u7s 1000 0 /s] module=[C:\WS\CHG.EXE]
+  u7s: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  u7s: in=invalid out=invalid err=invalid flags=1 show=1
+  u7s: slept
+  u7s: window=1
+  u7s: WriteFile to stdout=0 wrote=0 error=6
+gui u7s ends with 0
+  u: l0 of CHG.EXE gives over 32 after 1.5 to 3.5 s
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+l0:CHC.EXE:u7c_5000_0
+win16 u starts: line=[u 7000 0 /+l0:CHC.EXE:u7c_5000_0] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[] show=1
+  u: l0 of CHC.EXE gives over 32 after less than 1.5 s
+console u7c starts: line=[C:\WS\CHC.EXE u7c 5000 0] module=[C:\WS\CHC.EXE]
+  u7c: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  u7c: in=type2+console out=type2+console err=type2+console flags=1 show=1
+  u7c: WriteFile to stdout=1 wrote=9 error=0
+console u7c ends with 0
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+i0:CHG.EXE:u8n_5000_0_/n
+win16 u starts: line=[u 7000 0 /+i0:CHG.EXE:u8n_5000_0_/n] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[] show=1
+gui u8n starts: line=[C:\WS\CHG.EXE u8n 5000 0 /n] module=[C:\WS\CHG.EXE]
+  u8n: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  u8n: in=invalid out=invalid err=invalid flags=1 show=1
+  u8n: WriteFile to stdout=0 wrote=0 error=6
+gui u8n ends with 0
+  u: carry=0
+  u: i0 of CHG.EXE gives over 32 after 3.5 to 7 s
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+i0:CHG.EXE:u8s_1000_0_/s
+win16 u starts: line=[u 7000 0 /+i0:CHG.EXE:u8s_1000_0_/s] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[] show=1
+  u: 3 s later
+gui u8s starts: line=[C:\WS\CHG.EXE u8s 1000 0 /s] module=[C:\WS\CHG.EXE]
+  u8s: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  u8s: in=invalid out=invalid err=invalid flags=1 show=1
+  u8s: slept
+  u8s: window=1
+  u8s: WriteFile to stdout=0 wrote=0 error=6
+gui u8s ends with 0
+  u: carry=0
+  u: i0 of CHG.EXE gives over 32 after 1.5 to 3.5 s
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+i0:CHC.EXE:u8c_5000_0
+win16 u starts: line=[u 7000 0 /+i0:CHC.EXE:u8c_5000_0] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[] show=1
+  u: carry=0
+  u: i0 of CHC.EXE gives over 32 after less than 1.5 s
+console u8c starts: line=[C:\WS\CHC.EXE u8c 5000 0] module=[C:\WS\CHC.EXE]
+  u8c: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  u8c: in=type2+console out=type2+console err=type2+console flags=1 show=1
+  u8c: WriteFile to stdout=1 wrote=9 error=0
+console u8c ends with 0
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+w0:CHG.EXE:u9n_5000_0_/n
+win16 u starts: line=[u 7000 0 /+w0:CHG.EXE:u9n_5000_0_/n] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[] show=1
+gui u9n starts: line=[C:\WS\CHG.EXE u9n 5000 0 /n] module=[C:\WS\CHG.EXE]
+  u9n: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  u9n: in=invalid out=invalid err=invalid flags=1 show=1
+  u9n: WriteFile to stdout=0 wrote=0 error=6
+gui u9n ends with 0
+  u: w0 of CHG.EXE gives over 32 after 3.5 to 7 s
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+w0:CHG.EXE:u9s_1000_0_/s
+win16 u starts: line=[u 7000 0 /+w0:CHG.EXE:u9s_1000_0_/s] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[] show=1
+  u: 3 s later
+gui u9s starts: line=[C:\WS\CHG.EXE u9s 1000 0 /s] module=[C:\WS\CHG.EXE]
+  u9s: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  u9s: in=invalid out=invalid err=invalid flags=1 show=1
+  u9s: slept
+  u9s: window=1
+  u9s: WriteFile to stdout=0 wrote=0 error=6
+gui u9s ends with 0
+  u: w0 of CHG.EXE gives over 32 after 1.5 to 3.5 s
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+w0:CHC.EXE:u9c_5000_0
+win16 u starts: line=[u 7000 0 /+w0:CHC.EXE:u9c_5000_0] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[] show=1
+  u: w0 of CHC.EXE gives over 32 after less than 1.5 s
+console u9c starts: line=[C:\WS\CHC.EXE u9c 5000 0] module=[C:\WS\CHC.EXE]
+  u9c: cwd=[C:\WS] PRBVAR=[] windir=[C:\WINDOWS]
+  u9c: in=type2+console out=type2+console err=type2+console flags=1 show=1
+  u9c: WriteFile to stdout=1 wrote=9 error=0
+console u9c ends with 0
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+l0:TK.EXE:y1_/v_/p
+win16 u starts: line=[u 7000 0 /+l0:TK.EXE:y1_/v_/p] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[given] show=1
+  u: l0 of TK.EXE gives 22
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+l1:TK.EXE:y2_/v
+win16 u starts: line=[u 7000 0 /+l1:TK.EXE:y2_/v] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[given] show=1
+  u: l1 of TK.EXE gives 22
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+i0:TK.EXE:y3_/v_/p
+win16 u starts: line=[u 7000 0 /+i0:TK.EXE:y3_/v_/p] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[given] show=1
+  u: carry=0
+  u: i0 of TK.EXE gives over 32 after less than 1.5 s
+  dos: y3: PRBVAR=[]
+dos y3
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+i1:TK.EXE:y4_/v
+win16 u starts: line=[u 7000 0 /+i1:TK.EXE:y4_/v] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[given] show=1
+  u: carry=0
+  u: i1 of TK.EXE gives over 32 after less than 1.5 s
+  dos: y4: PRBVAR=[]
+dos y4
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+l1:Q.BAT:Y5
+win16 u starts: line=[u 7000 0 /+l1:Q.BAT:Y5] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[given] show=1
+  u: l1 of Q.BAT gives 22
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+i1:Q.BAT:Y6
+win16 u starts: line=[u 7000 0 /+i1:Q.BAT:Y6] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[given] show=1
+  u: carry=0
+  u: i1 of Q.BAT gives over 32 after less than 1.5 s
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+l0:SELFP16.EXE:
+win16 u starts: line=[u 7000 0 /+l0:SELFP16.EXE:] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[given] show=1
+  u: l0 of SELFP16.EXE gives over 32 after less than 1.5 s
+  u: its task's PRBVAR=[]
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+l1:SELFP16.EXE:
+win16 u starts: line=[u 7000 0 /+l1:SELFP16.EXE:] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[given] show=1
+  u: l1 of SELFP16.EXE gives over 32 after less than 1.5 s
+  u: its task's PRBVAR=[given]
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+i1:SELFP16.EXE:
+win16 u starts: line=[u 7000 0 /+i1:SELFP16.EXE:] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[given] show=1
+  u: carry=0
+  u: i1 of SELFP16.EXE gives over 32 after less than 1.5 s
+  u: its task's PRBVAR=[given]
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+l3:CHW.EXE:y7_0_0
+win16 u starts: line=[u 7000 0 /+l3:CHW.EXE:y7_0_0] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[given] show=1
+win16 y7 starts: line=[y7 0 0] module=[C:\WS\CHW.EXE]
+  y7: cwd=[C:\WS] PRBVAR=[] show=1
+win16 y7 ends with 0
+  u: l3 of CHW.EXE gives over 32 after less than 1.5 s
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+l3:CHG.EXE:y8_0_0
+win16 u starts: line=[u 7000 0 /+l3:CHG.EXE:y8_0_0] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[given] show=1
+gui y8 starts: line=[C:\WS\CHG.EXE y8 0 0] module=[C:\WS\CHG.EXE]
+  y8: cwd=[C:\WS] PRBVAR=[given] windir=[]
+  y8: in=invalid out=invalid err=invalid flags=1 show=1
+  y8: window=1
+  y8: WriteFile to stdout=0 wrote=0 error=6
+gui y8 ends with 0
+  u: l3 of CHG.EXE gives over 32 after less than 1.5 s
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+l3:TK.EXE:y9_/v
+win16 u starts: line=[u 7000 0 /+l3:TK.EXE:y9_/v] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[given] show=1
+  u: l3 of TK.EXE gives 22
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+l3:SELFP16.EXE:
+win16 u starts: line=[u 7000 0 /+l3:SELFP16.EXE:] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[given] show=1
+  u: l3 of SELFP16.EXE gives over 32 after less than 1.5 s
+  u: its task's PRBVAR=[given]
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+l2:CHW.EXE:ya_0_0
+win16 u starts: line=[u 7000 0 /+l2:CHW.EXE:ya_0_0] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[given] show=1
+win16 ya starts: line=[ya 0 0] module=[C:\WS\CHW.EXE]
+  ya: cwd=[C:\WS] PRBVAR=[mine] show=1
+win16 ya ends with 0
+  u: l2 of CHW.EXE gives over 32 after less than 1.5 s
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+l2:CHG.EXE:yb_0_0
+win16 u starts: line=[u 7000 0 /+l2:CHG.EXE:yb_0_0] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[given] show=1
+gui yb starts: line=[C:\WS\CHG.EXE yb 0 0] module=[C:\WS\CHG.EXE]
+  yb: cwd=[C:\WS] PRBVAR=[given] windir=[]
+  yb: in=invalid out=invalid err=invalid flags=1 show=1
+  yb: window=1
+  yb: WriteFile to stdout=0 wrote=0 error=6
+gui yb ends with 0
+  u: l2 of CHG.EXE gives over 32 after less than 1.5 s
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+l2:TK.EXE:yc_/v
+win16 u starts: line=[u 7000 0 /+l2:TK.EXE:yc_/v] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[given] show=1
+  u: l2 of TK.EXE gives 22
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+i2:CHW.EXE:yd_0_0
+win16 u starts: line=[u 7000 0 /+i2:CHW.EXE:yd_0_0] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[given] show=1
+win16 yd starts: line=[yd 0 0] module=[C:\WS\CHW.EXE]
+  yd: cwd=[C:\WS] PRBVAR=[mine] show=1
+win16 yd ends with 0
+  u: carry=0
+  u: i2 of CHW.EXE gives over 32 after less than 1.5 s
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+== u: C:\WS\CHW.EXE u 7000 0 /+l2:SELFP16.EXE:
+win16 u starts: line=[u 7000 0 /+l2:SELFP16.EXE:] module=[C:\WS\CHW.EXE]
+  u: cwd=[C:\WS] PRBVAR=[given] show=1
+  u: l2 of SELFP16.EXE gives over 32 after less than 1.5 s
+  u: its task's PRBVAR=[given]
+win16 u ends with 0
+wsx u: wait=0 exit code=0
+file Y5.OUT: isn't there
+file Y6.OUT: isn't there
+done

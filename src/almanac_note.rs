@@ -107,6 +107,20 @@ pub fn values(settings: &Settings) -> Values {
         .collect()
 }
 
+/// `values`, as a note keeps them to find out later whether `settings` are
+/// still the same. Defaults are among them, and that of `cd_pregap` was
+/// `zeros` in rust-dos 1.11.2 and earlier: `auto` goes by that name here, so
+/// that their notes still hold and the almanac isn't asked again.
+fn kept_values(settings: &Settings) -> Values {
+    let mut kept = values(settings);
+    if let Some(pregap) = kept.get_mut("emulator.cd_pregap")
+        && pregap == "auto"
+    {
+        *pregap = "zeros".to_string();
+    }
+    kept
+}
+
 /// A setting that the almanac's answer changes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Change {
@@ -154,12 +168,12 @@ pub fn set_by(settings: &[&almanac::Setting], with: &Settings) -> Values {
 }
 
 /// The hash of the settings of the almanac's that the profile `text` in the
-/// folder `dir` has.
+/// folder `dir` has (`kept_values`).
 pub fn hash(text: &str, dir: &Path) -> String {
     // Reading its drives looks at them.
     let _off = crate::hostfs::keep_off_shares(&[dir]);
     let settings = Settings::from_config(&config::parse(text, dir, None));
-    crate::known_good::hash(&values(&settings).into_iter().collect::<Vec<_>>())
+    crate::known_good::hash(&kept_values(&settings).into_iter().collect::<Vec<_>>())
 }
 
 /// The imported profile `text`, in the folder `dir`, without what somebody
@@ -474,7 +488,7 @@ impl Note {
     /// Whether the player's own settings are still the ones they said yes
     /// with.
     pub fn own_holds(&self, own: &Settings) -> bool {
-        let own = values(own);
+        let own = kept_values(own);
         self.entry.is_some()
             && self
                 .own
@@ -485,7 +499,7 @@ impl Note {
     /// The player plays with the almanac's settings `set` from now on, with
     /// the settings `own` besides.
     pub fn accept(&mut self, entry: Entry, set: Values, own: &Settings) {
-        let own = values(own);
+        let own = kept_values(own);
         self.entry = Some(entry);
         let machine = match self.has_machine() {
             true => almanac::machine_unnamed(&[]),
@@ -865,6 +879,10 @@ mod tests {
         let more = "[emulator]\ncpu=486\ncycles=8000\nmemsize=32\n";
         assert!(!note.own_holds(&settings(more)));
         assert!(note.over(&own) == with);
+        // Rust-dos 1.11.2 noted `cd_pregap` at its default as `zeros`.
+        let mut older = note.clone();
+        older.own.insert("emulator.cd_pregap".into(), "zeros".into());
+        assert!(older.own_holds(&own));
         // A Windows game that nobody has reported on says nothing of it.
         let (mut note, _, _) = noted();
         note.entry.as_mut().unwrap().source = almanac::UNREPORTED.to_string();
@@ -977,6 +995,10 @@ mod tests {
         );
         let changed = text.replace("cpu=386", "cpu=486");
         assert_ne!(kept.package, Some(hash(&changed, dir)));
+        // A note from rust-dos 1.11.2, where the default was `zeros`.
+        let pregap = |value: &str| hash(&format!("{plain}cd_pregap={value}\n"), dir);
+        assert_eq!(hash(plain, dir), pregap("zeros"));
+        assert_ne!(hash(plain, dir), pregap("unreadable"));
     }
 
     /// The answers for programs from the prompt come back from the file.

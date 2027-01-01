@@ -119,6 +119,28 @@ fn win16_module(bytes: &[u8]) -> Option<rust_dos_ne::Module> {
         .filter(|m| m.target_os != rust_dos_ne::OS_OS2)
 }
 
+/// Whether `bytes` are a Windows 3.1 program of which a part is missing: an
+/// NE file for Windows that doesn't parse.
+pub fn is_cut_win16(bytes: &[u8]) -> bool {
+    // The NE header's system, at 36h: 2 is Windows.
+    is_ne(bytes)
+        && rust_dos_ne::Module::parse(bytes).is_err()
+        && bytes.get(new_header(bytes) + 0x36) == Some(&2)
+}
+
+/// Whether the PE file `bytes` is for the processor here: its header's
+/// machine is IMAGE_FILE_MACHINE_I386.
+pub fn is_for_386(bytes: &[u8]) -> bool {
+    let at = new_header(bytes) + 4;
+    bytes.get(at..at + 2) == Some(&[0x4C, 0x01])
+}
+
+/// Where the new header of the EXE file `bytes` is (3Ch), or 0.
+fn new_header(bytes: &[u8]) -> usize {
+    let at = bytes.get(0x3C..0x40);
+    at.map_or(0, |at| u32::from_le_bytes(at.try_into().unwrap()) as usize)
+}
+
 /// Whether `bytes` are a Windows 3.1 program the Win16 layer runs
 /// (`win16_module`).
 pub fn is_win16(bytes: &[u8]) -> bool {

@@ -64,7 +64,7 @@ crate::state_fields!(Cpu {
     last_child_exit, errorlevel, program, last_dos_error, con_pending_scan, con_line,
     con_pending, alloc_strategy, bios_wait_until,
     fpu_stack, fpu_top, fpu_flags, fpu_control, fpu_tags,
-    process_stack, irq_shadow, executed, idle, hle_retry, pm_latched,
+    process_stack, irq_shadow, executed, idle, hle_retry, pm_latched, waits_at,
 } skip {
     // Saved in sections of its own (the injector's in savestate/machine.rs).
     bus, env_injector,
@@ -95,7 +95,7 @@ crate::state_fields!(Cpu {
     exception_places_per_vector,
     // Only set while a command runs, never between the batches a state
     // is saved in.
-    secondary, stdout_capture, stdin_redirect,
+    secondary, stdout_capture, shell_files, stdin_redirect,
     // The host's terminal, and the configuration's POST.
     host_console, post_mode,
     // The session's, as the launched game it is compared with, and the

@@ -2144,6 +2144,7 @@ UnregisterClass16
 GetClassInfo16
 CreateWindowEx16
 FindWindow16
+StartMain
 
 DLL GDI32.DLL
 GetStockObject

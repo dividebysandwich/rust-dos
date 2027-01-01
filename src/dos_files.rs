@@ -158,12 +158,25 @@ pub fn replace(bus: &mut Bus, psp: u16, handle: u16, sft: u16) {
     set_slot(bus, psp, handle, sft as u8);
 }
 
-/// Point handles 0 and 1 of `psp` at CON again, after a program ran with
-/// them redirected.
-pub fn restore_console(bus: &mut Bus, psp: u16) {
-    for handle in 0..2 {
-        bus.disk.add_ref(SFT_CON);
-        replace(bus, psp, handle, SFT_CON);
+/// The entries of handles 0 and 1 of `psp`, with a reference for each, for
+/// `restore`.
+pub fn keep_two(bus: &mut Bus, psp: u16) -> [Option<u16>; 2] {
+    [0, 1].map(|handle| sft_of(bus, psp, handle).filter(|&sft| bus.disk.add_ref(sft)))
+}
+
+/// Point handles 0 and 1 of `psp` at the entries of `keep_two` again, or
+/// without them at CON, after a program ran with them redirected.
+pub fn restore(bus: &mut Bus, psp: u16, kept: Option<[Option<u16>; 2]>) {
+    let kept = kept.unwrap_or_else(|| {
+        [0, 1].map(|_| bus.disk.add_ref(SFT_CON).then_some(SFT_CON))
+    });
+    for (handle, sft) in kept.into_iter().enumerate() {
+        match sft {
+            Some(sft) => replace(bus, psp, handle as u16, sft),
+            None => {
+                let _ = close(bus, psp, handle as u16);
+            }
+        }
     }
 }
 
@@ -393,6 +406,7 @@ pub fn device_info(device: CharDevice, sft: u16) -> u16 {
         CharDevice::Nul if sft == SFT_PRN => 0xA0C0,
         CharDevice::Prn => 0xA0C0,
         CharDevice::Nul => 0x80C4,
+        CharDevice::Pipe => 0x80E0,
         CharDevice::Com1 | CharDevice::Com2 | CharDevice::Com3 | CharDevice::Com4 => 0x80C0,
     }
 }

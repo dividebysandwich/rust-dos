@@ -8,6 +8,7 @@ pub(crate) mod browse;
 pub(crate) mod desk;
 pub mod clips;
 mod exec;
+pub(super) use exec::start;
 mod extract;
 pub mod installed;
 mod fileop;
