@@ -510,8 +510,9 @@ pub(super) const ICM_DECOMPRESS: u32 = 0x400D;
 const ICM_DECOMPRESS_END: u32 = 0x400E;
 const ICM_DECOMPRESS_SET_PALETTE: u32 = 0x401D;
 pub(super) const ICM_DECOMPRESS_GET_PALETTE: u32 = 0x401E;
-/// ICERR_UNSUPPORTED, ICERR_BADFORMAT and ICERR_BADPARAM.
+/// The codec has nothing to draw for the frame.
 const ICERR_DONTDRAW: u32 = 1;
+/// ICERR_UNSUPPORTED, ICERR_BADFORMAT and ICERR_BADPARAM.
 const ICERR_UNSUPPORTED: u32 = -1i32 as u32;
 const ICERR_BADFORMAT: u32 = -2i32 as u32;
 const ICERR_BADPARAM: u32 = -6i32 as u32;
@@ -1288,11 +1289,11 @@ fn decompress(cpu: &mut Cpu, input: u32, frame: Frame, output: u32, bits: u32) -
 /// changes part of it gives the whole picture. A frame the decoder
 /// refuses is logged, and the DIB gets the picture as it stands, as it
 /// does for a null frame. But Indeo 4's driver answers with a code then
-/// and leaves the DIB alone, and decodes what a null frame points at. With no picture yet (after a restore,
-/// before a key frame) the DIB is left as it is. With `at`, the output may
-/// be larger than the frame, which goes to that place of it, zoomed or not
-/// (ICM_DECOMPRESSEX, which `ex_place` checked); the rest of the DIB keeps
-/// what it has.
+/// and leaves the DIB alone, and decodes what a null frame points at. With
+/// no picture yet (after a restore, before a key frame) the DIB is left as
+/// it is. With `at`, the output may be larger than the frame, which goes to
+/// that place of it, zoomed or not (ICM_DECOMPRESSEX, which `ex_place`
+/// checked); the rest of the DIB keeps what it has.
 #[allow(clippy::too_many_arguments)]
 fn decompress_picture(
     cpu: &mut Cpu,

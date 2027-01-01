@@ -84,7 +84,6 @@ fn scan(index: u32) -> &'static [u8] {
     }
 }
 
-/// Why a frame didn't decode.
 /// Why a frame gives no picture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Error {
