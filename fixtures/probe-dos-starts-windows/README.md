@@ -185,8 +185,9 @@ The branch gives what Windows 98 SE gives, but for:
   which succeeds for the empty pipe on both, ended or not (p1, HP1 to HP3,
   H5: "hasn't ended");
 - `BAD.EXE` in a batch file (x1), which goes on after it here;
-- STARTUPINFO's flags of i1, 1 there and 401h here, as in all the other cases
-  on both, and the time that r9 took;
+- STARTUPINFO's flags of i1, 1 there and 401h here, as both give the other
+  programs with windows that a DOS program started, and the time that r9
+  took;
 - the end of a file: AH=08h, which didn't come back there (i2), takes a key
   here;
 - START's console program, which writes to the DOS box's screen here and not

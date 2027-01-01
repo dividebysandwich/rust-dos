@@ -32,6 +32,7 @@ const KERNEL32: &[&str] = &[
     "GetEnvironmentVariableA",
     "GetExitCodeProcess",
     "GetStdHandle",
+    "GlobalMemoryStatus",
     "ReadFile",
     "SetFilePointer",
     "Sleep",
@@ -72,6 +73,9 @@ struct Program {
     pipe: bool,
     /// End that command with TerminateProcess(9) after so many ms.
     kill_after: Option<i32>,
+    /// Log "<name> free" after `ms` if GlobalMemoryStatus gives a megabyte of
+    /// free memory or more.
+    memory: bool,
     ms: i32,
     code: i32,
 }
@@ -88,6 +92,7 @@ const CONSOLE: Program = Program {
     shell: false,
     pipe: false,
     kill_after: None,
+    memory: false,
     ms: 300,
     code: 5,
 };
@@ -130,7 +135,9 @@ impl Program {
         const SOME: u32 = 0x340;
         const BLOCK: u32 = 0x540;
         const SECOND: u32 = 0x560;
-        let mut data = vec![0u8; 0x580];
+        const FREE: u32 = 0x580;
+        const STATUS: u32 = 0x590;
+        let mut data = vec![0u8; 0x5B0];
         let mut put = |at: u32, text: &str| {
             data[at as usize..at as usize + text.len()].copy_from_slice(text.as_bytes());
         };
@@ -138,6 +145,7 @@ impl Program {
         put(ENDS, &format!("{} ends\r\n", self.name));
         put(OUT, &format!("out {}\r\n", self.name));
         put(GOT, &format!("{} got __\r\n", self.name));
+        put(FREE, &format!("{} free\r\n", self.name));
         put(VARIABLE, "PRB");
         put(BAR, "|");
         put(NEWLINE, "\r\n");
@@ -304,6 +312,14 @@ impl Program {
             a.set_label(&mut end).unwrap();
         }
         call(&mut a, "Sleep", &[self.ms]);
+        if self.memory {
+            let mut little = a.create_label();
+            call(&mut a, "GlobalMemoryStatus", &[addr(STATUS)]);
+            a.cmp(dword_ptr(addr(STATUS + 12)), 0x10_0000).unwrap();
+            a.jb(little).unwrap();
+            log(&mut a, FREE);
+            a.set_label(&mut little).unwrap();
+        }
         log(&mut a, ENDS);
         call(&mut a, "ExitProcess", &[self.code]);
         a.int3().unwrap();
@@ -1289,10 +1305,43 @@ fn a_second_dos_box_runs_a_console_program() {
     assert!(at("again") > at("C ends"), "{log:?}");
 }
 
-/// A batch file and a console program that start each other: once the
-/// system's stack has no room for another DOS program, CreateProcessA fails,
-/// and all of them end. The last start waited for ever for those that waited
-/// for it.
+/// A program with windows has memory left beside a second DOS box, while the
+/// DOS box that started it runs and after that has ended. The second box got
+/// all of it.
+#[test]
+fn a_program_with_windows_keeps_memory_beside_a_second_dos_box() {
+    for (test, seconds) in [("dos_child_keeps", "6"), ("dos_child_keeps_after", "1")] {
+        let program = Program {
+            memory: true,
+            ms: 4000,
+            ..GUI
+        };
+        let other = Program {
+            waits: false,
+            ..starter("C:\\B2.BAT")
+        };
+        let waits = format!("choice /c:yn /t:y,{seconds} >NUL");
+        let files = [
+            ("G.EXE", program.build()),
+            ("O.EXE", other.build()),
+            ("B.BAT", batch(&["G", "O", &waits, "echo first>>C:\\LOG.TXT"])),
+            (
+                "B2.BAT",
+                batch(&["choice /c:yn /t:y,7 >NUL", "echo second>>C:\\LOG.TXT"]),
+            ),
+        ];
+        let log = machine(test, starter("C:\\B.BAT"), &files).finish();
+        let at = |text: &str| log.iter().position(|line| line == text);
+        assert!(at("G free").is_some(), "{test}: {log:?}");
+        assert_eq!(at("first") < at("G ends"), seconds == "1", "{test}: {log:?}");
+        assert!(at("G ends") < at("second"), "{test}: {log:?}");
+    }
+}
+
+/// A batch file and a console program that start each other, until there is no
+/// memory for more: then all of them end. The sixth or so waited for ever for
+/// room on the one stack that the EXEC of each waited on, for those that
+/// waited for it.
 #[test]
 fn nested_dos_programs_end_when_no_more_fit() {
     let again = Program {
@@ -1303,16 +1352,15 @@ fn nested_dos_programs_end_when_no_more_fit() {
     let files = [("C.EXE", again.build()), ("B.BAT", batch(&["C"]))];
     let log = machine("dos_child_deep", starter("C:\\B.BAT"), &files).finish();
     let ends = log.iter().filter(|line| *line == "C ends").count();
-    assert!(ends >= 3, "{log:?}");
+    assert!(ends >= 7, "{log:?}");
     assert_eq!(log.last().map(String::as_str), Some("T ends"));
 }
 
-/// More DOS boxes than the system's stack has room for, each started by a
-/// program of the one before, which has ended: those that don't fit wait
-/// until others have ended, and each runs to its end. The stack of the
-/// eighth reached into other memory.
+/// Nine DOS boxes, each started by a program of the one before, which has
+/// ended: each runs to its end. The EXEC of each waited on one stack, which
+/// had no room for so many.
 #[test]
-fn dos_boxes_that_the_stack_has_no_room_for_wait() {
+fn nine_dos_boxes_run_to_their_ends() {
     const STARTS: [&str; 9] = [
         "C:\\B1.BAT",
         "C:\\B2.BAT",

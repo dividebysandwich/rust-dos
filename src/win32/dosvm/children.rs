@@ -248,6 +248,8 @@ pub fn wait(cpu: &mut Cpu) {
             session.children.windowed.extend(left);
         }
         win32.objects.release(object);
+        // What another DOS program has of the memory counts anew too.
+        reclaim(cpu);
         lend_again(cpu);
         return leave(cpu, code as u8);
     }
@@ -305,14 +307,29 @@ fn lend_again(cpu: &mut Cpu) {
     flush_moved(cpu);
 }
 
-/// A DOS program has ended, or waits for a console program, and others go
-/// on: the memory is lent to them anew, as the one that had it may be the
-/// one that ended.
+/// A DOS program starts beside others, or has ended and others go on: the
+/// memory is lent to them anew. A Windows program of another keeps its half,
+/// and the one that had it may be the one that ended.
 pub(super) fn share_memory(cpu: &mut Cpu) {
     crate::win32::dos(cpu, |cpu| {
         reclaim(cpu);
         lend_again(cpu);
     });
+}
+
+/// The DOS program `session` has ended: those with windows that it started
+/// and that still run count as another DOS program's, if one goes on. They
+/// keep their half of the memory (`lend_again`), and get at the screen when
+/// that stands aside.
+pub(super) fn hand_on(win32: &mut crate::win32::Win32, session: &mut Session) {
+    let Some((other, _)) = win32.dosvm.under.last_mut() else {
+        return;
+    };
+    let windowed = std::mem::take(&mut session.children.windowed);
+    let (on, ended): (Vec<u32>, Vec<u32>) =
+        (windowed.into_iter()).partition(|&id| runs(&win32.objects, id));
+    other.children.windowed.extend(on);
+    session.children.windowed = ended;
 }
 
 /// The translations the TLB has of the Windows programs' pages that moved

@@ -193,6 +193,7 @@ mod tests {
             parse(" /max/wait \"C:\\My Game\\GAME.EXE\"  -x"),
             command("C:\\My Game\\GAME.EXE", "-x", 3, true)
         );
+        assert_eq!(parse(" /W CHC c9 0 5 "), command("CHC", "c9 0 5 ", 1, true));
         assert!(parse(" /Q GAME").is_err());
         assert!(parse(" /W").is_err());
     }
