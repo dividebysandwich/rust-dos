@@ -109,40 +109,26 @@ def sized(data, after=0):
     return data[:3] + (len(data) - after).to_bytes(3, "little") + data[6:]
 
 
-def empty_bands(b, bands):
-    """Adds `bands`, each (plane, number), whose tiles are all empty."""
-    for plane, number in bands:
-        b.align()
-        b.put(2, plane)
-        b.put(4, number)
-        b.put(5, 0)
-        b.put(2, 1 if plane == 0 else 2)  # macroblocks of 8, or of 4
-        b.put(2, 0)
-        b.put(5, 7)
-        b.put(1, 0)
-        b.put(5, 0 if plane == 0 else 10)
-        b.put(4, 0 if plane == 0 else 5)
-        b.put(5, 0)
-        b.put(3, 0)
-        b.align()
-        b.put(6, 63)
-        b.align()
-
-
-def emptied(data, bands, at=None):
-    """The frame `data`, in which `bands`, the last ones, are empty. They
-    start at the byte `at`, or after the header."""
-    b = Bits(data[: at or 80])
-    if at is None:
-        b.bits = b.bits[: header(data)[2]]
-    elif data[at] & 63 != bands[0][0] | bands[0][1] << 2:
-        sys.exit("the key frame isn't the one expected")
-    empty_bands(b, bands)
+def emptied(data, headers, bands):
+    """The frame `data` with nothing but empty tiles in the last `bands`
+    bands. `headers` has the first byte of each band's header and the one
+    after it, as rust-dos's decoder read them."""
+    for band, (start, _) in enumerate(headers):
+        plane, number = max(0, band - 3), band if band < 4 else 0
+        if data[start] & 63 != plane | number << 2:
+            sys.exit("a frame of INTRO.AVI isn't the one expected")
+    headers = headers[6 - bands :]
+    out = data[: headers[0][0]]
+    for start, end in headers:
+        out += data[start:end] + b"\x3f"  # a set bit for each of 6 tiles
     # The version string and its padding are the last 24 bytes.
-    return sized(b.bytes() + data[-24:])
+    return sized(out + data[-24:])
 
 
-ALL = [(0, 0), (0, 1), (0, 2), (0, 3), (1, 0), (2, 0)]
+KEY = [(18, 49), (6330, 6353), (12606, 12643)]
+KEY += [(18378, 18411), (23430, 23457), (24082, 24107)]
+BIDIR = [(18, 43), (4253, 4270), (6094, 6115)]
+BIDIR += [(6870, 6878), (7090, 7113), (7663, 7688)]
 
 
 def packets(avi, count):
@@ -207,11 +193,18 @@ def mix(intro, logo):
         (1, damaged(key, inner + 500)),
         (0, damaged(data[4], 2000)),  # 25
         (0, damaged(data[13], 2000)),
-        (1, emptied(key[:inner], ALL)),  # 27
+        (1, emptied(key[:inner], KEY, 6)),  # 27
         (0, relabelled(inter, 49, 3, 2)),
         (1, damaged(key[:inner], inner - 24)),
-        (0, emptied(data[1], ALL)),  # 30
-        (1, emptied(key[:inner], ALL[5:], 24082)),
+        (0, emptied(data[1], BIDIR, 6)),  # 30
+        (1, emptied(key[:inner], KEY, 1)),
+        (0, damaged(with_field(inter, 0), 2000)),  # 32
+        (0, relabelled(key[:inner], 18, 3, 1)),
+        (0, relabelled(with_field(key[:inner], None), 18, 3, 1)),
+        (0, relabelled(with_field(key[:inner], 2), 18, 3, 1)),  # 35
+        (1, relabelled(key[:inner], 49, 3, 2)),
+        (0, relabelled(data[4], 49, 3, 2)),
+        (0, relabelled(data[13], 49, 3, 2)),
     ]
 
 

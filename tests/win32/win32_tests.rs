@@ -37352,8 +37352,9 @@ fn icdecompress_reads_a_cinepak_frame_past_a_smaller_size_image() {
 /// that gives no picture, and leaves the DIB as it is
 /// (fixtures/probe-indeo4-frame-order): 1 (ICERR_DONTDRAW) for a preroll
 /// frame and for a bidirectional one without its second reference, and
-/// -100 for an empty one. With 0 and the picture before, a program would
-/// draw it again.
+/// -100 for data that is no frame. With 0 and the picture before, a
+/// program would draw it again. ICDECOMPRESS_NULLFRAME changes nothing:
+/// the frame that lpInput points at is decoded.
 #[test]
 fn icdecompress_leaves_the_dib_alone_for_an_indeo_4_frame_without_a_picture() {
     let kernel32: &[&str] = &["ExitProcess"];
@@ -37362,6 +37363,7 @@ fn icdecompress_leaves_the_dib_alone_for_an_indeo_4_frame_without_a_picture() {
     const OUT: usize = 0x100;
     const KEY: usize = 0x200;
     const BIDIR: usize = 0x280;
+    const NO_FRAME: usize = 0x2C0;
     const BITS: usize = 0x300;
     const NOT_KEY: i32 = 0x0800_0000;
     const NULL_FRAME: i32 = 0x1000_0000;
@@ -37399,7 +37401,8 @@ fn icdecompress_leaves_the_dib_alone_for_an_indeo_4_frame_without_a_picture() {
             (0, KEY, 0),
             (PREROLL, KEY, 1),
             (NOT_KEY, BIDIR, 1),
-            (NULL_FRAME, KEY, -100),
+            (NOT_KEY, NO_FRAME, -100),
+            (NULL_FRAME, KEY, 0),
         ];
         for (bit, (flags, frame, answer)) in (0..).step_by(2).zip(calls) {
             a.mov(pixels, MARK)?;
@@ -37419,8 +37422,8 @@ fn icdecompress_leaves_the_dib_alone_for_an_indeo_4_frame_without_a_picture() {
         a.int3()
     });
     let code = run_family("icdecompress_iv41_answers", &[("T.EXE", program)]);
-    // The first one alone draws.
-    assert_eq!(code, 0xFD, "{code:08b}");
+    // Only the first and the last one draw.
+    assert_eq!(code, 0b01_1111_1101, "{code:010b}");
 }
 
 /// DrawDibDraw reads a Cinepak frame to the length in its own header too,

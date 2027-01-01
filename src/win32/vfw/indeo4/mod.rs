@@ -416,9 +416,10 @@ struct Reference {
 /// The two references. They are the same frame unless `newer` was sent
 /// ahead and hasn't been shown.
 ///
-/// What each frame type does with them is what Intel's ir41_32.ax
-/// (4.31.16.2) and ir41_32.dll (4.11.15.62) did on Windows 98 SE, in
-/// fixtures/probe-indeo4-frame-order:
+/// What each frame type does with them is what three of Intel's codecs did
+/// on Windows 98 SE, in fixtures/probe-indeo4-frame-order: the ir41_32.ax
+/// that Age of Empires installs (4.41.16.2), Windows' (4.31.16.2) and
+/// ir41_32.dll (4.11.15.62). Its README has what they do otherwise.
 ///
 /// - a key frame becomes both, and is shown. An inter frame can follow it
 ///   in its packet, which becomes the newer one and isn't shown yet;
@@ -433,8 +434,10 @@ struct Reference {
 ///   they are the same already it is refused, and so is every frame after
 ///   it up to the next key frame;
 /// - NULL_FIRST shows the last picture again;
-/// - a frame that isn't a key frame and has another layout in its header is
-///   refused, and changes nothing.
+/// - a frame that isn't a key frame and has another picture size in its
+///   header is refused, and changes nothing. A key frame of another size
+///   than the program's format is refused, and so is every frame after it
+///   up to the next key frame.
 ///
 /// INTRA1 goes as an inter frame does, as in a film of Civilization II's.
 #[derive(Clone)]
@@ -464,6 +467,11 @@ pub struct Decoder {
     /// but has no picture to show for them.
     paired: bool,
     picture: Option<Arc<Picture>>,
+    /// The size of the pictures of the format the program decodes from.
+    size: Option<(i32, i32)>,
+    /// Whether the last key frame had another size than that, which Intel's
+    /// codec refuses, and the frames after it too.
+    resized: bool,
     /// What ICDecompress answers for the last frame: 0, or for one that
     /// shows nothing what ir41_32.ax gives.
     answer: i32,
@@ -474,10 +482,15 @@ impl Decoder {
         Decoder::default()
     }
 
+    /// Takes the size of the format that the frames to come are of.
+    pub fn expect(&mut self, width: u32, height: u32) {
+        self.size = Some((width as i32, height as i32));
+    }
+
     /// ir41_32.ax's answer to ICDecompress for the last frame: 0 when it
     /// gave a picture, 1 (ICERR_DONTDRAW) for a frame that lacks a
     /// reference, -100 for one that fails and -201 for one of another
-    /// layout.
+    /// layout, and after a key frame of another size.
     pub fn answer(&self) -> i32 {
         self.answer
     }
@@ -520,9 +533,9 @@ impl Decoder {
         match self.frame_type {
             INTRA => {
                 // A key frame that fails leaves nothing to go on from. An
-                // empty tile in one copies the frame before, as in FFmpeg:
-                // neither the probe's films nor Civilization II's have any.
-                let before = self.references.take().map_or(0, |r| r.newer.buffer);
+                // empty tile in one copies the older reference: no film is
+                // known to have any, but the probe makes one.
+                let before = self.references.take().map_or(0, |r| r.older.buffer);
                 self.paired = false;
                 let free = free_buffer(before, before);
                 let key = self.coded(&mut b, free, (before, None))?;
@@ -572,7 +585,10 @@ impl Decoder {
                     }
                     return Ok(shown);
                 }
-                let older = self.references()?.older.buffer;
+                // One that fails leaves the older reference as both.
+                let refs = self.references()?;
+                refs.newer = refs.older.clone();
+                let older = refs.older.buffer;
                 let frame = self.coded(&mut b, free_buffer(older, older), (older, None))?;
                 let picture = frame.picture.clone();
                 self.references = Some(References {
@@ -598,6 +614,9 @@ impl Decoder {
     }
 
     fn references(&mut self) -> Result<&mut References, Error> {
+        if self.resized {
+            return Err(Error::Layout);
+        }
         self.references
             .as_mut()
             .ok_or(Error::Refused("no key frame yet"))
@@ -701,8 +720,15 @@ impl Decoder {
             luma_bands,
             chroma_bands,
         };
+        if self.frame_type == INTRA {
+            self.resized = self.size.is_some_and(|size| size != (width, height));
+        }
+        if self.resized {
+            self.references = None;
+            return Err(Error::Layout);
+        }
         if layout != self.layout {
-            if self.frame_type != INTRA && self.references.is_some() {
+            if self.frame_type != INTRA {
                 return Err(Error::Layout);
             }
             self.init(layout)?;
@@ -2110,16 +2136,15 @@ mod tests {
     }
 
     #[test]
-    fn an_empty_tile_of_a_key_frame_copies_the_frame_before() {
+    fn an_empty_tile_of_a_key_frame_copies_the_older_reference() {
         // Refusing the key frame would stop the film up to the next one.
         let empty = frame(INTRA, Some(0), Block::Empty);
         assert!(Decoder::new().decode(&empty).is_ok());
         let after = frame(INTER, None, Block::Reference);
         let packets = [key(1, None), empty.clone(), after];
         assert_eq!(shown(&packets), [1, 1, 1].map(Some));
-        // The frame before is the one sent ahead last.
         let packets = [key(1, Some(2)), ahead(3), empty];
-        assert_eq!(shown(&packets), [1, 2, 3].map(Some));
+        assert_eq!(shown(&packets), [1, 2, 2].map(Some));
     }
 
     #[test]
@@ -2212,6 +2237,37 @@ mod tests {
         packet.truncate(end);
         packet.extend([0xFF; 24]);
         assert_eq!(shown(&[packet, droppable()]), [Some(1), Some(1)]);
+    }
+
+    #[test]
+    fn a_damaged_inter_frame_not_sent_ahead_leaves_the_older_reference() {
+        let mut damaged = frame(INTER, Some(0), Block::Level(3));
+        damaged.truncate(20);
+        let packets = [
+            key(1, Some(2)),
+            damaged,
+            bidir(Block::Second),
+            droppable(),
+            ahead(4),
+            bidir(Block::Second),
+        ];
+        let levels = [Some(1), None, None, Some(1), Some(1), Some(4)];
+        assert_eq!(shown(&packets), levels);
+    }
+
+    #[test]
+    fn a_key_frame_of_another_size_stops_the_film_up_to_the_next_one() {
+        let mut d = Decoder::new();
+        d.expect(16, 16);
+        // A height of 24, as above.
+        let mut larger = key(3, None);
+        larger[3] ^= 0b0010_0000;
+        let packets = [key(1, Some(2)), larger, bidir(Block::Second), null_last(), key(4, None)];
+        let answers = packets.map(|p| {
+            let _ = d.decode(&p);
+            d.answer()
+        });
+        assert_eq!(answers, [0, -201, -201, -201, 0]);
     }
 
     #[test]

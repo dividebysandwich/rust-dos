@@ -23,12 +23,18 @@ static BYTE *px, *work;
 #define WORK (1 << 18)
 static char path[MAX_PATH];
 static jmp_buf next;
+static HDRAWDIB draw;
+static HDC dc;
+static BYTE *section;
 
 /* The cases: a film, and its packets in the order they are decoded. After
    a packet or a range, p is ICDECOMPRESS_PREROLL, h ICDECOMPRESS_HURRYUP,
-   k the flags of a key frame, and x ICDecompressEx. R is ICDecompressEnd
+   k the flags of a key frame, and x ICDecompressEx. q is a preroll with
+   ICDecompressEx, n ICDECOMPRESS_NULLFRAME with the packet still there, e
+   the same with a biSizeImage of 0, and z that size without the flag. R is ICDecompressEnd
    and ICDecompressBegin on the same handle, and 16 bits stands for an
-   output of 16 bits a pixel, in place of 24.
+   output of 16 bits a pixel, in place of 24. DrawDib is DrawDibDraw of the
+   packets to a 24-bit DIB section.
 
    INTRO's groups have 15 packets: 45 is the key frame, 48, 51 and 54 inter
    frames, 57 a null frame, 58 and 59 inter frames that no other is made
@@ -45,11 +51,16 @@ static jmp_buf next;
      24 the key frame, the inter frame inside its packet damaged
      25 the bidirectional frame 4 damaged
      26 the type 4 frame 13 damaged
-     27 a key frame whose tiles are all empty
+     27 the key frame 17 with its own headers and only empty tiles
      28 the inter frame 3 with another picture size in its header
      29 the key frame 17 without the end of its version string
-     30 a bidirectional frame whose tiles are all empty
+     30 the bidirectional frame 1 with only empty tiles
      31 the key frame 17 with its last band's tiles empty
+     32 the inter frame 19, whose field is 0, damaged
+     33, 34, 35 the key frame 17 with its type changed to 1, and the field
+        0, none and 2
+     36, 37, 38 the key frame 17, the bidirectional frame 4 and the type 4
+        frame 13 with another picture size in their headers
    LOGO1's 60 is its inter frame 8 with the field 2. */
 static const char *const cases[] = {
     "LOGO1 0-59",
@@ -116,6 +127,28 @@ static const char *const cases[] = {
     "MIX 31 13",
     "MIX 0-2 31 1 13",
     "MIX 0-3 31 13",
+    "MIX 0-2 32 4 12-13",
+    "MIX 0-2 32 13 3 4",
+    "INTRO 45-47 48n 49-51",
+    "INTRO 45-47 48e 49-51",
+    "INTRO 45-47 48z 49-51",
+    "INTRO 45-47q 48-50",
+    "MIX 0-2p 15 3-4",
+    "MIX 0-12p 13p 14",
+    "MIX 0-2 18p 6",
+    "MIX 0 15p 1 12p 15",
+    "MIX 0-2 33 1 3-4",
+    "MIX 0-2 34 4 3 12-13",
+    "MIX 0-2 35 4 12-13",
+    "MIX 0-2 36 1 3-4",
+    "MIX 0-2 37 1 3-4",
+    "MIX 0-2 38 1 3-4",
+    "MIX 17 12 28 0",
+    "MIX 22 0",
+    "MIX DrawDib 0-3 27 4",
+    "MIX DrawDib 17 1 3 13",
+    "INTRO DrawDib 45-57 57 45",
+    "WONDER00 DrawDib 0-8",
 };
 
 static DWORD crc(const BYTE *p, DWORD n)
@@ -171,11 +204,18 @@ static void decode(HIC ic, DWORD i, char how)
     memcpy(work, packet[i], length[i]);
     if (length[i] == 0) flags = ICDECOMPRESS_NULLFRAME;
     if (length[i] >= 3) type = d[2] >> 2 & 7;
-    if (how == 'p') flags |= ICDECOMPRESS_PREROLL;
     if (how == 'h') flags |= ICDECOMPRESS_HURRYUP;
-    in.biSizeImage = length[i];
+    if (how == 'p' || how == 'q') flags |= ICDECOMPRESS_PREROLL;
+    if (how == 'n' || how == 'e') flags |= ICDECOMPRESS_NULLFRAME;
+    in.biSizeImage = how == 'e' || how == 'z' ? 0 : length[i];
     memset(px, 0x55, o.biSizeImage);
-    if (how == 'x')
+    if (draw) {
+        memset(section, 0x55, o.biSizeImage);
+        r = DrawDibDraw(draw, dc, 0, 0, in.biWidth, in.biHeight, &in, d, 0, 0, in.biWidth,
+                        in.biHeight, flags & ICDECOMPRESS_NOTKEYFRAME ? DDF_NOTKEYFRAME : 0);
+        GdiFlush();
+        memcpy(px, section, o.biSizeImage);
+    } else if (how == 'x' || how == 'q')
         r = ICDecompressEx(ic, flags, &in, d, 0, 0, in.biWidth, in.biHeight, &o, px, 0, 0,
                            in.biWidth, in.biHeight);
     else
@@ -230,26 +270,12 @@ static int load(const char *name)
     return 1;
 }
 
-static void run(const char *text)
+/* Decodes the packets that a case lists. */
+static void packets(HIC ic, const char *text)
 {
-    char name[16], how;
-    int used, bits = 24;
     DWORD first, last;
-    HIC ic;
-    sscanf(text, "%15s%n", name, &used);
-    fprintf(out, "== %s: ", text);
-    if (!load(name)) { fprintf(out, "no file\n"); return; }
-    text += used;
-    if (!strncmp(text, " 16 bits", 8)) { bits = 16; text += 8; }
-    o = in;
-    o.biBitCount = bits;
-    o.biCompression = BI_RGB;
-    o.biSizeImage = ((o.biWidth * bits / 8 + 3) & ~3) * o.biHeight;
-    memset(px, 0x55, o.biSizeImage);
-    fprintf(out, "unwritten %08lX ", crc(px, o.biSizeImage));
-    ic = ICOpen(ICTYPE_VIDEO, in.biCompression, ICMODE_DECOMPRESS);
-    if (!ic) { fprintf(out, "no codec\n"); return; }
-    begin(ic);
+    char how;
+    int used;
     while (*text) {
         text++;
         if (*text == 'R') {
@@ -265,6 +291,41 @@ static void run(const char *text)
         how = *text && *text != ' ' ? *text++ : ' ';
         for (; first <= last && first < count; first++) decode(ic, first, how);
     }
+}
+
+static void run(const char *text)
+{
+    char name[16];
+    int used, bits = 24;
+    HIC ic;
+    draw = 0;
+    sscanf(text, "%15s%n", name, &used);
+    fprintf(out, "== %s: ", text);
+    if (!load(name)) { fprintf(out, "no file\n"); return; }
+    text += used;
+    if (!strncmp(text, " 16 bits", 8)) { bits = 16; text += 8; }
+    o = in;
+    o.biBitCount = bits;
+    o.biCompression = BI_RGB;
+    o.biSizeImage = ((o.biWidth * bits / 8 + 3) & ~3) * o.biHeight;
+    memset(px, 0x55, o.biSizeImage);
+    fprintf(out, "unwritten %08lX ", crc(px, o.biSizeImage));
+    if (!strncmp(text, " DrawDib", 8)) {
+        text += 8;
+        dc = CreateCompatibleDC(0);
+        SelectObject(dc, CreateDIBSection(dc, (BITMAPINFO *)&o, DIB_RGB_COLORS, (void **)&section,
+                                          0, 0));
+        draw = DrawDibOpen();
+        fprintf(out, "\n");
+        packets(0, text);
+        DrawDibClose(draw);
+        draw = 0;
+        return;
+    }
+    ic = ICOpen(ICTYPE_VIDEO, in.biCompression, ICMODE_DECOMPRESS);
+    if (!ic) { fprintf(out, "no codec\n"); return; }
+    begin(ic);
+    packets(ic, text);
     ICDecompressEnd(ic);
     ICClose(ic);
 }

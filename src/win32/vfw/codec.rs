@@ -296,6 +296,14 @@ impl Codec {
         }
     }
 
+    /// Takes the size of the format that the program decodes from. Indeo 4
+    /// refuses a key frame of another size.
+    pub fn expect(&mut self, width: u32, height: u32) {
+        if let Some(Decoder::Indeo4(d)) = &mut self.0 {
+            d.expect(width, height);
+        }
+    }
+
     /// What ICDecompress answers for the last frame of an Indeo 4 decoder
     /// that has given a picture: 0 for one that gave another, else
     /// ir41_32.ax's code. None for another codec, and before any picture,

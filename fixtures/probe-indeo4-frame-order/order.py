@@ -11,11 +11,12 @@ order, or `new` and a number. `-` is an output that the codec left alone.
 An answer other than 0 follows in brackets.
 
 Two codecs convert a picture's colours differently, so their CRCs differ
-for the same one. The comparison gives each codec's pictures numbers as
-they first appear in its log, and compares those: whether the codecs give
-the same one of their pictures again, or a new one. pixels.py compares
-what is in the pictures. It compares the answers too, and of a case in
-which Windows' codec crashed, only the packets before that.
+for the same one. The comparison pairs a picture of one log with one of the
+other at the first packet where both have one not paired yet, and a packet
+differs when its two pictures aren't a pair. So it shows pictures that come
+at the wrong time, and pixels.py compares what is in them. It compares the
+answers too, and of a case in which Windows' codec crashed, only the
+packets before that.
 """
 
 import re
@@ -57,14 +58,17 @@ def show(cases):
         print(f"{name}\n    {' '.join(out)}")
 
 
-def numbered(cases):
-    """{(case, place, packet, type): (the picture's number, the answer)}"""
-    seen = {None: None}
-    return {
-        (name, at, packet, kind): (seen.setdefault(crc, len(seen)), answer)
-        for name, calls in cases.items()
-        for at, (packet, kind, answer, crc) in enumerate(calls)
-    }
+def paired(real, here):
+    """[(case, packet, type, whether the pictures are a pair, the two
+    answers)] of the two codecs' calls."""
+    there, back, out = {None: None}, {None: None}, []
+    for name, calls in real.items():
+        for (packet, kind, a, x), (_, _, b, y) in zip(calls, here[name], strict=True):
+            if x not in there and y not in back:
+                there[x], back[y] = y, x
+            same = x in there and there[x] == y
+            out.append((name, packet, kind, same, a, b))
+    return out
 
 
 def cut(cases, real):
@@ -83,22 +87,16 @@ def main():
         return
     (ours,) = logs[1].values()
     for codec, cases in logs[0].items():
-        real, here = numbered(cases), numbered(cut(ours, cases))
-        if real.keys() != here.keys():
-            sys.exit("the logs aren't of the same calls")
-        pictures = [k for k in real if real[k][0] != here[k][0]]
-        answers = [k for k in real if real[k][1] != here[k][1]]
+        calls = paired(cases, cut(ours, cases))
+        apart = [c for c in calls if not c[3] or c[4] != c[5]]
         print(
-            f"codec {codec}: of {len(real)} packets, {len(pictures)} give another "
-            f"picture and {len(answers)} another answer"
+            f"codec {codec}: of {len(calls)} packets, "
+            f"{sum(not c[3] for c in calls)} give another picture and "
+            f"{sum(c[4] != c[5] for c in calls)} another answer"
         )
-        for key in real:
-            if real[key] != here[key]:
-                name, _, packet, kind = key
-                print(
-                    f"    {name}: packet {packet}, type {kind}: picture and answer "
-                    f"{real[key]} there, {here[key]} here"
-                )
+        for name, packet, kind, same, a, b in apart:
+            picture = "the same picture" if same else "another picture"
+            print(f"    {name}: packet {packet}, type {kind}: {picture}, answers {a} and {b}")
 
 
 if __name__ == "__main__":
