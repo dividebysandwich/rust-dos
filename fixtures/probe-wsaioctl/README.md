@@ -80,10 +80,11 @@ to 9.
 - `WSAGetOverlappedResult` goes by the OVERLAPPED's status alone. Error
   996 is for 103h, also after a call that failed. Every other status
   counts as done, with no error, that of a cancelled call too.
-- When it waits, it waits for the OVERLAPPED's event, and counts the call
-  as done also when the program set the event itself. Without an event, or
-  with a handle that isn't one, it gives error 6. `closesocket` ends the
-  wait as done.
+- When it waits for a call that is under way, it waits for the
+  OVERLAPPED's event, and counts the call as done also when the program
+  set the event itself. Without an event, or with a handle that isn't one,
+  it gives error 6. `closesocket` ends the wait as done. The events here
+  are manual-reset ones, and no call was done before the wait.
 - A call that is done at once with an OVERLAPPED that has no event and no
   routine succeeds and leaves the last error 6.
 - The other codes are done in the call also with an `OVERLAPPED`, whose

@@ -88,8 +88,7 @@ pub struct UserMap {
     map: [u8; 16],
     kind: u32,
     /// The actions' semantics with the objects they were on, by their
-    /// dwTypes; None while the map was as BuildActionMap made it, which
-    /// SetActionMap doesn't save.
+    /// dwTypes; None while SetActionMap has kept no map for the user.
     saved: Option<Vec<(u32, u32)>>,
     /// When it was saved, as a FILETIME.
     time: u64,
@@ -220,7 +219,7 @@ fn read(cpu: &mut Cpu, at: u32, wide: bool) -> Result<ActionFormat, u32> {
 
 /// The user a program names with the string at `at`, in Unicode if
 /// `wide`, with an empty name for NULL, as EnumDevicesBySemantics takes it
-/// (10 in the probe).
+/// where it looks for a kept map (10 in the probe).
 fn user(cpu: &mut Cpu, at: u32, wide: bool) -> Result<Vec<u8>, u32> {
     let name = if at == 0 {
         Vec::new()
@@ -480,6 +479,9 @@ pub fn enum_by_semantics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             return Err(DIERR_INVALIDPARAM);
         }
         let user = user(cpu, name, wide)?;
+        // For NULL, DIEDBSFL_THISUSER is about who logged on (1 in the
+        // probe).
+        let whose = user_or_logon(cpu, name, wide)?;
         let format = read(cpu, at, wide)?;
         let instance = cpu.bus.guest_read_32(at + F_INSTANCE);
         for a in &format.actions {
@@ -509,7 +511,7 @@ pub fn enum_by_semantics(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         });
         for kind in kinds {
             let owner = owner(cpu, kind);
-            let mine = owner.is_some_and(|o| *o == user);
+            let mine = owner.is_some_and(|o| *o == whose);
             let asked = flags & (DIEDBSFL_THISUSER | DIEDBSFL_AVAILABLEDEVICES);
             let wanted = asked == 0
                 || asked & DIEDBSFL_THISUSER != 0 && mine

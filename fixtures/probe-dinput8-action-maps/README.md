@@ -84,12 +84,14 @@ at the end of section 5, is left out of the results.
   and the next `BuildActionMap` takes it, with `DIAH_USERCONFIG` (1). This
   holds for an empty one too. `DIDBAM_HWDEFAULTS` leaves it aside.
 - A map that is as it was made wasn't kept in any call with NULL for the
-  user. With a name it was in sections 5 and 9, and in 5 of the 8 calls of
-  section 10, with no rule that the log shows. The built-in DINPUT8 keeps
-  it with a name. It has the same keys either way.
+  user. With a name it was in sections 5 and 9, and after some of the
+  calls of section 10, with no rule that the log shows. The built-in
+  DINPUT8 keeps it with a name. It has the same keys either way.
 - The enumeration calls a device recent once a map was kept for the user,
-  and new before that. It takes NULL for an empty name, while
-  `BuildActionMap` and `SetActionMap` take it for who logged on.
+  and new before that. There it takes NULL for an empty name, but
+  `DIEDBSFL_THISUSER` with NULL gives the devices that are who logged on's,
+  as `SetActionMap` with NULL makes them. That `BuildActionMap` takes NULL
+  in the same way isn't shown.
 - `EnumDevicesBySemantics` of the ANSI interface checks an action's name as
   though it were Unicode: it refuses a name whose memory ends before two
   zero bytes come. The probe keeps its name in a larger buffer. The

@@ -58,6 +58,7 @@ const ENUM_DEVICES_BY_SEMANTICS: u32 = 9;
 const BUILD_ACTION_MAP: u32 = 29;
 const SET_ACTION_MAP: u32 = 30;
 const DIDBAM_INITIALIZE: u32 = 2;
+const DIEDBSFL_THISUSER: u32 = 0x10;
 
 /// The data's layout: the flags, the interfaces, the results of the
 /// calls, the state and the buffered data read.
@@ -275,9 +276,9 @@ fn program(data: &Data, setup: &Setup) -> (Vec<u8>, u32) {
             }
         }
         result(&mut a)?;
-        if let Some(map) = setup.map {
-            // EnumDevicesBySemantics, whose callback notes the flags. The
-            // call over it leaves its address on the stack.
+        // EnumDevicesBySemantics for no user, whose callback notes the
+        // flags. The call over it leaves its address on the stack.
+        let enumerate = |a: &mut CodeAssembler, map: u32, flags: u32| {
             let mut over = a.create_label();
             a.call(over)?;
             a.mov(eax, dword_ptr(at(GIVEN)))?;
@@ -288,7 +289,7 @@ fn program(data: &Data, setup: &Setup) -> (Vec<u8>, u32) {
             a.ret_1(20)?;
             a.set_label(&mut over)?;
             a.pop(eax)?;
-            a.push(0)?;
+            a.push(flags as i32)?;
             a.push(0x1234)?;
             a.push(eax)?;
             a.push(at(map) as i32)?;
@@ -296,7 +297,10 @@ fn program(data: &Data, setup: &Setup) -> (Vec<u8>, u32) {
             a.mov(eax, dword_ptr(at(DI)))?;
             a.push(eax)?;
             a.mov(ecx, dword_ptr(eax))?;
-            a.call(dword_ptr(ecx + 4 * ENUM_DEVICES_BY_SEMANTICS))?;
+            a.call(dword_ptr(ecx + 4 * ENUM_DEVICES_BY_SEMANTICS))
+        };
+        if let Some(map) = setup.map {
+            enumerate(&mut a, map, 0)?;
             result(&mut a)?;
         }
         let args = [Arg::At(setup.guid), Arg::At(DEVICE), Arg::I(0)];
@@ -308,6 +312,8 @@ fn program(data: &Data, setup: &Setup) -> (Vec<u8>, u32) {
             result(&mut a)?;
             let args = [Arg::At(map), Arg::I(0), Arg::I(0)];
             method(&mut a, DEVICE, SET_ACTION_MAP, &args)?;
+            result(&mut a)?;
+            enumerate(&mut a, map, DIEDBSFL_THISUSER)?;
         } else {
             method(&mut a, DEVICE, SET_DATA_FORMAT, &[Arg::At(setup.format)])?;
         }
@@ -686,9 +692,10 @@ fn directinput_8_reads_the_keyboard_through_an_action_map() {
     let data = started(&mut cpu, data);
     until_ready(&mut cpu, data, 1);
     // The keyboard has some of the actions, and so has the mouse; both
-    // are new to the user.
-    let given: Vec<u32> = (0..3).map(|i| word(&cpu, data, GIVEN + 4 * i)).collect();
-    assert_eq!(given, [2, 0x21, 0x21]);
+    // are new to the user. Once SetActionMap with no user has made the
+    // keyboard the user's, it is the only one of the user's devices.
+    let given: Vec<u32> = (0..4).map(|i| word(&cpu, data, GIVEN + 4 * i)).collect();
+    assert_eq!(given, [3, 0x21, 0x21, 0x21]);
     // Each action's object and how it came there.
     let on: Vec<(u32, u32)> = (0..5)
         .map(|i| {
@@ -716,8 +723,8 @@ fn directinput_8_reads_the_keyboard_through_an_action_map() {
     keyboard(&mut cpu, 0x1E, false, false);
     keyboard(&mut cpu, 0x30, false, true);
     keyboard(&mut cpu, 0x48, true, true);
-    let r = read_sized(&mut cpu, data, 10, 20, 20);
-    assert_eq!(r.results, [0; 10], "{:x?}", r.results);
+    let r = read_sized(&mut cpu, data, 11, 20, 20);
+    assert_eq!(r.results, [0; 11], "{:x?}", r.results);
     let held: Vec<u8> = words(&[0, 0, 0x80, 0x80, 0]);
     assert_eq!(r.state, held);
     let got: Vec<(u32, u32)> = r.events.iter().map(|e| (e.0, e.1)).collect();
@@ -748,9 +755,10 @@ fn an_action_whose_name_cannot_be_read_ends_no_program() {
     let data = started(&mut cpu, data);
     until_ready(&mut cpu, data, 1);
     assert_eq!(word(&cpu, data, GIVEN), 0);
-    let r = read_sized(&mut cpu, data, 9, 4, 20);
-    let mut results = [0; 9];
+    let r = read_sized(&mut cpu, data, 10, 4, 20);
+    let mut results = [0; 10];
     results[1] = 0x8007_0057;
+    results[5] = 0x8007_0057;
     assert_eq!(r.results, results, "{:x?}", r.results);
 }
 

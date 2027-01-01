@@ -2987,6 +2987,12 @@ mod tests {
         crate::win32::winmm::callback::set_event(cpu, id);
         assert_eq!(wsa_get_overlapped_result(cpu, &waits), Some(1));
         assert!(take(cpu, id));
+        // It resets an event that resets itself, so the next one waits.
+        let (auto, auto_id) = event(cpu, false);
+        cpu.bus.guest_write_32(OVERLAPPED + 16, auto);
+        crate::win32::winmm::callback::set_event(cpu, auto_id);
+        assert_eq!(wsa_get_overlapped_result(cpu, &waits), Some(1));
+        assert_eq!(wsa_get_overlapped_result(cpu, &waits), None);
         cpu.bus.guest_write_32(OVERLAPPED + 16, 0);
         assert_eq!(wsa_get_overlapped_result(cpu, &waits), Some(0));
         assert_eq!(error(cpu), 6);

@@ -492,8 +492,10 @@ pub(super) fn cancel(cpu: &mut Cpu, routines: bool, which: impl Fn(&Change) -> b
 /// how a WSAIoctl with an OVERLAPPED went. Its status alone says whether
 /// it is done, so a call that failed at once stays ERROR_IO_INCOMPLETE,
 /// and a cancelled one counts as done (8a to 8e). With `wait` it waits for
-/// the OVERLAPPED's event, which the program can set as well, and without
-/// one it gives ERROR_INVALID_HANDLE (9).
+/// the event of a call that is under way, which the program can set as
+/// well, and without one it gives ERROR_INVALID_HANDLE (9). An event that
+/// resets itself is reset by the wait, as by any other: that is from
+/// CreateEvent's documentation, and the probe's events don't.
 pub(in crate::win32) fn wsa_get_overlapped_result(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[id, overlapped, transferred, wait, flags] = args else {
         unreachable!()
@@ -501,7 +503,8 @@ pub(in crate::win32) fn wsa_get_overlapped_result(cpu: &mut Cpu, args: &[u32]) -
     poll(cpu);
     // A socket that closed while this call waits ends the wait as done
     // (9). The call runs again then, and knows it by the status. A new
-    // call that waits looks the same, and gets the same.
+    // call that waits looks the same and gets the same, which no probe
+    // shows.
     let waited = wait != 0
         && range(overlapped, 20)
         && cpu.bus.guest_probe(overlapped, 20, false)
@@ -527,10 +530,10 @@ pub(in crate::win32) fn wsa_get_overlapped_result(cpu: &mut Cpu, args: &[u32]) -
     }
     let mut done = cpu.bus.guest_read_32(overlapped) != STATUS_PENDING;
     let mut error = WSA_IO_INCOMPLETE;
-    if !done && wait != 0 {
+    if wait != 0 {
         let handle = cpu.bus.guest_read_32(overlapped + 16);
         match crate::win32::object::event_of(cpu, handle) {
-            Some(event) => done = is_set(cpu, event),
+            Some(event) => done |= wait_takes(cpu, event),
             None => error = ERROR_INVALID_HANDLE,
         }
     }
@@ -552,12 +555,15 @@ pub(in crate::win32) fn wsa_get_overlapped_result(cpu: &mut Cpu, args: &[u32]) -
     Some(u32::from(done))
 }
 
-/// Whether the event `event` is set.
-fn is_set(cpu: &mut Cpu, event: u32) -> bool {
-    matches!(
-        crate::win32::object::objects(cpu)
-            .get(event)
-            .map(|o| &o.kind),
-        Some(crate::win32::object::Kind::Event { signaled: true, .. })
-    )
+/// Whether the event `event` is set. One that resets itself isn't any more
+/// after it.
+fn wait_takes(cpu: &mut Cpu, event: u32) -> bool {
+    let object = crate::win32::object::objects(cpu).get_mut(event);
+    let Some(crate::win32::object::Kind::Event { manual, signaled }) = object.map(|o| &mut o.kind)
+    else {
+        return false;
+    };
+    let set = *signaled;
+    *signaled &= *manual;
+    set
 }
