@@ -428,10 +428,31 @@ static void t6(void)
     closesocket(t);
 }
 
+/* ---- 7: a call that waits while its socket becomes nonblocking ---- */
+static DWORD WINAPI blocked(void *p)
+{
+    DWORD n = 0xABABABAB;
+    call("7 ADDRESS_LIST_CHANGE", (SOCKET)p, IO_(WS2 | 23), 0, 0, 0, 0, &n, 0, 0);
+    call("7 FIONREAD of the same thread then", (SOCKET)p, NREAD, 0, 0, &out, 4, &n, 0, 0);
+    return 0;
+}
+
+static void t7(void)
+{
+    SOCKET s = udp();
+    DWORD id;
+    HANDLE t = CreateThread(NULL, 0, blocked, (void *)s, 0, &id);
+    put("7 before: %s", WaitForSingleObject(t, 700) ? "waiting" : "ended");
+    nonblocking(s);
+    put("7 nonblocking: %s", WaitForSingleObject(t, 1500) ? "waiting" : "ended");
+    closesocket(s);
+    put("7 closed: %s", WaitForSingleObject(t, 1500) ? "waiting" : "ended");
+}
+
 typedef void (*SECTION)(void);
 static const struct { const char *name; SECTION f; } sections[] = {
     {"1a", t1a}, {"1b", t1b}, {"1c", t1c}, {"1d", t1d}, {"2", t2},
-    {"3", t3}, {"4", t4}, {"5", t5}, {"6", t6}};
+    {"3", t3}, {"4", t4}, {"5", t5}, {"6", t6}, {"7", t7}};
 
 static DWORD WINAPI run(void *p)
 {

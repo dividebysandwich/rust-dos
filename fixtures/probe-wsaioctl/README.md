@@ -20,10 +20,11 @@ in a thread of its own, given up after 20 seconds. It writes
 | 4 | The lists of interfaces and addresses, and the route to an address, with buffers of several sizes |
 | 5 | An `OVERLAPPED`, with an event and with a completion routine |
 | 6 | Bad sockets, and `ioctlsocket`'s SIOCATMARK |
+| 7 | A call without an `OVERLAPPED` that waits for a change, whose socket becomes nonblocking and is then closed |
 
-A call that waits for a change of the addresses on a blocking socket,
-without an `OVERLAPPED`, isn't in the source. It didn't return within the
-20 seconds, and the machine couldn't be used after it.
+A call that waits for a change of the addresses without an `OVERLAPPED`,
+and that nothing ends, didn't return within the 20 seconds, and the
+machine couldn't be used after it. So section 7 closes its socket.
 
 `build.cmd` builds `wsaioctl.exe` with Open Watcom 2.
 
@@ -45,7 +46,7 @@ rust-dos-lock shared --name guest-probe-wsaioctl -- \
 ```
 
 `results-win98se-86box-nocard.txt` is the same without the network card
-(`--set Network.net_01_card=none`).
+(`--set Network.net_01_card=none`), from a source without section 7.
 
 ## What it shows
 
@@ -65,6 +66,9 @@ rust-dos-lock shared --name guest-probe-wsaioctl -- \
 - SIO_ADDRESS_LIST_CHANGE and SIO_ROUTING_INTERFACE_CHANGE stay under way
   with an `OVERLAPPED`, several at once. `closesocket` ends them with the
   status 3E3h, or the error 995 for a completion routine.
+- Without an `OVERLAPPED`, SIO_ADDRESS_LIST_CHANGE waits in the call. It
+  goes on waiting when another thread makes its socket nonblocking, and
+  `closesocket` ends it with WSAENOTSOCK.
 - The other codes are done in the call also with an `OVERLAPPED`, whose
   status is then 0 and whose event is set. A call that fails leaves the
   status at 103h and the event alone.

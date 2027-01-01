@@ -363,4 +363,9 @@ WSAStartup ret 0 version 0202
 6f TCP FIONBIO 1: ret 0 err 0 count 00000000
 6g ioctlsocket SIOCATMARK UDP ret -1 err 10022 value 00000007
 6g ioctlsocket SIOCATMARK TCP ret -1 err 10022 value 00000007
+7 before: waiting
+7 nonblocking: waiting
+7 ADDRESS_LIST_CHANGE: ret -1 err 10038 count ABABABAB
+7 FIONREAD of the same thread then: ret -1 err 10038 count ABABABAB
+7 closed: ended
 done

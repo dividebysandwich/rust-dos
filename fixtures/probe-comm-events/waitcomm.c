@@ -272,6 +272,22 @@ static void t3(void)
     Sleep(300);
     SetCommMask(port, EV_TXEMPTY | EV_RXCHAR);
     one("3f sent, then another mask with TXEMPTY", 700);
+    {
+        int ok;
+        SetCommMask(port, EV_TXEMPTY);
+        start(&w, port, NULL);
+        shown("3h TXEMPTY, waiting", &w, 300);
+        SetLastError(12345);
+        ok = TransmitCommChar(port, 'x');
+        put("3h TransmitCommChar ret %d error %lu", ok, GetLastError());
+        shown("3h after it", &w, 1000);
+        finish("3h", &w);
+        SetCommMask(port, EV_TXEMPTY);
+        ok = TransmitCommChar(port, 'x');
+        Sleep(300);
+        put("3i TransmitCommChar ret %d", ok);
+        one("3i TXEMPTY, sent before the wait", 700);
+    }
     CloseHandle(port);
 }
 

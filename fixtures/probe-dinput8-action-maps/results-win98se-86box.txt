@@ -372,6 +372,7 @@ DirectInput8Create 00000000, the window is in front
 3 the data at offset 4: 00000000 102
 3 the data of A: 00000000 101
 3 the data of Z: 80070002 ABABABAB
+3 SetProperty of the data of Z: 80070002
 3 keys: SetCooperativeLevel 00000000
 3 keys: Acquire 00000000
 3 keys, nothing pressed: GetDeviceData 00000000, 0
@@ -633,4 +634,76 @@ DirectInput8Create 00000000, the window is in front
 7: action 5 data 006 semantic 81000421 flags 0 guid keyboard object 00002104 how 00000020
 7: action 6 data 007 semantic 82000300 flags 0 guid zero object 00000000 how 00000000
 7: action 7 data 008 semantic 81000422 flags 0 guid keyboard object 00002204 how 00000020
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 8 a key and 83000400: 00000000, 2 called
+2 8 a key and 83000400: 00000000
+2: action 0 data 001 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+2: action 1 data 002 semantic 83000400 flags 0 guid zero object 00000000 how 00000000
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 8 a key and 83000401: 00000000, 2 called
+2 8 a key and 83000401: 00000000
+2: action 0 data 001 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+2: action 1 data 002 semantic 83000401 flags 0 guid zero object 00000000 how 00000000
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 8 a key and 8300040D: 00000000, 2 called
+2 8 a key and 8300040D: 00000000
+2: action 0 data 001 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+2: action 1 data 002 semantic 8300040D flags 0 guid zero object 00000000 how 00000000
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 8 a key and 8300040E: 00000000, 2 called
+2 8 a key and 8300040E: 00000000
+2: action 0 data 001 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+2: action 1 data 002 semantic 8300040E flags 0 guid zero object 00000000 how 00000000
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 8 a key and 83000410: 00000000, 2 called
+2 8 a key and 83000410: 00000000
+2: action 0 data 001 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+2: action 1 data 002 semantic 83000410 flags 0 guid zero object 00000000 how 00000000
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 8 a key and 83000411: 00000000, 2 called
+2 8 a key and 83000411: 00000000
+2: action 0 data 001 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+2: action 1 data 002 semantic 83000411 flags 0 guid zero object 00000000 how 00000000
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 8 a key and 83000301: 00000000, 2 called
+2 8 a key and 83000301: 00000000
+2: action 0 data 001 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+2: action 1 data 002 semantic 83000301 flags 0 guid zero object 00000000 how 00000000
+  callback: size 580 keyboard type 00000413 flags 00000021 left 1 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+  callback: size 580 mouse type 00000112 flags 00000020 left 0 ref 00001234 refs 1 device a new one
+  its buffer size: 00000000 0, Acquire 80070057
+1 8 a key and 83010401: 00000000, 2 called
+2 8 a key and 83010401: 00000000
+2: action 0 data 001 semantic 8100041E flags 0 guid keyboard object 00001E04 how 00000020
+2: action 1 data 002 semantic 83010401 flags 0 guid zero object 00000000 how 00000000
+8 device 0, no format, by offset: 80070002 ABABABAB
+8 device 0, no format, by id: 80070015 ABABABAB
+8 device 0, no format, SetProperty: 80070015
+8 device 0, no format, then: 80070015 ABABABAB
+8 device 1, no format, by offset: 80070002 ABABABAB
+8 device 1, no format, by id: 80070015 ABABABAB
+8 device 1, no format, SetProperty: 80070015
+8 device 1, no format, then: 80070015 ABABABAB
 done

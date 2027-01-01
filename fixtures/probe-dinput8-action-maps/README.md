@@ -18,6 +18,7 @@ gets no keys.
 | 5 | Whose a device is afterwards, maps that are kept for a user, absolute axes, genres |
 | 6 | `DIA_APPNOMAP` set after the enumeration, as Need for Speed Underground 2 sets it |
 | 7 | Each of an action's flags with each of `BuildActionMap`'s |
+| 8 | Voice semantics, and `DIPROP_APPDATA` of a device without a data format |
 
 DirectInput on Windows 98 doesn't see the keys of `keybd_event`. The probe
 has the 8042 keyboard controller send the scan codes (commands D2h and
@@ -60,6 +61,11 @@ section 5, with what is in them, is left out of the results.
   game sets `DIA_APPNOMAP` on the action of the Up arrow before such a
   call, and so gets the key all the same. Without them, a
   `DIA_APPMAPPED` action keeps its object with `DIAH_APPREQUESTED` (2).
+- Every semantic that starts with 83h (voice) is taken, and is on no
+  object of the keyboard or the mouse.
+- `DIPROP_APPDATA` can't be read or set without a data format
+  (DIERR_NOTINITIALIZED by id, DIERR_NOTFOUND by offset), nor of an object
+  that the format doesn't have (DIERR_NOTFOUND).
 - One semantic for two actions is wrong, as are an unknown semantic or
   flag, which the action is marked with (`DIAH_ERROR`), genres but 1 to 29h
   and a data size that isn't four bytes for each action.

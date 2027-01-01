@@ -132,10 +132,8 @@ struct ActionFormat {
 
 /// Whether DirectInput knows `semantic` in a map of the genre whose
 /// number is `genre`: a key, something of a mouse, the genre's own, any
-/// device's (DIAXIS_ANY_X_1 and the like), or one of voice, which
-/// dinput.h has as DIVOICE_CHANNEL1 to DIVOICE_TRANSMIT and
-/// DIVOICE_VOICECOMMAND and the probe doesn't ask for. No device here has
-/// those.
+/// device's (DIAXIS_ANY_X_1 and the like), or anything of voice (8 in the
+/// probe), which no device here has.
 fn known(semantic: u32, genre: u32) -> bool {
     match semantic >> 24 {
         0x81 => semantic & 0x00FF_FF00 == 0x400,
@@ -143,8 +141,7 @@ fn known(semantic: u32, genre: u32) -> bool {
             0x200 | 0x204 | 0x208 | 0x300 | 0x304 | 0x308 => true,
             button => (0x40C..=0x413).contains(&button),
         },
-        0x83 => matches!(semantic & 0x00FF_FFFF, 0x401..=0x40D | 0x410),
-        0xFF => true,
+        0x83 | 0xFF => true,
         g => g == genre,
     }
 }
@@ -609,10 +606,11 @@ mod tests {
             0x8200_0200,
             0x8100_047F,
             0x8300_040D,
+            0x8301_0401,
         ] {
             assert!(known(semantic, 1), "{semantic:X}");
         }
-        for semantic in [0, 0x0200_8A01, 0x1234_5678, 0x8100_0021, 0x8300_040E] {
+        for semantic in [0, 0x0200_8A01, 0x1234_5678, 0x8100_0021] {
             assert!(!known(semantic, 1), "{semantic:X}");
         }
     }

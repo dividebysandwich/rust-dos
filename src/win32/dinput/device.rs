@@ -533,6 +533,19 @@ pub fn find_by_id(objs: &[Obj], ty: u32) -> Option<usize> {
         .position(|o| o.instance() == ty >> 8 & 0xFFFF && o.ty & ty & 0xFF != 0)
 }
 
+/// The object whose DIPROP_APPDATA `target` names: one that the data
+/// format has, and DIERR_NOTINITIALIZED without a format
+/// (fixtures/probe-dinput8-action-maps, 3 and 8).
+fn app_data_object(d: &Device, target: Target) -> Result<usize, u32> {
+    let Target::Object(k) = target else {
+        return Err(DIERR_UNSUPPORTED);
+    };
+    if d.format.is_none() {
+        return Err(DIERR_NOTINITIALIZED);
+    }
+    d.offset(k).map(|_| k).ok_or(DIERR_NOTFOUND)
+}
+
 /// The property a GUID pointer names: MAKEDIPROP's numbers are
 /// pointers below 64 KB.
 fn property(guid: u32) -> Option<u32> {
@@ -649,15 +662,7 @@ pub fn get_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 }
             }
             DIPROP_APPDATA => {
-                let Target::Object(k) = target else {
-                    return Err(DIERR_UNSUPPORTED);
-                };
-                // Of an object the data format has: fixtures/
-                // probe-dinput8-action-maps, 3.
-                if d.format.is_none() {
-                    return Err(DIERR_NOTINITIALIZED);
-                }
-                d.offset(k).ok_or(DIERR_NOTFOUND)?;
+                let k = app_data_object(d, target)?;
                 value(d.app_data(k))
             }
             // The user an action map gave the device to, or none, with an
@@ -768,9 +773,7 @@ pub fn set_property(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             // An object's value for the program's own use, which its
             // buffered data carries, until the next SetDataFormat.
             DIPROP_APPDATA => {
-                let Target::Object(k) = target else {
-                    return Err(DIERR_UNSUPPORTED);
-                };
+                let k = app_data_object(d, target)?;
                 d.set_app_data(k, data);
             }
             DIPROP_KEYNAME | DIPROP_SCANCODE if target == Target::Device => {

@@ -487,6 +487,7 @@ static void t3(void)
     DWORD v;
     HRESULT r;
     GUID saved;
+    DIPROPPOINTER q;
     keys_only();
     set("keys not built", key, NULL, 0);
     saved = fmt.guidActionMap;
@@ -519,6 +520,11 @@ static void t3(void)
     put("3 the data of A: %08lX %lX", r, v);
     r = property(key, 22, DIDFT_MAKEINSTANCE(DIK_Z) | DIDFT_PSHBUTTON, DIPH_BYID, &v);
     put("3 the data of Z: %08lX %lX", r, v);
+    q.diph.dwSize = sizeof q; q.diph.dwHeaderSize = sizeof q.diph;
+    q.diph.dwObj = DIDFT_MAKEINSTANCE(DIK_Z) | DIDFT_PSHBUTTON;
+    q.diph.dwHow = DIPH_BYID; q.uData = 0x1234;
+    r = IDirectInputDevice8_SetProperty(key, DIPROP_APPDATA, &q.diph);
+    put("3 SetProperty of the data of Z: %08lX", r);
     r = IDirectInputDevice8_SetCooperativeLevel(key, window, DISCL_FOREGROUND | DISCL_NONEXCLUSIVE);
     put("3 keys: SetCooperativeLevel %08lX", r);
     r = IDirectInputDevice8_Acquire(key);
@@ -806,6 +812,43 @@ static void t7(void)
     }
 }
 
+/* ---- 8: voice semantics, and DIPROP_APPDATA without a data format ---- */
+static void t8(void)
+{
+    static const DWORD voice[] = {0x83000400, 0x83000401, 0x8300040D, 0x8300040E,
+                                  0x83000410, 0x83000411, 0x83000301, 0x83010401};
+    IDirectInputDevice8A *dev;
+    DIPROPPOINTER q;
+    char line[80];
+    DWORD v;
+    HRESULT r;
+    int i;
+    for (i = 0; i < sizeof voice / sizeof *voice; i++) {
+        begin();
+        action(1, K(DIK_A), 0);
+        action(2, voice[i], 0);
+        wsprintfA(line, "8 a key and %08lX", voice[i]);
+        by(line, NULL, 0);
+        build(line, key, NULL, 0);
+    }
+    for (i = 0; i < 2; i++) {
+        IDirectInput8_CreateDevice(di, i ? &sys_mouse : &sys_key, &dev, NULL);
+        r = property(dev, 22, 4, DIPH_BYOFFSET, &v);
+        put("8 device %d, no format, by offset: %08lX %lX", i, r, v);
+        v = i ? DIDFT_MAKEINSTANCE(3) | DIDFT_PSHBUTTON
+              : DIDFT_MAKEINSTANCE(DIK_A) | DIDFT_PSHBUTTON;
+        q.diph.dwSize = sizeof q; q.diph.dwHeaderSize = sizeof q.diph;
+        q.diph.dwObj = v; q.diph.dwHow = DIPH_BYID; q.uData = 0x1234;
+        r = property(dev, 22, v, DIPH_BYID, &v);
+        put("8 device %d, no format, by id: %08lX %lX", i, r, v);
+        r = IDirectInputDevice8_SetProperty(dev, DIPROP_APPDATA, &q.diph);
+        put("8 device %d, no format, SetProperty: %08lX", i, r);
+        r = property(dev, 22, q.diph.dwObj, DIPH_BYID, &v);
+        put("8 device %d, no format, then: %08lX %lX", i, r, v);
+        IDirectInputDevice8_Release(dev);
+    }
+}
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
 {
     HRESULT (WINAPI *create)(HINSTANCE, DWORD, REFIID, LPVOID *, LPUNKNOWN);
@@ -842,6 +885,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     t5();
     t6();
     t7();
+    t8();
     put("done");
     CloseHandle(logf);
     return 0;

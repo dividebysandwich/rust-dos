@@ -1070,8 +1070,7 @@ pub(super) fn clear_comm_break(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// TransmitCommChar(handle, char): the character out at once, ahead of
 /// what transmission holds. FALSE with ERROR_INVALID_PARAMETER in a
-/// break. Its end is EV_TXEMPTY, as SetCommMask's documentation has it for
-/// the last character sent.
+/// break. Its end is EV_TXEMPTY (fixtures/probe-comm-events, 3h and 3i).
 pub(super) fn transmit_comm_char(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(i) = port(cpu, args[0]) else {
         return Some(FALSE);

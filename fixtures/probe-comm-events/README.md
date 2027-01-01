@@ -50,6 +50,7 @@ rust-dos-lock shared --name guest-probe-comm -- \
   next `WaitCommEvent`, which gets all that came. Reading the characters
   or setting another mask doesn't take it away. A wait ends only for an
   event of the present mask.
+- `TransmitCommChar` leads to EV_TXEMPTY, as `WriteFile` does.
 - The OVERLAPPED of a `WaitCommEvent` keeps the status 0, and
   `GetOverlappedResult` goes by its event. The next `WaitCommEvent` takes
   an overlapped one's place, whose event is then never set.
