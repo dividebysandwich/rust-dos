@@ -154,6 +154,16 @@ pub fn note(shown: &str, raw: bool, record: bool, pregap: &Pregap) -> Option<Str
         (true, true) => {
             let put = match pregap {
                 Pregap::Kept => return None,
+                Pregap::Lost(name) => {
+                    return Some(format!(
+                        "{shown} is a SafeDisc disc, and the record beside it says that the \
+                         disc has data in the first track's pregap, the sectors before sector \
+                         0, which isn't here. SafeDisc 2.80 and later read it. With \
+                         cd_pregap=auto those sectors read as errors, with which some games \
+                         start. If the game crashes at start or asks for its disc, put the \
+                         `(Track 0).bin` of the dump next to the CUE sheet as `{name}`"
+                    ));
+                }
                 Pregap::Beside(name) => format!(
                     "put the `(Track 0).bin` that redumper wrote beside its BIN and CUE \
                      next to the CUE sheet as `{}`",
@@ -323,6 +333,16 @@ mod tests {
         );
         // redumper writes the file only for a pregap with data in it.
         assert!(note.contains("only when the drive read data"), "{}", note);
+    }
+
+    /// Where the record says that the disc has data there, the note says so
+    /// and nothing of the program.
+    #[test]
+    fn an_image_that_lost_the_recorded_data_is_noted() {
+        let lost = Pregap::Lost("d (Track 0).bin".into());
+        let note = note("d.cue", true, true, &lost).unwrap();
+        assert!(note.contains("the record") && note.contains("as `d (Track 0).bin`"), "{note}");
+        assert!(!note.contains("version"), "{note}");
     }
 
     /// A CHD file, or a descriptor beside which rust-dos reads no Track 0

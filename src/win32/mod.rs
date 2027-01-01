@@ -2038,7 +2038,7 @@ pub(crate) const DESKTOP_SAVED: u16 = 197;
 /// The first version of the W32 section with the calls that wait for a
 /// serial port's events and for the machine's addresses to change, and the
 /// arguments of I/O completion routines.
-pub(crate) const IO_WAITS_SAVED: u16 = 270;
+pub(crate) const IO_WAITS_SAVED: u16 = 271;
 
 /// Put the desktop on the screen one second after the program `pid`
 /// started, if it is a program for the GUI subsystem and nothing brought

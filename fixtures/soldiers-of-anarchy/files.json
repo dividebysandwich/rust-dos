@@ -1,0 +1,23 @@
+{
+ "args": {
+  "game": {
+   "Program Files/Silver Style Entertainment/Soldiers of Anarchy/1.1.0.71-1.1.1.118.ubn": "f0b48aebe0921a7928c490288fa3c2fa",
+   "Program Files/Silver Style Entertainment/Soldiers of Anarchy/binkw32.dll": "237072a1e1f63a1a8f9aaa6038114cbe",
+   "Program Files/Silver Style Entertainment/Soldiers of Anarchy/data.ubn": "d05bc320a4913ff78660a09bb5dd13a9",
+   "Program Files/Silver Style Entertainment/Soldiers of Anarchy/fpupdate.exe": "0358da74390a4a2f83b917078835e7c8",
+   "Program Files/Silver Style Entertainment/Soldiers of Anarchy/gui.ubn": "2aac3c81bf735f917d5e82aad2611ccf",
+   "Program Files/Silver Style Entertainment/Soldiers of Anarchy/missions.ubn": "7d13f8fae18fd2013181a42a8c6028b5",
+   "Program Files/Silver Style Entertainment/Soldiers of Anarchy/objects.ubn": "5fc14732b307eead75efec0ab402935d",
+   "Program Files/Silver Style Entertainment/Soldiers of Anarchy/soa.exe": "453cccb38bb5f1065b461b84ee772d71",
+   "Program Files/Silver Style Entertainment/Soldiers of Anarchy/sounds.ubn": "2be27820e4663fc1ba7c2100ab3bdb50",
+   "Program Files/Silver Style Entertainment/Soldiers of Anarchy/terrain.ubn": "82ebe210f7eeedae5af904c83f7eeb44",
+   "Program Files/Silver Style Entertainment/Soldiers of Anarchy/textures.ubn": "b30b39ac6b6b7979d6304746456447e6",
+   "Program Files/Silver Style Entertainment/Soldiers of Anarchy/videos.ubn": "a19e39e1a1da0c72e753e9ab9661cb1f"
+  },
+  "disc": {
+   ".": "78695d6bfd5a4fb8e70ab1c1777ab4b8",
+   "Soldiers of Anarchy.bin": "63ab57664752c36ae6988b17283095e3",
+   "Soldiers of Anarchy.sub": "4876ad81ad8e962c31e1e3fd92989ab8"
+  }
+ }
+}

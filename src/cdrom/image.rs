@@ -3,6 +3,7 @@
 //! them, and sector and subchannel reads from the files behind them.
 
 use super::cue::{parse_cue, CueSheet, FileFormat, TrackMode};
+use super::pregap_record::{Reading, Record};
 use super::{DATA_SECTOR, Extent, RAW_SECTOR, SYNC};
 use crate::diskimage::MemoryImage;
 use crate::diskio::CdPregap;
@@ -185,6 +186,9 @@ pub struct CdImage {
     /// The image reads a Track 0 pregap file beside it, named as its CUE
     /// sheet (`attach_lead_file`), whether or not one is there.
     takes_lead_file: bool,
+    /// What the dump's drive read in the first track's pregap, as the
+    /// record beside the CUE sheet has it, and the record's file.
+    record: Option<(Record, PathBuf)>,
     /// How the sectors of the first track's pregap that the image says
     /// nothing of read (`-pregap`, `cd_pregap`). A cell, as the drive's
     /// setting can change while the image is in it
@@ -231,6 +235,15 @@ enum OnImage {
     /// Track 0 file starts where the data on the disc does: the disc's is
     /// taken to be empty.
     Empty,
+    /// The record beside it says that the sector is empty, and it keeps
+    /// one, at this byte of this file.
+    KeptEmpty { file: usize, offset: u64 },
+    /// It doesn't keep the sector, and the record beside it says that the
+    /// disc has data there.
+    Lost,
+    /// The record beside it says that the dump's drive didn't return it, or
+    /// returned it with errors.
+    Fails,
     /// Nothing: what the disc holds there isn't known.
     Unknown,
 }
@@ -278,6 +291,10 @@ pub enum Unreadable {
     /// image doesn't keep, or keeps as zeros, as disc images leave that
     /// pregap out (`CdImage::read_lead`).
     NotStored,
+    /// A sector of that pregap that the dump's drive didn't return, or
+    /// returned with errors, by the record beside the CUE sheet
+    /// (`pregap_record`).
+    Recorded,
     /// One of the first 50 sectors of the first track's pregap (LBA -150
     /// to -101), which a drive doesn't reach.
     OutOfReach,
@@ -293,6 +310,10 @@ impl std::fmt::Display for UnreadableSector {
             Unreadable::NoSync => "the image keeps it without the sync a drive finds it by",
             Unreadable::NotStored => {
                 "it is in the first track's pregap, which the image doesn't keep"
+            }
+            Unreadable::Recorded => {
+                "the record of the first track's pregap says that the dump's drive got none of \
+                 it, or got it with errors"
             }
             Unreadable::OutOfReach => {
                 "a drive doesn't reach the first 50 sectors of the first track's pregap"
@@ -383,12 +404,12 @@ impl CdImage {
         }
         let raw = matches!(track.mode, TrackMode::Mode1_2352 | TrackMode::Mode2_2352);
         let (own, _) = self.stored_subchannel();
-        let pregap = if self.lead.is_some() {
+        let pregap = if self.lead.is_some() || self.record_tells_all() {
             protection::Pregap::Kept
+        } else if self.record.as_ref().is_some_and(|(r, _)| r.count(Reading::Data) > 0) {
+            protection::Pregap::Lost(self.lead_file_name())
         } else if self.takes_lead_file {
-            let stem = self.path.file_stem().unwrap_or_default().to_string_lossy();
-            let [name, _] = lead_file_names(&stem);
-            protection::Pregap::Beside(name)
+            protection::Pregap::Beside(self.lead_file_name())
         } else {
             protection::Pregap::Lacking
         };
@@ -544,6 +565,7 @@ impl CdImage {
         }
         image.mcn = sheet.catalog;
         image.attach_lead_file(sheet.files.iter().map(|f| f.name.as_str()));
+        image.attach_pregap_record();
         image.attach_sub_file(sheet.files.iter().map(|f| f.name.as_str()));
         Ok(image)
     }
@@ -795,14 +817,11 @@ impl CdImage {
         if self.lead.is_some() {
             return;
         }
-        let Some(track) = self.tracks.first() else {
+        let Some(track) = self.data_track_at_0() else {
             return;
         };
-        if track.number != 1 || track.start != 0 || track.mode.is_audio() {
-            return;
-        }
-        self.takes_lead_file = true;
         let stride = track.mode.sector_size();
+        self.takes_lead_file = true;
         let shown = crate::mount::display_host_path;
         for path in lead_file_paths(&self.path, files) {
             let opened = crate::beside::read(&path)
@@ -848,6 +867,85 @@ impl CdImage {
             self.lead_file = Some(path);
             return;
         }
+    }
+
+    /// The name of the Track 0 pregap file that the CUE sheet can have
+    /// beside it.
+    fn lead_file_name(&self) -> String {
+        let stem = self.path.file_stem().unwrap_or_default().to_string_lossy();
+        let [name, _] = lead_file_names(&stem);
+        name
+    }
+
+    /// The first track, if it is a data track 1 that starts at sector 0,
+    /// whose pregap files beside a CUE sheet can tell of.
+    fn data_track_at_0(&self) -> Option<&Track> {
+        let track = self.tracks.first()?;
+        (track.number == 1 && track.start == 0 && !track.mode.is_audio()).then_some(track)
+    }
+
+    /// Take the record of the first track's pregap beside a CUE sheet
+    /// (`pregap_record`), if there is one and it is this image's.
+    fn attach_pregap_record(&mut self) {
+        let Some(track) = self.data_track_at_0() else {
+            return;
+        };
+        let sectors = track.end - track.start;
+        let Some(path) = record_path(&self.path) else {
+            return;
+        };
+        let shown = crate::mount::display_host_path;
+        let (image, file) = (shown(&self.path), shown(&path));
+        // One that isn't taken isn't one of the image's files.
+        let record = crate::beside::if_taken(|| {
+            let record = read_record(&path).and_then(|data| Record::parse(&data, sectors));
+            let refused = |e| {
+                let why = "isn't read as the record of the pregap of";
+                self.notes.push(format!("{file} {why} {image}: {e}"));
+            };
+            record.map_err(refused).ok()
+        });
+        let Some(record) = record else {
+            return;
+        };
+        let count = |read| record.count(read);
+        let mut note = format!(
+            "Track 1 pregap of {image} by the record {file}: {} sectors with data, {} empty, {} \
+             not read without errors and {} not known",
+            count(Reading::Data),
+            count(Reading::Empty),
+            count(Reading::Fails),
+            count(Reading::NotRead)
+        );
+        let lost = (1..=PREGAP_REACH)
+            .map(u32::wrapping_neg)
+            .filter(|&lba| record.read(lba) == Reading::Data && self.lead_at(lba).is_none())
+            .count();
+        if lost > 0 {
+            note += &format!(
+                ". The data of {lost} of them isn't here, so they can't be read with cd_pregap=auto"
+            );
+            // An image with sectors of its own there reads no such file.
+            if self.takes_lead_file {
+                note += &format!(": it would be in {}", self.lead_file_name());
+            }
+        }
+        self.notes.push(note);
+        self.record = Some((record, path));
+    }
+
+    /// Whether the record beside the image says of every sector of the
+    /// first track's pregap that a drive reaches what it holds, and the
+    /// image keeps those with data.
+    fn record_tells_all(&self) -> bool {
+        let Some((record, _)) = &self.record else {
+            return false;
+        };
+        (1..=PREGAP_REACH).map(u32::wrapping_neg).all(|lba| match record.read(lba) {
+            Reading::Data => self.lead_at(lba).is_some(),
+            Reading::Empty | Reading::Fails => true,
+            Reading::NotRead => false,
+        })
     }
 
     /// Read the subchannel of the sectors whose files keep none from the
@@ -936,9 +1034,9 @@ impl CdImage {
     }
 
     /// What opening the image found that the user should hear of: the
-    /// subchannel or Track 0 pregap file beside it that it reads, or why
-    /// it reads none of those it found. `protection_notes` has the disc's
-    /// copy protection.
+    /// subchannel or Track 0 pregap file beside it that it reads, the
+    /// record of its pregap, or why it reads none of those it found.
+    /// `protection_notes` has the disc's copy protection.
     pub fn notes(&self) -> &[String] {
         &self.notes
     }
@@ -988,6 +1086,7 @@ impl CdImage {
             lead: None,
             lead_file: None,
             takes_lead_file: false,
+            record: None,
             pregap: Cell::default(),
             reader: Cell::default(),
             guess: Cell::default(),
@@ -1005,10 +1104,10 @@ impl CdImage {
     /// its sectors read: `CdPregap::Auto`, and an image that says nothing
     /// of one that a drive reaches.
     pub fn pregap_by_reader(&self) -> bool {
-        let last = 1u32.wrapping_neg();
         self.pregap.get() == CdPregap::Auto
-            && self.lead_pregap(last).is_some()
-            && self.pregap_on_image(last) == OnImage::Unknown
+            && self.lead_pregap(1u32.wrapping_neg()).is_some()
+            && (1..=PREGAP_REACH)
+                .any(|back| self.pregap_on_image(back.wrapping_neg()) == OnImage::Unknown)
     }
 
     /// Run `command`, a program's command to the drive, with `missing` for
@@ -1226,10 +1325,14 @@ impl CdImage {
                 // whose EDC fails too: the read itself then reports that
                 // sector as one the drive can't read. A sector of the first
                 // track's pregap below sector 0 is read where the image
-                // keeps it (`Lead`).
+                // keeps it (`Lead`), or as the record beside the image has
+                // it where that says that it is empty.
                 let mut raw = [0u8; RAW_SECTOR];
                 let at = if track.mode == TrackMode::Mode2_2336 { 16 } else { 0 };
                 let read = match self.lead_at(lba) {
+                    Some(_) if self.pregap_read(lba) == Reading::Empty => {
+                        self.read_raw(lba, &mut raw)
+                    }
                     Some((file, offset)) => self.files[file].read_at(offset, &mut raw[at..]),
                     None => self.read_stored(track, lba, 0, &mut raw[at..]),
                 };
@@ -1373,6 +1476,17 @@ impl CdImage {
         self.check_reach(lba)?;
         let (file, at) = match self.pregap_on_image(lba) {
             OnImage::Stored { file, offset } => (file, offset),
+            OnImage::KeptEmpty { file, offset } => {
+                // The image's own has its subheader, unless it is filler.
+                let kept = self.read_kept_lead(track, lba, (file, offset), buf);
+                let data = if buf[15] == 1 { 16 } else { 24 };
+                if kept.is_err() || buf[data..data + DATA_SECTOR].iter().any(|&b| b != 0) {
+                    zero_lead(track.mode, lba, buf);
+                }
+                return Ok(());
+            }
+            OnImage::Lost => return Err(unreadable(lba, Unreadable::NotStored)),
+            OnImage::Fails => return Err(unreadable(lba, Unreadable::Recorded)),
             said => {
                 if self.missing_pregap(said) == MissingPregap::Unreadable {
                     return Err(unreadable(lba, Unreadable::NotStored));
@@ -1381,6 +1495,18 @@ impl CdImage {
                 return Ok(());
             }
         };
+        self.read_kept_lead(track, lba, (file, at), buf)
+    }
+
+    /// Sector `lba` of `track`'s pregap below sector 0, which the image
+    /// keeps in the file and at the byte `at`.
+    fn read_kept_lead(
+        &self,
+        track: &Track,
+        lba: u32,
+        (file, at): (usize, u64),
+        buf: &mut [u8; RAW_SECTOR],
+    ) -> io::Result<()> {
         let file = &self.files[file];
         match track.mode {
             TrackMode::Mode1_2352 | TrackMode::Mode2_2352 => {
@@ -1402,16 +1528,34 @@ impl CdImage {
         }
     }
 
+    /// What the record beside the image says of sector `lba` of the first
+    /// track's pregap, where it counts (`pregap_on_image`).
+    fn pregap_read(&self, lba: u32) -> Reading {
+        let record = self.record.as_ref().filter(|_| self.pregap.get() == CdPregap::Auto);
+        record.map_or(Reading::NotRead, |(record, _)| record.read(lba))
+    }
+
     /// What the image says of sector `lba` of the first track's pregap
     /// below sector 0. Everything that tells what the disc held there
-    /// belongs here, sector by sector: the record that disc-archiver is to
-    /// write beside a CUE sheet (kibertoad/refurbished-dinosaurs-toolkit
-    /// issue 602) isn't read yet.
+    /// belongs here, sector by sector.
+    ///
+    /// The record beside the image counts with `CdPregap::Auto` alone: a
+    /// setting of zeros or unreadable holds as it does without one.
+    ///
+    /// A sector that the dump's drive didn't return, or returned with
+    /// errors, fails, as the record's format says, whatever the image keeps
+    /// for it: a Track 0 file can hold filler there. One with data that the
+    /// image lost fails too. That stands for the data, which a drive would
+    /// return with the disc: zeros would be wrong data.
     fn pregap_on_image(&self, lba: u32) -> OnImage {
-        match (self.lead_at(lba), self.lead) {
-            (Some((file, offset)), _) => OnImage::Stored { file, offset },
-            (None, Some(_)) => OnImage::Empty,
-            (None, None) => OnImage::Unknown,
+        match (self.pregap_read(lba), self.lead_at(lba)) {
+            (Reading::Fails, _) => OnImage::Fails,
+            (Reading::Empty, Some((file, offset))) => OnImage::KeptEmpty { file, offset },
+            (_, Some((file, offset))) => OnImage::Stored { file, offset },
+            (Reading::Data, None) => OnImage::Lost,
+            (Reading::Empty, None) => OnImage::Empty,
+            (Reading::NotRead, None) if self.lead.is_some() => OnImage::Empty,
+            (Reading::NotRead, None) => OnImage::Unknown,
         }
     }
 
@@ -2429,14 +2573,49 @@ fn lead_file_paths<'a>(path: &Path, files: impl Iterator<Item = &'a str>) -> Vec
     found
 }
 
+/// The name of the record of the first track's pregap beside the CUE sheet
+/// at `path` (`pregap_record`).
+fn record_name(path: &Path) -> Option<String> {
+    Some(format!("{}.pregap.json", path.file_stem()?.to_string_lossy()))
+}
+
+/// That record, if there is a file of its name.
+fn record_path(path: &Path) -> Option<PathBuf> {
+    find_in(dir_of(path), &record_name(path)?, |p| hostfs::is_file(p))
+}
+
+/// Whether `file` has the name of the record of the image at `path`.
+pub(crate) fn is_record_of(file: &Path, path: &Path) -> bool {
+    let name = file.file_name().map(|name| name.to_string_lossy());
+    name.zip(record_name(path)).is_some_and(|(name, record)| name.eq_ignore_ascii_case(&record))
+}
+
+/// The bytes of the file at `path`, if it isn't too large for a record.
+fn read_record(path: &Path) -> Result<Vec<u8>, String> {
+    use super::pregap_record::MAX_SIZE;
+    crate::beside::read(path)?;
+    let too_large = || format!("it has more than {} KB", MAX_SIZE / 1024);
+    // A file in an archive is unpacked whole to read any of it.
+    if hostfs::metadata(path).is_ok_and(|m| m.len > MAX_SIZE) {
+        return Err(too_large());
+    }
+    let mut data = Vec::new();
+    let file = hostfs::File::open(path).map_err(|e| e.to_string())?;
+    file.take(MAX_SIZE + 1).read_to_end(&mut data).map_err(|e| e.to_string())?;
+    if data.len() as u64 > MAX_SIZE {
+        return Err(too_large());
+    }
+    Ok(data)
+}
+
 /// The files a CUE sheet or a BlindWrite, CloneCD or Alcohol 120%
-/// descriptor at `path` keeps its tracks in, those that are there, with
-/// the DPM file beside it; the companion Track 0 pregap file beside a
-/// CUE sheet, if read; and the subchannel file beside it, or beside a
-/// bare image at `path`, that the image reads. None if `path` isn't an
-/// image that `CdImage::open` reads. Without an `Opening` (beside.rs) it
-/// looks for the player: who calls it for the machine has to have one
-/// `of_given` around it.
+/// descriptor at `path` keeps its tracks in, those that are there, with the
+/// DPM file beside it; the companion Track 0 pregap file beside a CUE sheet
+/// and the record of that pregap, if read; and the subchannel file beside
+/// it, or beside a bare image at `path`, that the image reads. None if
+/// `path` isn't an image that `CdImage::open` reads. Without an `Opening`
+/// (beside.rs) it looks for the player: who calls it for the machine has to
+/// have one `of_given` around it.
 pub fn track_files(path: &Path) -> Vec<PathBuf> {
     let _opening = crate::beside::Opening::as_around();
     if is_b6t(path) {
@@ -2471,18 +2650,21 @@ pub fn track_files(path: &Path) -> Vec<PathBuf> {
                 .is_empty();
             let has_sub = !sub_file_paths(path, sheet.files.iter().map(|f| f.name.as_str()))
                 .is_empty();
-            let (lead, sub) = if has_lead || has_sub {
-                CdImage::open(path)
-                    .ok()
-                    .map_or((None, None), |img| (img.lead_file, img.sub_file.map(|s| s.path)))
+            let beside = if has_lead || has_sub || record_path(path).is_some() {
+                CdImage::open(path).ok()
             } else {
-                (None, None)
+                None
             };
+            let (lead, record, sub) = beside.map_or((None, None, None), |image| {
+                let record = image.record.map(|(_, path)| path);
+                (image.lead_file, record, image.sub_file.map(|s| s.path))
+            });
             sheet
                 .files
                 .iter()
                 .filter_map(|f| find_file(dir_of(path), &f.name).ok())
                 .chain(lead)
+                .chain(record)
                 .chain(sub)
                 .collect()
         }
@@ -2953,6 +3135,197 @@ mod tests {
         fs::write(&cue, sheet).unwrap();
         crate::beside::machine_starts();
         assert_eq!(track_files(&cue).len(), 2);
+    }
+
+    /// What a program gets of sectors of the pregap, as `missing` for one
+    /// of which nobody knows: their first data byte, or why they fail.
+    fn pregap_reads(
+        image: &CdImage,
+        missing: MissingPregap,
+        backs: &[u32],
+    ) -> Vec<Result<u8, Unreadable>> {
+        let read = |back: &u32| {
+            let mut data = [0u8; DATA_SECTOR];
+            let lba = back.wrapping_neg();
+            let (read, _) = image.read_for(missing, || image.read_data(lba, &mut data));
+            read.map(|()| data[0]).map_err(|e| unreadable_kind(&e).unwrap())
+        };
+        backs.iter().map(read).collect()
+    }
+
+    /// The record of the pregap beside a CUE sheet decides, sector by
+    /// sector, with `cd_pregap=auto` alone.
+    #[test]
+    fn a_cue_with_a_record_of_the_pregap() {
+        use crate::cdrom::pregap_record::json;
+        use Unreadable::{NotStored, OutOfReach, Recorded};
+        let dir = scratch("pregap_record");
+        let cue = dir.join("game.cue");
+        fs::write(
+            &cue,
+            "FILE \"game.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n",
+        )
+        .unwrap();
+        let track: Vec<u8> = (0..3).flat_map(|lba| crate::cdrom::mode1_sector(lba, 1)).collect();
+        fs::write(dir.join("game.bin"), track).unwrap();
+        // A sheet's name in another case.
+        let record = dir.join("GAME.Pregap.JSON");
+        let ranges = [
+            (-150, -81, "empty"),
+            (-80, -61, "notRead"),
+            (-60, -41, "data"),
+            (-40, -31, "damaged"),
+            (-30, -21, "failed"),
+            (-20, -1, "empty"),
+        ];
+        fs::write(&record, json(3, &ranges)).unwrap();
+        let backs = [101, 100, 70, 50, 35, 25, 1];
+
+        // Without the Track 0 file, the data isn't here. A sector that
+        // nobody knows of goes by the program.
+        let image = CdImage::open(&cue).unwrap();
+        let said = |image: &CdImage, text: &str| {
+            assert!(image.notes().iter().any(|n| n.contains(text)), "{:?}", image.notes());
+        };
+        said(&image, "20 sectors with data");
+        said(&image, "The data of 20 of them isn't here");
+        assert!(image.pregap_by_reader());
+        for (missing, unknown) in
+            [(MissingPregap::Zeros, Ok(0)), (MissingPregap::Unreadable, Err(NotStored))]
+        {
+            let fails = Err(Recorded);
+            let want =
+                [Err(OutOfReach), Ok(0), unknown, Err(NotStored), fails, fails, Ok(0)];
+            assert_eq!(pregap_reads(&image, missing, &backs), want);
+        }
+        let mut raw = [0u8; RAW_SECTOR];
+        image.read_raw(1u32.wrapping_neg(), &mut raw).unwrap();
+        let empty = crate::cdrom::mode1_sector(1u32.wrapping_neg(), 0);
+        assert_eq!(raw[..2068], empty[..2068]);
+
+        // A setting by hand holds for all that the image doesn't keep.
+        image.set_pregap(CdPregap::Zeros);
+        let zeros = [Err(OutOfReach), Ok(0), Ok(0), Ok(0), Ok(0), Ok(0), Ok(0)];
+        assert_eq!(pregap_reads(&image, MissingPregap::Unreadable, &backs), zeros);
+        image.set_pregap(CdPregap::Unreadable);
+        let none = pregap_reads(&image, MissingPregap::Zeros, &backs[1..]);
+        assert_eq!(none, [Err(NotStored); 6]);
+
+        // The Track 0 file has the data, and filler for what the drive
+        // couldn't read.
+        let track0: Vec<u8> = (1..=60u32)
+            .rev()
+            .flat_map(|back| {
+                let fill = if (21..=60).contains(&back) { 0x42 } else { 0 };
+                crate::cdrom::mode1_sector(back.wrapping_neg(), fill)
+            })
+            .collect();
+        fs::write(dir.join("game (Track 0).bin"), track0).unwrap();
+        let image = CdImage::open(&cue).unwrap();
+        assert!(!image.notes().iter().any(|n| n.contains("isn't here")), "{:?}", image.notes());
+        let want =
+            [Err(OutOfReach), Ok(0), Ok(0), Ok(0x42), Err(Recorded), Err(Recorded), Ok(0)];
+        assert_eq!(pregap_reads(&image, MissingPregap::Unreadable, &backs), want);
+        image.set_pregap(CdPregap::Zeros);
+        assert_eq!(pregap_reads(&image, MissingPregap::Zeros, &backs[4..5]), [Ok(0x42)]);
+
+        // An empty sector that the file has as filler, or with data, is a
+        // whole sector of zeros all the same.
+        let data = crate::cdrom::mode1_sector(1u32.wrapping_neg(), 0x42);
+        for filler in [[0; RAW_SECTOR], [0x55; RAW_SECTOR], data] {
+            let other = scratch("pregap_record_filler");
+            for file in ["game.cue", "game.bin"] {
+                fs::copy(dir.join(file), other.join(file)).unwrap();
+            }
+            fs::write(other.join("game.pregap.json"), json(3, &ranges)).unwrap();
+            fs::write(other.join("game (Track 0).bin"), filler).unwrap();
+            let image = CdImage::open(&other.join("game.cue")).unwrap();
+            let reads = pregap_reads(&image, MissingPregap::Unreadable, &[1]);
+            assert_eq!(reads, [Ok(0)]);
+        }
+
+        // The record is one of the image's files, for a state to name.
+        let names = |paths: Vec<PathBuf>| {
+            let name = |p: &PathBuf| p.file_name().unwrap().to_string_lossy().to_lowercase();
+            paths.iter().map(name).collect::<Vec<_>>()
+        };
+        let files = names(track_files(&cue));
+        assert_eq!(files, ["game.bin", "game (track 0).bin", "game.pregap.json"]);
+
+        // A record that isn't this image's, or is none, is left alone, and
+        // the log says why.
+        fs::remove_file(dir.join("game (Track 0).bin")).unwrap();
+        let too_large = " ".repeat(65 * 1024);
+        for (file, why) in [
+            (json(4, &ranges), "another image's"),
+            (json(3, &ranges[1..]), "its ranges"),
+            ("no".into(), "isn't JSON"),
+            (too_large, "more than 64 KB"),
+        ] {
+            fs::write(&record, file).unwrap();
+            let opening = crate::beside::Opening::as_player();
+            let image = CdImage::open(&cue).unwrap();
+            let opened = opening.opened();
+            assert!(!opened.iter().any(|p| is_record_of(p, &cue)), "{opened:?}");
+            drop(opening);
+            said(&image, why);
+            assert_eq!(image.notes().len(), 1, "{:?}", image.notes());
+            let reads = pregap_reads(&image, MissingPregap::Unreadable, &backs[1..]);
+            assert_eq!(reads, [Err(NotStored); 6]);
+            assert_eq!(names(track_files(&cue)), ["game.bin"]);
+        }
+    }
+
+    /// A mode 2 sector that the record has as empty keeps the form that its
+    /// subheader in the image gives, and with filler there it has the type
+    /// of the sector that is read.
+    #[test]
+    fn an_empty_mode_2_sector_has_the_type_that_is_read() {
+        use crate::cdrom::pregap_record::json;
+        let dir = scratch("pregap_record_mode2");
+        let cue = dir.join("a.cue");
+        fs::write(&cue, "FILE \"a.bin\" BINARY\n TRACK 01 MODE2/2352\n  INDEX 01 00:00:00\n")
+            .unwrap();
+        fs::write(dir.join("a.bin"), [0u8; RAW_SECTOR]).unwrap();
+        fs::write(dir.join("a.pregap.json"), json(1, &[(-150, -1, "empty")])).unwrap();
+        let last = 1u32.wrapping_neg();
+        let mut form1 = [0u8; RAW_SECTOR];
+        zero_lead(TrackMode::Mode2_2352, last, &mut form1);
+        // The submode's data bit, in both copies of the subheader.
+        form1[18] = 8;
+        form1[22] = 8;
+        let edc = crate::cdrom::edc(&form1[16..2072]);
+        form1[2072..2076].copy_from_slice(&edc.to_le_bytes());
+        // Form 2 by its submode, and no sector.
+        let filler = [0xFF; RAW_SECTOR];
+        for (kept, kind, submode) in [(form1, 4, 8), (filler, 3, 0)] {
+            fs::write(dir.join("a (Track 0).bin"), kept).unwrap();
+            let image = CdImage::open(&cue).unwrap();
+            let mut raw = [0u8; RAW_SECTOR];
+            image.read_raw(last, &mut raw).unwrap();
+            assert_eq!((image.sector_type(last), raw[18]), (Some(kind), submode));
+        }
+    }
+
+    /// With a record that knows all that a drive reaches, no program is
+    /// asked, and with one that knows only the last sector, it is.
+    #[test]
+    fn a_record_of_a_part_of_the_pregap_leaves_the_rest_to_the_program() {
+        use crate::cdrom::pregap_record::json;
+        let dir = scratch("pregap_record_part");
+        let cue = dir.join("a.cue");
+        fs::write(&cue, "FILE \"a.bin\" BINARY\n TRACK 01 MODE1/2352\n  INDEX 01 00:00:00\n")
+            .unwrap();
+        fs::write(dir.join("a.bin"), crate::cdrom::mode1_sector(0, 1)).unwrap();
+        for (ranges, asks) in [
+            ([(-150, -101, "notRead"), (-100, -1, "empty")], false),
+            ([(-150, -2, "notRead"), (-1, -1, "empty")], true),
+        ] {
+            fs::write(dir.join("a.pregap.json"), json(1, &ranges)).unwrap();
+            let image = CdImage::open(&cue).unwrap();
+            assert_eq!(image.pregap_by_reader(), asks);
+            assert_eq!(image.record_tells_all(), !asks);
+        }
     }
 
     #[test]

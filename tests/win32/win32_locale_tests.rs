@@ -67,6 +67,9 @@ const IMPORTS: &[(&str, &[&str])] = &[
             "GetCharABCWidthsA",
             "GetCharABCWidthsW",
             "GetKerningPairsA",
+            "GetCharacterPlacementA",
+            "GetGlyphOutlineA",
+            "ExtTextOutA",
         ],
     ),
 ];
@@ -481,6 +484,157 @@ fn kerning_pairs_come_from_the_font() {
     };
     assert_eq!(av(PAIRS), Some(-1));
     assert_eq!(av(PAIRS + 8 * MOST), Some(-19));
+}
+
+/// GetCharacterPlacementA's glyph indices, which GetGlyphOutlineA
+/// (GGO_GLYPH_INDEX) and ExtTextOutA (ETO_GLYPH_INDEX) take, as Windows 98
+/// SE gives them (fixtures/probe-gdi-glyph-index): a TrueType font's are
+/// the glyph numbers of its file, a raster font's the characters. Soldiers
+/// of Anarchy draws all of its text this way, and had none while the
+/// indices were characters and GetGlyphOutlineA refused them.
+#[test]
+fn glyph_indices_name_the_glyphs() {
+    use Arg::*;
+    const ARIAL: u32 = 0x600;
+    const SANS: u32 = 0x610;
+    const TEXT: u32 = 0x620;
+    const MATRIX: u32 = 0x630;
+    const INFO: u32 = 0x640;
+    const BITS: u32 = 0x670;
+    const PLACED: u32 = 0x680;
+    const KERNED: u32 = 0x6B0;
+    const FITTED: u32 = 0x6E0;
+    const RASTER: u32 = 0x710;
+    const ARRAYS: u32 = 0x800;
+    const METRICS: u32 = 0xC00;
+    const BYTES: u32 = 0xD00;
+    // The program's text: an e with acute and a euro sign at the end, and
+    // a byte that code page 1252 doesn't have.
+    let text = b"Bob AVA To \xE9\x80\x81";
+    let n = text.len() as u32;
+    let mut data = vec![0u8; DATA_SIZE];
+    put(&mut data, ARIAL, b"Arial\0");
+    put(&mut data, SANS, b"MS Sans Serif\0");
+    put(&mut data, TEXT, text);
+    put(&mut data, MATRIX, &[0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0]);
+    // A BITMAPINFOHEADER of 64 by 32 pixels, the top row first.
+    for (i, v) in [40, 64, -32i32 as u32, 1 | 32 << 16].into_iter().enumerate() {
+        put(&mut data, INFO + 4 * i as u32, &v.to_le_bytes());
+    }
+    let place = |results: u32, max: u32, flags: u32| {
+        let args = [Res(0), At(TEXT), I(n), I(max), At(results), I(flags)];
+        call("GetCharacterPlacementA", &args)
+    };
+    let outline = |code: u32, format: u32, k: u32| {
+        let args = [
+            Res(0),
+            I(code),
+            I(format),
+            At(METRICS + 20 * k),
+            I(0x80),
+            At(BYTES + 0x80 * k),
+            At(MATRIX),
+        ];
+        call("GetGlyphOutlineA", &args)
+    };
+    let draw = |y: u32, options: u32, text: u32| {
+        let args = [Res(0), I(0), I(y), I(options), I(0), At(text), I(n), I(0)];
+        call("ExtTextOutA", &args)
+    };
+    let font = |height: i32, face: u32| {
+        let mut args = vec![I(height as u32)];
+        args.extend([I(0), I(0), I(0), I(400)]);
+        args.extend([I(0); 8]);
+        args.push(At(face));
+        call("CreateFontA", &args)
+    };
+    let calls = vec![
+        call("CreateCompatibleDC", &[I(0)]),
+        font(16, ARIAL),
+        call("SelectObject", &[Res(0), Res(1)]),
+        place(PLACED, 0, 0),
+        place(KERNED, 0, 8),
+        place(FITTED, 40, 0x10_0000),
+        // The text and, 16 rows lower, its glyphs.
+        call(
+            "CreateDIBSection",
+            &[Res(0), At(INFO), I(0), At(BITS), I(0), I(0)],
+        ),
+        call("SelectObject", &[Res(0), Res(6)]),
+        call("SetTextColor", &[Res(0), I(0xFF_FFFF)]),
+        call("SetBkMode", &[Res(0), I(1)]),
+        draw(0, 0, TEXT),
+        draw(16, 0x10, ARRAYS + 0x40),
+        outline(b'B' as u32, 6, 0),
+        outline(0x25, 0x86, 1),
+        outline(5000, 0x86, 2),
+        font(13, SANS),
+        call("SelectObject", &[Res(0), Res(15)]),
+        place(RASTER, 0, 0),
+        outline(b'B' as u32, 0x86, 3),
+    ];
+    // The results' arrays of 16 characters: the widths, then the glyphs.
+    for (i, at) in [PLACED, KERNED, FITTED, RASTER].into_iter().enumerate() {
+        let arrays = ARRAYS + 0x80 * i as u32;
+        put(&mut data, at, &36u32.to_le_bytes());
+        put(&mut data, at + 28, &16u32.to_le_bytes());
+        // The test's program adds its data's address below.
+        put(&mut data, at + 12, &arrays.to_le_bytes());
+        put(&mut data, at + 24, &(arrays + 0x40).to_le_bytes());
+    }
+    let at = program(&data, &calls).1;
+    for place in [PLACED, KERNED, FITTED, RASTER] {
+        for field in [place + 12, place + 24] {
+            let i = field as usize;
+            let v = u32::from_le_bytes(data[i..i + 4].try_into().unwrap());
+            put(&mut data, field, &(v + at).to_le_bytes());
+        }
+    }
+    let (cpu, at) = run("glyph_indices", Win32Locale::EnUs, &data, &calls);
+    let r = results(&cpu, at, calls.len());
+    let words = |base: u32| -> Vec<u16> {
+        (0..n)
+            .map(|i| (peek(&cpu, at + base + 2 * i) & 0xFFFF) as u16)
+            .collect()
+    };
+    let widths = |k: u32, n: u32| -> Vec<u32> {
+        (0..n)
+            .map(|i| peek(&cpu, at + ARRAYS + 0x80 * k + 4 * i))
+            .collect()
+    };
+    let arial = [0x25, 0x52, 0x45, 3, 0x24, 0x39, 0x24, 3, 0x37, 0x52, 3];
+    let indices = words(ARRAYS + 0x40);
+    assert_eq!(indices[..11], arial);
+    // The e with acute and the euro sign have a glyph of their own in each
+    // font, and the byte without a character has the missing one.
+    assert!(indices[11] != 0 && indices[12] != 0 && indices[11] != indices[12]);
+    assert_eq!(indices[13], 0);
+    assert_eq!(r[3], 0x10_0064);
+    assert_eq!(widths(0, n), [9, 7, 7, 4, 9, 9, 9, 4, 7, 7, 4, 7, 7, 10]);
+    assert_eq!(r[4], 0x10_0061);
+    assert_eq!(widths(1, n), [9, 7, 7, 4, 8, 8, 9, 4, 6, 7, 4, 7, 7, 10]);
+    // 40 pixels take the first five.
+    assert_eq!(r[5], 0x10_0024);
+    assert_eq!(peek(&cpu, at + FITTED + 28), 5);
+    assert_eq!(peek(&cpu, at + FITTED + 32), 5);
+    assert_eq!(words(ARRAYS + 0x100 + 0x40)[4..6], [0x24, 0]);
+    // The glyph 25h is the character B's.
+    assert_eq!((r[12], r[13]), (80, 80));
+    let glyph = |k: u32| -> Vec<u32> {
+        let metrics = (0..5).map(|i| peek(&cpu, at + METRICS + 20 * k + 4 * i));
+        let bits = (0..20).map(|i| peek(&cpu, at + BYTES + 0x80 * k + 4 * i));
+        metrics.chain(bits).collect()
+    };
+    assert_eq!(glyph(0), glyph(1));
+    assert_eq!(glyph(1)[..2], [7, 10]);
+    assert_eq!(r[14], u32::MAX);
+    let characters: Vec<u16> = text.iter().map(|&b| b as u16).collect();
+    assert_eq!(words(ARRAYS + 0x180 + 0x40), characters);
+    assert_eq!(r[18], u32::MAX);
+    let pixels = peek_bytes(&cpu, peek(&cpu, at + BITS), 64 * 32 * 4);
+    let (drawn, indexed) = pixels.split_at(64 * 16 * 4);
+    assert!(drawn.iter().any(|&b| b != 0));
+    assert!(drawn == indexed, "ExtTextOutA draws the glyphs as the text");
 }
 
 /// The lit pixels of the 16 columns from `x`, a row a u16.

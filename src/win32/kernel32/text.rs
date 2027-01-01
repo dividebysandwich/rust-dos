@@ -2,6 +2,7 @@
 //! though it has few other Unicode functions; the code pages themselves;
 //! and the lstr functions on strings.
 
+use super::utf::{Converted, Utf};
 use super::{ERROR_INSUFFICIENT_BUFFER, ERROR_INVALID_PARAMETER, FALSE, TRUE, set_error};
 use crate::cpu::Cpu;
 use crate::win32::convert;
@@ -112,6 +113,40 @@ pub(super) fn put_units(
     Some(items.len() as u32)
 }
 
+/// The result of a conversion to or from UTF-8 or UTF-7, in the buffer at
+/// `to` of `size` items (0 asks only for their count) of `unit` bytes.
+/// Windows writes the characters as it converts them, so a buffer that is
+/// too small holds the first ones.
+fn put_converted(cpu: &mut Cpu, to: u32, size: u32, c: Converted, unit: u32) -> Option<u32> {
+    let count = c.items.len() as u32;
+    if size != 0 {
+        let rest = c.cut_off.filter(|_| count < size);
+        for (i, item) in c.items.into_iter().chain(rest).enumerate() {
+            let at = to.wrapping_add(unit * i as u32);
+            match unit {
+                1 => cpu.bus.guest_write_8(at, item as u8),
+                _ => cpu.bus.guest_write_16(at, item),
+            }
+        }
+        if cpu.bus.guest_faulted() {
+            return None;
+        }
+    }
+    if c.too_small {
+        set_error(cpu, ERROR_INSUFFICIENT_BUFFER);
+        return Some(0);
+    }
+    Some(count)
+}
+
+/// The room in a buffer of `size` items, where 0 asks for the count.
+fn room(size: u32) -> usize {
+    match size {
+        0 => usize::MAX,
+        _ => size as usize,
+    }
+}
+
 /// Whether a conversion's arguments are wrong: no source, an empty one, a
 /// negative size or no buffer for a size.
 fn bad_arguments(from: u32, len: u32, to: u32, size: u32) -> bool {
@@ -126,24 +161,39 @@ fn bad_arguments(from: u32, len: u32, to: u32, size: u32) -> bool {
 /// letter, if the code page has it; the mark is dropped with WC_DISCARDNS.
 /// An accented letter the code page lacks becomes its bare letter unless
 /// WC_NO_BEST_FIT_CHARS asks for the default character.
+///
+/// UTF-8 and UTF-7 (utf.rs) take no flags and neither of the default
+/// character's arguments. Wrong arguments are found before wrong flags
+/// (tests/win32/data/win98-utf8-conversion.md).
 pub(super) fn wide_char_to_multi_byte(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[code_page, flags, from, len, to, size, default, used_default] = args else {
         unreachable!()
     };
-    let Some(page) = nls::code_page(cpu, code_page) else {
+    let utf = Utf::by_number(code_page);
+    let page = nls::code_page(cpu, code_page);
+    if (utf.is_none() && page.is_none())
+        || (utf.is_some() && (default != 0 || used_default != 0))
+        || bad_arguments(from, len, to, size)
+    {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
+    }
+    let known = match utf {
+        Some(_) => 0,
+        None => {
+            WC_DISCARDNS | WC_SEPCHARS | WC_DEFAULTCHAR | WC_COMPOSITECHECK | WC_NO_BEST_FIT_CHARS
+        }
     };
-    let known =
-        WC_DISCARDNS | WC_SEPCHARS | WC_DEFAULTCHAR | WC_COMPOSITECHECK | WC_NO_BEST_FIT_CHARS;
     if flags & !known != 0 {
         set_error(cpu, ERROR_INVALID_FLAGS);
         return Some(0);
     }
-    if bad_arguments(from, len, to, size) {
-        set_error(cpu, ERROR_INVALID_PARAMETER);
-        return Some(0);
+    if let Some(utf) = utf {
+        let units = read_units(cpu, from, len, 2)?;
+        let converted = utf.encode(&units, room(size));
+        return put_converted(cpu, to, size, converted, 1);
     }
+    let page = page?;
     let mut units = read_units(cpu, from, len, 2)?;
     if flags & WC_COMPOSITECHECK != 0 {
         let mut composed: Vec<u16> = Vec::with_capacity(units.len());
@@ -171,10 +221,7 @@ pub(super) fn wide_char_to_multi_byte(cpu: &mut Cpu, args: &[u32]) -> Option<u32
     }
     // Only the characters written count for the default's use. A
     // character of a double-byte code page may take two bytes.
-    let room = match size {
-        0 => usize::MAX,
-        _ => size as usize,
-    };
+    let room = room(size);
     let best_fit = flags & WC_NO_BEST_FIT_CHARS == 0;
     let mut used = false;
     let mut out: Vec<u8> = Vec::with_capacity(units.len());
@@ -201,29 +248,36 @@ pub(super) fn wide_char_to_multi_byte(cpu: &mut Cpu, args: &[u32]) -> Option<u32
 /// MB_COMPOSITE accented letters become a letter and a combining mark;
 /// with MB_USEGLYPHCHARS the OEM control characters become their glyphs.
 /// With MB_ERR_INVALID_CHARS a double-byte code page's lone lead byte or
-/// undefined pair fails with ERROR_NO_UNICODE_TRANSLATION.
+/// undefined pair fails with ERROR_NO_UNICODE_TRANSLATION. UTF-8 and UTF-7
+/// (utf.rs) take no flags, MB_ERR_INVALID_CHARS included.
 pub(super) fn multi_byte_to_wide_char(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[code_page, flags, from, len, to, size] = args else {
         unreachable!()
     };
-    let Some(page) = nls::code_page(cpu, code_page) else {
+    let utf = Utf::by_number(code_page);
+    let page = nls::code_page(cpu, code_page);
+    if (utf.is_none() && page.is_none()) || bad_arguments(from, len, to, size) {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
+    }
+    let known = match utf {
+        Some(_) => 0,
+        None => MB_PRECOMPOSED | MB_COMPOSITE | MB_USEGLYPHCHARS | MB_ERR_INVALID_CHARS,
     };
-    let known = MB_PRECOMPOSED | MB_COMPOSITE | MB_USEGLYPHCHARS | MB_ERR_INVALID_CHARS;
     let both = MB_PRECOMPOSED | MB_COMPOSITE;
     if flags & !known != 0 || flags & both == both {
         set_error(cpu, ERROR_INVALID_FLAGS);
-        return Some(0);
-    }
-    if bad_arguments(from, len, to, size) {
-        set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(0);
     }
     let bytes: Vec<u8> = read_units(cpu, from, len, 1)?
         .into_iter()
         .map(|b| b as u8)
         .collect();
+    if let Some(utf) = utf {
+        let converted = utf.decode(&bytes, room(size));
+        return put_converted(cpu, to, size, converted, 2);
+    }
+    let page = page?;
     let mut units = Vec::new();
     let mut rest = &bytes[..];
     while let Some((c, n)) = page.char_at(rest) {
@@ -263,15 +317,25 @@ pub(super) fn get_oem_cp(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(nls::oem(cpu).number())
 }
 
-/// The code pages there are (nls.rs), under every locale.
+/// The code pages there are (nls.rs), under every locale, and UTF-7 and
+/// UTF-8.
 pub(super) fn is_valid_code_page(_: &mut Cpu, args: &[u32]) -> Option<u32> {
-    Some(CodePage::by_number(args[0]).is_some() as u32)
+    let valid = CodePage::by_number(args[0]).is_some() || Utf::by_number(args[0]).is_some();
+    Some(valid as u32)
 }
 
 /// CPINFO: the most bytes a character takes (1, or 2 in a double-byte
 /// code page), '?' for those the code page lacks, and the ranges of its
-/// lead bytes, two bytes each, ended by two zeros.
+/// lead bytes, two bytes each, ended by two zeros. UTF-8 and UTF-7 have
+/// no lead bytes.
 pub(super) fn get_cp_info(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    if let Some(utf) = Utf::by_number(args[0]).filter(|_| args[1] != 0) {
+        let mut info = [0u8; 18];
+        info[0] = utf.max_char_size();
+        info[4] = b'?';
+        cpu.bus.guest_write_bytes(args[1], &info);
+        return Some(TRUE);
+    }
     let Some(page) = nls::code_page(cpu, args[0]).filter(|_| args[1] != 0) else {
         set_error(cpu, ERROR_INVALID_PARAMETER);
         return Some(FALSE);

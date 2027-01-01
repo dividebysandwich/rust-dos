@@ -142,9 +142,9 @@ have `-end`, `-shell`, `-box`, `-environment`, `-errors`, `-tasks`,
 `-boxes`, `-ends`, `-consoles`, `-modules`, `-handles`, `-devices`,
 `-killed`, `-pif`, `-start`, `-starters` and `-pipes` in their names, and
 those of o3 `-dos`. In those of h5, "(COMMAND.COM's message)" stands for a
-text of Windows'. The rust-dos ones are of the branch of #5762 at 91b3eb04d
-and, for the first three parts, of main at 265f399a9, where each program's
-DOS stub ran.
+text of Windows'. The rust-dos ones are of the branch of #5762 at 91b3eb04d,
+`-starters` of that of #5783 at 7fc94bc2d, and, for the first three parts, of
+main at 265f399a9, where each program's DOS stub ran.
 
 The branch gives what Windows 98 SE gives, but for:
 
@@ -179,10 +179,10 @@ The branch gives what Windows 98 SE gives, but for:
   which wrote nothing in Windows 98 SE (y6), and runs here as it does there
   without one (YB);
 - the room for variables, which grows without /E (j1, j2);
-- a pipe whose DOS program has ended, whose end ReadFile finds here. In
-  Windows 98 SE ReadFile didn't come back in p1, so the probe asks
-  PeekNamedPipe since, which succeeds for the empty pipe on both (p1, HP1 to
-  HP3, H5: "hasn't ended");
+- `BAD.EXE` in a batch file (x1), which goes on after it here;
+- STARTUPINFO's flags of i1, 1 there and 401h here, as both give the other
+  programs with windows that a DOS program started, and the time that r9
+  took;
 - the end of a file: AH=08h, which didn't come back there (i2), takes a key
   here;
 - START's console program, which writes to the DOS box's screen here and not
@@ -194,11 +194,15 @@ The branch gives what Windows 98 SE gives, but for:
 
 Not probed, and our choice here: PAUSE, CHOICE, DATE, TIME, DIR /P, SORT,
 FIND and MORE in a COMMAND.COM whose standard input is a file or pipe read
-that. Of a pipe the filters take what is there, without waiting for more, and
-PAUSE takes a key if there is nothing. COMMAND.COM's lines end with the file,
-at a ^Z and at once with NUL, and what a line has past 127 characters is
-dropped. A program that gets a console of its own keeps an output that is
-NUL.
+that. Of a pipe the filters take what is there, without waiting for more,
+and PAUSE takes a key if there is nothing. COMMAND.COM's lines end with the
+file, at a ^Z and at once with NUL, and what a line has past 127 characters
+is dropped. A program that gets a console of its own keeps an output that is
+NUL. AH=0Bh finds no character at a pipe's end, as at a file's (i2).
+ReadFile finds the end of a pipe whose DOS program has ended: the probe asks
+PeekNamedPipe, which succeeds for the empty pipe on both, ended or not (p1,
+HP1 to HP3, H5: "hasn't ended"). START keeps the blank before a redirection
+for every kind of program, and c9 shows it for a console program.
 
 DOS boxes run at once here only while they are in text mode and real mode,
 and the first one leaves 256 KB of conventional memory, since they share the

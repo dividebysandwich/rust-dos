@@ -119,7 +119,9 @@ built-in Windows lacks:
   filter. Programs such as Kar2ouche In2Arts Opera can connect their own
   source and renderer to it for 16-bit PCM playback. A decoder registered
   by the game's installer takes precedence. The filter requires the
-  `cdaudio` feature and is separate from the ACM driver list.
+  `cdaudio` feature and is separate from the ACM driver list. DirectShow
+  plays MP3 files with it, also from a program's own source filter
+  (`IGraphBuilder::Render`), as Soldiers of Anarchy's music and speech.
 - **QuickTime:** install it when the game has QuickTime movies (`.mov`
   files). It isn't part of Windows, and Prince of Persia 3D, for one,
   skips its movies without it. QuickTime 4's and 5's installers run.

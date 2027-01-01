@@ -15,6 +15,7 @@ pub mod folder;
 pub mod image;
 pub mod iso9660;
 pub mod mds;
+pub mod pregap_record;
 pub mod protection;
 pub mod timing;
 pub mod tracks;

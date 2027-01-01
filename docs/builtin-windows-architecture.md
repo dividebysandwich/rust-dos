@@ -1443,17 +1443,21 @@ is a program of the built-in Windows (`src/win32/start.rs`,
 first megabyte and the screen here, so one starts beside another only while
 that is in a text mode, in real mode without a DPMI host or an EMS page
 mapped, and leaves 256 KB of conventional memory (`fits_beside`). Else it
-starts when the other has ended. Nor does one start that the system's
-real-mode stack has no room for, about the sixth (`LEAST_STACK`). In one DOS
-box one DOS program runs at a time (`Session::dos_box`): one that the
-console program of another started runs while that waits (`is_last`), and a
-second one that a console program starts begins after the first has ended
+starts when the other has ended. The EXEC of each has a stack of its own, in
+the block that holds its command tail and environment. In one DOS box one
+DOS program runs at a time (`Session::dos_box`): one that the console
+program of another started runs while that waits (`is_last`), and a second
+one that a console program starts begins after the first has ended
 (`held_back`). They go on in turns when the last Windows program has ended
 (`turn_alone`).
 
 The memory lent to DOS programs is taken back for a Windows program that one
 of them starts, as far as it is still free. It is lent again after a console
-program, and half of it beside a program with windows.
+program, and half of it beside a program with windows or while the DOS
+program of another DOS box waits for a console program. When a DOS program
+starts beside others or ends, they get it anew (`share_memory`), and a
+program with windows that outlives the DOS program that started it counts as
+another's (`hand_on`).
 
 TerminateProcess of a DOS box ends its DOS program and the console program
 this waits for. A DOS program that a console program started in its own box

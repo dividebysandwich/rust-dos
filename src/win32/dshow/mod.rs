@@ -38,6 +38,7 @@ pub mod layer3;
 pub mod device;
 pub mod mapper;
 pub mod mapper1;
+pub mod render;
 pub mod renderer;
 pub mod sample;
 pub mod stream;
@@ -283,6 +284,8 @@ pub const VFW_E_WRONG_STATE: u32 = 0x8004_0227;
 pub const VFW_S_DUPLICATE_NAME: u32 = 0x0004_022D;
 /// IMediaControl's GetState: the graph's move to the state isn't over.
 pub const VFW_S_STATE_INTERMEDIATE: u32 = 0x0004_0237;
+pub const VFW_S_PARTIAL_RENDER: u32 = 0x0004_0242;
+pub const VFW_S_VIDEO_NOT_RENDERED: u32 = 0x0004_0257;
 pub const VFW_S_NO_STOP_TIME: u32 = 0x0004_0270;
 pub const VFW_E_ENUM_OUT_OF_SYNC: u32 = 0x8004_0203;
 pub const VFW_E_NOT_CONNECTED: u32 = 0x8004_0209;
@@ -360,7 +363,7 @@ static QUARTZ_APIS: &[Api] = &[
     method("Graph_Disconnect", 2, filter::graph_disconnect),
     method("Graph_SetDefaultSyncSource", 1, s_ok),
     method("Graph_Connect", 3, filter::graph_connect),
-    method("Graph_Render", 2, e_notimpl),
+    method("Graph_Render", 2, render::render),
     method("Graph_RenderFile", 3, graph::render_file),
     method("Graph_AddSourceFilter", 4, e_notimpl),
     method("Graph_SetLogFile", 2, s_ok),
@@ -1279,6 +1282,35 @@ static AMSTREAM_APIS: &[Api] = &[
     method("Layer3Enum_Skip", 2, layer3::skip),
     method("Layer3Enum_Reset", 1, layer3::reset),
     method("Layer3Enum_Clone", 2, layer3::clone_enum),
+    // The splitter that IGraphBuilder::Render connects to a pin of the
+    // program's: its IBaseFilter and its input pin's IPin.
+    method("Splitter_GetClassID", 2, render::get_class_id),
+    method("Splitter_Stop", 1, s_ok),
+    method("Splitter_Pause", 1, s_ok),
+    method("Splitter_Run", 3, s_ok),
+    method("Splitter_GetState", 3, render::get_state),
+    method("Splitter_SetSyncSource", 2, s_ok),
+    method("Splitter_GetSyncSource", 2, render::get_sync_source),
+    method("Splitter_EnumPins", 2, render::enum_pins),
+    method("Splitter_FindPin", 3, render::find_pin),
+    method("Splitter_QueryFilterInfo", 2, render::query_filter_info),
+    method("Splitter_JoinFilterGraph", 3, s_ok),
+    method("Splitter_QueryVendorInfo", 2, e_notimpl),
+    method("SplitterPin_Connect", 3, e_unexpected),
+    method("SplitterPin_ReceiveConnection", 3, render::receive_connection),
+    method("SplitterPin_Disconnect", 1, render::disconnect),
+    method("SplitterPin_ConnectedTo", 2, render::connected_to),
+    method("SplitterPin_ConnectionMediaType", 2, render::connection_media_type),
+    method("SplitterPin_QueryPinInfo", 2, render::query_pin_info),
+    method("SplitterPin_QueryDirection", 2, render::query_direction),
+    method("SplitterPin_QueryId", 2, render::query_id),
+    method("SplitterPin_QueryAccept", 2, render::query_accept),
+    method("SplitterPin_EnumMediaTypes", 2, e_notimpl),
+    method("SplitterPin_QueryInternalConnections", 3, e_notimpl),
+    method("SplitterPin_EndOfStream", 1, s_ok),
+    method("SplitterPin_BeginFlush", 1, s_ok),
+    method("SplitterPin_EndFlush", 1, s_ok),
+    method("SplitterPin_NewSegment", 7, s_ok),
 ];
 
 /// IMediaStream's methods, which the media streams' interfaces start
@@ -1456,6 +1488,43 @@ static AMSTREAM_VTABLES: &[Vtable] = &[
             "Layer3Enum_Clone",
         ],
     },
+    Vtable {
+        name: "IBaseFilter (splitter)",
+        methods: unknown![
+            "Splitter_GetClassID",
+            "Splitter_Stop",
+            "Splitter_Pause",
+            "Splitter_Run",
+            "Splitter_GetState",
+            "Splitter_SetSyncSource",
+            "Splitter_GetSyncSource",
+            "Splitter_EnumPins",
+            "Splitter_FindPin",
+            "Splitter_QueryFilterInfo",
+            "Splitter_JoinFilterGraph",
+            "Splitter_QueryVendorInfo",
+        ],
+    },
+    Vtable {
+        name: "IPin (splitter)",
+        methods: unknown![
+            "SplitterPin_Connect",
+            "SplitterPin_ReceiveConnection",
+            "SplitterPin_Disconnect",
+            "SplitterPin_ConnectedTo",
+            "SplitterPin_ConnectionMediaType",
+            "SplitterPin_QueryPinInfo",
+            "SplitterPin_QueryDirection",
+            "SplitterPin_QueryId",
+            "SplitterPin_QueryAccept",
+            "SplitterPin_EnumMediaTypes",
+            "SplitterPin_QueryInternalConnections",
+            "SplitterPin_EndOfStream",
+            "SplitterPin_BeginFlush",
+            "SplitterPin_EndFlush",
+            "SplitterPin_NewSegment",
+        ],
+    },
 ];
 
 /// An interface: its DLL's place in `DLLS` and its vtable's in the DLL.
@@ -1600,6 +1669,10 @@ pub enum Kind {
     FilterEnum { e: filters::FilterEnum },
     Layer3 { d: layer3::Decoder },
     Layer3Enum { e: layer3::Enumerator },
+    /// The splitter that Render connected to the program's pin, and its
+    /// input pin.
+    Splitter { s: render::Splitter },
+    SplitterPin { p: render::SplitterPin },
 }
 
 impl Default for Kind {
@@ -1639,6 +1712,8 @@ impl Kind {
                 (IID_IPERSIST, layer3::FILTER),
             ],
             Kind::Layer3Enum { e } => e.interfaces(),
+            Kind::Splitter { .. } => render::FILTER_INTERFACES,
+            Kind::SplitterPin { .. } => render::PIN_INTERFACES,
             Kind::Decoder { .. } => &[
                 (IID_IBASE_FILTER, DECODER),
                 (IID_IMEDIA_FILTER, DECODER),
@@ -1798,6 +1873,10 @@ pub fn drop_ref(cpu: &mut Cpu, id: u32) -> u32 {
         // The renderer's filter lets go of its pin.
         Kind::Renderer { r } => {
             let pin = r.pin;
+            drop_ref(cpu, pin);
+        }
+        Kind::Splitter { s } => {
+            let pin = s.pin;
             drop_ref(cpu, pin);
         }
         _ => {}
@@ -2169,5 +2248,7 @@ super::state_variants!(Kind {
     FilterEnum { e },
     Layer3 { d },
     Layer3Enum { e },
+    Splitter { s },
+    SplitterPin { p },
 });
 crate::state_fields!(State { objects, last_id });

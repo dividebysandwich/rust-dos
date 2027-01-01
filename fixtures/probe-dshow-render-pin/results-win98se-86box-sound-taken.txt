@@ -1,0 +1,238 @@
+sound devices: 1
+  waveOutOpen = 0
+  DirectSoundCreate = 8878000A
+pins that can't be rendered
+  Render(0) = 80004003
+  an input pin, its filter not in the graph = 8004025F
+  an input pin = 80040218
+  an output pin that has no types yet = 80040231
+  filter "Decoder" 38BE3000: in "XForm In" free out "XForm Out" free
+MP3, Stream/MPEG1Audio
+  AddFilter = 0
+    pin EnumMediaTypes
+    pin QueryInterface(IStreamBuilder) = 80004002
+    pin ConnectedTo = 80040209
+    pin Connect("Input" of "MPEG-I Stream Splitter" 336475D0, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+    reader RequestAllocator(one preferred)
+    reader Length
+    reader Length
+    reader Length
+    reader Length
+    reader SyncRead, the first read
+      ReceiveConnection = 0
+    pin Disconnect = 0
+  Render = 80040256
+  filter "Source" 11111111: out "Output" free
+    pin ConnectedTo = 80040209
+    filter SetSyncSource(0)
+  the graph's Release = 0
+  the source: 1 references, connected 0, in a graph 0
+MP3, Stream/MPEG1Audio, the decoder added
+  AddFilter = 0
+  decoder = 0
+  AddFilter = 0
+    pin EnumMediaTypes
+    pin QueryInterface(IStreamBuilder) = 80004002
+    pin ConnectedTo = 80040209
+    pin Connect("XForm In" of "Decoder" 38BE3000, direction 0; no type)
+      ReceiveConnection = 8004022A
+    pin Connect("Input" of "MPEG-I Stream Splitter" 336475D0, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+    reader RequestAllocator(one preferred)
+    reader Length
+    reader Length
+    reader Length
+    reader Length
+    reader SyncRead, the first read
+      ReceiveConnection = 0
+    pin Disconnect = 0
+  Render = 80040256
+  filter "Decoder" 38BE3000: in "XForm In" free out "XForm Out" free
+  filter "Source" 11111111: out "Output" free
+    pin EnumMediaTypes
+    pin QueryInterface(IStreamBuilder) = 80004002
+    pin Connect("XForm In" of "Decoder" 38BE3000, direction 0; no type)
+      ReceiveConnection = 8004022A
+    pin Connect("Input" of "MPEG-I Stream Splitter" 336475D0, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+    reader RequestAllocator(one preferred)
+    reader Length
+    reader Length
+    reader Length
+    reader Length
+      ReceiveConnection = 0
+    pin Disconnect = 0
+  Render again = 80040256
+  filter "Decoder" 38BE3000: in "XForm In" free out "XForm Out" free
+  filter "Source" 11111111: out "Output" free
+    pin Disconnect = 1
+  Disconnect of the pin = 1
+  filter "Decoder" 38BE3000: in "XForm In" free out "XForm Out" free
+  filter "Source" 11111111: out "Output" free
+  filter "Decoder" 38BE3000: in "XForm In" free out "XForm Out" free
+  filter "Source" 11111111: out "Output" free
+    pin ConnectedTo = 80040209
+    filter SetSyncSource(0)
+  the graph's Release = 0
+  the source: 1 references, connected 0, in a graph 0
+MP3, Stream/NULL
+  AddFilter = 0
+    pin EnumMediaTypes
+    pin QueryInterface(IStreamBuilder) = 80004002
+    pin ConnectedTo = 80040209
+    pin Connect("Input" of "MPEG-2 Splitter" 3AE86B20, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+    reader RequestAllocator(one preferred)
+    reader Length
+    reader Length
+    reader Length
+    reader SyncRead, the first read
+    reader Length
+    reader Length
+      ReceiveConnection = 8004022A
+    pin Connect("Reader" of "ASX v.2 file Parser" 640999A1, direction 0; no type)
+      ReceiveConnection = 8004022A
+    pin Connect("Reader" of ".RAM file Parser" A98C8400, direction 0; no type)
+      ReceiveConnection = 8004022A
+    pin Connect("Input" of "AC3 Parser Filter" 280A3020, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+    reader RequestAllocator(one preferred)
+    reader Length
+    reader Length
+    reader Length
+    reader Length
+      ReceiveConnection = 8004022A
+    pin Connect("input pin" of "QuickTime Movie Parser" D51BD5A0, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+    pin QueryInterface(IAsyncReader) = 0
+      ReceiveConnection = 8007000D
+    pin Connect("input pin" of "AVI Splitter" 1B544C20, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+      ReceiveConnection = 8004022A
+    pin Connect("Reader" of "ASX file Parser" A98C8400, direction 0; no type)
+      ReceiveConnection = 8004022A
+    pin Connect("NSC in" of "Windows Media Source Filter" 640999A2, direction 0; no type)
+      ReceiveConnection = 8004022A
+    pin Connect("Input" of "MPEG-I Stream Splitter" 336475D0, direction 0; no type)
+      ReceiveConnection = 8004022A
+    pin Connect("Reader" of "XML Playlist" D51BD5AE, direction 0; no type)
+      ReceiveConnection = 8004022A
+    pin Connect("input pin" of "Wave Parser" D51BD5A1, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+      ReceiveConnection = 8004022A
+    pin Connect("Reader" of "MIDI Parser" D51BD5A2, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+      ReceiveConnection = 8004022A
+    pin Connect("Reader" of "Lyric Parser" D51BD5A4, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+      ReceiveConnection = 8004022A
+    pin Connect("Reader" of "SAMI (CC) Parser" 33FACFE0, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+      ReceiveConnection = 8004022A
+    pin Connect("Reader" of "Multi-file Parser" D51BD5A3, direction 0; no type)
+      ReceiveConnection = 8004022A
+  Render = 8004022A
+  filter "Source" 11111111: out "Output" free
+    pin ConnectedTo = 80040209
+    filter SetSyncSource(0)
+  the graph's Release = 0
+  the source: 1 references, connected 0, in a graph 0
+MP3, Stream/WAVE
+  AddFilter = 0
+    pin EnumMediaTypes
+    pin QueryInterface(IStreamBuilder) = 80004002
+    pin ConnectedTo = 80040209
+    pin Connect("input pin" of "Wave Parser" D51BD5A1, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+    pin QueryInterface(IAsyncReader) = 0
+    reader SyncRead, the first read
+      ReceiveConnection = 8004022F
+  Render = 8004022F
+  filter "Source" 11111111: out "Output" free
+    pin ConnectedTo = 80040209
+    filter SetSyncSource(0)
+  the graph's Release = 0
+  the source: 1 references, connected 0, in a graph 0
+WAV, Stream/WAVE
+  AddFilter = 0
+    pin EnumMediaTypes
+    pin QueryInterface(IStreamBuilder) = 80004002
+    pin ConnectedTo = 80040209
+    pin Connect("input pin" of "Wave Parser" D51BD5A1, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+    pin QueryInterface(IAsyncReader) = 0
+    reader SyncRead, the first read
+    reader RequestAllocator(one preferred)
+    reader Length
+      ReceiveConnection = 0
+    pin Disconnect = 0
+  Render = 80040256
+  filter "Source" 11111111: out "Output" free
+    pin ConnectedTo = 80040209
+    filter SetSyncSource(0)
+  the graph's Release = 0
+  the source: 1 references, connected 0, in a graph 0
+WAV, Stream/MPEG1Audio
+  AddFilter = 0
+    pin EnumMediaTypes
+    pin QueryInterface(IStreamBuilder) = 80004002
+    pin ConnectedTo = 80040209
+    pin Connect("Input" of "MPEG-I Stream Splitter" 336475D0, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+    reader RequestAllocator(one preferred)
+    reader Length
+    reader Length
+    reader Length
+    reader Length
+    reader SyncRead, the first read
+      ReceiveConnection = 80070057
+  Render = 80040218
+  filter "Source" 11111111: out "Output" free
+    pin ConnectedTo = 80040209
+    filter SetSyncSource(0)
+  the graph's Release = 0
+  the source: 1 references, connected 0, in a graph 0
+AVI, Stream/Avi
+  AddFilter = 0
+    pin EnumMediaTypes
+    pin QueryInterface(IStreamBuilder) = 80004002
+    pin ConnectedTo = 80040209
+    pin Connect("input pin" of "AVI Splitter" 1B544C20, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+    pin QueryInterface(IAsyncReader) = 0
+    reader SyncRead, the first read
+    reader RequestAllocator(one preferred)
+    reader Length
+      ReceiveConnection = 0
+    pin ConnectedTo = 0
+  Render = 0
+    pin ConnectedTo = 0
+  filter "Video Renderer" 70E102B0: in "Input" Video/E436EB7A-524F-11CE
+  filter "Color Space Converter" 1643E180: in "Input" Video/E436EB7D-524F-11CE out "XForm Out" Video/E436EB7A-524F-11CE
+  filter "AVI Splitter" 1B544C20: out "Stream 00" Video/E436EB7D-524F-11CE in "input pin" Stream/Avi
+  filter "Source" 11111111: out "Output" Stream/Avi
+    pin Disconnect = 0
+    pin ConnectedTo = 80040209
+    filter SetSyncSource(0)
+  the graph's Release = 0
+  the source: 1 references, connected 0, in a graph 0
+AVI with sound, Stream/Avi
+  AddFilter = 0
+    pin EnumMediaTypes
+    pin QueryInterface(IStreamBuilder) = 80004002
+    pin ConnectedTo = 80040209
+    pin Connect("input pin" of "AVI Splitter" 1B544C20, direction 0; no type)
+    pin QueryInterface(IAsyncReader) = 0
+    pin QueryInterface(IAsyncReader) = 0
+    reader SyncRead, the first read
+    reader RequestAllocator(one preferred)
+    reader Length
+      ReceiveConnection = 0
+    pin ConnectedTo = 0
+    pin Disconnect = 0
+fault C0000005 at 7868B490, address FFFFFFFF, thread main
+  in C:\WINDOWS\SYSTEM\QUARTZ.DLL
+  stack +228: 402640
+  stack +240: 40D060
+  stack +244: 411988
