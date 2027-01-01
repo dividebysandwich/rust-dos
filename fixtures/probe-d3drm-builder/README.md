@@ -268,8 +268,11 @@ Numbers that aren't there in AddFaces' data (`outside.c`):
   fault. A builder of the third root takes the point -1 (`faults.c`).
 - AddVertexAndNormalIndexed refuses both with 0x88760316 in every version,
   and -1 for each too.
-- GenerateNormals takes a builder with a missing normal, and AddMeshBuilder
-  of one ends in a fault (`faults.c`).
+- AddMeshBuilder of a builder with such a face gives 0x88760316. Its points
+  and normals are there then, and its face isn't. AddMeshBuilder to one works,
+  and its missing normal is then the first of the other's (`faults.c`).
+- GenerateNormals takes a builder with a missing normal. A later call faulted
+  (`faults.c`, "others").
 - GetVertices and GetGeometry leave out what has a null count (`faults.c`).
 
 Lists that are too short, and a missing normal after Empty (`short.c`):
@@ -303,9 +306,8 @@ for these:
 - GetFace of the second version fails past the last face as that of the
   third one does.
 - AddFaces refuses a point past the end for builders of every root, and a
-  normal past the end that a builder takes is 0. AddMeshBuilder of such a
-  builder works. SetNormal of that number gives 0x88760316, where Windows
-  gives 0.
+  normal past the end that a builder takes is 0. It refuses the point -1
+  too. SetNormal of that number gives 0x88760316, where Windows gives 0.
 - Points without coordinates in a list that ends early keep theirs, where
   Windows reads what is behind the list. The faces behind the end of
   MeshFaceWraps, and all faces with a material list without numbers, are the

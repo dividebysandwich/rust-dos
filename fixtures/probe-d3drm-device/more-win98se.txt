@@ -13,6 +13,8 @@ both beside: 7 (+0)
 a decal: 9 (+2)
 beside: 11 (+2)
 behind the camera: 11 (+0)
+before the front plane: 11 (+0)
+behind the back plane: 11 (+0)
   draw=00000000 count=13
 a function that draws two: 13 (+2)
 nothing: 13 (+0)
@@ -25,9 +27,17 @@ outside of a Render
   then: 19 (+0)
   execute=00000000
   then: 19 (+0)
-  stats=00000000 19 2 0 0 46
+  fan of 5=00000000
+  then: 22 (+3)
+  9 indices=00000000
+  then: 25 (+3)
+  untransformed=00000000
+  then: 27 (+2)
+  beside=00000000
+  then: 29 (+2)
+  stats=00000000 29 2 0 0 68
 # RGB
-device=00000000 count=0, the HAL's 19
+device=00000000 count=0, the HAL's 29
 new: 0 (+0)
 empty: 0 (+0)
 a square: 2 (+2)
@@ -39,6 +49,8 @@ both beside: 7 (+0)
 a decal: 9 (+2)
 beside: 11 (+2)
 behind the camera: 11 (+0)
+before the front plane: 11 (+0)
+behind the back plane: 11 (+0)
   draw=00000000 count=13
 a function that draws two: 13 (+2)
 nothing: 13 (+0)
@@ -51,10 +63,18 @@ outside of a Render
   then: 19 (+0)
   execute=00000000
   then: 19 (+0)
-  stats=00000000 19 2 0 0 46
-the HAL's 19
+  fan of 5=00000000
+  then: 22 (+3)
+  9 indices=00000000
+  then: 25 (+3)
+  untransformed=00000000
+  then: 27 (+2)
+  beside=00000000
+  then: 29 (+2)
+  stats=00000000 29 2 0 0 68
+the HAL's 29
 # ramp
-device=00000000 count=0, the HAL's 19
+device=00000000 count=0, the HAL's 29
 new: 0 (+0)
 empty: 0 (+0)
 a square: 2 (+2)
@@ -66,6 +86,8 @@ both beside: 7 (+0)
 a decal: 9 (+2)
 beside: 11 (+2)
 behind the camera: 11 (+0)
+before the front plane: 11 (+0)
+behind the back plane: 11 (+0)
   draw=00000000 count=13
 a function that draws two: 13 (+2)
 nothing: 13 (+0)
@@ -78,6 +100,14 @@ outside of a Render
   then: 19 (+0)
   execute=00000000
   then: 19 (+0)
-  stats=00000000 19 2 0 0 46
-the HAL's 19
+  fan of 5=00000000
+  then: 22 (+3)
+  9 indices=00000000
+  then: 25 (+3)
+  untransformed=00000000
+  then: 27 (+2)
+  beside=00000000
+  then: 29 (+2)
+  stats=00000000 29 2 0 0 68
+the HAL's 29
 done

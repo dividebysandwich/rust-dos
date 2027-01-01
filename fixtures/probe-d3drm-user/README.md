@@ -99,7 +99,8 @@ which has what a Render leaves):
   the size. A color of bytes has each as that many times 1/255.
 - They are brought up to date when something is drawn. A Render with nothing
   in the view leaves the lights that were there, or none at first.
-- A light that the program adds to that viewport stays, after the scene's.
+- A light that the program adds to that viewport stays. One that the scene
+  gets later comes after it.
 - A light of type 5 has type 0 there, and one of type 77 what looks like
   memory.
 - With SetEnableFrame a light is in the viewport for a function in that
@@ -201,7 +202,7 @@ It does the same, with these differences:
 - GetLight of a scene's light takes a D3DLIGHT2 too. Windows refuses its
   size, so the logs have `size=80 flags=1` for `size=76 flags=0`.
 - Lights that the program adds to GetDirect3DViewport's viewport stay there,
-  after those of the scene.
+  after all of the scene's.
 - That each Render sets the filters is assumed. The logs only have what a
   mesh does.
 - A decal out of the view isn't cleared by the next Tick, as a mesh isn't.

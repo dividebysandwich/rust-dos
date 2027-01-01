@@ -575,8 +575,8 @@ pub(super) fn width(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// GetTrianglesDrawn: those that the immediate device was given, by a Render
-/// or by the program, so another wrapper of the same one goes on counting
-/// (triangles-win98se.txt, more-win98se.txt).
+/// or by the program's own draw calls, so another wrapper of the same one
+/// goes on counting (triangles-win98se.txt, more-win98se.txt).
 pub(super) fn triangles(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(at) = base(cpu, args[0]) else {
         return Some(0);

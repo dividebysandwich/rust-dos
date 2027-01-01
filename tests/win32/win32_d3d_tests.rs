@@ -9096,6 +9096,8 @@ fn retained_faces_take_a_missing_normal_like_windows() {
     const BUILDER3: u32 = 0x78;
     const SEEN: u32 = 0x7c;
     const ARRAY: u32 = 0x80;
+    const OTHER: u32 = 0x84;
+    const ADD_BUILDER: u32 = 20;
     const LIST: u32 = 0xa00;
     let mut count = 0;
     let (exe, base) = retained_program(|a, l, c| {
@@ -9122,6 +9124,9 @@ fn retained_faces_take_a_missing_normal_like_windows() {
         c.com(a, l, BUILDER3, 23, &listed)?;
         c.com(a, l, ROOT2, 6, &[Arg::At(BUILDER)])?;
         c.com(a, l, BUILDER, 23, &faces)?;
+        // Another builder refuses it, and the scene shows the first.
+        c.com(a, l, ROOT2, 6, &[Arg::At(OTHER)])?;
+        c.com(a, l, OTHER, ADD_BUILDER, &[Arg::Val(BUILDER)])?;
         c.com(a, l, RM_SCENE, 41, &[Arg::Val(RM_MESH)])?;
         c.com(a, l, RM_SCENE, 18, &[Arg::Val(BUILDER)])?;
         retained_lamp(a, l, c, 0)?;
@@ -9133,7 +9138,7 @@ fn retained_faces_take_a_missing_normal_like_windows() {
     run_until_done(&mut cpu, base);
     let r = &results(&cpu, base, count)[10..];
     let other: Vec<u32> = r.iter().copied().filter(|&r| r != 0).collect();
-    assert_eq!(other, [0x8876_0316; 2], "{r:X?}");
+    assert_eq!(other, [0x8876_0316; 3], "{r:X?}");
     assert_eq!(peek(&cpu, base + ARRAY), 0);
     // Something of the face is there.
     assert_ne!(peek(&cpu, base + SEEN) & 0xffff, 0);

@@ -154,13 +154,13 @@ GetTrianglesDrawn:
   face of n corners as n - 2, in every fill mode, and 2 for a texture among
   the visuals. Those that face away or are hidden count too. A mesh out of
   the view doesn't. In one that is in the view all groups count, also one
-  that isn't itself. A texture beside the view counts, and one behind the
-  camera doesn't.
+  that isn't itself. A texture beside the view counts, and one before the
+  front plane or behind the back one doesn't.
 - What the program draws with DrawPrimitive on the immediate mode device
   counts too, in a user visual's function and outside of a Render, also
-  beside the view: a strip of five vertices as 3. Lines don't, and two
-  triangles in an execute buffer didn't. It is the number that GetStats
-  gives as dwTrianglesDrawn.
+  beside the view, and indexed ones: a strip or a fan of five vertices as 3,
+  transformed or not. Lines don't, and two triangles in an execute buffer
+  didn't. It is the number that GetStats gives as dwTrianglesDrawn.
 - The HAL, the RGB and the ramp device count alike.
 - The count belongs to the immediate mode device: a new wrapper of the
   same one goes on from it, and another immediate mode device has its own.
@@ -182,5 +182,6 @@ and 0. GetStats has fewer triangles than GetTrianglesDrawn where some are
 cut off or face away. While a program has the clip status in use, meshes out
 of the view count.
 
-Not in the logs: the GUIDs of the MMX and the reference device, and how many
-bits the depth buffer of a target with 32 bits a pixel has.
+Not in the logs: DrawPrimitiveVB, a device of the third version, the GUIDs
+of the MMX and the reference device, and how many bits the depth buffer of a
+target with 32 bits a pixel has.

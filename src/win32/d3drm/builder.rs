@@ -882,7 +882,8 @@ pub(super) fn add_faces(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
             // as two faces of Agile Warrior F-111X's first mission have it.
             // Windows then reads the memory behind its list, and here
             // `groups` takes 0 for it. They take a point too, with what is
-            // behind that list, and spoil the heap. That is refused here.
+            // behind that list, and spoil the heap. That is refused here, and
+            // so is the point -1, which the third root takes.
             let missing = checks && normal as i32 >= normal_count as i32;
             if point >= count || normal_count != 0 && missing {
                 return Some(BAD_VALUE);
@@ -1018,6 +1019,15 @@ pub(super) fn add_builder(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !visual::room(cpu, other.words()) {
         return Some(E_OUTOFMEMORY);
     }
+    // A face with a normal that isn't there ends the call once the points and
+    // normals are there (faults-win98se.txt, "added").
+    let normals = other.normals.len();
+    let mut corners = other.faces.iter().flat_map(|f| &f.corners);
+    let missing = corners.any(|c| c[1] as usize >= normals);
+    if missing {
+        other.faces.clear();
+        other.looks.clear();
+    }
     other.even();
     let mut held = Vec::new();
     let done = set(cpu, args, |b| {
@@ -1043,7 +1053,7 @@ pub(super) fn add_builder(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     for at in held {
         visual::retain(cpu, at);
     }
-    done
+    if missing { Some(BAD_VALUE) } else { done }
 }
 
 /// GenerateNormals of the first interface: the corners keep the normals
@@ -1126,8 +1136,8 @@ pub(super) fn translate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// Empty(options): the builder has nothing any more, the settings of a new
 /// one and no perspective correction. What AddFaces checks still goes by the
-/// root that made it (short-win98se.txt in fixtures/probe-d3drm-builder).
-/// The logs don't have its name after that, which stays here.
+/// root that made it (short-win98se.txt in fixtures/probe-d3drm-builder), and
+/// its name stays (faults-win98se.txt there).
 pub(super) fn empty(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(base) = visual::builder(cpu, args[0]) else {
         return Some(D3DRMERR_BADVALUE);

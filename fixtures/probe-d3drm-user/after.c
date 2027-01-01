@@ -80,6 +80,7 @@ static void sequence(void) {
   IDirect3DDevice *old = NULL;
   IDirect3DLight *own = NULL;
   D3DLIGHT li;
+  see = 0;
   IDirect3DRMDevice2_GetDirect3DDevice2(rdev, &immediate);
   IDirect3DRMViewport_GetDirect3DViewport(view, &vp);
   f = child(scene); g = child(scene);
@@ -138,6 +139,15 @@ static void sequence(void) {
   LOG("add=%08lx", IDirect3DViewport_AddLight(vp, own));
   colors(vp);
   go("with a light of the program", vp);
+  {
+    IDirect3DRMLight *spot = light(D3DRMLIGHT_SPOT, 0, 1, 0, g);
+    IDirect3DRMFrame2_AddScale(g, D3DRMCOMBINE_REPLACE, 2, 2, 2);
+    IDirect3DRMFrame2_AddVisual(f, (IDirect3DRMVisual *)n);
+    go("a spot light of the scene after it, in a frame twice as large", vp);
+    IDirect3DRMFrame2_DeleteVisual(f, (IDirect3DRMVisual *)n);
+    IDirect3DRMFrame2_DeleteLight(g, spot);
+    IDirect3DRMFrame2_AddScale(g, D3DRMCOMBINE_REPLACE, 1, 1, 1);
+  }
   IDirect3DRMFrame2_DeleteLight(g, p);
   go("and without the scene's", vp);
   LOG("delete=%08lx", IDirect3DViewport_DeleteLight(vp, own));

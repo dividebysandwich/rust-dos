@@ -1688,9 +1688,12 @@ fn draw_decal(cpu: &mut Cpu, view: &View, shown: &Shown, texture: &Texture) {
         return;
     }
     let ([left, top], [width, height], depth) = decal(view, shown, texture);
-    // Behind the camera it isn't drawn, and beside the view it is
-    // (more-win98se.txt in fixtures/probe-d3drm-device).
-    if depth <= 0.0 {
+    // Before the front plane and behind the back one it isn't drawn, and
+    // beside the view it is (more-win98se.txt in
+    // fixtures/probe-d3drm-device).
+    let lens = &view.projection;
+    let (z, w) = (depth * lens[10] + lens[14], depth * lens[11] + lens[15]);
+    if z < 0.0 || z > w {
         return;
     }
     // One of its own size on the screen is all fog at every depth

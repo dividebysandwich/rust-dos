@@ -52,6 +52,8 @@ static void outside(void) {
   IDirect3DViewport2 *vp2 = NULL;
   D3DSTATS st;
   static D3DTLVERTEX q[5];
+  static D3DLVERTEX w[6];
+  static WORD order[] = {0, 1, 2, 2, 1, 3, 3, 4, 0};
   int i;
   for (i = 0; i < 5; ++i) { q[i].sx = 10.f + 20 * i; q[i].sy = i & 1 ? 60.f : 10.f; q[i].sz = .5f; q[i].rhw = 1; q[i].color = 0xffffffff; }
   IDirect3DRMDevice2_GetDirect3DDevice(rdev, &one);
@@ -68,6 +70,17 @@ static void outside(void) {
   LOG("  line=%08lx", IDirect3DDevice2_DrawPrimitive(two, D3DPT_LINELIST, D3DVT_TLVERTEX, q, 4, 0));
   count("  then");
   executed(one, vp);
+  count("  then");
+  for (i = 0; i < 5; ++i) q[i].sx -= 2000;
+  LOG("  fan of 5=%08lx", IDirect3DDevice2_DrawPrimitive(two, D3DPT_TRIANGLEFAN, D3DVT_TLVERTEX, q, 5, 0));
+  count("  then");
+  LOG("  9 indices=%08lx", IDirect3DDevice2_DrawIndexedPrimitive(two, D3DPT_TRIANGLELIST, D3DVT_TLVERTEX, q, 5, order, 9, 0));
+  count("  then");
+  for (i = 0; i < 6; ++i) { w[i].x = (float)(i % 3 == 1); w[i].y = (float)(i % 3 == 2); w[i].z = 10; w[i].color = 0xffffffff; }
+  LOG("  untransformed=%08lx", IDirect3DDevice2_DrawPrimitive(two, D3DPT_TRIANGLELIST, D3DVT_LVERTEX, w, 6, 0));
+  count("  then");
+  for (i = 0; i < 6; ++i) w[i].x += 5000;
+  LOG("  beside=%08lx", IDirect3DDevice2_DrawPrimitive(two, D3DPT_TRIANGLELIST, D3DVT_LVERTEX, w, 6, 0));
   count("  then");
   IDirect3DDevice2_EndScene(two);
   memset(&st, 0, sizeof st);
@@ -133,6 +146,8 @@ static void cases(void) {
   place(body, 0, 0, 10, 1, 0); draw("a decal");
   place(body, 40, 0, 10, 1, 0); draw("beside");
   place(body, 0, 0, -10, 1, 0); draw("behind the camera");
+  place(body, 0, 0, .5f, 1, 0); draw("before the front plane");
+  place(body, 0, 0, 150, 1, 0); draw("behind the back plane");
   place(body, 0, 0, 10, 1, 0);
   drop(t);
   IDirect3DRM_CreateUserVisual(rm1, draws, NULL, &u);

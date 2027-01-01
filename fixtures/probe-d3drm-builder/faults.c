@@ -61,6 +61,19 @@ static void others(void) {
   LOG("AddMeshBuilder of the plain one to it=%08lx", IDirect3DRMMeshBuilder_AddMeshBuilder(b, c));
   TRY("inside", inside1(b));
 }
+/* Each way round, with nothing else before it. */
+static void add_one(int way) {
+  IDirect3DRMMeshBuilder *b, *c;
+  root = 1;
+  b = new1(); c = new1();
+  LOG("a missing normal=%08lx", add_faces(b, 4, 3, missing));
+  LOG("plain=%08lx", add_faces(c, 4, 3, good));
+  LOG("AddMeshBuilder=%08lx", IDirect3DRMMeshBuilder_AddMeshBuilder(way ? b : c, way ? c : b));
+  line("faces=%d", IDirect3DRMMeshBuilder_GetFaceCount(way ? b : c));
+  TRY("inside", inside1(way ? b : c));
+}
+static void added(void) { add_one(0); }
+static void added_to(void) { add_one(1); }
 static void counts(void) {
   IDirect3DRMMeshBuilder *b;
   DWORD v = 0, n = 0, f = 0;
@@ -115,13 +128,13 @@ static void points(void) {
 }
 int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d) {
   HRESULT (WINAPI *make)(IDirect3DRM **);
-  static const char *const part[] = {"negative", "array", "others", "counts", "names", "points"};
-  static void (*const run[])(void) = {negative, array_of_a_failure, others, counts, names_too, points};
+  static const char *const part[] = {"negative", "array", "others", "counts", "names", "points", "added", "added to"};
+  static void (*const run[])(void) = {negative, array_of_a_failure, others, counts, names_too, points, added, added_to};
   int i;
   if (!*c) {
     /* One program for each part, and their logs together. */
     FILE *all = fopen("C:\\FAULTS.TXT", "w");
-    for (i = 0; i < 6; ++i) {
+    for (i = 0; i < 8; ++i) {
       char line_of[300], name[32];
       STARTUPINFOA s = {sizeof s};
       PROCESS_INFORMATION p;

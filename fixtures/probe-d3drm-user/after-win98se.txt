@@ -105,6 +105,14 @@ add=00000000
    00000000 type=3 3f800000 00000000 00000000 00000000 to 0.0000 0.0000 1.0000
    lights=2
   middle 0000
+- a spot light of the scene after it, in a frame twice as large
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 2.0000
+   00000000 type=3 3f800000 00000000 00000000 00000000 to 0.0000 0.0000 1.0000
+   00000000 type=2 00000000 3f800000 00000000 3f800000 to 0.0000 0.0000 2.0000
+   lights=3
+  middle ffeb
 - and without the scene's
  after Clear: material 1 ambient 56b33319 model 0
  after Render: material 1 ambient 56b33319 model 0
@@ -193,7 +201,8 @@ viewport=00000000
 - a function that can't be seen
  after Clear: material 1 ambient 56b33319 model 0
  after Render: material 1 ambient 56b33319 model 0
-   lights=0
+   00000000 type=3 3f000000 3f400000 3f800000 3f800000 to 0.0000 0.0000 1.0000
+   lights=1
   middle 0000
 - one that can
  after Clear: material 1 ambient 56b33319 model 0
@@ -255,6 +264,14 @@ add=00000000
    00000000 type=3 3f800000 00000000 00000000 00000000 to 0.0000 0.0000 1.0000
    lights=2
   middle 0000
+- a spot light of the scene after it, in a frame twice as large
+ after Clear: material 1 ambient 56b33319 model 0
+ after Render: material 1 ambient 56b33319 model 0
+   00000000 type=3 3f40c0c2 3f008081 3e808081 3f800000 to 0.0000 0.0000 2.0000
+   00000000 type=3 3f800000 00000000 00000000 00000000 to 0.0000 0.0000 1.0000
+   00000000 type=2 00000000 3f800000 00000000 3f800000 to 0.0000 0.0000 2.0000
+   lights=3
+  middle bdf7
 - and without the scene's
  after Clear: material 1 ambient 56b33319 model 0
  after Render: material 1 ambient 56b33319 model 0
