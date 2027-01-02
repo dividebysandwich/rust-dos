@@ -31,7 +31,7 @@
         {
           "type": "wait_frame",
           "label": "launcher",
-          "hash": "98e306e52aeee007421e64d4",
+          "hash": "106e6485e486209d1ab46375",
           "timeout_ms": 12000
         }
       ]
@@ -48,7 +48,7 @@
         {
           "type": "wait_frame",
           "label": "close-applications",
-          "hash": "bfbcc4147d8181adecc6297c",
+          "hash": "51e7ecc6d396e71436b5672b",
           "timeout_ms": 12000
         }
       ],
@@ -100,7 +100,7 @@
         {
           "type": "wait_frame",
           "label": "welcome",
-          "hash": "0f6958bff50f6dc8638fe676",
+          "hash": "60d4c46d3574f8cb886301a4",
           "timeout_ms": 12000
         }
       ],
@@ -122,7 +122,7 @@
         {
           "type": "wait_frame",
           "label": "destination",
-          "hash": "6c140566c717d5d3d3455ff1",
+          "hash": "4370f9c68118bfdebd12186b",
           "timeout_ms": 12000
         }
       ],
@@ -144,7 +144,7 @@
         {
           "type": "wait_frame",
           "label": "install-result",
-          "hash": "a1e30433c5316f64f1d7abf4",
+          "hash": "74e51146b4180b01d6608de1",
           "timeout_ms": 30000
         }
       ],

@@ -23,6 +23,11 @@ parser.add_argument("--plan", type=Path)
 parser.add_argument(
     "--install", action="store_true", help="compare clean installs from a blank drive"
 )
+parser.add_argument(
+    "--no-baseline",
+    action="store_true",
+    help="check every build against the candidate's pictures",
+)
 args = parser.parse_args()
 output_dir, installed, disc = (
     path.resolve() for path in (args.output_dir, args.installed, args.disc)
@@ -64,13 +69,14 @@ class Server(run.Server):
 
 
 for number, exe in enumerate(builds):
+    baseline = number == 0 and not args.no_baseline
     result = output_dir / exe.parent.name
     result.mkdir()
     config = result / "run.conf"
     drives = f'[drives]\nC="{installed}" -overlay "{result / "overlay"}"\nD="{disc}" cdrom'
     config.write_text(drives + "\n\n[shell]\nsave_history=false\n\n" + configuration)
     stdout = result / "output.txt"
-    deadline = time.monotonic() + (220 if args.install else 85)
+    deadline = time.monotonic() + (220 if args.install else 400)
     with stdout.open("wb") as stream:
         child = subprocess.Popen(
             [
@@ -93,8 +99,8 @@ for number, exe in enumerate(builds):
             else:
                 raise RuntimeError("The emulator did not open its debug port")
             server = Server(child, address.group().decode(), deadline)
-            stops = plan.get("baseline_stops", plan["stops"]) if number == 0 else plan["stops"]
-            if args.install and number == 0:
+            stops = plan.get("baseline_stops", plan["stops"]) if baseline else plan["stops"]
+            if args.install and baseline:
                 stops = deepcopy(stops)
                 stops[-2]["input"][-1]["hash"] = plan["baseline_result_hash"]
             playback = {**plan, "stops": stops}
@@ -112,7 +118,7 @@ for number, exe in enumerate(builds):
             print(exe.parent.name, [wait["label"] for wait in evidence["waits"]], flush=True)
             if args.install:
                 created = plan["installed_files"]
-                if number == 0:
+                if baseline:
                     if (result / "overlay" / "AFL/FOOTY.EXE").exists():
                         raise RuntimeError("The baseline unexpectedly installed the game")
                 else:

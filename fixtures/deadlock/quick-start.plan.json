@@ -76,7 +76,7 @@
     },
     {
      "type": "wait_frame",
-     "hash": "255e5917a4061bcf54e29ee6",
+     "hash": "0ff9d817cf4405ec2799f8e9",
      "label": "race",
      "timeout_ms": 40000
     }

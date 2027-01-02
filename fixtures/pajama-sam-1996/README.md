@@ -55,39 +55,39 @@ that of `fixoff.conf`.
 
 ### Results
 
-From power-on, without the state cache, on Windows (2026-12-23), on
-a1a5c2a3f, by `compare.py --table`. Setup `win98se`:
+From power-on, without the state cache, on Windows (2027-01-02), on main at
+406af278a, by `compare.py --table`. Setup `win98se`:
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
-| 1000 | 1000000011 | 20954 | none | `694c3a10b3d4b0476bce5e67533c843a` | 0 |
-| dialog+24000 | 25010000004 | 3254429144 | `1f497e93c65f7a55d6624305a0a325c9` | `694c3a10b3d4b0476bce5e67533c843a` | 32411 |
-| picker+500 | 31940000004 | 4336837936 | `c1d0f28e409ed2437364fb7c8d349fbe` | `694c3a10b3d4b0476bce5e67533c843a` | 15018 |
-| path+1000 | 33224000004 | 4536415339 | `8c832b5993d23ebcde7ce6c039038986` | `694c3a10b3d4b0476bce5e67533c843a` | 15104 |
-| path+10000 | 42224000004 | 5926111303 | `1d75f9f34b95dde913d45cc9fdb3aac3` | `694c3a10b3d4b0476bce5e67533c843a` | 23021 |
-| path+16000 | 48224000004 | 6849557612 | `1d0a8e037b557a453cb5933287bd9312` | `694c3a10b3d4b0476bce5e67533c843a` | 6656 |
+| 1000 | 1000000011 | 20973 | none | `694c3a10b3d4b0476bce5e67533c843a` | 0 |
+| dialog+24000 | 25010000004 | 3215543610 | `eb6bfaa77bdf31d71ff233b737958e4d` | `694c3a10b3d4b0476bce5e67533c843a` | 32768 |
+| picker+500 | 32080000004 | 4318362649 | `c1d0f28e409ed2437364fb7c8d349fbe` | `694c3a10b3d4b0476bce5e67533c843a` | 15060 |
+| path+1000 | 33371000004 | 4517155003 | `618b698d29021dc9cad4c362e4aa7184` | `694c3a10b3d4b0476bce5e67533c843a` | 8960 |
+| path+10000 | 42371000004 | 5902604433 | `30d74c9aacba7ac7eec760cc4148d1e9` | `694c3a10b3d4b0476bce5e67533c843a` | 20213 |
+| path+16000 | 48371000004 | 6825731324 | `4ad8d521f6e7f6e05a01a739f99eec21` | `694c3a10b3d4b0476bce5e67533c843a` | 5866 |
 
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
-| dialog | wait_frame | 1010000011 | 20974 | 0 |
-| picker | wait_frame | 31440000004 | 4260187446 | 0 |
-| path | wait_frame | 32224494469 | 4379766280 | 74 |
+| dialog | wait_frame | 1010000011 | 20993 | 0 |
+| picker | wait_frame | 31580000004 | 4239864329 | 139 |
+| path | wait_frame | 32371503437 | 4361449142 | 81 |
 
 Setup `fixoff`:
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
-| 1000 | 1000000011 | 20954 | none | `694c3a10b3d4b0476bce5e67533c843a` | 0 |
-| dialog+24000 | 25010000004 | 3254429144 | `1f497e93c65f7a55d6624305a0a325c9` | `694c3a10b3d4b0476bce5e67533c843a` | 32411 |
-| picker+500 | 31940000004 | 4336837936 | `c1d0f28e409ed2437364fb7c8d349fbe` | `694c3a10b3d4b0476bce5e67533c843a` | 15018 |
-| path+1000 | 33224000004 | 4536415339 | `8c832b5993d23ebcde7ce6c039038986` | `694c3a10b3d4b0476bce5e67533c843a` | 15104 |
-| path+10000 | 42224000004 | 5946072489 | `466403e51d3086c8281af2a4ec594c76` | `694c3a10b3d4b0476bce5e67533c843a` | 32768 |
-| path+16000 | 48224000011 | 5994730734 | `feef1cefdb2e3078a106af2d0ff3b70e` | `694c3a10b3d4b0476bce5e67533c843a` | 6656 |
+| 1000 | 1000000011 | 20973 | none | `694c3a10b3d4b0476bce5e67533c843a` | 0 |
+| dialog+24000 | 25010000004 | 3215543610 | `eb6bfaa77bdf31d71ff233b737958e4d` | `694c3a10b3d4b0476bce5e67533c843a` | 32768 |
+| picker+500 | 32080000004 | 4318362649 | `c1d0f28e409ed2437364fb7c8d349fbe` | `694c3a10b3d4b0476bce5e67533c843a` | 15060 |
+| path+1000 | 33371000004 | 4517155508 | `618b698d29021dc9cad4c362e4aa7184` | `694c3a10b3d4b0476bce5e67533c843a` | 8960 |
+| path+10000 | 42371000004 | 5923830420 | `466403e51d3086c8281af2a4ec594c76` | `694c3a10b3d4b0476bce5e67533c843a` | 32768 |
+| path+16000 | 48371000011 | 5971881970 | `4dbae39771f19a058fbd883c967e0885` | `694c3a10b3d4b0476bce5e67533c843a` | 5360 |
 
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
-| dialog | wait_frame | 1010000011 | 20974 | 0 |
-| picker | wait_frame | 31440000004 | 4260187446 | 0 |
-| path | wait_frame | 32224500972 | 4379767301 | 74 |
+| dialog | wait_frame | 1010000011 | 20993 | 0 |
+| picker | wait_frame | 31580000004 | 4239864329 | 139 |
+| path | wait_frame | 32371509304 | 4361450163 | 81 |
 
 The runs differ after the click on the branch (`path+10000`).

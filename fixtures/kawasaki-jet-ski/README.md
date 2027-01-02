@@ -39,22 +39,28 @@ seconds after race music starts, reaching 521 from power-on. The
 merge build and the separately built reviewed head of #4339 match at
 every stop. Earlier main from before #4339 exits at renderer startup.
 
+The tables are from main at 406af278a. The pictures differ from those of
+#4339's time in three ways, which leave the run's events as they were: the
+desktop's colors are the 16-bit ones of Windows 98 SE (#5096), OK has the
+default button's frame as it has the focus (#5177), and the card dithers
+as 3dfx's driver has it do (#5439).
+
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
-| 1000 | 1000000000 | 59905119 | none | `c719daf1000aa1d609f023a81c6fb062` | 0 |
-| launcher+500 | 1510000000 | 90504714 | `1353e98ad9947426454b34dabb1dc701` | `c85e6dda3d09f854e8158a2b1351e4a4` | 0 |
-| renderer+500 | 2130000016 | 97139645 | `1aa86a492465824a3b34e773fd2e2e37` | `90a0228a59783b20f6591811c157d5aa` | 0 |
-| fullscreen+1500 | 3750000016 | 97332130 | `b51a10493295171c22c46cedc2200d9a` | `f0b79b48eb9d952ce8e831255c4b8ca2` | 11855 |
-| notice-input+8000 | 70510000000 | 3181160796 | `a7ca56226fdab91ca097e38c1baeb5cc` | `97391d7dc85dacd6c4f8de531fdb200e` | 32768 |
-| menu-cursor+3500 | 76560000000 | 3542642312 | `752052133c3b68595633a9fc2391f48c` | `08968cb6956645ae305b21f850733342` | 22001 |
-| race-music+6000 | 88830000000 | 4263531935 | `70d48a86f451e7782d2dca26216736fd` | `a4e02f5af5ae1b5ee1c679146e3d3e92` | 32768 |
-| race-music+12000 | 94830000000 | 4622013691 | `2eed75f9e5db9fd49a4140c5ac7e985c` | `d27a74c2b98db57afccf90889f7c0304` | 29329 |
+| 1000 | 1000000000 | 59605129 | none | `c719daf1000aa1d609f023a81c6fb062` | 0 |
+| launcher+500 | 1510000000 | 90204724 | `e8823fda1985558b225886fa59ef44cc` | `c85e6dda3d09f854e8158a2b1351e4a4` | 0 |
+| renderer+500 | 2130000016 | 96839685 | `f0512739ec9c0c8cd98ac4ff560495da` | `90a0228a59783b20f6591811c157d5aa` | 0 |
+| fullscreen+1500 | 3750000016 | 97032170 | `b51a10493295171c22c46cedc2200d9a` | `f0b79b48eb9d952ce8e831255c4b8ca2` | 11855 |
+| notice-input+8000 | 70510000000 | 3180860845 | `d48cb6f81a330fb665400f33271dd8a2` | `97391d7dc85dacd6c4f8de531fdb200e` | 32768 |
+| menu-cursor+3500 | 76560000000 | 3542342361 | `b259c266d8f3ec99fc3de900b9b7676b` | `08968cb6956645ae305b21f850733342` | 22001 |
+| race-music+6000 | 88830000000 | 4263232171 | `b80fa6b4101a7ee1dc1501492e628eab` | `a4e02f5af5ae1b5ee1c679146e3d3e92` | 32768 |
+| race-music+12000 | 94830000000 | 4621713927 | `7455599ff77add9a462c87566127b6d3` | `d27a74c2b98db57afccf90889f7c0304` | 29501 |
 
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
-| launcher | wait_frame | 1010000000 | 60505119 | 0 |
-| renderer | wait_frame | 1630000016 | 97138492 | 10 |
-| fullscreen | wait_mode | 2250000000 | 97300012 | 9 |
-| notice-input | wait_address | 62510000000 | 2701190625 | 58749 |
-| menu-cursor | wait_address | 73060000000 | 3332680042 | 2470 |
-| race-music | wait_address | 82830000000 | 3904912455 | 6190 |
+| launcher | wait_frame | 1010000000 | 60205129 | 0 |
+| renderer | wait_frame | 1630000016 | 96838532 | 10 |
+| fullscreen | wait_mode | 2250000000 | 97000052 | 9 |
+| notice-input | wait_address | 62510000000 | 2700890674 | 58749 |
+| menu-cursor | wait_address | 73060000000 | 3332380091 | 2470 |
+| race-music | wait_address | 82830000000 | 3904612691 | 6190 |
