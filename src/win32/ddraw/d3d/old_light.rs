@@ -1046,7 +1046,9 @@ pub(crate) mod tests {
             }
         }
         assert_eq!(cases.len(), 60);
-        assert!(on_the_card >= 50, "{on_the_card}");
+        // All but the D3DLIGHTs of the parallel point type and the spots
+        // with an angle that is no number.
+        assert_eq!(on_the_card, 49);
     }
 
     /// SetLight refuses a D3DLIGHT2 whose direction has no length, whose
