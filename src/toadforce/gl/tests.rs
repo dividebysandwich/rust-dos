@@ -4488,7 +4488,8 @@ fn the_host_takes_normals_that_are_no_numbers_as_the_card_does() {
     }
     for generate in [1u32, 3, 4] {
         for normalize in [0, 1] {
-            check(&format!("coordinates {generate}, normalize {normalize}"), &|rig| {
+            let name = format!("coordinates {generate}, normalize {normalize}");
+            check(&name, &|rig| {
                 rig.clear(3, 0xFF10_2030, 1.0, 0, &[]);
                 let t = rig.texels(TEXTURE, Format::A8R8G8B8, 8, 1, false, pattern);
                 rig.texture(0, 1, &t);
@@ -4514,11 +4515,7 @@ fn the_host_takes_normals_that_are_no_numbers_as_the_card_does() {
             rig.texture(0, 1, &t);
             filter(rig, 0, 1, 1, 1);
             rig.stage(0, &[(TSS_TEXCOORDINDEX, generate << 16)]);
-            rig.states(&[
-                (RS_LIGHTING, 0),
-                (RS_CULLMODE, 1),
-                (RS_NORMALIZENORMALS, 1),
-            ]);
+            rig.states(&[(RS_LIGHTING, 0), (RS_CULLMODE, 1), (RS_NORMALIZENORMALS, 1)]);
             rig.run(|w| encode::draw(w, 4, FVF_LIT, 4 * 6, some));
         });
     }
