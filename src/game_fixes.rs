@@ -3783,7 +3783,7 @@ pub const FIXES: &[Fix] = &[
     },
     Fix {
         name: "messiah-music-loop",
-        game: "Messiah",
+        game: "Messiah with Update 0.2 (GOG), or its last public demo",
         reason: "a level's music stops after its track has played once",
         kind: Kind::Win32BuildsAtLoad(&[
             Win32Build {
@@ -3808,7 +3808,7 @@ pub const FIXES: &[Fix] = &[
     },
     Fix {
         name: "messiah-stereo",
-        game: "Messiah with Update 0.2 (GOG)",
+        game: "Messiah with Update 0.2 (GOG), or its last public demo",
         reason: "films and effects play in mono",
         kind: Kind::Win32BuildsAtLoad(&[
             Win32Build {
