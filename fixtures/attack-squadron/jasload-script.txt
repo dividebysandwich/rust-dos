@@ -1,0 +1,32 @@
+run C:\Program Files\Xicat\Jane's Attack Squadron|JAS.EXE
+wait 35000
+key 27
+wait 28000
+click 216 546
+wait 10500
+click 173 168
+wait 3500
+click 692 554
+wait 17500
+state fresh campaign
+click 579 554
+wait 7000
+click 506 175
+wait 1750
+type firsttest
+key 13
+wait 1750
+click 650 480
+wait 14000
+key 27
+wait 5250
+click 579 554
+wait 10500
+click 432 221
+wait 2450
+click 650 482
+wait 14000
+state loaded campaign
+click 689 554
+wait 420000
+end

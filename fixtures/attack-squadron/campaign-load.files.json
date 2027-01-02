@@ -1,0 +1,25 @@
+{
+  "args": {
+    "game": {
+      "REGISTRY.REG": "434bdc3110addf4f739f099d35976c08",
+      "Program Files/Xicat/Jane's Attack Squadron/JAS.exe": "e879decdb8a472d9d41219f0d69f07cd",
+      "Program Files/Xicat/Jane's Attack Squadron/user.cfg": "75bf007837b7ad6a776977f6e96659f8",
+      "Program Files/Xicat/Jane's Attack Squadron/combat.cfg": "6e7927b74b4696d66217bcd258ebd6c8",
+      "Program Files/Xicat/Jane's Attack Squadron/data/bindings/user.bnd": "9812e43c0986157fe2c1a54743da4309",
+      "Program Files/Xicat/Jane's Attack Squadron/data/bindings/combat.bnd": "9812e43c0986157fe2c1a54743da4309",
+      "Program Files/Xicat/Jane's Attack Squadron/data/fx.crf": "eb57ec00b27dcea704f5718505d65c6b",
+      "Program Files/Xicat/Jane's Attack Squadron/data/ren.crf": "efce0a29d3328da07670129ba8179612",
+      "Program Files/Xicat/Jane's Attack Squadron/data/sky.crf": "2fce384a0e3cf491369234e1caec8430",
+      "Program Files/Xicat/Jane's Attack Squadron/data/snd.crf": "cc24cb491a4cf946a2d170c9b4a8f32b",
+      "Program Files/Xicat/Jane's Attack Squadron/data/ui.crf": "a956ce6e00c5c660cb8bfee9973e10dd",
+      "Program Files/Xicat/Jane's Attack Squadron/data/movies/intro.avi": "02d29dce1b948c63e2a890bea5caf385",
+      "Program Files/Xicat/Jane's Attack Squadron/data/movies/maddoc_logo.avi": "3a3c3af8b3ba9192b34062aea2f9c271",
+      "Program Files/Xicat/Jane's Attack Squadron/data/movies/xicat_logo.avi": "a6283ef761ef63a14be9516b8848357e",
+      "Program Files/Xicat/Jane's Attack Squadron/data/theater/europe/models.crf": "584a2d8dc9577501f9e39a78718703f0"
+    },
+    "disc": {
+      ".": "cc726a87e63c7dadf75baa23cf6a5614",
+      "Jane's Combat Simulations - Attack Squadron (USA).bin": "3d15005bf1366a23837e01249a6d2255"
+    }
+  }
+}
