@@ -39,9 +39,9 @@ const IID_ISERVICEPROVIDER: Guid = Guid::new(
 pub const QUERY_INTERFACE: u32 = 0;
 pub const ADD_REF: u32 = 1;
 pub const RELEASE: u32 = 2;
-const REGISTER_PARAM: u32 = 8;
-pub const GET_PARAM: u32 = 9;
-const REVOKE_PARAM: u32 = 11;
+const REGISTER_PARAM: u32 = 9;
+pub const GET_PARAM: u32 = 10;
+const REVOKE_PARAM: u32 = 12;
 
 /// The holder's fields: its references and the callback.
 const REFS: u32 = com::HEADER;
@@ -140,8 +140,8 @@ const IID: u32 = 4;
 const NAME: u32 = 20;
 const SCRATCH: u32 = NAME + KEY_SIZE;
 
-/// Register `callback` in `context`, then write `value` to `out` if it
-/// isn't 0, or the callback that was there to `previous`.
+/// Register `callback` in `context`. The one that was there goes to
+/// `previous`, and a context that CreateAsyncBindCtx made to `made`.
 fn start_register(
     cpu: &mut Cpu,
     context: u32,
