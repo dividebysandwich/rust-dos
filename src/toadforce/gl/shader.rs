@@ -155,163 +155,26 @@ const PLANES: &str = "    gl_ClipDistance[0] = c.z;
     gl_ClipDistance[1] = u_z.z != 0.0 ? w - c.z : 1.0;
 ";
 
-/// `VERTEX_TNL` for a host's `caps`. Without `caps.clamp` it has no clip
-/// distances: the host's own planes cut, at the depths 0 and 1. For a key
-/// with `edge` those aren't the card's planes, and since the shader writes
-/// the depth, the position's z is free to put them there (`CUT`).
-pub fn vertex_tnl(key: &Key, caps: Caps) -> String {
-    if caps.clamp {
-        // OpenGL ES's extension wants the array's size.
-        let size = if caps.es {
-            "out highp float gl_ClipDistance[2];\n"
-        } else {
-            ""
-        };
-        return size.to_string() + VERTEX_TNL;
-    }
-    let text = VERTEX_TNL.replacen(PLANES, "", 1);
-    if key.edge {
-        at_the_end(&text, CUT)
-    } else {
-        text
-    }
-}
-
-/// A position's z that has the host cut at the card's near plane, clip z
-/// 0, and at its far one, clip z w, or for a draw without that far beyond
-/// it. The triangle has to be cut there and not past it: the host rounds
-/// the corners of what is left to a part of a pixel, and cut elsewhere a
-/// floor under the eye gets depths hundreds of steps of 24 bits off,
-/// which is more than a depth bias.
-const CUT: &str = "    gl_Position.z = c.z * (u_z.z != 0.0 ? 2.0 : 1.0 / 1024.0) - w;
-";
-
-/// `text` with `line` as the last of its `main`, which is its last
-/// function.
-fn at_the_end(text: &str, line: &str) -> String {
-    let end = text.rfind('}').expect("a shader has a main");
-    format!("{}{line}{}", &text[..end], &text[end..])
-}
-
-/// The vertex shader of a program that transforms: a vertex as the
-/// program gave it, through `u_all` to the clip coordinates that put
-/// it on the screen where `geometry::Setup::project` does. The host
-/// cuts the triangles, at the planes of its own for the eye and the
-/// target's edges, and at `gl_ClipDistance` for the near and the far
-/// plane, and rounds the positions of what is left to its own grid,
-/// as the card cuts first and rounds what is left. A position rounded
-/// here would move a triangle that crosses the eye's plane: the
-/// nearer a pixel of it is than the vertex, the further.
-/// What it interpolates is then right on the pieces only when it is
-/// interpolated with perspective correction, so the values that go
-/// linearly over the screen aren't outputs here: `fragment_tnl` makes
-/// them from `gl_FragCoord.w`, which is 1 / w.
+/// What `VERTEX_TNL` gets for a draw with lights of the light models 1 and
+/// 2 (`light::Old`), each before the line of `OLD_AT` with its number:
+/// their uniforms, the function that lights with them, and its call.
 ///
-/// `u_all` is the card's matrix row by row, which OpenGL reads as its
-/// transpose: the product with a column is the card's row vector
-/// times its matrix. `u_x`, `u_y` and `u_z` are `Transform`'s, with
-/// the far plane's flag after `u_z`'s two, and `u_shift` is what goes
-/// from a position of the card to the host's pixels. `u_eye` takes a
-/// vertex to camera space for the fog of `u_vfog` (start, end,
-/// density, and the mode, 0 for none, plus 4 for fog by the distance
-/// from the eye), which is rounded to a byte as the card's is.
+/// The lights come after those of model 0 in the same arrays, `u_lold` of
+/// them: `u_lpos` and `u_laxis` have their place and axis where the object
+/// is, `u_lhalf` model 1's half-way vector and the model, `u_lobj` takes
+/// the vertex's place to where model 2's lamps are, and `u_leye` is the eye
+/// there. They go by the place and the normal as the vertex has them.
 ///
-/// With `u_lights` of 0 and above the colours are `raster::light`'s
-/// for the front of a triangle, from that many lights: `u_lpos` (the
-/// position, and the kind), `u_laxis` (and the range), `u_ldiffuse`
-/// (and the falloff), `u_lspecular` (and the spot's formula),
-/// `u_lambient`, `u_latt` (the attenuation) and `u_lcone` (the
-/// cosines of the inner and the outer half angle); the material's
-/// colours in `u_mat` (diffuse, specular, ambient, emissive) from the
-/// sources of `u_lsrc`; the ambient light and the material's power in
-/// `u_lmisc`; and in `u_lflags` whether there is specular light,
-/// whether it goes into the diffuse colour, whether the eye is where
-/// it is and not infinitely far, and whether normals are made of
-/// length 1 after `u_normals` took them to camera space. The powers
-/// are the host's `pow`, where the card has its own series.
-///
-/// After those come `u_lold` lights of models 1 and 2 (`light::Old`), in
-/// the same arrays: `u_lpos` and `u_laxis` have their place and axis where
-/// the object is, `u_lhalf` model 1's half-way vector and the model,
-/// `u_lobj` takes the vertex's place to where model 2's lamps are, and
-/// `u_leye` is the eye there. They go by the place and the normal as the
-/// vertex has them.
-///
-/// A slot whose coordinates are made, from the vertex's place or
-/// normal in camera space (`u_tgen`, the `D3DTSS_TCI_` mode), or that
-/// go through a texture matrix (`u_tmat`, of `u_tcount` numbers, 0 for
-/// none), has them as `geometry::coordinates` makes them. `u_tnum` is
-/// the numbers of each slot's set, and `u_tflags` whether normals are
-/// made of length 1 and whether the eye is where it is, for them.
-/// Every draw the host transforms takes its position from `u_all`
-/// here, so passes over the same vertices meet the same depths, as
-/// a game's multipass drawing with an equal depth test expects.
-pub const VERTEX_TNL: &str = "
-uniform vec2 u_scale;
-uniform float u_bias;
-uniform mat4 u_all;
-uniform vec2 u_x;
-uniform vec2 u_y;
-uniform vec3 u_z;
-uniform float u_shift;
-uniform mat4 u_eye;
-uniform vec4 u_vfog;
-uniform int u_lights;
-uniform vec4 u_lpos[8];
-uniform vec4 u_laxis[8];
-uniform vec4 u_ldiffuse[8];
-uniform vec4 u_lspecular[8];
-uniform vec4 u_lambient[8];
-uniform vec4 u_latt[8];
-uniform vec4 u_lcone[8];
-uniform int u_lold;
+/// Only the programs of such draws have this text. A draw of Direct3D 7 or
+/// 8 or of OpenGL keeps `VERTEX_TNL` as it is, which a host compiles
+/// faster, and which its driver may have kept from an earlier run.
+const OLD: [&str; 3] = [
+    "uniform int u_lold;
 uniform vec4 u_lhalf[8];
 uniform mat3 u_lobj;
 uniform vec3 u_leye;
-uniform vec4 u_mat[4];
-uniform vec4 u_lmisc;
-uniform ivec4 u_lsrc;
-uniform ivec4 u_lflags;
-uniform mat3 u_normals;
-uniform ivec4 u_tgen;
-uniform ivec4 u_tcount;
-uniform ivec4 u_tnum;
-uniform ivec2 u_tflags;
-uniform mat4 u_tmat[4];
-in vec4 a_pos;
-in vec4 a_diffuse;
-in vec4 a_specular;
-in vec4 a_tex0;
-in vec4 a_tex1;
-in vec4 a_tex2;
-in vec4 a_tex3;
-in vec3 a_normal;
-out vec4 v_diffuse;
-out vec4 v_specular;
-out vec4 v_tex[4];
-out float v_zw;
-invariant gl_Position;
-// `math::pow_unit`, whose most is `math::POW_MAX`.
-float pow_unit(float x, float y) {
-    if (isnan(y) || y == 0.0 || x >= 1.0) {
-        return 1.0;
-    }
-    bool none = !(x > 0.0);
-    if (y < 0.0) {
-        float under = none ? 0.0 : pow(x, -y);
-        return under > 1.0e-18 ? 1.0 / under : 1.0e18;
-    }
-    return none ? 0.0 : pow(x, y);
-}
-// `geometry::normalize`.
-vec3 unit(vec3 a) {
-    float len = length(a);
-    return len > 0.0 && !isinf(len) ? a / len : a;
-}
-vec4 source(int from, vec4 material, vec4 diffuse, vec4 specular) {
-    return from == 1 ? diffuse : from == 2 ? specular : material;
-}
-// `light::Old::add` for the vertex at `p` with the normal `n`, as its
+",
+    "// `light::Old::add` for the vertex at `p` with the normal `n`, as its
 // layout has them.
 void light_old(vec3 p, vec3 n, inout vec3 lit, inout vec3 shine) {
     vec3 q = u_lobj * p;
@@ -373,9 +236,184 @@ void light_old(vec3 p, vec3 n, inout vec3 lit, inout vec3 shine) {
         }
     }
 }
-// `Lighting::light` for the vertex at `eye` with the normal `n`, whose
-// place and normal are `p` and `own` as its layout has them.
-void light(vec3 eye, vec3 n, vec3 p, vec3 own, vec4 own_diffuse, vec4 own_specular) {
+",
+    "    light_old(a_pos.xyz, a_normal, lit, shine);
+",
+];
+
+/// The lines of `VERTEX_TNL` that `OLD`'s parts go before.
+const OLD_AT: [&str; 3] = [
+    "uniform vec4 u_mat[4];
+",
+    "// `Lighting::light` for the vertex at `eye` with the normal `n`.
+",
+    "    vec3 d = m_emissive.rgb + m_ambient.rgb * ambient + m_diffuse.rgb * lit;
+",
+];
+
+/// `VERTEX_TNL` with `OLD`.
+fn with_old() -> String {
+    let mut text = VERTEX_TNL.to_string();
+    for (part, at) in OLD.iter().zip(OLD_AT) {
+        let place = text.find(at).expect("a line of VERTEX_TNL");
+        text.insert_str(place, part);
+    }
+    text
+}
+
+/// `VERTEX_TNL` for a host's `caps`, with the light models 1 and 2 if
+/// `old`. Without `caps.clamp` it has no clip distances: the host's own
+/// planes cut, at the depths 0 and 1. For a key with `edge` those aren't
+/// the card's planes, and since the shader writes the depth, the position's
+/// z is free to put them there (`CUT`).
+pub fn vertex_tnl(key: &Key, caps: Caps, old: bool) -> String {
+    let whole = if old {
+        with_old()
+    } else {
+        VERTEX_TNL.to_string()
+    };
+    if caps.clamp {
+        // OpenGL ES's extension wants the array's size.
+        let size = if caps.es {
+            "out highp float gl_ClipDistance[2];\n"
+        } else {
+            ""
+        };
+        return size.to_string() + &whole;
+    }
+    let text = whole.replacen(PLANES, "", 1);
+    if key.edge {
+        at_the_end(&text, CUT)
+    } else {
+        text
+    }
+}
+
+/// A position's z that has the host cut at the card's near plane, clip z
+/// 0, and at its far one, clip z w, or for a draw without that far beyond
+/// it. The triangle has to be cut there and not past it: the host rounds
+/// the corners of what is left to a part of a pixel, and cut elsewhere a
+/// floor under the eye gets depths hundreds of steps of 24 bits off,
+/// which is more than a depth bias.
+const CUT: &str = "    gl_Position.z = c.z * (u_z.z != 0.0 ? 2.0 : 1.0 / 1024.0) - w;
+";
+
+/// `text` with `line` as the last of its `main`, which is its last
+/// function.
+fn at_the_end(text: &str, line: &str) -> String {
+    let end = text.rfind('}').expect("a shader has a main");
+    format!("{}{line}{}", &text[..end], &text[end..])
+}
+
+/// The vertex shader of a program that transforms: a vertex as the
+/// program gave it, through `u_all` to the clip coordinates that put
+/// it on the screen where `geometry::Setup::project` does. The host
+/// cuts the triangles, at the planes of its own for the eye and the
+/// target's edges, and at `gl_ClipDistance` for the near and the far
+/// plane, and rounds the positions of what is left to its own grid,
+/// as the card cuts first and rounds what is left. A position rounded
+/// here would move a triangle that crosses the eye's plane: the
+/// nearer a pixel of it is than the vertex, the further.
+/// What it interpolates is then right on the pieces only when it is
+/// interpolated with perspective correction, so the values that go
+/// linearly over the screen aren't outputs here: `fragment_tnl` makes
+/// them from `gl_FragCoord.w`, which is 1 / w.
+///
+/// `u_all` is the card's matrix row by row, which OpenGL reads as its
+/// transpose: the product with a column is the card's row vector
+/// times its matrix. `u_x`, `u_y` and `u_z` are `Transform`'s, with
+/// the far plane's flag after `u_z`'s two, and `u_shift` is what goes
+/// from a position of the card to the host's pixels. `u_eye` takes a
+/// vertex to camera space for the fog of `u_vfog` (start, end,
+/// density, and the mode, 0 for none, plus 4 for fog by the distance
+/// from the eye), which is rounded to a byte as the card's is.
+///
+/// With `u_lights` of 0 and above the colours are `raster::light`'s
+/// for the front of a triangle, from that many lights: `u_lpos` (the
+/// position, and the kind), `u_laxis` (and the range), `u_ldiffuse`
+/// (and the falloff), `u_lspecular` (and the spot's formula),
+/// `u_lambient`, `u_latt` (the attenuation) and `u_lcone` (the
+/// cosines of the inner and the outer half angle); the material's
+/// colours in `u_mat` (diffuse, specular, ambient, emissive) from the
+/// sources of `u_lsrc`; the ambient light and the material's power in
+/// `u_lmisc`; and in `u_lflags` whether there is specular light,
+/// whether it goes into the diffuse colour, whether the eye is where
+/// it is and not infinitely far, and whether normals are made of
+/// length 1 after `u_normals` took them to camera space. The powers
+/// are the host's `pow`, where the card has its own series.
+///
+/// A slot whose coordinates are made, from the vertex's place or
+/// normal in camera space (`u_tgen`, the `D3DTSS_TCI_` mode), or that
+/// go through a texture matrix (`u_tmat`, of `u_tcount` numbers, 0 for
+/// none), has them as `geometry::coordinates` makes them. `u_tnum` is
+/// the numbers of each slot's set, and `u_tflags` whether normals are
+/// made of length 1 and whether the eye is where it is, for them.
+/// Every draw the host transforms takes its position from `u_all`
+/// here, so passes over the same vertices meet the same depths, as
+/// a game's multipass drawing with an equal depth test expects.
+pub const VERTEX_TNL: &str = "
+uniform vec2 u_scale;
+uniform float u_bias;
+uniform mat4 u_all;
+uniform vec2 u_x;
+uniform vec2 u_y;
+uniform vec3 u_z;
+uniform float u_shift;
+uniform mat4 u_eye;
+uniform vec4 u_vfog;
+uniform int u_lights;
+uniform vec4 u_lpos[8];
+uniform vec4 u_laxis[8];
+uniform vec4 u_ldiffuse[8];
+uniform vec4 u_lspecular[8];
+uniform vec4 u_lambient[8];
+uniform vec4 u_latt[8];
+uniform vec4 u_lcone[8];
+uniform vec4 u_mat[4];
+uniform vec4 u_lmisc;
+uniform ivec4 u_lsrc;
+uniform ivec4 u_lflags;
+uniform mat3 u_normals;
+uniform ivec4 u_tgen;
+uniform ivec4 u_tcount;
+uniform ivec4 u_tnum;
+uniform ivec2 u_tflags;
+uniform mat4 u_tmat[4];
+in vec4 a_pos;
+in vec4 a_diffuse;
+in vec4 a_specular;
+in vec4 a_tex0;
+in vec4 a_tex1;
+in vec4 a_tex2;
+in vec4 a_tex3;
+in vec3 a_normal;
+out vec4 v_diffuse;
+out vec4 v_specular;
+out vec4 v_tex[4];
+out float v_zw;
+invariant gl_Position;
+// `math::pow_unit`, whose most is `math::POW_MAX`.
+float pow_unit(float x, float y) {
+    if (isnan(y) || y == 0.0 || x >= 1.0) {
+        return 1.0;
+    }
+    bool none = !(x > 0.0);
+    if (y < 0.0) {
+        float under = none ? 0.0 : pow(x, -y);
+        return under > 1.0e-18 ? 1.0 / under : 1.0e18;
+    }
+    return none ? 0.0 : pow(x, y);
+}
+// `geometry::normalize`.
+vec3 unit(vec3 a) {
+    float len = length(a);
+    return len > 0.0 && !isinf(len) ? a / len : a;
+}
+vec4 source(int from, vec4 material, vec4 diffuse, vec4 specular) {
+    return from == 1 ? diffuse : from == 2 ? specular : material;
+}
+// `Lighting::light` for the vertex at `eye` with the normal `n`.
+void light(vec3 eye, vec3 n, vec4 own_diffuse, vec4 own_specular) {
     vec4 m_diffuse = source(u_lsrc.x, u_mat[0], own_diffuse, own_specular);
     vec4 m_specular = source(u_lsrc.y, u_mat[1], own_diffuse, own_specular);
     vec4 m_ambient = source(u_lsrc.z, u_mat[2], own_diffuse, own_specular);
@@ -438,9 +476,6 @@ void light(vec3 eye, vec3 n, vec3 p, vec3 own, vec4 own_diffuse, vec4 own_specul
                 shine += u_lspecular[i].xyz * pow_unit(glint, u_lmisc.w) * factor;
             }
         }
-    }
-    if (u_lold > 0) {
-        light_old(p, own, lit, shine);
     }
     vec3 d = m_emissive.rgb + m_ambient.rgb * ambient + m_diffuse.rgb * lit;
     vec3 s = vec3(0.0);
@@ -527,7 +562,7 @@ void main() {
         if (u_lflags.w != 0) {
             n = unit(n);
         }
-        light(e, n, a_pos.xyz, a_normal, v_diffuse / 255.0, v_specular / 255.0);
+        light(e, n, v_diffuse / 255.0, v_specular / 255.0);
     }
     if (u_vfog.w != 0.0) {
         float d = u_vfog.w >= 4.0 ? length(e) : abs(e.z);
@@ -1515,7 +1550,22 @@ mod tests {
             ..Key::default()
         };
         assert_eq!(vertex(&key(false), Caps::DESKTOP), VERTEX);
-        assert_eq!(vertex_tnl(&key(false), Caps::DESKTOP), VERTEX_TNL);
+        assert_eq!(vertex_tnl(&key(false), Caps::DESKTOP, false), VERTEX_TNL);
+        // With the light models 1 and 2 it has their uniforms, their
+        // function before the one that calls it, and the call, and is
+        // the same text but for them.
+        let old = vertex_tnl(&key(false), Caps::DESKTOP, true);
+        let mut rest = old.clone();
+        let mut last = 0;
+        for part in OLD {
+            let at = old.find(part).expect("a part of OLD");
+            assert!(at > last, "{part}");
+            last = at;
+            rest = rest.replacen(part, "", 1);
+        }
+        assert_eq!(rest, VERTEX_TNL);
+        assert!(!VERTEX_TNL.contains("u_lold"));
+        assert!(old.find("void light_old(") < old.find("void light("));
         let es = |clamp| Caps {
             es: true,
             clamp,
@@ -1528,17 +1578,21 @@ mod tests {
         for (edge, clamp) in [(false, false), (true, false), (false, true)] {
             let (key, caps) = (key(edge), es(clamp));
             let screen = [vertex(&key, caps), fragment(&key, caps)];
-            let tnl = [vertex_tnl(&key, caps), fragment_tnl(&key, caps)];
-            for text in screen.iter().chain(&tnl) {
+            let tnl = [vertex_tnl(&key, caps, false), fragment_tnl(&key, caps)];
+            // With the light models 1 and 2.
+            let old = [vertex_tnl(&key, caps, true), fragment_tnl(&key, caps)];
+            for text in screen.iter().chain(&tnl).chain(&old) {
                 assert!(!text.contains("noperspective"), "{text}");
             }
-            for [vertex, fragment] in [&screen, &tnl] {
+            for [vertex, fragment] in [&screen, &tnl, &old] {
                 assert!(vertex.contains("v_zw =") && fragment.contains("in float v_zw"));
                 assert_eq!(vertex.contains("gl_Position.z = "), edge);
                 assert_eq!(fragment.contains("gl_FragDepth"), edge);
             }
-            assert_eq!(tnl[0].contains(CUT), edge);
-            assert_eq!(tnl[0].contains("gl_ClipDistance"), clamp);
+            for [vertex, _] in [&tnl, &old] {
+                assert_eq!(vertex.contains(CUT), edge);
+                assert_eq!(vertex.contains("gl_ClipDistance"), clamp);
+            }
             assert_eq!(!caps.extensions().is_empty(), clamp);
         }
     }

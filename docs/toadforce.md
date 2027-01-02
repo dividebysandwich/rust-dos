@@ -904,7 +904,11 @@ card's vertex work is code of the software renderer
 (`raster::geometry`, `raster::light`), on the processor. The OpenGL
 renderer has one fixed vertex shader that does the same work for most
 draws, with the lights and the fog as values (`shader::VERTEX_TNL`),
-and takes the others as the screen vertices that code makes.
+and takes the others as the screen vertices that code makes. A draw
+with lights of the light models 1 and 2 has that shader with their
+function added (`shader::OLD`), in a program of its own, so that the
+programs of Direct3D 7's, Direct3D 8's and OpenGL's draws keep the
+shorter text.
 
 A key is lowered once into a short list of typed operations (sample
 stage 2, modulate, add signed, clamp, fog blend). The last 64 lowered

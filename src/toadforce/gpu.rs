@@ -263,6 +263,9 @@ pub struct Lights {
     /// row, and the eye there.
     pub object: [f32; 9],
     pub object_eye: [f32; 3],
+    /// Whether any of `lamps` is of model 1 or 2: such a run's program
+    /// has more to its vertex shader.
+    pub old: bool,
     /// The material's diffuse, specular, ambient and emissive colours.
     pub material: [[f32; 4]; 4],
     pub power: f32,
@@ -428,8 +431,9 @@ pub trait Host {
     }
 
     /// Whether it takes the vertices of a draw with `state`, which it
-    /// doesn't decline, to the screen itself (`Run::geometry`).
-    fn transforms(&self, _state: &DrawState) -> bool {
+    /// doesn't decline, to the screen itself (`Run::geometry`), and lights
+    /// them with lights of the light models 1 and 2 if `old`.
+    fn transforms(&self, _state: &DrawState, _old: bool) -> bool {
         false
     }
 
@@ -1366,10 +1370,12 @@ impl Gpu {
     }
 
     /// Whether the host takes the vertices of a draw with `state`
-    /// to the screen itself.
-    pub fn transforms(&self, state: &DrawState) -> bool {
+    /// to the screen itself, with lights of the light models 1 and 2 if
+    /// `old`.
+    pub fn transforms(&self, state: &DrawState, old: bool) -> bool {
         let host = self.host.borrow();
-        host.as_ref().is_some_and(|host| host.transforms(state))
+        host.as_ref()
+            .is_some_and(|host| host.transforms(state, old))
     }
 
     /// Count a draw that went to the software renderer for `why`.

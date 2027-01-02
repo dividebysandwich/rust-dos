@@ -481,6 +481,12 @@ impl Setup {
             && self.fvf.words <= u8::MAX as usize
     }
 
+    /// Whether the draw has lights of the light models 1 and 2, for which
+    /// a host has a program of its own.
+    pub fn old_lights(&self) -> bool {
+        self.lighting.as_ref().is_some_and(Lighting::has_old)
+    }
+
     /// The transform as a host takes vertices through it, or None
     /// for one a host doesn't do (`hostable`).
     pub fn hosted(&self) -> Option<gpu::Transform> {

@@ -339,6 +339,11 @@ pub struct Lighting {
 }
 
 impl Lighting {
+    /// Whether it has lights of the light models 1 and 2.
+    pub fn has_old(&self) -> bool {
+        self.old.is_some()
+    }
+
     /// The lighting as a host works it out for the front of a
     /// triangle, with normals through `normals` to camera space.
     pub fn hosted(&self, normals: &[[f32; 3]; 3], normalize: bool) -> gpu::Lights {
@@ -385,6 +390,7 @@ impl Lighting {
             lamps: lamps.chain(old).collect(),
             object: std::array::from_fn(|i| turned[i / 3][i % 3]),
             object_eye: self.old.as_ref().map_or([0.0; 3], |old| old.eye),
+            old: self.old.is_some(),
             material: [m.diffuse, m.specular, m.ambient, m.emissive],
             power: m.power,
             ambient: self.ambient,
