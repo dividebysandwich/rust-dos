@@ -279,8 +279,8 @@ pub fn copy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 }
 
 /// Stat(this, statstg, flags): the file's path as the name, also where the
-/// flags ask for none, its times, and IStream's IID as the class. A stream whose data
-/// the program pulls says nothing but its type.
+/// flags ask for none, its times, and IStream's IID as the class. A stream
+/// whose data the program pulls says nothing but its type.
 pub fn stat(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[this, out, _] = args else {
         unreachable!()
