@@ -3326,55 +3326,63 @@ const MESSIAH_MUSIC_LOOP: CodePatch = CodePatch {
     data: &[],
 };
 
-/// The same file sets DirectSound's primary buffer to one channel, which
+/// Messiah sets DirectSound's primary buffer to one channel, which
 /// Windows 98 SE then mixes to (fixtures/probe-null-notify-mono-primary),
 /// so films lose their stereo and the 3D sound its directions. It asks
-/// for two.
-const MESSIAH_STEREO: CodePatch = CodePatch {
-    checks: &[
-        // The primary buffer's format: mov eax,1, both its tag (PCM) and
-        // its channels / mov edx,10h, its bits.
-        Bytes {
-            at: 0x19FE3,
-            bytes: &[0xB8, 0x01, 0x00, 0x00, 0x00, 0xBA, 0x10, 0x00, 0x00, 0x00],
-        },
-        // The rest of the format from ECX, its bytes a frame, at 22050 Hz,
-        // then IDirectSoundBuffer::SetFormat.
-        Bytes {
-            at: 0x19FFA,
-            bytes: &[
-                0x0F, 0xB7, 0xC9, 0x66, 0x89, 0x55, 0x96, 0x69, 0xC1, 0x22, 0x56, 0x00, 0x00, 0x66,
-                0x89, 0x4D, 0x94, 0x89, 0x45, 0x90, 0xC7, 0x45, 0x8C, 0x22, 0x56, 0x00, 0x00, 0x8B,
-                0x43, 0x18, 0x83, 0xC4, 0xF8, 0x8D, 0x55, 0x88, 0x89, 0x04, 0x24, 0x89, 0x54, 0x24,
-                0x04, 0x8B, 0x00, 0xFF, 0x50, 0x38,
+/// for two. The game's programs have the same code at other places:
+/// `$format` is the RVA of the buffer's format.
+macro_rules! messiah_stereo {
+    ($format:literal) => {
+        CodePatch {
+            checks: &[
+                // The primary buffer's format: mov eax,1, both its tag
+                // (PCM) and its channels / mov edx,10h, its bits.
+                Bytes {
+                    at: $format,
+                    bytes: &[0xB8, 0x01, 0x00, 0x00, 0x00, 0xBA, 0x10, 0x00, 0x00, 0x00],
+                },
+                // The rest of the format from ECX, its bytes a frame, at
+                // 22050 Hz, then IDirectSoundBuffer::SetFormat.
+                Bytes {
+                    at: $format + 0x17,
+                    bytes: &[
+                        0x0F, 0xB7, 0xC9, 0x66, 0x89, 0x55, 0x96, 0x69, 0xC1, 0x22, 0x56, 0x00,
+                        0x00, 0x66, 0x89, 0x4D, 0x94, 0x89, 0x45, 0x90, 0xC7, 0x45, 0x8C, 0x22,
+                        0x56, 0x00, 0x00, 0x8B, 0x43, 0x18, 0x83, 0xC4, 0xF8, 0x8D, 0x55, 0x88,
+                        0x89, 0x04, 0x24, 0x89, 0x54, 0x24, 0x04, 0x8B, 0x00, 0xFF, 0x50, 0x38,
+                    ],
+                },
             ],
-        },
-    ],
-    irq_handler: None,
-    patches: &[
-        // The format's channels at [ebp-76h] and its tag at [ebp-78h], both
-        // from AX, 1. The tag has to stay 1: with any other, SetFormat
-        // fails, and the game gives up DirectSound and has no sound but its
-        // music. So the tag is stored before AX goes up to 2: from
-        //   movzx ecx,ax / mov [ebp-76h],ax / add ecx,ecx /
-        //   mov [ebp-78h],ax
-        // to
-        //   mov [ebp-78h],ax / inc eax / mov [ebp-76h],ax /
-        //   lea ecx,[eax+eax] / nop
-        (
-            Bytes {
-                at: 0x19FED,
-                bytes: &[
-                    0x0F, 0xB7, 0xC8, 0x66, 0x89, 0x45, 0x8A, 0x03, 0xC9, 0x66, 0x89, 0x45, 0x88,
-                ],
-            },
-            &[
-                0x66, 0x89, 0x45, 0x88, 0x40, 0x66, 0x89, 0x45, 0x8A, 0x8D, 0x0C, 0x00, 0x90,
+            irq_handler: None,
+            patches: &[
+                // The format's channels at [ebp-76h] and its tag at
+                // [ebp-78h], both from AX, 1. The tag has to stay 1: with
+                // any other, SetFormat fails, and the game gives up
+                // DirectSound and has no sound but its music. So the tag is
+                // stored before AX goes up to 2: from
+                //   movzx ecx,ax / mov [ebp-76h],ax / add ecx,ecx /
+                //   mov [ebp-78h],ax
+                // to
+                //   mov [ebp-78h],ax / inc eax / mov [ebp-76h],ax /
+                //   lea ecx,[eax+eax] / nop
+                (
+                    Bytes {
+                        at: $format + 0x0A,
+                        bytes: &[
+                            0x0F, 0xB7, 0xC8, 0x66, 0x89, 0x45, 0x8A, 0x03, 0xC9, 0x66, 0x89, 0x45,
+                            0x88,
+                        ],
+                    },
+                    &[
+                        0x66, 0x89, 0x45, 0x88, 0x40, 0x66, 0x89, 0x45, 0x8A, 0x8D, 0x0C, 0x00,
+                        0x90,
+                    ],
+                ),
             ],
-        ),
-    ],
-    data: &[],
-};
+            data: &[],
+        }
+    };
+}
 
 /// The fixes rust-dos knows.
 pub const FIXES: &[Fix] = &[
@@ -3658,13 +3666,22 @@ pub const FIXES: &[Fix] = &[
     },
     Fix {
         name: "messiah-stereo",
-        game: "Messiah with Update 0.2 (Direct3D version, GOG)",
+        game: "Messiah",
         reason: "films and effects play in mono",
-        kind: Kind::Win32ProgramAtLoad {
-            program: "MESSIAHD3D.EXE",
-            size: 1_130_496,
-            code: &MESSIAH_STEREO,
-        },
+        kind: Kind::Win32BuildsAtLoad(&[
+            Win32Build {
+                build: "the full game, Direct3D",
+                program: "MESSIAHD3D.EXE",
+                size: 1_130_496,
+                code: &messiah_stereo!(0x1_9FE3),
+            },
+            Win32Build {
+                build: "the full game, Glide",
+                program: "MESSIAHGLIDE3X.EXE",
+                size: 1_052_672,
+                code: &messiah_stereo!(0x1_0A0B),
+            },
+        ]),
     },
     Fix {
         name: "mechcommander-2-unlisted-card",
@@ -5090,14 +5107,13 @@ mod tests {
         let fixes = ["messiah-music-loop", "messiah-stereo"];
         let names = |found: Vec<&Fix>| found.iter().map(|f| f.name).collect::<Vec<_>>();
         for (own, other) in [(fixes[0], fixes[1]), (fixes[1], fixes[0])] {
-            let Kind::Win32ProgramAtLoad {
+            let build = by_name(own).unwrap().win32_builds().next().unwrap();
+            let Win32Build {
                 program,
                 size,
                 code,
-            } = by_name(own).unwrap().kind
-            else {
-                panic!("{own} isn't a fix at load");
-            };
+                ..
+            } = build;
             let bytes = win32_file(code, size);
             let path = format!("C:\\GAME\\{program}");
             let (found, _) = patch_win32(&path, &bytes, |_| true).unwrap();

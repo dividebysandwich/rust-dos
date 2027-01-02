@@ -1,0 +1,217 @@
+{
+ "cycles": 200000,
+ "start_time": "2000-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "cd2",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "voodoo3": {
+   "window": "none",
+   "audio_peak": true,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "audio.cd",
+     "video.voodoo.triangles"
+    ],
+    "/api/memory?addr=lin:004eb60c&len=4&format=json": [
+     "hex"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   }
+  },
+  "voodoo3-shipped": {
+   "window": "none",
+   "audio_peak": true,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "audio.cd",
+     "video.voodoo.triangles"
+    ],
+    "/api/memory?addr=lin:004eb60c&len=4&format=json": [
+     "hex"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 500,
+   "input": [
+    {
+     "type": "wait_address",
+     "lin": "0040BB80",
+     "code": "55 8B EC 81 EC A8",
+     "label": "film1",
+     "timeout_ms": 60000
+    },
+    {
+     "type": "wait",
+     "ms": 1500
+    },
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 80
+    },
+    {
+     "type": "wait",
+     "ms": 20000
+    },
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 80
+    },
+    {
+     "type": "wait",
+     "ms": 2500
+    },
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 80
+    },
+    {
+     "type": "wait",
+     "ms": 2500
+    },
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 80
+    },
+    {
+     "type": "wait",
+     "ms": 5000
+    },
+    {
+     "type": "key",
+     "key": "esc",
+     "hold_ms": 80
+    },
+    {
+     "type": "wait_address",
+     "lin": "00401802",
+     "code": "89 1C 24",
+     "label": "level",
+     "timeout_ms": 120000
+    },
+    {
+     "type": "wait",
+     "ms": 60000
+    },
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 1500
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "hold_ms": 300
+    },
+    {
+     "type": "wait",
+     "ms": 700
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "hold_ms": 300
+    },
+    {
+     "type": "wait",
+     "ms": 700
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "hold_ms": 300
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "left",
+     "hold_ms": 600
+    }
+   ]
+  },
+  {
+   "after": {
+    "wait": "film1",
+    "ms": 21000,
+    "limit_ms": 90000
+   },
+   "shot": "menu"
+  },
+  {
+   "after": {
+    "wait": "film1",
+    "ms": 31000,
+    "limit_ms": 120000
+   },
+   "shot": "intro"
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 20000,
+    "limit_ms": 300000
+   },
+   "shot": "level"
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 64500,
+    "limit_ms": 400000
+   },
+   "shot": "shooting"
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 195000,
+    "limit_ms": 600000
+   },
+   "shot": "track-1-still-plays"
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 210000,
+    "limit_ms": 620000
+   },
+   "shot": "after-track-1"
+  }
+ ]
+}
