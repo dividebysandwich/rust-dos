@@ -66,6 +66,7 @@ pub fn release_stg_medium(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
                 let _ = kernel32::files::delete_file(cpu, &name);
             }
             task_free(cpu, handle);
+            cpu.bus.guest_write_32(at + 4, 0);
         }
         TYMED_ISTREAM | TYMED_ISTORAGE if handle != 0 => {
             if let Some(release) = super::stream::method(cpu, handle, RELEASE) {

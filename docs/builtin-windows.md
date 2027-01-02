@@ -134,10 +134,11 @@ built-in Windows lacks:
 - **Internet Explorer 4 or 5:** skip it. Under `windows_version=98` and
   `98se` the built-in Windows has its own `WININET.DLL`, which tells
   programs there is no connection to the Internet, and a `URLMON.DLL`
-  for programs that import it without using it, as Deer Hunter 2's
-  configuration program does. A `URLMON.DLL` that a setup copied is used
-  in its place. Under `95` there is neither, and a game that loads
-  WININET while it runs, as Myth III does, goes on without it (#1491).
+  that reads local files, which the Shockwave Flash control needs, and
+  that other programs import without using it. A `URLMON.DLL` that a
+  setup copied is used in its place. Under `95` there is neither, and a
+  game that loads WININET while it runs, as Myth III does, goes on
+  without it (#1491).
 - **Indeo codecs and Video for Windows 1.1e:** skip them for a 32-bit
   game. The built-in Video for Windows (MSVFW32 and AVIFIL32), which
   DirectShow plays through too, decodes Indeo 3, 4 and 5, Cinepak and

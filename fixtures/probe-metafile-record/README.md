@@ -73,7 +73,8 @@ are the same, but for these:
   width and not after the letter's shape;
 - a converted StretchDIBits or SetDIBitsToDevice has the bitmap's 40 bytes
   of header, where Windows writes 12Ch;
-- CreateEnhMetaFile isn't there, so CloseEnhMetaFile has no DC to close.
+- CreateEnhMetaFileA gives no DC, as nothing is recorded yet. Its log is
+  from a build without the function.
 
 ## What isn't in the log
 

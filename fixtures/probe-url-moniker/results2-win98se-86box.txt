@@ -1,0 +1,1764 @@
+GetBindResult without the reserved argument
+C:\PRB\U\a.txt, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  before OnStopBinding's end
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\missing.txt, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  before OnStopBinding's end
+    GetBindResult 00000000 {79EAC9E7-BAF9-11CE-8C82-00AA004BA90B} 00000002 no text
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\missing.txt, IStream, flags 3
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  before OnStopBinding's end
+    GetBindResult 00000000 {79EAC9E7-BAF9-11CE-8C82-00AA004BA90B} 00000002 no text
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+about:blank, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 13 "text/html"
+  b binding OnProgress 30 of 30 status 4 "about:blank"
+  b binding OnProgress 30 of 30 status 6 "about:blank"
+  before OnStopBinding's end
+    GetBindResult 00000000 {3050F406-98B5-11CF-BB82-00AA00BDCE0B} 800C0007 no text
+  b binding OnStopBinding 800C0007 "(null)", read 0
+  BindToStorage 00000000 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+OnStartBinding gives E_ABORT
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  before OnStopBinding's end
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 80004004 no text
+  b binding OnStopBinding 80004004 "(null)", read 0
+  BindToStorage 80004004 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+http://127.0.0.1:81/a.txt, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface IInternetBindInfo
+  b binding QueryInterface IHttpNegotiate
+  b binding OnProgress 0 of 0 status 1 "127.0.0.1"
+  b binding OnProgress 0 of 0 status 2 "127.0.0.1"
+  b binding OnProgress 0 of 0 status 1 "127.0.0.1"
+  b binding OnProgress 0 of 0 status 2 "127.0.0.1"
+  before OnStopBinding's end
+    GetBindResult 00000000 {79EAC9E2-BAF9-11CE-8C82-00AA004BA90B} 00002EFD no text
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+http://127.0.0.1:81/a.txt, IStream, flags 3
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface IHttpNegotiate
+  BindToStorage 000401E8 null
+  released, moniker and context left: 1
+  b pumping OnProgress 0 of 0 status 1 "127.0.0.1"
+  b pumping OnProgress 0 of 0 status 2 "127.0.0.1"
+  before OnStopBinding's end
+    GetBindResult 00000000 {79EAC9E2-BAF9-11CE-8C82-00AA004BA90B} 00002EFD no text
+  b pumping OnStopBinding 800C0005 "(null)", read 0
+  after: stopped, references 1
+A compound file: 00000000
+  no callback: BindToStorage 00000000 object
+    the storage: Stat 00000000
+      name "C:\PRB\U\doc.stg" type 1 mode 00000020
+      OpenStream 00000000
+      Read 00000000 5 "hello"
+  its last Release 0
+C:\PRB\U\doc.stg, IStorage, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "application/octet-stream"
+  b binding OnProgress 2560 of 2560 status 4 "file://C:\PRB\U\doc.stg"
+  b binding OnProgress 2560 of 2560 status 14 "C:\PRB\U\doc.stg"
+  b binding OnProgress 2560 of 2560 status 6 "file://C:\PRB\U\doc.stg"
+  b binding OnDataAvailable flags 5 size 2560 format named "application/octet-stream" ptd no aspect 1 index -1 tymed 8; medium tymed 8 release yes
+    the storage: Stat 00000000
+      name "C:\PRB\U\doc.stg" type 1 mode 00000020
+      OpenStream 00000000
+      Read 00000000 5 "hello"
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\doc.stg, IStorage, flags 3
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "application/octet-stream"
+  b binding OnProgress 2560 of 2560 status 4 "file://C:\PRB\U\doc.stg"
+  b binding OnProgress 2560 of 2560 status 14 "C:\PRB\U\doc.stg"
+  b binding OnProgress 2560 of 2560 status 6 "file://C:\PRB\U\doc.stg"
+  b binding OnDataAvailable flags 5 size 2560 format named "application/octet-stream" ptd no aspect 1 index -1 tymed 8; medium tymed 8 release yes
+    the storage: Stat 00000000
+      name "C:\PRB\U\doc.stg" type 1 mode 00000020
+      OpenStream 00000000
+      Read 00000000 5 "hello"
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\doc.stg, IStorage, flags 83
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "application/octet-stream"
+  b binding OnProgress 2560 of 2560 status 4 "file://C:\PRB\U\doc.stg"
+  b binding OnProgress 2560 of 2560 status 14 "C:\PRB\U\doc.stg"
+  b binding OnProgress 2560 of 2560 status 6 "file://C:\PRB\U\doc.stg"
+  b binding OnDataAvailable flags 5 size 2560 format named "application/octet-stream" ptd no aspect 1 index -1 tymed 8; medium tymed 8 release yes
+    the storage: Stat 00000000
+      name "C:\PRB\U\doc.stg" type 1 mode 00000020
+      OpenStream 00000000
+      Read 00000000 5 "hello"
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\a.txt, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+    the stream has 3
+    the binding has 5
+    ReleaseStgMedium: tymed 0, something, release no
+    the stream has 2
+    the binding has 5
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\a.txt, IStream, flags 3
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+    the stream has 3
+    the binding has 5
+    ReleaseStgMedium: tymed 0, something, release no
+    the stream has 2
+    the binding has 5
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\a.txt, IUnknown, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 2; medium tymed 2 release yes
+    file C:\PRB\U\a.txt
+    the binding has 5
+    ReleaseStgMedium: tymed 0, nothing, release no
+    the binding has 5
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 00000000 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\a.txt, IUnknown, flags 3
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 2; medium tymed 2 release yes
+    file C:\PRB\U\a.txt
+    the binding has 5
+    ReleaseStgMedium: tymed 0, nothing, release no
+    the binding has 5
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 000401E8 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+Extensions with a Content Type
+  .323 text/h323
+  .ai application/postscript
+  .aif audio/aiff
+  .aifc audio/aiff
+  .aiff audio/aiff
+  .asf video/x-ms-asf
+  .asx video/x-ms-asf
+  .au audio/basic
+  .avi video/avi
+  .bmp image/bmp
+  .cat application/vnd.ms-pki.seccat
+  .cdf application/x-cdf
+  .cer application/pkix-cert
+  .crl application/pkix-crl
+  .crt application/pkix-cert
+  .css text/css
+  .dcr application/x-director
+  .der application/pkix-cert
+  .dib image/bmp
+  .dir application/x-director
+  .dll application/x-msdownload
+  .dxr application/x-director
+  .eml message/rfc822
+  .eps application/postscript
+  .exe application/x-msdownload
+  .fif application/fractals
+  .gif image/gif
+  .gz application/x-gzip
+  .hqx application/mac-binhex40
+  .hta application/hta
+  .htc text/x-component
+  .htm text/html
+  .html text/html
+  .htt text/webviewhtml
+  .ico image/x-icon
+  .iii application/x-iphone
+  .ins application/x-internet-signup
+  .isp application/x-internet-signup
+  .ivf video/x-ivf
+  .jfif image/pjpeg
+  .jpe image/jpeg
+  .jpeg image/jpeg
+  .jpg image/jpeg
+  .latex application/x-latex
+  .lsf video/x-la-asf
+  .lsx video/x-la-asf
+  .m1v video/mpeg
+  .m3u audio/x-mpegurl
+  .man application/x-troff-man
+  .mht message/rfc822
+  .mhtml message/rfc822
+  .mid audio/mid
+  .midi audio/mid
+  .mov video/quicktime
+  .mp2 video/mpeg
+  .mp3 audio/mpeg
+  .mpa video/mpeg
+  .mpe video/mpeg
+  .mpeg video/mpeg
+  .mpg video/mpeg
+  .mpv2 video/mpeg
+  .nws message/rfc822
+  .p10 application/pkcs10
+  .p12 application/x-pkcs12
+  .p7b application/x-pkcs7-certificates
+  .p7c application/pkcs7-mime
+  .p7m application/pkcs7-mime
+  .p7r application/x-pkcs7-certreqresp
+  .p7s application/pkcs7-signature
+  .pfx application/x-pkcs12
+  .pko application/vnd.ms-pki.pko
+  .png image/png
+  .prf application/pics-rules
+  .ps application/postscript
+  .qt video/quicktime
+  .rmi audio/mid
+  .sct text/scriptlet
+  .sit application/x-stuffit
+  .snd audio/basic
+  .spc application/x-pkcs7-certificates
+  .spl application/futuresplash
+  .sst application/vnd.ms-pki.certstore
+  .stl application/vnd.ms-pki.stl
+  .swf application/x-shockwave-flash
+  .tar application/x-tar
+  .tgz application/x-compressed
+  .tif image/tiff
+  .tiff image/tiff
+  .txt text/plain
+  .uls text/iuls
+  .vcf text/x-vcard
+  .wav audio/wav
+  .wsc text/scriptlet
+  .xbm image/x-xbitmap
+  .xml text/xml
+  .xsl text/xml
+  .z application/x-compress
+  .zip application/x-zip-compressed
+Extensions without a Content Type
+  .386
+  .ani
+  .art
+  .asa
+  .asp
+  .awd
+  .bat
+  .cab
+  .cda
+  .cdr
+  .cdx
+  .cgm
+  .chm
+  .cnf
+  .com
+  .cpl
+  .cur
+  .dcx
+  .desklink
+  .dfx
+  .doc
+  .dot
+  .drv
+  .drw
+  .dsn
+  .dun
+  .emf
+  .fnd
+  .fon
+  .fpx
+  .grp
+  .hlp
+  .icc
+  .icm
+  .idf
+  .inf
+  .ini
+  .its
+  .job
+  .jod
+  .js
+  .lnk
+  .mapimail
+  .mic
+  .mix
+  .mpp
+  .mydocs
+  .nmw
+  .nsc
+  .obd
+  .obt
+  .pbk
+  .pbr
+  .pcd
+  .pct
+  .pcx
+  .pif
+  .pot
+  .ppt
+  .que
+  .rat
+  .reg
+  .rtf
+  .sam
+  .scf
+  .scp
+  .scr
+  .shb
+  .shs
+  .shw
+  .sys
+  .tga
+  .ttf
+  .udl
+  .url
+  .vbs
+  .vxd
+  .wab
+  .wb2
+  .wht
+  .wif
+  .wk4
+  .wlg
+  .wmf
+  .wpd
+  .wpg
+  .wri
+  .wsh
+  .xif
+  .xls
+  .xlt
+A text in a file
+  .html: text/html
+  .wav: audio/wav
+  .avi: video/avi
+  .exe: application/x-msdownload
+  .zip: application/x-zip-compressed
+  .pdf: text/plain
+  .js: application/octet-stream
+  .doc: application/octet-stream
+  .jpeg: image/jpeg
+  .mpg: video/mpeg
+  .mp3: audio/mpeg
+  .url: application/octet-stream
+  .dll: application/x-msdownload
+  .ini: application/octet-stream
+  .log: text/plain
+  .bat: application/octet-stream
+  .qqq: text/plain
+CreateAsyncBindCtx, no formats, C:\PRB\U\a.txt
+  b  QueryInterface IServiceProvider
+  00000000
+  its parameter _BSCB_Holder_ 00000000 there
+    it has IUnknown IBindStatusCallback IServiceProvider(another pointer) IHttpNegotiate(another pointer) IAuthenticate(another pointer)
+  its parameter _EnumFORMATETC_ 80004005 none
+  its parameter _bindctx_ 80004005 none
+  its options 00000000 size 16 flags 1 mode 12 deadline 0
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+  the context's last Release 0, the callback has 2
+CreateAsyncBindCtx, no formats, C:\PRB\U\missing.txt
+  b  QueryInterface IServiceProvider
+  00000000
+  its parameter _BSCB_Holder_ 00000000 there
+    it has IUnknown IBindStatusCallback IServiceProvider(another pointer) IHttpNegotiate(another pointer) IAuthenticate(another pointer)
+  its parameter _EnumFORMATETC_ 80004005 none
+  its parameter _bindctx_ 80004005 none
+  its options 00000000 size 16 flags 1 mode 12 deadline 0
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  the context's last Release 0, the callback has 2
+CreateAsyncBindCtx, formats: text/html, C:\PRB\U\a.txt
+  CreateFormatEnumerator 00000000
+  b  QueryInterface IServiceProvider
+  00000000
+  its parameter _BSCB_Holder_ 00000000 there
+    it has IUnknown IBindStatusCallback IServiceProvider(another pointer) IHttpNegotiate(another pointer) IAuthenticate(another pointer)
+  its parameter _EnumFORMATETC_ 00000000 there
+    it has IUnknown
+  its parameter _bindctx_ 80004005 none
+  its options 00000000 size 16 flags 1 mode 12 deadline 0
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+  the context's last Release 0, the callback has 2
+CreateAsyncBindCtx, formats: text/html, C:\PRB\U\missing.txt
+  CreateFormatEnumerator 00000000
+  b  QueryInterface IServiceProvider
+  00000000
+  its parameter _BSCB_Holder_ 00000000 there
+    it has IUnknown IBindStatusCallback IServiceProvider(another pointer) IHttpNegotiate(another pointer) IAuthenticate(another pointer)
+  its parameter _EnumFORMATETC_ 00000000 there
+    it has IUnknown
+  its parameter _bindctx_ 80004005 none
+  its options 00000000 size 16 flags 1 mode 12 deadline 0
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  the context's last Release 0, the callback has 2
+ComposeWith a file moniker 00000000 there
+  class {00000309-0000-0000-C000-000000000046}, system moniker 1
+  its name: 00000000 "file://C:\PRB\U\a.txtb.txt"
+  a part: 00000000 "file://C:\PRB\U\a.txt"
+  a part: 00000000 "b.txt"
+DllCanUnloadNow before 00000000
+  with a moniker 00000001
+  with a stream too 00000001
+  with a stream 00000001
+  with neither 00000001
+  b  QueryInterface IServiceProvider
+  with a holder 00000001
+  without it 00000001
+A callback with IServiceProvider
+C:\PRB\U\a.txt, IStream, flags 0
+  b  QueryInterface IServiceProvider: yes
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+    the service provider: QueryService IInternetProtocol IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+    the service provider: QueryService IInternetProtocol IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+  it has 1
+A callback with IInternetProtocol
+C:\PRB\U\a.txt, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol: yes
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol: yes
+    the protocol: QueryInterface {79EAC9EB-BAF9-11CE-8C82-00AA004BA90B}
+    the protocol: Start
+  b binding OnStopBinding 00000000 "(null)", read 0
+    the protocol: Terminate
+  BindToStorage 80004005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+  it has 1
+BINDINFO with a szExtraInfo
+C:\PRB\U\a.txt, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+BINDINFO with data to post and its owner
+C:\PRB\U\a.txt, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+  the owner has 9 of 10
+The stream: 00000000
+  at 5, Seek -1 from the start 80004005, place 77
+  then Read 1 00000000 1 "5"
+  Seek with origin 9 80004005, then Read 1 1 "6"
+  Clone 00000000, its Read 1 1 "0"
+  the first one's Read 1 1 "7"
+  Stat 00000000 times: written the file's, made the file's, read the file's
+  more written to the file: yes
+  Seek to the end 00000000 at 24
+  Read 4 00000001 0 ""
+  Read 6 at 18 00000000 6 "MO"
+  Stat 00000000 size 24
+Escapes, in code page 1252
+  file:///C:/PRB/U/%E4.txt 00000000 "file://C:\PRB\U\{00E4}.txt"
+  file:///C:/PRB/U/%C3%A4.txt 00000000 "file://C:\PRB\U\{00C3}{00A4}.txt"
+  file:///C:/PRB/U/{00E4}.txt 00000000 "file://C:\PRB\U\{00E4}.txt"
+  C:\PRB\U\{00E4}.txt 00000000 "file://C:\PRB\U\{00E4}.txt"
+  file:///C:/%80%20%81 00000000 "file://C:\{0080} {0081}"
+  http://a.com/%E4{00E4} 00000000 "http://a.com/%E4{00E4}"
+  bound: 00000000
+  bound: 800C0005
+  bound: 00000000
+Dots
+  https://a.com/b/../c 00000000 "https://a.com/c"
+  ftp://a.com/b/../c 00000000 "ftp://a.com/c"
+  gopher://a.com/b/../c 00000000 "gopher://a.com/c"
+  ftp://a.com/b/./c/.. 00000000 "ftp://a.com/b/"
+  http://a.com/b/../../c 00000000 "http://a.com/c"
+  ftp://a.com/b/../../c 00000000 "ftp://a.com/c"
+What is left of a BINDINFO
+C:\PRB\U\a.txt, OnStartBinding gives 00000000
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+  left: szExtraInfo 1, szCustomVerb 1, the data's size 0, pUnk's references 9 of 10
+C:\PRB\U\missing.txt, OnStartBinding gives 00000000
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+  left: szExtraInfo 1, szCustomVerb 1, the data's size 0, pUnk's references 9 of 10
+C:\PRB\U\a.txt, OnStartBinding gives 80004004
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding OnStopBinding 80004004 "(null)", read 0
+  BindToStorage 80004004 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+  left: szExtraInfo 1, szCustomVerb 1, the data's size 0, pUnk's references 9 of 10
+nowhere://a/b, OnStartBinding gives 00000000
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  BindToStorage 800C000D null
+  released, moniker and context left: 0
+  after: not stopped, references 1
+  left: szExtraInfo 1, szCustomVerb 1, the data's size 0, pUnk's references 9 of 10
+C:\PRB\U\a.txt, OnStartBinding gives 00000000, an odd interface
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  BindToStorage 80070057 null
+  released, moniker and context left: 0
+  after: not stopped, references 1
+  left: szExtraInfo 1, szCustomVerb 1, the data's size 0, pUnk's references 9 of 10
+GetBindResult of other addresses
+https://127.0.0.1:81/a, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface IInternetBindInfo
+  b binding QueryInterface IHttpNegotiate
+  b binding OnProgress 0 of 0 status 1 "127.0.0.1"
+  b binding OnProgress 0 of 0 status 2 "127.0.0.1"
+  before OnStopBinding's end
+    GetBindResult 00000000 {79EAC9E5-BAF9-11CE-8C82-00AA004BA90B} 00002EFD no text
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+http://no-such-host.invalid/a, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface IHttpNegotiate
+  b binding OnProgress 0 of 0 status 1 "no-such-host.invalid"
+  before OnStopBinding's end
+    GetBindResult 00000000 {79EAC9E2-BAF9-11CE-8C82-00AA004BA90B} 00002EE7 no text
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+ftp://127.0.0.1/a, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  before OnStopBinding's end
+    GetBindResult 00000000 {79EAC9E3-BAF9-11CE-8C82-00AA004BA90B} 00002EFD no text
+  b binding OnStopBinding 800C0006 "(null)", read 0
+  BindToStorage 800C0006 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+gopher://127.0.0.1/a, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  before OnStopBinding's end
+    GetBindResult 00000000 IInternetProtocol 00000057 no text
+  b binding OnStopBinding 800C0006 "(null)", read 0
+  BindToStorage 800C0006 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+javascript:1, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface {86D52E11-94A8-11D0-82AF-00C04FD5AE38}
+  before OnStopBinding's end
+    GetBindResult 00000000 {3050F3B2-98B5-11CF-BB82-00AA00BDCE0B} 80004002 no text
+  b binding OnStopBinding 80004002 "(null)", read 0
+  BindToStorage 80004002 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+res://nothing/a, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  before OnStopBinding's end
+    GetBindResult 00000000 {3050F3BC-98B5-11CF-BB82-00AA00BDCE0B} 80070002 no text
+  b binding OnStopBinding 80070002 "(null)", read 0
+  BindToStorage 80070002 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  before OnStopBinding's end
+    GetBindResult 00000000 {79EAC9E7-BAF9-11CE-8C82-00AA004BA90B} 800C0015 no text
+  b binding OnStopBinding 800C0015 "(null)", read 0
+  BindToStorage 800C0015 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\a.txt, IStorage, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  before OnStopBinding's end
+    GetBindResult 00000000 {79EAC9E7-BAF9-11CE-8C82-00AA004BA90B} 80030050 no text
+  b binding OnStopBinding 80030050 "(null)", read 0
+  BindToStorage 00000000 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+OnStartBinding gives E_FAIL
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  before OnStopBinding's end
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 80004005 no text
+  b binding OnStopBinding 800C0008 "(null)", read 0
+  BindToStorage 80004005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+BINDINFO with a stream to post
+C:\PRB\U\a.txt, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+  the stream has 9 of 10
+BINDINFO with a stream to post and its owner
+C:\PRB\U\a.txt, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+  the stream has 8 of 10, the owner 9 of 10
+GetBindInfo fills it and gives E_FAIL
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  BindToStorage 80004005 null
+  released, moniker and context left: 0
+  after: not stopped, references 1
+  left: the data's size 0, pUnk's references 9 of 10
+GetBindResult of the rest
+ftp://no-such-host.invalid/a, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface IInternetBindInfo
+  before OnStopBinding's end
+    GetBindResult 00000000 {79EAC9E3-BAF9-11CE-8C82-00AA004BA90B} 00002EE7 no text
+  b binding OnStopBinding 800C0006 "(null)", read 0
+  BindToStorage 800C0006 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+gopher://no-such-host.invalid/a, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  before OnStopBinding's end
+    GetBindResult 00000000 IInternetProtocol 00000057 no text
+  b binding OnStopBinding 800C0006 "(null)", read 0
+  BindToStorage 800C0006 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+https://no-such-host.invalid/a, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface IHttpNegotiate
+  b binding OnProgress 0 of 0 status 1 "no-such-host.invalid"
+  before OnStopBinding's end
+    GetBindResult 00000000 {79EAC9E5-BAF9-11CE-8C82-00AA004BA90B} 00002EE7 no text
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\nowhere\a.txt, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  before OnStopBinding's end
+    GetBindResult 00000000 {79EAC9E7-BAF9-11CE-8C82-00AA004BA90B} 00000003 no text
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+\\nowhere\share\a.txt, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  before OnStopBinding's end
+    GetBindResult 00000000 {79EAC9E7-BAF9-11CE-8C82-00AA004BA90B} 00000005 no text
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+mailto:someone, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface IInternetBindInfo
+  before OnStopBinding's end
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 00000000 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+http:a, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  before OnStopBinding's end
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 800401E4 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+about:x, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 13 "text/html"
+  b binding OnProgress 32 of 32 status 4 "about:x"
+  b binding OnProgress 32 of 32 status 6 "about:x"
+  before OnStopBinding's end
+    GetBindResult 00000000 {3050F406-98B5-11CF-BB82-00AA00BDCE0B} 800C0007 no text
+  b binding OnStopBinding 800C0007 "(null)", read 0
+  BindToStorage 00000000 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+http://no-such-host.invalid/a, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface IInternetBindInfo
+  b binding QueryInterface IHttpNegotiate
+  b binding OnProgress 0 of 0 status 1 "no-such-host.invalid"
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+http://no-such-host.invalid/a, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface IHttpNegotiate
+  BindToStorage 000401E8 null
+  released, moniker and context left: 1
+  b pumping OnProgress 0 of 0 status 1 "no-such-host.invalid"
+  b pumping OnStopBinding 800C0005 "(null)", read 0
+  after: stopped, references 1
+http://no-such-host.invalid/a, no callback
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+http://localhost:81/a, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface IInternetBindInfo
+  b binding QueryInterface IHttpNegotiate
+  b binding OnProgress 0 of 0 status 1 "localhost"
+  b binding OnProgress 0 of 0 status 2 "127.0.0.1"
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+http://localhost:81/a, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface IHttpNegotiate
+  BindToStorage 000401E8 null
+  released, moniker and context left: 1
+  b pumping OnProgress 0 of 0 status 1 "localhost"
+  b pumping OnProgress 0 of 0 status 2 "127.0.0.1"
+  b pumping OnStopBinding 800C0005 "(null)", read 0
+  after: stopped, references 1
+http://localhost:81/a, no callback
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+https://127.0.0.1:81/a, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface IInternetBindInfo
+  b binding QueryInterface IHttpNegotiate
+  b binding OnProgress 0 of 0 status 1 "127.0.0.1"
+  b binding OnProgress 0 of 0 status 2 "127.0.0.1"
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+https://127.0.0.1:81/a, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface IHttpNegotiate
+  BindToStorage 000401E8 null
+  released, moniker and context left: 1
+  b pumping OnProgress 0 of 0 status 1 "127.0.0.1"
+  b pumping OnProgress 0 of 0 status 2 "127.0.0.1"
+  b pumping OnStopBinding 800C0005 "(null)", read 0
+  after: stopped, references 1
+https://127.0.0.1:81/a, no callback
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+ftp://127.0.0.1:81/a, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface IInternetBindInfo
+  b binding OnStopBinding 800C0006 "(null)", read 0
+  BindToStorage 800C0006 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+ftp://127.0.0.1:81/a, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  BindToStorage 000401E8 null
+  released, moniker and context left: 1
+  b pumping OnStopBinding 800C0006 "(null)", read 0
+  after: stopped, references 1
+ftp://127.0.0.1:81/a, no callback
+  BindToStorage 800C0006 null
+  released, moniker and context left: 0
+gopher://127.0.0.1:81/a, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface IInternetBindInfo
+  b binding OnStopBinding 800C0006 "(null)", read 0
+  BindToStorage 800C0006 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+gopher://127.0.0.1:81/a, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  BindToStorage 000401E8 null
+  released, moniker and context left: 1
+  b pumping OnStopBinding 800C0006 "(null)", read 0
+  after: stopped, references 1
+gopher://127.0.0.1:81/a, no callback
+  BindToStorage 800C0006 null
+  released, moniker and context left: 0
+   C:\PRB\U\a.txt  , IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  BindToStorage 800C000D null
+  released, moniker and context left: 0
+  after: not stopped, references 1
+   C:\PRB\U\a.txt  , asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  BindToStorage 800C000D null
+  released, moniker and context left: 0
+  after: not stopped, references 1
+   C:\PRB\U\a.txt  , no callback
+  BindToStorage 800C000D null
+  released, moniker and context left: 0
+file:///C|/PRB/U/a.txt, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C|\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C|\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+file:///C|/PRB/U/a.txt, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C|\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C|\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+file:///C|/PRB/U/a.txt, no callback
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+c:a.txt, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://c:a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "c:a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://c:a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "c:a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+c:a.txt, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://c:a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "c:a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://c:a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 00000000 object
+    Stat name "c:a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+c:a.txt, no callback
+  BindToStorage 00000000 object
+    Stat name "c:a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+\\nowhere\share\a.txt, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+\\nowhere\share\a.txt, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+\\nowhere\share\a.txt, no callback
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+javascript:1, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface {86D52E11-94A8-11D0-82AF-00C04FD5AE38}
+  b binding OnStopBinding 80004002 "(null)", read 0
+  BindToStorage 80004002 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+javascript:1, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  BindToStorage 000401E8 null
+  released, moniker and context left: 1
+  b pumping QueryInterface {86D52E11-94A8-11D0-82AF-00C04FD5AE38}
+  b pumping OnStopBinding 80004002 "(null)", read 0
+  after: stopped, references 1
+javascript:1, no callback
+  BindToStorage 80004002 null
+  released, moniker and context left: 0
+http:a, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 800401E4 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+http:a, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 800401E4 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+http:a, no callback
+  BindToStorage 800401E4 null
+  released, moniker and context left: 0
+about:x, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 13 "text/html"
+  b binding OnProgress 32 of 32 status 4 "about:x"
+  b binding OnProgress 32 of 32 status 6 "about:x"
+  b binding OnStopBinding 800C0007 "(null)", read 0
+  BindToStorage 00000000 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+about:x, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 13 "text/html"
+  b binding OnProgress 32 of 32 status 4 "about:x"
+  b binding OnProgress 32 of 32 status 6 "about:x"
+  b binding OnStopBinding 800C0007 "(null)", read 0
+  BindToStorage 000401E8 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+about:x, no callback
+  BindToStorage 800C0007 null
+  released, moniker and context left: 0
+mailto:someone, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface IInternetBindInfo
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 00000000 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+mailto:someone, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface IInternetBindInfo
+  BindToStorage 000401E8 null
+  released, moniker and context left: 1
+  b pumping OnStopBinding 00000000 "(null)", read 0
+  after: stopped, references 1
+mailto:someone, no callback
+  BindToStorage 80004005 null
+  released, moniker and context left: 0
+res://nothing, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnStopBinding 80070002 "(null)", read 0
+  BindToStorage 80070002 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+res://nothing, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnStopBinding 80070002 "(null)", read 0
+  BindToStorage 80070002 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+res://nothing, no callback
+  BindToStorage 80070002 null
+  released, moniker and context left: 0
+/PRB/U/a.txt, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  BindToStorage 800C000D null
+  released, moniker and context left: 0
+  after: not stopped, references 1
+/PRB/U/a.txt, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  BindToStorage 800C000D null
+  released, moniker and context left: 0
+  after: not stopped, references 1
+/PRB/U/a.txt, no callback
+  BindToStorage 800C000D null
+  released, moniker and context left: 0
+file:a.txt, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+file:a.txt, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+file:a.txt, no callback
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+HlinkSimpleNavigateToMoniker C:\PRB\U\page.htm, part, no object, a callback
+  00000000
+  a window: Shell_TrayWnd ""
+  a window: IEFrame "A page - Microsoft Internet Explorer"
+  a window: MSOBMAIN_AppWindow ""
+  a window: WL98CLASS "Welcome to Windows 98"
+  a window: Progman "Program Manager"
+    running: KERNEL32.DLL
+    running: MSGSRV32.EXE
+    running: MPREXE.EXE
+    running: mmtask.tsk
+    running: MSTASK.EXE
+    running: EXPLORER.EXE
+    running: URLMK2.EXE
+    running: WELCOME.EXE
+    running: TASKMON.EXE
+    running: SYSTRAY.EXE
+    running: WMIEXE.EXE
+    running: PSTORES.EXE
+    running: MSOOBE.EXE
+    running: TAPISRV.EXE
+    running: RNAAPP.EXE
+    running: URLMK2.EXE
+    running: IEXPLORE.EXE
+HlinkSimpleNavigateToMoniker C:\PRB\U\small.txt, no place, no object, no callback
+  00000000
+  a window: Shell_TrayWnd ""
+  a window: IEFrame "C:\PRB\U\small.txt"
+  a window: IEFrame "A page - Microsoft Internet Explorer"
+  a window: MSOBMAIN_AppWindow ""
+  a window: WL98CLASS "Welcome to Windows 98"
+  a window: Progman "Program Manager"
+    running: KERNEL32.DLL
+    running: MSGSRV32.EXE
+    running: MPREXE.EXE
+    running: mmtask.tsk
+    running: MSTASK.EXE
+    running: EXPLORER.EXE
+    running: URLMK2.EXE
+    running: WELCOME.EXE
+    running: TASKMON.EXE
+    running: SYSTRAY.EXE
+    running: WMIEXE.EXE
+    running: PSTORES.EXE
+    running: MSOOBE.EXE
+    running: TAPISRV.EXE
+    running: RNAAPP.EXE
+    running: IEXPLORE.EXE
+    running: URLMK2.EXE
+    running: IEXPLORE.EXE
+HlinkSimpleNavigateToMoniker C:\PRB\U\prog.exe, no place, no object, no callback
+  00000000
+  a window: Shell_TrayWnd ""
+  a window: IEFrame "C:\PRB\U\small.txt"
+  a window: IEFrame "A page - Microsoft Internet Explorer"
+  a window: MSOBMAIN_AppWindow ""
+  a window: WL98CLASS "Welcome to Windows 98"
+  a window: Progman "Program Manager"
+    running: KERNEL32.DLL
+    running: MSGSRV32.EXE
+    running: MPREXE.EXE
+    running: mmtask.tsk
+    running: MSTASK.EXE
+    running: EXPLORER.EXE
+    running: URLMK2.EXE
+    running: WELCOME.EXE
+    running: TASKMON.EXE
+    running: SYSTRAY.EXE
+    running: WMIEXE.EXE
+    running: PSTORES.EXE
+    running: MSOOBE.EXE
+    running: TAPISRV.EXE
+    running: RNAAPP.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: URLMK2.EXE
+HlinkSimpleNavigateToMoniker C:\PRB\U\missing.htm, no place, no object, no callback
+  80004005
+  a window: Shell_TrayWnd ""
+  a window: IEFrame "C:\PRB\U\small.txt"
+  a window: IEFrame "A page - Microsoft Internet Explorer"
+  a window: MSOBMAIN_AppWindow ""
+  a window: WL98CLASS "Welcome to Windows 98"
+  a window: Progman "Program Manager"
+    running: KERNEL32.DLL
+    running: MSGSRV32.EXE
+    running: MPREXE.EXE
+    running: mmtask.tsk
+    running: MSTASK.EXE
+    running: EXPLORER.EXE
+    running: URLMK2.EXE
+    running: WELCOME.EXE
+    running: TASKMON.EXE
+    running: SYSTRAY.EXE
+    running: WMIEXE.EXE
+    running: PSTORES.EXE
+    running: MSOOBE.EXE
+    running: TAPISRV.EXE
+    running: RNAAPP.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: URLMK2.EXE
+HlinkSimpleNavigateToMoniker nowhere://a/b, no place, no object, no callback
+  00000000
+  a window: Shell_TrayWnd ""
+  a window: IEFrame "Invalid syntax error - Microsoft Internet Explorer"
+  a window: IEFrame "C:\PRB\U\small.txt"
+  a window: IEFrame "A page - Microsoft Internet Explorer"
+  a window: MSOBMAIN_AppWindow ""
+  a window: WL98CLASS "Welcome to Windows 98"
+  a window: Progman "Program Manager"
+    running: KERNEL32.DLL
+    running: MSGSRV32.EXE
+    running: MPREXE.EXE
+    running: mmtask.tsk
+    running: MSTASK.EXE
+    running: EXPLORER.EXE
+    running: URLMK2.EXE
+    running: WELCOME.EXE
+    running: TASKMON.EXE
+    running: SYSTRAY.EXE
+    running: WMIEXE.EXE
+    running: PSTORES.EXE
+    running: MSOOBE.EXE
+    running: TAPISRV.EXE
+    running: RNAAPP.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: URLMK2.EXE
+    running: IEXPLORE.EXE
+HlinkSimpleNavigateToMoniker file:///C:/PRB/U/page.htm#part, no place, no object, no callback
+  00000000
+  a window: Shell_TrayWnd ""
+  a window: IEFrame "A page - Microsoft Internet Explorer"
+  a window: IEFrame "Invalid syntax error - Microsoft Internet Explorer"
+  a window: IEFrame "C:\PRB\U\small.txt"
+  a window: IEFrame "A page - Microsoft Internet Explorer"
+  a window: MSOBMAIN_AppWindow ""
+  a window: WL98CLASS "Welcome to Windows 98"
+  a window: Progman "Program Manager"
+    running: KERNEL32.DLL
+    running: MSGSRV32.EXE
+    running: MPREXE.EXE
+    running: mmtask.tsk
+    running: MSTASK.EXE
+    running: EXPLORER.EXE
+    running: URLMK2.EXE
+    running: WELCOME.EXE
+    running: TASKMON.EXE
+    running: SYSTRAY.EXE
+    running: WMIEXE.EXE
+    running: PSTORES.EXE
+    running: MSOOBE.EXE
+    running: TAPISRV.EXE
+    running: RNAAPP.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: URLMK2.EXE
+    running: IEXPLORE.EXE
+HlinkSimpleNavigateToMoniker file:///C:/PRB/U/missing.htm#part, no place, no object, no callback
+  80004005
+  a window: Shell_TrayWnd ""
+  a window: IEFrame "A page - Microsoft Internet Explorer"
+  a window: IEFrame "Invalid syntax error - Microsoft Internet Explorer"
+  a window: IEFrame "C:\PRB\U\small.txt"
+  a window: IEFrame "A page - Microsoft Internet Explorer"
+  a window: MSOBMAIN_AppWindow ""
+  a window: WL98CLASS "Welcome to Windows 98"
+  a window: Progman "Program Manager"
+    running: KERNEL32.DLL
+    running: MSGSRV32.EXE
+    running: MPREXE.EXE
+    running: mmtask.tsk
+    running: MSTASK.EXE
+    running: EXPLORER.EXE
+    running: URLMK2.EXE
+    running: WELCOME.EXE
+    running: TASKMON.EXE
+    running: SYSTRAY.EXE
+    running: WMIEXE.EXE
+    running: PSTORES.EXE
+    running: MSOOBE.EXE
+    running: TAPISRV.EXE
+    running: RNAAPP.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: URLMK2.EXE
+HlinkSimpleNavigateToMoniker C:\PRB\U\sub#2\missing.htm, no place, no object, no callback
+  80004005
+  a window: Shell_TrayWnd ""
+  a window: IEFrame "A page - Microsoft Internet Explorer"
+  a window: IEFrame "Invalid syntax error - Microsoft Internet Explorer"
+  a window: IEFrame "C:\PRB\U\small.txt"
+  a window: IEFrame "A page - Microsoft Internet Explorer"
+  a window: MSOBMAIN_AppWindow ""
+  a window: WL98CLASS "Welcome to Windows 98"
+  a window: Progman "Program Manager"
+    running: KERNEL32.DLL
+    running: MSGSRV32.EXE
+    running: MPREXE.EXE
+    running: mmtask.tsk
+    running: MSTASK.EXE
+    running: EXPLORER.EXE
+    running: URLMK2.EXE
+    running: WELCOME.EXE
+    running: TASKMON.EXE
+    running: SYSTRAY.EXE
+    running: WMIEXE.EXE
+    running: PSTORES.EXE
+    running: MSOOBE.EXE
+    running: TAPISRV.EXE
+    running: RNAAPP.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: URLMK2.EXE
+HlinkSimpleNavigateToMoniker file:///C:/PRB/U/page.htm#a/b, no place, no object, no callback
+  00000000
+  a window: Shell_TrayWnd ""
+  a window: IEFrame "A page - Microsoft Internet Explorer"
+  a window: IEFrame "A page - Microsoft Internet Explorer"
+  a window: IEFrame "Invalid syntax error - Microsoft Internet Explorer"
+  a window: IEFrame "C:\PRB\U\small.txt"
+  a window: IEFrame "A page - Microsoft Internet Explorer"
+  a window: MSOBMAIN_AppWindow ""
+  a window: WL98CLASS "Welcome to Windows 98"
+  a window: Progman "Program Manager"
+    running: KERNEL32.DLL
+    running: MSGSRV32.EXE
+    running: MPREXE.EXE
+    running: mmtask.tsk
+    running: MSTASK.EXE
+    running: EXPLORER.EXE
+    running: URLMK2.EXE
+    running: WELCOME.EXE
+    running: TASKMON.EXE
+    running: SYSTRAY.EXE
+    running: WMIEXE.EXE
+    running: PSTORES.EXE
+    running: MSOOBE.EXE
+    running: TAPISRV.EXE
+    running: RNAAPP.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: URLMK2.EXE
+    running: IEXPLORE.EXE
+HlinkSimpleNavigateToMoniker file:///C:/PRB/U/sub#part, no place, no object, no callback
+  80004005
+  a window: Shell_TrayWnd ""
+  a window: IEFrame "A page - Microsoft Internet Explorer"
+  a window: IEFrame "A page - Microsoft Internet Explorer"
+  a window: IEFrame "Invalid syntax error - Microsoft Internet Explorer"
+  a window: IEFrame "C:\PRB\U\small.txt"
+  a window: IEFrame "A page - Microsoft Internet Explorer"
+  a window: MSOBMAIN_AppWindow ""
+  a window: WL98CLASS "Welcome to Windows 98"
+  a window: Progman "Program Manager"
+    running: KERNEL32.DLL
+    running: MSGSRV32.EXE
+    running: MPREXE.EXE
+    running: mmtask.tsk
+    running: MSTASK.EXE
+    running: EXPLORER.EXE
+    running: URLMK2.EXE
+    running: WELCOME.EXE
+    running: TASKMON.EXE
+    running: SYSTRAY.EXE
+    running: WMIEXE.EXE
+    running: PSTORES.EXE
+    running: MSOOBE.EXE
+    running: TAPISRV.EXE
+    running: RNAAPP.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: URLMK2.EXE
+HlinkSimpleNavigateToMoniker C:\PRB\U\page.htm, no place, an object, no callback
+    the object: QueryInterface {00000112-0000-0000-C000-000000000046}
+    the object: GetClientSite
+    the site: QueryInterface IServiceProvider
+  exception C0000005 in 
+done

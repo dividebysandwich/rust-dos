@@ -1,0 +1,1908 @@
+C:\WINDOWS\SYSTEM\URLMON.DLL: CreateURLMoniker 1 RegisterBindStatusCallback 1 RevokeBindStatusCallback 1 CreateAsyncBindCtx 1 CreateAsyncBindCtxEx 0 HlinkSimpleNavigateToMoniker 1
+CreateURLMoniker and the display name
+  "file:///C:/PRB/U/a.txt": 00000000: 00000000 "file://C:\PRB\U\a.txt"
+  "file://C:/PRB/U/a.txt": 00000000: 00000000 "file://C:\PRB\U\a.txt"
+  "file://C:\PRB\U\a.txt": 00000000: 00000000 "file://C:\PRB\U\a.txt"
+  "file:C:\PRB\U\a.txt": 00000000: 00000000 "file://C:\PRB\U\a.txt"
+  "C:\PRB\U\a.txt": 00000000: 00000000 "file://C:\PRB\U\a.txt"
+  "C:/PRB/U/a.txt": 00000000: 00000000 "file://C:\PRB\U\a.txt"
+  "c:a.txt": 00000000: 00000000 "file://c:a.txt"
+  "\PRB\U\a.txt": 00000000: 00000000 "/PRB\U\a.txt"
+  "a.txt": 00000000: 00000000 "a.txt"
+  "U\a.txt": 00000000: 00000000 "U\a.txt"
+  ".\a.txt": 00000000: 00000000 ".\a.txt"
+  "": 800401E4 null
+  "   C:\PRB\U\a.txt  ": 00000000: 00000000 "C:\PRB\U\a.txt"
+  "C:\PRB\U\My folder\b c.txt": 00000000: 00000000 "file://C:\PRB\U\My folder\b c.txt"
+  "file:///C:/PRB/U/My%20folder/b%20c.txt": 00000000: 00000000 "file://C:\PRB\U\My folder\b c.txt"
+  "C:\PRB\U\100%.txt": 00000000: 00000000 "file://C:\PRB\U\100%.txt"
+  "C:\PRB\U\a#b.txt": 00000000: 00000000 "file://C:\PRB\U\a#b.txt"
+  "C:\PRB\U\..\U\a.txt": 00000000: 00000000 "file://C:\PRB\U\a.txt"
+  "C:\PRB\.\U\a.txt": 00000000: 00000000 "file://C:\PRB\U\a.txt"
+  "file:///C|/PRB/U/a.txt": 00000000: 00000000 "file://C|\PRB\U\a.txt"
+  "file://server/share/a.txt": 00000000: 00000000 "file://\\server\share\a.txt"
+  "\\server\share\a.txt": 00000000: 00000000 "file://\\server\share\a.txt"
+  "http://Example.COM": 00000000: 00000000 "http://example.com/"
+  "http://example.com/a/../b c.htm": 00000000: 00000000 "http://example.com/b c.htm"
+  "HTTP://example.com/a?b=c d#e": 00000000: 00000000 "http://example.com/a?b=c d#e"
+  "www.example.com": 00000000: 00000000 "www.example.com"
+  "mailto:someone": 00000000: 00000000 "mailto:someone"
+  "x:y": 00000000: 00000000 "file://x:y"
+  "about:blank": 00000000: 00000000 "about:blank"
+  "javascript:1": 00000000: 00000000 "javascript:1"
+  "nowhere://a/b": 00000000: 00000000 "nowhere://a/b"
+  "file:": 00000000: 00000000 "file://"
+  "://": 00000000: 00000000 ":///"
+  "a.txt" on file:///C:/PRB/U/page.htm: 00000000: 00000000 "file://C:\PRB\U\a.txt"
+  "..\a.txt" on file:///C:/PRB/U/page.htm: 00000000: 00000000 "file://C:\PRB\a.txt"
+  "../../../a.txt" on file:///C:/PRB/U/page.htm: 00000000: 00000000 "file://C:\a.txt"
+  "\a.txt" on file:///C:/PRB/U/page.htm: 00000000: 00000000 "file://C:\a.txt"
+  "/a/b c.txt" on file:///C:/PRB/U/page.htm: 00000000: 00000000 "file://C:\a\b c.txt"
+  "#part" on file:///C:/PRB/U/page.htm: 00000000: 00000000 "file://C:\PRB\U\page.htm"
+  "?q" on file:///C:/PRB/U/page.htm: 00000000: 00000000 "file://C:\PRB\U\page.htm"
+  "" on file:///C:/PRB/U/page.htm: 00000000: 00000000 "file://C:\PRB\U\"
+  "C:\x.txt" on file:///C:/PRB/U/page.htm: 00000000: 00000000 "file://C:\x.txt"
+  "http://other.com/x" on file:///C:/PRB/U/page.htm: 00000000: 00000000 "http://other.com/x"
+  "a.txt" on C:\PRB\U\page.htm: 00000000: 00000000 "file://C:\PRB\U\a.txt"
+  "..\a.txt" on C:\PRB\U\page.htm: 00000000: 00000000 "file://C:\PRB\a.txt"
+  "../../../a.txt" on C:\PRB\U\page.htm: 00000000: 00000000 "file://C:\a.txt"
+  "\a.txt" on C:\PRB\U\page.htm: 00000000: 00000000 "file://C:\a.txt"
+  "/a/b c.txt" on C:\PRB\U\page.htm: 00000000: 00000000 "file://C:\a\b c.txt"
+  "#part" on C:\PRB\U\page.htm: 00000000: 00000000 "file://C:\PRB\U\page.htm"
+  "?q" on C:\PRB\U\page.htm: 00000000: 00000000 "file://C:\PRB\U\page.htm"
+  "" on C:\PRB\U\page.htm: 00000000: 00000000 "file://C:\PRB\U\"
+  "C:\x.txt" on C:\PRB\U\page.htm: 00000000: 00000000 "file://C:\x.txt"
+  "http://other.com/x" on C:\PRB\U\page.htm: 00000000: 00000000 "http://other.com/x"
+  "a.txt" on C:\PRB\U\: 00000000: 00000000 "file://C:\PRB\U\a.txt"
+  "..\a.txt" on C:\PRB\U\: 00000000: 00000000 "file://C:\PRB\a.txt"
+  "../../../a.txt" on C:\PRB\U\: 00000000: 00000000 "file://C:\a.txt"
+  "\a.txt" on C:\PRB\U\: 00000000: 00000000 "file://C:\a.txt"
+  "/a/b c.txt" on C:\PRB\U\: 00000000: 00000000 "file://C:\a\b c.txt"
+  "#part" on C:\PRB\U\: 00000000: 00000000 "file://C:\PRB\U\"
+  "?q" on C:\PRB\U\: 00000000: 00000000 "file://C:\PRB\U\"
+  "" on C:\PRB\U\: 00000000: 00000000 "file://C:\PRB\U"
+  "C:\x.txt" on C:\PRB\U\: 00000000: 00000000 "file://C:\x.txt"
+  "http://other.com/x" on C:\PRB\U\: 00000000: 00000000 "http://other.com/x"
+  "a.txt" on http://example.com/d/e.htm: 00000000: 00000000 "http://example.com/d/a.txt"
+  "..\a.txt" on http://example.com/d/e.htm: 00000000: 00000000 "http://example.com/a.txt"
+  "../../../a.txt" on http://example.com/d/e.htm: 00000000: 00000000 "http://example.com/a.txt"
+  "\a.txt" on http://example.com/d/e.htm: 00000000: 00000000 "http://example.com/a.txt"
+  "/a/b c.txt" on http://example.com/d/e.htm: 00000000: 00000000 "http://example.com/a/b c.txt"
+  "#part" on http://example.com/d/e.htm: 00000000: 00000000 "http://example.com/d/e.htm#part"
+  "?q" on http://example.com/d/e.htm: 00000000: 00000000 "http://example.com/d/e.htm?q"
+  "" on http://example.com/d/e.htm: 00000000: 00000000 "http://example.com/d/"
+  "C:\x.txt" on http://example.com/d/e.htm: 00000000: 00000000 "file://C:\x.txt"
+  "http://other.com/x" on http://example.com/d/e.htm: 00000000: 00000000 "http://other.com/x"
+  "a.txt" on C:\PRB\U: 00000000: 00000000 "file://C:\PRB\a.txt"
+  "..\a.txt" on C:\PRB\U: 00000000: 00000000 "file://C:\a.txt"
+  "../../../a.txt" on C:\PRB\U: 00000000: 00000000 "file://C:\a.txt"
+  "\a.txt" on C:\PRB\U: 00000000: 00000000 "file://C:\a.txt"
+  "/a/b c.txt" on C:\PRB\U: 00000000: 00000000 "file://C:\a\b c.txt"
+  "#part" on C:\PRB\U: 00000000: 00000000 "file://C:\PRB\U"
+  "?q" on C:\PRB\U: 00000000: 00000000 "file://C:\PRB\U"
+  "" on C:\PRB\U: 00000000: 00000000 "file://C:\PRB\"
+  "C:\x.txt" on C:\PRB\U: 00000000: 00000000 "file://C:\x.txt"
+  "http://other.com/x" on C:\PRB\U: 00000000: 00000000 "http://other.com/x"
+  "a.txt" on D:\: 00000000: 00000000 "file://D:\a.txt"
+  "..\a.txt" on D:\: 00000000: 00000000 "file://D:\a.txt"
+  "../../../a.txt" on D:\: 00000000: 00000000 "file://D:\a.txt"
+  "\a.txt" on D:\: 00000000: 00000000 "file://D:\a.txt"
+  "/a/b c.txt" on D:\: 00000000: 00000000 "file://D:\a\b c.txt"
+  "#part" on D:\: 00000000: 00000000 "file://D:\"
+  "?q" on D:\: 00000000: 00000000 "file://D:\"
+  "" on D:\: 00000000: 00000000 "file://D:"
+  "C:\x.txt" on D:\: 00000000: 00000000 "file://C:\x.txt"
+  "http://other.com/x" on D:\: 00000000: 00000000 "http://other.com/x"
+A URL moniker's methods
+  the moniker has IUnknown IMoniker IPersist IPersistStream IAsyncMoniker
+  AddRef 2
+  Release 1
+  GetClassID 00000000 {79EAC9E0-BAF9-11CE-8C82-00AA004BA90B}
+  IsDirty 00000000
+  GetSizeMax 00000000 48
+  Save 00000000, 48 bytes: 2C 00 00 00 66 00 69 00 6C 00 65 00 3A 00 2F 00 2F 00 43 00 3A 00 5C 00 50 00 52 00 42 00 5C 00 55 00 5C 00 61 00 2E 00 74 00 78 00 74 00 00 00
+  Load 00000000
+  after Load: 00000000 "file://C:\PRB\U\a.txt"
+  IsSystemMoniker 00000000 6
+  Hash 00000000 C7DA7757
+  Hash in capitals 00000000 3DD468B7
+  Hash of the http one 00000000 2A9E972B
+  Hash of file:///C:/a 00000000 A51DE2BC
+  Hash of file:///C:/b 00000000 A51DE2BF
+  Hash of http://a/ 00000000 47BE5400
+  Hash of x:a 00000000 EE7F0EF5
+  Hash of x:b 00000000 EE7F0EF6
+  Hash of x:ab 00000000 67048BCD
+  IsEqual to a file moniker 00000001, the other way 00000001
+  IsEqual same 00000000, itself 00000000, in capitals 00000001, http 00000001
+  Reduce 000401E2 itself
+  Enum 00000000 null
+  Inverse 800401EC untouched
+  CommonPrefixWith 80004001 null
+  RelativePathTo 000401E5 there
+  ComposeWith only if not generic 00000000 there
+  ComposeWith b.txt 00000000 there
+  composed: 00000000 "file://C:\PRB\U\b.txt"
+  ComposeWith ..\b.txt 00000000 there
+  composed: 00000000 "file://C:\PRB\b.txt"
+  ComposeWith http://localhost/ 00000000 there
+  composed: 00000000 "http://localhost/"
+  ComposeWith D:\x 00000000 there
+  composed: 00000000 "file://D:\x"
+  ComposeWith a file moniker, only if not generic 800401E2 null
+  RelativePathTo gives the other itself
+  RelativePathTo the same 000401E5 the other itself
+  ComposeWith null 80070057
+  ComposeWith 00000000 there
+  composed: 00000000 "file://C:\PRB\U\a.txt"
+  IsRunning 00000001, newly itself 00000000, no context 80070057
+  GetTimeOfLastChange 800401E3 untouched
+  ParseDisplayName 00000000 eaten 5 there
+  parsed: 00000000 "file://C:\PRB\U\b.txt"
+  GetDisplayName without a context 00000000 "file://C:\PRB\U\a.txt"
+  IsEqual null 80070057
+RegisterBindStatusCallback
+  revoke before 00000000
+  a  QueryInterface IServiceProvider
+  the first 00000000 before it null, references 2
+  registered parameter _BSCB_Holder_ 00000000 there
+    it has IUnknown IBindStatusCallback
+  registered parameter _EnumFORMATETC_ 80004005 none
+  registered parameter _bindctx_ 80004005 none
+  registered options 00000000 size 32 flags 0 mode 2 deadline 0
+  a  QueryInterface IServiceProvider
+  the same again 00000000 before it a, references 3
+  b  QueryInterface IServiceProvider
+  another 00000000 before it a, references 2 and 2
+  revoke a 00000000, references 1 and 2
+  revoke b 00000000, references 1 and 2
+  revoked parameter _BSCB_Holder_ 80004005 none
+  revoked parameter _EnumFORMATETC_ 80004005 none
+  revoked parameter _bindctx_ 80004005 none
+  revoked options 00000000 size 32 flags 0 mode 2 deadline 0
+  a  QueryInterface IServiceProvider
+  without a place for the one before 00000000, references 2
+  b  QueryInterface IServiceProvider
+  another without one 00000000, references 1 and 2
+  b  QueryInterface IServiceProvider
+  reserved 5 00000000, references 1 and 2
+  no callback 80070057
+  no context 80070057
+  revoke no callback 80070057
+  revoke no context 80070057
+  the context's last Release 0, references 1 and 2
+CreateAsyncBindCtx
+  a  QueryInterface IServiceProvider
+  with a callback 00000000 context, references 2
+  the context has IUnknown
+  async parameter _BSCB_Holder_ 00000000 there
+    it has IUnknown IBindStatusCallback
+  async parameter _EnumFORMATETC_ 80004005 none
+  async parameter _bindctx_ 80004005 none
+  async options 00000000 size 16 flags 1 mode 12 deadline 0
+  Release 0, references 2
+  without one 80070057 untouched
+  reserved 7 80070057 untouched, references 1
+  nowhere to put it 80070057, references 1
+CreateAsyncBindCtxEx
+  exception C0000005 in C:\PRB\URLMK.EXE
+0 bytes, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 0 of 0 status 4 "file://C:\PRB\U\size.txt"
+  b binding OnProgress 0 of 0 status 14 "C:\PRB\U\size.txt"
+  b binding OnProgress 0 of 0 status 6 "file://C:\PRB\U\size.txt"
+  b binding OnDataAvailable flags 5 size 0 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 0 in 1 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+1 bytes, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 1 of 1 status 4 "file://C:\PRB\U\size.txt"
+  b binding OnProgress 1 of 1 status 14 "C:\PRB\U\size.txt"
+  b binding OnProgress 1 of 1 status 6 "file://C:\PRB\U\size.txt"
+  b binding OnDataAvailable flags 5 size 1 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 1 in 2 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 1
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+100 bytes, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 100 of 100 status 4 "file://C:\PRB\U\size.txt"
+  b binding OnProgress 100 of 100 status 14 "C:\PRB\U\size.txt"
+  b binding OnProgress 100 of 100 status 6 "file://C:\PRB\U\size.txt"
+  b binding OnDataAvailable flags 5 size 100 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 100 in 2 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 100
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+1000 bytes, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 1000 of 1000 status 4 "file://C:\PRB\U\size.txt"
+  b binding OnProgress 1000 of 1000 status 14 "C:\PRB\U\size.txt"
+  b binding OnProgress 1000 of 1000 status 6 "file://C:\PRB\U\size.txt"
+  b binding OnDataAvailable flags 5 size 1000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 1000 in 2 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 1000
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+2048 bytes, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 2048 of 2048 status 4 "file://C:\PRB\U\size.txt"
+  b binding OnProgress 2048 of 2048 status 14 "C:\PRB\U\size.txt"
+  b binding OnProgress 2048 of 2048 status 6 "file://C:\PRB\U\size.txt"
+  b binding OnDataAvailable flags 5 size 2048 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 2048 in 2 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 2048
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+4096 bytes, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 4096 of 4096 status 4 "file://C:\PRB\U\size.txt"
+  b binding OnProgress 4096 of 4096 status 14 "C:\PRB\U\size.txt"
+  b binding OnProgress 4096 of 4096 status 6 "file://C:\PRB\U\size.txt"
+  b binding OnDataAvailable flags 5 size 4096 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 4096 in 3 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 4096
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+8191 bytes, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 8191 of 8191 status 4 "file://C:\PRB\U\size.txt"
+  b binding OnProgress 8191 of 8191 status 14 "C:\PRB\U\size.txt"
+  b binding OnProgress 8191 of 8191 status 6 "file://C:\PRB\U\size.txt"
+  b binding OnDataAvailable flags 5 size 8191 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 8191 in 5 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 8191
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+8192 bytes, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 8192 of 8192 status 4 "file://C:\PRB\U\size.txt"
+  b binding OnProgress 8192 of 8192 status 14 "C:\PRB\U\size.txt"
+  b binding OnProgress 8192 of 8192 status 6 "file://C:\PRB\U\size.txt"
+  b binding OnDataAvailable flags 5 size 8192 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 8192 in 5 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 8192
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+8193 bytes, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 8193 of 8193 status 4 "file://C:\PRB\U\size.txt"
+  b binding OnProgress 8193 of 8193 status 14 "C:\PRB\U\size.txt"
+  b binding OnProgress 8193 of 8193 status 6 "file://C:\PRB\U\size.txt"
+  b binding OnDataAvailable flags 5 size 8193 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 8193 in 6 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 8193
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+16384 bytes, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 16384 of 16384 status 4 "file://C:\PRB\U\size.txt"
+  b binding OnProgress 16384 of 16384 status 14 "C:\PRB\U\size.txt"
+  b binding OnProgress 16384 of 16384 status 6 "file://C:\PRB\U\size.txt"
+  b binding OnDataAvailable flags 5 size 16384 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 16384 in 9 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 16384
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+20000 bytes, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\size.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\size.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\size.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+65536 bytes, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 65536 of 65536 status 4 "file://C:\PRB\U\size.txt"
+  b binding OnProgress 65536 of 65536 status 14 "C:\PRB\U\size.txt"
+  b binding OnProgress 65536 of 65536 status 6 "file://C:\PRB\U\size.txt"
+  b binding OnDataAvailable flags 5 size 65536 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 65536 in 33 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 65536
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+70000 bytes, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 70000 of 70000 status 4 "file://C:\PRB\U\size.txt"
+  b binding OnProgress 70000 of 70000 status 14 "C:\PRB\U\size.txt"
+  b binding OnProgress 70000 of 70000 status 6 "file://C:\PRB\U\size.txt"
+  b binding OnDataAvailable flags 5 size 70000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 70000 in 36 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 70000
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+300000 bytes, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 300000 of 300000 status 4 "file://C:\PRB\U\size.txt"
+  b binding OnProgress 300000 of 300000 status 14 "C:\PRB\U\size.txt"
+  b binding OnProgress 300000 of 300000 status 6 "file://C:\PRB\U\size.txt"
+  b binding OnDataAvailable flags 5 size 300000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 300000 in 148 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 300000
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+20000 bytes, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+20000 bytes, flags 1
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+20000 bytes, flags 2
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+20000 bytes, flags 83
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "(null)" type 2 size 0 mode 00000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name null
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+20000 bytes, flags 80
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+20000 bytes, flags 81
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+20000 bytes, flags 23
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+20000 bytes, flags 13
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+20000 bytes, flags 43
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+20000 bytes, flags 200
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\m.swf, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "application/x-shockwave-flash"
+  b binding OnProgress 300 of 300 status 4 "file://C:\PRB\U\m.swf"
+  b binding OnProgress 300 of 300 status 14 "C:\PRB\U\m.swf"
+  b binding OnProgress 300 of 300 status 6 "file://C:\PRB\U\m.swf"
+  b binding OnDataAvailable flags 5 size 300 format named "application/x-shockwave-flash" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 300 in 2 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 300
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\page.htm, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/html"
+  b binding OnProgress 300 of 300 status 4 "file://C:\PRB\U\page.htm"
+  b binding OnProgress 300 of 300 status 14 "C:\PRB\U\page.htm"
+  b binding OnProgress 300 of 300 status 6 "file://C:\PRB\U\page.htm"
+  b binding OnDataAvailable flags 5 size 300 format named "text/html" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 300 in 2 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 300
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\m.bin, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 300 of 300 status 4 "file://C:\PRB\U\m.bin"
+  b binding OnProgress 300 of 300 status 14 "C:\PRB\U\m.bin"
+  b binding OnProgress 300 of 300 status 6 "file://C:\PRB\U\m.bin"
+  b binding OnDataAvailable flags 5 size 300 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 300 in 2 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 300
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\noext, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "image/gif"
+  b binding OnProgress 300 of 300 status 4 "file://C:\PRB\U\noext"
+  b binding OnProgress 300 of 300 status 14 "C:\PRB\U\noext"
+  b binding OnProgress 300 of 300 status 6 "file://C:\PRB\U\noext"
+  b binding OnDataAvailable flags 5 size 300 format named "image/gif" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 300 in 2 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 300
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\empty, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 4 "file://C:\PRB\U\empty"
+  b binding OnProgress 0 of 0 status 14 "C:\PRB\U\empty"
+  b binding OnProgress 0 of 0 status 6 "file://C:\PRB\U\empty"
+  b binding OnDataAvailable flags 5 size 0 format 0 "" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 0 in 1 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\d.dat, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/html"
+  b binding OnProgress 300 of 300 status 4 "file://C:\PRB\U\d.dat"
+  b binding OnProgress 300 of 300 status 14 "C:\PRB\U\d.dat"
+  b binding OnProgress 300 of 300 status 6 "file://C:\PRB\U\d.dat"
+  b binding OnDataAvailable flags 5 size 300 format named "text/html" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 300 in 2 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 300
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\My folder\b c.txt, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 300 of 300 status 4 "file://C:\PRB\U\My folder\b c.txt"
+  b binding OnProgress 300 of 300 status 14 "C:\PRB\U\My folder\b c.txt"
+  b binding OnProgress 300 of 300 status 6 "file://C:\PRB\U\My folder\b c.txt"
+  b binding OnDataAvailable flags 5 size 300 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 300 in 2 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 300
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+file:///C:/PRB/U/My%20folder/b%20c.txt, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 300 of 300 status 4 "file://C:\PRB\U\My folder\b c.txt"
+  b binding OnProgress 300 of 300 status 14 "C:\PRB\U\My folder\b c.txt"
+  b binding OnProgress 300 of 300 status 6 "file://C:\PRB\U\My folder\b c.txt"
+  b binding OnDataAvailable flags 5 size 300 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 300 in 2 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 300
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+file://C:\PRB\U\m.swf, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "application/x-shockwave-flash"
+  b binding OnProgress 300 of 300 status 4 "file://C:\PRB\U\m.swf"
+  b binding OnProgress 300 of 300 status 14 "C:\PRB\U\m.swf"
+  b binding OnProgress 300 of 300 status 6 "file://C:\PRB\U\m.swf"
+  b binding OnDataAvailable flags 5 size 300 format named "application/x-shockwave-flash" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 300 in 2 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 300
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\m.swf?a=b, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "application/x-shockwave-flash"
+  b binding OnProgress 300 of 300 status 4 "file://C:\PRB\U\m.swf"
+  b binding OnProgress 300 of 300 status 14 "C:\PRB\U\m.swf"
+  b binding OnProgress 300 of 300 status 6 "file://C:\PRB\U\m.swf"
+  b binding OnDataAvailable flags 5 size 300 format named "application/x-shockwave-flash" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 300 in 2 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 300
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\m.swf#part, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\missing.txt, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\NOWHERE\missing.txt, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+Q:\missing.txt, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnStopBinding 800C0015 "(null)", read 0
+  BindToStorage 800C0015 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnStopBinding 800C0015 "(null)", read 0
+  BindToStorage 800C0015 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+a.txt, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  BindToStorage 800C000D null
+  released, moniker and context left: 0
+  after: not stopped, references 1
+U\a.txt, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  BindToStorage 800C000D null
+  released, moniker and context left: 0
+  after: not stopped, references 1
+nowhere://a/b, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  BindToStorage 800C000D null
+  released, moniker and context left: 0
+  after: not stopped, references 1
+x:y, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+about:blank, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 13 "text/html"
+  b binding OnProgress 30 of 30 status 4 "about:blank"
+  b binding OnProgress 30 of 30 status 6 "about:blank"
+  b binding OnStopBinding 800C0007 "(null)", read 0
+  BindToStorage 000401E8 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+mailto:someone, asynchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 000401E8 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+A missing file, synchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+No callback
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+No callback, a missing file
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+No callback, ISequentialStream
+  BindToStorage 80070057 null
+  released, moniker and context left: 0
+No callback, IUnknown
+  BindToStorage 80004005 null
+  released, moniker and context left: 0
+No callback, IStorage
+  BindToStorage 80030050 null
+  released, moniker and context left: 0
+No callback, IMoniker
+  BindToStorage 80070057 null
+  released, moniker and context left: 0
+Asynchronous, IUnknown
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 2; medium tymed 2 release yes
+    file C:\PRB\U\a.txt
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 000401E8 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+Asynchronous, ISequentialStream
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  BindToStorage 80070057 null
+  released, moniker and context left: 0
+  after: not stopped, references 1
+Asynchronous, IMoniker
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  BindToStorage 80070057 null
+  released, moniker and context left: 0
+  after: not stopped, references 1
+The binding's and the stream's methods
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    the binding has IUnknown IBinding
+    GetPriority 00000000 0
+    SetPriority 00000000
+    GetPriority 00000000 1
+    Suspend 80004001
+    GetBindResult 80070057 {55555555-5555-5555-5555-555555555555} 00004242 text untouched
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+    the stream has IUnknown IStream
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    Seek 0 from here 00000000 at 20000
+    Seek 5 from the start 00000000 at 5
+    Read 2 00000000 2: 74 65
+    Seek -3 from the end 00000000 at 19997
+    Read 4 00000000 3
+    Seek past the end 00000000 at 1000000
+    Seek -1 from the start 80004005 at 1000000
+    Seek with origin 9 80004005
+    Seek 0 from the start, no place 00000000
+    Write 2 80030005 77
+    SetSize 80004005
+    Commit 80004001
+    Revert 80004001
+    LockRegion 80004001
+    UnlockRegion 80004001
+    Clone 00000000 there
+    CopyTo 10 00000000 read 10 written 10
+    Read 0 00000001 0
+    Read 1, no count 00000000
+  b binding OnStopBinding 00000000 "(null)", read 20000
+    GetBindResult 80070057 {55555555-5555-5555-5555-555555555555} 00004242 text untouched
+    Abort 00000000
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+70000 bytes, read nothing
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 70000 of 70000 status 4 "file://C:\PRB\U\size.txt"
+  b binding OnProgress 70000 of 70000 status 14 "C:\PRB\U\size.txt"
+  b binding OnProgress 70000 of 70000 status 6 "file://C:\PRB\U\size.txt"
+  b binding OnDataAvailable flags 5 size 70000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+70000 bytes, pulled, read nothing
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 70000 of 70000 status 4 "file://C:\PRB\U\size.txt"
+  b binding OnProgress 70000 of 70000 status 14 "C:\PRB\U\size.txt"
+  b binding OnProgress 70000 of 70000 status 6 "file://C:\PRB\U\size.txt"
+  b binding OnDataAvailable flags 5 size 70000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+70000 bytes, read 1000 bytes at a time
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 70000 of 70000 status 4 "file://C:\PRB\U\size.txt"
+  b binding OnProgress 70000 of 70000 status 14 "C:\PRB\U\size.txt"
+  b binding OnProgress 70000 of 70000 status 6 "file://C:\PRB\U\size.txt"
+  b binding OnDataAvailable flags 5 size 70000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    Read 1000 00000000 1000
+  b binding OnStopBinding 00000000 "(null)", read 1000
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+70000 bytes, pulled, read 1000 bytes at a time
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 70000 of 70000 status 4 "file://C:\PRB\U\size.txt"
+  b binding OnProgress 70000 of 70000 status 14 "C:\PRB\U\size.txt"
+  b binding OnProgress 70000 of 70000 status 6 "file://C:\PRB\U\size.txt"
+  b binding OnDataAvailable flags 5 size 70000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    Read 1000 00000000 1000
+  b binding OnStopBinding 00000000 "(null)", read 1000
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+70000 bytes, read after the end
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 70000 of 70000 status 4 "file://C:\PRB\U\size.txt"
+  b binding OnProgress 70000 of 70000 status 14 "C:\PRB\U\size.txt"
+  b binding OnProgress 70000 of 70000 status 6 "file://C:\PRB\U\size.txt"
+  b binding OnDataAvailable flags 5 size 70000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+    read 70000 in 36 calls, the last gave 00000001 and 0
+70000 bytes, pulled, read after the end
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 70000 of 70000 status 4 "file://C:\PRB\U\size.txt"
+  b binding OnProgress 70000 of 70000 status 14 "C:\PRB\U\size.txt"
+  b binding OnProgress 70000 of 70000 status 6 "file://C:\PRB\U\size.txt"
+  b binding OnDataAvailable flags 5 size 70000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+    read 70000 in 36 calls, the last gave 00000001 and 0
+OnStartBinding gives E_FAIL
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding OnStopBinding 800C0008 "(null)", read 0
+  BindToStorage 80004005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+OnStartBinding gives E_NOTIMPL
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding OnStopBinding 80004001 "(null)", read 0
+  BindToStorage 80004001 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+OnStartBinding gives 00000001
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+OnStartBinding gives 80004004
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding OnStopBinding 80004004 "(null)", read 0
+  BindToStorage 80004004 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+OnStartBinding gives 8007000E
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding OnStopBinding 8007000E "(null)", read 0
+  BindToStorage 8007000E null
+  released, moniker and context left: 0
+  after: stopped, references 1
+OnStartBinding gives 80070057
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding OnStopBinding 80070057 "(null)", read 0
+  BindToStorage 80070057 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+OnStartBinding gives 80041234
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding OnStopBinding 80041234 "(null)", read 0
+  BindToStorage 80041234 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+GetBindInfo gives S_FALSE
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+GetBindInfo gives E_FAIL
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  BindToStorage 80004005 null
+  released, moniker and context left: 0
+  after: not stopped, references 1
+GetBindInfo gives E_NOTIMPL
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  BindToStorage 80004001 null
+  released, moniker and context left: 0
+  after: not stopped, references 1
+OnProgress gives E_FAIL
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+OnProgress gives E_ABORT
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+OnDataAvailable gives E_FAIL
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+OnDataAvailable gives E_ABORT
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+OnStopBinding gives E_FAIL
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+Abort in OnStartBinding
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    Abort 00000000
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+Abort in OnStartBinding, synchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    Abort 00000000
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+Abort in OnDataAvailable
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+    Abort 00000000
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+Abort in OnDataAvailable, synchronous
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+    Abort 00000000
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+Two at once, and an abort before the messages
+  b  QueryInterface IServiceProvider
+  c  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  b: BindToStorage 00000000
+  c binding GetBindInfo flags 00000000 size 84 zeroed
+  c binding QueryInterface IInternetProtocol
+  c binding OnStartBinding reserved FF binding yes
+  c binding QueryInterface IInternetProtocol
+  c binding OnProgress 0 of 0 status 11 ""
+  c binding OnProgress 0 of 0 status 13 "application/x-shockwave-flash"
+  c binding OnProgress 300 of 300 status 4 "file://C:\PRB\U\m.swf"
+  c binding OnProgress 300 of 300 status 14 "C:\PRB\U\m.swf"
+  c binding OnProgress 300 of 300 status 6 "file://C:\PRB\U\m.swf"
+  c binding OnDataAvailable flags 5 size 300 format named "application/x-shockwave-flash" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 300 in 2 calls, the last gave 00000001 and 0
+  c binding OnStopBinding 00000000 "(null)", read 300
+  c: BindToStorage 00000000
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 40000
+  b again on the same context: BindToStorage 00000000
+  after: references 2 and 2
+  the contexts released: references 1 and 1
+The MIME type
+  mime.txt 74 65 78 74 then text: text/plain
+  mime.txt 00 01 02 03 then bytes: text/plain
+  mime.txt 3C 68 74 6D 6C 3E then text: text/plain
+  mime.txt 47 49 46 38 39 61 then bytes: text/plain
+  mime.htm 74 65 78 74 then text: text/html
+  mime.htm 00 01 02 03 then bytes: text/html
+  mime.html 3C 68 74 6D 6C 3E then text: text/html
+  mime.swf 46 57 53 04 then bytes: application/x-shockwave-flash
+  mime.swf 43 57 53 06 then bytes: application/x-shockwave-flash
+  mime.swf 47 49 46 38 39 61 then bytes: application/x-shockwave-flash
+  mime.swf 3C 68 74 6D 6C 3E then text: application/x-shockwave-flash
+  mime.swf alone: application/x-shockwave-flash
+  mime.gif 47 49 46 38 37 61 then bytes: image/gif
+  mime.gif 74 65 78 74 then text: image/gif
+  mime.gif 00 01 02 03 then bytes: image/gif
+  mime.jpg FF D8 FF E0 then bytes: image/jpeg
+  mime.jpg 00 01 02 03 then bytes: image/jpeg
+  mime.png 89 50 4E 47 0D 0A 1A 0A then bytes: image/png
+  mime.bmp 42 4D then bytes: image/bmp
+  mime.wav 52 49 46 46 40 00 00 00 57 41 56 45 then bytes: audio/wav
+  mime.avi 52 49 46 46 40 00 00 00 41 56 49 20 then bytes: video/avi
+  mime.mid 4D 54 68 64 then bytes: audio/mid
+  mime.exe 4D 5A then bytes: application/x-msdownload
+  mime.zip 50 4B 03 04 then bytes: application/x-zip-compressed
+  mime.pdf 25 50 44 46 then bytes: application/pdf
+  mime.css 74 65 78 74 then text: text/css
+  mime.xml 3C 3F 78 6D 6C then text: text/xml
+  mime.js 74 65 78 74 then text: application/octet-stream
+  mime.qqq 74 65 78 74 then text: text/plain
+  mime.qqq 00 01 02 03 then bytes: application/octet-stream
+  mime 74 65 78 74 then text: text/plain
+  mime 00 01 02 03 then bytes: application/octet-stream
+  mime 47 49 46 38 37 61 then bytes: image/gif
+  mime 47 49 46 38 39 61 then text: image/gif
+  mime FF D8 FF E0 then bytes: image/pjpeg
+  mime FF D8 then bytes: image/pjpeg
+  mime 89 50 4E 47 0D 0A 1A 0A then bytes: image/x-png
+  mime 42 4D then bytes: application/octet-stream
+  mime 42 4D then text: text/plain
+  mime 52 49 46 46 40 00 00 00 57 41 56 45 then bytes: audio/wav
+  mime 52 49 46 46 40 00 00 00 41 56 49 20 then bytes: video/avi
+  mime 2E 73 6E 64 then bytes: audio/basic
+  mime 4D 54 68 64 then bytes: application/octet-stream
+  mime 46 4F 52 4D then bytes: application/octet-stream
+  mime 4D 5A then bytes: application/x-msdownload
+  mime 50 4B 03 04 then bytes: application/x-zip-compressed
+  mime 25 50 44 46 then bytes: application/pdf
+  mime 25 21 then text: application/postscript
+  mime 7B 5C 72 74 66 then text: text/richtext
+  mime 49 49 2A 00 then bytes: application/octet-stream
+  mime 4D 4D 00 2A then bytes: image/tiff
+  mime 1F 8B then bytes: application/x-gzip-compressed
+  mime 1F 9D then bytes: application/x-compressed
+  mime 46 57 53 04 then bytes: application/octet-stream
+  mime 00 00 01 B3 then bytes: video/mpeg
+  mime D7 CD C6 9A then bytes: image/x-wmf
+  mime 00 00 01 00 then bytes: application/octet-stream
+  mime 23 64 65 66 69 6E 65 then text: text/plain
+  mime 3C 68 74 6D 6C 3E then text: text/html
+  mime 3C 48 54 4D 4C 3E then text: text/html
+  mime 20 20 3C 68 74 6D 6C 3E then text: text/html
+  mime 74 65 78 74 20 3C 68 74 6D 6C 3E then text: text/html
+  mime 3C 62 6F 64 79 3E then text: text/html
+  mime 3C 68 65 61 64 3E then text: text/html
+  mime 3C 74 69 74 6C 65 3E then text: text/html
+  mime 3C 62 3E then text: text/plain
+  mime 3C 73 63 72 69 70 74 3E then text: text/html
+  mime 3C 21 2D 2D 20 2D 2D 3E then text: text/plain
+  mime 3C 74 61 62 6C 65 3E then text: text/html
+  mime 3C 61 20 68 72 65 66 3D 78 3E then text: text/html
+  mime 3C 70 3E then text: text/plain
+  mime 3C 69 6D 67 20 73 72 63 3D 78 3E then text: text/html
+  mime 3C 3F 78 6D 6C then text: text/plain
+  mime 3C 68 74 6D 6C then text: text/html
+  mime 3C 3F 78 6D 6C 20 76 65 72 73 69 6F 6E 3D 22 31 2E 30 22 3F 3E 3C 61 2F 3E then text: text/xml
+  mime 3C 21 44 4F 43 54 59 50 45 20 48 54 4D 4C 3E then text: text/plain
+  mime 01 74 65 78 74 then text: text/plain
+  mime E4 F6 then text: text/plain
+  mime 74 65 78 74 00 then text: text/plain
+  mime 1B 74 65 78 74 then text: text/plain
+  mime 01 02 03 04 FF alone: application/octet-stream
+  mime 61 62 01 alone: text/plain
+  mime 61 01 alone: text/plain
+  mime 61 01 02 alone: application/octet-stream
+  mime 3C 66 6F 6E 74 3E then text: text/plain
+  mime 3C 64 69 76 3E then text: text/plain
+  mime 3C 68 31 3E then text: text/plain
+  mime 3C 68 32 3E then text: text/plain
+  mime 3C 66 6F 72 6D 3E then text: text/plain
+  mime 3C 70 72 65 3E then text: text/html
+  mime 3C 75 6C 3E then text: text/plain
+  mime 3C 6C 69 3E then text: text/plain
+  mime 3C 6D 65 74 61 20 then text: text/plain
+  mime 3C 6C 69 6E 6B 20 then text: text/plain
+  mime 3C 73 74 79 6C 65 3E then text: text/plain
+  mime 3C 63 65 6E 74 65 72 3E then text: text/plain
+  mime 3C 62 72 3E then text: text/plain
+  mime 3C 68 72 3E then text: text/plain
+  mime 3C 66 72 61 6D 65 73 65 74 3E then text: text/plain
+  mime 3C 70 6C 61 69 6E 74 65 78 74 3E then text: text/html
+  mime 3C 6F 62 6A 65 63 74 3E then text: text/plain
+  mime 3C 61 70 70 6C 65 74 3E then text: text/plain
+  mime 3C 78 6D 70 3E then text: text/plain
+  mime 3C 6C 69 73 74 69 6E 67 3E then text: text/plain
+  mime 3C 69 73 69 6E 64 65 78 3E then text: text/plain
+  mime 3C 62 61 73 65 20 then text: text/plain
+  mime 3C 62 67 73 6F 75 6E 64 20 then text: text/plain
+  mime 3C 6D 61 72 71 75 65 65 3E then text: text/plain
+  mime 3C 73 70 61 6E 3E then text: text/plain
+  mime 3C 74 64 3E then text: text/plain
+  mime 3C 74 72 3E then text: text/plain
+  mime 3C 61 3E then text: text/plain
+  mime 3C 61 20 6E 61 6D 65 3D 78 3E then text: text/plain
+  mime 3C 69 6D 67 3E then text: text/html
+  mime 3C 62 6F 64 79 78 3E then text: text/html
+  mime 3C 68 65 61 64 78 3E then text: text/html
+  mime 3C 68 74 6D 6C 20 78 6D 6C 6E 73 3E then text: text/html
+  mime 3C 2F 68 74 6D 6C 3E then text: text/plain
+  mime 3C 69 3E then text: text/plain
+  mime 3C 75 3E then text: text/plain
+  mime 3C 69 6E 70 75 74 3E then text: text/plain
+  mime 3C 6E 6F 62 72 3E then text: text/plain
+  mime 3C 6D 61 70 3E then text: text/plain
+  mime 3C 64 6C 3E then text: text/plain
+  mime 3C 6E 6F 73 63 72 69 70 74 3E then text: text/plain
+  mime 3C 66 72 61 6D 65 3E then text: text/plain
+  mime 3C 69 66 72 61 6D 65 3E then text: text/plain
+  mime 3C 63 68 61 6E 6E 65 6C 3E then text: application/x-cdf
+  mime 3C 3F 78 6D 6C 20 then text: text/xml
+  mime 3C 3F 78 6D 6C 20 3F 3E then text: text/xml
+  mime 20 3C 3F 78 6D 6C 20 76 65 72 73 69 6F 6E 3D 22 31 2E 30 22 3F 3E then text: text/xml
+  mime 3C 3F 58 4D 4C 20 76 65 72 73 69 6F 6E then text: text/xml
+  mime 3C 3F 78 6D 6C 20 76 65 72 73 69 6F 6E then text: text/xml
+  mime 3C 21 44 4F 43 54 59 50 45 20 68 74 6D 6C 20 50 55 42 4C 49 43 3E then text: text/plain
+  mime 3C 21 44 4F 43 54 59 50 45 then text: text/plain
+  mime 47 49 46 38 then text: text/plain
+  mime 89 50 4E 47 then text: text/plain
+  mime 46 46 44 38 then text: text/plain
+  mime 52 49 46 46 then text: text/plain
+  mime 52 49 46 46 78 78 78 78 52 4D 49 44 then text: text/plain
+  mime 62 65 67 69 6E 20 36 then text: application/base64
+  mime 28 54 68 69 73 20 66 69 6C 65 20 6D 75 73 74 20 62 65 20 63 6F 6E 76 65 72 74 65 64 20 77 69 74 68 20 42 69 6E 48 65 78 then text: application/macbinhex40
+  mime 52 49 46 46 20 20 20 20 57 41 56 45 then text: audio/wav
+  mime 49 49 2A then text: text/plain
+  mime 25 50 44 46 2D then text: application/pdf
+  mime 25 21 50 53 then text: application/postscript
+  mime 3C 68 74 6D 6C then text: text/html
+  mime CA FE BA BE then text: application/java
+  mime 46 4F 52 4D 78 78 78 78 41 49 46 46 then text: audio/x-aiff
+  mime 46 4F 52 4D 78 78 78 78 41 49 46 43 then text: audio/x-aiff
+  mime 7B 5C 72 74 66 31 then text: text/richtext
+  mime 61 01 01 alone: application/octet-stream
+  mime 7A 79 01 01 alone: application/octet-stream
+  mime 01 alone: text/plain
+  mime 61 07 07 alone: application/octet-stream
+  mime 7A 79 07 07 alone: application/octet-stream
+  mime 07 alone: text/plain
+  mime 61 08 08 alone: application/octet-stream
+  mime 7A 79 08 08 alone: application/octet-stream
+  mime 08 alone: text/plain
+  mime 61 09 09 alone: text/plain
+  mime 7A 79 09 09 alone: text/plain
+  mime 09 alone: text/plain
+  mime 61 0A 0A alone: text/plain
+  mime 7A 79 0A 0A alone: text/plain
+  mime 0A alone: text/plain
+  mime 61 0B 0B alone: application/octet-stream
+  mime 7A 79 0B 0B alone: application/octet-stream
+  mime 0B alone: text/plain
+  mime 61 0C 0C alone: text/plain
+  mime 7A 79 0C 0C alone: text/plain
+  mime 0C alone: text/plain
+  mime 61 0D 0D alone: text/plain
+  mime 7A 79 0D 0D alone: text/plain
+  mime 0D alone: text/plain
+  mime 61 1A 1A alone: application/octet-stream
+  mime 7A 79 1A 1A alone: application/octet-stream
+  mime 1A alone: text/plain
+  mime 61 1B 1B alone: application/octet-stream
+  mime 7A 79 1B 1B alone: application/octet-stream
+  mime 1B alone: text/plain
+  mime 61 1F 1F alone: application/octet-stream
+  mime 7A 79 1F 1F alone: application/octet-stream
+  mime 1F alone: text/plain
+  mime 61 7F 7F alone: text/plain
+  mime 7A 79 7F 7F alone: text/plain
+  mime 7F alone: text/plain
+  mime 61 80 80 alone: text/plain
+  mime 7A 79 80 80 alone: text/plain
+  mime 80 alone: text/plain
+  mime 61 9F 9F alone: text/plain
+  mime 7A 79 9F 9F alone: text/plain
+  mime 9F alone: text/plain
+  mime 61 A0 A0 alone: text/plain
+  mime 7A 79 A0 A0 alone: text/plain
+  mime A0 alone: text/plain
+  mime 61 E4 E4 alone: text/plain
+  mime 7A 79 E4 E4 alone: text/plain
+  mime E4 alone: text/plain
+  mime 61 FF FF alone: text/plain
+  mime 7A 79 FF FF alone: text/plain
+  mime FF alone: text/plain
+  mime 78 78 78 01 20 alone: application/octet-stream
+  mime 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 01 20 alone: application/octet-stream
+  mime 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 01 20 alone: text/plain
+  mime 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 01 20 alone: text/plain
+  mime 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 01 01 20 alone: application/octet-stream
+  mime 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 01 01 20 alone: text/plain
+  mime 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 01 01 20 alone: text/plain
+  mime 78 78 78 78 78 78 78 78 78 78 78 78 78 78 78 FF 01 20 alone: application/octet-stream
+  mime 74 65 78 74 20 3C 3F 78 6D 6C 20 then text: text/xml
+  mime 74 65 78 74 20 3C 63 68 61 6E 6E 65 6C 3E then text: application/x-cdf
+  mime 3C 3F 78 6D 6C 20 3F 3E 3C 68 74 6D 6C 3E then text: text/xml
+  mime 3C 68 74 6D 6C 3E 3C 3F 78 6D 6C 20 then text: text/html
+  mime 47 49 46 38 39 61 3C 68 74 6D 6C 3E then text: text/html
+  mime 3C 63 68 61 6E 6E 65 6C 3E 3C 68 74 6D 6C 3E then text: application/x-cdf
+  mime 3C 68 74 6D 6C 3E 3C 63 68 61 6E 6E 65 6C 3E then text: text/html
+  mime 7B 5C 72 74 66 3C 68 74 6D 6C 3E then text: text/html
+  mime 25 21 3C 68 74 6D 6C 3E then text: text/html
+  mime 62 65 67 69 6E 20 36 3C 68 74 6D 6C 3E then text: text/html
+  mime 74 65 78 74 20 62 65 67 69 6E 20 36 then text: text/plain
+  mime 74 65 78 74 20 25 21 then text: text/plain
+  mime 01 02 3C 68 74 6D 6C 3E then text: text/html
+  mime 3C 3F 78 6D 6C 09 then text: text/xml
+  mime 3C 3F 78 6D 6C 3F 3E then text: text/plain
+  mime 42 4D 76 01 00 00 01 00 00 00 76 00 00 00 28 00 00 00 then bytes: application/octet-stream
+  mime 42 4D 00 00 00 00 00 00 00 00 76 00 00 00 28 00 00 00 then bytes: image/bmp
+  mime 42 4D 76 01 00 00 00 00 00 00 76 00 00 00 29 00 00 00 then bytes: image/bmp
+  mime 42 4D 76 01 00 00 00 00 00 00 76 00 00 00 alone: image/bmp
+  mime 00 00 01 BA then bytes: video/mpeg
+  mime 42 4D 76 01 00 00 00 00 00 00 76 00 00 00 28 00 00 00 then bytes: image/bmp
+  mime.bmp 42 4D 76 01 00 00 00 00 00 00 76 00 00 00 28 00 00 00 then bytes: image/bmp
+  mime 240 in: 3C 68 74 6D 6C 3E then text: text/html
+  mime 250 in: 3C 68 74 6D 6C 3E then text: text/html
+  mime 251 in: 3C 68 74 6D 6C 3E then text: text/plain
+  mime 260 in: 3C 68 74 6D 6C 3E then text: text/plain
+  mime.qq1 74 65 78 74 then text: application/octet-stream
+  mime.qq1 3C 68 74 6D 6C 3E then text: text/html
+  mime.qq1 00 01 02 03 then bytes: application/octet-stream
+  mime.qq1 47 49 46 38 39 61 then bytes: image/gif
+  mime.qq2 74 65 78 74 then text: probe/made-up
+  mime.qq2 00 01 02 03 then bytes: probe/made-up
+  mime.QQ2 47 49 46 38 39 61 then bytes: probe/made-up
+  mime.b.qq2 74 65 78 74 then text: probe/made-up
+BindToObject, C:\PRB\U\a.txt, no callback
+  BindToObject 80004001 null
+BindToObject, C:\PRB\U\a.txt, asynchronous
+  b  QueryInterface IServiceProvider
+  BindToObject 80004001 null
+BindToObject, C:\PRB\U\missing.txt, no callback
+  BindToObject 80004001 null
+BindToObject, C:\PRB\U\missing.txt, asynchronous
+  b  QueryInterface IServiceProvider
+  BindToObject 80004001 null
+BindToObject, C:\PRB\U\m.bin, no callback
+  BindToObject 80004001 null
+BindToObject, C:\PRB\U\m.bin, asynchronous
+  b  QueryInterface IServiceProvider
+  BindToObject 80004001 null
+Resume in OnDataAvailable
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+    Resume 80004001
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+  released, moniker and context left: 0
+  after: stopped, references 1
+More names
+  "b%20c.txt" on C:\PRB\U\page.htm: 00000000: 00000000 "file://C:\PRB\U\b c.txt"
+  "a.txt#part" on C:\PRB\U\page.htm: 00000000: 00000000 "file://C:\PRB\U\a.txt"
+  "a.txt?a=b" on C:\PRB\U\page.htm: 00000000: 00000000 "file://C:\PRB\U\a.txt"
+  "C:\x%20y.txt" on C:\PRB\U\page.htm: 00000000: 00000000 "file://C:\x y.txt"
+  "c:x.txt" on C:\PRB\U\page.htm: 00000000: 00000000 "file://c:x.txt"
+  "//server/x" on C:\PRB\U\page.htm: 00000000: 00000000 "file://\\server\x"
+  "\\server\share\x" on C:\PRB\U\page.htm: 00000000: 00000000 "file://\\server\share\x"
+  "about:blank" on C:\PRB\U\page.htm: 00000000: 00000000 "about:blank"
+  "file:x.txt" on C:\PRB\U\page.htm: 00000000: 00000000 "file://x.txt"
+  " a.txt " on C:\PRB\U\page.htm: 00000000: 00000000 "file://C:\PRB\U\a.txt"
+  "." on C:\PRB\U\page.htm: 00000000: 00000000 "file://C:\PRB\U\"
+  ".." on C:\PRB\U\page.htm: 00000000: 00000000 "file://C:\PRB\"
+  "a.txt" on C:\PRB\U\page.htm?q#p: 00000000: 00000000 "file://C:\PRB\U\a.txt"
+  "a.txt" on C:\PRB\U\page.htm?q/r: 00000000: 00000000 "file://C:\PRB\U\a.txt"
+  "a.txt" on C:\PRB\a b\page.htm: 00000000: 00000000 "file://C:\PRB\a b\a.txt"
+  "a.txt" on C:\PRB\100%25\page.htm: 00000000: 00000000 "file://C:\PRB\100%\a.txt"
+  "\a.txt" on \\server\share\d\x: 00000000: 00000000 "file://\\server\a.txt"
+  "..\..\..\a.txt" on \\server\share\d\x: 00000000: 00000000 "file://\\server\a.txt"
+  "x" on http://a.com/d/e?q#p: 00000000: 00000000 "http://a.com/d/x"
+  "#r" on http://a.com/d/e?q#p: 00000000: 00000000 "http://a.com/d/e?qr"
+  "?r" on http://a.com/d/e?q#p: 00000000: 00000000 "http://a.com/d/e?r"
+  "" on http://a.com/d/e?q#p: 00000000: 00000000 "http://a.com/d/"
+  "b%20c" on http://a.com/d/e: 00000000: 00000000 "http://a.com/d/b%20c"
+  "//b.com/x" on http://a.com/d/e: 00000000: 00000000 "http://b.com/x"
+  "x" on http://a.com: 00000000: 00000000 "http://a.com/x"
+  "x/./y/../z?a/../b" on http://a.com/d/e: 00000000: 00000000 "http://a.com/d/x/z?a/../b"
+  "c.txt" on a/b.txt: 00000000: 00000000 "c.txt"
+  "c.txt" on about:blank: 00000000: 00000000 "about:blankc.txt"
+  "c" on nowhere://a/b: 00000000: 00000000 "nowhere://a/c"
+  "b.txt" on c:a.txt: 00000000: 00000000 "file://c:a.txt\b.txt"
+  "C:\x%20y.txt": 00000000: 00000000 "file://C:\x y.txt"
+  "file:///C:/x%23y%2Fz%zz.txt": 00000000: 00000000 "file://C:\x#y/z%zz.txt"
+  "C:\a\b.txt#p": 00000000: 00000000 "file://C:\a\b.txt#p"
+  "file:///C:/a/b.txt#p": 00000000: 00000000 "file://C:\a\b.txt#p"
+  "file:///C:/a/b.txt?q": 00000000: 00000000 "file://C:\a\b.txt"
+  "C:\a\b.txt?q": 00000000: 00000000 "file://C:\a\b.txt"
+  "http://a.com/b%20c%zz": 00000000: 00000000 "http://a.com/b%20c%zz"
+  "http://User:Pw@A.com:80/B?c=D": 00000000: 00000000 "http://user:Pw@A.com:80/B?c=D"
+  "HTTPS://A.com": 00000000: 00000000 "https://a.com/"
+  "ftp://A.com/../x": 00000000: 00000000 "ftp://a.com/../x"
+  "http:/a": 00000000: 00000000 "http:/a"
+  "http:a": 00000000: 00000000 "http:a"
+  "http://": 00000000: 00000000 "http:///"
+  "file://localhost/C:/a.txt": 00000000: 00000000 "file://C:\a.txt"
+  "file:////server/share/a": 00000000: 00000000 "file://\\server\share\a"
+  "C:": 00000000: 00000000 "file://C:"
+  "C:\": 00000000: 00000000 "file://C:\"
+  "C:\a\..": 00000000: 00000000 "file://C:\"
+  "C:\a\.": 00000000: 00000000 "file://C:\a\"
+  "C:\..\a": 00000000: 00000000 "file://C:\..\a"
+  "C:\a\\b": 00000000: 00000000 "file://C:\a\\b"
+  "C:\a.\b..c": 00000000: 00000000 "file://C:\a.\b..c"
+  "\\server\share\..\..\a": 00000000: 00000000 "file://\\server\..\a"
+  " http://a.com/ ": 00000000: 00000000 "http://a.com/"
+  "/a/../b": 00000000: 00000000 "/b"
+  "a\..\b": 00000000: 00000000 "a\..\b"
+  "MAILTO:Me": 00000000: 00000000 "mailto:Me"
+  "Nowhere://A/../b": 00000000: 00000000 "nowhere://A/../b"
+  "1:x": 00000000: 00000000 "file://1:x"
+  "ab": 00000000: 00000000 "ab"
+  " ": 800401E4 null
+No callback, C:\PRB\U\missing.txt
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+No callback, about:blank
+  BindToStorage 800C0007 null
+  released, moniker and context left: 0
+No callback, a.txt
+  BindToStorage 800C000D null
+  released, moniker and context left: 0
+Asynchronous, IStorage
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnStopBinding 80030050 "(null)", read 0
+  BindToStorage 000401E8 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+Synchronous, IUnknown
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 2; medium tymed 2 release yes
+    file C:\PRB\U\a.txt
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 00000000 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+Synchronous, IStorage
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnStopBinding 80030050 "(null)", read 0
+  BindToStorage 00000000 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+Synchronous, about:blank
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 13 "text/html"
+  b binding OnProgress 30 of 30 status 4 "about:blank"
+  b binding OnProgress 30 of 30 status 6 "about:blank"
+  b binding OnStopBinding 800C0007 "(null)", read 0
+  BindToStorage 00000000 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+Synchronous, http
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 1 "127.0.0.1"
+  b binding OnProgress 0 of 0 status 2 "127.0.0.1"
+  b binding OnProgress 0 of 0 status 1 "127.0.0.1"
+  b binding OnProgress 0 of 0 status 2 "127.0.0.1"
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+No callback, http
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  b  QueryInterface IServiceProvider
+  b  GetBindInfo flags 00000000 size 84 zeroed
+  b  QueryInterface IInternetProtocol
+  b  OnStartBinding reserved FF binding yes
+  b  QueryInterface IInternetProtocol
+  b  OnProgress 0 of 0 status 11 ""
+  b  OnProgress 0 of 0 status 13 "text/plain"
+  b  OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b  OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b  OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b  OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    the stream's AddRef 3
+    its Release 2
+    the owner's AddRef 4, the binding itself
+    its Release 3
+  b  OnStopBinding 00000000 "(null)", read 0
+The stream and its file: BindToStorage 00000000
+  opened to write, not shared: no, error 32
+  opened to write, shared: yes, error 0
+  the stream's AddRef 2
+  its Release 1
+  the last 0
+  then opened to write, not shared: yes, error 0
+A file moniker as the base: 00000000
+  a.txt: 00000000 "a.txt"
+CreateURLMoniker without a URL
+  80070057
+CreateURLMoniker without a place
+  80070057
+BindToStorage without a context
+  untouched
+  80070057
+BindToStorage without a place
+  80070057
+GetDisplayName without a place
+  80070057
+An address on a machine that doesn't answer
+  http://127.0.0.1:81/a.txt
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 1 "127.0.0.1"
+  b binding OnProgress 0 of 0 status 2 "127.0.0.1"
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+HlinkSimpleNavigateToMoniker
+  no moniker 80070057
+  windows before
+  the object: QueryInterface {00000112-0000-0000-C000-000000000046}
+  a page 00000000
+  windows after
+done
+done

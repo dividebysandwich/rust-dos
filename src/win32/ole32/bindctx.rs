@@ -118,6 +118,17 @@ fn parameter(cpu: &mut Cpu, this: u32, key: &[u16]) -> Option<(u32, u32, u32)> {
         .find(|&(node, _, _)| units_at(cpu, node + KEY).as_deref() == Some(key))
 }
 
+/// A new context with `options` at the start of its BIND_OPTS2, the rest 0,
+/// and one reference; also for URLMON's CreateAsyncBindCtx.
+pub(in crate::win32) fn new_context(cpu: &mut Cpu, options: &[u32]) -> Option<u32> {
+    let this = com::new_interface(cpu, dll_index(), vtable("IBindCtx"), 0, EXTRA)?;
+    cpu.bus.guest_write_32(this + REFS, 1);
+    for (i, &value) in options.iter().enumerate() {
+        cpu.bus.guest_write_32(this + OPTIONS + 4 * i as u32, value);
+    }
+    Some(this)
+}
+
 /// CreateBindCtx(reserved, out): a new context with one reference, on
 /// any thread, whether it has initialized COM or not.
 pub fn create_bind_ctx(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
@@ -127,14 +138,10 @@ pub fn create_bind_ctx(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if out == 0 || reserved != 0 {
         return Some(E_INVALIDARG);
     }
-    let Some(this) = com::new_interface(cpu, dll_index(), vtable("IBindCtx"), 0, EXTRA) else {
+    let Some(this) = new_context(cpu, &NEW_OPTIONS) else {
         com::write_out(cpu, out, 0);
         return Some(E_OUTOFMEMORY);
     };
-    cpu.bus.guest_write_32(this + REFS, 1);
-    for (i, value) in NEW_OPTIONS.into_iter().enumerate() {
-        cpu.bus.guest_write_32(this + OPTIONS + 4 * i as u32, value);
-    }
     if !com::write_out(cpu, out, this) {
         com::free_interface(cpu, this);
         return Some(E_INVALIDARG);

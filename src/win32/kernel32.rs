@@ -53,8 +53,8 @@ pub(super) use process::{
 };
 pub(super) use file::{
     CREATE_ALWAYS, CREATE_NEW, FILE_SHARE_READ, FILE_SHARE_WRITE, GENERIC_READ, GENERIC_WRITE,
-    OPEN_ALWAYS, OPEN_EXISTING, TRUNCATE_EXISTING, io_locked, new_file, open_file, open_of,
-    resize_locked,
+    OPEN_ALWAYS, OPEN_EXISTING, TRUNCATE_EXISTING, get_file_time, io_locked, new_file, open_file,
+    open_of, resize_locked,
 };
 
 use super::stubs::{Api, Conv, Dll};

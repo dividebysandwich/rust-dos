@@ -2406,6 +2406,7 @@ CopyMetaFileA
 CloseEnhMetaFile
 GetEnhMetaFilePaletteEntries
 SetWinMetaFileBits
+CreateEnhMetaFileA
 
 DLL OLE32.DLL
 CoInitialize
@@ -4563,6 +4564,7 @@ UnDecorateSymbolName
 ImageNtHeader
 ReBaseImage
 EnumerateLoadedModules
+SearchTreeForFile
 
 DLL WS2_32.DLL
 accept
@@ -7897,6 +7899,68 @@ RasGetEntryPropertiesA
 DLL URLMON.DLL
 DllCanUnloadNow
 DllRegisterServer
+CreateURLMoniker
+RegisterBindStatusCallback
+RevokeBindStatusCallback
+CreateAsyncBindCtx
+HlinkSimpleNavigateToMoniker
+IUrlMoniker_QueryInterface
+IUrlMoniker_AddRef
+IUrlMoniker_Release
+IUrlMoniker_GetClassID
+IUrlMoniker_IsDirty
+IUrlMoniker_Load
+IUrlMoniker_Save
+IUrlMoniker_GetSizeMax
+IUrlMoniker_BindToObject
+IUrlMoniker_BindToStorage
+IUrlMoniker_Reduce
+IUrlMoniker_ComposeWith
+IUrlMoniker_Enum
+IUrlMoniker_IsEqual
+IUrlMoniker_Hash
+IUrlMoniker_IsRunning
+IUrlMoniker_GetTimeOfLastChange
+IUrlMoniker_Inverse
+IUrlMoniker_CommonPrefixWith
+IUrlMoniker_RelativePathTo
+IUrlMoniker_GetDisplayName
+IUrlMoniker_ParseDisplayName
+IUrlMoniker_IsSystemMoniker
+IUrlHolder_QueryInterface
+IUrlHolder_AddRef
+IUrlHolder_Release
+IUrlHolder_OnStartBinding
+IUrlHolder_GetPriority
+IUrlHolder_OnLowResource
+IUrlHolder_OnProgress
+IUrlHolder_OnStopBinding
+IUrlHolder_GetBindInfo
+IUrlHolder_OnDataAvailable
+IUrlHolder_OnObjectAvailable
+IUrlBinding_QueryInterface
+IUrlBinding_AddRef
+IUrlBinding_Release
+IUrlBinding_Abort
+IUrlBinding_Suspend
+IUrlBinding_Resume
+IUrlBinding_SetPriority
+IUrlBinding_GetPriority
+IUrlBinding_GetBindResult
+IUrlStream_QueryInterface
+IUrlStream_AddRef
+IUrlStream_Release
+IUrlStream_Read
+IUrlStream_Write
+IUrlStream_Seek
+IUrlStream_SetSize
+IUrlStream_CopyTo
+IUrlStream_Commit
+IUrlStream_Revert
+IUrlStream_LockRegion
+IUrlStream_UnlockRegion
+IUrlStream_Stat
+IUrlStream_Clone
 
 DLL CTL3D32.DLL
 Ctl3dGetVer

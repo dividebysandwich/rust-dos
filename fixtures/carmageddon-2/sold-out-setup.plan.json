@@ -1,0 +1,453 @@
+{
+  "cycles": 150000,
+  "start_time": "1998-10-19 12:00:00",
+  "click_settle_ms": 50,
+  "drives": {
+    "C": {
+      "arg": "empty",
+      "how": "overlay"
+    },
+    "D": {
+      "arg": "disc",
+      "how": "read-only",
+      "options": "cdrom"
+    }
+  },
+  "setups": {
+    "sold-out-setup": {
+      "window": "none",
+      "renderer": [
+        "video.voodoo.opengl",
+        false
+      ],
+      "answers": {
+        "/api/status": [
+          "program",
+          "video.width",
+          "video.height"
+        ]
+      }
+    }
+  },
+  "stops": [
+    {
+      "ms": 1000,
+      "input": [
+        {
+          "type": "wait_frame",
+          "hash": "ebeeeda84f33188cbc9a648d",
+          "label": "problems",
+          "timeout_ms": 60000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "problems",
+        "ms": 3000,
+        "limit_ms": 90000
+      },
+      "shot": "problems",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 474,
+          "y": 338,
+          "hold_ms": 120
+        },
+        {
+          "type": "wait_frame",
+          "hash": "d4ac9571b45fe889af49fcb2",
+          "label": "exit-programs",
+          "timeout_ms": 30000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "exit-programs",
+        "ms": 500,
+        "limit_ms": 120000
+      },
+      "shot": "exit-programs",
+      "input": [
+        {
+          "type": "key",
+          "key": "enter"
+        },
+        {
+          "type": "wait_frame",
+          "hash": "988be99bbbc3e6abdb997e5d",
+          "label": "language",
+          "timeout_ms": 30000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "language",
+        "ms": 1000,
+        "limit_ms": 150000
+      },
+      "shot": "language",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 270,
+          "y": 307,
+          "hold_ms": 120
+        },
+        {
+          "type": "wait_frame",
+          "hash": "e0cc4f749fb81c6d01f5e897",
+          "label": "english",
+          "timeout_ms": 30000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "english",
+        "ms": 1000,
+        "limit_ms": 160000
+      },
+      "shot": "english",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 309,
+          "y": 402,
+          "hold_ms": 120
+        },
+        {
+          "type": "wait_frame",
+          "hash": "3cccf51ce5ad5f94aeb9ea92",
+          "label": "shockwave",
+          "timeout_ms": 30000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "shockwave",
+        "ms": 500,
+        "limit_ms": 200000
+      },
+      "shot": "shockwave",
+      "input": [
+        {
+          "type": "key",
+          "key": "enter"
+        },
+        {
+          "type": "wait_frame",
+          "hash": "5b752ac62980e43c05744c4c",
+          "label": "shockwave-done",
+          "timeout_ms": 60000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "shockwave-done",
+        "ms": 500,
+        "limit_ms": 260000
+      },
+      "shot": "shockwave-done",
+      "input": [
+        {
+          "type": "key",
+          "key": "enter"
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "shockwave-done",
+        "ms": 50000,
+        "limit_ms": 320000
+      },
+      "shot": "menu",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 68,
+          "y": 78,
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "shockwave-done",
+        "ms": 66000,
+        "limit_ms": 340000
+      },
+      "shot": "install-page",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 574,
+          "y": 503,
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "shockwave-done",
+        "ms": 76000,
+        "limit_ms": 350000
+      },
+      "shot": "assistance",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 436,
+          "y": 329,
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "shockwave-done",
+        "ms": 86000,
+        "limit_ms": 360000
+      },
+      "shot": "help-hint",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 400,
+          "y": 330,
+          "hold_ms": 120
+        },
+        {
+          "type": "wait_frame",
+          "hash": "e7c0eabcf16b71adc04be670",
+          "label": "welcome",
+          "timeout_ms": 60000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "welcome",
+        "ms": 500,
+        "limit_ms": 420000
+      },
+      "shot": "welcome",
+      "input": [
+        {
+          "type": "key",
+          "key": "enter"
+        },
+        {
+          "type": "wait_frame",
+          "hash": "196672245ef7bc9191cebd6d",
+          "label": "folder",
+          "timeout_ms": 30000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "folder",
+        "ms": 500,
+        "limit_ms": 450000
+      },
+      "shot": "folder",
+      "input": [
+        {
+          "type": "key",
+          "key": "enter"
+        },
+        {
+          "type": "wait_frame",
+          "hash": "3d192b5afc8283d6c914328c",
+          "label": "quicktime",
+          "timeout_ms": 120000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "quicktime",
+        "ms": 500,
+        "limit_ms": 570000
+      },
+      "shot": "quicktime",
+      "input": [
+        {
+          "type": "key",
+          "key": "n"
+        },
+        {
+          "type": "wait_frame",
+          "hash": "6348c64cf121f9c92d47b3ec",
+          "label": "directx",
+          "timeout_ms": 30000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "directx",
+        "ms": 500,
+        "limit_ms": 600000
+      },
+      "shot": "directx",
+      "input": [
+        {
+          "type": "key",
+          "key": "n"
+        },
+        {
+          "type": "wait",
+          "ms": 5000
+        },
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 321,
+          "y": 263,
+          "hold_ms": 120
+        },
+        {
+          "type": "wait_frame",
+          "hash": "68da8b1289eb61478d64ad73",
+          "label": "complete",
+          "timeout_ms": 30000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "complete",
+        "ms": 500,
+        "limit_ms": 640000
+      },
+      "shot": "complete",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 495,
+          "y": 455,
+          "hold_ms": 120
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "complete",
+        "ms": 10000,
+        "limit_ms": 650000
+      },
+      "shot": "menu-again",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 65,
+          "y": 369,
+          "hold_ms": 120
+        },
+        {
+          "type": "wait_text",
+          "text": "D:\\>",
+          "label": "prompt",
+          "timeout_ms": 30000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "prompt",
+        "ms": 500,
+        "limit_ms": 690000
+      },
+      "shot": "prompt",
+      "input": [
+        {
+          "type": "type",
+          "text": "C:\n"
+        },
+        {
+          "type": "type",
+          "text": "cd \"\\Program Files\\Carmageddon II Carpocalypse Now\"\n"
+        },
+        {
+          "type": "type",
+          "text": "CARMA2.EXE\n"
+        },
+        {
+          "type": "wait_frame",
+          "hash": "e97bcaa8b01b889502172a3f",
+          "label": "launcher",
+          "timeout_ms": 30000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "launcher",
+        "ms": 500,
+        "limit_ms": 730000
+      },
+      "shot": "launcher",
+      "input": [
+        {
+          "type": "mouse",
+          "action": "click",
+          "x": 458,
+          "y": 310,
+          "hold_ms": 120
+        },
+        {
+          "type": "wait_frame",
+          "hash": "44b48aa0a910802ce1c00b3c",
+          "label": "logo-film",
+          "timeout_ms": 40000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "logo-film",
+        "ms": 2500,
+        "limit_ms": 780000
+      },
+      "shot": "logo-film",
+      "input": [
+        {
+          "type": "key",
+          "key": "esc",
+          "hold_ms": 1200
+        },
+        {
+          "type": "wait_frame",
+          "hash": "9edc699a5afa37cc7b397f59",
+          "label": "race-select",
+          "timeout_ms": 40000
+        }
+      ]
+    },
+    {
+      "after": {
+        "wait": "race-select",
+        "ms": 500,
+        "limit_ms": 830000
+      },
+      "shot": "race-select"
+    }
+  ]
+}

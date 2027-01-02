@@ -945,7 +945,7 @@ pub(super) fn get_file_information_by_handle(cpu: &mut Cpu, args: &[u32]) -> Opt
 
 /// GetFileTime(handle, created, accessed, written): the file's one DOS
 /// time, for each that isn't NULL.
-pub(super) fn get_file_time(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+pub(in crate::win32) fn get_file_time(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(open) = open_or_fail(cpu, args[0]) else {
         return Some(FALSE);
     };

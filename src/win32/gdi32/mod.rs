@@ -2084,6 +2084,7 @@ static APIS: &[Api] = &[
         record::get_enh_meta_file_palette_entries,
     ),
     stdcall("SetWinMetaFileBits", 416, 4, convert::set_win_meta_file_bits),
+    stdcall("CreateEnhMetaFileA", 147, 4, record::create_enh_meta_file),
 ];
 
 crate::state_fields!(Pen {
