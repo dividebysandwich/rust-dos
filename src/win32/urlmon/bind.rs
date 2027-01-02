@@ -17,7 +17,7 @@ use crate::win32::com::{
     IID_IUNKNOWN, S_OK,
 };
 use crate::win32::kernel32::{self, files};
-use crate::win32::ole32::{self, storage, stream::IID_ISTREAM};
+use crate::win32::ole32::{storage, stream::IID_ISTREAM};
 use crate::win32::registry::{self, HKEY_CLASSES_ROOT};
 use crate::win32::task::{self, Next, Task};
 use crate::win32::user32;
@@ -28,6 +28,8 @@ const MK_E_SYNTAX: u32 = 0x8004_01E4;
 /// ERROR_FILE_NOT_FOUND, by itself and as an HRESULT.
 const FILE_NOT_FOUND: u32 = 2;
 const HR_FILE_NOT_FOUND: u32 = 0x8007_0002;
+/// ERROR_INVALID_PARAMETER.
+const INVALID_PARAMETER: u32 = 87;
 /// WININET's errors for a name without an address and for a server that
 /// doesn't answer.
 const INTERNET_NAME_NOT_RESOLVED: u32 = 12007;
@@ -64,24 +66,34 @@ const IID_SCRIPT: Guid = Guid::new(
 );
 
 // The protocols' classes, which GetBindResult gives with an error.
-const CLSID_FILE_PROTOCOL: Guid = Guid::new(
-    0x79EA_C9E7,
-    0xBAF9,
-    0x11CE,
-    [0x8C, 0x82, 0x00, 0xAA, 0x00, 0x4B, 0xA9, 0x0B],
-);
-const CLSID_HTTP_PROTOCOL: Guid = Guid::new(
-    0x79EA_C9E2,
-    0xBAF9,
-    0x11CE,
-    [0x8C, 0x82, 0x00, 0xAA, 0x00, 0x4B, 0xA9, 0x0B],
-);
-const CLSID_ABOUT_PROTOCOL: Guid = Guid::new(
-    0x3050_F406,
-    0x98B5,
-    0x11CF,
-    [0xBB, 0x82, 0x00, 0xAA, 0x00, 0xBD, 0xCE, 0x0B],
-);
+const CLSID_FILE_PROTOCOL: Guid = own_protocol(0xE7);
+const CLSID_HTTP_PROTOCOL: Guid = own_protocol(0xE2);
+const CLSID_FTP_PROTOCOL: Guid = own_protocol(0xE3);
+const CLSID_GOPHER_PROTOCOL: Guid = own_protocol(0xE4);
+const CLSID_HTTPS_PROTOCOL: Guid = own_protocol(0xE5);
+const CLSID_ABOUT_PROTOCOL: Guid = page_protocol(0x3050_F406);
+const CLSID_SCRIPT_PROTOCOL: Guid = page_protocol(0x3050_F3B2);
+const CLSID_RESOURCE_PROTOCOL: Guid = page_protocol(0x3050_F3BC);
+
+/// One of URLMON's own protocols, which are numbered in a row.
+const fn own_protocol(number: u32) -> Guid {
+    Guid::new(
+        0x79EA_C900 + number,
+        0xBAF9,
+        0x11CE,
+        [0x8C, 0x82, 0x00, 0xAA, 0x00, 0x4B, 0xA9, 0x0B],
+    )
+}
+
+/// One of MSHTML's protocols.
+const fn page_protocol(first: u32) -> Guid {
+    Guid::new(
+        first,
+        0x98B5,
+        0x11CF,
+        [0xBB, 0x82, 0x00, 0xAA, 0x00, 0xBD, 0xCE, 0x0B],
+    )
+}
 
 // Places in IBindStatusCallback's vtable.
 const ON_START_BINDING: u32 = 3;
@@ -136,13 +148,15 @@ const BLANK: u32 = 1;
 const SERVER: u32 = 2;
 /// A scheme that no one handles.
 const UNKNOWN: u32 = 3;
-/// A server for FTP or Gopher.
-const CLOSED: u32 = 4;
+const FTP: u32 = 4;
 const SCRIPT: u32 = 5;
 const MAIL: u32 = 6;
 const RESOURCE: u32 = 7;
 /// A server's scheme without a server.
 const NO_SERVER: u32 = 8;
+const GOPHER: u32 = 9;
+/// An HTTPS server.
+const SECURE: u32 = 10;
 
 // The task's variables, after its function.
 const CONTEXT: usize = 1;
@@ -214,7 +228,8 @@ const STOPPED: u16 = 16;
 const RELEASED: u16 = 17;
 const ASKED_SCRIPT: u16 = 18;
 const LET_GO_SCRIPT: u16 = 19;
-const FREED_INFO: u16 = 20;
+const FREED_DATA: u16 = 20;
+const FREED_INFO: u16 = 21;
 
 /// Where the address `name` goes, and the file's path or the server's name.
 fn place(name: &str) -> (u32, &str) {
@@ -230,9 +245,11 @@ fn place(name: &str) -> (u32, &str) {
         "http" | "https" if rest.starts_with("//") => {
             let host = rest[2..].split(['/', '?', '#']).next().unwrap_or("");
             let host = host.rsplit('@').next().unwrap_or("");
-            (SERVER, host.split(':').next().unwrap_or(""))
+            let place = if scheme == "http" { SERVER } else { SECURE };
+            (place, host.split(':').next().unwrap_or(""))
         }
-        "ftp" | "gopher" if rest.starts_with("//") => (CLOSED, ""),
+        "ftp" if rest.starts_with("//") => (FTP, ""),
+        "gopher" if rest.starts_with("//") => (GOPHER, ""),
         "http" | "https" | "ftp" | "gopher" => (NO_SERVER, ""),
         "javascript" => (SCRIPT, ""),
         "mailto" => (MAIL, ""),
@@ -247,12 +264,12 @@ fn place(name: &str) -> (u32, &str) {
 fn ending(place: u32, later: u32) -> Option<(u32, u32, u32)> {
     let all = |hr| Some((hr, hr, hr));
     match place {
-        CLOSED => all(INET_E_OBJECT_NOT_FOUND),
+        FTP | GOPHER => all(INET_E_OBJECT_NOT_FOUND),
         // No resource is looked for in a module.
         RESOURCE => all(HR_FILE_NOT_FOUND),
         SCRIPT => all(E_NOINTERFACE),
         NO_SERVER => Some((S_OK, MK_E_SYNTAX, MK_E_SYNTAX)),
-        // Without a mail program to start, as in the probe.
+        // No mail program is started.
         MAIL => Some((S_OK, later, E_FAIL)),
         _ => None,
     }
@@ -390,7 +407,7 @@ fn alone(cpu: &mut Cpu, t: &mut Task) -> Next {
     let hr = match (t.var(WANTED), t.var(PLACE)) {
         (NOTHING, _) => E_INVALIDARG,
         (_, BLANK) => INET_E_DATA_NOT_AVAILABLE,
-        (_, SERVER) => INET_E_RESOURCE_NOT_FOUND,
+        (_, SERVER | SECURE) => INET_E_RESOURCE_NOT_FOUND,
         (wanted, LOCAL) => match open(cpu, t) {
             Err(error) => error,
             Ok(()) if wanted == FILE => E_FAIL,
@@ -416,28 +433,35 @@ fn finish(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
     release(cpu, &[t.var(BINDING)]);
     if t.var(INFORMED) != 0 {
         t.set(INFORMED, 0);
-        if let Some(next) = free_info(cpu, t) {
-            return next;
-        }
+        return free_info(cpu, t);
     }
     let_go_of_holder(cpu, t)
 }
 
-/// Free what GetBindInfo gave, as Windows does once the binding is over:
-/// the text for the address, and the data to send, which its owner frees
-/// if it has one.
-fn free_info(cpu: &mut Cpu, t: &Task) -> Option<Next> {
+/// Free the data to send that GetBindInfo gave, which its owner frees if it
+/// has one, and release pUnk, as Windows does however the binding ends. The
+/// two strings stay, as there.
+fn free_info(cpu: &mut Cpu, t: &Task) -> Next {
     let at = t.scratch + S_BINDINFO;
-    let [extra, tymed, data, owner] =
-        [4, 8, 12, 16].map(|offset| cpu.bus.guest_read_32(at + offset));
-    ole32::task_free(cpu, extra);
+    let [tymed, data, owner] = [8, 12, 16].map(|offset| cpu.bus.guest_read_32(at + offset));
     if owner != 0 {
-        return Some(method(cpu, owner, RELEASE, &[], FREED_INFO));
+        return method(cpu, owner, RELEASE, &[], FREED_DATA);
     }
     if tymed == TYMED_HGLOBAL && data != 0 {
         kernel32::global_free(cpu, data);
     }
-    None
+    free_unknown(cpu, t)
+}
+
+fn free_unknown(cpu: &mut Cpu, t: &Task) -> Next {
+    const UNKNOWN_FIELD: u32 = 76;
+    match cpu
+        .bus
+        .guest_read_32(t.scratch + S_BINDINFO + UNKNOWN_FIELD)
+    {
+        0 => let_go_of_holder(cpu, t),
+        unknown => method(cpu, unknown, RELEASE, &[], FREED_INFO),
+    }
 }
 
 fn let_go_of_holder(cpu: &mut Cpu, t: &Task) -> Next {
@@ -451,15 +475,23 @@ fn let_go_of_holder(cpu: &mut Cpu, t: &Task) -> Next {
 /// OnStopBinding with `hr`; BindToStorage returns `result`.
 fn stop(cpu: &mut Cpu, t: &mut Task, hr: u32, result: u32) -> Next {
     t.set(RESULT, result);
+    let no_server = match t.var(ADDRESS) {
+        0 => INTERNET_NAME_NOT_RESOLVED,
+        _ => INTERNET_CANNOT_CONNECT,
+    };
     let (class, error) = match t.var(PLACE) {
         _ if hr == S_OK => (GUID_NULL, S_OK),
         // OnStartBinding refused.
-        _ if t.step == STARTED => (GUID_NULL, hr),
+        _ if t.step == STARTED => (GUID_NULL, result),
         LOCAL if hr == INET_E_RESOURCE_NOT_FOUND => (CLSID_FILE_PROTOCOL, FILE_NOT_FOUND),
         LOCAL => (CLSID_FILE_PROTOCOL, hr),
         BLANK => (CLSID_ABOUT_PROTOCOL, hr),
-        SERVER if t.var(ADDRESS) == 0 => (CLSID_HTTP_PROTOCOL, INTERNET_NAME_NOT_RESOLVED),
-        SERVER => (CLSID_HTTP_PROTOCOL, INTERNET_CANNOT_CONNECT),
+        SERVER => (CLSID_HTTP_PROTOCOL, no_server),
+        SECURE => (CLSID_HTTPS_PROTOCOL, no_server),
+        FTP => (CLSID_FTP_PROTOCOL, INTERNET_CANNOT_CONNECT),
+        GOPHER => (CLSID_GOPHER_PROTOCOL, INVALID_PARAMETER),
+        SCRIPT => (CLSID_SCRIPT_PROTOCOL, hr),
+        RESOURCE => (CLSID_RESOURCE_PROTOCOL, hr),
         _ => (GUID_NULL, hr),
     };
     let binding = t.var(BINDING);
@@ -567,7 +599,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 LOCAL if name::has_drive(path) => path.replacen('|', ":", 1),
                 _ => path.to_string(),
             };
-            if place == SERVER {
+            if matches!(place, SERVER | SECURE) {
                 t.set(
                     ADDRESS,
                     match path.parse::<std::net::Ipv4Addr>() {
@@ -603,7 +635,10 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             method(cpu, callback, GET_BIND_INFO, &args, GOT_INFO)
         }
         GOT_INFO if failed(value) => finish(cpu, t, value),
-        GOT_INFO if t.var(WANTED) == NOTHING => finish(cpu, t, E_INVALIDARG),
+        GOT_INFO if t.var(WANTED) == NOTHING => {
+            t.set(INFORMED, 1);
+            finish(cpu, t, E_INVALIDARG)
+        }
         GOT_INFO => {
             t.set(FLAGS, cpu.bus.guest_read_32(s + S_BINDF));
             t.set(INFORMED, 1);
@@ -641,7 +676,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 set_type(cpu, t, "text/html");
                 progress(cpu, t, 0, MIMETYPEAVAILABLE, S_MIME, SAID_TYPE)
             }
-            SERVER => progress(cpu, t, 0, FINDINGRESOURCE, t.var(PATH), FOUND_SERVER),
+            SERVER | SECURE => progress(cpu, t, 0, FINDINGRESOURCE, t.var(PATH), FOUND_SERVER),
             SCRIPT => {
                 cpu.bus.guest_write_32(s + S_POINTER, 0);
                 IID_SCRIPT.write(cpu, s + S_IID);
@@ -680,9 +715,14 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         FOUND_SERVER if t.var(ADDRESS) != 0 => {
             progress(cpu, t, 0, CONNECTING, t.var(ADDRESS), TRIED_SERVER)
         }
-        // Windows tries a server twice that is given by its IP address,
-        // unless the binding is asynchronous.
-        TRIED_SERVER if later == S_OK && t.var(ADDRESS) == t.var(PATH) && t.var(TRIES) == 0 => {
+        // Windows tries an HTTP server twice that is given by its IP
+        // address, unless the binding is asynchronous.
+        TRIED_SERVER
+            if t.var(PLACE) == SERVER
+                && later == S_OK
+                && t.var(ADDRESS) == t.var(PATH)
+                && t.var(TRIES) == 0 =>
+        {
             t.set(TRIES, 1);
             progress(cpu, t, 0, FINDINGRESOURCE, t.var(PATH), FOUND_SERVER)
         }
@@ -694,6 +734,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let result = t.var(RESULT);
             finish(cpu, t, result)
         }
+        FREED_DATA => free_unknown(cpu, t),
         FREED_INFO => let_go_of_holder(cpu, t),
         _ => Next::Done(t.var(RESULT)),
     }
@@ -776,9 +817,8 @@ pub fn get_priority(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// GetBindResult(this, protocol, result, text, reserved): E_INVALIDARG for
 /// a reserved argument that isn't null. Else the protocol's class and its
 /// error, from just before OnStopBinding on, and zeros until then or where
-/// the binding ends well. There is no text. The logs have no value for an
-/// FTP or Gopher server, a folder, a storage's error, or a name without an
-/// address, for which WININET's documented error is given.
+/// the binding ends well or OnStartBinding refuses, where the error is what
+/// it gave. There is no text.
 pub fn get_bind_result(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[this, protocol, result, text, reserved] = args else {
         unreachable!()
@@ -806,7 +846,8 @@ mod tests {
         assert_eq!(place("http://user:Pw@a.com:81/b"), (SERVER, "a.com"));
         assert_eq!(place("about:blank"), (BLANK, "blank"));
         assert_eq!(place("http:a"), (NO_SERVER, ""));
-        assert_eq!(place("ftp://a.com/b"), (CLOSED, ""));
+        assert_eq!(place("ftp://a.com/b"), (FTP, ""));
+        assert_eq!(place("https://a.com/b"), (SECURE, "a.com"));
         assert_eq!(place("mailto:someone"), (MAIL, ""));
         for unknown in ["a.txt", "nowhere://a/b"] {
             assert_eq!(place(unknown), (UNKNOWN, ""), "{unknown}");

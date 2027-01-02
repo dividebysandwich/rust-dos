@@ -44,8 +44,11 @@ What Windows 98 SE does with a local file:
 - IUnknown instead of IStream gives a file's path (TYMED_FILE), and
   IStorage the storage of a compound file.
 - GetBindResult gives zeros while all goes well, and from just before
-  OnStopBinding on the protocol's class and the system's error: 2 for a
-  file that isn't there.
+  OnStopBinding on the protocol's class and its error, such as 2 for a
+  file that isn't there. Where OnStartBinding refuses, the class stays
+  zero and the error is what it gave.
+- However the binding ends, GetBindInfo's data to send is freed, or its
+  owner released, and pUnk is released. szExtraInfo and szCustomVerb stay.
 - A stream's Clone starts at the file's start. Its size is the file's at
   the moment of the call.
 
@@ -54,7 +57,8 @@ Where the built-in Windows differs:
 - An address on a server, `mailto:` and other addresses end while
   BindToStorage runs. Windows returns MK_S_ASYNCHRONOUS to an asynchronous
   callback, and the end comes from the message loop. For HTTP Windows also
-  asks the callback for IInternetBindInfo and IHttpNegotiate.
+  asks the callback for IInternetBindInfo and IHttpNegotiate, and for FTP,
+  Gopher and `mailto:` for the first.
 - The callback's IInternetProtocol and the one that its IServiceProvider
   has aren't used. Windows binds through the first and asks for the
   second.
@@ -64,7 +68,8 @@ Where the built-in Windows differs:
 - The moniker has no IMarshal and IROTData, the binding no IServiceProvider
   and IInternetBindInfo, and the callback's holder no IServiceProvider,
   IHttpNegotiate and IAuthenticate.
-- In OnDataAvailable the binding has fewer references than Windows' has.
+- In OnDataAvailable the medium's owner is the binding, and another object
+  on Windows, where the binding has more references.
 - CreateAsyncBindCtxEx and CreateFormatEnumerator aren't there.
 - ComposeWith another kind of moniker gives E_NOTIMPL, where Windows makes
   a generic composite.

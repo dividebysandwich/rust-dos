@@ -683,6 +683,195 @@ Dots
   ftp://a.com/b/./c/.. 00000000 "ftp://a.com/b/"
   http://a.com/b/../../c 00000000 "http://a.com/c"
   ftp://a.com/b/../../c 00000000 "ftp://a.com/c"
+What is left of a BINDINFO
+C:\PRB\U\a.txt, OnStartBinding gives 00000000
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+  left: szExtraInfo 1, szCustomVerb 1, the data's size 0, pUnk's references 9 of 10
+C:\PRB\U\missing.txt, OnStartBinding gives 00000000
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+  left: szExtraInfo 1, szCustomVerb 1, the data's size 0, pUnk's references 9 of 10
+C:\PRB\U\a.txt, OnStartBinding gives 80004004
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding OnStopBinding 80004004 "(null)", read 0
+  BindToStorage 80004004 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+  left: szExtraInfo 1, szCustomVerb 1, the data's size 0, pUnk's references 9 of 10
+nowhere://a/b, OnStartBinding gives 00000000
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  BindToStorage 800C000D null
+  released, moniker and context left: 0
+  after: not stopped, references 1
+  left: szExtraInfo 1, szCustomVerb 1, the data's size 0, pUnk's references 9 of 10
+C:\PRB\U\a.txt, OnStartBinding gives 00000000, an odd interface
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  BindToStorage 80070057 null
+  released, moniker and context left: 0
+  after: not stopped, references 1
+  left: szExtraInfo 1, szCustomVerb 1, the data's size 0, pUnk's references 9 of 10
+GetBindResult of other addresses
+https://127.0.0.1:81/a, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface IInternetBindInfo
+  b binding QueryInterface IHttpNegotiate
+  b binding OnProgress 0 of 0 status 1 "127.0.0.1"
+  b binding OnProgress 0 of 0 status 2 "127.0.0.1"
+  before OnStopBinding's end
+    GetBindResult 00000000 {79EAC9E5-BAF9-11CE-8C82-00AA004BA90B} 00002EFD no text
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+http://no-such-host.invalid/a, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface IHttpNegotiate
+  b binding OnProgress 0 of 0 status 1 "no-such-host.invalid"
+  before OnStopBinding's end
+    GetBindResult 00000000 {79EAC9E2-BAF9-11CE-8C82-00AA004BA90B} 00002EE7 no text
+  b binding OnStopBinding 800C0005 "(null)", read 0
+  BindToStorage 800C0005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+ftp://127.0.0.1/a, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  before OnStopBinding's end
+    GetBindResult 00000000 {79EAC9E3-BAF9-11CE-8C82-00AA004BA90B} 00002EFD no text
+  b binding OnStopBinding 800C0006 "(null)", read 0
+  BindToStorage 800C0006 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+gopher://127.0.0.1/a, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  before OnStopBinding's end
+    GetBindResult 00000000 IInternetProtocol 00000057 no text
+  b binding OnStopBinding 800C0006 "(null)", read 0
+  BindToStorage 800C0006 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+javascript:1, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding QueryInterface {86D52E11-94A8-11D0-82AF-00C04FD5AE38}
+  before OnStopBinding's end
+    GetBindResult 00000000 {3050F3B2-98B5-11CF-BB82-00AA00BDCE0B} 80004002 no text
+  b binding OnStopBinding 80004002 "(null)", read 0
+  BindToStorage 80004002 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+res://nothing/a, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  before OnStopBinding's end
+    GetBindResult 00000000 {3050F3BC-98B5-11CF-BB82-00AA00BDCE0B} 80070002 no text
+  b binding OnStopBinding 80070002 "(null)", read 0
+  BindToStorage 80070002 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  before OnStopBinding's end
+    GetBindResult 00000000 {79EAC9E7-BAF9-11CE-8C82-00AA004BA90B} 800C0015 no text
+  b binding OnStopBinding 800C0015 "(null)", read 0
+  BindToStorage 800C0015 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+C:\PRB\U\a.txt, IStorage, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  before OnStopBinding's end
+    GetBindResult 00000000 {79EAC9E7-BAF9-11CE-8C82-00AA004BA90B} 80030050 no text
+  b binding OnStopBinding 80030050 "(null)", read 0
+  BindToStorage 00000000 null
+  released, moniker and context left: 0
+  after: stopped, references 1
+OnStartBinding gives E_FAIL
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 00000000 no text
+  before OnStopBinding's end
+    GetBindResult 00000000 {00000000-0000-0000-0000-000000000000} 80004005 no text
+  b binding OnStopBinding 800C0008 "(null)", read 0
+  BindToStorage 80004005 null
+  released, moniker and context left: 0
+  after: stopped, references 1
 http://no-such-host.invalid/a, IStream, flags 0
   b  QueryInterface IServiceProvider
   b binding GetBindInfo flags 00000000 size 84 zeroed
@@ -1141,8 +1330,8 @@ HlinkSimpleNavigateToMoniker C:\PRB\U\page.htm, part, no object, a callback
     running: PSTORES.EXE
     running: MSOOBE.EXE
     running: MSOOBE.EXE
-    running: MSOOBE.EXE
     running: TAPISRV.EXE
+    running: MSOOBE.EXE
     running: RNAAPP.EXE
     running: URLMK2.EXE
     running: IEXPLORE.EXE
@@ -1170,8 +1359,8 @@ HlinkSimpleNavigateToMoniker C:\PRB\U\small.txt, no place, no object, no callbac
     running: PSTORES.EXE
     running: MSOOBE.EXE
     running: MSOOBE.EXE
-    running: MSOOBE.EXE
     running: TAPISRV.EXE
+    running: MSOOBE.EXE
     running: RNAAPP.EXE
     running: IEXPLORE.EXE
     running: URLMK2.EXE
@@ -1200,8 +1389,8 @@ HlinkSimpleNavigateToMoniker C:\PRB\U\prog.exe, no place, no object, no callback
     running: PSTORES.EXE
     running: MSOOBE.EXE
     running: MSOOBE.EXE
-    running: MSOOBE.EXE
     running: TAPISRV.EXE
+    running: MSOOBE.EXE
     running: RNAAPP.EXE
     running: IEXPLORE.EXE
     running: IEXPLORE.EXE
@@ -1230,8 +1419,8 @@ HlinkSimpleNavigateToMoniker C:\PRB\U\missing.htm, no place, no object, no callb
     running: PSTORES.EXE
     running: MSOOBE.EXE
     running: MSOOBE.EXE
-    running: MSOOBE.EXE
     running: TAPISRV.EXE
+    running: MSOOBE.EXE
     running: RNAAPP.EXE
     running: IEXPLORE.EXE
     running: IEXPLORE.EXE
@@ -1261,13 +1450,81 @@ HlinkSimpleNavigateToMoniker nowhere://a/b, no place, no object, no callback
     running: PSTORES.EXE
     running: MSOOBE.EXE
     running: MSOOBE.EXE
-    running: MSOOBE.EXE
     running: TAPISRV.EXE
+    running: MSOOBE.EXE
     running: RNAAPP.EXE
     running: IEXPLORE.EXE
     running: IEXPLORE.EXE
     running: URLMK2.EXE
     running: IEXPLORE.EXE
+HlinkSimpleNavigateToMoniker file:///C:/PRB/U/page.htm#part, no place, no object, no callback
+  00000000
+  a window: Shell_TrayWnd ""
+  a window: IEFrame "A page - Microsoft Internet Explorer"
+  a window: IEFrame "Invalid syntax error - Microsoft Internet Explorer"
+  a window: IEFrame "C:\PRB\U\small.txt"
+  a window: IEFrame "A page - Microsoft Internet Explorer"
+  a window: MSOBMAIN_AppWindow ""
+  a window: MSOBMAIN_AppWindow ""
+  a window: MSOBMAIN_AppWindow ""
+  a window: WL98CLASS "Welcome to Windows 98"
+  a window: Progman "Program Manager"
+    running: KERNEL32.DLL
+    running: MSGSRV32.EXE
+    running: MPREXE.EXE
+    running: mmtask.tsk
+    running: MSTASK.EXE
+    running: EXPLORER.EXE
+    running: URLMK2.EXE
+    running: WELCOME.EXE
+    running: TASKMON.EXE
+    running: SYSTRAY.EXE
+    running: WMIEXE.EXE
+    running: PSTORES.EXE
+    running: MSOOBE.EXE
+    running: MSOOBE.EXE
+    running: TAPISRV.EXE
+    running: MSOOBE.EXE
+    running: RNAAPP.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: URLMK2.EXE
+    running: IEXPLORE.EXE
+HlinkSimpleNavigateToMoniker file:///C:/PRB/U/missing.htm#part, no place, no object, no callback
+  80004005
+  a window: Shell_TrayWnd ""
+  a window: IEFrame "A page - Microsoft Internet Explorer"
+  a window: IEFrame "Invalid syntax error - Microsoft Internet Explorer"
+  a window: IEFrame "C:\PRB\U\small.txt"
+  a window: IEFrame "A page - Microsoft Internet Explorer"
+  a window: MSOBMAIN_AppWindow ""
+  a window: MSOBMAIN_AppWindow ""
+  a window: MSOBMAIN_AppWindow ""
+  a window: WL98CLASS "Welcome to Windows 98"
+  a window: Progman "Program Manager"
+    running: KERNEL32.DLL
+    running: MSGSRV32.EXE
+    running: MPREXE.EXE
+    running: mmtask.tsk
+    running: MSTASK.EXE
+    running: EXPLORER.EXE
+    running: URLMK2.EXE
+    running: WELCOME.EXE
+    running: TASKMON.EXE
+    running: SYSTRAY.EXE
+    running: WMIEXE.EXE
+    running: PSTORES.EXE
+    running: MSOOBE.EXE
+    running: MSOOBE.EXE
+    running: TAPISRV.EXE
+    running: MSOOBE.EXE
+    running: RNAAPP.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: IEXPLORE.EXE
+    running: URLMK2.EXE
 HlinkSimpleNavigateToMoniker C:\PRB\U\page.htm, no place, an object, no callback
     the object: QueryInterface {00000112-0000-0000-C000-000000000046}
     the object: GetClientSite

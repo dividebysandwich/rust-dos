@@ -452,8 +452,8 @@ pub fn is_system_moniker(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// Windows shows the address in Internet Explorer, a text too, and starts no
 /// program that it names. The built-in Windows has no browser until one is
 /// installed, so the program that the registry has for the address or the
-/// file opens it. The object's site, the location and the callback, which
-/// Windows uses, aren't.
+/// file opens it, without the place in it that the address may name after a
+/// `#`. Windows also asks the object's site for the browser that it is in.
 pub fn navigate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[moniker, _, _, object, context, ..] = args else {
         unreachable!()
@@ -468,7 +468,8 @@ pub fn navigate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     task::start(cpu, task::URLMON, vars, 20)
 }
 
-/// The files that the shell would start and a browser doesn't.
+/// The files that the shell would start and a browser doesn't. Of these the
+/// probe tried an .exe.
 const PROGRAMS: [&str; 6] = ["exe", "com", "bat", "pif", "scr", "lnk"];
 
 /// Its steps. The scratch space has an object's or a string's address and
@@ -493,15 +494,19 @@ pub fn navigate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             }
             let name = kernel32::read_wide_string(cpu, found).unwrap_or_default();
             ole32::task_free(cpu, found);
-            let name = crate::dosstr::from_bytes(&kernel32::wide_to_ansi(cpu, &name));
+            let mut name = crate::dosstr::from_bytes(&kernel32::wide_to_ansi(cpu, &name));
             if let Some(path) = name.strip_prefix(name::FILE) {
                 let path = match name::has_drive(path) {
                     true => path.replacen('|', ":", 1),
                     false => path.to_string(),
                 };
-                if kernel32::files::attributes(cpu, &path).is_err() {
-                    return Next::Done(E_FAIL);
-                }
+                let is_there = |cpu: &mut Cpu, p: &str| kernel32::files::attributes(cpu, p).is_ok();
+                let path = match path.rsplit_once('#') {
+                    _ if is_there(cpu, &path) => path,
+                    Some((file, _)) if is_there(cpu, file) => file.to_string(),
+                    _ => return Next::Done(E_FAIL),
+                };
+                name = format!("{}{path}", name::FILE);
                 let extension = path.rsplit_once('.').map_or("", |(_, e)| e);
                 if PROGRAMS.iter().any(|p| p.eq_ignore_ascii_case(extension)) {
                     let line = format!("[W32] URLMON: the program {path} isn't started");

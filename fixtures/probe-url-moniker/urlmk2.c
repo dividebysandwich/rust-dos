@@ -328,6 +328,15 @@ static void navigate_object(void)
     go(L"C:\\PRB\\U\\page.htm", NULL, &o, 0);
 }
 
+static void navigate_part(void)
+{
+    go(L"file:///C:/PRB/U/page.htm#part", NULL, NULL, 0);
+}
+static void navigate_missing_part(void)
+{
+    go(L"file:///C:/PRB/U/missing.htm#part", NULL, NULL, 0);
+}
+
 static int compare(const void *a, const void *b)
 {
     return lstrcmpA(a, b);
@@ -548,6 +557,63 @@ static void infos(void)
     put("  the owner has %ld of 10", owner.refs);
 }
 
+/* Whether each part of a BINDINFO is freed after a binding that ends so. */
+static void freed_info(const WCHAR *url, const IID *iid, HRESULT start, int no_kind)
+{
+    static const WCHAR more[] = L"?extra";
+    OBJ extra = {unknown_vtbl, "the BINDINFO's pUnk", NULL, 10};
+    BINDINFO i;
+    BSC b;
+    IMalloc *tasks;
+    char title[200];
+    memset(&i, 0, sizeof i);
+    i.szExtraInfo = CoTaskMemAlloc(sizeof more);
+    memcpy(i.szExtraInfo, more, sizeof more);
+    i.szCustomVerb = CoTaskMemAlloc(sizeof more);
+    memcpy(i.szCustomVerb, more, sizeof more);
+    i.dwBindVerb = BINDVERB_POST;
+    i.cbstgmedData = 5;
+    i.stgmedData.tymed = TYMED_HGLOBAL;
+    i.stgmedData.hGlobal = GlobalAlloc(GMEM_MOVEABLE, 5);
+    i.pUnk = (IUnknown *)&extra;
+    info = &i;
+    more_bsc(&b, 0);
+    b.start = start;
+    sprintf(title, "%ls, OnStartBinding gives %08lX%s", url, start, no_kind ? ", an odd interface" : "");
+    open_url(title, url, iid, &b, 0);
+    CoGetMalloc(1, &tasks);
+    put("  left: szExtraInfo %d, szCustomVerb %d, the data's size %lu, pUnk's references %ld of 10",
+        IMalloc_DidAlloc(tasks, i.szExtraInfo), IMalloc_DidAlloc(tasks, i.szCustomVerb),
+        GlobalSize(i.stgmedData.hGlobal), extra.refs);
+    info = NULL;
+}
+static void freed_infos(void)
+{
+    put("What is left of a BINDINFO");
+    freed_info(L"C:\\PRB\\U\\a.txt", &IID_IStream, S_OK, 0);
+    freed_info(L"C:\\PRB\\U\\missing.txt", &IID_IStream, S_OK, 0);
+    freed_info(L"C:\\PRB\\U\\a.txt", &IID_IStream, E_ABORT, 0);
+    freed_info(L"nowhere://a/b", &IID_IStream, S_OK, 0);
+    freed_info(L"C:\\PRB\\U\\a.txt", &IID_IOleObject, S_OK, 1);
+}
+static void more_results(void)
+{
+    BSC b;
+    put("GetBindResult of other addresses");
+    ask_result = 1;
+    bound(L"https://127.0.0.1:81/a", &IID_IStream, 0);
+    bound(L"http://no-such-host.invalid/a", &IID_IStream, 0);
+    bound(L"ftp://127.0.0.1/a", &IID_IStream, 0);
+    bound(L"gopher://127.0.0.1/a", &IID_IStream, 0);
+    bound(L"javascript:1", &IID_IStream, 0);
+    bound(L"res://nothing/a", &IID_IStream, 0);
+    bound(L"C:\\PRB\\U", &IID_IStream, 0);
+    bound(L"C:\\PRB\\U\\a.txt", &IID_IStorage, 0);
+    more_bsc(&b, 0);
+    b.start = E_FAIL;
+    open_url("OnStartBinding gives E_FAIL", L"C:\\PRB\\U\\a.txt", &IID_IStream, &b, 0);
+}
+
 static void stream_more(void)
 {
     IMoniker *m;
@@ -692,8 +758,8 @@ static DWORD WINAPI too_long(void *ms)
 static void (*const sections[])(void) = {
     results,      storages,      releasing,        extensions,       contexts,
     composing,    unloading,     interfaces,       infos,            stream_more,
-    escapes,      navigate_page, navigate_text,    navigate_program, navigate_missing,
-    navigate_unknown, navigate_object};
+    escapes,      freed_infos,   more_results,     navigate_page, navigate_text,    navigate_program, navigate_missing,
+    navigate_unknown, navigate_part, navigate_missing_part, navigate_object};
 #define SECTIONS (sizeof sections / sizeof *sections)
 #define SERVERS (sizeof servers / sizeof *servers)
 #define OTHERS (sizeof others / sizeof *others)
@@ -751,11 +817,11 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     make("C:\\PRB\\U\\page.htm", "<html><title>A page</title><body>text</body></html>", 300);
     CopyFileA("C:\\PRB\\URLMK2.EXE", "C:\\PRB\\U\\prog.exe", FALSE);
     /* The navigations leave windows, so they come last. */
-    for (i = 0; i < 11; i++)
+    for (i = 0; i < 13; i++)
         part(i);
     for (i = SECTIONS; i < SECTIONS + SERVERS + OTHERS; i++)
         part(i);
-    for (i = 11; i < SECTIONS; i++)
+    for (i = 13; i < SECTIONS; i++)
         part(i);
     out = fopen(LOG, "ab");
     put("done");
