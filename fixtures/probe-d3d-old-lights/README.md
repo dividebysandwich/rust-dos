@@ -134,7 +134,11 @@ For both structures:
   being the distance in the object's space, or by 1 where the sum is 1 or
   less, 0 and negative ones included.
 - A spot fades evenly between its two angles, whatever its falloff. Its axis
-  goes the way of a direction, by the transpose.
+  goes the way of a direction, by the transpose. One with a theta and a phi
+  of 0 lights nothing, and neither does one whose theta or phi is no number
+  ("edge").
+- A directional light with the direction 0 0 1e-25, which is too short for
+  a float to measure, lights nothing, as one with no direction.
 - The highlight is (N . H)^power with one H for the whole object: the way
   from the object's origin to the light plus the way from the origin to the
   eye, brought to a length of 1. With the origin at the eye it is the way to
@@ -159,7 +163,9 @@ For both structures:
   turn back ("fading" tells it from the distance in the world). A result
   below 0 takes light from the ambient light. It lights nothing at the range
   and past it, nor with a range of 0.
-- A spot's fade between its two angles goes to the power of its falloff.
+- A spot's fade between its two angles goes to the power of its falloff. One
+  with a theta and a phi of 0 lights the vertices exactly on its axis
+  ("edge"), where a `D3DLIGHT` lights none.
 - H is made for each vertex, from the ways to the light and to the eye. A
   vertex where the eye is gets no highlight from a point or spot light
   ("way ... world 0", the first four pairs), and has one from a directional
@@ -186,19 +192,12 @@ light models 1 and 2, and Direct3D's pipeline lights with the same code
 for the cards that don't light. The tests in
 `src/win32/ddraw/d3d/old_light.rs`, and one in `light.rs`, compare every
 line with the results but the pixels ("drawn", "version") and the colours
-in the "set", "bad" and "edge" lines, through the pipeline and through the
-card's commands.
+in the "set" and "bad" lines, through the pipeline and through the card's
+commands.
 `the_host_lights_with_the_old_lights_as_windows_98_does` in
 `src/toadforce/gl/tests.rs` does so for the OpenGL renderer's shader.
 
 ## What the emulator leaves out
-
-Three lights of the "edge" lines light otherwise than on Windows (#5813).
-A spot `D3DLIGHT` whose theta is no number gives no light there, and the
-emulator lights with it. A directional `D3DLIGHT` with the direction 0 0
-1e-25 gives nothing there, and the emulator gives a highlight. A spot
-`D3DLIGHT2` with a theta and a phi of 0 lights the vertices exactly on its
-axis there, and the emulator lights none.
 
 The Ramp device has rules of its own ("version 3"). It shades by the steps
 of a material's ramp, and a `D3DLIGHT2` lights past its range there: at 10

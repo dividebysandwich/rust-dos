@@ -924,6 +924,131 @@ pub(crate) mod tests {
         assert_eq!(on_the_card, cases.len() - 3);
     }
 
+    /// The light of a "bad" or an "edge" line: a spot or another type with
+    /// a cone of .5 to 1 that points along z from 0 0 -3, but for the number
+    /// the line names.
+    fn edge_light(what: &str) -> Light {
+        let mut light = Light {
+            law: if what.contains("D3DLIGHT2 ") {
+                Law::Light2
+            } else {
+                Law::Light1
+            },
+            kind: numbers(what)[0] as u32,
+            diffuse: [1.0, 1.0, 1.0, 0.0],
+            specular: [1.0, 1.0, 1.0, 0.0],
+            position: [0.0, 0.0, -3.0],
+            direction: [0.0, 0.0, 1.0],
+            attenuation: [1.0, 0.0, 0.0],
+            range: 20.0,
+            falloff: 1.0,
+            theta: 0.5,
+            phi: 1.0,
+            ..Light::default()
+        };
+        match what.rsplit_once(", ").unwrap().1 {
+            "direction 0 0 0" => light.direction = [0.0; 3],
+            "theta 2 phi 1" => light.theta = 2.0,
+            "theta -1" => light.theta = -1.0,
+            "phi 3.5" => light.phi = 3.5,
+            "falloff -1" => light.falloff = -1.0,
+            "range not a number" => light.range = f32::NAN,
+            "phi 7" => light.phi = 7.0,
+            "theta 0" => light.theta = 0.0,
+            "theta 0 phi 0" => (light.theta, light.phi) = (0.0, 0.0),
+            "theta 1 phi 1" => light.theta = 1.0,
+            "phi pi" => light.phi = std::f32::consts::PI,
+            "theta not a number" => light.theta = f32::NAN,
+            "phi not a number" => light.phi = f32::NAN,
+            "direction 0 0 1e-25" => light.direction = [0.0, 0.0, 1e-25],
+            other => panic!("{other}"),
+        }
+        light
+    }
+
+    /// The "edge" lines whose light SetLight took: a cone's angles at the
+    /// ends of what it takes, angles that are no numbers, a direction of 0
+    /// 0 1e-25, and the types without a cone with any of those. With each
+    /// is whether all of the light's numbers that count are finite, as a
+    /// card's have to be.
+    pub(crate) fn edge_round() -> Vec<(bool, Case)> {
+        let mut world = IDENTITY;
+        world[14] = 4.0;
+        let s = 0.866025;
+        let mut figure = Vec::new();
+        for p in [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 2.0, 3.0]] {
+            for n in [
+                [0.0, 0.0, -1.0],
+                [0.5, 0.0, -s],
+                [0.0, 0.5, -s],
+                [-0.5, 0.0, -s],
+            ] {
+                figure.push((p, n));
+            }
+        }
+        let mut cases = Vec::new();
+        for line in RESULTS.lines().filter(|l| l.starts_with("  edge, ")) {
+            let (what, result) = line.trim().split_once(": ").unwrap();
+            if !result.starts_with("00000000,") {
+                continue;
+            }
+            let light = edge_light(what);
+            let spot = light.kind == LIGHT_SPOT;
+            let finite = !spot || light.theta.is_finite() && light.phi.is_finite();
+            let setup = Setup {
+                world,
+                lighting: Some(Lighting {
+                    lights: of_draw(vec![light], &world),
+                    material: Material {
+                        diffuse: [1.0; 4],
+                        specular: [1.0; 4],
+                        power: 3.0,
+                        ..Material::default()
+                    },
+                    specular: true,
+                    local_viewer: true,
+                    ..Lighting::default()
+                }),
+                ..Setup::default()
+            };
+            let pairs = result.split(' ').filter(|w| w.contains('/'));
+            let want = pairs.map(|pair| {
+                let (diffuse, specular) = pair.split_once('/').unwrap();
+                let hex = |word: &str| u32::from_str_radix(word, 16).unwrap();
+                (hex(diffuse), hex(specular))
+            });
+            let case = Case {
+                line: line.trim().to_string(),
+                want: want.collect(),
+                setup,
+                vertices: figure.clone(),
+                channels: &[0, 8, 16],
+            };
+            cases.push((finite, case));
+        }
+        cases
+    }
+
+    /// The lights of the "edge" lines light as on Windows 98 SE: a spot of
+    /// a D3DLIGHT whose theta or phi is no number lights nothing, one of a
+    /// D3DLIGHT2 with a cone of no width lights what is exactly on its
+    /// axis, and a directional D3DLIGHT with a direction too short to
+    /// measure lights nothing.
+    #[test]
+    fn lights_at_the_edges_light_as_windows_98_does() {
+        let cases = edge_round();
+        let mut on_the_card = 0;
+        for (finite, case) in &cases {
+            case.check(&by_pipeline(&case.setup, case), "the pipeline");
+            if *finite && on_card(case) {
+                case.check(&by_card(&case.setup, case), "the card");
+                on_the_card += 1;
+            }
+        }
+        assert_eq!(cases.len(), 60);
+        assert!(on_the_card >= 50, "{on_the_card}");
+    }
+
     /// SetLight refuses a D3DLIGHT2 whose direction has no length, whose
     /// cone's angles are out of order or out of range, or whose range is no
     /// number, and takes a falloff below 0, and everything of a D3DLIGHT
@@ -939,32 +1064,7 @@ pub(crate) mod tests {
         for line in RESULTS.lines().filter(ours) {
             let (what, result) = line.split_once(": ").unwrap();
             let size = if what.contains("D3DLIGHT2 ") { 80 } else { 76 };
-            let mut light = Light {
-                kind: numbers(what)[0] as u32,
-                direction: [0.0, 0.0, 1.0],
-                range: 20.0,
-                falloff: 1.0,
-                theta: 0.5,
-                phi: 1.0,
-                ..Light::default()
-            };
-            match what.rsplit_once(", ").unwrap().1 {
-                "direction 0 0 0" => light.direction = [0.0; 3],
-                "theta 2 phi 1" => light.theta = 2.0,
-                "theta -1" => light.theta = -1.0,
-                "phi 3.5" => light.phi = 3.5,
-                "falloff -1" => light.falloff = -1.0,
-                "range not a number" => light.range = f32::NAN,
-                "phi 7" => light.phi = 7.0,
-                "theta 0" => light.theta = 0.0,
-                "theta 0 phi 0" => (light.theta, light.phi) = (0.0, 0.0),
-                "theta 1 phi 1" => light.theta = 1.0,
-                "phi pi" => light.phi = std::f32::consts::PI,
-                "theta not a number" => light.theta = f32::NAN,
-                "phi not a number" => light.phi = f32::NAN,
-                "direction 0 0 1e-25" => light.direction = [0.0, 0.0, 1e-25],
-                other => panic!("{other}"),
-            }
+            let light = edge_light(what);
             let takes = light::takes(size, &data_of(&light));
             assert_eq!(takes, result.starts_with("00000000,"), "{line}");
             checked[takes as usize] += 1;

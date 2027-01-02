@@ -110,21 +110,24 @@ struct OldLamp {
 ///   angles the first is the inverse. It has no range. With d the distance
 ///   there, it fades by `1 / (a0 + a1 * d + a2 * d * d)`, or not at all
 ///   where that sum is 1 or less. A spot fades evenly from its inner angle
-///   to its outer one, whatever its falloff. Its highlight is of one
-///   half-way vector for the whole object, made of the ways from the
-///   object's origin to the light and to the eye, and that of a point or
-///   spot light is divided by d, so that a light nearer than 1 shines by
-///   as much more. An object that the world matrix flattens, so that a row
-///   has no length, gets light from a directional one only.
+///   to its outer one, whatever its falloff, and lights nothing with an
+///   inner angle that is no number. Its highlight is of one half-way
+///   vector for the whole object, made of the ways from the object's
+///   origin to the light and to the eye, and that of a point or spot light
+///   is divided by d, so that a light nearer than 1 shines by as much
+///   more. An object that the world matrix flattens, so that a row has no
+///   length, gets light from a directional one only.
 /// - Model 2 has the vertex's place with each number times the length of
 ///   its row of the world matrix, and the light's and the eye's places
 ///   from the object's origin turned back by the rows, brought to a length
 ///   of 1. For rows at right angles that is the world turned back. With n
 ///   the share of its range left, `(range - d) / range`, it fades by `a0 +
 ///   a1 * n + a2 * n * n`, which takes light away where it is below 0. A
-///   range of 0 leaves it no light. Its highlight has a half-way vector
-///   for each vertex, and a vertex where the eye is has none from a point
-///   or spot light.
+///   range of 0 leaves it no light. A spot's cone is whole from its inner
+///   angle in, that angle included, so one of no width lights what is on
+///   its axis, where model 1's lights nothing. Its highlight has a half-way
+///   vector for each vertex, and a vertex where the eye is has none from a
+///   point or spot light.
 ///
 /// The eye's place comes from the transpose of the matrix to camera
 /// space, where the inverse would be right for one that scales too.
@@ -175,6 +178,8 @@ impl Old {
         let eye_there = normalize(eye_by(&multiply(world, view)));
         let lamps: Vec<OldLamp> = lights
             .filter(|l| !flat || l.model != MODEL_THREE || l.kind == LIGHT_DIRECTIONAL)
+            // A spot whose inner angle is no number lights nothing.
+            .filter(|l| l.kind != LIGHT_SPOT || !l.theta.is_nan())
             .map(|light| {
                 let first = light.model == MODEL_THREE;
                 let (place, axis) = if first {
@@ -184,7 +189,9 @@ impl Old {
                 } else {
                     (turned(sub(light.position, origin)), turned(light.direction))
                 };
-                let axis = normalize(axis);
+                // A direction too short for a float to measure is none, and
+                // such a directional light lights nothing.
+                let axis = pointing(axis);
                 // The way to it from the object's origin, or against its
                 // direction. A parallel point light shines on every vertex
                 // from there, as a directional one does.
@@ -258,7 +265,11 @@ impl Old {
             };
             let cone = if lamp.kind == LIGHT_SPOT {
                 let rho = -dot(to, lamp.axis);
-                if rho <= lamp.outer {
+                // Model 2 asks the inner angle first, so a cone of no width
+                // lights what is exactly on its axis.
+                if !first && rho >= lamp.inner {
+                    1.0
+                } else if rho <= lamp.outer {
                     0.0
                 } else if rho > lamp.inner || lamp.inner <= lamp.outer {
                     1.0

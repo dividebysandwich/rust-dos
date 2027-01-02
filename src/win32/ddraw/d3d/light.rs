@@ -174,9 +174,9 @@ const RANGE_MAX: f32 = 1.844_674_3e19;
 /// spot whose angles are out of order or out of 0 to pi
 /// (fixtures/probe-d3d-old-lights, the "set", "bad" and "edge" lines). A
 /// falloff below 0 it takes, and a spot's angles at their ends: a theta of
-/// 0, theta equal to phi, and a phi of pi. An angle that is no number it
-/// refuses, and a direction such as 0 0 1e-25, whose square a float takes
-/// for 0.
+/// 0, theta equal to phi, and a phi of pi. A spot's angle that is no number
+/// it refuses, and a spot's or a directional light's direction such as 0 0
+/// 1e-25, whose square a float takes for 0.
 pub fn takes(size: u32, data: &[u32; 19]) -> bool {
     if size == SIZE1 {
         return true;

@@ -1284,6 +1284,8 @@ Model 1 (`D3DLIGHT`) is worked out in the object's space:
   inverse where the rows are at right angles. Its axis is W3 times the
   direction (the direction through W3's transpose), brought to a length of
   1. Where a row of W3 has no length, only a directional light lights.
+  An axis whose length is 0 as a float has it is no direction, as for
+  model 0, and a directional light with one lights nothing.
 - L is from the vertex, as its layout has it, to P, with d the distance
   between them; for a directional light it is the opposite of the axis.
 - It has no range. A point or spot light's f is 1 / (a0 + a1 * d + a2 * d
@@ -1292,7 +1294,7 @@ Model 1 (`D3DLIGHT`) is worked out in the object's space:
 - A spot's f is multiplied by 0 where rho is at most cos(phi / 2), by 1
   where it is above cos(theta / 2) or theta isn't below phi, and by (rho -
   cos(phi / 2)) / (cos(theta / 2) - cos(phi / 2)) between, whatever its
-  falloff.
+  falloff. A spot whose theta is no number lights nothing.
 - H is one vector for the whole draw: the direction from the object's
   origin to P (for a directional light, the opposite of the axis) plus
   the direction from the origin to the eye, brought to a length of 1. The
@@ -1312,7 +1314,9 @@ turned back the same way:
 - With n = 1 - d / range, a point or spot light adds nothing where n
   isn't above 0, and its f is a0 + a1 * n + a2 * n * n. A range of 0
   leaves no light.
-- A spot's cone is spot model 0's, with the falloff.
+- A spot's cone is spot model 0's, with the falloff, but that it is 1
+  where rho is cos(theta / 2) or more, asked first: a cone of no width
+  lights a vertex exactly on its axis.
 - H is L plus T (eye - t) - q brought to a length of 1, both brought to
   a length of 1 again, for each vertex. A vertex where the eye is, so that
   the way to the eye has no length, gets no specular light from a point or

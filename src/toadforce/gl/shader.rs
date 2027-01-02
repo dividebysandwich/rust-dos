@@ -206,7 +206,9 @@ void light_old(vec3 p, vec3 n, inout vec3 lit, inout vec3 shine) {
             float rho = -dot(to, axis);
             float inner = u_lcone[i].x;
             float outer = u_lcone[i].y;
-            if (rho <= outer) {
+            if (!first && rho >= inner) {
+                cone = 1.0;
+            } else if (rho <= outer) {
                 cone = 0.0;
             } else if (rho > inner || inner <= outer) {
                 cone = 1.0;

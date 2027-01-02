@@ -5538,6 +5538,7 @@ fn the_host_lights_with_the_old_lights_as_windows_98_does() {
         .chain(first)
         .chain(second)
         .chain(probe::third_round())
+        .chain(probe::edge_round().into_iter().filter(|c| c.0).map(|c| c.1))
         .filter(probe::on_card)
         .collect();
     let (mut vertices, mut apart) = (0, 0);
