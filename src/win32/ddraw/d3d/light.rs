@@ -2,9 +2,7 @@
 //! what a device draws when they are in its current viewport. Direct3D
 //! 3's D3DLIGHT is always on; Direct3D 5's D3DLIGHT2 has a flag for it.
 
-use super::super::{
-    DDERR_ALREADYINITIALIZED, DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS, State, state,
-};
+use super::super::{DDERR_ALREADYINITIALIZED, DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS, State};
 use super::device::RETAINED_SAVED;
 use super::pipeline::{
     LIGHT_DIRECTIONAL, LIGHT_GLSPOT, LIGHT_PARALLELPOINT, LIGHT_POINT, LIGHT_SPOT, Law, Light,

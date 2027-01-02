@@ -43,7 +43,9 @@ pub fn of_draw(lights: impl IntoIterator<Item = Light>, world: &Matrix) -> Vec<L
 /// `toadforce::caps::LIGHTS` of them at once, and no parallel point light,
 /// which is left only as a D3DLIGHT's. The answer goes by nothing that two
 /// passes over one surface can differ in, such as the material, so both
-/// then go the same way (`Setup::own_lights`).
+/// then go the same way (`Setup::own_lights`). A draw asks it of the lights'
+/// words (`light::card_lacks`), which the tests hold to this.
+#[cfg(test)]
 pub fn card_takes(lights: impl IntoIterator<Item = Light>) -> bool {
     const MOST: usize = crate::toadforce::caps::LIGHTS as usize;
     let mut lights = lights.into_iter().enumerate();
