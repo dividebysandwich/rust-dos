@@ -4379,9 +4379,10 @@ fn the_host_lights_and_fogs_by_the_cards_rules_at_the_ends() {
 /// A normal that holds no number takes the lights' ambient colours and
 /// nothing else, on the host as on the card: Tarmanian Tactics has other
 /// data where its sprites' normals go, FFFFFFFFh among it, and they were
-/// black on an NVIDIA card (#5812). Infinite normals are held to the
-/// software renderer's result, which Windows doesn't always give (#5815).
-/// The same normals then make texture coordinates.
+/// black on an NVIDIA card (#5812). Infinite normals and one so long that
+/// N . L overflows are held to the software renderer's result, which
+/// Windows doesn't always give (#5815). The same normals then make texture
+/// coordinates.
 #[test]
 #[ignore = "requires a desktop OpenGL context"]
 fn the_host_takes_normals_that_are_no_numbers_as_the_card_does() {

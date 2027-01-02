@@ -2,8 +2,8 @@
 
 Some programs give Direct3D vertices to light that hold something else
 where the normal goes. Tarmanian Tactics draws its sprites and characters
-from `D3DVERTEX` structures with colours there, FFFFFFFFh among them, or
-with FFC00000h three times. As floats these are no numbers.
+from `D3DVERTEX` structures that hold FFC00000h three times there, or 0,
+FFFFFFFFh and 0. As floats these are no numbers.
 
 `nannorm.c` (`NANNORM.EXE`) lights such vertices on the RGB device and on
 the HAL, over an ambient light and a material that glows red:
@@ -36,11 +36,15 @@ and 3dfx's driver 4.12.01.0666:
 
 ## What it shows
 
+All of it is from a processor without SSE and with one light and no
+transforms. 86Box has no Pentium III to run it on.
+
 - `IDirect3DDevice2` and `IDirect3DDevice3` give a normal with a number
-  that is none the light of no lamp and no highlight: 604040 and a pixel
-  of 6208, the ambient light and the glow alone. That is what a normal of
-  0 0 0 and one that faces away give, with every light and on both
-  devices. The number can be in any place and have either sign.
+  that is none the light of no lamp and no highlight: a pixel of 6208, and
+  604040 from `IDirect3DDevice3`'s `ProcessVertices`, the ambient light and
+  the glow alone. That is what a normal of 0 0 0 and one that faces away
+  give, with every light listed above and on both devices. The number can
+  be in any place and have either sign.
 - `IDirect3DDevice7` does the same where the number has its sign bit set,
   as the game's have: 606040, with the light's own ambient colour. Without
   that bit (7FC00000h, 7FFFFFFFh, 7F800001h) the diffuse colour is black,
@@ -53,5 +57,7 @@ and 3dfx's driver 4.12.01.0666:
   (about -2 * 10^38) can be darker in the middle than the ambient light
   makes it, though a vertex on the lamp's axis has the ambient light.
 
-rust-dos gives the ambient light for the black colours of the last three
-(#5815). No program is known to have such normals.
+rust-dos differs in three of these (#5815): it gives the ambient light where
+Windows gives black for Direct3D 7's numbers without the sign bit and for 0
+0 -infinity, and it doesn't darken the quads of the last point. None of the
+programs looked at has such normals.

@@ -1182,10 +1182,11 @@ to the eye is from the vertex to the origin with `LOCALVIEWER` 1 and (0, 0,
 -1) with 0. A light adds diffuse and specular light only where N . L is
 above 0, and specular light only where N . H is above 0 too. A normal of (0,
 0, 0), or one with a number that is none, therefore takes a light's ambient
-colour and nothing else. On Windows 98 SE `IDirect3DDevice2` and
-`IDirect3DDevice3` leave the light out for every such number too, and
-`IDirect3DDevice7` for one with its sign bit set; without that bit it gives
-a black diffuse colour and the highlight, which the card doesn't
+colour and nothing else. On Windows 98 SE, probed on a processor without
+SSE, `IDirect3DDevice2` and `IDirect3DDevice3` leave the light out for every
+such number too, and `IDirect3DDevice7` for one with its sign bit set.
+Without that bit it gives a black diffuse colour and the highlight, and so
+do all three for some infinite normals, which the card doesn't
 (`fixtures/probe-d3d-nan-normals`, #5815). An N . H above 1, which a normal
 longer than 1 gives, counts as 1.
 
