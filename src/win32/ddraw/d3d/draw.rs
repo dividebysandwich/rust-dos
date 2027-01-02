@@ -273,7 +273,7 @@ fn kept_setup(
     let view_map = view_map(cpu, d, version, viewport);
     let kind = super::hal::kind_of(cpu, d);
     let to_card = pass == Pass::Draw && !layout.rhw && super::hal::transforms(kind);
-    let own_lights = to_card && version < 7 && own_lights(cpu, d, viewport);
+    let own_lights = to_card && version < 7 && own_lights(cpu, viewport);
     let from = MadeFrom {
         id,
         pass,
@@ -315,14 +315,11 @@ fn kept_setup(
     setup
 }
 
-/// `Setup::own_lights` for the device `d` and the lights that are on in
-/// `viewport`. Every draw before Direct3D 7 on a card that lights asks it,
-/// one without lighting too, so it makes no list of them.
-fn own_lights(cpu: &mut Cpu, d: &Device, viewport: u32) -> bool {
-    let world = &d.transforms[1];
-    let lights = super::light::lights_on(state(cpu), viewport);
-    let lights = lights.filter_map(|light| super::old_light::for_draw(light, world));
-    !super::old_light::card_takes(lights)
+/// `Setup::own_lights` for the lights that are on in `viewport`. Every
+/// draw before Direct3D 7 on a card that lights asks it, one without
+/// lighting too, so it makes no light of their words, let alone a list.
+fn own_lights(cpu: &mut Cpu, viewport: u32) -> bool {
+    super::light::card_lacks(state(cpu), viewport)
 }
 
 /// Whether a draw of a device of `version` lights its vertices, with
@@ -494,7 +491,7 @@ fn setup_of(
                 .collect();
             (lights, material(&d.material))
         } else {
-            let lights = super::light::lights_of(cpu, viewport);
+            let lights = super::light::lights_on(state(cpu), viewport);
             let lights = super::old_light::of_draw(lights, &d.transforms[1]);
             let m = super::material::of_handle(cpu, d, handle).unwrap_or_default();
             (lights, m)
@@ -2359,13 +2356,18 @@ mod tests {
             vec![sun; 9],
         ]
         .map(viewport);
-        let mut d = Device::new(3, 0, 0, 0, 2);
-        let own = |cpu: &mut Cpu, d: &Device| viewports.map(|v| own_lights(cpu, d, v));
         let lacks = [false, false, true, false, false, false, true];
-        assert_eq!(own(&mut cpu, &d), lacks);
-        // An object scaled along x is the card's too.
-        d.transforms[1][0] = 2.0;
-        assert_eq!(own(&mut cpu, &d), lacks);
+        assert_eq!(viewports.map(|v| own_lights(&mut cpu, v)), lacks);
+        // It is what the list of a draw's lights says, on any object: one
+        // scaled along x here.
+        let mut world = pipeline::IDENTITY;
+        world[0] = 2.0;
+        let by_list = |v: u32| {
+            let lights = crate::win32::ddraw::d3d::light::lights_on(state(&mut cpu), v);
+            let lights = crate::win32::ddraw::d3d::old_light::of_draw(lights, &world);
+            !crate::win32::ddraw::d3d::old_light::card_takes(lights)
+        };
+        assert_eq!(viewports.map(by_list), lacks);
     }
 
     /// D3DRENDERSTATE_WRAPU and WRAPV are the first set's u and v

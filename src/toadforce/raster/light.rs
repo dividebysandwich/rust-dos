@@ -525,8 +525,9 @@ impl Lighting {
         let mut lit = [0.0f32; 3];
         let mut shine = [0.0f32; 3];
         // The way to the eye, which is at the origin, or straight
-        // back for an eye infinitely far away.
-        let to_eye = if self.local_viewer {
+        // back for an eye infinitely far away. A draw lit by lights of
+        // the models 1 and 2 alone has no use for it.
+        let to_eye = if self.local_viewer && !self.lamps.is_empty() {
             normalize(eye.map(|c| -c))
         } else {
             [0.0, 0.0, -1.0]

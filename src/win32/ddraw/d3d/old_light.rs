@@ -33,11 +33,9 @@ pub fn for_draw(light: Light, world: &Matrix) -> Option<Light> {
 }
 
 /// The lights of a viewport as such a draw lights with them (`for_draw`).
-pub fn of_draw(lights: Vec<Light>, world: &Matrix) -> Vec<Light> {
-    lights
-        .into_iter()
-        .filter_map(|light| for_draw(light, world))
-        .collect()
+pub fn of_draw(lights: impl IntoIterator<Item = Light>, world: &Matrix) -> Vec<Light> {
+    let lights = lights.into_iter();
+    lights.filter_map(|light| for_draw(light, world)).collect()
 }
 
 /// Whether a card that transforms and lights can light with `lights`

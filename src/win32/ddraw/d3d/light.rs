@@ -49,6 +49,17 @@ impl LightObject {
         if first { Law::Light1 } else { Law::Light2 }
     }
 
+    /// Whether the light is on and has a colour, so that a draw lights with
+    /// it (`old_light::for_draw`), and then how it fades and shines and its
+    /// type. It reads the words alone: every draw before Direct3D 7 on a
+    /// card that lights asks it of each light of its viewport.
+    fn counts(&self) -> Option<(Law, u32)> {
+        let w = &self.data;
+        let dark = w[1..4].iter().all(|&c| f32::from_bits(c) == 0.0);
+        let on = self.set && w[18] & D3DLIGHT_ACTIVE != 0 && !dark;
+        on.then(|| (self.law(), w[0]))
+    }
+
     /// The light as the pipeline has it, or None for one that is off. Its
     /// color is its diffuse and specular color.
     fn shining(&self) -> Option<Light> {
@@ -119,8 +130,8 @@ fn object(ddraw: &State, id: u32) -> Option<&D3dObject> {
 }
 
 /// The lights that are on in the viewport `viewport`, as the pipeline has
-/// them. They come one at a time, without a list being made: every draw
-/// before Direct3D 7 on a card that lights looks through them.
+/// them. They come one at a time: a draw that lights makes its list of
+/// them (`old_light::of_draw`).
 pub fn lights_on(ddraw: &State, viewport: u32) -> impl Iterator<Item = Light> + '_ {
     let held = object(ddraw, viewport).and_then(|o| o.viewport.as_ref());
     held.into_iter()
@@ -128,9 +139,20 @@ pub fn lights_on(ddraw: &State, viewport: u32) -> impl Iterator<Item = Light> + 
         .filter_map(move |&(id, _)| object(ddraw, id)?.light.as_ref()?.shining())
 }
 
-/// `lights_on` as a list, for a draw that lights with them.
-pub fn lights_of(cpu: &mut Cpu, viewport: u32) -> Vec<Light> {
-    lights_on(state(cpu), viewport).collect()
+/// Whether a card that transforms and lights can't light with the lights of
+/// the viewport `viewport`: what `old_light::card_takes` says of them as a
+/// draw has them, asked of the lights' words without making one. Every
+/// draw of such a device asks, one without lighting too.
+pub fn card_lacks(ddraw: &State, viewport: u32) -> bool {
+    const MOST: usize = crate::toadforce::caps::LIGHTS as usize;
+    let held = object(ddraw, viewport).and_then(|o| o.viewport.as_ref());
+    let lights = held.into_iter().flat_map(|v| &v.lights);
+    let mut counted = lights.filter_map(|&(id, _)| object(ddraw, id)?.light.as_ref()?.counts());
+    // A D3DLIGHT2's parallel point light goes as a directional one.
+    let lacked = |(i, (law, kind)): (usize, (Law, u32))| {
+        i >= MOST || law == Law::Light1 && kind == LIGHT_PARALLELPOINT
+    };
+    counted.by_ref().enumerate().any(lacked)
 }
 
 /// Whether Retained Mode put the light `id` into the viewport it is in.
