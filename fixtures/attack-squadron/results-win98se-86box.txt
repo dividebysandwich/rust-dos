@@ -1,0 +1,7 @@
+Windows 4.10.2222 A 
+fresh campaign: start missions 1, side found, mission found
+loaded campaign: start missions 1, side not found, mission not found
+exception C0000005 at 0048E1FD, first chance, parameters 0 65742065
+exception C0000005 at 0048E1FD, last chance, parameters 0 65742065
+the game ended with FFFFFFFF
+done

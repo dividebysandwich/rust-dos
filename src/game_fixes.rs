@@ -2378,6 +2378,69 @@ const FUR_FIGHTERS_LEVEL_EFFECTS: CodePatch = CodePatch {
     data: &[],
 };
 
+/// Jane's Attack Squadron's campaign saves, in JAS.exe. The game's parser
+/// keeps a table of the names it has read, and what it reads later refers
+/// to them: a campaign's start mission names a side and a mission. Loading
+/// a saved campaign reads the campaign's own files, then the save's `logs`
+/// part, resolves the names in it and empties the table (5CCFE5h), and only
+/// then reads the save's `startmission` part, whose two names are no longer
+/// there. Both become the parser's placeholder for a name it didn't find.
+/// While no mission of the campaign has been flown, the game takes the next
+/// mission from that part: the briefing of a campaign saved before its
+/// first mission is blank after a load, and Fly reads the placeholder as a
+/// mission and ends with a page fault at 48E1FDh. Windows 98 SE in 86Box
+/// does the same, with the same fault (`fixtures/attack-squadron`).
+///
+/// The fix takes the first emptying out. The names stay for the
+/// `startmission` part, and the game empties the table right after it has
+/// resolved that part, as it did. The game writes both parts into every
+/// campaign save, so the table never stays filled.
+///
+/// A save made at the blank briefing stays broken: the game writes the
+/// placeholder's own text, `Name not found!`, as its side and its mission,
+/// so the save no longer says which ones they were.
+///
+/// Offsets are RVAs: the program loads at 400000h. Version 1.01b, from
+/// Xicat's patch jaspatch101b.exe, the last one: JAS.exe of 4939776 bytes,
+/// SHA-256
+/// 9672044e7ebbfe9719d202c513b586be02332a71b202b94762ecd9a0ba2b9bfe.
+/// 1.00B's is as large and has the same bug with its code elsewhere, so
+/// the fix leaves it alone.
+const ATTACK_SQUADRON_CAMPAIGN_LOAD: CodePatch = CodePatch {
+    checks: &[
+        // The names in `logs` are resolved: mov edx,[eax] / push eax /
+        // call [edx+28h].
+        Bytes {
+            at: 0x1C_CFD7,
+            bytes: &[0x8B, 0x10, 0x50, 0xFF, 0x52, 0x28],
+        },
+        // Those in `startmission`, the same through ecx.
+        Bytes {
+            at: 0x1C_D077,
+            bytes: &[0x8B, 0x08, 0x50, 0xFF, 0x51, 0x28],
+        },
+        // The table is emptied after them: mov edx,[eax] / push eax /
+        // call [edx+2Ch].
+        Bytes {
+            at: 0x1C_D082,
+            bytes: &[0x8B, 0x10, 0x50, 0xFF, 0x52, 0x2C],
+        },
+    ],
+    irq_handler: None,
+    patches: &[
+        // The table is emptied after `logs`: mov ecx,[eax] / push eax /
+        // call [ecx+2Ch], a method that takes its argument off the stack.
+        (
+            Bytes {
+                at: 0x1C_CFE2,
+                bytes: &[0x8B, 0x08, 0x50, 0xFF, 0x51, 0x2C],
+            },
+            &[0x90; 6],
+        ),
+    ],
+    data: &[],
+};
+
 /// Impossible Creatures' configuration tool, ICConfig.exe: it ends with a
 /// page fault as it opens when local.ini names a renderer that its list
 /// doesn't have. When the renderer is changed in the game's options, the
@@ -3471,6 +3534,17 @@ pub const FIXES: &[Fix] = &[
             program: "FURFIGHTERS.EXE",
             size: 1_810_432,
             code: &FUR_FIGHTERS_LEVEL_EFFECTS,
+        },
+    },
+    Fix {
+        name: "attack-squadron-campaign-load",
+        game: "Jane's Attack Squadron 1.01b",
+        reason: "a campaign saved before its first mission has a blank briefing after a load, \
+                 and Fly stops the game with a page fault",
+        kind: Kind::Win32ProgramAtLoad {
+            program: "JAS.EXE",
+            size: 4_939_776,
+            code: &ATTACK_SQUADRON_CAMPAIGN_LOAD,
         },
     },
     Fix {
