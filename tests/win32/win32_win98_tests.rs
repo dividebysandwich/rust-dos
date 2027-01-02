@@ -7890,3 +7890,225 @@ fn crtdll_stat_fills_its_own_structure() {
     let (code, text) = run_with(Win98Se, "crtdll_stat", exe, &files);
     assert_eq!(code, 0, "the checks that failed: {code:06b}, {text}");
 }
+
+/// A program that looks for the files of `names` below `root` with
+/// SearchTreeForFile and prints each path it gets, or `-`, and a line end.
+fn tree_searcher(root: &str, names: &[&str]) -> Vec<u8> {
+    const PATH: u32 = 0x100;
+    const NAMES: u32 = 0x200;
+    let mut data = vec![0u8; NAMES as usize + 0x20 * names.len()];
+    data[..root.len()].copy_from_slice(root.as_bytes());
+    data[0x80] = b'-';
+    data[0x90] = b'\n';
+    for (i, name) in names.iter().enumerate() {
+        data[NAMES as usize + 0x20 * i..][..name.len()].copy_from_slice(name.as_bytes());
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("IMAGEHLP.DLL", &["SearchTreeForFile"]),
+        ("KERNEL32.DLL", &["GetStdHandle", "WriteFile", "lstrlenA"]),
+    ];
+    program(imports, &data, |a, l| {
+        a.push(-11)?; // STD_OUTPUT_HANDLE
+        a.call(l.import(1))?;
+        a.mov(ebx, eax)?;
+        for i in 0..names.len() as u32 {
+            a.push(l.at(PATH) as i32)?;
+            a.push(l.at(NAMES + 0x20 * i) as i32)?;
+            a.push(l.at(0) as i32)?;
+            a.call(l.import(0))?;
+            let mut found = a.create_label();
+            a.mov(esi, l.at(PATH) as i32)?;
+            a.test(eax, eax)?;
+            a.jne(found)?;
+            a.mov(esi, l.at(0x80) as i32)?;
+            a.set_label(&mut found)?;
+            for text in [esi, edi] {
+                a.mov(edi, l.at(0x90) as i32)?;
+                a.push(text)?;
+                a.call(l.import(3))?;
+                a.push(0)?;
+                a.push(l.at(0xA0) as i32)?;
+                a.push(eax)?;
+                a.push(text)?;
+                a.push(ebx)?;
+                a.call(l.import(2))?;
+            }
+        }
+        a.xor(eax, eax)?;
+        a.ret()
+    })
+}
+
+/// IMAGEHLP's SearchTreeForFile finds a file by its long name alone, in a
+/// folder further down too, as on Windows 98 SE
+/// (fixtures/probe-search-tree). Without it the menu on Carmageddon II's
+/// Sold Out CD put up two error boxes and didn't start (#3589).
+#[test]
+fn a_tree_is_searched_for_a_file() {
+    let files = [
+        ("TREE/Sub/Deeper/A long name.ocx", b"1".to_vec()),
+        ("TREE/TOP.TXT", b"1".to_vec()),
+    ];
+    let names = ["a LONG name.ocx", "x\\top.txt", "none.txt", "Sub", "*.txt", "ALONGN~1.OCX"];
+    let exe = tree_searcher("C:\\TREE", &names);
+    let (_, text) = run_with(Win98Se, "search_tree", exe, &files);
+    let expected = "C:\\TREE\\Sub\\Deeper\\A long name.ocx\nC:\\TREE\\TOP.TXT\n-\n-\n-\n-\n";
+    assert_eq!(text, expected);
+}
+
+/// A program that reads the address `url` as the Shockwave Flash control
+/// does: it registers a callback, makes a URL moniker and binds it to a
+/// stream. It prints a letter for each call of the callback (`p` and the
+/// code's letter for OnProgress, `e` and the result's last digit as a
+/// letter for OnStopBinding), the 5 bytes OnDataAvailable reads, and then
+/// the last digit of BindToStorage's result and what is left of the stream.
+fn film_reader(url: &str) -> Vec<u8> {
+    const OBJECT: u32 = 44;
+    const END: u32 = 48;
+    const CONTEXT: u32 = 52;
+    const MONIKER: u32 = 56;
+    const STREAM: u32 = 60;
+    const COUNT: u32 = 64;
+    const IID: u32 = 80;
+    const URL: u32 = 100;
+    const LOG: u32 = 256;
+    let mut data = vec![0u8; 512];
+    data[IID as usize] = 0xC; // IID_IStream
+    data[IID as usize + 8] = 0xC0;
+    data[IID as usize + 15] = 0x46;
+    for (i, c) in url.bytes().enumerate() {
+        data[URL as usize + 2 * i] = c;
+    }
+    let imports: &[(&str, &[&str])] = &[
+        ("OLE32.DLL", &["CreateBindCtx"]),
+        ("URLMON.DLL", &["RegisterBindStatusCallback", "CreateURLMoniker"]),
+        ("KERNEL32.DLL", &["GetStdHandle", "WriteFile"]),
+    ];
+    program(imports, &data, |a, l| {
+        let var = |offset: u32| dword_ptr(l.at(offset));
+        let mut log = a.create_label();
+        let mut methods: Vec<CodeLabel> = (0..11).map(|_| a.create_label()).collect();
+        for (i, method) in methods.iter().enumerate() {
+            a.lea(eax, dword_ptr(*method))?;
+            a.mov(var(4 * i as u32), eax)?;
+        }
+        a.mov(var(OBJECT), l.at(0) as i32)?;
+        a.mov(var(END), l.at(LOG) as i32)?;
+        a.push(l.at(CONTEXT) as i32)?;
+        a.push(0)?;
+        a.call(l.import(0))?;
+        a.push(0)?;
+        a.push(0)?;
+        a.push(l.at(OBJECT) as i32)?;
+        a.push(var(CONTEXT))?;
+        a.call(l.import(1))?;
+        a.push(l.at(MONIKER) as i32)?;
+        a.push(l.at(URL) as i32)?;
+        a.push(0)?;
+        a.call(l.import(2))?;
+        // BindToStorage, then the releases, then what is left to read.
+        a.push(l.at(STREAM) as i32)?;
+        a.push(l.at(IID) as i32)?;
+        a.push(0)?;
+        a.push(var(CONTEXT))?;
+        a.mov(eax, var(MONIKER))?;
+        a.push(eax)?;
+        a.mov(eax, dword_ptr(eax))?;
+        a.call(dword_ptr(eax + 4 * 9))?;
+        a.and(eax, 15)?;
+        a.add(eax, 'a' as i32)?;
+        a.call(log)?;
+        for object in [MONIKER, CONTEXT] {
+            a.mov(eax, var(object))?;
+            a.push(eax)?;
+            a.mov(eax, dword_ptr(eax))?;
+            a.call(dword_ptr(eax + 8))?;
+        }
+        let mut none = a.create_label();
+        a.mov(eax, var(STREAM))?;
+        a.test(eax, eax)?;
+        a.je(none)?;
+        a.push(l.at(COUNT) as i32)?;
+        a.push(99)?;
+        a.push(var(END))?;
+        a.push(eax)?;
+        a.mov(eax, dword_ptr(eax))?;
+        a.call(dword_ptr(eax + 4 * 3))?;
+        a.mov(eax, var(COUNT))?;
+        a.add(var(END), eax)?;
+        a.set_label(&mut none)?;
+        a.push(-11)?; // STD_OUTPUT_HANDLE
+        a.call(l.import(3))?;
+        a.push(0)?;
+        a.push(l.at(COUNT) as i32)?;
+        a.mov(ecx, var(END))?;
+        a.sub(ecx, l.at(LOG) as i32)?;
+        a.push(ecx)?;
+        a.push(l.at(LOG) as i32)?;
+        a.push(eax)?;
+        a.call(l.import(4))?;
+        a.xor(eax, eax)?;
+        a.ret()?;
+
+        a.set_label(&mut log)?;
+        a.mov(edx, var(END))?;
+        a.mov(byte_ptr(edx), al)?;
+        a.inc(var(END))?;
+        a.ret()?;
+        // QueryInterface, AddRef, Release, OnStartBinding, GetPriority,
+        // OnLowResource, OnProgress, OnStopBinding, GetBindInfo,
+        // OnDataAvailable and OnObjectAvailable.
+        let arguments = [3, 1, 1, 3, 2, 2, 5, 3, 3, 5, 3];
+        for (i, method) in methods.iter_mut().enumerate() {
+            a.set_label(method)?;
+            a.mov(al, b"QARsgwpeido"[i] as i32)?;
+            a.call(log)?;
+            match i {
+                6 | 7 => {
+                    let at = if i == 6 { 16 } else { 8 };
+                    a.mov(eax, dword_ptr(esp + at))?;
+                    a.and(eax, 15)?;
+                    a.add(eax, 'a' as i32)?;
+                    a.call(log)?;
+                }
+                8 => {
+                    a.mov(eax, dword_ptr(esp + 8))?;
+                    a.mov(dword_ptr(eax), 3)?;
+                }
+                9 => {
+                    a.mov(eax, dword_ptr(esp + 20))?;
+                    a.mov(eax, dword_ptr(eax + 4))?;
+                    a.push(0)?;
+                    a.push(5)?;
+                    a.push(var(END))?;
+                    a.push(eax)?;
+                    a.mov(eax, dword_ptr(eax))?;
+                    a.call(dword_ptr(eax + 4 * 3))?;
+                    a.add(var(END), 5)?;
+                }
+                _ => {}
+            }
+            a.mov(eax, if i == 0 { 0x8000_4002u32 as i32 } else { 0 })?;
+            a.ret_1(4 * arguments[i])?;
+        }
+        Ok(())
+    })
+}
+
+/// A URL moniker's file is bound while BindToStorage runs, with the calls
+/// of the callback that Windows 98 SE makes, in its order
+/// (fixtures/probe-url-moniker), and the stream goes on after them. The
+/// Flash control shows nothing if the data doesn't come, and stopped the
+/// program when the functions weren't there (#3589).
+#[test]
+fn a_url_moniker_reads_a_file_through_its_callback() {
+    let files = [("F.SWF", b"0123456789AB".to_vec())];
+    let exe = film_reader("file:///C:/F.SWF");
+    let (_, text) = run_with(Win98Se, "url_moniker", exe, &files);
+    assert_eq!(text, "QAiQsQplpnpepopgd01234eaaR56789AB");
+    let (_, text) = run(Win98Se, "url_moniker_missing", film_reader("C:\\NONE.SWF"));
+    assert_eq!(text, "QAiQsQpleffR");
+    // Not a place: no binding starts.
+    let (_, text) = run(Win98Se, "url_moniker_relative", film_reader("F.SWF"));
+    assert_eq!(text, "QAiQnR");
+}

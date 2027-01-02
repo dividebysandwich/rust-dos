@@ -1,0 +1,81 @@
+SearchTreeForFile, there: C:\WINDOWS\SYSTEM\IMAGEHLP.DLL
+"C:\PRB\T" "Top.txt": 1 error 18 out "C:\PRB\T\Zeta\Top.txt"
+"C:\PRB\T\" "Top.txt": 1 error 18 out "C:\PRB\T\Zeta\Top.txt"
+"C:\PRB\T" "TOP.TXT": 1 error 18 out "C:\PRB\T\Zeta\Top.txt"
+"c:\prb\t" "top.txt": 1 error 18 out "c:\prb\t\Zeta\Top.txt"
+"C:/PRB/T" "Top.txt": 1 error 18 out "C:/PRB/T\Zeta\Top.txt"
+"C:\PRB\T" "both.txt": 1 error 18 out "C:\PRB\T\Zeta\both.txt"
+"C:\PRB\T" "depth.txt": 1 error 18 out "C:\PRB\T\Zeta\Sub\depth.txt"
+"C:\PRB\T" "only.txt": 1 error 18 out "C:\PRB\T\Alpha\Deep\only.txt"
+"C:\PRB\T\" "only.txt": 1 error 18 out "C:\PRB\T\Alpha\Deep\only.txt"
+"C:\PRB\T" "one.txt": 1 error 18 out "C:\PRB\T\Alpha\Deep\one.txt"
+"C:\PRB\T" "folder.dir": 0 error 18 out "(untouched)"
+"C:\PRB\T" "Alpha": 0 error 18 out "(untouched)"
+"C:\PRB\T" "inhidden.txt": 1 error 18 out "C:\PRB\T\Hidden\inhidden.txt"
+"C:\PRB\T" "hid.txt": 1 error 18 out "C:\PRB\T\Alpha\hid.txt"
+"C:\PRB\T" "Long file name.text": 1 error 18 out "C:\PRB\T\Long directory name\Long file name.text"
+"C:\PRB\T" "LONGFI~1.TEX": 0 error 18 out "(untouched)"
+"C:\PRB\T\LONGDI~1" "Long file name.text": 1 error 4242 out "C:\PRB\T\LONGDI~1\Long file name.text"
+"C:\PRB\T" "noext": 1 error 18 out "C:\PRB\T\noext"
+"C:\PRB\T" "noext.": 0 error 18 out "(untouched)"
+"C:\PRB\T" "missing.txt": 0 error 18 out "(untouched)"
+"C:\PRB\T\" "missing.txt": 0 error 18 out "(untouched)"
+"C:\PRB\E" "missing.txt": 0 error 18 out "(untouched)"
+"C:\PRB\T" "b*.txt": 0 error 18 out "(untouched)"
+"C:\PRB\T" "onl?.txt": 0 error 18 out "(untouched)"
+"C:\PRB\T" "*.*": 0 error 18 out "(untouched)"
+"C:\PRB\T" "Deep\only.txt": 1 error 18 out "C:\PRB\T\Alpha\Deep\only.txt"
+"C:\PRB\T" "\Deep\only.txt": 1 error 18 out "C:\PRB\T\Alpha\Deep\only.txt"
+"C:\PRB\T" "D:\Deep\only.txt": 1 error 18 out "C:\PRB\T\Alpha\Deep\only.txt"
+"C:\PRB\T" "Deep/only.txt": 1 error 18 out "C:\PRB\T\Alpha\Deep\only.txt"
+"C:\PRB\T" "missing\only.txt": 1 error 18 out "C:\PRB\T\Alpha\Deep\only.txt"
+"C:\PRB\T" "..\T\only.txt": 1 error 18 out "C:\PRB\T\Alpha\Deep\only.txt"
+"C:\PRB\T" "": 0 error 18 out "(untouched)"
+"C:\PRB\T" ".": 0 error 18 out "(untouched)"
+"C:\PRB\T" "C:\PRB\T\Top.txt": 1 error 18 out "C:\PRB\T\Zeta\Top.txt"
+"C:\PRB\NOWHERE" "Top.txt": 0 error 3 out "(untouched)"
+"C:\PRB\T\Top.txt" "Top.txt": 0 error 3 out "(untouched)"
+"C:\PRB\T\Top.txt" "only.txt": 0 error 3 out "(untouched)"
+"Q:\" "Top.txt": 0 error 3 out "(untouched)"
+"" "only.txt": 1 error 18 out "T\Alpha\Deep\only.txt"
+"." "only.txt": 1 error 18 out ".\T\Alpha\Deep\only.txt"
+"T" "only.txt": 1 error 18 out "T\Alpha\Deep\only.txt"
+".\T" "only.txt": 1 error 18 out ".\T\Alpha\Deep\only.txt"
+"C:" "only.txt": 1 error 18 out "C:\PRB\T\Alpha\Deep\only.txt"
+"C:\" "Deep\only.txt": 1 error 18 out "C:\PRB\T\Alpha\Deep\only.txt"
+"\PRB\T" "only.txt": 1 error 18 out "\PRB\T\Alpha\Deep\only.txt"
+"C:\PRB\T;C:\PRB\E" "only.txt": 0 error 3 out "(untouched)"
+"C:/PRB/T/" "only.txt": 1 error 18 out "C:/PRB/T/\Alpha\Deep\only.txt"
+"C:\PRB\T\\" "only.txt": 1 error 18 out "C:\PRB\T\\Alpha\Deep\only.txt"
+"C:\PRB\T" "C:only.txt": 1 error 18 out "C:\PRB\T\Alpha\Deep\only.txt"
+"C:\PRB\T" "Deep\": 0 error 18 out "(untouched)"
+"C:\PRB\T" " only.txt": 0 error 18 out "(untouched)"
+"C:\PRB\T\*.*" "only.txt": 0 error 3 out "(untouched)"
+in the deep tree, level30.txt
+"C:\PRB\E" "level30.txt": 1 error 4242 out "C:\PRB\E\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\level30.txt"
+in the deep tree, level31.txt
+"C:\PRB\E" "level31.txt": 1 error 4242 out "C:\PRB\E\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\level31.txt"
+in the deep tree, level32.txt
+    exception C0000005
+in the deep tree, level33.txt
+    exception C0000005
+in the deep tree, level34.txt
+    exception C0000005
+in the deep tree, level35.txt
+    exception C0000005
+in the deep tree, level40.txt
+    exception C0000005
+in the deep tree, after.txt
+    exception C0000005
+in the deep tree, missing.txt
+    exception C0000005
+"C:\PRB\E\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir" "level40.txt": 1 error 4242 out "C:\PRB\E\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\dir\level40.txt"
+a path of 254 characters
+"C:\PRB\L" "0123456789012345678901234567890123.end": 1 error 4242 out "C:\PRB\L\abcdefghijabcdefghijabcdefghijabcdefghijabcdefghij\abcdefghijabcdefghijabcdefghijabcdefghijabcdefghij\abcdefghijabcdefghijabcdefghijabcdefghijabcdefghij\abcdefghijabcdefghijabcdefghijabcdefghijabcdefghij\0123456789012345678901234567890123.end"
+null argument 0
+    exception C0000005
+null argument 1
+    exception C0000005
+null argument 2
+    exception C0000005
+done

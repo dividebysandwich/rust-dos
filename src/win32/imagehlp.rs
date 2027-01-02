@@ -4,8 +4,11 @@
 //! on a machine without the game's .DBG or .PDB files: modules are
 //! found and described, symbols aren't, and a stack is walked by its
 //! frame pointers. ReBaseImage moves a DLL file on disk to a new image
-//! base, which MDK2 does to OPENGL32.DLL before it loads it.
+//! base, which MDK2 does to OPENGL32.DLL before it loads it, and
+//! SearchTreeForFile looks for a file in a folder and those below it, as
+//! the menu on Carmageddon II's Sold Out CD does for the Flash control.
 
+use super::kernel32::files;
 use super::kernel32::virtual_memory::allows;
 use super::{call, process};
 use super::stubs::{Api, Conv, Dll};
@@ -56,11 +59,13 @@ static APIS: &[Api] = &[
     stdcall("ImageNtHeader", 17, 1, image_nt_header),
     stdcall("ReBaseImage", 30, 11, rebase_image),
     stdcall("EnumerateLoadedModules", 4, 3, enumerate_loaded_modules),
+    stdcall("SearchTreeForFile", 33, 3, search_tree_for_file),
 ];
 
 const TRUE: u32 = 1;
 const FALSE: u32 = 0;
 
+const ERROR_NO_MORE_FILES: u32 = 18;
 const ERROR_INVALID_PARAMETER: u32 = 87;
 const ERROR_MOD_NOT_FOUND: u32 = 126;
 const ERROR_INVALID_ADDRESS: u32 = 487;
@@ -87,6 +92,92 @@ crate::state_fields!(State {
     options,
     api_version
 });
+
+/// SearchTreeForFile(root, name, buffer): TRUE with the path in the buffer
+/// of the first file below the folder `root` that has the last part of
+/// `name` as its long name. Wildcards, short names and folders don't
+/// count, and hidden files do. Without one, FALSE with the buffer as it was.
+///
+/// The folders are gone through in the order of their entries, each
+/// subfolder where it comes. The path has `root` as it was given and the
+/// names as they are on the disk. On Windows 98 SE
+/// (`fixtures/probe-search-tree`) the last error is that of its searches,
+/// which also a found file leaves at ERROR_NO_MORE_FILES when a whole
+/// subfolder was gone through before it. Windows faults where folders are
+/// more than 31 deep, and here the search goes on.
+fn search_tree_for_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
+    use super::user32::{set_error, string_at};
+    let &[root, name, buffer] = args else {
+        unreachable!()
+    };
+    let root = string_at(cpu, root)?;
+    let name = string_at(cpu, name)?;
+    // Windows writes to the buffer only what it found, but a null one is an
+    // access violation either way.
+    if !cpu.bus.guest_probe(buffer, 1, true) {
+        return None;
+    }
+    let name = name.rsplit(['\\', '/', ':']).next().unwrap_or("");
+    let mut searched = false;
+    let found = match name {
+        "" => Ok(None),
+        name => search_tree(cpu, &root, name, &mut searched),
+    };
+    match found {
+        Ok(Some(path)) => {
+            let mut bytes = crate::dosstr::to_bytes(&path);
+            bytes.push(0);
+            if !cpu.bus.guest_probe(buffer, bytes.len(), true) {
+                return None;
+            }
+            cpu.bus.guest_write_bytes(buffer, &bytes);
+            if searched {
+                set_error(cpu, ERROR_NO_MORE_FILES);
+            }
+            Some(TRUE)
+        }
+        Ok(None) => {
+            set_error(cpu, ERROR_NO_MORE_FILES);
+            Some(FALSE)
+        }
+        Err(error) => {
+            set_error(cpu, error);
+            Some(FALSE)
+        }
+    }
+}
+
+/// The path of the first file `name` below `folder`, or the error of a
+/// folder that isn't there. `searched` is set once a whole folder was gone
+/// through.
+fn search_tree(
+    cpu: &mut Cpu,
+    folder: &str,
+    name: &str,
+    searched: &mut bool,
+) -> Result<Option<String>, u32> {
+    const DIRECTORY: u32 = 0x10;
+    let start = match folder {
+        "" => String::new(),
+        folder if folder.ends_with('\\') => folder.to_string(),
+        folder => format!("{folder}\\"),
+    };
+    for entry in files::find_spec(cpu, &format!("{start}*.*"))? {
+        let path = format!("{start}{}", entry.name);
+        if entry.attributes & DIRECTORY == 0 {
+            if entry.name.eq_ignore_ascii_case(name) {
+                return Ok(Some(path));
+            }
+        } else if entry.name != "." && entry.name != ".." {
+            // A folder that can't be read has nothing to find.
+            if let Ok(Some(found)) = search_tree(cpu, &path, name, searched) {
+                return Ok(Some(found));
+            }
+        }
+    }
+    *searched = true;
+    Ok(None)
+}
 
 fn true_(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(TRUE)

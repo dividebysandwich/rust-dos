@@ -181,6 +181,7 @@ pub static TASKS: &[Step] = &[
     super::glide::window::step,
     super::d3drm::render::step,
     super::dinput::semantics_step,
+    super::urlmon::step,
 ];
 
 /// The `TASKS` places of the tasks other DLLs than USER32 start.
@@ -230,6 +231,7 @@ pub const VFW: u16 = 63;
 pub const GLIDE_MODE: u16 = 64;
 pub const RETAINED_RENDER: u16 = 65;
 pub const DI_SEMANTICS: u16 = 66;
+pub const URLMON: u16 = 67;
 
 /// Start the task `kind` with the variables `vars` and, if `scratch` is
 /// more than 0, that many bytes of scratch space: for a function's

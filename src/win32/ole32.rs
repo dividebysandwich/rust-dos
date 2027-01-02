@@ -21,7 +21,7 @@ use crate::cpu::Cpu;
 use crate::savestate::Since;
 
 mod advise;
-mod bindctx;
+pub(super) mod bindctx;
 mod calls;
 mod compobj;
 pub(crate) use compobj::ole_reg_get_misc_status;
