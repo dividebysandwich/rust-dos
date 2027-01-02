@@ -71,12 +71,11 @@ fn units(text: &str) -> Vec<u16> {
 }
 
 /// The name for the URL `url`, relative to `base` if there is one.
-fn make_name(cpu: &Cpu, base: Option<&str>, url: &[u16]) -> Option<String> {
+fn make_name(base: Option<&str>, url: &[u16]) -> Option<String> {
     let url = String::from_utf16_lossy(url);
-    let ansi = |bytes: &[u8]| String::from_utf16_lossy(&kernel32::ansi_to_wide(cpu, bytes));
     match base {
-        Some(base) => name::relative(base, &url, &ansi),
-        None => name::absolute(&url, &ansi),
+        Some(base) => name::relative(base, &url),
+        None => name::absolute(&url),
     }
 }
 
@@ -110,7 +109,7 @@ pub fn create_url_moniker(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return None;
     }
     com::write_out(cpu, out, 0);
-    Some(match make_name(cpu, base.as_deref(), &url) {
+    Some(match make_name(base.as_deref(), &url) {
         Some(name) => give(cpu, &name, out),
         None => MK_E_SYNTAX,
     })
@@ -300,7 +299,7 @@ pub fn reduce(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// ComposeWith(this, right, only if not generic, out): a URL moniker on
 /// the right is taken relative to this one. Another gives a generic
-/// composite on Windows, which isn't done here.
+/// composite on Windows, which the built-in OLE32 doesn't have.
 pub fn compose_with(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[this, right, only, out] = args else {
         unreachable!()
@@ -312,7 +311,7 @@ pub fn compose_with(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_INVALIDARG);
     }
     Some(match name_of(cpu, right) {
-        Some(url) => match make_name(cpu, Some(&base), &units(&url)) {
+        Some(url) => match make_name(Some(&base), &units(&url)) {
             Some(name) => give(cpu, &name, out),
             None => MK_E_SYNTAX,
         },
@@ -434,7 +433,7 @@ pub fn parse_display_name(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return None;
     }
     com::write_out(cpu, out, 0);
-    let Some(name) = make_name(cpu, Some(&base), &text) else {
+    let Some(name) = make_name(Some(&base), &text) else {
         return Some(MK_E_SYNTAX);
     };
     com::write_out(cpu, eaten, text.len() as u32);
@@ -449,10 +448,12 @@ pub fn is_system_moniker(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// HlinkSimpleNavigateToMoniker(moniker, location, text, object, context,
-/// callback, flags, reserved): S_OK, with the address opened as the shell
-/// opens it. Windows starts Internet Explorer for it, unless the object is
-/// in a document that can show it; the built-in Windows has no program for
-/// addresses until one is installed.
+/// callback, flags, reserved): S_OK, or E_FAIL for a file that isn't there.
+/// Windows shows the address in Internet Explorer, a text too, and starts no
+/// program that it names. The built-in Windows has no browser until one is
+/// installed, so the program that the registry has for the address or the
+/// file opens it. The object's site, the location and the callback, which
+/// Windows uses, aren't.
 pub fn navigate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[moniker, _, _, object, context, ..] = args else {
         unreachable!()
@@ -466,6 +467,9 @@ pub fn navigate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let vars = vec![FN_NAVIGATE, moniker, object, context];
     task::start(cpu, task::URLMON, vars, 20)
 }
+
+/// The files that the shell would start and a browser doesn't.
+const PROGRAMS: [&str; 6] = ["exe", "com", "bat", "pif", "scr", "lnk"];
 
 /// Its steps. The scratch space has an object's or a string's address and
 /// IOleObject's IID.
@@ -490,6 +494,21 @@ pub fn navigate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let name = kernel32::read_wide_string(cpu, found).unwrap_or_default();
             ole32::task_free(cpu, found);
             let name = crate::dosstr::from_bytes(&kernel32::wide_to_ansi(cpu, &name));
+            if let Some(path) = name.strip_prefix(name::FILE) {
+                let path = match name::has_drive(path) {
+                    true => path.replacen('|', ":", 1),
+                    false => path.to_string(),
+                };
+                if kernel32::files::attributes(cpu, &path).is_err() {
+                    return Next::Done(E_FAIL);
+                }
+                let extension = path.rsplit_once('.').map_or("", |(_, e)| e);
+                if PROGRAMS.iter().any(|p| p.eq_ignore_ascii_case(extension)) {
+                    let line = format!("[W32] URLMON: the program {path} isn't started");
+                    cpu.bus.log_string(&line);
+                    return Next::Done(S_OK);
+                }
+            }
             match crate::win32::shell32::start(cpu, &name, "", 1) {
                 Ok(Some(process)) => kernel32::files::close(cpu, process),
                 Ok(None) => {}

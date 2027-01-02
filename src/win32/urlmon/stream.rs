@@ -25,14 +25,13 @@ const SHARE_ALL: u32 = 3;
 const OPEN_EXISTING: u32 = 3;
 
 /// The stream's fields, from its interface: its references, the file's
-/// handle and size, the position, whether the binding was one whose data
-/// the program pulls (`bind::BINDF_PULLED`), and the file's path, in ANSI.
+/// handle, the position, whether the binding was one whose data the
+/// program pulls (`bind::BINDF_PULLED`), and the file's path, in ANSI.
 const REFS: u32 = com::HEADER;
 const HANDLE: u32 = com::HEADER + 4;
-const SIZE: u32 = com::HEADER + 8;
-const POSITION: u32 = com::HEADER + 12;
-const PULLED: u32 = com::HEADER + 16;
-const PATH: u32 = com::HEADER + 20;
+const POSITION: u32 = com::HEADER + 8;
+const PULLED: u32 = com::HEADER + 12;
+const PATH: u32 = com::HEADER + 16;
 
 /// The most CopyTo reads at once.
 const CHUNK: u32 = 0x8000;
@@ -54,19 +53,14 @@ pub fn open(cpu: &mut Cpu, path: &str) -> Result<(u32, u32), u32> {
 
 /// A stream of the open file `handle`, with one reference. The handle is
 /// closed if there is no memory for it.
-pub fn new(cpu: &mut Cpu, path: &str, handle: u32, size: u32, pulled: bool) -> Option<u32> {
+pub fn new(cpu: &mut Cpu, path: &str, handle: u32, pulled: bool) -> Option<u32> {
     let bytes = crate::dosstr::to_bytes(path);
     let extra = PATH - com::HEADER + bytes.len() as u32 + 1;
     let Some(at) = com::new_interface(cpu, dll_index(), vtable("IUrlStream"), 0, extra) else {
         kernel32::files::close(cpu, handle);
         return None;
     };
-    for (field, value) in [
-        (REFS, 1),
-        (HANDLE, handle),
-        (SIZE, size),
-        (PULLED, pulled as u32),
-    ] {
+    for (field, value) in [(REFS, 1), (HANDLE, handle), (PULLED, pulled as u32)] {
         cpu.bus.guest_write_32(at + field, value);
     }
     cpu.bus.guest_write_bytes(at + PATH, &bytes);
@@ -79,6 +73,12 @@ fn is_stream(cpu: &mut Cpu, this: u32) -> bool {
 
 fn field(cpu: &mut Cpu, this: u32, field: u32) -> u32 {
     cpu.bus.guest_read_32(this + field)
+}
+
+/// The file's size now: others can write to it while the stream is there.
+fn size(cpu: &mut Cpu, this: u32) -> u32 {
+    let handle = field(cpu, this, HANDLE);
+    kernel32::seek_file(cpu, handle, 0, 2).unwrap_or(0)
 }
 
 fn path(cpu: &mut Cpu, this: u32) -> Vec<u8> {
@@ -157,7 +157,7 @@ pub fn read(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if !is_stream(cpu, this) {
         return Some(E_INVALIDARG);
     }
-    let left = field(cpu, this, SIZE).saturating_sub(field(cpu, this, POSITION));
+    let left = size(cpu, this).saturating_sub(field(cpu, this, POSITION));
     let count = count.min(left);
     if read != 0 && !cpu.bus.guest_probe(read, 4, true)
         || count != 0 && !cpu.bus.guest_probe(buffer, count as usize, true)
@@ -194,7 +194,7 @@ pub fn seek(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let base = match origin {
         0 => Some(0),
         1 => Some(field(cpu, this, POSITION)),
-        2 => Some(field(cpu, this, SIZE)),
+        2 => Some(size(cpu, this)),
         _ => None,
     };
     let by = (i64::from(high as i32) << 32) | i64::from(low);
@@ -252,7 +252,7 @@ pub fn copy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
     if hr == S_OK {
         let left = t.var(3) - t.var(7);
-        let size = field(cpu, this, SIZE).saturating_sub(field(cpu, this, POSITION));
+        let size = size(cpu, this).saturating_sub(field(cpu, this, POSITION));
         match take(cpu, this, left.min(size).min(CHUNK)) {
             Ok(bytes) if !bytes.is_empty() => {
                 let n = bytes.len() as u32;
@@ -279,7 +279,7 @@ pub fn copy_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
 }
 
 /// Stat(this, statstg, flags): the file's path as the name, also where the
-/// flags ask for none, and IStream's IID as the class. A stream whose data
+/// flags ask for none, its times, and IStream's IID as the class. A stream whose data
 /// the program pulls says nothing but its type.
 pub fn stat(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[this, out, _] = args else {
@@ -302,29 +302,29 @@ pub fn stat(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(name) = super::task_string(cpu, &path) else {
         return Some(E_OUTOFMEMORY);
     };
-    let size = field(cpu, this, SIZE);
+    let size = size(cpu, this);
     for (field, value) in [(0, name), (8, size), (40, GENERIC_READ)] {
         cpu.bus.guest_write_32(out + field, value);
     }
+    let handle = field(cpu, this, HANDLE);
+    kernel32::get_file_time(cpu, &[handle, out + 24, out + 32, out + 16]);
     Some(S_OK)
 }
 
-/// Clone(this, out): another stream on the file, at the same position.
+/// Clone(this, out): another stream on the file, at its start.
 pub fn clone(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[this, out] = args else { unreachable!() };
     if !is_stream(cpu, this) || !com::write_out(cpu, out, 0) {
         return Some(E_INVALIDARG);
     }
     let path = crate::dosstr::from_bytes(&path(cpu, this));
-    let Ok((handle, size)) = open(cpu, &path) else {
+    let Ok((handle, _)) = open(cpu, &path) else {
         return Some(E_FAIL);
     };
     let pulled = field(cpu, this, PULLED) != 0;
-    let Some(copy) = new(cpu, &path, handle, size, pulled) else {
+    let Some(copy) = new(cpu, &path, handle, pulled) else {
         return Some(E_OUTOFMEMORY);
     };
-    let position = field(cpu, this, POSITION);
-    cpu.bus.guest_write_32(copy + POSITION, position);
     com::write_out(cpu, out, copy);
     Some(S_OK)
 }

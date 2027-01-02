@@ -19,7 +19,7 @@ pub fn scheme(url: &str) -> Option<&str> {
 
 /// Whether `url` starts with a drive: a character and `:`, or a letter
 /// and `|`.
-fn has_drive(url: &str) -> bool {
+pub fn has_drive(url: &str) -> bool {
     let mut chars = url.chars();
     match (chars.next(), chars.next()) {
         (Some(c), Some(':')) => c != ':',
@@ -28,12 +28,11 @@ fn has_drive(url: &str) -> bool {
     }
 }
 
-/// `text` with its escapes decoded. `ansi` gives the text of bytes in the
-/// system's code page, which are what escapes stand for. `%` and anything
-/// but two hex digits stays.
-fn decode(text: &str, ansi: &dyn Fn(&[u8]) -> String) -> String {
+/// `text` with its escapes decoded, each as the character of its number:
+/// `%80` is U+0080 also where the system's code page has another there. `%`
+/// and anything but two hex digits stays.
+fn decode(text: &str) -> String {
     let mut out = String::new();
-    let mut bytes = Vec::new();
     let mut rest = text;
     while let Some(c) = rest.chars().next() {
         let code = (c == '%')
@@ -42,23 +41,23 @@ fn decode(text: &str, ansi: &dyn Fn(&[u8]) -> String) -> String {
             .filter(|digits| digits.bytes().all(|d| d.is_ascii_hexdigit()))
             .and_then(|digits| u8::from_str_radix(digits, 16).ok());
         if let Some(code) = code {
-            bytes.push(code);
+            out.push(char::from(code));
             rest = &rest[3..];
             continue;
         }
-        out.push_str(&ansi(&std::mem::take(&mut bytes)));
         out.push(c);
         rest = &rest[c.len_utf8()..];
     }
-    out.push_str(&ansi(&bytes));
     out
 }
 
 /// `path`, which starts at its root, with its `.` and `..` parts
 /// resolved. A `..` at the root stays with `keep`, as in a URL of its
-/// own, and goes without, as in one relative to another.
+/// own, and goes without, as in one relative to another. In a server's path
+/// it goes too once a part before it has gone.
 fn resolve_dots(path: &str, separator: char, keep: bool) -> String {
     let mut parts: Vec<&str> = Vec::new();
+    let mut keep = keep;
     let mut given = path.split(separator).peekable();
     while let Some(part) = given.next() {
         let last = given.peek().is_none();
@@ -67,6 +66,7 @@ fn resolve_dots(path: &str, separator: char, keep: bool) -> String {
             // The first part is what comes before the root.
             ".." if parts.len() > 1 && parts.last() != Some(&"..") => {
                 parts.pop();
+                keep &= separator != '/';
             }
             ".." if !keep => {}
             _ => {
@@ -120,14 +120,14 @@ fn url_path(rest: &str) -> String {
 }
 
 /// The name for the file `path`, whose query goes.
-fn file_name(path: &str, ansi: &dyn Fn(&[u8]) -> String) -> String {
+fn file_name(path: &str) -> String {
     let path = path.split('?').next().unwrap_or("");
-    format!("{FILE}{}", decode(&resolve_path(path, true), ansi))
+    format!("{FILE}{}", decode(&resolve_path(path, true)))
 }
 
 /// A URL with a server, `rest` being what follows `scheme://`: the
 /// server's name in lower case up to a `:`, and a `/` after it where there
-/// is no path. Only HTTP's paths have their dots resolved.
+/// is no path. The path has its dots resolved. Another scheme's text stays.
 fn server_url(scheme: &str, rest: &str) -> String {
     let scheme = scheme.to_ascii_lowercase();
     let known = ["http", "https", "ftp", "gopher"].contains(&scheme.as_str());
@@ -148,7 +148,7 @@ fn server_url(scheme: &str, rest: &str) -> String {
 }
 
 /// The name for the URL `url` on its own, or None for an empty one.
-pub fn absolute(url: &str, ansi: &dyn Fn(&[u8]) -> String) -> Option<String> {
+pub fn absolute(url: &str) -> Option<String> {
     let trimmed = url.trim_matches(' ');
     if trimmed.is_empty() {
         return None;
@@ -157,7 +157,7 @@ pub fn absolute(url: &str, ansi: &dyn Fn(&[u8]) -> String) -> Option<String> {
         // With spaces before it, Windows leaves a path as it is.
         return Some(match url.starts_with(' ') {
             true => trimmed.to_string(),
-            false => file_name(&trimmed.replace('/', "\\"), ansi),
+            false => file_name(&trimmed.replace('/', "\\")),
         });
     }
     let Some(scheme) = scheme(trimmed) else {
@@ -168,7 +168,7 @@ pub fn absolute(url: &str, ansi: &dyn Fn(&[u8]) -> String) -> Option<String> {
     };
     let rest = &trimmed[scheme.len() + 1..];
     Some(if scheme.eq_ignore_ascii_case("file") {
-        file_name(&url_path(rest), ansi)
+        file_name(&url_path(rest))
     } else if let Some(rest) = rest.strip_prefix("//") {
         server_url(scheme, rest)
     } else {
@@ -178,19 +178,19 @@ pub fn absolute(url: &str, ansi: &dyn Fn(&[u8]) -> String) -> Option<String> {
 
 /// The name for `url` relative to the moniker named `base`. An empty one
 /// names the base's directory.
-pub fn relative(base: &str, url: &str, ansi: &dyn Fn(&[u8]) -> String) -> Option<String> {
+pub fn relative(base: &str, url: &str) -> Option<String> {
     let url = url.trim_matches(' ');
     if has_drive(url) || url.starts_with("\\\\") || scheme(url).is_some() {
-        return absolute(url, ansi);
+        return absolute(url);
     }
     if let Some(path) = base.strip_prefix(FILE) {
         return Some(match url.starts_with("//") {
-            true => file_name(&url.replace('/', "\\"), ansi),
-            false => on_file(path, url, ansi),
+            true => file_name(&url.replace('/', "\\")),
+            false => on_file(path, url),
         });
     }
     let Some(scheme) = scheme(base) else {
-        return absolute(url, ansi);
+        return absolute(url);
     };
     match base[scheme.len() + 1..].strip_prefix("//") {
         Some(rest) => Some(on_server(scheme, rest, url)),
@@ -200,12 +200,12 @@ pub fn relative(base: &str, url: &str, ansi: &dyn Fn(&[u8]) -> String) -> Option
 
 /// The name for `url` relative to the file `base`. What it has from a `#`
 /// or a `?` on goes.
-fn on_file(base: &str, url: &str, ansi: &dyn Fn(&[u8]) -> String) -> String {
+fn on_file(base: &str, url: &str) -> String {
     let path = url[..url.find(['#', '?']).unwrap_or(url.len())].replace('/', "\\");
     if path.is_empty() && !url.is_empty() {
         return format!("{FILE}{base}");
     }
-    let path = decode(&path, ansi);
+    let path = decode(&path);
     if path.starts_with('\\') {
         let start = &base[..root(base)];
         return format!("{FILE}{}", resolve_path(&format!("{start}{path}"), false));
@@ -259,10 +259,6 @@ fn on_server(scheme: &str, base: &str, url: &str) -> String {
 mod tests {
     use super::*;
 
-    fn latin(bytes: &[u8]) -> String {
-        crate::dosstr::from_bytes(bytes)
-    }
-
     /// A moniker's name has to be the one Windows makes: a program shows it,
     /// compares it or opens the file it names. The lines are those of
     /// `fixtures/probe-url-moniker/results-win98se-86box.txt`.
@@ -281,14 +277,14 @@ mod tests {
             let (url, base) = given.split_once('"').unwrap();
             let base = base.strip_prefix(" on ");
             let name = match base {
-                Some(base) => relative(&absolute(base, &latin).unwrap(), url, &latin),
-                None => absolute(url, &latin),
+                Some(base) => relative(&absolute(base).unwrap(), url),
+                None => absolute(url),
             };
             assert_eq!(name.as_deref(), result.strip_suffix('"'), "{line}");
             lines += 1;
         }
         assert_eq!(lines, 152, "the log's lines with a name");
-        assert_eq!(absolute("", &latin), None);
-        assert_eq!(absolute("  ", &latin), None);
+        assert_eq!(absolute(""), None);
+        assert_eq!(absolute("  "), None);
     }
 }

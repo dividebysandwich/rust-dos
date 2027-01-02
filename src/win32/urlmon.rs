@@ -353,8 +353,8 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     }
 }
 
-/// DllCanUnloadNow(): S_OK. COM asks it of the DLLs it loaded for their
-/// classes, and this one has none.
+/// DllCanUnloadNow(): S_OK. Windows' gives S_FALSE once the process has
+/// made one of its objects, also after the last one has gone.
 fn dll_can_unload_now(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(S_OK)
 }

@@ -8,18 +8,28 @@ binding and the stream, the MIME types of files, and
 HlinkSimpleNavigateToMoniker. It writes `C:\PRB\URLMK.TXT`. Each section
 runs in a child process, as some calls fault.
 
-Build it with MinGW-w64:
+`urlmk2.c`, which includes the first, asks for the rest: GetBindResult
+after each kind of failure, the IStorage of a compound file,
+ReleaseStgMedium in the callback, contexts with an enumerator of formats,
+callbacks with more interfaces, a BINDINFO with data to send, the stream's
+position, size and times, servers and other kinds of addresses, and the
+extensions that the registry has with and without a type. It writes
+`C:\PRB\URLMK2.TXT`.
+
+Build them with MinGW-w64:
 
 ```sh
 i686-w64-mingw32-gcc -O1 -Wall -mwindows -o urlmk.exe urlmk.c -lole32 -luuid
+i686-w64-mingw32-gcc -O1 -Wall -mwindows -o urlmk2.exe urlmk2.c -lole32 -luuid
 ```
 
-- `results-win98se-86box.txt`: Windows 98 SE in 86Box
-  (`tools/guest_probe.py`).
-- `results-rust-dos.txt`: the built-in Windows.
+- `results-win98se-86box.txt` and `results2-win98se-86box.txt`: Windows
+  98 SE in 86Box (`tools/guest_probe.py`).
+- `results-rust-dos.txt` and `results2-rust-dos.txt`: the built-in
+  Windows.
 
 The unit tests of `src/win32/urlmon/name.rs` and `mime.rs` read the
-Windows log for the monikers' names and the MIME types.
+Windows logs for the monikers' names and the MIME types.
 
 What Windows 98 SE does with a local file:
 
@@ -31,21 +41,36 @@ What Windows 98 SE does with a local file:
 - A missing file gives 800C0005 and a folder 800C0015, also through
   OnStopBinding. An address without a known scheme gives 800C000D before
   OnStartBinding.
-- IUnknown instead of IStream gives a file's path (TYMED_FILE).
+- IUnknown instead of IStream gives a file's path (TYMED_FILE), and
+  IStorage the storage of a compound file.
+- GetBindResult gives zeros while all goes well, and from just before
+  OnStopBinding on the protocol's class and the system's error: 2 for a
+  file that isn't there.
+- A stream's Clone starts at the file's start. Its size is the file's at
+  the moment of the call.
 
 Where the built-in Windows differs:
 
-- An address on a server and `mailto:` fail while BindToStorage runs.
-  Windows returns MK_S_ASYNCHRONOUS to an asynchronous callback, and the
-  end comes from the message loop. For HTTP Windows also asks the callback
-  for IInternetBindInfo and IHttpNegotiate.
+- An address on a server, `mailto:` and other addresses end while
+  BindToStorage runs. Windows returns MK_S_ASYNCHRONOUS to an asynchronous
+  callback, and the end comes from the message loop. For HTTP Windows also
+  asks the callback for IInternetBindInfo and IHttpNegotiate.
+- The callback's IInternetProtocol and the one that its IServiceProvider
+  has aren't used. Windows binds through the first and asks for the
+  second.
+- A `javascript:` address runs no script, `res:` finds no resource, and
+  `mailto:` starts no mail program.
 - BindToObject gives E_NOTIMPL.
 - The moniker has no IMarshal and IROTData, the binding no IServiceProvider
   and IInternetBindInfo, and the callback's holder no IServiceProvider,
   IHttpNegotiate and IAuthenticate.
-- The medium's owner in OnDataAvailable is the stream itself, which then
-  has one reference more than Windows' has. There it is another object.
-- CreateAsyncBindCtxEx isn't there.
+- In OnDataAvailable the binding has fewer references than Windows' has.
+- CreateAsyncBindCtxEx and CreateFormatEnumerator aren't there.
+- ComposeWith another kind of moniker gives E_NOTIMPL, where Windows makes
+  a generic composite.
+- DllCanUnloadNow always gives S_OK. Windows' gives S_FALSE once the
+  process has made an object.
 - Hash gives other values, and RelativePathTo always the other moniker.
-- HlinkSimpleNavigateToMoniker opens the address with the program the
-  registry has for it, which the built-in Windows hasn't got.
+- HlinkSimpleNavigateToMoniker opens the address or the file with the
+  program the registry has for it. Windows opens Internet Explorer, also
+  for a text. It doesn't ask the object's site for anything.

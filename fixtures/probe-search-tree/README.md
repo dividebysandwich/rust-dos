@@ -19,16 +19,19 @@ i686-w64-mingw32-gcc -O1 -Wall -mwindows -o tree.exe tree.c
 What Windows 98 SE does:
 
 - Only what follows the last `\`, `/` or `:` of the name counts. It is
-  compared with the files' long names, without case. Wildcards, short
-  names and folders match nothing; hidden and system files do.
+  compared with the files' long names, without the case of `A` to `Z`.
+  Wildcards, short names and folders match nothing; hidden and system
+  files do.
 - The folders are searched in the order of their entries, each subfolder
   where it comes, so a file in an earlier subfolder is found before one
   that comes later in the folder itself.
 - The path is the root as it was given, a `\` unless it is empty or ends
   in one, and the long names.
 - Nothing found gives FALSE, leaves the buffer, and sets error 18. A root
-  that isn't there or is a file sets error 3. A file found leaves the last
-  error of the searches before it: 18 once a whole subfolder was searched.
+  that isn't there or is a file sets error 3, also for an empty name. Only
+  a file that is found is written to the buffer, so a null one faults then.
+  A file found leaves the last error of the searches before it: 18 once a
+  whole subfolder was searched.
 - Folders more than 31 deep make IMAGEHLP fault.
 
 Where the built-in Windows differs:

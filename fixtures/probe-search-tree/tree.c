@@ -73,9 +73,10 @@ static void look(const char *root, const char *name)
 static void null_call(int which)
 {
     BOOL r;
-    char a[] = "C:\\PRB\\T", b[] = "one.txt";
+    char a[] = "C:\\PRB\\T", b[] = "one.txt", none[] = "missing.txt";
     SetLastError(4242);
-    r = search(which == 0 ? NULL : a, which == 1 ? NULL : b, which == 2 ? NULL : out);
+    r = search(which == 0 ? NULL : a, which == 1 ? NULL : which == 3 ? none : b,
+               which >= 2 ? NULL : out);
     put("    returned %d error %lu", r, GetLastError());
 }
 
@@ -216,6 +217,16 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     look("C:\\PRB\\T", "Deep\\");
     look("C:\\PRB\\T", " only.txt");
     look("C:\\PRB\\T\\*.*", "only.txt");
+    look("C:\\PRB\\NOWHERE", "");
+    look("C:\\PRB\\T\\Top.txt", "");
+    look("C:\\PRB\\NOWHERE", "Deep\\");
+    /* Case beyond ASCII. */
+    {
+        char a[] = "C:\\PRB\\T", lower[] = "\xE4rger.txt", upper[] = "\xC4RGER.TXT";
+        make("C:\\PRB\\T\\Alpha\\\xE4rger.txt", 0);
+        put("E4 in a name: %d as it is, %d as C4", search(a, lower, out), search(a, upper, out));
+        DeleteFileA("C:\\PRB\\T\\Alpha\\\xE4rger.txt");
+    }
     /* How deep it goes: a file at each level, and one in a directory that
      * comes after the deep one. */
     lstrcpyA(deep, "C:\\PRB\\E");
@@ -246,7 +257,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     make(path, 0);
     child("l");
 
-    for (i = 0; i < 3; i++) {
+    for (i = 0; i < 4; i++) {
         char args[3] = {'n', (char)('0' + i), 0};
         put("null argument %d", i);
         child(args);

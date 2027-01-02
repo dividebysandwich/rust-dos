@@ -892,7 +892,8 @@ pub fn copy_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// CreateEnhMetaFileA(reference, name, frame, description): fails, since
 /// calls aren't recorded as an enhanced metafile's yet (#4197). Visual
 /// Basic 5 asks for one when a window with a UserControl closes, and goes
-/// on without it.
+/// on without it. Windows 98 SE gives a DC (`fixtures/probe-metafile-record`),
+/// so the error is our choice.
 pub fn create_enh_meta_file(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
     crate::win32::log_stand_in(
         cpu,

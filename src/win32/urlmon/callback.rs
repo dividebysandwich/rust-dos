@@ -20,8 +20,9 @@ use crate::win32::ole32::{bindctx, stream};
 use crate::win32::task::{self, Next, Task};
 
 const KEY: &str = "_BSCB_Holder_";
-/// The bytes the name takes.
-pub const KEY_SIZE: u32 = 2 * (KEY.len() as u32 + 1);
+const FORMATS_KEY: &str = "_EnumFORMATETC_";
+/// The bytes that the longer name takes.
+pub const KEY_SIZE: u32 = 2 * (FORMATS_KEY.len() as u32 + 1);
 
 const IID_IBINDSTATUSCALLBACK: Guid = Guid::new(
     0x79EA_C9C1,
@@ -155,11 +156,21 @@ fn start_register(
     callback: u32,
     previous: u32,
     made: u32,
+    formats: u32,
 ) -> Option<u32> {
     if !reach(cpu, SCRATCH, 5) {
         return None;
     }
-    let vars = vec![FN_REGISTER, context, callback, previous, made, 0, 0];
+    let vars = vec![
+        FN_REGISTER,
+        context,
+        callback,
+        previous,
+        made,
+        0,
+        0,
+        formats,
+    ];
     task::start(cpu, task::URLMON, vars, SCRATCH)
 }
 
@@ -176,14 +187,14 @@ pub fn register(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if previous != 0 && !cpu.bus.guest_probe(previous, 4, true) {
         return None;
     }
-    start_register(cpu, context, callback, previous, 0)
+    start_register(cpu, context, callback, previous, 0, 0)
 }
 
 /// CreateAsyncBindCtx(reserved, callback, formats, out): a new context
-/// with the callback registered. What formats a program takes changes
-/// nothing for a file, so they aren't kept.
+/// with the callback and the formats registered. The formats change nothing
+/// for a file.
 pub fn create_async_bind_ctx(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let &[reserved, callback, _, out] = args else {
+    let &[reserved, callback, formats, out] = args else {
         unreachable!()
     };
     if reserved != 0 || callback == 0 || out == 0 || !cpu.bus.guest_probe(out, 4, true) {
@@ -196,12 +207,12 @@ pub fn create_async_bind_ctx(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         cpu.bus.guest_write_32(out, 0);
         return Some(E_OUTOFMEMORY);
     };
-    start_register(cpu, context, callback, 0, out)
+    start_register(cpu, context, callback, 0, out, formats)
 }
 
 /// RegisterBindStatusCallback's steps. Variables: 1 the context, 2 the
 /// callback, 3 `previous`, 4 CreateAsyncBindCtx's `out`, 5 the new holder,
-/// 6 the result.
+/// 6 the result, 7 CreateAsyncBindCtx's formats, 0 once they are registered.
 pub fn register_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     let s = t.scratch;
     let (context, callback, previous) = (t.var(1), t.var(2), t.var(3));
@@ -252,6 +263,18 @@ pub fn register_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         6 => {
             t.set(6, value);
             method(cpu, t.var(5), RELEASE, &[], 7)
+        }
+        7 if t.var(7) != 0 && !failed(t.var(6)) => {
+            let formats = t.var(7);
+            t.set(7, 0);
+            let key: Vec<u16> = FORMATS_KEY.encode_utf16().collect();
+            write_string(cpu, s + NAME, &key);
+            method(cpu, context, REGISTER_PARAM, &[s + NAME, formats], 9)
+        }
+        9 => {
+            t.set(6, value);
+            t.step = 7;
+            register_step(cpu, t, 0)
         }
         7 => {
             let made = t.var(4);

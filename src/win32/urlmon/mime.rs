@@ -1,6 +1,6 @@
 //! The MIME type a binding gives for a local file: by the file's
 //! extension, or else by its first bytes, as Windows 98 SE's URLMON finds
-//! it (`fixtures/probe-url-moniker`, whose lines are the test below).
+//! it (`fixtures/probe-url-moniker`, whose lines are the tests below).
 
 /// The bytes looked at, of which the last one doesn't count.
 pub const SAMPLE: usize = 256;
@@ -8,27 +8,121 @@ pub const SAMPLE: usize = 256;
 pub const TEXT: &str = "text/plain";
 const BINARY: &str = "application/octet-stream";
 
-/// The types of the extensions that the probe tried and Windows 98 SE's
-/// registry has one for. The built-in registry has hardly any, and a
-/// program sees a key that is there, so they are kept here.
-const TYPES: [(&str, &str); 13] = [
-    ("txt", TEXT),
+/// The types of the extensions that Windows 98 SE's registry has one for.
+/// The built-in registry has hardly any, and a program sees a key that is
+/// there, so they are kept here.
+const TYPES: [(&str, &str); 98] = [
+    ("323", "text/h323"),
+    ("ai", "application/postscript"),
+    ("aif", "audio/aiff"),
+    ("aifc", "audio/aiff"),
+    ("aiff", "audio/aiff"),
+    ("asf", "video/x-ms-asf"),
+    ("asx", "video/x-ms-asf"),
+    ("au", "audio/basic"),
+    ("avi", "video/avi"),
+    ("bmp", "image/bmp"),
+    ("cat", "application/vnd.ms-pki.seccat"),
+    ("cdf", "application/x-cdf"),
+    ("cer", "application/pkix-cert"),
+    ("crl", "application/pkix-crl"),
+    ("crt", "application/pkix-cert"),
+    ("css", "text/css"),
+    ("dcr", "application/x-director"),
+    ("der", "application/pkix-cert"),
+    ("dib", "image/bmp"),
+    ("dir", "application/x-director"),
+    ("dll", "application/x-msdownload"),
+    ("dxr", "application/x-director"),
+    ("eml", "message/rfc822"),
+    ("eps", "application/postscript"),
+    ("exe", "application/x-msdownload"),
+    ("fif", "application/fractals"),
+    ("gif", "image/gif"),
+    ("gz", "application/x-gzip"),
+    ("hqx", "application/mac-binhex40"),
+    ("hta", "application/hta"),
+    ("htc", "text/x-component"),
     ("htm", "text/html"),
     ("html", "text/html"),
-    ("css", "text/css"),
-    ("xml", "text/xml"),
-    ("swf", "application/x-shockwave-flash"),
-    ("gif", "image/gif"),
+    ("htt", "text/webviewhtml"),
+    ("ico", "image/x-icon"),
+    ("iii", "application/x-iphone"),
+    ("ins", "application/x-internet-signup"),
+    ("isp", "application/x-internet-signup"),
+    ("ivf", "video/x-ivf"),
+    ("jfif", "image/pjpeg"),
+    ("jpe", "image/jpeg"),
+    ("jpeg", "image/jpeg"),
     ("jpg", "image/jpeg"),
-    ("png", "image/png"),
-    ("bmp", "image/bmp"),
-    ("wav", "audio/wav"),
-    ("avi", "video/avi"),
+    ("latex", "application/x-latex"),
+    ("lsf", "video/x-la-asf"),
+    ("lsx", "video/x-la-asf"),
+    ("m1v", "video/mpeg"),
+    ("m3u", "audio/x-mpegurl"),
+    ("man", "application/x-troff-man"),
+    ("mht", "message/rfc822"),
+    ("mhtml", "message/rfc822"),
     ("mid", "audio/mid"),
+    ("midi", "audio/mid"),
+    ("mov", "video/quicktime"),
+    ("mp2", "video/mpeg"),
+    ("mp3", "audio/mpeg"),
+    ("mpa", "video/mpeg"),
+    ("mpe", "video/mpeg"),
+    ("mpeg", "video/mpeg"),
+    ("mpg", "video/mpeg"),
+    ("mpv2", "video/mpeg"),
+    ("nws", "message/rfc822"),
+    ("p10", "application/pkcs10"),
+    ("p12", "application/x-pkcs12"),
+    ("p7b", "application/x-pkcs7-certificates"),
+    ("p7c", "application/pkcs7-mime"),
+    ("p7m", "application/pkcs7-mime"),
+    ("p7r", "application/x-pkcs7-certreqresp"),
+    ("p7s", "application/pkcs7-signature"),
+    ("pfx", "application/x-pkcs12"),
+    ("pko", "application/vnd.ms-pki.pko"),
+    ("png", "image/png"),
+    ("prf", "application/pics-rules"),
+    ("ps", "application/postscript"),
+    ("qt", "video/quicktime"),
+    ("rmi", "audio/mid"),
+    ("sct", "text/scriptlet"),
+    ("sit", "application/x-stuffit"),
+    ("snd", "audio/basic"),
+    ("spc", "application/x-pkcs7-certificates"),
+    ("spl", "application/futuresplash"),
+    ("sst", "application/vnd.ms-pki.certstore"),
+    ("stl", "application/vnd.ms-pki.stl"),
+    ("swf", "application/x-shockwave-flash"),
+    ("tar", "application/x-tar"),
+    ("tgz", "application/x-compressed"),
+    ("tif", "image/tiff"),
+    ("tiff", "image/tiff"),
+    ("txt", TEXT),
+    ("uls", "text/iuls"),
+    ("vcf", "text/x-vcard"),
+    ("wav", "audio/wav"),
+    ("wsc", "text/scriptlet"),
+    ("xbm", "image/x-xbitmap"),
+    ("xml", "text/xml"),
+    ("xsl", "text/xml"),
+    ("z", "application/x-compress"),
+    ("zip", "application/x-zip-compressed"),
 ];
 
 /// Extensions that Windows 98 SE's registry has a key for, without a type.
-const UNTYPED: [&str; 1] = ["js"];
+const UNTYPED: [&str; 91] = [
+    "386", "ani", "art", "asa", "asp", "awd", "bat", "cab", "cda", "cdr", "cdx", "cgm", "chm",
+    "cnf", "com", "cpl", "cur", "dcx", "desklink", "dfx", "doc", "dot", "drv", "drw", "dsn", "dun",
+    "emf", "fnd", "fon", "fpx", "grp", "hlp", "icc", "icm", "idf", "inf", "ini", "its", "job",
+    "jod", "js", "lnk", "mapimail", "mic", "mix", "mpp", "mydocs", "nmw", "nsc", "obd", "obt",
+    "pbk", "pbr", "pcd", "pct", "pcx", "pif", "pot", "ppt", "que", "rat", "reg", "rtf", "sam",
+    "scf", "scp", "scr", "shb", "shs", "shw", "sys", "tga", "ttf", "udl", "url", "vbs", "vxd",
+    "wab", "wb2", "wht", "wif", "wk4", "wlg", "wmf", "wpd", "wpg", "wri", "wsh", "xif", "xls",
+    "xlt",
+];
 
 /// What Windows 98 SE's registry says of `extension`: its type, or that it
 /// has a key without one.
@@ -190,5 +284,33 @@ mod tests {
         }
         assert_eq!(lines, 244, "the log's lines with a type");
         assert_eq!(of_bytes(&[], false), None);
+    }
+
+    /// A text with the extension of something else: the extension counts,
+    /// if the registry has it. The lines are those of
+    /// `fixtures/probe-url-moniker/results2-win98se-86box.txt`.
+    #[test]
+    fn a_text_has_the_type_of_its_extension() {
+        let log = include_str!("../../../fixtures/probe-url-moniker/results2-win98se-86box.txt");
+        let mut lines = 0;
+        for line in log
+            .lines()
+            .skip_while(|l| !l.starts_with("A text in a file"))
+        {
+            let Some((extension, mime)) = line.strip_prefix("  .").and_then(|l| l.split_once(": "))
+            else {
+                match lines {
+                    0 => continue,
+                    _ => break,
+                }
+            };
+            let type_ = match of_extension(extension) {
+                Some(Some(mime)) => Some(mime),
+                found => of_bytes(&b"some text\n".repeat(30), found.is_some()),
+            };
+            assert_eq!(type_, Some(mime.trim_end()), "{line}");
+            lines += 1;
+        }
+        assert_eq!(lines, 17, "the log's lines with an extension");
     }
 }

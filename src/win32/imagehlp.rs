@@ -116,18 +116,9 @@ fn search_tree_for_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     let root = string_at(cpu, root)?;
     let name = string_at(cpu, name)?;
-    // Windows writes to the buffer only what it found, but a null one is an
-    // access violation either way.
-    if !cpu.bus.guest_probe(buffer, 1, true) {
-        return None;
-    }
     let name = name.rsplit(['\\', '/', ':']).next().unwrap_or("");
     let mut searched = false;
-    let found = match name {
-        "" => Ok(None),
-        name => search_tree(cpu, &root, name, &mut searched),
-    };
-    match found {
+    match search_tree(cpu, &root, name, &mut searched) {
         Ok(Some(path)) => {
             let mut bytes = crate::dosstr::to_bytes(&path);
             bytes.push(0);

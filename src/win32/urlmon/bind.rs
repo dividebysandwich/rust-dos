@@ -13,21 +13,30 @@ use super::{
 };
 use crate::cpu::Cpu;
 use crate::win32::com::{
-    self, E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_OUTOFMEMORY, E_POINTER, Guid, IID_IUNKNOWN,
-    S_OK,
+    self, E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_OUTOFMEMORY, E_POINTER, GUID_NULL, Guid,
+    IID_IUNKNOWN, S_OK,
 };
 use crate::win32::kernel32::{self, files};
-use crate::win32::ole32::stream::IID_ISTREAM;
+use crate::win32::ole32::{self, storage, stream::IID_ISTREAM};
 use crate::win32::registry::{self, HKEY_CLASSES_ROOT};
 use crate::win32::task::{self, Next, Task};
 use crate::win32::user32;
 
 const E_FAIL: u32 = 0x8000_4005;
 const MK_S_ASYNCHRONOUS: u32 = 0x0004_01E8;
-/// What Windows gives for the IStorage of a file that has none. One that
-/// has one wasn't probed, and gets the same here.
-const STG_E_FILEALREADYEXISTS: u32 = 0x8003_0050;
+const MK_E_SYNTAX: u32 = 0x8004_01E4;
+/// ERROR_FILE_NOT_FOUND, by itself and as an HRESULT.
+const FILE_NOT_FOUND: u32 = 2;
+const HR_FILE_NOT_FOUND: u32 = 0x8007_0002;
+/// WININET's errors for a name without an address and for a server that
+/// doesn't answer.
+const INTERNET_NAME_NOT_RESOLVED: u32 = 12007;
+const INTERNET_CANNOT_CONNECT: u32 = 12029;
+/// STGM_READ and STGM_SHARE_DENY_WRITE, with which Windows opens a file's
+/// IStorage.
+const STORAGE_MODE: u32 = 0x20;
 const INET_E_RESOURCE_NOT_FOUND: u32 = 0x800C_0005;
+const INET_E_OBJECT_NOT_FOUND: u32 = 0x800C_0006;
 const INET_E_DATA_NOT_AVAILABLE: u32 = 0x800C_0007;
 const INET_E_DOWNLOAD_FAILURE: u32 = 0x800C_0008;
 const INET_E_UNKNOWN_PROTOCOL: u32 = 0x800C_000D;
@@ -46,6 +55,33 @@ const IID_IINTERNETPROTOCOL: Guid = Guid::new(
     [0x8C, 0x82, 0x00, 0xAA, 0x00, 0x4B, 0xA9, 0x0B],
 );
 const IID_ISTORAGE: Guid = Guid::new(0xB, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
+/// What a `javascript:` address asks the callback for.
+const IID_SCRIPT: Guid = Guid::new(
+    0x86D5_2E11,
+    0x94A8,
+    0x11D0,
+    [0x82, 0xAF, 0x00, 0xC0, 0x4F, 0xD5, 0xAE, 0x38],
+);
+
+// The protocols' classes, which GetBindResult gives with an error.
+const CLSID_FILE_PROTOCOL: Guid = Guid::new(
+    0x79EA_C9E7,
+    0xBAF9,
+    0x11CE,
+    [0x8C, 0x82, 0x00, 0xAA, 0x00, 0x4B, 0xA9, 0x0B],
+);
+const CLSID_HTTP_PROTOCOL: Guid = Guid::new(
+    0x79EA_C9E2,
+    0xBAF9,
+    0x11CE,
+    [0x8C, 0x82, 0x00, 0xAA, 0x00, 0x4B, 0xA9, 0x0B],
+);
+const CLSID_ABOUT_PROTOCOL: Guid = Guid::new(
+    0x3050_F406,
+    0x98B5,
+    0x11CF,
+    [0xBB, 0x82, 0x00, 0xAA, 0x00, 0xBD, 0xCE, 0x0B],
+);
 
 // Places in IBindStatusCallback's vtable.
 const ON_START_BINDING: u32 = 3;
@@ -71,14 +107,21 @@ const BINDF_PULLED: u32 = 0x82;
 const FIRST_AND_LAST: u32 = 5;
 const TYMED_FILE: u32 = 2;
 const TYMED_ISTREAM: u32 = 4;
+const TYMED_ISTORAGE: u32 = 8;
+const TYMED_HGLOBAL: u32 = 1;
 const DVASPECT_CONTENT: u32 = 1;
 
-/// The size of the about: protocol's empty page.
+/// The size of the about: protocol's empty page. One of another name has
+/// the name in it, in UTF-16.
 const BLANK_PAGE: u32 = 30;
 
-// The binding's fields: its references and its priority.
+// The binding's fields: its references, its priority, and GetBindResult's
+// error and class.
 const REFS: u32 = com::HEADER;
 const PRIORITY: u32 = com::HEADER + 4;
+const ERROR: u32 = com::HEADER + 8;
+const CLASS: u32 = com::HEADER + 12;
+const BINDING_SIZE: u32 = 28;
 
 // What the program asks for.
 const STREAM: u32 = 0;
@@ -89,8 +132,17 @@ const NOTHING: u32 = 3;
 // Where the addresses go.
 const LOCAL: u32 = 0;
 const BLANK: u32 = 1;
+/// An HTTP server.
 const SERVER: u32 = 2;
+/// A scheme that no one handles.
 const UNKNOWN: u32 = 3;
+/// A server for FTP or Gopher.
+const CLOSED: u32 = 4;
+const SCRIPT: u32 = 5;
+const MAIL: u32 = 6;
+const RESOURCE: u32 = 7;
+/// A server's scheme without a server.
+const NO_SERVER: u32 = 8;
 
 // The task's variables, after its function.
 const CONTEXT: usize = 1;
@@ -113,11 +165,18 @@ const MIME: usize = 14;
 const MONIKER: usize = 15;
 /// How many times the server was tried.
 const TRIES: usize = 16;
+/// Where the server's IP address is in the scratch space, 0 when its name
+/// has none.
+const ADDRESS: usize = 17;
+/// The error that the file's IStorage gave.
+const STORAGE_ERROR: usize = 18;
+/// Whether GetBindInfo has filled the BINDINFO.
+const INFORMED: usize = 19;
 
 // The scratch space: a pointer that calls give, GetBindInfo's BINDF and
 // BINDINFO, OnDataAvailable's FORMATETC and STGMEDIUM, an IID, the
-// parameter's name, the MIME type in UTF-16 and in ANSI, an empty string
-// and the other two strings.
+// parameter's name, the MIME type in UTF-16 and in ANSI, an empty string,
+// the address of `localhost`, and the other two strings.
 const S_POINTER: u32 = 0;
 const S_BINDF: u32 = 4;
 const S_BINDINFO: u32 = 8;
@@ -130,7 +189,9 @@ const S_MIME: u32 = S_KEY + KEY_SIZE;
 const MIME_LENGTH: usize = 127;
 const S_MIME_ANSI: u32 = S_MIME + 2 * (MIME_LENGTH as u32 + 1);
 const S_EMPTY: u32 = S_MIME_ANSI + MIME_LENGTH as u32 + 1;
-const S_STRINGS: u32 = S_EMPTY + 4;
+const S_LOCALHOST: u32 = S_EMPTY + 4;
+const LOCALHOST: &str = "127.0.0.1";
+const S_STRINGS: u32 = S_LOCALHOST + 2 * (LOCALHOST.len() as u32 + 1);
 
 // The task's steps, each named after what has just been done.
 const AT_START: u16 = 0;
@@ -151,6 +212,9 @@ const FOUND_SERVER: u16 = 14;
 const TRIED_SERVER: u16 = 15;
 const STOPPED: u16 = 16;
 const RELEASED: u16 = 17;
+const ASKED_SCRIPT: u16 = 18;
+const LET_GO_SCRIPT: u16 = 19;
+const FREED_INFO: u16 = 20;
 
 /// Where the address `name` goes, and the file's path or the server's name.
 fn place(name: &str) -> (u32, &str) {
@@ -162,13 +226,35 @@ fn place(name: &str) -> (u32, &str) {
     };
     let rest = &name[scheme.len() + 1..];
     match scheme {
-        "about" => (BLANK, ""),
-        "http" | "https" | "ftp" | "gopher" if rest.starts_with("//") => {
+        "about" => (BLANK, rest),
+        "http" | "https" if rest.starts_with("//") => {
             let host = rest[2..].split(['/', '?', '#']).next().unwrap_or("");
             let host = host.rsplit('@').next().unwrap_or("");
             (SERVER, host.split(':').next().unwrap_or(""))
         }
+        "ftp" | "gopher" if rest.starts_with("//") => (CLOSED, ""),
+        "http" | "https" | "ftp" | "gopher" => (NO_SERVER, ""),
+        "javascript" => (SCRIPT, ""),
+        "mailto" => (MAIL, ""),
+        "res" => (RESOURCE, ""),
         _ => (UNKNOWN, ""),
+    }
+}
+
+/// For an address whose binding ends right after its start: what
+/// OnStopBinding gets and what BindToStorage gives, with a callback and
+/// without one. `later` is what a binding without a stream returns.
+fn ending(place: u32, later: u32) -> Option<(u32, u32, u32)> {
+    let all = |hr| Some((hr, hr, hr));
+    match place {
+        CLOSED => all(INET_E_OBJECT_NOT_FOUND),
+        // No resource is looked for in a module.
+        RESOURCE => all(HR_FILE_NOT_FOUND),
+        SCRIPT => all(E_NOINTERFACE),
+        NO_SERVER => Some((S_OK, MK_E_SYNTAX, MK_E_SYNTAX)),
+        // Without a mail program to start, as in the probe.
+        MAIL => Some((S_OK, later, E_FAIL)),
+        _ => None,
     }
 }
 
@@ -201,7 +287,7 @@ pub fn bind_to_storage(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return None;
     }
     com::write_out(cpu, out, 0);
-    let mut vars = vec![0; TRIES + 1];
+    let mut vars = vec![0; INFORMED + 1];
     vars[0] = FN_BIND;
     for (i, value) in [
         (CONTEXT, context),
@@ -221,12 +307,7 @@ pub fn bind_to_storage(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 fn dos_path(cpu: &mut Cpu, t: &Task) -> String {
     let at = t.scratch + t.var(PATH);
     let units = kernel32::read_wide_string(cpu, at).unwrap_or_default();
-    let mut path = kernel32::wide_to_ansi(cpu, &units);
-    // A drive in a URL can have a `|` after it.
-    if path.get(1) == Some(&b'|') {
-        path[1] = b':';
-    }
-    crate::dosstr::from_bytes(&path)
+    crate::dosstr::from_bytes(&kernel32::wide_to_ansi(cpu, &units))
 }
 
 /// The type of the file `path`, open as `handle`.
@@ -264,10 +345,14 @@ fn set_type(cpu: &mut Cpu, t: &mut Task, mime: &str) {
     t.set(MIME, S_MIME);
 }
 
-/// The file opened for the task: a stream of it if the program wants one
-/// (`OBJECT`), its size and its type. Or the error.
+/// The file opened for the task: a stream or the storage of it if the
+/// program wants one (`OBJECT`), its size and its type. Or the error.
 fn open(cpu: &mut Cpu, t: &mut Task) -> Result<(), u32> {
     let path = dos_path(cpu, t);
+    // `file:a.txt` names no file, also when the current folder has it.
+    if !name::has_drive(&path) && !path.starts_with('\\') {
+        return Err(INET_E_RESOURCE_NOT_FOUND);
+    }
     let (handle, size) = match stream::open(cpu, &path) {
         Ok(file) => file,
         Err(_) => {
@@ -284,10 +369,18 @@ fn open(cpu: &mut Cpu, t: &mut Task) -> Result<(), u32> {
     }
     if t.var(WANTED) != STREAM {
         files::close(cpu, handle);
+        if t.var(WANTED) == STORAGE {
+            let (path, out) = (t.scratch + t.var(PATH), t.scratch + S_POINTER);
+            let args = [path, 0, STORAGE_MODE, 0, 0, out];
+            match storage::stg_open_storage(cpu, &args).unwrap_or(E_FAIL) {
+                S_OK => t.set(OBJECT, cpu.bus.guest_read_32(out)),
+                error => t.set(STORAGE_ERROR, error),
+            }
+        }
         return Ok(());
     }
     let pulled = t.var(FLAGS) & BINDF_PULLED == BINDF_PULLED;
-    let stream = stream::new(cpu, &path, handle, size, pulled).ok_or(E_OUTOFMEMORY)?;
+    let stream = stream::new(cpu, &path, handle, pulled).ok_or(E_OUTOFMEMORY)?;
     t.set(OBJECT, stream);
     Ok(())
 }
@@ -298,13 +391,12 @@ fn alone(cpu: &mut Cpu, t: &mut Task) -> Next {
         (NOTHING, _) => E_INVALIDARG,
         (_, BLANK) => INET_E_DATA_NOT_AVAILABLE,
         (_, SERVER) => INET_E_RESOURCE_NOT_FOUND,
-        (_, UNKNOWN) => INET_E_UNKNOWN_PROTOCOL,
-        (wanted, _) => match open(cpu, t) {
+        (wanted, LOCAL) => match open(cpu, t) {
             Err(error) => error,
-            Ok(()) if wanted == STREAM => S_OK,
             Ok(()) if wanted == FILE => E_FAIL,
-            Ok(()) => STG_E_FILEALREADYEXISTS,
+            Ok(()) => t.var(STORAGE_ERROR),
         },
+        (_, place) => ending(place, S_OK).map_or(INET_E_UNKNOWN_PROTOCOL, |(_, _, hr)| hr),
     };
     finish(cpu, t, hr)
 }
@@ -318,10 +410,38 @@ fn finish(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
         if hr == S_OK {
             com::write_out(cpu, out, object);
         } else {
-            stream::release(cpu, &[object]);
+            release_object(cpu, t);
         }
     }
     release(cpu, &[t.var(BINDING)]);
+    if t.var(INFORMED) != 0 {
+        t.set(INFORMED, 0);
+        if let Some(next) = free_info(cpu, t) {
+            return next;
+        }
+    }
+    let_go_of_holder(cpu, t)
+}
+
+/// Free what GetBindInfo gave, as Windows does once the binding is over:
+/// the text for the address, and the data to send, which its owner frees
+/// if it has one.
+fn free_info(cpu: &mut Cpu, t: &Task) -> Option<Next> {
+    let at = t.scratch + S_BINDINFO;
+    let [extra, tymed, data, owner] =
+        [4, 8, 12, 16].map(|offset| cpu.bus.guest_read_32(at + offset));
+    ole32::task_free(cpu, extra);
+    if owner != 0 {
+        return Some(method(cpu, owner, RELEASE, &[], FREED_INFO));
+    }
+    if tymed == TYMED_HGLOBAL && data != 0 {
+        kernel32::global_free(cpu, data);
+    }
+    None
+}
+
+fn let_go_of_holder(cpu: &mut Cpu, t: &Task) -> Next {
+    let hr = t.var(RESULT);
     match t.var(HOLDER) {
         0 => Next::Done(hr),
         holder => method(cpu, holder, RELEASE, &[], RELEASED),
@@ -331,6 +451,20 @@ fn finish(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
 /// OnStopBinding with `hr`; BindToStorage returns `result`.
 fn stop(cpu: &mut Cpu, t: &mut Task, hr: u32, result: u32) -> Next {
     t.set(RESULT, result);
+    let (class, error) = match t.var(PLACE) {
+        _ if hr == S_OK => (GUID_NULL, S_OK),
+        // OnStartBinding refused.
+        _ if t.step == STARTED => (GUID_NULL, hr),
+        LOCAL if hr == INET_E_RESOURCE_NOT_FOUND => (CLSID_FILE_PROTOCOL, FILE_NOT_FOUND),
+        LOCAL => (CLSID_FILE_PROTOCOL, hr),
+        BLANK => (CLSID_ABOUT_PROTOCOL, hr),
+        SERVER if t.var(ADDRESS) == 0 => (CLSID_HTTP_PROTOCOL, INTERNET_NAME_NOT_RESOLVED),
+        SERVER => (CLSID_HTTP_PROTOCOL, INTERNET_CANNOT_CONNECT),
+        _ => (GUID_NULL, hr),
+    };
+    let binding = t.var(BINDING);
+    cpu.bus.guest_write_32(binding + ERROR, error);
+    class.write(cpu, binding + CLASS);
     method(cpu, t.var(CALLBACK), ON_STOP_BINDING, &[hr, 0], STOPPED)
 }
 
@@ -352,26 +486,28 @@ fn ask(cpu: &mut Cpu, t: &Task, step: u16) -> Next {
     method(cpu, t.var(CALLBACK), QUERY_INTERFACE, &args, step)
 }
 
-/// OnDataAvailable with the whole file: a stream of it, or its path. The
-/// format has the MIME type's name. The medium and its owner have
-/// references of their own (`hold`), which a callback that calls
-/// ReleaseStgMedium releases, and `let_go` otherwise.
+/// OnDataAvailable with the whole file: a stream or the storage of it, or
+/// its path. The format has the MIME type's name. The medium has a
+/// reference to the object and, as its owner, one to the binding (`hold`),
+/// which a callback that calls ReleaseStgMedium releases, and `let_go`
+/// otherwise.
 fn give_data(cpu: &mut Cpu, t: &Task) -> Next {
     let s = t.scratch;
     let format = match t.var(MIME) {
         0 => 0,
         _ => user32::input::register_clipboard_format(cpu, &[s + S_MIME_ANSI]).unwrap_or(0),
     };
-    let (tymed, data, owner) = match t.var(WANTED) {
-        STREAM => (TYMED_ISTREAM, t.var(OBJECT), t.var(OBJECT)),
-        _ => (TYMED_FILE, s + t.var(PATH), t.var(BINDING)),
+    let (tymed, data) = match t.var(WANTED) {
+        STREAM => (TYMED_ISTREAM, t.var(OBJECT)),
+        STORAGE => (TYMED_ISTORAGE, t.var(OBJECT)),
+        _ => (TYMED_FILE, s + t.var(PATH)),
     };
     hold(cpu, t);
     let fields = [format, 0, DVASPECT_CONTENT, u32::MAX, tymed];
     for (i, value) in fields.into_iter().enumerate() {
         cpu.bus.guest_write_32(s + S_FORMAT + 4 * i as u32, value);
     }
-    for (i, value) in [tymed, data, owner].into_iter().enumerate() {
+    for (i, value) in [tymed, data, t.var(BINDING)].into_iter().enumerate() {
         cpu.bus.guest_write_32(s + S_MEDIUM + 4 * i as u32, value);
     }
     let args = [FIRST_AND_LAST, t.var(SIZE), s + S_FORMAT, s + S_MEDIUM];
@@ -380,12 +516,20 @@ fn give_data(cpu: &mut Cpu, t: &Task) -> Next {
 
 /// The references that `give_data`'s medium has.
 fn hold(cpu: &mut Cpu, t: &Task) {
-    if t.var(WANTED) == STREAM {
-        stream::add_ref(cpu, &[t.var(OBJECT)]);
-        stream::add_ref(cpu, &[t.var(OBJECT)]);
-    } else {
-        add_ref(cpu, &[t.var(BINDING)]);
-    }
+    match t.var(WANTED) {
+        STREAM => stream::add_ref(cpu, &[t.var(OBJECT)]),
+        STORAGE => storage::storage_add_ref(cpu, &[t.var(OBJECT)]),
+        _ => None,
+    };
+    add_ref(cpu, &[t.var(BINDING)]);
+}
+
+/// Release the stream or the storage once.
+fn release_object(cpu: &mut Cpu, t: &Task) {
+    match t.var(WANTED) {
+        STREAM => stream::release(cpu, &[t.var(OBJECT)]),
+        _ => storage::storage_release(cpu, &[t.var(OBJECT)]),
+    };
 }
 
 /// Release what the medium still has of them. ReleaseStgMedium sets the
@@ -393,14 +537,14 @@ fn hold(cpu: &mut Cpu, t: &Task) {
 /// another Release would free the stream that BindToStorage returns.
 fn let_go(cpu: &mut Cpu, t: &Task) {
     let medium = t.scratch + S_MEDIUM;
-    if cpu.bus.guest_read_32(medium) == TYMED_ISTREAM {
-        stream::release(cpu, &[t.var(OBJECT)]);
+    if matches!(
+        cpu.bus.guest_read_32(medium),
+        TYMED_ISTREAM | TYMED_ISTORAGE
+    ) {
+        release_object(cpu, t);
     }
     if cpu.bus.guest_read_32(medium + 8) != 0 {
-        match t.var(WANTED) {
-            STREAM => stream::release(cpu, &[t.var(OBJECT)]),
-            _ => release(cpu, &[t.var(BINDING)]),
-        };
+        release(cpu, &[t.var(BINDING)]);
     }
 }
 
@@ -417,9 +561,30 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
     match t.step {
         AT_START => {
             let name = moniker::name_of(cpu, t.var(MONIKER)).unwrap_or_default();
-            for (at, text) in [(URL, name.as_str()), (PATH, place(&name).1)] {
+            let (place, path) = place(&name);
+            // A drive in a URL can have a `|` after it.
+            let path = match place {
+                LOCAL if name::has_drive(path) => path.replacen('|', ":", 1),
+                _ => path.to_string(),
+            };
+            if place == SERVER {
+                t.set(
+                    ADDRESS,
+                    match path.parse::<std::net::Ipv4Addr>() {
+                        Ok(_) => t.var(PATH),
+                        Err(_) if path == "localhost" => S_LOCALHOST,
+                        Err(_) => 0,
+                    },
+                );
+            }
+            let strings = [
+                (t.var(URL), name.as_str()),
+                (t.var(PATH), &path),
+                (S_LOCALHOST, LOCALHOST),
+            ];
+            for (at, text) in strings {
                 let units: Vec<u16> = text.encode_utf16().collect();
-                write_string(cpu, s + t.var(at), &units);
+                write_string(cpu, s + at, &units);
             }
             callback::write_key(cpu, s + S_KEY);
             let args = [s + S_KEY, s + S_POINTER];
@@ -441,6 +606,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         GOT_INFO if t.var(WANTED) == NOTHING => finish(cpu, t, E_INVALIDARG),
         GOT_INFO => {
             t.set(FLAGS, cpu.bus.guest_read_32(s + S_BINDF));
+            t.set(INFORMED, 1);
             ask(cpu, t, ASKED)
         }
         ASKED if value == S_OK && found != 0 => method(cpu, found, RELEASE, &[], LET_GO),
@@ -448,10 +614,11 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             if t.var(PLACE) == UNKNOWN {
                 return finish(cpu, t, INET_E_UNKNOWN_PROTOCOL);
             }
-            let at = com::new_interface(cpu, dll_index(), vtable("IUrlBinding"), 0, 8);
+            let at = com::new_interface(cpu, dll_index(), vtable("IUrlBinding"), 0, BINDING_SIZE);
             let Some(binding) = at else {
                 return finish(cpu, t, E_OUTOFMEMORY);
             };
+            cpu.bus.guest_fill(binding + REFS, BINDING_SIZE as usize, 0);
             cpu.bus.guest_write_32(binding + REFS, 1);
             t.set(BINDING, binding);
             // Windows passes FFh as the reserved argument.
@@ -466,12 +633,31 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         ASKED_AGAIN | LET_GO_AGAIN => match t.var(PLACE) {
             LOCAL => progress(cpu, t, 0, SENDINGREQUEST, S_EMPTY, SENT),
             BLANK => {
-                t.set(SIZE, BLANK_PAGE);
+                let at = s + t.var(PATH);
+                let name = kernel32::read_wide_string(cpu, at).unwrap_or_default();
+                let named = name.iter().copied().ne("blank".encode_utf16());
+                let more = if named { 2 * name.len() as u32 } else { 0 };
+                t.set(SIZE, BLANK_PAGE + more);
                 set_type(cpu, t, "text/html");
                 progress(cpu, t, 0, MIMETYPEAVAILABLE, S_MIME, SAID_TYPE)
             }
-            _ => progress(cpu, t, 0, FINDINGRESOURCE, t.var(PATH), FOUND_SERVER),
+            SERVER => progress(cpu, t, 0, FINDINGRESOURCE, t.var(PATH), FOUND_SERVER),
+            SCRIPT => {
+                cpu.bus.guest_write_32(s + S_POINTER, 0);
+                IID_SCRIPT.write(cpu, s + S_IID);
+                let args = [s + S_IID, s + S_POINTER];
+                method(cpu, callback, QUERY_INTERFACE, &args, ASKED_SCRIPT)
+            }
+            place => {
+                let (hr, result, _) = ending(place, later).unwrap_or((E_FAIL, E_FAIL, E_FAIL));
+                stop(cpu, t, hr, result)
+            }
         },
+        // No script is run, also for a callback that has what it takes.
+        ASKED_SCRIPT if value == S_OK && found != 0 => {
+            method(cpu, found, RELEASE, &[], LET_GO_SCRIPT)
+        }
+        ASKED_SCRIPT | LET_GO_SCRIPT => stop(cpu, t, E_NOINTERFACE, E_NOINTERFACE),
         SENT => match open(cpu, t) {
             Err(error) => stop(cpu, t, error, error),
             Ok(()) if t.var(MIME) != 0 => progress(cpu, t, 0, MIMETYPEAVAILABLE, S_MIME, SAID_TYPE),
@@ -484,21 +670,23 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
         }
         BEGAN | SAID_FILE => progress(cpu, t, t.var(SIZE), ENDDOWNLOADDATA, t.var(URL), ENDED),
         ENDED if t.var(PLACE) == BLANK => stop(cpu, t, INET_E_DATA_NOT_AVAILABLE, later),
-        ENDED if t.var(WANTED) == STORAGE => stop(cpu, t, STG_E_FILEALREADYEXISTS, later),
+        ENDED if t.var(STORAGE_ERROR) != 0 => stop(cpu, t, t.var(STORAGE_ERROR), later),
         ENDED => give_data(cpu, t),
         GAVE_DATA => {
             let_go(cpu, t);
-            let result = if t.var(WANTED) == STREAM { S_OK } else { later };
+            let result = if t.var(OBJECT) != 0 { S_OK } else { later };
             stop(cpu, t, S_OK, result)
         }
-        FOUND_SERVER => progress(cpu, t, 0, CONNECTING, t.var(PATH), TRIED_SERVER),
-        // Windows tries the server twice, and once for an asynchronous
-        // binding.
-        TRIED_SERVER if later == S_OK && t.var(TRIES) == 0 => {
+        FOUND_SERVER if t.var(ADDRESS) != 0 => {
+            progress(cpu, t, 0, CONNECTING, t.var(ADDRESS), TRIED_SERVER)
+        }
+        // Windows tries a server twice that is given by its IP address,
+        // unless the binding is asynchronous.
+        TRIED_SERVER if later == S_OK && t.var(ADDRESS) == t.var(PATH) && t.var(TRIES) == 0 => {
             t.set(TRIES, 1);
             progress(cpu, t, 0, FINDINGRESOURCE, t.var(PATH), FOUND_SERVER)
         }
-        TRIED_SERVER => {
+        FOUND_SERVER | TRIED_SERVER => {
             let hr = INET_E_RESOURCE_NOT_FOUND;
             stop(cpu, t, hr, hr)
         }
@@ -506,6 +694,7 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let result = t.var(RESULT);
             finish(cpu, t, result)
         }
+        FREED_INFO => let_go_of_holder(cpu, t),
         _ => Next::Done(t.var(RESULT)),
     }
 }
@@ -585,17 +774,22 @@ pub fn get_priority(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 }
 
 /// GetBindResult(this, protocol, result, text, reserved): E_INVALIDARG for
-/// a reserved argument that isn't null. Else there is no error to tell, as
-/// OnStopBinding has told it.
+/// a reserved argument that isn't null. Else the protocol's class and its
+/// error, from just before OnStopBinding on, and zeros until then or where
+/// the binding ends well. There is no text. The logs have no value for an
+/// FTP or Gopher server, a folder, a storage's error, or a name without an
+/// address, for which WININET's documented error is given.
 pub fn get_bind_result(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
-    let &[_, protocol, result, text, reserved] = args else {
+    let &[this, protocol, result, text, reserved] = args else {
         unreachable!()
     };
-    if reserved != 0 || protocol == 0 || result == 0 || text == 0 {
+    if reserved != 0 || protocol == 0 || result == 0 || text == 0 || !is_binding(cpu, this) {
         return Some(E_INVALIDARG);
     }
-    com::GUID_NULL.write(cpu, protocol);
-    com::write_out(cpu, result, 0);
+    let class = Guid::read(cpu, this + CLASS)?;
+    class.write(cpu, protocol);
+    let error = cpu.bus.guest_read_32(this + ERROR);
+    com::write_out(cpu, result, error);
     com::write_out(cpu, text, 0);
     Some(S_OK)
 }
@@ -610,8 +804,11 @@ mod tests {
     fn addresses_go_to_their_places() {
         assert_eq!(place("file://C:\\A\\b.txt"), (LOCAL, "C:\\A\\b.txt"));
         assert_eq!(place("http://user:Pw@a.com:81/b"), (SERVER, "a.com"));
-        assert_eq!(place("about:blank"), (BLANK, ""));
-        for unknown in ["a.txt", "nowhere://a/b", "mailto:someone", "http:a"] {
+        assert_eq!(place("about:blank"), (BLANK, "blank"));
+        assert_eq!(place("http:a"), (NO_SERVER, ""));
+        assert_eq!(place("ftp://a.com/b"), (CLOSED, ""));
+        assert_eq!(place("mailto:someone"), (MAIL, ""));
+        for unknown in ["a.txt", "nowhere://a/b"] {
             assert_eq!(place(unknown), (UNKNOWN, ""), "{unknown}");
         }
     }
