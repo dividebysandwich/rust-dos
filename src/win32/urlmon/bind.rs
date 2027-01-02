@@ -9,7 +9,7 @@
 
 use super::callback::{self, GET_PARAM, KEY_SIZE, QUERY_INTERFACE, RELEASE};
 use super::{
-    FN_BIND, dll_index, failed, method, mime, moniker, name, stream, vtable, write_string,
+    FN_BIND, dll_index, failed, method, mime, moniker, name, reach, stream, vtable, write_string,
 };
 use crate::cpu::Cpu;
 use crate::win32::com::{
@@ -197,8 +197,7 @@ pub fn bind_to_storage(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let size = |text: &str| 2 * (text.encode_utf16().count() as u32 + 1);
     let path_at = S_STRINGS + size(&name);
     let scratch = path_at + size(path);
-    task::reach(cpu, scratch, 6);
-    if cpu.bus.guest_faulted() {
+    if !reach(cpu, scratch, 6) {
         return None;
     }
     com::write_out(cpu, out, 0);
@@ -355,8 +354,8 @@ fn ask(cpu: &mut Cpu, t: &Task, step: u16) -> Next {
 
 /// OnDataAvailable with the whole file: a stream of it, or its path. The
 /// format has the MIME type's name. The medium and its owner have
-/// references of their own, as Windows' do, for a callback that calls
-/// ReleaseStgMedium.
+/// references of their own (`hold`), which a callback that calls
+/// ReleaseStgMedium releases, and `let_go` otherwise.
 fn give_data(cpu: &mut Cpu, t: &Task) -> Next {
     let s = t.scratch;
     let format = match t.var(MIME) {
@@ -389,12 +388,19 @@ fn hold(cpu: &mut Cpu, t: &Task) {
     }
 }
 
+/// Release what the medium still has of them. ReleaseStgMedium sets the
+/// type and the owner to 0, so a callback that called it has left nothing:
+/// another Release would free the stream that BindToStorage returns.
 fn let_go(cpu: &mut Cpu, t: &Task) {
-    if t.var(WANTED) == STREAM {
+    let medium = t.scratch + S_MEDIUM;
+    if cpu.bus.guest_read_32(medium) == TYMED_ISTREAM {
         stream::release(cpu, &[t.var(OBJECT)]);
-        stream::release(cpu, &[t.var(OBJECT)]);
-    } else {
-        release(cpu, &[t.var(BINDING)]);
+    }
+    if cpu.bus.guest_read_32(medium + 8) != 0 {
+        match t.var(WANTED) {
+            STREAM => stream::release(cpu, &[t.var(OBJECT)]),
+            _ => release(cpu, &[t.var(BINDING)]),
+        };
     }
 }
 
@@ -486,8 +492,9 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             stop(cpu, t, S_OK, result)
         }
         FOUND_SERVER => progress(cpu, t, 0, CONNECTING, t.var(PATH), TRIED_SERVER),
-        // Windows tries the server twice.
-        TRIED_SERVER if t.var(TRIES) == 0 => {
+        // Windows tries the server twice, and once for an asynchronous
+        // binding.
+        TRIED_SERVER if later == S_OK && t.var(TRIES) == 0 => {
             t.set(TRIES, 1);
             progress(cpu, t, 0, FINDINGRESOURCE, t.var(PATH), FOUND_SERVER)
         }

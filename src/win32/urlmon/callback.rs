@@ -9,7 +9,8 @@
 //! itself works too.
 
 use super::{
-    FN_FORWARD, FN_REGISTER, FN_RELEASE, FN_REVOKE, dll_index, failed, method, vtable, write_string,
+    FN_FORWARD, FN_REGISTER, FN_RELEASE, FN_REVOKE, dll_index, failed, method, reach, vtable,
+    write_string,
 };
 use crate::cpu::Cpu;
 use crate::win32::com::{
@@ -100,6 +101,9 @@ pub fn release(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let Some(callback) = held(cpu, this) else {
         return Some(0);
     };
+    if !reach(cpu, 0, 1) {
+        return None;
+    }
     let refs = cpu.bus.guest_read_32(this + REFS).saturating_sub(1);
     cpu.bus.guest_write_32(this + REFS, refs);
     if refs != 0 {
@@ -121,6 +125,9 @@ pub fn forward(cpu: &mut Cpu, index: u32, args: &[u32]) -> Option<u32> {
     let Some(callback) = held(cpu, args[0]) else {
         return Some(E_INVALIDARG);
     };
+    if !reach(cpu, 0, args.len()) {
+        return None;
+    }
     let mut vars = vec![FN_FORWARD, callback, index];
     vars.extend_from_slice(&args[1..]);
     task::start(cpu, task::URLMON, vars, 0)
@@ -149,8 +156,7 @@ fn start_register(
     previous: u32,
     made: u32,
 ) -> Option<u32> {
-    task::reach(cpu, SCRATCH, 5);
-    if cpu.bus.guest_faulted() {
+    if !reach(cpu, SCRATCH, 5) {
         return None;
     }
     let vars = vec![FN_REGISTER, context, callback, previous, made, 0, 0];
@@ -183,8 +189,7 @@ pub fn create_async_bind_ctx(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if reserved != 0 || callback == 0 || out == 0 || !cpu.bus.guest_probe(out, 4, true) {
         return Some(E_INVALIDARG);
     }
-    task::reach(cpu, SCRATCH, 5);
-    if cpu.bus.guest_faulted() {
+    if !reach(cpu, SCRATCH, 5) {
         return None;
     }
     let Some(context) = bindctx::new_context(cpu, &ASYNC_OPTIONS) else {
@@ -236,7 +241,11 @@ pub fn register_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 t.set(5, holder);
                 method(cpu, callback, ADD_REF, &[], 5)
             }
-            None => Next::Done(E_OUTOFMEMORY),
+            None => {
+                t.set(6, E_OUTOFMEMORY);
+                t.step = 7;
+                register_step(cpu, t, 0)
+            }
         },
         5 => method(cpu, context, REGISTER_PARAM, &[s + NAME, t.var(5)], 6),
         // The context has the holder now.
@@ -244,14 +253,18 @@ pub fn register_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             t.set(6, value);
             method(cpu, t.var(5), RELEASE, &[], 7)
         }
-        _ => {
+        7 => {
             let made = t.var(4);
+            let lost = failed(t.var(6));
             if made != 0 {
-                let given = if failed(t.var(6)) { 0 } else { context };
-                cpu.bus.guest_write_32(made, given);
+                cpu.bus.guest_write_32(made, if lost { 0 } else { context });
+                if lost {
+                    return method(cpu, context, RELEASE, &[], 8);
+                }
             }
             Next::Done(t.var(6))
         }
+        _ => Next::Done(t.var(6)),
     }
 }
 
@@ -263,6 +276,9 @@ pub fn revoke(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     if context == 0 || callback == 0 {
         return Some(E_INVALIDARG);
+    }
+    if !reach(cpu, SCRATCH, 3) {
+        return None;
     }
     let vars = vec![FN_REVOKE, context, callback, 0];
     task::start(cpu, task::URLMON, vars, SCRATCH)

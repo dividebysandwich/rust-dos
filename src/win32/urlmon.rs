@@ -40,7 +40,7 @@ mod stream;
 
 use super::ole32;
 use super::stubs::{Api, Conv, Dll, Vtable};
-use super::task::{Next, Task};
+use super::task::{self, Next, Task};
 use crate::cpu::Cpu;
 
 pub static DLL: Dll = Dll {
@@ -305,6 +305,15 @@ fn write_string(cpu: &mut Cpu, at: u32, text: &[u16]) {
         .flat_map(|c| c.to_le_bytes())
         .collect();
     cpu.bus.guest_write_bytes(at, &bytes);
+}
+
+/// Bring in the stack that a task takes for `scratch` bytes and for its
+/// calls into the program, of `args` arguments at most, the object among
+/// them. False while it has to grow: the function then returns None with
+/// nothing changed, and runs again.
+fn reach(cpu: &mut Cpu, scratch: u32, args: usize) -> bool {
+    task::reach(cpu, scratch, args);
+    !cpu.bus.guest_faulted()
 }
 
 /// The call of the method `index` of the object `this`, to go on at

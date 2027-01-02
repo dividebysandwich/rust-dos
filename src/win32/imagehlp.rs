@@ -65,6 +65,10 @@ static APIS: &[Api] = &[
 const TRUE: u32 = 1;
 const FALSE: u32 = 0;
 
+/// The bytes of the longest path there is on Windows 98, with its 0, and
+/// the least room that SearchTreeForFile's caller gives for one.
+const MAX_PATH: usize = 260;
+
 const ERROR_NO_MORE_FILES: u32 = 18;
 const ERROR_INVALID_PARAMETER: u32 = 87;
 const ERROR_MOD_NOT_FOUND: u32 = 126;
@@ -164,6 +168,11 @@ fn search_tree(
     };
     for entry in files::find_spec(cpu, &format!("{start}*.*"))? {
         let path = format!("{start}{}", entry.name);
+        // A host folder can have longer paths, and a link in it to a folder
+        // above has them without end. A char is one of the path's bytes.
+        if path.chars().count() >= MAX_PATH {
+            continue;
+        }
         if entry.attributes & DIRECTORY == 0 {
             if entry.name.eq_ignore_ascii_case(name) {
                 return Ok(Some(path));

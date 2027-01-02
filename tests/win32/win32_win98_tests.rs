@@ -7962,7 +7962,8 @@ fn a_tree_is_searched_for_a_file() {
 /// code's letter for OnProgress, `e` and the result's last digit as a
 /// letter for OnStopBinding), the 5 bytes OnDataAvailable reads, and then
 /// the last digit of BindToStorage's result and what is left of the stream.
-fn film_reader(url: &str) -> Vec<u8> {
+/// With `releases`, OnDataAvailable also calls ReleaseStgMedium.
+fn film_reader(url: &str, releases: bool) -> Vec<u8> {
     const OBJECT: u32 = 44;
     const END: u32 = 48;
     const CONTEXT: u32 = 52;
@@ -7980,7 +7981,7 @@ fn film_reader(url: &str) -> Vec<u8> {
         data[URL as usize + 2 * i] = c;
     }
     let imports: &[(&str, &[&str])] = &[
-        ("OLE32.DLL", &["CreateBindCtx"]),
+        ("OLE32.DLL", &["CreateBindCtx", "ReleaseStgMedium"]),
         ("URLMON.DLL", &["RegisterBindStatusCallback", "CreateURLMoniker"]),
         ("KERNEL32.DLL", &["GetStdHandle", "WriteFile"]),
     ];
@@ -8001,11 +8002,11 @@ fn film_reader(url: &str) -> Vec<u8> {
         a.push(0)?;
         a.push(l.at(OBJECT) as i32)?;
         a.push(var(CONTEXT))?;
-        a.call(l.import(1))?;
+        a.call(l.import(2))?;
         a.push(l.at(MONIKER) as i32)?;
         a.push(l.at(URL) as i32)?;
         a.push(0)?;
-        a.call(l.import(2))?;
+        a.call(l.import(3))?;
         // BindToStorage, then the releases, then what is left to read.
         a.push(l.at(STREAM) as i32)?;
         a.push(l.at(IID) as i32)?;
@@ -8038,7 +8039,7 @@ fn film_reader(url: &str) -> Vec<u8> {
         a.add(var(END), eax)?;
         a.set_label(&mut none)?;
         a.push(-11)?; // STD_OUTPUT_HANDLE
-        a.call(l.import(3))?;
+        a.call(l.import(4))?;
         a.push(0)?;
         a.push(l.at(COUNT) as i32)?;
         a.mov(ecx, var(END))?;
@@ -8046,7 +8047,7 @@ fn film_reader(url: &str) -> Vec<u8> {
         a.push(ecx)?;
         a.push(l.at(LOG) as i32)?;
         a.push(eax)?;
-        a.call(l.import(4))?;
+        a.call(l.import(5))?;
         a.xor(eax, eax)?;
         a.ret()?;
 
@@ -8085,6 +8086,10 @@ fn film_reader(url: &str) -> Vec<u8> {
                     a.mov(eax, dword_ptr(eax))?;
                     a.call(dword_ptr(eax + 4 * 3))?;
                     a.add(var(END), 5)?;
+                    if releases {
+                        a.push(dword_ptr(esp + 20))?;
+                        a.call(l.import(1))?;
+                    }
                 }
                 _ => {}
             }
@@ -8103,12 +8108,18 @@ fn film_reader(url: &str) -> Vec<u8> {
 #[test]
 fn a_url_moniker_reads_a_file_through_its_callback() {
     let files = [("F.SWF", b"0123456789AB".to_vec())];
-    let exe = film_reader("file:///C:/F.SWF");
+    let exe = film_reader("file:///C:/F.SWF", false);
     let (_, text) = run_with(Win98Se, "url_moniker", exe, &files);
     assert_eq!(text, "QAiQsQplpnpepopgd01234eaaR56789AB");
-    let (_, text) = run(Win98Se, "url_moniker_missing", film_reader("C:\\NONE.SWF"));
+    // A callback that releases the medium leaves the stream that
+    // BindToStorage returns.
+    let exe = film_reader("file:///C:/F.SWF", true);
+    let (_, text) = run_with(Win98Se, "url_moniker_released", exe, &files);
+    assert_eq!(text, "QAiQsQplpnpepopgd01234eaaR56789AB");
+    let exe = film_reader("C:\\NONE.SWF", false);
+    let (_, text) = run(Win98Se, "url_moniker_missing", exe);
     assert_eq!(text, "QAiQsQpleffR");
     // Not a place: no binding starts.
-    let (_, text) = run(Win98Se, "url_moniker_relative", film_reader("F.SWF"));
+    let (_, text) = run(Win98Se, "url_moniker_relative", film_reader("F.SWF", false));
     assert_eq!(text, "QAiQnR");
 }

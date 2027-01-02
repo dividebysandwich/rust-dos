@@ -37,11 +37,14 @@ Where the built-in Windows differs:
 
 - An address on a server and `mailto:` fail while BindToStorage runs.
   Windows returns MK_S_ASYNCHRONOUS to an asynchronous callback, and the
-  end comes from the message loop.
+  end comes from the message loop. For HTTP Windows also asks the callback
+  for IInternetBindInfo and IHttpNegotiate.
 - BindToObject gives E_NOTIMPL.
 - The moniker has no IMarshal and IROTData, the binding no IServiceProvider
   and IInternetBindInfo, and the callback's holder no IServiceProvider,
   IHttpNegotiate and IAuthenticate.
+- The medium's owner in OnDataAvailable is the stream itself, which then
+  has one reference more than Windows' has. There it is another object.
 - CreateAsyncBindCtxEx isn't there.
 - Hash gives other values, and RelativePathTo always the other moniker.
 - HlinkSimpleNavigateToMoniker opens the address with the program the

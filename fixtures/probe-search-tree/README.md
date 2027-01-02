@@ -29,5 +29,14 @@ What Windows 98 SE does:
 - Nothing found gives FALSE, leaves the buffer, and sets error 18. A root
   that isn't there or is a file sets error 3. A file found leaves the last
   error of the searches before it: 18 once a whole subfolder was searched.
-- Folders more than 31 deep make IMAGEHLP fault. The built-in one goes on
-  searching them.
+- Folders more than 31 deep make IMAGEHLP fault.
+
+Where the built-in Windows differs:
+
+- It goes on searching folders more than 31 deep. Paths that don't fit in
+  MAX_PATH (260) bytes are skipped.
+- Its log is from a C: in a host folder, whose entries come sorted by name.
+  Windows' come in the order they have in the FAT directory. So where a
+  name is there several times another file is found first (`Alpha` comes
+  before `Zeta`), and the last error of a file that is found can be the
+  other of the two, 18 or the one from before the call.

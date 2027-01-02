@@ -3,7 +3,7 @@
 //! others still free to write it. Everything is in its block in the
 //! process heap, and the results are those of `fixtures/probe-url-moniker`.
 
-use super::{FN_COPY, dll_index, vtable};
+use super::{FN_COPY, dll_index, reach, vtable};
 use crate::cpu::Cpu;
 use crate::win32::com::{
     self, E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_OUTOFMEMORY, E_POINTER, Guid, IID_IUNKNOWN,
@@ -228,6 +228,9 @@ pub fn copy_to(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     if !is_stream(cpu, this) || ole32::stream::method(cpu, target, WRITE).is_none() {
         return Some(E_INVALIDARG);
+    }
+    if !reach(cpu, 4, 4) {
+        return None;
     }
     let count = if high != 0 { u32::MAX } else { low };
     let Some(buffer) = kernel32::alloc_pages(cpu, CHUNK) else {

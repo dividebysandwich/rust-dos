@@ -3,7 +3,9 @@
 //! address of its name (name.rs), in memory of the task allocator.
 
 use super::callback::{QUERY_INTERFACE, RELEASE, is_object};
-use super::{FN_LOAD, FN_NAVIGATE, FN_SAVE, dll_index, failed, method, name, task_string, vtable};
+use super::{
+    FN_LOAD, FN_NAVIGATE, FN_SAVE, dll_index, failed, method, name, reach, task_string, vtable,
+};
 use crate::cpu::Cpu;
 use crate::win32::com::{
     self, E_INVALIDARG, E_NOINTERFACE, E_NOTIMPL, E_OUTOFMEMORY, E_POINTER, Guid, IID_IUNKNOWN,
@@ -207,8 +209,7 @@ pub fn save(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
         return Some(E_INVALIDARG);
     };
     let size = saved(&name).len() as u32;
-    task::reach(cpu, size, 4);
-    if cpu.bus.guest_faulted() {
+    if !reach(cpu, size, 4) {
         return None;
     }
     task::start(cpu, task::URLMON, vec![FN_SAVE, this, stream, size], size)
@@ -231,6 +232,9 @@ pub fn load(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     if name_of(cpu, this).is_none() || !is_object(cpu, stream, READ) {
         return Some(E_INVALIDARG);
+    }
+    if !reach(cpu, 8, 4) {
+        return None;
     }
     task::start(cpu, task::URLMON, vec![FN_LOAD, this, stream, 0, 0], 8)
 }
@@ -455,6 +459,9 @@ pub fn navigate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     };
     if moniker == 0 {
         return Some(E_INVALIDARG);
+    }
+    if !reach(cpu, 20, 4) {
+        return None;
     }
     let vars = vec![FN_NAVIGATE, moniker, object, context];
     task::start(cpu, task::URLMON, vars, 20)
