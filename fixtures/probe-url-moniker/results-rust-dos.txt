@@ -908,9 +908,12 @@ mailto:someone, asynchronous
   b  QueryInterface IServiceProvider
   b binding GetBindInfo flags 00000000 size 84 zeroed
   b binding QueryInterface IInternetProtocol
-  BindToStorage 800C000D null
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnStopBinding 00000000 "(null)", read 0
+  BindToStorage 000401E8 null
   released, moniker and context left: 0
-  after: not stopped, references 1
+  after: stopped, references 1
 A missing file, synchronous
   b  QueryInterface IServiceProvider
   b binding GetBindInfo flags 00000000 size 84 zeroed
@@ -1857,9 +1860,9 @@ No callback, http
   b  OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
   b  OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
   b  OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
-    the stream's AddRef 4
-    its Release 3
-    the owner's AddRef 4, the binding no
+    the stream's AddRef 3
+    its Release 2
+    the owner's AddRef 4, the binding itself
     its Release 3
   b  OnStopBinding 00000000 "(null)", read 0
 The stream and its file: BindToStorage 00000000
@@ -1889,8 +1892,6 @@ An address on a machine that doesn't answer
   b binding QueryInterface IInternetProtocol
   b binding OnStartBinding reserved FF binding yes
   b binding QueryInterface IInternetProtocol
-  b binding OnProgress 0 of 0 status 1 "127.0.0.1"
-  b binding OnProgress 0 of 0 status 2 "127.0.0.1"
   b binding OnProgress 0 of 0 status 1 "127.0.0.1"
   b binding OnProgress 0 of 0 status 2 "127.0.0.1"
   b binding OnStopBinding 800C0005 "(null)", read 0
