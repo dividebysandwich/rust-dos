@@ -135,8 +135,8 @@ For both structures:
   less, 0 and negative ones included.
 - A spot fades evenly between its two angles, whatever its falloff. Its axis
   goes the way of a direction, by the transpose. One with a theta and a phi
-  of 0 lights nothing, and neither does one whose theta or phi is no number
-  ("edge").
+  of 0 lights nothing, and one whose theta or phi is no number gives black
+  ("edge": each alone, with the axis along z).
 - A directional light with the direction 0 0 1e-25, which is too short for
   a float to measure, lights nothing, as one with no direction.
 - The highlight is (N . H)^power with one H for the whole object: the way
@@ -165,7 +165,7 @@ For both structures:
   and past it, nor with a range of 0.
 - A spot's fade between its two angles goes to the power of its falloff. One
   with a theta and a phi of 0 lights the vertices exactly on its axis
-  ("edge"), where a `D3DLIGHT` lights none.
+  ("edge", with the axis along z), where a `D3DLIGHT` lights none.
 - H is made for each vertex, from the ways to the light and to the eye. A
   vertex where the eye is gets no highlight from a point or spot light
   ("way ... world 0", the first four pairs), and has one from a directional
@@ -204,5 +204,10 @@ of a material's ramp, and a `D3DLIGHT2` lights past its range there: at 10
 from the light, one with a range of 8 and an attenuation of 1 0 0 gives its
 full light. The emulator lights as the RGB device does.
 
-Not shown: a spot with a narrow cone on an object whose world matrix has
-rows that aren't at right angles.
+Not shown (#5818): a spot with a narrow cone on an object whose world matrix
+has rows that aren't at right angles; a spot `D3DLIGHT` whose theta is no
+number beside another light or under an ambient light, where its black may
+be a number that is none in the sums; a cone of no width on a slanted axis,
+where the cosine to the axis rounds to just above or below 1; a `D3DLIGHT2`
+spot with theta equal to phi above 0 and a vertex at its edge; and a
+direction too long for a float, or one between 0 and 1e-25 in length.
