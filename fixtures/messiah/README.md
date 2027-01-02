@@ -88,3 +88,64 @@ Both setups draw the same pictures.
 |---|---|---|---|---|
 | film1 | wait_address | 15900000000 | 3139484288 | 15390 |
 | level | wait_address | 50030000000 | 5019812348 | 2130 |
+
+## Scene: first-level-glide
+
+    python fixtures/run.py fixtures/messiah/first-level-glide.plan.json \
+        --setup voodoo3 --exe RUST-DOS --work WORK --name NAME \
+        --arg game=DIR --arg cd2=FILE
+
+- **What it runs:** first-level's input in the Glide version,
+  `MESSIAHGLIDE3X.EXE` of 17 March 2000, which GOG's release has beside
+  Update 0.2's Direct3D program. `first-level-glide.files.json` has its
+  files.
+- **Setups:** `voodoo3.conf`, as `toadforce.conf` but with a Voodoo3 drawn
+  in software, and with the game fix `messiah-stereo`.
+  `voodoo3-shipped.conf` is the same with `game_fixes=none`.
+- **What it reaches:** as first-level, with Glide 3 in place of Direct3D.
+- **What to look for:** at the last stop track 1 plays from its start
+  again in both setups: this program creates its window before it opens
+  the CD, and needs no fix for its music. The fix's stereo shows only in
+  a recording. Set `cdaudio=0` under `[mixer]` in a copy of the setup,
+  which leaves only DirectSound's sound, and record `/ws/audio` during
+  the run: without the fix the left and the right channel are the same in
+  every sample.
+- **Limits:** as first-level's.
+
+### Results
+
+Build ce42e7794 (#5819), from power-on. Both setups draw the same pictures.
+
+`voodoo3`: at the last stop the CD plays track 1, at 00:10:43.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 500 | 500000000 | 89469903 | none | `5364204f5bb6460ca0ce5ad3b898d794` | 0 |
+| film1+21000 | 36900357955 | 3231411930 | `5062271692c5443a1cfcab00175f457f` | `b94360b14e046c1aa4d2860b6c3e8014` | 22937 |
+| film1+31000 | 46890000000 | 3969337120 | `d1a7240d94fe8af4c314076d670a22c0` | `ce4ef5944fd90e925403509b64f86945` | 22065 |
+| level+20000 | 70160000000 | 7698123727 | `dbd554e3d9be889ad674d9e9ad16269c` | `a193352d3cd8bcd8ddf57b2015b0a3e4` | 27830 |
+| level+64500 | 114660000000 | 13791245592 | `c7a7ea30ce94b0d5f6df1a8ad1c99808` | `d9fee742ae0f02e85d069601e92892cc` | 27627 |
+| level+195000 | 245160000000 | 32735009872 | `5bd76844ccbbff28d97c72f33d513232` | `65d48a0b39bb6579700dec2583f1dfaa` | 28960 |
+| level+210000 | 260160000000 | 35023849553 | `2fa7541640d9f9ecdb5645758cdb1484` | `fc9fd301c21ee2421e7e0d659b7bdb27` | 25542 |
+
+| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
+|---|---|---|---|---|
+| film1 | wait_address | 15890000000 | 2881189892 | 15380 |
+| level | wait_address | 50160000000 | 4556770535 | 2210 |
+
+`voodoo3-shipped`: at the last stop the CD plays track 1, at 00:10:43.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
+|---|---|---|---|---|---|
+| 500 | 500000000 | 89469902 | none | `98b41dde1ed9a46ce80d9b1bcf7624b7` | 0 |
+| film1+21000 | 36900357955 | 3231411929 | `5062271692c5443a1cfcab00175f457f` | `2e0727bd9ddd099c26ba87a0896a06c7` | 16491 |
+| film1+31000 | 46890000000 | 3969337119 | `d1a7240d94fe8af4c314076d670a22c0` | `eb1c738d3d843d74a79fcf89ed6b7632` | 21973 |
+| level+20000 | 70160000000 | 7698123726 | `dbd554e3d9be889ad674d9e9ad16269c` | `3137d11791cdb101308a6fa2c920e0e4` | 27830 |
+| level+64500 | 114660000000 | 13791245591 | `c7a7ea30ce94b0d5f6df1a8ad1c99808` | `5c19e2f71c0d2ca03a7d4cdb5d5d196b` | 27627 |
+| level+195000 | 245160000000 | 32735009871 | `5bd76844ccbbff28d97c72f33d513232` | `f3f36a0851d55534d9267c51859e7a40` | 26408 |
+| level+210000 | 260160000000 | 35023849552 | `2fa7541640d9f9ecdb5645758cdb1484` | `bf98cdb22f306efffceba55adfdfbb3e` | 25460 |
+
+| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
+|---|---|---|---|---|
+| film1 | wait_address | 15890000000 | 2881189891 | 15380 |
+| level | wait_address | 50160000000 | 4556770534 | 2210 |
