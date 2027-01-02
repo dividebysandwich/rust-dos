@@ -32,7 +32,11 @@ with DirectX 7 on 86Box 6.0, a Voodoo 3 3000 PCI and 3dfx's driver
   the ambient light and the glow alone. That is what a normal of 0 0 0 and
   one that faces away give, on both devices, with every type of light and
   both structures, and in `ProcessVertices` as in a draw.
-- An infinite normal that faces the lamp makes the diffuse colour black,
-  the ambient light and the glow included, and leaves the highlight. rust-dos
-  gives it the ambient light and the glow instead. No program is known to
-  have one.
+- A normal of 0 0 -infinity, which faces the lamp, makes the diffuse colour
+  black, the ambient light and the glow included, and leaves the highlight.
+- With a point or a spot light, a quad of 0 infinity -1 or of 0 FF202020h 0
+  (about -2 * 10^38) is darker in the middle than the ambient light makes
+  it, though a vertex on the lamp's axis has the ambient light.
+
+rust-dos gives other colours for the last two (#5815). No program is known
+to have such normals.

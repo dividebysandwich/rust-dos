@@ -4387,7 +4387,8 @@ fn the_host_takes_normals_that_are_no_numbers_as_the_card_does() {
     bench!(bench, "toadforce normals that are no numbers");
     const BACK: u32 = 0xBF80_0000;
     const INFINITY: u32 = 0x7F80_0000;
-    // Two that light, then those of the game, then others.
+    // One that lights and one that doesn't, then the two of the game,
+    // then others.
     let normals: [[u32; 3]; 16] = [
         [0, 0, BACK],
         [0, 0, 0],
@@ -4397,7 +4398,7 @@ fn the_host_takes_normals_that_are_no_numbers_as_the_card_does() {
         [0x7FC0_0000; 3],
         [0, 0x7FFF_FFFF, BACK],
         [0, 0xFFFF_FFFF, BACK],
-        [0x7FC0_0000, 0, BACK],
+        [0x7FC0_0000, 0x3F19_999A, BACK],
         [0, 0, 0xFFC0_0000],
         [0, 0, 0x7FC0_0000],
         [0, 0x7F80_0001, 0],
@@ -4484,14 +4485,39 @@ fn the_host_takes_normals_that_are_no_numbers_as_the_card_does() {
         }
     }
     for generate in [1u32, 3, 4] {
-        check(&format!("coordinates {generate}"), &|rig| {
+        for normalize in [0, 1] {
+            check(&format!("coordinates {generate}, normalize {normalize}"), &|rig| {
+                rig.clear(3, 0xFF10_2030, 1.0, 0, &[]);
+                let t = rig.texels(TEXTURE, Format::A8R8G8B8, 8, 1, false, pattern);
+                rig.texture(0, 1, &t);
+                filter(rig, 0, 1, 1, 0);
+                rig.stage(0, &[(TSS_TEXCOORDINDEX, generate << 16)]);
+                rig.states(&[
+                    (RS_LIGHTING, 0),
+                    (RS_CULLMODE, 1),
+                    (RS_NORMALIZENORMALS, normalize),
+                ]);
+                rig.run(|w| encode::draw(w, 4, FVF_LIT, count, &words));
+            });
+        }
+    }
+    // Coordinates that are no numbers take the texture's first level. The
+    // first four normals alone: how a huge coordinate changes over a pixel
+    // is down to the host's rounding.
+    let some = &words[..4 * 6 * 9];
+    for generate in [1u32, 3, 4] {
+        check(&format!("mipmapped coordinates {generate}"), &|rig| {
             rig.clear(3, 0xFF10_2030, 1.0, 0, &[]);
-            let t = rig.texels(TEXTURE, Format::A8R8G8B8, 8, 1, false, pattern);
+            let t = rig.texels(TEXTURE, Format::A8R8G8B8, 8, 4, false, pattern);
             rig.texture(0, 1, &t);
-            filter(rig, 0, 1, 1, 0);
+            filter(rig, 0, 1, 1, 1);
             rig.stage(0, &[(TSS_TEXCOORDINDEX, generate << 16)]);
-            rig.states(&[(RS_LIGHTING, 0), (RS_CULLMODE, 1)]);
-            rig.run(|w| encode::draw(w, 4, FVF_LIT, count, &words));
+            rig.states(&[
+                (RS_LIGHTING, 0),
+                (RS_CULLMODE, 1),
+                (RS_NORMALIZENORMALS, 1),
+            ]);
+            rig.run(|w| encode::draw(w, 4, FVF_LIT, 4 * 6, some));
         });
     }
 }

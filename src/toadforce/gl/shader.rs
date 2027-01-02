@@ -301,7 +301,7 @@ float pow_unit(float x, float y) {
 // `geometry::normalize`.
 vec3 unit(vec3 a) {
     float len = length(a);
-    return len > 0.0 && !isinf(len) ? a / len : a;
+    return above(len) && !isinf(len) ? a / len : a;
 }
 vec4 source(int from, vec4 material, vec4 diffuse, vec4 specular) {
     return from == 1 ? diffuse : from == 2 ? specular : material;
@@ -605,11 +605,13 @@ ivec4 tf_level(sampler2D s, int level, vec2 at, ivec2 size0, bool linear, ivec2 
 // in a million, where the card's planes give a texture drawn one
 // texel, or two or four, to a pixel its exact size, and the filters
 // and the levels change over at just those sizes. The level of detail
-// is rounded to 1/4096 so those sizes are exact here too.
+// is rounded to 1/4096 so those sizes are exact here too. Coordinates
+// that are no numbers give an `m` that is none, which goes the way of 0:
+// on an NVIDIA card `m > 0.0` is false for one, and `!(m > 0.0)` too
+// (`above` in `VERTEX_TNL`). An `isnan` would be asked for every pixel.
 float tf_lod(float rx, float ry, float aniso2, int needed) {
     float m = max(min(rx, ry), max(rx, ry) / aniso2);
-    if (needed == 0 || !(m > 0.0)) return -1.0e30;
-    return floor(0.5 * log2(m) * 4096.0 + 0.5) / 4096.0;
+    return needed != 0 && m > 0.0 ? floor(0.5 * log2(m) * 4096.0 + 0.5) / 4096.0 : -1.0e30;
 }
 // `Sampler::levels`: the level, whether its filter is linear, and how
 // much of the next level is blended in, of 256.
