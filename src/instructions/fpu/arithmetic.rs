@@ -834,6 +834,21 @@ fn ext_of(value: F80) -> Option<Ext> {
     })
 }
 
+/// ST(i) for `extended`'s functions if it is a normal number, which needs
+/// none of the instructions' special cases. An empty register reads as a
+/// NaN here (`Cpu::fpu_get`), so it gives None too.
+#[inline]
+fn normal_st(cpu: &Cpu, i: usize) -> Option<Ext> {
+    let bits = cpu.fpu_get(i).get();
+    let (top, mant) = ((bits >> 64) as u16, bits as u64);
+    let exp = (top & 0x7FFF) as i32;
+    (exp != 0 && exp != 0x7FFF && mant >> 63 != 0).then_some(Ext {
+        neg: top >> 15 != 0,
+        exp: exp - F80_EXP_BIAS,
+        mant,
+    })
+}
+
 /// A register with the sign `neg`: an infinity or a zero.
 fn signed(neg: bool, magnitude: u128) -> F80 {
     let mut value = F80::new();
@@ -847,6 +862,7 @@ const INFINITY: u128 = 0x7FFF_8000_0000_0000_0000;
 /// A result of `extended`'s functions as a register, with its flags. PE is
 /// set for an exact one too, as a Ryzen's transcendental instructions do
 /// (tests/cpu/data/x87-transcendental.txt).
+#[inline]
 fn transcendental(cpu: &mut Cpu, result: Rounded) -> F80 {
     let mut flags = FpuFlags::PE;
     if result.overflow {
@@ -855,9 +871,11 @@ fn transcendental(cpu: &mut Cpu, result: Rounded) -> F80 {
     if result.underflow {
         flags |= FpuFlags::UE;
     }
-    cpu.set_fpu_flag(flags, true);
-    cpu.set_fpu_flag(FpuFlags::C1, result.up);
-    signed(false, result.bits)
+    if result.up {
+        flags |= FpuFlags::C1;
+    }
+    cpu.set_fpu_flags(cpu.get_fpu_flags().difference(FpuFlags::C1) | flags);
+    F80 { st: (result.top as u128) << 64 | result.mant as u128 }
 }
 
 /// The `count` operands of a transcendental instruction, ST(0) and ST(1),
@@ -905,6 +923,13 @@ fn rounding(cpu: &Cpu) -> u16 {
 /// instruction's range, -1 to 1, Intel's manual leaves the result
 /// undefined, and a Ryzen gives the operand.
 pub fn f2xm1(cpu: &mut Cpu) {
+    if let Some(x) = normal_st(cpu, 0)
+        && let Some(result) = extended::exp2m1(x, rounding(cpu))
+    {
+        let value = transcendental(cpu, result);
+        cpu.fpu_set_valid(0, value);
+        return;
+    }
     let value = match operands(cpu, 1) {
         Err(result) => result,
         Ok((x, _)) => {
@@ -937,6 +962,15 @@ pub fn f2xm1(cpu: &mut Cpu) {
 /// infinity * 0 are invalid, the real indefinite with IE. x = ±0 is the
 /// infinity of y's other sign, with ZE for a finite y.
 pub fn fyl2x(cpu: &mut Cpu) {
+    if let (Some(x), Some(y)) = (normal_st(cpu, 0), normal_st(cpu, 1))
+        && !x.neg
+        && let Some(result) = extended::ylog2x(x, y, rounding(cpu))
+    {
+        let value = transcendental(cpu, result);
+        cpu.fpu_set_valid(1, value);
+        cpu.fpu_drop();
+        return;
+    }
     let value = match operands(cpu, 2) {
         Err(result) => result,
         Ok((x, y)) => fyl2x_numbers(cpu, x, y),
@@ -960,7 +994,8 @@ fn fyl2x_numbers(cpu: &mut Cpu, x: F80, y: F80) -> F80 {
         return invalid(cpu);
     }
     // log2(x)'s sign, or None where it is 0.
-    let log_neg = match ext_of(x) {
+    let ex = ext_of(x);
+    let log_neg = match ex {
         None => Some(false),
         Some(e) if e.exp == 0 && e.mant == 1 << 63 => None,
         Some(e) => Some(e.exp < 0),
@@ -973,8 +1008,11 @@ fn fyl2x_numbers(cpu: &mut Cpu, x: F80, y: F80) -> F80 {
     if x.is_infinite() || y.is_infinite() {
         return signed(neg, INFINITY);
     }
+    if log_neg.is_none() {
+        return signed(neg, 0);
+    }
     let rc = rounding(cpu);
-    match (ext_of(x), ext_of(y)) {
+    match (ex, ext_of(y)) {
         (Some(x), Some(y)) => match extended::ylog2x(x, y, rc) {
             Some(result) => transcendental(cpu, result),
             None => signed(neg, 0),
@@ -989,6 +1027,14 @@ fn fyl2x_numbers(cpu: &mut Cpu, x: F80, y: F80) -> F80 {
 /// manual leaves the result undefined. A Ryzen gives an x of -1 and less
 /// back, unless y is a zero, an infinity or a NaN.
 pub fn fyl2xp1(cpu: &mut Cpu) {
+    if let (Some(x), Some(y)) = (normal_st(cpu, 0), normal_st(cpu, 1))
+        && let Some(result) = extended::ylog2xp1(x, y, rounding(cpu))
+    {
+        let value = transcendental(cpu, result);
+        cpu.fpu_set_valid(1, value);
+        cpu.fpu_drop();
+        return;
+    }
     let value = match operands(cpu, 2) {
         Err(result) => result,
         Ok((x, y)) => fyl2xp1_numbers(cpu, x, y),
