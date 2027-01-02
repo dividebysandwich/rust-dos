@@ -3223,17 +3223,48 @@ const NFL_PENALTY_CLIP_ADDED: &[u8] = &[
     0x00, 0x00, 0x00, 0x00, 0xFF, 0x76, 0x0E, 0xFF, 0x76, 0xF8, 0xE9, 0xE2, 0xDF,
 ];
 
-/// Messiah's MessiahD3D.exe (1,130,496 bytes, Shiny's Update 0.2, its
-/// last patch, as GOG has it): it opens the CD audio device before it
-/// creates its window, and keeps the window's handle of that moment, 0,
-/// for the notification of every play. MM_MCINOTIFY then goes nowhere, on
-/// Windows 98 SE too (fixtures/probe-null-notify-mono-primary), and the
-/// window procedure's answer to it, which starts a looping track again,
-/// never runs: a level's music plays once and stops. The update's readme
-/// says that it "fixed various problems with CD music loops", so the
-/// music is meant to loop. The store of the new window's handle now calls
-/// code in the padding between two functions, which stores it in the CD
-/// object (4FC1C0) too.
+/// Messiah's programs are linked at this address, so an address in their
+/// code is an RVA past it.
+const MESSIAH_BASE: usize = 0x40_0000;
+
+/// The bytes of the address at `rva` in Messiah's code.
+const fn messiah_address(rva: usize) -> [u8; 4] {
+    ((MESSIAH_BASE + rva) as u32).to_le_bytes()
+}
+
+/// A near call at `at` of the code at `to`, both RVAs.
+const fn call(at: usize, to: usize) -> [u8; 5] {
+    let [a, b, c, d] = (to as u32).wrapping_sub(at as u32 + 5).to_le_bytes();
+    [0xE8, a, b, c, d]
+}
+
+/// `parts` one after the other, `N` bytes in all, for a patch that holds
+/// a build's addresses. It doesn't compile with another `N`.
+const fn joined<const N: usize>(parts: &[&[u8]]) -> [u8; N] {
+    let mut bytes = [0; N];
+    let (mut n, mut part) = (0, 0);
+    while part < parts.len() {
+        let mut i = 0;
+        while i < parts[part].len() {
+            bytes[n] = parts[part][i];
+            n += 1;
+            i += 1;
+        }
+        part += 1;
+    }
+    assert!(n == N);
+    bytes
+}
+
+/// Messiah opens the CD audio device before it creates its window, and
+/// keeps the window's handle of that moment, 0, for the notification of
+/// every play. MM_MCINOTIFY then goes nowhere, on Windows 98 SE too
+/// (fixtures/probe-null-notify-mono-primary), and the window procedure's
+/// answer to it, which starts a looping track again, never runs: a level's
+/// music plays once and stops. Update 0.2's readme says that it "fixed
+/// various problems with CD music loops", so the music is meant to loop.
+/// The store of the new window's handle now calls code in the padding
+/// between two functions, which stores it in the CD object too.
 ///
 /// With a window, the message of a play that ends at once comes too, as
 /// for a data track (fixtures/probe-mcicda-data-track): the game would
@@ -3241,89 +3272,185 @@ const NFL_PENALTY_CLIP_ADDED: &[u8] = &[
 /// stop or a pause, which the game asks for as well, start a track again
 /// that plays by then. Each play therefore drops the messages that wait
 /// once it has begun.
-const MESSIAH_MUSIC_LOOP: CodePatch = CodePatch {
-    checks: &[
-        // The play of a track: mov edx,[ebx+0Ch] / mov [ebp-1Ch],edx, the
-        // CD object's window as the notification's.
-        Bytes {
-            at: 0x1A3C,
-            bytes: &[0x8B, 0x53, 0x0C, 0x89, 0x55, 0xE4],
-        },
-        // CreateWindowExA's call, and after the patch: je, no window.
-        Bytes {
-            at: 0xFC94,
-            bytes: &[0xFF, 0x15, 0x0C, 0x82, 0x4E, 0x00],
-        },
-        Bytes {
-            at: 0xFC9F,
-            bytes: &[0x74, 0x7C],
-        },
-        // The CD object's set-up: mov ecx,4FC1C0h / mov dword [esp],the
-        // window's handle / call.
-        Bytes {
-            at: 0x102A5,
-            bytes: &[
-                0xB9, 0xC0, 0xC1, 0x4F, 0x00, 0xC7, 0x04, 0x24, 0xEC, 0xDA, 0x4F, 0x00, 0xE8,
+///
+/// The full game's Direct3D program and the demo's two have the same code
+/// at other addresses. The full game's Glide program creates its window
+/// first, and its music loops. A build gives these, all RVAs:
+///
+/// - `window_used`: where the play of a track takes the CD object's window
+///   for the notification;
+/// - `create`: the call of CreateWindowExA, and the jump for no window that
+///   follows the store and the test of the handle;
+/// - `open_cd`: the CD object's set-up, which gets the address of the
+///   handle; `cd` and `window`: that object and that handle;
+/// - `plays`: the two plays' calls of mciSendCommandA, of a track from its
+///   start and of one that was paused;
+/// - `padding`: 13 bytes of it between two functions; `end`: zeros after
+///   the program's code;
+/// - `create_window`, `send_command` and `peek_message`: the import slots
+///   of CreateWindowExA, mciSendCommandA and PeekMessageA.
+macro_rules! messiah_music_loop {
+    (
+        window_used: $used:literal,
+        create: ($create:literal, $no_window:expr),
+        open_cd: $open_cd:literal,
+        cd: $cd:literal,
+        window: $window:literal,
+        plays: ($start:literal, $resume:literal),
+        padding: $padding:literal,
+        end: $end:literal,
+        create_window: $create_window:literal,
+        send_command: $send_command:literal,
+        peek_message: $peek_message:literal,
+    ) => {
+        CodePatch {
+            checks: &[
+                // mov edx,[ebx+0Ch] / mov [ebp-1Ch],edx.
+                Bytes {
+                    at: $used,
+                    bytes: &[0x8B, 0x53, 0x0C, 0x89, 0x55, 0xE4],
+                },
+                // call [CreateWindowExA].
+                Bytes {
+                    at: $create,
+                    bytes: &joined::<6>(&[&[0xFF, 0x15], &messiah_address($create_window)]),
+                },
+                // After the patch: je, no window.
+                Bytes {
+                    at: $create + 11,
+                    bytes: $no_window,
+                },
+                // mov ecx,the CD object / mov dword [esp],the window's
+                // handle / call.
+                Bytes {
+                    at: $open_cd,
+                    bytes: &joined::<13>(&[
+                        &[0xB9],
+                        &messiah_address($cd),
+                        &[0xC7, 0x04, 0x24],
+                        &messiah_address($window),
+                        &[0xE8],
+                    ]),
+                },
             ],
-        },
-    ],
-    irq_handler: None,
-    patches: &[
-        // mov [ebx+38h],eax / test eax,eax, to call 401773h.
-        (
-            Bytes {
-                at: 0xFC9A,
-                bytes: &[0x89, 0x43, 0x38, 0x85, 0xC0],
-            },
-            &[0xE8, 0xD4, 0x1A, 0xFF, 0xFF],
-        ),
-        // Padding, to mov [ebx+38h],eax / mov [4FC1CCh],eax /
-        // test eax,eax / ret.
-        (
-            Bytes {
-                at: 0x1773,
-                bytes: &[
-                    0x8D, 0xB6, 0x00, 0x00, 0x00, 0x00, 0x8D, 0xBC, 0x27, 0x00, 0x00, 0x00, 0x00,
-                ],
-            },
-            &[
-                0x89, 0x43, 0x38, 0xA3, 0xCC, 0xC1, 0x4F, 0x00, 0x85, 0xC0, 0xC3, 0x90, 0x90,
+            irq_handler: None,
+            patches: &[
+                // mov [ebx+38h],eax / test eax,eax, to a call of the code
+                // in the padding.
+                (
+                    Bytes {
+                        at: $create + 6,
+                        bytes: &[0x89, 0x43, 0x38, 0x85, 0xC0],
+                    },
+                    &call($create + 6, $padding),
+                ),
+                // Padding, to mov [ebx+38h],eax / mov [the CD object's
+                // window],eax / test eax,eax / ret.
+                (
+                    Bytes {
+                        at: $padding,
+                        bytes: &[
+                            0x8D, 0xB6, 0x00, 0x00, 0x00, 0x00, 0x8D, 0xBC, 0x27, 0x00, 0x00, 0x00,
+                            0x00,
+                        ],
+                    },
+                    &joined::<13>(&[
+                        &[0x89, 0x43, 0x38, 0xA3],
+                        &messiah_address($cd + 0x0C),
+                        &[0x85, 0xC0, 0xC3, 0x90, 0x90],
+                    ]),
+                ),
+                // The two plays: call [mciSendCommandA], to a call of the
+                // code after the program's own.
+                (
+                    Bytes {
+                        at: $start,
+                        bytes: &joined::<6>(&[&[0xFF, 0x15], &messiah_address($send_command)]),
+                    },
+                    &joined::<6>(&[&call($start, $end), &[0x90]]),
+                ),
+                (
+                    Bytes {
+                        at: $resume,
+                        bytes: &joined::<6>(&[&[0xFF, 0x15], &messiah_address($send_command)]),
+                    },
+                    &joined::<6>(&[&call($resume, $end), &[0x90]]),
+                ),
+                // The zeros after the program's code, to the same call of
+                // mciSendCommandA, then, until it returns 0,
+                // PeekMessageA(&msg, 0, MM_MCINOTIFY, MM_MCINOTIFY,
+                // PM_REMOVE).
+                (
+                    Bytes {
+                        at: $end,
+                        bytes: &[0; 60],
+                    },
+                    &joined::<60>(&[
+                        &[
+                            0xFF, 0x74, 0x24, 0x10, 0xFF, 0x74, 0x24, 0x10, 0xFF, 0x74, 0x24, 0x10,
+                            0xFF, 0x74, 0x24, 0x10, 0xFF, 0x15,
+                        ],
+                        &messiah_address($send_command),
+                        &[
+                            0x50, 0x83, 0xEC, 0x1C, 0x8B, 0xC4, 0x6A, 0x01, 0x68, 0xB9, 0x03, 0x00,
+                            0x00, 0x68, 0xB9, 0x03, 0x00, 0x00, 0x6A, 0x00, 0x50, 0xFF, 0x15,
+                        ],
+                        &messiah_address($peek_message),
+                        &[
+                            0x85, 0xC0, 0x75, 0xE5, 0x83, 0xC4, 0x1C, 0x58, 0xC2, 0x10, 0x00,
+                        ],
+                    ]),
+                ),
             ],
-        ),
-        // The two plays, of a track from its start and of one that was
-        // paused: call [mciSendCommandA], to call 4E7090h.
-        (
-            Bytes {
-                at: 0x1B00,
-                bytes: &[0xFF, 0x15, 0x60, 0x82, 0x4E, 0x00],
-            },
-            &[0xE8, 0x8B, 0x55, 0x0E, 0x00, 0x90],
-        ),
-        (
-            Bytes {
-                at: 0x1E65,
-                bytes: &[0xFF, 0x15, 0x60, 0x82, 0x4E, 0x00],
-            },
-            &[0xE8, 0x26, 0x52, 0x0E, 0x00, 0x90],
-        ),
-        // The zeros after the program's code, to the same call of
-        // mciSendCommandA, then, until it returns 0,
-        // PeekMessageA(&msg, 0, MM_MCINOTIFY, MM_MCINOTIFY, PM_REMOVE).
-        (
-            Bytes {
-                at: 0xE7090,
-                bytes: &[0; 60],
-            },
-            &[
-                0xFF, 0x74, 0x24, 0x10, 0xFF, 0x74, 0x24, 0x10, 0xFF, 0x74, 0x24, 0x10, 0xFF, 0x74,
-                0x24, 0x10, 0xFF, 0x15, 0x60, 0x82, 0x4E, 0x00, 0x50, 0x83, 0xEC, 0x1C, 0x8B, 0xC4,
-                0x6A, 0x01, 0x68, 0xB9, 0x03, 0x00, 0x00, 0x68, 0xB9, 0x03, 0x00, 0x00, 0x6A, 0x00,
-                0x50, 0xFF, 0x15, 0xFC, 0x81, 0x4E, 0x00, 0x85, 0xC0, 0x75, 0xE5, 0x83, 0xC4, 0x1C,
-                0x58, 0xC2, 0x10, 0x00,
-            ],
-        ),
-    ],
-    data: &[],
+            data: &[],
+        }
+    };
+}
+
+/// The full game's MessiahD3D.exe (Shiny's Update 0.2, its last patch, as
+/// GOG has it).
+const MESSIAH_MUSIC_LOOP_D3D: CodePatch = messiah_music_loop! {
+    window_used: 0x1A3C,
+    create: (0xFC94, &[0x74, 0x7C]),
+    open_cd: 0x1_02A5,
+    cd: 0xF_C1C0,
+    window: 0xF_DAEC,
+    plays: (0x1B00, 0x1E65),
+    padding: 0x1773,
+    end: 0xE_7090,
+    create_window: 0xE_820C,
+    send_command: 0xE_8260,
+    peek_message: 0xE_81FC,
+};
+
+/// The last public demo's MessiahD3D.exe, of 6 June 2000.
+const MESSIAH_MUSIC_LOOP_DEMO_D3D: CodePatch = messiah_music_loop! {
+    window_used: 0x177C,
+    create: (0xF9E4, &[0x74, 0x7C]),
+    open_cd: 0xFED4,
+    cd: 0xF_7750,
+    window: 0xF_907C,
+    plays: (0x1840, 0x1BA5),
+    padding: 0x1583,
+    end: 0xE_3D70,
+    create_window: 0xE_41F0,
+    send_command: 0xE_4244,
+    peek_message: 0xE_41E0,
+};
+
+/// The same demo's MessiahGlide3x.exe.
+const MESSIAH_MUSIC_LOOP_DEMO_GLIDE: CodePatch = messiah_music_loop! {
+    window_used: 0x177C,
+    create: (0x1F64, &[0x0F, 0x84, 0x93, 0x00, 0x00, 0x00]),
+    open_cd: 0x2423,
+    cd: 0xE_C6C0,
+    window: 0xE_C75C,
+    plays: (0x1840, 0x1BA5),
+    padding: 0x1583,
+    end: 0xD_8370,
+    create_window: 0xD_917C,
+    send_command: 0xD_9234,
+    peek_message: 0xD_9180,
 };
 
 /// Messiah sets DirectSound's primary buffer to one channel, which
@@ -3656,13 +3783,28 @@ pub const FIXES: &[Fix] = &[
     },
     Fix {
         name: "messiah-music-loop",
-        game: "Messiah with Update 0.2 (Direct3D version, GOG)",
+        game: "Messiah",
         reason: "a level's music stops after its track has played once",
-        kind: Kind::Win32ProgramAtLoad {
-            program: "MESSIAHD3D.EXE",
-            size: 1_130_496,
-            code: &MESSIAH_MUSIC_LOOP,
-        },
+        kind: Kind::Win32BuildsAtLoad(&[
+            Win32Build {
+                build: "the full game, Direct3D",
+                program: "MESSIAHD3D.EXE",
+                size: 1_130_496,
+                code: &MESSIAH_MUSIC_LOOP_D3D,
+            },
+            Win32Build {
+                build: "the demo, Direct3D",
+                program: "MESSIAHD3D.EXE",
+                size: 1_105_920,
+                code: &MESSIAH_MUSIC_LOOP_DEMO_D3D,
+            },
+            Win32Build {
+                build: "the demo, Glide",
+                program: "MESSIAHGLIDE3X.EXE",
+                size: 1_052_672,
+                code: &MESSIAH_MUSIC_LOOP_DEMO_GLIDE,
+            },
+        ]),
     },
     Fix {
         name: "messiah-stereo",
@@ -3680,6 +3822,18 @@ pub const FIXES: &[Fix] = &[
                 program: "MESSIAHGLIDE3X.EXE",
                 size: 1_052_672,
                 code: &messiah_stereo!(0x1_0A0B),
+            },
+            Win32Build {
+                build: "the demo, Direct3D",
+                program: "MESSIAHD3D.EXE",
+                size: 1_105_920,
+                code: &messiah_stereo!(0x1_9BE3),
+            },
+            Win32Build {
+                build: "the demo, Glide",
+                program: "MESSIAHGLIDE3X.EXE",
+                size: 1_052_672,
+                code: &messiah_stereo!(0x1_1123),
             },
         ]),
     },

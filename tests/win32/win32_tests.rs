@@ -1720,8 +1720,7 @@ const MESSIAH_STEREO: &str = "messiah-stereo";
 /// One of Messiah's programs, and where it has the code that the game's
 /// fixes patch.
 struct Messiah {
-    /// Its file name, and which of the fixes' builds it is.
-    program: &'static str,
+    /// Which of the fixes' builds it is.
     build: &'static str,
     /// The code of the primary buffer's format.
     format: u32,
@@ -1747,7 +1746,6 @@ struct MessiahMusic {
 
 const MESSIAH: &[Messiah] = &[
     Messiah {
-        program: "MESSIAHD3D.EXE",
         build: "the full game, Direct3D",
         format: 0x41_9FE3,
         music: Some(MessiahMusic {
@@ -1763,10 +1761,37 @@ const MESSIAH: &[Messiah] = &[
     },
     // Its music loops as it shipped.
     Messiah {
-        program: "MESSIAHGLIDE3X.EXE",
         build: "the full game, Glide",
         format: 0x41_0A0B,
         music: None,
+    },
+    Messiah {
+        build: "the demo, Direct3D",
+        format: 0x41_9BE3,
+        music: Some(MessiahMusic {
+            create: 0x40_F9E4,
+            created: 0x40_F9F1,
+            not_created: 0x40_FA6D,
+            create_slot: 0x4E_41F0,
+            cd_window: 0x4F_775C,
+            plays: [0x40_1840, 0x40_1BA5],
+            send_slot: 0x4E_4244,
+            peek_slot: 0x4E_41E0,
+        }),
+    },
+    Messiah {
+        build: "the demo, Glide",
+        format: 0x41_1123,
+        music: Some(MessiahMusic {
+            create: 0x40_1F64,
+            created: 0x40_1F75,
+            not_created: 0x40_2008,
+            create_slot: 0x4D_917C,
+            cd_window: 0x4E_C6CC,
+            plays: [0x40_1840, 0x40_1BA5],
+            send_slot: 0x4D_9234,
+            peek_slot: 0x4D_9180,
+        }),
     },
 ];
 
@@ -1784,9 +1809,7 @@ fn messiah_exit_code(
         .iter()
         .filter_map(|name| {
             let fix = rust_dos::game_fixes::by_name(name).unwrap();
-            fix.win32_builds().find(|b| {
-                b.program == game.program && (b.build.is_empty() || b.build == game.build)
-            })
+            fix.win32_builds().find(|b| b.build == game.build)
         })
         .collect();
     assert_eq!(builds.len(), 1 + usize::from(game.music.is_some()));
