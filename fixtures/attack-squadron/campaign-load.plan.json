@@ -8,67 +8,79 @@
   },
   "setups": {
     "campaign-fix": {
-      "window": "hidden",
-      "renderer": ["video.toadforce.renderer", "OpenGL"],
+      "window": "none",
+      "renderer": ["video.toadforce.renderer", "software"],
       "answers": {"/api/status": ["program", "shell_idle", "last_exit"]}
     },
-    "toadforce-gl": {
-      "window": "hidden",
-      "renderer": ["video.toadforce.renderer", "OpenGL"],
+    "campaign-shipped": {
+      "window": "none",
+      "renderer": ["video.toadforce.renderer", "software"],
       "answers": {"/api/status": ["program", "shell_idle", "last_exit"]}
     }
   },
   "stops": [
     {"ms": 10000, "input": [
-      {"type": "key", "key": "esc", "hold_ms": 180}
+      {"type": "key", "key": "esc", "hold_ms": 180},
+      {"type": "wait_frame", "hash": "3308ac50e5dc977bbdbc0845", "label": "title", "timeout_ms": 30000}
     ]},
-    {"ms": 18000, "shot": "title", "input": [
-      {"type": "mouse", "action": "click", "x": 216, "y": 546, "hold_ms": 120}
+    {"after": {"wait": "title", "ms": 500, "limit_ms": 41000}, "shot": "title", "input": [
+      {"type": "mouse", "action": "click", "x": 216, "y": 546, "hold_ms": 120},
+      {"type": "wait_frame", "hash": "f5a3d8af722bfb4aa76c390d", "label": "campaigns", "timeout_ms": 10000}
     ]},
-    {"ms": 21000, "input": [
+    {"after": {"wait": "campaigns", "ms": 500, "limit_ms": 55000}, "input": [
       {"type": "mouse", "action": "click", "x": 173, "y": 168, "hold_ms": 120},
-      {"type": "wait", "ms": 500},
-      {"type": "mouse", "action": "click", "x": 692, "y": 554, "hold_ms": 120}
+      {"type": "wait_frame", "hash": "a8729ec42f8f921c3a83d13c", "label": "fortress", "timeout_ms": 5000},
+      {"type": "wait", "ms": 300},
+      {"type": "mouse", "action": "click", "x": 692, "y": 554, "hold_ms": 120},
+      {"type": "wait_frame", "hash": "bc331934efd5f538b7330ef1", "label": "briefing", "timeout_ms": 15000}
     ]},
-    {"ms": 26000, "shot": "briefing-before-save", "input": [
-      {"type": "mouse", "action": "click", "x": 579, "y": 554, "hold_ms": 120}
+    {"after": {"wait": "briefing", "ms": 500, "limit_ms": 80000}, "shot": "briefing-before-save", "input": [
+      {"type": "mouse", "action": "click", "x": 579, "y": 554, "hold_ms": 120},
+      {"type": "wait_frame", "hash": "fdc5f0e1e718b0df374ce1b5", "label": "savedlg", "timeout_ms": 8000}
     ]},
-    {"ms": 28000, "shot": "save-dialog", "input": [
+    {"after": {"wait": "savedlg", "ms": 500, "limit_ms": 92000}, "shot": "save-dialog", "input": [
       {"type": "mouse", "action": "click", "x": 506, "y": 175, "hold_ms": 120},
       {"type": "wait", "ms": 500},
       {"type": "type", "text": "firsttest"},
-      {"type": "key", "key": "enter"},
-      {"type": "wait", "ms": 500},
-      {"type": "mouse", "action": "click", "x": 650, "y": 480, "hold_ms": 120}
+      {"type": "key", "key": "enter", "hold_ms": 50},
+      {"type": "wait_frame", "hash": "bbfa6e6bbd7c773cd564cd10", "label": "typed", "timeout_ms": 8000},
+      {"type": "wait", "ms": 300},
+      {"type": "mouse", "action": "click", "x": 650, "y": 480, "hold_ms": 120},
+      {"type": "wait_frame", "hash": "9d6c347965200df8c6dcd3d3", "label": "saved", "timeout_ms": 12000}
     ]},
-    {"ms": 32000, "input": [
-      {"type": "key", "key": "esc"},
-      {"type": "wait", "ms": 500},
-      {"type": "mouse", "action": "click", "x": 579, "y": 554, "hold_ms": 120}
+    {"after": {"wait": "saved", "ms": 500, "limit_ms": 118000}, "input": [
+      {"type": "key", "key": "esc", "hold_ms": 50},
+      {"type": "wait_frame", "hash": "be80272fd3e4f584f520364a", "label": "back", "timeout_ms": 8000},
+      {"type": "wait", "ms": 300},
+      {"type": "mouse", "action": "click", "x": 579, "y": 554, "hold_ms": 120},
+      {"type": "wait_frame", "hash": "f0478f461492836124a39b41", "label": "loaddlg", "timeout_ms": 8000}
     ]},
-    {"ms": 35000, "shot": "load-dialog", "input": [
+    {"after": {"wait": "loaddlg", "ms": 500, "limit_ms": 140000}, "shot": "load-dialog", "input": [
       {"type": "mouse", "action": "click", "x": 432, "y": 221, "hold_ms": 120},
-      {"type": "wait", "ms": 500},
-      {"type": "mouse", "action": "click", "x": 650, "y": 482, "hold_ms": 120}
+      {"type": "wait_frame", "hash": "94b604e888b416e91bf72353", "label": "picked", "timeout_ms": 5000},
+      {"type": "wait", "ms": 300},
+      {"type": "mouse", "action": "click", "x": 650, "y": 482, "hold_ms": 120},
+      {"type": "wait_address", "lin": "lin:005CD0D9", "code": "C2 08 00", "label": "loaded", "timeout_ms": 12000}
     ]},
-    {"ms": 39000, "shot": "briefing-after-load", "input": [
-      {"type": "mouse", "action": "click", "x": 689, "y": 554, "hold_ms": 120}
+    {"after": {"wait": "loaded", "ms": 3000, "limit_ms": 165000}, "shot": "briefing-after-load", "input": [
+      {"type": "mouse", "action": "click", "x": 689, "y": 554, "hold_ms": 120},
+      {"type": "wait_address", "lin": "lin:0048D989", "code": "68 28 D8 81 00", "label": "flight", "timeout_ms": 120000}
     ]},
-    {"ms": 51000, "shot": "after-fly"},
-    {"ms": 80000, "shot": "cockpit", "input": [
+    {"after": {"wait": "loaded", "ms": 13000, "limit_ms": 175000}, "shot": "after-fly"},
+    {"after": {"wait": "flight", "ms": 5000, "limit_ms": 300000}, "shot": "cockpit", "input": [
       {"type": "key", "key": "e", "hold_ms": 180},
       {"type": "wait", "ms": 8000},
       {"type": "type", "text": "+"},
       {"type": "wait", "ms": 6000},
       {"type": "key", "key": "f3", "hold_ms": 180}
     ]},
-    {"ms": 104000, "shot": "runway", "input": [
+    {"after": {"wait": "flight", "ms": 29000, "limit_ms": 324000}, "shot": "runway", "input": [
       {"type": "key", "key": "a", "hold_ms": 180}
     ]},
-    {"ms": 114000, "shot": "take-off", "input": [
+    {"after": {"wait": "flight", "ms": 39000, "limit_ms": 334000}, "shot": "take-off", "input": [
       {"type": "key", "key": "g", "hold_ms": 180}
     ]},
-    {"ms": 150000, "shot": "flight", "input": [
+    {"after": {"wait": "flight", "ms": 75000, "limit_ms": 370000}, "shot": "flight", "input": [
       {"type": "key", "key": "esc", "hold_ms": 180},
       {"type": "wait", "ms": 1500},
       {"type": "key", "key": "down", "hold_ms": 180},
@@ -77,11 +89,13 @@
       {"type": "wait", "ms": 1500},
       {"type": "key", "key": "up", "hold_ms": 180},
       {"type": "wait", "ms": 500},
-      {"type": "key", "key": "enter", "hold_ms": 180}
+      {"type": "key", "key": "enter", "hold_ms": 180},
+      {"type": "wait_frame", "hash": "c6975db6433b48a3fe448a55", "label": "debriefing", "timeout_ms": 45000}
     ]},
-    {"ms": 170000, "shot": "debriefing", "input": [
-      {"type": "mouse", "action": "click", "x": 638, "y": 552, "hold_ms": 120}
+    {"after": {"wait": "debriefing", "ms": 500, "limit_ms": 420000}, "shot": "debriefing", "input": [
+      {"type": "mouse", "action": "click", "x": 638, "y": 552, "hold_ms": 120},
+      {"type": "wait_frame", "hash": "c52e1153a94d6c2da1c8d974", "label": "hamburg", "timeout_ms": 20000}
     ]},
-    {"ms": 178000, "shot": "next-mission"}
+    {"after": {"wait": "hamburg", "ms": 500, "limit_ms": 445000}, "shot": "next-mission"}
   ]
 }
