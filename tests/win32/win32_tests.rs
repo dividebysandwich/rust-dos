@@ -1593,6 +1593,116 @@ fn janes_f15_s_joystick_is_set_up_as_it_shipped() {
     }
 }
 
+/// Load a campaign in a program made of the pieces of the
+/// `attack-squadron-campaign-load` fix, at their RVAs in a file of the
+/// size the fix wants, with `game_fixes` at `fixes`. The parser's table
+/// holds 5 names; its method at +28h, which resolves them, notes how many
+/// there are, and the one at +2Ch empties the table. The exit code is the
+/// count at the first resolve (the save's `logs`) * 36, plus the count at
+/// the second (`startmission`) * 6, plus the count left at the end.
+fn attack_squadron_campaign_load(fixes: bool) -> u8 {
+    use rust_dos::game_fixes::{Kind, by_name};
+    let Kind::Win32ProgramAtLoad {
+        program,
+        size,
+        code,
+    } = by_name("attack-squadron-campaign-load").unwrap().kind
+    else {
+        panic!("the fix patches a program as it loads");
+    };
+    const TEXT: u32 = 0x1000;
+    const END: u32 = 0x1C_E000;
+    // The parser: its method table's address, then the count of names. The
+    // tables, the counts noted so far and the game's pointer to the parser.
+    const PARSER: u64 = 0x50_0000;
+    const NAMES: u64 = PARSER + 4;
+    const METHODS: u64 = 0x50_0100;
+    const NOTED: u64 = 0x50_0200;
+    const POINTER: u64 = 0x50_0204;
+    let at = |va: u32, f: &dyn Fn(&mut CodeAssembler) -> Result<(), IcedError>| {
+        let mut a = CodeAssembler::new(32).unwrap();
+        f(&mut a).unwrap();
+        (va - BASE, a.assemble(u64::from(va)).unwrap())
+    };
+    let parser = |a: &mut CodeAssembler| a.mov(eax, dword_ptr(POINTER));
+    let mut parts = vec![
+        at(BASE + TEXT, &|a| {
+            a.mov(dword_ptr(PARSER), METHODS as u32)?;
+            a.mov(dword_ptr(NAMES), 5)?;
+            a.mov(dword_ptr(METHODS + 0x28), 0x40_2000)?;
+            a.mov(dword_ptr(METHODS + 0x2C), 0x40_2100)?;
+            a.mov(dword_ptr(POINTER), PARSER as u32)?;
+            parser(a)?;
+            a.jmp(0x5C_CFD7)
+        }),
+        // Resolve: note the count.
+        at(0x40_2000, &|a| {
+            a.imul_3(eax, dword_ptr(NOTED), 6)?;
+            a.add(eax, dword_ptr(NAMES))?;
+            a.mov(dword_ptr(NOTED), eax)?;
+            a.ret_1(4)
+        }),
+        // Empty the table.
+        at(0x40_2100, &|a| {
+            a.mov(dword_ptr(NAMES), 0)?;
+            a.ret_1(4)
+        }),
+        // Between the pieces, as in the game, which reads the
+        // `startmission` part where this jumps.
+        at(0x5C_CFDD, &|a| parser(a)),
+        at(0x5C_CFE8, &|a| a.jmp(0x5C_D072)),
+        at(0x5C_D072, &|a| parser(a)),
+        at(0x5C_D07D, &|a| parser(a)),
+        at(0x5C_D088, &|a| {
+            a.imul_3(eax, dword_ptr(NOTED), 6)?;
+            a.add(eax, dword_ptr(NAMES))?;
+            a.ret()
+        }),
+    ];
+    let shipped = code
+        .checks
+        .iter()
+        .chain(code.patches.iter().map(|(old, _)| old));
+    parts.extend(shipped.map(|b| (b.at as u32, b.bytes.to_vec())));
+    let mut text = vec![0u8; (END - TEXT) as usize];
+    for (rva, bytes) in parts {
+        text[(rva - TEXT) as usize..][..bytes.len()].copy_from_slice(&bytes);
+    }
+
+    let mut b = Builder::exe(BASE);
+    b.subsystem(pe::SUBSYSTEM_CONSOLE);
+    let code_rva = b.section(
+        ".text",
+        &text,
+        pe::SCN_CODE | pe::SCN_EXECUTE | pe::SCN_READ | pe::SCN_WRITE,
+    );
+    assert_eq!(code_rva, TEXT);
+    b.entry(code_rva);
+    let mut file = b.build();
+    assert!(file.len() <= size);
+    file.resize(size, 0);
+
+    let test = format!("attack_squadron_campaign_load_{fixes}");
+    let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
+    cpu.bus.win32.enabled = true;
+    cpu.bus.game_fixes = fixes;
+    cpu.host_console = Some(HostConsole::default());
+    cpu.load_shell();
+    assert!(cpu.load_executable(program, None));
+    assert!(run_to_exit(&mut cpu, 100), "{:?}", printed(&cpu));
+    cpu.errorlevel
+}
+
+/// Jane's Attack Squadron reads which mission comes first from a campaign
+/// save after it has emptied the table of names that the save refers to.
+/// With the fix the names are there, and the table is still empty at the
+/// end.
+#[test]
+fn attack_squadron_keeps_the_names_a_campaign_save_refers_to() {
+    assert_eq!(attack_squadron_campaign_load(false), 5 * 36);
+    assert_eq!(attack_squadron_campaign_load(true), 5 * 36 + 5 * 6);
+}
+
 /// The code `f` at the address `va` of Messiah's program: its RVA and its
 /// bytes.
 fn messiah_code(
