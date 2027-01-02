@@ -257,14 +257,20 @@ static LOG2_AT: [(f64, Dd); PARTS] = {
     t
 };
 
-/// 2^(j / 32) for j from -32 to 32.
-static POWER: [Dd; 65] = {
-    let mut t = [Dd(1.0, 0.0); 65];
+/// 2^(j / 32) for j from -32 to 32, and the same less 1. Taking 1 off
+/// leaves a low part that is too large for the smaller high part, so the
+/// two are added up anew: with the low part as it was, some results of
+/// F2XM1 would round the other way.
+static POWER: [(Dd, Dd); 65] = {
+    let mut t = [(Dd(1.0, 0.0), Dd(0.0, 0.0)); 65];
     let mut i = 0;
     while i < 65 {
         let x = Dd((i as f64 - 32.0) / 32.0, 0.0);
         let t_i = x.mul(LN2);
-        t[i] = series(t_i, &INVERSE_FACTORIAL).mul(t_i).add(Dd(1.0, 0.0));
+        let power = series(t_i, &INVERSE_FACTORIAL).mul(t_i).add(Dd(1.0, 0.0));
+        // The difference is exact, as a power is from 1/2 to 2.
+        let (h, l) = quick_two_sum(power.0 - 1.0, power.1);
+        t[i] = (power, Dd(h, l));
         i += 1;
     }
     t
@@ -525,11 +531,14 @@ fn log2<const FUSED: bool>(m: Dd, e: i32) -> Dd {
     log.plus(log2_1p::<FUSED>(z))
 }
 
+/// A result before it is rounded: a pair, and the power of two it is times.
+type Unrounded = Option<(Dd, i32)>;
+
 /// A number times `y`, signs and exponents included.
 #[inline(always)]
-fn times<const FUSED: bool>(v: Dd, y: Ext, rc: u16) -> Rounded {
+fn times<const FUSED: bool>(v: Dd, y: Ext) -> (Dd, i32) {
     let product = v.mul_by::<FUSED>(mant_dd(y.mant));
-    round(if y.neg { product.neg() } else { product }, y.exp, rc)
+    (if y.neg { product.neg() } else { product }, y.exp)
 }
 
 by_host! {
@@ -539,8 +548,13 @@ by_host! {
 
 #[inline(always)]
 fn ylog2x_by<const FUSED: bool>(x: Ext, y: Ext, rc: u16) -> Option<Rounded> {
+    ylog2x_sum::<FUSED>(x, y).map(|(v, scale)| round(v, scale, rc))
+}
+
+#[inline(always)]
+fn ylog2x_sum<const FUSED: bool>(x: Ext, y: Ext) -> Unrounded {
     let v = log2::<FUSED>(mant_dd(x.mant), x.exp);
-    (v.0 != 0.0).then(|| times::<FUSED>(v, y, rc))
+    (v.0 != 0.0).then(|| times::<FUSED>(v, y))
 }
 
 by_host! {
@@ -552,6 +566,11 @@ by_host! {
 
 #[inline(always)]
 fn ylog2xp1_by<const FUSED: bool>(x: Ext, y: Ext, rc: u16) -> Option<Rounded> {
+    ylog2xp1_sum::<FUSED>(x, y).map(|(v, scale)| round(v, scale, rc))
+}
+
+#[inline(always)]
+fn ylog2xp1_sum<const FUSED: bool>(x: Ext, y: Ext) -> Unrounded {
     if x.neg && x.exp >= 0 {
         return None;
     }
@@ -563,21 +582,21 @@ fn ylog2xp1_by<const FUSED: bool>(x: Ext, y: Ext, rc: u16) -> Option<Rounded> {
             exp: y.exp + x.exp,
             ..y
         };
-        return Some(times::<FUSED>(v, y, rc));
+        return Some(times::<FUSED>(v, y));
     }
     if x.exp > 80 {
-        return ylog2x_by::<FUSED>(x, y, rc);
+        return ylog2x_sum::<FUSED>(x, y);
     }
     let v = sign(mant_dd(x.mant).scale(x.exp));
     if x.exp < -7 {
         // `log2_1p` wants the low part within half a last place.
         let (h, l) = quick_two_sum(v.0, v.1);
-        return Some(times::<FUSED>(log2_1p::<FUSED>(Dd(h, l)), y, rc));
+        return Some(times::<FUSED>(log2_1p::<FUSED>(Dd(h, l)), y));
     }
     let sum = v.add(Dd(1.0, 0.0));
     let e = (sum.0.to_bits() >> 52) as i32 - 1023;
     let m = sum.scale(-e);
-    Some(times::<FUSED>(log2::<FUSED>(m, e), y, rc))
+    Some(times::<FUSED>(log2::<FUSED>(m, e), y))
 }
 
 by_host! {
@@ -588,6 +607,11 @@ by_host! {
 
 #[inline(always)]
 fn exp2m1_by<const FUSED: bool>(x: Ext, rc: u16) -> Option<Rounded> {
+    exp2m1_sum::<FUSED>(x).map(|(v, scale)| round(v, scale, rc))
+}
+
+#[inline(always)]
+fn exp2m1_sum<const FUSED: bool>(x: Ext) -> Unrounded {
     if x.exp > 0 || (x.exp == 0 && x.mant != 1 << 63) {
         return None;
     }
@@ -595,25 +619,23 @@ fn exp2m1_by<const FUSED: bool>(x: Ext, rc: u16) -> Option<Rounded> {
     let m = if x.neg { m.neg() } else { m };
     if x.exp < -80 {
         // 2^x - 1 is x * ln 2 to more than 64 bits.
-        return Some(round(m.mul_by::<FUSED>(LN2), x.exp, rc));
+        return Some((m.mul_by::<FUSED>(LN2), x.exp));
     }
     let v = m.scale(x.exp);
     // 2^(j/32) * 2^r - 1, and for a small x the series alone, which keeps
     // its bits: |r| <= 2^-6 either way.
     if x.exp < -6 {
-        return Some(round(exp2_small::<FUSED>(v), 0, rc));
+        return Some((exp2_small::<FUSED>(v), 0));
     }
     let j = (v.0 * 32.0 + 32.5) as usize;
     // Exact: the two are within a factor of 2 of each other, or the second
     // is 0.
     let r = Dd(v.0 + (1.0 - j as f64 / 32.0), v.1);
-    let power = POWER[j];
+    let (power, less_one) = POWER[j];
     let small = exp2_small::<FUSED>(r);
-    // Exact too, as a power is from 1/2 to 2. It is 0, or larger than what
-    // is added to it.
-    let less_one = Dd(power.0 - 1.0, power.1);
+    // The power less 1 is 0, or larger than what is added to it.
     let v = less_one.plus(power.mul_by::<FUSED>(small));
-    Some(round(v, 0, rc))
+    Some((v, 0))
 }
 
 #[cfg(test)]
@@ -670,34 +692,61 @@ mod tests {
         assert!(fast > 200_000, "{fast}");
     }
 
-    /// A result as its 80 bits and its flags, all ones for None.
-    fn whole(result: Option<Rounded>) -> u128 {
-        result.map_or(u128::MAX, |r| {
-            let flags = (r.up as u128) << 80 | (r.overflow as u128) << 81;
-            (r.top as u128) << 64 | r.mant as u128 | flags | (r.underflow as u128) << 82
-        })
+    /// Whether the test's host runs the code with a fused multiply-add.
+    fn host_is_fused() -> bool {
+        #[cfg(target_arch = "x86_64")]
+        return std::arch::is_x86_feature_detected!("fma");
+        #[cfg(not(target_arch = "x86_64"))]
+        return cfg!(target_arch = "aarch64");
     }
 
-    /// The three instructions' results, FYL2X's with `x` made positive, the
-    /// host's way, which are the same without a fused multiply-add.
-    fn results(x: Ext, y: Ext, rc: u16) -> [u128; 3] {
+    /// The bits of FYL2X's result before rounding, with `x` made positive,
+    /// of FYL2XP1's and of F2XM1's, zeros for None. Where the host has a
+    /// fused multiply-add, both ways give them, and the host's way gives
+    /// the same rounded results as the other.
+    fn sums(x: Ext, y: Ext, rc: u16) -> [u64; 9] {
         let positive = Ext { neg: false, ..x };
+        let bits = |sums: [Unrounded; 3]| {
+            let mut bits = [0; 9];
+            for (i, (Dd(h, l), scale)) in sums.into_iter().flatten().enumerate() {
+                bits[3 * i] = h.to_bits();
+                bits[3 * i + 1] = l.to_bits();
+                bits[3 * i + 2] = scale as u64;
+            }
+            bits
+        };
+        let plain = bits([
+            ylog2x_sum::<false>(positive, y),
+            ylog2xp1_sum::<false>(x, y),
+            exp2m1_sum::<false>(x),
+        ]);
+        if host_is_fused() {
+            let fused = bits([
+                ylog2x_sum::<true>(positive, y),
+                ylog2xp1_sum::<true>(x, y),
+                exp2m1_sum::<true>(x),
+            ]);
+            assert_eq!(fused, plain, "{x:X?} {y:X?}");
+        }
         let host = [ylog2x(positive, y, rc), ylog2xp1(x, y, rc), exp2m1(x, rc)];
-        let plain = [
+        let rounded = [
             ylog2x_by::<false>(positive, y, rc),
             ylog2xp1_by::<false>(x, y, rc),
             exp2m1_by::<false>(x, rc),
         ];
-        assert_eq!(host, plain, "{x:X?} {y:X?} {rc}");
-        host.map(whole)
+        assert_eq!(host, rounded, "{x:X?} {y:X?} {rc}");
+        plain
     }
 
     /// Every host gives the same bits, with a fused multiply-add and
-    /// without: `SAME` comes from the code before it had one. A product's
-    /// error that isn't exact, or a sum in the wrong order, changes some.
+    /// without: `SAME` comes from the code before it had one. It is of the
+    /// results before they are rounded, since a change in their last bits
+    /// shows in hardly any register: a power less 1 whose low part was left
+    /// as it was changed two in three of F2XM1's, and no register of
+    /// millions.
     #[test]
     fn every_host_gives_the_same_bits() {
-        const SAME: u64 = 0xE60A_501F_2703_6E8B;
+        const SAME: u64 = 0x4D8F_2116_8560_0819;
         let mut seed = 0x9E37_79B9_7F4A_7C15u64;
         let mut next = || {
             seed ^= seed << 13;
@@ -748,14 +797,38 @@ mod tests {
                 exp: exponent(c >> 16, d >> 16 & 0xFF),
                 mant: mantissa(b, d >> 24 & 0xFF),
             };
-            for result in results(x, y, (i % 4) as u16) {
-                for part in [result as u64, (result >> 64) as u64] {
-                    hash = (hash ^ part).wrapping_mul(0x100_0000_01B3);
-                    hash ^= hash >> 32;
-                }
+            for part in sums(x, y, (i % 4) as u16) {
+                hash = (hash ^ part).wrapping_mul(0x100_0000_01B3);
+                hash ^= hash >> 32;
             }
         }
         assert_eq!(hash, SAME, "{hash:#X}");
+    }
+
+    /// F2XM1 of a number whose unrounded result is 2^-38 of a last place
+    /// below a register's number. The hash above hardly ever sees a change
+    /// in the last bits of the unrounded results, as few operands come so
+    /// near. Taking 1 off a power and leaving its low part as it was
+    /// (`POWER`) gave that number here, as an exact result.
+    #[test]
+    fn f2xm1_beside_a_rounding_border() {
+        let x = Ext {
+            neg: false,
+            exp: -6,
+            mant: 0x92D0_02A3_AA28_756D,
+        };
+        for (rc, last, up) in [
+            (0, 0xDB, true),
+            (1, 0xDA, false),
+            (2, 0xDB, true),
+            (3, 0xDA, false),
+        ] {
+            let result = exp2m1(x, rc).unwrap();
+            assert_eq!(result.top, 0x3FF8, "{rc}");
+            assert_eq!(result.mant, 0xCCCB_75AE_811B_5000 | last, "{rc}");
+            assert_eq!(result.up, up, "{rc}");
+            assert_eq!(exp2m1_by::<false>(x, rc), Some(result), "{rc}");
+        }
     }
 
     /// The operands of the real CPU's log, the same with a fused
@@ -786,7 +859,7 @@ mod tests {
             let control = u16::from_str_radix(fields[1], 16).unwrap();
             let Some(x) = number(fields[2]) else { continue };
             let y = number(fields[3]).unwrap_or(x);
-            results(x, y, control >> 10 & 3);
+            sums(x, y, control >> 10 & 3);
             compared += 1;
         }
         assert!(compared > 2000, "{compared}");
