@@ -2780,3 +2780,125 @@ fn drawing_on_a_toadforce_surface_takes_the_same_time_with_either_renderer() {
     assert!(software > 0);
     assert_eq!(time(true), software);
 }
+
+/// PatBlt of a negative width or height draws the pixels before its
+/// start, as on Windows 98 SE (fixtures/probe-patblt-negative), and a
+/// mapping that flips an axis turns a positive size round the same way.
+/// It drew one pixel further on: a toolbar's line at -1 from its bottom
+/// edge missed the toolbar.
+#[test]
+fn a_pat_blt_of_negative_size_ends_before_its_start() {
+    const BLACKNESS: u32 = 0x0000_0042;
+    const WHITENESS: u32 = 0x00FF_0062;
+    let (mut cpu, screen) = machine(DesktopDepth::Palette, &[0]);
+    let cpu = &mut *cpu;
+    let mem = dc::create_compatible_dc(cpu, &[screen]).unwrap();
+    let bm = bitmap::create_compatible_bitmap(cpu, &[screen, 12, 8]).unwrap();
+    dc::select_object(cpu, &[mem, bm]);
+    // The pixels that `at` (x, y, width, height) makes black: the first
+    // column and row, and those after the last.
+    let drawn = |cpu: &mut Cpu, flip: bool, at: [i32; 4]| {
+        draw::pat_blt_api(cpu, &[mem, 0, 0, 12, 8, WHITENESS]);
+        if flip {
+            dc::set_map_mode(cpu, &[mem, 8]); // MM_ANISOTROPIC
+            dc::set_viewport_ext_ex(cpu, &[mem, -1i32 as u32, -1i32 as u32, 0]);
+            dc::set_viewport_org_ex(cpu, &[mem, 8, 6, 0]);
+        }
+        let [x, y, w, h] = at.map(|v| v as u32);
+        assert_eq!(
+            draw::pat_blt_api(cpu, &[mem, x, y, w, h, BLACKNESS]),
+            Some(1)
+        );
+        if flip {
+            dc::set_viewport_org_ex(cpu, &[mem, 0, 0, 0]);
+            dc::set_map_mode(cpu, &[mem, 1]); // MM_TEXT
+        }
+        let black: Vec<(u32, u32)> = (0..12 * 8)
+            .map(|i| (i % 12, i / 12))
+            .filter(|&(x, y)| draw::get_pixel(cpu, &[mem, x, y]) == Some(0))
+            .collect();
+        let (xs, ys) = (black.iter().map(|p| p.0), black.iter().map(|p| p.1));
+        let area = (
+            xs.clone().min()?,
+            ys.clone().min()?,
+            xs.max()? + 1,
+            ys.max()? + 1,
+        );
+        assert_eq!(
+            black.len() as u32,
+            (area.2 - area.0) * (area.3 - area.1),
+            "{at:?}"
+        );
+        Some(area)
+    };
+    for (at, want) in [
+        ([4, 3, 3, 2], Some((4, 3, 7, 5))),
+        ([4, 3, -3, 2], Some((1, 3, 4, 5))),
+        ([4, 3, 3, -2], Some((4, 1, 7, 3))),
+        ([4, 3, -3, -2], Some((1, 1, 4, 3))),
+        ([4, 3, -1, -1], Some((3, 2, 4, 3))),
+        ([0, 8, 12, -1], Some((0, 7, 12, 8))),
+        ([0, 0, 12, -1], None),
+    ] {
+        assert_eq!(drawn(cpu, false, at), want, "{at:?}");
+    }
+    // Both axes flipped about 8,6.
+    assert_eq!(drawn(cpu, true, [4, 3, 3, 2]), Some((1, 1, 4, 3)));
+    assert_eq!(drawn(cpu, true, [4, 3, -3, -2]), Some((4, 3, 7, 5)));
+}
+
+/// BitBlt and StretchBlt with an operation that has no source go by the
+/// source they are given all the same, as on Windows 98 SE
+/// (fixtures/probe-patblt-negative): with none BitBlt fills as PatBlt
+/// does and StretchBlt fails; at the source's size a negative fill ends
+/// before its start into a bitmap of the source's kind, but not into a
+/// DIB section from a monochrome bitmap, nor as a stretch, which also
+/// fails where its source reaches past the bitmap.
+#[test]
+fn a_fill_of_negative_size_goes_by_its_source() {
+    const PATCOPY: u32 = 0x00F0_0021;
+    const WHITENESS: u32 = 0x00FF_0062;
+    const BLACK_BRUSH: u32 = 4;
+    let (mut cpu, screen) = machine(DesktopDepth::Palette, &[0]);
+    let cpu = &mut *cpu;
+    let source = dc::create_compatible_dc(cpu, &[screen]).unwrap();
+    let mono = bitmap::create_bitmap(cpu, &[12, 8, 1, 1, 0]).unwrap();
+    dc::select_object(cpu, &[source, mono]);
+    let bitmap_dc = dc::create_compatible_dc(cpu, &[screen]).unwrap();
+    let bm = bitmap::create_compatible_bitmap(cpu, &[screen, 12, 8]).unwrap();
+    dc::select_object(cpu, &[bitmap_dc, bm]);
+    let (section, _) = section_dc(cpu, BITS);
+    let black = get_stock_object(cpu, &[BLACK_BRUSH]).unwrap();
+    for hdc in [bitmap_dc, section] {
+        dc::select_object(cpu, &[hdc, black]);
+    }
+    // The rows of column 5 from 0 to 7 that a fill at 4,3 of 3 by -2
+    // makes black, from a source of `from` columns and rows, or with
+    // BitBlt without that.
+    let rows = |cpu: &mut Cpu, hdc: u32, src: u32, from: Option<[i32; 2]>| {
+        draw::pat_blt(cpu, &[hdc, 0, 0, 12, 8, WHITENESS]);
+        let back = -2i32 as u32;
+        let done = match from {
+            None => draw::bit_blt_api(cpu, &[hdc, 4, 3, 3, back, src, 5, 5, PATCOPY]),
+            Some([w, h]) => draw::stretch_blt_api(
+                cpu,
+                &[hdc, 4, 3, 3, back, src, 5, 5, w as u32, h as u32, PATCOPY],
+            ),
+        };
+        let black = (0..8).filter(|&y| draw::get_pixel(cpu, &[hdc, 5, y]) == Some(0));
+        (done, black.collect::<Vec<u32>>())
+    };
+    for hdc in [bitmap_dc, section] {
+        assert_eq!(rows(cpu, hdc, 0, None), (Some(1), vec![1, 2]));
+        assert_eq!(rows(cpu, hdc, 0, Some([3, -2])), (Some(0), vec![]));
+        assert_eq!(rows(cpu, hdc, source, Some([3, 2])), (Some(1), vec![2, 3]));
+        // The source's rows 5 to 8 reach past its bitmap's 8.
+        assert_eq!(rows(cpu, hdc, source, Some([3, 4])), (Some(0), vec![]));
+    }
+    let same_size = [None, Some([3, -2])];
+    for from in same_size {
+        let (turned, mirrored) = ((Some(1), vec![1, 2]), (Some(1), vec![2, 3]));
+        assert_eq!(rows(cpu, bitmap_dc, source, from), turned);
+        assert_eq!(rows(cpu, section, source, from), mirrored);
+    }
+}

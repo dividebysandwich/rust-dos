@@ -500,13 +500,13 @@ impl Player {
                     }
                 };
             }
-            // BitBlt and StretchBlt without a source.
+            // BitBlt and StretchBlt without a source. The StretchBlt draws
+            // nothing, as it fails without a source DC ("StretchBlt with
+            // no source DC in a metafile" in fixtures/probe-patblt-negative).
             0x0940 if p.len() == 9 => {
                 draw::pat_blt(cpu, &[hdc, s(8), s(7), s(6), s(5), dword(0)]);
             }
-            0x0B41 if p.len() == 11 => {
-                draw::pat_blt(cpu, &[hdc, s(10), s(9), s(8), s(7), dword(0)]);
-            }
+            0x0B41 if p.len() == 11 => {}
             0x0D33 => {
                 let usage = w(0) as u32;
                 if let Some((info, bits)) = self.dib(cpu, p, 9, usage) {

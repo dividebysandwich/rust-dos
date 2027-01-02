@@ -1,0 +1,455 @@
+screen: 8 bits
+window: PATCOPY 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: PATCOPY 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: PATCOPY 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: PATCOPY 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: PATCOPY 4,3 -1x1: returns 1, columns ...#........ rows ...#.... pixels 1
+window: PATCOPY 4,3 1x-1: returns 1, columns ....#....... rows ..#..... pixels 1
+window: PATCOPY 4,3 -1x-1: returns 1, columns ...#........ rows ..#..... pixels 1
+window: PATCOPY 0,8 12x-1: returns 1, columns ############ rows .......# pixels 12
+window: PATCOPY 12,0 -1x8: returns 1, columns ...........# rows ######## pixels 8
+window: PATCOPY 0,0 12x-1: returns 1, columns ............ rows ........ pixels 0
+window: PATCOPY 4,3 0x2: returns 1, columns ............ rows ........ pixels 0
+window: PATCOPY 4,3 3x0: returns 1, columns ............ rows ........ pixels 0
+window: BLACKNESS 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: BLACKNESS 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: BLACKNESS 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: BLACKNESS 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: BLACKNESS 4,3 -1x1: returns 1, columns ...#........ rows ...#.... pixels 1
+window: BLACKNESS 4,3 1x-1: returns 1, columns ....#....... rows ..#..... pixels 1
+window: BLACKNESS 4,3 -1x-1: returns 1, columns ...#........ rows ..#..... pixels 1
+window: BLACKNESS 0,8 12x-1: returns 1, columns ############ rows .......# pixels 12
+window: BLACKNESS 12,0 -1x8: returns 1, columns ...........# rows ######## pixels 8
+window: BLACKNESS 0,0 12x-1: returns 1, columns ............ rows ........ pixels 0
+window: BLACKNESS 4,3 0x2: returns 1, columns ............ rows ........ pixels 0
+window: BLACKNESS 4,3 3x0: returns 1, columns ............ rows ........ pixels 0
+window: DSTINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: DSTINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: DSTINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: DSTINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: DSTINVERT 4,3 -1x1: returns 1, columns ...#........ rows ...#.... pixels 1
+window: DSTINVERT 4,3 1x-1: returns 1, columns ....#....... rows ..#..... pixels 1
+window: DSTINVERT 4,3 -1x-1: returns 1, columns ...#........ rows ..#..... pixels 1
+window: DSTINVERT 0,8 12x-1: returns 1, columns ############ rows .......# pixels 12
+window: DSTINVERT 12,0 -1x8: returns 1, columns ...........# rows ######## pixels 8
+window: DSTINVERT 0,0 12x-1: returns 1, columns ............ rows ........ pixels 0
+window: DSTINVERT 4,3 0x2: returns 1, columns ............ rows ........ pixels 0
+window: DSTINVERT 4,3 3x0: returns 1, columns ............ rows ........ pixels 0
+window: PATINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: PATINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: PATINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: PATINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: PATINVERT 4,3 -1x1: returns 1, columns ...#........ rows ...#.... pixels 1
+window: PATINVERT 4,3 1x-1: returns 1, columns ....#....... rows ..#..... pixels 1
+window: PATINVERT 4,3 -1x-1: returns 1, columns ...#........ rows ..#..... pixels 1
+window: PATINVERT 0,8 12x-1: returns 1, columns ############ rows .......# pixels 12
+window: PATINVERT 12,0 -1x8: returns 1, columns ...........# rows ######## pixels 8
+window: PATINVERT 0,0 12x-1: returns 1, columns ............ rows ........ pixels 0
+window: PATINVERT 4,3 0x2: returns 1, columns ............ rows ........ pixels 0
+window: PATINVERT 4,3 3x0: returns 1, columns ............ rows ........ pixels 0
+window: mapped 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: mapped x flipped 4,3 3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: mapped y flipped 4,3 3x2: returns 1, columns ....###..... rows .##..... pixels 6
+window: mapped x flipped y flipped 4,3 3x2: returns 1, columns .###........ rows .##..... pixels 6
+window: mapped 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: mapped x flipped 4,3 -3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: mapped y flipped 4,3 -3x2: returns 1, columns .###........ rows .##..... pixels 6
+window: mapped x flipped y flipped 4,3 -3x2: returns 1, columns ....###..... rows .##..... pixels 6
+window: mapped 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: mapped x flipped 4,3 3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: mapped y flipped 4,3 3x-2: returns 1, columns ....###..... rows ...##... pixels 6
+window: mapped x flipped y flipped 4,3 3x-2: returns 1, columns .###........ rows ...##... pixels 6
+window: BitBlt with no source DC 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: BitBlt with no source DC 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: BitBlt with no source DC 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: BitBlt with no source DC 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: BitBlt with a source DC 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: BitBlt with a source DC 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: BitBlt with a source DC 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: BitBlt with a source DC 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: StretchBlt with no source DC 4,3 3x2: returns 0, columns ............ rows ........ pixels 0
+window: StretchBlt with no source DC 4,3 -3x2: returns 0, columns ............ rows ........ pixels 0
+window: StretchBlt with no source DC 4,3 3x-2: returns 0, columns ............ rows ........ pixels 0
+window: StretchBlt with no source DC 4,3 -3x-2: returns 0, columns ............ rows ........ pixels 0
+window: StretchBlt mirrored 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: StretchBlt mirrored 4,3 -3x2: returns 1, columns ..###....... rows ...##... pixels 6
+window: StretchBlt mirrored 4,3 3x-2: returns 1, columns ....###..... rows ..##.... pixels 6
+window: StretchBlt mirrored 4,3 -3x-2: returns 1, columns ..###....... rows ..##.... pixels 6
+window: FillRect 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: FillRect 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: FillRect 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: FillRect 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: InvertRect 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: InvertRect 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: InvertRect 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: InvertRect 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: metafile 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: metafile 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: metafile 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: metafile 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: enhanced metafile 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: enhanced metafile 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: enhanced metafile 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: enhanced metafile 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: StretchBlt at the source's size 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: StretchBlt at the source's size 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: StretchBlt at the source's size 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: StretchBlt at the source's size 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: StretchBlt of a source twice the size 4,3 3x2: returns 0, columns ............ rows ........ pixels 0
+window: StretchBlt of a source twice the size 4,3 -3x2: returns 0, columns ............ rows ........ pixels 0
+window: StretchBlt of a source twice the size 4,3 3x-2: returns 1, columns ....###..... rows ..##.... pixels 6
+window: StretchBlt of a source twice the size 4,3 -3x-2: returns 1, columns ..###....... rows ..##.... pixels 6
+window: StretchBlt of a source twice the size, mirrored 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: StretchBlt of a source twice the size, mirrored 4,3 -3x2: returns 1, columns ..###....... rows ...##... pixels 6
+window: StretchBlt of a source twice the size, mirrored 4,3 3x-2: returns 0, columns ............ rows ........ pixels 0
+window: StretchBlt of a source twice the size, mirrored 4,3 -3x-2: returns 0, columns ............ rows ........ pixels 0
+window: BitBlt with no source DC in a metafile 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: BitBlt with no source DC in a metafile 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: BitBlt with no source DC in a metafile 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: BitBlt with no source DC in a metafile 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: StretchBlt with no source DC in a metafile 4,3 3x2: returns 1, columns ............ rows ........ pixels 0
+window: StretchBlt with no source DC in a metafile 4,3 -3x2: returns 1, columns ............ rows ........ pixels 0
+window: StretchBlt with no source DC in a metafile 4,3 3x-2: returns 1, columns ............ rows ........ pixels 0
+window: StretchBlt with no source DC in a metafile 4,3 -3x-2: returns 1, columns ............ rows ........ pixels 0
+window: StretchBlt with no source DC: returns 0, error 1234
+screen-format: PATCOPY 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: PATCOPY 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: PATCOPY 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: PATCOPY 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: PATCOPY 4,3 -1x1: returns 1, columns ...#........ rows ...#.... pixels 1
+screen-format: PATCOPY 4,3 1x-1: returns 1, columns ....#....... rows ..#..... pixels 1
+screen-format: PATCOPY 4,3 -1x-1: returns 1, columns ...#........ rows ..#..... pixels 1
+screen-format: PATCOPY 0,8 12x-1: returns 1, columns ############ rows .......# pixels 12
+screen-format: PATCOPY 12,0 -1x8: returns 1, columns ...........# rows ######## pixels 8
+screen-format: PATCOPY 0,0 12x-1: returns 1, columns ............ rows ........ pixels 0
+screen-format: PATCOPY 4,3 0x2: returns 1, columns ............ rows ........ pixels 0
+screen-format: PATCOPY 4,3 3x0: returns 1, columns ............ rows ........ pixels 0
+screen-format: BLACKNESS 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: BLACKNESS 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: BLACKNESS 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: BLACKNESS 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: BLACKNESS 4,3 -1x1: returns 1, columns ...#........ rows ...#.... pixels 1
+screen-format: BLACKNESS 4,3 1x-1: returns 1, columns ....#....... rows ..#..... pixels 1
+screen-format: BLACKNESS 4,3 -1x-1: returns 1, columns ...#........ rows ..#..... pixels 1
+screen-format: BLACKNESS 0,8 12x-1: returns 1, columns ############ rows .......# pixels 12
+screen-format: BLACKNESS 12,0 -1x8: returns 1, columns ...........# rows ######## pixels 8
+screen-format: BLACKNESS 0,0 12x-1: returns 1, columns ............ rows ........ pixels 0
+screen-format: BLACKNESS 4,3 0x2: returns 1, columns ............ rows ........ pixels 0
+screen-format: BLACKNESS 4,3 3x0: returns 1, columns ............ rows ........ pixels 0
+screen-format: DSTINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: DSTINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: DSTINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: DSTINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: DSTINVERT 4,3 -1x1: returns 1, columns ...#........ rows ...#.... pixels 1
+screen-format: DSTINVERT 4,3 1x-1: returns 1, columns ....#....... rows ..#..... pixels 1
+screen-format: DSTINVERT 4,3 -1x-1: returns 1, columns ...#........ rows ..#..... pixels 1
+screen-format: DSTINVERT 0,8 12x-1: returns 1, columns ############ rows .......# pixels 12
+screen-format: DSTINVERT 12,0 -1x8: returns 1, columns ...........# rows ######## pixels 8
+screen-format: DSTINVERT 0,0 12x-1: returns 1, columns ............ rows ........ pixels 0
+screen-format: DSTINVERT 4,3 0x2: returns 1, columns ............ rows ........ pixels 0
+screen-format: DSTINVERT 4,3 3x0: returns 1, columns ............ rows ........ pixels 0
+screen-format: PATINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: PATINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: PATINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: PATINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: PATINVERT 4,3 -1x1: returns 1, columns ...#........ rows ...#.... pixels 1
+screen-format: PATINVERT 4,3 1x-1: returns 1, columns ....#....... rows ..#..... pixels 1
+screen-format: PATINVERT 4,3 -1x-1: returns 1, columns ...#........ rows ..#..... pixels 1
+screen-format: PATINVERT 0,8 12x-1: returns 1, columns ############ rows .......# pixels 12
+screen-format: PATINVERT 12,0 -1x8: returns 1, columns ...........# rows ######## pixels 8
+screen-format: PATINVERT 0,0 12x-1: returns 1, columns ............ rows ........ pixels 0
+screen-format: PATINVERT 4,3 0x2: returns 1, columns ............ rows ........ pixels 0
+screen-format: PATINVERT 4,3 3x0: returns 1, columns ............ rows ........ pixels 0
+screen-format: mapped 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: mapped x flipped 4,3 3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: mapped y flipped 4,3 3x2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: mapped x flipped y flipped 4,3 3x2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: mapped 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: mapped x flipped 4,3 -3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: mapped y flipped 4,3 -3x2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: mapped x flipped y flipped 4,3 -3x2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: mapped 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: mapped x flipped 4,3 3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: mapped y flipped 4,3 3x-2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: mapped x flipped y flipped 4,3 3x-2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: BitBlt with no source DC 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: BitBlt with no source DC 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: BitBlt with no source DC 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: BitBlt with no source DC 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: BitBlt with a source DC 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: BitBlt with a source DC 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: BitBlt with a source DC 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: BitBlt with a source DC 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: StretchBlt with no source DC 4,3 3x2: returns 0, columns ............ rows ........ pixels 0
+screen-format: StretchBlt with no source DC 4,3 -3x2: returns 0, columns ............ rows ........ pixels 0
+screen-format: StretchBlt with no source DC 4,3 3x-2: returns 0, columns ............ rows ........ pixels 0
+screen-format: StretchBlt with no source DC 4,3 -3x-2: returns 0, columns ............ rows ........ pixels 0
+screen-format: StretchBlt mirrored 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: StretchBlt mirrored 4,3 -3x2: returns 1, columns ..###....... rows ...##... pixels 6
+screen-format: StretchBlt mirrored 4,3 3x-2: returns 1, columns ....###..... rows ..##.... pixels 6
+screen-format: StretchBlt mirrored 4,3 -3x-2: returns 1, columns ..###....... rows ..##.... pixels 6
+screen-format: FillRect 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: FillRect 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: FillRect 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: FillRect 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: InvertRect 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: InvertRect 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: InvertRect 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: InvertRect 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: metafile 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: metafile 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: metafile 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: metafile 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: enhanced metafile 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: enhanced metafile 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: enhanced metafile 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: enhanced metafile 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: StretchBlt at the source's size 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: StretchBlt at the source's size 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: StretchBlt at the source's size 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: StretchBlt at the source's size 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: StretchBlt of a source twice the size 4,3 3x2: returns 0, columns ............ rows ........ pixels 0
+screen-format: StretchBlt of a source twice the size 4,3 -3x2: returns 0, columns ............ rows ........ pixels 0
+screen-format: StretchBlt of a source twice the size 4,3 3x-2: returns 1, columns ....###..... rows ..##.... pixels 6
+screen-format: StretchBlt of a source twice the size 4,3 -3x-2: returns 1, columns ..###....... rows ..##.... pixels 6
+screen-format: StretchBlt of a source twice the size, mirrored 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: StretchBlt of a source twice the size, mirrored 4,3 -3x2: returns 1, columns ..###....... rows ...##... pixels 6
+screen-format: StretchBlt of a source twice the size, mirrored 4,3 3x-2: returns 0, columns ............ rows ........ pixels 0
+screen-format: StretchBlt of a source twice the size, mirrored 4,3 -3x-2: returns 0, columns ............ rows ........ pixels 0
+screen-format: BitBlt with no source DC in a metafile 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: BitBlt with no source DC in a metafile 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: BitBlt with no source DC in a metafile 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: BitBlt with no source DC in a metafile 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: StretchBlt with no source DC in a metafile 4,3 3x2: returns 1, columns ............ rows ........ pixels 0
+screen-format: StretchBlt with no source DC in a metafile 4,3 -3x2: returns 1, columns ............ rows ........ pixels 0
+screen-format: StretchBlt with no source DC in a metafile 4,3 3x-2: returns 1, columns ............ rows ........ pixels 0
+screen-format: StretchBlt with no source DC in a metafile 4,3 -3x-2: returns 1, columns ............ rows ........ pixels 0
+screen-format: StretchBlt with no source DC: returns 0, error 1234
+mono: PATCOPY 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: PATCOPY 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: PATCOPY 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: PATCOPY 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: PATCOPY 4,3 -1x1: returns 1, columns ...#........ rows ...#.... pixels 1
+mono: PATCOPY 4,3 1x-1: returns 1, columns ....#....... rows ..#..... pixels 1
+mono: PATCOPY 4,3 -1x-1: returns 1, columns ...#........ rows ..#..... pixels 1
+mono: PATCOPY 0,8 12x-1: returns 1, columns ############ rows .......# pixels 12
+mono: PATCOPY 12,0 -1x8: returns 1, columns ...........# rows ######## pixels 8
+mono: PATCOPY 0,0 12x-1: returns 1, columns ............ rows ........ pixels 0
+mono: PATCOPY 4,3 0x2: returns 1, columns ............ rows ........ pixels 0
+mono: PATCOPY 4,3 3x0: returns 1, columns ............ rows ........ pixels 0
+mono: BLACKNESS 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: BLACKNESS 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: BLACKNESS 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: BLACKNESS 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: BLACKNESS 4,3 -1x1: returns 1, columns ...#........ rows ...#.... pixels 1
+mono: BLACKNESS 4,3 1x-1: returns 1, columns ....#....... rows ..#..... pixels 1
+mono: BLACKNESS 4,3 -1x-1: returns 1, columns ...#........ rows ..#..... pixels 1
+mono: BLACKNESS 0,8 12x-1: returns 1, columns ############ rows .......# pixels 12
+mono: BLACKNESS 12,0 -1x8: returns 1, columns ...........# rows ######## pixels 8
+mono: BLACKNESS 0,0 12x-1: returns 1, columns ............ rows ........ pixels 0
+mono: BLACKNESS 4,3 0x2: returns 1, columns ............ rows ........ pixels 0
+mono: BLACKNESS 4,3 3x0: returns 1, columns ............ rows ........ pixels 0
+mono: DSTINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: DSTINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: DSTINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: DSTINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: DSTINVERT 4,3 -1x1: returns 1, columns ...#........ rows ...#.... pixels 1
+mono: DSTINVERT 4,3 1x-1: returns 1, columns ....#....... rows ..#..... pixels 1
+mono: DSTINVERT 4,3 -1x-1: returns 1, columns ...#........ rows ..#..... pixels 1
+mono: DSTINVERT 0,8 12x-1: returns 1, columns ############ rows .......# pixels 12
+mono: DSTINVERT 12,0 -1x8: returns 1, columns ...........# rows ######## pixels 8
+mono: DSTINVERT 0,0 12x-1: returns 1, columns ............ rows ........ pixels 0
+mono: DSTINVERT 4,3 0x2: returns 1, columns ............ rows ........ pixels 0
+mono: DSTINVERT 4,3 3x0: returns 1, columns ............ rows ........ pixels 0
+mono: PATINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: PATINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: PATINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: PATINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: PATINVERT 4,3 -1x1: returns 1, columns ...#........ rows ...#.... pixels 1
+mono: PATINVERT 4,3 1x-1: returns 1, columns ....#....... rows ..#..... pixels 1
+mono: PATINVERT 4,3 -1x-1: returns 1, columns ...#........ rows ..#..... pixels 1
+mono: PATINVERT 0,8 12x-1: returns 1, columns ############ rows .......# pixels 12
+mono: PATINVERT 12,0 -1x8: returns 1, columns ...........# rows ######## pixels 8
+mono: PATINVERT 0,0 12x-1: returns 1, columns ............ rows ........ pixels 0
+mono: PATINVERT 4,3 0x2: returns 1, columns ............ rows ........ pixels 0
+mono: PATINVERT 4,3 3x0: returns 1, columns ............ rows ........ pixels 0
+mono: mapped 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: mapped x flipped 4,3 3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: mapped y flipped 4,3 3x2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: mapped x flipped y flipped 4,3 3x2: returns 1, columns .###........ rows .##..... pixels 6
+mono: mapped 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: mapped x flipped 4,3 -3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: mapped y flipped 4,3 -3x2: returns 1, columns .###........ rows .##..... pixels 6
+mono: mapped x flipped y flipped 4,3 -3x2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: mapped 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: mapped x flipped 4,3 3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: mapped y flipped 4,3 3x-2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: mapped x flipped y flipped 4,3 3x-2: returns 1, columns .###........ rows ...##... pixels 6
+mono: BitBlt with no source DC 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: BitBlt with no source DC 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: BitBlt with no source DC 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: BitBlt with no source DC 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: BitBlt with a source DC 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: BitBlt with a source DC 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: BitBlt with a source DC 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: BitBlt with a source DC 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: StretchBlt with no source DC 4,3 3x2: returns 0, columns ............ rows ........ pixels 0
+mono: StretchBlt with no source DC 4,3 -3x2: returns 0, columns ............ rows ........ pixels 0
+mono: StretchBlt with no source DC 4,3 3x-2: returns 0, columns ............ rows ........ pixels 0
+mono: StretchBlt with no source DC 4,3 -3x-2: returns 0, columns ............ rows ........ pixels 0
+mono: StretchBlt mirrored 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: StretchBlt mirrored 4,3 -3x2: returns 1, columns ..###....... rows ...##... pixels 6
+mono: StretchBlt mirrored 4,3 3x-2: returns 1, columns ....###..... rows ..##.... pixels 6
+mono: StretchBlt mirrored 4,3 -3x-2: returns 1, columns ..###....... rows ..##.... pixels 6
+mono: FillRect 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: FillRect 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: FillRect 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: FillRect 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: InvertRect 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: InvertRect 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: InvertRect 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: InvertRect 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: metafile 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: metafile 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: metafile 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: metafile 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: enhanced metafile 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: enhanced metafile 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: enhanced metafile 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: enhanced metafile 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: StretchBlt at the source's size 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: StretchBlt at the source's size 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: StretchBlt at the source's size 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: StretchBlt at the source's size 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: StretchBlt of a source twice the size 4,3 3x2: returns 0, columns ............ rows ........ pixels 0
+mono: StretchBlt of a source twice the size 4,3 -3x2: returns 0, columns ............ rows ........ pixels 0
+mono: StretchBlt of a source twice the size 4,3 3x-2: returns 1, columns ....###..... rows ..##.... pixels 6
+mono: StretchBlt of a source twice the size 4,3 -3x-2: returns 1, columns ..###....... rows ..##.... pixels 6
+mono: StretchBlt of a source twice the size, mirrored 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: StretchBlt of a source twice the size, mirrored 4,3 -3x2: returns 1, columns ..###....... rows ...##... pixels 6
+mono: StretchBlt of a source twice the size, mirrored 4,3 3x-2: returns 0, columns ............ rows ........ pixels 0
+mono: StretchBlt of a source twice the size, mirrored 4,3 -3x-2: returns 0, columns ............ rows ........ pixels 0
+mono: BitBlt with no source DC in a metafile 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: BitBlt with no source DC in a metafile 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: BitBlt with no source DC in a metafile 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: BitBlt with no source DC in a metafile 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: StretchBlt with no source DC in a metafile 4,3 3x2: returns 1, columns ............ rows ........ pixels 0
+mono: StretchBlt with no source DC in a metafile 4,3 -3x2: returns 1, columns ............ rows ........ pixels 0
+mono: StretchBlt with no source DC in a metafile 4,3 3x-2: returns 1, columns ............ rows ........ pixels 0
+mono: StretchBlt with no source DC in a metafile 4,3 -3x-2: returns 1, columns ............ rows ........ pixels 0
+mono: StretchBlt with no source DC: returns 0, error 1234
+24-bit section: PATCOPY 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: PATCOPY 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+24-bit section: PATCOPY 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+24-bit section: PATCOPY 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+24-bit section: PATCOPY 4,3 -1x1: returns 1, columns ...#........ rows ...#.... pixels 1
+24-bit section: PATCOPY 4,3 1x-1: returns 1, columns ....#....... rows ..#..... pixels 1
+24-bit section: PATCOPY 4,3 -1x-1: returns 1, columns ...#........ rows ..#..... pixels 1
+24-bit section: PATCOPY 0,8 12x-1: returns 1, columns ############ rows .......# pixels 12
+24-bit section: PATCOPY 12,0 -1x8: returns 1, columns ...........# rows ######## pixels 8
+24-bit section: PATCOPY 0,0 12x-1: returns 1, columns ............ rows ........ pixels 0
+24-bit section: PATCOPY 4,3 0x2: returns 1, columns ............ rows ........ pixels 0
+24-bit section: PATCOPY 4,3 3x0: returns 1, columns ............ rows ........ pixels 0
+24-bit section: BLACKNESS 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: BLACKNESS 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+24-bit section: BLACKNESS 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+24-bit section: BLACKNESS 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+24-bit section: BLACKNESS 4,3 -1x1: returns 1, columns ...#........ rows ...#.... pixels 1
+24-bit section: BLACKNESS 4,3 1x-1: returns 1, columns ....#....... rows ..#..... pixels 1
+24-bit section: BLACKNESS 4,3 -1x-1: returns 1, columns ...#........ rows ..#..... pixels 1
+24-bit section: BLACKNESS 0,8 12x-1: returns 1, columns ############ rows .......# pixels 12
+24-bit section: BLACKNESS 12,0 -1x8: returns 1, columns ...........# rows ######## pixels 8
+24-bit section: BLACKNESS 0,0 12x-1: returns 1, columns ............ rows ........ pixels 0
+24-bit section: BLACKNESS 4,3 0x2: returns 1, columns ............ rows ........ pixels 0
+24-bit section: BLACKNESS 4,3 3x0: returns 1, columns ............ rows ........ pixels 0
+24-bit section: DSTINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: DSTINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+24-bit section: DSTINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+24-bit section: DSTINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+24-bit section: DSTINVERT 4,3 -1x1: returns 1, columns ...#........ rows ...#.... pixels 1
+24-bit section: DSTINVERT 4,3 1x-1: returns 1, columns ....#....... rows ..#..... pixels 1
+24-bit section: DSTINVERT 4,3 -1x-1: returns 1, columns ...#........ rows ..#..... pixels 1
+24-bit section: DSTINVERT 0,8 12x-1: returns 1, columns ############ rows .......# pixels 12
+24-bit section: DSTINVERT 12,0 -1x8: returns 1, columns ...........# rows ######## pixels 8
+24-bit section: DSTINVERT 0,0 12x-1: returns 1, columns ............ rows ........ pixels 0
+24-bit section: DSTINVERT 4,3 0x2: returns 1, columns ............ rows ........ pixels 0
+24-bit section: DSTINVERT 4,3 3x0: returns 1, columns ............ rows ........ pixels 0
+24-bit section: PATINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: PATINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+24-bit section: PATINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+24-bit section: PATINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+24-bit section: PATINVERT 4,3 -1x1: returns 1, columns ...#........ rows ...#.... pixels 1
+24-bit section: PATINVERT 4,3 1x-1: returns 1, columns ....#....... rows ..#..... pixels 1
+24-bit section: PATINVERT 4,3 -1x-1: returns 1, columns ...#........ rows ..#..... pixels 1
+24-bit section: PATINVERT 0,8 12x-1: returns 1, columns ############ rows .......# pixels 12
+24-bit section: PATINVERT 12,0 -1x8: returns 1, columns ...........# rows ######## pixels 8
+24-bit section: PATINVERT 0,0 12x-1: returns 1, columns ............ rows ........ pixels 0
+24-bit section: PATINVERT 4,3 0x2: returns 1, columns ............ rows ........ pixels 0
+24-bit section: PATINVERT 4,3 3x0: returns 1, columns ............ rows ........ pixels 0
+24-bit section: mapped 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: mapped x flipped 4,3 3x2: returns 1, columns .###........ rows ...##... pixels 6
+24-bit section: mapped y flipped 4,3 3x2: returns 1, columns ....###..... rows .##..... pixels 6
+24-bit section: mapped x flipped y flipped 4,3 3x2: returns 1, columns .###........ rows .##..... pixels 6
+24-bit section: mapped 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+24-bit section: mapped x flipped 4,3 -3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: mapped y flipped 4,3 -3x2: returns 1, columns .###........ rows .##..... pixels 6
+24-bit section: mapped x flipped y flipped 4,3 -3x2: returns 1, columns ....###..... rows .##..... pixels 6
+24-bit section: mapped 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+24-bit section: mapped x flipped 4,3 3x-2: returns 1, columns .###........ rows .##..... pixels 6
+24-bit section: mapped y flipped 4,3 3x-2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: mapped x flipped y flipped 4,3 3x-2: returns 1, columns .###........ rows ...##... pixels 6
+24-bit section: BitBlt with no source DC 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: BitBlt with no source DC 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+24-bit section: BitBlt with no source DC 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+24-bit section: BitBlt with no source DC 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+24-bit section: BitBlt with a source DC 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: BitBlt with a source DC 4,3 -3x2: returns 1, columns ..###....... rows ...##... pixels 6
+24-bit section: BitBlt with a source DC 4,3 3x-2: returns 1, columns ....###..... rows ..##.... pixels 6
+24-bit section: BitBlt with a source DC 4,3 -3x-2: returns 1, columns ..###....... rows ..##.... pixels 6
+24-bit section: StretchBlt with no source DC 4,3 3x2: returns 0, columns ............ rows ........ pixels 0
+24-bit section: StretchBlt with no source DC 4,3 -3x2: returns 0, columns ............ rows ........ pixels 0
+24-bit section: StretchBlt with no source DC 4,3 3x-2: returns 0, columns ............ rows ........ pixels 0
+24-bit section: StretchBlt with no source DC 4,3 -3x-2: returns 0, columns ............ rows ........ pixels 0
+24-bit section: StretchBlt mirrored 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: StretchBlt mirrored 4,3 -3x2: returns 1, columns ..###....... rows ...##... pixels 6
+24-bit section: StretchBlt mirrored 4,3 3x-2: returns 1, columns ....###..... rows ..##.... pixels 6
+24-bit section: StretchBlt mirrored 4,3 -3x-2: returns 1, columns ..###....... rows ..##.... pixels 6
+24-bit section: FillRect 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: FillRect 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+24-bit section: FillRect 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+24-bit section: FillRect 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+24-bit section: InvertRect 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: InvertRect 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+24-bit section: InvertRect 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+24-bit section: InvertRect 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+24-bit section: metafile 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: metafile 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+24-bit section: metafile 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+24-bit section: metafile 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+24-bit section: enhanced metafile 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: enhanced metafile 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+24-bit section: enhanced metafile 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+24-bit section: enhanced metafile 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+24-bit section: StretchBlt at the source's size 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: StretchBlt at the source's size 4,3 -3x2: returns 1, columns ..###....... rows ...##... pixels 6
+24-bit section: StretchBlt at the source's size 4,3 3x-2: returns 1, columns ....###..... rows ..##.... pixels 6
+24-bit section: StretchBlt at the source's size 4,3 -3x-2: returns 1, columns ..###....... rows ..##.... pixels 6
+24-bit section: StretchBlt of a source twice the size 4,3 3x2: returns 0, columns ............ rows ........ pixels 0
+24-bit section: StretchBlt of a source twice the size 4,3 -3x2: returns 0, columns ............ rows ........ pixels 0
+24-bit section: StretchBlt of a source twice the size 4,3 3x-2: returns 1, columns ....###..... rows ..##.... pixels 6
+24-bit section: StretchBlt of a source twice the size 4,3 -3x-2: returns 1, columns ..###....... rows ..##.... pixels 6
+24-bit section: StretchBlt of a source twice the size, mirrored 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: StretchBlt of a source twice the size, mirrored 4,3 -3x2: returns 1, columns ..###....... rows ...##... pixels 6
+24-bit section: StretchBlt of a source twice the size, mirrored 4,3 3x-2: returns 0, columns ............ rows ........ pixels 0
+24-bit section: StretchBlt of a source twice the size, mirrored 4,3 -3x-2: returns 0, columns ............ rows ........ pixels 0
+24-bit section: BitBlt with no source DC in a metafile 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: BitBlt with no source DC in a metafile 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+24-bit section: BitBlt with no source DC in a metafile 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+24-bit section: BitBlt with no source DC in a metafile 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+24-bit section: StretchBlt with no source DC in a metafile 4,3 3x2: returns 1, columns ............ rows ........ pixels 0
+24-bit section: StretchBlt with no source DC in a metafile 4,3 -3x2: returns 1, columns ............ rows ........ pixels 0
+24-bit section: StretchBlt with no source DC in a metafile 4,3 3x-2: returns 1, columns ............ rows ........ pixels 0
+24-bit section: StretchBlt with no source DC in a metafile 4,3 -3x-2: returns 1, columns ............ rows ........ pixels 0
+24-bit section: StretchBlt with no source DC: returns 0, error 1234
+toolbar: client height 100, line in row 99
+done

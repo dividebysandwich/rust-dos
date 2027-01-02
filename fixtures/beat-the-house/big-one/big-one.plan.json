@@ -71,7 +71,7 @@
       "input": [
         {
           "label": "earthquake-view",
-          "hash": "e2c9f597d095e96b9289d348",
+          "hash": "20d39d1dab0d6ef30de72e1c",
           "type": "wait_frame",
           "timeout_ms": 1500
         }
