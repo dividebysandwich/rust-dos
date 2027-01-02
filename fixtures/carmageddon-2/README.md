@@ -113,7 +113,7 @@ same build gave the same results (`compare.py --repeat`).
 
 ### Results
 
-Build: e710f10a4. One run, from power-on; a second run gave the same
+Build: a413a1053. One run, from power-on; a second run gave the same
 results (`compare.py --repeat`).
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |

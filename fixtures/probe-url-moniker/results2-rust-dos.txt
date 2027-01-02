@@ -851,6 +851,28 @@ C:\PRB\U\a.txt, IStream, flags 0
   released, moniker and context left: 0
   after: stopped, references 1
   the stream has 9 of 10
+BINDINFO with a stream to post and its owner
+C:\PRB\U\a.txt, IStream, flags 0
+  b  QueryInterface IServiceProvider
+  b binding GetBindInfo flags 00000000 size 84 zeroed
+  b binding QueryInterface IInternetProtocol
+  b binding OnStartBinding reserved FF binding yes
+  b binding QueryInterface IInternetProtocol
+  b binding OnProgress 0 of 0 status 11 ""
+  b binding OnProgress 0 of 0 status 13 "text/plain"
+  b binding OnProgress 20000 of 20000 status 4 "file://C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 14 "C:\PRB\U\a.txt"
+  b binding OnProgress 20000 of 20000 status 6 "file://C:\PRB\U\a.txt"
+  b binding OnDataAvailable flags 5 size 20000 format named "text/plain" ptd no aspect 1 index -1 tymed 4; medium tymed 4 release yes
+    read 20000 in 11 calls, the last gave 00000001 and 0
+  b binding OnStopBinding 00000000 "(null)", read 20000
+  BindToStorage 00000000 object
+    Stat name "C:\PRB\U\a.txt" type 2 size 20000 mode 80000000 locks 0 class IStream state 00000000
+    Stat without a name 00000000 name there
+    read 0 in 1 calls, the last gave 00000001 and 0
+  released, moniker and context left: 0
+  after: stopped, references 1
+  the stream has 8 of 10, the owner 9 of 10
 GetBindInfo fills it and gives E_FAIL
   b  QueryInterface IServiceProvider
   b binding GetBindInfo flags 00000000 size 84 zeroed
@@ -1432,6 +1454,18 @@ HlinkSimpleNavigateToMoniker file:///C:/PRB/U/missing.htm#part, no place, no obj
     running: NOTEPAD.EXE
     running: URLMK2.EXE
 HlinkSimpleNavigateToMoniker C:\PRB\U\sub#2\missing.htm, no place, no object, no callback
+  80004005
+  a window: Notepad "small - Notepad"
+    running: URLMK2.EXE
+    running: NOTEPAD.EXE
+    running: URLMK2.EXE
+HlinkSimpleNavigateToMoniker file:///C:/PRB/U/page.htm#a/b, no place, no object, no callback
+  00000000
+  a window: Notepad "small - Notepad"
+    running: URLMK2.EXE
+    running: NOTEPAD.EXE
+    running: URLMK2.EXE
+HlinkSimpleNavigateToMoniker file:///C:/PRB/U/sub#part, no place, no object, no callback
   80004005
   a window: Notepad "small - Notepad"
     running: URLMK2.EXE
