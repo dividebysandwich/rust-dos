@@ -1,0 +1,20 @@
+{
+ "args": {
+  "game": {
+   "TARMANIAN-en.EXE": "ea1f5efa7c08e5c12889117fc1fa0927",
+   "DDraw.dll": "82cd504d2bccf132e9c6823bbcdcac9e",
+   "D3DImm.dll": "e5361a8e62d5a24f1f79f7b62004a933",
+   "WING32.DLL": "8df21515c945546885e9447407a5fb98",
+   "winmm.dll": "70bbacae06ddcbe3a0e32260bb92159d",
+   "dxwplay.dll": "7669d7f6bf60290e720522f036c59ba2",
+   "TARMANIAN.CFG": "b8b1da5c7623ddfac78995dc7c5f1a51",
+   "TARMANIAN.SET": "624d00ca1a5816e84487fda79cc1828d",
+   "LOGO.AVI": "775f5ad0018449554eec4bf3f992b75d",
+   "OPENING.AVI": "5a667d913426e5d1d3ada2f6dfe3d809",
+   "WORLD-e.DAT": "8761268edfcefbbc3009819f63129a56",
+   "START.DAT": "2b6940dc63d23e00f5fb3bd47721ddff",
+   "TEXTURE.DAT": "46540c52b96c7316dbd87813ff2ffb11",
+   "ITEM-en.DAT": "a108ec427a9a111c27c001df26608bbb"
+  }
+ }
+}
