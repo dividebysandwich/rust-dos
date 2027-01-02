@@ -451,9 +451,10 @@ pub fn is_system_moniker(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// callback, flags, reserved): S_OK, or E_FAIL for a file that isn't there.
 /// Windows shows the address in Internet Explorer, a text too, and starts no
 /// program that it names. The built-in Windows has no browser until one is
-/// installed, so the program that the registry has for the address or the
-/// file opens it, without the place in it that the address may name after a
-/// `#`. Windows also asks the object's site for the browser that it is in.
+/// installed, so the program that the registry has for the address or for
+/// the file's type opens it. A place in a file, after a `#` or as the
+/// location, isn't passed on, and the callback isn't used. Windows also asks
+/// the object's site for the browser that it is in.
 pub fn navigate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let &[moniker, _, _, object, context, ..] = args else {
         unreachable!()
@@ -503,10 +504,12 @@ pub fn navigate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                 let is_there = |cpu: &mut Cpu, p: &str| kernel32::files::attributes(cpu, p).is_ok();
                 let path = match path.rsplit_once('#') {
                     _ if is_there(cpu, &path) => path,
-                    Some((file, _)) if is_there(cpu, file) => file.to_string(),
+                    Some((file, place)) if !place.contains('\\') && is_there(cpu, file) => {
+                        file.to_string()
+                    }
                     _ => return Next::Done(E_FAIL),
                 };
-                name = format!("{}{path}", name::FILE);
+                name = path.clone();
                 let extension = path.rsplit_once('.').map_or("", |(_, e)| e);
                 if PROGRAMS.iter().any(|p| p.eq_ignore_ascii_case(extension)) {
                     let line = format!("[W32] URLMON: the program {path} isn't started");

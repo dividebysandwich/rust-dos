@@ -88,6 +88,7 @@ static int medium;     /* ReleaseStgMedium in OnDataAvailable */
 static OBJ *also;      /* an interface that the callback has */
 static int storage;    /* look into the storage of OnDataAvailable */
 static BINDINFO *info; /* GetBindInfo's */
+static HRESULT info_result;
 
 static void bind_result(IBinding *b)
 {
@@ -133,7 +134,7 @@ static HRESULT WINAPI m_info(IBindStatusCallback *self, DWORD *flags, BINDINFO *
         memcpy(to, info, size);
         to->cbSize = size;
     }
-    return hr;
+    return info_result ? info_result : hr;
 }
 static ULONG count(void *u)
 {
@@ -335,6 +336,11 @@ static void navigate_part(void)
 static void navigate_missing_part(void)
 {
     go(L"file:///C:/PRB/U/missing.htm#part", NULL, NULL, 0);
+}
+
+static void navigate_folder(void)
+{
+    go(L"C:\\PRB\\U\\sub#2\\missing.htm", NULL, NULL, 0);
 }
 
 static int compare(const void *a, const void *b)
@@ -596,6 +602,46 @@ static void freed_infos(void)
     freed_info(L"nowhere://a/b", &IID_IStream, S_OK, 0);
     freed_info(L"C:\\PRB\\U\\a.txt", &IID_IOleObject, S_OK, 1);
 }
+/* Data without an owner that isn't a global block, and a GetBindInfo that
+ * fails after it has filled the BINDINFO. */
+static void freed_others(void)
+{
+    OBJ stream = {unknown_vtbl, "the data's stream", NULL, 10};
+    OBJ extra = {unknown_vtbl, "the BINDINFO's pUnk", NULL, 10};
+    BINDINFO i;
+    BSC b;
+    memset(&i, 0, sizeof i);
+    i.dwBindVerb = BINDVERB_POST;
+    i.stgmedData.tymed = TYMED_ISTREAM;
+    i.stgmedData.pstm = (IStream *)&stream;
+    info = &i;
+    put("BINDINFO with a stream to post");
+    bound(L"C:\\PRB\\U\\a.txt", &IID_IStream, 0);
+    put("  the stream has %ld of 10", stream.refs);
+    memset(&i, 0, sizeof i);
+    i.dwBindVerb = BINDVERB_POST;
+    i.stgmedData.tymed = TYMED_HGLOBAL;
+    i.stgmedData.hGlobal = GlobalAlloc(GMEM_MOVEABLE, 5);
+    i.pUnk = (IUnknown *)&extra;
+    more_bsc(&b, 0);
+    info_result = E_FAIL;
+    open_url("GetBindInfo fills it and gives E_FAIL", L"C:\\PRB\\U\\a.txt", &IID_IStream, &b, 0);
+    put("  left: the data's size %lu, pUnk's references %ld of 10", GlobalSize(i.stgmedData.hGlobal),
+        extra.refs);
+}
+static void last_results(void)
+{
+    put("GetBindResult of the rest");
+    ask_result = 1;
+    bound(L"ftp://no-such-host.invalid/a", &IID_IStream, 0);
+    bound(L"gopher://no-such-host.invalid/a", &IID_IStream, 0);
+    bound(L"https://no-such-host.invalid/a", &IID_IStream, 0);
+    bound(L"C:\\PRB\\U\\nowhere\\a.txt", &IID_IStream, 0);
+    bound(L"\\\\nowhere\\share\\a.txt", &IID_IStream, 0);
+    bound(L"mailto:someone", &IID_IStream, 0);
+    bound(L"http:a", &IID_IStream, 0);
+    bound(L"about:x", &IID_IStream, 0);
+}
 static void more_results(void)
 {
     BSC b;
@@ -758,8 +804,10 @@ static DWORD WINAPI too_long(void *ms)
 static void (*const sections[])(void) = {
     results,      storages,      releasing,        extensions,       contexts,
     composing,    unloading,     interfaces,       infos,            stream_more,
-    escapes,      freed_infos,   more_results,     navigate_page, navigate_text,    navigate_program, navigate_missing,
-    navigate_unknown, navigate_part, navigate_missing_part, navigate_object};
+    escapes,      freed_infos,   more_results,     freed_others,
+    last_results, navigate_page, navigate_text,    navigate_program, navigate_missing,
+    navigate_unknown, navigate_part, navigate_missing_part, navigate_folder,
+    navigate_object};
 #define SECTIONS (sizeof sections / sizeof *sections)
 #define SERVERS (sizeof servers / sizeof *servers)
 #define OTHERS (sizeof others / sizeof *others)
@@ -812,16 +860,18 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int show)
     }
     DeleteFileA(LOG);
     CreateDirectoryA("C:\\PRB\\U", NULL);
+    CreateDirectoryA("C:\\PRB\\U\\sub", NULL);
+    CreateDirectoryA("C:\\PRB\\U\\sub#2", NULL);
     make("C:\\PRB\\U\\a.txt", "some text", 20000);
     make("C:\\PRB\\U\\small.txt", "some text", 50);
     make("C:\\PRB\\U\\page.htm", "<html><title>A page</title><body>text</body></html>", 300);
     CopyFileA("C:\\PRB\\URLMK2.EXE", "C:\\PRB\\U\\prog.exe", FALSE);
     /* The navigations leave windows, so they come last. */
-    for (i = 0; i < 13; i++)
+    for (i = 0; i < 15; i++)
         part(i);
     for (i = SECTIONS; i < SECTIONS + SERVERS + OTHERS; i++)
         part(i);
-    for (i = 13; i < SECTIONS; i++)
+    for (i = 15; i < SECTIONS; i++)
         part(i);
     out = fopen(LOG, "ab");
     put("done");
