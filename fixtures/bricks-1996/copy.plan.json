@@ -86,7 +86,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "22780a4e8139a32c77b950f1",
+          "hash": "4242a905d4f6b5534e7bf3f1",
           "label": "two-bricks",
           "timeout_ms": 5000
         }
@@ -173,7 +173,7 @@
       "input": [
         {
           "type": "wait_frame",
-          "hash": "7b20198321e2c69d13800dba",
+          "hash": "c3351f876f215fe2eb6d10ec",
           "label": "empty-document",
           "timeout_ms": 850
         },
@@ -215,7 +215,7 @@
       "input": [
         {
           "type": "wait_frame",
-          "hash": "1b29f39c4c47698a311c6c54",
+          "hash": "99dd95de2322907b9a4137e6",
           "label": "pasted-brick",
           "timeout_ms": 850
         },

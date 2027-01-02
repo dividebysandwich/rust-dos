@@ -86,7 +86,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "22780a4e8139a32c77b950f1",
+          "hash": "4242a905d4f6b5534e7bf3f1",
           "label": "two-bricks",
           "timeout_ms": 5000
         }
@@ -145,7 +145,7 @@
       "input": [
         {
           "type": "wait_frame",
-          "hash": "ad1b374fdf65b9f3b35cc6bf",
+          "hash": "2391c36c66d3b4ef20601aff",
           "label": "saved-model",
           "timeout_ms": 4000
         }

@@ -86,7 +86,7 @@
         },
         {
           "type": "wait_frame",
-          "hash": "22780a4e8139a32c77b950f1",
+          "hash": "4242a905d4f6b5534e7bf3f1",
           "label": "two-bricks",
           "timeout_ms": 5000
         }

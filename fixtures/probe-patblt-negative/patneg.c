@@ -8,12 +8,27 @@
 #define W 12
 #define H 8
 
+#ifdef _WIN32
+#define LOG "C:\\PATNEG\\PATNEG.TXT"
+#else
+#define LOG "C:\\PATNEG\\PATNEG16.TXT"
+#endif
+
 static HFILE out;
 
+/* Opens the log again now and then, so that it has its lines on the disk
+ * if a later call hangs the system. */
 static void say(const char *s)
 {
+    static int lines;
+
     _lwrite(out, s, lstrlen(s));
     _lwrite(out, "\r\n", 2);
+    if (++lines % 20 == 0) {
+        _lclose(out);
+        out = _lopen(LOG, OF_WRITE);
+        _llseek(out, 0, 2);
+    }
 }
 
 /* The pixels of the W by H area that aren't white, as their columns in
@@ -81,7 +96,7 @@ static void others(HDC dc, const char *what)
     BOOL done = 0;
 
     old = SelectObject(mem, bm);
-    for (call = 0; call < 13; call++)
+    for (call = 0; call < 15; call++)
         for (i = 0; i < 4; i++) {
             static const char *const calls[] = {
                 "BitBlt with no source DC", "BitBlt with a source DC",
@@ -92,6 +107,8 @@ static void others(HDC dc, const char *what)
                 "StretchBlt of a source twice the size, mirrored",
                 "BitBlt with no source DC in a metafile",
                 "StretchBlt with no source DC in a metafile",
+                "BitBlt with a source DC in a metafile",
+                "StretchBlt at the source's size in a metafile",
             };
             int w = i & 1 ? -3 : 3, h = i & 2 ? -2 : 2;
             int save = SaveDC(dc);
@@ -134,7 +151,9 @@ static void others(HDC dc, const char *what)
                 break;
             case 6:
             case 11:
-            case 12: {
+            case 12:
+            case 13:
+            case 14: {
                 HMETAFILE mf;
                 rec = CreateMetaFile(NULL);
                 SelectObject(rec, black);
@@ -142,8 +161,12 @@ static void others(HDC dc, const char *what)
                     PatBlt(rec, 4, 3, w, h, PATCOPY);
                 else if (call == 11)
                     BitBlt(rec, 4, 3, w, h, NULL, 0, 0, PATCOPY);
-                else
+                else if (call == 12)
                     StretchBlt(rec, 4, 3, w, h, NULL, 0, 0, w, h, PATCOPY);
+                else if (call == 13)
+                    BitBlt(rec, 4, 3, w, h, mem, 5, 5, PATCOPY);
+                else
+                    StretchBlt(rec, 4, 3, w, h, mem, 5, 5, w, h, PATCOPY);
                 mf = CloseMetaFile(rec);
                 done = PlayMetaFile(dc, mf);
                 DeleteMetaFile(mf);
@@ -192,6 +215,197 @@ static void others(HDC dc, const char *what)
     DeleteDC(mem);
     DeleteObject(bm);
 }
+
+/* One device pixel a unit of the axes that `scale` is 1 for, or `scale`
+ * pixels, or one pixel the other way for -1 about 8,6. */
+static void map(HDC dc, int scale)
+{
+    SetMapMode(dc, MM_ANISOTROPIC);
+#ifdef _WIN32
+    SetWindowExtEx(dc, 1, 1, NULL);
+    SetViewportExtEx(dc, scale, scale, NULL);
+    SetViewportOrgEx(dc, scale < 0 ? 8 : 0, scale < 0 ? 6 : 0, NULL);
+#else
+    SetWindowExt(dc, 1, 1);
+    SetViewportExt(dc, scale, scale);
+    SetViewportOrg(dc, scale < 0 ? 8 : 0, scale < 0 ? 6 : 0);
+#endif
+}
+
+/* PATCOPY with a source DC that it reads nothing from: `src`, which holds
+ * a W by H bitmap. `fit` is inside it for every size here and `past`
+ * isn't. */
+static void sources(HDC dc, const char *what, HDC src, const char *from)
+{
+    static const struct {
+        int scale, stretch, x, y, sw, sh;
+        const char *name;
+    } c[] = {
+        {1, 0, 5, 5, 0, 0, "BitBlt"},
+        {1, 0, 11, 7, 0, 0, "BitBlt past the source"},
+        {1, 1, 5, 5, 1, 1, "StretchBlt at its size"},
+        {1, 1, 11, 7, 1, 1, "StretchBlt at its size past the source"},
+        {1, 1, 5, 4, 2, 2, "StretchBlt from twice the size"},
+        {1, 1, 11, 7, 2, 2, "StretchBlt from twice the size past the source"},
+        {1, 1, 5, 4, 0, 0, "StretchBlt from no size"},
+        {2, 0, 5, 5, 0, 0, "BitBlt to a target scaled by 2"},
+        {2, 0, 11, 7, 0, 0, "BitBlt to a target scaled by 2 past the source"},
+        {-1, 0, 5, 5, 0, 0, "BitBlt to a flipped target"},
+        {-1, 0, 11, 7, 0, 0, "BitBlt to a flipped target past the source"},
+        {-1, 1, 5, 5, 1, 1, "StretchBlt to a flipped target"},
+        {-1, 1, 11, 7, 1, 1, "StretchBlt to a flipped target past the source"},
+    };
+    char name[140];
+    int i, k;
+
+    for (k = 0; k < sizeof c / sizeof c[0]; k++)
+        for (i = 0; i < 4; i++) {
+            int w = i & 1 ? -2 : 2, h = i & 2 ? -1 : 1;
+            int save = SaveDC(dc);
+            BOOL done;
+
+            clear(dc);
+            map(dc, c[k].scale);
+            SelectObject(dc, GetStockObject(BLACK_BRUSH));
+            if (c[k].stretch)
+                done = StretchBlt(dc, 3, 2, w, h, src, c[k].x, c[k].y,
+                                  w * c[k].sw, h * c[k].sh, PATCOPY);
+            else
+                done = BitBlt(dc, 3, 2, w, h, src, c[k].x, c[k].y, PATCOPY);
+            RestoreDC(dc, save);
+            wsprintf(name, "%s: %s 3,2 %dx%d", (LPSTR)from, (LPSTR)c[k].name,
+                     w, h);
+            show(dc, what, name, done);
+        }
+}
+
+/* The same from a monochrome bitmap, from a memory DC's own 1 by 1 bitmap
+ * and, in the Win32 build, from a 24-bit DIB section; then with a source
+ * handle that isn't a DC. */
+static void more(HDC dc, const char *what)
+{
+    HDC src = CreateCompatibleDC(dc);
+    HBITMAP bm = CreateBitmap(W, H, 1, 1, NULL), old;
+    char name[100];
+    int i;
+
+    sources(dc, what, src, "1 by 1");
+    old = SelectObject(src, bm);
+    sources(dc, what, src, "from mono");
+    SelectObject(src, old);
+    DeleteObject(bm);
+#ifdef _WIN32
+    {
+        BITMAPINFO bi;
+        void *bits;
+
+        ZeroMemory(&bi, sizeof bi);
+        bi.bmiHeader.biSize = sizeof bi.bmiHeader;
+        bi.bmiHeader.biWidth = W;
+        bi.bmiHeader.biHeight = H;
+        bi.bmiHeader.biPlanes = 1;
+        bi.bmiHeader.biBitCount = 24;
+        bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+        old = SelectObject(src, bm);
+        sources(dc, what, src, "from a section");
+        SelectObject(src, old);
+        DeleteObject(bm);
+    }
+#endif
+    DeleteDC(src);
+    for (i = 0; i < 2; i++) {
+        HBRUSH brush = SelectObject(dc, GetStockObject(BLACK_BRUSH));
+        HDC bad = (HDC)0x1235;
+        BOOL done;
+
+        clear(dc);
+#ifdef _WIN32
+        SetLastError(1234);
+#endif
+        done = i ? StretchBlt(dc, 4, 3, 3, 2, bad, 0, 0, 3, 2, PATCOPY)
+                 : BitBlt(dc, 4, 3, 3, 2, bad, 0, 0, PATCOPY);
+        wsprintf(name, "%s with a source that isn't a DC, error %d",
+                 (LPSTR)(i ? "StretchBlt" : "BitBlt"),
+#ifdef _WIN32
+                 (int)GetLastError()
+#else
+                 0
+#endif
+        );
+        SelectObject(dc, brush);
+        show(dc, what, name, done);
+    }
+}
+
+#ifdef _WIN32
+/* What BitBlt and StretchBlt with an operation that has no source return
+ * on a metafile DC, the records they make, and what those draw; then a
+ * StretchBlt record made by hand. */
+static void records(HDC dc)
+{
+    static const WORD made[] = {
+        1, 9, 0x300, 26, 0, 0, 14, 0, 0,
+        14, 0, 0x0B41, 0x0042, 0, 2, 3, 0, 0, 0, 2, 3, 3, 4,
+        3, 0, 0,
+    };
+    static const char *const names[] = {
+        "BitBlt without a source DC", "BitBlt with a source DC",
+        "StretchBlt without a source DC", "StretchBlt with a source DC",
+        "StretchBlt from twice the size past the source",
+        "a StretchBlt record made by hand",
+    };
+    HDC src = CreateCompatibleDC(dc);
+    HBITMAP bm = CreateBitmap(W, H, 1, 1, NULL), old = SelectObject(src, bm);
+    int i, k, n;
+
+    for (i = 0; i < 6; i++) {
+        WORD words[100];
+        char line[500], name[140];
+        HMETAFILE mf;
+        BOOL done = 0;
+        DWORD error;
+
+        SetLastError(1234);
+        if (i == 5) {
+            mf = SetMetaFileBitsEx(sizeof made, (const BYTE *)made);
+        } else {
+            HDC rec = CreateMetaFile(NULL);
+
+            SetLastError(1234);
+            switch (i) {
+            case 0: done = BitBlt(rec, 4, 3, 3, 2, NULL, 0, 0, BLACKNESS); break;
+            case 1: done = BitBlt(rec, 4, 3, 3, 2, src, 5, 5, BLACKNESS); break;
+            case 2:
+                done = StretchBlt(rec, 4, 3, 3, 2, NULL, 0, 0, 3, 2, BLACKNESS);
+                break;
+            case 3:
+                done = StretchBlt(rec, 4, 3, 3, 2, src, 5, 5, 3, 2, BLACKNESS);
+                break;
+            case 4:
+                done = StretchBlt(rec, 4, 3, 3, 2, src, 11, 7, 6, 4, BLACKNESS);
+                break;
+            }
+            error = GetLastError();
+            mf = CloseMetaFile(rec);
+        }
+        n = GetMetaFileBitsEx(mf, sizeof words, words);
+        wsprintf(line, "record: %s: call returns %d, error %d, %d bytes:",
+                 names[i], done != 0, i == 5 ? 0 : (int)error,
+                 (int)GetMetaFileBitsEx(mf, 0, NULL));
+        for (k = 9; k < n / 2 && k < 40; k++)
+            wsprintf(line + lstrlen(line), " %04X", words[k]);
+        say(line);
+        clear(dc);
+        done = PlayMetaFile(dc, mf);
+        wsprintf(name, "played %s", names[i]);
+        show(dc, "record", name, done);
+        DeleteMetaFile(mf);
+    }
+    SelectObject(src, old);
+    DeleteObject(bm);
+    DeleteDC(src);
+}
+#endif
 
 static void target(HDC dc, const char *what)
 {
@@ -248,6 +462,7 @@ static void target(HDC dc, const char *what)
     }
 
     others(dc, what);
+    more(dc, what);
     DeleteObject(brush);
 }
 
@@ -293,11 +508,7 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int how)
         c.lpszClassName = "patneg";
         RegisterClass(&c);
     }
-#ifdef _WIN32
-    out = _lcreat("C:\\PATNEG\\PATNEG.TXT", 0);
-#else
-    out = _lcreat("C:\\PATNEG\\PATNEG16.TXT", 0);
-#endif
+    out = _lcreat(LOG, 0);
     w = CreateWindow("patneg", "patneg", WS_POPUP | WS_VISIBLE, 40, 40, 200,
                      100, 0, 0, inst, NULL);
     SetWindowPos(w, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE);
@@ -307,6 +518,9 @@ int PASCAL WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmd, int how)
                                           * GetDeviceCaps(dc, PLANES));
     say(line);
     target(dc, "window");
+#ifdef _WIN32
+    records(dc);
+#endif
 
     mem = CreateCompatibleDC(dc);
     bm = CreateCompatibleBitmap(dc, W, H);

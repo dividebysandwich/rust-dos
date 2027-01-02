@@ -30,6 +30,11 @@ Win16 CreateILockBytesOnHGlobal export in both scenes.
 Run `open-sample.plan.json` to open `SAMPLES\BIPLANE.BRK` from the File
 menu and check its first paint in the new, restored-size document.
 On code commit f8649e3c4 the first sampled frame at 12.5 seconds has
-a visible Biplane model (`ae854e6acbb919510ea6f9e5`). On main
-21db5a663 the canvas stays white and the frame check times out.
-Windows 98 SE in 86Box draws the model in the restored-size document.
+a visible Biplane model. On main 21db5a663 the canvas stays white and the
+frame check times out. Windows 98 SE in 86Box draws the model in the
+restored-size document.
+
+The plans' hashes are of pictures with the text of Windows 98 (#5713) and
+with closed frames around the panes of the status bar, which Bricks draws
+with a PatBlt of negative size (`fixtures/probe-patblt-negative`). Earlier
+builds draw neither, so a plan stops at its first wait there.

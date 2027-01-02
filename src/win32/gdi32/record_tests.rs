@@ -115,6 +115,57 @@ fn calls_on_a_metafile_dc_are_recorded() {
     }
 }
 
+/// StretchBlt needs a source DC for an operation that has no source, too:
+/// without one it fails and leaves no record, so that the metafile draws
+/// nothing there, as on Windows 98 SE ("record: StretchBlt without a source
+/// DC" in fixtures/probe-patblt-negative). BitBlt without one is recorded
+/// (`CALLS`).
+#[test]
+fn a_stretch_blt_without_a_source_dc_makes_no_record() {
+    let mut m = Machine::new("record-stretch");
+    let hdc = m.call("CreateMetaFileA", &[0]);
+    let args = [hdc, 1, 2, 4, 2, 0, 0, 0, 4, 2, 0x42];
+    assert_eq!(m.call("StretchBlt", &args), 0);
+    assert_eq!(close(&mut m, hdc), []);
+}
+
+/// An operation that has no source records the bitmap of a source DC all
+/// the same, and plays by it, as on Windows 98 SE ("record" in
+/// fixtures/probe-patblt-negative): a stretch from past the bitmap draws
+/// nothing.
+#[test]
+fn a_fill_with_a_source_dc_records_its_bitmap() {
+    let mut m = Machine::new("record-fill");
+    let memory = m.call("CreateCompatibleDC", &[0]);
+    let bm = m.call("CreateBitmap", &[12, 8, 1, 1, 0]);
+    m.call("SelectObject", &[memory, bm]);
+    let target = m.call("CreateCompatibleDC", &[0]);
+    let bm = m.call("CreateBitmap", &[12, 8, 1, 1, 0]);
+    m.call("SelectObject", &[target, bm]);
+    // The records of a call on a metafile DC, and whether they draw at 4,3.
+    let mut play = |name: &str, args: &[u32]| {
+        let hdc = m.call("CreateMetaFileA", &[0]);
+        let mut all = vec![hdc];
+        all.extend(args);
+        assert_eq!(m.call(name, &all), 1, "{name}");
+        let mf = m.call("CloseMetaFile", &[hdc]);
+        m.call("PatBlt", &[target, 0, 0, 12, 8, 0x00FF_0062]);
+        assert_eq!(m.call("PlayMetaFile", &[target, mf]), 1);
+        let drawn = m.call("GetPixel", &[target, 4, 3]) == 0;
+        (records(&bits(&mut m, mf)), drawn)
+    };
+    let (made, drawn) = play("BitBlt", &[4, 3, 3, 2, memory, 5, 5, 0x42]);
+    assert_eq!(made[0].0, 0x0940);
+    assert_eq!(made[0].1[..9], [0x42, 0, 5, 5, 2, 3, 3, 4, 40]);
+    assert!(drawn);
+    let (made, drawn) = play("StretchBlt", &[4, 3, 3, 2, memory, 5, 4, 6, 4, 0x42]);
+    assert_eq!(made[0].0, 0x0B41);
+    assert_eq!(made[0].1[..11], [0x42, 0, 4, 6, 4, 5, 2, 3, 3, 4, 40]);
+    assert!(drawn);
+    let (_, drawn) = play("StretchBlt", &[4, 3, 3, 2, memory, 11, 7, 6, 4, 0x42]);
+    assert!(!drawn);
+}
+
 #[test]
 fn a_metafile_dc_is_its_own_kind_of_dc() {
     let mut m = Machine::new("record-dc");
@@ -417,7 +468,12 @@ fn each_drawing_call_plays_back_as_it_draws() {
         }),
         ("BitBlt without a source", |m, dc| {
             m.call("BitBlt", &[dc, 5, 6, 20, 30, 0, 0, 0, 0x42]);
-            m.call("StretchBlt", &[dc, 40, 6, 20, 30, 0, 0, 0, 1, 1, 0x42]);
+        }),
+        // The source DC it needs all the same has its own 1 by 1 bitmap.
+        ("StretchBlt that reads no source", |m, dc| {
+            let memory = m.call("CreateCompatibleDC", &[0]);
+            m.call("StretchBlt", &[dc, 40, 6, 20, 30, memory, 0, 0, 1, 1, 0x42]);
+            m.call("DeleteDC", &[memory]);
         }),
         ("a pattern", |m, dc| {
             let dots = m.words(

@@ -14,15 +14,26 @@ then what it returned and the columns and rows that changed in an area of
 12 by 8 pixels. The targets are a window, a bitmap of the screen's format,
 a monochrome one and a 24-bit DIB section. The calls are:
 
-- PatBlt at 12 sizes and with 5 operations, and through mappings that
+- PatBlt at 12 sizes and with 4 operations, and through mappings that
   flip one axis or both;
-- BitBlt with PATCOPY, without a source DC and with a monochrome one;
+- BitBlt with PATCOPY, without a source DC and with one that holds a
+  monochrome bitmap;
 - StretchBlt with PATCOPY from that DC, at the target's size, mirrored,
   and from a source of twice the size, which reaches past the bitmap;
   and without a source DC, with the error that leaves;
 - FillRect and InvertRect of a rectangle that runs backwards;
-- PatBlt, and BitBlt and StretchBlt without a source DC, played from a
-  metafile, and in the Win32 build PatBlt from an enhanced one.
+- PatBlt, and BitBlt and StretchBlt with and without a source DC, played
+  from a metafile, and in the Win32 build PatBlt from an enhanced one;
+- BitBlt and StretchBlt with a source DC again, from a memory DC's own
+  1 by 1 bitmap, a monochrome bitmap and, in the Win32 build, a 24-bit
+  DIB section: inside it and past its edge, at its size, from twice the
+  size and from no size, and into a target scaled by 2 or flipped;
+- both with a source that isn't a DC.
+
+The `record` lines, of the Win32 build, have what BitBlt and StretchBlt
+with BLACKNESS return on a metafile DC, the words of the records they make
+and what those draw, and then what a StretchBlt record without a bitmap,
+made by hand, draws.
 
 `toolbar` is the row that The Big One's call paints in a client area 100
 pixels high.
@@ -43,16 +54,33 @@ blits.
   This is the same for every operation and target.
 - FillRect, InvertRect, and BitBlt without a source DC do the same, and
   so do PatBlt and that BitBlt from a metafile.
-- BitBlt with a source DC does too, and StretchBlt at the source's size,
-  from the monochrome bitmap to the window and to both kinds of bitmap.
-  Into the DIB section the blit covers the start pixel and those before
-  it instead: columns 2 to 4, as a mirrored copy does.
-- StretchBlt at another size than the source's covers the start pixel
-  too, on every target. It fails where a source that runs forward reaches
-  past its bitmap, though the operation reads nothing from it.
+- With a source DC, BitBlt and StretchBlt go by the source, though the
+  operation reads nothing from it:
+  - At the source's size in device pixels, they do the same as PatBlt
+    from a bitmap to the window and to both kinds of bitmap, and from the
+    DIB section into the DIB section, wherever the source lies.
+  - Between a DIB section and one of the others, a negative size is a
+    mirrored copy. It covers the start pixel and those before it: at 4
+    with width -3 columns 2 to 4.
+  - At another size, which a mapping that scales or flips the target makes
+    too, a blit is a stretch. A negative size covers the start pixel as in
+    a mirrored copy.
+  - A mirrored copy and a stretch fail where the source reaches past a
+    bitmap that isn't a DIB section, whichever way it runs.
+  - From a source of no size they draw nothing and return 1.
 - StretchBlt without a source DC returns 0, draws nothing and leaves the
-  last error as it was. Recorded in a metafile, it draws nothing when the
-  metafile plays.
+  last error as it was. So do both with a source that isn't a DC.
+- On a metafile DC, BitBlt and StretchBlt with a source DC record its
+  bitmap, and the record plays as the call from a bitmap of that kind
+  draws. BitBlt without one makes a record without a bitmap. StretchBlt
+  without one returns 0 and makes no record, and such a record made by
+  hand draws nothing.
+
+One form of the probe also had sources of twice the size that lie outside
+the bitmap on one side only. Windows 98 SE closed the program with an
+illegal operation in those from the monochrome bitmap to the window, and
+from the 1 by 1 bitmap one of 16 such stretches drew: mirrored both ways
+from 5,0. They aren't in the probe, and rust-dos fails all of them.
 
 The branch gives the same lines except for the first, since its screen
 had 32 bits a pixel, and those of the enhanced metafile and of the 16-bit

@@ -1813,30 +1813,65 @@ pub fn stretch_blt(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 /// BitBlt's and StretchBlt's answer for an operation that has no source,
 /// with the source DC (0 for none) and the source's rectangle that they
-/// were given. Windows 98 SE draws nothing of the source, but a size that
-/// runs backwards goes by it (fixtures/probe-patblt-negative): without a
-/// source DC, or at the source's size from a bitmap of the target's kind
-/// (both DIB sections, or neither), the blit covers the pixels before its
-/// start, as PatBlt does (`blit`). Otherwise it is a mirrored blit, which
-/// covers its start pixel and those before it (`span`). A stretch whose
-/// source reaches past its bitmap fails, though it reads none of it.
+/// were given. With a source that isn't a DC it draws nothing and fails.
 fn fill(cpu: &mut Cpu, hdst: u32, dst: [i32; 4], (hsrc, from): (u32, [i32; 4]), rop: u32) -> u32 {
+    if hsrc == 0 {
+        return blit_answer(cpu, hdst, dst, None, rop);
+    }
+    let Some(sdc) = gdi(cpu).dc(hsrc).cloned() else {
+        return 0;
+    };
+    let unread = Unread {
+        rect: device_rect(cpu, hsrc, from),
+        origin: dc::place(cpu, hsrc).map_or((0, 0), |p| p.origin),
+        size: own_size(cpu, &sdc),
+        section: section_dc(cpu, hsrc),
+    };
+    fill_beside(cpu, hdst, dst, unread, rop)
+}
+
+/// The source that a blit with an operation that has none was given.
+pub struct Unread {
+    /// Its x, y, width and height in device pixels.
+    pub rect: [i32; 4],
+    /// Where its DC's device origin lies in its bitmap.
+    pub origin: (i32, i32),
+    /// The bitmap's width and height, if it is one of GDI's.
+    pub size: Option<(i32, i32)>,
+    /// Whether the bitmap is a DIB section.
+    pub section: bool,
+}
+
+/// A blit with an operation that has no source, given one. Windows 98 SE
+/// reads none of it, but goes by it (fixtures/probe-patblt-negative). At
+/// the source's size in device pixels, from a bitmap of the target's kind
+/// (both DIB sections, or neither) or with a target of positive size, it
+/// fills as PatBlt does: a size that runs backwards covers the pixels
+/// before its start (`blit`).
+///
+/// The others are stretches or mirrored copies to Windows. From a source
+/// of no size such a blit draws nothing and succeeds. Where the source
+/// reaches past a bitmap of GDI's it fails, whichever way it runs ("1 by
+/// 1: StretchBlt from twice the size 3,2 -2x-1"). Else a size that runs
+/// backwards covers its start pixel and those before it (`span`).
+pub fn fill_beside(cpu: &mut Cpu, hdst: u32, dst: [i32; 4], from: Unread, rop: u32) -> u32 {
     let [x, y, w, h] = device_rect(cpu, hdst, dst);
-    let [sx, sy, sw, sh] = device_rect(cpu, hsrc, from);
-    let stretched = hsrc != 0 && (sw, sh) != (w, h);
-    if stretched
-        && let Some(sdc) = gdi(cpu).dc(hsrc).cloned()
-        && let Some(place) = dc::place(cpu, hsrc)
-    {
-        let all = (sx, sy, sx.wrapping_add(sw), sy.wrapping_add(sh));
-        if !source_fits(cpu, &sdc, place.origin, all) {
+    let [sx, sy, sw, sh] = from.rect;
+    let backwards = w < 0 || h < 0;
+    let stretched = (sw, sh) != (w, h);
+    if !stretched && !(backwards && from.section != section_dc(cpu, hdst)) {
+        return blit_answer(cpu, hdst, dst, None, rop);
+    }
+    if sw == 0 || sh == 0 {
+        return 1;
+    }
+    if let Some(size) = from.size {
+        let ends = (sx, sy, sx.wrapping_add(sw), sy.wrapping_add(sh));
+        if source_inside(from.origin, size, ends) != (true, true) {
             return 0;
         }
     }
-    let mirrored = (w < 0 || h < 0)
-        && hsrc != 0
-        && (stretched || section_dc(cpu, hsrc) != section_dc(cpu, hdst));
-    if !mirrored || super::print::is_info(cpu, hdst) {
+    if !backwards || super::print::is_info(cpu, hdst) {
         return blit_answer(cpu, hdst, dst, None, rop);
     }
     let to = (x, y, x.wrapping_add(w), y.wrapping_add(h));
@@ -2536,24 +2571,40 @@ pub fn blit(
 fn source_fits(
     cpu: &mut Cpu,
     sdc: &dc::Dc,
-    (ox, oy): (i32, i32),
+    origin: (i32, i32),
     (x0, y0, x1, y1): (i32, i32, i32, i32),
 ) -> bool {
-    let own = (sdc.kind == dc::MEMORY)
+    let Some(size) = own_size(cpu, sdc) else {
+        return true;
+    };
+    let (across, down) = source_inside(origin, size, (x0, y0, x1, y1));
+    (across || x1 < x0) && (down || y1 < y0)
+}
+
+/// The size of the bitmap in the memory DC `sdc` if it is one of GDI's,
+/// not a DIB section.
+fn own_size(cpu: &mut Cpu, sdc: &dc::Dc) -> Option<(i32, i32)> {
+    (sdc.kind == dc::MEMORY)
         .then(|| gdi(cpu).bitmap(sdc.attrs.bitmap))
         .flatten()
         .filter(|b| b.dib.is_none())
-        .map(|b| (b.width, b.height));
-    let Some((bw, bh)) = own else {
-        return true;
-    };
-    // The pixels it covers, as `span` gives them.
+        .map(|b| (b.width, b.height))
+}
+
+/// Whether the columns and the rows from (x0, y0) to (x1, y1), as `span`
+/// gives them, lie in a bitmap `bw` by `bh` whose device origin is at
+/// (ox, oy).
+fn source_inside(
+    (ox, oy): (i32, i32),
+    (bw, bh): (i32, i32),
+    (x0, y0, x1, y1): (i32, i32, i32, i32),
+) -> (bool, bool) {
     let inside = |a: i32, b: i32, o: i32, w: i32| {
         let (a, b) = (i64::from(a) + i64::from(o), i64::from(b) + i64::from(o));
         let (first, end) = if b >= a { (a, b) } else { (b + 1, a + 1) };
         first >= 0 && end <= i64::from(w)
     };
-    (inside(x0, x1, ox, bw) || x1 < x0) && (inside(y0, y1, oy, bh) || y1 < y0)
+    (inside(x0, x1, ox, bw), inside(y0, y1, oy, bh))
 }
 
 /// The pixels from `a` to `b`, first and after last: a range that runs
