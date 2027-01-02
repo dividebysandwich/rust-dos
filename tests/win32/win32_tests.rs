@@ -37348,6 +37348,93 @@ fn icdecompress_reads_a_cinepak_frame_past_a_smaller_size_image() {
     assert_eq!(code, 0x0F, "the checks that failed: {:04b}", !code & 0x0F);
 }
 
+/// ICDecompress answers as Intel's ir41_32.ax does for an Indeo 4 frame
+/// that gives no picture, and leaves the DIB as it is
+/// (fixtures/probe-indeo4-frame-order): 1 (ICERR_DONTDRAW) for a preroll
+/// frame and for a bidirectional one without its second reference, and
+/// -100 for data that is no frame. With 0 and the picture before, a
+/// program would draw it again. ICDECOMPRESS_NULLFRAME changes nothing:
+/// the frame that lpInput points at is decoded.
+#[test]
+fn icdecompress_leaves_the_dib_alone_for_an_indeo_4_frame_without_a_picture() {
+    let kernel32: &[&str] = &["ExitProcess"];
+    let msvfw32: &[&str] = &["ICLocate", "ICDecompress", "ICClose"];
+    let imports: &[(&str, &[&str])] = &[("KERNEL32.DLL", kernel32), ("MSVFW32.DLL", msvfw32)];
+    const OUT: usize = 0x100;
+    const KEY: usize = 0x200;
+    const BIDIR: usize = 0x280;
+    const NO_FRAME: usize = 0x2C0;
+    const BITS: usize = 0x300;
+    const NOT_KEY: i32 = 0x0800_0000;
+    const NULL_FRAME: i32 = 0x1000_0000;
+    const PREROLL: i32 = 0x2000_0000;
+    const MARK: i32 = 0x5555_5555;
+    // Frames of 16 by 16, as indeo4's own tests make them: a key frame of
+    // one grey, and a bidirectional one of the second reference alone.
+    let mut data = bitmap_info(16, 16, 24, b"IV41");
+    data.resize(OUT, 0);
+    data.extend(bitmap_info(16, 16, 24, &[0; 4]));
+    data.resize(KEY, 0);
+    data.extend([0xF8, 0xFF, 0x03, 0x0E, 0x01, 0x00, 0x01, 0x80, 0x07, 0xFC]);
+    data.extend([0x00, 0x00, 0x80, 0x0F, 0x00, 0x00, 0x1E, 0x00, 0x02, 0x31]);
+    data.extend([0xCC, 0x41, 0x00, 0x01, 0x90, 0x4F, 0x15, 0x00, 0x0E, 0x00]);
+    data.extend([0x00, 0x02, 0x90, 0x4F, 0x15, 0x00, 0x0E, 0x00]);
+    data.resize(BIDIR, 0);
+    data.extend([0xF8, 0xFF, 0x0F, 0x0E, 0x01, 0x00, 0x01, 0x80, 0x07, 0xFC]);
+    data.extend([0x00, 0x00, 0x80, 0x0F, 0x00, 0x00, 0x12, 0x00, 0x04, 0x00]);
+    data.extend([0x01, 0x90, 0x4F, 0x15, 0x00, 0x0E, 0x00, 0x04, 0x02, 0x90]);
+    data.extend([0x4F, 0x15, 0x00, 0x0E, 0x00, 0x04]);
+    data.resize(BITS + 16 * 16 * 3, 0);
+    let program = program_with(Builder::exe(BASE), false, imports, &data, |a, l| {
+        let f = |name: &str| {
+            let index = msvfw32.iter().position(|n| *n == name).unwrap();
+            l.import(kernel32.len() + index)
+        };
+        let at = |offset: usize| l.at(offset as u32) as i32;
+        let pixels = dword_ptr(l.at(BITS as u32));
+        let vidc = i32::from_le_bytes(*b"vidc");
+        a.xor(ebx, ebx)?;
+        push_args(a, &[vidc, 0, at(0), at(OUT), 2])?;
+        a.call(f("ICLocate"))?;
+        a.mov(esi, eax)?;
+        let calls = [
+            (0, KEY, 0),
+            (PREROLL, KEY, 1),
+            (NOT_KEY, BIDIR, 1),
+            (NOT_KEY, NO_FRAME, -100),
+            (NULL_FRAME, KEY, 0),
+        ];
+        for (bit, (flags, frame, answer)) in (0..).zip(calls) {
+            a.mov(pixels, MARK)?;
+            push_args(a, &[0, flags, at(0), at(frame), at(OUT), at(BITS)])?;
+            a.mov(dword_ptr(esp), esi)?;
+            a.call(f("ICDecompress"))?;
+            a.add(esp, 24)?;
+            a.sub(eax, answer)?;
+            a.mov(ecx, pixels)?;
+            a.xor(ecx, MARK)?;
+            if answer != 0 {
+                // Both the answer and the DIB left alone.
+                a.or(eax, ecx)?;
+            }
+            a.cmp(eax, 0)?;
+            bit_if_equal(a, bit)?;
+            if answer == 0 {
+                a.cmp(pixels, MARK)?;
+                bit_if_equal(a, 5 + bit / 4)?;
+            }
+        }
+        a.push(esi)?;
+        a.call(f("ICClose"))?;
+        a.push(ebx)?;
+        a.call(l.import(0))?;
+        a.int3()
+    });
+    let code = run_family("icdecompress_iv41_answers", &[("T.EXE", program)]);
+    // Bits 5 and 6 are for a DIB left alone by the first and the last call.
+    assert_eq!(code, 0b001_1111, "{code:07b}");
+}
+
 /// DrawDibDraw reads a Cinepak frame to the length in its own header too,
 /// past a biSizeImage of 8, as DrawDib on Windows 98 SE hands the frame
 /// to iccvid.dll (fixtures/probe-cinepak-size-image). The frame is drawn

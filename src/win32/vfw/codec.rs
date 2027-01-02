@@ -282,7 +282,7 @@ impl Codec {
                 }
                 Ok(())
             }
-            Some(Decoder::Indeo4(d)) => d.decode(frame),
+            Some(Decoder::Indeo4(d)) => d.decode(frame).map_err(|e| e.to_string()),
             Some(Decoder::Cinepak(d)) => d.decode(frame, CINEPAK_MAX as usize),
             Some(Decoder::MsVideo1(d)) => msvideo1::Target {
                 pixels: &mut d.picture,
@@ -293,6 +293,25 @@ impl Codec {
             }
             .decode(frame, d.depth, &d.palette),
             None => Err("no decoder".to_string()),
+        }
+    }
+
+    /// Takes the size of the format that the program decodes from. Indeo 4
+    /// refuses a key frame of another size.
+    pub fn expect(&mut self, width: u32, height: u32) {
+        if let Some(Decoder::Indeo4(d)) = &mut self.0 {
+            d.expect(width, height);
+        }
+    }
+
+    /// What ICDecompress answers for the last frame of an Indeo 4 decoder
+    /// that has given a picture: 0 for one that gave another, else
+    /// ir41_32.ax's code. None for another codec, and before any picture,
+    /// as after a restore.
+    pub fn indeo_4_answer(&self) -> Option<i32> {
+        match &self.0 {
+            Some(Decoder::Indeo4(d)) => d.picture().map(|_| d.answer()),
+            _ => None,
         }
     }
 

@@ -510,6 +510,8 @@ pub(super) const ICM_DECOMPRESS: u32 = 0x400D;
 const ICM_DECOMPRESS_END: u32 = 0x400E;
 const ICM_DECOMPRESS_SET_PALETTE: u32 = 0x401D;
 pub(super) const ICM_DECOMPRESS_GET_PALETTE: u32 = 0x401E;
+/// The codec has nothing to draw for the frame.
+const ICERR_DONTDRAW: u32 = 1;
 /// ICERR_UNSUPPORTED, ICERR_BADFORMAT and ICERR_BADPARAM.
 const ICERR_UNSUPPORTED: u32 = -1i32 as u32;
 const ICERR_BADFORMAT: u32 = -2i32 as u32;
@@ -857,6 +859,10 @@ pub(crate) fn ic_decompress(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 /// and the picture stays as it is: an AVI's empty chunk, for one, whose
 /// `lpInput` may still hold the frame before.
 const ICDECOMPRESS_NULLFRAME: u32 = 0x1000_0000;
+
+/// ICDECOMPRESS_PREROLL: the program wants the frame decoded and not
+/// drawn.
+const ICDECOMPRESS_PREROLL: u32 = 0x2000_0000;
 
 /// A frame to decompress: ICDECOMPRESS's dwFlags and lpInput.
 #[derive(Clone, Copy)]
@@ -1282,11 +1288,12 @@ fn decompress(cpu: &mut Cpu, input: u32, frame: Frame, output: u32, bits: u32) -
 /// picture between frames, as the codecs' drivers do, so a frame that
 /// changes part of it gives the whole picture. A frame the decoder
 /// refuses is logged, and the DIB gets the picture as it stands, as it
-/// does for a null frame; with no picture yet (after a restore, before a
-/// key frame) the DIB is left as it is. With `at`, the output may be
-/// larger than the frame, which goes to that place of it, zoomed or not
-/// (ICM_DECOMPRESSEX, which `ex_place` checked); the rest of the DIB
-/// keeps what it has.
+/// does for a null frame. But Indeo 4's driver answers with a code then
+/// and leaves the DIB alone, and decodes what a null frame points at. With
+/// no picture yet (after a restore, before a key frame) the DIB is left as
+/// it is. With `at`, the output may be larger than the frame, which goes to
+/// that place of it, zoomed or not (ICM_DECOMPRESSEX, which `ex_place`
+/// checked); the rest of the DIB keeps what it has.
 #[allow(clippy::too_many_arguments)]
 fn decompress_picture(
     cpu: &mut Cpu,
@@ -1322,12 +1329,15 @@ fn decompress_picture(
     // and biSizeImage (or a 24-bit picture's size when that is 0) is
     // only the most it can be, but for a codec that reads to its own
     // header's length (below). A null frame has none.
+    // Indeo 4's driver decodes what is at lpInput to the end that the
+    // frame itself has, with ICDECOMPRESS_NULLFRAME and a biSizeImage of 0
+    // too (fixtures/probe-indeo4-frame-order).
     let most = match read_info(cpu, input).map_or(0, |i| i.size_image) {
-        _ if frame.null() => 0,
+        _ if frame.null() && fourcc != IV41 => 0,
         0 => codec::dib_size(24, width, height).unwrap_or(0),
         size => size,
     };
-    let data = frame.data;
+    let Frame { flags, data } = frame;
     let mut frame = vec![0; readable(cpu, data, most) as usize];
     cpu.bus.guest_read_bytes(data, &mut frame);
     let slot = hic as usize - 1;
@@ -1346,13 +1356,26 @@ fn decompress_picture(
     let own = decoder.own_length(&frame);
     read_to_own_length(cpu, own, data, &mut frame);
     let decoder = &mut crate::win32::process(cpu).vfw.decoders[slot];
-    let decoded = if frame.is_empty() {
+    decoder.expect(width, height);
+    let decoded = if frame.is_empty() && fourcc != IV41 {
         Ok(())
     } else {
         decoder.decode(&frame)
     };
     if let Err(e) = decoded {
         cpu.bus.log_string(&format!("[W32] ICDecompress: {e}"));
+    }
+    // Indeo 4's driver leaves the DIB alone for a frame that gives no
+    // picture, and for one the program only wants decoded.
+    let decoder = &crate::win32::process(cpu).vfw.decoders[slot];
+    let answer = decoder.indeo_4_answer().map(|answer| match answer {
+        0 if flags & ICDECOMPRESS_PREROLL != 0 => ICERR_DONTDRAW,
+        answer => answer as u32,
+    });
+    if let Some(answer) = answer
+        && answer != ICERR_OK
+    {
+        return answer;
     }
     // Indeo 4's driver writes indexes of its own palette in 8 bits,
     // whatever the DIB's colours, or dithers to the one the program gave
@@ -1938,7 +1961,13 @@ pub(crate) fn draw_dib_draw(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     let compressed = d.buffer != 0;
     let (src_info, src_bits, deep, hdr_size) = if compressed {
         if flags & DDF_UPDATE == 0 && bits != 0 {
-            decode(cpu, slot, info, bits);
+            // For an Indeo 4 frame without a picture, Windows 98 SE draws
+            // nothing. It gives TRUE for one that lacks a reference and
+            // FALSE for one that fails or is empty
+            // (fixtures/probe-indeo4-frame-order).
+            if let Some(answer) = decode(cpu, slot, info, bits) {
+                return Some(u32::from(answer == 1));
+            }
         }
         let d = dd(cpu, slot);
         if d.dirty && flags & DDF_DONTDRAW == 0 {
@@ -2236,11 +2265,10 @@ fn read_to_own_length(cpu: &mut Cpu, own: Option<usize>, data: u32, frame: &mut 
     }
 }
 
-/// Decompresses the frame `bits` that the BITMAPINFO at `at` describes.
-fn decode(cpu: &mut Cpu, slot: usize, at: u32, bits: u32) {
-    let Some(info) = read_info(cpu, at) else {
-        return;
-    };
+/// Decompresses the frame `bits` that the BITMAPINFO at `at` describes,
+/// and gives what Indeo 4's driver answers to it when that isn't 0.
+fn decode(cpu: &mut Cpu, slot: usize, at: u32, bits: u32) -> Option<i32> {
+    let info = read_info(cpu, at)?;
     let d = dd(cpu, slot);
     // A frame's own header has its size, and a codec reads no further.
     // biSizeImage (or an uncompressed picture's size when that is 0) is
@@ -2256,7 +2284,7 @@ fn decode(cpu: &mut Cpu, slot: usize, at: u32, bits: u32) {
     let mut frame = vec![0; readable(cpu, bits, most) as usize];
     cpu.bus.guest_read_bytes(bits, &mut frame);
     if cpu.bus.guest_faulted() {
-        return;
+        return None;
     }
     // A copy's (after a restore) starts again.
     if dd(cpu, slot).codec.is_empty() {
@@ -2269,12 +2297,14 @@ fn decode(cpu: &mut Cpu, slot: usize, at: u32, bits: u32) {
     read_to_own_length(cpu, own, bits, &mut frame);
     let d = dd(cpu, slot);
     if frame.is_empty() {
-        return;
+        return None;
     }
     match d.codec.decode(&frame) {
         Ok(()) => d.dirty = true,
         Err(e) => cpu.bus.log_string(&format!("[W32] DrawDibDraw: {e}")),
     }
+    let answer = dd(cpu, slot).codec.indeo_4_answer();
+    answer.filter(|&answer| answer != 0)
 }
 
 /// Writes the decoder's picture to the DrawDib's DIB.
