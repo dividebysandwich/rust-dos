@@ -157,6 +157,9 @@ impl Old {
         world: &Matrix,
         view: &Matrix,
     ) -> Option<Old> {
+        // Most lit draws have none, and do without the matrices below.
+        let mut lights = lights.into_iter().peekable();
+        lights.peek()?;
         // The rows of the inverse's transpose, so that a dot product with
         // one is a step back through the matrix.
         let inverse = normal_matrix(world);
@@ -168,7 +171,6 @@ impl Old {
         // Only its way from the object's origin counts.
         let eye_there = normalize(eye_by(&multiply(world, view)));
         let lamps: Vec<OldLamp> = lights
-            .into_iter()
             .filter(|l| !flat || l.model != MODEL_THREE || l.kind == LIGHT_DIRECTIONAL)
             .map(|light| {
                 let first = light.model == MODEL_THREE;
@@ -448,13 +450,12 @@ impl Lighting {
     }
 
     /// The lighting of `lamps` and the lights of models 1 and 2 `old` on a
-    /// surface of `material` under the
-    /// ambient light `ambient` (red, green, blue), for a renderer that
-    /// has those from somewhere else than the card's state: Direct3D's
-    /// pipeline, which lights the vertices it keeps with the card's
-    /// arithmetic, so a device draws one picture whichever of the two
-    /// lit a vertex. `sources` are those of the diffuse, specular,
-    /// ambient and emissive colours.
+    /// surface of `material` under the ambient light `ambient` (red, green,
+    /// blue), for a renderer that has those from somewhere else than the
+    /// card's state: Direct3D's pipeline, which lights the vertices it
+    /// keeps with the card's arithmetic, so a device draws one picture
+    /// whichever of the two lit a vertex. `sources` are those of the
+    /// diffuse, specular, ambient and emissive colours.
     pub fn of(
         lamps: Vec<Lamp>,
         old: Option<Old>,

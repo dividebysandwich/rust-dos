@@ -2776,7 +2776,10 @@ pub(super) fn draw_geometry(
     order: Option<&[u32]>,
 ) -> bool {
     let count = vertices.len();
-    let taken = !pipeline_transforms()
+    // A program that asks for the clip status or the extents gets them from
+    // the pipeline's vertices.
+    let taken = !d.keeps_clip_status()
+        && !pipeline_transforms()
         && can_transform(d, setup, layout)
         && !order.is_some_and(|o| o.iter().any(|&i| i as usize >= count));
     let card = if taken {

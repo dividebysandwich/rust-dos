@@ -9,40 +9,47 @@
 
 use super::pipeline::{LIGHT_DIRECTIONAL, LIGHT_PARALLELPOINT, Law, Light, Matrix};
 
-/// The lights of a viewport as a draw of an object placed by `world` lights
-/// with them.
+/// The light `light` of a viewport as a draw of an object placed by `world`
+/// lights with it.
 ///
-/// - One without a colour, which has no highlights either, adds nothing
-///   and is left out.
+/// - One without a colour, which has no highlights either, adds nothing:
+///   None.
 /// - A parallel point light of a D3DLIGHT2 shines on every vertex from
 ///   where it is as seen from the object's origin, which is what a
 ///   directional one pointing from there to the origin does. No card has
 ///   such a kind, so it goes as that.
+pub fn for_draw(light: Light, world: &Matrix) -> Option<Light> {
+    if light.diffuse[..3] == [0.0; 3] {
+        return None;
+    }
+    Some(match (light.law, light.kind) {
+        (Law::Light2, LIGHT_PARALLELPOINT) => Light {
+            kind: LIGHT_DIRECTIONAL,
+            direction: std::array::from_fn(|i| world[12 + i] - light.position[i]),
+            ..light
+        },
+        _ => light,
+    })
+}
+
+/// The lights of a viewport as such a draw lights with them (`for_draw`).
 pub fn of_draw(lights: Vec<Light>, world: &Matrix) -> Vec<Light> {
-    let origin = [world[12], world[13], world[14]];
     lights
         .into_iter()
-        .filter(|light| light.diffuse[..3] != [0.0; 3])
-        .map(|light| match (light.law, light.kind) {
-            (Law::Light2, LIGHT_PARALLELPOINT) => Light {
-                kind: LIGHT_DIRECTIONAL,
-                direction: std::array::from_fn(|i| origin[i] - light.position[i]),
-                ..light
-            },
-            _ => light,
-        })
+        .filter_map(|light| for_draw(light, world))
         .collect()
 }
 
 /// Whether a card that transforms and lights can light with `lights`
-/// (`of_draw`'s), whatever a draw's own state is: it has
+/// (`for_draw`'s), whatever a draw's own state is: it has
 /// `toadforce::caps::LIGHTS` of them at once, and no parallel point light,
 /// which is left only as a D3DLIGHT's. The answer goes by nothing that two
 /// passes over one surface can differ in, such as the material, so both
 /// then go the same way (`Setup::own_lights`).
-pub fn card_takes(lights: &[Light]) -> bool {
+pub fn card_takes(lights: impl IntoIterator<Item = Light>) -> bool {
     const MOST: usize = crate::toadforce::caps::LIGHTS as usize;
-    lights.len() <= MOST && lights.iter().all(|l| l.kind != LIGHT_PARALLELPOINT)
+    let mut lights = lights.into_iter().enumerate();
+    lights.all(|(i, light)| i < MOST && light.kind != LIGHT_PARALLELPOINT)
 }
 
 #[cfg(test)]
@@ -190,7 +197,7 @@ pub(crate) mod tests {
         use crate::toadforce::level1::{self as card, Level1};
         use crate::toadforce::raster::geometry;
         use crate::toadforce::raster::vertex::Fvf;
-        assert!(card_takes(&setup.lighting.as_ref().unwrap().lights));
+        assert!(card_takes(setup.lighting.as_ref().unwrap().lights.clone()));
         let mut state = Level1::default();
         for words in card_commands(setup) {
             let opcode = words[0] as u16;
@@ -623,7 +630,7 @@ pub(crate) mod tests {
     /// Whether a ToadForce lights `case` itself: its HAL keeps the draws
     /// of a viewport with lights the card lacks in the pipeline.
     pub(crate) fn on_card(case: &Case) -> bool {
-        card_takes(&case.setup.lighting.as_ref().unwrap().lights)
+        card_takes(case.setup.lighting.as_ref().unwrap().lights.clone())
     }
 
     /// The pipeline and a ToadForce light as Windows 98 SE does in the
@@ -862,17 +869,17 @@ pub(crate) mod tests {
         };
         assert_eq!(of_draw(vec![dark; 3], world), vec![]);
         let point = lamp(Law::Light1, LIGHT_POINT);
-        assert!(card_takes(&of_draw(vec![point; 8], world)));
-        assert!(!card_takes(&of_draw(vec![point; 9], world)));
+        assert!(card_takes(of_draw(vec![point; 8], world)));
+        assert!(!card_takes(of_draw(vec![point; 9], world)));
         let mut nine = vec![point; 8];
         nine.push(dark);
-        assert!(card_takes(&of_draw(nine, world)));
+        assert!(card_takes(of_draw(nine, world)));
         let parallel = lamp(Law::Light2, LIGHT_PARALLELPOINT);
         let as_sun = of_draw(vec![parallel], world);
         assert_eq!(as_sun[0].kind, LIGHT_DIRECTIONAL);
-        assert!(card_takes(&as_sun));
+        assert!(card_takes(as_sun.clone()));
         let first = lamp(Law::Light1, LIGHT_PARALLELPOINT);
-        assert!(!card_takes(&of_draw(vec![first], world)));
+        assert!(!card_takes(of_draw(vec![first], world)));
         // As a directional light it gives what it gives as it is.
         let as_it_is = |p: [f32; 3]| {
             let setup = Setup {

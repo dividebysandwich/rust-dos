@@ -2,10 +2,12 @@
 //! what a device draws when they are in its current viewport. Direct3D
 //! 3's D3DLIGHT is always on; Direct3D 5's D3DLIGHT2 has a flag for it.
 
-use super::super::{DDERR_ALREADYINITIALIZED, DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS};
+use super::super::{
+    DDERR_ALREADYINITIALIZED, DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS, State, state,
+};
 use super::device::RETAINED_SAVED;
 use super::pipeline::{LIGHT_GLSPOT, LIGHT_PARALLELPOINT, LIGHT_POINT, LIGHT_SPOT, Law, Light};
-use super::{D3D_OK, probe, read_dwords, write_dwords};
+use super::{D3D_OK, D3dObject, probe, read_dwords, write_dwords};
 use crate::cpu::Cpu;
 use crate::savestate::Since;
 
@@ -44,6 +46,35 @@ impl LightObject {
         });
         if first { Law::Light1 } else { Law::Light2 }
     }
+
+    /// The light as the pipeline has it, or None for one that is off. Its
+    /// color is its diffuse and specular color.
+    fn shining(&self) -> Option<Light> {
+        let w = &self.data;
+        if !self.set || w[18] & D3DLIGHT_ACTIVE == 0 {
+            return None;
+        }
+        let f = |i: usize| f32::from_bits(w[i]);
+        let color = [f(1), f(2), f(3), f(4)];
+        Some(Light {
+            kind: w[0],
+            diffuse: color,
+            specular: if w[18] & D3DLIGHT_NO_SPECULAR != 0 {
+                [0.0; 4]
+            } else {
+                color
+            },
+            ambient: [0.0; 4],
+            position: [f(5), f(6), f(7)],
+            direction: [f(8), f(9), f(10)],
+            range: f(11),
+            falloff: f(12),
+            attenuation: [f(13), f(14), f(15)],
+            theta: f(16),
+            phi: f(17),
+            law: self.law(),
+        })
+    }
 }
 
 /// The W32 save-state version from which a light knows whether it is a
@@ -80,44 +111,24 @@ fn get(cpu: &mut Cpu, id: u32) -> Option<&mut LightObject> {
 /// The light `id` goes: its viewport, which held it, had let it go.
 pub fn destroyed(_: &mut Cpu, _id: u32, _l: LightObject) {}
 
-/// The lights that are on in the viewport `id`, as the pipeline has
-/// them. A light's color is its diffuse and specular color.
+/// The Direct3D object `id`, to read.
+fn object(ddraw: &State, id: u32) -> Option<&D3dObject> {
+    ddraw.object(id)?.d3d.as_ref()
+}
+
+/// The lights that are on in the viewport `viewport`, as the pipeline has
+/// them. They come one at a time, without a list being made: every draw
+/// before Direct3D 7 on a card that lights looks through them.
+pub fn lights_on(ddraw: &State, viewport: u32) -> impl Iterator<Item = Light> + '_ {
+    let held = object(ddraw, viewport).and_then(|o| o.viewport.as_ref());
+    held.into_iter()
+        .flat_map(|v| &v.lights)
+        .filter_map(move |&(id, _)| object(ddraw, id)?.light.as_ref()?.shining())
+}
+
+/// `lights_on` as a list, for a draw that lights with them.
 pub fn lights_of(cpu: &mut Cpu, viewport: u32) -> Vec<Light> {
-    let list = super::object(cpu, viewport)
-        .and_then(|o| o.viewport.as_ref())
-        .map(|v| v.lights.clone())
-        .unwrap_or_default();
-    let mut out = Vec::new();
-    for (lid, _) in list {
-        let Some(l) = get(cpu, lid).cloned() else {
-            continue;
-        };
-        let w = l.data;
-        if !l.set || w[18] & D3DLIGHT_ACTIVE == 0 {
-            continue;
-        }
-        let f = |i: usize| f32::from_bits(w[i]);
-        let color = [f(1), f(2), f(3), f(4)];
-        out.push(Light {
-            kind: w[0],
-            diffuse: color,
-            specular: if w[18] & D3DLIGHT_NO_SPECULAR != 0 {
-                [0.0; 4]
-            } else {
-                color
-            },
-            ambient: [0.0; 4],
-            position: [f(5), f(6), f(7)],
-            direction: [f(8), f(9), f(10)],
-            range: f(11),
-            falloff: f(12),
-            attenuation: [f(13), f(14), f(15)],
-            theta: f(16),
-            phi: f(17),
-            law: l.law(),
-        });
-    }
-    out
+    lights_on(state(cpu), viewport).collect()
 }
 
 /// Whether Retained Mode put the light `id` into the viewport it is in.

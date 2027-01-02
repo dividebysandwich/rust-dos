@@ -316,10 +316,13 @@ fn kept_setup(
 }
 
 /// `Setup::own_lights` for the device `d` and the lights that are on in
-/// `viewport`.
+/// `viewport`. Every draw before Direct3D 7 on a card that lights asks it,
+/// one without lighting too, so it makes no list of them.
 fn own_lights(cpu: &mut Cpu, d: &Device, viewport: u32) -> bool {
-    let lights = super::light::lights_of(cpu, viewport);
-    !super::old_light::card_takes(&super::old_light::of_draw(lights, &d.transforms[1]))
+    let world = &d.transforms[1];
+    let lights = super::light::lights_on(state(cpu), viewport);
+    let lights = lights.filter_map(|light| super::old_light::for_draw(light, world));
+    !super::old_light::card_takes(lights)
 }
 
 /// Whether a draw of a device of `version` lights its vertices, with
@@ -1394,10 +1397,7 @@ fn draw_on_card(
     order: Option<&[u32]>,
 ) -> bool {
     let drawn = super::device::lend(cpu, id, |cpu, d| {
-        // A program that asks for the clip status or the extents gets
-        // them from the pipeline's vertices.
-        d.clip_status[0] == 0
-            && super::hal::draw_geometry(cpu, d, setup, layout, vertices, kind, order)
+        super::hal::draw_geometry(cpu, d, setup, layout, vertices, kind, order)
     });
     if drawn != Some(true) {
         return false;

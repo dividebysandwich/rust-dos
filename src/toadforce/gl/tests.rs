@@ -5418,10 +5418,10 @@ fn a_surface_the_host_cant_make_lowers_the_scale() {
 /// vertex is drawn as the corner of a triangle, which a projection made
 /// for it spreads over 4096 pixels each way, so the pixel beside the
 /// corner in the vertex's cell of the target has a thousandth of the other
-/// corners' colours at most. The diffuse
-/// colours come from a pass without highlights and the specular ones from
-/// a pass with a material that is black but for them. Each is Windows' to
-/// one step of 255, as the pipeline's are.
+/// corners' colours at most. The diffuse colours come from a pass without
+/// highlights and the specular ones from a pass with a material that is
+/// black but for them. Each is Windows' to one step of 255, as the
+/// pipeline's are.
 #[test]
 #[ignore = "requires a desktop OpenGL context"]
 fn the_host_lights_with_the_old_lights_as_windows_98_does() {

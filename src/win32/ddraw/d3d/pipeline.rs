@@ -670,10 +670,10 @@ pub struct Setup {
     pub planes: Vec<[f32; 4]>,
     pub lighting: Option<Lighting>,
     /// Whether the viewport of a device before Direct3D 7 has lights that a
-    /// card can't light with (`old_light::card_takes`).
-    /// It says so for a draw without lighting too: a second pass over a
-    /// surface is often one, and meets the depths of the first only where
-    /// the pipeline transforms both.
+    /// card can't light with (`old_light::card_takes`). It says so for a
+    /// draw without lighting too: a second pass over a surface is often
+    /// one, and meets the depths of the first only where the pipeline
+    /// transforms both.
     pub own_lights: bool,
     pub fog: Option<Fog>,
     /// Whether primitives are clipped at the view volume's near and far
