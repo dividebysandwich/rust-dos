@@ -2406,6 +2406,7 @@ CopyMetaFileA
 CloseEnhMetaFile
 GetEnhMetaFilePaletteEntries
 SetWinMetaFileBits
+CreateEnhMetaFileA
 
 DLL OLE32.DLL
 CoInitialize

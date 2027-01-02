@@ -8,7 +8,8 @@
 //! DrawIcon, which have records there, fail here (#5109).
 
 use super::{
-    BS_HATCHED, ERROR_INVALID_PARAMETER, FALSE, TRUE, metafile, palette, print, set_error,
+    BS_HATCHED, ERROR_INVALID_PARAMETER, ERROR_NOT_ENOUGH_MEMORY, FALSE, TRUE, metafile, palette,
+    print, set_error,
 };
 use super::{Brush, Kind, Pattern, Region, add, bitmap, dc, delete_object, draw, font, gdi};
 use crate::cpu::Cpu;
@@ -888,8 +889,23 @@ pub fn copy_meta_file(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     Some(add(cpu, Kind::MetaFile { data }))
 }
 
+/// CreateEnhMetaFileA(reference, name, frame, description): fails, since
+/// calls aren't recorded as an enhanced metafile's yet (#5109). Visual
+/// Basic 5 asks for one when a window with a UserControl closes, and goes
+/// on without it.
+pub fn create_enh_meta_file(cpu: &mut Cpu, _: &[u32]) -> Option<u32> {
+    crate::win32::log_stand_in(
+        cpu,
+        "GDI32.DLL",
+        "CreateEnhMetaFileA",
+        "records no metafile and fails",
+    );
+    set_error(cpu, ERROR_NOT_ENOUGH_MEMORY);
+    Some(0)
+}
+
 /// CloseEnhMetaFile(hdc): 0 with no error for a handle that isn't an
-/// enhanced metafile's DC. CreateEnhMetaFile isn't written, so none is.
+/// enhanced metafile's DC. CreateEnhMetaFileA makes none, so none is.
 pub fn close_enh_meta_file(_: &mut Cpu, _: &[u32]) -> Option<u32> {
     Some(0)
 }

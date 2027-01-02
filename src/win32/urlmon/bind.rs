@@ -65,7 +65,8 @@ const CACHEFILENAMEAVAILABLE: u32 = 14;
 
 /// GetBindInfo's flags.
 const BINDF_ASYNCHRONOUS: u32 = 1;
-const BINDF_PULLDATA: u32 = 0x80;
+/// BINDF_ASYNCSTORAGE and BINDF_PULLDATA, which count together.
+const BINDF_PULLED: u32 = 0x82;
 /// OnDataAvailable's flags: the first data, and the last.
 const FIRST_AND_LAST: u32 = 5;
 const TYMED_FILE: u32 = 2;
@@ -286,7 +287,7 @@ fn open(cpu: &mut Cpu, t: &mut Task) -> Result<(), u32> {
         files::close(cpu, handle);
         return Ok(());
     }
-    let pulled = t.var(FLAGS) & BINDF_PULLDATA != 0;
+    let pulled = t.var(FLAGS) & BINDF_PULLED == BINDF_PULLED;
     let stream = stream::new(cpu, &path, handle, size, pulled).ok_or(E_OUTOFMEMORY)?;
     t.set(OBJECT, stream);
     Ok(())

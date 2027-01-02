@@ -26,7 +26,7 @@ const OPEN_EXISTING: u32 = 3;
 
 /// The stream's fields, from its interface: its references, the file's
 /// handle and size, the position, whether the binding was one whose data
-/// the program pulls (BINDF_PULLDATA), and the file's path, in ANSI.
+/// the program pulls (`bind::BINDF_PULLED`), and the file's path, in ANSI.
 const REFS: u32 = com::HEADER;
 const HANDLE: u32 = com::HEADER + 4;
 const SIZE: u32 = com::HEADER + 8;
