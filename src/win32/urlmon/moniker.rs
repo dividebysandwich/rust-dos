@@ -469,6 +469,9 @@ pub fn navigate(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     task::start(cpu, task::URLMON, vars, 20)
 }
 
+/// FILE_ATTRIBUTE_DIRECTORY.
+const DIRECTORY: u32 = 0x10;
+
 /// The files that the shell would start and a browser doesn't. Of these the
 /// probe tried an .exe.
 const PROGRAMS: [&str; 6] = ["exe", "com", "bat", "pif", "scr", "lnk"];
@@ -501,13 +504,18 @@ pub fn navigate_step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
                     true => path.replacen('|', ":", 1),
                     false => path.to_string(),
                 };
-                let is_there = |cpu: &mut Cpu, p: &str| kernel32::files::attributes(cpu, p).is_ok();
-                let path = match path.rsplit_once('#') {
-                    _ if is_there(cpu, &path) => path,
-                    Some((file, place)) if !place.contains('\\') && is_there(cpu, file) => {
-                        file.to_string()
+                let attributes = |cpu: &mut Cpu, p: &str| kernel32::files::attributes(cpu, p).ok();
+                let path = if attributes(cpu, &path).is_some() {
+                    path
+                } else {
+                    // A place can have a `\` in it, and a folder has none.
+                    let is_file = |at: &usize| {
+                        attributes(cpu, &path[..*at]).is_some_and(|a| a & DIRECTORY == 0)
+                    };
+                    match path.match_indices('#').map(|(at, _)| at).find(is_file) {
+                        Some(at) => path[..at].to_string(),
+                        None => return Next::Done(E_FAIL),
                     }
-                    _ => return Next::Done(E_FAIL),
                 };
                 name = path.clone();
                 let extension = path.rsplit_once('.').map_or("", |(_, e)| e);

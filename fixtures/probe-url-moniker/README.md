@@ -48,8 +48,8 @@ What Windows 98 SE does with a local file:
   file that isn't there. Where OnStartBinding refuses, the class stays
   zero and the error is what it gave.
 - However the binding ends, also where GetBindInfo fails, its data to send
-  (a global block or a stream) is freed, or its owner released, and pUnk is
-  released. szExtraInfo and szCustomVerb stay.
+  is freed as ReleaseStgMedium does (a stream is released, also if it has an
+  owner) and pUnk is released. szExtraInfo and szCustomVerb stay.
 - A stream's Clone starts at the file's start. Its size is the file's at
   the moment of the call.
 
@@ -59,15 +59,15 @@ Where the built-in Windows differs:
   BindToStorage runs. Windows returns MK_S_ASYNCHRONOUS to an asynchronous
   callback, and the end comes from the message loop. For HTTP Windows also
   asks the callback for IHttpNegotiate, and in the first bindings of a
-  process to a server or a `mailto:` address for IInternetBindInfo.
+  process to a server, and for `mailto:`, for IInternetBindInfo.
 - The callback's IInternetProtocol and the one that its IServiceProvider
   has aren't used. Windows binds through the first and asks for the
   second.
 - A `javascript:` address runs no script, `res:` finds no resource, and
   `mailto:` starts no mail program.
 - BindToObject gives E_NOTIMPL.
-- The registry has fewer extensions. URLMON knows the types of all that are
-  in Windows' log.
+- Of the extensions in the registry only .txt has a type. URLMON knows the
+  types of all that are in Windows' log.
 - The moniker has no IMarshal and IROTData, the binding no IServiceProvider
   and IInternetBindInfo, and the callback's holder no IServiceProvider,
   IHttpNegotiate and IAuthenticate.
@@ -81,5 +81,5 @@ Where the built-in Windows differs:
 - Hash gives other values, and RelativePathTo always the other moniker.
 - HlinkSimpleNavigateToMoniker opens the address or the file with the
   program the registry has for it, without a place in it. Windows opens
-  Internet Explorer, also for a text. The callback isn't used, and the
-  object's site isn't asked for anything.
+  Internet Explorer, also for a text. The object's site isn't asked for
+  anything.

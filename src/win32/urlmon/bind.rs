@@ -234,6 +234,7 @@ const ASKED_SCRIPT: u16 = 18;
 const LET_GO_SCRIPT: u16 = 19;
 const FREED_DATA: u16 = 20;
 const FREED_INFO: u16 = 21;
+const FREED_OWNER: u16 = 22;
 
 /// Where the address `name` goes, and the file's path or the server's name.
 fn place(name: &str) -> (u32, &str) {
@@ -381,7 +382,8 @@ fn open(cpu: &mut Cpu, t: &mut Task) -> Result<(), u32> {
     let (handle, size) = match stream::open(cpu, &path) {
         Ok(file) => file,
         Err(error) => {
-            // Windows 98 SE gives this for a server that isn't there.
+            // Windows 98 SE gives this for a server that isn't there, and
+            // here none is.
             let share = path.starts_with(r"\\");
             t.set(FILE_ERROR, if share { ACCESS_DENIED } else { error });
             let directory = files::attributes(cpu, &path).is_ok_and(|a| a & 0x10 != 0);
@@ -449,26 +451,31 @@ fn finish(cpu: &mut Cpu, t: &mut Task, hr: u32) -> Next {
     let_go_of_holder(cpu, t)
 }
 
-/// Free the data to send that GetBindInfo gave, a global block or an object,
-/// which its owner frees if it has one, and release pUnk, as Windows does
-/// however the binding ends, also where GetBindInfo fails. The two strings
-/// stay, as there.
+/// Free the data to send that GetBindInfo gave, as ReleaseStgMedium does:
+/// a stream or a storage is released, a global block freed unless it has an
+/// owner, and the owner released. Then release pUnk. Windows does so however
+/// the binding ends, also where GetBindInfo fails. The two strings stay, as
+/// there. Other kinds of data aren't freed.
 fn free_info(cpu: &mut Cpu, t: &Task) -> Next {
-    let at = t.scratch + S_BINDINFO;
-    let [tymed, data, owner] = [8, 12, 16].map(|offset| cpu.bus.guest_read_32(at + offset));
-    if owner != 0 {
-        return method(cpu, owner, RELEASE, &[], FREED_DATA);
-    }
+    let [tymed, data, owner] =
+        [8, 12, 16].map(|offset| cpu.bus.guest_read_32(t.scratch + S_BINDINFO + offset));
     match tymed {
         TYMED_ISTREAM | TYMED_ISTORAGE if data != 0 => {
             return method(cpu, data, RELEASE, &[], FREED_DATA);
         }
-        TYMED_HGLOBAL if data != 0 => {
+        TYMED_HGLOBAL if data != 0 && owner == 0 => {
             kernel32::global_free(cpu, data);
         }
         _ => {}
     }
-    free_unknown(cpu, t)
+    free_owner(cpu, t)
+}
+
+fn free_owner(cpu: &mut Cpu, t: &Task) -> Next {
+    match cpu.bus.guest_read_32(t.scratch + S_BINDINFO + 16) {
+        0 => free_unknown(cpu, t),
+        owner => method(cpu, owner, RELEASE, &[], FREED_OWNER),
+    }
 }
 
 fn free_unknown(cpu: &mut Cpu, t: &Task) -> Next {
@@ -751,7 +758,8 @@ pub fn step(cpu: &mut Cpu, t: &mut Task, value: u32) -> Next {
             let result = t.var(RESULT);
             finish(cpu, t, result)
         }
-        FREED_DATA => free_unknown(cpu, t),
+        FREED_DATA => free_owner(cpu, t),
+        FREED_OWNER => free_unknown(cpu, t),
         FREED_INFO => let_go_of_holder(cpu, t),
         _ => Next::Done(t.var(RESULT)),
     }

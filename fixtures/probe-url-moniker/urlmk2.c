@@ -342,6 +342,14 @@ static void navigate_folder(void)
 {
     go(L"C:\\PRB\\U\\sub#2\\missing.htm", NULL, NULL, 0);
 }
+static void navigate_slash(void)
+{
+    go(L"file:///C:/PRB/U/page.htm#a/b", NULL, NULL, 0);
+}
+static void navigate_folder_part(void)
+{
+    go(L"file:///C:/PRB/U/sub#part", NULL, NULL, 0);
+}
 
 static int compare(const void *a, const void *b)
 {
@@ -607,6 +615,7 @@ static void freed_infos(void)
 static void freed_others(void)
 {
     OBJ stream = {unknown_vtbl, "the data's stream", NULL, 10};
+    OBJ owner = {unknown_vtbl, "the medium's owner", NULL, 10};
     OBJ extra = {unknown_vtbl, "the BINDINFO's pUnk", NULL, 10};
     BINDINFO i;
     BSC b;
@@ -618,6 +627,10 @@ static void freed_others(void)
     put("BINDINFO with a stream to post");
     bound(L"C:\\PRB\\U\\a.txt", &IID_IStream, 0);
     put("  the stream has %ld of 10", stream.refs);
+    i.stgmedData.pUnkForRelease = (IUnknown *)&owner;
+    put("BINDINFO with a stream to post and its owner");
+    bound(L"C:\\PRB\\U\\a.txt", &IID_IStream, 0);
+    put("  the stream has %ld of 10, the owner %ld of 10", stream.refs, owner.refs);
     memset(&i, 0, sizeof i);
     i.dwBindVerb = BINDVERB_POST;
     i.stgmedData.tymed = TYMED_HGLOBAL;
@@ -807,7 +820,7 @@ static void (*const sections[])(void) = {
     escapes,      freed_infos,   more_results,     freed_others,
     last_results, navigate_page, navigate_text,    navigate_program, navigate_missing,
     navigate_unknown, navigate_part, navigate_missing_part, navigate_folder,
-    navigate_object};
+    navigate_slash, navigate_folder_part, navigate_object};
 #define SECTIONS (sizeof sections / sizeof *sections)
 #define SERVERS (sizeof servers / sizeof *servers)
 #define OTHERS (sizeof others / sizeof *others)
