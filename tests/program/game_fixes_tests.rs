@@ -77,6 +77,7 @@ fn code(name: &str) -> &'static CodePatch {
         | Kind::DosProgramAtLoad { .. }
         | Kind::FileAtRead { .. }
         | Kind::Win32ProgramAtLoad { .. }
+        | Kind::Win32BuildsAtLoad(_)
         | Kind::Win32ProgramAfterDecrypt { .. }
         | Kind::Shims { .. }
         | Kind::Win16ProgramAtLoad { .. } => {

@@ -3636,20 +3636,14 @@ enum MiaEvents {
 }
 
 /// Run M.I.A.'s walk from `events` on, in a program made of the pieces of
-/// the fix `name` at their RVAs in a file of the size the fix wants, with
-/// `game_fixes` at `fixes`. It ends with 1 when the walk reads the next
-/// event, with 2 when it is over and frees the events, and with 3 when it
-/// returns and leaves them. Also what the program printed.
-fn mia_walk(name: &str, fixes: bool, events: MiaEvents) -> (u8, String) {
-    use rust_dos::game_fixes::{Kind, by_name};
-    let Kind::Win32ProgramAtLoad {
-        program,
-        size,
-        code,
-    } = by_name(name).unwrap().kind
-    else {
-        panic!("{name} patches a Win32 program");
-    };
+/// the fix's build `program` at their RVAs in a file of the size the fix
+/// wants, with `game_fixes` at `fixes`. It ends with 1 when the walk reads
+/// the next event, with 2 when it is over and frees the events, and with 3
+/// when it returns and leaves them. Also what the program printed.
+fn mia_walk(program: &str, fixes: bool, events: MiaEvents) -> (u8, String) {
+    let fix = rust_dos::game_fixes::by_name("mia-skipped-film").unwrap();
+    let build = fix.win32_builds().find(|b| b.program == program).unwrap();
+    let (size, code) = (build.size, build.code);
     const TEXT: usize = 0x1000;
     const DONE: usize = 0x1200;
     let walk = code.checks[0].at;
@@ -3727,7 +3721,7 @@ fn mia_walk(name: &str, fixes: bool, events: MiaEvents) -> (u8, String) {
     assert!(file.len() <= size);
     file.resize(size, 0);
 
-    let test = format!("{}_{fixes}_{events:?}", name.replace('-', "_"));
+    let test = format!("mia_{}_{fixes}_{events:?}", program.replace('.', "_"));
     let mut cpu = Cpu::new(scratch(&test, &[(program, file)]));
     cpu.bus.win32.enabled = true;
     cpu.bus.game_fixes = fixes;
@@ -3738,15 +3732,11 @@ fn mia_walk(name: &str, fixes: bool, events: MiaEvents) -> (u8, String) {
     (cpu.errorlevel, printed(&cpu))
 }
 
-const MIA_FIXES: [&str; 3] = [
-    "mia-skipped-film",
-    "mia-skipped-film-sa",
-    "mia-skipped-film-sw",
-];
+const MIA_PROGRAMS: [&str; 3] = ["MIAREL.EXE", "MIARELSA.EXE", "MIARELSW.EXE"];
 
 #[test]
 fn mia_s_walk_ends_when_a_film_has_freed_the_events() {
-    for name in MIA_FIXES {
+    for name in MIA_PROGRAMS {
         for events in [MiaEvents::Freed, MiaEvents::FreedThenNew] {
             let (code, text) = mia_walk(name, false, events);
             assert!(
@@ -3760,7 +3750,7 @@ fn mia_s_walk_ends_when_a_film_has_freed_the_events() {
 
 #[test]
 fn mia_s_walk_goes_through_the_other_events_as_before() {
-    for name in MIA_FIXES {
+    for name in MIA_PROGRAMS {
         for fixes in [false, true] {
             for (events, end) in [
                 (MiaEvents::None, 2),

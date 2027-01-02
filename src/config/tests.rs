@@ -1061,6 +1061,10 @@ fn game_fixes_are_on_unless_turned_off() {
     assert_eq!(settings.game_fixes_off, ["jukebox-sb-mix", "microprose-player"]);
     // A name no fix has stops the configuration from loading, with the
     // setting and the name in the error.
+    // A name that a fix had before still means it.
+    let config = parse("[emulator]\ngame_fixes_off=mia-skipped-film-sa\n", Path::new("/cfg"), None);
+    assert!(config.errors.is_empty(), "{:?}", config.errors);
+
     let config = parse("[emulator]\ngame_fixes_off=no-such-fix\n", Path::new("/cfg"), None);
     assert_eq!(config.errors, ["line 2: game_fixes_off: no game fix is called 'no-such-fix'"]);
 }

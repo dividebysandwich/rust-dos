@@ -7,7 +7,7 @@
 //! a program that a listed fix names starts and the fix doesn't apply to
 //! it (`listed_misses`).
 //!
-//! There are eight kinds. A kind's name says what it changes and when:
+//! There are nine kinds. A kind's name says what it changes and when:
 //! what (`Memory`, a `DosProgram`, `Win16Program` or `Win32Program`, a
 //! `File` DOS reads, the program's `Shims`, or `Skip` for a program not
 //! run), then when (`AtLoad`, `AtRead`, `AtExec`, `AtSoundReset`,
@@ -47,6 +47,10 @@
 //!   Messiah's two. A DLL of that name that the fix isn't for gets a line
 //!   in the log (`library_misses`). Windows booted from a disk image loads
 //!   its programs itself, and they run as they are.
+//! - [`Kind::Win32BuildsAtLoad`]: the same for a fault that several builds
+//!   of a program have, such as M.I.A.'s three programs: one fix with one
+//!   name, whose list gives each build's name, size and code. A macro
+//!   holds the patch once and makes each build's code from its addresses.
 //! - [`Kind::Win32ProgramAfterDecrypt`]: a Win32 program by name and size
 //!   whose code a copy protection decrypts in memory after it starts, such
 //!   as Carmageddon II's under SafeDisc, so the file holds no code to
@@ -125,8 +129,9 @@ pub struct Bytes {
 
 /// Code to recognise and patch, by offset in its code segment (or, for
 /// [`Kind::DosProgramAtLoad`], in its program file, and for
-/// [`Kind::Win32ProgramAtLoad`] and [`Kind::Win32ProgramAfterDecrypt`], in
-/// its image: an RVA, and for [`Kind::FileAtRead`], in the file).
+/// [`Kind::Win32ProgramAtLoad`], [`Kind::Win32BuildsAtLoad`] and
+/// [`Kind::Win32ProgramAfterDecrypt`], in its image: an RVA, and for
+/// [`Kind::FileAtRead`], in the file).
 pub struct CodePatch {
     /// Code that has to be there, unchanged, besides the patches' own.
     pub checks: &'static [Bytes],
@@ -192,6 +197,10 @@ pub enum Kind {
         size: usize,
         code: &'static CodePatch,
     },
+    /// A Win32 program in several builds that have the same fault, each
+    /// patched as [`Kind::Win32ProgramAtLoad`] patches its one. Two builds
+    /// can have the same name and size: the code tells them apart.
+    Win32BuildsAtLoad(&'static [Win32Build]),
     /// A Win32 program whose code a copy protection decrypts in memory
     /// after the built-in Windows has loaded it and started it, so its file
     /// holds no code to patch: its file name, the file's size, and its
@@ -239,6 +248,19 @@ pub enum Kind {
     },
 }
 
+/// One of the builds a fix of [`Kind::Win32BuildsAtLoad`] is for.
+#[derive(Clone, Copy)]
+pub struct Win32Build {
+    /// Which build it is, for the log. [`Fix::win32_builds`] leaves it
+    /// empty for a fix for one build.
+    pub build: &'static str,
+    /// Its file name, the file's size and its code, by RVA, as in
+    /// [`Kind::Win32ProgramAtLoad`].
+    pub program: &'static str,
+    pub size: usize,
+    pub code: &'static CodePatch,
+}
+
 /// What a fix of [`Kind::Win16ProgramAtLoad`] changes in one code segment.
 pub struct Win16Patch {
     /// The segment's number, from 1.
@@ -280,6 +302,37 @@ pub struct Fix {
     /// What goes wrong, in a few words, for the log.
     pub reason: &'static str,
     pub kind: Kind,
+}
+
+impl Fix {
+    /// Whether `name` is this fix's, or one it had before ([`OLD_NAMES`]).
+    fn is_called(&self, name: &str) -> bool {
+        self.name == name || OLD_NAMES.contains(&(name, self.name))
+    }
+
+    /// The builds of a Win32 program, or the one of a program or a DLL,
+    /// that this fix patches as they load. None for other kinds.
+    pub fn win32_builds(&self) -> impl Iterator<Item = Win32Build> {
+        let (one, several) = match self.kind {
+            Kind::Win32ProgramAtLoad {
+                program,
+                size,
+                code,
+            } => {
+                let build = "";
+                let one = Win32Build {
+                    build,
+                    program,
+                    size,
+                    code,
+                };
+                (Some(one), &[][..])
+            }
+            Kind::Win32BuildsAtLoad(builds) => (None, builds),
+            _ => (None, &[][..]),
+        };
+        one.into_iter().chain(several.iter().copied())
+    }
 }
 
 /// The IRQ handler's loop that mixes a channel into the block: lodsb es:,
@@ -2805,10 +2858,6 @@ macro_rules! mia_mouse_events {
     };
 }
 
-const MIA_MOUSE_EVENTS: CodePatch = mia_mouse_events!(0xC_BA41);
-const MIA_MOUSE_EVENTS_SA: CodePatch = mia_mouse_events!(0xD_C4C1);
-const MIA_MOUSE_EVENTS_SW: CodePatch = mia_mouse_events!(0x16_2341);
-
 /// The handler that closes InventorLabs' light bulb experiment, in
 /// EDISON.DIR, whose compiled Lingo Director 4 reads from the file:
 ///
@@ -3498,31 +3547,26 @@ pub const FIXES: &[Fix] = &[
         name: "mia-skipped-film",
         game: "M.I.A.: Missing in Action 1.02",
         reason: "skipping a campaign's film with Esc can stop the game with a page fault",
-        kind: Kind::Win32ProgramAtLoad {
-            program: "MIAREL.EXE",
-            size: 1_364_480,
-            code: &MIA_MOUSE_EVENTS,
-        },
-    },
-    Fix {
-        name: "mia-skipped-film-sa",
-        game: "M.I.A.: Missing in Action 1.02",
-        reason: "skipping a campaign's film with Esc can stop the game with a page fault",
-        kind: Kind::Win32ProgramAtLoad {
-            program: "MIARELSA.EXE",
-            size: 1_431_040,
-            code: &MIA_MOUSE_EVENTS_SA,
-        },
-    },
-    Fix {
-        name: "mia-skipped-film-sw",
-        game: "M.I.A.: Missing in Action 1.02",
-        reason: "skipping a campaign's film with Esc can stop the game with a page fault",
-        kind: Kind::Win32ProgramAtLoad {
-            program: "MIARELSW.EXE",
-            size: 1_979_904,
-            code: &MIA_MOUSE_EVENTS_SW,
-        },
+        kind: Kind::Win32BuildsAtLoad(&[
+            Win32Build {
+                build: "MIAREL.EXE",
+                program: "MIAREL.EXE",
+                size: 1_364_480,
+                code: &mia_mouse_events!(0xC_BA41),
+            },
+            Win32Build {
+                build: "MIARELSA.EXE",
+                program: "MIARELSA.EXE",
+                size: 1_431_040,
+                code: &mia_mouse_events!(0xD_C4C1),
+            },
+            Win32Build {
+                build: "MIARELSW.EXE, the software renderer",
+                program: "MIARELSW.EXE",
+                size: 1_979_904,
+                code: &mia_mouse_events!(0x16_2341),
+            },
+        ]),
     },
     Fix {
         name: "fur-fighters-level-effects",
@@ -3880,16 +3924,24 @@ pub const FIXES: &[Fix] = &[
     },
 ];
 
-/// The fix called `name`.
+/// Names that fixes had before, each with the fix's name now. A name in a
+/// `game_fixes` or `game_fixes_off` list, or in a save state, that is an
+/// old one means the fix that took its place, for every build it is for.
+const OLD_NAMES: &[(&str, &str)] = &[
+    ("mia-skipped-film-sa", "mia-skipped-film"),
+    ("mia-skipped-film-sw", "mia-skipped-film"),
+];
+
+/// The fix called `name`, now or before.
 pub fn by_name(name: &str) -> Option<&'static Fix> {
-    FIXES.iter().find(|fix| fix.name == name)
+    FIXES.iter().find(|fix| fix.is_called(name))
 }
 
 /// Whether `fix` applies, with `game_fixes` at `on`, `only` the names a
 /// `game_fixes` list allows (None without a list: every fix), and `off`
 /// the names `game_fixes_off` leaves out.
 pub fn enabled(fix: &Fix, on: bool, only: Option<&[String]>, off: &[String]) -> bool {
-    let named = |names: &[String]| names.iter().any(|name| name == fix.name);
+    let named = |names: &[String]| names.iter().any(|name| fix.is_called(name));
     on && only.is_none_or(named) && !named(off)
 }
 
@@ -3936,8 +3988,8 @@ pub fn listed_misses(
                 code,
             },
         ) => named(program) && !(file.len() == *size && matches(file, 0, code)),
-        (Start::Win32, Kind::Win32ProgramAtLoad { program, .. }) => {
-            named(program) && patch_win32(path, file, |other| std::ptr::eq(other, fix)).is_none()
+        (Start::Win32, Kind::Win32ProgramAtLoad { .. } | Kind::Win32BuildsAtLoad(_)) => {
+            misses_win32(fix, path, file)
         }
         (Start::Win32, Kind::Win32ProgramAfterDecrypt { program, size, .. })
         | (Start::Win32 | Start::Win16, Kind::Shims { program, size, .. })
@@ -3948,7 +4000,7 @@ pub fn listed_misses(
     };
     FIXES
         .iter()
-        .filter(|fix| only.iter().any(|name| name == fix.name) && misses(fix))
+        .filter(|fix| only.iter().any(|name| fix.is_called(name)) && misses(fix))
         .collect()
 }
 
@@ -3985,6 +4037,7 @@ pub fn find_code(
                 | Kind::DosProgramAtLoad { .. }
                 | Kind::FileAtRead { .. }
                 | Kind::Win32ProgramAtLoad { .. }
+                | Kind::Win32BuildsAtLoad(_)
                 | Kind::Win32ProgramAfterDecrypt { .. }
                 | Kind::Shims { .. }
                 | Kind::Win16ProgramAtLoad { .. } => None,
@@ -4182,32 +4235,31 @@ pub fn patch_read(fix: &Fix, offset: u64, buf: &mut [u8]) {
     }
 }
 
+/// The fixes that patch a Win32 file, each with the build it took the file
+/// for, and the file as they patch it.
+pub type PatchedWin32 = (Vec<(&'static Fix, Win32Build)>, Vec<u8>);
+
 /// The fixes for the Win32 program or DLL file `bytes` that the built-in
 /// Windows loads from `path`, and the file as they patch it: `enabled`
 /// says whether a fix applies. Each is checked against the file as it is
 /// on the drive, and they don't overlap, so each patches it whatever
-/// others do. None when no fix is for the file, or it isn't as the game
-/// shipped it.
+/// others do, and comes with the build it took the file for. None when no
+/// fix is for the file, or it isn't as the game shipped it.
 pub fn patch_win32(
     path: &str,
     bytes: &[u8],
     enabled: impl Fn(&Fix) -> bool,
-) -> Option<(Vec<&'static Fix>, Vec<u8>)> {
+) -> Option<PatchedWin32> {
     let mut found = Vec::new();
     let mut patched = Vec::new();
     for fix in FIXES.iter().filter(|fix| enabled(fix)) {
-        let Kind::Win32ProgramAtLoad {
-            program,
-            size,
-            code,
-        } = fix.kind
-        else {
-            continue;
-        };
-        if bytes.len() != size || !is_program(path, program, None, &|_| false) {
-            continue;
-        }
-        let Some(places) = win32_places(bytes, code) else {
+        let matched = fix.win32_builds().find_map(|build| {
+            if bytes.len() != build.size || !is_program(path, build.program, None, &|_| false) {
+                return None;
+            }
+            Some((win32_places(bytes, build.code)?, build))
+        });
+        let Some((places, build)) = matched else {
             continue;
         };
         if found.is_empty() {
@@ -4216,9 +4268,17 @@ pub fn patch_win32(
         for (i, new) in places {
             patched[i..i + new.len()].copy_from_slice(new);
         }
-        found.push(fix);
+        found.push((fix, build));
     }
     (!found.is_empty()).then_some((found, patched))
+}
+
+/// Whether `fix` is for a Win32 program or DLL of the name of `path`, but
+/// patches none of its builds in `bytes`, the file there.
+fn misses_win32(fix: &'static Fix, path: &str, bytes: &[u8]) -> bool {
+    fix.win32_builds()
+        .any(|build| is_program(path, build.program, None, &|_| false))
+        && patch_win32(path, bytes, |other| std::ptr::eq(other, fix)).is_none()
 }
 
 /// Where the Win32 file `bytes` gets each patch of `code`, whose pieces
@@ -4249,15 +4309,10 @@ pub fn library_misses(
     bytes: &[u8],
     enabled: impl Fn(&Fix) -> bool,
 ) -> Vec<&'static Fix> {
-    let misses = |fix: &&'static Fix| match fix.kind {
-        Kind::Win32ProgramAtLoad { program, .. } => {
-            enabled(fix)
-                && is_program(path, program, None, &|_| false)
-                && patch_win32(path, bytes, |other| other.name == fix.name).is_none()
-        }
-        _ => false,
-    };
-    FIXES.iter().filter(misses).collect()
+    FIXES
+        .iter()
+        .filter(|fix| enabled(fix) && misses_win32(fix, path, bytes))
+        .collect()
 }
 
 /// The fix of [`Kind::Win32ProgramAfterDecrypt`] for the Win32 program file
@@ -4481,6 +4536,7 @@ mod tests {
             | Kind::DosProgramAtLoad { .. }
             | Kind::FileAtRead { .. }
             | Kind::Win32ProgramAtLoad { .. }
+            | Kind::Win32BuildsAtLoad(_)
             | Kind::Win32ProgramAfterDecrypt { .. }
             | Kind::Shims { .. }
             | Kind::Win16ProgramAtLoad { .. } => None,
@@ -4498,6 +4554,7 @@ mod tests {
             Kind::FileAtRead { code, .. }
             | Kind::Win32ProgramAtLoad { code, .. }
             | Kind::Win32ProgramAfterDecrypt { code, .. } => vec![(fix, code)],
+            Kind::Win32BuildsAtLoad(builds) => builds.iter().map(|b| (fix, b.code)).collect(),
             Kind::Win16ProgramAtLoad { patches, .. } => {
                 patches.iter().map(|p| (fix, p.code)).collect()
             }
@@ -4792,9 +4849,9 @@ mod tests {
     #[test]
     fn only_memory_fixes_have_data() {
         // `Kind::DosProgramAtLoad`, `Kind::FileAtRead`,
-        // `Kind::Win32ProgramAtLoad` and `Kind::Win32ProgramAfterDecrypt`
-        // patch files and images, which never apply `CodePatch::data`: data
-        // listed there would do nothing.
+        // `Kind::Win32ProgramAtLoad`, `Kind::Win32BuildsAtLoad` and
+        // `Kind::Win32ProgramAfterDecrypt` patch files and images, which
+        // never apply `CodePatch::data`: data listed there would do nothing.
         for fix in FIXES {
             let files: Vec<&CodePatch> = match fix.kind {
                 Kind::DosProgramAtLoad { programs, .. } => {
@@ -4803,6 +4860,7 @@ mod tests {
                 Kind::FileAtRead { code, .. }
                 | Kind::Win32ProgramAtLoad { code, .. }
                 | Kind::Win32ProgramAfterDecrypt { code, .. } => vec![code],
+                Kind::Win32BuildsAtLoad(builds) => builds.iter().map(|b| b.code).collect(),
                 Kind::Win16ProgramAtLoad { patches, .. } => {
                     patches.iter().map(|p| p.code).collect()
                 }
@@ -4958,24 +5016,23 @@ mod tests {
     fn patches_a_win32_program_as_it_loads() {
         let win32: Vec<_> = FIXES
             .iter()
-            .filter_map(|fix| match fix.kind {
-                Kind::Win32ProgramAtLoad {
-                    program,
-                    size,
-                    code,
-                } => Some((fix, program, size, code)),
-                _ => None,
-            })
+            .flat_map(|fix| fix.win32_builds().map(move |build| (fix, build)))
             .collect();
         assert!(!win32.is_empty());
-        for (fix, program, size, code) in win32 {
+        for (fix, build) in win32 {
+            let Win32Build {
+                program,
+                size,
+                code,
+                ..
+            } = build;
             let bytes = win32_file(code, size);
             let path = format!("C:\\GAME\\{}", program.to_ascii_lowercase());
             let headers = rust_dos_pe::Headers::parse(&bytes).unwrap();
             let offset = |rva: usize| rva - 0x1000 + headers.sections[0].raw_offset as usize;
             let (found, patched) = patch_win32(&path, &bytes, |_| true).unwrap();
-            let found: Vec<_> = found.iter().map(|fix| fix.name).collect();
-            assert_eq!(found, [fix.name]);
+            let found: Vec<_> = found.iter().map(|(fix, b)| (fix.name, b.build)).collect();
+            assert_eq!(found, [(fix.name, build.build)]);
             assert_eq!(patched.len(), bytes.len());
             for (old, new) in code.patches {
                 let at = offset(old.at);
@@ -5000,6 +5057,32 @@ mod tests {
         }
     }
 
+    /// A fix that took the place of others still has their names, in the
+    /// lists and in a save state, for each of its builds.
+    #[test]
+    fn an_old_name_means_the_fix_that_took_its_place() {
+        for &(old, now) in OLD_NAMES {
+            let fix = by_name(old).unwrap();
+            assert_eq!(fix.name, now);
+            assert!(FIXES.iter().all(|fix| fix.name != old), "{old}");
+            let list = [old.to_string()];
+            assert!(enabled(fix, true, Some(&list), &[]));
+            assert!(!enabled(fix, true, None, &list));
+            for build in fix.win32_builds() {
+                let path = format!("C:\\GAME\\{}", build.program);
+                let mut bytes = win32_file(build.code, build.size);
+                let only = |f: &Fix| enabled(f, true, Some(&list), &[]);
+                assert!(patch_win32(&path, &bytes, only).is_some());
+                let listed = |bytes: &[u8]| {
+                    listed_misses(Start::Win32, &path, bytes, |_| false, &list).len()
+                };
+                assert_eq!(listed(&bytes), 0);
+                bytes.push(0);
+                assert_eq!(listed(&bytes), 1);
+            }
+        }
+    }
+
     /// A file with the code of one of its fixes and not the other's gets
     /// the one, and the log can name the other.
     #[test]
@@ -5018,7 +5101,7 @@ mod tests {
             let bytes = win32_file(code, size);
             let path = format!("C:\\GAME\\{program}");
             let (found, _) = patch_win32(&path, &bytes, |_| true).unwrap();
-            assert_eq!(names(found), [own]);
+            assert_eq!(names(found.iter().map(|(fix, _)| *fix).collect()), [own]);
             assert_eq!(names(library_misses(&path, &bytes, |_| true)), [other]);
             let off = [other.to_string()];
             let on = |f: &Fix| enabled(f, true, None, &off);
@@ -5033,23 +5116,24 @@ mod tests {
     /// would notice that the other changes what it checks or patches.
     #[test]
     fn fixes_for_one_win32_file_do_not_overlap() {
-        let mut files: Vec<(&str, usize, &str, &CodePatch)> = Vec::new();
+        let mut files: Vec<(&str, Win32Build)> = Vec::new();
         let mut shared = 0;
-        for fix in FIXES {
-            let Kind::Win32ProgramAtLoad {
-                program,
-                size,
-                code,
-            } = fix.kind
-            else {
-                continue;
-            };
+        let all = FIXES
+            .iter()
+            .flat_map(|fix| fix.win32_builds().map(move |build| (fix, build)));
+        for (fix, file) in all {
             let range = |b: &Bytes| b.at..b.at + b.bytes.len();
-            for &(other_program, other_size, other, other_code) in &files {
-                if other_size != size || !other_program.eq_ignore_ascii_case(program) {
+            for &(other, other_file) in &files {
+                if (other_file.program, other_file.size) != (file.program, file.size) {
+                    continue;
+                }
+                // Two builds can have one name and size, and no file is both.
+                let (build, other_build) = (file.build, other_file.build);
+                if !build.is_empty() && !other_build.is_empty() && build != other_build {
                     continue;
                 }
                 shared += 1;
+                let (code, other_code) = (file.code, other_file.code);
                 for (a, b) in [(code, other_code), (other_code, code)] {
                     for (old, _) in a.patches {
                         let old = range(old);
@@ -5063,7 +5147,7 @@ mod tests {
                     }
                 }
             }
-            files.push((program, size, fix.name, code));
+            files.push((fix.name, file));
         }
         assert!(shared > 0, "Messiah's two are for one file");
     }
