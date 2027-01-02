@@ -50,7 +50,6 @@ const SELECT_OBJECT: u16 = 0x012D;
 const DELETE_OBJECT: u16 = 0x01F0;
 const CREATE_REGION: u16 = 0x06FF;
 const PAT_BLT: u16 = 0x061D;
-const STRETCH_BLT: u16 = 0x0B41;
 const MFCOMMENT: u32 = 15;
 const DT_METAFILE: u32 = 5;
 const TECHNOLOGY: u32 = 2;
@@ -283,16 +282,12 @@ fn blt(cpu: &mut Cpu, args: &[u32], function: u16) -> Option<u32> {
     let rop = args[args.len() - 1];
     let mut params = words_of(rop).to_vec();
     params.extend(args[6..args.len() - 1].iter().rev().map(|&v| low(v)));
-    // Windows 98 SE records a source DC's bitmap for an operation that has
-    // no source, too ("record" in fixtures/probe-patblt-negative).
-    let source = (args[5] != 0).then(|| dib_of_dc(cpu, args[5])).flatten();
-    if let Some(source) = source {
+    if draw::uses_source((rop >> 16) as u8) {
+        let Some(source) = dib_of_dc(cpu, args[5]) else {
+            return Some(FALSE);
+        };
         params.extend(args[1..5].iter().rev().map(|&v| low(v)));
         params.extend(source);
-    } else if draw::uses_source((rop >> 16) as u8) || function == STRETCH_BLT {
-        // StretchBlt needs a source DC for every operation: without one
-        // Windows 98 SE gives back 0 and makes no record.
-        return Some(FALSE);
     } else {
         // A word that means nothing, then the rectangle.
         params.push(0);
@@ -701,7 +696,7 @@ recorded! {
         Some(TRUE)
     };
     bit_blt: draw::bit_blt_api => |cpu, a| blt(cpu, a, 0x0940);
-    stretch_blt: draw::stretch_blt_api => |cpu, a| blt(cpu, a, STRETCH_BLT);
+    stretch_blt: draw::stretch_blt_api => |cpu, a| blt(cpu, a, 0x0B41);
     stretch_di_bits: bitmap::stretch_di_bits => |cpu, a| stretch_dib(cpu, a);
     set_di_bits_to_device: bitmap::set_di_bits_to_device => |cpu, a| dib_to_device(cpu, a);
     set_pixel: draw::set_pixel => |cpu, a| pixel(cpu, a);

@@ -686,7 +686,16 @@ impl Player {
         }
         let [x, y, w, h] = dst;
         if !draw::uses_source((rop >> 16) as u8) {
-            return done(draw::pat_blt(cpu, &[self.hdc, x, y, w, h, rop]));
+            // A PatBlt's record of negative size draws the pixels that
+            // the call does ("enhanced metafile" in
+            // fixtures/probe-patblt-negative). One with a bitmap wasn't
+            // probed.
+            let how = match dword(record, dib) {
+                None | Some(0) => draw::BlitFrom::Before,
+                _ => draw::BlitFrom::Mirrored,
+            };
+            let dst = dst.map(|v| v as i32);
+            return Some(draw::blit(cpu, self.hdc, dst, how, rop));
         }
         let (info, bits) = self.dib(cpu, record, dib, usage, None)?;
         let height = bitmap::read_info(cpu, info, usage, self.hdc)?.abs_height();

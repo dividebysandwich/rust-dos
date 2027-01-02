@@ -288,45 +288,6 @@ impl Player {
         self.put(cpu, 0, &wide)
     }
 
-    /// A BITBLT or STRETCHBLT record with a bitmap, the DIB from word `at`
-    /// of `p`. For an operation that has no source the bitmap counts as a
-    /// source DC's all the same ("BitBlt with a source DC in a metafile"
-    /// and "played StretchBlt from twice the size past the source" in
-    /// fixtures/probe-patblt-negative).
-    fn blit(
-        &self,
-        cpu: &mut Cpu,
-        hdc: u32,
-        (p, at): (&[u16], usize),
-        (to, from): ([u32; 4], [u32; 4]),
-        rop: u32,
-    ) {
-        let Some((info, bits)) = self.dib(cpu, p, at, 0) else {
-            return;
-        };
-        if !super::draw::uses_source((rop >> 16) as u8) {
-            let size = if cpu.bus.guest_read_32(info) == 12 {
-                let word = |cpu: &mut Cpu, at| i32::from(cpu.bus.guest_read_16(info + at));
-                (word(cpu, 4), word(cpu, 6))
-            } else {
-                let long = |cpu: &mut Cpu, at| cpu.bus.guest_read_32(info + at) as i32;
-                (long(cpu, 4), long(cpu, 8).wrapping_abs())
-            };
-            let unread = super::draw::Unread {
-                rect: from.map(|v| v as i32),
-                origin: (0, 0),
-                size: Some(size),
-                section: false,
-            };
-            super::draw::fill_beside(cpu, hdc, to.map(|v| v as i32), unread, rop);
-            return;
-        }
-        let [x, y, w, h] = to;
-        let [xs, ys, ws, hs] = from;
-        let args = [hdc, x, y, w, h, xs, ys, ws, hs, bits, info, 0, rop];
-        super::bitmap::play_di_bits(cpu, &args);
-    }
-
     /// A DIB that starts at `p[from]`: its BITMAPINFO and its bits, put
     /// in the scratch memory.
     /// `usage` says whether its colors are palette indices.
@@ -539,14 +500,13 @@ impl Player {
                     }
                 };
             }
-            // BitBlt and StretchBlt without a source DC. Windows records no
-            // such StretchBlt (`record::blt`), and one from elsewhere
-            // draws nothing on Windows 98 SE ("played a StretchBlt record
-            // made by hand" in fixtures/probe-patblt-negative).
+            // BitBlt and StretchBlt without a source.
             0x0940 if p.len() == 9 => {
                 draw::pat_blt(cpu, &[hdc, s(8), s(7), s(6), s(5), dword(0)]);
             }
-            0x0B41 if p.len() == 11 => {}
+            0x0B41 if p.len() == 11 => {
+                draw::pat_blt(cpu, &[hdc, s(10), s(9), s(8), s(7), dword(0)]);
+            }
             0x0D33 => {
                 let usage = w(0) as u32;
                 if let Some((info, bits)) = self.dib(cpu, p, 9, usage) {
@@ -582,14 +542,48 @@ impl Player {
                 }
             }
             0x0B41 => {
-                let to = [s(9), s(8), s(7), s(6)];
-                let from = [s(5), s(4), s(3), s(2)];
-                self.blit(cpu, hdc, (p, 10), (to, from), dword(0));
+                if let Some((info, bits)) = self.dib(cpu, p, 10, 0) {
+                    bitmap::play_di_bits(
+                        cpu,
+                        &[
+                            hdc,
+                            s(9),
+                            s(8),
+                            s(7),
+                            s(6),
+                            s(5),
+                            s(4),
+                            s(3),
+                            s(2),
+                            bits,
+                            info,
+                            0,
+                            dword(0),
+                        ],
+                    );
+                }
             }
             0x0940 => {
-                let to = [s(7), s(6), s(5), s(4)];
-                let from = [s(3), s(2), s(5), s(4)];
-                self.blit(cpu, hdc, (p, 8), (to, from), dword(0));
+                if let Some((info, bits)) = self.dib(cpu, p, 8, 0) {
+                    bitmap::play_di_bits(
+                        cpu,
+                        &[
+                            hdc,
+                            s(7),
+                            s(6),
+                            s(5),
+                            s(4),
+                            s(3),
+                            s(2),
+                            s(5),
+                            s(4),
+                            bits,
+                            info,
+                            0,
+                            dword(0),
+                        ],
+                    );
+                }
             }
             0x0521 => {
                 let count = w(0) as usize;

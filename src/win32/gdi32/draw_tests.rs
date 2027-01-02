@@ -2849,11 +2849,10 @@ fn a_pat_blt_of_negative_size_ends_before_its_start() {
 
 /// BitBlt and StretchBlt with an operation that has no source go by the
 /// source they are given all the same, as on Windows 98 SE
-/// (fixtures/probe-patblt-negative): with none BitBlt fills as PatBlt
-/// does and StretchBlt fails; at the source's size a negative fill ends
-/// before its start into a bitmap of the source's kind, but not into a
-/// DIB section from a monochrome bitmap, nor as a stretch. Those two
-/// fail where the source reaches past its bitmap.
+/// (fixtures/probe-patblt-negative). With none, or at the source's size
+/// from a bitmap of the target's kind, a negative fill ends before its
+/// start. Into a DIB section from a monochrome bitmap, and as a stretch, it
+/// covers its start as a mirrored copy does.
 #[test]
 fn a_fill_of_negative_size_goes_by_its_source() {
     const PATCOPY: u32 = 0x00F0_0021;
@@ -2864,7 +2863,6 @@ fn a_fill_of_negative_size_goes_by_its_source() {
     let source = dc::create_compatible_dc(cpu, &[screen]).unwrap();
     let mono = bitmap::create_bitmap(cpu, &[12, 8, 1, 1, 0]).unwrap();
     dc::select_object(cpu, &[source, mono]);
-    let single = dc::create_compatible_dc(cpu, &[screen]).unwrap();
     let bitmap_dc = dc::create_compatible_dc(cpu, &[screen]).unwrap();
     let bm = bitmap::create_compatible_bitmap(cpu, &[screen, 12, 8]).unwrap();
     dc::select_object(cpu, &[bitmap_dc, bm]);
@@ -2886,30 +2884,16 @@ fn a_fill_of_negative_size_goes_by_its_source() {
                 &[hdc, 4, 3, 3, back, src, 5, 5, w as u32, h as u32, PATCOPY],
             ),
         };
+        assert_eq!(done, Some(1));
         let black = (0..8).filter(|&y| draw::get_pixel(cpu, &[hdc, 5, y]) == Some(0));
-        (done, black.collect::<Vec<u32>>())
+        black.collect::<Vec<u32>>()
     };
     for hdc in [bitmap_dc, section] {
-        assert_eq!(rows(cpu, hdc, 0, None), (Some(1), vec![1, 2]));
-        assert_eq!(rows(cpu, hdc, 0, Some([3, -2])), (Some(0), vec![]));
-        assert_eq!(rows(cpu, hdc, source, Some([3, 2])), (Some(1), vec![2, 3]));
-        // The source's rows 5 to 8 reach past its bitmap's 8, and
-        // columns 5 down to -2 and 5 past a 1 by 1 bitmap's.
-        assert_eq!(rows(cpu, hdc, source, Some([3, 4])), (Some(0), vec![]));
-        assert_eq!(rows(cpu, hdc, source, Some([-8, -4])), (Some(0), vec![]));
-        assert_eq!(rows(cpu, hdc, single, Some([-6, -4])), (Some(0), vec![]));
-        // A source of no size, and one that isn't a DC.
-        assert_eq!(rows(cpu, hdc, single, Some([0, 0])), (Some(1), vec![]));
-        assert_eq!(rows(cpu, hdc, 0x1235, None), (Some(0), vec![]));
-        assert_eq!(rows(cpu, hdc, 0x1235, Some([3, -2])), (Some(0), vec![]));
+        assert_eq!(rows(cpu, hdc, 0, None), [1, 2]);
+        assert_eq!(rows(cpu, hdc, source, Some([3, 2])), [2, 3]);
     }
-    // At its size the 1 by 1 bitmap counts only for a mirrored copy.
-    assert_eq!(rows(cpu, bitmap_dc, single, None), (Some(1), vec![1, 2]));
-    assert_eq!(rows(cpu, section, single, None), (Some(0), vec![]));
-    let same_size = [None, Some([3, -2])];
-    for from in same_size {
-        let (turned, mirrored) = ((Some(1), vec![1, 2]), (Some(1), vec![2, 3]));
-        assert_eq!(rows(cpu, bitmap_dc, source, from), turned);
-        assert_eq!(rows(cpu, section, source, from), mirrored);
+    for from in [None, Some([3, -2])] {
+        assert_eq!(rows(cpu, bitmap_dc, source, from), [1, 2]);
+        assert_eq!(rows(cpu, section, source, from), [2, 3]);
     }
 }

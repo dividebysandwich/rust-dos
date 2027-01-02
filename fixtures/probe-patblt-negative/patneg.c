@@ -51,7 +51,7 @@ static void show(HDC dc, const char *what, const char *name, BOOL done)
                 n++;
             }
     wsprintf(line, "%s: %s: returns %d, columns %s rows %s pixels %d", (LPSTR)what,
-             (LPSTR)name, done != 0, (LPSTR)cols, (LPSTR)rows, n);
+             (LPSTR)name, (int)done, (LPSTR)cols, (LPSTR)rows, n);
     say(line);
 }
 
@@ -240,6 +240,7 @@ static void sources(HDC dc, const char *what, HDC src, const char *from)
     static const struct {
         int scale, stretch, x, y, sw, sh;
         const char *name;
+        int source_scale;
     } c[] = {
         {1, 0, 5, 5, 0, 0, "BitBlt"},
         {1, 0, 11, 7, 0, 0, "BitBlt past the source"},
@@ -254,6 +255,9 @@ static void sources(HDC dc, const char *what, HDC src, const char *from)
         {-1, 0, 11, 7, 0, 0, "BitBlt to a flipped target past the source"},
         {-1, 1, 5, 5, 1, 1, "StretchBlt to a flipped target"},
         {-1, 1, 11, 7, 1, 1, "StretchBlt to a flipped target past the source"},
+        {1, 0, 2, 2, 0, 0, "BitBlt from a source scaled by 2", 2},
+        {1, 0, 2, 2, 0, 0, "BitBlt from a flipped source", -1},
+        {2, 0, 2, 2, 0, 0, "BitBlt with both scaled by 2", 2},
     };
     char name[140];
     int i, k;
@@ -261,17 +265,20 @@ static void sources(HDC dc, const char *what, HDC src, const char *from)
     for (k = 0; k < sizeof c / sizeof c[0]; k++)
         for (i = 0; i < 4; i++) {
             int w = i & 1 ? -2 : 2, h = i & 2 ? -1 : 1;
-            int save = SaveDC(dc);
+            int save = SaveDC(dc), saved = SaveDC(src);
             BOOL done;
 
             clear(dc);
             map(dc, c[k].scale);
+            if (c[k].source_scale)
+                map(src, c[k].source_scale);
             SelectObject(dc, GetStockObject(BLACK_BRUSH));
             if (c[k].stretch)
                 done = StretchBlt(dc, 3, 2, w, h, src, c[k].x, c[k].y,
                                   w * c[k].sw, h * c[k].sh, PATCOPY);
             else
                 done = BitBlt(dc, 3, 2, w, h, src, c[k].x, c[k].y, PATCOPY);
+            RestoreDC(src, saved);
             RestoreDC(dc, save);
             wsprintf(name, "%s: %s 3,2 %dx%d", (LPSTR)from, (LPSTR)c[k].name,
                      w, h);
@@ -279,9 +286,9 @@ static void sources(HDC dc, const char *what, HDC src, const char *from)
         }
 }
 
-/* The same from a monochrome bitmap, from a memory DC's own 1 by 1 bitmap
- * and, in the Win32 build, from a 24-bit DIB section; then with a source
- * handle that isn't a DC. */
+/* The same from a memory DC's own 1 by 1 bitmap, a monochrome bitmap, one
+ * of the screen's format and, in the Win32 build, a 24-bit DIB section;
+ * then with a source handle that isn't a DC. */
 static void more(HDC dc, const char *what)
 {
     HDC src = CreateCompatibleDC(dc);
@@ -294,6 +301,16 @@ static void more(HDC dc, const char *what)
     sources(dc, what, src, "from mono");
     SelectObject(src, old);
     DeleteObject(bm);
+    {
+        HDC screen = GetDC(0);
+
+        bm = CreateCompatibleBitmap(screen, W, H);
+        ReleaseDC(0, screen);
+        old = SelectObject(src, bm);
+        sources(dc, what, src, "from screen-format");
+        SelectObject(src, old);
+        DeleteObject(bm);
+    }
 #ifdef _WIN32
     {
         BITMAPINFO bi;
@@ -407,6 +424,80 @@ static void records(HDC dc)
 }
 #endif
 
+/* BitBlt and StretchBlt with the other operations that have no source, and
+ * PatBlt and BitBlt through more mappings: a scale of 2, and
+ * MM_LOENGLISH, which counts its rows upwards, to the same pixels. */
+static void rest(HDC dc, const char *what)
+{
+    static const char *const calls[] = {
+        "BitBlt with no source DC", "BitBlt with a source DC",
+        "StretchBlt at the source's size",
+    };
+    HBITMAP bm = CreateBitmap(W, H, 1, 1, NULL), old;
+    HDC mem = CreateCompatibleDC(dc);
+    char name[140];
+    int i, r, call;
+
+    old = SelectObject(mem, bm);
+    for (r = 1; r < 4; r++)
+        for (call = 0; call < 3; call++)
+            for (i = 0; i < 4; i++) {
+                int w = i & 1 ? -3 : 3, h = i & 2 ? -2 : 2;
+                HBRUSH was = SelectObject(dc, GetStockObject(WHITE_BRUSH));
+                BOOL done;
+
+                clear(dc);
+                if (call == 2)
+                    done = StretchBlt(dc, 4, 3, w, h, mem, 5, 5, w, h,
+                                      rops[r].rop);
+                else
+                    done = BitBlt(dc, 4, 3, w, h, call ? mem : NULL, 5, 5,
+                                  rops[r].rop);
+                SelectObject(dc, was);
+                wsprintf(name, "%s %s 4,3 %dx%d", (LPSTR)calls[call],
+                         (LPSTR)rops[r].name, w, h);
+                show(dc, what, name, done);
+            }
+    for (r = 0; r < 2; r++)
+        for (call = 0; call < 2; call++)
+            for (i = 0; i < 4; i++) {
+                int w = i & 1 ? -3 : 3, h = i & 2 ? -2 : 2;
+                int save = SaveDC(dc);
+                POINT p[2];
+                BOOL done;
+
+                clear(dc);
+                SelectObject(dc, GetStockObject(BLACK_BRUSH));
+                if (r) {
+                    SetMapMode(dc, MM_LOENGLISH);
+                    p[0].x = 4;
+                    p[0].y = 3;
+                    p[1].x = 4 + w;
+                    p[1].y = 3 + h;
+                    DPtoLP(dc, p, 2);
+                } else {
+                    map(dc, 2);
+                    p[0].x = 3;
+                    p[0].y = 2;
+                    p[1].x = 3 + w;
+                    p[1].y = 2 + h;
+                }
+                done = call ? BitBlt(dc, p[0].x, p[0].y, p[1].x - p[0].x,
+                                     p[1].y - p[0].y, NULL, 0, 0, PATCOPY)
+                            : PatBlt(dc, p[0].x, p[0].y, p[1].x - p[0].x,
+                                     p[1].y - p[0].y, PATCOPY);
+                RestoreDC(dc, save);
+                wsprintf(name, "%s %s %dx%d",
+                         (LPSTR)(call ? "BitBlt with no source DC" : "PatBlt"),
+                         (LPSTR)(r ? "in MM_LOENGLISH 4,3"
+                                   : "scaled by 2 3,2"), w, h);
+                show(dc, what, name, done);
+            }
+    SelectObject(mem, old);
+    DeleteDC(mem);
+    DeleteObject(bm);
+}
+
 static void target(HDC dc, const char *what)
 {
     char name[80];
@@ -463,6 +554,7 @@ static void target(HDC dc, const char *what)
 
     others(dc, what);
     more(dc, what);
+    rest(dc, what);
     DeleteObject(brush);
 }
 

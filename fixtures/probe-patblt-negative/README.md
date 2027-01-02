@@ -25,10 +25,13 @@ a monochrome one and a 24-bit DIB section. The calls are:
 - PatBlt, and BitBlt and StretchBlt with and without a source DC, played
   from a metafile, and in the Win32 build PatBlt from an enhanced one;
 - BitBlt and StretchBlt with a source DC again, from a memory DC's own
-  1 by 1 bitmap, a monochrome bitmap and, in the Win32 build, a 24-bit
-  DIB section: inside it and past its edge, at its size, from twice the
-  size and from no size, and into a target scaled by 2 or flipped;
-- both with a source that isn't a DC.
+  1 by 1 bitmap, a monochrome bitmap, one of the screen's format and, in
+  the Win32 build, a 24-bit DIB section: inside it and past its edge, at
+  its size, from twice the size and from no size, and with the target, the
+  source or both scaled by 2 or flipped;
+- both with a source that isn't a DC;
+- BitBlt and StretchBlt with BLACKNESS, DSTINVERT and PATINVERT;
+- PatBlt, and BitBlt without a source DC, scaled by 2 and in MM_LOENGLISH.
 
 The `record` lines, of the Win32 build, have what BitBlt and StretchBlt
 with BLACKNESS return on a metafile DC, the words of the records they make
@@ -48,44 +51,41 @@ main's at 10fee1159. `results-rust-dos-branch.txt` and
 `results-16-rust-dos-branch.txt` are from the branch that corrected these
 blits.
 
+On Windows 98 SE:
+
 - PatBlt of a negative size covers the pixels before its start, without
   the start: at 4 with width -3 columns 1 to 3. A mapping that flips an
   axis turns a positive size round the same way, and a negative one back.
-  This is the same for every operation and target.
+  This is the same for every operation, target and mapping.
 - FillRect, InvertRect, and BitBlt without a source DC do the same, and
-  so do PatBlt and that BitBlt from a metafile.
+  so do PatBlt and that BitBlt from a metafile, and PatBlt from an
+  enhanced one.
 - With a source DC, BitBlt and StretchBlt go by the source, though the
-  operation reads nothing from it:
-  - At the source's size in device pixels, they do the same as PatBlt
-    from a bitmap to the window and to both kinds of bitmap, and from the
-    DIB section into the DIB section, wherever the source lies.
-  - Between a DIB section and one of the others, a negative size is a
-    mirrored copy. It covers the start pixel and those before it: at 4
-    with width -3 columns 2 to 4.
-  - At another size, which a mapping that scales or flips the target makes
-    too, a blit is a stretch. A negative size covers the start pixel as in
-    a mirrored copy.
-  - A mirrored copy and a stretch fail where the source reaches past a
-    bitmap that isn't a DIB section, whichever way it runs.
-  - From a source of no size they draw nothing and return 1.
-- StretchBlt without a source DC returns 0, draws nothing and leaves the
-  last error as it was. So do both with a source that isn't a DC.
-- On a metafile DC, BitBlt and StretchBlt with a source DC record its
-  bitmap, and the record plays as the call from a bitmap of that kind
-  draws. BitBlt without one makes a record without a bitmap. StretchBlt
-  without one returns 0 and makes no record, and such a record made by
-  hand draws nothing.
+  operation reads nothing from it. At the source's size in device pixels
+  they fill as PatBlt does, from a bitmap to the window and to both kinds
+  of bitmap, and from the DIB section into the DIB section.
+- Between a DIB section and one of the others, and at another size than
+  the source's, a negative size counts as a mirrored copy. It covers the
+  start pixel and those before it: at 4 with width -3 columns 2 to 4.
+- Such a mirrored copy or stretch fails where the source reaches past a
+  bitmap that isn't a DIB section, and draws nothing from a source of no
+  size. StretchBlt without a source DC fails, and so do both with a source
+  that isn't a DC. On a metafile DC a source DC's bitmap is recorded, and
+  StretchBlt without one makes no record.
 
 One form of the probe also had sources of twice the size that lie outside
 the bitmap on one side only. Windows 98 SE closed the program with an
-illegal operation in those from the monochrome bitmap to the window, and
-from the 1 by 1 bitmap one of 16 such stretches drew: mirrored both ways
-from 5,0. They aren't in the probe, and rust-dos fails all of them.
+illegal operation there, from the monochrome bitmap to the window, so they
+aren't in the probe.
 
-The branch gives the same lines except for the first, since its screen
-had 32 bits a pixel, and those of the enhanced metafile and of the 16-bit
-program's metafiles: CreateEnhMetaFile and the 16-bit CreateMetaFile give
-it no metafile to record in.
+The branch covers the pixels that Windows 98 SE covers wherever Windows
+draws, but for a fill recorded with a source DC in a metafile that plays
+into the DIB section. Of the 1,739 lines of the Win32 build and 1,089 of
+the Win16 one, main differs in 948 and 716 and the branch in 413 and 301.
+What is left are the last point's calls, where the built-in GDI draws and
+Windows doesn't, the words of the records, and eight return values of 2
+(#5822), the screen's depth in the first line, and the metafiles that the
+built-in Windows doesn't make: the enhanced one and the 16-bit program's.
 
 ## Building and running
 

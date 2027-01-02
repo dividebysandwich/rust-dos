@@ -172,6 +172,18 @@ window: 1 by 1: StretchBlt to a flipped target past the source 3,2 2x1: returns 
 window: 1 by 1: StretchBlt to a flipped target past the source 3,2 -2x1: returns 0, columns ............ rows ........ pixels 0
 window: 1 by 1: StretchBlt to a flipped target past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
 window: 1 by 1: StretchBlt to a flipped target past the source 3,2 -2x-1: returns 0, columns ............ rows ........ pixels 0
+window: 1 by 1: BitBlt from a source scaled by 2 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+window: 1 by 1: BitBlt from a source scaled by 2 3,2 -2x1: returns 0, columns ............ rows ........ pixels 0
+window: 1 by 1: BitBlt from a source scaled by 2 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+window: 1 by 1: BitBlt from a source scaled by 2 3,2 -2x-1: returns 0, columns ............ rows ........ pixels 0
+window: 1 by 1: BitBlt from a flipped source 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+window: 1 by 1: BitBlt from a flipped source 3,2 -2x1: returns 0, columns ............ rows ........ pixels 0
+window: 1 by 1: BitBlt from a flipped source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+window: 1 by 1: BitBlt from a flipped source 3,2 -2x-1: returns 0, columns ............ rows ........ pixels 0
+window: 1 by 1: BitBlt with both scaled by 2 3,2 2x1: returns 1, columns ......####.. rows ....##.. pixels 8
+window: 1 by 1: BitBlt with both scaled by 2 3,2 -2x1: returns 1, columns ..####...... rows ....##.. pixels 8
+window: 1 by 1: BitBlt with both scaled by 2 3,2 2x-1: returns 1, columns ......####.. rows ..##.... pixels 8
+window: 1 by 1: BitBlt with both scaled by 2 3,2 -2x-1: returns 1, columns ..####...... rows ..##.... pixels 8
 window: from mono: BitBlt 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
 window: from mono: BitBlt 3,2 -2x1: returns 1, columns .##......... rows ..#..... pixels 2
 window: from mono: BitBlt 3,2 2x-1: returns 1, columns ...##....... rows .#...... pixels 2
@@ -224,6 +236,82 @@ window: from mono: StretchBlt to a flipped target past the source 3,2 2x1: retur
 window: from mono: StretchBlt to a flipped target past the source 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
 window: from mono: StretchBlt to a flipped target past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
 window: from mono: StretchBlt to a flipped target past the source 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+window: from mono: BitBlt from a source scaled by 2 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+window: from mono: BitBlt from a source scaled by 2 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+window: from mono: BitBlt from a source scaled by 2 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+window: from mono: BitBlt from a source scaled by 2 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+window: from mono: BitBlt from a flipped source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+window: from mono: BitBlt from a flipped source 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+window: from mono: BitBlt from a flipped source 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+window: from mono: BitBlt from a flipped source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+window: from mono: BitBlt with both scaled by 2 3,2 2x1: returns 1, columns ......####.. rows ....##.. pixels 8
+window: from mono: BitBlt with both scaled by 2 3,2 -2x1: returns 1, columns ..####...... rows ....##.. pixels 8
+window: from mono: BitBlt with both scaled by 2 3,2 2x-1: returns 1, columns ......####.. rows ..##.... pixels 8
+window: from mono: BitBlt with both scaled by 2 3,2 -2x-1: returns 1, columns ..####...... rows ..##.... pixels 8
+window: from screen-format: BitBlt 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+window: from screen-format: BitBlt 3,2 -2x1: returns 1, columns .##......... rows ..#..... pixels 2
+window: from screen-format: BitBlt 3,2 2x-1: returns 1, columns ...##....... rows .#...... pixels 2
+window: from screen-format: BitBlt 3,2 -2x-1: returns 1, columns .##......... rows .#...... pixels 2
+window: from screen-format: BitBlt past the source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+window: from screen-format: BitBlt past the source 3,2 -2x1: returns 1, columns .##......... rows ..#..... pixels 2
+window: from screen-format: BitBlt past the source 3,2 2x-1: returns 1, columns ...##....... rows .#...... pixels 2
+window: from screen-format: BitBlt past the source 3,2 -2x-1: returns 1, columns .##......... rows .#...... pixels 2
+window: from screen-format: StretchBlt at its size 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+window: from screen-format: StretchBlt at its size 3,2 -2x1: returns 1, columns .##......... rows ..#..... pixels 2
+window: from screen-format: StretchBlt at its size 3,2 2x-1: returns 1, columns ...##....... rows .#...... pixels 2
+window: from screen-format: StretchBlt at its size 3,2 -2x-1: returns 1, columns .##......... rows .#...... pixels 2
+window: from screen-format: StretchBlt at its size past the source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+window: from screen-format: StretchBlt at its size past the source 3,2 -2x1: returns 1, columns .##......... rows ..#..... pixels 2
+window: from screen-format: StretchBlt at its size past the source 3,2 2x-1: returns 1, columns ...##....... rows .#...... pixels 2
+window: from screen-format: StretchBlt at its size past the source 3,2 -2x-1: returns 1, columns .##......... rows .#...... pixels 2
+window: from screen-format: StretchBlt from twice the size 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+window: from screen-format: StretchBlt from twice the size 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+window: from screen-format: StretchBlt from twice the size 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+window: from screen-format: StretchBlt from twice the size 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+window: from screen-format: StretchBlt from twice the size past the source 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+window: from screen-format: StretchBlt from twice the size past the source 3,2 -2x1: returns 0, columns ............ rows ........ pixels 0
+window: from screen-format: StretchBlt from twice the size past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+window: from screen-format: StretchBlt from twice the size past the source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+window: from screen-format: StretchBlt from no size 3,2 2x1: returns 1, columns ............ rows ........ pixels 0
+window: from screen-format: StretchBlt from no size 3,2 -2x1: returns 1, columns ............ rows ........ pixels 0
+window: from screen-format: StretchBlt from no size 3,2 2x-1: returns 1, columns ............ rows ........ pixels 0
+window: from screen-format: StretchBlt from no size 3,2 -2x-1: returns 1, columns ............ rows ........ pixels 0
+window: from screen-format: BitBlt to a target scaled by 2 3,2 2x1: returns 1, columns ......####.. rows ....##.. pixels 8
+window: from screen-format: BitBlt to a target scaled by 2 3,2 -2x1: returns 1, columns ...####..... rows ....##.. pixels 8
+window: from screen-format: BitBlt to a target scaled by 2 3,2 2x-1: returns 1, columns ......####.. rows ...##... pixels 8
+window: from screen-format: BitBlt to a target scaled by 2 3,2 -2x-1: returns 1, columns ...####..... rows ...##... pixels 8
+window: from screen-format: BitBlt to a target scaled by 2 past the source 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+window: from screen-format: BitBlt to a target scaled by 2 past the source 3,2 -2x1: returns 1, columns ...####..... rows ....##.. pixels 8
+window: from screen-format: BitBlt to a target scaled by 2 past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+window: from screen-format: BitBlt to a target scaled by 2 past the source 3,2 -2x-1: returns 1, columns ...####..... rows ...##... pixels 8
+window: from screen-format: BitBlt to a flipped target 3,2 2x1: returns 1, columns ....##...... rows ....#... pixels 2
+window: from screen-format: BitBlt to a flipped target 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
+window: from screen-format: BitBlt to a flipped target 3,2 2x-1: returns 1, columns ....##...... rows ....#... pixels 2
+window: from screen-format: BitBlt to a flipped target 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+window: from screen-format: BitBlt to a flipped target past the source 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+window: from screen-format: BitBlt to a flipped target past the source 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
+window: from screen-format: BitBlt to a flipped target past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+window: from screen-format: BitBlt to a flipped target past the source 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+window: from screen-format: StretchBlt to a flipped target 3,2 2x1: returns 1, columns ....##...... rows ....#... pixels 2
+window: from screen-format: StretchBlt to a flipped target 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
+window: from screen-format: StretchBlt to a flipped target 3,2 2x-1: returns 1, columns ....##...... rows ....#... pixels 2
+window: from screen-format: StretchBlt to a flipped target 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+window: from screen-format: StretchBlt to a flipped target past the source 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+window: from screen-format: StretchBlt to a flipped target past the source 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
+window: from screen-format: StretchBlt to a flipped target past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+window: from screen-format: StretchBlt to a flipped target past the source 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+window: from screen-format: BitBlt from a source scaled by 2 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+window: from screen-format: BitBlt from a source scaled by 2 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+window: from screen-format: BitBlt from a source scaled by 2 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+window: from screen-format: BitBlt from a source scaled by 2 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+window: from screen-format: BitBlt from a flipped source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+window: from screen-format: BitBlt from a flipped source 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+window: from screen-format: BitBlt from a flipped source 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+window: from screen-format: BitBlt from a flipped source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+window: from screen-format: BitBlt with both scaled by 2 3,2 2x1: returns 1, columns ......####.. rows ....##.. pixels 8
+window: from screen-format: BitBlt with both scaled by 2 3,2 -2x1: returns 1, columns ..####...... rows ....##.. pixels 8
+window: from screen-format: BitBlt with both scaled by 2 3,2 2x-1: returns 1, columns ......####.. rows ..##.... pixels 8
+window: from screen-format: BitBlt with both scaled by 2 3,2 -2x-1: returns 1, columns ..####...... rows ..##.... pixels 8
 window: from a section: BitBlt 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
 window: from a section: BitBlt 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
 window: from a section: BitBlt 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
@@ -240,11 +328,11 @@ window: from a section: StretchBlt at its size past the source 3,2 2x1: returns 
 window: from a section: StretchBlt at its size past the source 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
 window: from a section: StretchBlt at its size past the source 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
 window: from a section: StretchBlt at its size past the source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
-window: from a section: StretchBlt from twice the size 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+window: from a section: StretchBlt from twice the size 3,2 2x1: returns 2, columns ...##....... rows ..#..... pixels 2
 window: from a section: StretchBlt from twice the size 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
 window: from a section: StretchBlt from twice the size 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
 window: from a section: StretchBlt from twice the size 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
-window: from a section: StretchBlt from twice the size past the source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+window: from a section: StretchBlt from twice the size past the source 3,2 2x1: returns 2, columns ...##....... rows ..#..... pixels 2
 window: from a section: StretchBlt from twice the size past the source 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
 window: from a section: StretchBlt from twice the size past the source 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
 window: from a section: StretchBlt from twice the size past the source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
@@ -276,8 +364,72 @@ window: from a section: StretchBlt to a flipped target past the source 3,2 2x1: 
 window: from a section: StretchBlt to a flipped target past the source 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
 window: from a section: StretchBlt to a flipped target past the source 3,2 2x-1: returns 1, columns ....##...... rows ....#... pixels 2
 window: from a section: StretchBlt to a flipped target past the source 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+window: from a section: BitBlt from a source scaled by 2 3,2 2x1: returns 2, columns ...##....... rows ..#..... pixels 2
+window: from a section: BitBlt from a source scaled by 2 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+window: from a section: BitBlt from a source scaled by 2 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+window: from a section: BitBlt from a source scaled by 2 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+window: from a section: BitBlt from a flipped source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+window: from a section: BitBlt from a flipped source 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+window: from a section: BitBlt from a flipped source 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+window: from a section: BitBlt from a flipped source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+window: from a section: BitBlt with both scaled by 2 3,2 2x1: returns 2, columns ......####.. rows ....##.. pixels 8
+window: from a section: BitBlt with both scaled by 2 3,2 -2x1: returns 1, columns ...####..... rows ....##.. pixels 8
+window: from a section: BitBlt with both scaled by 2 3,2 2x-1: returns 1, columns ......####.. rows ...##... pixels 8
+window: from a section: BitBlt with both scaled by 2 3,2 -2x-1: returns 1, columns ...####..... rows ...##... pixels 8
 window: BitBlt with a source that isn't a DC, error 1234: returns 0, columns ............ rows ........ pixels 0
 window: StretchBlt with a source that isn't a DC, error 1234: returns 0, columns ............ rows ........ pixels 0
+window: BitBlt with no source DC BLACKNESS 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: BitBlt with no source DC BLACKNESS 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: BitBlt with no source DC BLACKNESS 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: BitBlt with no source DC BLACKNESS 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: BitBlt with a source DC BLACKNESS 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: BitBlt with a source DC BLACKNESS 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: BitBlt with a source DC BLACKNESS 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: BitBlt with a source DC BLACKNESS 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: StretchBlt at the source's size BLACKNESS 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: StretchBlt at the source's size BLACKNESS 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: StretchBlt at the source's size BLACKNESS 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: StretchBlt at the source's size BLACKNESS 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: BitBlt with no source DC DSTINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: BitBlt with no source DC DSTINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: BitBlt with no source DC DSTINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: BitBlt with no source DC DSTINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: BitBlt with a source DC DSTINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: BitBlt with a source DC DSTINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: BitBlt with a source DC DSTINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: BitBlt with a source DC DSTINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: StretchBlt at the source's size DSTINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: StretchBlt at the source's size DSTINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: StretchBlt at the source's size DSTINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: StretchBlt at the source's size DSTINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: BitBlt with no source DC PATINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: BitBlt with no source DC PATINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: BitBlt with no source DC PATINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: BitBlt with no source DC PATINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: BitBlt with a source DC PATINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: BitBlt with a source DC PATINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: BitBlt with a source DC PATINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: BitBlt with a source DC PATINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: StretchBlt at the source's size PATINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: StretchBlt at the source's size PATINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: StretchBlt at the source's size PATINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: StretchBlt at the source's size PATINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: PatBlt scaled by 2 3,2 3x2: returns 1, columns ......###### rows ....#### pixels 24
+window: PatBlt scaled by 2 3,2 -3x2: returns 1, columns ######...... rows ....#### pixels 24
+window: PatBlt scaled by 2 3,2 3x-2: returns 1, columns ......###### rows ####.... pixels 24
+window: PatBlt scaled by 2 3,2 -3x-2: returns 1, columns ######...... rows ####.... pixels 24
+window: BitBlt with no source DC scaled by 2 3,2 3x2: returns 1, columns ......###### rows ....#### pixels 24
+window: BitBlt with no source DC scaled by 2 3,2 -3x2: returns 1, columns ######...... rows ....#### pixels 24
+window: BitBlt with no source DC scaled by 2 3,2 3x-2: returns 1, columns ......###### rows ####.... pixels 24
+window: BitBlt with no source DC scaled by 2 3,2 -3x-2: returns 1, columns ######...... rows ####.... pixels 24
+window: PatBlt in MM_LOENGLISH 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: PatBlt in MM_LOENGLISH 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: PatBlt in MM_LOENGLISH 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: PatBlt in MM_LOENGLISH 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+window: BitBlt with no source DC in MM_LOENGLISH 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+window: BitBlt with no source DC in MM_LOENGLISH 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+window: BitBlt with no source DC in MM_LOENGLISH 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+window: BitBlt with no source DC in MM_LOENGLISH 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
 record: BitBlt without a source DC: call returns 1, error 1234, 48 bytes: 000C 0000 0940 0042 0000 0000 0000 0000 0002 0003 0003 0004 0003 0000 0000
 record: played BitBlt without a source DC: returns 1, columns ....###..... rows ...##... pixels 6
 record: BitBlt with a source DC: call returns 1, error 1234, 126 bytes: 0033 0000 0940 0042 0000 0005 0005 0002 0003 0003 0004 0028 0000 000C 0000 0008 0000 0001 0001 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000
@@ -463,6 +615,18 @@ screen-format: 1 by 1: StretchBlt to a flipped target past the source 3,2 2x1: r
 screen-format: 1 by 1: StretchBlt to a flipped target past the source 3,2 -2x1: returns 0, columns ............ rows ........ pixels 0
 screen-format: 1 by 1: StretchBlt to a flipped target past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
 screen-format: 1 by 1: StretchBlt to a flipped target past the source 3,2 -2x-1: returns 0, columns ............ rows ........ pixels 0
+screen-format: 1 by 1: BitBlt from a source scaled by 2 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+screen-format: 1 by 1: BitBlt from a source scaled by 2 3,2 -2x1: returns 0, columns ............ rows ........ pixels 0
+screen-format: 1 by 1: BitBlt from a source scaled by 2 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+screen-format: 1 by 1: BitBlt from a source scaled by 2 3,2 -2x-1: returns 0, columns ............ rows ........ pixels 0
+screen-format: 1 by 1: BitBlt from a flipped source 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+screen-format: 1 by 1: BitBlt from a flipped source 3,2 -2x1: returns 0, columns ............ rows ........ pixels 0
+screen-format: 1 by 1: BitBlt from a flipped source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+screen-format: 1 by 1: BitBlt from a flipped source 3,2 -2x-1: returns 0, columns ............ rows ........ pixels 0
+screen-format: 1 by 1: BitBlt with both scaled by 2 3,2 2x1: returns 1, columns ......####.. rows ....##.. pixels 8
+screen-format: 1 by 1: BitBlt with both scaled by 2 3,2 -2x1: returns 1, columns ..####...... rows ....##.. pixels 8
+screen-format: 1 by 1: BitBlt with both scaled by 2 3,2 2x-1: returns 1, columns ......####.. rows ..##.... pixels 8
+screen-format: 1 by 1: BitBlt with both scaled by 2 3,2 -2x-1: returns 1, columns ..####...... rows ..##.... pixels 8
 screen-format: from mono: BitBlt 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
 screen-format: from mono: BitBlt 3,2 -2x1: returns 1, columns .##......... rows ..#..... pixels 2
 screen-format: from mono: BitBlt 3,2 2x-1: returns 1, columns ...##....... rows .#...... pixels 2
@@ -515,6 +679,82 @@ screen-format: from mono: StretchBlt to a flipped target past the source 3,2 2x1
 screen-format: from mono: StretchBlt to a flipped target past the source 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
 screen-format: from mono: StretchBlt to a flipped target past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
 screen-format: from mono: StretchBlt to a flipped target past the source 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+screen-format: from mono: BitBlt from a source scaled by 2 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+screen-format: from mono: BitBlt from a source scaled by 2 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+screen-format: from mono: BitBlt from a source scaled by 2 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+screen-format: from mono: BitBlt from a source scaled by 2 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+screen-format: from mono: BitBlt from a flipped source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+screen-format: from mono: BitBlt from a flipped source 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+screen-format: from mono: BitBlt from a flipped source 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+screen-format: from mono: BitBlt from a flipped source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+screen-format: from mono: BitBlt with both scaled by 2 3,2 2x1: returns 1, columns ......####.. rows ....##.. pixels 8
+screen-format: from mono: BitBlt with both scaled by 2 3,2 -2x1: returns 1, columns ..####...... rows ....##.. pixels 8
+screen-format: from mono: BitBlt with both scaled by 2 3,2 2x-1: returns 1, columns ......####.. rows ..##.... pixels 8
+screen-format: from mono: BitBlt with both scaled by 2 3,2 -2x-1: returns 1, columns ..####...... rows ..##.... pixels 8
+screen-format: from screen-format: BitBlt 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+screen-format: from screen-format: BitBlt 3,2 -2x1: returns 1, columns .##......... rows ..#..... pixels 2
+screen-format: from screen-format: BitBlt 3,2 2x-1: returns 1, columns ...##....... rows .#...... pixels 2
+screen-format: from screen-format: BitBlt 3,2 -2x-1: returns 1, columns .##......... rows .#...... pixels 2
+screen-format: from screen-format: BitBlt past the source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+screen-format: from screen-format: BitBlt past the source 3,2 -2x1: returns 1, columns .##......... rows ..#..... pixels 2
+screen-format: from screen-format: BitBlt past the source 3,2 2x-1: returns 1, columns ...##....... rows .#...... pixels 2
+screen-format: from screen-format: BitBlt past the source 3,2 -2x-1: returns 1, columns .##......... rows .#...... pixels 2
+screen-format: from screen-format: StretchBlt at its size 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+screen-format: from screen-format: StretchBlt at its size 3,2 -2x1: returns 1, columns .##......... rows ..#..... pixels 2
+screen-format: from screen-format: StretchBlt at its size 3,2 2x-1: returns 1, columns ...##....... rows .#...... pixels 2
+screen-format: from screen-format: StretchBlt at its size 3,2 -2x-1: returns 1, columns .##......... rows .#...... pixels 2
+screen-format: from screen-format: StretchBlt at its size past the source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+screen-format: from screen-format: StretchBlt at its size past the source 3,2 -2x1: returns 1, columns .##......... rows ..#..... pixels 2
+screen-format: from screen-format: StretchBlt at its size past the source 3,2 2x-1: returns 1, columns ...##....... rows .#...... pixels 2
+screen-format: from screen-format: StretchBlt at its size past the source 3,2 -2x-1: returns 1, columns .##......... rows .#...... pixels 2
+screen-format: from screen-format: StretchBlt from twice the size 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+screen-format: from screen-format: StretchBlt from twice the size 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+screen-format: from screen-format: StretchBlt from twice the size 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+screen-format: from screen-format: StretchBlt from twice the size 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+screen-format: from screen-format: StretchBlt from twice the size past the source 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+screen-format: from screen-format: StretchBlt from twice the size past the source 3,2 -2x1: returns 0, columns ............ rows ........ pixels 0
+screen-format: from screen-format: StretchBlt from twice the size past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+screen-format: from screen-format: StretchBlt from twice the size past the source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+screen-format: from screen-format: StretchBlt from no size 3,2 2x1: returns 1, columns ............ rows ........ pixels 0
+screen-format: from screen-format: StretchBlt from no size 3,2 -2x1: returns 1, columns ............ rows ........ pixels 0
+screen-format: from screen-format: StretchBlt from no size 3,2 2x-1: returns 1, columns ............ rows ........ pixels 0
+screen-format: from screen-format: StretchBlt from no size 3,2 -2x-1: returns 1, columns ............ rows ........ pixels 0
+screen-format: from screen-format: BitBlt to a target scaled by 2 3,2 2x1: returns 1, columns ......####.. rows ....##.. pixels 8
+screen-format: from screen-format: BitBlt to a target scaled by 2 3,2 -2x1: returns 1, columns ...####..... rows ....##.. pixels 8
+screen-format: from screen-format: BitBlt to a target scaled by 2 3,2 2x-1: returns 1, columns ......####.. rows ...##... pixels 8
+screen-format: from screen-format: BitBlt to a target scaled by 2 3,2 -2x-1: returns 1, columns ...####..... rows ...##... pixels 8
+screen-format: from screen-format: BitBlt to a target scaled by 2 past the source 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+screen-format: from screen-format: BitBlt to a target scaled by 2 past the source 3,2 -2x1: returns 1, columns ...####..... rows ....##.. pixels 8
+screen-format: from screen-format: BitBlt to a target scaled by 2 past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+screen-format: from screen-format: BitBlt to a target scaled by 2 past the source 3,2 -2x-1: returns 1, columns ...####..... rows ...##... pixels 8
+screen-format: from screen-format: BitBlt to a flipped target 3,2 2x1: returns 1, columns ....##...... rows ....#... pixels 2
+screen-format: from screen-format: BitBlt to a flipped target 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
+screen-format: from screen-format: BitBlt to a flipped target 3,2 2x-1: returns 1, columns ....##...... rows ....#... pixels 2
+screen-format: from screen-format: BitBlt to a flipped target 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+screen-format: from screen-format: BitBlt to a flipped target past the source 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+screen-format: from screen-format: BitBlt to a flipped target past the source 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
+screen-format: from screen-format: BitBlt to a flipped target past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+screen-format: from screen-format: BitBlt to a flipped target past the source 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+screen-format: from screen-format: StretchBlt to a flipped target 3,2 2x1: returns 1, columns ....##...... rows ....#... pixels 2
+screen-format: from screen-format: StretchBlt to a flipped target 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
+screen-format: from screen-format: StretchBlt to a flipped target 3,2 2x-1: returns 1, columns ....##...... rows ....#... pixels 2
+screen-format: from screen-format: StretchBlt to a flipped target 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+screen-format: from screen-format: StretchBlt to a flipped target past the source 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+screen-format: from screen-format: StretchBlt to a flipped target past the source 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
+screen-format: from screen-format: StretchBlt to a flipped target past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+screen-format: from screen-format: StretchBlt to a flipped target past the source 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+screen-format: from screen-format: BitBlt from a source scaled by 2 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+screen-format: from screen-format: BitBlt from a source scaled by 2 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+screen-format: from screen-format: BitBlt from a source scaled by 2 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+screen-format: from screen-format: BitBlt from a source scaled by 2 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+screen-format: from screen-format: BitBlt from a flipped source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+screen-format: from screen-format: BitBlt from a flipped source 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+screen-format: from screen-format: BitBlt from a flipped source 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+screen-format: from screen-format: BitBlt from a flipped source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+screen-format: from screen-format: BitBlt with both scaled by 2 3,2 2x1: returns 1, columns ......####.. rows ....##.. pixels 8
+screen-format: from screen-format: BitBlt with both scaled by 2 3,2 -2x1: returns 1, columns ..####...... rows ....##.. pixels 8
+screen-format: from screen-format: BitBlt with both scaled by 2 3,2 2x-1: returns 1, columns ......####.. rows ..##.... pixels 8
+screen-format: from screen-format: BitBlt with both scaled by 2 3,2 -2x-1: returns 1, columns ..####...... rows ..##.... pixels 8
 screen-format: from a section: BitBlt 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
 screen-format: from a section: BitBlt 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
 screen-format: from a section: BitBlt 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
@@ -531,11 +771,11 @@ screen-format: from a section: StretchBlt at its size past the source 3,2 2x1: r
 screen-format: from a section: StretchBlt at its size past the source 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
 screen-format: from a section: StretchBlt at its size past the source 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
 screen-format: from a section: StretchBlt at its size past the source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
-screen-format: from a section: StretchBlt from twice the size 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+screen-format: from a section: StretchBlt from twice the size 3,2 2x1: returns 2, columns ...##....... rows ..#..... pixels 2
 screen-format: from a section: StretchBlt from twice the size 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
 screen-format: from a section: StretchBlt from twice the size 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
 screen-format: from a section: StretchBlt from twice the size 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
-screen-format: from a section: StretchBlt from twice the size past the source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+screen-format: from a section: StretchBlt from twice the size past the source 3,2 2x1: returns 2, columns ...##....... rows ..#..... pixels 2
 screen-format: from a section: StretchBlt from twice the size past the source 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
 screen-format: from a section: StretchBlt from twice the size past the source 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
 screen-format: from a section: StretchBlt from twice the size past the source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
@@ -567,8 +807,72 @@ screen-format: from a section: StretchBlt to a flipped target past the source 3,
 screen-format: from a section: StretchBlt to a flipped target past the source 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
 screen-format: from a section: StretchBlt to a flipped target past the source 3,2 2x-1: returns 1, columns ....##...... rows ....#... pixels 2
 screen-format: from a section: StretchBlt to a flipped target past the source 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+screen-format: from a section: BitBlt from a source scaled by 2 3,2 2x1: returns 2, columns ...##....... rows ..#..... pixels 2
+screen-format: from a section: BitBlt from a source scaled by 2 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+screen-format: from a section: BitBlt from a source scaled by 2 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+screen-format: from a section: BitBlt from a source scaled by 2 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+screen-format: from a section: BitBlt from a flipped source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+screen-format: from a section: BitBlt from a flipped source 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+screen-format: from a section: BitBlt from a flipped source 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+screen-format: from a section: BitBlt from a flipped source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+screen-format: from a section: BitBlt with both scaled by 2 3,2 2x1: returns 2, columns ......####.. rows ....##.. pixels 8
+screen-format: from a section: BitBlt with both scaled by 2 3,2 -2x1: returns 1, columns ...####..... rows ....##.. pixels 8
+screen-format: from a section: BitBlt with both scaled by 2 3,2 2x-1: returns 1, columns ......####.. rows ...##... pixels 8
+screen-format: from a section: BitBlt with both scaled by 2 3,2 -2x-1: returns 1, columns ...####..... rows ...##... pixels 8
 screen-format: BitBlt with a source that isn't a DC, error 1234: returns 0, columns ............ rows ........ pixels 0
 screen-format: StretchBlt with a source that isn't a DC, error 1234: returns 0, columns ............ rows ........ pixels 0
+screen-format: BitBlt with no source DC BLACKNESS 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: BitBlt with no source DC BLACKNESS 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: BitBlt with no source DC BLACKNESS 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: BitBlt with no source DC BLACKNESS 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: BitBlt with a source DC BLACKNESS 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: BitBlt with a source DC BLACKNESS 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: BitBlt with a source DC BLACKNESS 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: BitBlt with a source DC BLACKNESS 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: StretchBlt at the source's size BLACKNESS 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: StretchBlt at the source's size BLACKNESS 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: StretchBlt at the source's size BLACKNESS 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: StretchBlt at the source's size BLACKNESS 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: BitBlt with no source DC DSTINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: BitBlt with no source DC DSTINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: BitBlt with no source DC DSTINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: BitBlt with no source DC DSTINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: BitBlt with a source DC DSTINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: BitBlt with a source DC DSTINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: BitBlt with a source DC DSTINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: BitBlt with a source DC DSTINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: StretchBlt at the source's size DSTINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: StretchBlt at the source's size DSTINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: StretchBlt at the source's size DSTINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: StretchBlt at the source's size DSTINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: BitBlt with no source DC PATINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: BitBlt with no source DC PATINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: BitBlt with no source DC PATINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: BitBlt with no source DC PATINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: BitBlt with a source DC PATINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: BitBlt with a source DC PATINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: BitBlt with a source DC PATINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: BitBlt with a source DC PATINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: StretchBlt at the source's size PATINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: StretchBlt at the source's size PATINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: StretchBlt at the source's size PATINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: StretchBlt at the source's size PATINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: PatBlt scaled by 2 3,2 3x2: returns 1, columns ......###### rows ....#### pixels 24
+screen-format: PatBlt scaled by 2 3,2 -3x2: returns 1, columns ######...... rows ....#### pixels 24
+screen-format: PatBlt scaled by 2 3,2 3x-2: returns 1, columns ......###### rows ####.... pixels 24
+screen-format: PatBlt scaled by 2 3,2 -3x-2: returns 1, columns ######...... rows ####.... pixels 24
+screen-format: BitBlt with no source DC scaled by 2 3,2 3x2: returns 1, columns ......###### rows ....#### pixels 24
+screen-format: BitBlt with no source DC scaled by 2 3,2 -3x2: returns 1, columns ######...... rows ....#### pixels 24
+screen-format: BitBlt with no source DC scaled by 2 3,2 3x-2: returns 1, columns ......###### rows ####.... pixels 24
+screen-format: BitBlt with no source DC scaled by 2 3,2 -3x-2: returns 1, columns ######...... rows ####.... pixels 24
+screen-format: PatBlt in MM_LOENGLISH 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: PatBlt in MM_LOENGLISH 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: PatBlt in MM_LOENGLISH 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: PatBlt in MM_LOENGLISH 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+screen-format: BitBlt with no source DC in MM_LOENGLISH 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+screen-format: BitBlt with no source DC in MM_LOENGLISH 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+screen-format: BitBlt with no source DC in MM_LOENGLISH 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+screen-format: BitBlt with no source DC in MM_LOENGLISH 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
 mono: PATCOPY 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
 mono: PATCOPY 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
 mono: PATCOPY 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
@@ -742,6 +1046,18 @@ mono: 1 by 1: StretchBlt to a flipped target past the source 3,2 2x1: returns 0,
 mono: 1 by 1: StretchBlt to a flipped target past the source 3,2 -2x1: returns 0, columns ............ rows ........ pixels 0
 mono: 1 by 1: StretchBlt to a flipped target past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
 mono: 1 by 1: StretchBlt to a flipped target past the source 3,2 -2x-1: returns 0, columns ............ rows ........ pixels 0
+mono: 1 by 1: BitBlt from a source scaled by 2 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+mono: 1 by 1: BitBlt from a source scaled by 2 3,2 -2x1: returns 0, columns ............ rows ........ pixels 0
+mono: 1 by 1: BitBlt from a source scaled by 2 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+mono: 1 by 1: BitBlt from a source scaled by 2 3,2 -2x-1: returns 0, columns ............ rows ........ pixels 0
+mono: 1 by 1: BitBlt from a flipped source 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+mono: 1 by 1: BitBlt from a flipped source 3,2 -2x1: returns 0, columns ............ rows ........ pixels 0
+mono: 1 by 1: BitBlt from a flipped source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+mono: 1 by 1: BitBlt from a flipped source 3,2 -2x-1: returns 0, columns ............ rows ........ pixels 0
+mono: 1 by 1: BitBlt with both scaled by 2 3,2 2x1: returns 1, columns ......####.. rows ....##.. pixels 8
+mono: 1 by 1: BitBlt with both scaled by 2 3,2 -2x1: returns 1, columns ..####...... rows ....##.. pixels 8
+mono: 1 by 1: BitBlt with both scaled by 2 3,2 2x-1: returns 1, columns ......####.. rows ..##.... pixels 8
+mono: 1 by 1: BitBlt with both scaled by 2 3,2 -2x-1: returns 1, columns ..####...... rows ..##.... pixels 8
 mono: from mono: BitBlt 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
 mono: from mono: BitBlt 3,2 -2x1: returns 1, columns .##......... rows ..#..... pixels 2
 mono: from mono: BitBlt 3,2 2x-1: returns 1, columns ...##....... rows .#...... pixels 2
@@ -794,6 +1110,82 @@ mono: from mono: StretchBlt to a flipped target past the source 3,2 2x1: returns
 mono: from mono: StretchBlt to a flipped target past the source 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
 mono: from mono: StretchBlt to a flipped target past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
 mono: from mono: StretchBlt to a flipped target past the source 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+mono: from mono: BitBlt from a source scaled by 2 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+mono: from mono: BitBlt from a source scaled by 2 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+mono: from mono: BitBlt from a source scaled by 2 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+mono: from mono: BitBlt from a source scaled by 2 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+mono: from mono: BitBlt from a flipped source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+mono: from mono: BitBlt from a flipped source 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+mono: from mono: BitBlt from a flipped source 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+mono: from mono: BitBlt from a flipped source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+mono: from mono: BitBlt with both scaled by 2 3,2 2x1: returns 1, columns ......####.. rows ....##.. pixels 8
+mono: from mono: BitBlt with both scaled by 2 3,2 -2x1: returns 1, columns ..####...... rows ....##.. pixels 8
+mono: from mono: BitBlt with both scaled by 2 3,2 2x-1: returns 1, columns ......####.. rows ..##.... pixels 8
+mono: from mono: BitBlt with both scaled by 2 3,2 -2x-1: returns 1, columns ..####...... rows ..##.... pixels 8
+mono: from screen-format: BitBlt 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+mono: from screen-format: BitBlt 3,2 -2x1: returns 1, columns .##......... rows ..#..... pixels 2
+mono: from screen-format: BitBlt 3,2 2x-1: returns 1, columns ...##....... rows .#...... pixels 2
+mono: from screen-format: BitBlt 3,2 -2x-1: returns 1, columns .##......... rows .#...... pixels 2
+mono: from screen-format: BitBlt past the source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+mono: from screen-format: BitBlt past the source 3,2 -2x1: returns 1, columns .##......... rows ..#..... pixels 2
+mono: from screen-format: BitBlt past the source 3,2 2x-1: returns 1, columns ...##....... rows .#...... pixels 2
+mono: from screen-format: BitBlt past the source 3,2 -2x-1: returns 1, columns .##......... rows .#...... pixels 2
+mono: from screen-format: StretchBlt at its size 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+mono: from screen-format: StretchBlt at its size 3,2 -2x1: returns 1, columns .##......... rows ..#..... pixels 2
+mono: from screen-format: StretchBlt at its size 3,2 2x-1: returns 1, columns ...##....... rows .#...... pixels 2
+mono: from screen-format: StretchBlt at its size 3,2 -2x-1: returns 1, columns .##......... rows .#...... pixels 2
+mono: from screen-format: StretchBlt at its size past the source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+mono: from screen-format: StretchBlt at its size past the source 3,2 -2x1: returns 1, columns .##......... rows ..#..... pixels 2
+mono: from screen-format: StretchBlt at its size past the source 3,2 2x-1: returns 1, columns ...##....... rows .#...... pixels 2
+mono: from screen-format: StretchBlt at its size past the source 3,2 -2x-1: returns 1, columns .##......... rows .#...... pixels 2
+mono: from screen-format: StretchBlt from twice the size 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+mono: from screen-format: StretchBlt from twice the size 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+mono: from screen-format: StretchBlt from twice the size 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+mono: from screen-format: StretchBlt from twice the size 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+mono: from screen-format: StretchBlt from twice the size past the source 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+mono: from screen-format: StretchBlt from twice the size past the source 3,2 -2x1: returns 0, columns ............ rows ........ pixels 0
+mono: from screen-format: StretchBlt from twice the size past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+mono: from screen-format: StretchBlt from twice the size past the source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+mono: from screen-format: StretchBlt from no size 3,2 2x1: returns 1, columns ............ rows ........ pixels 0
+mono: from screen-format: StretchBlt from no size 3,2 -2x1: returns 1, columns ............ rows ........ pixels 0
+mono: from screen-format: StretchBlt from no size 3,2 2x-1: returns 1, columns ............ rows ........ pixels 0
+mono: from screen-format: StretchBlt from no size 3,2 -2x-1: returns 1, columns ............ rows ........ pixels 0
+mono: from screen-format: BitBlt to a target scaled by 2 3,2 2x1: returns 1, columns ......####.. rows ....##.. pixels 8
+mono: from screen-format: BitBlt to a target scaled by 2 3,2 -2x1: returns 1, columns ...####..... rows ....##.. pixels 8
+mono: from screen-format: BitBlt to a target scaled by 2 3,2 2x-1: returns 1, columns ......####.. rows ...##... pixels 8
+mono: from screen-format: BitBlt to a target scaled by 2 3,2 -2x-1: returns 1, columns ...####..... rows ...##... pixels 8
+mono: from screen-format: BitBlt to a target scaled by 2 past the source 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+mono: from screen-format: BitBlt to a target scaled by 2 past the source 3,2 -2x1: returns 1, columns ...####..... rows ....##.. pixels 8
+mono: from screen-format: BitBlt to a target scaled by 2 past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+mono: from screen-format: BitBlt to a target scaled by 2 past the source 3,2 -2x-1: returns 1, columns ...####..... rows ...##... pixels 8
+mono: from screen-format: BitBlt to a flipped target 3,2 2x1: returns 1, columns ....##...... rows ....#... pixels 2
+mono: from screen-format: BitBlt to a flipped target 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
+mono: from screen-format: BitBlt to a flipped target 3,2 2x-1: returns 1, columns ....##...... rows ....#... pixels 2
+mono: from screen-format: BitBlt to a flipped target 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+mono: from screen-format: BitBlt to a flipped target past the source 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+mono: from screen-format: BitBlt to a flipped target past the source 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
+mono: from screen-format: BitBlt to a flipped target past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+mono: from screen-format: BitBlt to a flipped target past the source 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+mono: from screen-format: StretchBlt to a flipped target 3,2 2x1: returns 1, columns ....##...... rows ....#... pixels 2
+mono: from screen-format: StretchBlt to a flipped target 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
+mono: from screen-format: StretchBlt to a flipped target 3,2 2x-1: returns 1, columns ....##...... rows ....#... pixels 2
+mono: from screen-format: StretchBlt to a flipped target 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+mono: from screen-format: StretchBlt to a flipped target past the source 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+mono: from screen-format: StretchBlt to a flipped target past the source 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
+mono: from screen-format: StretchBlt to a flipped target past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+mono: from screen-format: StretchBlt to a flipped target past the source 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+mono: from screen-format: BitBlt from a source scaled by 2 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+mono: from screen-format: BitBlt from a source scaled by 2 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+mono: from screen-format: BitBlt from a source scaled by 2 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+mono: from screen-format: BitBlt from a source scaled by 2 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+mono: from screen-format: BitBlt from a flipped source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+mono: from screen-format: BitBlt from a flipped source 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+mono: from screen-format: BitBlt from a flipped source 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+mono: from screen-format: BitBlt from a flipped source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+mono: from screen-format: BitBlt with both scaled by 2 3,2 2x1: returns 1, columns ......####.. rows ....##.. pixels 8
+mono: from screen-format: BitBlt with both scaled by 2 3,2 -2x1: returns 1, columns ..####...... rows ....##.. pixels 8
+mono: from screen-format: BitBlt with both scaled by 2 3,2 2x-1: returns 1, columns ......####.. rows ..##.... pixels 8
+mono: from screen-format: BitBlt with both scaled by 2 3,2 -2x-1: returns 1, columns ..####...... rows ..##.... pixels 8
 mono: from a section: BitBlt 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
 mono: from a section: BitBlt 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
 mono: from a section: BitBlt 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
@@ -846,8 +1238,72 @@ mono: from a section: StretchBlt to a flipped target past the source 3,2 2x1: re
 mono: from a section: StretchBlt to a flipped target past the source 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
 mono: from a section: StretchBlt to a flipped target past the source 3,2 2x-1: returns 1, columns ....##...... rows ....#... pixels 2
 mono: from a section: StretchBlt to a flipped target past the source 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+mono: from a section: BitBlt from a source scaled by 2 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+mono: from a section: BitBlt from a source scaled by 2 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+mono: from a section: BitBlt from a source scaled by 2 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+mono: from a section: BitBlt from a source scaled by 2 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+mono: from a section: BitBlt from a flipped source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+mono: from a section: BitBlt from a flipped source 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+mono: from a section: BitBlt from a flipped source 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+mono: from a section: BitBlt from a flipped source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+mono: from a section: BitBlt with both scaled by 2 3,2 2x1: returns 1, columns ......####.. rows ....##.. pixels 8
+mono: from a section: BitBlt with both scaled by 2 3,2 -2x1: returns 1, columns ...####..... rows ....##.. pixels 8
+mono: from a section: BitBlt with both scaled by 2 3,2 2x-1: returns 1, columns ......####.. rows ...##... pixels 8
+mono: from a section: BitBlt with both scaled by 2 3,2 -2x-1: returns 1, columns ...####..... rows ...##... pixels 8
 mono: BitBlt with a source that isn't a DC, error 1234: returns 0, columns ............ rows ........ pixels 0
 mono: StretchBlt with a source that isn't a DC, error 1234: returns 0, columns ............ rows ........ pixels 0
+mono: BitBlt with no source DC BLACKNESS 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: BitBlt with no source DC BLACKNESS 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: BitBlt with no source DC BLACKNESS 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: BitBlt with no source DC BLACKNESS 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: BitBlt with a source DC BLACKNESS 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: BitBlt with a source DC BLACKNESS 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: BitBlt with a source DC BLACKNESS 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: BitBlt with a source DC BLACKNESS 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: StretchBlt at the source's size BLACKNESS 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: StretchBlt at the source's size BLACKNESS 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: StretchBlt at the source's size BLACKNESS 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: StretchBlt at the source's size BLACKNESS 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: BitBlt with no source DC DSTINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: BitBlt with no source DC DSTINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: BitBlt with no source DC DSTINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: BitBlt with no source DC DSTINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: BitBlt with a source DC DSTINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: BitBlt with a source DC DSTINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: BitBlt with a source DC DSTINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: BitBlt with a source DC DSTINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: StretchBlt at the source's size DSTINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: StretchBlt at the source's size DSTINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: StretchBlt at the source's size DSTINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: StretchBlt at the source's size DSTINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: BitBlt with no source DC PATINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: BitBlt with no source DC PATINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: BitBlt with no source DC PATINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: BitBlt with no source DC PATINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: BitBlt with a source DC PATINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: BitBlt with a source DC PATINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: BitBlt with a source DC PATINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: BitBlt with a source DC PATINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: StretchBlt at the source's size PATINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: StretchBlt at the source's size PATINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: StretchBlt at the source's size PATINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: StretchBlt at the source's size PATINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: PatBlt scaled by 2 3,2 3x2: returns 1, columns ......###### rows ....#### pixels 24
+mono: PatBlt scaled by 2 3,2 -3x2: returns 1, columns ######...... rows ....#### pixels 24
+mono: PatBlt scaled by 2 3,2 3x-2: returns 1, columns ......###### rows ####.... pixels 24
+mono: PatBlt scaled by 2 3,2 -3x-2: returns 1, columns ######...... rows ####.... pixels 24
+mono: BitBlt with no source DC scaled by 2 3,2 3x2: returns 1, columns ......###### rows ....#### pixels 24
+mono: BitBlt with no source DC scaled by 2 3,2 -3x2: returns 1, columns ######...... rows ....#### pixels 24
+mono: BitBlt with no source DC scaled by 2 3,2 3x-2: returns 1, columns ......###### rows ####.... pixels 24
+mono: BitBlt with no source DC scaled by 2 3,2 -3x-2: returns 1, columns ######...... rows ####.... pixels 24
+mono: PatBlt in MM_LOENGLISH 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: PatBlt in MM_LOENGLISH 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: PatBlt in MM_LOENGLISH 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: PatBlt in MM_LOENGLISH 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+mono: BitBlt with no source DC in MM_LOENGLISH 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+mono: BitBlt with no source DC in MM_LOENGLISH 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+mono: BitBlt with no source DC in MM_LOENGLISH 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+mono: BitBlt with no source DC in MM_LOENGLISH 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
 24-bit section: PATCOPY 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
 24-bit section: PATCOPY 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
 24-bit section: PATCOPY 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
@@ -1021,6 +1477,18 @@ mono: StretchBlt with a source that isn't a DC, error 1234: returns 0, columns .
 24-bit section: 1 by 1: StretchBlt to a flipped target past the source 3,2 -2x1: returns 0, columns ............ rows ........ pixels 0
 24-bit section: 1 by 1: StretchBlt to a flipped target past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
 24-bit section: 1 by 1: StretchBlt to a flipped target past the source 3,2 -2x-1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: 1 by 1: BitBlt from a source scaled by 2 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: 1 by 1: BitBlt from a source scaled by 2 3,2 -2x1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: 1 by 1: BitBlt from a source scaled by 2 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: 1 by 1: BitBlt from a source scaled by 2 3,2 -2x-1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: 1 by 1: BitBlt from a flipped source 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: 1 by 1: BitBlt from a flipped source 3,2 -2x1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: 1 by 1: BitBlt from a flipped source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: 1 by 1: BitBlt from a flipped source 3,2 -2x-1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: 1 by 1: BitBlt with both scaled by 2 3,2 2x1: returns 1, columns ......####.. rows ....##.. pixels 8
+24-bit section: 1 by 1: BitBlt with both scaled by 2 3,2 -2x1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: 1 by 1: BitBlt with both scaled by 2 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: 1 by 1: BitBlt with both scaled by 2 3,2 -2x-1: returns 0, columns ............ rows ........ pixels 0
 24-bit section: from mono: BitBlt 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
 24-bit section: from mono: BitBlt 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
 24-bit section: from mono: BitBlt 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
@@ -1073,6 +1541,82 @@ mono: StretchBlt with a source that isn't a DC, error 1234: returns 0, columns .
 24-bit section: from mono: StretchBlt to a flipped target past the source 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
 24-bit section: from mono: StretchBlt to a flipped target past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
 24-bit section: from mono: StretchBlt to a flipped target past the source 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+24-bit section: from mono: BitBlt from a source scaled by 2 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+24-bit section: from mono: BitBlt from a source scaled by 2 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from mono: BitBlt from a source scaled by 2 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+24-bit section: from mono: BitBlt from a source scaled by 2 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from mono: BitBlt from a flipped source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+24-bit section: from mono: BitBlt from a flipped source 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from mono: BitBlt from a flipped source 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+24-bit section: from mono: BitBlt from a flipped source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from mono: BitBlt with both scaled by 2 3,2 2x1: returns 1, columns ......####.. rows ....##.. pixels 8
+24-bit section: from mono: BitBlt with both scaled by 2 3,2 -2x1: returns 1, columns ...####..... rows ....##.. pixels 8
+24-bit section: from mono: BitBlt with both scaled by 2 3,2 2x-1: returns 1, columns ......####.. rows ...##... pixels 8
+24-bit section: from mono: BitBlt with both scaled by 2 3,2 -2x-1: returns 1, columns ...####..... rows ...##... pixels 8
+24-bit section: from screen-format: BitBlt 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+24-bit section: from screen-format: BitBlt 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from screen-format: BitBlt 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+24-bit section: from screen-format: BitBlt 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from screen-format: BitBlt past the source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+24-bit section: from screen-format: BitBlt past the source 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from screen-format: BitBlt past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: from screen-format: BitBlt past the source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from screen-format: StretchBlt at its size 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+24-bit section: from screen-format: StretchBlt at its size 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from screen-format: StretchBlt at its size 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+24-bit section: from screen-format: StretchBlt at its size 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from screen-format: StretchBlt at its size past the source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+24-bit section: from screen-format: StretchBlt at its size past the source 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from screen-format: StretchBlt at its size past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: from screen-format: StretchBlt at its size past the source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from screen-format: StretchBlt from twice the size 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+24-bit section: from screen-format: StretchBlt from twice the size 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from screen-format: StretchBlt from twice the size 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+24-bit section: from screen-format: StretchBlt from twice the size 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from screen-format: StretchBlt from twice the size past the source 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: from screen-format: StretchBlt from twice the size past the source 3,2 -2x1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: from screen-format: StretchBlt from twice the size past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: from screen-format: StretchBlt from twice the size past the source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from screen-format: StretchBlt from no size 3,2 2x1: returns 1, columns ............ rows ........ pixels 0
+24-bit section: from screen-format: StretchBlt from no size 3,2 -2x1: returns 1, columns ............ rows ........ pixels 0
+24-bit section: from screen-format: StretchBlt from no size 3,2 2x-1: returns 1, columns ............ rows ........ pixels 0
+24-bit section: from screen-format: StretchBlt from no size 3,2 -2x-1: returns 1, columns ............ rows ........ pixels 0
+24-bit section: from screen-format: BitBlt to a target scaled by 2 3,2 2x1: returns 1, columns ......####.. rows ....##.. pixels 8
+24-bit section: from screen-format: BitBlt to a target scaled by 2 3,2 -2x1: returns 1, columns ...####..... rows ....##.. pixels 8
+24-bit section: from screen-format: BitBlt to a target scaled by 2 3,2 2x-1: returns 1, columns ......####.. rows ...##... pixels 8
+24-bit section: from screen-format: BitBlt to a target scaled by 2 3,2 -2x-1: returns 1, columns ...####..... rows ...##... pixels 8
+24-bit section: from screen-format: BitBlt to a target scaled by 2 past the source 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: from screen-format: BitBlt to a target scaled by 2 past the source 3,2 -2x1: returns 1, columns ...####..... rows ....##.. pixels 8
+24-bit section: from screen-format: BitBlt to a target scaled by 2 past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: from screen-format: BitBlt to a target scaled by 2 past the source 3,2 -2x-1: returns 1, columns ...####..... rows ...##... pixels 8
+24-bit section: from screen-format: BitBlt to a flipped target 3,2 2x1: returns 1, columns ....##...... rows ....#... pixels 2
+24-bit section: from screen-format: BitBlt to a flipped target 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
+24-bit section: from screen-format: BitBlt to a flipped target 3,2 2x-1: returns 1, columns ....##...... rows ....#... pixels 2
+24-bit section: from screen-format: BitBlt to a flipped target 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+24-bit section: from screen-format: BitBlt to a flipped target past the source 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: from screen-format: BitBlt to a flipped target past the source 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
+24-bit section: from screen-format: BitBlt to a flipped target past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: from screen-format: BitBlt to a flipped target past the source 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+24-bit section: from screen-format: StretchBlt to a flipped target 3,2 2x1: returns 1, columns ....##...... rows ....#... pixels 2
+24-bit section: from screen-format: StretchBlt to a flipped target 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
+24-bit section: from screen-format: StretchBlt to a flipped target 3,2 2x-1: returns 1, columns ....##...... rows ....#... pixels 2
+24-bit section: from screen-format: StretchBlt to a flipped target 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+24-bit section: from screen-format: StretchBlt to a flipped target past the source 3,2 2x1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: from screen-format: StretchBlt to a flipped target past the source 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
+24-bit section: from screen-format: StretchBlt to a flipped target past the source 3,2 2x-1: returns 0, columns ............ rows ........ pixels 0
+24-bit section: from screen-format: StretchBlt to a flipped target past the source 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+24-bit section: from screen-format: BitBlt from a source scaled by 2 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+24-bit section: from screen-format: BitBlt from a source scaled by 2 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from screen-format: BitBlt from a source scaled by 2 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+24-bit section: from screen-format: BitBlt from a source scaled by 2 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from screen-format: BitBlt from a flipped source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+24-bit section: from screen-format: BitBlt from a flipped source 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from screen-format: BitBlt from a flipped source 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+24-bit section: from screen-format: BitBlt from a flipped source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from screen-format: BitBlt with both scaled by 2 3,2 2x1: returns 1, columns ......####.. rows ....##.. pixels 8
+24-bit section: from screen-format: BitBlt with both scaled by 2 3,2 -2x1: returns 1, columns ...####..... rows ....##.. pixels 8
+24-bit section: from screen-format: BitBlt with both scaled by 2 3,2 2x-1: returns 1, columns ......####.. rows ...##... pixels 8
+24-bit section: from screen-format: BitBlt with both scaled by 2 3,2 -2x-1: returns 1, columns ...####..... rows ...##... pixels 8
 24-bit section: from a section: BitBlt 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
 24-bit section: from a section: BitBlt 3,2 -2x1: returns 1, columns .##......... rows ..#..... pixels 2
 24-bit section: from a section: BitBlt 3,2 2x-1: returns 1, columns ...##....... rows .#...... pixels 2
@@ -1125,7 +1669,71 @@ mono: StretchBlt with a source that isn't a DC, error 1234: returns 0, columns .
 24-bit section: from a section: StretchBlt to a flipped target past the source 3,2 -2x1: returns 1, columns .....##..... rows ....#... pixels 2
 24-bit section: from a section: StretchBlt to a flipped target past the source 3,2 2x-1: returns 1, columns ....##...... rows ....#... pixels 2
 24-bit section: from a section: StretchBlt to a flipped target past the source 3,2 -2x-1: returns 1, columns .....##..... rows ....#... pixels 2
+24-bit section: from a section: BitBlt from a source scaled by 2 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+24-bit section: from a section: BitBlt from a source scaled by 2 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from a section: BitBlt from a source scaled by 2 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+24-bit section: from a section: BitBlt from a source scaled by 2 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from a section: BitBlt from a flipped source 3,2 2x1: returns 1, columns ...##....... rows ..#..... pixels 2
+24-bit section: from a section: BitBlt from a flipped source 3,2 -2x1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from a section: BitBlt from a flipped source 3,2 2x-1: returns 1, columns ...##....... rows ..#..... pixels 2
+24-bit section: from a section: BitBlt from a flipped source 3,2 -2x-1: returns 1, columns ..##........ rows ..#..... pixels 2
+24-bit section: from a section: BitBlt with both scaled by 2 3,2 2x1: returns 1, columns ......####.. rows ....##.. pixels 8
+24-bit section: from a section: BitBlt with both scaled by 2 3,2 -2x1: returns 1, columns ..####...... rows ....##.. pixels 8
+24-bit section: from a section: BitBlt with both scaled by 2 3,2 2x-1: returns 1, columns ......####.. rows ..##.... pixels 8
+24-bit section: from a section: BitBlt with both scaled by 2 3,2 -2x-1: returns 1, columns ..####...... rows ..##.... pixels 8
 24-bit section: BitBlt with a source that isn't a DC, error 1234: returns 0, columns ............ rows ........ pixels 0
 24-bit section: StretchBlt with a source that isn't a DC, error 1234: returns 0, columns ............ rows ........ pixels 0
+24-bit section: BitBlt with no source DC BLACKNESS 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: BitBlt with no source DC BLACKNESS 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+24-bit section: BitBlt with no source DC BLACKNESS 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+24-bit section: BitBlt with no source DC BLACKNESS 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+24-bit section: BitBlt with a source DC BLACKNESS 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: BitBlt with a source DC BLACKNESS 4,3 -3x2: returns 1, columns ..###....... rows ...##... pixels 6
+24-bit section: BitBlt with a source DC BLACKNESS 4,3 3x-2: returns 1, columns ....###..... rows ..##.... pixels 6
+24-bit section: BitBlt with a source DC BLACKNESS 4,3 -3x-2: returns 1, columns ..###....... rows ..##.... pixels 6
+24-bit section: StretchBlt at the source's size BLACKNESS 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: StretchBlt at the source's size BLACKNESS 4,3 -3x2: returns 1, columns ..###....... rows ...##... pixels 6
+24-bit section: StretchBlt at the source's size BLACKNESS 4,3 3x-2: returns 1, columns ....###..... rows ..##.... pixels 6
+24-bit section: StretchBlt at the source's size BLACKNESS 4,3 -3x-2: returns 1, columns ..###....... rows ..##.... pixels 6
+24-bit section: BitBlt with no source DC DSTINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: BitBlt with no source DC DSTINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+24-bit section: BitBlt with no source DC DSTINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+24-bit section: BitBlt with no source DC DSTINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+24-bit section: BitBlt with a source DC DSTINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: BitBlt with a source DC DSTINVERT 4,3 -3x2: returns 1, columns ..###....... rows ...##... pixels 6
+24-bit section: BitBlt with a source DC DSTINVERT 4,3 3x-2: returns 1, columns ....###..... rows ..##.... pixels 6
+24-bit section: BitBlt with a source DC DSTINVERT 4,3 -3x-2: returns 1, columns ..###....... rows ..##.... pixels 6
+24-bit section: StretchBlt at the source's size DSTINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: StretchBlt at the source's size DSTINVERT 4,3 -3x2: returns 1, columns ..###....... rows ...##... pixels 6
+24-bit section: StretchBlt at the source's size DSTINVERT 4,3 3x-2: returns 1, columns ....###..... rows ..##.... pixels 6
+24-bit section: StretchBlt at the source's size DSTINVERT 4,3 -3x-2: returns 1, columns ..###....... rows ..##.... pixels 6
+24-bit section: BitBlt with no source DC PATINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: BitBlt with no source DC PATINVERT 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+24-bit section: BitBlt with no source DC PATINVERT 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+24-bit section: BitBlt with no source DC PATINVERT 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+24-bit section: BitBlt with a source DC PATINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: BitBlt with a source DC PATINVERT 4,3 -3x2: returns 1, columns ..###....... rows ...##... pixels 6
+24-bit section: BitBlt with a source DC PATINVERT 4,3 3x-2: returns 1, columns ....###..... rows ..##.... pixels 6
+24-bit section: BitBlt with a source DC PATINVERT 4,3 -3x-2: returns 1, columns ..###....... rows ..##.... pixels 6
+24-bit section: StretchBlt at the source's size PATINVERT 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: StretchBlt at the source's size PATINVERT 4,3 -3x2: returns 1, columns ..###....... rows ...##... pixels 6
+24-bit section: StretchBlt at the source's size PATINVERT 4,3 3x-2: returns 1, columns ....###..... rows ..##.... pixels 6
+24-bit section: StretchBlt at the source's size PATINVERT 4,3 -3x-2: returns 1, columns ..###....... rows ..##.... pixels 6
+24-bit section: PatBlt scaled by 2 3,2 3x2: returns 1, columns ......###### rows ....#### pixels 24
+24-bit section: PatBlt scaled by 2 3,2 -3x2: returns 1, columns ######...... rows ....#### pixels 24
+24-bit section: PatBlt scaled by 2 3,2 3x-2: returns 1, columns ......###### rows ####.... pixels 24
+24-bit section: PatBlt scaled by 2 3,2 -3x-2: returns 1, columns ######...... rows ####.... pixels 24
+24-bit section: BitBlt with no source DC scaled by 2 3,2 3x2: returns 1, columns ......###### rows ....#### pixels 24
+24-bit section: BitBlt with no source DC scaled by 2 3,2 -3x2: returns 1, columns ######...... rows ....#### pixels 24
+24-bit section: BitBlt with no source DC scaled by 2 3,2 3x-2: returns 1, columns ......###### rows ####.... pixels 24
+24-bit section: BitBlt with no source DC scaled by 2 3,2 -3x-2: returns 1, columns ######...... rows ####.... pixels 24
+24-bit section: PatBlt in MM_LOENGLISH 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: PatBlt in MM_LOENGLISH 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+24-bit section: PatBlt in MM_LOENGLISH 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+24-bit section: PatBlt in MM_LOENGLISH 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
+24-bit section: BitBlt with no source DC in MM_LOENGLISH 4,3 3x2: returns 1, columns ....###..... rows ...##... pixels 6
+24-bit section: BitBlt with no source DC in MM_LOENGLISH 4,3 -3x2: returns 1, columns .###........ rows ...##... pixels 6
+24-bit section: BitBlt with no source DC in MM_LOENGLISH 4,3 3x-2: returns 1, columns ....###..... rows .##..... pixels 6
+24-bit section: BitBlt with no source DC in MM_LOENGLISH 4,3 -3x-2: returns 1, columns .###........ rows .##..... pixels 6
 toolbar: client height 100, line in row 99
 done
