@@ -7988,9 +7988,49 @@ fn film_reader(url: &str, releases: bool) -> Vec<u8> {
     program(imports, &data, |a, l| {
         let var = |offset: u32| dword_ptr(l.at(offset));
         let mut log = a.create_label();
-        let mut methods: Vec<CodeLabel> = (0..11).map(|_| a.create_label()).collect();
-        for (i, method) in methods.iter().enumerate() {
-            a.lea(eax, dword_ptr(*method))?;
+        // QueryInterface, AddRef, Release, OnStartBinding, GetPriority,
+        // OnLowResource, OnProgress, OnStopBinding, GetBindInfo,
+        // OnDataAvailable and OnObjectAvailable. The call past each one gives
+        // its address, for the callback's table.
+        let arguments = [3, 1, 1, 3, 2, 2, 5, 3, 3, 5, 3];
+        for (i, &count) in arguments.iter().enumerate() {
+            let mut past = a.create_label();
+            a.call(past)?;
+            a.mov(al, b"QARsgwpeido"[i] as i32)?;
+            a.call(log)?;
+            match i {
+                6 | 7 => {
+                    let at = if i == 6 { 16 } else { 8 };
+                    a.mov(eax, dword_ptr(esp + at))?;
+                    a.and(eax, 15)?;
+                    a.add(eax, 'a' as i32)?;
+                    a.call(log)?;
+                }
+                8 => {
+                    a.mov(eax, dword_ptr(esp + 8))?;
+                    a.mov(dword_ptr(eax), 3)?;
+                }
+                9 => {
+                    a.mov(eax, dword_ptr(esp + 20))?;
+                    a.mov(eax, dword_ptr(eax + 4))?;
+                    a.push(0)?;
+                    a.push(5)?;
+                    a.push(var(END))?;
+                    a.push(eax)?;
+                    a.mov(eax, dword_ptr(eax))?;
+                    a.call(dword_ptr(eax + 4 * 3))?;
+                    a.add(var(END), 5)?;
+                    if releases {
+                        a.push(dword_ptr(esp + 20))?;
+                        a.call(l.import(1))?;
+                    }
+                }
+                _ => {}
+            }
+            a.mov(eax, if i == 0 { 0x8000_4002u32 as i32 } else { 0 })?;
+            a.ret_1(4 * count)?;
+            a.set_label(&mut past)?;
+            a.pop(eax)?;
             a.mov(var(4 * i as u32), eax)?;
         }
         a.mov(var(OBJECT), l.at(0) as i32)?;
@@ -8056,46 +8096,6 @@ fn film_reader(url: &str, releases: bool) -> Vec<u8> {
         a.mov(byte_ptr(edx), al)?;
         a.inc(var(END))?;
         a.ret()?;
-        // QueryInterface, AddRef, Release, OnStartBinding, GetPriority,
-        // OnLowResource, OnProgress, OnStopBinding, GetBindInfo,
-        // OnDataAvailable and OnObjectAvailable.
-        let arguments = [3, 1, 1, 3, 2, 2, 5, 3, 3, 5, 3];
-        for (i, method) in methods.iter_mut().enumerate() {
-            a.set_label(method)?;
-            a.mov(al, b"QARsgwpeido"[i] as i32)?;
-            a.call(log)?;
-            match i {
-                6 | 7 => {
-                    let at = if i == 6 { 16 } else { 8 };
-                    a.mov(eax, dword_ptr(esp + at))?;
-                    a.and(eax, 15)?;
-                    a.add(eax, 'a' as i32)?;
-                    a.call(log)?;
-                }
-                8 => {
-                    a.mov(eax, dword_ptr(esp + 8))?;
-                    a.mov(dword_ptr(eax), 3)?;
-                }
-                9 => {
-                    a.mov(eax, dword_ptr(esp + 20))?;
-                    a.mov(eax, dword_ptr(eax + 4))?;
-                    a.push(0)?;
-                    a.push(5)?;
-                    a.push(var(END))?;
-                    a.push(eax)?;
-                    a.mov(eax, dword_ptr(eax))?;
-                    a.call(dword_ptr(eax + 4 * 3))?;
-                    a.add(var(END), 5)?;
-                    if releases {
-                        a.push(dword_ptr(esp + 20))?;
-                        a.call(l.import(1))?;
-                    }
-                }
-                _ => {}
-            }
-            a.mov(eax, if i == 0 { 0x8000_4002u32 as i32 } else { 0 })?;
-            a.ret_1(4 * arguments[i])?;
-        }
         Ok(())
     })
 }
