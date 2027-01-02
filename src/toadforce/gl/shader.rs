@@ -155,11 +155,129 @@ const PLANES: &str = "    gl_ClipDistance[0] = c.z;
     gl_ClipDistance[1] = u_z.z != 0.0 ? w - c.z : 1.0;
 ";
 
-/// `VERTEX_TNL` for a host's `caps`. Without `caps.clamp` it has no clip
-/// distances: the host's own planes cut, at the depths 0 and 1. For a key
-/// with `edge` those aren't the card's planes, and since the shader writes
-/// the depth, the position's z is free to put them there (`CUT`).
-pub fn vertex_tnl(key: &Key, caps: Caps) -> String {
+/// What `VERTEX_TNL` gets for a draw with lights of the light models 1 and
+/// 2 (`light::Old`), each before the line of `OLD_AT` with its number:
+/// their uniforms, the function that lights with them, and its call.
+///
+/// The lights come after those of model 0 in the same arrays, `u_lold` of
+/// them: `u_lpos` and `u_laxis` have their place and axis where the object
+/// is, `u_lhalf` model 1's half-way vector and the model, `u_lobj` times
+/// the vertex's place is where model 2's lamps are, and `u_leye` is the eye
+/// there. They go by the place and the normal as the vertex has them.
+///
+/// Only the programs of such draws have this text. A draw of Direct3D 7 or
+/// 8 or of OpenGL keeps `VERTEX_TNL` as it is, which a host compiles
+/// faster, and which its driver may have kept from an earlier run.
+const OLD: [&str; 3] = [
+    "uniform int u_lold;
+uniform vec4 u_lhalf[8];
+uniform vec3 u_lobj;
+uniform vec3 u_leye;
+",
+    "// `light::Old::add` for the vertex at `p` with the normal `n`, as its
+// layout has them.
+void light_old(vec3 p, vec3 n, inout vec3 lit, inout vec3 shine) {
+    vec3 q = u_lobj * p;
+    for (int i = u_lights; i < u_lights + u_lold; i++) {
+        bool first = u_lhalf[i].w == 1.0;
+        vec3 axis = u_laxis[i].xyz;
+        vec3 to = -axis;
+        float reach = 1.0;
+        float far = 1.0;
+        if (u_lpos[i].w != 3.0) {
+            to = u_lpos[i].xyz - (first ? p : q);
+            float d = length(to);
+            vec3 a = u_latt[i].xyz;
+            if (first) {
+                float under = a.x + a.y * d + a.z * d * d;
+                reach = under > 1.0 ? 1.0 / under : 1.0;
+            } else {
+                float left = 1.0 - d / u_laxis[i].w;
+                if (!(left > 0.0)) {
+                    continue;
+                }
+                reach = a.x + a.y * left + a.z * left * left;
+            }
+            to = unit(to);
+            far = d;
+        }
+        float cone = 1.0;
+        if (u_lpos[i].w == 2.0) {
+            float rho = -dot(to, axis);
+            float inner = u_lcone[i].x;
+            float outer = u_lcone[i].y;
+            if (!first && rho >= inner) {
+                cone = 1.0;
+            } else if (rho <= outer) {
+                cone = 0.0;
+            } else if (rho > inner || inner <= outer) {
+                cone = 1.0;
+            } else {
+                cone = pow_unit((rho - outer) / (inner - outer), u_ldiffuse[i].w);
+            }
+        }
+        float factor = reach * cone;
+        float facing = dot(n, to);
+        if (factor == 0.0 || isnan(factor) || !(facing > 0.0)) {
+            continue;
+        }
+        factor = clamp(factor, -1.0e18, 1.0e18);
+        lit += u_ldiffuse[i].xyz * facing * factor;
+        if (u_lflags.x == 0) {
+            continue;
+        }
+        vec3 h = u_lhalf[i].xyz;
+        float share = factor / far;
+        if (!first) {
+            vec3 eye = u_leye - q;
+            if (u_lpos[i].w != 3.0 && eye == vec3(0.0)) {
+                continue;
+            }
+            h = unit(to + unit(eye));
+            share = factor;
+        }
+        float glint = dot(n, h);
+        if (glint > 0.0 && !isnan(share) && !isinf(share)) {
+            shine += u_lspecular[i].xyz * (pow_unit(glint, u_lmisc.w) * share);
+        }
+    }
+}
+",
+    "    light_old(a_pos.xyz, a_normal, lit, shine);
+",
+];
+
+/// The lines of `VERTEX_TNL` that `OLD`'s parts go before.
+const OLD_AT: [&str; 3] = [
+    "uniform vec4 u_mat[4];
+",
+    "// `Lighting::light` for the vertex at `eye` with the normal `n`.
+",
+    "    vec3 d = m_emissive.rgb + m_ambient.rgb * ambient + m_diffuse.rgb * lit;
+",
+];
+
+/// `VERTEX_TNL` with `OLD`.
+fn with_old() -> String {
+    let mut text = VERTEX_TNL.to_string();
+    for (part, at) in OLD.iter().zip(OLD_AT) {
+        let place = text.find(at).expect("a line of VERTEX_TNL");
+        text.insert_str(place, part);
+    }
+    text
+}
+
+/// `VERTEX_TNL` for a host's `caps`, with the light models 1 and 2 if
+/// `old`. Without `caps.clamp` it has no clip distances: the host's own
+/// planes cut, at the depths 0 and 1. For a key with `edge` those aren't
+/// the card's planes, and since the shader writes the depth, the position's
+/// z is free to put them there (`CUT`).
+pub fn vertex_tnl(key: &Key, caps: Caps, old: bool) -> String {
+    let whole = if old {
+        with_old()
+    } else {
+        VERTEX_TNL.to_string()
+    };
     if caps.clamp {
         // OpenGL ES's extension wants the array's size.
         let size = if caps.es {
@@ -167,9 +285,9 @@ pub fn vertex_tnl(key: &Key, caps: Caps) -> String {
         } else {
             ""
         };
-        return size.to_string() + VERTEX_TNL;
+        return size.to_string() + &whole;
     }
-    let text = VERTEX_TNL.replacen(PLANES, "", 1);
+    let text = whole.replacen(PLANES, "", 1);
     if key.edge {
         at_the_end(&text, CUT)
     } else {
@@ -1209,6 +1327,12 @@ pub struct Uniforms {
     /// `u_lpos`, `u_laxis`, `u_ldiffuse`, `u_lspecular`, `u_lambient`,
     /// `u_latt` and `u_lcone`.
     pub lamps: [Option<glow::UniformLocation>; 7],
+    /// `u_lold`, `u_lhalf`, `u_lobj` and `u_leye`, of the lights of
+    /// models 1 and 2.
+    pub lold: Option<glow::UniformLocation>,
+    pub lhalf: Option<glow::UniformLocation>,
+    pub lobj: Option<glow::UniformLocation>,
+    pub leye: Option<glow::UniformLocation>,
     pub mat: Option<glow::UniformLocation>,
     pub lmisc: Option<glow::UniformLocation>,
     pub lsrc: Option<glow::UniformLocation>,
@@ -1264,6 +1388,10 @@ impl Locations for Uniforms {
                 lights: at("u_lights"),
                 lamps: ["lpos", "laxis", "ldiffuse", "lspecular", "lambient", "latt", "lcone"]
                     .map(|name| at(&format!("u_{name}"))),
+                lold: at("u_lold"),
+                lhalf: at("u_lhalf"),
+                lobj: at("u_lobj"),
+                leye: at("u_leye"),
                 mat: at("u_mat"),
                 lmisc: at("u_lmisc"),
                 lsrc: at("u_lsrc"),
@@ -1428,7 +1556,22 @@ mod tests {
             ..Key::default()
         };
         assert_eq!(vertex(&key(false), Caps::DESKTOP), VERTEX);
-        assert_eq!(vertex_tnl(&key(false), Caps::DESKTOP), VERTEX_TNL);
+        assert_eq!(vertex_tnl(&key(false), Caps::DESKTOP, false), VERTEX_TNL);
+        // With the light models 1 and 2 it has their uniforms, their
+        // function before the one that calls it, and the call, and is
+        // the same text but for them.
+        let old = vertex_tnl(&key(false), Caps::DESKTOP, true);
+        let mut rest = old.clone();
+        let mut last = 0;
+        for part in OLD {
+            let at = old.find(part).expect("a part of OLD");
+            assert!(at > last, "{part}");
+            last = at;
+            rest = rest.replacen(part, "", 1);
+        }
+        assert_eq!(rest, VERTEX_TNL);
+        assert!(!VERTEX_TNL.contains("u_lold"));
+        assert!(old.find("void light_old(") < old.find("void light("));
         let es = |clamp| Caps {
             es: true,
             clamp,
@@ -1441,17 +1584,21 @@ mod tests {
         for (edge, clamp) in [(false, false), (true, false), (false, true)] {
             let (key, caps) = (key(edge), es(clamp));
             let screen = [vertex(&key, caps), fragment(&key, caps)];
-            let tnl = [vertex_tnl(&key, caps), fragment_tnl(&key, caps)];
-            for text in screen.iter().chain(&tnl) {
+            let tnl = [vertex_tnl(&key, caps, false), fragment_tnl(&key, caps)];
+            // With the light models 1 and 2.
+            let old = [vertex_tnl(&key, caps, true), fragment_tnl(&key, caps)];
+            for text in screen.iter().chain(&tnl).chain(&old) {
                 assert!(!text.contains("noperspective"), "{text}");
             }
-            for [vertex, fragment] in [&screen, &tnl] {
+            for [vertex, fragment] in [&screen, &tnl, &old] {
                 assert!(vertex.contains("v_zw =") && fragment.contains("in float v_zw"));
                 assert_eq!(vertex.contains("gl_Position.z = "), edge);
                 assert_eq!(fragment.contains("gl_FragDepth"), edge);
             }
-            assert_eq!(tnl[0].contains(CUT), edge);
-            assert_eq!(tnl[0].contains("gl_ClipDistance"), clamp);
+            for [vertex, _] in [&tnl, &old] {
+                assert_eq!(vertex.contains(CUT), edge);
+                assert_eq!(vertex.contains("gl_ClipDistance"), clamp);
+            }
             assert_eq!(!caps.extensions().is_empty(), clamp);
         }
     }

@@ -30,6 +30,10 @@ mod d3drm;
 mod d3dxof;
 mod dciman32;
 mod ddraw;
+/// The lines of the probe of the lights before Direct3D 7, which a
+/// ToadForce's tests of its host light too.
+#[cfg(test)]
+pub(crate) use ddraw::d3d::old_light::tests as old_light_probe;
 mod dxdiagn;
 pub use ddraw::is_lost_cache;
 pub(crate) use ddraw::display::{

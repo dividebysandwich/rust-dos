@@ -226,7 +226,7 @@ impl Host for TestHost {
         (self.declines)(state)
     }
 
-    fn transforms(&self, _: &DrawState) -> bool {
+    fn transforms(&self, _: &DrawState, _: bool) -> bool {
         self.transforms
     }
 

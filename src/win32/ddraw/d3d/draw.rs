@@ -139,6 +139,7 @@ pub fn light7(w: &[u32; 26]) -> Light {
         attenuation: [f(21), f(22), f(23)],
         theta: f(24),
         phi: f(25),
+        law: pipeline::Law::Light7,
     }
 }
 
@@ -248,6 +249,7 @@ struct MadeFrom {
     /// A viewport before Direct3D 7 has no stamp, so what comes from it
     /// is here by value.
     view_map: ViewMap,
+    own_lights: bool,
     kind: super::hal::Kind,
 }
 
@@ -270,6 +272,8 @@ fn kept_setup(
 ) -> Arc<Setup> {
     let view_map = view_map(cpu, d, version, viewport);
     let kind = super::hal::kind_of(cpu, d);
+    let to_card = pass == Pass::Draw && !layout.rhw && super::hal::transforms(kind);
+    let own_lights = to_card && version < 7 && own_lights(cpu, viewport);
     let from = MadeFrom {
         id,
         pass,
@@ -279,6 +283,7 @@ fn kept_setup(
         device: d.stamp(),
         objects: Stamped::stamp(&state(cpu).objects),
         view_map,
+        own_lights,
         kind,
     };
     let kept = state(cpu).kept_setup.as_ref();
@@ -286,9 +291,10 @@ fn kept_setup(
     if !CHECK_KEPT && let Some(setup) = kept {
         return setup;
     }
-    let setup = setup_of(
+    let made = setup_of(
         cpu, d, pass, version, layout, flags, viewport, view_map, kind,
     );
+    let setup = Setup { own_lights, ..made };
     if let Some(kept) = kept {
         // Compared as text too, in which a NaN equals itself.
         assert!(
@@ -307,6 +313,13 @@ fn kept_setup(
         });
     }
     setup
+}
+
+/// `Setup::own_lights` for the lights that are on in `viewport`. Every
+/// draw before Direct3D 7 on a card that lights asks it, one without
+/// lighting too, so it makes no light of their words, let alone a list.
+fn own_lights(cpu: &mut Cpu, viewport: u32) -> bool {
+    super::light::card_lacks(state(cpu), viewport)
 }
 
 /// Whether a draw of a device of `version` lights its vertices, with
@@ -478,7 +491,8 @@ fn setup_of(
                 .collect();
             (lights, material(&d.material))
         } else {
-            let lights = super::light::lights_of(cpu, viewport);
+            let lights = super::light::lights_on(state(cpu), viewport);
+            let lights = super::old_light::of_draw(lights, &d.transforms[1]);
             let m = super::material::of_handle(cpu, d, handle).unwrap_or_default();
             (lights, m)
         };
@@ -519,6 +533,8 @@ fn setup_of(
         view_map,
         planes,
         lighting,
+        // `kept_setup` fills it in.
+        own_lights: false,
         fog,
         // Direct3D 7 has a state for it and passes over the flag. The
         // versions before have the flag and pass over the state
@@ -1378,10 +1394,7 @@ fn draw_on_card(
     order: Option<&[u32]>,
 ) -> bool {
     let drawn = super::device::lend(cpu, id, |cpu, d| {
-        // A program that asks for the clip status or the extents gets
-        // them from the pipeline's vertices.
-        d.clip_status[0] == 0
-            && super::hal::draw_geometry(cpu, d, setup, layout, vertices, kind, order)
+        super::hal::draw_geometry(cpu, d, setup, layout, vertices, kind, order)
     });
     if drawn != Some(true) {
         return false;
@@ -2285,6 +2298,76 @@ mod tests {
         let first = draw(&mut cpu, &d, &lit, 0);
         assert!(first.lighting.is_some());
         assert!(!Arc::ptr_eq(&first, &draw(&mut cpu, &d, &lit, 0)));
+    }
+
+    /// A light that a card can't light with keeps the draws of its viewport
+    /// off the card while it is on, whatever they are lit by. A second pass
+    /// without lighting would miss the depths of the first there (#1132). A
+    /// card lights with a D3DLIGHT and a D3DLIGHT2 (its light models 1 and
+    /// 2), but for a D3DLIGHT's parallel point light and more lights than
+    /// it has.
+    #[test]
+    fn a_light_the_card_lacks_keeps_its_viewports_draws_off_it() {
+        use crate::win32::ddraw::d3d::{D3dObject, LightObject, Viewport};
+        use crate::win32::ddraw::{Object, add_object};
+        let mut cpu = Cpu::new(std::path::PathBuf::from("."));
+        let mut add = |d3d: D3dObject| {
+            let object = Object {
+                d3d: Some(d3d),
+                ..Object::default()
+            };
+            add_object(&mut cpu, object)
+        };
+        // A white light that is on, of a D3DLIGHT (`first`) or a D3DLIGHT2.
+        let mut light = |kind: u32, first: bool| {
+            let mut data = [0; 19];
+            (data[0], data[18]) = (kind, 1);
+            data[1..5].fill(1f32.to_bits());
+            add(D3dObject {
+                light: Some(LightObject {
+                    set: true,
+                    data,
+                    first: crate::savestate::Since(Some(first)),
+                    ..LightObject::default()
+                }),
+                ..D3dObject::default()
+            })
+        };
+        let old = light(pipeline::LIGHT_POINT, true);
+        let parallel = light(pipeline::LIGHT_PARALLELPOINT, false);
+        let first_parallel = light(pipeline::LIGHT_PARALLELPOINT, true);
+        let sun = light(pipeline::LIGHT_DIRECTIONAL, false);
+        let viewport = |lights: Vec<u32>| {
+            add(D3dObject {
+                viewport: Some(Viewport {
+                    lights: lights.into_iter().map(|id| (id, 0)).collect(),
+                    ..Viewport::default()
+                }),
+                ..D3dObject::default()
+            })
+        };
+        let viewports = [
+            vec![old],
+            vec![parallel],
+            vec![first_parallel],
+            vec![sun],
+            vec![],
+            vec![sun; 8],
+            vec![sun; 9],
+        ]
+        .map(viewport);
+        let lacks = [false, false, true, false, false, false, true];
+        assert_eq!(viewports.map(|v| own_lights(&mut cpu, v)), lacks);
+        // It is what the list of a draw's lights says, on any object: one
+        // scaled along x here.
+        let mut world = pipeline::IDENTITY;
+        world[0] = 2.0;
+        let by_list = |v: u32| {
+            let lights = crate::win32::ddraw::d3d::light::lights_on(state(&mut cpu), v);
+            let lights = crate::win32::ddraw::d3d::old_light::of_draw(lights, &world);
+            !crate::win32::ddraw::d3d::old_light::card_takes(lights)
+        };
+        assert_eq!(viewports.map(by_list), lacks);
     }
 
     /// D3DRENDERSTATE_WRAPU and WRAPV are the first set's u and v

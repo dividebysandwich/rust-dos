@@ -191,6 +191,15 @@ pub fn ddraw_json(cpu: &Cpu) -> Value {
             "pipeline": d.screen_draws[2],
             "pipeline_vertices": d.screen_draws[3],
         }),
+        "geometry_draws": json!({
+            "card": d.geometry_draws[0],
+            "card_vertices": d.geometry_draws[1],
+            "card_lit_vertices": d.geometry_draws[2],
+            "pipeline": d.geometry_draws[3],
+            "pipeline_vertices": d.geometry_draws[4],
+            "pipeline_lit_vertices": d.geometry_draws[5],
+            "pipeline_for_lights": d.geometry_draws[6],
+        }),
         "copies": json!({"made": d.copies[0], "bytes": d.copies[1], "palettes": d.palettes}),
         "gl_draws": d
             .gl_draws

@@ -233,6 +233,12 @@ pub struct Hal {
     /// batches the pipeline handed the card (`Raster::finish`) and the
     /// vertices of their commands.
     pub screen_draws: [u64; 4],
+    /// The draws of vertices to transform by who transformed them
+    /// (`draw_geometry`): the card's draws, their vertices and those of
+    /// the draws that were lit, the same three for the pipeline's, and
+    /// the draws the pipeline kept for a viewport's lights
+    /// (`Setup::own_lights`).
+    pub geometry_draws: [u64; 7],
     /// The copies made (`cached`) and their bytes, and the palettes
     /// written for textures sampled in place (`paletted`).
     pub copies: [u64; 2],
@@ -263,7 +269,7 @@ crate::state_fields!(Hal {
     pid,
     textures,
     clock
-} skip { told, binds, logged, taken, screen_draws, copies, palettes, gl_draws, scratch, room });
+} skip { told, binds, logged, taken, screen_draws, geometry_draws, copies, palettes, gl_draws, scratch, room });
 
 /// What the card was told, kept so that its two parts can't come apart.
 mod told {
@@ -2454,7 +2460,10 @@ fn can_transform(d: &Device, setup: &Setup, layout: &Layout) -> bool {
             .lighting
             .as_ref()
             .is_none_or(|l| l.sources.iter().all(|&source| source <= 2));
+    // Lights before Direct3D 7 that the card can't light with keep every draw
+    // of their viewport with the pipeline, for the reason the fog does.
     can_blend(setup, layout)
+        && !setup.own_lights
         && stages
         && modes
         && depths
@@ -2767,13 +2776,25 @@ pub(super) fn draw_geometry(
     order: Option<&[u32]>,
 ) -> bool {
     let count = vertices.len();
-    if pipeline_transforms()
-        || !can_transform(d, setup, layout)
-        || order.is_some_and(|o| o.iter().any(|&i| i as usize >= count))
-    {
-        return false;
-    }
-    let Some(card) = bind_as(cpu, d, setup, true, None) else {
+    // A program that asks for the clip status or the extents gets them from
+    // the pipeline's vertices.
+    let taken = !d.keeps_clip_status()
+        && !pipeline_transforms()
+        && can_transform(d, setup, layout)
+        && !order.is_some_and(|o| o.iter().any(|&i| i as usize >= count));
+    let card = if taken {
+        bind_as(cpu, d, setup, true, None)
+    } else {
+        None
+    };
+    let counts = &mut hal(cpu).geometry_draws;
+    let at = if card.is_some() { 0 } else { 3 };
+    let lit = setup.lighting.is_some() as u64;
+    counts[at] += 1;
+    counts[at + 1] += count as u64;
+    counts[at + 2] += count as u64 * lit;
+    counts[6] += (card.is_none() && setup.own_lights) as u64;
+    let Some(card) = card else {
         return false;
     };
     if card.clip[0] == card.clip[2] || card.clip[1] == card.clip[3] {
@@ -3072,6 +3093,90 @@ mod tests {
         // Direct3D 6 and 7 fog by z.
         assert!(takes(3, linear, -50.0));
         assert!(takes(7, linear, -50.0));
+    }
+
+    /// Lights of a viewport that the card can't light with keep the draws
+    /// without lighting off the card too, as the fog above does.
+    #[test]
+    fn lights_the_card_lacks_keep_unlit_draws_in_the_pipeline() {
+        let layout = Layout::of(pipeline::FVF_LVERTEX).unwrap();
+        let mut d = Device::new(3, 0, 0, 0, 2);
+        *d.view_set = true;
+        let takes = |own_lights: bool| {
+            let setup = Setup {
+                own_lights,
+                ..Setup::default()
+            };
+            can_transform(&d, &setup, &layout)
+        };
+        assert!(takes(false));
+        assert!(!takes(true));
+    }
+
+    /// The card lights with a D3DLIGHT and a D3DLIGHT2 itself, as its light
+    /// models 1 and 2, on an object scaled in any way, and gets each in a
+    /// command that says which it is. The numbers that such a light doesn't
+    /// go by needn't be numbers. A D3DLIGHT's parallel point light stays
+    /// the pipeline's.
+    #[test]
+    fn the_card_lights_with_the_lights_before_direct3d_7() {
+        use pipeline::{Law, Lighting};
+        let layout = Layout::of(pipeline::FVF_VERTEX).unwrap();
+        let mut d = Device::new(3, 0, 0, 0, 2);
+        *d.view_set = true;
+        let light = |law: Law, kind: u32| pipeline::Light {
+            law,
+            kind,
+            diffuse: [1.0; 4],
+            position: [1.0, 2.0, 3.0],
+            direction: [0.0, 0.0, 1.0],
+            attenuation: [1.0, 0.0, 0.0],
+            range: if law == Law::Light1 { f32::NAN } else { 50.0 },
+            falloff: if law == Law::Light1 { f32::NAN } else { 1.0 },
+            theta: 0.5,
+            phi: 1.0,
+            ..pipeline::Light::default()
+        };
+        let mut stretched = pipeline::IDENTITY;
+        stretched[5] = 3.0;
+        let setup = |lights: Vec<pipeline::Light>| Setup {
+            world: stretched,
+            lighting: Some(Lighting {
+                lights,
+                ..Lighting::default()
+            }),
+            ..Setup::default()
+        };
+        let old = vec![
+            light(Law::Light1, pipeline::LIGHT_POINT),
+            light(Law::Light1, pipeline::LIGHT_SPOT),
+            light(Law::Light1, pipeline::LIGHT_GLSPOT),
+            light(Law::Light2, pipeline::LIGHT_SPOT),
+            light(Law::Light2, pipeline::LIGHT_DIRECTIONAL),
+        ];
+        assert!(can_transform(&d, &setup(old.clone()), &layout));
+        let parallel = light(Law::Light1, pipeline::LIGHT_PARALLELPOINT);
+        assert!(!can_transform(&d, &setup(vec![parallel]), &layout));
+        // What the card is sent.
+        let mut words = Vec::new();
+        let mut sent = Sent::reset();
+        let lights: Vec<Light> = old.iter().map(|light| light.card()).collect();
+        send_lights(&mut words, &mut sent.geometry, &lights);
+        let commands: Vec<&[u32]> = words.chunks(29).take(old.len()).collect();
+        let models: Vec<(u32, u32)> = commands.iter().map(|c| (c[2], c[28])).collect();
+        let (three, five) = (level1::MODEL_THREE << 8, level1::MODEL_FIVE << 8);
+        let kinds = [
+            (level1::LIGHT_POINT, three),
+            (level1::LIGHT_SPOT, three),
+            (level1::LIGHT_POINT, three),
+            (level1::LIGHT_SPOT, five),
+            (level1::LIGHT_DIRECTIONAL, five),
+        ];
+        assert_eq!(models, kinds);
+        for command in commands {
+            let opcode = command[0] as u16;
+            assert!(level1::decode(opcode, command, 0).is_ok(), "{command:X?}");
+        }
     }
 
     #[test]

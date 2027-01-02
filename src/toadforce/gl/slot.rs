@@ -143,9 +143,10 @@ impl Host for HostLink {
         host.as_ref().is_some_and(|host| host.draws(state))
     }
 
-    fn transforms(&self, state: &DrawState) -> bool {
+    fn transforms(&self, state: &DrawState, old: bool) -> bool {
         let host = self.0.borrow();
-        host.as_ref().is_some_and(|host| host.transforms(state))
+        host.as_ref()
+            .is_some_and(|host| host.transforms(state, old))
     }
 
     fn draw(&mut self, batch: &gpu::Batch, memory: &[u8], pages: &gpu::Pages) -> Vec<Surface> {

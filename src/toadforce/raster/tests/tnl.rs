@@ -1112,13 +1112,14 @@ fn shone(
     };
     Lighting::of(
         vec![Lamp::new(light, &IDENTITY)],
+        None,
         material,
         [0.0; 3],
         true,
         local_viewer,
         [Source::Material; 4],
     )
-    .light(eye, n, None, None, false)
+    .light(eye, n, eye, n, None, None, false)
 }
 
 /// Whether `got` is within a thousandth part of `want`, the accuracy

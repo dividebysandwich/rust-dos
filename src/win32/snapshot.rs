@@ -428,6 +428,11 @@ pub struct DirectDrawInfo {
     /// the batches the pipeline handed the card and the vertices of
     /// the primitives in them (`hal::toadforce::draw_screen`).
     pub screen_draws: [u64; 4],
+    /// The draws of vertices to transform on a ToadForce: the card's,
+    /// their vertices and the lit ones among them, the same for the
+    /// draws the pipeline transformed, and the draws it kept for a
+    /// viewport's lights (`hal::toadforce::draw_geometry`).
+    pub geometry_draws: [u64; 7],
     /// The copies of textures a ToadForce's HAL made and their bytes,
     /// and the palettes it wrote for textures sampled in place.
     pub copies: [u64; 2],

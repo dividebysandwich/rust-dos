@@ -245,6 +245,12 @@ pub struct Lamp {
     pub outer: f32,
     pub falloff: f32,
     pub spot_model: u32,
+    /// The light's model (`level1::MODEL_SEVEN` and so on). One of model
+    /// 1 or 2 has its place and axis where the object is (`light::Old`),
+    /// and comes after those of model 0.
+    pub model: u32,
+    /// Model 1's half-way vector for the whole object.
+    pub half: [f32; 3],
 }
 
 /// The lighting of a run the host lights, as `raster::light` has it
@@ -252,6 +258,14 @@ pub struct Lamp {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lights {
     pub lamps: Vec<Lamp>,
+    /// For the lights of models 1 and 2: what a vertex's place as its
+    /// layout has it is multiplied by, number by number, to be where model
+    /// 2's lamps have theirs, and the eye there.
+    pub object: [f32; 3],
+    pub object_eye: [f32; 3],
+    /// Whether any of `lamps` is of model 1 or 2: such a run's program
+    /// has more to its vertex shader.
+    pub old: bool,
     /// The material's diffuse, specular, ambient and emissive colours.
     pub material: [[f32; 4]; 4],
     pub power: f32,
@@ -417,8 +431,9 @@ pub trait Host {
     }
 
     /// Whether it takes the vertices of a draw with `state`, which it
-    /// doesn't decline, to the screen itself (`Run::geometry`).
-    fn transforms(&self, _state: &DrawState) -> bool {
+    /// doesn't decline, to the screen itself (`Run::geometry`), and lights
+    /// them with lights of the light models 1 and 2 if `old`.
+    fn transforms(&self, _state: &DrawState, _old: bool) -> bool {
         false
     }
 
@@ -1355,10 +1370,12 @@ impl Gpu {
     }
 
     /// Whether the host takes the vertices of a draw with `state`
-    /// to the screen itself.
-    pub fn transforms(&self, state: &DrawState) -> bool {
+    /// to the screen itself, with lights of the light models 1 and 2 if
+    /// `old`.
+    pub fn transforms(&self, state: &DrawState, old: bool) -> bool {
         let host = self.host.borrow();
-        host.as_ref().is_some_and(|host| host.transforms(state))
+        host.as_ref()
+            .is_some_and(|host| host.transforms(state, old))
     }
 
     /// Count a draw that went to the software renderer for `why`.

@@ -671,7 +671,7 @@ impl Renderer {
             && state.wrap == [0; pipeline::SLOTS]
             && setup.hostable()
             && (!shape.flat || !setup.lit() && even(draw, &self.order, word))
-            && gpu.transforms(&state)
+            && gpu.transforms(&state, setup.old_lights())
             && let Some(transform) = setup.hosted()
         {
             return Ok(self.host_geometry(draw, state, transform, memory, gpu));

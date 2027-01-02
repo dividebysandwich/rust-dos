@@ -36,6 +36,7 @@ pub mod execute;
 pub mod hal;
 pub mod light;
 pub mod material;
+pub mod old_light;
 pub mod pipeline;
 pub mod shadow;
 pub mod states;

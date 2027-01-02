@@ -309,8 +309,10 @@ struct Programs {
     key: shader::Key,
     /// The one that draws vertices on the screen.
     screen: Option<Option<Program<Uniforms>>>,
-    /// The one that transforms them (`shader::VERTEX_TNL`).
-    tnl: Option<Option<Program<Uniforms>>>,
+    /// The ones that transform them (`shader::VERTEX_TNL`): for the draws
+    /// without lights of the light models 1 and 2, and for those with
+    /// them, whose vertex shader has more to it.
+    tnl: [Option<Option<Program<Uniforms>>>; 2],
 }
 
 /// Every key seen, each with a number: its place in `list`. Nothing is
@@ -345,7 +347,7 @@ impl Keys {
         self.list.push(Programs {
             key: self.key.clone(),
             screen: None,
-            tnl: None,
+            tnl: [None, None],
         });
         number
     }
@@ -1690,20 +1692,24 @@ impl ToadForceGl {
     }
 
     /// Whether the host has the program that draws key `number` from
-    /// vertices it transforms, compiling it at the key's first use.
+    /// vertices it transforms, and lights with the light models 1 and 2 if
+    /// `old`, compiling it at its first use.
     ///
     /// # Safety
     ///
     /// The context is current.
-    unsafe fn compiled_tnl(&self, number: usize) -> bool {
+    unsafe fn compiled_tnl(&self, number: usize, old: bool) -> bool {
         let (vertex, fragment) = {
             let keys = self.keys.borrow();
             let programs = &keys.list[number];
-            if let Some(made) = &programs.tnl {
+            if let Some(made) = &programs.tnl[old as usize] {
                 return made.is_some();
             }
             let (key, caps) = (&programs.key, self.caps);
-            (shader::vertex_tnl(key, caps), shader::fragment_tnl(key, caps))
+            (
+                shader::vertex_tnl(key, caps, old),
+                shader::fragment_tnl(key, caps),
+            )
         };
         let started = web_time::Instant::now();
         let made = compile_with::<Uniforms>(
@@ -1730,7 +1736,7 @@ impl ToadForceGl {
             }
         };
         let compiled = made.is_some();
-        self.keys.borrow_mut().list[number].tnl = Some(made);
+        self.keys.borrow_mut().list[number].tnl[old as usize] = Some(made);
         compiled
     }
 
@@ -1810,6 +1816,8 @@ impl ToadForceGl {
     /// The context is current.
     unsafe fn lights(gl: &glow::Context, u: &Uniforms, lights: &gpu::Lights, eye: &[f32; 16]) {
         let lamps = &lights.lamps[..lights.lamps.len().min(8)];
+        // Those of models 1 and 2 come last.
+        let old = lamps.iter().filter(|l| l.model != 0).count();
         let four = |of: &dyn Fn(&gpu::Lamp) -> [f32; 4]| -> Vec<f32> {
             lamps.iter().flat_map(of).collect()
         };
@@ -1825,12 +1833,21 @@ impl ToadForceGl {
         ];
         // SAFETY: the caller's.
         unsafe {
-            gl.uniform_1_i32(u.lights.as_ref(), lamps.len() as i32);
+            gl.uniform_1_i32(u.lights.as_ref(), (lamps.len() - old) as i32);
+            gl.uniform_1_i32(u.lold.as_ref(), old as i32);
             gl.uniform_matrix_4_f32_slice(u.eye.as_ref(), false, eye);
             if !lamps.is_empty() {
                 for (at, values) in u.lamps.iter().zip(&arrays) {
                     gl.uniform_4_f32_slice(at.as_ref(), values);
                 }
+            }
+            if old > 0 {
+                let halves = four(&|l| with(l.half, l.model as f32));
+                gl.uniform_4_f32_slice(u.lhalf.as_ref(), &halves);
+                let [x, y, z] = lights.object;
+                gl.uniform_3_f32(u.lobj.as_ref(), x, y, z);
+                let [x, y, z] = lights.object_eye;
+                gl.uniform_3_f32(u.leye.as_ref(), x, y, z);
             }
             gl.uniform_4_f32_slice(u.mat.as_ref(), lights.material.as_flattened());
             let [r, g, b] = lights.ambient;
@@ -2788,12 +2805,12 @@ impl Host for ToadForceGl {
         !self.broken && unsafe { self.compiled(self.program(state)) }
     }
 
-    fn transforms(&self, state: &DrawState) -> bool {
+    fn transforms(&self, state: &DrawState, old: bool) -> bool {
         if self.broken {
             return false;
         }
         // SAFETY: the context is current (see the module comment).
-        unsafe { self.compiled_tnl(self.program(state)) }
+        unsafe { self.compiled_tnl(self.program(state), old) }
     }
 
     fn status(&self) -> serde_json::Value {
@@ -2805,7 +2822,8 @@ impl Host for ToadForceGl {
         let tnl = keys
             .list
             .iter()
-            .filter(|p| matches!(p.tnl, Some(Some(_))))
+            .flat_map(|p| &p.tnl)
+            .filter(|made| matches!(made, Some(Some(_))))
             .count();
         serde_json::json!({
             "batches": self.batch,
@@ -3011,6 +3029,10 @@ impl Host for ToadForceGl {
                     self.bind(stage, slot, tex, native.has(stage));
                 }
                 self.transformed += geometry.is_some() as u64;
+                // A run with lights of the light models 1 and 2 has a
+                // program of its own.
+                let lights = |g: &gpu::Geometry| g.transform.lights.as_ref().map(|l| l.old);
+                let old = matches!(geometry, Some(g) if lights(g) == Some(true));
                 for piece in pieces {
                     // `declines` compiled the program without the range's
                     // `discard`. The one with it is compiled when a run
@@ -3029,7 +3051,7 @@ impl Host for ToadForceGl {
                         let special = keys.find(state, filters, special);
                         drop(keys);
                         let made = match geometry {
-                            Some(_) => self.compiled_tnl(special),
+                            Some(_) => self.compiled_tnl(special, old),
                             None => self.compiled(special),
                         };
                         if made {
@@ -3037,7 +3059,7 @@ impl Host for ToadForceGl {
                         }
                     }
                     let made = match geometry {
-                        Some(_) => self.compiled_tnl(number),
+                        Some(_) => self.compiled_tnl(number, old),
                         None => self.compiled(number),
                     };
                     if !made {
@@ -3046,7 +3068,7 @@ impl Host for ToadForceGl {
                     let keys = self.keys.borrow();
                     let programs = &keys.list[number];
                     let program = match geometry {
-                        Some(_) => &programs.tnl,
+                        Some(_) => &programs.tnl[old as usize],
                         None => &programs.screen,
                     };
                     let Some(Some(program)) = program else {
@@ -3556,7 +3578,8 @@ impl Drop for ToadForceGl {
         // the objects are this host's.
         unsafe {
             for programs in self.keys.get_mut().list.drain(..) {
-                let made = [programs.screen, programs.tnl];
+                let [plain, old] = programs.tnl;
+                let made = [programs.screen, plain, old];
                 for program in made.into_iter().flatten().flatten() {
                     gl.delete_program(program.program);
                 }

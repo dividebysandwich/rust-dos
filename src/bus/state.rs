@@ -44,7 +44,7 @@ const POWERVR_VERSION: u16 = 1;
 const IDE_VERSION: u16 = 3;
 const FDC_VERSION: u16 = 1;
 const DPMI_VERSION: u16 = 4;
-const WIN32_VERSION: u16 = 271;
+const WIN32_VERSION: u16 = 272;
 /// The W32 versions this rust-dos loads: 136 to 184 and 189 through its
 /// own (138's
 /// have no Direct3D 9, `d3d8::D3D9_SAVED`, 139's no vertex shader of
@@ -228,7 +228,9 @@ const WIN32_VERSION: u16 = 271;
 /// 24-bit ones (`win32::trap`): the program would call other functions
 /// than its own, so the state doesn't load. States without a Windows
 /// program running have no W32 section and load as they did.
-const WIN32_LOADS: [u16; 129] = [
+/// Versions through 271 don't know which lights before Direct3D 7 are a
+/// D3DLIGHT (`ddraw::d3d::light::LightObject::law` guesses it).
+const WIN32_LOADS: [u16; 130] = [
     136,
     137,
     138,
@@ -357,6 +359,7 @@ const WIN32_LOADS: [u16; 129] = [
     268,
     269,
     270,
+    271,
     WIN32_VERSION,
 ];
 const NET_VERSION: u16 = 2;
@@ -1961,6 +1964,7 @@ mod tests {
         (269, 0xE9E5_0EBC_A226_7D87), // the Windows programs a DOS program started
         (270, 0x8E83_71FA_3088_C3B2), // the stream of a program's pin that a graph plays
         (271, 0xC716_93E2_F698_A132), // waits for a port's events and a change of address
+        (272, 0xACCD_986E_0C95_43E4), // which structure a light before Direct3D 7 was set with
     ];
 
     /// The text between the parentheses of `macro_name!(...)` at `from`.
