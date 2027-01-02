@@ -80,3 +80,79 @@ same build gave the same results (`compare.py --repeat`).
 | logo-film | wait_frame | 11980000003 | 1213928217 | 10000 |
 | race-select | wait_frame | 28642569956 | 2704629110 | 12932 |
 | difficulty | wait_frame | 33150000003 | 3029756881 | 3760 |
+
+## Scene: sold-out-setup
+
+    python fixtures/run.py \
+        fixtures/carmageddon-2/sold-out-setup.plan.json \
+        --setup sold-out-setup --exe RUST-DOS --work WORK --name NAME \
+        --arg empty=EMPTY --arg disc=FILE
+
+- **What it runs:** the disc's autorun program, `Setup.now.exe`, from an
+  empty C: (EMPTY is an empty folder). Its AutoFix installs Shockwave 8,
+  after which the Sold Out menu comes up. "install game" there starts the
+  game's setup, which installs to the default folder without QuickTime and
+  DirectX 6. The menu's "exit" goes back to the prompt, and the installed
+  `CARMA2.EXE` is started there, up to the race select screen.
+- **Setup:** `sold-out-setup.conf`, the built-in Windows 98 SE at 800x600,
+  a Voodoo3 drawn in software, `pentium_ii`, 128 MB. 150000 cycles, from
+  1998-10-19 12:00:00. `sold-out-setup.files.json` lists the disc.
+- **What it reaches:** IMAGEHLP's SearchTreeForFile (two calls), and the
+  Flash control's animation, which it reads through URLMON with
+  CreateURLMoniker, RegisterBindStatusCallback and BindToStorage (two
+  bindings). Visual Basic's request for an enhanced metafile as the menu
+  closes, CreateEnhMetaFileA, fails (#4197), and the menu ends with exit
+  code 0.
+- **Limits:** something on the menu always moves, so the inputs from the
+  menu to the game's setup come at fixed times after Shockwave's last page,
+  with seconds to spare. The first click waits 3 s, because the launcher
+  keeps its window disabled until its splash screen has closed. The Help
+  page isn't shown. Without SearchTreeForFile the scene stops at its first
+  wait, on the launcher's box "Function sysFilefind has returned error
+  code."
+
+### Results
+
+Build: 67ea3ab2c. One run, from power-on.
+
+| Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers |
+|---|---|---|---|---|
+| 1000 | 1000000010 | 671537 | none | `b7ace4c424df7d9221d5d1ad5835e81a` |
+| problems+3000 | 4040000010 | 923270 | `90ee2480a860088d836930820283e2aa` | `b7ace4c424df7d9221d5d1ad5835e81a` |
+| exit-programs+500 | 4730000010 | 961645 | `fdde2cbc912c4806ac8e210731219e96` | `b7ace4c424df7d9221d5d1ad5835e81a` |
+| language+1000 | 6850000010 | 166091625 | `72ab965fc2dfd86184ca6c83cb7db2be` | `b7ace4c424df7d9221d5d1ad5835e81a` |
+| english+1000 | 8030000010 | 166094660 | `c1ec9cb6c47e40ea7877f679af18ec43` | `b7ace4c424df7d9221d5d1ad5835e81a` |
+| shockwave+500 | 8740000010 | 169308943 | `1bc24672dc110247fd83daa640a20caf` | `b7ace4c424df7d9221d5d1ad5835e81a` |
+| shockwave-done+500 | 13940000010 | 531725838 | `fe604542d081a9ed0c105e69ee10e125` | `b7ace4c424df7d9221d5d1ad5835e81a` |
+| shockwave-done+50000 | 63440000010 | 1434461526 | `a7ff206f364eac3706e1678afced76ac` | `b7ace4c424df7d9221d5d1ad5835e81a` |
+| shockwave-done+66000 | 79440000010 | 1497974802 | `3ea134ac6e1b651c0cbcf5d19f872cdf` | `b7ace4c424df7d9221d5d1ad5835e81a` |
+| shockwave-done+76000 | 89440000010 | 1532753074 | `8d45a448c589774e3fcc93f309e54630` | `b7ace4c424df7d9221d5d1ad5835e81a` |
+| shockwave-done+86000 | 99440000010 | 1570988965 | `ecaf088c6ce84ab61ef3a0d34bca47fe` | `b7ace4c424df7d9221d5d1ad5835e81a` |
+| welcome+500 | 101750000010 | 1804996482 | `e7a7abb3c0a7c42a9d1a8f20f6820af0` | `b7ace4c424df7d9221d5d1ad5835e81a` |
+| folder+500 | 102330000010 | 1807467001 | `5f4cac9a9f1fd7c4f387e9f771b548d0` | `b7ace4c424df7d9221d5d1ad5835e81a` |
+| quicktime+500 | 111560000010 | 2467266652 | `91fffef6890f6ff9ba9c0bf10d3b1cc5` | `b7ace4c424df7d9221d5d1ad5835e81a` |
+| directx+500 | 112140000010 | 2467589703 | `b8094b66ac0a8b6c729e6ebfd91e4747` | `b7ace4c424df7d9221d5d1ad5835e81a` |
+| complete+500 | 117900000010 | 2473778227 | `ca216b999e01c00a006bbbbbd8bb9ac6` | `b7ace4c424df7d9221d5d1ad5835e81a` |
+| complete+10000 | 127400000010 | 2710057173 | `f67895e5419e3f5b1bce4eed740baa27` | `b7ace4c424df7d9221d5d1ad5835e81a` |
+| prompt+500 | 128080000010 | 2715476905 | `f19a1c1d0ec3841c918e0d701c4dcbb6` | `750d5e26bb9741127c10e2b6f9af4680` |
+| launcher+500 | 130290000003 | 2793054280 | `7c0ab49b78c0e662fa43f0f366146031` | `6f99c98be38b0bc5365e59f2c90f07db` |
+| logo-film+2500 | 142790000003 | 3959672551 | `97e6e5aaa198fc38ee28c7a9c0f0ec7c` | `11d5c0df77a14ae9b46e7028400c4cc4` |
+| race-select+500 | 156696672350 | 5187509526 | `c1698bd20e84b4c5c58d0a34fdb7fc34` | `11d5c0df77a14ae9b46e7028400c4cc4` |
+
+| Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
+|---|---|---|---|---|
+| problems | wait_frame | 1040000010 | 825758 | 30 |
+| exit-programs | wait_frame | 4230000010 | 960492 | 10 |
+| language | wait_frame | 5850000010 | 166089319 | 1040 |
+| english | wait_frame | 7030000010 | 166092263 | 0 |
+| shockwave | wait_frame | 8240000010 | 169307790 | 30 |
+| shockwave-done | wait_frame | 13440000010 | 531724685 | 4620 |
+| welcome | wait_frame | 101250000010 | 1804704979 | 1630 |
+| folder | wait_frame | 101830000010 | 1807158462 | 0 |
+| quicktime | wait_frame | 111060000010 | 2466992837 | 8640 |
+| directx | wait_frame | 111640000010 | 2467310992 | 0 |
+| complete | wait_frame | 117400000010 | 2473468912 | 10 |
+| prompt | wait_text | 127580000010 | 2714835779 | 0 |
+| launcher | wait_frame | 129790000003 | 2718055288 | 0 |
+| logo-film | wait_frame | 140290000003 | 3720055540 | 9820 |
+| race-select | wait_frame | 156196200503 | 5145373847 | 12176 |
