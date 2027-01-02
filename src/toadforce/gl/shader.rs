@@ -280,6 +280,12 @@ out vec4 v_specular;
 out vec4 v_tex[4];
 out float v_zw;
 invariant gl_Position;
+// Whether `a` is above 0, which one that is no number isn't. GLSL leaves
+// open what a comparison with one gives: on an NVIDIA card `!(a > 0.0)`
+// is false for it.
+bool above(float a) {
+    return !isnan(a) && a > 0.0;
+}
 // `math::pow_unit`, whose most is `math::POW_MAX`.
 float pow_unit(float x, float y) {
     if (isnan(y) || y == 0.0 || x >= 1.0) {
@@ -348,19 +354,19 @@ void light(vec3 eye, vec3 n, vec4 own_diffuse, vec4 own_specular) {
             }
         }
         float factor = reach * cone;
-        if (!(factor > 0.0)) {
+        if (!above(factor)) {
             continue;
         }
         factor = min(factor, 1.0e18);
         ambient += u_lambient[i].xyz * factor;
         float facing = dot(n, to);
-        if (!(facing > 0.0)) {
+        if (!above(facing)) {
             continue;
         }
         lit += u_ldiffuse[i].xyz * facing * factor;
         if (u_lflags.x != 0) {
             float glint = dot(n, unit(to + to_eye));
-            if (glint > 0.0) {
+            if (above(glint)) {
                 shine += u_lspecular[i].xyz * pow_unit(glint, u_lmisc.w) * factor;
             }
         }
@@ -403,7 +409,7 @@ vec4 coordinates(int i, vec4 set, vec3 e, vec3 n) {
         } else {
             float z = 1.0 - r.z;
             float m = 2.0 * sqrt(r.x * r.x + r.y * r.y + z * z);
-            c = m > 0.0 ? vec4(r.xy / m + 0.5, 0.0, 0.0) : vec4(0.5, 0.5, 0.0, 0.0);
+            c = above(m) ? vec4(r.xy / m + 0.5, 0.0, 0.0) : vec4(0.5, 0.5, 0.0, 0.0);
             numbers = 2;
         }
     }

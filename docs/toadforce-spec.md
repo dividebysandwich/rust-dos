@@ -1181,8 +1181,10 @@ is L plus the direction to the eye, brought to a length of 1; the direction
 to the eye is from the vertex to the origin with `LOCALVIEWER` 1 and (0, 0,
 -1) with 0. A light adds diffuse and specular light only where N . L is
 above 0, and specular light only where N . H is above 0 too. A normal of (0,
-0, 0) therefore takes a light's ambient colour and nothing else. An N . H
-above 1, which a normal longer than 1 gives, counts as 1.
+0, 0), or one with a number that is none, therefore takes a light's ambient
+colour and nothing else, as `IDirect3DDevice3` lights on Windows 98 SE
+(`fixtures/probe-d3d-nan-normals`). An N . H above 1, which a normal longer
+than 1 gives, counts as 1.
 
 A power x^y here, of a specular highlight or a spot's falloff, has an x
 above 0. It is 1 for a y of 0 and for an x of 1 and above, x^y for a y above
