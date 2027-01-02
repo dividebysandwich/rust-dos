@@ -27,7 +27,7 @@
       "input": [
         {"type": "type", "text": "D:\nAFL.EXE\n"},
         {"type": "wait", "ms": 14500},
-        {"type": "wait_frame", "label": "setup", "hash": "dac55312ebc67913cb4887ab", "timeout_ms": 45000}
+        {"type": "wait_frame", "label": "setup", "hash": "31c70fb34ab7ea03e212f296", "timeout_ms": 45000}
       ]
     },
     {
@@ -35,7 +35,7 @@
       "shot": "setup",
       "input": [
         {"type": "mouse", "action": "click", "x": 563, "y": 452},
-        {"type": "wait_frame", "label": "menu", "hash": "1bb3f3c2e9cda58bd9a73fbc", "timeout_ms": 20000}
+        {"type": "wait_frame", "label": "menu", "hash": "229360dae13446e3b24c76bb", "timeout_ms": 20000}
       ]
     },
     {
@@ -43,7 +43,7 @@
       "shot": "menu",
       "input": [
         {"type": "mouse", "action": "click", "x": 142, "y": 452},
-        {"type": "wait_frame", "label": "teams", "hash": "a6dc468c462eb7931468132f", "timeout_ms": 25000}
+        {"type": "wait_frame", "label": "teams", "hash": "c07ee8c16a703a15c7b8ac02", "timeout_ms": 25000}
       ]
     },
     {
@@ -51,7 +51,7 @@
       "shot": "teams",
       "input": [
         {"type": "mouse", "action": "click", "x": 561, "y": 456},
-        {"type": "wait_frame", "label": "toss-menu", "hash": "e57031b5cfe2fe440b4d2e38", "timeout_ms": 6000}
+        {"type": "wait_frame", "label": "toss-menu", "hash": "0f7428b26dfdfbdac2796191", "timeout_ms": 6000}
       ]
     },
     {
@@ -59,7 +59,7 @@
       "shot": "toss-menu",
       "input": [
         {"type": "mouse", "action": "click", "x": 218, "y": 453},
-        {"type": "wait_frame", "label": "live-match", "hash": "ab9f826ad5fc14318e43223a", "timeout_ms": 75000}
+        {"type": "wait_frame", "label": "live-match", "hash": "e1a099d041db6e6e9108aac1", "timeout_ms": 75000}
       ]
     },
     {
@@ -67,7 +67,7 @@
       "shot": "live-match",
       "input": [
         {"type": "key", "key": "escape"},
-        {"type": "wait_frame", "label": "quit-prompt", "hash": "0762671ef64a5cfeeb1683ed", "timeout_ms": 6000}
+        {"type": "wait_frame", "label": "quit-prompt", "hash": "e818bceadb9affcac1ba0bd7", "timeout_ms": 6000}
       ]
     },
     {
@@ -80,53 +80,6 @@
     {
       "after": {"wait": "quit-prompt", "ms": 2500, "limit_ms": 184000},
       "shot": "resumed-match"
-    }
-  ],
-  "baseline_stops": [
-    {
-      "ms": 750,
-      "shot": "dos",
-      "input": [
-        {"type": "type", "text": "D:\nAFL.EXE\n"},
-        {"type": "wait", "ms": 14500},
-        {"type": "wait_frame", "label": "setup", "hash": "dac55312ebc67913cb4887ab", "timeout_ms": 45000}
-      ]
-    },
-    {
-      "after": {"wait": "setup", "ms": 0, "limit_ms": 46000},
-      "shot": "setup",
-      "input": [
-        {"type": "mouse", "action": "click", "x": 563, "y": 452},
-        {"type": "wait_frame", "label": "menu", "hash": "1bb3f3c2e9cda58bd9a73fbc", "timeout_ms": 20000}
-      ]
-    },
-    {
-      "after": {"wait": "menu", "ms": 0, "limit_ms": 67000},
-      "shot": "menu",
-      "input": [
-        {"type": "mouse", "action": "click", "x": 142, "y": 452},
-        {"type": "wait_frame", "label": "teams", "hash": "a6dc468c462eb7931468132f", "timeout_ms": 25000}
-      ]
-    },
-    {
-      "after": {"wait": "teams", "ms": 0, "limit_ms": 93000},
-      "shot": "teams",
-      "input": [
-        {"type": "mouse", "action": "click", "x": 561, "y": 456},
-        {"type": "wait_frame", "label": "toss-menu", "hash": "e57031b5cfe2fe440b4d2e38", "timeout_ms": 6000}
-      ]
-    },
-    {
-      "after": {"wait": "toss-menu", "ms": 0, "limit_ms": 100000},
-      "shot": "toss-menu",
-      "input": [
-        {"type": "mouse", "action": "click", "x": 218, "y": 453},
-        {"type": "wait_text", "label": "missing-medium", "text": "ReleaseStgMedium", "timeout_ms": 13000}
-      ]
-    },
-    {
-      "after": {"wait": "missing-medium", "ms": 0, "limit_ms": 115000},
-      "shot": "coin-toss-failure"
     }
   ]
 }

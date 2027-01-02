@@ -49,16 +49,16 @@ their authored log files.
 
 Follow the original disc preparation in
 fixtures/probe-win16-read-class-stream/afl/README.md. Run from
-the repository root under the shared run lock with the two
-builds in directories named for their revisions. Give the
-runner the coin-toss plan and the baseline executable first:
+the repository root under the shared run lock with the build
+in a directory named for its revision:
 
-    python fixtures/probe-win16-read-class-stream/afl/replay-original-disc.py --plan fixtures/probe-win16-read-class-stream/afl/coin-toss.plan.json OUTPUT_DIR INSTALLED_DIR ORIGINAL_CUE BASELINE_EXE CANDIDATE_EXE
+    python fixtures/probe-win16-read-class-stream/afl/replay-original-disc.py --plan fixtures/probe-win16-read-class-stream/afl/coin-toss.plan.json OUTPUT_DIR INSTALLED_DRIVE ORIGINAL_CUE RUST_DOS_EXE
 
 The runner verifies the original disc tracks, its subchannel
-file and the installed files listed in the fixture. The
-baseline waits for the missing Win16 call after the Toss menu
-is ready. The candidate waits for a live first-quarter frame
-and the Quit prompt. It sends N and captures resumed play
-two and a half emulated seconds after the prompt. Only
-authored plans, file identities and frame hashes are kept.
+file and the installed drive's registry. It waits for a live
+first-quarter frame and the Quit prompt, sends N and captures
+resumed play two and a half emulated seconds after the prompt.
+Only authored plans, file identities and frame hashes are kept.
+
+A build from before #5641 stops at the missing Win16 call after
+the Toss menu. That README says where the comparison with one is.

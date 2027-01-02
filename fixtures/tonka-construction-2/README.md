@@ -35,31 +35,42 @@ clicking. The map animates, so its wait uses the first full map frame.
 The plan sends no further input after the mission click. The last two
 stops come 7 and 17 emulated seconds after sending that click.
 
+The game draws the desert's layout by lot, such as its roads and signs,
+and a small change before its start can change the lot. Main at 406af278a
+draws neither the sign nor the second road with this plan, and both when
+`[autoexec]` has a `DIR C:\WINDOWS` before the game. It drew this plan's
+layout also with three other start times, with 149000, 151000 and 155000
+cycles, and with a later sign-in. What the game takes the lot from isn't
+known. When the wait for the missions, which lie over the desert, isn't
+met, look first whether the game drew another layout. The plan then needs
+a new hash.
+
 ## Results
 
-On `1ad5abebced46015c9d3a348d9f15167fd4bdf69`, from `desert-start`
-to `desert-end`, the game ran 1,451,898,593 instructions. The emulator
-counted 18,975,970 Win32 calls, traced 18,921,968 and read the caller
-18,764,586 times. No call had an open file mapping. The collapsed
-`[W32]` log shows repeated calls to `KERNEL32.GetTickCount` at
-`00481E6E` (#4243). The totals cover all Win32 calls. Idle skip made
-44 proofs and skipped 3,691,816 instructions in the same ten seconds.
+On main at 406af278a, from `desert-start` to `desert-end`, the game ran
+1,459,709,613 instructions. The emulator counted 19,675,129 Win32 calls,
+traced 19,572,753 and read the caller 19,409,172 times. No call had an
+open file mapping. The collapsed `[W32]` log shows repeated calls to
+`KERNEL32.GetTickCount` at `00481E6E` (#4243). The totals cover all Win32
+calls. Idle skip made 85 proofs and skipped 6,914,268 instructions in the
+same ten seconds. The counts change with the layout that the game draws,
+and those of idle skip also between builds that draw the same one.
 
-These are the XXH3-128 hashes of the pictures and named answers from
-`compare.py --table`. Audio peaks cover the interval since the preceding
-stop or the startup pause.
+The tables are from the same run. These are the XXH3-128 hashes of the
+pictures and named answers from `compare.py --table`. Audio peaks cover
+the interval since the preceding stop or the startup pause.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|
-| 1000 | 1000000003 | 142976260 | `3b03029607177f066721bbbb3a66938f` | `5113db35f16c7f661a0705e8979f8465` | 30719 |
-| sign-in+200 | 81690000003 | 11701118046 | `68bd3a34ee6339a4d2f63210e178307d` | `945d90abf01db227a5c731655470136b` | 32768 |
-| map+1000 | 84864000003 | 12157086169 | `df0c03a1bb24cb0ae7ad3b36d59d4842` | `1d8e9d266b8b6fd97b08f7790baa20b9` | 19265 |
-| desert-missions+700 | 86024000003 | 12322270255 | `fb29039beff645eaee7878a7bd04b259` | `0224557d0dde8805c7474aa836fd2b70` | 17907 |
-| desert-missions+7700 | 93024000003 | 13335216891 | `54380cdaafba242e13fe49f4ddc82e35` | `6326240c9a4a4844309f70891e0dabb9` | 20179 |
-| desert-missions+17700 | 103024000003 | 14787115484 | `c5b72a4667ffcbd29e30dbf80ba56a5c` | `a57174acb5b0eba3bc9e807a56c4b53b` | 20890 |
+| 1000 | 1000000003 | 140276493 | `3b03029607177f066721bbbb3a66938f` | `1543261ab5218c1ddaabc0bfac6785a6` | 30609 |
+| sign-in+200 | 81730000003 | 11649289622 | `68bd3a34ee6339a4d2f63210e178307d` | `17b1ca7bd8d7cc3952888b5d4a67817d` | 32768 |
+| map+1000 | 84894000003 | 12099543190 | `df0c03a1bb24cb0ae7ad3b36d59d4842` | `d6fe0945e47f7a7f21c5769b6455cf8f` | 19293 |
+| desert-missions+700 | 86120000003 | 12265443990 | `86e887a97693d6f7c3ce4ced1791cf2f` | `8eee166e8c63fab21d1b02a7398ebebd` | 17826 |
+| desert-missions+7700 | 93120000003 | 13285138166 | `1586f4854e806dc76cfa73f56ca11dc1` | `d0dc4bb90557b7046cfd9653162025a2` | 20643 |
+| desert-missions+17700 | 103120000003 | 14744847779 | `549a2cdefa3559513e85b7e7d8884c1b` | `84beb110d1ef91180688776c83930185` | 21387 |
 
 | Wait | Event | Emulated time (ns) | Instructions | Waited (ms) |
 |---|---|---|---|---|
-| sign-in | wait_frame | 81490000003 | 11672052214 | 80480 |
-| map | wait_frame | 83864092670 | 12011912220 | 1644 |
-| desert-missions | wait_frame | 85324150963 | 12217335790 | 354 |
+| sign-in | wait_frame | 81530000003 | 11620223790 | 80520 |
+| map | wait_frame | 83894077116 | 11955266706 | 1634 |
+| desert-missions | wait_frame | 85420000003 | 12160635712 | 420 |

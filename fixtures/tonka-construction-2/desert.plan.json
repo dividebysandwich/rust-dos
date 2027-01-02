@@ -100,7 +100,7 @@
         {
           "type": "wait_frame",
           "label": "desert-missions",
-          "hash": "b1b1828af2c12ed7b81303ad",
+          "hash": "a75ad305cfc5ddbbeb1c9691",
           "timeout_ms": 15000
         }
       ]

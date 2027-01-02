@@ -35,19 +35,20 @@ files that the game writes on its first start, which must not be there.
   picture that `myth-tfl-15-3dfx` gives back to 1.5.
 - **Limits:** the units take no orders.
 
-Results with this fix's commit 3460e7d90. The CPU draws the pictures, so
-they repeat on other hosts:
+Results of main at 406af278a (`compare.py --table`). The instruction counts
+and sound peaks are those of this fix's commit 3460e7d90. The CPU draws the
+pictures, so they repeat on other hosts:
 
 | Stop (ms) | Instructions | Picture | Audio peak |
 |---|---|---|---|
-| 30000 | 3099371863 | `205216534317c1f8d0f79fc21ec9d7e6` | 24753 |
-| 60000 | 6250036164 | `40e3e94ede3d7724a1f44bb85f81e76d` | 19746 |
-| menu+2000 | 6483957574 | `b5d696811f0834e5679f1033ab1988d2` | 10674 |
-| menu+55000 | 11789974656 | `b14e6b391490b16977a22a0391952d8f` | 17061 |
-| menu+95000 | 15793082255 | `e9d1f2f90df4495a6ec2da6423303c6f` | 19321 |
-| menu+110000 | 17328845223 | `137c4730e57c6159c1e0dd7b2cfc87ef` | 1038 |
-| menu+120000 | 18386712070 | `4f073130a1c4df15a9215206bcdb20c2` | 1462 |
-| menu+130000 | 19284498819 | `8b7cc1905bef14fd0e6aa4879c909f6e` | 842 |
+| 30000 | 3099371863 | `4d10ec37bac27b7cf128c5529aa4e586` | 24753 |
+| 60000 | 6250036164 | `75b8ce1bf1bf7ac930d40f4e86f7ade5` | 19746 |
+| menu+2000 | 6483957574 | `d12c717a3b4f6d1d867433cc6f9f87a4` | 10674 |
+| menu+55000 | 11789974656 | `41375270416fff7b1afad24ec84e5af1` | 17061 |
+| menu+95000 | 15793082255 | `5396956e1444d6a679e5d0f8fbae9614` | 19321 |
+| menu+110000 | 17328845223 | `b45d0598eb034d7acd680ce3ada7761a` | 1038 |
+| menu+120000 | 18386712070 | `11ddce662952ad69046b7ae8c0bb5a63` | 1462 |
+| menu+130000 | 19284498819 | `5fae75edda1d01d099527585aa48cc0a` | 842 |
 
 | Wait | Emulated time (ns) | Instructions |
 |---|---|---|
