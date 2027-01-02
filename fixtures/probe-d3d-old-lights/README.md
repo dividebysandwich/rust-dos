@@ -69,6 +69,24 @@ And a third:
   1) or out of range (theta -1, phi 3.5, phi 7), whose falloff is -1, or
   whose range is no number, each after a dim point light that was taken.
 
+And a fourth:
+
+- "squashed ..." have an object whose world matrix has no inverse though
+  each of its rows has a length: the second row lies in the plane of the
+  other two;
+- "fading ..." have a `D3DLIGHT2` on the object whose rows aren't at right
+  angles, with attenuations that go by the share of the range left, and
+  with a range of 7, which is past the first vertices after the turn back
+  and short of them in the world;
+- "over ..." have two bright lights that pass 1 together and a `D3DLIGHT2`
+  whose fade is -.5, which is the first, the second or the last in the
+  viewport;
+- "edge ..." have what `SetLight` makes of a cone's angles at their ends
+  (theta 0, theta and phi 0, theta equal to phi, phi of pi), of an angle
+  that is no number, and of a direction of 0 0 1e-25, for all four types,
+  and of angles out of order and a direction of no length for a point and a
+  parallel point light.
+
 Each pair is the diffuse and the specular colour's blue: `CF/29`. From the
 second round on they are whole colours. A 010101 there stands for none.
 
@@ -95,7 +113,8 @@ For both structures:
   diffuse colour is the same.
 - A colour below 0 takes light away, and the lights' sum is cut at 0 and 1
   once, after all of them: a fade below 0 takes from a bright light
-  whichever comes first in the viewport.
+  whichever comes first in the viewport ("minus"), and from two that pass 1
+  together it takes the same wherever it is among them ("over").
 - The eye's place comes from the transpose of the matrix to camera space.
   This is its inverse where the matrix only turns and moves.
 
@@ -106,8 +125,10 @@ For both structures:
   as they are (the transpose): a stretched object's directional light comes
   from another side than the inverse would give. For rows at right angles
   the place is the inverse's. For rows that aren't ("turned, world 1") it
-  is neither the inverse's nor the world's. An object that the world matrix
-  flattens gets light from a directional one only.
+  is neither the inverse's nor the world's. An object whose world matrix
+  has a row of no length, which flattens it, gets light from a directional
+  one only. One whose matrix has no inverse though its rows have lengths is
+  lit by the same rule as any other ("squashed").
 - The range counts for nothing.
 - A point or spot light is multiplied by 1 / (a0 + a1 * d + a2 * d * d), d
   being the distance in the object's space, or by 1 where the sum is 1 or
@@ -134,7 +155,8 @@ For both structures:
   angles that is the vertex in the world, turned back. For rows that aren't
   ("turned, world 1") it isn't.
 - A point or spot light is multiplied by a0 + a1 * n + a2 * n * n, with n =
-  (range - d) / range and d the length of that way to the light. A result
+  (range - d) / range and d the length of that way to the light, after the
+  turn back ("fading" tells it from the distance in the world). A result
   below 0 takes light from the ambient light. It lights nothing at the range
   and past it, nor with a range of 0.
 - A spot's fade between its two angles goes to the power of its falloff.
@@ -149,7 +171,11 @@ For both structures:
   refuses a range that is no number, a spot or a directional light whose
   direction has no length, and a spot with theta above phi, theta below 0
   or phi above pi. It takes a falloff of -1, and a directional light with
-  any angles.
+  any angles. At the ends it takes a spot with a theta of 0, also with a
+  phi of 0, with theta equal to phi, and with a phi of pi. It refuses a
+  spot's angle that is no number, and a direction of 0 0 1e-25, whose
+  square a float takes for 0. A point and a parallel point light are taken
+  with any angles and any direction ("edge").
 
 `GetLight` gives back the structure that the light was set with, its size
 included, whichever size the program asks for. For a `D3DLIGHT2` that is 80
@@ -160,12 +186,19 @@ light models 1 and 2, and Direct3D's pipeline lights with the same code
 for the cards that don't light. The tests in
 `src/win32/ddraw/d3d/old_light.rs`, and one in `light.rs`, compare every
 line with the results but the pixels ("drawn", "version") and the colours
-in the "set" and "bad" lines, through the pipeline and through the card's
-commands.
+in the "set", "bad" and "edge" lines, through the pipeline and through the
+card's commands.
 `the_host_lights_with_the_old_lights_as_windows_98_does` in
 `src/toadforce/gl/tests.rs` does so for the OpenGL renderer's shader.
 
 ## What the emulator leaves out
+
+Three lights of the "edge" lines light otherwise than on Windows (#5813).
+A spot `D3DLIGHT` whose theta is no number gives no light there, and the
+emulator lights with it. A directional `D3DLIGHT` with the direction 0 0
+1e-25 gives nothing there, and the emulator gives a highlight. A spot
+`D3DLIGHT2` with a theta and a phi of 0 lights the vertices exactly on its
+axis there, and the emulator lights none.
 
 The Ramp device has rules of its own ("version 3"). It shades by the steps
 of a material's ramp, and a `D3DLIGHT2` lights past its range there: at 10
@@ -173,7 +206,4 @@ from the light, one with a range of 8 and an attenuation of 1 0 0 gives its
 full light. The emulator lights as the RGB device does.
 
 Not shown: a spot with a narrow cone on an object whose world matrix has
-rows that aren't at right angles, a cone's angles at the ends of what
-`SetLight` takes (theta equal to phi, phi of pi), where the emulator goes by
-what Direct3D 7's `SetLight` was measured to take, and a parallel point
-`D3DLIGHT2` whose direction has no length.
+rows that aren't at right angles.

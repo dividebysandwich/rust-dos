@@ -172,10 +172,11 @@ const RANGE_MAX: f32 = 1.844_674_3e19;
 /// there aren't, a range below 0, past the longest or that is no number,
 /// a spot or a directional light whose direction has no length, and a
 /// spot whose angles are out of order or out of 0 to pi
-/// (fixtures/probe-d3d-old-lights, the "set" and "bad" lines). A falloff
-/// below 0 it takes. The probe's angles are well outside, so at the ends
-/// themselves this goes by what Direct3D 7's SetLight was measured to take
-/// (`states::light_is_valid`).
+/// (fixtures/probe-d3d-old-lights, the "set", "bad" and "edge" lines). A
+/// falloff below 0 it takes, and a spot's angles at their ends: a theta of
+/// 0, theta equal to phi, and a phi of pi. An angle that is no number it
+/// refuses, and a direction such as 0 0 1e-25, whose square a float takes
+/// for 0.
 pub fn takes(size: u32, data: &[u32; 19]) -> bool {
     if size == SIZE1 {
         return true;

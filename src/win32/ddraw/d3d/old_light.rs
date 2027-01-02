@@ -300,8 +300,24 @@ pub(crate) mod tests {
             let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
             // The second round has tests of its own.
             let second = [
-                "view", "tilted,", "facing,", "lights", "cone,", "under,", "set", "version",
-                "near,", "turned,", "dull,", "dark,", "minus,", "bad,",
+                "view",
+                "tilted,",
+                "facing,",
+                "lights",
+                "cone,",
+                "under,",
+                "set",
+                "version",
+                "near,",
+                "turned,",
+                "dull,",
+                "dark,",
+                "minus,",
+                "bad,",
+                "squashed,",
+                "fading,",
+                "over,",
+                "edge,",
             ];
             if second.contains(&word) {
                 continue;
@@ -695,7 +711,11 @@ pub(crate) mod tests {
     /// without ("turned"), lights with the highlights off or black
     /// ("dull"), a light whose colour is below 0 over an ambient light
     /// ("dark"), and a bright light with one whose fade is below 0, in
-    /// both orders ("minus").
+    /// both orders ("minus"). And its fourth: an object whose world matrix
+    /// has no inverse though every row has a length ("squashed"), a
+    /// D3DLIGHT2 that fades with the distance on the object whose rows
+    /// aren't at right angles ("fading"), and two bright lights that pass
+    /// 1 together with one whose fade is below 0 ("over").
     pub(crate) fn third_round() -> Vec<Case> {
         let moved = |scale: f32| {
             let mut m = IDENTITY;
@@ -802,6 +822,38 @@ pub(crate) mod tests {
                     specular: below,
                     ..base
                 }]
+            } else if what.starts_with("squashed, ") {
+                world = [
+                    1.0, 0.0, 0.0, 0.0, 0.5, 0.0, 0.5, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 4.0, 1.0,
+                ];
+                vec![Light {
+                    law,
+                    kind: n[0] as u32,
+                    direction: [-0.48, 0.6, 0.64],
+                    ..base
+                }]
+            } else if what.starts_with("fading, ") {
+                world = turned[1];
+                vec![Light {
+                    law,
+                    kind: n[0] as u32,
+                    direction: [-0.48, 0.6, 0.64],
+                    attenuation: [n[1], n[2], n[3]],
+                    range: n[4],
+                    ..base
+                }]
+            } else if what.starts_with("over, ") {
+                let light = |i: usize| Light {
+                    law: Law::Light2,
+                    kind: LIGHT_POINT,
+                    diffuse: [0.9, 0.9, 0.9, 0.0],
+                    specular: [0.9, 0.9, 0.9, 0.0],
+                    direction: [0.0, 0.0, 1.0],
+                    attenuation: [if i == n[1] as usize { -0.5 } else { 1.0 }, 0.0, 0.0],
+                    range: 1000.0,
+                    ..base
+                };
+                vec![light(0), light(1), light(2)]
             } else if what.starts_with("minus, ") {
                 let light = |colour: f32, fade: f32| Light {
                     law: Law::Light2,
@@ -854,9 +906,9 @@ pub(crate) mod tests {
         cases
     }
 
-    /// The same for the probe's third round (`third_round`), which a
-    /// ToadForce lights itself but for the two lines with a D3DLIGHT of the
-    /// parallel point type.
+    /// The same for the probe's third and fourth rounds (`third_round`),
+    /// which a ToadForce lights itself but for the three lines with a
+    /// D3DLIGHT of the parallel point type.
     #[test]
     fn old_lights_light_near_and_on_turned_objects_as_windows_98_does() {
         let cases = third_round();
@@ -868,18 +920,23 @@ pub(crate) mod tests {
                 on_the_card += 1;
             }
         }
-        assert_eq!(cases.len(), 32 + 16 + 8 + 4 + 3);
-        assert_eq!(on_the_card, cases.len() - 2);
+        assert_eq!(cases.len(), 32 + 16 + 8 + 4 + 3 + 8 + 6 + 3);
+        assert_eq!(on_the_card, cases.len() - 3);
     }
 
     /// SetLight refuses a D3DLIGHT2 whose direction has no length, whose
     /// cone's angles are out of order or out of range, or whose range is no
     /// number, and takes a falloff below 0, and everything of a D3DLIGHT
-    /// ("bad").
+    /// ("bad"). It takes a spot's angles at their ends: a theta of 0, also
+    /// with a phi of 0, theta equal to phi, and a phi of pi. It refuses a
+    /// spot's angle that is no number, and a direction too short for its
+    /// square to be above 0. A point and a parallel point light are taken
+    /// with any angles and direction ("edge").
     #[test]
     fn set_light_refuses_the_numbers_windows_98_refuses() {
         let mut checked = [0; 2];
-        for line in RESULTS.lines().filter(|l| l.starts_with("  bad, ")) {
+        let ours = |l: &&str| l.starts_with("  bad, ") || l.starts_with("  edge, ");
+        for line in RESULTS.lines().filter(ours) {
             let (what, result) = line.split_once(": ").unwrap();
             let size = if what.contains("D3DLIGHT2 ") { 80 } else { 76 };
             let mut light = Light {
@@ -899,13 +956,20 @@ pub(crate) mod tests {
                 "falloff -1" => light.falloff = -1.0,
                 "range not a number" => light.range = f32::NAN,
                 "phi 7" => light.phi = 7.0,
+                "theta 0" => light.theta = 0.0,
+                "theta 0 phi 0" => (light.theta, light.phi) = (0.0, 0.0),
+                "theta 1 phi 1" => light.theta = 1.0,
+                "phi pi" => light.phi = std::f32::consts::PI,
+                "theta not a number" => light.theta = f32::NAN,
+                "phi not a number" => light.phi = f32::NAN,
+                "direction 0 0 1e-25" => light.direction = [0.0, 0.0, 1e-25],
                 other => panic!("{other}"),
             }
             let takes = light::takes(size, &data_of(&light));
             assert_eq!(takes, result.starts_with("00000000,"), "{line}");
             checked[takes as usize] += 1;
         }
-        assert_eq!(checked, [8, 20]);
+        assert_eq!(checked, [8 + 4, 20 + 60]);
     }
 
     /// SetLight takes what it does there in the lines of the second round

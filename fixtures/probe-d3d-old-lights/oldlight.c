@@ -735,6 +735,131 @@ static void bad(void)
     matrix(D3DTRANSFORMSTATE_WORLD, 0);
 }
 
+/* The fourth round: what the third left open. */
+
+/* An object whose world matrix has no inverse though no row of it is
+   without length: its second row lies in the plane of the other two. */
+static void squashed(void)
+{
+    static const float world[16] = { 1, 0, 0, 0, .5f, 0, .5f, 0, 0, 0, 1, 0, 0, 0, 4, 1 };
+    static const float at[3] = { 4, 0, -3 }, dir[3] = { -.48f, .6f, .64f }, even[3] = { 1, 0, 0 };
+    VERTEX v[12];
+    int n = figure(v), two, type;
+    set_material(1, 0, 1, 3);
+    matrix(D3DTRANSFORMSTATE_WORLD, world);
+    for (two = 0; two < 2; two++)
+        for (type = 1; type <= 4; type++) {
+            place_light(light, two, type, 1, 1, 1, at, dir, even, 20);
+            fprintf(out, "  squashed, %s type %d:", NAMES[two], type);
+            show(v, n);
+        }
+    matrix(D3DTRANSFORMSTATE_WORLD, 0);
+}
+
+/* What distance a D3DLIGHT2 fades by on the object whose rows aren't at
+   right angles ("turned", world 1): an attenuation that goes with the share
+   of the range, and a range of 7, which is between the distance in the
+   world and the distance after the turn back for the first vertices. */
+static void fading(void)
+{
+    static const float world[16] = { 1, 0, 0, 0, 0, 1.6f, .6f, 0, 0, -1.2f, .8f, 0, 0, 0, 4, 1 };
+    static const float at[3] = { 4, 0, -3 }, dir[3] = { -.48f, .6f, .64f };
+    static const float atts[][3] = { { 0, 1, 0 }, { 1, 0, 0 }, { 0, 0, 1 } }, ranges[] = { 20, 7, 12 };
+    VERTEX v[12];
+    int n = figure(v), type, k;
+    set_material(1, 0, 1, 3);
+    matrix(D3DTRANSFORMSTATE_WORLD, world);
+    for (type = 1; type <= 2; type++)
+        for (k = 0; k < 3; k++) {
+            place_light(light, 1, type, 1, 1, 1, at, dir, atts[k], ranges[k]);
+            fprintf(out, "  fading, D3DLIGHT2 type %d, attenuation %g %g %g, range %g:", type, atts[k][0], atts[k][1],
+                    atts[k][2], ranges[k]);
+            show(v, n);
+        }
+    matrix(D3DTRANSFORMSTATE_WORLD, 0);
+}
+
+/* Two bright lights that pass 1 together and a D3DLIGHT2 whose fade is
+   -.5, which comes first, second or last in the viewport: whether the sum
+   is cut at 1 before the last one takes from it. */
+static void over(void)
+{
+    static const float moved[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 4, 1 };
+    static const float at[3] = { 4, 0, -3 }, dir[3] = { 0, 0, 1 }, even[3] = { 1, 0, 0 }, below[3] = { -.5f, 0, 0 };
+    IDirect3DLight *all[3];
+    VERTEX v[12];
+    int n = figure(v), place, i;
+    matrix(D3DTRANSFORMSTATE_WORLD, moved);
+    set_material(1, 0, 1, 3);
+    all[0] = light;
+    for (i = 1; i < 3; i++) {
+        IDirect3D3_CreateLight(d3d, &all[i], 0);
+        IDirect3DViewport3_AddLight(view, all[i]);
+    }
+    for (place = 0; place < 3; place++) {
+        for (i = 0; i < 3; i++)
+            place_light(all[i], 1, D3DLIGHT_POINT, .9f, .9f, .9f, at, dir, i == place ? below : even, 1000);
+        fprintf(out, "  over, the one below 0 at %d:", place);
+        show(v, n);
+    }
+    for (i = 1; i < 3; i++) {
+        IDirect3DViewport3_DeleteLight(view, all[i]);
+        IDirect3DLight_Release(all[i]);
+    }
+    matrix(D3DTRANSFORMSTATE_WORLD, 0);
+}
+
+/* More of what SetLight makes of a light's numbers: the ends of a cone's
+   angles, angles that are no numbers, a direction too short for a float's
+   square, and the angles and the direction of the types that have no
+   cone. */
+static void edges(void)
+{
+    static const float moved[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 4, 1 };
+    static const char *const what[] = {
+        "theta 0", "theta 0 phi 0", "theta 1 phi 1", "phi pi", "theta not a number", "phi not a number",
+        "direction 0 0 1e-25", "theta 2 phi 1", "direction 0 0 0",
+    };
+    VERTEX v[12];
+    int n = figure(v), two, type, k;
+    DWORD quiet = 0x7FC00000;
+    matrix(D3DTRANSFORMSTATE_WORLD, moved);
+    set_material(1, 0, 1, 3);
+    for (two = 0; two < 2; two++)
+        for (type = 1; type <= 4; type++)
+            for (k = 0; k < COUNT(what); k++) {
+                static const float at[3] = { 4, 0, -3 }, dir[3] = { 0, 0, 1 }, even[3] = { 1, 0, 0 };
+                D3DLIGHT2 l;
+                /* The last two are the third round's for types 2 and 3. */
+                if (k >= 7 && (type == 2 || type == 3))
+                    continue;
+                place_light(light, two, D3DLIGHT_POINT, .25f, .25f, .25f, at, dir, even, 20);
+                memset(&l, 0, sizeof l);
+                l.dwSize = two ? sizeof l : sizeof(D3DLIGHT);
+                l.dltType = type;
+                l.dcvColor.r = l.dcvColor.g = l.dcvColor.b = 1;
+                l.dvPosition.z = -3;
+                l.dvDirection.z = 1;
+                l.dvRange = 20, l.dvAttenuation0 = 1, l.dvFalloff = 1;
+                l.dvTheta = .5f, l.dvPhi = 1, l.dwFlags = D3DLIGHT_ACTIVE;
+                switch (k) {
+                case 0: l.dvTheta = 0; break;
+                case 1: l.dvTheta = 0, l.dvPhi = 0; break;
+                case 2: l.dvTheta = 1; break;
+                case 3: l.dvPhi = 3.14159265f; break;
+                case 4: memcpy(&l.dvTheta, &quiet, 4); break;
+                case 5: memcpy(&l.dvPhi, &quiet, 4); break;
+                case 6: l.dvDirection.z = 1e-25f; break;
+                case 7: l.dvTheta = 2; break;
+                case 8: l.dvDirection.z = 0; break;
+                }
+                fprintf(out, "  edge, %s type %d, %s: %08lX, lit", NAMES[two], type, what[k],
+                        (long)IDirect3DLight_SetLight(light, (D3DLIGHT *)&l));
+                show(v, n);
+            }
+    matrix(D3DTRANSFORMSTATE_WORLD, 0);
+}
+
 /* The same quad drawn by a device of each version, made through its own
    interface, and the pixel in its middle. A card draws after the call that
    asked for it has come back, so the read waits for it. */
@@ -1020,6 +1145,10 @@ static void one(IDirectDraw4 *dd, const GUID *id, const char *name, int hal)
         dark();
         minus();
         bad();
+        squashed();
+        fading();
+        over();
+        edges();
     }
     fflush(out);
     IDirect3DVertexBuffer_Release(from);
