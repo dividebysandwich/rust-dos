@@ -109,6 +109,8 @@ static int drawn(const float *n)
     if (IDirect3DDevice3_DrawIndexedPrimitive(dev, D3DPT_TRIANGLELIST, FVF, v, 4, index, 6, 0))
         return -1;
     IDirect3DDevice3_EndScene(dev);
+    /* A card draws after the call that asked for it has come back. */
+    Sleep(20);
     memset(&sd, 0, sizeof sd);
     sd.dwSize = sizeof sd;
     if (IDirectDrawSurface4_Lock(target, 0, &sd, DDLOCK_WAIT, 0))
@@ -556,8 +558,186 @@ static void set_and_get(void)
     }
 }
 
+/* The third round: what the first two left open. */
+
+/* A light nearer than 1 to the vertices, where a D3DLIGHT's highlight is
+   divided by a distance below 1: half a unit and a tenth away, on an object
+   that is moved (world 0) and on one that is also scaled by 100 (world 1),
+   where the same place in the world is a hundredth as far in the object's
+   space. The light and the material are dim, so that a multiple shows. */
+static void near_lights(void)
+{
+    static const float worlds[][16] = {
+        { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 4, 1 },
+        { 100, 0, 0, 0, 0, 100, 0, 0, 0, 0, 100, 0, 0, 0, 4, 1 },
+    };
+    static const float scales[] = { 1, 100 }, away[] = { .5f, .1f, 2, 5 }, to[3] = { 0, 0, 1 }, even[3] = { 1, 0, 0 };
+    VERTEX v[3];
+    int w, two, type, d;
+    set_material(1, 0, 1, 3);
+    for (w = 0; w < 2; w++)
+        for (two = 0; two < 2; two++)
+            for (type = 1; type <= 2; type++)
+                for (d = 0; d < COUNT(away); d++) {
+                    float at[3] = { 0, 0, 0 };
+                    at[2] = 4 - away[d];
+                    memset(v, 0, sizeof v);
+                    v[0].nz = -1;
+                    v[1].nx = .5f, v[1].nz = -.866025f;
+                    v[2].x = .2f / scales[w], v[2].nz = -1;
+                    matrix(D3DTRANSFORMSTATE_WORLD, worlds[w]);
+                    place_light(light, two, type, .05f, .05f, .05f, at, to, even, 20);
+                    fprintf(out, "  near, world %d, %s type %d, distance %g:", w, NAMES[two], type, away[d]);
+                    show(v, 3);
+                }
+    matrix(D3DTRANSFORMSTATE_WORLD, 0);
+}
+
+/* Objects that the world matrix both turns and stretches: stretched along y
+   and then turned about x (world 0), whose rows are at right angles and of
+   the lengths 1, 2 and 1, and turned and then stretched (world 1), whose
+   rows aren't at right angles. */
+static void turned(void)
+{
+    static const float worlds[][16] = {
+        { 1, 0, 0, 0, 0, 1.6f, 1.2f, 0, 0, -.6f, .8f, 0, 0, 0, 4, 1 },
+        { 1, 0, 0, 0, 0, 1.6f, .6f, 0, 0, -1.2f, .8f, 0, 0, 0, 4, 1 },
+    };
+    static const float at[3] = { 4, 0, -3 }, to[3] = { -.48f, .6f, .64f }, even[3] = { 1, 0, 0 };
+    VERTEX v[12];
+    int n = figure(v), w, two, type;
+    set_material(1, 0, 1, 3);
+    for (w = 0; w < 2; w++)
+        for (two = 0; two < 2; two++)
+            for (type = 1; type <= 4; type++) {
+                matrix(D3DTRANSFORMSTATE_WORLD, worlds[w]);
+                place_light(light, two, type, 1, 1, 1, at, to, even, 20);
+                fprintf(out, "  turned, world %d, %s type %d:", w, NAMES[two], type);
+                show(v, n);
+            }
+    matrix(D3DTRANSFORMSTATE_WORLD, 0);
+}
+
+/* Lights with D3DRENDERSTATE_SPECULARENABLE off, and then with a material
+   whose specular colour is black while the state is on. */
+static void dull(void)
+{
+    static const float moved[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 4, 1 };
+    static const float at[3] = { 4, 0, -3 }, to[3] = { -.6f, 0, .8f }, even[3] = { 1, 0, 0 };
+    VERTEX v[12];
+    int n = figure(v), two, type, black;
+    matrix(D3DTRANSFORMSTATE_WORLD, moved);
+    for (black = 0; black < 2; black++)
+        for (two = 0; two < 2; two++)
+            for (type = 1; type <= 3; type += 2) {
+                set_material(1, 0, black ? 0 : 1, 3);
+                IDirect3DDevice3_SetRenderState(dev, D3DRENDERSTATE_SPECULARENABLE, black);
+                place_light(light, two, type, 1, 1, 1, at, to, even, 20);
+                fprintf(out, "  dull, %s, %s type %d:", black ? "black" : "off", NAMES[two], type);
+                show(v, n);
+            }
+    IDirect3DDevice3_SetRenderState(dev, D3DRENDERSTATE_SPECULARENABLE, 1);
+    matrix(D3DTRANSFORMSTATE_WORLD, 0);
+}
+
+/* A light whose colour is below 0, over an ambient light. */
+static void dark(void)
+{
+    static const float moved[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 4, 1 };
+    static const float at[3] = { 4, 0, -3 }, to[3] = { -.6f, 0, .8f }, even[3] = { 1, 0, 0 };
+    VERTEX v[12];
+    int n = figure(v), two, type;
+    matrix(D3DTRANSFORMSTATE_WORLD, moved);
+    set_material(1, 1, 1, 3);
+    IDirect3DDevice3_SetLightState(dev, D3DLIGHTSTATE_AMBIENT, 0x808080);
+    for (two = 0; two < 2; two++)
+        for (type = 1; type <= 3; type += 2) {
+            HRESULT hr = place_light(light, two, type, -.5f, -.25f, -1, at, to, even, 20);
+            fprintf(out, "  dark, %s type %d: %08lX", NAMES[two], type, (long)hr);
+            show(v, n);
+        }
+    IDirect3DDevice3_SetLightState(dev, D3DLIGHTSTATE_AMBIENT, 0);
+    matrix(D3DTRANSFORMSTATE_WORLD, 0);
+}
+
+/* A bright light and a D3DLIGHT2 whose fade is below 0, in both orders in
+   the viewport: whether the sum is cut at 0 after each light or at the end.
+   Then the second one alone. */
+static void minus(void)
+{
+    static const float moved[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 4, 1 };
+    static const float at[3] = { 4, 0, -3 }, to[3] = { 0, 0, 1 }, even[3] = { 1, 0, 0 }, below[3] = { -2, 0, 0 };
+    IDirect3DLight *other;
+    VERTEX v[12];
+    int n = figure(v), order;
+    matrix(D3DTRANSFORMSTATE_WORLD, moved);
+    set_material(1, 0, 1, 3);
+    IDirect3D3_CreateLight(d3d, &other, 0);
+    IDirect3DViewport3_AddLight(view, other);
+    for (order = 0; order < 3; order++) {
+        /* `light` is the first in the viewport. */
+        if (order == 2)
+            place_light(light, 1, D3DLIGHT_POINT, 0, 0, 0, at, to, even, 1000);
+        else
+            place_light(order ? other : light, 1, D3DLIGHT_POINT, .9f, .9f, .9f, at, to, even, 1000);
+        place_light(order == 1 ? light : other, 1, D3DLIGHT_POINT, .9f, .9f, .9f, at, to, below, 1000);
+        fprintf(out, "  minus, %s:", order == 0 ? "bright first" : order == 1 ? "bright second" : "alone");
+        show(v, n);
+    }
+    IDirect3DViewport3_DeleteLight(view, other);
+    IDirect3DLight_Release(other);
+    matrix(D3DTRANSFORMSTATE_WORLD, 0);
+}
+
+/* What SetLight makes of the other numbers of a light: a direction of no
+   length, angles out of order or out of range, a falloff below 0, and a
+   range that is no number. Before each, a light that is taken, so that a
+   refused one shows by the colours staying. */
+static void bad(void)
+{
+    static const float moved[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 4, 1 };
+    static const char *const what[] = {
+        "direction 0 0 0", "theta 2 phi 1", "theta -1", "phi 3.5", "falloff -1", "range not a number", "phi 7",
+    };
+    VERTEX v[12];
+    int n = figure(v), two, type, k;
+    DWORD quiet = 0x7FC00000;
+    matrix(D3DTRANSFORMSTATE_WORLD, moved);
+    set_material(1, 0, 1, 3);
+    for (two = 0; two < 2; two++)
+        for (type = 2; type <= 3; type++)
+            for (k = 0; k < COUNT(what); k++) {
+                static const float at[3] = { 4, 0, -3 }, to[3] = { 0, 0, 1 }, even[3] = { 1, 0, 0 };
+                D3DLIGHT2 l;
+                /* A dim point light first. */
+                place_light(light, two, D3DLIGHT_POINT, .25f, .25f, .25f, at, to, even, 20);
+                memset(&l, 0, sizeof l);
+                l.dwSize = two ? sizeof l : sizeof(D3DLIGHT);
+                l.dltType = type;
+                l.dcvColor.r = l.dcvColor.g = l.dcvColor.b = 1;
+                l.dvPosition.x = 0, l.dvPosition.y = 0, l.dvPosition.z = -3;
+                l.dvDirection.z = 1;
+                l.dvRange = 20, l.dvAttenuation0 = 1, l.dvFalloff = 1;
+                l.dvTheta = .5f, l.dvPhi = 1, l.dwFlags = D3DLIGHT_ACTIVE;
+                switch (k) {
+                case 0: l.dvDirection.z = 0; break;
+                case 1: l.dvTheta = 2; break;
+                case 2: l.dvTheta = -1; break;
+                case 3: l.dvPhi = 3.5f; break;
+                case 4: l.dvFalloff = -1; break;
+                case 5: memcpy(&l.dvRange, &quiet, 4); break;
+                case 6: l.dvPhi = 7; break;
+                }
+                fprintf(out, "  bad, %s type %d, %s: %08lX, lit", NAMES[two], type, what[k],
+                        (long)IDirect3DLight_SetLight(light, (D3DLIGHT *)&l));
+                show(v, n);
+            }
+    matrix(D3DTRANSFORMSTATE_WORLD, 0);
+}
+
 /* The same quad drawn by a device of each version, made through its own
-   interface, and the pixel in its middle. */
+   interface, and the pixel in its middle. A card draws after the call that
+   asked for it has come back, so the read waits for it. */
 static WORD middle(IDirectDrawSurface *s, int clear)
 {
     DDSURFACEDESC sd;
@@ -569,6 +749,7 @@ static WORD middle(IDirectDrawSurface *s, int clear)
         IDirectDrawSurface_Blt(s, 0, 0, 0, DDBLT_COLORFILL | DDBLT_WAIT, &fx);
         return 0;
     }
+    Sleep(20);
     memset(&sd, 0, sizeof sd);
     sd.dwSize = sizeof sd;
     if (IDirectDrawSurface_Lock(s, 0, &sd, DDLOCK_WAIT, 0))
@@ -578,8 +759,13 @@ static WORD middle(IDirectDrawSurface *s, int clear)
     return p;
 }
 
-static void older(IDirectDraw4 *dd4, int version)
+/* `hal`: on the card's HAL device and a surface in video memory, where the
+   others are the RGB device's (and version 3 the Ramp device's) on one in
+   system memory. */
+static void older(IDirectDraw4 *dd4, int version, int hal)
 {
+    const char *const card = hal ? " hal" : "";
+    const GUID *const id = hal ? &IID_IDirect3DHALDevice : &IID_IDirect3DRGBDevice;
     static const float at[3] = { 0, 0, -9.5f }, to[3] = { 0, 0, 1 }, atts[][3] = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 0 } };
     static const float ranges[] = { 0, 8, 100 };
     static const float corner[4][2] = { { -1, 1 }, { 1, 1 }, { -1, -1 }, { 1, -1 } };
@@ -604,7 +790,7 @@ static void older(IDirectDraw4 *dd4, int version)
     sd.dwSize = sizeof sd;
     sd.dwFlags = DDSD_CAPS | DDSD_WIDTH | DDSD_HEIGHT | DDSD_PIXELFORMAT;
     sd.dwWidth = 64, sd.dwHeight = 16;
-    sd.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_3DDEVICE | DDSCAPS_SYSTEMMEMORY;
+    sd.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_3DDEVICE | (hal ? DDSCAPS_VIDEOMEMORY : DDSCAPS_SYSTEMMEMORY);
     sd.ddpfPixelFormat.dwSize = sizeof sd.ddpfPixelFormat;
     sd.ddpfPixelFormat.dwFlags = DDPF_RGB;
     sd.ddpfPixelFormat.dwRGBBitCount = 16;
@@ -613,10 +799,10 @@ static void older(IDirectDraw4 *dd4, int version)
     IDirectDraw_QueryInterface(dd, &IID_IDirect3D, (void **)&d1);
     IDirectDraw_QueryInterface(dd, &IID_IDirect3D2, (void **)&d2);
     if (!hr && version == 1)
-        hr = IDirectDrawSurface_QueryInterface(s, &IID_IDirect3DRGBDevice, (void **)&v1);
+        hr = IDirectDrawSurface_QueryInterface(s, id, (void **)&v1);
     else if (!hr)
-        hr = IDirect3D2_CreateDevice(d2, version == 3 ? &IID_IDirect3DRampDevice : &IID_IDirect3DRGBDevice, s, &v2);
-    fprintf(out, "version %d device: %08lX\n", version, (long)hr);
+        hr = IDirect3D2_CreateDevice(d2, version == 3 ? &IID_IDirect3DRampDevice : id, s, &v2);
+    fprintf(out, "version %d%s device: %08lX\n", version, card, (long)hr);
     if (hr)
         return;
     IDirect3D_CreateLight(d1, &l, 0);
@@ -635,7 +821,7 @@ static void older(IDirectDraw4 *dd4, int version)
             IDirect3DDevice_CreateMatrix(v1, &mh[i]);
         memset(&ed, 0, sizeof ed);
         ed.dwSize = sizeof ed, ed.dwFlags = D3DDEB_BUFSIZE, ed.dwBufferSize = 1024;
-        fprintf(out, "version 1 buffer: %08lX\n", (long)IDirect3DDevice_CreateExecuteBuffer(v1, &ed, &eb, 0));
+        fprintf(out, "version 1%s buffer: %08lX\n", card, (long)IDirect3DDevice_CreateExecuteBuffer(v1, &ed, &eb, 0));
     } else {
         D3DVIEWPORT2 p;
         memset(&p, 0, sizeof p);
@@ -652,9 +838,12 @@ static void older(IDirectDraw4 *dd4, int version)
         for (shiny = 0; shiny < 2; shiny++)
             for (two = 0; two < 2; two++)
                 for (a = 0; a < COUNT(atts); a++) {
-                    fprintf(out, "  version %d, world %d, %s, %s, attenuation %g %g %g, range 0 8 100:", version, w,
-                            shiny ? "specular" : "diffuse", NAMES[two], atts[a][0], atts[a][1], atts[a][2]);
-                    for (r = 0; r < COUNT(ranges); r++) {
+                    fprintf(out, "  version %d%s, world %d, %s, %s, attenuation %g %g %g, range 0 8 100:", version, card,
+                            w, shiny ? "specular" : "diffuse", NAMES[two], atts[a][0], atts[a][1], atts[a][2]);
+                    /* After the three ranges of a point light, for the first
+                       attenuation: a spot and a directional light. */
+                    for (r = 0; r < (a ? COUNT(ranges) : COUNT(ranges) + 2); r++) {
+                        const int type = r < 3 ? D3DLIGHT_POINT : r == 3 ? D3DLIGHT_SPOT : D3DLIGHT_DIRECTIONAL;
                         D3DVERTEX v[4];
                         D3DMATERIAL m;
                         D3DMATERIALHANDLE h = 0;
@@ -671,7 +860,10 @@ static void older(IDirectDraw4 *dd4, int version)
                         else
                             m.diffuse.r = m.diffuse.g = m.diffuse.b = 1;
                         m.diffuse.a = 1;
-                        set = place_light(l, two, D3DLIGHT_POINT, 1, 1, 1, at, to, atts[a], ranges[r]);
+                        if (r == 3)
+                            fprintf(out, "\n  version %d%s, world %d, %s, %s, a spot and a directional light:", version,
+                                    card, w, shiny ? "specular" : "diffuse", NAMES[two]);
+                        set = place_light(l, two, type, 1, 1, 1, at, to, atts[a], r < 3 ? ranges[r] : 100);
                         middle(s, 1);
                         if (version == 1) {
                             D3DEXECUTEBUFFERDESC ed;
@@ -822,6 +1014,12 @@ static void one(IDirectDraw4 *dd, const GUID *id, const char *name, int hal)
         cones();
         under();
         set_and_get();
+        near_lights();
+        turned();
+        dull();
+        dark();
+        minus();
+        bad();
     }
     fflush(out);
     IDirect3DVertexBuffer_Release(from);
@@ -852,10 +1050,12 @@ int WINAPI WinMain(HINSTANCE a, HINSTANCE b, LPSTR c, int d)
     if (!hr) {
         fprintf(out, "Each entry: the angle, the diffuse and the specular colour.\n");
         one(dd, &IID_IDirect3DRGBDevice, "RGB", 0);
-        older(dd, 2);
-        older(dd, 1);
-        older(dd, 3); /* IDirect3D2's Ramp device */
+        older(dd, 2, 0);
+        older(dd, 1, 0);
+        older(dd, 3, 0); /* IDirect3D2's Ramp device */
         one(dd, &IID_IDirect3DHALDevice, "HAL", 1);
+        older(dd, 2, 1);
+        older(dd, 1, 1);
     }
     fprintf(out, "done\n");
     fclose(out);

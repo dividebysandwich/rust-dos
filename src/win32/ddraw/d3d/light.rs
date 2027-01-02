@@ -6,7 +6,9 @@ use super::super::{
     DDERR_ALREADYINITIALIZED, DDERR_INVALIDOBJECT, DDERR_INVALIDPARAMS, State, state,
 };
 use super::device::RETAINED_SAVED;
-use super::pipeline::{LIGHT_GLSPOT, LIGHT_PARALLELPOINT, LIGHT_POINT, LIGHT_SPOT, Law, Light};
+use super::pipeline::{
+    LIGHT_DIRECTIONAL, LIGHT_GLSPOT, LIGHT_PARALLELPOINT, LIGHT_POINT, LIGHT_SPOT, Law, Light,
+};
 use super::{D3D_OK, D3dObject, probe, read_dwords, write_dwords};
 use crate::cpu::Cpu;
 use crate::savestate::Since;
@@ -164,13 +166,28 @@ pub fn initialize(_: &mut Cpu, _: &[u32]) -> Option<u32> {
 /// of the largest number.
 const RANGE_MAX: f32 = 1.844_674_3e19;
 
-/// Whether SetLight takes a light of the type `kind` and `range` in a
-/// structure of `size` bytes. Windows 98 SE looks at a D3DLIGHT2 only: it
-/// refuses GLSPOT and types there aren't, and a range below 0 or past the
-/// longest (fixtures/probe-d3d-old-lights, the "set" lines).
-pub fn takes(size: u32, kind: u32, range: f32) -> bool {
-    size == SIZE1
-        || (LIGHT_POINT..=LIGHT_PARALLELPOINT).contains(&kind) && (0.0..=RANGE_MAX).contains(&range)
+/// Whether SetLight takes the light `data` (the structure's words after
+/// its size, as `LightObject::data`) in a structure of `size` bytes.
+/// Windows 98 SE looks at a D3DLIGHT2 only: it refuses GLSPOT and types
+/// there aren't, a range below 0, past the longest or that is no number,
+/// a spot or a directional light whose direction has no length, and a
+/// spot whose angles are out of order or out of 0 to pi
+/// (fixtures/probe-d3d-old-lights, the "set" and "bad" lines). A falloff
+/// below 0 it takes. The probe's angles are well outside, so at the ends
+/// themselves this goes by what Direct3D 7's SetLight was measured to take
+/// (`states::light_is_valid`).
+pub fn takes(size: u32, data: &[u32; 19]) -> bool {
+    if size == SIZE1 {
+        return true;
+    }
+    let f = |i: usize| f32::from_bits(data[i]);
+    let (kind, range, theta, phi) = (data[0], f(11), f(16), f(17));
+    let pointing = f(8) * f(8) + f(9) * f(9) + f(10) * f(10) > 0.0;
+    let cone = theta >= 0.0 && theta <= phi && phi <= std::f32::consts::PI;
+    (LIGHT_POINT..=LIGHT_PARALLELPOINT).contains(&kind)
+        && (0.0..=RANGE_MAX).contains(&range)
+        && (pointing || !matches!(kind, LIGHT_SPOT | LIGHT_DIRECTIONAL))
+        && (cone || kind != LIGHT_SPOT)
 }
 
 /// SetLight(this, light): D3DLIGHT or D3DLIGHT2, of a type it takes. The
@@ -191,7 +208,7 @@ pub fn set_light(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
     if size == SIZE1 {
         data[18] = D3DLIGHT_ACTIVE;
     }
-    if !takes(size, data[0], f32::from_bits(data[11])) {
+    if !takes(size, &data) {
         return Some(DDERR_INVALIDPARAMS);
     }
     if let Some(l) = get(cpu, id) {
@@ -235,7 +252,6 @@ pub fn get_light(cpu: &mut Cpu, args: &[u32]) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::pipeline::LIGHT_DIRECTIONAL;
     use super::*;
 
     /// SetLight and GetLight give what they do on Windows 98 SE in the
@@ -269,6 +285,8 @@ mod tests {
             words[1] = number(what, "type").parse().unwrap();
             words[12] = range(what);
             words[19] = number(what, "flags").parse().unwrap();
+            // The probe's lights point along z, with a cone of 3 to 3.1.
+            (words[11], words[17], words[18]) = (1f32.to_bits(), 3f32.to_bits(), 3.1f32.to_bits());
             write_dwords(&mut cpu, at, &words);
             let mut parts = result.split(", ");
             let hex = |text: &str| u32::from_str_radix(text, 16).unwrap();

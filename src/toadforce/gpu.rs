@@ -258,10 +258,10 @@ pub struct Lamp {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lights {
     pub lamps: Vec<Lamp>,
-    /// For the lights of models 1 and 2: what takes a vertex's place as
-    /// its layout has it to where model 2's lamps have theirs, row by
-    /// row, and the eye there.
-    pub object: [f32; 9],
+    /// For the lights of models 1 and 2: what a vertex's place as its
+    /// layout has it is multiplied by, number by number, to be where model
+    /// 2's lamps have theirs, and the eye there.
+    pub object: [f32; 3],
     pub object_eye: [f32; 3],
     /// Whether any of `lamps` is of model 1 or 2: such a run's program
     /// has more to its vertex shader.

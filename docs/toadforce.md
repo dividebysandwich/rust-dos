@@ -1636,16 +1636,17 @@ are the emulator's.
   included. The lights before Direct3D 7, Direct3D 3's `D3DLIGHT` and
   Direct3D 5's `D3DLIGHT2`, fade and shine in ways of their own, which the
   card has as its light models 1 and 2 (`raster::light::Old`): the HAL
-  sends each light with its model. On Windows the runtime lit with them on
-  the processor, since no card of their time transformed or lit, and the
-  T&L HAL device is one of `IDirect3D7` alone: that this card lights them
-  is the emulator's own choice, which a program can't see. The pipeline
-  keeps the blending the card lacks (by index, and tweening), the draws
-  whose clip status a program reads back, and, before Direct3D 7, those of
-  a viewport with more lights than the card has or with a `D3DLIGHT` of the
-  parallel point type (`d3d/old_light.rs`). Such a viewport's draws without
-  lighting stay there too, so that all passes over a surface have the same
-  depths.
+  sends each light with its model. The rules were measured on a Voodoo 3,
+  which doesn't transform or light, so they are those of Direct3D's own
+  lighting on Windows 98 SE. That this card lights such vertices itself is
+  the emulator's own choice, which a program can't see: what it can read
+  back, `ProcessVertices`' colours and the clip status, is the pipeline's.
+  The pipeline keeps the blending the card lacks (by index, and tweening),
+  the draws whose clip status a program reads back, and, before Direct3D 7,
+  those of a viewport with more lights than the card has or with a
+  `D3DLIGHT` of the parallel point type (`d3d/old_light.rs`). Such a
+  viewport's draws without lighting stay there too, so that all passes over
+  a surface have the same depths.
   Direct3D 7 lists the T&L HAL device beside the HAL one on the card,
   and a program draws on either the same way: Giants picks the T&L HAL
   and hands the card untransformed vertices, where on the HAL device it

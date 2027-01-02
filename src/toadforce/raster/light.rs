@@ -3,9 +3,7 @@
 //! `docs/toadforce-spec.md`). It is worked out in camera space, but for
 //! the lights of models 1 and 2 (`Old`), which shine where the object is.
 
-use super::geometry::{
-    Matrix, direction, dot, length, multiply, normal_matrix, normalize, times, transform,
-};
+use super::geometry::{Matrix, direction, dot, length, multiply, normalize, transform};
 use super::math;
 use super::vertex::Fvf;
 use crate::toadforce::gpu;
@@ -106,30 +104,37 @@ struct OldLamp {
 /// (fixtures/probe-d3d-old-lights). They take a normal as the vertex has
 /// it, so a world matrix that scales leaves it its length.
 ///
-/// - Model 1 is taken into the object's space: its place with the world
-///   matrix's inverse, and its direction with the transpose. It has no
-///   range. With d the distance there, it fades by `1 / (a0 + a1 * d +
-///   a2 * d * d)`, or not at all where that sum is 1 or less. A spot fades
-///   evenly from its inner angle to its outer one, whatever its falloff.
-///   Its highlight is of one half-way vector for the whole object, made
-///   of the ways from the object's origin to the light and to the eye,
-///   and that of a point or spot light is divided by d. An object that
-///   the world matrix flattens gets light from a directional one only.
-/// - Model 2 shines on the vertex where it is in the world, and the ways
-///   to the light and the eye are turned back by the world matrix's rows,
-///   brought to a length of 1. With n the share of its range left,
-///   `(range - d) / range`, it fades by `a0 + a1 * n + a2 * n * n`, which
-///   takes light away where it is below 0. A range of 0 leaves it no
-///   light. Its highlight has a half-way vector for each vertex.
+/// - Model 1 is taken into the object's space: its place by the world
+///   matrix's rows, each divided by the square of its length, and its
+///   direction by the rows as they are (the transpose). For rows at right
+///   angles the first is the inverse. It has no range. With d the distance
+///   there, it fades by `1 / (a0 + a1 * d + a2 * d * d)`, or not at all
+///   where that sum is 1 or less. A spot fades evenly from its inner angle
+///   to its outer one, whatever its falloff. Its highlight is of one
+///   half-way vector for the whole object, made of the ways from the
+///   object's origin to the light and to the eye, and that of a point or
+///   spot light is divided by d, so that a light nearer than 1 shines by
+///   as much more. An object that the world matrix flattens, so that a row
+///   has no length, gets light from a directional one only.
+/// - Model 2 has the vertex's place with each number times the length of
+///   its row of the world matrix, and the light's and the eye's places
+///   from the object's origin turned back by the rows, brought to a length
+///   of 1. For rows at right angles that is the world turned back. With n
+///   the share of its range left, `(range - d) / range`, it fades by `a0 +
+///   a1 * n + a2 * n * n`, which takes light away where it is below 0. A
+///   range of 0 leaves it no light. Its highlight has a half-way vector
+///   for each vertex, and a vertex where the eye is has none from a point
+///   or spot light.
 ///
 /// The eye's place comes from the transpose of the matrix to camera
 /// space, where the inverse would be right for one that scales too.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Old {
     lamps: Vec<OldLamp>,
-    /// What takes a place of the object's space to where model 2's lamps
-    /// have theirs: the world matrix's rows times its rows of length 1.
-    turned: [[f32; 3]; 3],
+    /// What a place of the object's space is multiplied by, number by
+    /// number, to be where model 2's lamps have theirs: the lengths of the
+    /// world matrix's rows.
+    lengths: [f32; 3],
     /// The eye there.
     eye: [f32; 3],
 }
@@ -160,11 +165,9 @@ impl Old {
         // Most lit draws have none, and do without the matrices below.
         let mut lights = lights.into_iter().peekable();
         lights.peek()?;
-        // The rows of the inverse's transpose, so that a dot product with
-        // one is a step back through the matrix.
-        let inverse = normal_matrix(world);
-        let flat = inverse == [[0.0; 3]; 3];
         let rows = rows(world);
+        let squares = rows.map(|row| dot(row, row));
+        let flat = squares.contains(&0.0);
         let turn = rows.map(normalize);
         let turned = |way: [f32; 3]| turn.map(|row| dot(way, row));
         let origin = [world[12], world[13], world[14]];
@@ -176,7 +179,7 @@ impl Old {
                 let first = light.model == MODEL_THREE;
                 let (place, axis) = if first {
                     let from = sub(light.position, origin);
-                    let place = std::array::from_fn(|i| dot(from, inverse[i]));
+                    let place = std::array::from_fn(|i| dot(from, rows[i]) / squares[i]);
                     (place, rows.map(|row| dot(light.direction, row)))
                 } else {
                     (turned(sub(light.position, origin)), turned(light.direction))
@@ -212,7 +215,7 @@ impl Old {
             .collect();
         (!lamps.is_empty()).then(|| Old {
             lamps,
-            turned: rows.map(|row| turn.map(|unit| dot(row, unit))),
+            lengths: rows.map(length),
             eye: turned(sub(eye_by(view), origin)),
         })
     }
@@ -229,7 +232,7 @@ impl Old {
         lit: &mut [f32; 3],
         shine: &mut [f32; 3],
     ) {
-        let q = times(p, &self.turned);
+        let q: [f32; 3] = std::array::from_fn(|i| p[i] * self.lengths[i]);
         for lamp in &self.lamps {
             let first = lamp.model == MODEL_THREE;
             // The way to the light, what the distance leaves of it, and
@@ -281,7 +284,13 @@ impl Old {
             let (half, share) = if first {
                 (lamp.half, factor / far)
             } else {
-                let eye = normalize(sub(self.eye, q));
+                // A vertex where the eye is gets no highlight from a light
+                // with a place, and one from a directional light.
+                let eye = sub(self.eye, q);
+                if lamp.kind != LIGHT_DIRECTIONAL && eye == [0.0; 3] {
+                    continue;
+                }
+                let eye = normalize(eye);
                 let sum: [f32; 3] = std::array::from_fn(|i| to[i] + eye[i]);
                 (normalize(sum), factor)
             };
@@ -385,10 +394,9 @@ impl Lighting {
                 half: lamp.half,
             });
         let m = &self.materials[0];
-        let turned = self.old.as_ref().map_or([[0.0; 3]; 3], |old| old.turned);
         gpu::Lights {
             lamps: lamps.chain(old).collect(),
-            object: std::array::from_fn(|i| turned[i / 3][i % 3]),
+            object: self.old.as_ref().map_or([0.0; 3], |old| old.lengths),
             object_eye: self.old.as_ref().map_or([0.0; 3], |old| old.eye),
             old: self.old.is_some(),
             material: [m.diffuse, m.specular, m.ambient, m.emissive],

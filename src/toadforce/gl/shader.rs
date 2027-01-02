@@ -161,8 +161,8 @@ const PLANES: &str = "    gl_ClipDistance[0] = c.z;
 ///
 /// The lights come after those of model 0 in the same arrays, `u_lold` of
 /// them: `u_lpos` and `u_laxis` have their place and axis where the object
-/// is, `u_lhalf` model 1's half-way vector and the model, `u_lobj` takes
-/// the vertex's place to where model 2's lamps are, and `u_leye` is the eye
+/// is, `u_lhalf` model 1's half-way vector and the model, `u_lobj` times
+/// the vertex's place is where model 2's lamps are, and `u_leye` is the eye
 /// there. They go by the place and the normal as the vertex has them.
 ///
 /// Only the programs of such draws have this text. A draw of Direct3D 7 or
@@ -171,7 +171,7 @@ const PLANES: &str = "    gl_ClipDistance[0] = c.z;
 const OLD: [&str; 3] = [
     "uniform int u_lold;
 uniform vec4 u_lhalf[8];
-uniform mat3 u_lobj;
+uniform vec3 u_lobj;
 uniform vec3 u_leye;
 ",
     "// `light::Old::add` for the vertex at `p` with the normal `n`, as its
@@ -227,7 +227,11 @@ void light_old(vec3 p, vec3 n, inout vec3 lit, inout vec3 shine) {
         vec3 h = u_lhalf[i].xyz;
         float share = factor / far;
         if (!first) {
-            h = unit(to + unit(u_leye - q));
+            vec3 eye = u_leye - q;
+            if (u_lpos[i].w != 3.0 && eye == vec3(0.0)) {
+                continue;
+            }
+            h = unit(to + unit(eye));
             share = factor;
         }
         float glint = dot(n, h);

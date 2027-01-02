@@ -1844,7 +1844,8 @@ impl ToadForceGl {
             if old > 0 {
                 let halves = four(&|l| with(l.half, l.model as f32));
                 gl.uniform_4_f32_slice(u.lhalf.as_ref(), &halves);
-                gl.uniform_matrix_3_f32_slice(u.lobj.as_ref(), false, &lights.object);
+                let [x, y, z] = lights.object;
+                gl.uniform_3_f32(u.lobj.as_ref(), x, y, z);
                 let [x, y, z] = lights.object_eye;
                 gl.uniform_3_f32(u.leye.as_ref(), x, y, z);
             }

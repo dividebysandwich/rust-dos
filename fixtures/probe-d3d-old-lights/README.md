@@ -10,9 +10,9 @@ writes the diffuse and specular colour of each vertex:
   and turned from the light by 0 to 95 degrees, with a directional and a
   point light. Their last three numbers are the pixels in the middle of
   quads that `DrawIndexedPrimitive` drew with the first, fifth and eighth
-  normal, in 5-6-5. The quads' corners are off the axis. The RGB device's
-  pixels agree with its lit vertices. Most of the HAL's still have the
-  background's 001F, and a few others are darker, so they show nothing;
+  normal, in 5-6-5. The quads' corners are off the axis. The pixels of
+  both devices agree with the lit vertices. The probe waits 20 ms before
+  it reads a target, since a card draws after the call has come back;
 - "D3DLIGHT type 1, attenuation ..." have a light of each type
   (`D3DLIGHTTYPE`), attenuation and range, and vertices at five places,
   each with two normals;
@@ -46,10 +46,31 @@ The RGB device has a second round:
 - "version 2 ..." and "version 1 ..." have the pixel of a quad drawn by a
   device made through `IDirect3D2` (`DrawIndexedPrimitive`) and by one got
   from the surface (an execute buffer), as `IDirect3D` has it. "version 3
-  ..." have it of `IDirect3D2`'s Ramp device.
+  ..." have it of `IDirect3D2`'s Ramp device. Each has a point light with
+  three attenuations and ranges, and a spot and a directional light.
+  "version 2 hal ..." and "version 1 hal ..." are the same on the card's
+  HAL device, with the target in video memory.
 
-Each pair is the diffuse and the specular colour's blue: `CF/29`. In the
-second round they are whole colours. A 010101 there stands for none.
+And a third:
+
+- "near ..." have a point and a spot light half a unit, a tenth, 2 and 5
+  away from the vertices, on an object that is moved (world 0) and on one
+  that is also scaled by 100 (world 1), with a light and a material of .05;
+- "turned ..." have objects that are stretched along y and then turned
+  about x (world 0), whose world matrix has rows at right angles, and turned
+  and then stretched (world 1), whose rows aren't at right angles;
+- "dull ..." have lights with `D3DRENDERSTATE_SPECULARENABLE` off, and with
+  it on and a material whose specular colour is black;
+- "dark ..." have a light whose colour is below 0, over an ambient light;
+- "minus ..." have a bright light and a `D3DLIGHT2` whose fade is -2, in
+  both orders in the viewport, and the second alone;
+- "bad ..." have what `SetLight` makes of a spot and a directional light
+  whose direction has no length, whose angles are out of order (theta 2, phi
+  1) or out of range (theta -1, phi 3.5, phi 7), whose falloff is -1, or
+  whose range is no number, each after a dim point light that was taken.
+
+Each pair is the diffuse and the specular colour's blue: `CF/29`. From the
+second round on they are whole colours. A 010101 there stands for none.
 
 Build it with `build.sh`. `results-voodoo3-win98se-86box.txt` is from
 Windows 98 SE (English) with DirectX 7 on 86Box 6.0, a Voodoo 3 3000 PCI
@@ -68,17 +89,25 @@ For both structures:
 - Several lights add up, and the sum is cut at 1 with the ambient light and
   the material's glow in it.
 - The devices of `IDirect3D` and `IDirect3D2` light as `IDirect3DDevice3`
-  does: the pixels have the same fades, ranges and highlights.
+  does: the pixels have the same fades, ranges and highlights, on the RGB
+  device and on the card's HAL device.
+- With `D3DRENDERSTATE_SPECULARENABLE` off there is no highlight, and the
+  diffuse colour is the same.
+- A colour below 0 takes light away, and the lights' sum is cut at 0 and 1
+  once, after all of them: a fade below 0 takes from a bright light
+  whichever comes first in the viewport.
 - The eye's place comes from the transpose of the matrix to camera space.
   This is its inverse where the matrix only turns and moves.
 
 `D3DLIGHT`:
 
-- Its place is taken into the object's space with the world matrix's
-  inverse, and its direction with the transpose: a stretched object's
-  directional light comes from another side than the inverse would give. An
-  object that the world matrix flattens gets light from a directional one
-  only.
+- Its place is taken into the object's space by the world matrix's rows,
+  each divided by the square of its length, and its direction by the rows
+  as they are (the transpose): a stretched object's directional light comes
+  from another side than the inverse would give. For rows at right angles
+  the place is the inverse's. For rows that aren't ("turned, world 1") it
+  is neither the inverse's nor the world's. An object that the world matrix
+  flattens gets light from a directional one only.
 - The range counts for nothing.
 - A point or spot light is multiplied by 1 / (a0 + a1 * d + a2 * d * d), d
   being the distance in the object's space, or by 1 where the sum is 1 or
@@ -89,25 +118,38 @@ For both structures:
   from the object's origin to the light plus the way from the origin to the
   eye, brought to a length of 1. With the origin at the eye it is the way to
   the light. For a point or spot light it is then divided by d, so at 10
-  from the light it has a tenth of what `D3DLIGHT2` gives.
-- `SetLight` takes every type. One of `D3DLIGHT_GLSPOT`, 0 or 6 lights as a
-  point light.
+  from the light it has a tenth of what `D3DLIGHT2` gives, and nearer than
+  1 it has more: twice at half a unit and ten times at a tenth ("near"). On
+  an object scaled by 100 a light 5 away is .05 away there, and a highlight
+  of .05 comes out white.
+- `SetLight` takes every type, and every number of "bad". One of
+  `D3DLIGHT_GLSPOT`, 0 or 6 lights as a point light.
 
 `D3DLIGHT2`:
 
-- It shines on the vertex in the world. The ways to the light and the eye
-  are then turned back by the world matrix's rows, brought to a length of 1,
-  so a stretched object is lit by the normals as they are.
+- The light's and the eye's places, from the object's origin, are turned
+  back by the world matrix's rows, brought to a length of 1, and the vertex
+  is there with each number of its place times the length of its row, so a
+  stretched object is lit by the normals as they are. For rows at right
+  angles that is the vertex in the world, turned back. For rows that aren't
+  ("turned, world 1") it isn't.
 - A point or spot light is multiplied by a0 + a1 * n + a2 * n * n, with n =
   (range - d) / range and d the length of that way to the light. A result
   below 0 takes light from the ambient light. It lights nothing at the range
   and past it, nor with a range of 0.
 - A spot's fade between its two angles goes to the power of its falloff.
-- H is made for each vertex, from the ways to the light and to the eye.
+- H is made for each vertex, from the ways to the light and to the eye. A
+  vertex where the eye is gets no highlight from a point or spot light
+  ("way ... world 0", the first four pairs), and has one from a directional
+  or parallel point light.
 - `SetLight` refuses `D3DLIGHT_GLSPOT`, types that there aren't, and any
   type with a range of -1, 1.9e19 or 1e30, with 80070057
   (`DDERR_INVALIDPARAMS`). The light stays as it was. It takes a range of
-  1.8e19. The square root of the largest number is 1.8447e19.
+  1.8e19. The square root of the largest number is 1.8447e19. It also
+  refuses a range that is no number, a spot or a directional light whose
+  direction has no length, and a spot with theta above phi, theta below 0
+  or phi above pi. It takes a falloff of -1, and a directional light with
+  any angles.
 
 `GetLight` gives back the structure that the light was set with, its size
 included, whichever size the program asks for. For a `D3DLIGHT2` that is 80
@@ -118,23 +160,20 @@ light models 1 and 2, and Direct3D's pipeline lights with the same code
 for the cards that don't light. The tests in
 `src/win32/ddraw/d3d/old_light.rs`, and one in `light.rs`, compare every
 line with the results but the pixels ("drawn", "version") and the colours
-in the "set" lines, through the pipeline and through the card's commands.
+in the "set" and "bad" lines, through the pipeline and through the card's
+commands.
 `the_host_lights_with_the_old_lights_as_windows_98_does` in
 `src/toadforce/gl/tests.rs` does so for the OpenGL renderer's shader.
 
 ## What the emulator leaves out
-
-A vertex at the eye gets no highlight from a point or spot light of
-`D3DLIGHT2` ("way ... world 0", the first four pairs), and has one from a
-directional or parallel point light. The emulator gives it one from all
-four. Nothing at the eye is drawn.
 
 The Ramp device has rules of its own ("version 3"). It shades by the steps
 of a material's ramp, and a `D3DLIGHT2` lights past its range there: at 10
 from the light, one with a range of 8 and an attenuation of 1 0 0 gives its
 full light. The emulator lights as the RGB device does.
 
-Not shown: which way a spot of `D3DLIGHT2` points on an object whose world
-matrix has rows that aren't at right angles, whether light below 0 takes from
-the lights before it in the viewport, light colours below 0, and lights drawn
-with `D3DRENDERSTATE_SPECULARENABLE` off.
+Not shown: a spot with a narrow cone on an object whose world matrix has
+rows that aren't at right angles, a cone's angles at the ends of what
+`SetLight` takes (theta equal to phi, phi of pi), where the emulator goes by
+what Direct3D 7's `SetLight` was measured to take, and a parallel point
+`D3DLIGHT2` whose direction has no length.

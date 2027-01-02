@@ -94,11 +94,8 @@ pub(crate) mod tests {
         pub setup: Setup,
         /// Each vertex's place and normal.
         pub vertices: Vec<([f32; 3], [f32; 3])>,
-        /// Each vertex's diffuse and specular colour on Windows, and
-        /// whether its highlight is left out: at the eye, where nothing is
-        /// seen, a point or spot light of D3DLIGHT2 gives none on Windows
-        /// and the emulator gives one.
-        pub want: Vec<(u32, u32, bool)>,
+        /// Each vertex's diffuse and specular colour on Windows.
+        pub want: Vec<(u32, u32)>,
         /// Where the channels that the line gives are in a colour: the
         /// first round's lines give the blue alone.
         pub channels: &'static [u32],
@@ -132,7 +129,7 @@ pub(crate) mod tests {
                     got.0 & 0xFF_FFFF
                 );
                 assert!(
-                    want.2 || near(got.1, want.1),
+                    near(got.1, want.1),
                     "{by}: vertex {i} shines {:06X}: {line}",
                     got.1 & 0xFF_FFFF
                 );
@@ -277,7 +274,7 @@ pub(crate) mod tests {
                 let normal = [angle.sin() * length, 0.0, -angle.cos() * length];
                 vertices.push(([0.0, 0.0, 0.5], normal));
                 let hex = |word: &str| u32::from_str_radix(word, 16).unwrap();
-                want.push((hex(words[1]), hex(words[2]), false));
+                want.push((hex(words[1]), hex(words[2])));
             }
             cases.push(Case {
                 line: line.to_string(),
@@ -304,6 +301,7 @@ pub(crate) mod tests {
             // The second round has tests of its own.
             let second = [
                 "view", "tilted,", "facing,", "lights", "cone,", "under,", "set", "version",
+                "near,", "turned,", "dull,", "dark,", "minus,", "bad,",
             ];
             if second.contains(&word) {
                 continue;
@@ -384,7 +382,7 @@ pub(crate) mod tests {
             // out: they start with what ProcessVertices gave.
             let taken = !colours.starts_with("80070057 ");
             let size = if old { 76 } else { 80 };
-            assert_eq!(light::takes(size, light.kind, light.range), taken, "{line}");
+            assert_eq!(light::takes(size, &data_of(&light)), taken, "{line}");
             let light = if taken { light } else { before };
             refused += !taken as u32;
             before = light;
@@ -412,12 +410,10 @@ pub(crate) mod tests {
             };
             let pairs: Vec<&str> = colours.split(' ').filter(|w| w.contains('/')).collect();
             assert_eq!(pairs.len(), vertices.len(), "{line}");
-            let want = pairs.iter().enumerate().map(|(i, pair)| {
+            let want = pairs.iter().map(|pair| {
                 let (diffuse, specular) = pair.split_once('/').unwrap();
                 let hex = |word: &str| u32::from_str_radix(word, 16).unwrap();
-                let at_eye = world == 0 && vertices[i].0 == [0.0; 3];
-                let none = at_eye && !old && matches!(light.kind, LIGHT_POINT | LIGHT_SPOT);
-                (hex(diffuse), hex(specular), none)
+                (hex(diffuse), hex(specular))
             });
             cases.push(Case {
                 line: line.to_string(),
@@ -607,13 +603,10 @@ pub(crate) mod tests {
             };
             let pairs: Vec<&str> = colours.split(' ').filter(|w| w.contains('/')).collect();
             assert_eq!(pairs.len(), vertices.len(), "{line}");
-            let want = pairs.iter().enumerate().map(|(i, pair)| {
+            let want = pairs.iter().map(|pair| {
                 let (diffuse, specular) = pair.split_once('/').unwrap();
                 let hex = |word: &str| u32::from_str_radix(word, 16).unwrap();
-                // At the eye a point light of D3DLIGHT2 gives no highlight
-                // on Windows.
-                let at_eye = (kind == 2 || kind == 5 && second) && vertices[i].0 == [0.0; 3];
-                (hex(diffuse), hex(specular), at_eye)
+                (hex(diffuse), hex(specular))
             });
             let case = Case {
                 line: line.to_string(),
@@ -682,6 +675,239 @@ pub(crate) mod tests {
         assert_eq!(checked, 84 * 11);
     }
 
+    /// The words of `l` as SetLight is given them after the size.
+    fn data_of(l: &Light) -> [u32; 19] {
+        let mut data = [0; 19];
+        data[0] = l.kind;
+        let numbers = [l.position, l.direction].concat();
+        for (to, from) in data[5..11].iter_mut().zip(numbers) {
+            *to = from.to_bits();
+        }
+        data[11] = l.range.to_bits();
+        data[12] = l.falloff.to_bits();
+        (data[16], data[17]) = (l.theta.to_bits(), l.phi.to_bits());
+        data
+    }
+
+    /// The probe's third round: lights nearer than 1 to the vertices, on an
+    /// object that is only moved and on one scaled by 100 ("near"), objects
+    /// that are both turned and stretched, with rows at right angles and
+    /// without ("turned"), lights with the highlights off or black
+    /// ("dull"), a light whose colour is below 0 over an ambient light
+    /// ("dark"), and a bright light with one whose fade is below 0, in
+    /// both orders ("minus").
+    pub(crate) fn third_round() -> Vec<Case> {
+        let moved = |scale: f32| {
+            let mut m = IDENTITY;
+            (m[0], m[5], m[10], m[14]) = (scale, scale, scale, 4.0);
+            m
+        };
+        let turned = [
+            [
+                1.0, 0.0, 0.0, 0.0, 0.0, 1.6, 1.2, 0.0, 0.0, -0.6, 0.8, 0.0, 0.0, 0.0, 4.0, 1.0,
+            ],
+            [
+                1.0, 0.0, 0.0, 0.0, 0.0, 1.6, 0.6, 0.0, 0.0, -1.2, 0.8, 0.0, 0.0, 0.0, 4.0, 1.0,
+            ],
+        ];
+        let s = 0.866025;
+        let mut figure = Vec::new();
+        for p in [[0.0, 0.0, 0.0], [2.0, 0.0, 0.0], [0.0, 2.0, 3.0]] {
+            for n in [
+                [0.0, 0.0, -1.0],
+                [0.5, 0.0, -s],
+                [0.0, 0.5, -s],
+                [-0.5, 0.0, -s],
+            ] {
+                figure.push((p, n));
+            }
+        }
+        let base = Light {
+            diffuse: [1.0, 1.0, 1.0, 0.0],
+            specular: [1.0, 1.0, 1.0, 0.0],
+            position: [4.0, 0.0, -3.0],
+            direction: [-0.6, 0.0, 0.8],
+            attenuation: [1.0, 0.0, 0.0],
+            range: 20.0,
+            theta: 3.0,
+            phi: 3.1,
+            ..Light::default()
+        };
+        let mut cases = Vec::new();
+        for line in RESULTS.lines() {
+            let line = line.trim();
+            let Some((what, colours)) = line.split_once(": ") else {
+                continue;
+            };
+            let n = numbers(what);
+            let law = if what.contains("D3DLIGHT2 ") {
+                Law::Light2
+            } else {
+                Law::Light1
+            };
+            let mut world = moved(1.0);
+            let mut vertices = figure.clone();
+            let mut material = Material {
+                diffuse: [1.0; 4],
+                specular: [1.0; 4],
+                power: 3.0,
+                ..Material::default()
+            };
+            let (mut ambient, mut specular) = ([0.0; 4], true);
+            let lights = if what.starts_with("near, ") {
+                let scale = if n[0] == 0.0 { 1.0 } else { 100.0 };
+                world = moved(scale);
+                vertices = vec![
+                    ([0.0; 3], [0.0, 0.0, -1.0]),
+                    ([0.0; 3], [0.5, 0.0, -s]),
+                    ([0.2 / scale, 0.0, 0.0], [0.0, 0.0, -1.0]),
+                ];
+                let dim = [0.05, 0.05, 0.05, 0.0];
+                vec![Light {
+                    law,
+                    kind: n[1] as u32,
+                    diffuse: dim,
+                    specular: dim,
+                    position: [0.0, 0.0, 4.0 - n[2]],
+                    direction: [0.0, 0.0, 1.0],
+                    ..base
+                }]
+            } else if what.starts_with("turned, ") {
+                world = turned[n[0] as usize];
+                vec![Light {
+                    law,
+                    kind: n[1] as u32,
+                    direction: [-0.48, 0.6, 0.64],
+                    ..base
+                }]
+            } else if what.starts_with("dull, ") {
+                if what.contains("black") {
+                    material.specular = [0.0; 4];
+                } else {
+                    specular = false;
+                }
+                vec![Light {
+                    law,
+                    kind: n[0] as u32,
+                    ..base
+                }]
+            } else if what.starts_with("dark, ") {
+                material.ambient = [1.0; 4];
+                ambient = [128.0 / 255.0; 4];
+                let below = [-0.5, -0.25, -1.0, 0.0];
+                vec![Light {
+                    law,
+                    kind: n[0] as u32,
+                    diffuse: below,
+                    specular: below,
+                    ..base
+                }]
+            } else if what.starts_with("minus, ") {
+                let light = |colour: f32, fade: f32| Light {
+                    law: Law::Light2,
+                    kind: LIGHT_POINT,
+                    diffuse: [colour, colour, colour, 0.0],
+                    specular: [colour, colour, colour, 0.0],
+                    direction: [0.0, 0.0, 1.0],
+                    attenuation: [fade, 0.0, 0.0],
+                    range: 1000.0,
+                    ..base
+                };
+                let (bright, below) = (light(0.9, 1.0), light(0.9, -2.0));
+                if what.contains("first") {
+                    vec![bright, below]
+                } else if what.contains("second") {
+                    vec![below, bright]
+                } else {
+                    vec![light(0.0, 1.0), below]
+                }
+            } else {
+                continue;
+            };
+            let setup = Setup {
+                world,
+                lighting: Some(Lighting {
+                    lights: of_draw(lights, &world),
+                    material,
+                    ambient,
+                    specular,
+                    local_viewer: true,
+                    ..Lighting::default()
+                }),
+                ..Setup::default()
+            };
+            let pairs: Vec<&str> = colours.split(' ').filter(|w| w.contains('/')).collect();
+            assert_eq!(pairs.len(), vertices.len(), "{line}");
+            let want = pairs.iter().map(|pair| {
+                let (diffuse, specular) = pair.split_once('/').unwrap();
+                let hex = |word: &str| u32::from_str_radix(word, 16).unwrap();
+                (hex(diffuse), hex(specular))
+            });
+            cases.push(Case {
+                line: line.to_string(),
+                want: want.collect(),
+                setup,
+                vertices,
+                channels: &[0, 8, 16],
+            });
+        }
+        cases
+    }
+
+    /// The same for the probe's third round (`third_round`), which a
+    /// ToadForce lights itself but for the two lines with a D3DLIGHT of the
+    /// parallel point type.
+    #[test]
+    fn old_lights_light_near_and_on_turned_objects_as_windows_98_does() {
+        let cases = third_round();
+        let mut on_the_card = 0;
+        for case in &cases {
+            case.check(&by_pipeline(&case.setup, case), "the pipeline");
+            if on_card(case) {
+                case.check(&by_card(&case.setup, case), "the card");
+                on_the_card += 1;
+            }
+        }
+        assert_eq!(cases.len(), 32 + 16 + 8 + 4 + 3);
+        assert_eq!(on_the_card, cases.len() - 2);
+    }
+
+    /// SetLight refuses a D3DLIGHT2 whose direction has no length, whose
+    /// cone's angles are out of order or out of range, or whose range is no
+    /// number, and takes a falloff below 0, and everything of a D3DLIGHT
+    /// ("bad").
+    #[test]
+    fn set_light_refuses_the_numbers_windows_98_refuses() {
+        let mut checked = [0; 2];
+        for line in RESULTS.lines().filter(|l| l.starts_with("  bad, ")) {
+            let (what, result) = line.split_once(": ").unwrap();
+            let size = if what.contains("D3DLIGHT2 ") { 80 } else { 76 };
+            let mut light = Light {
+                kind: numbers(what)[0] as u32,
+                direction: [0.0, 0.0, 1.0],
+                range: 20.0,
+                falloff: 1.0,
+                theta: 0.5,
+                phi: 1.0,
+                ..Light::default()
+            };
+            match what.rsplit_once(", ").unwrap().1 {
+                "direction 0 0 0" => light.direction = [0.0; 3],
+                "theta 2 phi 1" => light.theta = 2.0,
+                "theta -1" => light.theta = -1.0,
+                "phi 3.5" => light.phi = 3.5,
+                "falloff -1" => light.falloff = -1.0,
+                "range not a number" => light.range = f32::NAN,
+                "phi 7" => light.phi = 7.0,
+                other => panic!("{other}"),
+            }
+            let takes = light::takes(size, &data_of(&light));
+            assert_eq!(takes, result.starts_with("00000000,"), "{line}");
+            checked[takes as usize] += 1;
+        }
+        assert_eq!(checked, [8, 20]);
+    }
+
     /// SetLight takes what it does there in the lines of the second round
     /// that try structures, types and ranges ("set").
     #[test]
@@ -694,7 +920,16 @@ pub(crate) mod tests {
             if ![76.0, 80.0].contains(&n[0]) {
                 continue;
             }
-            let takes = light::takes(n[0] as u32, n[1] as u32, n[2]);
+            // The probe's lights point along z, with a cone of 3 to 3.1.
+            let light = Light {
+                kind: n[1] as u32,
+                range: n[2],
+                direction: [0.0, 0.0, 1.0],
+                theta: 3.0,
+                phi: 3.1,
+                ..Light::default()
+            };
+            let takes = light::takes(n[0] as u32, &data_of(&light));
             assert_eq!(takes, result.starts_with("00000000,"), "{line}");
             taken[takes as usize] += 1;
         }

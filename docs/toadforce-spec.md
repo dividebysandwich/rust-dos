@@ -84,8 +84,6 @@ ones that differ from what Direct3D was measured or documented to do:
   `SPECULARENABLE` off for such a draw.
 - `SET_LIGHT` takes any finite numbers. Direct3D 7 refuses some, and its
   device does before the card sees them.
-- A vertex at the eye gets a highlight from a point or spot light of light
-  model 2. Windows 98 SE gives it none. Nothing at the eye is drawn.
 - Vertex fog's distance is the size of the camera-space z, as on Direct3D 8.
   Direct3D 7 takes z as it is. Its device's draws go through the same card.
   Fur Fighters' water has fogged vertices behind the eye: with z as it is,
@@ -1254,12 +1252,12 @@ side has its material's colour.
 
 **Light models 1 and 2.** What is above is light model 0. The devices
 before Direct3D 7 light with `D3DLIGHT` (Direct3D 3) and `D3DLIGHT2`
-(Direct3D 5), whose light fades and shines by other rules. Direct3D's
-runtime lit with them on the processor, on every card of their time. This
-card has them as light models, so that a driver can leave such a draw to
-it. The rules are what Windows 98 SE's DirectX 7 gives
-(`fixtures/probe-d3d-old-lights`), and a draw's lights can be of any mix
-of the three models.
+(Direct3D 5), whose light fades and shines by other rules. This card has
+them as light models, so that a driver can leave such a draw to it. The
+rules are what Windows 98 SE's DirectX 7 gives on a Voodoo 3, a card that
+doesn't transform or light, where Direct3D itself lights the vertices
+(`fixtures/probe-d3d-old-lights`). A draw's lights can be of any mix of
+the three models.
 
 A light of model 1 or 2 shines where the object is. With W the world
 matrix 0, W3 its upper three rows and columns, and t its fourth row:
@@ -1281,10 +1279,11 @@ matrix 0, W3 its upper three rows and columns, and t its fourth row:
 
 Model 1 (`D3DLIGHT`) is worked out in the object's space:
 
-- Its place P is (position - t) through the inverse of W3, and its axis
-  is W3 times the direction (the direction through W3's transpose),
-  brought to a length of 1. Where W3 has no inverse (as for a normal
-  above), only a directional light lights.
+- Its place P has, for each row of W3, (position - t) . row divided by
+  the square of the row's length, which is (position - t) through W3's
+  inverse where the rows are at right angles. Its axis is W3 times the
+  direction (the direction through W3's transpose), brought to a length of
+  1. Where a row of W3 has no length, only a directional light lights.
 - L is from the vertex, as its layout has it, to P, with d the distance
   between them; for a directional light it is the opposite of the axis.
 - It has no range. A point or spot light's f is 1 / (a0 + a1 * d + a2 * d
@@ -1300,19 +1299,24 @@ Model 1 (`D3DLIGHT`) is worked out in the object's space:
   eye's place in the object's space is taken as above, from W times the
   view matrix. A point or spot light's specular light is divided by d.
 
-Model 2 (`D3DLIGHT2`) is worked out where the vertex is in the world, p *
-W3 + t, and a direction there is then turned back by T, the rows of W3
-each brought to a length of 1 (v times T's transpose):
+Model 2 (`D3DLIGHT2`) has the light and the eye turned back from the world
+by T, the rows of W3 each brought to a length of 1 (T times a vector), and
+the vertex with each number of its place times the length of its row of
+W3. Where the rows are at right angles that is the vertex in the world,
+turned back the same way:
 
-- L is T (position - vertex) brought to a length of 1, and d its length
-  before that. For a directional light L is the opposite of the axis,
-  which is T times the direction, brought to a length of 1.
+- With q the vertex so placed, L is T (position - t) - q brought to a
+  length of 1, and d its length before that. For a directional light L is
+  the opposite of the axis, which is T times the direction, brought to a
+  length of 1.
 - With n = 1 - d / range, a point or spot light adds nothing where n
   isn't above 0, and its f is a0 + a1 * n + a2 * n * n. A range of 0
   leaves no light.
 - A spot's cone is spot model 0's, with the falloff.
-- H is L plus T (eye - vertex) brought to a length of 1, both brought to
-  a length of 1 again, for each vertex.
+- H is L plus T (eye - t) - q brought to a length of 1, both brought to
+  a length of 1 again, for each vertex. A vertex where the eye is, so that
+  the way to the eye has no length, gets no specular light from a point or
+  spot light, and a directional light's with H as L.
 
 The values a light of its model and kind doesn't go by (a model 1 light's
 range and falloff, a directional light's position and attenuation, the
