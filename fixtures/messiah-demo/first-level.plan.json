@@ -1,0 +1,229 @@
+{
+ "cycles": 200000,
+ "start_time": "2000-06-01 12:00:00",
+ "click_settle_ms": 50,
+ "drives": {
+  "C": {
+   "arg": "game",
+   "how": "overlay"
+  },
+  "D": {
+   "arg": "cd2",
+   "how": "read-only",
+   "options": "cdrom"
+  }
+ },
+ "setups": {
+  "toadforce": {
+   "window": "none",
+   "audio_peak": true,
+   "renderer": [
+    "video.adapter",
+    "svga_toadforce"
+   ],
+   "answers": {
+    "/api/status": [
+     "audio.cd",
+     "video.toadforce.commands"
+    ],
+    "/api/memory?addr=lin:004f775c&len=4&format=json": [
+     "hex"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   }
+  },
+  "toadforce-shipped": {
+   "window": "none",
+   "audio_peak": true,
+   "renderer": [
+    "video.adapter",
+    "svga_toadforce"
+   ],
+   "answers": {
+    "/api/status": [
+     "audio.cd",
+     "video.toadforce.commands"
+    ],
+    "/api/memory?addr=lin:004f775c&len=4&format=json": [
+     "hex"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   }
+  },
+  "voodoo3": {
+   "window": "none",
+   "audio_peak": true,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "audio.cd",
+     "video.voodoo.triangles"
+    ],
+    "/api/memory?addr=lin:004ec6cc&len=4&format=json": [
+     "hex"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   }
+  },
+  "voodoo3-shipped": {
+   "window": "none",
+   "audio_peak": true,
+   "renderer": [
+    "video.adapter",
+    "svga_voodoo3"
+   ],
+   "answers": {
+    "/api/status": [
+     "audio.cd",
+     "video.voodoo.triangles"
+    ],
+    "/api/memory?addr=lin:004ec6cc&len=4&format=json": [
+     "hex"
+    ],
+    "/api/stats": [
+     "instructions"
+    ]
+   }
+  }
+ },
+ "stops": [
+  {
+   "ms": 20000,
+   "shot": "menu",
+   "input": [
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 80
+    },
+    {
+     "type": "wait",
+     "ms": 2500
+    },
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 80
+    },
+    {
+     "type": "wait",
+     "ms": 2500
+    },
+    {
+     "type": "key",
+     "key": "enter",
+     "hold_ms": 80
+    },
+    {
+     "type": "wait_address",
+     "lin": "0040183D",
+     "code": "89 1C 24",
+     "label": "level",
+     "timeout_ms": 120000
+    },
+    {
+     "type": "wait",
+     "ms": 60000
+    },
+    {
+     "type": "key",
+     "key": "up",
+     "hold_ms": 1500
+    },
+    {
+     "type": "wait",
+     "ms": 500
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "hold_ms": 300
+    },
+    {
+     "type": "wait",
+     "ms": 700
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "hold_ms": 300
+    },
+    {
+     "type": "wait",
+     "ms": 700
+    },
+    {
+     "type": "key",
+     "key": "space",
+     "hold_ms": 300
+    },
+    {
+     "type": "wait",
+     "ms": 1000
+    },
+    {
+     "type": "key",
+     "key": "left",
+     "hold_ms": 600
+    }
+   ]
+  },
+  {
+   "ms": 22400,
+   "shot": "start-game"
+  },
+  {
+   "ms": 24800,
+   "shot": "difficulty"
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 5000,
+    "limit_ms": 205000
+   },
+   "shot": "level-5"
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 20000,
+    "limit_ms": 221000
+   },
+   "shot": "level"
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 64500,
+    "limit_ms": 266500
+   },
+   "shot": "shooting"
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 195000,
+    "limit_ms": 398000
+   },
+   "shot": "track-1-still-plays"
+  },
+  {
+   "after": {
+    "wait": "level",
+    "ms": 210000,
+    "limit_ms": 414000
+   },
+   "shot": "after-track-1"
+  }
+ ]
+}

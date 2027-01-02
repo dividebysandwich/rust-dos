@@ -7,7 +7,7 @@
 //! a program that a listed fix names starts and the fix doesn't apply to
 //! it (`listed_misses`).
 //!
-//! There are eight kinds. A kind's name says what it changes and when:
+//! There are nine kinds. A kind's name says what it changes and when:
 //! what (`Memory`, a `DosProgram`, `Win16Program` or `Win32Program`, a
 //! `File` DOS reads, the program's `Shims`, or `Skip` for a program not
 //! run), then when (`AtLoad`, `AtRead`, `AtExec`, `AtSoundReset`,
@@ -47,6 +47,10 @@
 //!   Messiah's two. A DLL of that name that the fix isn't for gets a line
 //!   in the log (`library_misses`). Windows booted from a disk image loads
 //!   its programs itself, and they run as they are.
+//! - [`Kind::Win32BuildsAtLoad`]: the same for a fault that several builds
+//!   of a program have, such as M.I.A.'s three programs: one fix with one
+//!   name, whose list gives each build's name, size and code. A macro
+//!   holds the patch once and makes each build's code from its addresses.
 //! - [`Kind::Win32ProgramAfterDecrypt`]: a Win32 program by name and size
 //!   whose code a copy protection decrypts in memory after it starts, such
 //!   as Carmageddon II's under SafeDisc, so the file holds no code to
@@ -125,8 +129,9 @@ pub struct Bytes {
 
 /// Code to recognise and patch, by offset in its code segment (or, for
 /// [`Kind::DosProgramAtLoad`], in its program file, and for
-/// [`Kind::Win32ProgramAtLoad`] and [`Kind::Win32ProgramAfterDecrypt`], in
-/// its image: an RVA, and for [`Kind::FileAtRead`], in the file).
+/// [`Kind::Win32ProgramAtLoad`], [`Kind::Win32BuildsAtLoad`] and
+/// [`Kind::Win32ProgramAfterDecrypt`], in its image: an RVA, and for
+/// [`Kind::FileAtRead`], in the file).
 pub struct CodePatch {
     /// Code that has to be there, unchanged, besides the patches' own.
     pub checks: &'static [Bytes],
@@ -192,6 +197,10 @@ pub enum Kind {
         size: usize,
         code: &'static CodePatch,
     },
+    /// A Win32 program in several builds that have the same fault, each
+    /// patched as [`Kind::Win32ProgramAtLoad`] patches its one. Two builds
+    /// can have the same name and size: the code tells them apart.
+    Win32BuildsAtLoad(&'static [Win32Build]),
     /// A Win32 program whose code a copy protection decrypts in memory
     /// after the built-in Windows has loaded it and started it, so its file
     /// holds no code to patch: its file name, the file's size, and its
@@ -239,6 +248,19 @@ pub enum Kind {
     },
 }
 
+/// One of the builds a fix of [`Kind::Win32BuildsAtLoad`] is for.
+#[derive(Clone, Copy)]
+pub struct Win32Build {
+    /// Which build it is, for the log. [`Fix::win32_builds`] leaves it
+    /// empty for a fix for one build.
+    pub build: &'static str,
+    /// Its file name, the file's size and its code, by RVA, as in
+    /// [`Kind::Win32ProgramAtLoad`].
+    pub program: &'static str,
+    pub size: usize,
+    pub code: &'static CodePatch,
+}
+
 /// What a fix of [`Kind::Win16ProgramAtLoad`] changes in one code segment.
 pub struct Win16Patch {
     /// The segment's number, from 1.
@@ -280,6 +302,37 @@ pub struct Fix {
     /// What goes wrong, in a few words, for the log.
     pub reason: &'static str,
     pub kind: Kind,
+}
+
+impl Fix {
+    /// Whether `name` is this fix's, or one it had before ([`OLD_NAMES`]).
+    fn is_called(&self, name: &str) -> bool {
+        self.name == name || OLD_NAMES.contains(&(name, self.name))
+    }
+
+    /// The builds of a Win32 program, or the one of a program or a DLL,
+    /// that this fix patches as they load. None for other kinds.
+    pub fn win32_builds(&self) -> impl Iterator<Item = Win32Build> {
+        let (one, several) = match self.kind {
+            Kind::Win32ProgramAtLoad {
+                program,
+                size,
+                code,
+            } => {
+                let build = "";
+                let one = Win32Build {
+                    build,
+                    program,
+                    size,
+                    code,
+                };
+                (Some(one), &[][..])
+            }
+            Kind::Win32BuildsAtLoad(builds) => (None, builds),
+            _ => (None, &[][..]),
+        };
+        one.into_iter().chain(several.iter().copied())
+    }
 }
 
 /// The IRQ handler's loop that mixes a channel into the block: lodsb es:,
@@ -2805,10 +2858,6 @@ macro_rules! mia_mouse_events {
     };
 }
 
-const MIA_MOUSE_EVENTS: CodePatch = mia_mouse_events!(0xC_BA41);
-const MIA_MOUSE_EVENTS_SA: CodePatch = mia_mouse_events!(0xD_C4C1);
-const MIA_MOUSE_EVENTS_SW: CodePatch = mia_mouse_events!(0x16_2341);
-
 /// The handler that closes InventorLabs' light bulb experiment, in
 /// EDISON.DIR, whose compiled Lingo Director 4 reads from the file:
 ///
@@ -3174,17 +3223,48 @@ const NFL_PENALTY_CLIP_ADDED: &[u8] = &[
     0x00, 0x00, 0x00, 0x00, 0xFF, 0x76, 0x0E, 0xFF, 0x76, 0xF8, 0xE9, 0xE2, 0xDF,
 ];
 
-/// Messiah's MessiahD3D.exe (1,130,496 bytes, Shiny's Update 0.2, its
-/// last patch, as GOG has it): it opens the CD audio device before it
-/// creates its window, and keeps the window's handle of that moment, 0,
-/// for the notification of every play. MM_MCINOTIFY then goes nowhere, on
-/// Windows 98 SE too (fixtures/probe-null-notify-mono-primary), and the
-/// window procedure's answer to it, which starts a looping track again,
-/// never runs: a level's music plays once and stops. The update's readme
-/// says that it "fixed various problems with CD music loops", so the
-/// music is meant to loop. The store of the new window's handle now calls
-/// code in the padding between two functions, which stores it in the CD
-/// object (4FC1C0) too.
+/// Messiah's programs are linked at this address, so an address in their
+/// code is an RVA past it.
+const MESSIAH_BASE: usize = 0x40_0000;
+
+/// The bytes of the address at `rva` in Messiah's code.
+const fn messiah_address(rva: usize) -> [u8; 4] {
+    ((MESSIAH_BASE + rva) as u32).to_le_bytes()
+}
+
+/// A near call at `at` of the code at `to`, both RVAs.
+const fn call(at: usize, to: usize) -> [u8; 5] {
+    let [a, b, c, d] = (to as u32).wrapping_sub(at as u32 + 5).to_le_bytes();
+    [0xE8, a, b, c, d]
+}
+
+/// `parts` one after the other, `N` bytes in all, for a patch that holds
+/// a build's addresses. It doesn't compile with another `N`.
+const fn joined<const N: usize>(parts: &[&[u8]]) -> [u8; N] {
+    let mut bytes = [0; N];
+    let (mut n, mut part) = (0, 0);
+    while part < parts.len() {
+        let mut i = 0;
+        while i < parts[part].len() {
+            bytes[n] = parts[part][i];
+            n += 1;
+            i += 1;
+        }
+        part += 1;
+    }
+    assert!(n == N);
+    bytes
+}
+
+/// Messiah opens the CD audio device before it creates its window, and
+/// keeps the window's handle of that moment, 0, for the notification of
+/// every play. MM_MCINOTIFY then goes nowhere, on Windows 98 SE too
+/// (fixtures/probe-null-notify-mono-primary), and the window procedure's
+/// answer to it, which starts a looping track again, never runs: a level's
+/// music plays once and stops. Update 0.2's readme says that it "fixed
+/// various problems with CD music loops", so the music is meant to loop.
+/// The store of the new window's handle now calls code in the padding
+/// between two functions, which stores it in the CD object too.
 ///
 /// With a window, the message of a play that ends at once comes too, as
 /// for a data track (fixtures/probe-mcicda-data-track): the game would
@@ -3192,140 +3272,244 @@ const NFL_PENALTY_CLIP_ADDED: &[u8] = &[
 /// stop or a pause, which the game asks for as well, start a track again
 /// that plays by then. Each play therefore drops the messages that wait
 /// once it has begun.
-const MESSIAH_MUSIC_LOOP: CodePatch = CodePatch {
-    checks: &[
-        // The play of a track: mov edx,[ebx+0Ch] / mov [ebp-1Ch],edx, the
-        // CD object's window as the notification's.
-        Bytes {
-            at: 0x1A3C,
-            bytes: &[0x8B, 0x53, 0x0C, 0x89, 0x55, 0xE4],
-        },
-        // CreateWindowExA's call, and after the patch: je, no window.
-        Bytes {
-            at: 0xFC94,
-            bytes: &[0xFF, 0x15, 0x0C, 0x82, 0x4E, 0x00],
-        },
-        Bytes {
-            at: 0xFC9F,
-            bytes: &[0x74, 0x7C],
-        },
-        // The CD object's set-up: mov ecx,4FC1C0h / mov dword [esp],the
-        // window's handle / call.
-        Bytes {
-            at: 0x102A5,
-            bytes: &[
-                0xB9, 0xC0, 0xC1, 0x4F, 0x00, 0xC7, 0x04, 0x24, 0xEC, 0xDA, 0x4F, 0x00, 0xE8,
+///
+/// The full game's Direct3D program and the demo's two have the same code
+/// at other addresses. The full game's Glide program creates its window
+/// first, and its music loops. A build gives these, all RVAs:
+///
+/// - `window_used`: where the play of a track takes the CD object's window
+///   for the notification;
+/// - `create`: the call of CreateWindowExA, and the jump for no window that
+///   follows the store and the test of the handle;
+/// - `open_cd`: the CD object's set-up, which gets the address of the
+///   handle; `cd` and `window`: that object and that handle;
+/// - `plays`: the two plays' calls of mciSendCommandA, of a track from its
+///   start and of one that was paused;
+/// - `padding`: 13 bytes of it between two functions; `end`: zeros after
+///   the program's code;
+/// - `create_window`, `send_command` and `peek_message`: the import slots
+///   of CreateWindowExA, mciSendCommandA and PeekMessageA.
+macro_rules! messiah_music_loop {
+    (
+        window_used: $used:literal,
+        create: ($create:literal, $no_window:expr),
+        open_cd: $open_cd:literal,
+        cd: $cd:literal,
+        window: $window:literal,
+        plays: ($start:literal, $resume:literal),
+        padding: $padding:literal,
+        end: $end:literal,
+        create_window: $create_window:literal,
+        send_command: $send_command:literal,
+        peek_message: $peek_message:literal,
+    ) => {
+        CodePatch {
+            checks: &[
+                // mov edx,[ebx+0Ch] / mov [ebp-1Ch],edx.
+                Bytes {
+                    at: $used,
+                    bytes: &[0x8B, 0x53, 0x0C, 0x89, 0x55, 0xE4],
+                },
+                // call [CreateWindowExA].
+                Bytes {
+                    at: $create,
+                    bytes: &joined::<6>(&[&[0xFF, 0x15], &messiah_address($create_window)]),
+                },
+                // After the patch: je, no window.
+                Bytes {
+                    at: $create + 11,
+                    bytes: $no_window,
+                },
+                // mov ecx,the CD object / mov dword [esp],the window's
+                // handle / call.
+                Bytes {
+                    at: $open_cd,
+                    bytes: &joined::<13>(&[
+                        &[0xB9],
+                        &messiah_address($cd),
+                        &[0xC7, 0x04, 0x24],
+                        &messiah_address($window),
+                        &[0xE8],
+                    ]),
+                },
             ],
-        },
-    ],
-    irq_handler: None,
-    patches: &[
-        // mov [ebx+38h],eax / test eax,eax, to call 401773h.
-        (
-            Bytes {
-                at: 0xFC9A,
-                bytes: &[0x89, 0x43, 0x38, 0x85, 0xC0],
-            },
-            &[0xE8, 0xD4, 0x1A, 0xFF, 0xFF],
-        ),
-        // Padding, to mov [ebx+38h],eax / mov [4FC1CCh],eax /
-        // test eax,eax / ret.
-        (
-            Bytes {
-                at: 0x1773,
-                bytes: &[
-                    0x8D, 0xB6, 0x00, 0x00, 0x00, 0x00, 0x8D, 0xBC, 0x27, 0x00, 0x00, 0x00, 0x00,
-                ],
-            },
-            &[
-                0x89, 0x43, 0x38, 0xA3, 0xCC, 0xC1, 0x4F, 0x00, 0x85, 0xC0, 0xC3, 0x90, 0x90,
+            irq_handler: None,
+            patches: &[
+                // mov [ebx+38h],eax / test eax,eax, to a call of the code
+                // in the padding.
+                (
+                    Bytes {
+                        at: $create + 6,
+                        bytes: &[0x89, 0x43, 0x38, 0x85, 0xC0],
+                    },
+                    &call($create + 6, $padding),
+                ),
+                // Padding, to mov [ebx+38h],eax / mov [the CD object's
+                // window],eax / test eax,eax / ret.
+                (
+                    Bytes {
+                        at: $padding,
+                        bytes: &[
+                            0x8D, 0xB6, 0x00, 0x00, 0x00, 0x00, 0x8D, 0xBC, 0x27, 0x00, 0x00, 0x00,
+                            0x00,
+                        ],
+                    },
+                    &joined::<13>(&[
+                        &[0x89, 0x43, 0x38, 0xA3],
+                        &messiah_address($cd + 0x0C),
+                        &[0x85, 0xC0, 0xC3, 0x90, 0x90],
+                    ]),
+                ),
+                // The two plays: call [mciSendCommandA], to a call of the
+                // code after the program's own.
+                (
+                    Bytes {
+                        at: $start,
+                        bytes: &joined::<6>(&[&[0xFF, 0x15], &messiah_address($send_command)]),
+                    },
+                    &joined::<6>(&[&call($start, $end), &[0x90]]),
+                ),
+                (
+                    Bytes {
+                        at: $resume,
+                        bytes: &joined::<6>(&[&[0xFF, 0x15], &messiah_address($send_command)]),
+                    },
+                    &joined::<6>(&[&call($resume, $end), &[0x90]]),
+                ),
+                // The zeros after the program's code, to the same call of
+                // mciSendCommandA, then, until it returns 0,
+                // PeekMessageA(&msg, 0, MM_MCINOTIFY, MM_MCINOTIFY,
+                // PM_REMOVE).
+                (
+                    Bytes {
+                        at: $end,
+                        bytes: &[0; 60],
+                    },
+                    &joined::<60>(&[
+                        &[
+                            0xFF, 0x74, 0x24, 0x10, 0xFF, 0x74, 0x24, 0x10, 0xFF, 0x74, 0x24, 0x10,
+                            0xFF, 0x74, 0x24, 0x10, 0xFF, 0x15,
+                        ],
+                        &messiah_address($send_command),
+                        &[
+                            0x50, 0x83, 0xEC, 0x1C, 0x8B, 0xC4, 0x6A, 0x01, 0x68, 0xB9, 0x03, 0x00,
+                            0x00, 0x68, 0xB9, 0x03, 0x00, 0x00, 0x6A, 0x00, 0x50, 0xFF, 0x15,
+                        ],
+                        &messiah_address($peek_message),
+                        &[
+                            0x85, 0xC0, 0x75, 0xE5, 0x83, 0xC4, 0x1C, 0x58, 0xC2, 0x10, 0x00,
+                        ],
+                    ]),
+                ),
             ],
-        ),
-        // The two plays, of a track from its start and of one that was
-        // paused: call [mciSendCommandA], to call 4E7090h.
-        (
-            Bytes {
-                at: 0x1B00,
-                bytes: &[0xFF, 0x15, 0x60, 0x82, 0x4E, 0x00],
-            },
-            &[0xE8, 0x8B, 0x55, 0x0E, 0x00, 0x90],
-        ),
-        (
-            Bytes {
-                at: 0x1E65,
-                bytes: &[0xFF, 0x15, 0x60, 0x82, 0x4E, 0x00],
-            },
-            &[0xE8, 0x26, 0x52, 0x0E, 0x00, 0x90],
-        ),
-        // The zeros after the program's code, to the same call of
-        // mciSendCommandA, then, until it returns 0,
-        // PeekMessageA(&msg, 0, MM_MCINOTIFY, MM_MCINOTIFY, PM_REMOVE).
-        (
-            Bytes {
-                at: 0xE7090,
-                bytes: &[0; 60],
-            },
-            &[
-                0xFF, 0x74, 0x24, 0x10, 0xFF, 0x74, 0x24, 0x10, 0xFF, 0x74, 0x24, 0x10, 0xFF, 0x74,
-                0x24, 0x10, 0xFF, 0x15, 0x60, 0x82, 0x4E, 0x00, 0x50, 0x83, 0xEC, 0x1C, 0x8B, 0xC4,
-                0x6A, 0x01, 0x68, 0xB9, 0x03, 0x00, 0x00, 0x68, 0xB9, 0x03, 0x00, 0x00, 0x6A, 0x00,
-                0x50, 0xFF, 0x15, 0xFC, 0x81, 0x4E, 0x00, 0x85, 0xC0, 0x75, 0xE5, 0x83, 0xC4, 0x1C,
-                0x58, 0xC2, 0x10, 0x00,
-            ],
-        ),
-    ],
-    data: &[],
+            data: &[],
+        }
+    };
+}
+
+/// The full game's MessiahD3D.exe (Shiny's Update 0.2, its last patch, as
+/// GOG has it).
+const MESSIAH_MUSIC_LOOP_D3D: CodePatch = messiah_music_loop! {
+    window_used: 0x1A3C,
+    create: (0xFC94, &[0x74, 0x7C]),
+    open_cd: 0x1_02A5,
+    cd: 0xF_C1C0,
+    window: 0xF_DAEC,
+    plays: (0x1B00, 0x1E65),
+    padding: 0x1773,
+    end: 0xE_7090,
+    create_window: 0xE_820C,
+    send_command: 0xE_8260,
+    peek_message: 0xE_81FC,
 };
 
-/// The same file sets DirectSound's primary buffer to one channel, which
+/// The last public demo's MessiahD3D.exe, of 6 June 2000.
+const MESSIAH_MUSIC_LOOP_DEMO_D3D: CodePatch = messiah_music_loop! {
+    window_used: 0x177C,
+    create: (0xF9E4, &[0x74, 0x7C]),
+    open_cd: 0xFED4,
+    cd: 0xF_7750,
+    window: 0xF_907C,
+    plays: (0x1840, 0x1BA5),
+    padding: 0x1583,
+    end: 0xE_3D70,
+    create_window: 0xE_41F0,
+    send_command: 0xE_4244,
+    peek_message: 0xE_41E0,
+};
+
+/// The same demo's MessiahGlide3x.exe.
+const MESSIAH_MUSIC_LOOP_DEMO_GLIDE: CodePatch = messiah_music_loop! {
+    window_used: 0x177C,
+    create: (0x1F64, &[0x0F, 0x84, 0x93, 0x00, 0x00, 0x00]),
+    open_cd: 0x2423,
+    cd: 0xE_C6C0,
+    window: 0xE_C75C,
+    plays: (0x1840, 0x1BA5),
+    padding: 0x1583,
+    end: 0xD_8370,
+    create_window: 0xD_917C,
+    send_command: 0xD_9234,
+    peek_message: 0xD_9180,
+};
+
+/// Messiah sets DirectSound's primary buffer to one channel, which
 /// Windows 98 SE then mixes to (fixtures/probe-null-notify-mono-primary),
 /// so films lose their stereo and the 3D sound its directions. It asks
-/// for two.
-const MESSIAH_STEREO: CodePatch = CodePatch {
-    checks: &[
-        // The primary buffer's format: mov eax,1, both its tag (PCM) and
-        // its channels / mov edx,10h, its bits.
-        Bytes {
-            at: 0x19FE3,
-            bytes: &[0xB8, 0x01, 0x00, 0x00, 0x00, 0xBA, 0x10, 0x00, 0x00, 0x00],
-        },
-        // The rest of the format from ECX, its bytes a frame, at 22050 Hz,
-        // then IDirectSoundBuffer::SetFormat.
-        Bytes {
-            at: 0x19FFA,
-            bytes: &[
-                0x0F, 0xB7, 0xC9, 0x66, 0x89, 0x55, 0x96, 0x69, 0xC1, 0x22, 0x56, 0x00, 0x00, 0x66,
-                0x89, 0x4D, 0x94, 0x89, 0x45, 0x90, 0xC7, 0x45, 0x8C, 0x22, 0x56, 0x00, 0x00, 0x8B,
-                0x43, 0x18, 0x83, 0xC4, 0xF8, 0x8D, 0x55, 0x88, 0x89, 0x04, 0x24, 0x89, 0x54, 0x24,
-                0x04, 0x8B, 0x00, 0xFF, 0x50, 0x38,
+/// for two. The game's programs have the same code at other places:
+/// `$format` is the RVA of the buffer's format.
+macro_rules! messiah_stereo {
+    ($format:literal) => {
+        CodePatch {
+            checks: &[
+                // The primary buffer's format: mov eax,1, both its tag
+                // (PCM) and its channels / mov edx,10h, its bits.
+                Bytes {
+                    at: $format,
+                    bytes: &[0xB8, 0x01, 0x00, 0x00, 0x00, 0xBA, 0x10, 0x00, 0x00, 0x00],
+                },
+                // The rest of the format from ECX, its bytes a frame, at
+                // 22050 Hz, then IDirectSoundBuffer::SetFormat.
+                Bytes {
+                    at: $format + 0x17,
+                    bytes: &[
+                        0x0F, 0xB7, 0xC9, 0x66, 0x89, 0x55, 0x96, 0x69, 0xC1, 0x22, 0x56, 0x00,
+                        0x00, 0x66, 0x89, 0x4D, 0x94, 0x89, 0x45, 0x90, 0xC7, 0x45, 0x8C, 0x22,
+                        0x56, 0x00, 0x00, 0x8B, 0x43, 0x18, 0x83, 0xC4, 0xF8, 0x8D, 0x55, 0x88,
+                        0x89, 0x04, 0x24, 0x89, 0x54, 0x24, 0x04, 0x8B, 0x00, 0xFF, 0x50, 0x38,
+                    ],
+                },
             ],
-        },
-    ],
-    irq_handler: None,
-    patches: &[
-        // The format's channels at [ebp-76h] and its tag at [ebp-78h], both
-        // from AX, 1. The tag has to stay 1: with any other, SetFormat
-        // fails, and the game gives up DirectSound and has no sound but its
-        // music. So the tag is stored before AX goes up to 2: from
-        //   movzx ecx,ax / mov [ebp-76h],ax / add ecx,ecx /
-        //   mov [ebp-78h],ax
-        // to
-        //   mov [ebp-78h],ax / inc eax / mov [ebp-76h],ax /
-        //   lea ecx,[eax+eax] / nop
-        (
-            Bytes {
-                at: 0x19FED,
-                bytes: &[
-                    0x0F, 0xB7, 0xC8, 0x66, 0x89, 0x45, 0x8A, 0x03, 0xC9, 0x66, 0x89, 0x45, 0x88,
-                ],
-            },
-            &[
-                0x66, 0x89, 0x45, 0x88, 0x40, 0x66, 0x89, 0x45, 0x8A, 0x8D, 0x0C, 0x00, 0x90,
+            irq_handler: None,
+            patches: &[
+                // The format's channels at [ebp-76h] and its tag at
+                // [ebp-78h], both from AX, 1. The tag has to stay 1: with
+                // any other, SetFormat fails, and the game gives up
+                // DirectSound and has no sound but its music. So the tag is
+                // stored before AX goes up to 2: from
+                //   movzx ecx,ax / mov [ebp-76h],ax / add ecx,ecx /
+                //   mov [ebp-78h],ax
+                // to
+                //   mov [ebp-78h],ax / inc eax / mov [ebp-76h],ax /
+                //   lea ecx,[eax+eax] / nop
+                (
+                    Bytes {
+                        at: $format + 0x0A,
+                        bytes: &[
+                            0x0F, 0xB7, 0xC8, 0x66, 0x89, 0x45, 0x8A, 0x03, 0xC9, 0x66, 0x89, 0x45,
+                            0x88,
+                        ],
+                    },
+                    &[
+                        0x66, 0x89, 0x45, 0x88, 0x40, 0x66, 0x89, 0x45, 0x8A, 0x8D, 0x0C, 0x00,
+                        0x90,
+                    ],
+                ),
             ],
-        ),
-    ],
-    data: &[],
-};
+            data: &[],
+        }
+    };
+}
 
 /// The fixes rust-dos knows.
 pub const FIXES: &[Fix] = &[
@@ -3498,31 +3682,26 @@ pub const FIXES: &[Fix] = &[
         name: "mia-skipped-film",
         game: "M.I.A.: Missing in Action 1.02",
         reason: "skipping a campaign's film with Esc can stop the game with a page fault",
-        kind: Kind::Win32ProgramAtLoad {
-            program: "MIAREL.EXE",
-            size: 1_364_480,
-            code: &MIA_MOUSE_EVENTS,
-        },
-    },
-    Fix {
-        name: "mia-skipped-film-sa",
-        game: "M.I.A.: Missing in Action 1.02",
-        reason: "skipping a campaign's film with Esc can stop the game with a page fault",
-        kind: Kind::Win32ProgramAtLoad {
-            program: "MIARELSA.EXE",
-            size: 1_431_040,
-            code: &MIA_MOUSE_EVENTS_SA,
-        },
-    },
-    Fix {
-        name: "mia-skipped-film-sw",
-        game: "M.I.A.: Missing in Action 1.02",
-        reason: "skipping a campaign's film with Esc can stop the game with a page fault",
-        kind: Kind::Win32ProgramAtLoad {
-            program: "MIARELSW.EXE",
-            size: 1_979_904,
-            code: &MIA_MOUSE_EVENTS_SW,
-        },
+        kind: Kind::Win32BuildsAtLoad(&[
+            Win32Build {
+                build: "MIAREL.EXE",
+                program: "MIAREL.EXE",
+                size: 1_364_480,
+                code: &mia_mouse_events!(0xC_BA41),
+            },
+            Win32Build {
+                build: "MIARELSA.EXE",
+                program: "MIARELSA.EXE",
+                size: 1_431_040,
+                code: &mia_mouse_events!(0xD_C4C1),
+            },
+            Win32Build {
+                build: "MIARELSW.EXE, the software renderer",
+                program: "MIARELSW.EXE",
+                size: 1_979_904,
+                code: &mia_mouse_events!(0x16_2341),
+            },
+        ]),
     },
     Fix {
         name: "fur-fighters-level-effects",
@@ -3604,23 +3783,59 @@ pub const FIXES: &[Fix] = &[
     },
     Fix {
         name: "messiah-music-loop",
-        game: "Messiah with Update 0.2 (Direct3D version, GOG)",
+        game: "Messiah with Update 0.2 (GOG), or its last public demo",
         reason: "a level's music stops after its track has played once",
-        kind: Kind::Win32ProgramAtLoad {
-            program: "MESSIAHD3D.EXE",
-            size: 1_130_496,
-            code: &MESSIAH_MUSIC_LOOP,
-        },
+        kind: Kind::Win32BuildsAtLoad(&[
+            Win32Build {
+                build: "the full game, Direct3D",
+                program: "MESSIAHD3D.EXE",
+                size: 1_130_496,
+                code: &MESSIAH_MUSIC_LOOP_D3D,
+            },
+            Win32Build {
+                build: "the demo, Direct3D",
+                program: "MESSIAHD3D.EXE",
+                size: 1_105_920,
+                code: &MESSIAH_MUSIC_LOOP_DEMO_D3D,
+            },
+            Win32Build {
+                build: "the demo, Glide",
+                program: "MESSIAHGLIDE3X.EXE",
+                size: 1_052_672,
+                code: &MESSIAH_MUSIC_LOOP_DEMO_GLIDE,
+            },
+        ]),
     },
     Fix {
         name: "messiah-stereo",
-        game: "Messiah with Update 0.2 (Direct3D version, GOG)",
+        game: "Messiah with Update 0.2 (GOG), or its last public demo",
         reason: "films and effects play in mono",
-        kind: Kind::Win32ProgramAtLoad {
-            program: "MESSIAHD3D.EXE",
-            size: 1_130_496,
-            code: &MESSIAH_STEREO,
-        },
+        kind: Kind::Win32BuildsAtLoad(&[
+            Win32Build {
+                build: "the full game, Direct3D",
+                program: "MESSIAHD3D.EXE",
+                size: 1_130_496,
+                code: &messiah_stereo!(0x1_9FE3),
+            },
+            Win32Build {
+                build: "the full game, Glide",
+                program: "MESSIAHGLIDE3X.EXE",
+                size: 1_052_672,
+                code: &messiah_stereo!(0x1_0A0B),
+            },
+            Win32Build {
+                build: "the demo, Direct3D",
+                program: "MESSIAHD3D.EXE",
+                size: 1_105_920,
+                code: &messiah_stereo!(0x1_9BE3),
+            },
+            Win32Build {
+                build: "the demo, Glide",
+                program: "MESSIAHGLIDE3X.EXE",
+                size: 1_052_672,
+                code: &messiah_stereo!(0x1_1123),
+            },
+        ]),
     },
     Fix {
         name: "mechcommander-2-unlisted-card",
@@ -3880,16 +4095,24 @@ pub const FIXES: &[Fix] = &[
     },
 ];
 
-/// The fix called `name`.
+/// Names that fixes had before, each with the fix's name now. A name in a
+/// `game_fixes` or `game_fixes_off` list, or in a save state, that is an
+/// old one means the fix that took its place, for every build it is for.
+const OLD_NAMES: &[(&str, &str)] = &[
+    ("mia-skipped-film-sa", "mia-skipped-film"),
+    ("mia-skipped-film-sw", "mia-skipped-film"),
+];
+
+/// The fix called `name`, now or before.
 pub fn by_name(name: &str) -> Option<&'static Fix> {
-    FIXES.iter().find(|fix| fix.name == name)
+    FIXES.iter().find(|fix| fix.is_called(name))
 }
 
 /// Whether `fix` applies, with `game_fixes` at `on`, `only` the names a
 /// `game_fixes` list allows (None without a list: every fix), and `off`
 /// the names `game_fixes_off` leaves out.
 pub fn enabled(fix: &Fix, on: bool, only: Option<&[String]>, off: &[String]) -> bool {
-    let named = |names: &[String]| names.iter().any(|name| name == fix.name);
+    let named = |names: &[String]| names.iter().any(|name| fix.is_called(name));
     on && only.is_none_or(named) && !named(off)
 }
 
@@ -3936,8 +4159,8 @@ pub fn listed_misses(
                 code,
             },
         ) => named(program) && !(file.len() == *size && matches(file, 0, code)),
-        (Start::Win32, Kind::Win32ProgramAtLoad { program, .. }) => {
-            named(program) && patch_win32(path, file, |other| std::ptr::eq(other, fix)).is_none()
+        (Start::Win32, Kind::Win32ProgramAtLoad { .. } | Kind::Win32BuildsAtLoad(_)) => {
+            misses_win32(fix, path, file)
         }
         (Start::Win32, Kind::Win32ProgramAfterDecrypt { program, size, .. })
         | (Start::Win32 | Start::Win16, Kind::Shims { program, size, .. })
@@ -3948,7 +4171,7 @@ pub fn listed_misses(
     };
     FIXES
         .iter()
-        .filter(|fix| only.iter().any(|name| name == fix.name) && misses(fix))
+        .filter(|fix| only.iter().any(|name| fix.is_called(name)) && misses(fix))
         .collect()
 }
 
@@ -3985,6 +4208,7 @@ pub fn find_code(
                 | Kind::DosProgramAtLoad { .. }
                 | Kind::FileAtRead { .. }
                 | Kind::Win32ProgramAtLoad { .. }
+                | Kind::Win32BuildsAtLoad(_)
                 | Kind::Win32ProgramAfterDecrypt { .. }
                 | Kind::Shims { .. }
                 | Kind::Win16ProgramAtLoad { .. } => None,
@@ -4182,32 +4406,31 @@ pub fn patch_read(fix: &Fix, offset: u64, buf: &mut [u8]) {
     }
 }
 
+/// The fixes that patch a Win32 file, each with the build it took the file
+/// for, and the file as they patch it.
+pub type PatchedWin32 = (Vec<(&'static Fix, Win32Build)>, Vec<u8>);
+
 /// The fixes for the Win32 program or DLL file `bytes` that the built-in
 /// Windows loads from `path`, and the file as they patch it: `enabled`
 /// says whether a fix applies. Each is checked against the file as it is
 /// on the drive, and they don't overlap, so each patches it whatever
-/// others do. None when no fix is for the file, or it isn't as the game
-/// shipped it.
+/// others do, and comes with the build it took the file for. None when no
+/// fix is for the file, or it isn't as the game shipped it.
 pub fn patch_win32(
     path: &str,
     bytes: &[u8],
     enabled: impl Fn(&Fix) -> bool,
-) -> Option<(Vec<&'static Fix>, Vec<u8>)> {
+) -> Option<PatchedWin32> {
     let mut found = Vec::new();
     let mut patched = Vec::new();
     for fix in FIXES.iter().filter(|fix| enabled(fix)) {
-        let Kind::Win32ProgramAtLoad {
-            program,
-            size,
-            code,
-        } = fix.kind
-        else {
-            continue;
-        };
-        if bytes.len() != size || !is_program(path, program, None, &|_| false) {
-            continue;
-        }
-        let Some(places) = win32_places(bytes, code) else {
+        let matched = fix.win32_builds().find_map(|build| {
+            if bytes.len() != build.size || !is_program(path, build.program, None, &|_| false) {
+                return None;
+            }
+            Some((win32_places(bytes, build.code)?, build))
+        });
+        let Some((places, build)) = matched else {
             continue;
         };
         if found.is_empty() {
@@ -4216,9 +4439,17 @@ pub fn patch_win32(
         for (i, new) in places {
             patched[i..i + new.len()].copy_from_slice(new);
         }
-        found.push(fix);
+        found.push((fix, build));
     }
     (!found.is_empty()).then_some((found, patched))
+}
+
+/// Whether `fix` is for a Win32 program or DLL of the name of `path`, but
+/// patches none of its builds in `bytes`, the file there.
+fn misses_win32(fix: &'static Fix, path: &str, bytes: &[u8]) -> bool {
+    fix.win32_builds()
+        .any(|build| is_program(path, build.program, None, &|_| false))
+        && patch_win32(path, bytes, |other| std::ptr::eq(other, fix)).is_none()
 }
 
 /// Where the Win32 file `bytes` gets each patch of `code`, whose pieces
@@ -4249,15 +4480,10 @@ pub fn library_misses(
     bytes: &[u8],
     enabled: impl Fn(&Fix) -> bool,
 ) -> Vec<&'static Fix> {
-    let misses = |fix: &&'static Fix| match fix.kind {
-        Kind::Win32ProgramAtLoad { program, .. } => {
-            enabled(fix)
-                && is_program(path, program, None, &|_| false)
-                && patch_win32(path, bytes, |other| other.name == fix.name).is_none()
-        }
-        _ => false,
-    };
-    FIXES.iter().filter(misses).collect()
+    FIXES
+        .iter()
+        .filter(|fix| enabled(fix) && misses_win32(fix, path, bytes))
+        .collect()
 }
 
 /// The fix of [`Kind::Win32ProgramAfterDecrypt`] for the Win32 program file
@@ -4481,6 +4707,7 @@ mod tests {
             | Kind::DosProgramAtLoad { .. }
             | Kind::FileAtRead { .. }
             | Kind::Win32ProgramAtLoad { .. }
+            | Kind::Win32BuildsAtLoad(_)
             | Kind::Win32ProgramAfterDecrypt { .. }
             | Kind::Shims { .. }
             | Kind::Win16ProgramAtLoad { .. } => None,
@@ -4498,6 +4725,7 @@ mod tests {
             Kind::FileAtRead { code, .. }
             | Kind::Win32ProgramAtLoad { code, .. }
             | Kind::Win32ProgramAfterDecrypt { code, .. } => vec![(fix, code)],
+            Kind::Win32BuildsAtLoad(builds) => builds.iter().map(|b| (fix, b.code)).collect(),
             Kind::Win16ProgramAtLoad { patches, .. } => {
                 patches.iter().map(|p| (fix, p.code)).collect()
             }
@@ -4792,9 +5020,9 @@ mod tests {
     #[test]
     fn only_memory_fixes_have_data() {
         // `Kind::DosProgramAtLoad`, `Kind::FileAtRead`,
-        // `Kind::Win32ProgramAtLoad` and `Kind::Win32ProgramAfterDecrypt`
-        // patch files and images, which never apply `CodePatch::data`: data
-        // listed there would do nothing.
+        // `Kind::Win32ProgramAtLoad`, `Kind::Win32BuildsAtLoad` and
+        // `Kind::Win32ProgramAfterDecrypt` patch files and images, which
+        // never apply `CodePatch::data`: data listed there would do nothing.
         for fix in FIXES {
             let files: Vec<&CodePatch> = match fix.kind {
                 Kind::DosProgramAtLoad { programs, .. } => {
@@ -4803,6 +5031,7 @@ mod tests {
                 Kind::FileAtRead { code, .. }
                 | Kind::Win32ProgramAtLoad { code, .. }
                 | Kind::Win32ProgramAfterDecrypt { code, .. } => vec![code],
+                Kind::Win32BuildsAtLoad(builds) => builds.iter().map(|b| b.code).collect(),
                 Kind::Win16ProgramAtLoad { patches, .. } => {
                     patches.iter().map(|p| p.code).collect()
                 }
@@ -4958,24 +5187,23 @@ mod tests {
     fn patches_a_win32_program_as_it_loads() {
         let win32: Vec<_> = FIXES
             .iter()
-            .filter_map(|fix| match fix.kind {
-                Kind::Win32ProgramAtLoad {
-                    program,
-                    size,
-                    code,
-                } => Some((fix, program, size, code)),
-                _ => None,
-            })
+            .flat_map(|fix| fix.win32_builds().map(move |build| (fix, build)))
             .collect();
         assert!(!win32.is_empty());
-        for (fix, program, size, code) in win32 {
+        for (fix, build) in win32 {
+            let Win32Build {
+                program,
+                size,
+                code,
+                ..
+            } = build;
             let bytes = win32_file(code, size);
             let path = format!("C:\\GAME\\{}", program.to_ascii_lowercase());
             let headers = rust_dos_pe::Headers::parse(&bytes).unwrap();
             let offset = |rva: usize| rva - 0x1000 + headers.sections[0].raw_offset as usize;
             let (found, patched) = patch_win32(&path, &bytes, |_| true).unwrap();
-            let found: Vec<_> = found.iter().map(|fix| fix.name).collect();
-            assert_eq!(found, [fix.name]);
+            let found: Vec<_> = found.iter().map(|(fix, b)| (fix.name, b.build)).collect();
+            assert_eq!(found, [(fix.name, build.build)]);
             assert_eq!(patched.len(), bytes.len());
             for (old, new) in code.patches {
                 let at = offset(old.at);
@@ -5000,6 +5228,32 @@ mod tests {
         }
     }
 
+    /// A fix that took the place of others still has their names, in the
+    /// lists and in a save state, for each of its builds.
+    #[test]
+    fn an_old_name_means_the_fix_that_took_its_place() {
+        for &(old, now) in OLD_NAMES {
+            let fix = by_name(old).unwrap();
+            assert_eq!(fix.name, now);
+            assert!(FIXES.iter().all(|fix| fix.name != old), "{old}");
+            let list = [old.to_string()];
+            assert!(enabled(fix, true, Some(&list), &[]));
+            assert!(!enabled(fix, true, None, &list));
+            for build in fix.win32_builds() {
+                let path = format!("C:\\GAME\\{}", build.program);
+                let mut bytes = win32_file(build.code, build.size);
+                let only = |f: &Fix| enabled(f, true, Some(&list), &[]);
+                assert!(patch_win32(&path, &bytes, only).is_some());
+                let listed = |bytes: &[u8]| {
+                    listed_misses(Start::Win32, &path, bytes, |_| false, &list).len()
+                };
+                assert_eq!(listed(&bytes), 0);
+                bytes.push(0);
+                assert_eq!(listed(&bytes), 1);
+            }
+        }
+    }
+
     /// A file with the code of one of its fixes and not the other's gets
     /// the one, and the log can name the other.
     #[test]
@@ -5007,18 +5261,17 @@ mod tests {
         let fixes = ["messiah-music-loop", "messiah-stereo"];
         let names = |found: Vec<&Fix>| found.iter().map(|f| f.name).collect::<Vec<_>>();
         for (own, other) in [(fixes[0], fixes[1]), (fixes[1], fixes[0])] {
-            let Kind::Win32ProgramAtLoad {
+            let build = by_name(own).unwrap().win32_builds().next().unwrap();
+            let Win32Build {
                 program,
                 size,
                 code,
-            } = by_name(own).unwrap().kind
-            else {
-                panic!("{own} isn't a fix at load");
-            };
+                ..
+            } = build;
             let bytes = win32_file(code, size);
             let path = format!("C:\\GAME\\{program}");
             let (found, _) = patch_win32(&path, &bytes, |_| true).unwrap();
-            assert_eq!(names(found), [own]);
+            assert_eq!(names(found.iter().map(|(fix, _)| *fix).collect()), [own]);
             assert_eq!(names(library_misses(&path, &bytes, |_| true)), [other]);
             let off = [other.to_string()];
             let on = |f: &Fix| enabled(f, true, None, &off);
@@ -5033,23 +5286,24 @@ mod tests {
     /// would notice that the other changes what it checks or patches.
     #[test]
     fn fixes_for_one_win32_file_do_not_overlap() {
-        let mut files: Vec<(&str, usize, &str, &CodePatch)> = Vec::new();
+        let mut files: Vec<(&str, Win32Build)> = Vec::new();
         let mut shared = 0;
-        for fix in FIXES {
-            let Kind::Win32ProgramAtLoad {
-                program,
-                size,
-                code,
-            } = fix.kind
-            else {
-                continue;
-            };
+        let all = FIXES
+            .iter()
+            .flat_map(|fix| fix.win32_builds().map(move |build| (fix, build)));
+        for (fix, file) in all {
             let range = |b: &Bytes| b.at..b.at + b.bytes.len();
-            for &(other_program, other_size, other, other_code) in &files {
-                if other_size != size || !other_program.eq_ignore_ascii_case(program) {
+            for &(other, other_file) in &files {
+                if (other_file.program, other_file.size) != (file.program, file.size) {
+                    continue;
+                }
+                // Two builds can have one name and size, and no file is both.
+                let (build, other_build) = (file.build, other_file.build);
+                if !build.is_empty() && !other_build.is_empty() && build != other_build {
                     continue;
                 }
                 shared += 1;
+                let (code, other_code) = (file.code, other_file.code);
                 for (a, b) in [(code, other_code), (other_code, code)] {
                     for (old, _) in a.patches {
                         let old = range(old);
@@ -5063,7 +5317,7 @@ mod tests {
                     }
                 }
             }
-            files.push((program, size, fix.name, code));
+            files.push((fix.name, file));
         }
         assert!(shared > 0, "Messiah's two are for one file");
     }

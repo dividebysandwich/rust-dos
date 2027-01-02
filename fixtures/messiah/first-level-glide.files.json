@@ -1,0 +1,46 @@
+{
+ "args": {
+  "game": {
+   "Messiah/MessiahGlide3x.exe": "fa94f847796d98121a202724b0b3ac26",
+   "Messiah/Messiah.cmp": "d6f86ef1631c87497fa017b7403d8f3d",
+   "Messiah/pc/intro.mve": "e1f923807f3a13f90a3a46f24203e93c",
+   "Messiah/pc/sound/seffx.dta": "47227d328926657c235f30cc9c96df5b",
+   "Messiah/pc/sound/espeek.dta": "666db9f5f665f14106e2e1266f587b5b"
+  },
+  "cd2": {
+   ".": "6864718159f24ead0986bfb3c36e7918",
+   "Track01.ogg": "035bab8cb64d24bb73ef421de1460782",
+   "Track02.ogg": "74588293c3efbb05362681967080b7f0",
+   "Track03.ogg": "0411ba039192e0bd978655820b64a6ad",
+   "Track05.ogg": "ace9ca3847136eb8c6037abe4d6ca1be",
+   "Track06.ogg": "627bebfbebbd0932b9d8a74f10fb1855",
+   "Track07.ogg": "126f593852a563d275affe6343829def",
+   "Track08.ogg": "c559e270c3e098089d80199a8b38677c",
+   "Track09.ogg": "df34b81d6ccdef5ce94a642f73f85bee",
+   "Track10.ogg": "c55bc29806e0313da3fda6793f2cd28e",
+   "Track11.ogg": "7f6b041ebbb1d556842a2759c752e535",
+   "Track12.ogg": "40c72a660a0b2f2e259a7bfaedf48137",
+   "Track13.ogg": "e397e374328be51a6ffff6f0741b95c1",
+   "Track14.ogg": "db7f3e6bd31aa67b1440577f09c5f8d2",
+   "Track15.ogg": "c2a00b3daf20ee20eb8f0ddc35c841e4",
+   "Track16.ogg": "ac683af98224f623ed905a9f65ebe6ba",
+   "Track17.ogg": "42dadca9be82e37fde88933e9d4fe462",
+   "Track18.ogg": "8f5faed9054f2e70d8e150aa3da3fd74",
+   "Track19.ogg": "bfd6de990fd6b855c2d88f3b9f768cb1",
+   "Track20.ogg": "d785aec6f12e738c71d70c7e51367d33",
+   "Track21.ogg": "4bba523764f61b7762af413d1ba6c4c4",
+   "Track22.ogg": "429eea329cde3c7c42742e05c774d79b",
+   "Track23.ogg": "97a135a8c6a96a6aac2b5197562f9b85",
+   "Track24.ogg": "cbb17946fbc4f34a16ab2aa5d0f70d42",
+   "Track25.ogg": "84b599516ddf140f66dc578d490d2429",
+   "Track26.ogg": "bdb63c975145661ebbbfe302645eec03",
+   "Track27.ogg": "9cff4fb8f25f739e5a51c0c8764eef3b",
+   "Track28.ogg": "151ed0396f8fdb8195a252cf587f22f8",
+   "Track29.ogg": "2893acd57446df9f3883a0d731a25643",
+   "Track30.ogg": "e16f4b03abc56bb232959efafe051523",
+   "Track31.ogg": "32ac2e8f40889c02b6bddd11fbffbe53",
+   "Track32.ogg": "6a0406c10e260c1e5b13be4a76a4e617",
+   "Track33.ogg": "147e27a8c4b2bf5c53de6ffc677b68f5"
+  }
+ }
+}

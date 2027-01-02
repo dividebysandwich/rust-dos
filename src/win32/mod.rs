@@ -2272,11 +2272,15 @@ fn patch_at_load(bus: &mut crate::bus::Bus, path: &str, file: &[u8]) -> Option<V
     }
     let (fixes, patched) =
         crate::game_fixes::patch_win32(path, file, |fix| bus.game_fix_enabled(fix))?;
-    for fix in fixes {
+    for (fix, build) in fixes {
         bus.game_fix_applied(fix.name);
+        let build = match build.build {
+            "" => String::new(),
+            build => format!(" (build: {build})"),
+        };
         bus.log_string(&format!(
-            "[game fix] {}: {} ({}): {} patched as it loads",
-            fix.name, fix.game, fix.reason, path
+            "[game fix] {}: {} ({}): {} patched as it loads{}",
+            fix.name, fix.game, fix.reason, path, build
         ));
     }
     Some(patched)
