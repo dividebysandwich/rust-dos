@@ -3808,7 +3808,7 @@ pub const FIXES: &[Fix] = &[
     },
     Fix {
         name: "messiah-stereo",
-        game: "Messiah",
+        game: "Messiah with Update 0.2 (GOG)",
         reason: "films and effects play in mono",
         kind: Kind::Win32BuildsAtLoad(&[
             Win32Build {
