@@ -1181,8 +1181,14 @@ is L plus the direction to the eye, brought to a length of 1; the direction
 to the eye is from the vertex to the origin with `LOCALVIEWER` 1 and (0, 0,
 -1) with 0. A light adds diffuse and specular light only where N . L is
 above 0, and specular light only where N . H is above 0 too. A normal of (0,
-0, 0) therefore takes a light's ambient colour and nothing else. An N . H
-above 1, which a normal longer than 1 gives, counts as 1.
+0, 0), or one with a number that is none, therefore takes a light's ambient
+colour and nothing else. On Windows 98 SE, probed on a processor without
+SSE, `IDirect3DDevice2` and `IDirect3DDevice3` leave the light out for every
+such number too, and `IDirect3DDevice7` for one with its sign bit set.
+Without that bit it gives a black diffuse colour and the highlight, and so
+do all three for some infinite normals, which the card doesn't
+(`fixtures/probe-d3d-nan-normals`, #5815). An N . H above 1, which a normal
+longer than 1 gives, counts as 1.
 
 A power x^y here, of a specular highlight or a spot's falloff, has an x
 above 0. It is 1 for a y of 0 and for an x of 1 and above, x^y for a y above
@@ -1299,18 +1305,19 @@ writes it into the vertex all the same.
 what its coordinates are: 0 the vertex's set, 1 the normal in camera space,
 2 the position there, 3 the reflection R = I - 2 * (N . I) * N, and 4 a
 sphere map's: (R.x / m + 1/2, R.y / m + 1/2) with m = 2 * the length of
-(R.x, R.y, R.z - 1), and (1/2, 1/2) where m is 0. I is the line of sight:
-the position brought to a length of 1 with `LOCALVIEWER` 1, and (0, 0, 1)
-with 0, with or without `LIGHTING`. N is the normal with the length it has,
-1 only with `NORMALIZENORMALS`, and a normal of no length gives R = I. With
-a count in `TEXTURETRANSFORMFLAGS` above 0 the coordinates are multiplied by
-the stage's texture matrix, after a 1 is put behind the last of them when
-they are fewer than four and zeros behind that (a set of two numbers is (u,
-v, 1, 0), and what is generated is three numbers and a 1), and the first
-count numbers of the result are the stage's coordinates; those not counted
-are 0, and the fourth 1. Without a count the coordinates are passed on:
-those the stage hasn't got are 0, and the fourth 1. "Textures" says which of
-them a stage with 256 in `TEXTURETRANSFORMFLAGS` divides the others by.
+(R.x, R.y, R.z - 1), and (1/2, 1/2) where m is 0 or no number. I is the line
+of sight: the position brought to a length of 1 with `LOCALVIEWER` 1, and
+(0, 0, 1) with 0, with or without `LIGHTING`. N is the normal with the
+length it has, 1 only with `NORMALIZENORMALS`, and a normal of no length
+gives R = I. With a count in `TEXTURETRANSFORMFLAGS` above 0 the coordinates
+are multiplied by the stage's texture matrix, after a 1 is put behind the
+last of them when they are fewer than four and zeros behind that (a set of
+two numbers is (u, v, 1, 0), and what is generated is three numbers and a
+1), and the first count numbers of the result are the stage's coordinates;
+those not counted are 0, and the fourth 1. Without a count the coordinates
+are passed on: those the stage hasn't got are 0, and the fourth 1.
+"Textures" says which of them a stage with 256 in `TEXTURETRANSFORMFLAGS`
+divides the others by.
 
 **Point sizes.** A vertex's size is the layout's, or `POINTSIZE`.
 With `POINTSCALEENABLE` 1 it is multiplied by the viewport's height

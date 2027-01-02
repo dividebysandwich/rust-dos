@@ -4376,6 +4376,151 @@ fn the_host_lights_and_fogs_by_the_cards_rules_at_the_ends() {
     }
 }
 
+/// A normal that holds no number takes the lights' ambient colours and
+/// nothing else, on the host as on the card: Tarmanian Tactics has other
+/// data where its sprites' normals go, FFFFFFFFh among it, and they were
+/// black on an NVIDIA card (#5812). Infinite normals and one so long that
+/// N . L overflows are held to the software renderer's result, which
+/// Windows doesn't always give (#5815). The same normals then make texture
+/// coordinates.
+#[test]
+#[ignore = "requires a desktop OpenGL context"]
+fn the_host_takes_normals_that_are_no_numbers_as_the_card_does() {
+    bench!(bench, "toadforce normals that are no numbers");
+    const BACK: u32 = 0xBF80_0000;
+    const INFINITY: u32 = 0x7F80_0000;
+    // One that lights and one that doesn't, then the two of the game,
+    // then others.
+    let normals: [[u32; 3]; 16] = [
+        [0, 0, BACK],
+        [0, 0, 0],
+        [0, 0xFFFF_FFFF, 0],
+        [0xFFC0_0000; 3],
+        [0, 0xFF20_2020, 0],
+        [0x7FC0_0000; 3],
+        [0, 0x7FFF_FFFF, BACK],
+        [0, 0xFFFF_FFFF, BACK],
+        [0x7FC0_0000, 0x3F19_999A, BACK],
+        [0, 0, 0xFFC0_0000],
+        [0, 0, 0x7FC0_0000],
+        [0, 0x7F80_0001, 0],
+        [INFINITY, 0, BACK],
+        [0, 0, INFINITY],
+        [0, 0, INFINITY | 1 << 31],
+        [INFINITY, INFINITY | 1 << 31, BACK],
+    ];
+    // A square of the target for each, in clip coordinates.
+    let words: Vec<u32> = (0u32..)
+        .zip(&normals)
+        .flat_map(|(i, n)| {
+            let (left, top) = ((i % 4) as f32 / 2.0 - 1.0, 1.0 - (i / 4) as f32 / 2.0);
+            let corners = [(0, 0), (1, 0), (0, 1), (0, 1), (1, 0), (1, 1)];
+            corners.into_iter().flat_map(move |(x, y)| {
+                let (x, y) = (x as f32, y as f32);
+                let at = [left + x / 2.0, top - y / 2.0, 0.5].map(f32::to_bits);
+                let rest = [0xFFC0_E0A0, x.to_bits(), y.to_bits()];
+                at.into_iter().chain(*n).chain(rest)
+            })
+        })
+        .collect();
+    let count = (words.len() / 9) as u32;
+    let light = |kind: u32| Light {
+        kind,
+        diffuse: [0.5, 0.0, 0.4, 1.0],
+        specular: [0.2, 0.3, 0.0, 1.0],
+        ambient: [0.1, 0.2, 0.0, 1.0],
+        position: [0.5, 0.5, -4.0],
+        direction: [0.0, 0.0, 1.0],
+        range: 30.0,
+        falloff: 2.0,
+        attenuation: [1.0, 0.0, 0.0],
+        theta: 1.0,
+        phi: 2.0,
+        spot_model: 0,
+    };
+    let material = Material {
+        diffuse: [0.8, 0.7, 0.6, 1.0],
+        ambient: [0.3, 0.3, 0.4, 1.0],
+        specular: [0.9, 0.9, 0.9, 1.0],
+        emissive: [0.05, 0.0, 0.1, 1.0],
+        power: 5.0,
+    };
+    let bound = Bound {
+        channel: 2,
+        ..CLOSE
+    };
+    let check = |name: &str, scene: &dyn Fn(&mut Rig)| {
+        let declined = bench.compare(name, Format::A8R8G8B8, Some(Format::D16), bound, scene);
+        assert_eq!(declined, 0, "{name}");
+        // The host transformed the draw.
+        let mut rig = Rig::new(Format::A8R8G8B8, Some(Format::D16));
+        rig.card.set_host(Some(bench.host()), &mut rig.memory);
+        scene(&mut rig);
+        rig.card.settle(&mut rig.memory, None);
+        let counts = &rig.card.describe(Rig::live())["host"]["counts"];
+        assert_eq!(counts["transformed_runs"], 1, "{name}: {counts}");
+    };
+    for (what, kind) in [
+        ("directional", LIGHT_DIRECTIONAL),
+        ("point", LIGHT_POINT),
+        ("spot", LIGHT_SPOT),
+    ] {
+        for normalize in [0, 1] {
+            let name = format!("{what} light, normalize {normalize}");
+            check(&name, &|rig| {
+                rig.clear(3, 0xFF10_2030, 1.0, 0, &[]);
+                rig.states(&[
+                    (RS_LIGHTING, 1),
+                    (RS_CULLMODE, 1),
+                    (RS_SPECULARENABLE, 1),
+                    (RS_NORMALIZENORMALS, normalize),
+                    (RS_COLORVERTEX, 0),
+                ]);
+                rig.run(|w| {
+                    encode::material(w, &material);
+                    encode::ambient(w, &[0.6, 0.5, 0.4]);
+                    encode::light(w, 0, &light(kind));
+                    encode::enable_light(w, 0, true);
+                    encode::draw(w, 4, FVF_LIT, count, &words);
+                });
+            });
+        }
+    }
+    for generate in [1u32, 3, 4] {
+        for normalize in [0, 1] {
+            let name = format!("coordinates {generate}, normalize {normalize}");
+            check(&name, &|rig| {
+                rig.clear(3, 0xFF10_2030, 1.0, 0, &[]);
+                let t = rig.texels(TEXTURE, Format::A8R8G8B8, 8, 1, false, pattern);
+                rig.texture(0, 1, &t);
+                filter(rig, 0, 1, 1, 0);
+                rig.stage(0, &[(TSS_TEXCOORDINDEX, generate << 16)]);
+                rig.states(&[
+                    (RS_LIGHTING, 0),
+                    (RS_CULLMODE, 1),
+                    (RS_NORMALIZENORMALS, normalize),
+                ]);
+                rig.run(|w| encode::draw(w, 4, FVF_LIT, count, &words));
+            });
+        }
+    }
+    // Coordinates that are no numbers take the texture's first level. The
+    // first four normals alone: how a huge coordinate changes over a pixel
+    // is down to the host's rounding.
+    let some = &words[..4 * 6 * 9];
+    for generate in [1u32, 3, 4] {
+        check(&format!("mipmapped coordinates {generate}"), &|rig| {
+            rig.clear(3, 0xFF10_2030, 1.0, 0, &[]);
+            let t = rig.texels(TEXTURE, Format::A8R8G8B8, 8, 4, false, pattern);
+            rig.texture(0, 1, &t);
+            filter(rig, 0, 1, 1, 1);
+            rig.stage(0, &[(TSS_TEXCOORDINDEX, generate << 16)]);
+            rig.states(&[(RS_LIGHTING, 0), (RS_CULLMODE, 1), (RS_NORMALIZENORMALS, 1)]);
+            rig.run(|w| encode::draw(w, 4, FVF_LIT, 4 * 6, some));
+        });
+    }
+}
+
 /// The depth and the stencil that the renderer draws where an upload goes
 /// wrong (`draw_depth`) are read back as the same bits: every step of 16
 /// bits, and steps over the whole range of 24 with every stencil. A part of
