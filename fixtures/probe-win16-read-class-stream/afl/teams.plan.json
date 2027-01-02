@@ -8,13 +8,6 @@
     }
   },
   "click_settle_ms": 100,
-  "baseline_stops": [
-    {"ms": 750, "shot": "dos", "input": [
-      {"type": "type", "text": "D:\nAFL.EXE\n"},
-      {"type": "wait_text", "label": "unimplemented", "text": "ReadClassStm", "timeout_ms": 45000}
-    ]},
-    {"after": {"wait": "unimplemented", "ms": 100, "limit_ms": 46000}, "shot": "missing"}
-  ],
   "stops": [
     {"ms": 750, "shot": "dos", "input": [
       {"type": "type", "text": "D:\nAFL.EXE\n"},

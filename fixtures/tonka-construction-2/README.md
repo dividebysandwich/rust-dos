@@ -36,25 +36,29 @@ The plan sends no further input after the mission click. The last two
 stops come 7 and 17 emulated seconds after sending that click.
 
 The game draws the desert's layout by lot, such as its roads and signs,
-and the lot depends on the emulated moment at which the game starts. One
-build shows a sign and a second road or not, as a `DIR` typed before the
-game's start delays it. When the wait for the missions, which lie over the
-desert, isn't met, look first whether the game drew another layout. The
-plan then needs a new hash.
+and a small change before its start can change the lot. Main at 406af278a
+draws neither the sign nor the second road with this plan, and both when
+`[autoexec]` has a `DIR C:\WINDOWS` before the game. It drew this plan's
+layout also with three other start times, with 149000, 151000 and 155000
+cycles, and with a later sign-in. What the game takes the lot from isn't
+known. When the wait for the missions, which lie over the desert, isn't
+met, look first whether the game drew another layout. The plan then needs
+a new hash.
 
 ## Results
 
-On `1ad5abebced46015c9d3a348d9f15167fd4bdf69`, from `desert-start`
-to `desert-end`, the game ran 1,451,898,593 instructions. The emulator
-counted 18,975,970 Win32 calls, traced 18,921,968 and read the caller
-18,764,586 times. No call had an open file mapping. The collapsed
-`[W32]` log shows repeated calls to `KERNEL32.GetTickCount` at
-`00481E6E` (#4243). The totals cover all Win32 calls. Idle skip made
-44 proofs and skipped 3,691,816 instructions in the same ten seconds.
+On main at 406af278a, from `desert-start` to `desert-end`, the game ran
+1,459,709,613 instructions. The emulator counted 19,675,129 Win32 calls,
+traced 19,572,753 and read the caller 19,409,172 times. No call had an
+open file mapping. The collapsed `[W32]` log shows repeated calls to
+`KERNEL32.GetTickCount` at `00481E6E` (#4243). The totals cover all Win32
+calls. Idle skip made 85 proofs and skipped 6,914,268 instructions in the
+same ten seconds. The counts change with the layout that the game draws,
+and those of idle skip also between builds that draw the same one.
 
-The tables are from main at 406af278a. These are the XXH3-128 hashes of
-the pictures and named answers from `compare.py --table`. Audio peaks
-cover the interval since the preceding stop or the startup pause.
+The tables are from the same run. These are the XXH3-128 hashes of the
+pictures and named answers from `compare.py --table`. Audio peaks cover
+the interval since the preceding stop or the startup pause.
 
 | Stop (ms) | Emulated time (ns) | Instructions | Picture | Named answers | Audio peak |
 |---|---|---|---|---|---|

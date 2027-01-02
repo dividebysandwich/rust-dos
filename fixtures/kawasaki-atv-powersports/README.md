@@ -21,10 +21,11 @@ Both menu captures were at 8490 and 12490 emulated ms on main
 `5b850c6ddd465f4a88415ec71e13bd0d` on main and
 `1b077dfa526b5f18c99d2723362ac890` on the fixed runtime. The fixed
 menu shows its photographs, buttons and pointer. On main at 406af278a
-both are `be4512e5ae19839f3098db7681752246`, the same menu in the 16-bit
-colors of Windows 98 SE (#5096). The renderer dialog's hash is from there
-too: its colors changed in the same way, and OK has the default button's
-frame as it has the focus (#5177).
+both are `be4512e5ae19839f3098db7681752246`, with a photograph of the mine
+behind the menu. The fixed runtime's picture wasn't kept, so what differs
+from it isn't known. The renderer dialog's hash is from 406af278a too: its
+colors are the 16-bit ones of Windows 98 SE (#5096), and OK has the default
+button's frame as it has the focus (#5177).
 
 The log confirms that it reached the relevant path with
 `Surface_Blt` calls using flag `00000010` and a null DDBLTFX.

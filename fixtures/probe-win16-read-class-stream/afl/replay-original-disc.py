@@ -1,7 +1,6 @@
-"""Compare the original AFL disc with its subchannel data intact."""
+"""Play the AFL scenes from the original disc, its subchannel file included."""
 
 import argparse
-from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -18,15 +17,10 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("output_dir", type=Path)
 parser.add_argument("installed", type=Path)
 parser.add_argument("disc", type=Path)
-parser.add_argument("builds", nargs="+", type=Path, help="baseline first")
+parser.add_argument("builds", nargs="+", type=Path, help="each in a folder of its own")
 parser.add_argument("--plan", type=Path)
 parser.add_argument(
-    "--install", action="store_true", help="compare clean installs from a blank drive"
-)
-parser.add_argument(
-    "--no-baseline",
-    action="store_true",
-    help="check every build against the candidate's pictures",
+    "--install", action="store_true", help="play the clean installation from a blank drive"
 )
 args = parser.parse_args()
 output_dir, installed, disc = (
@@ -68,8 +62,7 @@ class Server(run.Server):
         return super().left(most)
 
 
-for number, exe in enumerate(builds):
-    baseline = number == 0 and not args.no_baseline
+for exe in builds:
     result = output_dir / exe.parent.name
     result.mkdir()
     config = result / "run.conf"
@@ -99,11 +92,6 @@ for number, exe in enumerate(builds):
             else:
                 raise RuntimeError("The emulator did not open its debug port")
             server = Server(child, address.group().decode(), deadline)
-            stops = plan.get("baseline_stops", plan["stops"]) if baseline else plan["stops"]
-            if args.install and baseline:
-                stops = deepcopy(stops)
-                stops[-2]["input"][-1]["hash"] = plan["baseline_result_hash"]
-            playback = {**plan, "stops": stops}
             evidence = {
                 "same": {},
                 "answers": plan["setups"]["afl"]["answers"],
@@ -112,21 +100,17 @@ for number, exe in enumerate(builds):
                 "waits": [],
             }
             try:
-                run.play(server, playback, "afl", files, None, result, evidence)
+                run.play(server, plan, "afl", files, None, result, evidence)
             finally:
                 run.write_json(result / "evidence.json", evidence)
             print(exe.parent.name, [wait["label"] for wait in evidence["waits"]], flush=True)
             if args.install:
                 created = plan["installed_files"]
-                if baseline:
-                    if (result / "overlay" / "AFL/FOOTY.EXE").exists():
-                        raise RuntimeError("The baseline unexpectedly installed the game")
-                else:
-                    for name, expected in created.items():
-                        path = result / "overlay" / name
-                        if not path.is_file() or run.hash_file(path) != expected:
-                            raise RuntimeError(f"Missing or different installed file: {name}")
-                    run.write_json(result / "installed-files.json", created)
+                for name, expected in created.items():
+                    path = result / "overlay" / name
+                    if not path.is_file() or run.hash_file(path) != expected:
+                        raise RuntimeError(f"Missing or different installed file: {name}")
+                run.write_json(result / "installed-files.json", created)
         finally:
             if child.poll() is None:
                 child.terminate()

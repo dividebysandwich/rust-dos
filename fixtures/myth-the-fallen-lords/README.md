@@ -114,22 +114,22 @@ through OpenGL, so their hashes can differ on another GPU or driver:
   with a Voodoo 3 in 86Box.
 - **Limits:** the units take no orders.
 
-Results with this fix's commit 3460e7d90. The CPU draws the pictures, so
-they repeat on other hosts:
+Results with this fix's commit 3460e7d90 (`compare.py --table`). The CPU
+draws the pictures, so they repeat on other hosts:
 
 | Stop (ms) | Instructions | Picture | Audio peak |
 |---|---|---|---|
-| 30000 | 3257664526 | `7ce69342b3ea1f6d395e62b6a3140765` | 24671 |
-| 60000 | 6540318746 | `b062cc866a3b3e70eac0acde89a2ebdc` | 19685 |
-| menu+2000 | 6774902076 | `277007255c8d6464f10a5ad8e0f6e0c3` | 14950 |
-| preferences+1000 | 6915664760 | `fe7f80b2682c17442fa8ee27067a1de3` | 19505 |
-| preferences+2000 | 7023824852 | `a98c711bbca6f1c281cc9e6b5aacbe1f` | 16588 |
-| menu-again+2000 | 7305773954 | `6420d2009a378b53ffa65e4050635cf8` | 14528 |
-| menu-again+55000 | 12244937278 | `6fc8a01b6cba6b1f6bd1a0932e380b47` | 24613 |
-| menu-again+95000 | 16383497129 | `f834e2a203492204583b16ea58be7294` | 19277 |
-| menu-again+110000 | 17752361963 | `d79a977892812ad182df762ef4695dda` | 4458 |
-| menu-again+120000 | 18675415827 | `bd617073b16f6b152a3ddfe8d7185d63` | 4304 |
-| menu-again+130000 | 19608468033 | `cfdf439d0ccb6e9d47389f727ff82025` | 3617 |
+| 30000 | 3257664526 | `0bd2dd5b4e82a93913c4e134149e6aa7` | 24671 |
+| 60000 | 6540318746 | `f89d2a8f4d27d1ecec4d3371c41a6b11` | 19685 |
+| menu+2000 | 6774902076 | `53e3cb287f51fe331a132d7e280dab29` | 14950 |
+| preferences+1000 | 6915664760 | `2a792eecd489cff84dc54c065275fdeb` | 19505 |
+| preferences+2000 | 7023824852 | `3205d7d27cfd9c93cf632d8e5d23f85e` | 16588 |
+| menu-again+2000 | 7305773954 | `8c1bd01e0858e209e4e09f972e66e36d` | 14528 |
+| menu-again+55000 | 12244937278 | `78a28b584e1191aad9371bae06d6240c` | 24613 |
+| menu-again+95000 | 16383497129 | `62d5a9e3fa586b9422f0b7877f651a5a` | 19277 |
+| menu-again+110000 | 17752361963 | `1ef581dfe7b7615840f2c1634cabc193` | 4458 |
+| menu-again+120000 | 18675415827 | `5ee1b948f05d51124c1d0fcf51295f63` | 4304 |
+| menu-again+130000 | 19608468033 | `75cc2b499e760d22dbaa38af27a4bec9` | 3617 |
 
 | Wait | Emulated time (ns) | Instructions |
 |---|---|---|
