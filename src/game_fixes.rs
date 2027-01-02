@@ -2396,6 +2396,10 @@ const FUR_FIGHTERS_LEVEL_EFFECTS: CodePatch = CodePatch {
 /// resolved that part, as it did. The game writes both parts into every
 /// campaign save, so the table never stays filled.
 ///
+/// A save made at the blank briefing stays broken: the game writes the
+/// placeholder's own text, `Name not found!`, as its side and its mission,
+/// so the save no longer says which ones they were.
+///
 /// Offsets are RVAs: the program loads at 400000h. Version 1.01b, from
 /// Xicat's patch jaspatch101b.exe, the last one: JAS.exe of 4939776 bytes,
 /// SHA-256
